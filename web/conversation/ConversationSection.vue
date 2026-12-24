@@ -35,7 +35,7 @@ const prefixes = computed(() => (known.value?.projects ?? []).map(({ cardPrefix 
 const labels = useCardLabels(ask, () => entries.value.flatMap((entry) => (entry.kind === "steps" ? [] : [entry.text])), () => prefixes.value, () => mark);
 const empty = computed(() => conversation.value && emptyText(conversation.value));
 const area = useTemplateRef("area");
-const { hasNewBelow, isAtEnd, toEnd, measure } = followEnd(area);
+const { hasNewBelow, isAtEnd, toEnd, measure, placed } = followEnd(area);
 const found = ref<string | null>(null);
 const isMissing = ref(false);
 
@@ -73,7 +73,7 @@ async function goTo(target: Target): Promise<void> {
   if (!element || !entry) return;
   if (chosen.saved) element.focus({ preventScroll: true });
   element.scrollTop += entry.getBoundingClientRect().top - element.getBoundingClientRect().top - aboveFound;
-  measure();
+  placed();
 }
 
 const section = useTemplateRef("section");

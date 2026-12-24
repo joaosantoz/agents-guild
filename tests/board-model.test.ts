@@ -399,3 +399,14 @@ test("a card opened by its label takes the place of the one left open in its pro
   await last("card").answer(done<CardAnswer>({ card: card(3), history: [] }));
   assert.deepEqual([shown().number, sent("card")], [3, [[1, 1], [2, 5], [1, 3]]]);
 });
+
+test("a label forgets the card left open in its project, so closing the new one leaves the board without a card", async () => {
+  const { model, last } = await opened();
+  void model.show(2);
+  void model.follow(1, 3);
+  await last("card").answer(done<CardAnswer>({ card: card(3), history: [] }));
+  model.close();
+  void model.show(2);
+  void model.show(1);
+  assert.deepEqual([model.opened.value, last("card").given], [null, [1, 3]]);
+});
