@@ -22,7 +22,7 @@ import { createBotCreation } from "./core/team/bots.ts";
 import { createTeamCommand } from "./core/team/command.ts";
 import { createMessages } from "./core/messages/messages.ts";
 import { deliveryRules } from "./core/team/queue.ts";
-import { hasQuestionOpen } from "./core/team/rules.ts";
+import { isSameTerminal } from "./core/team/rules.ts";
 import { createLinks } from "./core/terminals/links.ts";
 import { viewsOf } from "./core/terminals/views.ts";
 import { followDailyCopy, type CopyNotice } from "./core/team/daily-copy.ts";
@@ -185,7 +185,7 @@ async function start(path: string): Promise<void> {
   const links = createLinks({ terminals, now: () => performance.now(), after });
   let listedTerminals = noTerminals;
   let teamMessageSaved = nothing;
-  const messages = createMessages({ terminals, agents, isAsking: (session) => hasQuestionOpen(listedTerminals(), session), onBox: (session, held) => logged("The state of a message box wasn't saved", () => runningTeam?.queue.boxChanged(session, held), undefined), savedHeld: (session) => logged("The state of a message box couldn't be read", () => runningTeam?.queue.savedHeld(session) ?? null, "typed text"), answers: links.answers, isReachable: (machine) => machine === null || liveAgents.machineState(machine) === "connected", onChange: source.changed });
+  const messages = createMessages({ terminals, agents, listed: (session) => listedTerminals().find((terminal) => isSameTerminal(terminal, session)) ?? null, now: () => performance.now(), onBox: (session, held) => logged("The state of a message box wasn't saved", () => runningTeam?.queue.boxChanged(session, held), undefined), savedHeld: (session) => logged("The state of a message box couldn't be read", () => runningTeam?.queue.savedHeld(session) ?? null, "typed text"), answers: links.answers, isReachable: (machine) => machine === null || liveAgents.machineState(machine) === "connected", onChange: source.changed });
   const typed: typeof messages.typed = (session, keys) => {
     messages.typed(session, keys);
     runningTeam?.queue.typed(session);
@@ -232,6 +232,7 @@ async function start(path: string): Promise<void> {
     throw error;
   });
   const terminalsChanged = () => {
+    messages.terminalsChanged();
     source.changed();
     logged("The queue couldn't look at the terminals", () => runningTeam?.queue.terminalsChanged(), undefined);
   };

@@ -53,7 +53,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   const errors: string[] = [];
   const typed = new Set<string>();
   const uses = new Map<string, number>();
-  const boxes: { of: DeliveringOptions["boxOf"] } = { of: ({ address }) => ({ wasStopped: false, hasTypedText: typed.has(formatAddress(address)), uses: uses.get(formatAddress(address)) ?? 0 }) };
+  const boxes: { of: DeliveringOptions["boxOf"]; release: (address: string, createdAtMilliseconds: number) => void } = { release: () => undefined, of: ({ address }) => ({ wasStopped: false, hasTypedText: typed.has(formatAddress(address)), uses: uses.get(formatAddress(address)) ?? 0 }) };
   const broken = { conversations: false };
   const during = { read: (): unknown => null };
   const timers = new Set<{ readonly at: number; readonly run: () => void }>();
@@ -115,7 +115,10 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     actions = createTeamQueue({
       sight, sessions, queue, delivering,
       terminals: () => terminals.live(),
-      release: (address) => void released.push(address),
+      release: (address, createdAtMilliseconds) => {
+        released.push(address);
+        boxes.release(address, createdAtMilliseconds);
+      },
       onChange: () => void (changes += 1),
       now: () => clock.now,
       newRun: () => `run${(runs += 1)}`,

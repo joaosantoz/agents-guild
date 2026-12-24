@@ -29,8 +29,6 @@ export const hasLabelsOf = (terminal: Terminal, team: string, session: number): 
 export const isSameTerminal = (terminal: Terminal | null, { address, createdAtMilliseconds }: Session): terminal is Terminal =>
   terminal !== null && formatAddress(terminal.session.address) === formatAddress(address) && terminal.session.createdAtMilliseconds === createdAtMilliseconds;
 
-export const hasQuestionOpen = (terminals: readonly Terminal[], session: Session): boolean => terminals.some((terminal) => terminal.status?.state === "blocked" && isSameTerminal(terminal, session));
-
 export const wasClosedOnPurpose = (end: TerminalEnd | null): boolean => end?.reason === "killed" || (end?.reason === "exited" && end.exitCode === 0);
 
 export const isHere = ({ isLive, session }: Terminal): boolean => isLive && session.address.machine === null;

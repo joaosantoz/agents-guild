@@ -24,7 +24,7 @@ export const noBoxTexts: Readonly<Record<NonNullable<AgentView["noMessageBoxBeca
 export const heldTexts: Readonly<Record<NonNullable<AgentView["heldBecause"]>, string>> = {
   unconfirmedMessage: "A message wasn't confirmed. Look at the terminal.",
   stopped: "The agent was stopped, and its box may have the stopped message.",
-  typedText: "The terminal has typed text without Enter.",
+  typedText: "The terminal may have typed text or an open menu. Look at it.",
   serverStarted: "The server didn't see this terminal start. Look at it before the first message.",
 };
 

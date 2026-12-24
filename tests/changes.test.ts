@@ -249,6 +249,13 @@ test("when Git can't count them all at once it counts one by one, and only the f
   assert.deepEqual(changes.kind === "changes" && byPath(changes), { stays: change("added", counted(2, 0)), fails: change("added", "notCounted"), empty: change("added", counted(0, 0)), image: change("added", "binary") });
 });
 
+test("with core.ignoreStat in Git, the lines of new files are still counted", async (context) => {
+  const { git, write, read } = fixture(context);
+  git("config", "core.ignoreStat", "true");
+  write("new", "1\n2\n");
+  assert.deepEqual(byPath(await read()), { new: change("added", counted(2, 0)) });
+});
+
 test("a tab in a name doesn't mix the lines of two files", async (context) => {
   const { write, read, inTree } = fixture(context);
   write("a", "1\n");
