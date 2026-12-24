@@ -64,7 +64,7 @@ test("a copy with nothing open is saved and gives no notice", async (context) =>
 test("a copy of an older version is migrated first, and a failure after that keeps the notice for the next start", async (context) => {
   const folder = join(temporaryFolder(context), "team");
   const path = join(folder, "team.db");
-  const old = await openTeam({ rules: deliveryRules, folder, now: () => 1, migrations: known.filter(({ number }) => number < 9) });
+  const old = await openTeam({ rules: deliveryRules, folder, now: () => 1, migrations: known.slice(0, known.findIndex(({ sql }) => sql.includes("create table restore "))) });
   await old.close();
   writeIn(path, `${people}${messages}${asCopy}; create trigger broken before update of id on team begin select raise(abort, 'stopped'); end;`);
   await assert.rejects(openTeam({ rules: deliveryRules, folder, now: () => 9 }), /stopped/);
