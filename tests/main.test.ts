@@ -210,6 +210,7 @@ test("without the built page, the error says to build it", (context) => {
     await until(() => screen.includes("private words"));
     const attach = Number(execFileSync("ps", ["-A", "-o", "pid=,ppid=,args="], { encoding: "utf8" }).split("\n").map((line) => line.trim().split(/\s+/)).find(([, parent, ...command]) => parent === String(child.pid) && command.includes("attach"))?.[0]);
     assert.ok(isAlive(attach));
+    child.once("exit", () => session.run("label", address, "test=1"));
     await stop(signal);
     await until(() => !isAlive(attach));
     assert.equal(record().state, "live");
