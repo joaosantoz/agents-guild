@@ -115,6 +115,43 @@ test("a change that keeps the size, made in the same second as the index, is see
   assert.deepEqual(byPath(await read()), { kept: change("modified", counted(1, 1)) });
 });
 
+test("a git-lfs file that didn't change isn't listed, in a new worktree or after it was touched", async (context) => {
+  const { session, path, git, tree, write, worktrees, inTree } = fixture(context);
+  const clean = `${session.folder}/clean`;
+  writeFileSync(clean, `#!/bin/sh
+cat > ${session.folder}/content
+printf 'version https://git-lfs.github.com/spec/v1\\noid sha256:%s\\nsize %s\\n' "$({ sha256sum || shasum -a 256; } 2>/dev/null < ${session.folder}/content | cut -c 1-64)" $(($(wc -c < ${session.folder}/content)))
+`);
+  chmodSync(clean, 0o700);
+  git("config", "filter.lfs.clean", clean);
+  git("config", "filter.lfs.required", "true");
+  writeFileSync(`${path}/.git/info/attributes`, "*.bin filter=lfs\n");
+  const names = ["one.bin", "two * [x].bin"];
+  names.forEach((name) => write(name, `content of ${name}\n`));
+  inTree("add", ".");
+  inTree(...author, "commit", "--quiet", "--message=lfs");
+  const base = inTree("rev-parse", "HEAD");
+  assert.match(inTree("cat-file", "blob", "HEAD:one.bin"), /^version https:\/\/git-lfs/);
+  const nothing = { kind: "changes", files: [], leftOut: 0 };
+  assert.deepEqual(await worktrees.changesSince(null, tree, base), nothing);
+  names.forEach((name) => utimesSync(`${tree}/${name}`, new Date(0), new Date(0)));
+  const before = gitFolder(path);
+  assert.deepEqual(await worktrees.changesSince(null, tree, base), nothing);
+  assert.equal(gitFolder(path), before);
+  write("one.bin", "CONTENT of one.bin\n");
+  chmodSync(`${tree}/two * [x].bin`, 0o755);
+  const changed = await worktrees.changesSince(null, tree, base);
+  assert.deepEqual(changed.kind === "changes" && byPath(changed), { "one.bin": change("modified", "notCounted"), "two * [x].bin": change("modified", "notCounted") });
+});
+
+test("a tab in a name doesn't mix the lines of two files", async (context) => {
+  const { write, read, inTree } = fixture(context);
+  write("a", "1\n");
+  write("a\tb", "1\n2\n3\n");
+  inTree("add", ".");
+  assert.deepEqual(byPath(await read()), { a: change("added", counted(1, 0)), "a\tb": change("added", counted(3, 0)) });
+});
+
 test("a binary file that changed is told apart", async (context) => {
   const { write, read } = fixture(context);
   write("kept", new Uint8Array([0, 1]));
@@ -161,7 +198,7 @@ test("no program of the repository runs, and the lines of a filtered file aren't
   write("moved", "other\n");
   write("stored", "new\n");
   utimesSync(`${tree}/removed`, new Date(0), new Date(0));
-  assert.deepEqual(byPath(await read()), { kept: change("modified", "notCounted"), moved: change("modified", counted(1, 5)), stored: change("added", "notCounted") });
+  assert.deepEqual(byPath(await read()), { kept: change("unverified", "notCounted"), moved: change("modified", counted(1, 5)), stored: change("added", "notCounted") });
   assert.equal(existsSync(`${session.folder}/executed`), false);
 });
 
