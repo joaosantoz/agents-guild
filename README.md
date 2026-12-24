@@ -15,7 +15,7 @@ After that, a team of bots runs inside the workspace, with rooms, a board, messa
 
 A small Node server runs the `hc` command of Herdr, which keeps the terminals of the agents alive and says what each one is doing. The page is made with Vue and receives the state live. When the page or the server closes, the agents go on.
 
-So far the page shows the agents and the workspaces, live. Terminals, messages, new tasks and turning workspaces on and off come next. The design is written:
+So far the page shows the agents and the workspaces, live, and starts tasks. Terminals, messages and turning workspaces on and off come next. The design is written:
 
 - [Architecture](docs/architecture.md): the parts of the app, how they talk, what happens when something fails, and the decisions with their costs.
 - [Technical plan](docs/plan.md): the order of the pull requests, the tests, and the checks that can change the design.
@@ -38,6 +38,18 @@ The terminal shows an address that ends with a token. Open it in the browser. Wh
 The page puts the agents that need you at the top. Agents that run on the same computer as the server are in a closed group below the others, with the number that need attention. If Coder doesn't answer, the page says what to do and keeps showing the agents.
 
 Ctrl+C stops the server and leaves the agents running. The terminal also shows one line for each request, with the method, the route and the result.
+
+## Starting a task
+
+"New task" asks for a repository of the [configuration](#configuration), a base, the name of a new branch, an agent and a prompt. The app creates the branch and a worktree for it, then starts the agent there. The task runs in a workspace that accepts tasks, or on the same computer as the server if the configuration has no `coder` section. It needs `git`, `realpath` and `test` there.
+
+The app doesn't run `git fetch`. The form shows the commit of the base and its age, so fetch in a terminal first if it is old.
+
+The folder of the worktree has the name of the branch, with `-` in the place of `/`. `fix/login` and `fix-login` would use the same folder, so the second one is refused.
+
+When something fails, the form says what was left. If the agent doesn't start, the worktree stays and the form shows its path. If the app can't tell whether the agent started, it says so and doesn't try again. Look at the list of agents before you start another one.
+
+The app never deletes a worktree or a branch. When you no longer need them, use `git worktree remove` and `git branch -d` in a terminal.
 
 ## Configuration
 
@@ -87,5 +99,7 @@ npm run check
 ```
 
 `check` runs the types, the lint, the build of the page and the tests, each of which is also a script of its own. `npm test` builds the page first. The tests use a false `hc` and a false `coder`. If `hc` is installed, some also run with the real one, in a private session with its own temporary home folder, so your terminals aren't touched. The tests also compare the imports between the folders with the [diagram of the modules](docs/architecture.md#modules) and the [table of packages](docs/architecture.md#libraries). To allow a new import between modules or a new package, change the document first.
+
+To see whether a workspace has what the app needs, run `sh scripts/check-workspace` there. It changes nothing and prints only `passed` or `failed` for each check of [gate G0](docs/plan.md#g0-what-the-workspace-has), so you can share the result.
 
 GitHub runs the same checks on Linux for each pull request, and on macOS too after the merge. Run them on a Mac before you open one.

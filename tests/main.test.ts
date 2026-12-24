@@ -1,72 +1,17 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { once } from "node:events";
-import test, { type TestContext } from "node:test";
-import { fileURLToPath } from "node:url";
-import { WebSocket } from "ws";
+import test from "node:test";
 import type { ApplicationState } from "../contract/state.ts";
 import { rowsOf } from "../web/agents/rows.ts";
+import { configure, freePort, isAlive, root, run } from "./running.ts";
 import { fakeSession, privateSession, realHc, type Session, until } from "./sessions.ts";
 
-const root = fileURLToPath(new URL("../", import.meta.url));
 const coder = { url: "https://coder.example.com", command: `${root}tests/fakes/coder.ts` };
 const hc = realHc();
 const statusCommand = (state: string) => `printf '\\033]7501;state=${state}:app=droid\\033\\\\'`;
-
-async function freePort(): Promise<number> {
-  const server = createServer().listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = server.address() as AddressInfo;
-  server.close();
-  return port;
-}
-
-function isAlive(pid: number): boolean {
-  try {
-    return process.kill(pid, 0);
-  } catch {
-    return false;
-  }
-}
-
-function configure(session: Session, configuration: object): string {
-  const path = `${session.folder}/config.json`;
-  writeFileSync(path, JSON.stringify({ hc: session.options.command, agents: { droid: [`${session.folder}/droid`] }, ...configuration }));
-  return path;
-}
-
-async function run(context: TestContext, session: Session, configuration: object = {}) {
-  const path = configure(session, { port: await freePort(), ...configuration });
-  const child = spawn(process.execPath, [`${root}server/main.ts`, path], { env: { ...session.options.environment, FAKE_CODER_FOLDER: session.folder }, stdio: ["ignore", "pipe", "pipe"] });
-  const exited = once(child, "exit");
-  let output = "";
-  let log = "";
-  child.stdout.on("data", (data) => void (output += data));
-  child.stderr.on("data", (data) => void (log += data));
-  await until(() => output.includes("\n"));
-  const [, origin = "", token = ""] = /^Open (\S+)\/#token=(\S+)\n$/.exec(output) ?? assert.fail(output);
-  const states: ApplicationState[] = [];
-  const socket = new WebSocket(`${origin.replace("http", "ws")}/api/state`, ["agents-guild", `token.${token}`], { origin });
-  socket.on("message", (data) => void states.push(JSON.parse(String(data))));
-  const eventsPid = () => {
-    const lines = execFileSync("ps", ["-A", "-o", "pid=,ppid=,args="], { encoding: "utf8" }).split("\n").map((line) => line.trim().split(/\s+/));
-    return Number(lines.find(([, parent, ...command]) => parent === String(child.pid) && command.join(" ").endsWith("events --json"))?.[0] ?? 0);
-  };
-  const stop = async (signal: NodeJS.Signals) => {
-    await until(() => eventsPid() !== 0);
-    const pid = eventsPid();
-    child.kill(signal);
-    const [code] = await exited;
-    await until(() => !isAlive(pid));
-    return code;
-  };
-  context.after(async () => {
-    if (child.exitCode === null && child.signalCode === null) await stop("SIGTERM");
-  });
-  return { child, origin, token, states, eventsPid, stop, log: () => log };
-}
 
 const texts = (state: ApplicationState | undefined) => rowsOf(state?.agents ?? [], new Map(), Date.now() + 5000).map(({ text }) => text);
 

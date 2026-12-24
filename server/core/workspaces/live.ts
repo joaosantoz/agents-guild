@@ -43,3 +43,8 @@ export function followWorkspaces({ machines, after, onChange }: LiveWorkspacesOp
     },
   };
 }
+
+export function acceptsTasksAt(machine: string | null, known: KnownWorkspaces | null, linkOf: (machine: string) => MachineLink["state"] | null): boolean {
+  if (known === null || machine === null) return known === null && machine === null;
+  return known.kind === "listed" && known.workspaces.some((workspace) => workspace.machine === machine && acceptsTasks(workspace, linkOf(machine)));
+}

@@ -1,4 +1,11 @@
+export type TaskOptions = {
+  readonly runsOnThisComputer: boolean;
+  readonly repositories: readonly { readonly name: string; readonly defaultBase: string }[];
+  readonly agents: readonly string[];
+};
+
 export type NewTaskRequest = {
+  readonly id: string;
   readonly machine: string | null;
   readonly repository: string;
   readonly baseReference: string;
@@ -33,5 +40,6 @@ export type ErrorAnswer = {
     readonly code: string;
     readonly message: string;
     readonly worktreePath?: string;
+    readonly isUnconfirmed?: true;
   };
 };
