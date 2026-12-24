@@ -92,7 +92,7 @@ Dotted lines are the team, which comes after version 1.
 | Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to begin a conversation with a chosen id and how to resume it | `droid`, `devin`, and `claude` for the team |
 | Conversations | which conversation received a message and where in it, what was written since a position, in parts, the last part and the ones before it for the page, and if a conversation exists | `claude`, `droid`, `devin` |
 | Machines | the list, turn on, turn off, the date of deletion | `coder` |
-| Worktrees | check the base and the branch, create the worktree | `git`, which runs through the port of terminals |
+| Worktrees | check the base and the branch, create the worktree, and read what a task changed, only when someone asks | `git`, which runs through the port of terminals |
 | Store | the queue, the rooms and the board of the team | `node:sqlite` |
 | Processes | the parents of a process, to know which bot runs the command | `ps` |
 | Folders | the real path of the folder of a bot, and a new file in it that never replaces one that exists | `files` |
@@ -518,6 +518,30 @@ The agent received nothing.
 
 These tests have limits. The VM shares its kernel with the host, so only the files on LazyFS lose what was not synced, and the state of `hc` did not go through a real loss of power. LazyFS imitates the disk. The stand-in looks for the number of the message, not for a random mark. The send was cut while it waited, not while it typed. Droid, Devin and Coder were not tested.
 
+## Board
+
+The board records work and types in no terminal. A card is in Backlog, To do, Doing or Done, and it changes column only when somebody moves it. Its number comes from a counter of the project, so `ONE-1` and `TWO-1` can both exist and the number of a removed card isn't used again.
+
+Every change says the `version` of the card that it read. If the card has another version, the change is refused and the answer brings the present card. An approval follows the same rule, so nobody approves a text that changed after they read it.
+
+| Action | Who can do it |
+| --- | --- |
+| Create a card, or comment on one | the user and any bot of the project |
+| Edit, move or assign a card | the user, a bot with `manage the board`, and the bot that created the card or has it |
+| Approve | the user, and a bot with `manage the board` if the idea isn't its own and the user hasn't approved the card yet |
+| Take back an approval | the user. A bot with `manage the board` takes back only the ones that bots gave |
+| Fix a card in its place, remove one, or give `manage the board` | only the user |
+
+- **The idea belongs to the bot that created the card,** unless it names another bot at the creation. It can't say that the idea came from the user. A bot with the permission could otherwise approve its own idea under that name.
+- **A bot says why it approves a card or takes an approval back.** The reason stays in the history. The user can leave it out.
+- **An edit keeps the approval.** The card shows which of its title, details and "done when" changed since the last approval, with the text before and after. These come from the history, and a new approval starts the count again.
+- **A bot can't move a card that the user fixed,** or put above it a card that was below it or in another column.
+- **When a bot is removed,** its cards stay on the board without a bot, and the app writes this in their history. Who created the card and whose idea it was don't change.
+
+The change, its rows in `card_change` and the new version are one transaction, which also reads the permission of the bot. A comment is a row of `card_change` too. It needs no version and doesn't change it, because a comment would otherwise refuse the edit that somebody else is writing.
+
+The order of a column is a whole number for each card. A move writes again only the numbers that change: from the last to the first place of a column with 200 cards, the median was 6 ms and the slowest of 50 moves took 17 ms, on a busy Mac.
+
 ## Data of the team
 
 ```mermaid
@@ -530,7 +554,10 @@ erDiagram
   BOT |o--o{ MESSAGE : writes
   ROOM ||--o{ MEMBER : has
   ROOM |o--o{ MESSAGE : holds
-  CARD |o--o{ MESSAGE : holds
+  CARD ||--o{ CARD_CHANGE : "keeps every"
+  CARD |o--o| CARD_CHANGE : "is approved by"
+  BOT |o--o{ CARD_CHANGE : makes
+  BOT ||--o{ PERMISSION : has
   MESSAGE ||--o{ DELIVERY : "goes out as"
   MESSAGE ||--o{ MENTION : names
   BOT ||--o{ MENTION : "is named in"
@@ -594,7 +621,6 @@ erDiagram
     text author "user, bot or app, never empty"
     int author_bot FK
     int room FK
-    int card FK
     text text
     int depth "answers since the user wrote"
   }
@@ -639,9 +665,33 @@ erDiagram
   CARD {
     int id PK
     int project FK
+    int number "its own in the project"
     text title
-    text state
+    text details
+    text done_when
+    text place "backlog, todo, doing or done"
+    int position
+    int is_fixed "only the user moves it"
     int bot FK
+    int created_by FK "empty for the user"
+    int idea_of FK "empty for the user"
+    int approval FK
+    int version
+    int removed_ms
+  }
+  CARD_CHANGE {
+    int id PK
+    int card FK
+    text author "user, bot or app"
+    int author_bot FK
+    text field
+    text previous
+    text value
+    text reason
+  }
+  PERMISSION {
+    int bot PK
+    text name PK "manage the board"
   }
 ```
 
