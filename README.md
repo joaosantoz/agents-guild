@@ -129,6 +129,16 @@ To approve a card you have to see the text that you are approving. Save or drop 
 
 What you type and don't save stays while the page is open. A reload loses it.
 
+## Search
+
+In a server with a team, the `Search` button opens a popup that searches the bots, rooms, messages, cards and comments of one project. On a Mac, `⌘K` opens it too, also from a terminal. On other systems it is `Ctrl+K`, except in a terminal, where the key goes to the program. The shortcut does nothing while another dialog is open.
+
+Accents and capitals don't matter, every word has to be in the text, and the last one can be incomplete. The arrows choose a result, Enter opens it, and Esc goes back to where you were typing, with your text as it was.
+
+A message opens in its room or conversation, outlined, and a comment opens its card. The page looks for a message in the last ten parts of the last conversation of the bot. If it isn't there, or the file of the conversation is gone, the page says so and shows the text that the app saved.
+
+What you type in a terminal, and its answer, isn't searched. While the server is still preparing the search, the popup says that a result may be missing.
+
 ## Notes
 
 In a server with a team, the `Notes` button shows the notes of the project you choose. A note is one line of up to 300 characters, written by you or by a bot. Decisions come first, then the newest notes, and `Show more` loads the rest.

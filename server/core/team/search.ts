@@ -1,4 +1,5 @@
-import { type FoundText, type SearchAuthor, SearchError, type SearchPlace, type SearchProblem, type SearchStore } from "../ports/search.ts";
+import { type FoundText, type SavedMessage, type SearchAuthor, SearchError, type SearchPlace, type SearchProblem, type SearchStore } from "../ports/search.ts";
+import { startOf } from "./text.ts";
 
 export const longestSearch = 200;
 export const mostResults = 20;
@@ -8,6 +9,7 @@ export const searchMilliseconds = 50;
 export const lookEveryMilliseconds = 60_000;
 export const retryAfterMilliseconds = 60_000;
 
+const longestText = 64 * 1024;
 const pieceBefore = 60;
 const pieceLength = 200;
 const spareForLetter = 40;
@@ -68,6 +70,8 @@ export function pieceOf(texts: readonly string[], words: readonly string[]): Pie
   const matches = [...piece.matchAll(tokens)].filter(([token]) => isWanted(folded(token))).map(({ 0: token, index }) => [index, index + token.length] as const);
   return { text: piece.replaceAll(/\s/g, " "), matches, isCutBefore: start > 0, isCutAfter: end < text.length };
 }
+
+export type ShownMessage = SavedMessage & { readonly cutFrom: number | null };
 
 export type SearchOptions = {
   readonly store: SearchStore;
@@ -145,6 +149,13 @@ export function createSearch({ store, now, after, tell }: SearchOptions) {
       const all = [...named, ...answer.texts.toSorted((first, second) => second.atMilliseconds - first.atMilliseconds)];
       const results = all.slice(0, mostResults).map(({ texts, ...found }) => ({ ...found, piece: pieceOf(texts, words) }));
       return { kind: "found", results, hasMore: all.length > mostResults, isComplete: answer.isComplete };
+    },
+
+    message: (project: number, bot: number, message: number): ShownMessage | null => {
+      const saved = store.message(project, bot, message);
+      if (!saved) return null;
+      const text = startOf(saved.text, longestText);
+      return { ...saved, text, cutFrom: text.length < saved.text.length ? saved.text.length : null };
     },
 
     stop: () => {

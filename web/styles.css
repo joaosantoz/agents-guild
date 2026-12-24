@@ -697,3 +697,55 @@ dialog.opened {
   outline-offset: 6px;
   border-radius: 4px;
 }
+
+dialog.search {
+  width: min(720px, calc(100vw - 32px));
+  margin-top: 10vh;
+  max-height: 80vh;
+}
+
+.searchField {
+  display: flex;
+  gap: 10px;
+}
+
+.searchField input {
+  flex: 1;
+  min-width: 0;
+}
+
+.search ul {
+  max-height: 55vh;
+  margin: 10px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.search li {
+  padding: 8px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.search li[aria-selected="true"] {
+  background: light-dark(#e3ecfb, #2a3a55);
+}
+
+.savedText {
+  max-height: 40vh;
+  margin: 8px 0;
+  overflow-y: auto;
+}
+
+mark {
+  color: inherit;
+  background: light-dark(#ffe9a8, #6b5312);
+}
+
+kbd {
+  margin-left: 4px;
+  color: var(--quiet);
+  font: inherit;
+  font-size: 13px;
+}
