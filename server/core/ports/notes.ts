@@ -19,7 +19,11 @@ export type RemovedNote = { readonly kind: "removed" | "alreadyRemoved" | "notYo
 
 export type ListedNotes = { readonly kind: "notes"; readonly notes: readonly Note[]; readonly left: number } | { readonly kind: "notFound" | "notACaller" };
 
+export type DecidedNote = { readonly kind: "decided" | "alreadyDecided"; readonly note: number } | { readonly kind: "removed" | "notFound" };
+
 export interface NoteStore {
+  revision(): string;
+  decide(project: number, note: number, nowMilliseconds: number): DecidedNote;
   list(caller: NoteCaller, after: number | null, most: number): ListedNotes;
   add(caller: NoteCaller, note: NewNote, mostOfBot: number, nowMilliseconds: number): AddedNote;
   remove(caller: NoteCaller, note: number, nowMilliseconds: number): RemovedNote;

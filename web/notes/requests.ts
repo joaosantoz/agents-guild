@@ -1,0 +1,29 @@
+import type { NewNoteRequest, NoteListAnswer, SavedNoteAnswer } from "../../contract/notes.ts";
+import type { ErrorAnswer } from "../../contract/requests.ts";
+import type { Ask } from "../connection.ts";
+
+export type Sent<Answer> = { readonly kind: "done"; readonly answer: Answer } | { readonly kind: "refused"; readonly message: string };
+
+const noAnswer = "The server didn't answer. It is safe to try again.";
+
+async function request<Answer>(ask: Ask, path: string, body?: object): Promise<Sent<Answer>> {
+  try {
+    const response = await ask(`/api/notes/${path}`, body);
+    const text = await response.text();
+    const answer: unknown = text ? JSON.parse(text) : null;
+    return response.ok ? { kind: "done", answer: answer as Answer } : { kind: "refused", message: (answer as ErrorAnswer).error.message };
+  } catch {
+    return { kind: "refused", message: noAnswer };
+  }
+}
+
+export type NoteRequests = ReturnType<typeof noteRequests>;
+
+export function noteRequests(ask: Ask, project: number) {
+  return {
+    list: (after: number | null) => request<NoteListAnswer>(ask, `${project}${after === null ? "" : `?after=${after}`}`),
+    save: (note: NewNoteRequest) => request<SavedNoteAnswer>(ask, `${project}`, note),
+    decide: (note: number) => request<null>(ask, `${project}/${note}/decide`, {}),
+    remove: (note: number) => request<null>(ask, `${project}/${note}/remove`, {}),
+  };
+}

@@ -25,6 +25,24 @@ export function createNoteStore(database: DatabaseSync): NoteStore {
   }
 
   return {
+    revision: () => {
+      const row = one("select (select max(id) from note) as last, (select count(*) from note where removed_ms is null) as active");
+      return `${Number(row?.["last"])}:${Number(row?.["active"])}`;
+    },
+
+    decide: (project, id, nowMilliseconds) =>
+      inTransaction(database, () => {
+        const note = one("select text, same_as, is_decision, removed_ms from note where id = ? and project = ?", id, project);
+        if (!note) return { kind: "notFound" };
+        const same = String(note["same_as"]);
+        const active = one("select id from note where project = ? and same_as = ? and is_decision = 1 and removed_ms is null", project, same);
+        if (active) return { kind: "alreadyDecided", note: Number(active["id"]) };
+        if (note["removed_ms"] !== null) return { kind: "removed" };
+        run("update note set removed_ms = ?, removed_by = 'user' where id = ?", nowMilliseconds, id);
+        const { lastInsertRowid } = run("insert into note (project, text, same_as, author, is_decision, created_ms) values (?, ?, ?, 'user', 1, ?)", project, String(note["text"]), same, nowMilliseconds);
+        return { kind: "decided", note: Number(lastInsertRowid) };
+      }),
+
     list: (caller, after, most) => {
       const place = placeOf(caller);
       if (!place) return { kind: "notACaller" };

@@ -359,6 +359,14 @@ dialog .actions {
   white-space: pre-line;
 }
 
+.note .text {
+  overflow-wrap: anywhere;
+}
+
+.note button {
+  font-size: 13px;
+}
+
 .delivery .situation,
 .delivery button {
   font-size: 13px;
