@@ -507,7 +507,15 @@ A message in a room makes a delivery only for the bots that it calls. `@name` ca
 - If `hc` refuses the text of a room, its delivery waits again. If another call already waits there, its message goes with that one instead. If the bot is no longer a member, the delivery is cancelled. A waiting delivery without a text for its bot is cancelled at the next claim, so it doesn't stop the messages behind it.
 - When a bot leaves or the room is removed, its waiting deliveries are cancelled with the reason. The bots that wrote get no notice about a delivery in a room, because its state is in the room.
 
-Posting the answer of a turn in the room isn't built yet. Until then, the database refuses to save it.
+The answer enters the room in the transaction that ends the delivery, so a stop of the server between the two can't lose it or post it twice. It can call other bots, and it is one deeper than the deepest call that the delivery carried.
+
+- **`PASS` posts nothing.** It has to be the whole answer, in capitals, with or without a final period. The delivery ends as `finished` with the reason, and so does a turn that ends without text.
+- **An answer that the room can't accept also ends its delivery.** It is over 100,000 bytes or has a control character. The app writes the problem in the room and to the bots that called, and the answer stays only in the conversation of the bot.
+- If the bot left the room, or the room was removed, nothing is posted, and the reason is saved. A turn that was stopped posts nothing either.
+- **Text that the user types in the terminal after the turn ended begins another turn,** and its answer stays out of the room. Text typed while the bot still answers the room enters the same turn, so the last answer of that turn is posted even if it is about that text.
+- A delivery counts in the pair of each bot that called. It is held only when all its calls come from held pairs.
+
+The queue of the server still holds the calls of rooms, with a reason that the page shows.
 
 ### How the page writes in a room
 
@@ -540,28 +548,23 @@ A room that was removed isn't in the state, and its messages can't be read by th
 
 ### Whose turn it is in a room
 
-Bots called by the same message answer one at a time, in the order of the call, so that each one reads the answers before its own. `turnsOf`, in `core/team/room-turns.ts`, decides it from the calls of a message, the time when the count began and the time now. The state of the page has the result for each room in `turns`:
+The bots called in a room answer one at a time, in the order of the calls of all its messages, so that each one reads the answers before its own. A delivery has the place of its oldest call. `turnsIn`, in `core/team/room-turns.ts`, decides it inside the claim. The state of the page has the result for each room in `turns`:
 
 | Turn | When |
 | --- | --- |
 | `answering` | the message is being sent to the bot, or the bot has it and hasn't ended its turn |
 | `next` | the bot is the first of those that still have to answer |
-| `waits` | another bot called before it has the turn, or the count hasn't begun |
+| `waits` | another bot has the turn, or the count hasn't begun |
 | `passed` | the bot can't answer now, or had its 2 minutes, and the reason says which |
 
-- **A bot that is off, held or in another turn is passed over at once.** It takes no time from the next one, and answers when it can.
-- **Every other bot has 2 minutes.** They count from the end of the turn before it, or for the first bot from the message or the start of the count, the later one. Then the next bot goes too, even if this one is still answering.
-- **Only the oldest call of a delivery has a turn.** When one delivery carries calls of several messages, the later ones don't appear in `turns`, but the bots called after them still wait for that bot.
+- **A bot loses the turn at once if it is off, held, in another turn or with a question open from other work.** A question inside its answer to the room doesn't count.
+- **Every other bot has 2 minutes.** They count from the latest of these: its call, the end of the turn before it, the last turn lost in the room, and the start of the count. Then the next bot goes too, even if this one is still answering. An answer that comes later enters the room when it arrives.
+- **A lost turn is saved in `mention.passed_ms`,** and the bot doesn't get it back when it is turned on or released. A new call that joins the same delivery doesn't reserve another turn.
+- **Bots that lost the turn go when nobody has it,** one at a time, in the order in which they lost it. Calls made before the loss go first. Calls made after it wait up to 10 s for each of these bots that is ready, so a busy room can't leave them behind forever. While one of them answers, the others wait 2 minutes at most.
+- **"Call again" and a call over the limit take a place at the end,** by the time when the user made them, in `mention.made_ms`.
+- **The start of the count is saved in `team.counting_since_ms`.** The first use saves it and the end of a pause moves it. A restart of the server doesn't, so restarts in a row can't delay the next bot. While the team is paused or `hc` is disconnected, no bot loses the turn.
 
-Only the function and the field in the state exist today. The count never begins, so the page has the order and who was passed over, and no bot is `next`.
-
-Before the queue asks this function and the count begins, these parts have to be built:
-
-- **The start of the count is saved,** so that a server that starts again doesn't begin the 2 minutes again.
-- **A call made late has its own time.** The database doesn't save when the user pressed "Call again" or made a call over the limit, so today the function counts from the message. Two bots called again after 10 minutes would both be `passed` at once, and neither would wait for the other.
-- **A lost turn is saved, and the next bot has 2 whole minutes from then.** Today, a bot that is turned off or held in the middle of its turn shortens the time of the next one.
-- **A bot with a question open from other work is passed over at once.** Today it takes its 2 minutes.
-- **A bot that lost its turn doesn't take it back.** Today, a bot that was turned on, was released or ended another turn returns to its place. With the first of four bots off, the fourth is `next` after 5 minutes. If the first is turned on then, the third is `next` again and the fourth waits.
+The turn holds only the messages of that room. Direct messages and other rooms go on. In the state of the page, the count never begins until the queue sends the calls of rooms, so no bot is `next` there.
 
 ### When a turn ends
 
@@ -776,6 +779,7 @@ erDiagram
     int project FK
     text name
     int removed_ms
+    int last_pass_ms "the last turn lost"
   }
   MEMBER {
     int room PK
@@ -791,6 +795,8 @@ erDiagram
     text kind "call, over the limit or name"
     int waits "no delivery carries it yet"
     int carried_by FK
+    int made_ms "when the user made the call late"
+    int passed_ms "when the bot lost its turn"
   }
   MESSAGE {
     int id PK

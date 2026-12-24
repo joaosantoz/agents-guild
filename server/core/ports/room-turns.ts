@@ -1,22 +1,33 @@
-import type { DeliveryState } from "./deliveries.ts";
+import type { Author, DeliveryState } from "./deliveries.ts";
 
-export type TurnCall = {
+export type RoomCall = {
+  readonly message: number;
+  readonly author: Author;
+  readonly calledAtMilliseconds: number;
+  readonly position: number;
+  readonly passedAtMilliseconds: number | null;
+};
+
+export type RoomCalled = {
+  readonly delivery: number;
   readonly bot: number;
-  readonly state: DeliveryState | null;
-  readonly endedAtMilliseconds: number | null;
-  readonly isOldestOfDelivery: boolean;
+  readonly state: DeliveryState;
+  readonly calls: readonly RoomCall[];
+  readonly sendingAtMilliseconds: number | null;
   readonly isBotOn: boolean;
   readonly isBotHeld: boolean;
   readonly isInAnotherTurn: boolean;
 };
 
-export type TurnMessage = {
+export type RoomLine = {
   readonly room: number;
-  readonly message: number;
-  readonly writtenAtMilliseconds: number;
-  readonly calls: readonly TurnCall[];
+  readonly called: readonly RoomCalled[];
+  readonly lastEndAtMilliseconds: number | null;
+  readonly lastPassAtMilliseconds: number | null;
+  readonly lastLateTurn: { readonly sendingAtMilliseconds: number; readonly endedAtMilliseconds: number } | null;
 };
 
 export interface RoomTurnsStore {
-  turnMessages(): readonly TurnMessage[];
+  roomLines(): readonly RoomLine[];
+  countingSince(): number | null;
 }

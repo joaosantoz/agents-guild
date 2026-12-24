@@ -75,7 +75,7 @@ test("two bots that call each other after a message of the user stop at the thir
   assert.deepEqual(kinds, [[{ bot: 1, kind: "call" }], [{ bot: 1, kind: "call" }], [{ bot: 1, kind: "over the limit" }]]);
 });
 
-test("an answer is one deeper than the lowest depth among its calls", () => assert.equal(depthOfAnswer([2, 0, 1]), 1));
+test("an answer is one deeper than the greatest depth among its calls", () => assert.equal(depthOfAnswer([0, 2, 1]), 3));
 
 test("call again needs a turn that failed or was interrupted, and no other call open", () => {
   const refusals = (["waiting", "sending", "arrived", "unconfirmed", "finished", "cancelled"] as const).map((state) => refusalOfCallAgain({ state, hasCallsToBring: true, hasOpenCall: false }));

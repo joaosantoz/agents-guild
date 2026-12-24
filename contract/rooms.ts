@@ -26,7 +26,7 @@ export type RoomTurnView = { readonly bot: number; readonly message: number } & 
   | { readonly kind: "answering"; readonly untilMilliseconds: number | null }
   | { readonly kind: "next"; readonly untilMilliseconds: number }
   | { readonly kind: "waits"; readonly for: number | null; readonly untilMilliseconds: number | null }
-  | { readonly kind: "passed"; readonly because: "botOff" | "botHeld" | "inAnotherTurn" | "noAnswer" }
+  | { readonly kind: "passed"; readonly because: "botOff" | "botHeld" | "inAnotherTurn" | "questionOpen" | "noAnswer" }
 );
 
 export type RoomView = {

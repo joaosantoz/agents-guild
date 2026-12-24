@@ -1,4 +1,4 @@
-import type { Author, Decide, DeliveryRules, DeliveryState } from "./deliveries.ts";
+import type { Author, Decide, DeliveryRules, DeliveryState, Reason } from "./deliveries.ts";
 
 export type Member = { readonly bot: number; readonly name: string };
 
@@ -50,11 +50,15 @@ export type CallAgainRefusal = "turnNotFailed" | "alreadyCalledAgain" | "another
 
 export type RoomClosing = "roomRemoved" | "leftRoom" | "joinedCall" | "notInRoom";
 
+export type RoomAnswer = { readonly kind: "posted"; readonly text: string } | { readonly kind: "notPosted"; readonly because: Reason };
+
 export type RoomRules = {
   readonly callsOf: (message: NewRoomMessage) => RoomCalls;
   readonly roomTextOf: (delivery: RoomDelivery) => RoomText | null;
   readonly refusalOfCallAgain: (turn: { readonly state: DeliveryState; readonly hasCallsToBring: boolean; readonly hasOpenCall: boolean }) => CallAgainRefusal | null;
   readonly closed: (because: RoomClosing) => Decide;
+  readonly answerOf: (text: string) => RoomAnswer;
+  readonly refusedAnswerText: (refused: { readonly bot: string; readonly room: string; readonly problem: string }) => string;
 };
 
 export type TeamRules = DeliveryRules & { readonly rooms: RoomRules };
@@ -92,6 +96,6 @@ export interface RoomStore {
   removeMember(room: number, bot: number, nowMilliseconds: number): "removed" | "notFound";
   callsIn(room: number, text: string): CalledBots | null;
   saveMessage(message: NewUserMessage, nowMilliseconds: number): SavedUserMessage;
-  callAgain(delivery: number): NewCall | { readonly kind: CallAgainRefusal | "notMember" | "notFound" };
-  callOverLimit(message: number, bot: number): NewCall | { readonly kind: "alreadyCalled" | "notMember" | "notFound" };
+  callAgain(delivery: number, nowMilliseconds: number): NewCall | { readonly kind: CallAgainRefusal | "notMember" | "notFound" };
+  callOverLimit(message: number, bot: number, nowMilliseconds: number): NewCall | { readonly kind: "alreadyCalled" | "notMember" | "notFound" };
 }

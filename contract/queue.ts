@@ -3,7 +3,8 @@ export type WaitReason =
   | { readonly kind: "boxMayHaveText"; readonly because: BoxHeld }
   | { readonly kind: "terminal"; readonly because: "unreachable" | "notStartedAsAgent" | "ownedByAnotherServer" | "outlivesItsProgram" | "programNotRunning" | "unknown" | "anotherTerminal" }
   | { readonly kind: "tooEarly" | "limitOfPair"; readonly untilMilliseconds: number }
-  | { readonly kind: "pairHeld"; readonly sinceMilliseconds: number };
+  | { readonly kind: "pairHeld"; readonly sinceMilliseconds: number }
+  | { readonly kind: "waitsTurn"; readonly for: number; readonly untilMilliseconds: number | null };
 
 export type BoxHeld = "stopped" | "typed text" | "unconfirmed message";
 
