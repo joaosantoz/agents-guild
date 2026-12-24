@@ -6,6 +6,7 @@ import { attentionText, receivedTimes, rowsOf, type AgentRow, type ReceivedTimes
 import { saveSeenTurns, storedTurns, type SeenTurns } from "./agents/seen.ts";
 import { askServer, followServer, serverAt, type Connection } from "./connection.ts";
 import { chosenBot, showConversationOf } from "./conversation/chosen.ts";
+import { dropOldDrafts, type LiveOwners } from "./drafts.ts";
 import InboxSection from "./inbox/InboxSection.vue";
 import type { Place } from "./inbox/lines.ts";
 import { waitingText } from "./inbox/tabs.ts";
@@ -51,6 +52,13 @@ const attention = computed(() => attentionText(rows.value));
 const waitingInChats = computed(() => waitingText(state.value?.inbox ?? null, "chats"));
 const waitingInRooms = computed(() => waitingText(state.value?.inbox ?? null, "rooms"));
 const notices = computed(() => noticesOf(connection.value, state.value));
+
+const draftOwners = computed(() => {
+  const team = state.value?.team;
+  if (team?.kind !== "ready") return null;
+  return JSON.stringify({ team: team.id, bots: team.bots.map(({ id }) => id), rooms: state.value?.rooms?.map(({ id }) => id) ?? null } satisfies LiveOwners);
+});
+watch(draftOwners, (owners) => owners && dropOldDrafts(JSON.parse(owners), () => localStorage, Date.now()));
 
 function show(next: ApplicationState): void {
   now.value = Date.now();

@@ -132,11 +132,11 @@ async function turnOn(team: LiveTeam, id: number): Promise<Answer> {
   return "address" in result ? withAddress(openingRefusals[result.kind], result.address) : openingRefusals[result.kind];
 }
 
-export function createTeamReader(team: LiveTeam, queue: Pick<TeamQueue, "view">, restores: Pick<TeamRestores, "list">, agents: readonly string[], log: (text: string) => void): () => TeamState {
+export function createTeamReader(id: string, team: LiveTeam, queue: Pick<TeamQueue, "view">, restores: Pick<TeamRestores, "list">, agents: readonly string[], log: (text: string) => void): () => TeamState {
   let isFailing = false;
   return () => {
     try {
-      const state: TeamState = { kind: "ready", projects: team.projects(), agents, bots: team.bots(), leftOver: team.leftOver(), queue: queue.view(), restores: restores.list() };
+      const state: TeamState = { kind: "ready", id, projects: team.projects(), agents, bots: team.bots(), leftOver: team.leftOver(), queue: queue.view(), restores: restores.list() };
       isFailing = false;
       return state;
     } catch (error) {
