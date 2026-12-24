@@ -31,6 +31,7 @@ import { createLiveTeam, type LiveTeam } from "./core/team/live.ts";
 import { createConversation } from "./core/team/conversation.ts";
 import { createRoomMessages } from "./core/team/room-messages.ts";
 import { announcedRooms, createRoomsPage } from "./core/team/rooms-page.ts";
+import { createTeamRestores } from "./core/team/restores.ts";
 import { createSessions } from "./core/team/sessions.ts";
 import { createDelivering, type Delivering } from "./core/team/delivering.ts";
 import { followLongWaits } from "./core/team/long-waits.ts";
@@ -43,6 +44,7 @@ import { readPage, type Page } from "./http/page.ts";
 import { workspaceRoutes } from "./http/workspaces.ts";
 import { createAccess, startServer } from "./http/server.ts";
 import { applicationStateOf, createStateSource } from "./http/state.ts";
+import { restoreRoutes } from "./http/restores.ts";
 import { boardRoutes } from "./http/board.ts";
 import { changesRoutes } from "./http/changes.ts";
 import { taskRoutes } from "./http/tasks.ts";
@@ -210,7 +212,8 @@ async function start(path: string): Promise<void> {
   const options = { runsOnThisComputer: configuration.coder === null, repositories: repositories.map(({ name, defaultBase }) => ({ name, defaultBase })), agents: taskAgents.map(({ name }) => name) };
   const programs = programsOf(configured);
   const runningTeam = configuration.team && team && createTeam({ folder: configuration.team.folder, team, terminals, agents, programs, live: () => listedTerminals(), messages, onChange: source.changed });
-  const readTeam = runningTeam && createTeamReader(runningTeam.live, runningTeam.queue, [...programs.keys()], writeLog);
+  const restores = team && runningTeam && createTeamRestores({ store: team.restores, onChange: runningTeam.queue.changed, now: Date.now });
+  const readTeam = runningTeam && restores && createTeamReader(runningTeam.live, runningTeam.queue, restores, [...programs.keys()], writeLog);
   const board = team && announced(team.board, source.changed);
   const boardPage = team && board && createBoardPage({ store: board, pageStore: team.boardPage, projects: team.store.projects, botsOf: team.store.bots, now: Date.now });
   const rooms = team && announcedRooms(team.rooms, runningTeam ? runningTeam.queue.changed : source.changed);
@@ -231,7 +234,7 @@ async function start(path: string): Promise<void> {
     port: configuration.port,
     access,
     page,
-    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? teamRoutes(runningTeam.live, runningTeam.queue) : []), ...(boardPage ? boardRoutes(boardPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
+    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? teamRoutes(runningTeam.live, runningTeam.queue) : []), ...(restores ? restoreRoutes(restores) : []), ...(boardPage ? boardRoutes(boardPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
     sockets: [source.route, attached.route],
     log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
   }).catch((error: unknown) => {

@@ -311,6 +311,18 @@ dialog .actions {
   list-style: none;
 }
 
+.letter {
+  flex-basis: 100%;
+}
+
+.letter textarea {
+  width: 100%;
+}
+
+.letter .actions {
+  margin-top: 6px;
+}
+
 .held,
 .pause {
   display: flex;

@@ -744,6 +744,8 @@ erDiagram
   DELIVERY ||--o{ MARK : "keeps every"
   DELIVERY ||--o{ NOTICE : "is told in"
   NOTICE ||--|| MESSAGE : is
+  RESTORE ||--o{ RESTORED_DELIVERY : changed
+  RESTORED_DELIVERY |o--|| DELIVERY : "is about"
   BOT ||--o{ PAIR_HOLD : "is held with another in"
   DELIVERY |o--o| MESSAGE : "is answered by"
   BOT |o--o{ CARD : "works on"
@@ -830,6 +832,17 @@ erDiagram
     text kind PK "one for each delivery and kind"
     int message FK
   }
+  RESTORE {
+    int id PK
+    int restored_ms
+    int seen_ms "when the user closed the notice"
+  }
+  RESTORED_DELIVERY {
+    int delivery PK
+    int restore FK
+    text outcome "cancelled or in doubt"
+    int sent_again FK "the new delivery"
+  }
   PAIR_HOLD {
     int id PK
     int first_bot FK
@@ -897,7 +910,19 @@ After a good copy of today, the server deletes the daily copies of the same team
 
 To go back to a copy, stop the server, move `team.db`, `team.db-wal` and `team.db-shm` out of the folder, and put the copy there with the name `team.db`. For a copy made before a migration, start the older version of the app. What was written after the copy isn't in it.
 
-**When a copy is put back,** what was waiting in it may have gone out already, and the next ids repeat. Every copy has a mark. A server that opens one gives the team a new id, ends the sessions and cancels what was waiting, with the reason. The user sees that list and sends again what is still needed.
+**When a copy is put back,** what was waiting in it may have gone out already, and the next ids repeat. Every copy has a mark. A server that opens one gives the team a new id, ends the sessions and cancels what was waiting, with the reason. What was being sent becomes unconfirmed.
+
+The same transaction saves the restore: its time, the deliveries that it cancelled and the ones that it left in doubt. A delivery that was already in doubt when the copy was made isn't part of it. The migrations run before, so a copy of an older version is saved the same way, and if the server stops between the two, the next start does it. Restores made before this list existed aren't in it.
+
+The page shows one notice for each restore that cancelled something or left it in doubt, until the user closes it. The notice has the time and the two counts, and the list stays in "Restored copies" after that. The state of the page has only the counts. The list comes from the server in parts of 50.
+
+- **A cancelled message can be sent again, one at a time.** It may have gone out after the copy was made, so the page warns that it can arrive twice, and the server refuses a request without that warning. The number of the new delivery is saved with the old one, in the same transaction, so a second press gets the same delivery.
+- **After that, the list shows the state of the new delivery.** It follows the message also when the user sends it again from the list of the bot. If the last one fails or is cancelled, this list doesn't send it a second time, and the user writes to the bot. If a later copy cancelled it, it is in the list of that copy.
+- **A message in doubt stays in the list of its bot,** where the user can send it again or cancel it.
+- **A removed bot has no button.** For a bot that is off, the message is saved and waits until the bot is on.
+- **A call of a room counts, but can't be sent again yet,** because bots don't answer in rooms. The list says when the bot left the room or the room was removed.
+
+A copy made before a "Send again" doesn't know about it, so the button comes back when that copy is restored. That is why the page always warns.
 
 ## Security
 

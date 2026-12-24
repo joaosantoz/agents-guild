@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from "vue";
+import { computed, nextTick, ref, shallowRef, useTemplateRef } from "vue";
 import type { OpenDelivery } from "../../contract/queue.ts";
+import type { RestoredLineView } from "../../contract/restores.ts";
 import type { BotView, LeftOverTerminal, TeamState, TeamView } from "../../contract/team.ts";
 import type { AgentRow } from "../agents/rows.ts";
 import type { Ask } from "../connection.ts";
@@ -9,27 +10,41 @@ import BotQueue from "./BotQueue.vue";
 import BotRow from "./BotRow.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import DetailsDialog from "./DetailsDialog.vue";
+import LetterForm from "./LetterForm.vue";
 import ProjectForm from "./ProjectForm.vue";
-import { cancelText, deliveryText, goOnText, pauseText } from "./queue-text.ts";
-import { cancelDelivery, changeBot, changePause, closeLeftOver, sayBoxIsEmpty, type Refusal, type Sent } from "./requests.ts";
+import RestoredList from "./RestoredList.vue";
+import { cancelText, deliveryText, giveUpText, goOnText, pauseText, sendAgainText } from "./queue-text.ts";
+import { cancelDelivery, changeBot, changePause, changeTry, closeLeftOver, closeRestore, goOnAfterFailures, releasePair, sayBoxIsEmpty, sendAgainAfterWarning, sendRestored, type Refusal, type Sent } from "./requests.ts";
+import { noticeText, restoreTitle, sendRestoredText, teamKey } from "./restored.ts";
 import { botWarning, interruptionText } from "./text.ts";
 
-type Question = { readonly kind: "turnOff" | "remove"; readonly bot: BotView } | { readonly kind: "close"; readonly terminal: LeftOverTerminal } | { readonly kind: "cancel"; readonly bot: BotView; readonly delivery: OpenDelivery };
+type DeliveryQuestion = "cancel" | "sendAgain" | "giveUp";
+type Question = { readonly kind: "turnOff" | "remove"; readonly bot: BotView } | { readonly kind: "close"; readonly terminal: LeftOverTerminal } | { readonly kind: DeliveryQuestion; readonly bot: BotView; readonly delivery: OpenDelivery } | { readonly kind: "sendRestored"; readonly line: RestoredLineView };
 
 const { team, rows, areAgentsLive, now, ask } = defineProps<{ readonly team: NonNullable<TeamState>; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly now: number; readonly ask: Ask }>();
 const emit = defineEmits<{ open: [row: AgentRow] }>();
+
+const deliveryQuestions = {
+  cancel: { title: (name: string) => `Cancel this message to ${name}?`, warning: cancelText, action: "Cancel message", request: cancelDelivery },
+  sendAgain: { title: (name: string) => `Send this message to ${name} again?`, warning: sendAgainText, action: "Send again", request: sendAgainAfterWarning },
+  giveUp: { title: (name: string) => `Give up this message to ${name}?`, warning: giveUpText, action: "Give up", request: (asking: Ask, delivery: number) => changeTry(asking, delivery, "give-up") },
+} as const;
 
 const known = computed<TeamView | null>((previous) => (team.kind === "ready" ? team : (previous ?? null)));
 const form = ref<"project" | "bot" | null>(null);
 const notice = ref<string | null>(null);
 const edited = shallowRef<BotView | null>(null);
 const question = shallowRef<Question | null>(null);
+const letters = shallowRef<ReadonlyMap<number, boolean>>(new Map());
+const openRestores = ref<ReadonlySet<number>>(new Set());
+const copies = useTemplateRef("copies");
 const sending = ref<string | null>(null);
 const refused = shallowRef<{ readonly key: string; readonly refusal: Refusal } | null>(null);
 
 const keyOf = (asked: Question) => {
   if (asked.kind === "close") return `terminal ${asked.terminal.address}`;
-  return asked.kind === "cancel" ? `delivery ${asked.delivery.id}` : `bot ${asked.bot.id}`;
+  if (asked.kind === "sendRestored") return `restored ${asked.line.delivery}`;
+  return "delivery" in asked ? `delivery ${asked.delivery.id}` : `bot ${asked.bot.id}`;
 };
 const refusalOf = (key: string) => (refused.value?.key === key ? refused.value.refusal : null);
 const rowAt = (address: string | null) => rows.find((row) => row.address === address) ?? null;
@@ -43,10 +58,15 @@ const asked = computed(() => {
     const { address } = current.terminal;
     return { title: `Close the terminal ${address}?`, warning: interruptionText(rowAt(address), areAgentsLive), text: "This terminal belonged to a bot of the team, and no bot uses it now. The program in it ends.", action: "Close terminal" };
   }
+  if (current.kind === "sendRestored") {
+    const { line } = current;
+    return { title: `Send this message to ${line.bot} again?`, warning: sendRestoredText(known.value?.bots.find(({ id }) => id === line.botId) ?? null), text: line.text, action: "Send again", back: "Keep it" };
+  }
   const { id, name } = current.bot;
-  if (current.kind === "cancel") {
+  if ("delivery" in current) {
+    const { title, warning, action } = deliveryQuestions[current.kind];
     const delivery = queueOf(id)?.deliveries.find((open) => open.id === current.delivery.id) ?? null;
-    return { title: `Cancel this message to ${name}?`, warning: cancelText(delivery), text: deliveryText(delivery ?? current.delivery, now).text, action: "Cancel message", back: "Keep it" };
+    return { title: title(name), warning: warning(delivery), text: deliveryText(delivery ?? current.delivery, now).text, action, back: "Keep it" };
   }
   const warning = botWarning(known.value?.bots.find((bot) => bot.id === id) ?? current.bot, rows, areAgentsLive);
   if (current.kind === "turnOff") return { title: `Turn off ${name}?`, warning, text: "Its terminal closes. The next time, it goes on with the same conversation.", action: "Turn off" };
@@ -68,7 +88,8 @@ function confirm(): void {
   if (!current) return;
   void send(keyOf(current), () => {
     if (current.kind === "close") return closeLeftOver(ask, current.terminal);
-    if (current.kind === "cancel") return cancelDelivery(ask, current.delivery.id);
+    if (current.kind === "sendRestored") return sendRestored(ask, current.line.delivery);
+    if ("delivery" in current) return deliveryQuestions[current.kind].request(ask, current.delivery.id);
     return changeBot(ask, current.bot.id, current.kind === "turnOff" ? "stop" : "remove");
   });
 }
@@ -76,6 +97,20 @@ function confirm(): void {
 function show(next: Question): void {
   refused.value = null;
   question.value = next;
+}
+
+function showLetter(bot: number, isOpen: boolean): void {
+  letters.value = new Map([...letters.value, [bot, isOpen]]);
+}
+
+function showRestore(id: number, isOpen: boolean): void {
+  openRestores.value = new Set([...openRestores.value].filter((other) => other !== id).concat(isOpen ? id : []));
+}
+
+async function goToRestore(id: number): Promise<void> {
+  showRestore(id, true);
+  await nextTick();
+  copies.value?.scrollIntoView();
 }
 
 function closeBotForm(next: string | null): void {
@@ -102,6 +137,14 @@ function closeBotForm(next: string | null): void {
         <button type="button" :disabled="sending !== null" @click="send('pause', () => changePause(ask, 'go-on'))">{{ goOnText(known.queue.pause) }}</button>
       </div>
       <p v-if="refusalOf('pause')" class="problem" role="alert">{{ refusalOf("pause")?.message }}</p>
+      <div v-for="restore in known.restores.filter(({ isSeen }) => !isSeen)" :key="restore.id" class="notice pause">
+        <p role="status">{{ noticeText(restore, now) }}</p>
+        <div class="actions">
+          <button type="button" @click="goToRestore(restore.id)">See the messages</button>
+          <button type="button" :disabled="sending !== null" :aria-label="`Close the notice of the copy ${restore.id}`" @click="send(`restore ${restore.id}`, () => closeRestore(ask, restore.id))">Close</button>
+        </div>
+        <p v-if="refusalOf(`restore ${restore.id}`)" class="problem" role="alert">{{ refusalOf(`restore ${restore.id}`)?.message }}</p>
+      </div>
       <ProjectForm v-if="form === 'project'" :ask="ask" @close="form = null" />
       <BotForm v-if="form === 'bot'" :projects="known.projects" :agents="known.agents" :ask="ask" @close="closeBotForm" />
       <p v-if="!known.projects.length" class="empty">Create a project, and then its bots.</p>
@@ -118,18 +161,23 @@ function closeBotForm(next: string | null): void {
             @open="(row) => emit('open', row)"
             @turn-on="send(`bot ${bot.id}`, () => changeBot(ask, bot.id, 'start'))"
             @turn-off="show({ kind: 'turnOff', bot })"
+            @write="showLetter(bot.id, true)"
             @edit="edited = bot"
             @remove="show({ kind: 'remove', bot })"
           >
+            <LetterForm v-if="letters.has(bot.id)" :bot="bot" :ask="ask" :is-open="letters.get(bot.id) === true" @close="showLetter(bot.id, false)" />
             <BotQueue
               v-if="queueOf(bot.id)"
               :queue="queueOf(bot.id)!"
               :name="bot.name"
               :now="now"
-              :refusal="refusalOf(`box ${bot.id}`)"
+              :refusal="refusalOf(`queue ${bot.id}`)"
               :is-sending="sending !== null"
-              @cancel="(delivery) => show({ kind: 'cancel', bot, delivery })"
-              @empty-box="(box) => send(`box ${bot.id}`, () => sayBoxIsEmpty(ask, bot.id, box))"
+              @ask="(kind, delivery) => show({ kind, bot, delivery })"
+              @try-now="({ id }) => send(`queue ${bot.id}`, () => changeTry(ask, id, 'try-now'))"
+              @empty-box="(box) => send(`queue ${bot.id}`, () => sayBoxIsEmpty(ask, bot.id, box))"
+              @go-on="(stop) => send(`queue ${bot.id}`, () => goOnAfterFailures(ask, bot.id, stop.lastFailureAtMilliseconds))"
+              @release="(pair) => send(`queue ${bot.id}`, () => releasePair(ask, bot.id, pair))"
             />
           </BotRow>
         </ul>
@@ -146,6 +194,13 @@ function closeBotForm(next: string | null): void {
             <button type="button" :disabled="sending !== null" :aria-label="`Close the terminal ${terminal.address}`" @click="show({ kind: 'close', terminal })">Close…</button>
           </li>
         </ul>
+      </section>
+      <section v-if="known.restores.length" ref="copies" class="project">
+        <h3>Restored copies</h3>
+        <details v-for="restore in known.restores" :key="restore.id" :open="openRestores.has(restore.id)" @toggle="({ currentTarget }) => showRestore(restore.id, (currentTarget as HTMLDetailsElement).open)">
+          <summary>{{ restoreTitle(restore, now) }}</summary>
+          <RestoredList v-if="openRestores.has(restore.id)" :restore="restore" :now="now" :ask="ask" :team-state="teamKey(known)" @send="(line) => show({ kind: 'sendRestored', line })" />
+        </details>
       </section>
     </template>
     <DetailsDialog v-if="edited" :key="edited.id" :bot="edited" :ask="ask" @close="edited = null" />
