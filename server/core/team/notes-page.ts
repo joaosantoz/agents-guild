@@ -1,0 +1,39 @@
+import type { NoteStore } from "../ports/notes.ts";
+import { comparedText, mostListed, mostNotesOfBot, problemWithNote } from "./notes.ts";
+
+export function announcedNotes(store: NoteStore, onChange: () => void): NoteStore {
+  const telling = <Value>(value: Value): Value => {
+    onChange();
+    return value;
+  };
+  return {
+    ...store,
+    add: (...given) => telling(store.add(...given)),
+    decide: (...given) => telling(store.decide(...given)),
+    remove: (...given) => telling(store.remove(...given)),
+  };
+}
+
+const userOf = (project: number) => ({ kind: "user", project }) as const;
+
+export type NotesPage = ReturnType<typeof createNotesPage>;
+
+export function createNotesPage(store: NoteStore, now: () => number) {
+  return {
+    revision: (): string | null => {
+      try {
+        return store.revision();
+      } catch {
+        return null;
+      }
+    },
+    list: (project: number, after: number | null) => store.list(userOf(project), after, mostListed),
+    add: (project: number, given: string, isDecision: boolean) => {
+      const text = given.trim();
+      const problem = problemWithNote(text);
+      return problem ? ({ kind: "textRefused", problem } as const) : store.add(userOf(project), { text, sameAs: comparedText(text), isDecision }, mostNotesOfBot, now());
+    },
+    decide: (project: number, note: number) => store.decide(project, note, now()),
+    remove: (project: number, note: number) => store.remove(userOf(project), note, now()),
+  };
+}

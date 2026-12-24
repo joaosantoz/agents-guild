@@ -12,7 +12,7 @@ export type NoteAnswer =
 
 export const longestNote = 300;
 export const mostNotesOfBot = 50;
-const mostListed = 50;
+export const mostListed = 50;
 
 const refusedCharacters = /[\p{Cc}\p{Cs}\p{Bidi_Control}\u2028\u2029]/u;
 const uncompared = /[\s\p{C}\p{Default_Ignorable_Code_Point}\u2800]/gu;

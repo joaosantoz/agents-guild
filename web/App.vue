@@ -13,6 +13,7 @@ import WorkspaceList from "./workspaces/WorkspaceList.vue";
 
 const TerminalGrid = defineAsyncComponent(() => import("./terminals/TerminalGrid.vue"));
 const BoardSection = defineAsyncComponent(() => import("./board/BoardSection.vue"));
+const NotesSection = defineAsyncComponent(() => import("./notes/NotesSection.vue"));
 
 const { token } = defineProps<{ readonly token: string | null }>();
 
@@ -25,6 +26,7 @@ const terminals = shallowRef<readonly OpenTerminal[]>([]);
 const layout = ref<Layout>(1);
 const isTaskOpen = ref(false);
 const board = ref<"closed" | "shown" | "hidden">("closed");
+const notes = ref<"closed" | "shown" | "hidden">("closed");
 const ask = (path: string, body?: unknown) => askServer(path, token ?? "", body);
 
 const rows = computed(() => rowsOf(state.value?.agents ?? [], received.value, now.value, seen.value));
@@ -77,6 +79,7 @@ onUnmounted(() => {
     <h1>agents-guild</h1>
     <div class="headerActions">
       <button v-if="state?.team" type="button" :aria-pressed="board === 'shown'" @click="board = board === 'shown' ? 'hidden' : 'shown'">Board</button>
+      <button v-if="state?.team" type="button" :aria-pressed="notes === 'shown'" @click="notes = notes === 'shown' ? 'hidden' : 'shown'">Notes</button>
       <button v-if="state && !isTaskOpen" type="button" @click="isTaskOpen = true">New task</button>
     </div>
   </header>
@@ -94,6 +97,7 @@ onUnmounted(() => {
       <p v-else class="empty">Unknown while Coder doesn't answer.</p>
     </section>
     <BoardSection v-if="board !== 'closed' && state.team" v-show="board === 'shown'" :team="state.team" :mark="state.board" :is-shown="board === 'shown'" :ask="ask" />
+    <NotesSection v-if="notes !== 'closed' && state.team" v-show="notes === 'shown'" :team="state.team" :mark="state.notes" :is-shown="notes === 'shown'" :now="now" :ask="ask" />
     <TeamSection v-if="state.team" :team="state.team" :rows="rows" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :now="now" :ask="ask" @open="open" />
     <section>
       <h2>Agents in workspaces</h2>

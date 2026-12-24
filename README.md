@@ -87,6 +87,16 @@ To approve a card you have to see the text that you are approving. Save or drop 
 
 What you type and don't save stays while the page is open. A reload loses it.
 
+## Notes
+
+In a server with a team, the `Notes` button shows the notes of the project you choose. A note is one line of up to 300 characters, written by you or by a bot. Decisions come first, then the newest notes, and `Show more` loads the rest.
+
+Only you can make a decision. Check `This is a decision` when you write the note, or press `Make it a decision` on one that exists. The note then becomes yours, also when a bot wrote it.
+
+You can remove any note, and the page asks you to confirm first. After that, no bot of the project can add the same text again, but you can. A note can't be edited: remove it and write another.
+
+The bots don't receive the notes in their messages yet. A bot sees them only when it runs `team note list`.
+
 ## Configuration
 
 The configuration is one JSON file, in `~/.config/agents-guild/config.json`:

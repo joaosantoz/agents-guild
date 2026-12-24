@@ -93,7 +93,7 @@ Dotted lines are the team, which comes after version 1.
 | Conversations | which conversation received a message and where in it, what was written since a position, in parts, the last part and the ones before it for the page, and if a conversation exists | `claude`, `droid`, `devin` |
 | Machines | the list, turn on, turn off, the date of deletion | `coder` |
 | Worktrees | check the base and the branch, create the worktree, and read what a task changed, only when someone asks | `git`, which runs through the port of terminals |
-| Store | the queue, the rooms and the board of the team | `node:sqlite` |
+| Store | the queue, the rooms, the board and the notes of the team | `node:sqlite` |
 | Processes | the parents of a process, to know which bot runs the command | `ps` |
 | Folders | the real path of the folder of a bot, and a new file in it that never replaces one that exists | `files` |
 
@@ -126,7 +126,7 @@ server/
     files/  ps/                         (after version 1)
 web/
   agents/  terminals/  tasks/  workspaces/
-  team/  board/                         (after version 1)
+  team/  board/  notes/                 (after version 1)
 tests/
   fakes/  fixtures/
 ```
@@ -732,7 +732,17 @@ A note is one line of up to 300 characters that every bot of a project can read,
 
 The list has the decisions first and then the newest notes, 50 at a time. `team note list --after NOTE` shows what comes after that note, also when it was removed in the meantime.
 
-The notes aren't part of a delivery yet, and the page doesn't show them.
+The notes aren't part of a delivery yet. A bot sees them only when it runs the command.
+
+### How the page uses the notes
+
+The page has routes of its own under `/api/notes`, and the server takes every request to them as the user's. Only through them can somebody make a decision or remove the note of another author. They follow the same rules for the text as the command.
+
+- **A decision is always a note of the user.** `POST /api/notes/PROJECT/NOTE/decide` removes the note and saves its text again as a decision of the user, in one transaction. The old note stays in the database with its author.
+- **Every request can be repeated after a lost answer.** To save an equal text answers with the note that exists. To remove a note that was already removed, or to decide one that is already a decision, changes nothing.
+- `GET /api/notes/PROJECT` gives 50 notes in the order of the command and how many are left. `after` gives the ones that come next.
+
+The state of the page has no text of a note. It carries a mark, made of the last number of `note` and how many notes are active. When the mark changes, the page reads the parts that it shows again, one after the other, because a new note moves the limits of each part.
 
 ## Data of the team
 

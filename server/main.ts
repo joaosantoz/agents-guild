@@ -31,6 +31,7 @@ import { createLiveTeam, type LiveTeam } from "./core/team/live.ts";
 import { createConversation } from "./core/team/conversation.ts";
 import { createRoomMessages } from "./core/team/room-messages.ts";
 import { announcedRooms, createRoomsPage } from "./core/team/rooms-page.ts";
+import { announcedNotes, createNotesPage } from "./core/team/notes-page.ts";
 import { createTeamRestores } from "./core/team/restores.ts";
 import { createSessions } from "./core/team/sessions.ts";
 import { createDelivering, type Delivering } from "./core/team/delivering.ts";
@@ -44,6 +45,7 @@ import { readPage, type Page } from "./http/page.ts";
 import { workspaceRoutes } from "./http/workspaces.ts";
 import { createAccess, startServer } from "./http/server.ts";
 import { applicationStateOf, createStateSource } from "./http/state.ts";
+import { noteRoutes } from "./http/notes.ts";
 import { restoreRoutes } from "./http/restores.ts";
 import { boardRoutes } from "./http/board.ts";
 import { changesRoutes } from "./http/changes.ts";
@@ -187,7 +189,7 @@ async function start(path: string): Promise<void> {
   const page = await builtPage();
   const team = await teamOf(configuration.team);
   const access = createAccess(configuration.allowedOrigins);
-  const source = createStateSource({ read: () => applicationStateOf(liveAgents, liveWorkspaces, readTeam?.(), boardPage?.revision(), roomsPage?.summaries()), after });
+  const source = createStateSource({ read: () => applicationStateOf(liveAgents, liveWorkspaces, readTeam?.(), boardPage?.revision(), roomsPage?.summaries(), notesPage?.revision()), after });
   const terminals = createTerminals({ command: configuration.hc, environment: process.env });
   const links = createLinks({ terminals, now: () => performance.now(), after });
   let listedTerminals = noTerminals;
@@ -218,14 +220,17 @@ async function start(path: string): Promise<void> {
   const boardPage = team && board && createBoardPage({ store: board, pageStore: team.boardPage, projects: team.store.projects, botsOf: team.store.bots, now: Date.now });
   const rooms = team && announcedRooms(team.rooms, runningTeam ? runningTeam.queue.changed : source.changed);
   const roomsPage = team && rooms && createRoomsPage(rooms, team.roomsPage, Date.now);
+  const notes = team && announcedNotes(team.notes, source.changed);
+  const notesPage = notes && createNotesPage(notes, Date.now);
   const commandSocket =
     configuration.team &&
     team &&
     board &&
+    notes &&
     (await openCommandSocket({
       folder: configuration.team.folder,
       client: fileURLToPath(new URL("command/team.ts", import.meta.url)),
-      command: createTeamCommand({ store: team.store, sessions: team.sessions, terminals, processes: createProcesses(), board, notes: team.notes, now: Date.now, ...(runningTeam && { queue: { whyWaits: runningTeam.queue.whyWaits, changed: () => teamMessageSaved() } }) }),
+      command: createTeamCommand({ store: team.store, sessions: team.sessions, terminals, processes: createProcesses(), board, notes, now: Date.now, ...(runningTeam && { queue: { whyWaits: runningTeam.queue.whyWaits, changed: () => teamMessageSaved() } }) }),
       log: writeLog,
     }).catch((error: unknown) => {
       throw startErrorOf(error);
@@ -234,7 +239,7 @@ async function start(path: string): Promise<void> {
     port: configuration.port,
     access,
     page,
-    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? teamRoutes(runningTeam.live, runningTeam.queue) : []), ...(restores ? restoreRoutes(restores) : []), ...(boardPage ? boardRoutes(boardPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
+    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? teamRoutes(runningTeam.live, runningTeam.queue) : []), ...(restores ? restoreRoutes(restores) : []), ...(boardPage ? boardRoutes(boardPage) : []), ...(notesPage ? noteRoutes(notesPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
     sockets: [source.route, attached.route],
     log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
   }).catch((error: unknown) => {
