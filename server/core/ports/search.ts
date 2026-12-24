@@ -14,6 +14,11 @@ export type FoundText = {
   readonly texts: readonly string[];
 };
 
+export type SavedMessage = {
+  readonly text: string;
+  readonly target: { readonly delivery: number; readonly what: "message" | "answer" } | null;
+};
+
 export type SearchName = {
   readonly kind: "bot" | "room";
   readonly id: number;
@@ -36,6 +41,7 @@ export class SearchError extends Error {
 export interface SearchStore {
   hasProject(project: number): boolean;
   names(project: number): readonly SearchName[];
+  message(project: number, bot: number, message: number): SavedMessage | null;
   update(milliseconds: number): boolean;
   find(project: number, words: readonly string[], most: number): readonly FoundText[];
   remake(): void;

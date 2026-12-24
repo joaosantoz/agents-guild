@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from "vue";
+import { computed, onUnmounted, ref, shallowRef, watch } from "vue";
 import type { RoomView } from "../../contract/rooms.ts";
 import type { TeamState, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
@@ -7,8 +7,9 @@ import { roomRequests } from "./requests.ts";
 import RoomForm from "./RoomForm.vue";
 import RoomPanel from "./RoomPanel.vue";
 import { isNew, see } from "./seen.ts";
+import type { WantedRoom } from "./wanted.ts";
 
-const { team, rooms, isShown, ask } = defineProps<{ readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[] | null; readonly isShown: boolean; readonly ask: Ask }>();
+const { team, rooms, isShown, wanted, ask } = defineProps<{ readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[] | null; readonly isShown: boolean; readonly wanted: WantedRoom | null; readonly ask: Ask }>();
 const emit = defineEmits<{ seen: [] }>();
 
 const roomKey = "agents-guild.room";
@@ -31,6 +32,23 @@ function choose(id: number): void {
   isCreating.value = false;
   localStorage.setItem(roomKey, String(id));
 }
+
+const wantedMessage = shallowRef<{ readonly message: number } | null>(null);
+
+function pick(id: number): void {
+  wantedMessage.value = null;
+  choose(id);
+}
+
+watch(
+  () => wanted,
+  (next) => {
+    if (!next) return;
+    choose(next.room);
+    wantedMessage.value = next.message === null ? null : { message: next.message };
+  },
+  { immediate: true },
+);
 
 watch(
   () => [isShown && isVisible.value, room.value?.id, room.value?.lastMessage],
@@ -55,17 +73,17 @@ onUnmounted(() => document.removeEventListener("visibilitychange", look));
     <p v-if="!known || !list" class="problem" role="alert">The app can't read the rooms now.</p>
     <p v-else-if="!known.projects.length" class="empty">Create a project in Chats, and then its rooms.</p>
     <template v-else>
-      <RoomForm v-if="isCreating" :projects="known.projects" :bots="known.bots" :requests="requests" @created="choose" @close="isCreating = false" />
+      <RoomForm v-if="isCreating" :projects="known.projects" :bots="known.bots" :requests="requests" @created="pick" @close="isCreating = false" />
       <template v-for="group in groups" :key="group.id">
         <h3>{{ group.name }}</h3>
         <ul v-if="group.rooms.length" class="roomList">
           <li v-for="one in group.rooms" :key="one.id">
-            <button type="button" :aria-pressed="one.id === chosen" @click="choose(one.id)">{{ one.name }}<span v-if="newRooms.has(one.id)" class="attention"> new</span></button>
+            <button type="button" :aria-pressed="one.id === chosen" @click="pick(one.id)">{{ one.name }}<span v-if="newRooms.has(one.id)" class="attention"> new</span></button>
           </li>
         </ul>
         <p v-else class="empty">No rooms in this project.</p>
       </template>
-      <RoomPanel v-if="room" :key="room.id" :room="room" :bots="known.bots" :requests="requests" />
+      <RoomPanel v-if="room" :key="room.id" :room="room" :bots="known.bots" :requests="requests" :wanted="wantedMessage" />
     </template>
   </section>
 </template>

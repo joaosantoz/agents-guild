@@ -8,6 +8,7 @@ export type History = {
   readonly room: number;
   readonly messages: readonly RoomMessageView[];
   readonly hasOlder: boolean;
+  readonly hasNewer: boolean;
   readonly isLoaded: boolean;
   readonly problem: string;
 };
@@ -39,6 +40,7 @@ export function createRoomModel(read: ReadMessages, box: <Value>(value: Value) =
   let isReading = false;
   let isAskedAgain = false;
   let isReadingOlder = false;
+  let isReadingNewer = false;
 
   function change(changes: Partial<History>): void {
     if (history.value) history.value = { ...history.value, ...changes };
@@ -48,7 +50,7 @@ export function createRoomModel(read: ReadMessages, box: <Value>(value: Value) =
     const sent = await read(room, null);
     if (current !== shown) return;
     if (sent.kind !== "done") return change({ problem: sent.message });
-    change({ messages: sent.answer.messages, hasOlder: sent.answer.hasMore, isLoaded: true, problem: "" });
+    change({ messages: sent.answer.messages, hasOlder: sent.answer.hasMore, hasNewer: false, isLoaded: true, problem: "" });
   }
 
   async function readChanges(room: number, current: number): Promise<void> {
@@ -65,11 +67,27 @@ export function createRoomModel(read: ReadMessages, box: <Value>(value: Value) =
     }
   }
 
+  async function readShown(room: number, current: number): Promise<void> {
+    const before = history.value?.messages ?? [];
+    const after = readFrom(before, openCalls);
+    if (after === before.at(-1)?.id) return;
+    const sent = await read(room, { after });
+    if (current !== shown || !history.value) return;
+    if (sent.kind !== "done") return change({ problem: sent.message });
+    const last = history.value.messages.at(-1)?.id ?? 0;
+    change({ messages: merged(history.value.messages, sent.answer.messages.filter(({ id }) => id <= last)), problem: "" });
+  }
+
+  function readNext(now: History, current: number): Promise<void> {
+    if (!now.isLoaded) return readNewest(now.room, current);
+    return now.hasNewer ? readShown(now.room, current) : readChanges(now.room, current);
+  }
+
   async function readWhileAsked(current: number): Promise<void> {
     isAskedAgain = false;
     const now = history.value;
     if (!now) return;
-    await (now.isLoaded ? readChanges(now.room, current) : readNewest(now.room, current));
+    await readNext(now, current);
     if (current === shown && isAskedAgain) await readWhileAsked(current);
   }
 
@@ -84,8 +102,56 @@ export function createRoomModel(read: ReadMessages, box: <Value>(value: Value) =
     if (current === shown) isReading = false;
   }
 
+  function begin(room: number | null): number {
+    shown += 1;
+    isReading = false;
+    isReadingOlder = false;
+    isReadingNewer = false;
+    history.value = room === null ? null : { room, messages: [], hasOlder: false, hasNewer: false, isLoaded: false, problem: "" };
+    return shown;
+  }
+
+  async function readAround(room: number, message: number): Promise<boolean> {
+    const current = begin(room);
+    isReading = true;
+    const [before, after] = await Promise.all([read(room, { before: message }), read(room, { after: message - 1 })]);
+    if (current !== shown) return false;
+    isReading = false;
+    if (before.kind !== "done" || after.kind !== "done" || after.answer.messages[0]?.id !== message) {
+      await readRoom();
+      return false;
+    }
+    change({ messages: [...before.answer.messages, ...after.answer.messages], hasOlder: before.answer.hasMore, hasNewer: after.answer.hasMore, isLoaded: true });
+    if (isAskedAgain) await readRoom();
+    return current === shown;
+  }
+
   return {
     history,
+
+    find: (room: number, message: number): Promise<boolean> => {
+      const isThere = history.value?.room === room && history.value.messages.some(({ id }) => id === message);
+      return isThere ? Promise.resolve(true) : readAround(room, message);
+    },
+
+    showNewest: (): Promise<void> => {
+      if (!history.value?.hasNewer) return Promise.resolve();
+      begin(history.value.room);
+      return readRoom();
+    },
+
+    readNewer: async (): Promise<void> => {
+      const before = history.value;
+      const last = before?.messages.at(-1);
+      if (!before?.hasNewer || !last || isReadingNewer) return;
+      const current = shown;
+      isReadingNewer = true;
+      const sent = await read(before.room, { after: last.id });
+      if (current !== shown || !history.value) return;
+      isReadingNewer = false;
+      if (sent.kind !== "done") return change({ problem: sent.message });
+      change({ messages: merged(history.value.messages, sent.answer.messages), hasNewer: sent.answer.hasMore, problem: "" });
+    },
 
     refresh: (calls: readonly { readonly message: number }[]): Promise<void> => {
       openCalls = calls;
@@ -94,11 +160,8 @@ export function createRoomModel(read: ReadMessages, box: <Value>(value: Value) =
 
     show: (room: number | null): Promise<void> => {
       if ((history.value?.room ?? null) === room) return Promise.resolve();
-      shown += 1;
       openCalls = [];
-      isReading = false;
-      isReadingOlder = false;
-      history.value = room === null ? null : { room, messages: [], hasOlder: false, isLoaded: false, problem: "" };
+      begin(room);
       return readRoom();
     },
 
