@@ -8,7 +8,9 @@ import { askServer, followServer, serverAt, type Connection } from "./connection
 import { chosenBot, showConversationOf } from "./conversation/chosen.ts";
 import InboxSection from "./inbox/InboxSection.vue";
 import type { Place } from "./inbox/lines.ts";
+import { waitingText } from "./inbox/tabs.ts";
 import { noticesOf } from "./notices.ts";
+import type { WantedRoom } from "./rooms/wanted.ts";
 import { isNew, saveTab, storedTab, type Tab } from "./rooms/seen.ts";
 import TaskForm from "./tasks/TaskForm.vue";
 import TeamSection from "./team/TeamSection.vue";
@@ -36,6 +38,7 @@ const wantedCard = shallowRef<{ readonly project: number; readonly number: numbe
 const notes = ref<"closed" | "shown" | "hidden">("closed");
 const tab = ref<Tab>(storedTab(localStorage));
 const hasOpenedRooms = ref(tab.value === "rooms");
+const wantedRoom = shallowRef<WantedRoom | null>(null);
 const seenRooms = ref(0);
 const hasNewInRooms = computed(() => seenRooms.value >= 0 && (state.value?.rooms ?? []).some((room) => isNew(room, localStorage)));
 const ask = (path: string, body?: unknown) => askServer(path, token ?? "", body);
@@ -45,6 +48,8 @@ const remote = computed(() => rows.value.filter(({ isRemote }) => isRemote));
 const local = computed(() => rows.value.filter(({ isRemote }) => !isRemote));
 const localAttention = computed(() => attentionText(local.value));
 const attention = computed(() => attentionText(rows.value));
+const waitingInChats = computed(() => waitingText(state.value?.inbox ?? null, "chats"));
+const waitingInRooms = computed(() => waitingText(state.value?.inbox ?? null, "rooms"));
 const notices = computed(() => noticesOf(connection.value, state.value));
 
 function show(next: ApplicationState): void {
@@ -90,14 +95,21 @@ function open({ key, address, createdAtMilliseconds, title }: AgentRow): void {
 
 const rowAt = (address: string) => rows.value.find((row) => row.address === address);
 
-const canOpen = (place: Place): boolean => place.kind !== "terminal" || rowAt(place.address) !== undefined;
+function canOpen(place: Place): boolean {
+  if (place.kind === "terminal") return rowAt(place.address) !== undefined;
+  return place.kind !== "room" || (state.value?.rooms ?? []).some(({ id }) => id === place.room);
+}
 
 function openPlace(place: Place): void {
   if (place.kind === "terminal") {
     const row = rowAt(place.address);
     return row && open(row);
   }
-  choose("chats");
+  choose(place.kind === "room" ? "rooms" : "chats");
+  if (place.kind === "room") {
+    wantedRoom.value = { room: place.room, message: place.message };
+    return;
+  }
   if (place.kind === "conversation") return showConversationOf(place.bot, place.target);
   board.value = "shown";
   wantedCard.value = { project: place.project, number: place.number };
@@ -136,12 +148,12 @@ onUnmounted(() => {
   </div>
   <TerminalGrid v-if="token !== null && terminals.length" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" @close="close" @layout="arrange" />
   <nav v-if="state?.team" class="tabs" aria-label="Views">
-    <button type="button" :aria-pressed="tab === 'chats'" @click="choose('chats')">Chats<span v-if="attention" class="attention"> {{ attention }}</span></button>
-    <button type="button" :aria-pressed="tab === 'rooms'" @click="choose('rooms')">Rooms<span v-if="hasNewInRooms" class="attention"> new</span></button>
+    <button type="button" :aria-pressed="tab === 'chats'" @click="choose('chats')">Chats<span v-if="waitingInChats" class="waiting needsYou"> {{ waitingInChats }}</span><span v-if="attention" class="attention"> {{ attention }}</span></button>
+    <button type="button" :aria-pressed="tab === 'rooms'" @click="choose('rooms')">Rooms<span v-if="waitingInRooms" class="waiting needsYou"> {{ waitingInRooms }}</span><span v-if="hasNewInRooms" class="attention"> new</span></button>
   </nav>
   <main v-if="state">
     <InboxSection v-if="state.team" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" />
-    <RoomsSection v-if="hasOpenedRooms && state.team" v-show="tab === 'rooms'" :team="state.team" :rooms="state.rooms" :is-shown="tab === 'rooms'" :ask="ask" @seen="seenRooms += 1" />
+    <RoomsSection v-if="hasOpenedRooms && state.team" v-show="tab === 'rooms'" :team="state.team" :rooms="state.rooms" :is-shown="tab === 'rooms'" :wanted="wantedRoom" :ask="ask" @seen="seenRooms += 1" />
     <div v-show="tab === 'chats' || !state.team" class="chats">
       <TaskForm v-if="isTaskOpen" :ask="ask" :workspaces="state.workspaces" :now="now" @close="isTaskOpen = false" />
       <section v-if="state.coder.kind !== 'off'">

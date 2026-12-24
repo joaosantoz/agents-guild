@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onUnmounted, ref, useTemplateRef, watch } from "vue";
 import type { RoomView } from "../../contract/rooms.ts";
 import type { TeamState, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import { roomRequests } from "./requests.ts";
 import RoomForm from "./RoomForm.vue";
 import RoomPanel from "./RoomPanel.vue";
+import type { WantedRoom } from "./wanted.ts";
 import { isNew, see } from "./seen.ts";
 
-const { team, rooms, isShown, ask } = defineProps<{ readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[] | null; readonly isShown: boolean; readonly ask: Ask }>();
+const { team, rooms, isShown, wanted, ask } = defineProps<{ readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[] | null; readonly isShown: boolean; readonly wanted: WantedRoom | null; readonly ask: Ask }>();
 const emit = defineEmits<{ seen: [] }>();
 
 const roomKey = "agents-guild.room";
@@ -31,6 +32,18 @@ function choose(id: number): void {
   isCreating.value = false;
   localStorage.setItem(roomKey, String(id));
 }
+
+const panel = useTemplateRef("panel");
+watch(
+  () => wanted,
+  async (next) => {
+    if (!next) return;
+    choose(next.room);
+    await nextTick();
+    (panel.value?.$el as HTMLElement | undefined)?.scrollIntoView({ block: "start" });
+  },
+  { immediate: true },
+);
 
 watch(
   () => [isShown && isVisible.value, room.value?.id, room.value?.lastMessage],
@@ -65,7 +78,7 @@ onUnmounted(() => document.removeEventListener("visibilitychange", look));
         </ul>
         <p v-else class="empty">No rooms in this project.</p>
       </template>
-      <RoomPanel v-if="room" :key="room.id" :room="room" :bots="known.bots" :requests="requests" />
+      <RoomPanel v-if="room" ref="panel" :key="room.id" :room="room" :bots="known.bots" :requests="requests" />
     </template>
   </section>
 </template>
