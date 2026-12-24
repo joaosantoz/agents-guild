@@ -87,6 +87,11 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     },
   };
 
+  const after = (milliseconds: number, run: () => void) => {
+    const timer = { at: clock.now + milliseconds, run };
+    timers.add(timer);
+    return () => void timers.delete(timer);
+  };
   const opened = () => team ?? assert.fail();
   const loop = () => delivering ?? assert.fail();
   const nameOf = (bot: number) => names[bot - 1] ?? assert.fail();
@@ -102,11 +107,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     delivering = createDelivering({
       ...sight, live, sessions, queue, terminals,
       now: () => clock.now,
-      after: (milliseconds, run) => {
-        const timer = { at: clock.now + milliseconds, run };
-        timers.add(timer);
-        return () => void timers.delete(timer);
-      },
+      after,
       newMark: () => `m${(marks += 1)}`,
       onError: (bot, error) => void errors.push(`${bot} ${error instanceof Error ? error.message : String(error)}`),
       onChange: () => void (changes += 1),
@@ -118,6 +119,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
       onChange: () => void (changes += 1),
       now: () => clock.now,
       newRun: () => `run${(runs += 1)}`,
+      after,
     });
   }
 

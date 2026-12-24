@@ -11,6 +11,7 @@ import { seenIn, type SightOptions } from "./seen.ts";
 import { problemWithText } from "./text.ts";
 
 const mostListed = 20;
+const keysTogether = 500;
 
 export type TeamQueueOptions = {
   readonly sight: SightOptions;
@@ -22,6 +23,7 @@ export type TeamQueueOptions = {
   readonly onChange: () => void;
   readonly now: () => number;
   readonly newRun: () => string;
+  readonly after: (milliseconds: number, run: () => void) => () => void;
 };
 
 export type OpenDelivery = {
@@ -52,6 +54,7 @@ export type TeamQueue = {
   readonly emptyBox: (bot: number, box: Omit<HeldBox, "because">) => "emptied" | "changed";
   readonly whyWaits: (message: number) => ReadonlyMap<string, WaitReason>;
   readonly boxChanged: (session: Session, held: "stopped" | "typed text" | null) => void;
+  readonly typed: (session: Session) => void;
   readonly terminalsChanged: () => void;
 };
 
@@ -89,10 +92,11 @@ function openDeliveryOf(listed: Listed, line: Line, whyWaits: (delivery: Deliver
 const signatureOf = ({ session, isLive, status, statusChangedAtMilliseconds, turn, foregroundProgram }: Terminal) =>
   JSON.stringify([formatAddress(session.address), session.createdAtMilliseconds, isLive, status?.state, statusChangedAtMilliseconds, turn, foregroundProgram]);
 
-export function createTeamQueue({ sight, sessions, queue, delivering, terminals, release, onChange, now, newRun }: TeamQueueOptions): TeamQueue {
+export function createTeamQueue({ sight, sessions, queue, delivering, terminals, release, onChange, now, newRun, after }: TeamQueueOptions): TeamQueue {
   const run = newRun();
   const emptied = new Map<number, number>();
   let signatures: ReadonlyMap<string, string> = new Map();
+  let willTellKeys = false;
 
   function terminalOf({ session }: SessionBot): Terminal | null {
     const saved = session?.terminal;
@@ -180,6 +184,15 @@ export function createTeamQueue({ sight, sessions, queue, delivering, terminals,
       sessions.saveBox(session, held);
       const bot = botWith(({ terminal }) => terminal !== null && formatAddress(terminal.address) === formatAddress(session.address) && terminal.createdAtMilliseconds === session.createdAtMilliseconds);
       if (bot !== undefined) delivering.look(bot);
+    },
+
+    typed: ({ address, createdAtMilliseconds }) => {
+      if (willTellKeys || !terminals().some((terminal) => terminal.labels[labels.team] === sight.team && isSameTerminal(terminal, { address, createdAtMilliseconds }))) return;
+      willTellKeys = true;
+      after(keysTogether, () => {
+        willTellKeys = false;
+        onChange();
+      });
     },
 
     terminalsChanged: () => {

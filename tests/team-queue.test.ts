@@ -313,3 +313,28 @@ test("each reason has a text for the bot that wrote", async (context) => {
   assert.match(waitText({ kind: "boxMayHaveText", because: "stopped" }), /message box/);
   assert.match(waitText({ kind: "terminal", because: "unknown" }), /terminal/);
 });
+
+test("the keys of a bot's terminal reach the page together, and the ones of another terminal don't", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  const sessionOf = (address: string) => world.terminals.live().find(({ session }) => session.address.terminal === address)?.session ?? assert.fail();
+  const other = world.terminals.add({ labels: {} }).session;
+  const before = world.changes();
+  world.queue().typed(other);
+  assert.equal(world.timers.size, 0);
+  Array.from({ length: 5 }).forEach(() => world.queue().typed(sessionOf("t1")));
+  assert.deepEqual([world.changes() - before, world.timers.size], [0, 1]);
+  await world.advance(500);
+  assert.equal(world.changes() - before, 1);
+});
+
+test("a database that fails after a step doesn't end the loop, and the new message is found later", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  const failing = context.mock.method(world.team().queue, "waitingAfter", () => assert.fail("disk I/O error"));
+  write(world, "one", 1);
+  await world.settle();
+  assert.equal(world.terminals.sent.length, 0);
+  failing.mock.restore();
+  world.loop().lookAtNew();
+  await world.settle();
+  assert.equal(world.terminals.sent.length, 1);
+});

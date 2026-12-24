@@ -224,9 +224,17 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     work.running ??= run(id, work);
   }
 
+  function newDeliveries(): ReturnType<QueueStore["waitingAfter"]> {
+    try {
+      return queue.waitingAfter(lastDelivery);
+    } catch {
+      return [];
+    }
+  }
+
   function lookAtNewExcept(id: number | null): void {
     if (isStopped) return;
-    const added = queue.waitingAfter(lastDelivery);
+    const added = newDeliveries();
     lastDelivery = added.at(-1)?.delivery ?? lastDelivery;
     new Set(added.map(({ bot }) => bot).filter((bot) => bot !== id)).forEach(look);
   }
