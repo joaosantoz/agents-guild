@@ -111,4 +111,5 @@ export interface Terminals {
   send(address: Address, text: string, options: { readonly onlyIfIdle: boolean }): Promise<SendReport>;
   interrupt(address: Address): Promise<void>;
   run(command: RemoteCommand): Promise<CommandResult>;
+  stopReading(): void;
 }

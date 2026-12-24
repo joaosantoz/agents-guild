@@ -19,6 +19,8 @@ export type AgentView = {
   readonly branch: string | null;
 };
 
+export type AgentReference = Pick<AgentView, "address" | "createdAtMilliseconds">;
+
 export type WorkspaceView = {
   readonly name: string;
   readonly machine: string;
@@ -26,6 +28,8 @@ export type WorkspaceView = {
   readonly state: "starting" | "running" | "stopping" | "stopped" | "failed" | "deleting" | "unknown";
   readonly acceptsTasks: boolean;
   readonly deletionAtMilliseconds: number | null;
+  readonly problem: { readonly action: "turnOn" | "turnOff"; readonly reason: "notStarted" | "failed" | "unconfirmed" } | null;
+  readonly mayBeWorking: readonly AgentReference[];
 };
 
 export type ApplicationState = {

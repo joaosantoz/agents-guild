@@ -46,7 +46,7 @@ onUnmounted(() => clearInterval(clock));
     <TaskForm v-if="isTaskOpen" :ask="ask" :workspaces="state.workspaces" :now="now" @close="isTaskOpen = false" />
     <section v-if="state.coder.kind !== 'off'">
       <h2>Workspaces</h2>
-      <WorkspaceList v-if="state.workspaces.length" :workspaces="state.workspaces" />
+      <WorkspaceList v-if="state.workspaces.length" :workspaces="state.workspaces" :agents="state.agents" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :ask="ask" />
       <p v-else-if="state.coder.kind === 'checking'" class="empty">Asking Coder…</p>
       <p v-else-if="state.coder.kind === 'ready'" class="empty">No workspaces.</p>
       <p v-else class="empty">Unknown while Coder doesn't answer.</p>

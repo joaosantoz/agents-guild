@@ -46,6 +46,8 @@ export function followServer({ open, sessionStatus, after, onState, onConnection
   start();
 }
 
+export type Ask = (path: string, body?: unknown) => Promise<Response>;
+
 export function askServer(path: string, token: string, body?: unknown): Promise<Response> {
   const authorization = { Authorization: `Bearer ${token}` };
   if (body === undefined) return fetch(path, { headers: authorization });

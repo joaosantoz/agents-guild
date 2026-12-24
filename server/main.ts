@@ -15,6 +15,7 @@ import { createTasks } from "./core/tasks/tasks.ts";
 import { followDailyCopy, type CopyNotice } from "./core/team/daily-copy.ts";
 import { acceptsTasksAt, followWorkspaces } from "./core/workspaces/live.ts";
 import { readPage, type Page } from "./http/page.ts";
+import { workspaceRoutes } from "./http/workspaces.ts";
 import { createAccess, startServer } from "./http/server.ts";
 import { applicationStateOf, createStateSource } from "./http/state.ts";
 import { taskRoutes } from "./http/tasks.ts";
@@ -22,6 +23,7 @@ import { taskRoutes } from "./http/tasks.ts";
 type Agent = ReturnType<typeof createDroid>;
 
 const coderTimeout = 20_000;
+const turnTimeout = 10 * 60_000;
 const adapters = new Map<string, (command: readonly string[]) => Agent>([
   ["droid", createDroid],
   ["devin", createDevin],
@@ -100,7 +102,7 @@ async function start(path: string): Promise<void> {
     port: configuration.port,
     access,
     page,
-    routes: taskRoutes(tasks, options),
+    routes: [...taskRoutes(tasks, options), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : [])],
     sockets: [source.route],
     log: ({ method, route, status }) => console.error(`${new Date().toISOString()} ${method} ${route} ${status}`),
   }).catch((error: unknown) => {
@@ -108,11 +110,18 @@ async function start(path: string): Promise<void> {
     throw error;
   });
   const liveAgents = followAgents({ terminals, agents, after, onChange: source.changed });
-  const liveWorkspaces = configuration.coder && followWorkspaces({ machines: createMachines({ ...configuration.coder, environment: process.env, timeoutMilliseconds: coderTimeout }), after, onChange: source.changed });
+  const liveWorkspaces = configuration.coder && followWorkspaces({
+    machines: createMachines({ ...configuration.coder, environment: process.env, timeoutMilliseconds: coderTimeout, turnTimeoutMilliseconds: turnTimeout }),
+    agents: liveAgents.agents,
+    isCreatingTask: tasks.isCreatingTask,
+    after,
+    onChange: source.changed,
+  });
   const dailyCopy = team && followDailyCopy({ copy: team.store.copyDaily, now: Date.now, after, tell: (notice) => console.error(textOf(notice)) });
 
   const stop = async () => {
     liveAgents.stop();
+    terminals.stopReading();
     liveWorkspaces?.stop();
     dailyCopy?.stop();
     await server.close();

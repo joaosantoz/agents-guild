@@ -184,7 +184,7 @@ test("the base is found only for a known repository, a valid name and a place th
 });
 
 test("a task runs in a workspace that accepts it, or on this computer when Coder isn't used", () => {
-  const known: KnownWorkspaces = { kind: "listed", workspaces: [{ name: "example", machine: "coder.example", template: "", state: "running", deletionAtMilliseconds: null }] };
+  const known: KnownWorkspaces = { kind: "listed", workspaces: [{ name: "example", machine: "coder.example", template: "", state: "running", deletionAtMilliseconds: null, problem: null }] };
   assert.equal(acceptsTasksAt("coder.example", known, () => "connected"), true);
   assert.equal(acceptsTasksAt("coder.example", known, () => "unreachable"), false);
   assert.equal(acceptsTasksAt("coder.other", known, () => "connected"), false);

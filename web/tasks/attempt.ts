@@ -1,4 +1,5 @@
 import type { ErrorAnswer, NewTaskAnswer, NewTaskRequest } from "../../contract/requests.ts";
+import type { Ask } from "../connection.ts";
 
 export type Attempt =
   | { readonly kind: "writing" }
@@ -6,8 +7,6 @@ export type Attempt =
   | { readonly kind: "started"; readonly address: string; readonly worktreePath: string }
   | { readonly kind: "failed"; readonly message: string; readonly worktreePath: string | null }
   | { readonly kind: "unconfirmed"; readonly message: string; readonly worktreePath: string | null; readonly canAskAgain: boolean };
-
-export type Ask = (path: string, body?: unknown) => Promise<Response>;
 
 type TaskFields = Omit<NewTaskRequest, "id">;
 
