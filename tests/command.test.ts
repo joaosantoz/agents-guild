@@ -41,12 +41,12 @@ test("a bot writes to others, sees its messages and cancels one that waits", asy
 });
 
 test("the list has the last 20 messages of the bot, the newest first", async (context) => {
-  const { store, board, sessions: open, path } = await teamIn(context);
+  const { store, board, notes, sessions: open, path } = await teamIn(context);
   writeIn(path, `${sessions}; insert into session (bot, opened_ms) values (3, 1); update session set ended_ms = 5 where bot = 2`);
   for (let number = 1; number <= 21; number += 1) store.saveMessage({ session: 1, to: ["cid"], text: `${number}` }, number);
   store.saveMessage({ session: 3, to: ["eva"], text: "of another bot" }, 30);
   assert.deepEqual(store.messagesOf(1, 20).map(({ text: each }) => Number(each)), Array.from({ length: 20 }, (_item, index) => 21 - index));
-  const listing = createTeamCommand({ store, board, sessions: open, terminals: { read: here }, processes: createProcesses(), now: () => 1 });
+  const listing = createTeamCommand({ store, board, notes, sessions: open, terminals: { read: here }, processes: createProcesses(), now: () => 1 });
   const answer = await listing(process.pid, { kind: "list" });
   assert.equal(answer.kind === "messages" && answer.messages.length, 20);
   assert.deepEqual(store.botsBeside(2), []);
@@ -89,31 +89,31 @@ test("a caller that isn't in the terminal of an open session is refused", async 
 });
 
 test("without an answer of hc or of ps nothing is saved", async (context) => {
-  const { store, board, sessions: open, path } = await teamIn(context);
+  const { store, board, notes, sessions: open, path } = await teamIn(context);
   writeIn(path, sessions);
   const action = { kind: "message", to: ["bia"], text: "Hello" } as const;
   const answers = [
-    await createTeamCommand({ store, board, sessions: open, terminals: { read: async (address) => (address.terminal === "t2" ? failing() : here(address)) }, processes: createProcesses(), now: () => 1 })(process.pid, action),
-    await createTeamCommand({ store, board, sessions: open, terminals: { read: here }, processes: { parents: failing }, now: () => 1 })(process.pid, action),
-    await createTeamCommand({ store, board, sessions: open, terminals: { read: here }, processes: createProcesses("/nothing/ps"), now: () => 1 })(process.pid, action),
+    await createTeamCommand({ store, board, notes, sessions: open, terminals: { read: async (address) => (address.terminal === "t2" ? failing() : here(address)) }, processes: createProcesses(), now: () => 1 })(process.pid, action),
+    await createTeamCommand({ store, board, notes, sessions: open, terminals: { read: here }, processes: { parents: failing }, now: () => 1 })(process.pid, action),
+    await createTeamCommand({ store, board, notes, sessions: open, terminals: { read: here }, processes: createProcesses("/nothing/ps"), now: () => 1 })(process.pid, action),
   ];
   answers.forEach((answer) => assert.match(answer.kind === "refused" ? answer.reason : "", /couldn't find out which bot/));
   assert.deepEqual(rowsIn(path, "select * from message"), []);
 });
 
 test("a terminal of another machine is never the caller", async (context) => {
-  const { store, board, sessions: open, path } = await teamIn(context);
+  const { store, board, notes, sessions: open, path } = await teamIn(context);
   writeIn(path, "insert into session (bot, opened_ms, address, terminal_created_ms) values (1, 1, 'box/t1', 10)");
-  const command = createTeamCommand({ store, board, sessions: open, terminals: { read: here }, processes: createProcesses(), now: () => 1 });
+  const command = createTeamCommand({ store, board, notes, sessions: open, terminals: { read: here }, processes: createProcesses(), now: () => 1 });
   assert.deepEqual(await command(process.pid, { kind: "bots" }), { kind: "refused", reason: refusedCaller.errors.trim() });
 });
 
 test("the nearest program of a terminal is the caller, and a session that ends meanwhile saves nothing", async (context) => {
-  const { store, board, sessions: open, path } = await teamIn(context);
+  const { store, board, notes, sessions: open, path } = await teamIn(context);
   writeIn(path, sessions);
   const programs: Readonly<Record<string, number>> = { t1: 30, t2: 20 };
   const read = async (address: Address) => terminalWith(address, { created: Number(address.terminal.slice(1)) * 10, isLive: true, processId: programs[address.terminal] ?? null });
-  const parts = { store, board, sessions: open, terminals: { read }, now: () => 1 };
+  const parts = { store, board, notes, sessions: open, terminals: { read }, now: () => 1 };
   await createTeamCommand({ ...parts, processes: { parents: async () => [10, 20, 30] } })(10, { kind: "message", to: ["cid"], text: "Hello" });
   assert.deepEqual(rowsIn(path, "select author_bot from message"), [[2]]);
   const ending = async () => {

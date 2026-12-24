@@ -8,6 +8,7 @@ import type { QueueStore } from "../../core/ports/deliveries.ts";
 import type { RoomStore, TeamRules } from "../../core/ports/rooms.ts";
 import type { RoomsPageStore } from "../../core/ports/rooms-page.ts";
 import type { RoomTurnsStore } from "../../core/ports/room-turns.ts";
+import type { NoteStore } from "../../core/ports/notes.ts";
 import type { RestoreStore } from "../../core/ports/restores.ts";
 import type { SessionStore } from "../../core/ports/sessions.ts";
 import type { Store } from "../../core/ports/store.ts";
@@ -17,6 +18,7 @@ import { copyBeforeMigration, copyDaily, hasCopies, removeUnfinishedCopies } fro
 import { createDeliveries } from "./deliveries.ts";
 import { byteAt, entryAt, messageOf, preparePrivateFile, preparePrivateFolder, TeamDatabaseError } from "./files.ts";
 import { migrate, readMigrations, versionOf, type Migration } from "./migrations.ts";
+import { createNoteStore } from "./notes.ts";
 import { becomeOwner } from "./owner.ts";
 import { keepingFailed } from "./room-queue.ts";
 import { createRooms } from "./rooms.ts";
@@ -44,6 +46,7 @@ export type OpenTeam = {
   readonly rooms: RoomStore;
   readonly roomsPage: RoomsPageStore & RoomTurnsStore;
   readonly restores: RestoreStore;
+  readonly notes: NoteStore;
   readonly close: () => Promise<void>;
 };
 
@@ -171,6 +174,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       rooms: createRooms(database, deliveries, rules.rooms),
       roomsPage: { ...createRoomsPageStore(database), ...createRoomTurnsStore(database) },
       restores: createRestoreStore(database),
+      notes: createNoteStore(database),
       close: async () => {
         await waitAtMost(copyLimitAtTheEnd, lastCopy);
         database.close();
