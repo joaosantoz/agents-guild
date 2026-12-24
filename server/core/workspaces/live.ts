@@ -63,11 +63,11 @@ export function followWorkspaces({ machines, agents, isCreatingTask, after, onCh
     if (JSON.stringify(known()) !== before) onChange();
   };
 
-  const read = async (): Promise<WorkspaceList | null> => {
+  const read = async (ask: () => Promise<WorkspaceList>): Promise<WorkspaceList | null> => {
     readings += 1;
     const reading = readings;
     const ended = [...turns].filter(([, { hasEnded }]) => hasEnded).map(([name]) => name);
-    const next = await machines.list().catch(() => null);
+    const next = await ask().catch(() => null);
     if (isStopped || !next) return null;
     if (reading < lastReading) return next;
     lastReading = reading;
@@ -81,7 +81,7 @@ export function followWorkspaces({ machines, agents, isCreatingTask, after, onCh
   };
 
   const poll = async (): Promise<void> => {
-    await read();
+    await read(machines.list);
     if (!isStopped) cancelRead = after(listInterval, () => void poll());
   };
 
@@ -99,7 +99,7 @@ export function followWorkspaces({ machines, agents, isCreatingTask, after, onCh
       turns.set(name, { action, hasEnded: true });
       if (report !== "accepted") problems.set(name, { action, reason: report });
     });
-    await read();
+    await read(machines.list);
   };
 
   const turn = async (name: string, action: Action, seen: readonly AgentReference[]): Promise<Refusal | null> => {
@@ -110,7 +110,7 @@ export function followWorkspaces({ machines, agents, isCreatingTask, after, onCh
       change(() => turns.delete(name));
       return refusal;
     };
-    const next = await read();
+    const next = await read(machines.listBeforeTurning);
     if (next?.kind !== "listed") return refuse("listUnavailable");
     const workspace = next.workspaces.find((candidate) => candidate.name === name);
     if (!workspace) return refuse("notFound");

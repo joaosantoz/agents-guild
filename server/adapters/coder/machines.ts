@@ -120,16 +120,19 @@ export function createMachines(options: CoderOptions): Machines {
     return origin === options.url ? null : unavailable(`The command of Coder uses another address. Run: ${login}`);
   }
 
+  async function listWith(problem: WorkspaceList | null): Promise<WorkspaceList> {
+    isLoginChecked = problem === null;
+    if (problem) return problem;
+    const answer = await read("list");
+    const workspaces = answer.kind === "answered" ? workspacesOf(answer.value) : null;
+    isLoginChecked = workspaces !== null;
+    if (answer.kind === "notStarted") return notStarted;
+    return workspaces ? { kind: "listed", workspaces } : unavailable(`Coder didn't list the workspaces. If it goes on, run: ${login}`);
+  }
+
   return {
-    list: async () => {
-      const problem = isLoginChecked ? null : await problemWithLogin();
-      if (problem) return problem;
-      const answer = await read("list");
-      const workspaces = answer.kind === "answered" ? workspacesOf(answer.value) : null;
-      isLoginChecked = workspaces !== null;
-      if (answer.kind === "notStarted") return notStarted;
-      return workspaces ? { kind: "listed", workspaces } : unavailable(`Coder didn't list the workspaces. If it goes on, run: ${login}`);
-    },
+    list: async () => listWith(isLoginChecked ? null : await problemWithLogin()),
+    listBeforeTurning: async () => listWith(await problemWithLogin()),
     turnOn: (workspace) => turn(workspace, "start", "--no-wait"),
     turnOff: (workspace) => turn(workspace, "stop"),
     stop,

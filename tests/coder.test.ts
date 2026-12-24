@@ -49,6 +49,16 @@ test("the login is checked at the start and after a failure, and not in between"
   assert.deepEqual(calls(), ["whoami", "list", "list", "list", "whoami", "list"]);
 });
 
+test("before turning, the address is checked again, and another Coder isn't asked for its workspaces", async (context) => {
+  const { answers, calls, machines } = fakeCoder(context);
+  await machines.list();
+  assert.equal((await machines.listBeforeTurning()).kind, "listed");
+  answers("whoami", { output: JSON.stringify([{ url: "https://other.example.com" }]) });
+  assert.match(instructionOf(await machines.listBeforeTurning()), /another address\. Run: coder login https:\/\/coder\.example\.com$/);
+  assert.match(instructionOf(await machines.list()), /another address/);
+  assert.deepEqual(calls(), ["whoami", "list", "whoami", "list", "whoami", "whoami"]);
+});
+
 test("without a login, or with another address, the workspaces aren't asked", async (context) => {
   const { answers, calls, machines } = fakeCoder(context);
   answers("whoami", { code: 1 });

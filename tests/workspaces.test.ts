@@ -23,7 +23,7 @@ test("the list is read again 10 s after each answer, and only a different one is
   let cancelled = 0;
   let ends = 0;
   const live = followWorkspaces({
-    machines: { list: () => (readings.push(Promise.withResolvers()), readings.at(-1)?.promise ?? assert.fail()), turnOn: assert.fail, turnOff: assert.fail, stop: () => void (ends += 1) },
+    machines: { list: () => (readings.push(Promise.withResolvers()), readings.at(-1)?.promise ?? assert.fail()), listBeforeTurning: assert.fail, turnOn: assert.fail, turnOff: assert.fail, stop: () => void (ends += 1) },
     agents: () => [],
     isCreatingTask: () => false,
     after: (delay, run) => (timers.push({ delay, run }), () => void (cancelled += 1)),
@@ -55,7 +55,7 @@ const agent: LiveAgent = {
 const reference = { address: agent.address, createdAtMilliseconds: agent.createdAtMilliseconds };
 
 async function turning(initial: Workspace["state"], agents: readonly LiveAgent[] = []) {
-  const world: { list: WorkspaceList; agents: readonly LiveAgent[]; isCreatingTask: boolean } = { list: { kind: "listed", workspaces: [{ ...workspace, state: initial }] }, agents, isCreatingTask: false };
+  const world: { list: WorkspaceList; fresh?: WorkspaceList; agents: readonly LiveAgent[]; isCreatingTask: boolean } = { list: { kind: "listed", workspaces: [{ ...workspace, state: initial }] }, agents, isCreatingTask: false };
   const commands: string[] = [];
   const reports: PromiseWithResolvers<TurnReport>[] = [];
   const timers: (() => void)[] = [];
@@ -65,7 +65,7 @@ async function turning(initial: Workspace["state"], agents: readonly LiveAgent[]
     return reports.at(-1)?.promise ?? assert.fail();
   };
   const live = followWorkspaces({
-    machines: { list: async () => world.list, turnOn: command("on"), turnOff: command("off"), stop: () => undefined },
+    machines: { list: async () => world.list, listBeforeTurning: async () => world.fresh ?? world.list, turnOn: command("on"), turnOff: command("off"), stop: () => undefined },
     agents: () => world.agents,
     isCreatingTask: (machine) => machine === "coder.example" && world.isCreatingTask,
     after: (_, run) => (timers.push(run), () => undefined),
@@ -113,7 +113,10 @@ test("the state is read again before the command, and nothing runs on an old one
   assert.deepEqual(shownNow(), ["stopped", undefined, undefined]);
   world.list = { kind: "unavailable", instruction: "example" };
   assert.equal(await live.turnOn("example"), "listUnavailable");
-  world.list = { kind: "listed", workspaces: [] };
+  listAs("stopped");
+  world.fresh = { kind: "unavailable", instruction: "example" };
+  assert.equal(await live.turnOn("example"), "listUnavailable");
+  world.fresh = { kind: "listed", workspaces: [] };
   assert.equal(await live.turnOn("example"), "notFound");
   assert.equal(await live.turnOn("other"), "notFound");
   assert.deepEqual(commands, []);
@@ -185,8 +188,9 @@ test("a command that fails says so until the workspace gets there or someone tri
 
 test("an answer that arrives after a newer one changes nothing", async () => {
   const readings: PromiseWithResolvers<WorkspaceList>[] = [];
+  const list = () => (readings.push(Promise.withResolvers()), readings.at(-1)?.promise ?? assert.fail());
   const live = followWorkspaces({
-    machines: { list: () => (readings.push(Promise.withResolvers()), readings.at(-1)?.promise ?? assert.fail()), turnOn: () => new Promise(() => undefined), turnOff: assert.fail, stop: () => undefined },
+    machines: { list, listBeforeTurning: list, turnOn: () => new Promise(() => undefined), turnOff: assert.fail, stop: () => undefined },
     agents: () => [],
     isCreatingTask: () => false,
     after: () => () => undefined,
