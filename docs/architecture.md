@@ -720,6 +720,27 @@ A bot runs `team board` in its terminal. The request takes [the same way as a me
 - `list` shows at most 50 cards, one per line, and says how many it left out. Cards in Doing come first, then To do, Backlog and Done.
 - The history in `show` has the comments whole. For the details and "done when" it says only that they changed. The text before and after appears for what changed since the approval.
 
+## Calls to the user
+
+A bot calls the user by writing `@` and the name in `team.user`, in an answer or in a comment on a card. The server saves the last paragraph with that name as a question, up to 2,000 characters around the name. The page doesn't show these questions yet.
+
+The name follows the same rules as in a room, so code, quotes, links and `@@name` call nobody. What one bot sends to another with `team message` isn't read for calls, but the answer to such a message is. An answer that didn't enter its room, such as `PASS`, calls nobody either.
+
+The question is saved in the transaction that ends the turn or saves the comment. If the server stops in the middle, neither is there after the restart, and the next reading of the conversation saves both.
+
+| Asked in | Leaves with |
+| --- | --- |
+| the chat of a bot | a later message of the user to that bot |
+| a room | a later message of the user in that room, whichever bot it calls |
+| a card | a later comment or approval of the user. An edit or a move doesn't answer it |
+
+A message that was already in the queue when the bot asked answers nothing. "Done" also closes a question, with the earlier ones of the same bot in the same place, but not one that came after the page showed them. When the bot, the room or the card is removed, its questions close.
+
+- **No bot can have the name of the user.** If one had it before the setting, the calls of its project stay off until that bot has another name.
+- **Text typed in the terminal has no delivery.** A call in the answer to it isn't seen, and neither is an answer that the user types there. "Done" closes the question in that case.
+
+A message that failed or was interrupted is closed with "Done" as well, which sends nothing and frees nothing. "Send again" writes a new message with the same author and text, because the database refuses a second delivery of the old one. The bot may have done part of the work, so the server refuses a request without that warning. The number of the new message is saved with the old delivery, and a second press gets the same message. In a room, the bot is called again instead.
+
 ## Team notes
 
 A note is one line of up to 300 characters that every bot of a project can read, such as a decision or a fact about the work. Bots use `team note list`, `team note add` and `team note remove`. The request takes [the same way as a message](#how-a-bot-writes-to-another), so the server finds the bot and its project from the terminal.
@@ -766,6 +787,9 @@ erDiagram
   CARD |o--o| CARD_CHANGE : "is approved by"
   BOT |o--o{ CARD_CHANGE : makes
   BOT ||--o{ PERMISSION : has
+  BOT ||--o{ USER_CALL : "calls the user in"
+  DELIVERY |o--o| USER_CALL : "asks in its answer"
+  CARD_CHANGE |o--o| USER_CALL : "asks in a comment"
   MESSAGE ||--o{ DELIVERY : "goes out as"
   MESSAGE ||--o{ MENTION : names
   BOT ||--o{ MENTION : "is named in"
@@ -857,6 +881,8 @@ erDiagram
     int answer_depth
     int stuck_ms "since when the wait is not normal"
     int stuck_notice FK
+    int inbox_done_ms "closed after it ended badly"
+    int repeated_as FK "the message sent again"
   }
   NOTICE {
     int delivery PK
@@ -928,6 +954,14 @@ erDiagram
     text previous
     text value
     text reason
+  }
+  USER_CALL {
+    int id PK
+    int bot FK
+    int delivery FK "the answer, or"
+    int card_change FK "the comment"
+    text paragraph
+    int done_ms
   }
   PERMISSION {
     int bot PK

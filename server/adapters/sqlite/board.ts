@@ -2,6 +2,7 @@ import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { type BoardCaller, type BoardStore, type BotPresence, type Caller, type Card, cardFields, type CardChange, type CardCreation, type CardKey, cardKinds, type CardLine, type CardView, type CardWrite, places, priorities } from "../../core/ports/board.ts";
 import type { Author } from "../../core/ports/deliveries.ts";
 import { inTransaction } from "./rows.ts";
+import type { UserCalls } from "./user-calls.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
 type Value = string | number | null;
@@ -50,7 +51,7 @@ const isWrite = (decision: { readonly kind: string }): decision is CardWrite => 
 
 const changedSince = "card_change.card = card.id and card_change.id > card.approval and card_change.field in ('title', 'details', 'done_when')";
 
-export function createBoardStore(database: DatabaseSync): BoardStore {
+export function createBoardStore(database: DatabaseSync, userCalls: UserCalls): BoardStore {
   const one = (sql: string, ...values: readonly Value[]) => database.prepare(sql).get(...values);
   const all = (sql: string, ...values: readonly Value[]) => database.prepare(sql).all(...values);
   const run = (sql: string, ...values: readonly Value[]) => database.prepare(sql).run(...values);
@@ -97,6 +98,7 @@ export function createBoardStore(database: DatabaseSync): BoardStore {
       next.title, next.details, next.doneWhen, next.place, Number(next.isFixed), next.priority, next.kind, next.bot, isRemoved ? nowMilliseconds : null, id,
     );
     if (approval !== "kept") run("update card set approval = ? where id = ?", approval === "given" ? last : null, id);
+    if (isRemoved || (approval === "given" && caller.kind === "user")) userCalls.close("card", id, nowMilliseconds);
     const place = database.prepare("update card set position = ?1 where project = ?2 and number = ?3 and position <> ?1");
     order?.forEach((number, index) => place.run(index + 1, project, number));
   }
@@ -157,7 +159,9 @@ export function createBoardStore(database: DatabaseSync): BoardStore {
         if (!callerIn(key.project, given)) return { kind: "callerNotFound" };
         const row = rowOf(key);
         if (!row) return { kind: "cardNotFound" };
-        addChange(Number(row["id"]), key.project, given, { field: "comment", previous: null, value: text }, nowMilliseconds);
+        const change = addChange(Number(row["id"]), key.project, given, { field: "comment", previous: null, value: text }, nowMilliseconds);
+        if (given.kind === "user") userCalls.close("card", Number(row["id"]), nowMilliseconds);
+        if (given.kind === "bot") userCalls.save(given.bot, text, { cardChange: change }, nowMilliseconds);
         return { kind: "commented" };
       }),
 
