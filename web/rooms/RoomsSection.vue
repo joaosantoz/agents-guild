@@ -67,7 +67,7 @@ onUnmounted(() => document.removeEventListener("visibilitychange", look));
         </ul>
         <p v-else class="empty">No rooms in this project.</p>
       </template>
-      <RoomPanel v-if="room" :key="room.id" :room="room" :bots="known.bots" :requests="requests" :prefixes="prefixes" :mark="mark" :ask="ask" @open-card="(label) => emit('openCard', label)" />
+      <RoomPanel v-if="room" :key="`${known.id} ${room.id}`" :team="known.id" :room="room" :bots="known.bots" :requests="requests" :prefixes="prefixes" :mark="mark" :ask="ask" @open-card="(label) => emit('openCard', label)" />
     </template>
   </section>
 </template>

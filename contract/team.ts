@@ -25,6 +25,7 @@ export type LeftOverTerminal = { readonly address: string; readonly createdAtMil
 
 export type TeamView = {
   readonly kind: "ready";
+  readonly id: string;
   readonly projects: readonly { readonly id: number; readonly name: string; readonly cardPrefix: string }[];
   readonly agents: readonly string[];
   readonly bots: readonly BotView[];
