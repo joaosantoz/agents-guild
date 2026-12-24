@@ -31,8 +31,8 @@ test("the calls of one bot in one place are one line, with the last paragraph an
 test("a long paragraph is shown around the call, and not around a name that calls nobody", () => {
   const read = createInboxLines({ store: { calls: () => paragraphs.map((paragraph, index) => call(index + 1, { paragraph, place: { kind: "card", number: index } })), troubles: () => nothing }, user: { name: "zoe", isUserName: () => false }, isConnected: () => true, agents: () => [], now: () => 50 });
   const filler = "a ".repeat(400);
-  const paragraphs = [`${filler}@Zoe can I merge?${filler}`, `Ask @zoey about it. ${filler}@zoe can I merge?`, `The \`@zoe\` sign. ${filler}\n${filler}@zoe can I merge?`, `@@zoe is a sign. ${filler}@zoe can I merge?`, `\`\`\`\n${filler}@zoe can I merge?`];
-  const team: TeamSeen = { bots: [bot(1, "ana"), bot(2, "zoey")], queue: { bots: [] } };
+  const paragraphs = [`${filler}@Zoe can I merge?${filler}`, `Ask @zoetrope about it. ${filler}@zoe can I merge?`, `The \`@zoe\` sign. ${filler}\n${filler}@zoe can I merge?`, `@@zoe is a sign. ${filler}@zoe can I merge?`, `\`\`\`\n${filler}@zoe can I merge?`];
+  const team: TeamSeen = { bots: [bot(1, "maple"), bot(2, "zoetrope")], queue: { bots: [] } };
   const first = read(team).lines;
   assert.equal(first.length, 5);
   first.forEach((line) => assert.ok(line.kind === "asks" && /@zoe can I merge\?/i.test(line.paragraph) && line.paragraph.length <= longestShown + 2, JSON.stringify(line)));
