@@ -52,6 +52,7 @@ alter table delivery add column room integer references room;
 alter table delivery add column read_from integer;
 alter table delivery add column read_to integer references message;
 alter table delivery add column answer_depth integer;
+create index delivery_of_room on delivery (room, bot) where room is not null;
 drop index delivery_once;
 create unique index delivery_once on delivery (message, bot) where state <> 'cancelled' and (room is null or state not in ('failed', 'interrupted'));
 create unique index delivery_waiting_in_room on delivery (room, bot) where state = 'waiting' and room is not null;

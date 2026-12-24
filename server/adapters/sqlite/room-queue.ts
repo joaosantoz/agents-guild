@@ -66,14 +66,17 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules): RoomQ
       if (!row) throw new Error(`The delivery ${delivery} is for a bot that isn't in its room`);
       const [bot, call, seen] = [Number(row["bot"]), Number(row["message"]), Number(row["seen"])];
       const messages = all(
-        `select message.id, message.author, message.author_bot, message.depth, message.text, bot.name, mention.kind from message left join bot on bot.id = message.author_bot left join mention on mention.message = message.id and mention.bot = ?1
+        `select message.id, message.author, message.author_bot, message.depth, message.text, bot.name, mention.kind,
+          exists (select 1 from delivery as earlier where earlier.room = ?2 and earlier.bot = ?1 and earlier.id <> ?5 and earlier.session is not null and earlier.read_to >= message.id) as was_sent
+          from message left join bot on bot.id = message.author_bot left join mention on mention.message = message.id and mention.bot = ?1
           where message.room = ?2 and (message.id > ?3 or message.id = ?4) order by message.id`,
-        bot, room, seen, call,
+        bot, room, seen, call, delivery,
       ).map((message) => ({
         id: Number(message["id"]),
         from: String(message["name"] ?? message["author"]),
         isOwn: message["author_bot"] === bot,
         callsReader: message["kind"] === "call" && Number(message["id"]) > Number(row["joined_after"]),
+        mayBeRepeated: message["was_sent"] === 1,
         depth: Number(message["depth"]),
         text: String(message["text"]),
       }));
@@ -92,7 +95,7 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules): RoomQ
         callThoseLeft(room, bot);
       }
       const isLost = before.state === "arrived" && delivery.state === "unconfirmed";
-      if (isLost) write("update member set seen = min(seen, ?) where room = ? and bot = ?", Number(row?.["read_from"]), room, bot);
+      if (isLost) write("update member set seen = ? where room = ? and bot = ? and seen = ?", Number(row?.["read_from"]), room, bot, Number(row?.["read_to"]));
     },
 
     sendAgain: (delivery, room) => {

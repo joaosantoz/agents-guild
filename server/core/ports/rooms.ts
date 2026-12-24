@@ -24,6 +24,7 @@ export type RoomMessage = {
   readonly from: string;
   readonly isOwn: boolean;
   readonly callsReader: boolean;
+  readonly mayBeRepeated: boolean;
   readonly depth: number;
   readonly text: string;
 };

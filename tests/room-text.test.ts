@@ -4,7 +4,7 @@ import type { RoomDelivery, RoomMessage } from "../server/core/ports/rooms.ts";
 import { roomTextOf } from "../server/core/team/room-text.ts";
 import { bytesOf, longestText } from "../server/core/team/text.ts";
 
-const message = (id: number, text: string, changes: Partial<RoomMessage> = {}): RoomMessage => ({ id, from: "user", isOwn: false, callsReader: false, depth: 0, text, ...changes });
+const message = (id: number, text: string, changes: Partial<RoomMessage> = {}): RoomMessage => ({ id, from: "user", isOwn: false, callsReader: false, mayBeRepeated: false, depth: 0, text, ...changes });
 const call = (id: number, text: string, changes: Partial<RoomMessage> = {}) => message(id, text, { callsReader: true, ...changes });
 const delivery = (messages: readonly RoomMessage[], changes: Partial<RoomDelivery> = {}): RoomDelivery => ({
   mark: "m1", room: "plans", reader: "ana", members: [{ name: "ana", description: "Plans" }, { name: "bia", description: "" }], messages, hasJustJoined: false, seen: 0, call: messages.find(({ callsReader }) => callsReader)?.id ?? 0, ...changes,
@@ -55,6 +55,13 @@ test("a call over the limit that the user accepted later is for this bot", () =>
   const { text, answerDepth } = read([message(2, "#2", { depth: 3 })], { seen: 2, call: 2 });
   assert.match(text, /calls-you="yes">\n#2/);
   assert.equal(answerDepth, 4);
+});
+
+test("the text says which messages may be repeated, and only then", () => {
+  const { text } = read([message(1, "a", { mayBeRepeated: true }), call(2, "b", { mayBeRepeated: true }), message(3, "c")]);
+  assert.ok(text.includes("You may have received the messages with maybe-repeated"));
+  assert.deepEqual([...text.matchAll(/<guild-message ([^>]*)>/g)].map(([, attributes]) => attributes), ['from="user" maybe-repeated="yes"', 'from="user" calls-you="yes" maybe-repeated="yes"', 'from="user"']);
+  assert.doesNotMatch(read([message(1, "a", { mayBeRepeated: true }), call(2, "b")], { seen: 1 }).text, /repeated/);
 });
 
 test("without a call there is nothing to send", () => assert.equal(roomTextOf(delivery([message(1, "a"), call(2, "b")], { seen: 2, call: 9 })), null));

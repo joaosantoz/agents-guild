@@ -121,6 +121,61 @@ test("what was seen moves only with the arrival, and a doubt brings the same mes
   assert.deepEqual(seen(), [1]);
 });
 
+test("when a mark is lost, the next delivery brings its messages again and says that they may be repeated", async (context) => {
+  const start = async () => {
+    const opened = await room(context);
+    opened.write("@ana one");
+    opened.receive(1, "m");
+    opened.change(1, { kind: "markMissing", mark: "m" });
+    opened.write("@ana two");
+    return opened;
+  };
+  const lost = await start();
+  lost.change(1, { kind: "cancelled", by: "user" });
+  lost.queue.emptyBox(1);
+  assert.match(lost.receive(2, "n"), /maybe-repeated="yes">\n@ana one[\s\S]*calls-you="yes">\n@ana two/);
+  const found = await start();
+  found.arrive(1, "m");
+  found.fail(1, "m");
+  const text = found.receive(2, "n");
+  assert.ok(!text.includes("@ana one") && !text.includes("repeated"));
+  assert.deepEqual(found.rows("select state from delivery"), [["failed"], ["arrived"]]);
+});
+
+test("a lost mark doesn't bring back what a newer delivery passed", async (context) => {
+  const { path, write, receive, change, seen } = await room(context);
+  write("@ana one");
+  receive(1, "m");
+  write("@ana two");
+  writeIn(path, "update session set ended_ms = 2 where id = 1; insert into session (bot, opened_ms) values (1, 3); update member set seen = 2 where bot = 1");
+  change(1, { kind: "markMissing", mark: "m" });
+  assert.deepEqual(seen(), [2]);
+});
+
+test("what another bot or another room received isn't a repetition", async (context) => {
+  const { write, rooms, receive, fail, claim } = await room(context);
+  rooms.createRoom({ project: 1, name: "other", members: [1] }, 1);
+  write("@bia one");
+  receive(1, "m", 2);
+  rooms.saveMessage({ room: 2, text: "@ana" }, 2);
+  receive(2, "n");
+  fail(2, "n");
+  write("@ana two");
+  assert.match(claim("o")?.text ?? assert.fail(), /^(?![\s\S]*repeated)[\s\S]*@bia one[\s\S]*@ana two/);
+});
+
+test("a send that hc refused repeats nothing", async (context) => {
+  const { write, claim, change } = await room(context);
+  write("@ana one");
+  claim("m");
+  change(1, { kind: "sendAnswered", mark: "m", report: { kind: "refused", reason: "notIdle" } });
+  assert.doesNotMatch(claim("again", 1, 100_000)?.text ?? assert.fail(), /repeated/);
+  change(1, { kind: "sendAnswered", mark: "again", report: { kind: "refused", reason: "notIdle" } });
+  change(1, { kind: "cancelled", by: "user" });
+  write("@ana two");
+  assert.doesNotMatch(claim("n")?.text ?? assert.fail(), /repeated/);
+});
+
 test("a mark that appears after the user cancelled also moves what was seen, and it never goes back", async (context) => {
   const { path, write, claim, change, arrive, queue, receive, seen } = await room(context);
   write("@ana one");
@@ -313,7 +368,7 @@ test("call again after a failed turn makes one delivery for two clicks, with the
   failed(1, "m");
   write("two");
   assert.deepEqual([rooms.callAgain(1), rooms.callAgain(1), rooms.callAgain(9)], [{ kind: "called", delivery: 2 }, { kind: "anotherCallOpen" }, { kind: "notFound" }]);
-  assert.match(receive(2, "n"), /calls-you="yes">\n@ana one[\s\S]*two/);
+  assert.match(receive(2, "n"), /calls-you="yes" maybe-repeated="yes">\n@ana one[\s\S]*from="user">\ntwo/);
   assert.deepEqual(rooms.callAgain(1), { kind: "anotherCallOpen" });
   change(2, { kind: "turnRead", mark: "n", turn: { kind: "stopped" } });
   assert.deepEqual(rooms.callAgain(1), { kind: "called", delivery: 3 });
