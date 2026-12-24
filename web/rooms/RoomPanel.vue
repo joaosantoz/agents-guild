@@ -10,7 +10,7 @@ import RoomComposer from "./RoomComposer.vue";
 import { moveAfter } from "./scroll.ts";
 import { alreadyCalledText, authorName, callLine, removeText, roomNotice, turnLine } from "./text.ts";
 
-const { room, bots, requests, wanted } = defineProps<{ readonly room: RoomView; readonly wanted: { readonly message: number } | null; readonly bots: readonly BotView[]; readonly requests: RoomRequests }>();
+const { team, room, bots, requests, wanted } = defineProps<{ readonly team: string; readonly room: RoomView; readonly wanted: { readonly message: number } | null; readonly bots: readonly BotView[]; readonly requests: RoomRequests }>();
 
 const nearTheStart = 200;
 const nearTheEnd = 200;
@@ -160,7 +160,7 @@ watch(
     <button v-if="history?.hasNewer" type="button" @click="model.showNewest()">Show the newest messages</button>
     <button v-else-if="hasNewBelow" type="button" @click="toEnd">New text below</button>
     <p v-for="turn in room.turns" :key="`${turn.bot} ${turn.message}`" class="details">{{ turnLine(turn, nameOf) }}</p>
-    <RoomComposer :room="room.id" :members="members" :name-of="nameOf" :is-off="isOff" :requests="requests" @sent="history?.hasNewer ? model.showNewest() : model.refresh(room.openCalls)" />
+    <RoomComposer :team="team" :room="room.id" :members="members" :name-of="nameOf" :is-off="isOff" :requests="requests" @sent="history?.hasNewer ? model.showNewest() : model.refresh(room.openCalls)" />
     <ConfirmDialog v-if="isRemoving" :title="`Remove ${room.name}?`" :warning="removeText(room)" text="The bots of the room stay in the team." action="Remove" back="Keep it" :refusal="null" :is-sending="false" @confirm="remove" @close="isRemoving = false" />
   </div>
 </template>
