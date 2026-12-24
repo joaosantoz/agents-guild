@@ -1,15 +1,15 @@
 # agents-guild
 
-A web app to follow and direct coding agents, such as Droid and Devin, that run in [Coder](https://coder.com) workspaces.
+A web app to follow and direct coding agents, such as Droid and Devin, on any computer that `hc` reaches: this one, a server over SSH or a virtual machine. [Coder](https://coder.com) is optional, and lets the app turn workspaces on and off.
 
 Version 1 runs on a Mac, for one person, and does four things:
 
 - shows every agent, what it is doing and which ones need attention;
 - opens their terminals side by side in the browser;
 - starts a task in its own Git worktree, and shows the files that it changed;
-- turns workspaces on and off.
+- turns Coder workspaces on and off, if you use Coder.
 
-After that, a team of bots runs inside the workspace, with rooms, a board, messages and memory, and goes on working while the Mac sleeps.
+After that comes a team of bots, with rooms, a board, messages and memory. The bots run on the computer of the server, so they go on working while your Mac sleeps if the server is somewhere else.
 
 ## How it works
 
@@ -41,7 +41,7 @@ Ctrl+C stops the server and leaves the agents running. The terminal also shows o
 
 ## Starting a task
 
-"New task" asks for a repository of the [configuration](#configuration), a base, the name of a new branch, an agent and a prompt. The app creates the branch and a worktree for it, then starts the agent there. The task runs in a workspace that accepts tasks, or on the same computer as the server if the configuration has no `coder` section. It needs `git`, `realpath` and `test` there.
+"New task" asks for a repository of the [configuration](#configuration), a base, the name of a new branch, an agent and a prompt. The app creates the branch and a worktree for it, then starts the agent there. The task runs in a workspace that accepts tasks, or on the same computer as the server if the configuration has no `coder` section. It needs `git`, `realpath` and `test` there. A task doesn't start yet on a computer that is only reached over SSH.
 
 The app doesn't run `git fetch`. The form shows the commit of the base and its age, so fetch in a terminal first if it is old.
 

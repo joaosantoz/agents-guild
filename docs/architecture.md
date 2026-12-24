@@ -2,11 +2,13 @@
 
 Status: accepted. Version 1 is being built, in the order of the [technical plan](plan.md#pull-requests-of-version-1). The team has no code yet.
 
-The app shows coding agents (Droid and Devin) that run in Coder workspaces, opens their terminals and starts tasks. That is version 1. Later, a team of bots talks and works in the app, with rooms, a board, messages and memory. In the workspace, it keeps working while the Mac sleeps.
+The app shows coding agents (Droid and Devin) on the computers that `hc` reaches, opens their terminals and starts tasks. That is version 1. Coder is one optional way to turn those computers on and off. Later, a team of bots talks and works in the app, with rooms, a board, messages and memory. It runs on the computer of the server, and keeps working while the Mac sleeps when that computer isn't the Mac.
 
 In this document, an **agent** is a program such as Droid. A **bot** is an agent with a name, a folder of instructions and memory, and a place in the team. A **session** is one run of an agent in one terminal. `hc` is the command of Herdr that keeps terminals alive, on the Mac and in the workspaces.
 
 ## Two places, one program
+
+The diagrams and the table below use a Coder workspace. A server or a virtual machine that `hc` reaches over SSH takes the same place, except that the app can't turn it on or off, and a task doesn't start there yet.
 
 The same server runs on the Mac or in the workspace. Version 1 runs on the Mac. The team runs where its bots are. The workspace is the place for daily work, because a queue on the Mac stops when the Mac sleeps. On the Mac, a team of Claude Code bots allows the queue to be tried without a workspace.
 
@@ -45,6 +47,17 @@ flowchart LR
 The server that runs the team owns its database. Without the `team` section, a server opens no database. A server on the Mac and one in the workspace can run together, each with its own team or without one, because a queue types only in the terminals that its own server opened, and [their label](#which-terminals-receive-messages) tells the other server to leave them alone.
 
 The server of a team opens a small file beside the database, `owner.db`, with `begin exclusive`, and keeps that transaction open while it lives. A second server gets `database is locked`, says so and ends before it reads the queue. The system releases the lock when the process dies, also with `kill -9`, so nothing is left to clean. Four servers started at the same moment gave one owner, on macOS and on Linux. The database itself stays free for reading, which the daily copy needs.
+
+## What the app needs from `hc`
+
+- A terminal goes on when the page or the server closes.
+- `hc` says what the agent in each terminal is doing, and sends each change as it happens.
+- One command lists the terminals of this computer and of the ones it reaches over SSH, and says which of those are connected.
+- `hc send` has errors that prove that nothing was typed, such as for a terminal whose agent waits for an answer or has finished. [Sending a message](#sending-a-message) lists them.
+
+`tmux` over SSH would also keep the terminals alive. It doesn't know what an agent is doing, so the app would lose the state of each agent and the proof that a message wasn't typed, and it would have to join the lists of the computers itself.
+
+The team of bots runs on the computer of the server. The bots call it through a Unix socket, and the server reads their conversations from files on its own disk.
 
 ## Modules
 
