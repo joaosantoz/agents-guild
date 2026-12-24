@@ -50,7 +50,8 @@ const notices = computed(() => noticesOf(connection.value, state.value));
 
 const draftOwners = computed(() => {
   const team = state.value?.team;
-  if (team?.kind !== "ready") return null;
+  if (!state.value || team?.kind === "unavailable") return "";
+  if (!team) return "null";
   return JSON.stringify({ team: team.id, bots: team.bots.map(({ id }) => id), rooms: state.value?.rooms?.map(({ id }) => id) ?? null } satisfies LiveOwners);
 });
 watch(draftOwners, (owners) => owners && dropOldDrafts(JSON.parse(owners), () => localStorage, Date.now()));
