@@ -226,6 +226,15 @@ test("Claude Code: an error of the API says if it is temporary, from its status"
   }
 });
 
+test("Claude Code: an error of the API without a status is told apart by its name, and a status comes first", async (context) => {
+  const cases = [["max_output_tokens", undefined, false], ["invalid_request", undefined, false], ["server_error", undefined, true], ["new_error", undefined, "unknown"], [undefined, undefined, "unknown"], ["invalid_request", 429, true], ["server_error", 400, false]] as const;
+  for (const [error, status, isTemporary] of cases) {
+    const line = claudeLine("assistant", { content: text("API Error"), stop_reason: "stop_sequence" }, { isApiErrorMessage: true, error, apiErrorStatus: status });
+    const [ending] = await entriesOf(context, claude, [line]);
+    assert.equal(ending?.kind === "ended" && ending.isTemporary, isTemporary, `${error} ${status}`);
+  }
+});
+
 test("Claude Code: the line with only the thinking doesn't take the place of the answer", async (context) => {
   const thinking = claudeLine("assistant", { content: [{ type: "thinking", thinking: "private" }], stop_reason: "end_turn" });
   const entries = await entriesOf(context, claude, [claude.received(header("one")), thinking, ...claude.reply("answer")]);

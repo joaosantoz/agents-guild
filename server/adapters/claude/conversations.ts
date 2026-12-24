@@ -6,9 +6,15 @@ import { type Block, blocksOf, type Fields, fieldsOf, textIn, textOf } from "../
 const complete = ["end_turn", "stop_sequence"];
 const goesOn = ["tool_use", "pause_turn"];
 const temporaryStatuses = [401, 403, 408, 429];
+const temporaryByError = new Map<unknown, boolean>([
+  ["max_output_tokens", false],
+  ["invalid_request", false],
+  ["server_error", true],
+]);
 
-function isTemporary(status: unknown): boolean | "unknown" {
-  return typeof status === "number" ? status >= 500 || temporaryStatuses.includes(status) : "unknown";
+function isTemporary({ apiErrorStatus: status, error }: Fields): boolean | "unknown" {
+  if (typeof status === "number") return status >= 500 || temporaryStatuses.includes(status);
+  return temporaryByError.get(error) ?? "unknown";
 }
 
 function wasWrittenToTheAgent({ isMeta, origin }: Fields): boolean {
@@ -34,7 +40,7 @@ function entriesOf(line: Fields, atMilliseconds: number): readonly Entry[] {
   const { content, stop_reason: stopReason } = fieldsOf(line.message);
   const blocks = blocksOf(content);
   const ended = (how: "complete" | "failed", reason: string | null, temporary: boolean | "unknown" = false): Entry => ({ kind: "ended", id: `${id}/end`, atMilliseconds, how, reason, isTemporary: temporary });
-  if (line.isApiErrorMessage === true) return [ended("failed", textIn(blocks) || null, isTemporary(line.apiErrorStatus))];
+  if (line.isApiErrorMessage === true) return [ended("failed", textIn(blocks) || null, isTemporary(line))];
   const parts = blocks.flatMap((block, index) => partOf(block, `${id}/${index}`, atMilliseconds));
   const reason = textOf(stopReason);
   if (reason === null || goesOn.includes(reason)) return parts;
