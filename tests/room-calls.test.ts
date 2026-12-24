@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Author } from "../server/core/ports/deliveries.ts";
-import { callsOf, depthOfAnswer, type Member, type NewRoomMessage, refusalOfCallAgain } from "../server/core/team/room-calls.ts";
+import type { Member, NewRoomMessage } from "../server/core/ports/rooms.ts";
+import { callsOf, depthOfAnswer, refusalOfCallAgain } from "../server/core/team/room-calls.ts";
 
 const members: readonly Member[] = [{ bot: 3, name: "cid" }, { bot: 1, name: "ana" }, { bot: 2, name: "bia" }];
 const user: Author = { kind: "user" };
@@ -76,11 +77,11 @@ test("two bots that call each other after a message of the user stop at the thir
 
 test("an answer is one deeper than the lowest depth among its calls", () => assert.equal(depthOfAnswer([2, 0, 1]), 1));
 
-test("call again needs a turn that failed or was interrupted, and no other call waiting", () => {
+test("call again needs a turn that failed or was interrupted, and no other call open", () => {
   const refusals = (["waiting", "sending", "arrived", "unconfirmed", "finished", "cancelled"] as const).map((state) => refusalOfCallAgain(state, false));
   assert.deepEqual([...new Set(refusals)], ["turnNotFailed"]);
   assert.deepEqual([refusalOfCallAgain("failed", false), refusalOfCallAgain("interrupted", false)], [null, null]);
-  assert.equal(refusalOfCallAgain("failed", true), "anotherCallWaits");
+  assert.equal(refusalOfCallAgain("failed", true), "anotherCallOpen");
 });
 
 test("a long text with many marks is read in time", () => {

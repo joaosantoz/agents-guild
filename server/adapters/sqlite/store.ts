@@ -91,6 +91,7 @@ export function createStore(database: DatabaseSync, teamFolder: string, copyDail
         deliveries.changeAll("delivery.bot = ? and delivery.ended_ms is null", id, rules.botRemoved, nowMilliseconds);
         database.prepare("update session set ended_ms = ? where bot = ? and ended_ms is null").run(nowMilliseconds, id);
         leaveCards(database, id, nowMilliseconds);
+        database.prepare("delete from member where bot = ?").run(id);
         database.prepare("update bot set removed_ms = ?, is_on = 0 where id = ?").run(nowMilliseconds, id);
         return "removed";
       }),

@@ -1,11 +1,15 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
-import { type Author, type Change, type Choice, type Decide, type Delivery, type DeliveryRules, type DeliveryState, type Held, type Letter, type Line, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts } from "../../core/ports/deliveries.ts";
+import { type Author, type Change, type Choice, type Decide, type Delivery, type DeliveryState, type Held, type Letter, type Line, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent } from "../../core/ports/deliveries.ts";
+import type { TeamRules } from "../../core/ports/rooms.ts";
+import { createRoomQueue, type RoomQueue } from "./room-queue.ts";
 import { inTransaction } from "./rows.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
 
 export type Deliveries = {
-  readonly changeAll: (where: string, value: number, decide: Decide, nowMilliseconds: number) => readonly Change[];
+  readonly changeAll: (where: string, value: number, decide: Decide, nowMilliseconds: number) => readonly SavedChange[];
+  readonly releasePairsOf: (bot: number, nowMilliseconds: number) => void;
+  readonly rooms: RoomQueue;
   readonly queue: QueueStore;
 };
 
@@ -29,7 +33,24 @@ function authorOf(row: Row): Author {
   return { kind: row["author"] === "user" ? "user" : "app" };
 }
 
-export function createDeliveries(database: DatabaseSync, rules: DeliveryRules): Deliveries {
+function sentOf(row: Row): Sent {
+  const state = known(states, row["state"]);
+  if (!state) throw new Error(`The delivery ${String(row["delivery"])} has a state that isn't known`);
+  const author = authorOf(row);
+  return {
+    mark: String(row["mark"]),
+    kind: row["kind"] === "message" ? "message" : "goOn",
+    text: String(row["text"]),
+    author: author.kind === "bot" ? { ...author, name: String(row["name"]) } : author,
+    delivery: Number(row["delivery"]),
+    message: Number(row["message"]),
+    room: row["room"] === null ? null : { id: Number(row["room"]), name: String(row["room_name"]) },
+    state,
+  };
+}
+
+export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deliveries {
+  const rooms = createRoomQueue(database, rules.rooms);
   const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
   const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
   const insert = (sql: string, ...values: readonly SQLInputValue[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
@@ -80,7 +101,18 @@ export function createDeliveries(database: DatabaseSync, rules: DeliveryRules): 
     write("insert into notice (delivery, kind, message) values (?, ?, ?)", notice.delivery, notice.kind, message);
   }
 
-  function save(before: Delivery, { delivery, answer, holds, sendsAgain, notice }: Change, nowMilliseconds: number): void {
+  function sendAgain(delivery: number, room: number | null): Resent {
+    if (room !== null) return rooms.sendAgain(delivery, room);
+    return { kind: "called", delivery: insert("insert into delivery (message, project, bot) select message, project, bot from delivery where id = ?", delivery) };
+  }
+
+  const roomOf = (delivery: number) => numberOrNull(one("select room from delivery where id = ?", delivery)?.["room"]);
+
+  function save(before: Delivery, asked: Change, nowMilliseconds: number): SavedChange {
+    const room = roomOf(before.id);
+    const change = room === null ? asked : rooms.settled(before, asked, room, nowMilliseconds);
+    const { delivery, answer, holds, sendsAgain, notice } = change;
+    if (room !== null && answer !== null) throw new Error(`The answer of the delivery ${delivery.id} belongs to a room, and rooms don't receive answers yet`);
     const { id, state, session, marks, reason, arrivedAtMilliseconds, endedAtMilliseconds, retries } = delivery;
     const mark = marks.at(-1);
     saveMarks(delivery);
@@ -91,15 +123,15 @@ export function createDeliveries(database: DatabaseSync, rules: DeliveryRules): 
     before.marks.filter(({ text }) => !marks.some((other) => other.text === text)).forEach(({ text }) => write("update mark set refused_ms = ? where text = ?", nowMilliseconds, text));
     if (answer !== null) write("update delivery set answer = ? where id = ?", insert("insert into message (project, author, author_bot, text, created_ms) select project, 'bot', bot, ?, ? from delivery where id = ?", answer, nowMilliseconds, id), id);
     if (holds) write("update session set held = ? where id = ? and ended_ms is null", holds, session);
-    if (sendsAgain) write("insert into delivery (message, project, bot) select message, project, bot from delivery where id = ?", id);
-    if (notice) saveNotice(notice, nowMilliseconds);
+    if (room !== null) rooms.follow(before, change, room);
+    if (notice && room === null) saveNotice(notice, nowMilliseconds);
+    return { ...change, resent: sendsAgain ? sendAgain(id, room) : null };
   }
 
-  function changeAll(where: string, value: number, decide: Decide, nowMilliseconds: number): readonly Change[] {
+  function changeAll(where: string, value: number, decide: Decide, nowMilliseconds: number): readonly SavedChange[] {
     return deliveriesWhere(where, value).flatMap((delivery) => {
       const change = decide(delivery, nowMilliseconds);
-      if (change) save(delivery, change, nowMilliseconds);
-      return change ? [change] : [];
+      return change ? [save(delivery, change, nowMilliseconds)] : [];
     });
   }
 
@@ -136,7 +168,10 @@ export function createDeliveries(database: DatabaseSync, rules: DeliveryRules): 
 
   function letterOf(delivery: Delivery): Letter {
     const row = one("select message.id, message.text, message.author, bot.name from delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot where delivery.id = ?", delivery.id);
-    return { delivery, message: Number(row?.["id"]), text: String(row?.["text"]), from: String(row?.["name"] ?? row?.["author"]) };
+    const room = roomOf(delivery.id);
+    const mark = delivery.marks.at(-1);
+    const text = room !== null && mark?.kind === "message" ? rooms.textFor(delivery.id, room, mark.text) : String(row?.["text"]);
+    return { delivery, room, message: Number(row?.["id"]), text, from: String(row?.["name"] ?? row?.["author"]) };
   }
 
   function claim(bot: number, { claimed, holdsPairsWith }: Choice, line: Line, nowMilliseconds: number): Letter | null {
@@ -147,13 +182,24 @@ export function createDeliveries(database: DatabaseSync, rules: DeliveryRules): 
     return letterOf(claimed.delivery);
   }
 
+  const releasePairsOf = (bot: number, nowMilliseconds: number) => write("update pair_hold set released_ms = ?1 where released_ms is null and ?2 in (first_bot, second_bot)", nowMilliseconds, bot);
+
   return {
     changeAll,
+    releasePairsOf,
+    rooms,
     queue: {
+      sentWith: (bot, marks) =>
+        all(
+          "select mark.text as mark, mark.kind, delivery.id as delivery, delivery.state, message.id as message, message.text, message.author, message.author_bot, bot.name, delivery.room, room.name as room_name from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot left join room on room.id = delivery.room where delivery.bot = ? and mark.text in (select value from json_each(?))",
+          bot, JSON.stringify(marks),
+        ).map(sentOf),
+
       openOf,
 
       claim: (bot, choose, nowMilliseconds) =>
         inTransaction(database, () => {
+          rooms.undeliverableOf(bot).forEach(({ delivery, because }) => changeAll("delivery.id = ?", delivery, rules.rooms.closed(because), nowMilliseconds));
           const line = lineOf(bot, nowMilliseconds);
           return claim(bot, choose(line), line, nowMilliseconds);
         }),
@@ -168,7 +214,7 @@ export function createDeliveries(database: DatabaseSync, rules: DeliveryRules): 
           const message = insert("insert into message (project, author, text, created_ms) values (?, 'user', ?, ?)", project, text, nowMilliseconds);
           bots.forEach((bot) => {
             write("insert into delivery (message, project, bot) values (?, ?, ?)", message, project, bot);
-            write("update pair_hold set released_ms = ?1 where released_ms is null and ?2 in (first_bot, second_bot)", nowMilliseconds, bot);
+            releasePairsOf(bot, nowMilliseconds);
           });
           return { kind: "saved", message };
         }),

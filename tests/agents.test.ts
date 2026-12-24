@@ -22,8 +22,8 @@ function terminalAt(address: string, changes: Partial<Terminal> = {}): Terminal 
 
 const everything = (...terminals: readonly Terminal[]): TerminalChange => ({ kind: "everything", terminals });
 const machine = (state: MachineLink["state"]): readonly MachineLink[] => [{ name: "example", state }];
-const listed = (state: TerminalsState) => agentsIn(state, agents).map(({ address, isReachable }) => `${address} ${isReachable ? "reachable" : "unreachable"}`);
-const viewOf = (changes: Partial<Terminal>, address = "t1"): AgentView | undefined => agentsIn(applyChange(nothingKnown, everything(terminalAt(address, changes))), agents)[0];
+const listed = (state: TerminalsState) => agentsIn(state, agents, () => "serverStarted").map(({ address, isReachable }) => `${address} ${isReachable ? "reachable" : "unreachable"}`);
+const viewOf = (changes: Partial<Terminal>, address = "t1"): AgentView | undefined => agentsIn(applyChange(nothingKnown, everything(terminalAt(address, changes))), agents, () => "serverStarted")[0];
 
 const names = (changes: Partial<Terminal>) => agents.filter((agent) => agent.recognizes(terminalAt("t1", changes))).map(({ name }) => name);
 const reason = (changes: Partial<Terminal>) => viewOf(changes)?.noMessageBoxBecause;
@@ -86,8 +86,8 @@ test("each change moves the list", () => {
   const added = applyChange(first, { kind: "replaced", terminal: terminalAt("t3") });
   assert.deepEqual(listed(added), ["t1 reachable", "t3 reachable"]);
   const updated = applyChange(added, { kind: "updated", address: addressOf("t1"), fields: { turn: 2, isProgramRunning: false } });
-  assert.deepEqual([agentsIn(updated, agents)[0]?.turn, agentsIn(updated, agents)[0]?.noMessageBoxBecause], [2, "programNotRunning"]);
-  assert.equal(agentsIn(updated, agents)[0]?.statusChangedAtMilliseconds, 2000);
+  assert.deepEqual([agentsIn(updated, agents, () => "serverStarted")[0]?.turn, agentsIn(updated, agents, () => "serverStarted")[0]?.noMessageBoxBecause], [2, "programNotRunning"]);
+  assert.equal(agentsIn(updated, agents, () => "serverStarted")[0]?.statusChangedAtMilliseconds, 2000);
   assert.deepEqual(listed(applyChange(updated, { kind: "updated", address: addressOf("t1"), fields: { isLive: false } })), ["t3 reachable"]);
   assert.deepEqual(listed(applyChange(updated, { kind: "removed", address: addressOf("t3") })), ["t1 reachable"]);
   assert.equal(applyChange(updated, { kind: "updated", address: addressOf("t9"), fields: { turn: 1 } }), updated);
@@ -100,7 +100,7 @@ test("an agent is unreachable while its machine isn't connected, also when the m
   [machine("connecting"), machine("needsLogin"), machine("unreachable"), machine("unknown"), []].forEach((links) => {
     const lost = applyMachines(state, links, false);
     assert.deepEqual(listed(lost), ["example/t1 unreachable", "t1 reachable"]);
-    assert.equal(agentsIn(lost, agents)[0]?.noMessageBoxBecause, "unreachable");
+    assert.equal(agentsIn(lost, agents, () => "serverStarted")[0]?.noMessageBoxBecause, "unreachable");
   });
   assert.equal(applyMachines(state, machine("connected"), false), state);
 });
@@ -127,6 +127,8 @@ function liveAgents() {
   const readings: { readonly resolve: (links: readonly MachineLink[]) => void; readonly reject: () => void }[] = [];
   const counts = { changes: 0, stops: 0 };
   const live = followAgents({
+    heldBecause: () => null,
+    onCreated: () => undefined,
     agents,
     onChange: () => void (counts.changes += 1),
     after: (delay, run) => {

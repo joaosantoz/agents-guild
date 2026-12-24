@@ -1,5 +1,5 @@
 import type { BoardCaller, BoardStore, BoardView, Caller, Card, CardCreation, CardKey, CardKind, CardTexts, CardView, CardWrite, MissingCard, NewCardChange, Place, Priority } from "../ports/board.ts";
-import { bytesOf, hasControls, withPlainLines } from "./text.ts";
+import { bytesOf, hasControls, withPlainLines } from "../text.ts";
 
 export const longestTitle = 200;
 export const longestCardText = 30_000;
