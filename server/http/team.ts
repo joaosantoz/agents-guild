@@ -1,4 +1,4 @@
-import type { CreatedAnswer, NewBotAnswer, NewBotRequest, NewProjectRequest, RemovalAnswer, TeamAnswer } from "../../contract/team.ts";
+import type { CreatedAnswer, NewBotAnswer, NewBotRequest, NewProjectRequest, RemovalAnswer, TeamState } from "../../contract/team.ts";
 import type { LiveTeam } from "../core/team/live.ts";
 import { failure, failures } from "./answers.ts";
 import type { Answer, Route } from "./routes.ts";
@@ -78,9 +78,23 @@ async function turnOn(team: LiveTeam, id: number): Promise<Answer> {
   return "address" in result ? withAddress(openingRefusals[result.kind], result.address) : openingRefusals[result.kind];
 }
 
-export function teamRoutes(team: LiveTeam, agents: readonly string[]): readonly Route[] {
+export function createTeamReader(team: LiveTeam, agents: readonly string[], log: (text: string) => void): () => TeamState {
+  let isFailing = false;
+  return () => {
+    try {
+      const state: TeamState = { kind: "ready", projects: team.projects(), agents, bots: team.bots(), leftOver: team.leftOver() };
+      isFailing = false;
+      return state;
+    } catch (error) {
+      if (!isFailing) log(`The team can't be read: ${error instanceof Error ? error.message : "unknown error"}`);
+      isFailing = true;
+      return { kind: "unavailable" };
+    }
+  };
+}
+
+export function teamRoutes(team: LiveTeam): readonly Route[] {
   return [
-    { method: "GET", pattern: "/api/team", answer: () => ({ status: 200, body: { projects: team.projects(), agents, bots: team.bots(), leftOver: team.leftOver() } satisfies TeamAnswer }) },
     {
       method: "POST",
       pattern: "/api/team/projects",
@@ -99,7 +113,7 @@ export function teamRoutes(team: LiveTeam, agents: readonly string[]): readonly 
         const bot = botOf(body);
         if (!bot) return failures.invalidBody;
         const result = await team.create(bot);
-        return result.kind === "created" ? { status: 201, body: { id: result.id, hasInstructions: result.hasInstructions } satisfies NewBotAnswer } : creationRefusals[result.kind];
+        return result.kind === "created" ? { status: 201, body: { id: result.id, instructions: result.instructions } satisfies NewBotAnswer } : creationRefusals[result.kind];
       },
     },
     botRoute("rename", (id, body) => {
@@ -120,9 +134,9 @@ export function teamRoutes(team: LiveTeam, agents: readonly string[]): readonly 
       method: "POST",
       pattern: "/api/team/left-over/close",
       answer: async ({ body }) => {
-        const { address } = fieldsOf(body);
-        if (typeof address !== "string") return failures.invalidBody;
-        const result = await team.closeLeftOver(address).catch(() => null);
+        const { address, createdAtMilliseconds } = fieldsOf(body);
+        if (typeof address !== "string" || typeof createdAtMilliseconds !== "number") return failures.invalidBody;
+        const result = await team.closeLeftOver({ address, createdAtMilliseconds }).catch(() => null);
         if (!result) return terminalsUnavailable;
         return result === "closed" ? done : failure(409, "not_left_over", "This terminal isn't left over from this team.");
       },

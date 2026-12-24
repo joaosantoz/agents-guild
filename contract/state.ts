@@ -1,3 +1,5 @@
+import type { TeamState } from "./team.ts";
+
 export type AgentView = {
   readonly address: string;
   readonly createdAtMilliseconds: number;
@@ -37,4 +39,5 @@ export type ApplicationState = {
   readonly coder: { readonly kind: "off" } | { readonly kind: "checking" } | { readonly kind: "ready" } | { readonly kind: "unavailable"; readonly instruction: string };
   readonly agents: readonly AgentView[];
   readonly workspaces: readonly WorkspaceView[];
+  readonly team: TeamState;
 };

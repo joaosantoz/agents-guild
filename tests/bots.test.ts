@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { createClaude } from "../server/adapters/claude/agent.ts";
@@ -25,7 +25,7 @@ async function place(context: TestContext) {
 
 test("a new bot is off and receives its instructions", async (context) => {
   const { store, work, create, bot } = await place(context);
-  assert.deepEqual(await create(bot), { kind: "created", id: 1, hasInstructions: true });
+  assert.deepEqual(await create(bot), { kind: "created", id: 1, instructions: "written" });
   assert.deepEqual([readFileSync(join(work, "AGENTS.md"), "utf8"), readFileSync(join(work, "CLAUDE.md"), "utf8")], ["# ana\n", "@AGENTS.md\n"]);
   assert.equal(store.bots(1)[0]?.isOn, false);
 });
@@ -35,10 +35,18 @@ test("a file that exists, or a link in its place, doesn't change", async (contex
   const written = Buffer.from("mine\r\n\0é");
   writeFileSync(join(work, "AGENTS.md"), written);
   symlinkSync(join(work, "nowhere"), join(work, "CLAUDE.md"));
-  assert.deepEqual(await create(bot), { kind: "created", id: 1, hasInstructions: true });
+  assert.deepEqual(await create(bot), { kind: "created", id: 1, instructions: "kept" });
   assert.deepEqual(readFileSync(join(work, "AGENTS.md")), written);
   assert.equal(readlinkSync(join(work, "CLAUDE.md")), join(work, "nowhere"));
   assert.equal(existsSync(join(work, "nowhere")), false);
+});
+
+test("a bot whose folder can't be written is created, and says so", async (context) => {
+  const { work, create, bot } = await place(context);
+  chmodSync(work, 0o500);
+  const creation = await create(bot);
+  chmodSync(work, 0o700);
+  assert.deepEqual(creation, { kind: "created", id: 1, instructions: "failed" });
 });
 
 test("a refused creation writes nothing, and an agent that can't be in a team is refused", async (context) => {
