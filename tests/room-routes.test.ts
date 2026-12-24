@@ -114,11 +114,11 @@ test("rooms and members change by the routes, an open page sees it at once, and 
   assert.deepEqual(shown(), [["plans", [1, 2], 0, []], ["new ideas", [1], 1, [[1, "waiting", waits]]]]);
   const { messages, hasMore } = await get("2/messages");
   assert.deepEqual([messages, hasMore], [[{ id: 1, atMilliseconds: messages[0]?.atMilliseconds, author: { kind: "user", name: null }, text: "@ana", calls: [{ bot: 1, name: "ana", kind: "call", delivery: 1, state: "waiting", reason: waits, detail: null }] }], false]);
-  assert.deepEqual([(await get("2/messages?after=1")).messages, (await get("2/messages?before=1")).messages], [[], []]);
+  assert.deepEqual([(await get("2/messages?after=1")).messages, (await get("2/messages?before=1")).messages, (await get("2/messages?before=2")).messages.length], [[], [], 1]);
   const codes = await Promise.all(["2/messages?after=1&before=2", "2/messages?after=x", "9/messages", "x/messages"].map(async (address) => (await get(address)).error?.code));
   assert.deepEqual(codes, ["two_places", "invalid_place", "room_not_found", "room_not_found"]);
   const refused = [
-    ["", { project: 9, name: "x", members: [] }, "404 project_not_found"], ["", { project: 1, name: " ", members: [] }, "400 invalid_name"], ["", { project: 1, name: "plans", members: [] }, "409 name_taken"], ["", { project: 1, name: "x", members: [9] }, "404 bot_not_found"], ["", { project: 1, name: "x" }, "400 invalid_body"],
+    ["", { project: 9, name: "x", members: [] }, "404 project_not_found"], ["", { project: 1, name: " ", members: [] }, "400 invalid_name"], ["", { project: 1, name: "plans", members: [] }, "409 name_taken"], ["", { project: 1, name: "x", members: [9] }, "404 bot_not_found"], ["", { project: 1, name: "x" }, "400 invalid_body"], ["", { project: "1", name: "x", members: [] }, "400 invalid_body"],
     ["2/rename", { name: "plans" }, "409 name_taken"], ["2/rename", { name: "" }, "400 invalid_name"], ["2/rename", {}, "400 invalid_body"], ["9/rename", { name: "x" }, "404 room_not_found"], ["2/members", { bot: 9 }, "404 bot_not_found"], ["2/members", {}, "400 invalid_body"], ["9/members", { bot: 1 }, "404 room_not_found"], ["2/members/2/remove", {}, "409 not_member"], ["2/members/x/remove", {}, "409 not_member"], ["9/remove", {}, "404 room_not_found"],
   ] as const;
   for (const [address, body, expected] of refused) assert.equal((await post(address, body)).join(" "), expected, `${address} ${JSON.stringify(body)}`);

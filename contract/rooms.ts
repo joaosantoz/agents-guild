@@ -28,7 +28,7 @@ export type RoomView = {
   readonly name: string;
   readonly members: readonly number[];
   readonly lastMessage: number;
-  readonly endedCalls: number;
+  readonly lastCall: number;
   readonly openCalls: readonly (CallReason & { readonly bot: number; readonly delivery: number; readonly message: number; readonly state: RoomCallState })[];
 };
 

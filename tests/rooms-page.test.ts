@@ -6,7 +6,7 @@ import { openTeam } from "../server/adapters/sqlite/team.ts";
 import type { RoomPlace, SavedRoomLine } from "../server/core/ports/rooms-page.ts";
 import { afterEvent, type DeliveryEvent } from "../server/core/team/delivery.ts";
 import { chooseDelivery, deliveryRules } from "../server/core/team/queue.ts";
-import { createRoomsPage, mostLines } from "../server/core/team/rooms-page.ts";
+import { announcedRooms, createRoomsPage, mostLines } from "../server/core/team/rooms-page.ts";
 import { writeInRoom } from "./room-messages.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 
@@ -99,24 +99,47 @@ test("a call that hc refused and was cancelled later shows as cancelled, also wh
   assert.equal(rooms.callAgain(1).kind, "turnNotFailed");
 });
 
+test("the calls of a message come in its order, without the names that call nobody, and each cancelled one has its own delivery", async (context) => {
+  const { write, change, calls } = await page(context);
+  write("@bia then @ana");
+  change(2, { kind: "cancelled", by: "user" });
+  write("@ana, not @@bia");
+  change(3, { kind: "cancelled", by: "user" });
+  assert.deepEqual(calls().map((line) => line.map((call) => call.slice(0, 3))), [[[2, 1, "waiting"], [1, 2, "cancelled"]], [[1, 3, "cancelled"]]]);
+});
+
+test("every change of a room tells the open pages", async (context) => {
+  const { rooms } = await page(context);
+  let told = 0;
+  const announced = announcedRooms(rooms, () => void (told += 1));
+  const changes = [
+    () => announced.createRoom({ project: 1, name: "x", members: [] }, 1), () => announced.renameRoom(1, "y"), () => announced.removeMember(1, 1, 1), () => announced.addMember(1, 1),
+    () => writeInRoom(announced, 1, "x"), () => announced.callAgain(9), () => announced.callOverLimit(9, 1), () => announced.removeRoom(1, 1),
+  ];
+  assert.deepEqual(changes.map((change) => (change(), told)), [1, 2, 3, 4, 5, 6, 7, 8]);
+});
+
 test("a call over the limit has no delivery, and the author keeps its name after it is removed", async (context) => {
-  const { sql, part, store, rooms, calls } = await page(context);
+  const { sql, part, store, rooms, calls, write, change } = await page(context);
   sql("insert into message (project, author, author_bot, text, created_ms, room, depth) values (1, 'bot', 2, '@ana', 1, 1, 3); insert into mention (message, bot, position, kind) values (1, 1, 0, 'over the limit')");
   assert.deepEqual(part().messages[0], { id: 1, atMilliseconds: 1, author: { kind: "bot", bot: 2, name: "bia" }, text: "@ana", calls: [{ bot: 1, name: "ana", kind: "over the limit", delivery: null, state: null, reason: null, detail: null }] });
+  write("@ana");
+  change(1, { kind: "cancelled", by: "user" });
+  assert.deepEqual(calls()[0], [[1, null, null, null]]);
   rooms.callOverLimit(1, 1);
-  assert.deepEqual(calls(), [[[1, 1, "waiting", waits]]]);
+  assert.deepEqual(calls()[0], [[1, 2, "waiting", waits]]);
   store.removeBot(2, 2);
   assert.deepEqual(part().messages[0]?.author, { kind: "bot", bot: 2, name: "bia" });
 });
 
 test("the summary of a room changes with each message, call and end of a call, and is null when the database can't be read", async (context) => {
   const { write, claim, change, shown, rooms, sql } = await page(context);
-  const summary = () => shown.summaries()?.map(({ members, lastMessage, endedCalls, openCalls }) => [members, lastMessage, endedCalls, openCalls.map(({ bot, message, state, reason }) => [bot, message, state, reason])]);
+  const summary = () => shown.summaries()?.map(({ members, lastMessage, lastCall, openCalls }) => [members, lastMessage, lastCall, openCalls.map(({ bot, message, state, reason }) => [bot, message, state, reason])]);
   assert.deepEqual(summary(), [[[2, 1], 0, 0, []]]);
   write("@ana one");
-  assert.deepEqual(summary(), [[[2, 1], 1, 0, [[1, 1, "waiting", waits]]]]);
+  assert.deepEqual(summary(), [[[2, 1], 1, 1, [[1, 1, "waiting", waits]]]]);
   claim("m");
-  assert.deepEqual(summary(), [[[2, 1], 1, 0, [[1, 1, "sending", null]]]]);
+  assert.deepEqual(summary(), [[[2, 1], 1, 1, [[1, 1, "sending", null]]]]);
   change(1, { kind: "markFound", mark: "m" });
   change(1, { kind: "turnRead", mark: "m", turn: { kind: "stopped" } });
   assert.deepEqual(summary(), [[[2, 1], 1, 1, []]]);

@@ -18,7 +18,7 @@ const deliveryOfCall = `case
   when mention.waits = 1 then (select id from delivery where room = message.room and bot = mention.bot and state = 'waiting')
   when mention.kind = 'call' then coalesce(
     (select id from delivery where id = mention.carried_by and reason is not ?2),
-    (select id from delivery where room = message.room and bot = mention.bot and state = 'cancelled' and session is null and reason is not ?2 and ended_ms >= message.created_ms order by id limit 1))
+    (select id from delivery where room = message.room and bot = mention.bot and state = 'cancelled' and session is null and reason is not ?2 and ended_ms >= message.created_ms order by ended_ms, id limit 1))
   end`;
 
 function callOf(row: Row): RoomCallState {
@@ -42,12 +42,13 @@ export function createRoomsPageStore(database: DatabaseSync): RoomsPageStore {
   const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
 
   return {
-    summaries: () =>
-      all(
+    summaries: () => {
+      const open = Map.groupBy(all("select id, room, bot, message, state, reason, reason_detail from delivery indexed by delivery_open where ended_ms is null and room is not null order by id"), ({ room }) => Number(room));
+      return all(
         `select room.id, room.project, room.name,
           (select json_group_array(bot order by position) from member where room = room.id) as members,
           (select coalesce(max(id), 0) from message where message.room = room.id) as last_message,
-          (select count(*) from delivery where delivery.room = room.id and ended_ms is not null) as ended
+          (select coalesce(max((select max(id) from delivery where delivery.room = member.room and delivery.bot = member.bot)), 0) from member where member.room = room.id) as last_call
           from room where removed_ms is null order by id`,
       ).map((room) => ({
         id: Number(room["id"]),
@@ -55,11 +56,12 @@ export function createRoomsPageStore(database: DatabaseSync): RoomsPageStore {
         name: String(room["name"]),
         members: numbersIn(room["members"]),
         lastMessage: Number(room["last_message"]),
-        endedCalls: Number(room["ended"]),
-        openCalls: all("select id, bot, message, state, reason, reason_detail from delivery where room = ? and ended_ms is null order by id", Number(room["id"])).map((row) => ({
+        lastCall: Number(room["last_call"]),
+        openCalls: (open.get(Number(room["id"])) ?? []).map((row) => ({
           bot: Number(row["bot"]), delivery: Number(row["id"]), message: Number(row["message"]), state: String(row["state"]) as DeliveryState, reason: textOrNull(row["reason"]), detail: textOrNull(row["reason_detail"]),
         })),
-      })),
+      }));
+    },
 
     lines: (room, place, limit) => {
       if (!all("select 1 from room where id = ? and removed_ms is null", room).length) return null;

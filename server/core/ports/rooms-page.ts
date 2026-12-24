@@ -31,7 +31,7 @@ export type OpenRoomCall = {
 export type RoomSummary = Pick<Room, "id" | "project" | "name"> & {
   readonly members: readonly number[];
   readonly lastMessage: number;
-  readonly endedCalls: number;
+  readonly lastCall: number;
   readonly openCalls: readonly OpenRoomCall[];
 };
 
