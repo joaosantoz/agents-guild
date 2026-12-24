@@ -7,6 +7,7 @@ import type { AgentView } from "../../contract/state.ts";
 import type { Ask } from "../connection.ts";
 import MessageBox from "../messages/MessageBox.vue";
 import { terminalAt, type Target } from "./browser.ts";
+import { readableKeys } from "./keys.ts";
 import { followTerminal, type Link, type LinkStatus } from "./link.ts";
 import { documentWithStyleNonce } from "./styled.ts";
 
@@ -24,6 +25,7 @@ const texts: Readonly<Record<LinkStatus, string>> = {
 
 const screen = useTemplateRef("screen");
 const status = ref<LinkStatus>("connecting");
+const notSent = ref("");
 let link: Link | null = null;
 let release = () => {};
 
@@ -39,6 +41,7 @@ onMounted(() => {
     ...terminalAt(location, token, target),
     size: () => ({ columns: terminal.cols, rows: terminal.rows }),
     onReset: () => terminal.reset(),
+    onNotSent: (keys) => (notSent.value = `${notSent.value}${keys}`.slice(-200)),
     onBytes: (bytes) => terminal.write(bytes),
     onStatus: (next) => (status.value = next),
   });
@@ -65,6 +68,10 @@ onUnmounted(() => release());
       <button type="button" @click="$emit('close')">Close</button>
     </header>
     <div ref="screen" class="screen" />
+    <p v-if="notSent" role="alert" class="notSent">
+      <span>Not sent: {{ readableKeys(notSent) }}. Keys typed just before may still arrive.</span>
+      <button type="button" @click="notSent = ''">Dismiss</button>
+    </p>
     <MessageBox :ask="ask" :target="target" :agent="agent" />
   </article>
 </template>
