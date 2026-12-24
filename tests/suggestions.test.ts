@@ -3,12 +3,14 @@ import test from "node:test";
 import type { BoardListAnswer, CardLineView } from "../contract/board.ts";
 import type { Sent } from "../web/board/requests.ts";
 import { createSuggestions, suggested, tokenAt } from "../web/suggestions/model.ts";
+import { placeOf, scrolledTo } from "../web/suggestions/place.ts";
 
 const card = (number: number, title: string, place: CardLineView["place"] = "todo"): CardLineView => ({ project: 1, number, title, place, isFixed: false, priority: null, kind: null, bot: null, createdBy: null, ideaOf: null, version: 1, approval: null });
 const project = { id: 1, cardPrefix: "WEB", rooms: [{ id: 1, name: "design" }, { id: 2, name: "release week" }] };
 const cards = [card(1, "Fix the login page"), card(12, "Write the release notes"), card(2, "Release the login", "done")];
 const written = (query: string, among: readonly CardLineView[] = cards, of = project) => suggested(query, among, of).map(({ written: text }) => text);
 const listed = (lines: readonly CardLineView[]): Sent<BoardListAnswer> => ({ kind: "done", answer: { lines, doneCount: 0, managers: [] } });
+const field = (top: number) => ({ top, bottom: top + 80 });
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 function world() {
@@ -140,4 +142,22 @@ test("the cards already read stay in the list when a new reading fails", async (
   await reads[1]?.({ kind: "noAnswer" });
   type("#logi");
   assert.deepEqual([names(), model.shown.value.problem], [["WEB-1", "WEB-2"], "The cards can't be read now."]);
+});
+
+test("the list opens below the field, and above it when it doesn't fit and there is more space there", () => {
+  assert.deepEqual(placeOf(field(100), 800, 300, false), { isAbove: false, height: 276 });
+  assert.deepEqual(placeOf(field(600), 800, 300, false), { isAbove: true, height: 276 });
+  assert.deepEqual(placeOf(field(600), 800, 100, false), { isAbove: false, height: 112 });
+  assert.deepEqual([placeOf(field(100), 300, 300, false), placeOf(field(150), 300, 300, false)], [{ isAbove: false, height: 112 }, { isAbove: true, height: 142 }]);
+  assert.equal(placeOf(field(-90), 5, 300, false).height, 7);
+  assert.equal(placeOf(field(0), 80, 300, false).height, 0);
+});
+
+test("a list that opened above stays there when it gets shorter", () => {
+  assert.equal(placeOf({ top: 600, bottom: 680 }, 800, 40, true).isAbove, true);
+});
+
+test("the list scrolls only as much as the chosen line needs", () => {
+  const list = { top: 100, height: 200 };
+  assert.deepEqual([40, 100, 150, 270, 400].map((top) => scrolledTo({ top, height: 30 }, list)), [40, 100, 100, 100, 230]);
 });
