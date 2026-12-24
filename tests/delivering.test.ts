@@ -206,7 +206,7 @@ test("an error of the model tries again after 1, 5 and 15 minutes with the text 
   await turn(failed(true));
   assert.deepEqual([world.states(), world.terminals.sent.length], [["arrived", "waiting"], 1]);
   await world.advance(minute);
-  assert.match(world.terminals.sent.at(-1)?.text ?? "", /^<guild id="m\d+" from="app">\nGo on\.\n<\/guild>$/);
+  assert.match(world.terminals.sent.at(-1)?.text ?? "", /^<guild id="m\d+" from="app">\nThe last turn ended with an error of the model\. [^\n]*\n<\/guild>$/);
   await turn(failed(true));
   await world.stop();
   await world.start();
@@ -338,6 +338,9 @@ test("the mark of a cancelled delivery that appears later tells its sender once 
   await world.look(1);
   await world.look(1);
   assert.deepEqual([world.rows(isLate), world.states()[0], world.errors], [[[1]], "cancelled", []]);
+  const { reads } = world.terminals;
+  await world.look(1);
+  assert.equal(world.terminals.reads, reads);
 });
 
 test("text typed in a terminal is saved in its session only when the state changes, and a stop wins over it", async (context) => {
@@ -386,7 +389,7 @@ test("when the server turns a bot off, each bot with a message waiting is told o
     await world.start();
     turnOff();
     const told = world.rows("select delivery.bot, message.text from delivery join message on message.id = delivery.message where message.author = 'app'");
-    assert.deepEqual(told.map((row) => row[0]), [2]);
+    assert.deepEqual(told.flat().filter((value) => typeof value === "number"), [2]);
     assert.match(String(told.flat()[1]), reason === "terminal closed" ? /^The app turned ana off, because somebody closed/ : /^The app turned ana off, because its terminal opened 3 times/);
     assert.deepEqual(world.states().slice(0, 3), ["waiting", "waiting", "waiting"]);
   }
@@ -394,4 +397,66 @@ test("when the server turns a bot off, each bot with a message waiting is told o
   world.fromBot(2, 1);
   world.team().sessions.turnOff(1, null, 5);
   assert.deepEqual(world.rows("select id from message where author = 'app'"), []);
+});
+
+test("each change of the conversation starts the 2 s of silence again", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  world.fromUser("one", 1);
+  await world.look(1);
+  world.receives(1);
+  await world.look(1);
+  world.status(1, "done");
+  world.tell(1, complete);
+  await world.look(1);
+  await world.advance(1500);
+  world.tell(1, { kind: "reply", text: "more" }, complete);
+  await world.look(1);
+  await world.advance(1500);
+  assert.deepEqual(world.states(), ["arrived"]);
+  await world.advance(2000);
+  assert.deepEqual([world.states(), world.rows("select text from message where author = 'bot'")], [["finished"], [["more"]]]);
+});
+
+test("a change that comes in the middle of a look causes another one", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  world.status(1, "working");
+  const read = world.terminals.read.bind(world.terminals);
+  world.terminals.read = async (address) => {
+    const terminal = await read(address);
+    if (world.terminals.reads === 1) {
+      world.status(1, "idle");
+      world.loop().look(1);
+    }
+    return terminal;
+  };
+  world.fromUser("one", 1);
+  await world.look(1);
+  assert.equal(world.terminals.sent.length, 1);
+});
+
+test("the terminal is read again between the end of a turn and the next message", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  world.fromUser("one", 1);
+  world.fromUser("two", 1);
+  await world.look(1);
+  world.receives(1);
+  world.tell(1, complete);
+  world.status(1, "idle");
+  await world.look(1);
+  const endsAt = world.clock.now + 2000;
+  world.during.read = () => world.clock.now >= endsAt && world.status(1, "working");
+  await world.advance(5000);
+  assert.deepEqual([world.states(), world.terminals.sent.length], [["finished", "waiting"], 1]);
+});
+
+test("a stopped loop looks at nothing more", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  world.fromUser("one", 1);
+  await world.look(1);
+  assert.equal(world.timers.size, 1);
+  await world.loop().stop();
+  assert.equal(world.timers.size, 0);
+  const { reads } = world.terminals;
+  await world.look(1);
+  assert.equal(world.terminals.reads, reads);
 });

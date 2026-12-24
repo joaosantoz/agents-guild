@@ -90,7 +90,7 @@ Dotted lines are the team, which comes after version 1.
 | --- | --- | --- |
 | Terminals | the live list and its changes, which machines are reachable, [if a terminal can receive a message](#which-terminals-receive-messages), open, close, how a terminal ended, attach, type a message, interrupt, run a command on a machine | `hc` |
 | Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to begin a conversation with a chosen id and how to resume it | `droid`, `devin`, and `claude` for the team |
-| Conversations | which conversation received a message and where in it, what was written since a position, in parts, and if a conversation exists | `claude`, `droid`, `devin` |
+| Conversations | which conversation received a message and where in it, what was written since a position, in parts, the last part and the ones before it for the page, and if a conversation exists | `claude`, `droid`, `devin` |
 | Machines | the list, turn on, turn off, the date of deletion | `coder` |
 | Worktrees | check the base and the branch, create the worktree | `git`, which runs through the port of terminals |
 | Store | the queue, the rooms and the board of the team | `node:sqlite` |
@@ -99,7 +99,7 @@ Dotted lines are the team, which comes after version 1.
 
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
 - **An adapter may answer `unknown`.** Agents don't all show the same things, and the screen never turns `unknown` into "nothing".
-- **`adapters/lines` fulfils no port by itself.** Claude Code and Droid write one JSON text on each line of a file. This module has what the two readers share, and only they import it. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory.
+- **`adapters/lines` fulfils no port by itself.** Claude Code and Droid write one JSON text on each line of a file. This module has what the two readers share, and only they import it. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory. The page reads 256 KB at a time and lets the queue of the team go first between two of these steps.
 - **`adapters/devin` also uses `node:sqlite`,** because Devin keeps its conversations in a database. It opens the file only for reading, on each request, and closes it at the end.
 - `main` builds the core with the adapters and gives it to `http`, which receives everything from the core and never imports a port.
 - The rules are pure functions without Node: how an event changes the state, why a terminal has no message box, and the next state of a delivery. They take the time as an argument.
@@ -402,7 +402,7 @@ A message in a room makes a delivery only for the bots that it calls. `@name` ca
 - **`mention` says which calls still wait, and which delivery carried each one.** A refused send, "Call again" and "Send again" make the calls of that delivery wait again. A call that the user cancelled comes later only as a message of the room.
 - **`member.seen` moves when the delivery arrives,** in the same transaction. In doubt it stays. If the mark disappears later, it goes back to `delivery.read_from`, unless a newer delivery has already moved it. The next delivery then brings those messages again, and tells the bot that they may be repeated.
 - A new member starts with `seen` at 0, under the same limit. When a bot leaves, its calls stop waiting, and they don't come back if it joins again.
-- "Call again" and "Send again" never leave two deliveries waiting. "Call again" is refused while another delivery of that bot in the room is open. "Send again" uses the one that waits and says so.
+- "Call again" and "Send again" never leave two deliveries waiting. "Call again" is refused while another delivery of that bot in the room is open. It brings back the calls that no later delivery has carried, and is refused if there are none. "Send again" uses the one that waits and says so.
 - If `hc` refuses the text of a room, its delivery waits again. If another call already waits there, its message goes with that one instead. If the bot is no longer a member, the delivery is cancelled. A waiting delivery without a text for its bot is cancelled at the next claim, so it doesn't stop the messages behind it.
 - When a bot leaves or the room is removed, its waiting deliveries are cancelled with the reason. The bots that wrote get no notice about a delivery in a room, because its state is in the room.
 
@@ -426,6 +426,17 @@ What happened in the real Claude Code 2.1.358, with a made-up API in the place o
 | An answer that ends with `refusal` | Claude Code tried again by itself. After the last `refusal`, the status was `error`, and the last line was marked as an error of the API |
 
 Droid and Devin: not tested. [Gate G2](plan.md#g2-messages-survive-a-stop-of-the-workspace) asks the same questions of them.
+
+### How the page reads a conversation
+
+`GET /api/team/bots/ID/conversation` gives the last part of the last conversation of a bot, also when the bot is off. The answer has two positions. With `before`, the page asks for the part before one of them while the user scrolls up, and with `after` for what was written since. The page never names a file: the server finds the conversation in the last session of the bot.
+
+- **The database decides who wrote a message.** The mark must be of a delivery to this bot, and the text under the header must be the text of that delivery, apart from the kind of line break and spaces at its end. Everything else that the agent received is shown as typed in the terminal. Someone who copies a real header and writes other words under it gets no author.
+- **The text of a room isn't checked.** The server puts it together when it sends it and doesn't keep it, so there is nothing to compare. When the mark is of a room delivery to this bot, the page gets the room and the state of the delivery, with the text exactly as the agent received it, header included. That entry has no author, because its words could be of someone who copied the header.
+- **One entry can hold several messages,** because a stopped message may go out together with the next one. Each message keeps its own author and state, and the text between them is shown as typed.
+- **A position has a digest of the 4 KB before it.** If the file was cut or replaced, the digest is different: the server sends the last part again and says that it started again. After `/clear`, the position belongs to another conversation, and the same happens. For Devin the position has the number and the time of a message.
+- **A part ends at about 150,000 characters of text, or after 8 MB of the conversation.** One message can be longer than that, so the server also cuts each text at 64 KB and all the texts of an answer at 512 KB, and gives the whole size beside a text that was cut.
+- **The parts read back are the entries that the queue reads forward.** A test compares them for each agent, also while the conversation grows.
 
 ### When the server or the machine stops
 

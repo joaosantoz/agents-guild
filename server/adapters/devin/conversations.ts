@@ -1,6 +1,6 @@
 import { realpath } from "node:fs/promises";
 import { join } from "node:path";
-import { type Conversations, type Entry, type Found, marksIn, type Reading } from "../../core/ports/conversations.ts";
+import { charactersOf, type Conversations, type Direction, type Entry, type Found, marksIn, type Page, pageLimits, type Reading } from "../../core/ports/conversations.ts";
 import { type Message, type Node, readDatabase, type Session, type Snapshot } from "./database.ts";
 
 type Call = { readonly id: string; readonly name: string };
@@ -67,6 +67,12 @@ async function partsFrom(snapshot: Snapshot, nodes: readonly Node[]): Promise<re
   return parts;
 }
 
+function entriesIn(snapshot: Snapshot, session: Session, parts: readonly Part[]): readonly Entry[] {
+  const calls = parts.flatMap(({ message }) => callsOf(message.calls).map(({ id }) => id));
+  const titles = calls.length ? snapshot.titles(session, calls) : new Map<string, string>();
+  return parts.flatMap((part) => entriesOf(part, titles));
+}
+
 async function readFrom(snapshot: Snapshot, session: Session, position: string | null): Promise<Reading> {
   const last = nodeAt(position);
   const chain = await snapshot.chain(session);
@@ -74,10 +80,45 @@ async function readFrom(snapshot: Snapshot, session: Session, position: string |
   const nodes = chain.slice(index + 1);
   const read = await partsFrom(snapshot, nodes);
   const parts = read.filter((part) => part !== null);
-  const calls = parts.flatMap(({ message }) => callsOf(message.calls).map(({ id }) => id));
-  const titles = calls.length ? snapshot.titles(session, calls) : new Map<string, string>();
   const reached = chain[index + read.length];
-  return { entries: parts.flatMap((part) => entriesOf(part, titles)), position: reached ? `after:${reached.id}` : start, startsAgain: last !== null && index < 0, hasMore: read.length < nodes.length };
+  return { entries: entriesIn(snapshot, session, parts), position: reached ? `after:${reached.id}` : start, startsAgain: last !== null && index < 0, hasMore: read.length < nodes.length };
+}
+
+const placeAfter = (node: Node | undefined) => (node ? `after:${node.id}:${node.atMilliseconds}` : start);
+
+function indexAt(position: string | null, chain: readonly Node[]): number | null {
+  if (position === null) return null;
+  if (position === start) return -1;
+  const index = chain.findIndex((node) => placeAfter(node) === position);
+  return index === -1 ? null : index;
+}
+
+async function partsThatFit(snapshot: Snapshot, nodes: readonly Node[]): Promise<readonly (Part | null)[]> {
+  const parts: (Part | null)[] = [];
+  let scanned = 0;
+  let characters = 0;
+  for (const node of nodes) {
+    scanned += node.bytes;
+    if (parts.length && scanned > pageLimits.scanned) break;
+    const message = snapshot.message(node);
+    const size = message ? charactersOf(entriesOf({ node, message }, new Map())) : 0;
+    if (size && characters && characters + size > pageLimits.characters) break;
+    characters += size;
+    parts.push(message && { node, message });
+    await snapshot.pause();
+  }
+  return parts;
+}
+
+async function pageFrom(snapshot: Snapshot, session: Session, position: string | null, direction: Direction): Promise<Page> {
+  const chain = await snapshot.chain(session);
+  const known = indexAt(position, chain);
+  const isOn = known !== null && direction === "on";
+  const from = (known ?? chain.length - 1) + 1;
+  const read = await partsThatFit(snapshot, isOn ? chain.slice(from) : chain.slice(0, from).toReversed());
+  const parts = (isOn ? read : read.toReversed()).filter((part) => part !== null);
+  const [first, last] = isOn ? [from, from + read.length] : [from - read.length, from];
+  return { entries: entriesIn(snapshot, session, parts), older: first > 0 ? placeAfter(chain[first - 1]) : null, newer: placeAfter(chain[last - 1]), hasNewer: last < chain.length, startsAgain: position !== null && known === null };
 }
 
 async function arrivalOf(snapshot: Snapshot, session: Session, mark: string): Promise<Omit<Found, "conversation"> | null> {
@@ -93,6 +134,14 @@ async function arrivalOf(snapshot: Snapshot, session: Session, mark: string): Pr
 
 export function createDevinConversations(home: string): Conversations {
   const path = join(home, ".local", "share", "devin", "cli", "sessions.db");
+  const inSession = async <Result>(folder: string, conversation: string, use: (snapshot: Snapshot, session: Session) => Promise<Result>) => {
+    const folders = await foldersOf(folder);
+    return readDatabase(path, async (snapshot) => {
+      const session = snapshot.sessions(folders).find(({ id }) => id === conversation);
+      if (!session) throw new Error("The conversation isn't in the database of Devin");
+      return use(snapshot, session);
+    });
+  };
 
   return {
     exists: async (folder, conversation) => {
@@ -116,13 +165,7 @@ export function createDevinConversations(home: string): Conversations {
         throw error;
       });
     },
-    read: async (folder, conversation, position) => {
-      const folders = await foldersOf(folder);
-      return readDatabase(path, async (snapshot) => {
-        const session = snapshot.sessions(folders).find(({ id }) => id === conversation);
-        if (!session) throw new Error("The conversation isn't in the database of Devin");
-        return readFrom(snapshot, session, position);
-      });
-    },
+    read: (folder, conversation, position) => inSession(folder, conversation, (snapshot, session) => readFrom(snapshot, session, position)),
+    readPage: (folder, conversation, position, direction) => inSession(folder, conversation, (snapshot, session) => pageFrom(snapshot, session, position, direction)),
   };
 }

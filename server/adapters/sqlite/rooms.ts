@@ -88,11 +88,10 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
         const row = one("select delivery.*, member.bot as member from delivery left join member on member.room = delivery.room and member.bot = delivery.bot where delivery.id = ? and delivery.room is not null", delivery);
         if (!row) return { kind: "notFound" };
         if (row["member"] === null) return { kind: "notMember" };
-        const [message, room, bot] = [Number(row["message"]), Number(row["room"]), Number(row["bot"])];
+        const [room, bot] = [Number(row["room"]), Number(row["bot"])];
         const refusal = rules.refusalOfCallAgain(row["state"] as DeliveryState, exists("select 1 from delivery where room = ? and bot = ? and ended_ms is null", room, bot));
         if (refusal) return { kind: refusal };
-        if (exists("select 1 from mention join delivery on delivery.id = mention.carried_by where mention.message = ? and mention.bot = ? and delivery.state = 'finished'", message, bot)) return { kind: "alreadyCalledAgain" };
-        write("update mention set waits = 1 where message = ? and bot = ?", message, bot);
+        if (!exists("select 1 from mention where carried_by = ?", delivery)) return { kind: "alreadyCalledAgain" };
         queue.waitAgain(delivery);
         return queue.deliver(room, bot);
       }),

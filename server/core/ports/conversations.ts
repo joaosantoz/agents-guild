@@ -17,10 +17,27 @@ export type Found = {
   readonly position: string;
 };
 
+export type Direction = "back" | "on";
+
+export type Page = {
+  readonly entries: readonly Entry[];
+  readonly older: string | null;
+  readonly newer: string;
+  readonly hasNewer: boolean;
+  readonly startsAgain: boolean;
+};
+
+export const pageLimits = { characters: 150_000, scanned: 8 * 1024 * 1024 };
+
+export function charactersOf(entries: readonly Entry[]): number {
+  return entries.reduce((total, entry) => total + (entry.kind === "received" || entry.kind === "reply" ? 200 + entry.text.length : 500), 0);
+}
+
 export interface Conversations {
   find(folder: string, mark: string, sinceMilliseconds: number): Promise<Found | null>;
   exists(folder: string, conversation: string): Promise<boolean>;
   read(folder: string, conversation: string, position: string | null): Promise<Reading>;
+  readPage(folder: string, conversation: string, position: string | null, direction: Direction): Promise<Page>;
 }
 
 export function marksIn(text: string): readonly string[] {

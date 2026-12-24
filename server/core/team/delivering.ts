@@ -2,13 +2,13 @@ import { whyNoMessageBox } from "../agents/view.ts";
 import type { Conversations } from "../ports/conversations.ts";
 import type { Delivery, Letter, Line, QueueStore } from "../ports/deliveries.ts";
 import type { BotSession, SessionBot, SessionStore } from "../ports/sessions.ts";
-import type { SendReport, Session, Terminal, Terminals } from "../ports/terminals.ts";
+import type { Session, Terminal, Terminals } from "../ports/terminals.ts";
 import { afterEvent, type DeliveryEvent, isWaitingToTryAgain } from "./delivery.ts";
 import { pairLimitOf } from "./pairs.ts";
 import { chooseDelivery, type Seen } from "./queue.ts";
 import { hasLabelsOf, isSameTerminal } from "./rules.ts";
 import type { Sessions, TeamProgram } from "./sessions.ts";
-import { textToSend } from "./text.ts";
+import { goOnText, textToSend } from "./text.ts";
 import { hasStopped, isTurnOver } from "./turn-end.ts";
 import { createTurnReader, type ReadTurn } from "./turn-reader.ts";
 
@@ -17,7 +17,6 @@ const afterError = 5000;
 
 export type DeliveringOptions = {
   readonly team: string;
-  readonly goOnText: string;
   readonly sessions: Pick<SessionStore, "bots" | "bot">;
   readonly queue: Pick<QueueStore, "openOf" | "cancelledInDoubt" | "hasWaiting" | "claim" | "change">;
   readonly live: Pick<Sessions, "stateOf" | "followConversation">;
@@ -47,16 +46,16 @@ function endedIn({ session }: SessionBot, terminal: Terminal | null, delivery: D
 }
 
 function timeOfNextTry({ waiting, open, pairs }: Line, now: number): number | null {
-  const limits = waiting.flatMap(({ author }) => {
+  const times = (open ? [open] : waiting).flatMap(({ author, retries }) => {
     const pair = author.kind === "bot" ? pairs.get(author.bot) : undefined;
     const limit = pair && pairLimitOf(pair.sentAtMilliseconds, pair.hold, now);
-    return limit?.kind === "limited" ? [limit.untilMilliseconds] : [];
+    return [retries.nextAtMilliseconds, limit?.kind === "limited" ? limit.untilMilliseconds : null];
   });
-  return earliest([...(open ? [open] : waiting).map(({ retries }) => retries.nextAtMilliseconds), ...(open ? [] : limits)].filter((time) => time !== null && time > now));
+  return earliest(times.filter((time) => time !== null && time > now));
 }
 
 export function createDelivering(options: DeliveringOptions): Delivering {
-  const { team, goOnText, sessions, queue, live, terminals, programs, boxOf, now, after, newMark, onError } = options;
+  const { team, sessions, queue, live, terminals, programs, boxOf, now, after, newMark, onError } = options;
   const reader = createTurnReader(now);
   const works = new Map<number, Work>();
   let isStopped = false;
@@ -118,7 +117,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     const { text: mark = "", kind = "message" } = delivery.marks.at(-1) ?? {};
     const message = room === null ? textToSend(text, { mark, from }) : text;
     const letter = kind === "goOn" ? textToSend(goOnText, { mark, from: "app" }) : message;
-    const report = await terminals.send(terminal.session.address, letter, { onlyIfIdle: terminal.status?.state === "idle" }).catch((): SendReport => ({ kind: "unconfirmed" }));
+    const report = await terminals.send(terminal.session.address, letter, { onlyIfIdle: terminal.status?.state === "idle" });
     tell(delivery, { kind: "sendAnswered", mark, report });
   }
 

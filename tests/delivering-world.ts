@@ -53,6 +53,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   const typed = new Set<string>();
   const uses = new Map<string, number>();
   const broken = { conversations: false };
+  const during = { read: (): unknown => null };
   const timers = new Set<{ readonly at: number; readonly run: () => void }>();
   let marks = 0;
   let team: OpenTeam | null = null;
@@ -62,6 +63,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   const requireReadable = () => assert.ok(!broken.conversations, "the conversation can't be read");
   const conversations: Conversations = {
     exists: async () => true,
+    readPage: () => assert.fail(),
     find: async (place, mark) => {
       requireReadable();
       const entries = talk(place);
@@ -70,9 +72,12 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     },
     read: async (place, _conversation, position) => {
       requireReadable();
+      during.read();
       const entries = talk(place);
       const startsAgain = Number(position) > entries.length;
-      return { entries: entries.slice(startsAgain ? 0 : Number(position)), position: String(entries.length), startsAgain, hasMore: false };
+      const first = startsAgain ? 0 : Number(position);
+      const end = Math.min(first + 2, entries.length);
+      return { entries: entries.slice(first, end), position: String(end), startsAgain, hasMore: end < entries.length };
     },
   };
 
@@ -88,7 +93,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     const programs = new Map([["claude", { agent, conversations }]]);
     const live = createSessions({ team: id, store, sessions, terminals, folders: createFolders(), agents: [agent], programs, now: () => clock.now, newConversation: () => assert.fail() });
     delivering = createDelivering({
-      team: id, goOnText: "Go on.", sessions, queue, live, terminals, programs,
+      team: id, sessions, queue, live, terminals, programs,
       boxOf: ({ address }) => ({ hasTypedText: typed.has(formatAddress(address)), uses: uses.get(formatAddress(address)) ?? 0 }),
       now: () => clock.now,
       after: (milliseconds, run) => {
@@ -135,7 +140,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   const status = (bot: number, state: State) => terminals.change(terminalOf(bot), { status: { state, program: "claude", blockedKind: null, message: null }, statusChangedAtMilliseconds: clock.now });
 
   return {
-    clock, terminals, errors, typed, uses, broken, timers, start, stop, settle, look, tell, status, openBot, terminalOf, path,
+    clock, terminals, errors, typed, uses, broken, during, timers, start, stop, settle, look, tell, status, openBot, terminalOf, path,
     team: opened, loop, talk: (bot: number) => talk(placeOf(bot)),
     lookAtAll: async () => {
       loop().lookAtAll();
