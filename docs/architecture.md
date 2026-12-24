@@ -648,7 +648,7 @@ A prototype of this queue ran with a stand-in for the agent. It stopped while me
 
 The same stops with the real Claude Code and the made-up API gave the same states, with one exception. When the whole machine stopped right after `hc send`, message 2 was `unconfirmed`, because the agent died before it wrote the message. That run isn't in the probes.
 
-The queue of the server, in [probes/queue-of-the-server.mjs](probes/queue-of-the-server.mjs), gave the same states as the prototype in all ten stops, with the stand-in and a real `hc`.
+The queue of the server, in [probes/queue-of-the-server.mjs](probes/queue-of-the-server.mjs), gave the same states as the prototype in all ten stops, with the stand-in and a real `hc`. It starts with one note, which went once in each session: with message 1, and again with the first message sent after the terminal was opened again.
 
 [probes/queue-with-claude-code.mjs](probes/queue-with-claude-code.mjs) runs the whole server with two bots in the real Claude Code 2.1.358 and the made-up API. It ran twice with `SIGTERM` and twice with `SIGKILL`, always with the same result:
 
