@@ -1,0 +1,143 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from "vue";
+import type { RoomCallView, RoomMessageView, RoomView } from "../../contract/rooms.ts";
+import type { BotView } from "../../contract/team.ts";
+import ConfirmDialog from "../team/ConfirmDialog.vue";
+import { createRoomModel } from "./model.ts";
+import type { RoomRequests, Sent } from "./requests.ts";
+import RoomComposer from "./RoomComposer.vue";
+import { moveAfter } from "./scroll.ts";
+import { authorName, callLine, removeText, roomNotice, turnLine } from "./text.ts";
+
+const { room, bots, requests } = defineProps<{ readonly room: RoomView; readonly bots: readonly BotView[]; readonly requests: RoomRequests }>();
+
+const nearTheEnd = 40;
+const nearTheStart = 200;
+
+const model = createRoomModel(requests.messages, shallowRef);
+const history = computed(() => model.history.value);
+const messages = computed(() => history.value?.messages ?? []);
+const projectBots = computed(() => bots.filter(({ project }) => project === room.project));
+const nameOf = (bot: number) => bots.find(({ id }) => id === bot)?.name ?? "A removed bot";
+const isOff = (bot: number) => bots.find(({ id }) => id === bot)?.state.kind === "off";
+const members = computed(() => room.members.map((bot) => `${bot} ${nameOf(bot)} ${isOff(bot)}`).join());
+const mark = computed(() => JSON.stringify([room.id, room.lastMessage, room.lastCall, room.openCalls]));
+const notice = computed(() => roomNotice(room.members, isOff));
+
+const answer = ref("");
+const problem = ref("");
+const name = ref<string | null>(null);
+const isRemoving = ref(false);
+const area = useTemplateRef("area");
+const hasNewBelow = ref(false);
+let isAtEnd = true;
+
+function toEnd(): void {
+  const element = area.value;
+  if (element) element.scrollTop = element.scrollHeight;
+  isAtEnd = true;
+  hasNewBelow.value = false;
+}
+
+async function scrolled(): Promise<void> {
+  const element = area.value;
+  if (!element) return;
+  isAtEnd = element.scrollHeight - element.scrollTop - element.clientHeight < nearTheEnd;
+  if (isAtEnd) hasNewBelow.value = false;
+  if (element.scrollTop < nearTheStart) await model.readOlder();
+}
+
+async function done<Answer>(request: Promise<Sent<Answer>>): Promise<Answer | null> {
+  problem.value = "";
+  answer.value = "";
+  const sent = await request;
+  if (sent.kind === "done") return sent.answer;
+  problem.value = sent.message;
+  return null;
+}
+
+async function call(message: RoomMessageView, { bot, name: called, delivery }: RoomCallView): Promise<void> {
+  const result = await done(delivery === null ? requests.callOverLimit(message.id, bot) : requests.callAgain(delivery));
+  if (result?.kind === "alreadyCalled") answer.value = `${called} was already called.`;
+  await model.refresh([...room.openCalls, { message: message.id }]);
+}
+
+async function rename(): Promise<void> {
+  if (name.value === null) return;
+  if ((await done(requests.rename(room.id, name.value))) === null && problem.value) return;
+  name.value = null;
+}
+
+async function remove(): Promise<void> {
+  isRemoving.value = false;
+  await done(requests.remove(room.id));
+}
+
+const toggle = (bot: number, isMember: boolean) => done(isMember ? requests.addMember(room.id, bot) : requests.removeMember(room.id, bot));
+
+watch(
+  mark,
+  async () => {
+    void model.show(room.id);
+    await model.refresh(room.openCalls);
+  },
+  { immediate: true },
+);
+
+watch(
+  () => model.history.value,
+  async (next, previous) => {
+    const move = moveAfter(previous, next, isAtEnd);
+    const element = area.value;
+    const fromTheEnd = element ? element.scrollHeight - element.scrollTop : 0;
+    await nextTick();
+    if (move === "end") toEnd();
+    else if (move === "keepLine" && element) element.scrollTop = element.scrollHeight - fromTheEnd;
+    else if (move === "offer") hasNewBelow.value = true;
+  },
+);
+</script>
+
+<template>
+  <div class="roomPanel">
+    <header>
+      <form v-if="name !== null" class="tools" @submit.prevent="rename">
+        <input v-model="name" aria-label="Name of the room" required maxlength="50" />
+        <button type="submit">Save</button>
+        <button type="button" @click="name = null">Cancel</button>
+      </form>
+      <h3 v-else>{{ room.name }}</h3>
+      <div class="tools">
+        <button type="button" @click="name = room.name">Rename</button>
+        <button type="button" @click="isRemoving = true">Remove…</button>
+      </div>
+    </header>
+    <details>
+      <summary>{{ room.members.length === 1 ? "1 bot" : `${room.members.length} bots` }}</summary>
+      <label v-for="bot in projectBots" :key="bot.id" class="member">
+        <input type="checkbox" :checked="room.members.includes(bot.id)" @change="toggle(bot.id, ($event.target as HTMLInputElement).checked)" />
+        {{ bot.name }}{{ isOff(bot.id) ? " (off)" : "" }}
+      </label>
+    </details>
+    <p v-if="notice" class="notice">{{ notice }}</p>
+    <p v-if="problem || history?.problem" class="problem" role="alert">{{ problem || history?.problem }}</p>
+    <p v-if="answer" class="details" role="status">{{ answer }}</p>
+    <div ref="area" class="entries" tabindex="0" :aria-label="`Messages of ${room.name}`" @scroll.passive="scrolled">
+      <button v-if="history?.hasOlder" type="button" class="link" @click="model.readOlder()">Show what came before</button>
+      <p v-if="!history?.isLoaded" class="empty">Reading the room…</p>
+      <p v-else-if="!messages.length" class="empty">No messages in this room.</p>
+      <article v-for="message in messages" :key="message.id" :class="['entry', { reply: message.author.kind === 'bot' }]">
+        <p class="details">{{ authorName(message) }} · {{ new Date(message.atMilliseconds).toLocaleString() }}</p>
+        <p class="text">{{ message.text }}</p>
+        <p v-for="called in message.calls" :key="`${called.bot} ${called.delivery}`" class="details">
+          {{ callLine(called).text }}
+          <button v-if="callLine(called).action" type="button" class="link" @click="call(message, called)">{{ callLine(called).action === "call" ? `Call ${called.name}` : "Call again" }}</button>
+        </p>
+      </article>
+    </div>
+    <button v-if="hasNewBelow" type="button" @click="toEnd">New text below</button>
+    <p v-for="turn in room.turns" :key="`${turn.bot} ${turn.message}`" class="details">{{ turnLine(turn, nameOf) }}</p>
+    <RoomComposer :room="room.id" :members="members" :name-of="nameOf" :is-off="isOff" :requests="requests" @sent="model.refresh(room.openCalls)" />
+    <ConfirmDialog v-if="isRemoving" :title="`Remove ${room.name}?`" :warning="removeText(room)" text="The bots of the room stay in the team." action="Remove" back="Keep it" :refusal="null" :is-sending="false" @confirm="remove" @close="isRemoving = false" />
+  </div>
+</template>

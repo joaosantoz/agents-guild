@@ -659,3 +659,30 @@ dialog.opened {
   padding-left: 12px;
   border-left: 2px solid var(--line);
 }
+
+.tabs,
+.roomList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.roomList {
+  padding: 0;
+  list-style: none;
+}
+
+.chats {
+  display: contents;
+}
+
+.roomForm,
+.roomComposer,
+.roomForm label:not(.member) {
+  display: grid;
+  gap: 8px;
+}
+
+.member {
+  display: block;
+}
