@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { AgentView, ApplicationState, WorkspaceView } from "../contract/state.ts";
 import { attentionText, elapsedText, receivedTimes, rowsOf } from "../web/agents/rows.ts";
+import { keyOf, saveSeenTurns, storedTurns } from "../web/agents/seen.ts";
 import { followServer, type Connection, type ServerOptions } from "../web/connection.ts";
 import { noticesOf } from "../web/notices.ts";
 import { takeToken } from "../web/token.ts";
@@ -117,6 +118,21 @@ test("a workspace with its clock ahead delays Finished by 5 s and no longer", ()
   assert.equal(rowsOf(agents, first, now + 4999)[0]?.text, "Working");
   assert.equal(rowsOf(agents, later, now + 5000)[0]?.text, "Finished, review");
   assert.equal(receivedTimes(later, [], now).size, 0);
+});
+
+test("a finished turn counts as seen only after its terminal was visible at rest", () => {
+  const saved = new Map<string, string>();
+  const storage = { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => void saved.set(key, value) };
+  const key = keyOf(agent);
+  const situation = () => rowsOf([agent], new Map(), now, storedTurns([agent], storage))[0]?.situation;
+  saveSeenTurns([agent], new Set(), storage);
+  saveSeenTurns([{ ...agent, status: "working" }], new Set([key]), storage);
+  assert.equal(situation(), "finished");
+  saveSeenTurns([agent], new Set([key]), storage);
+  assert.equal(situation(), "stopped");
+  saveSeenTurns([{ ...agent, turn: 0 }], new Set([key]), storage);
+  assert.equal(situation(), "stopped");
+  assert.equal(rowsOf([{ ...agent, createdAtMilliseconds: 1 }], new Map(), now, storedTurns([agent], storage))[0]?.situation, "finished");
 });
 
 const workspace: WorkspaceView = { name: "example", machine: "coder.example", template: "base", state: "running", acceptsTasks: true, deletionAtMilliseconds: null, problem: null, mayBeWorking: [] };

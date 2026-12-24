@@ -1,0 +1,66 @@
+<script setup lang="ts">
+import { FitAddon } from "@xterm/addon-fit";
+import { Terminal } from "@xterm/xterm";
+import "@xterm/xterm/css/xterm.css";
+import { onMounted, onUnmounted, ref, useTemplateRef } from "vue";
+import { terminalAt, type Target } from "./browser.ts";
+import { followTerminal, type Link, type LinkStatus } from "./link.ts";
+import { documentWithStyleNonce } from "./styled.ts";
+
+const { target, token, title } = defineProps<{ readonly target: Target; readonly token: string; readonly title: string }>();
+defineEmits<{ close: [] }>();
+
+const texts: Readonly<Record<LinkStatus, string>> = {
+  connecting: "Connecting. Keys are not sent yet",
+  connected: "",
+  reconnecting: "Not connected. Keys are not sent",
+  finished: "This terminal has finished",
+  detached: "Detached. The agent keeps running",
+  refused: "This address isn't valid any more",
+};
+
+const screen = useTemplateRef("screen");
+const status = ref<LinkStatus>("connecting");
+let link: Link | null = null;
+let release = () => {};
+
+onMounted(() => {
+  const element = screen.value;
+  if (!element) return;
+  const terminal = new Terminal({ scrollback: 1000, fontSize: 13, fontFamily: "ui-monospace, Menlo, monospace", documentOverride: documentWithStyleNonce(document) });
+  const fit = new FitAddon();
+  terminal.loadAddon(fit);
+  terminal.open(element);
+  fit.fit();
+  link = followTerminal({
+    ...terminalAt(location, token, target),
+    size: () => ({ columns: terminal.cols, rows: terminal.rows }),
+    onReset: () => terminal.reset(),
+    onBytes: (bytes) => terminal.write(bytes),
+    onStatus: (next) => (status.value = next),
+  });
+  terminal.onData((data) => link?.type(data));
+  terminal.onResize(({ cols, rows }) => link?.resize({ columns: cols, rows }));
+  const observer = new ResizeObserver(() => fit.fit());
+  observer.observe(element);
+  terminal.focus();
+  release = () => {
+    observer.disconnect();
+    link?.stop();
+    terminal.dispose();
+  };
+});
+onUnmounted(() => release());
+</script>
+
+<template>
+  <article class="terminal">
+    <header>
+      <h3 :title="title">{{ title }}</h3>
+      <p role="status" class="details">{{ texts[status] }}</p>
+      <button v-if="status === 'detached'" type="button" @click="link?.reconnect()">Reconnect</button>
+      <button type="button" @click="$emit('close')">Close</button>
+    </header>
+    <div ref="screen" class="screen" />
+  </article>
+</template>

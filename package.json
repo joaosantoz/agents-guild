@@ -3,17 +3,23 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24.24.0" },
+  "engines": {
+    "node": ">=24.24.0"
+  },
   "scripts": {
     "build": "vite build",
     "check": "npm run types && npm run lint && npm test",
     "lint": "oxlint --deny-warnings",
+    "postinstall": "node -e \"require('node:fs').globSync('node_modules/node-pty/prebuilds/darwin-*/spawn-helper').forEach((path) => require('node:fs').chmodSync(path, 0o755))\"",
     "pretest": "npm run build",
     "start": "node server/main.ts",
     "test": "node --test --test-timeout=20000 \"tests/**/*.test.ts\"",
     "types": "tsc --project tsconfig.json && vue-tsc --project web/tsconfig.json"
   },
   "dependencies": {
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
+    "node-pty": "1.1.0",
     "vue": "3.5.48",
     "ws": "8.23.4"
   },

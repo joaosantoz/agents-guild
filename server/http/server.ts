@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { createServer, STATUS_CODES, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo, Socket } from "node:net";
@@ -5,7 +6,7 @@ import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
 import { applicationProtocol, refusePlace, refuseRequestToken, refuseSocketToken, type Access } from "../security/access.ts";
 import { createToken } from "../security/token.ts";
-import { failures, refusals, securityHeaders } from "./answers.ts";
+import { failures, policyWithStyleNonce, refusals, securityHeaders } from "./answers.ts";
 import { readBody } from "./body.ts";
 import type { Page } from "./page.ts";
 import { findRoutes, sessionRoute, type Answer, type Parameters, type Route, type SocketRoute } from "./routes.ts";
@@ -34,7 +35,9 @@ export type RunningServer = {
   readonly close: () => Promise<void>;
 };
 
-type Outcome = Answer & { readonly route: string; readonly type?: string };
+type Outcome = Answer & { readonly route: string; readonly type?: string; readonly headers?: Readonly<Record<string, string>> };
+
+const noncePlace = "{style-nonce}";
 
 export const createAccess = (allowedOrigins: readonly string[]): Access => ({ allowedOrigins, token: createToken() });
 
@@ -46,7 +49,10 @@ function pageOutcome(page: Page, method: string, path: string): Outcome {
   const file = page.get(path);
   if (!file) return { ...failures.notFound, route: "unknown" };
   if (!readsOnly(method)) return { ...failures.wrongMethod, route: "page" };
-  return { status: 200, body: file.content, type: file.type, route: "page" };
+  const served = { status: 200, body: file.content, type: file.type, route: "page" };
+  if (!file.type.startsWith("text/html")) return served;
+  const nonce = randomBytes(16).toString("base64");
+  return { ...served, body: Buffer.from(file.content.toString().replace(noncePlace, nonce)), headers: policyWithStyleNonce(nonce) };
 }
 
 async function apiOutcome(routes: readonly Route[], request: IncomingMessage, method: string): Promise<Outcome> {
@@ -61,10 +67,11 @@ async function apiOutcome(routes: readonly Route[], request: IncomingMessage, me
   return { ...(await route.answer({ parameters, query, body: body.value })), route: route.pattern };
 }
 
-function write(response: ServerResponse, { status, body, type }: Outcome): void {
+function write(response: ServerResponse, { status, body, type, headers }: Outcome): void {
   const content = body === undefined || Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body));
   response.writeHead(status, {
     ...securityHeaders,
+    ...headers,
     ...(content ? { "Content-Type": type ?? "application/json; charset=utf-8", "Content-Length": content.length } : {}),
     ...(status >= 400 ? { Connection: "close" } : {}),
   });

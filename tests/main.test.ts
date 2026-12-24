@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { once } from "node:events";
 import test, { type TestContext } from "node:test";
+import { WebSocket } from "ws";
 import type { ApplicationState } from "../contract/state.ts";
 import { rowsOf } from "../web/agents/rows.ts";
 import { configure, freePort, isAlive, root, run } from "./running.ts";
@@ -199,4 +200,33 @@ test("without the built page, the error says to build it", (context) => {
   ["server", "contract", "package.json"].forEach((name) => cpSync(`${root}${name}`, `${session.folder}/app/${name}`, { recursive: true }));
   symlinkSync(`${root}node_modules`, `${session.folder}/app/node_modules`);
   assert.equal(failure(session, configure(session, {}), `${session.folder}/app/server/main.ts`), "The page isn't built. Run: npm run build\n");
+});
+
+(["SIGTERM", "SIGKILL"] as const).forEach((signal) => {
+  test(`real hc: ${signal} of the server ends its attach and no agent, and what was typed isn't in the log`, { skip: hc === null && "hc isn't installed" }, async (context) => {
+    const session = privateSession(context, hc ?? "");
+    const { address } = JSON.parse(session.run("run", "--bg", "--json", "--no-parent", "--", "/bin/cat"));
+    const record = () => JSON.parse(session.run("get", "--json", address));
+    const { child, origin, token, stop, log } = await run(context, session);
+    const socket = new WebSocket(`${origin.replace("http", "ws")}/api/terminals/${address}/${record().created_ms}`, ["agents-guild", `token.${token}`], { origin });
+    let screen = "";
+    socket.on("open", () => socket.send(JSON.stringify({ type: "resize", columns: 80, rows: 24 })));
+    socket.on("message", (data) => {
+      const text = String(data);
+      screen += text;
+      if (text.includes("\u001b[c")) socket.send(JSON.stringify({ type: "input", data: "\u001b[?1;2c" }));
+    });
+    await until(() => screen.includes("\u001b[2J"));
+    socket.send(JSON.stringify({ type: "input", data: "private words\r" }));
+    await until(() => screen.includes("private words"));
+    const attach = Number(execFileSync("ps", ["-A", "-o", "pid=,ppid=,args="], { encoding: "utf8" }).split("\n").map((line) => line.trim().split(/\s+/)).find(([, parent, ...command]) => parent === String(child.pid) && command.includes("attach"))?.[0]);
+    assert.ok(isAlive(attach));
+    const stopping = stop(signal);
+    await once(child, "exit");
+    session.run("label", address, "test=1");
+    await stopping;
+    await until(() => !isAlive(attach));
+    assert.equal(record().state, "live");
+    assert.doesNotMatch(log(), /private/);
+  });
 });
