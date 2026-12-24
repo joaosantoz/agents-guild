@@ -22,6 +22,7 @@ import { createBotCreation } from "./core/team/bots.ts";
 import { createTeamCommand } from "./core/team/command.ts";
 import { createMessages } from "./core/messages/messages.ts";
 import { deliveryRules } from "./core/team/queue.ts";
+import { isSameTerminal } from "./core/team/rules.ts";
 import { createLinks } from "./core/terminals/links.ts";
 import { viewsOf } from "./core/terminals/views.ts";
 import { followDailyCopy, type CopyNotice } from "./core/team/daily-copy.ts";
@@ -151,7 +152,7 @@ async function start(path: string): Promise<void> {
   const source = createStateSource({ read: () => applicationStateOf(liveAgents, liveWorkspaces, readTeam?.(), boardPage?.revision(), roomsPage?.summaries()), after });
   const terminals = createTerminals({ command: configuration.hc, environment: process.env });
   const links = createLinks({ terminals, now: () => performance.now(), after });
-  const messages = createMessages({ terminals, agents, answers: links.answers, isReachable: (machine) => machine === null || liveAgents.machineState(machine) === "connected", onChange: source.changed });
+  const messages = createMessages({ terminals, agents, answers: links.answers, isReachable: (machine) => machine === null || liveAgents.machineState(machine) === "connected", onChange: source.changed, listed: (session) => liveAgents.terminals().find((terminal) => isSameTerminal(terminal, session)) ?? null, now: () => performance.now() });
   const attached = createTerminalSockets(viewsOf(terminals, messages.typed, links));
   const { repositories } = configuration;
   const tasks = createTasks({
@@ -195,7 +196,7 @@ async function start(path: string): Promise<void> {
     if (codeOf(error) === "EADDRINUSE") throw new StartError(`port: ${configuration.port} is in use by another program.`);
     throw error;
   });
-  const liveAgents = followAgents({ terminals, agents, after, onChange: source.changed, heldBecause: messages.heldBecause, onCreated: messages.created });
+  const liveAgents = followAgents({ terminals, agents, after, onChange: () => { messages.terminalsChanged(); source.changed(); }, heldBecause: messages.heldBecause, onCreated: messages.created });
   const liveWorkspaces = configuration.coder && followWorkspaces({
     machines: createMachines({ ...configuration.coder, environment: process.env, timeoutMilliseconds: coderTimeout, turnTimeoutMilliseconds: turnTimeout }),
     agents: liveAgents.agents,

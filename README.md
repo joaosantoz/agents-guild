@@ -61,7 +61,7 @@ The answer is one of these:
 - **Refused:** nothing was typed, and the page says why.
 - **Not confirmed:** the text may or may not be in the terminal. The app doesn't send it again by itself. Look at the terminal first.
 
-The app holds a terminal when its box may have text that it doesn't know about: after a message that isn't confirmed, after `Stop` or an Esc or Ctrl+C typed in the terminal of the page, after typed text without Enter, and for a terminal that the server didn't see start, such as one that was already there when the server started. Look at the terminal and press `The box is empty`.
+The app holds a terminal when its box may have text that it doesn't know about: after a message that isn't confirmed, after `Stop` or an Esc or Ctrl+C typed in the terminal of the page, while it may have typed text or an open menu, and for a terminal that the server didn't see start, such as one that was already there when the server started. Look at the terminal and press `The box is empty`.
 
 A terminal has a message box only if it started as a configured agent, ends when the agent ends and has no label of another server. Otherwise the page says which of these is missing.
 

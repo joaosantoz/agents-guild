@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createMessages } from "../server/core/messages/messages.ts";
 import { parseAddress } from "../server/core/ports/address.ts";
-import { type SendReport, TerminalsError } from "../server/core/ports/terminals.ts";
+import { type SendReport, type Session, TerminalsError } from "../server/core/ports/terminals.ts";
 import { afterEvent } from "../server/core/team/delivery.ts";
+import { isSameTerminal } from "../server/core/team/rules.ts";
 import { complete, deliveringWorld, failed, interrupted } from "./delivering-world.ts";
 import { writeInRoom } from "./room-messages.ts";
 
@@ -346,6 +347,8 @@ test("the mark of a cancelled delivery that appears later tells its sender once 
   assert.equal(world.terminals.reads, reads);
 });
 
+const listedIn = ({ terminals }: Awaited<ReturnType<typeof deliveringWorld>>, session: Session) => terminals.live().find((terminal) => isSameTerminal(terminal, session)) ?? null;
+
 test("text typed in a terminal is saved in its session only when the state changes, and a stop wins over it", async (context) => {
   const world = await deliveringWorld(context, ["ana"]);
   const [address, createdAtMilliseconds] = world.rows("select address, terminal_created_ms from session").flat();
@@ -353,7 +356,7 @@ test("text typed in a terminal is saved in its session only when the state chang
   const saved: (string | null)[] = [];
   const messages = createMessages({
     terminals: { ...world.terminals, read: async () => null, send: () => assert.fail(), interrupt: () => assert.fail() },
-    agents: [], isReachable: () => true, answers: async () => true, onChange: () => undefined,
+    agents: [], isReachable: () => true, answers: async () => true, onChange: () => undefined, listed: (asked) => listedIn(world, asked), now: () => world.clock.now,
     onBox: (terminal, held) => {
       saved.push(held);
       world.team().sessions.saveBox(terminal, held);
@@ -365,9 +368,13 @@ test("text typed in a terminal is saved in its session only when the state chang
   await world.look(1);
   assert.equal(world.terminals.sent.length, 0);
   messages.typed(session, "\r");
+  assert.equal(world.held(1), "typed text");
+  world.status(1, "working");
+  messages.terminalsChanged();
   assert.deepEqual([saved, world.held(1), messages.boxOf(session).hasTypedText], [["typed text", null], null, false]);
+  world.status(1, "idle");
   world.write("update session set held = 'typed text'");
-  const restarted = createMessages({ terminals: world.terminals as never, agents: [], isReachable: () => true, answers: async () => true, onChange: () => undefined, onBox: world.team().sessions.saveBox });
+  const restarted = createMessages({ terminals: world.terminals as never, agents: [], isReachable: () => true, answers: async () => true, onChange: () => undefined, listed: (asked) => listedIn(world, asked), now: () => world.clock.now, onBox: world.team().sessions.saveBox });
   restarted.typed(session, "\x1b[I");
   assert.equal(world.held(1), "typed text");
   restarted.typed(session, "\r");
@@ -672,7 +679,7 @@ for (const isSaved of [true, false]) {
       const [address, createdAtMilliseconds] = world.rows("select address, terminal_created_ms from session").flat();
       const session = { address: parseAddress(String(address)) ?? assert.fail(), createdAtMilliseconds: Number(createdAtMilliseconds) };
       const messages = createMessages({
-        terminals: world.terminals as never, agents: [], isReachable: () => true, answers: async () => true, onChange: () => undefined,
+        terminals: world.terminals as never, agents: [], isReachable: () => true, answers: async () => true, onChange: () => undefined, listed: (asked) => listedIn(world, asked), now: () => world.clock.now,
         ...(isSaved && { onBox: world.team().sessions.saveBox }),
       });
       world.boxes.of = isSaved ? () => ({ wasStopped: false, hasTypedText: false, uses: 0 }) : messages.boxOf;
@@ -745,7 +752,7 @@ test("a draft typed after the box was emptied holds the terminal after a restart
     const world = await deliveringWorld(context, ["ana"]);
     const [address, createdAtMilliseconds] = world.rows("select address, terminal_created_ms from session").flat();
     const session = { address: parseAddress(String(address)) ?? assert.fail(), createdAtMilliseconds: Number(createdAtMilliseconds) };
-    const messages = createMessages({ terminals: world.terminals as never, agents: [], isReachable: () => true, answers: async () => true, onChange: () => undefined, onBox: world.team().sessions.saveBox });
+    const messages = createMessages({ terminals: world.terminals as never, agents: [], isReachable: () => true, answers: async () => true, onChange: () => undefined, listed: (asked) => listedIn(world, asked), now: () => world.clock.now, onBox: world.team().sessions.saveBox });
     messages.typed(session, "a");
     messages.release(String(address), session.createdAtMilliseconds);
     world.team().queue.emptyBox(1);
