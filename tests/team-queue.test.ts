@@ -5,6 +5,7 @@ import { parseAddress } from "../server/core/ports/address.ts";
 import { whyEachWaits } from "../server/core/team/queue.ts";
 import { createTeamCommand } from "../server/core/team/command.ts";
 import { createRoomMessages } from "../server/core/team/room-messages.ts";
+import { hasQuestionOpen } from "../server/core/team/rules.ts";
 import { waitText } from "../server/core/team/wait-text.ts";
 import { complete, deliveringWorld } from "./delivering-world.ts";
 
@@ -190,7 +191,7 @@ test("a pause says who made it and how many messages will go out, without the on
 function withMessages(world: World) {
   const [address, createdAtMilliseconds] = world.rows("select address, terminal_created_ms from session where bot = 1").flat();
   const session = { address: parseAddress(String(address)) ?? assert.fail(), createdAtMilliseconds: Number(createdAtMilliseconds) };
-  const messages = createMessages({ terminals: world.terminals as never, agents: [], isReachable: () => true, answers: async () => true, onChange: () => undefined, onBox: (changed, held) => world.queue().boxChanged(changed, held), isAsking: () => world.terminals.live()[0]?.status?.state === "blocked" });
+  const messages = createMessages({ terminals: world.terminals as never, agents: [], isReachable: () => true, answers: async () => true, onChange: () => undefined, onBox: (changed, held) => world.queue().boxChanged(changed, held), isAsking: (asked) => hasQuestionOpen(world.terminals.live(), asked) });
   world.boxes.of = messages.boxOf;
   return (keys: string) => messages.typed(session, keys);
 }
