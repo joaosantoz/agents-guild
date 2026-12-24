@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, fork, spawn } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, cpSync, existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
 import type { AddressInfo } from "node:net";
 import test, { type TestContext } from "node:test";
@@ -67,7 +67,7 @@ async function develop(context: TestContext) {
 const opened = (socket: WebSocket) => new Promise<number>((resolve) => socket.on("open", () => resolve(101)).on("unexpected-response", (_request, { statusCode }) => resolve(statusCode ?? 0)).on("error", () => undefined));
 
 test("only the page and its code are served without the token, and only to the right Host and Origin", async (context) => {
-  const { app, origin, port, token, path, status, bearer, session } = await develop(context);
+  const { app, origin, port, token, path, status, bearer, session, log } = await develop(context);
   const page = await fetch(origin);
   const policy = page.headers.get("content-security-policy") ?? "";
   const nonce = /'nonce-([^']+)'/.exec(policy)?.[1] ?? assert.fail(policy);
@@ -81,8 +81,10 @@ test("only the page and its code are served without the token, and only to the r
     assert.equal(await status(address, { Host: "example.com" }), 403, address);
     assert.equal(await status(address, { Origin: "https://example.com" }), 403, address);
   }
+  const editor = "/__open-in-editor?file=main.ts";
+  for (const address of [`http://127.0.0.1:${port}${editor}`, `http://x${editor}`, `/${editor}`, `http://x/main.ts`, "*"]) assert.equal(await status(address), 404, address);
   const hidden = [`${app}/server/main.ts`, `${app}/package.json`, path].flatMap((file) => ["", "?raw", "?import&raw", "?url", "?inline"].map((end) => `/@fs${file}${end}`));
-  for (const address of [...hidden, "/__open-in-editor?file=main.ts", "/nothing"]) assert.ok([403, 404].includes(await status(address)), address);
+  for (const address of [...hidden, editor, "/nothing"]) assert.ok([403, 404].includes(await status(address)), address);
   assert.equal(await status("/", { Origin: origin }, "POST"), 405);
 
   assert.equal(await status("/api/session"), 401);
@@ -103,8 +105,18 @@ test("only the page and its code are served without the token, and only to the r
   assert.equal(await socketAt(`/?token=${viteToken}`, ["vite-hmr"], origin), 101);
   assert.equal(await socketAt(`/?token=${viteToken}`, ["vite-hmr"], "https://example.com"), 403);
 
-  const seen = execFileSync("sh", ["-c", `cat "${session.folder}"/environment.*`], { encoding: "utf8" });
-  assert.ok(seen.includes("FAKE_HC_FOLDER="));
+  for (const event of ["vite:invalidate", "vite:invoke"]) {
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/?token=${viteToken}`, ["vite-hmr"], { origin });
+    context.after(() => socket.terminate());
+    await opened(socket);
+    socket.send(JSON.stringify({ type: "custom", event }));
+    await until(() => log().split("The page failed").length > (event === "vite:invoke" ? 2 : 1), log);
+    assert.equal(await status("/"), 200, event);
+  }
+
+  const environments = () => readdirSync(session.folder).filter((name) => name.startsWith("environment.")).map((name) => readFileSync(`${session.folder}/${name}`, "utf8")).join("");
+  await until(() => environments().includes("FAKE_HC_FOLDER="));
+  const seen = environments();
   assert.ok(!seen.includes(token) && !seen.includes("NODE_CHANNEL") && !seen.includes("NODE_ENV"));
   assert.equal(existsSync(`${session.folder}/sockets`), false);
 });
@@ -150,6 +162,43 @@ test("the page changes without a reload, the server starts again with the same a
   assert.equal(isAlive(last), false);
   await until(() => !events.some(isAlive));
 });
+
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  test(`${signal} sent to npm, the command and the server together lets the server finish its stop`, async (context) => {
+    const session = fakeSession(context);
+    const app = copyOf(session);
+    const mark = `${session.folder}/stopped`;
+    const text = readFileSync(`${app}/server/start.ts`, "utf8");
+    const slow = text.replace("    process.exit(0);\n", `    await new Promise((resolve) => setTimeout(resolve, 700));\n    (await import("node:fs")).writeFileSync(${JSON.stringify(mark)}, "yes");\n    process.exit(0);\n`);
+    assert.notEqual(slow, text);
+    writeFileSync(`${app}/server/start.ts`, slow);
+    const port = await freePort();
+    const origin = `http://127.0.0.1:${port}`;
+    const path = configure(session, { port, allowedOrigins: [origin] });
+    const npm = spawn("npm", ["run", "dev", "--", path], { cwd: app, env: { ...session.options.environment, HOME: session.folder }, stdio: ["ignore", "pipe", "ignore"], detached: true });
+    const exited = once(npm, "exit");
+    let output = "";
+    npm.stdout.on("data", (data) => void (output += data));
+    const group = () => execFileSync("ps", ["-A", "-o", "pid=,pgid=,args="], { encoding: "utf8" }).split("\n").map((line) => line.trim().split(/\s+/)).filter(([, id]) => id === String(npm.pid)).map(([pid, , ...command]) => ({ pid: Number(pid), command: command.join(" ") }));
+    const end = async () => {
+      group().forEach(({ pid }) => process.kill(pid, "SIGKILL"));
+      await exited;
+    };
+    session.servers.push(end);
+    context.after(end);
+    await until(() => output.includes("#token="));
+    const token = /#token=(\S+)/.exec(output)?.[1] ?? "";
+    for (let tries = 0; (await fetch(`${origin}/api/session`, { headers: { Authorization: `Bearer ${token}` } })).status !== 204; tries += 1) {
+      assert.ok(tries < 100);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const command = group().find(({ command: line }) => line.includes("development/main.ts") && !line.startsWith("sh"))?.pid ?? assert.fail("no command");
+    process.kill(-(npm.pid ?? assert.fail()), signal);
+    await until(() => !isAlive(command));
+    assert.ok(existsSync(mark));
+    await until(() => group().length === 0);
+  });
+}
 
 test("the server ends when the command is killed", async (context) => {
   const { parent, server } = await develop(context);

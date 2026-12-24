@@ -18,6 +18,8 @@ const quietFor = 300;
 const longestStop = 10_000;
 
 const tell = (text: string) => console.error(text);
+const tellFailure = (error: unknown) => tell(`The page failed: ${error instanceof Error ? error.message : "unknown error"}`);
+const isPath = ({ url = "" }: IncomingMessage) => /^\/(?!\/)/.test(url);
 const isApi = (request: IncomingMessage) => pathOf(request).startsWith("/api/");
 
 async function start(path: string): Promise<void> {
@@ -36,6 +38,7 @@ async function start(path: string): Promise<void> {
     const reads = readsOnly(request.method ?? "");
     const refusal = refusePlace(request.rawHeaders, access, !reads);
     if (refusal) write(response, { ...refusals[refusal], route: "refused" });
+    else if (!isPath(request)) write(response, { ...failures.notFound, route: "unknown" });
     else if (isApi(request)) forwardRequest(request, response, child.port());
     else if (reads) await page.answer(request, response);
     else write(response, { ...failures.wrongMethod, route: "page" });
@@ -45,6 +48,7 @@ async function start(path: string): Promise<void> {
     socket.on("error", () => socket.destroy());
     const refusal = refusePlace(request.rawHeaders, access, true);
     if (refusal) refuseUpgrade(socket, refusals[refusal]);
+    else if (!isPath(request)) refuseUpgrade(socket, failures.notFound);
     else if (isApi(request)) forwardUpgrade(request, socket, head, child.port());
     else if (pathOf(request) === "/") page.upgrade(request, socket, head);
     else refuseUpgrade(socket, failures.notFound);
@@ -58,7 +62,7 @@ async function start(path: string): Promise<void> {
   server.on("upgrade", upgrade);
   server.on("request", (request, response) => {
     answer(request, response).catch((error: unknown) => {
-      tell(error instanceof Error ? error.message : "The page failed.");
+      tellFailure(error);
       if (response.headersSent) response.destroy();
       else write(response, { ...failures.unexpected, route: "failed" });
     });
@@ -79,7 +83,8 @@ async function start(path: string): Promise<void> {
     process.exit(0);
   };
   let stopping: Promise<void> | null = null;
-  (["SIGINT", "SIGTERM", "SIGHUP"] as const).forEach((signal) => process.once(signal, () => void (stopping ??= stop())));
+  (["SIGINT", "SIGTERM", "SIGHUP"] as const).forEach((signal) => process.on(signal, () => void (stopping ??= stop())));
+  (["uncaughtException", "unhandledRejection"] as const).forEach((event) => process.on(event, tellFailure));
   void child.restart();
   console.log(`Open ${allowedOrigins[0]}/#token=${access.token}`);
 }

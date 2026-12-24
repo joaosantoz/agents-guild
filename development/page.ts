@@ -27,6 +27,7 @@ export async function openPage(root: string, allowedOrigins: readonly string[]):
       middlewareMode: true,
       hmr: { server: gate },
       cors: false,
+      forwardConsole: false,
       allowedHosts: allowedOrigins.map((origin) => new URL(origin).hostname),
       fs: { strict: true, allow: await Promise.all(served.map((folder) => realpath(join(root, folder)))) },
     },

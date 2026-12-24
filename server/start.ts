@@ -313,7 +313,7 @@ async function start(path: string, development: Development | null): Promise<voi
     process.exit(0);
   };
   let stopping: Promise<void> | null = null;
-  (["SIGINT", "SIGTERM", "SIGHUP"] as const).forEach((signal) => process.once(signal, () => void (stopping ??= stop())));
+  (["SIGINT", "SIGTERM", "SIGHUP"] as const).forEach((signal) => process[development ? "on" : "once"](signal, () => void (stopping ??= stop())));
   if (development) development.onListening(server.port);
   if (!development) console.log(`Open ${configuration.allowedOrigins[0]}/#token=${access.token}`);
 }
