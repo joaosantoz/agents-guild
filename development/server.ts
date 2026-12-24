@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import { defaultConfigurationPath } from "../server/configuration.ts";
-import { startApplication } from "../server/start.ts";
+import { startApplication } from "../server/main.ts";
 
 process.once("disconnect", () => process.kill(process.pid, "SIGTERM"));
 const [token] = await once(process, "message");

@@ -137,7 +137,7 @@ test("the page changes without a reload, the server starts again with the same a
 
   const state = new WebSocket(`ws://127.0.0.1:${port}/api/state`, ["agents-guild", `token.${token}`], { origin });
   await opened(state);
-  edit("server/main.ts", (text) => `${text}\n`);
+  edit("server/configuration.ts", (text) => `${text}\n`);
   edit("contract/state.ts", (text) => `${text}\n`);
   await once(state, "close");
   await until(() => ![undefined, first].includes(server()));
@@ -145,11 +145,11 @@ test("the page changes without a reload, the server starts again with the same a
   assert.equal(isAlive(first), false);
 
   const good = "export const lineOfTheTest = 1;\n";
-  edit("server/start.ts", (text) => `${text}const = broken;\n`);
+  edit("server/main.ts", (text) => `${text}const = broken;\n`);
   await until(() => log().includes("SyntaxError") && log().includes("The server stopped."));
   assert.equal(await status("/api/session", bearer), 502);
   assert.equal(await status("/"), 200);
-  edit("server/start.ts", (text) => text.replace("const = broken;\n", good));
+  edit("server/main.ts", (text) => text.replace("const = broken;\n", good));
   await untilUp();
   assert.equal(output().split("#token=").length, 2);
   assert.ok(!log().includes(token));
@@ -168,10 +168,10 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     const session = fakeSession(context);
     const app = copyOf(session);
     const mark = `${session.folder}/stopped`;
-    const text = readFileSync(`${app}/server/start.ts`, "utf8");
+    const text = readFileSync(`${app}/server/main.ts`, "utf8");
     const slow = text.replace("    process.exit(0);\n", `    await new Promise((resolve) => setTimeout(resolve, 700));\n    (await import("node:fs")).writeFileSync(${JSON.stringify(mark)}, "yes");\n    process.exit(0);\n`);
     assert.notEqual(slow, text);
-    writeFileSync(`${app}/server/start.ts`, slow);
+    writeFileSync(`${app}/server/main.ts`, slow);
     const port = await freePort();
     const origin = `http://127.0.0.1:${port}`;
     const path = configure(session, { port, allowedOrigins: [origin] });

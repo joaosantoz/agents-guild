@@ -130,7 +130,7 @@ The ports are drawn from what `hc`, Coder, Droid and Devin do today. Another pro
 ```text
 contract/    types shared by server and web
 server/
-  main.ts  start.ts  configuration.ts
+  main.ts  configuration.ts
   http/  security/
   command/                              (after version 1)
   core/
