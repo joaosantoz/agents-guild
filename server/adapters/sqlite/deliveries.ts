@@ -1,0 +1,182 @@
+import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
+import { type Author, type Change, type Choice, type Decide, type Delivery, type DeliveryRules, type DeliveryState, type Held, type Letter, type Line, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts } from "../../core/ports/deliveries.ts";
+import { inTransaction } from "./rows.ts";
+
+type Row = Readonly<Record<string, SQLOutputValue>>;
+
+export type Deliveries = {
+  readonly changeAll: (where: string, value: number, decide: Decide, nowMilliseconds: number) => readonly Change[];
+  readonly queue: QueueStore;
+};
+
+const states: readonly DeliveryState[] = ["waiting", "sending", "arrived", "unconfirmed", "finished", "failed", "interrupted", "cancelled"];
+const helds: readonly Held[] = ["stopped", "typed text", "unconfirmed message"];
+const kindsByText = new Map<string, string>(Object.entries(reasonTexts).map(([kind, text]) => [text, kind]));
+const isKind = (kind: string | undefined): kind is ReasonKind => kind !== undefined && kind in reasonTexts;
+const numberOrNull = (value: SQLOutputValue | undefined) => (typeof value === "number" ? value : null);
+const known = <Value extends string>(values: readonly Value[], value: SQLOutputValue | undefined): Value | null => values.find((other) => other === value) ?? null;
+const pairOf = (bot: number, other: number) => [Math.min(bot, other), Math.max(bot, other)] as const;
+
+function reasonOf(row: Row): Reason | null {
+  if (row["reason"] === null) return null;
+  const kind = kindsByText.get(String(row["reason"]));
+  if (!isKind(kind)) throw new Error(`The delivery ${String(row["id"])} has a reason that isn't known`);
+  return { kind, detail: row["reason_detail"] === null ? null : String(row["reason_detail"]) };
+}
+
+function authorOf(row: Row): Author {
+  if (row["author"] === "bot") return { kind: "bot", bot: Number(row["author_bot"]) };
+  return { kind: row["author"] === "user" ? "user" : "app" };
+}
+
+export function createDeliveries(database: DatabaseSync, rules: DeliveryRules): Deliveries {
+  const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
+  const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
+  const insert = (sql: string, ...values: readonly SQLInputValue[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
+  const write = (sql: string, ...values: readonly SQLInputValue[]) => void database.prepare(sql).run(...values);
+
+  function marksOf({ id, mark }: Row): readonly Mark[] {
+    if (mark === null) return [];
+    return all("select * from mark where delivery = ? order by text = ?, sending_ms", Number(id), String(mark)).map((row) => ({
+      text: String(row["text"]),
+      kind: row["kind"] === "message" ? "message" : "goOn",
+      sendingAtMilliseconds: Number(row["sending_ms"]),
+      arrivedAtMilliseconds: numberOrNull(row["arrived_ms"]),
+    }));
+  }
+
+  function deliveryOf(row: Row): Delivery {
+    const state = known(states, row["state"]);
+    if (!state) throw new Error(`The delivery ${String(row["id"])} has a state that isn't known`);
+    return {
+      id: Number(row["id"]),
+      author: authorOf(row),
+      state,
+      session: numberOrNull(row["session"]),
+      marks: marksOf(row),
+      reason: reasonOf(row),
+      arrivedAtMilliseconds: numberOrNull(row["arrived_ms"]),
+      endedAtMilliseconds: numberOrNull(row["ended_ms"]),
+      retries: { tries: Number(row["tries"]), nextAtMilliseconds: numberOrNull(row["next_ms"]), permanentFailures: Number(row["permanent_failures"]), unknownSinceMilliseconds: numberOrNull(row["unknown_ms"]) },
+    };
+  }
+
+  const deliveriesWhere = (where: string, value: number) =>
+    all(`select delivery.*, message.author, message.author_bot from delivery join message on message.id = delivery.message where ${where} order by delivery.id`, value).map(deliveryOf);
+
+  function saveMarks({ id, marks }: Delivery): void {
+    marks.forEach(({ text, kind, sendingAtMilliseconds, arrivedAtMilliseconds }) =>
+      write("insert into mark (text, delivery, kind, sending_ms, arrived_ms) values (?, ?, ?, ?, ?) on conflict (text, delivery) do update set arrived_ms = excluded.arrived_ms", text, id, kind === "message" ? kind : "go on", sendingAtMilliseconds, arrivedAtMilliseconds));
+  }
+
+  function saveNotice(notice: Notice, nowMilliseconds: number): void {
+    const isTold = one("select 1 from notice where delivery = ? and kind = ?", notice.delivery, notice.kind) !== undefined;
+    const receiver = one("select project from bot where id = ? and removed_ms is null and removing_ms is null", notice.bot);
+    const about = one("select delivery.message, bot.name from delivery join bot on bot.id = delivery.bot where delivery.id = ?", notice.delivery);
+    if (isTold || !receiver || !about) return;
+    const project = Number(receiver["project"]);
+    const message = insert("insert into message (project, author, text, created_ms) values (?, 'app', ?, ?)", project, rules.textOfNotice(notice, Number(about["message"]), String(about["name"])), nowMilliseconds);
+    write("insert into delivery (message, project, bot) values (?, ?, ?)", message, project, notice.bot);
+    write("insert into notice (delivery, kind, message) values (?, ?, ?)", notice.delivery, notice.kind, message);
+  }
+
+  function save(before: Delivery, { delivery, answer, holds, sendsAgain, notice }: Change, nowMilliseconds: number): void {
+    const { id, state, session, marks, reason, arrivedAtMilliseconds, endedAtMilliseconds, retries } = delivery;
+    const mark = marks.at(-1);
+    saveMarks(delivery);
+    write(
+      "update delivery set state = ?, session = ?, mark = ?, sending_ms = ?, reason = ?, reason_detail = ?, arrived_ms = ?, ended_ms = ?, tries = ?, next_ms = ?, permanent_failures = ?, unknown_ms = ? where id = ?",
+      state, session, mark?.text ?? null, mark?.sendingAtMilliseconds ?? null, reason && reasonTexts[reason.kind], reason?.detail ?? null, arrivedAtMilliseconds, endedAtMilliseconds, retries.tries, retries.nextAtMilliseconds, retries.permanentFailures, retries.unknownSinceMilliseconds, id,
+    );
+    before.marks.filter(({ text }) => !marks.some((other) => other.text === text)).forEach(({ text }) => write("delete from mark where text = ?", text));
+    if (answer !== null) write("update delivery set answer = ? where id = ?", insert("insert into message (project, author, author_bot, text, created_ms) select project, 'bot', bot, ?, ? from delivery where id = ?", answer, nowMilliseconds, id), id);
+    if (holds) write("update session set held = ? where id = ? and ended_ms is null", holds, session);
+    if (sendsAgain) write("insert into delivery (message, project, bot) select message, project, bot from delivery where id = ?", id);
+    if (notice) saveNotice(notice, nowMilliseconds);
+  }
+
+  function changeAll(where: string, value: number, decide: Decide, nowMilliseconds: number): readonly Change[] {
+    return deliveriesWhere(where, value).flatMap((delivery) => {
+      const change = decide(delivery, nowMilliseconds);
+      if (change) save(delivery, change, nowMilliseconds);
+      return change ? [change] : [];
+    });
+  }
+
+  function pairWith(bot: number, other: number, nowMilliseconds: number): Pair {
+    const sent = all(
+      "select mark.sending_ms from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message where mark.kind = 'message' and mark.sending_ms > ?1 and ((message.author_bot = ?2 and delivery.bot = ?3) or (message.author_bot = ?3 and delivery.bot = ?2))",
+      nowMilliseconds - rules.pairWindowMilliseconds, bot, other,
+    );
+    const hold = one("select held_ms, released_ms from pair_hold where first_bot = ? and second_bot = ? order by id desc limit 1", ...pairOf(bot, other));
+    return {
+      sentAtMilliseconds: sent.map((row) => Number(row["sending_ms"])),
+      hold: hold ? { heldAtMilliseconds: Number(hold["held_ms"]), releasedAtMilliseconds: numberOrNull(hold["released_ms"]) } : null,
+    };
+  }
+
+  const openOf = (bot: number) => deliveriesWhere("delivery.bot = ? and delivery.ended_ms is null and delivery.state <> 'waiting'", bot)[0] ?? null;
+
+  function lineOf(bot: number, nowMilliseconds: number): Line {
+    const row = one("select is_on, removing_ms, went_on_ms from bot where id = ? and removed_ms is null", bot);
+    const session = one("select id, held from session where bot = ? and ended_ms is null", bot);
+    const waiting = deliveriesWhere("delivery.bot = ? and delivery.state = 'waiting'", bot);
+    const authors = [...new Set(waiting.flatMap(({ author }) => (author.kind === "bot" ? [author.bot] : [])))];
+    return {
+      isPaused: one("select 1 from team where paused_ms is not null") !== undefined,
+      isBotOn: row?.["is_on"] === 1 && row["removing_ms"] === null,
+      session: session ? { id: Number(session["id"]), held: known(helds, session["held"]) } : null,
+      open: openOf(bot),
+      waiting,
+      lastTurns: all("select state, ended_ms from delivery where bot = ? and ended_ms is not null and state <> 'cancelled' order by ended_ms desc, id desc limit 2", bot).map((turn) => ({ hasFailed: turn["state"] === "failed", endedAtMilliseconds: Number(turn["ended_ms"]) })),
+      wentOnAtMilliseconds: numberOrNull(row?.["went_on_ms"]),
+      pairs: new Map(authors.map((author) => [author, pairWith(bot, author, nowMilliseconds)])),
+    };
+  }
+
+  function letterOf(delivery: Delivery): Letter {
+    const row = one("select message.id, message.text, message.author, bot.name from delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot where delivery.id = ?", delivery.id);
+    return { delivery, message: Number(row?.["id"]), text: String(row?.["text"]), from: String(row?.["name"] ?? row?.["author"]) };
+  }
+
+  function claim(bot: number, { claimed, holdsPairsWith }: Choice, line: Line, nowMilliseconds: number): Letter | null {
+    holdsPairsWith.forEach((other) => write("insert into pair_hold (first_bot, second_bot, held_ms) values (?, ?, ?)", ...pairOf(bot, other), nowMilliseconds));
+    const before = [line.open, ...line.waiting].find((delivery) => delivery?.id === claimed?.delivery.id);
+    if (!claimed || !before) return null;
+    save(before, claimed, nowMilliseconds);
+    return letterOf(claimed.delivery);
+  }
+
+  return {
+    changeAll,
+    queue: {
+      openOf,
+
+      claim: (bot, choose, nowMilliseconds) =>
+        inTransaction(database, () => {
+          const line = lineOf(bot, nowMilliseconds);
+          return claim(bot, choose(line), line, nowMilliseconds);
+        }),
+
+      change: (delivery, decide, nowMilliseconds) => inTransaction(database, () => changeAll("delivery.id = ?", delivery, decide, nowMilliseconds)[0] ?? null),
+
+      saveUserMessage: ({ project, to, text }, nowMilliseconds) =>
+        inTransaction(database, () => {
+          const bots = [...new Set(to)];
+          const isHere = (bot: number) => one("select 1 from bot where id = ? and project = ? and removed_ms is null", bot, project) !== undefined;
+          if (!bots.length || !bots.every(isHere)) return { kind: "botNotFound" };
+          const message = insert("insert into message (project, author, text, created_ms) values (?, 'user', ?, ?)", project, text, nowMilliseconds);
+          bots.forEach((bot) => {
+            write("insert into delivery (message, project, bot) values (?, ?, ?)", message, project, bot);
+            write("update pair_hold set released_ms = ?1 where released_ms is null and ?2 in (first_bot, second_bot)", nowMilliseconds, bot);
+          });
+          return { kind: "saved", message };
+        }),
+
+      pause: (sinceMilliseconds) => write("update team set paused_ms = ?", sinceMilliseconds),
+      goOn: (bot, nowMilliseconds) => write("update bot set went_on_ms = ? where id = ?", nowMilliseconds, bot),
+      emptyBox: (session) => write("update session set held = null where id = ?", session),
+      releasePair: (bot, other, nowMilliseconds) => write("update pair_hold set released_ms = ? where first_bot = ? and second_bot = ? and released_ms is null", nowMilliseconds, ...pairOf(bot, other)),
+    },
+  };
+}

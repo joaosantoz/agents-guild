@@ -342,6 +342,8 @@ sequenceDiagram
 - **A `failed` turn holds nothing.** The errors 400 and 429 of the API left the box of Claude Code empty. With a hold, a limit of use reached at night would stop the bot until the user came back.
 - **The queue types only in terminals that this server opened for the bot,** and only if they [can receive messages](#which-terminals-receive-messages). It compares `address` and `created_ms` with the session saved in the database.
 - **`sending` is on disk before the text leaves.** The database uses `synchronous = full`, and also `fullfsync` and `checkpoint_fullfsync`: without them, macOS can leave the data in the memory of the disk, and a power cut would lose it. They change nothing on Linux.
+- **A notice is a message of the app, saved with the change that it tells.** It goes through the same queue, so a stop of the server neither loses it nor sends it twice. A removed bot gets none.
+- **A bot and another one are held together after 120 messages in 120 minutes.** Their messages wait until the user releases the pair or writes to one of the two.
 - **In doubt, the app never sends it again.** No message is promised to arrive exactly once. The promise is that none is repeated by the app and none disappears without a notice.
 - A bot waits for its current turn to end before it receives the next message, also from the user. To interrupt, the user types in the terminal or presses Stop.
 - The app says that a bot stopped only after its status leaves `working`.
@@ -468,6 +470,9 @@ erDiagram
   BOT ||--o{ DELIVERY : receives
   SESSION |o--o{ DELIVERY : "gets it in"
   DELIVERY ||--o{ MARK : "keeps every"
+  DELIVERY ||--o{ NOTICE : "is told in"
+  NOTICE ||--|| MESSAGE : is
+  BOT ||--o{ PAIR_HOLD : "is held with another in"
   DELIVERY |o--o| MESSAGE : "is answered by"
   BOT |o--o{ CARD : "works on"
   PROJECT {
@@ -483,6 +488,7 @@ erDiagram
     text folder
     text description "how the other bots see it"
     int removed_ms
+    int went_on_ms "failures after it count"
   }
   SESSION {
     int id PK
@@ -511,7 +517,23 @@ erDiagram
     text mark FK "the last one, new at each send"
     text state
     text reason "why it waits or ended"
+    int tries "after an error of the model"
+    int next_ms
+    int permanent_failures
+    int unknown_ms "the first unknown error"
     int answer FK
+  }
+  NOTICE {
+    int delivery PK
+    text kind PK "one for each delivery and kind"
+    int message FK
+  }
+  PAIR_HOLD {
+    int id PK
+    int first_bot FK
+    int second_bot FK
+    int held_ms
+    int released_ms
   }
   MARK {
     text text PK

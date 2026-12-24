@@ -14,6 +14,7 @@ import { ConfigurationError, readConfiguration, type Configuration } from "./con
 import { followAgents } from "./core/agents/live.ts";
 import { createTasks } from "./core/tasks/tasks.ts";
 import { createTeamCommand } from "./core/team/command.ts";
+import { deliveryRules } from "./core/team/queue.ts";
 import { followDailyCopy, type CopyNotice } from "./core/team/daily-copy.ts";
 import { acceptsTasksAt, followWorkspaces } from "./core/workspaces/live.ts";
 import { CommandSocketError, openCommandSocket, socketPathOf } from "./http/command.ts";
@@ -77,7 +78,7 @@ async function teamOf(team: Configuration["team"]): Promise<OpenTeam | null> {
   if (!team) return null;
   try {
     socketPathOf(team.folder);
-    return await openTeam({ folder: team.folder, now: Date.now });
+    return await openTeam({ folder: team.folder, now: Date.now, rules: deliveryRules });
   } catch (error) {
     throw startErrorOf(error);
   }

@@ -1,6 +1,7 @@
 import type { NoMessageBox } from "../agents/view.ts";
+import type { Delivery, Held } from "../ports/deliveries.ts";
 import type { ReportedStatus } from "../ports/terminals.ts";
-import { type Delivery, isWaitingToTryAgain } from "./delivery.ts";
+import { isWaitingToTryAgain } from "./delivery.ts";
 import type { PairLimit } from "./pairs.ts";
 import { hasStopped } from "./turn-end.ts";
 
@@ -10,7 +11,7 @@ export type Situation = {
   readonly isPaused: boolean;
   readonly bot: "off" | "starting" | "ready";
   readonly openDelivery: number | null;
-  readonly held: "stopped" | "typed text" | "unconfirmed message" | null;
+  readonly held: Held | null;
   readonly hasTypedText: boolean;
   readonly terminal: NoMessageBox | "anotherTerminal" | null;
   readonly status: ReportedStatus["state"] | null;
