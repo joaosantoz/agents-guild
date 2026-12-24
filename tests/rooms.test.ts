@@ -570,7 +570,7 @@ test("call again waits for another call of the bot in the room, which would brin
 
 test("a repeated request saves one message, with the same answer, also after the room is removed and the app starts again", async (context) => {
   const { rooms, rows, writeAs, close, path } = await room(context);
-  const message = { room: 1, text: "go on @bia @ana", request, expected: [1, 2] };
+  const message = { room: 1, text: "go on @bia @ana, not @@cid", request, expected: [1, 2] };
   const saved = { kind: "saved", message: 1, bots: [2, 1] };
   assert.deepEqual([rooms.saveMessage(message, 2), rooms.saveMessage(message, 3)], [saved, saved]);
   rooms.createRoom({ project: 1, name: "other", members: [1, 2] }, 1);
