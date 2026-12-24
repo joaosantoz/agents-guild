@@ -155,6 +155,7 @@ test("each ending says why, and when", () => {
     [waiting, { kind: "botRemoved" }, "botRemoved", null],
     [waiting, { kind: "roomClosed", because: "roomRemoved" }, "roomRemoved", null],
     [waiting, { kind: "roomClosed", because: "leftRoom" }, "leftRoom", null],
+    [waiting, { kind: "roomClosed", because: "joinedCall" }, "joinedCall", null],
     [unconfirmed, { kind: "botRemoved" }, "botRemovedInDoubt", null],
     [unconfirmed, { kind: "sentAgain" }, "sentAgain", null],
     [waiting, { kind: "cancelled", by: "author" }, "cancelledByAuthor", null],

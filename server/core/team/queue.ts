@@ -19,8 +19,7 @@ export const deliveryRules: TeamRules = {
     callsOf,
     roomTextOf,
     refusalOfCallAgain,
-    roomRemoved: (delivery, now) => afterEvent(delivery, { kind: "roomClosed", because: "roomRemoved" }, now),
-    leftRoom: (delivery, now) => afterEvent(delivery, { kind: "roomClosed", because: "leftRoom" }, now),
+    closed: (because) => (delivery, now) => afterEvent(delivery, { kind: "roomClosed", because }, now),
   },
 };
 

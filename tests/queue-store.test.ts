@@ -352,7 +352,7 @@ const inRoom = `insert into room (project, name, created_ms) values (1, 'plans',
   insert into message (project, author, text, created_ms, room) values (1, 'user', 'a', 1, 1), (1, 'user', 'b', 1, 1); insert into mention (message, bot, position, kind) values (1, 1, 0, 'call'), (2, 1, 0, 'call'); insert into delivery (message, project, bot, room) values (1, 1, 1, 1);`;
 const sendingInRoom = `${inRoom} insert into mark (text, delivery, kind, sending_ms) values ('one', 1, 'message', 1); update delivery set state = 'sending', session = 1, mark = 'one', sending_ms = 1, read_from = 0, read_to = 1, answer_depth = 1;`;
 
-([["claim", waiting], ["claim", inRoom], ["arrive", sendingInRoom], ["writeInRoom", inRoom], ["removeRoom", inRoom], ["fail", sent("arrived")], ["finish", sent("arrived")], ["sendAgain", sent("unconfirmed")], ["remove", sent("arrived")], ["write", held]] as const).forEach(([action, sql]) => test(`${action}${sql.includes("into room") ? " in a room" : ""}: a process killed at any write leaves all of it or nothing`, { timeout: 60_000 }, async (context) => {
+([["claim", waiting], ["claim", inRoom], ["arrive", sendingInRoom], ["refuseInRoom", `${sendingInRoom} insert into delivery (message, project, bot, room) values (2, 1, 1, 1);`], ["writeInRoom", inRoom], ["removeRoom", inRoom], ["fail", sent("arrived")], ["finish", sent("arrived")], ["sendAgain", sent("unconfirmed")], ["remove", sent("arrived")], ["write", held]] as const).forEach(([action, sql]) => test(`${action}${sql.includes("into room") ? " in a room" : ""}: a process killed at any write leaves all of it or nothing`, { timeout: 60_000 }, async (context) => {
   const { path, folder, close } = await team(context);
   writeIn(path, sql);
   await close();

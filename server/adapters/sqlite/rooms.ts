@@ -51,7 +51,7 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
     removeRoom: (id, nowMilliseconds) =>
       inTransaction(database, () => {
         if (!roomOf(id)) return "notFound";
-        changeAll("delivery.room = ? and delivery.state = 'waiting'", id, rules.roomRemoved, nowMilliseconds);
+        changeAll("delivery.room = ? and delivery.state = 'waiting'", id, rules.closed("roomRemoved"), nowMilliseconds);
         write("delete from member where room = ?", id);
         write("update room set removed_ms = ? where id = ?", nowMilliseconds, id);
         return "removed";
@@ -71,7 +71,7 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
       inTransaction(database, () => {
         if (!write("delete from member where room = ? and bot = ?", room, bot).changes) return "notFound";
         const waiting = one("select id from delivery where room = ? and bot = ? and state = 'waiting'", room, bot);
-        if (waiting) changeAll("delivery.id = ?", Number(waiting["id"]), rules.leftRoom, nowMilliseconds);
+        if (waiting) changeAll("delivery.id = ?", Number(waiting["id"]), rules.closed("leftRoom"), nowMilliseconds);
         return "removed";
       }),
 

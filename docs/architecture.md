@@ -396,6 +396,7 @@ A message in a room makes a delivery only for the bots that it calls. `@name` ca
 - **`member.seen` moves when the delivery arrives,** in the same transaction. In doubt it stays. If the mark disappears later, it goes back to `delivery.read_from`, unless a newer delivery has already moved it. The next delivery then brings those messages again, and tells the bot that they may be repeated.
 - A new member starts with `seen` at 0, under the same limit. Calls from before it joined don't count.
 - "Call again" and "Send again" never leave two deliveries waiting. "Call again" is refused while another delivery of that bot in the room is open. "Send again" uses the one that waits and says so.
+- If `hc` refuses the text of a room, its delivery waits again. If another call already waits there, its message goes with that one instead. If the bot is no longer a member, the delivery is cancelled. A waiting delivery without a text for its bot is cancelled at the next claim, so it doesn't stop the messages behind it.
 - When a bot leaves or the room is removed, its waiting deliveries are cancelled with the reason. The bots that wrote get no notice about a delivery in a room, because its state is in the room.
 
 Posting the answer of a turn in the room isn't built yet. Until then, the database refuses to save it.

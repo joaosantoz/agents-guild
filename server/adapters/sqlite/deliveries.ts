@@ -92,9 +92,10 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
 
   const roomOf = (delivery: number) => numberOrNull(one("select room from delivery where id = ?", delivery)?.["room"]);
 
-  function save(before: Delivery, change: Change, nowMilliseconds: number): SavedChange {
+  function save(before: Delivery, asked: Change, nowMilliseconds: number): SavedChange {
+    const room = roomOf(before.id);
+    const change = room === null ? asked : rooms.settled(before, asked, room, nowMilliseconds);
     const { delivery, answer, holds, sendsAgain, notice } = change;
-    const room = roomOf(delivery.id);
     if (room !== null && answer !== null) throw new Error(`The answer of the delivery ${delivery.id} belongs to a room, and rooms don't receive answers yet`);
     const { id, state, session, marks, reason, arrivedAtMilliseconds, endedAtMilliseconds, retries } = delivery;
     const mark = marks.at(-1);
@@ -106,7 +107,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
     before.marks.filter(({ text }) => !marks.some((other) => other.text === text)).forEach(({ text }) => write("update mark set refused_ms = ? where text = ?", nowMilliseconds, text));
     if (answer !== null) write("update delivery set answer = ? where id = ?", insert("insert into message (project, author, author_bot, text, created_ms) select project, 'bot', bot, ?, ? from delivery where id = ?", answer, nowMilliseconds, id), id);
     if (holds) write("update session set held = ? where id = ? and ended_ms is null", holds, session);
-    if (room !== null) rooms.followArrival(before, change, room);
+    if (room !== null) rooms.follow(before, change, room);
     if (notice && room === null) saveNotice(notice, nowMilliseconds);
     return { ...change, resent: sendsAgain ? sendAgain(id, room) : null };
   }
@@ -176,6 +177,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
 
       claim: (bot, choose, nowMilliseconds) =>
         inTransaction(database, () => {
+          rooms.undeliverableOf(bot).forEach(({ delivery, because }) => changeAll("delivery.id = ?", delivery, rules.rooms.closed(because), nowMilliseconds));
           const line = lineOf(bot, nowMilliseconds);
           return claim(bot, choose(line), line, nowMilliseconds);
         }),

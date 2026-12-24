@@ -49,12 +49,13 @@ export type RoomText = {
 
 export type CallAgainRefusal = "turnNotFailed" | "anotherCallOpen";
 
+export type RoomClosing = "roomRemoved" | "leftRoom" | "joinedCall" | "notInRoom";
+
 export type RoomRules = {
   readonly callsOf: (message: NewRoomMessage) => RoomCalls;
   readonly roomTextOf: (delivery: RoomDelivery) => RoomText | null;
   readonly refusalOfCallAgain: (state: DeliveryState, hasOpenCall: boolean) => CallAgainRefusal | null;
-  readonly roomRemoved: Decide;
-  readonly leftRoom: Decide;
+  readonly closed: (because: RoomClosing) => Decide;
 };
 
 export type TeamRules = DeliveryRules & { readonly rooms: RoomRules };

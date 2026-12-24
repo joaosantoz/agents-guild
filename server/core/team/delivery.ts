@@ -1,3 +1,4 @@
+import type { RoomClosing } from "../ports/rooms.ts";
 import type { Author, Change, Delivery, Mark, Reason, Retries } from "../ports/deliveries.ts";
 import type { SendReport } from "../ports/terminals.ts";
 import { noticeOf } from "./notices.ts";
@@ -19,7 +20,7 @@ export type DeliveryEvent =
   | { readonly kind: "sentAgain" }
   | { readonly kind: "triedNow" }
   | { readonly kind: "gaveUp" }
-  | { readonly kind: "roomClosed"; readonly because: "roomRemoved" | "leftRoom" }
+  | { readonly kind: "roomClosed"; readonly because: RoomClosing }
   | { readonly kind: "botRemoved" };
 
 type Step = Pick<Change, "delivery"> & Partial<Pick<Change, "holds" | "sendsAgain" | "arrivedLate">>;

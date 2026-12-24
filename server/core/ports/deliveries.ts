@@ -22,6 +22,8 @@ export const reasonTexts = {
   botRemovedInDoubt: "bot removed, the message may have arrived",
   roomRemoved: "the room was removed",
   leftRoom: "the bot left the room",
+  joinedCall: "its message goes with another call of the room",
+  notInRoom: "its message isn't in the room",
   restored: "restored from a copy, may have been sent",
   restoredInDoubt: "restored from a copy",
 } as const satisfies Record<Extract<SendReport, { readonly kind: "refused" }>["reason"], string> & Readonly<Record<string, string>>;

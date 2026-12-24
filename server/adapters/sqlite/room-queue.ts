@@ -1,12 +1,14 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import type { Author, Change, Delivery, Resent } from "../../core/ports/deliveries.ts";
-import type { LastWriter, Member, NewCall, RoomRules, SavedRoomMessage } from "../../core/ports/rooms.ts";
+import type { LastWriter, Member, NewCall, RoomClosing, RoomRules, SavedRoomMessage } from "../../core/ports/rooms.ts";
 
 export type RoomQueue = {
   readonly membersOf: (room: number) => readonly Member[];
   readonly post: (message: { readonly room: number; readonly author: Author; readonly text: string; readonly depth: number }, nowMilliseconds: number) => SavedRoomMessage;
   readonly textFor: (delivery: number, room: number, mark: string) => string;
-  readonly followArrival: (before: Delivery, change: Change, room: number) => void;
+  readonly settled: (before: Delivery, change: Change, room: number, nowMilliseconds: number) => Change;
+  readonly follow: (before: Delivery, change: Change, room: number) => void;
+  readonly undeliverableOf: (bot: number) => readonly { readonly delivery: number; readonly because: RoomClosing }[];
   readonly sendAgain: (delivery: number, room: number) => Resent;
   readonly deliver: (message: number, room: number, bot: number) => NewCall;
 };
@@ -26,6 +28,16 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules): RoomQ
     const waiting = waitingIn(room, bot);
     if (waiting !== undefined) return { kind: "joinedWaitingCall", delivery: Number(waiting) };
     return { kind: "called", delivery: insert("insert into delivery (message, project, bot, room) select id, project, ?, room from message where id = ?", bot, message) };
+  }
+
+  const closingOf = (room: number): RoomClosing => (one("select 1 from room where id = ? and removed_ms is null", room) ? "leftRoom" : "roomRemoved");
+
+  function joinWaiting(delivery: number, waiting: number): void {
+    write(
+      `update delivery set message = gone.message from delivery as gone join member on member.room = gone.room and member.bot = gone.bot
+        where delivery.id = ? and gone.id = ? and gone.message <= member.seen`,
+      waiting, delivery,
+    );
   }
 
   function lastWriterOf(room: number): LastWriter | null {
@@ -87,23 +99,40 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules): RoomQ
       return written.text;
     },
 
-    followArrival: (before, { delivery, arrivedLate }, room) => {
+    settled: (before, change, room, nowMilliseconds) => {
+      const { delivery } = change;
+      if (before.state === "waiting" || delivery.state !== "waiting") return change;
+      const row = one("select delivery.bot, member.bot as member from delivery left join member on member.room = delivery.room and member.bot = delivery.bot where delivery.id = ?", delivery.id);
+      const because = row?.["member"] === null ? closingOf(room) : "joinedCall";
+      if (because === "joinedCall" && waitingIn(room, Number(row?.["bot"])) === undefined) return change;
+      return rules.closed(because)(delivery, nowMilliseconds) ?? change;
+    },
+
+    undeliverableOf: (bot) =>
+      all(
+        `select delivery.id, delivery.room, member.bot as member from delivery left join member on member.room = delivery.room and member.bot = delivery.bot join message on message.id = delivery.message
+          where delivery.bot = ? and delivery.state = 'waiting' and delivery.room is not null and (member.bot is null or message.room is not delivery.room or message.author_bot is delivery.bot)`,
+        bot,
+      ).map((row) => ({ delivery: Number(row["id"]), because: row["member"] === null ? closingOf(Number(row["room"])) : "notInRoom" })),
+
+    follow: (before, { delivery, arrivedLate }, room) => {
       const row = one("select bot, read_from, read_to from delivery where id = ?", delivery.id);
       const bot = Number(row?.["bot"]);
       if (arrivedLate || delivery.state === "arrived") {
         write("update member set seen = max(seen, ?) where room = ? and bot = ?", Number(row?.["read_to"]), room, bot);
         callThoseLeft(room, bot);
       }
+      const waiting = delivery.reason?.kind === "joinedCall" ? waitingIn(room, bot) : undefined;
+      if (waiting !== undefined) joinWaiting(delivery.id, Number(waiting));
       const isLost = before.state === "arrived" && delivery.state === "unconfirmed";
       if (isLost) write("update member set seen = ? where room = ? and bot = ? and seen = ?", Number(row?.["read_from"]), room, bot, Number(row?.["read_to"]));
     },
 
     sendAgain: (delivery, room) => {
-      const row = one("select delivery.message, delivery.bot, member.seen from delivery join member on member.room = delivery.room and member.bot = delivery.bot where delivery.id = ?", delivery);
+      const row = one("select delivery.message, delivery.bot from delivery join member on member.room = delivery.room and member.bot = delivery.bot where delivery.id = ?", delivery);
       if (!row) return { kind: "notMember" };
-      const message = Number(row["message"]);
-      const call = deliver(message, room, Number(row["bot"]));
-      if (call.kind === "joinedWaitingCall" && message <= Number(row["seen"])) write("update delivery set message = ? where id = ?", message, call.delivery);
+      const call = deliver(Number(row["message"]), room, Number(row["bot"]));
+      if (call.kind === "joinedWaitingCall") joinWaiting(delivery, call.delivery);
       return call;
     },
   };

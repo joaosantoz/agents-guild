@@ -164,6 +164,68 @@ test("what another bot or another room received isn't a repetition", async (cont
   assert.match(claim("o")?.text ?? assert.fail(), /^(?![\s\S]*repeated)[\s\S]*@bia one[\s\S]*@ana two/);
 });
 
+const refusedBy = (mark: string): DeliveryEvent => ({ kind: "sendAnswered", mark, report: { kind: "refused", reason: "notIdle" } });
+
+test("a call that arrives while hc refuses the send goes together with the first one", async (context) => {
+  const { write, claim, change, rows } = await room(context);
+  write("@ana one");
+  claim("m");
+  write("@ana two");
+  assert.equal(change(1, refusedBy("m"))?.delivery.state, "cancelled");
+  assert.deepEqual(rows("select id, message, state, reason from delivery"), [[1, 1, "cancelled", "its message goes with another call of the room"], [2, 2, "waiting", null]]);
+  const letter = claim("n");
+  assert.equal(letter?.delivery.id, 2);
+  assert.match(letter.text, /^(?![\s\S]*repeated)[\s\S]*calls-you="yes">\n@ana one[\s\S]*calls-you="yes">\n@ana two/);
+});
+
+test("call again that hc refuses goes with the call that waits, although its message was seen", async (context) => {
+  const { write, failed, rooms, claim, change, rows } = await room(context);
+  write("@ana one");
+  failed(1, "m");
+  rooms.callAgain(1);
+  claim("n");
+  write("@ana two");
+  change(2, refusedBy("n"));
+  assert.deepEqual(rows("select id, message, state from delivery"), [[1, 1, "failed"], [2, 1, "cancelled"], [3, 1, "waiting"]]);
+  assert.match(claim("o")?.text ?? assert.fail(), /@ana one[\s\S]*@ana two/);
+});
+
+test("a send that hc refuses after the bot left or the room was removed is cancelled, and the queue goes on", async (context) => {
+  for (const [close, reason] of [["removeMember", "the bot left the room"], ["removeRoom", "the room was removed"]] as const) {
+    const { write, claim, change, rooms, queue, rows } = await room(context);
+    write("@ana one");
+    claim("m");
+    if (close === "removeMember") rooms.removeMember(1, 1, 3);
+    if (close === "removeRoom") rooms.removeRoom(1, 3);
+    queue.saveUserMessage({ project: 1, to: [1], text: "direct" }, 4);
+    change(1, refusedBy("m"));
+    assert.deepEqual(rows("select state, reason, ended_ms from delivery where id = 1"), [["cancelled", reason, 5]]);
+    assert.equal(claim("n")?.text, "direct");
+  }
+});
+
+test("a waiting delivery that has no text for its bot is cancelled, and never stops its queue", async (context) => {
+  const { write, writeAs, queue, claim, path, rooms, rows } = await room(context);
+  rooms.createRoom({ project: 1, name: "other", members: [1] }, 1);
+  writeAs(bot(1), "my own");
+  write("@bia");
+  queue.saveUserMessage({ project: 1, to: [1], text: "direct" }, 1);
+  writeIn(path, "insert into delivery (message, project, bot, room) values (1, 1, 1, 1), (2, 1, 1, 2)");
+  assert.equal(claim("m")?.text, "direct");
+  assert.deepEqual(rows("select state, reason from delivery where room is not null and bot = 1"), [["cancelled", "its message isn't in the room"], ["cancelled", "its message isn't in the room"]]);
+  writeIn(path, "insert into delivery (message, project, bot, room) values (2, 1, 1, 1); delete from member; update delivery set state = 'waiting', session = null, mark = null, sending_ms = null where id = 2");
+  assert.equal(claim("n")?.text, "direct");
+  assert.deepEqual(rows("select state, reason from delivery where id = 5"), [["cancelled", "the bot left the room"]]);
+});
+
+test("a send that hc refuses waits again when no other call waits", async (context) => {
+  const { write, claim, change, rows } = await room(context);
+  write("@ana one");
+  claim("m");
+  change(1, refusedBy("m"));
+  assert.deepEqual(rows("select state, session from delivery"), [["waiting", null]]);
+});
+
 test("a send that hc refused repeats nothing", async (context) => {
   const { write, claim, change } = await room(context);
   write("@ana one");
