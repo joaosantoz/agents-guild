@@ -9,12 +9,10 @@ const proofLength = 4096;
 
 export type Line = { readonly text: string; readonly start: number };
 
-export type PlacedLine = Line & { readonly end: number };
-
 export type Point = { readonly offset: number; readonly proof: string };
 
-export type LinesBack = { readonly lines: readonly PlacedLine[]; readonly start: number };
-export type LinesOn = { readonly lines: readonly PlacedLine[]; readonly end: number; readonly hasMore: boolean };
+export type LinesBack = { readonly lines: readonly Line[]; readonly start: number };
+export type LinesOn = { readonly lines: readonly Line[]; readonly end: number; readonly hasMore: boolean };
 
 type Bytes = { readonly bytes: Buffer; readonly hasMore: boolean };
 
@@ -45,11 +43,11 @@ async function withFile<Result>(path: string, use: (file: FileHandle, size: numb
   }
 }
 
-function* placedLines(bytes: Buffer, start: number, uselessWhenLong: readonly string[]): Iterable<PlacedLine> {
+function* placedLines(bytes: Buffer, start: number, uselessWhenLong: readonly string[]): Iterable<Line> {
   let from = 0;
   for (let end = bytes.indexOf(lineBreak); end !== -1; end = bytes.indexOf(lineBreak, from)) {
     const line = bytes.subarray(from, end);
-    if (line.length < longLine || !uselessWhenLong.some((content) => line.includes(content))) yield { text: line.toString("utf8"), start: start + from, end: start + end + 1 };
+    if (line.length < longLine || !uselessWhenLong.some((content) => line.includes(content))) yield { text: line.toString("utf8"), start: start + from };
     from = end + 1;
   }
 }

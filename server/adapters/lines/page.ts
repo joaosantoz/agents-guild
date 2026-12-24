@@ -1,6 +1,6 @@
 import { charactersOf, type Direction, type Entry, type Page, pageLimits } from "../../core/ports/conversations.ts";
 import { type Fields, parsed, textOf } from "./fields.ts";
-import { endOfLines, linesAfter, linesBefore, type PlacedLine, type Point, pointInSameFile } from "./file.ts";
+import { endOfLines, linesAfter, type Line, linesBefore, type Point, pointInSameFile } from "./file.ts";
 import { inTurn } from "./turns.ts";
 
 export type PageFormat = {
@@ -42,7 +42,7 @@ export function createPages({ uselessWhenLong, entriesOf }: PageFormat) {
     return timeBefore(path, point, found.start);
   }
 
-  async function piecesOf(path: string, known: Point, lines: readonly PlacedLine[]): Promise<readonly Piece[]> {
+  async function piecesOf(path: string, known: Point, lines: readonly Line[]): Promise<readonly Piece[]> {
     const pieces: Piece[] = [];
     let time: number | null = null;
     for (const { text, start } of lines) {

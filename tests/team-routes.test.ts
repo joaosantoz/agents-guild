@@ -8,6 +8,7 @@ import { run } from "./running.ts";
 import { fakeSession, privateSession, realHc, type Session, until } from "./sessions.ts";
 
 const hc = realHc();
+const line = (uuid: string, content: string) => `${JSON.stringify({ type: "user", uuid, timestamp: "2026-01-01T00:00:00.000Z", message: { role: "user", content } })}\n`;
 const starts: readonly { readonly name: string; readonly skip: string | false; readonly start: (context: TestContext) => Session }[] = [
   { name: "false hc", skip: false, start: fakeSession },
   { name: "real hc", skip: hc === null && "hc isn't installed", start: (context) => privateSession(context, hc ?? "") },
@@ -89,7 +90,6 @@ test("the conversation of a bot comes from its file, by the number of the bot, a
   const { argv } = JSON.parse(session.run("get", "--json", "t1"));
   const conversation = argv[argv.indexOf("--session-id") + 1];
   const place = `${folder}/home/.claude/projects/${`${folder}/ana`.replace(/[^a-zA-Z0-9]/g, "-")}`;
-  const line = (uuid: string, content: string) => `${JSON.stringify({ type: "user", uuid, timestamp: "2026-01-01T00:00:00.000Z", message: { role: "user", content } })}\n`;
   mkdirSync(place, { recursive: true });
   writeFileSync(`${place}/${conversation}.jsonl`, line("a", "SECRET"));
   const first = (await get("/api/team/bots/1/conversation")) as ConversationAnswer;
