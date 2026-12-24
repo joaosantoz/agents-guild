@@ -1,4 +1,4 @@
-import type { BoardAnswer, CardAnswer, ChangedCardAnswer, StaleCardAnswer } from "../../contract/board.ts";
+import type { BoardListAnswer, CardAnswer, ChangedCardAnswer, StaleCardAnswer } from "../../contract/board.ts";
 import { type BoardPage, cardKinds, type CardKey, type CardRequest, places, priorities } from "../core/team/board-page.ts";
 import { failure, failures } from "./answers.ts";
 import type { Answer, Route } from "./routes.ts";
@@ -124,7 +124,7 @@ export function boardRoutes(page: BoardPage): readonly Route[] {
       answer: ({ parameters: { project = "" }, query }) => {
         const id = numberIn(project);
         const list = id && page.list(id, numberIn(query.get("done") ?? "") ?? doneShownFirst);
-        return list ? { status: 200, body: list satisfies BoardAnswer } : projectNotFound;
+        return list ? { status: 200, body: list satisfies BoardListAnswer } : projectNotFound;
       },
     },
     {

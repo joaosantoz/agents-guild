@@ -1,0 +1,48 @@
+import { type BoardAction, cardPlaces, cardPriorities, cardTypes } from "../../contract/board.ts";
+
+type Fields = Readonly<Record<string, unknown>>;
+
+const isText = (value: unknown): value is string => typeof value === "string";
+const isTextOrNull = (value: unknown): value is string | null => value === null || isText(value);
+const isAbsentOrText = (value: unknown): value is string | undefined => value === undefined || isText(value);
+const isVersion = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) > 0;
+const isOneOf = <Known extends string>(known: readonly Known[], value: unknown): value is Known => known.some((item) => item === value);
+const isOneOrNull = <Known extends string>(known: readonly Known[], value: unknown): value is Known | null => value === null || isOneOf(known, value);
+
+function editionOf({ card, version, title, details, doneWhen, priority, type }: Fields): BoardAction | null {
+  if (!isText(card) || !isVersion(version) || !isAbsentOrText(title) || !isAbsentOrText(details) || !isAbsentOrText(doneWhen)) return null;
+  if ((priority !== undefined && !isOneOrNull(cardPriorities, priority)) || (type !== undefined && !isOneOrNull(cardTypes, type))) return null;
+  return {
+    kind: "editCard",
+    card,
+    version,
+    ...(title !== undefined && { title }),
+    ...(details !== undefined && { details }),
+    ...(doneWhen !== undefined && { doneWhen }),
+    ...(priority !== undefined && { priority }),
+    ...(type !== undefined && { type }),
+  };
+}
+
+function changeOf(fields: Fields): BoardAction | null {
+  const { kind, card, version, place, before, bot, reason } = fields;
+  if (!isText(card) || !isVersion(version)) return null;
+  if (kind === "editCard") return editionOf(fields);
+  if (kind === "moveCard") return isOneOf(cardPlaces, place) && isTextOrNull(before) ? { kind, card, version, place, before } : null;
+  if (kind === "orderCard") return isTextOrNull(before) ? { kind, card, version, before } : null;
+  if (kind === "assignCard") return isTextOrNull(bot) ? { kind, card, version, bot } : null;
+  return (kind === "approveCard" || kind === "unapproveCard") && isText(reason) ? { kind, card, version, reason } : null;
+}
+
+export function boardActionOf(fields: Fields): BoardAction | null {
+  const { kind, card, text, place, bot, isApproved, isNewestFirst, title, details, doneWhen, priority, type, ideaOf } = fields;
+  if (kind === "listCards") {
+    const isListing = isOneOrNull(cardPlaces, place) && isTextOrNull(bot) && (isApproved === null || typeof isApproved === "boolean") && typeof isNewestFirst === "boolean";
+    return isListing ? { kind, place, bot, isApproved, isNewestFirst } : null;
+  }
+  if (kind === "showCard") return isText(card) ? { kind, card } : null;
+  if (kind === "commentCard") return isText(card) && isText(text) ? { kind, card, text } : null;
+  if (kind !== "createCard") return changeOf(fields);
+  const isCreation = isText(title) && isText(details) && isText(doneWhen) && isOneOrNull(cardPriorities, priority) && isOneOrNull(cardTypes, type) && isTextOrNull(bot) && isTextOrNull(ideaOf);
+  return isCreation ? { kind, title, details, doneWhen, priority, type, bot, ideaOf } : null;
+}

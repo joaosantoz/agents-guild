@@ -165,14 +165,16 @@ async function start(path: string): Promise<void> {
   const programs = programsOf(configured);
   const liveTeam = configuration.team && team && createTeam({ folder: configuration.team.folder, team, terminals, agents, programs, live: () => liveAgents.terminals(), onChange: source.changed });
   const readTeam = liveTeam && createTeamReader(liveTeam, [...programs.keys()], writeLog);
-  const boardPage = team && createBoardPage({ store: announced(team.board, source.changed), pageStore: team.boardPage, projects: team.store.projects, botsOf: team.store.bots, now: Date.now });
+  const board = team && announced(team.board, source.changed);
+  const boardPage = team && board && createBoardPage({ store: board, pageStore: team.boardPage, projects: team.store.projects, botsOf: team.store.bots, now: Date.now });
   const commandSocket =
     configuration.team &&
     team &&
+    board &&
     (await openCommandSocket({
       folder: configuration.team.folder,
       client: fileURLToPath(new URL("command/team.ts", import.meta.url)),
-      command: createTeamCommand({ store: team.store, sessions: team.sessions, terminals, processes: createProcesses(), now: Date.now }),
+      command: createTeamCommand({ store: team.store, sessions: team.sessions, terminals, processes: createProcesses(), board, now: Date.now }),
       log: writeLog,
     }).catch((error: unknown) => {
       throw startErrorOf(error);

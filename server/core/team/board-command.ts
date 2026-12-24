@@ -1,0 +1,205 @@
+import type { BoardPlace, BoardStore, Caller, Card, CardChange, CardKey, CardKind, CardLine, Place, Priority } from "../ports/board.ts";
+import { normalName } from "../ports/names.ts";
+import { type Board, type CardRefusal, type CardRequest, longestCardText, longestTitle, type TextProblem } from "./board.ts";
+
+type Changing = { readonly card: string; readonly version: number };
+
+export type BoardAction =
+  | { readonly kind: "listCards"; readonly place: Place | null; readonly bot: string | null; readonly isApproved: boolean | null; readonly isNewestFirst: boolean }
+  | { readonly kind: "showCard"; readonly card: string }
+  | { readonly kind: "createCard"; readonly title: string; readonly details: string; readonly doneWhen: string; readonly priority: Priority | null; readonly type: CardKind | null; readonly bot: string | null; readonly ideaOf: string | null }
+  | (Changing & { readonly kind: "editCard"; readonly title?: string; readonly details?: string; readonly doneWhen?: string; readonly priority?: Priority | null; readonly type?: CardKind | null })
+  | (Changing & { readonly kind: "moveCard"; readonly place: Place; readonly before: string | null })
+  | (Changing & { readonly kind: "orderCard"; readonly before: string | null })
+  | (Changing & { readonly kind: "assignCard"; readonly bot: string | null })
+  | (Changing & { readonly kind: "approveCard"; readonly reason: string })
+  | (Changing & { readonly kind: "unapproveCard"; readonly reason: string })
+  | { readonly kind: "commentCard"; readonly card: string; readonly text: string };
+
+type ShownChange = Omit<CardChange, "id" | "author"> & { readonly author: string };
+
+type ShownLine = Pick<Card, "version" | "title" | "place" | "priority"> & { readonly key: string; readonly bot: string | null; readonly type: CardKind | null };
+
+type ShownCard = ShownLine & Pick<Card, "details" | "doneWhen" | "isFixed"> & {
+  readonly createdBy: string;
+  readonly ideaOf: string;
+  readonly approval: { readonly author: string; readonly createdAtMilliseconds: number; readonly changedSince: readonly ShownChange[] } | null;
+  readonly history: readonly ShownChange[];
+};
+
+export type BoardAnswer =
+  | { readonly kind: "cards"; readonly cards: readonly (ShownLine & { readonly approval: "none" | "approved" | "changedSince" })[]; readonly leftOut: number }
+  | { readonly kind: "card" | "stale"; readonly card: ShownCard }
+  | { readonly kind: "cardSaved"; readonly change: "created" | "changed" | "unchanged"; readonly key: string; readonly version: number }
+  | { readonly kind: "commented"; readonly key: string }
+  | { readonly kind: "refused"; readonly reason: string };
+
+export type BoardCommand = (session: number, action: BoardAction) => BoardAnswer | null;
+
+class Refusal extends Error {}
+
+const noCard = (asked: string) => new Refusal(`There is no card ${asked} in this project.`);
+
+const listed = 50;
+const orderOfPlaces: readonly Place[] = ["doing", "todo", "backlog", "done"];
+const longFields: readonly CardChange["field"][] = ["details", "done_when"];
+const nothingSaved = "Nothing was saved.";
+
+const reasons = {
+  notYourCard: "A bot changes only the cards that it created or that are assigned to it. To change others, it needs the permission to manage the board, which only the user gives.",
+  onlyUser: "Only the user takes back an approval that the user gave.",
+  onlyManager: "Only the user, or a bot with the permission to manage the board, approves a card or takes an approval back.",
+  ownIdea: "A bot can't approve its own idea.",
+  approvedByUser: "The user has already approved this card.",
+  notApproved: "This card isn't approved.",
+  cardFixed: "The user fixed this card in its place, so a bot can't move it.",
+} as const;
+
+const fieldNames = { title: "title", details: "details", doneWhen: "\"done when\"", comment: "comment", reason: "reason" } as const;
+
+function reasonOfText({ field, problem }: TextProblem): string {
+  const name = `The ${fieldNames[field]}`;
+  if (problem === "empty") return `${name} is empty.`;
+  if (problem === "invisibleCharacter") return `${name} has a character that doesn't show, or a line break.`;
+  if (problem === "controlCharacter") return `${name} has a control character, which a terminal could take for a key.`;
+  return `${name} is too long. The limit is ${field === "title" ? `${longestTitle} characters` : `${longestCardText} bytes`}.`;
+}
+
+export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" | "card" | "history">, board: Board): BoardCommand {
+  function answerIn({ bot: callerId, project, cardPrefix, bots }: BoardPlace, action: BoardAction): BoardAnswer {
+    const caller: Caller = { kind: "bot", bot: callerId };
+    const keyOf = (number: number) => `${cardPrefix}-${number}`;
+
+    function nameOf(id: number): string {
+      const bot = bots.find((candidate) => candidate.id === id);
+      return bot ? `${bot.name}${bot.isRemoved ? " (removed)" : ""}` : `bot ${id}`;
+    }
+
+    function cardKey(asked: string): CardKey {
+      const [, prefix, digits] = /^(?:(.+)-)?([1-9]\d{0,14})$/.exec(asked) ?? [];
+      const isHere = digits !== undefined && (prefix === undefined || prefix.toLowerCase() === cardPrefix.toLowerCase());
+      const key = { project, number: Number(digits) };
+      if (!isHere || !store.card(key)) throw noCard(asked);
+      return key;
+    }
+
+    function botNamed(name: string): number {
+      const bot = bots.find((candidate) => !candidate.isRemoved && candidate.name === normalName(name));
+      if (!bot) throw new Refusal(`There is no bot ${name} in this project.`);
+      return bot.id;
+    }
+
+    const valueOf = (field: CardChange["field"], value: string | null) => (field === "bot" && value !== null ? nameOf(Number(value)) : value);
+
+    const changeOf = ({ author, field, previous, value, reason, createdAtMilliseconds }: CardChange): ShownChange => ({
+      author: author.kind === "bot" ? nameOf(author.bot) : author.kind,
+      field,
+      previous: valueOf(field, previous),
+      value: valueOf(field, value),
+      reason,
+      createdAtMilliseconds,
+    });
+
+    const lineOf = ({ number, version, title, place, priority, kind, bot }: Omit<CardLine, "approval">): ShownLine => ({ key: keyOf(number), version, title, place, priority, type: kind, bot: bot === null ? null : nameOf(bot) });
+
+    function shown(card: Card): ShownCard {
+      const { details, doneWhen, isFixed, createdBy, ideaOf, approval } = card;
+      const history = store.history(card).map((change) => changeOf(longFields.includes(change.field) ? { ...change, previous: null, value: null } : change));
+      return {
+        ...lineOf(card),
+        details,
+        doneWhen,
+        isFixed,
+        createdBy: createdBy === null ? "user" : nameOf(createdBy),
+        ideaOf: ideaOf === null ? "user" : nameOf(ideaOf),
+        approval: approval && { author: changeOf({ ...approval, id: 0, field: "approval", previous: null, value: null, reason: null }).author, createdAtMilliseconds: approval.createdAtMilliseconds, changedSince: approval.changedSince.map(changeOf) },
+        history,
+      };
+    }
+
+    function refusalOf(refusal: Exclude<CardRefusal, { readonly card: Card }>): string {
+      if (refusal.kind === "textRefused") return reasonOfText(refusal);
+      if (refusal.kind === "botNotFound") return "This bot isn't in the project.";
+      if (refusal.kind === "botBeingRemoved") return `The bot ${nameOf(refusal.bot)} is being removed.`;
+      if (refusal.kind === "overFixedCard") return `The user fixed ${keyOf(refusal.number)} in its place, so a bot can't put a card above it.`;
+      if (refusal.kind === "notInColumn") return `${keyOf(refusal.number)} isn't in that column.`;
+      return reasons[refusal.kind];
+    }
+
+    function list({ place, bot, isApproved, isNewestFirst }: Extract<BoardAction, { readonly kind: "listCards" }>): BoardAnswer {
+      const found = store.cards(project, { ...(place && { place }), ...(bot !== null && { bot: botNamed(bot) }), ...(isApproved !== null && { isApproved }) });
+      const sorted = isNewestFirst ? found.toSorted((one, other) => other.number - one.number) : orderOfPlaces.flatMap((each) => found.filter((card) => card.place === each));
+      const cards = sorted.slice(0, listed).map((card) => ({ ...lineOf(card), approval: approvalOf(card) }));
+      return { kind: "cards", cards, leftOut: found.length - cards.length };
+    }
+
+    function saved(result: ReturnType<Board["change"]>, asked: string): BoardAnswer {
+      if (result.kind === "stale") return { kind: "stale", card: shown(result.card) };
+      if (result.kind === "unchanged") return { kind: "cardSaved", change: "unchanged", key: keyOf(result.card.number), version: result.card.version };
+      if (result.kind === "changed" && result.card) return { kind: "cardSaved", change: "changed", key: keyOf(result.card.number), version: result.card.version };
+      if (result.kind === "changed" || isMissing(result)) throw noCard(asked);
+      throw new Refusal(refusalOf(result));
+    }
+
+    function create({ title, details, doneWhen, priority, type, bot, ideaOf }: Extract<BoardAction, { readonly kind: "createCard" }>): BoardAnswer {
+      const result = board.create(caller, { project, title, details, doneWhen, priority, cardKind: type, bot: bot === null ? null : botNamed(bot), ideaOf: ideaOf === null ? null : botNamed(ideaOf) });
+      if (result.kind === "created") return { kind: "cardSaved", change: "created", key: keyOf(result.card.number), version: result.card.version };
+      if (isMissing(result)) throw new Refusal("This bot isn't in the project.");
+      throw new Refusal(refusalOf(result));
+    }
+
+    function comment(asked: string, text: string): BoardAnswer {
+      const key = cardKey(asked);
+      const result = board.comment(caller, key, text);
+      if (result.kind === "commented") return { kind: "commented", key: keyOf(key.number) };
+      if (result.kind === "textRefused") throw new Refusal(reasonOfText(result));
+      throw noCard(asked);
+    }
+
+    const numberOf = (asked: string | null) => (asked === null ? null : cardKey(asked).number);
+
+    function requestOf(change: Extract<BoardAction, Changing>, card: Card): CardRequest {
+      if (change.kind === "moveCard") return { kind: "move", place: change.place, before: numberOf(change.before) };
+      if (change.kind === "orderCard") return { kind: "move", place: card.place, before: numberOf(change.before) };
+      if (change.kind === "assignCard") return { kind: "assign", bot: change.bot === null ? null : botNamed(change.bot) };
+      if (change.kind === "approveCard") return { kind: "approve", reason: change.reason };
+      if (change.kind === "unapproveCard") return { kind: "unapprove", reason: change.reason };
+      const { kind: _kind, card: _card, version: _version, type, ...changes } = change;
+      return { kind: "edit", ...changes, ...(type !== undefined && { cardKind: type }) };
+    }
+
+    function present(asked: string): Card {
+      const card = store.card(cardKey(asked));
+      if (!card) throw noCard(asked);
+      return card;
+    }
+
+    if (action.kind === "listCards") return list(action);
+    if (action.kind === "showCard") return { kind: "card", card: shown(present(action.card)) };
+    if (action.kind === "createCard") return create(action);
+    if (action.kind === "commentCard") return comment(action.card, action.text);
+    const card = present(action.card);
+    return saved(board.change(caller, card, action.version, requestOf(action, card)), action.card);
+  }
+
+  return (session, action) => {
+    const place = store.placeOf(session);
+    if (!place) return null;
+    try {
+      return answerIn(place, action);
+    } catch (error) {
+      if (!(error instanceof Refusal)) throw error;
+      const isReading = action.kind === "listCards" || action.kind === "showCard";
+      return { kind: "refused", reason: isReading ? error.message : `${error.message} ${nothingSaved}` };
+    }
+  };
+}
+
+type Missing = { readonly kind: "callerNotFound" | "cardNotFound" | "projectNotFound" };
+
+const isMissing = (result: { readonly kind: string }): result is Missing => ["callerNotFound", "cardNotFound", "projectNotFound"].includes(result.kind);
+
+function approvalOf({ approval }: CardLine): "none" | "approved" | "changedSince" {
+  if (!approval) return "none";
+  return approval.hasChangedSince ? "changedSince" : "approved";
+}

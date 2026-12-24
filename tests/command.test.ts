@@ -4,76 +4,23 @@ import { once } from "node:events";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { join } from "node:path";
-import { text } from "node:stream/consumers";
-import test, { type TestContext } from "node:test";
+import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createTerminals } from "../server/adapters/hc/terminals.ts";
 import { createProcesses, lineOf } from "../server/adapters/ps/processes.ts";
-import { openTeam, type OpenTeam } from "../server/adapters/sqlite/team.ts";
+import { openTeam } from "../server/adapters/sqlite/team.ts";
 import { type Address, formatAddress } from "../server/core/ports/address.ts";
-import type { Terminal, Terminals } from "../server/core/ports/terminals.ts";
 import { createTeamCommand } from "../server/core/team/command.ts";
 import { commandInstructions } from "../server/core/team/instructions.ts";
 import { bytesOf, escaped, longestText, problemWithText, textToSend } from "../server/core/team/text.ts";
 import { longestName } from "../server/core/ports/names.ts";
-import { type CommandSocket, commandFileOf, openCommandSocket, socketPathOf } from "../server/http/command.ts";
+import { commandFileOf, openCommandSocket, socketPathOf } from "../server/http/command.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { privateSession, realHc, type Session, until } from "./sessions.ts";
+import { addBots, client, type Program, runAs, sessions, start, teamIn, terminalWith } from "./command-team.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 
-type Program = Pick<Terminal, "isLive" | "processId"> & { readonly created: number };
-type Result = { readonly code: number | null; readonly output: string; readonly errors: string };
-type Team = OpenTeam & { readonly folder: string; readonly path: string; readonly programs: Map<string, Program>; readonly log: string[]; readonly socket: CommandSocket };
-
-const client = fileURLToPath(new URL("../server/command/team.ts", import.meta.url));
 const hc = realHc();
-
-const terminalWith = (address: Address, { created, isLive, processId }: Program) => ({ session: { address, createdAtMilliseconds: created }, isLive, processId }) as Terminal;
-
-const addBots = (store: OpenTeam["store"], place: string) => {
-  store.createProject({ name: "one", cardPrefix: "ONE" });
-  store.createProject({ name: "two", cardPrefix: "TWO" });
-  [["ana", 1], ["bia", 1], ["cid", 1], ["eva", 2]].forEach(([name, project]) => {
-    mkdirSync(`${place}/${name}`);
-    assert.equal(store.createBot({ project: Number(project), name: String(name), agent: "droid", folder: `${place}/${name}`, description: `is ${name}`, reusesFolder: false }, 1).kind, "created");
-  });
-};
-
-const sessions = "insert into session (bot, opened_ms, address, terminal_created_ms) values (1, 1, 't1', 10), (2, 1, 't2', 20), (4, 1, 't4', 40)";
-
-async function teamIn(context: TestContext, place = temporaryFolder(context), terminals?: Pick<Terminals, "read">): Promise<Team> {
-  const folder = join(place, "team");
-  const team = await openTeam({ rules: deliveryRules, folder, now: () => 1 });
-  const path = join(folder, "team.db");
-  const programs = new Map<string, Program>();
-  const log: string[] = [];
-  const read: Terminals["read"] = async (address) => {
-    const program = programs.get(formatAddress(address));
-    return program ? terminalWith(address, program) : null;
-  };
-  const command = createTeamCommand({ store: team.store, sessions: team.sessions, terminals: terminals ?? { read }, processes: createProcesses(), now: () => 5 });
-  const socket = await openCommandSocket({ folder, client, command, log: (line) => void log.push(line) });
-  context.after(async () => {
-    await socket.close().catch(() => undefined);
-    await team.close().catch(() => undefined);
-  });
-  addBots(team.store, place);
-  return { ...team, folder, path, programs, log, socket };
-}
-
-function start(folder: string, words: readonly string[], input: string | Buffer = ""): { readonly pid: number; readonly result: Promise<Result> } {
-  const shell = spawn("/bin/sh", ["-c", '"$0" "$@"; exit $?', commandFileOf(folder), ...words], { env: { PATH: "/usr/bin:/bin" } });
-  shell.stdin.on("error", () => undefined);
-  shell.stdin.end(input);
-  const result = Promise.all([text(shell.stdout), text(shell.stderr), once(shell, "exit")]).then(([output, errors, [code]]) => ({ code: code as number | null, output, errors }));
-  return { pid: shell.pid ?? 0, result };
-}
-
-async function runAs({ folder, programs }: Team, address: string, words: readonly string[], input?: string | Buffer): Promise<Result> {
-  const { pid, result } = start(folder, words, input);
-  programs.set(address, { created: Number(address.slice(1)) * 10, isLive: true, processId: pid });
-  return result;
-}
 
 const saved = (path: string) => rowsIn(path, "select message.id, author, author_bot, text, delivery.bot, state from message join delivery on delivery.message = message.id order by delivery.id");
 
@@ -94,12 +41,12 @@ test("a bot writes to others, sees its messages and cancels one that waits", asy
 });
 
 test("the list has the last 20 messages of the bot, the newest first", async (context) => {
-  const { store, sessions: open, path } = await teamIn(context);
+  const { store, board, sessions: open, path } = await teamIn(context);
   writeIn(path, `${sessions}; insert into session (bot, opened_ms) values (3, 1); update session set ended_ms = 5 where bot = 2`);
   for (let number = 1; number <= 21; number += 1) store.saveMessage({ session: 1, to: ["cid"], text: `${number}` }, number);
   store.saveMessage({ session: 3, to: ["eva"], text: "of another bot" }, 30);
   assert.deepEqual(store.messagesOf(1, 20).map(({ text: each }) => Number(each)), Array.from({ length: 20 }, (_item, index) => 21 - index));
-  const listing = createTeamCommand({ store, sessions: open, terminals: { read: here }, processes: createProcesses(), now: () => 1 });
+  const listing = createTeamCommand({ store, board, sessions: open, terminals: { read: here }, processes: createProcesses(), now: () => 1 });
   const answer = await listing(process.pid, { kind: "list" });
   assert.equal(answer.kind === "messages" && answer.messages.length, 20);
   assert.deepEqual(store.botsBeside(2), []);
@@ -142,31 +89,31 @@ test("a caller that isn't in the terminal of an open session is refused", async 
 });
 
 test("without an answer of hc or of ps nothing is saved", async (context) => {
-  const { store, sessions: open, path } = await teamIn(context);
+  const { store, board, sessions: open, path } = await teamIn(context);
   writeIn(path, sessions);
   const action = { kind: "message", to: ["bia"], text: "Hello" } as const;
   const answers = [
-    await createTeamCommand({ store, sessions: open, terminals: { read: async (address) => (address.terminal === "t2" ? failing() : here(address)) }, processes: createProcesses(), now: () => 1 })(process.pid, action),
-    await createTeamCommand({ store, sessions: open, terminals: { read: here }, processes: { parents: failing }, now: () => 1 })(process.pid, action),
-    await createTeamCommand({ store, sessions: open, terminals: { read: here }, processes: createProcesses("/nothing/ps"), now: () => 1 })(process.pid, action),
+    await createTeamCommand({ store, board, sessions: open, terminals: { read: async (address) => (address.terminal === "t2" ? failing() : here(address)) }, processes: createProcesses(), now: () => 1 })(process.pid, action),
+    await createTeamCommand({ store, board, sessions: open, terminals: { read: here }, processes: { parents: failing }, now: () => 1 })(process.pid, action),
+    await createTeamCommand({ store, board, sessions: open, terminals: { read: here }, processes: createProcesses("/nothing/ps"), now: () => 1 })(process.pid, action),
   ];
   answers.forEach((answer) => assert.match(answer.kind === "refused" ? answer.reason : "", /couldn't find out which bot/));
   assert.deepEqual(rowsIn(path, "select * from message"), []);
 });
 
 test("a terminal of another machine is never the caller", async (context) => {
-  const { store, sessions: open, path } = await teamIn(context);
+  const { store, board, sessions: open, path } = await teamIn(context);
   writeIn(path, "insert into session (bot, opened_ms, address, terminal_created_ms) values (1, 1, 'box/t1', 10)");
-  const command = createTeamCommand({ store, sessions: open, terminals: { read: here }, processes: createProcesses(), now: () => 1 });
+  const command = createTeamCommand({ store, board, sessions: open, terminals: { read: here }, processes: createProcesses(), now: () => 1 });
   assert.deepEqual(await command(process.pid, { kind: "bots" }), { kind: "refused", reason: refusedCaller.errors.trim() });
 });
 
 test("the nearest program of a terminal is the caller, and a session that ends meanwhile saves nothing", async (context) => {
-  const { store, sessions: open, path } = await teamIn(context);
+  const { store, board, sessions: open, path } = await teamIn(context);
   writeIn(path, sessions);
   const programs: Readonly<Record<string, number>> = { t1: 30, t2: 20 };
   const read = async (address: Address) => terminalWith(address, { created: Number(address.terminal.slice(1)) * 10, isLive: true, processId: programs[address.terminal] ?? null });
-  const parts = { store, sessions: open, terminals: { read }, now: () => 1 };
+  const parts = { store, board, sessions: open, terminals: { read }, now: () => 1 };
   await createTeamCommand({ ...parts, processes: { parents: async () => [10, 20, 30] } })(10, { kind: "message", to: ["cid"], text: "Hello" });
   assert.deepEqual(rowsIn(path, "select author_bot from message"), [[2]]);
   const ending = async () => {
@@ -199,7 +146,7 @@ test("quotes, commands, line breaks and the longest text arrive whole, and one b
   assert.deepEqual(rowsIn(team.path, "select text from message order by id"), texts);
   const tooLong = await runAs(team, "t1", ["message", "bia"], `${longest}.`);
   assert.deepEqual([tooLong.code, tooLong.errors], [1, "The message has 100001 bytes, and the limit is 100000. Write the content in a file and send its path.\n"]);
-  assert.match((await runAs(team, "t1", ["message", "bia"], "x".repeat(3 * 1024 * 1024))).errors, /^The message is too long/);
+  assert.match((await runAs(team, "t1", ["message", "bia"], "x".repeat(3 * 1024 * 1024))).errors, /^The text is too long/);
   assert.deepEqual(await runAs(team, "t1", ["message", "bia"], Buffer.from([0x61, 0xff])), { code: 2, output: "", errors: "The text isn't in UTF-8. Nothing was sent.\n" });
   assert.equal((await runAs(team, "t1", ["message", "bia", "a\ufffdb"])).code, 2);
   assert.match((await runAs(team, "t1", ["message", "bia"], "a\0b")).errors, /control character/);

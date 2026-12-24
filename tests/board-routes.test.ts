@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import test, { type TestContext } from "node:test";
-import type { BoardAnswer, CardAnswer, CardDetailsView } from "../contract/board.ts";
+import type { BoardListAnswer, CardAnswer, CardDetailsView } from "../contract/board.ts";
 import type { ErrorAnswer } from "../contract/requests.ts";
 import type { BoardStore } from "../server/core/ports/board.ts";
 import { announced } from "../server/core/team/board-page.ts";
@@ -13,7 +13,7 @@ type Answered = Partial<ErrorAnswer> & { readonly card?: CardDetailsView | null 
 const proposal = (changes: object = {}) => ({ id: crypto.randomUUID(), title: "Example", details: "", doneWhen: "", priority: null, cardKind: null, bot: null, ...changes });
 
 const written = () => "answer";
-const numbersOf = (answer: BoardAnswer) => [answer.lines.map(({ number }) => number), answer.doneCount];
+const numbersOf = (answer: BoardListAnswer) => [answer.lines.map(({ number }) => number), answer.doneCount];
 
 async function boardServer(context: TestContext) {
   const session = fakeSession(context);
@@ -34,7 +34,7 @@ async function boardServer(context: TestContext) {
   await send("team/projects", { name: "one", cardPrefix: "ONE" });
   await send("team/projects", { name: "two", cardPrefix: "TWO" });
   for (const [name, project] of [["ana", 1], ["bia", 2]] as const) await send("team/bots", { project, name, agent: "claude", folder: `${folder}/${name}`, description: "", reusesFolder: false });
-  const list = async (project = 1, query = "") => (await send(`board/${project}${query}`)).body as unknown as BoardAnswer;
+  const list = async (project = 1, query = "") => (await send(`board/${project}${query}`)).body as unknown as BoardListAnswer;
   const open = async (number: number) => (await send(`board/1/cards/${number}`)).body as unknown as CardAnswer;
   return { ...server, send, statusOf, list, open };
 }
