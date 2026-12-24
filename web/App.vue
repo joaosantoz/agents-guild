@@ -57,6 +57,17 @@ function choose(next: Tab): void {
   saveTab(next, localStorage);
 }
 
+function toggled(view: "closed" | "shown" | "hidden"): "shown" | "hidden" {
+  const isHiding = view === "shown" && tab.value === "chats";
+  choose("chats");
+  return isHiding ? "hidden" : "shown";
+}
+
+function openTask(): void {
+  choose("chats");
+  isTaskOpen.value = true;
+}
+
 watch(chosenBot, (bot) => {
   if (bot !== null) choose("chats");
 });
@@ -97,9 +108,9 @@ onUnmounted(() => {
   <header>
     <h1>agents-guild</h1>
     <div class="headerActions">
-      <button v-if="state?.team" type="button" :aria-pressed="board === 'shown'" @click="board = board === 'shown' ? 'hidden' : 'shown'">Board</button>
-      <button v-if="state?.team" type="button" :aria-pressed="notes === 'shown'" @click="notes = notes === 'shown' ? 'hidden' : 'shown'">Notes</button>
-      <button v-if="state && !isTaskOpen" type="button" @click="isTaskOpen = true">New task</button>
+      <button v-if="state?.team" type="button" :aria-pressed="board === 'shown' && tab === 'chats'" @click="board = toggled(board)">Board</button>
+      <button v-if="state?.team" type="button" :aria-pressed="notes === 'shown' && tab === 'chats'" @click="notes = toggled(notes)">Notes</button>
+      <button v-if="state && (!isTaskOpen || (state.team && tab === 'rooms'))" type="button" @click="openTask">New task</button>
     </div>
   </header>
   <div role="status" class="notices">

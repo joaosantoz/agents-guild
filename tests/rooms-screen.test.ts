@@ -6,7 +6,7 @@ import { createRoomModel, type Place, type Read, readFrom } from "../web/rooms/m
 import { roomRequests } from "../web/rooms/requests.ts";
 import { moveAfter } from "../web/rooms/scroll.ts";
 import { isNew, saveTab, see, storedTab } from "../web/rooms/seen.ts";
-import { authorName, callLine, callsText, removeText, roomNotice, turnLine } from "../web/rooms/text.ts";
+import { alreadyCalledText, authorName, callLine, callsText, removeText, roomNotice, turnLine } from "../web/rooms/text.ts";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const call = (state: RoomCallView["state"], changes: Partial<RoomCallView> = {}): RoomCallView => ({ bot: 1, name: "ana", kind: "call", delivery: 7, state, reason: null, detail: null, ...changes });
@@ -183,6 +183,12 @@ test("each call says its state and reason, and offers what can be done", () => {
 
 const nameOf = (bot: number) => ["ana", "bia"][bot - 1] ?? "?";
 const isOff = (bot: number) => bot === 2;
+
+test("a bot that was already called shows its last call", () => {
+  const messages = [message(1, call("finished")), message(2, call("failed", { reason: "stopped" }), call("waiting", { bot: 2, name: "bia" })), message(3, call(null, { kind: "over the limit", delivery: null }))];
+  assert.equal(alreadyCalledText(messages, 1, "ana"), "ana was already called. Its last call: ana: failed (stopped).");
+  assert.equal(alreadyCalledText([], 1, "ana"), "ana was already called.");
+});
 
 test("each turn says who answers, who is next, who waits and who was passed over", () => {
   const lines = ([

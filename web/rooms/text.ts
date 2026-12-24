@@ -32,6 +32,11 @@ export function callLine(call: RoomCallView): CallLine {
   return { text: why === null ? `${call.name}: ${state}.` : `${call.name}: ${state} (${why}).`, action: call.state === "failed" ? "callAgain" : null };
 }
 
+export function alreadyCalledText(messages: readonly RoomMessageView[], bot: number, name: string): string {
+  const last = messages.flatMap(({ calls }) => calls).findLast((call) => call.bot === bot && call.delivery !== null);
+  return `${name} was already called.${last ? ` Its last call: ${callLine(last).text}` : ""}`;
+}
+
 export function authorName({ author }: Pick<RoomMessageView, "author">): string {
   if (author.kind === "bot") return author.name;
   return author.kind === "user" ? "You" : "The app";

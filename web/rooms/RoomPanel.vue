@@ -7,7 +7,7 @@ import { createRoomModel } from "./model.ts";
 import type { RoomRequests, Sent } from "./requests.ts";
 import RoomComposer from "./RoomComposer.vue";
 import { moveAfter } from "./scroll.ts";
-import { authorName, callLine, removeText, roomNotice, turnLine } from "./text.ts";
+import { alreadyCalledText, authorName, callLine, removeText, roomNotice, turnLine } from "./text.ts";
 
 const { room, bots, requests } = defineProps<{ readonly room: RoomView; readonly bots: readonly BotView[]; readonly requests: RoomRequests }>();
 
@@ -60,6 +60,7 @@ async function call(message: RoomMessageView, { bot, name: called, delivery }: R
   const result = await done(delivery === null ? requests.callOverLimit(message.id, bot) : requests.callAgain(delivery));
   if (result?.kind === "alreadyCalled") answer.value = `${called} was already called.`;
   await model.refresh([...room.openCalls, { message: message.id }]);
+  if (result?.kind === "alreadyCalled") answer.value = alreadyCalledText(messages.value, bot, called);
 }
 
 async function rename(): Promise<void> {
@@ -73,7 +74,11 @@ async function remove(): Promise<void> {
   await done(requests.remove(room.id));
 }
 
-const toggle = (bot: number, isMember: boolean) => done(isMember ? requests.addMember(room.id, bot) : requests.removeMember(room.id, bot));
+async function toggle(bot: number, box: HTMLInputElement): Promise<void> {
+  const isMember = box.checked;
+  await done(isMember ? requests.addMember(room.id, bot) : requests.removeMember(room.id, bot));
+  if (problem.value) box.checked = !isMember;
+}
 
 watch(
   mark,
@@ -115,7 +120,7 @@ watch(
     <details>
       <summary>{{ room.members.length === 1 ? "1 bot" : `${room.members.length} bots` }}</summary>
       <label v-for="bot in projectBots" :key="bot.id" class="member">
-        <input type="checkbox" :checked="room.members.includes(bot.id)" @change="toggle(bot.id, ($event.target as HTMLInputElement).checked)" />
+        <input type="checkbox" :checked="room.members.includes(bot.id)" @change="toggle(bot.id, $event.target as HTMLInputElement)" />
         {{ bot.name }}{{ isOff(bot.id) ? " (off)" : "" }}
       </label>
     </details>

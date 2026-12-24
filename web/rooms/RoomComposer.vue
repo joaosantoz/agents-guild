@@ -18,8 +18,8 @@ const isSending = ref(false);
 let asked = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-const preview = computed(() => calls.value && callsText(calls.value.answer, nameOf, isOff));
-const canSend = computed(() => !isSending.value && draft.value.text.trim() !== "" && calls.value?.text === draft.value.text);
+const preview = computed(() => calls.value?.text === draft.value.text && callsText(calls.value.answer, nameOf, isOff));
+const canSend = computed(() => !isSending.value && draft.value.text.trim() !== "");
 
 async function askWhoAnswers(): Promise<void> {
   asked += 1;
@@ -31,8 +31,8 @@ async function askWhoAnswers(): Promise<void> {
   }
   const sent = await requests.calls(room, text);
   if (current !== asked) return;
+  problem.value = sent.kind === "done" ? "" : sent.message;
   if (sent.kind === "done") calls.value = { text, answer: sent.answer };
-  else problem.value = sent.message;
 }
 
 function write(text: string): void {
@@ -43,8 +43,9 @@ function write(text: string): void {
 }
 
 async function send(): Promise<void> {
+  if (!canSend.value) return;
   const expected = calls.value;
-  if (!canSend.value || !expected) return;
+  if (expected?.text !== draft.value.text) return askWhoAnswers();
   isSending.value = true;
   problem.value = "";
   const message = draft.value;
@@ -52,9 +53,8 @@ async function send(): Promise<void> {
   isSending.value = false;
   if (sent.kind === "done") {
     draft.value = saved(room, draft.value, message, localStorage, newId);
-    calls.value = null;
     emit("sent");
-    return;
+    return askWhoAnswers();
   }
   problem.value = sent.message;
   if (sent.calls) calls.value = { text: message.text, answer: sent.calls };
