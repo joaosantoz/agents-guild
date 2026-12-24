@@ -741,6 +741,8 @@ erDiagram
   DELIVERY ||--o{ MARK : "keeps every"
   DELIVERY ||--o{ NOTICE : "is told in"
   NOTICE ||--|| MESSAGE : is
+  RESTORE ||--o{ RESTORED_DELIVERY : changed
+  RESTORED_DELIVERY |o--|| DELIVERY : "is about"
   BOT ||--o{ PAIR_HOLD : "is held with another in"
   DELIVERY |o--o| MESSAGE : "is answered by"
   BOT |o--o{ CARD : "works on"
@@ -823,6 +825,17 @@ erDiagram
     int delivery PK
     text kind PK "one for each delivery and kind"
     int message FK
+  }
+  RESTORE {
+    int id PK
+    int restored_ms
+    int seen_ms "when the user closed the notice"
+  }
+  RESTORED_DELIVERY {
+    int delivery PK
+    int restore FK
+    text outcome "cancelled or in doubt"
+    int sent_again FK "the new delivery"
   }
   PAIR_HOLD {
     int id PK
