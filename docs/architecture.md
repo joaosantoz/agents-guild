@@ -140,7 +140,7 @@ server/
     files/  ps/                         (after version 1)
 web/
   agents/  terminals/  tasks/  workspaces/
-  team/  board/  conversation/  notes/  (after version 1)
+  team/  board/  conversation/  notes/  inbox/  (after version 1)
 tests/
   fakes/  fixtures/
 ```
@@ -621,6 +621,7 @@ Droid and Devin: not tested. [Gate G2](plan.md#g2-messages-survive-a-stop-of-the
 - **The text of a room isn't checked.** The server puts it together when it sends it and doesn't keep it, so there is nothing to compare. When the mark is of a room delivery to this bot, the page gets the room and the state of the delivery, with the text exactly as the agent received it, header included. That entry has no author, because its words could be of someone who copied the header.
 - **One entry can hold several messages,** because a stopped message may go out together with the next one. Each message keeps its own author and state, and the text between them is shown as typed.
 - **The page asks for new text every 2 seconds** while a conversation is open and the tab is visible. No event tells it that the file grew.
+- **To open at a message, the page reads back until the entry of that delivery appears,** up to ten parts. A question of a bot is at the last answer before the next text that the bot received. The search covers only the last conversation, so it finds nothing from before a `/clear`.
 - **A position has a digest of the 4 KB before it.** If the file was cut or replaced, the digest is different: the server sends the last part again and says that it started again. After `/clear`, the position belongs to another conversation, and the same happens. For Devin the position has the number and the time of a message.
 - **A part ends at about 150,000 characters of text, or after 8 MB of the conversation.** One message can be longer than that, so the server also cuts each text at 64 KB and all the texts of an answer at 512 KB, and gives the whole size beside a text that was cut.
 - **The parts read back are the entries that the queue reads forward.** A test compares them for each agent, also while the conversation grows.
@@ -662,7 +663,7 @@ A prototype of this queue ran with a stand-in for the agent. It stopped while me
 
 The same stops with the real Claude Code and the made-up API gave the same states, with one exception. When the whole machine stopped right after `hc send`, message 2 was `unconfirmed`, because the agent died before it wrote the message. That run isn't in the probes.
 
-The queue of the server, in [probes/queue-of-the-server.mjs](probes/queue-of-the-server.mjs), gave the same states as the prototype in all ten stops, with the stand-in and a real `hc`. It starts with one note, which went once in each session: with message 1, and again with the first message sent after the terminal was opened again.
+The queue of the server, in [probes/queue-of-the-server.mjs](probes/queue-of-the-server.mjs), gave the same states as the prototype in all ten stops, with the stand-in and a real `hc`. It starts with one note, which went once in each session: with message 1, and again with the first message sent after the terminal was opened again. `AGENTS.md` changed during message 1, and the next message sent in that session had the notice. When the server stopped right after the claim, message 2 never arrived, and message 3 had it.
 
 [probes/queue-with-claude-code.mjs](probes/queue-with-claude-code.mjs) runs the whole server with two bots in the real Claude Code 2.1.358 and the made-up API. It ran twice with `SIGTERM` and twice with `SIGKILL`, always with the same result:
 
@@ -750,7 +751,7 @@ A bot runs `team board` in its terminal. The request takes [the same way as a me
 
 ## Calls to the user
 
-A bot calls the user by writing `@` and the name in `team.user`, in an answer or in a comment on a card. The server saves the last paragraph with that name as a question, up to 2,000 characters around the name. The page doesn't show these questions yet.
+A bot calls the user by writing `@` and the name in `team.user`, in an answer or in a comment on a card. The server saves the last paragraph with that name as a question, up to 2,000 characters around the name.
 
 The name follows the same rules as in a room, so code, quotes, links and `@@name` call nobody. What one bot sends to another with `team message` isn't read for calls, but the answer to such a message is. An answer that didn't enter its room, such as `PASS`, calls nobody either.
 
@@ -771,7 +772,7 @@ A message that failed or was interrupted is closed with "Done" as well, which se
 
 ### Lines of the Inbox
 
-The page's state has an `inbox` with one line per problem, which can cover several messages. The server works the lines out from what it already saves and sees each time it reads the state for an open page. The page doesn't show them yet.
+The page's state has an `inbox` with one line per problem, which can cover several messages. The server works the lines out from what it already saves and sees each time it reads the state for an open page.
 
 | Line | Appears when | Leaves when |
 | --- | --- | --- |
@@ -831,6 +832,26 @@ Notes of your project. This list replaces the earlier one. Only a note with deci
 - A new name of a bot doesn't count as a change of the notes. It appears the next time they change.
 - "Go on", which the app sends after an error of the model, doesn't carry them.
 - **Nothing else can pass for this part.** `<guild` is escaped in the text of a note and of a message. The author of a note is `from` for the user and `bot` for a bot, so no name of a bot makes its note look like one of the user.
+
+### How a bot learns that its instructions changed
+
+An agent reads `AGENTS.md` when it starts, and a bot can stay open for days. When the file changes in the meantime, the next delivery says it once, in a direct message or in a room:
+
+```text
+<guild-instructions>Your instructions in '/path/of/the/bot/AGENTS.md' changed after you read them. Read the whole file again before you go on. What it says now holds from now on.</guild-instructions>
+```
+
+It comes after the header, then the notes, then the message. The space for each part, what counts as received and how the message is recognized are the same as for the notes. After `/clear` the notice can come again.
+
+- **The server compares a digest of the file.** `session.instructions_hash` has the digest from just before the agent started, and each mark has the one that it told. The bot knows the digest of its last mark that arrived in this session. Without one, it knows that of the session. When that last mark never arrived, disappeared or was in the conversation before a `/clear`, the server can't know what the bot read, and tells it again.
+- **The file is read before the transaction,** at the same time as the terminal, and only when a message can go. If it changes again before the send, the bot reads the newest text and the next delivery repeats the notice.
+- **A file that can't be read never holds a message.** The reading ends after 2 seconds. A missing file, a folder, a pipe or a file over 1 MiB makes no notice. A file that disappears and returns the same makes none either.
+- When the file couldn't be read at the start of the agent, the bot is told as soon as it can be read.
+- A link is followed. The files that `AGENTS.md` imports aren't.
+- At most two of these readings are open in the whole server, because a dead network disk could otherwise hold every thread that Node has for files. The others wait within the same 2 seconds, and a file that is being read isn't opened again.
+- A bot that changes its own file is told too.
+
+A session that was open before the server had this column takes the first digest that it reads, without a notice.
 
 ### How the page uses the notes
 
@@ -899,6 +920,7 @@ erDiagram
     int terminal_created_ms
     text conversation
     text held "why its box can't be trusted"
+    text instructions_hash "AGENTS.md when the agent started"
     int ended_ms
   }
   ROOM {
@@ -986,6 +1008,8 @@ erDiagram
     text kind "message or go on"
     int notes "how many changes the notes had"
     text notes_text "what this send carried"
+    text instructions_hash "the AGENTS.md that it told"
+    text instructions_text "the notice that it carried"
     int sending_ms
     int arrived_ms
     int refused_ms "hc typed nothing"

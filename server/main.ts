@@ -184,6 +184,7 @@ function createTeam({ folder, team, terminals, agents, programs, live, messages,
   const sight = { team: team.id, live: sessions, programs, boxOf: messages.boxOf, rooms: rooms.sight };
   const delivering: Delivering = createDelivering({
     ...sight,
+    folders,
     live: sessions,
     sessions: team.sessions,
     queue: team.queue,

@@ -1,0 +1,143 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { InboxLineView } from "../contract/inbox.ts";
+import type { BotQueue, OpenDelivery } from "../contract/queue.ts";
+import type { RoomView } from "../contract/rooms.ts";
+import type { BotView } from "../contract/team.ts";
+import { inboxNotices, type Known, mostItems, pageTitle, type ShownLine, shownLines, textsBelow } from "../web/inbox/lines.ts";
+import { closeMessages } from "../web/inbox/requests.ts";
+
+const now = new Date(2026, 0, 5, 14, 0).getTime();
+const bot = (id: number, name: string, changes: Partial<BotView> = {}): BotView => ({ id, project: 1, name, agent: "claude", folder: "/t", description: "", state: { kind: "ready" }, address: `t${id}`, ...changes });
+const room: RoomView = { id: 7, project: 1, name: "plans", members: [1, 2], lastMessage: 1, lastCall: 1, openCalls: [], turns: [] };
+const knownWith = (changes: Partial<Known["team"]> = {}): Known => ({
+  now,
+  rooms: [room],
+  team: { kind: "ready", id: "team", projects: [{ id: 1, name: "one", cardPrefix: "ONE" }], agents: [], bots: [bot(1, "maple"), bot(2, "pebble")], leftOver: [], queue: { pause: null, bots: [] }, restores: [], ...changes },
+});
+const view = (...lines: readonly InboxLineView[]) => ({ lines, areQuestionsKnown: true, botsWithNameOfUser: [] });
+const show = (line: InboxLineView, known = knownWith()): ShownLine => shownLines(view(line), known)[0] ?? assert.fail("the line isn't shown");
+const ended = (delivery: number, inRoom: number | null = null) => ({ delivery, room: inRoom, reason: "why", text: `text ${delivery}` });
+const base = { bot: 1, sinceMilliseconds: now } as const;
+const asks = { ...base, kind: "asks", call: 4, calls: 1, paragraph: "@zoe look", place: { kind: "chat", delivery: 1 } } as const;
+const box = { because: "stopped", address: "t1", createdAtMilliseconds: 3, seen: "x" } as const;
+
+function server(refusedPath = "") {
+  const asked: { readonly path: string; readonly body: unknown }[] = [];
+  const ask = async (path: string, body?: unknown) => {
+    asked.push({ path, body });
+    return path === refusedPath ? Response.json({ error: { code: "no", message: "No." } }, { status: 409 }) : new Response(null, { status: 204 });
+  };
+  return { asked, ask };
+}
+
+async function press(actions: ShownLine["actions"], text: string) {
+  const { asked, ask } = server();
+  const action = actions.find((one) => one.text === text) ?? assert.fail(`there is no ${text}`);
+  assert.deepEqual(await action.send(ask), { kind: "done", answer: null });
+  return { path: asked[0]?.path, body: asked[0]?.body, warning: action.question?.warning ?? null };
+}
+
+test("a call says the bot, the place and since when, and Done closes the one that is shown", async () => {
+  const line = show({ ...asks, calls: 3 });
+  assert.deepEqual([line.bot, line.state, line.text, line.place, line.notes], ["maple", "Asks you", "@zoe look", { kind: "conversation", bot: 1, target: { delivery: 1, what: "answer" } }, ["The last of 3 questions here."]]);
+  assert.match(line.details, /^one · since 2:00/);
+  assert.deepEqual(await press(line.actions, "Done"), { path: "/api/team/inbox/calls/4/done", body: {}, warning: null });
+});
+
+test("a call on a card opens the card, and one in a room says the room", () => {
+  const card = show({ ...asks, place: { kind: "card", number: 5 } });
+  assert.deepEqual([card.state, card.place], ["Asks you on ONE-5", { kind: "card", project: 1, number: 5 }]);
+  const inRoom = show({ ...asks, place: { kind: "room", room: 7, delivery: 1 } });
+  assert.deepEqual([inRoom.state, inRoom.place, inRoom.notes], ["Asks you in plans", null, []]);
+  assert.equal(show({ ...asks, place: { kind: "room", room: 9, delivery: 1 } }).state, "Asks you in a room");
+});
+
+test("the calls of one bot in two places are two rows of the list", () => {
+  const places = [{ kind: "chat", delivery: 1 }, { kind: "room", room: 7, delivery: 2 }, { kind: "room", room: 8, delivery: 3 }, { kind: "card", number: 7 }] as const;
+  const keys = shownLines(view(...places.map((place) => ({ ...asks, place })), { ...base, kind: "pair", other: 2 }, { ...base, kind: "pair", other: 3 }), knownWith()).map(({ key }) => key);
+  assert.equal(new Set(keys).size, 6);
+});
+
+test("an open question opens the terminal, has no Done, and says when it isn't known now", () => {
+  const question = { ...base, kind: "question", address: "t9", isKnown: true } as const;
+  const line = show(question);
+  assert.deepEqual([line.place, line.actions, line.notes], [{ kind: "terminal", address: "t9" }, [], ["Answer in its terminal."]]);
+  assert.match(show({ ...question, isKnown: false }).notes[0] ?? "", /may be answered already/);
+});
+
+test("a bot that the app turned off says why, and Turn on starts it", async () => {
+  const line = show({ ...base, kind: "off", reason: "terminal closed" }, knownWith({ bots: [bot(1, "maple", { state: { kind: "off", reason: "terminal closed" } })] }));
+  assert.deepEqual(line.notes, ["Its terminal was closed."]);
+  assert.equal((await press(line.actions, "Turn on")).path, "/api/team/bots/1/start");
+});
+
+test("an interrupted message is sent again after a warning, or called again in its room, and Done closes it", async () => {
+  const { items } = show({ ...base, kind: "stopped", inDoubt: [], interrupted: [ended(3), ended(4, 7)], box: null, waiting: 0 });
+  assert.deepEqual(items.map(({ text, note }) => [text, note]), [["text 3", "Interrupted: why"], ["text 4", "Interrupted in plans: why"]]);
+  const again = await press(items[0]?.actions ?? [], "Send again…");
+  assert.deepEqual([again.path, again.body], ["/api/team/inbox/deliveries/3/send-again", { mayRepeatWork: true }]);
+  assert.match(again.warning ?? "", /do that part twice/);
+  const called = await press(items[1]?.actions ?? [], "Call again…");
+  assert.equal(called.path, "/api/rooms/deliveries/4/call-again");
+  assert.match(called.warning ?? "", /do that part twice/);
+  assert.equal((await press(items[1]?.actions ?? [], "Done")).path, "/api/team/inbox/deliveries/4/done");
+});
+
+test("a message in doubt has the ways out of the queue, and the held box can be freed", async () => {
+  const doubt: OpenDelivery = { id: 6, message: 1, author: { kind: "user" }, roomName: null, text: "hello", createdAtMilliseconds: now, state: "unconfirmed", waitsBecause: null, reason: null, tries: 0, nextTryAtMilliseconds: null, waysOut: ["cancel", "sendAgain"] };
+  const queue: BotQueue = { bot: 1, waiting: 2, deliveries: [doubt, { ...doubt, id: 8, state: "waiting" }], box, stoppedByFailures: null };
+  const line = show({ ...base, kind: "stopped", inDoubt: [6], interrupted: [], box, waiting: 2 }, knownWith({ queue: { pause: null, bots: [queue] } }));
+  assert.deepEqual([line.state, line.items.map(({ key }) => key), line.place], ["Not confirmed", ["doubt 6"], { kind: "terminal", address: "t1" }]);
+  assert.equal(line.notes[0], "2 messages wait for this bot.");
+  assert.match(line.notes[1] ?? "", /erase any text in its message box/);
+  assert.deepEqual(await press(line.items[0]?.actions ?? [], "Send again…"), { path: "/api/team/deliveries/6/send-again", body: { mayArriveTwice: true }, warning: "The bot may have received this message already. If it did, it receives it twice." });
+  assert.equal((await press(line.items[0]?.actions ?? [], "Cancel…")).path, "/api/team/deliveries/6/cancel");
+  assert.deepEqual(await press(line.actions, "The box is empty"), { path: "/api/team/bots/1/box-is-empty", body: { address: "t1", createdAtMilliseconds: 3, seen: "x" }, warning: null });
+});
+
+test("failures show the first ten, say how many more there are, and Done with all closes every one", async () => {
+  const failures = Array.from({ length: mostItems + 2 }, (_, index) => ended(index + 1));
+  const line = show({ ...base, kind: "failed", failures, lastFailureAtMilliseconds: 55 });
+  assert.deepEqual([line.state, line.items.length, line.notes.at(-1)], ["12 messages failed", 10, "2 messages more, shown as you close these."]);
+  assert.deepEqual((await press(line.actions, "Go on")).body, { lastFailureAtMilliseconds: 55 });
+  const { asked, ask } = server();
+  await line.actions.find(({ text }) => text === "Done with all")?.send(ask);
+  assert.equal(asked.length, 12);
+  assert.deepEqual(show({ ...base, kind: "failed", failures: [ended(1)], lastFailureAtMilliseconds: null }).actions, []);
+});
+
+test("Done with all stops at the first refusal and tells it", async () => {
+  const { asked, ask } = server("/api/team/inbox/deliveries/2/done");
+  const sent = await closeMessages(ask, [1, 2, 3]);
+  assert.deepEqual([sent.kind, asked.length], ["refused", 2]);
+});
+
+test("a held pair names both bots, and Release frees the pair that is shown", async () => {
+  const line = show({ ...base, kind: "pair", other: 2 });
+  assert.match(line.notes[0] ?? "", /^maple and pebble wrote/);
+  assert.deepEqual(await press(line.actions, "Release"), { path: "/api/team/bots/1/release-pair", body: { other: 2, heldAtMilliseconds: now }, warning: null });
+});
+
+test("a long wait says how many messages and why", () => {
+  assert.deepEqual(show({ ...base, kind: "waits", messages: 1, why: "it is starting" }).notes, ["1 message to this bot can't go out: it is starting."]);
+});
+
+test("a line of a bot that left the page's list isn't shown", () => {
+  assert.deepEqual(shownLines(view({ ...asks, bot: 9 }), knownWith()), []);
+});
+
+test("the page says when questions may be missing and when a bot has the name of the user", () => {
+  assert.deepEqual(inboxNotices(view(), knownWith()), []);
+  const notices = inboxNotices({ lines: [], areQuestionsKnown: false, botsWithNameOfUser: [2] }, knownWith());
+  assert.deepEqual([notices.length, notices[0]?.includes("may be missing"), notices[1]?.includes("The bot pebble has your name")], [2, true, true]);
+});
+
+test("the title of the tab has the number of lines, and none when nothing waits", () => {
+  assert.deepEqual([pageTitle(0), pageTitle(3)], ["agents-guild", "(3) agents-guild"]);
+});
+
+test("the Inbox always says which questions it doesn't see, also when nothing waits", () => {
+  const unseen = "A question in the answer to something you typed in a terminal isn't listed here.";
+  assert.deepEqual([textsBelow(0), textsBelow(1)], [["Nothing waits for you.", unseen], [unseen]]);
+});
