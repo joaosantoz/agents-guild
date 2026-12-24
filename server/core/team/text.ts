@@ -15,7 +15,7 @@ export const cleaned = (text: string): string => escaped(withPlainLines(text).re
 
 export const textToSend = (text: string, { mark, from }: HeaderOfText): string => `<guild id="${mark}" from="${from}">\n${cleaned(text)}\n</guild>`;
 
-export const goOnText = "Your last turn stopped because of an error of the model. Go on from where it stopped.";
+export const goOnText = "The last turn ended with an error of the model. Go on with the last message that you received.";
 
 function jsonBytesOf(letter: string): number {
   if (letter === '"' || letter === "\\") return 2;
