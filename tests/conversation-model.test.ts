@@ -136,6 +136,11 @@ test("each entry says where its text came from, and who sent it", () => {
   assert.equal(said({ kind: "ended", id: "3", atMilliseconds: 0, how: "failed", reason: "limit" })?.text, "The turn failed. limit");
 });
 
+test("only an entry with the number of a message can be quoted", () => {
+  const entries = [{ ...message, message: 4 }, { kind: "reply", message: 5, ...common }, { kind: "reply", message: null, ...common }, { kind: "typed", ...common }, { kind: "room", ...common, room: 1, roomName: "launch", delivery: 1, state: "finished" }] as const;
+  assert.deepEqual(entries.map((entry) => said(entry)?.message), [4, 5, null, null, null]);
+});
+
 test("a message says its state until it is finished", () => {
   assert.deepEqual([said(message)?.state, said({ ...message, state: "unconfirmed" })?.state, said({ kind: "typed", ...common })?.state], [null, "Not confirmed", null]);
 });

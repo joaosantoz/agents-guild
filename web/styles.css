@@ -315,6 +315,12 @@ dialog .actions {
   flex-basis: 100%;
 }
 
+.quoteLine {
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
 .letter textarea {
   width: 100%;
 }

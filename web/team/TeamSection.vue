@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, useTemplateRef } from "vue";
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from "vue";
 import type { OpenDelivery } from "../../contract/queue.ts";
 import type { RestoredLineView } from "../../contract/restores.ts";
 import type { BotView, LeftOverTerminal, TeamState, TeamView } from "../../contract/team.ts";
@@ -10,6 +10,7 @@ import BotQueue from "./BotQueue.vue";
 import BotRow from "./BotRow.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import DetailsDialog from "./DetailsDialog.vue";
+import { wantedReply } from "../reply.ts";
 import LetterForm from "./LetterForm.vue";
 import ProjectForm from "./ProjectForm.vue";
 import RestoredList from "./RestoredList.vue";
@@ -102,6 +103,10 @@ function show(next: Question): void {
 function showLetter(bot: number, isOpen: boolean): void {
   letters.value = new Map([...letters.value, [bot, isOpen]]);
 }
+
+watch(wantedReply, (wanted) => {
+  if (wanted) showLetter(wanted.bot, true);
+});
 
 function showRestore(id: number, isOpen: boolean): void {
   openRestores.value = new Set([...openRestores.value].filter((other) => other !== id).concat(isOpen ? id : []));

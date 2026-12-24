@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, shallowRef, watch } from "vue";
+import { computed, onUnmounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 import type { RoomCallsAnswer } from "../../contract/rooms.ts";
 import { keptDraft, notKeptText } from "../drafts.ts";
+import type { Quoted } from "../quote.ts";
+import QuoteLine from "../QuoteLine.vue";
 import { createRoomDraft, type Draft } from "./draft.ts";
 import type { RoomRequests } from "./requests.ts";
 import { callsText, type NameOf } from "./text.ts";
@@ -45,6 +47,15 @@ function write(text: string): void {
   timer = setTimeout(askWhoAnswers, millisecondsAfterAKey);
 }
 
+const field = useTemplateRef("field");
+function reply(quote: Quoted | null): void {
+  if (isSending.value) return;
+  actions.reply(quote);
+  problem.value = "";
+  field.value?.focus();
+}
+defineExpose({ reply });
+
 async function send(): Promise<void> {
   if (!canSend.value) return;
   const expected = calls.value;
@@ -52,7 +63,7 @@ async function send(): Promise<void> {
   isSending.value = true;
   problem.value = "";
   const message = draft.value;
-  const sent = await requests.send(room, { id: message.id, text: message.text, bots: expected.answer.bots });
+  const sent = await requests.send(room, { id: message.id, text: message.text, bots: expected.answer.bots, quoted: message.quote?.message ?? null });
   isSending.value = false;
   if (sent.kind === "done") {
     actions.saved(message);
@@ -73,7 +84,8 @@ onUnmounted(() => {
 
 <template>
   <form class="roomComposer" @submit.prevent="send">
-    <textarea :value="draft.text" aria-label="Message to the room" rows="3" maxlength="20000" @input="write(($event.target as HTMLTextAreaElement).value)" @keydown.meta.enter="send" @keydown.ctrl.enter="send"></textarea>
+    <QuoteLine v-if="draft.quote" :quote="draft.quote" @remove="reply(null)" />
+    <textarea ref="field" :value="draft.text" aria-label="Message to the room" rows="3" maxlength="20000" @input="write(($event.target as HTMLTextAreaElement).value)" @keydown.meta.enter="send" @keydown.ctrl.enter="send"></textarea>
     <p v-if="!isKept" class="details" role="status">{{ notKeptText }}</p>
     <p v-if="preview" class="details" role="status">{{ preview }}</p>
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
