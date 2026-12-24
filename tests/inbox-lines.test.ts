@@ -17,7 +17,7 @@ const queueOf = (changes: Partial<BotQueue>): BotQueue => ({ bot: 1, waiting: 0,
 const box: BotQueue["box"] = { because: "typed text", address: "t1", createdAtMilliseconds: 1, seen: "x" };
 const waiting = (waitsBecause: OpenDelivery["waitsBecause"]) => queueOf({ waiting: 1, deliveries: [open(8, { waitsBecause })] });
 const late = (...deliveries: readonly number[]) => ({ ...nothing, longWaits: deliveries.map((delivery) => ({ bot: 1, delivery, sinceMilliseconds: 8 })) });
-const ended = (delivery: number, changes: Partial<SavedTroubles["ended"][number]> = {}): SavedTroubles["ended"][number] => ({ bot: 1, delivery, room: null, state: "interrupted", wasStopped: false, reason: "why", text: "go", endedAtMilliseconds: delivery, ...changes });
+const ended = (delivery: number, changes: Partial<SavedTroubles["ended"][number]> = {}): SavedTroubles["ended"][number] => ({ bot: 1, delivery, room: null, message: null, state: "interrupted", wasStopped: false, reason: "why", text: "go", endedAtMilliseconds: delivery, ...changes });
 const call = (id: number, changes: Partial<UserCall> = {}): UserCall => ({ id, project: 1, bot: 1, place: { kind: "chat", delivery: id }, paragraph: `@zoe ${id}`, createdAtMilliseconds: id, ...changes });
 const lines = ({ queue, ...given }: Partial<Omit<Given, "team">> & { readonly queue?: BotQueue }) =>
   linesOf({ team: { bots: [bot(1), bot(2)], queue: { bots: queue ? [queue] : [] } }, calls: [], troubles: nothing, questions: [], areQuestionsKnown: true, shown: ({ paragraph }) => paragraph, ...given });
@@ -43,7 +43,14 @@ test("the interrupted message, the session that it holds and the wait that comes
   const queue = queueOf({ waiting: 1, box, deliveries: [open(8, { waitsBecause: { kind: "boxMayHaveText", because: "stopped" } })] });
   const [line, ...others] = lines({ queue, troubles: { ...nothing, ended: [ended(3)], longWaits: [{ bot: 1, delivery: 8, sinceMilliseconds: 8 }] } });
   assert.deepEqual(others, []);
-  assert.deepEqual(line, { kind: "stopped", bot: 1, sinceMilliseconds: 3, inDoubt: [], interrupted: [{ delivery: 3, room: null, reason: "why", text: "go" }], box, waiting: 1 });
+  assert.deepEqual(line, { kind: "stopped", bot: 1, sinceMilliseconds: 3, inDoubt: [], interrupted: [{ delivery: 3, room: null, message: null, reason: "why", text: "go" }], box, waiting: 1 });
+});
+
+test("an interrupted or failed message keeps the number that it has in its room", () => {
+  const place = { room: 7, message: 9 };
+  const [stopped, broken] = lines({ troubles: { ...nothing, ended: [ended(3, place), ended(4, { ...place, state: "failed" })] } });
+  assert.ok(stopped?.kind === "stopped" && broken?.kind === "failed");
+  assert.deepEqual([...stopped.interrupted, ...broken.failures].map(({ delivery, room, message }) => ({ delivery, room, message })), [{ delivery: 3, ...place }, { delivery: 4, ...place }]);
 });
 
 test("a stop made by the user counts while a message waits for the box that it holds, and text in the box when a message waits", () => {

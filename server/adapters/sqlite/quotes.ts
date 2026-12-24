@@ -21,10 +21,10 @@ const longestShown = 200;
 
 export function shownQuotes(database: DatabaseSync, messages: readonly number[]): ReadonlyMap<number, ShownQuote> {
   if (!messages.length) return new Map();
-  const rows = database.prepare("select message.id, quoted.author, bot.name, case when length(quoted.text) > ?2 then substr(quoted.text, 1, ?2) || '…' else quoted.text end as start from message join message as quoted on quoted.id = message.quoted left join bot on bot.id = quoted.author_bot where message.id in (select value from json_each(?1))").all(JSON.stringify(messages), longestShown);
+  const rows = database.prepare("select message.id, message.quoted, quoted.author, bot.name, case when length(quoted.text) > ?2 then substr(quoted.text, 1, ?2) || '…' else quoted.text end as start from message join message as quoted on quoted.id = message.quoted left join bot on bot.id = quoted.author_bot where message.id in (select value from json_each(?1))").all(JSON.stringify(messages), longestShown);
   return new Map(rows.map((row) => {
     const author = row["author"] === "bot" ? ({ kind: "bot", name: String(row["name"]) } as const) : ({ kind: row["author"] === "user" ? "user" : "app", name: null } as const);
-    return [Number(row["id"]), { author, start: String(row["start"]) }];
+    return [Number(row["id"]), { message: Number(row["quoted"]), author, start: String(row["start"]) }];
   }));
 }
 

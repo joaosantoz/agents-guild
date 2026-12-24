@@ -253,15 +253,15 @@ test("the page gets the author of now and the start of each quote in one reading
   const readings: (readonly number[])[] = [];
   const counted = { ...queue, quotesOf: (messages: readonly number[]) => (readings.push(messages), queue.quotesOf(messages)) };
   const part = await pageOf({ sessions, queue: counted }, sent);
-  const start = { author: { kind: "bot", name: "willow" }, start: `${"\u{1F600}".repeat(200)}…` };
-  const ofUser = { author: { kind: "user", name: null }, start: "exact".repeat(40) };
+  const start = { message: 2, author: { kind: "bot", name: "willow" }, start: `${"\u{1F600}".repeat(200)}…` };
+  const ofUser = { message: 1, author: { kind: "user", name: null }, start: "exact".repeat(40) };
   assert.deepEqual(typeof part === "string" ? part : part.entries.map((entry) => entry.kind === "message" && entry.quote), [start, ofUser, null]);
   assert.deepEqual(readings, [[3, 5, 7]]);
   writeInRoom(1, "two", 9);
   writeInRoom(1, "three", 10);
   sql("update bot set removed_ms = 1 where id = 1");
   const inRoom = opened.roomsPage.lines(1, { kind: "newest" }, 9)?.map(({ quote }) => quote);
-  assert.deepEqual(inRoom, [{ author: { kind: "bot", name: "willow" }, start: "In the room." }, { author: { kind: "user", name: null }, start: "@maple one" }, null, null]);
+  assert.deepEqual(inRoom, [{ message: 10, author: { kind: "bot", name: "willow" }, start: "In the room." }, { message: 9, author: { kind: "user", name: null }, start: "@maple one" }, null, null]);
 });
 
 test("the page gets the number of a reply only when it is the saved answer of a delivery of that conversation", async (context) => {

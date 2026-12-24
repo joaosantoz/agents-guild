@@ -22,13 +22,14 @@ export function createInboxStore(database: DatabaseSync, longestWaitMilliseconds
   return {
     troubles: (nowMilliseconds) => ({
       ended: all(
-        `select delivery.id, delivery.bot, delivery.room, delivery.state, delivery.reason, delivery.reason_detail, delivery.ended_ms, substr(message.text, 1, 200) as text from delivery join message on message.id = delivery.message join bot on bot.id = delivery.bot
+        `select delivery.id, delivery.bot, delivery.room, delivery.message, delivery.state, delivery.reason, delivery.reason_detail, delivery.ended_ms, substr(message.text, 1, 200) as text from delivery join message on message.id = delivery.message join bot on bot.id = delivery.bot
           where delivery.state in ('failed', 'interrupted') and delivery.inbox_done_ms is null and bot.removed_ms is null and coalesce(delivery.reason, '') not in (?, ?) and (coalesce(delivery.reason, '') <> ? or exists (select 1 from session where session.id = delivery.session and session.ended_ms is null)) and (delivery.state = 'failed' or delivery.room is not null or message.author <> 'bot') order by delivery.bot, delivery.id`,
         reasonTexts.gaveUp, reasonTexts.botRemoved, reasonTexts.stopped,
       ).map((row) => ({
         bot: Number(row["bot"]),
         delivery: Number(row["id"]),
         room: row["room"] === null ? null : Number(row["room"]),
+        message: row["room"] === null ? null : Number(row["message"]),
         state: row["state"] === "failed" ? "failed" : "interrupted",
         wasStopped: row["reason"] === reasonTexts.stopped,
         reason: [row["reason"], row["reason_detail"]].filter((part) => part !== null).join(": "),

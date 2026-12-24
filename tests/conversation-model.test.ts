@@ -143,7 +143,7 @@ test("only an entry with the number of a message can be quoted", () => {
 });
 
 test("a message that replies says to whom, with the start of the quote", () => {
-  const to = (author: ShownQuote["author"]) => said({ ...message, quote: { author, start: "Done." } })?.quote;
+  const to = (author: ShownQuote["author"]) => said({ ...message, quote: { message: 3, author, start: "Done." } })?.quote;
   assert.deepEqual([said(message)?.quote, to({ kind: "bot", name: "maple" }), to({ kind: "user", name: null }), to({ kind: "app", name: null })], [null, "Replying to maple: Done.", "Replying to You: Done.", "Replying to The app: Done."]);
 });
 

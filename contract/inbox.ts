@@ -4,7 +4,7 @@ export type RepeatMessageRequest = { readonly mayRepeatWork: true };
 
 export type RepeatMessageAnswer = { readonly message: number };
 
-type EndedMessage = { readonly delivery: number; readonly room: number | null; readonly reason: string; readonly text: string };
+type EndedMessage = { readonly delivery: number; readonly room: number | null; readonly message: number | null; readonly reason: string; readonly text: string };
 
 type LineOfBot = { readonly bot: number; readonly sinceMilliseconds: number };
 

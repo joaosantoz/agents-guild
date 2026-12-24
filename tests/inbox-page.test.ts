@@ -20,7 +20,7 @@ const knownWith = (changes: Partial<Known["team"]> = {}): Known => ({
 });
 const view = (...lines: readonly InboxLineView[]) => ({ lines, areQuestionsKnown: true, botsWithNameOfUser: [] });
 const show = (line: InboxLineView, known = knownWith()): ShownLine => shownLines(view(line), known)[0] ?? assert.fail("the line isn't shown");
-const ended = (delivery: number, inRoom: number | null = null) => ({ delivery, room: inRoom, reason: "why", text: `text ${delivery}` });
+const ended = (delivery: number, inRoom: number | null = null) => ({ delivery, room: inRoom, message: inRoom === null ? null : 1, reason: "why", text: `text ${delivery}` });
 const tabsOf = (...lines: readonly InboxLineView[]) => [waitingText(view(...lines), "chats"), waitingText(view(...lines), "rooms")];
 const base = { bot: 1, sinceMilliseconds: now } as const;
 const asks = { ...base, kind: "asks", call: 4, calls: 1, paragraph: "@zoe look", place: { kind: "chat", delivery: 1 } } as const;

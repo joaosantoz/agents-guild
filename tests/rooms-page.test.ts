@@ -15,7 +15,7 @@ const notCounting: RoomClock = { countingSinceMilliseconds: null, isPaused: fals
 
 async function page(context: TestContext) {
   const place = temporaryFolder(context);
-  const { store, sessions, queue, rooms, roomsPage, roomTurns, close } = await openTeam({ rules: deliveryRules, folder: join(place, "team"), now: () => 1 });
+  const { inbox, store, sessions, queue, rooms, roomsPage, roomTurns, close } = await openTeam({ rules: deliveryRules, folder: join(place, "team"), now: () => 1 });
   context.after(close);
   store.createProject({ name: "one", cardPrefix: "ONE" });
   ["ant", "bay"].forEach((name, index) => {
@@ -29,7 +29,7 @@ async function page(context: TestContext) {
   const shown = createRoomsPage(rooms, { ...roomsPage, ...roomTurns }, () => notCounting, () => now);
   const change = (delivery: number, event: DeliveryEvent) => queue.change(delivery, (saved, time) => afterEvent(saved, event, time), (now += 1));
   return {
-    place, store, sessions, rooms, roomsPage, roomTurns, shown, change,
+    inbox, queue, place, store, sessions, rooms, roomsPage, roomTurns, shown, change,
     write: (text: string) => writeInRoom(rooms, 1, text, (now += 1)),
     sql: (text: string) => writeIn(path, text),
     rows: (text: string) => rowsIn(path, text),
@@ -154,6 +154,19 @@ test("a cancelled call has the delivery where it waited last, also when the user
   assert.deepEqual(calls(), [[[1, 1, state, "the terminal ended"]]]);
   assert.deepEqual(rooms.callAgain(1, 5), { kind: "called", delivery: 3 });
 }));
+
+test("the Inbox gets the number of the message that called the bot in the room, and null for a direct message", async (context) => {
+  const { inbox, queue, write, change, claim } = await page(context);
+  write("nobody is called");
+  write("@ant one");
+  queue.saveUserMessage({ project: 1, to: [1], text: "direct" }, 3);
+  [1, 2].forEach((delivery) => {
+    claim(`m${delivery}`, 1, delivery);
+    change(delivery, { kind: "markFound", mark: `m${delivery}` });
+    change(delivery, { kind: "terminalEnded", mark: `m${delivery}`, turn: { kind: "failed", reason: "Example", isTemporary: true } });
+  });
+  assert.deepEqual(inbox.troubles(9).ended.map(({ room, message, text }) => [room, message, text]), [[1, 2, "@ant one"], [null, null, "direct"]]);
+});
 
 test("a call that waited when the copy was made has its delivery, with the reason, in the restored team", async (context) => {
   const { store, write, place } = await page(context);
