@@ -70,7 +70,7 @@ test("the messages behind the first one say that others go first, the ones of th
   const line = world.team().queue.line(1, world.clock.now);
   const why = whyEachWaits({ ...line, isPaused: false }, { isReady: true, hasTypedText: false, terminal: null, status: "idle" }, world.clock.now);
   assert.deepEqual(line.waiting.map((delivery) => why(delivery)?.kind ?? null), ["inLine", null, "inLine"]);
-  assert.deepEqual(viewOf(world).deliveries.map(({ text, author }) => [text, author]), [["one", { kind: "user" }], ["two", { kind: "user" }], ["from bia", { kind: "bot", name: "bia" }]]);
+  assert.deepEqual(viewOf(world).deliveries.map(({ text, author }) => [text, author]), [["one", { kind: "user" }], ["two", { kind: "user" }], ["from bia", { kind: "bot", bot: 2, name: "bia" }]]);
 });
 
 test("the view has at most 20 messages of a bot, the open one first, and the count of all that wait", async (context) => {
@@ -134,7 +134,7 @@ test("a message in doubt says how to leave it, and after its cancel and the empt
   await world.settle();
   await world.advance(30 * second);
   const [doubt, next] = viewOf(world).deliveries;
-  assert.deepEqual([doubt?.state, doubt?.reason, doubt?.waysOut], ["unconfirmed", "no proof that it arrived", ["cancel", "newTerminal"]]);
+  assert.deepEqual([doubt?.state, doubt?.reason, doubt?.waysOut], ["unconfirmed", "no proof that it arrived", ["cancel", "sendAgain", "newTerminal"]]);
   assert.deepEqual([next?.waitsBecause?.kind, next?.waysOut], ["inAnotherTurn", ["cancel"]]);
   assert.equal(world.queue().cancel(1), true);
   await world.settle();
