@@ -3,11 +3,14 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { onMounted, onUnmounted, ref, useTemplateRef } from "vue";
+import type { AgentView } from "../../contract/state.ts";
+import type { Ask } from "../connection.ts";
+import MessageBox from "../messages/MessageBox.vue";
 import { terminalAt, type Target } from "./browser.ts";
 import { followTerminal, type Link, type LinkStatus } from "./link.ts";
 import { documentWithStyleNonce } from "./styled.ts";
 
-const { target, token, title } = defineProps<{ readonly target: Target; readonly token: string; readonly title: string }>();
+const { target, token, title, ask, agent = undefined } = defineProps<{ readonly target: Target; readonly token: string; readonly title: string; readonly ask: Ask; readonly agent?: AgentView | undefined }>();
 defineEmits<{ close: [] }>();
 
 const texts: Readonly<Record<LinkStatus, string>> = {
@@ -62,5 +65,6 @@ onUnmounted(() => release());
       <button type="button" @click="$emit('close')">Close</button>
     </header>
     <div ref="screen" class="screen" />
+    <MessageBox :ask="ask" :target="target" :agent="agent" />
   </article>
 </template>

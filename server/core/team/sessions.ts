@@ -129,7 +129,7 @@ export function createSessions({ team, store, sessions, terminals, folders, agen
   function waitsForSend({ id, removingSinceMilliseconds }: SessionBot): boolean {
     if (removingSinceMilliseconds === null || !sessions.isSending(id)) return false;
     if (now() - removingSinceMilliseconds < longestSend) return true;
-    sessions.doubtSending(id);
+    sessions.doubtSending(id, now());
     return false;
   }
 

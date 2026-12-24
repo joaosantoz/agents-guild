@@ -15,7 +15,7 @@ After that, a team of bots runs inside the workspace, with rooms, a board, messa
 
 A small Node server runs the `hc` command of Herdr, which keeps the terminals of the agents alive and says what each one is doing. The page is made with Vue and receives the state live. When the page or the server closes, the agents go on.
 
-So far the page shows the agents and the workspaces, live, starts tasks, and turns workspaces on and off. Before it turns one off, it lists the agents that may be working there. `Open` shows the terminal of an agent, one, two or four side by side, and closing the page leaves the agents running. Messages come next. The design is written:
+So far the page shows the agents and the workspaces, live, starts tasks, and turns workspaces on and off. Before it turns one off, it lists the agents that may be working there. `Open` shows the terminal of an agent, one, two or four side by side, and closing the page leaves the agents running. Under each terminal, a box sends a [message](#messages) to the agent and a button stops it. The design is written:
 
 - [Architecture](docs/architecture.md): the parts of the app, how they talk, what happens when something fails, and the decisions with their costs.
 - [Technical plan](docs/plan.md): the order of the pull requests, the tests, and the checks that can change the design.
@@ -50,6 +50,22 @@ The folder of the worktree has the name of the branch, with `-` in the place of 
 When something fails, the form says what was left. If the agent doesn't start, the worktree stays and the form shows its path. If the app can't tell whether the agent started, it says so and doesn't try again. Look at the list of agents before you start another one.
 
 The app never deletes a worktree or a branch. When you no longer need them, use `git worktree remove` and `git branch -d` in a terminal.
+
+## Messages
+
+Under each open terminal there is a box. Write there and press `Send`, or Ctrl+Enter (Cmd+Enter on the Mac). While the agent works or has a question open, the message waits in the page and goes when the agent stops. `Edit` takes it back. If you type in the terminal or press `Stop` while it waits, it isn't sent: look at the terminal and send again. A message that waits is dropped when the page closes or its terminal leaves the screen, also when another terminal takes its place.
+
+The answer is one of these:
+
+- **Sent:** the agent wasn't working, and Herdr typed the text.
+- **Refused:** nothing was typed, and the page says why.
+- **Not confirmed:** the text may or may not be in the terminal. The app doesn't send it again by itself. Look at the terminal first.
+
+The app holds a terminal when its box may have text that it doesn't know about: after a message that isn't confirmed, after `Stop` or an Esc or Ctrl+C typed in the terminal of the page, after typed text without Enter, and for a terminal that the server didn't see start, such as one that was already there when the server started. Look at the terminal and press `The box is empty`.
+
+A terminal has a message box only if it started as a configured agent, ends when the agent ends and has no label of another server. Otherwise the page says which of these is missing.
+
+`Stop` appears while the agent works or asks. It presses the stop key of Herdr, which is Esc for an agent that reports its status. Check that the agent stopped. This wasn't tested with Droid or Devin.
 
 ## Configuration
 

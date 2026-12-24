@@ -7,6 +7,7 @@ import { createFolders } from "../server/adapters/files/folders.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import { createBotCreation } from "../server/core/team/bots.ts";
 import type { Terminal } from "../server/core/ports/terminals.ts";
+import { deliveryRules } from "../server/core/team/queue.ts";
 import { temporaryFolder } from "./team-folders.ts";
 import { FakeTerminals } from "./team-world.ts";
 
@@ -14,10 +15,10 @@ async function place(context: TestContext) {
   const folder = temporaryFolder(context);
   const work = join(folder, "ana");
   mkdirSync(work);
-  const { store, sessions, close } = await openTeam({ folder: join(folder, "team"), now: () => 1 });
+  const { store, sessions, close } = await openTeam({ rules: deliveryRules, folder: join(folder, "team"), now: () => 1 });
   context.after(close);
   store.createProject({ name: "one", cardPrefix: "ONE" });
-  const conversations = { exists: () => assert.fail(), find: () => assert.fail(), read: () => assert.fail() };
+  const conversations = { exists: () => assert.fail(), find: () => assert.fail(), read: () => assert.fail(), readPage: () => assert.fail() };
   const create = createBotCreation({ store, sessions, folders: createFolders(), programs: new Map([["claude", { agent: createClaude(["claude"]), conversations }]]), instructionsOf: (name) => `# ${name}\n`, now: () => 1 });
   return { store, work, create, bot: { project: 1, name: "ana", agent: "claude", folder: work, description: "", reusesFolder: false } };
 }

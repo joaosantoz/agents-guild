@@ -386,12 +386,12 @@ body:has(.terminals) {
 }
 
 .screen {
-  height: 70vh;
+  height: 62vh;
   overflow: hidden;
 }
 
 .of-4 .screen {
-  height: 40vh;
+  height: 32vh;
 }
 
 .terminal .xterm-scrollable-element > .scrollbar > .slider {
@@ -404,4 +404,21 @@ body:has(.terminals) {
 
 .terminal .xterm-scrollable-element > .scrollbar > .slider.active {
   background: rgb(255 255 255 / 50%);
+}
+
+.box {
+  margin-top: 6px;
+  color-scheme: dark;
+}
+
+.box textarea {
+  width: 100%;
+  color: #e8eaee;
+  background: #15171b;
+}
+
+.boxActions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
 }

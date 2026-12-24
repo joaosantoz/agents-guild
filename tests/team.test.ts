@@ -8,6 +8,7 @@ import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { migrate, readMigrations, type Migration } from "../server/adapters/sqlite/migrations.ts";
 import { openDatabase, openTeam, type OpenTeam } from "../server/adapters/sqlite/team.ts";
+import { deliveryRules } from "../server/core/team/queue.ts";
 import { rowsIn, temporaryFolder, withDatabase, writeIn } from "./team-folders.ts";
 
 const known = readMigrations();
@@ -16,13 +17,13 @@ const next = known.length + 1;
 const second: Migration = { number: next, sql: "create table second (id integer primary key) strict" };
 
 async function open(context: TestContext, folder: string, migrations: readonly Migration[] = known): Promise<OpenTeam> {
-  const team = await openTeam({ folder, now: () => now, migrations });
+  const team = await openTeam({ rules: deliveryRules, folder, now: () => now, migrations });
   context.after(() => team.close().catch(() => undefined));
   return team;
 }
 
 const teamFolder = (context: TestContext) => join(temporaryFolder(context), "team");
-const refuses = (folder: string, kind: string, migrations = known) => assert.rejects(openTeam({ folder, now: () => now, migrations }), { name: "TeamDatabaseError", kind });
+const refuses = (folder: string, kind: string, migrations = known) => assert.rejects(openTeam({ rules: deliveryRules, folder, now: () => now, migrations }), { name: "TeamDatabaseError", kind });
 const filesOf = (folder: string) => Object.fromEntries(readdirSync(folder, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile() && !entry.name.endsWith("-shm")).map(({ parentPath, name }) => [join(parentPath, name), readFileSync(join(parentPath, name), "latin1")] as const).filter(([name, content]) => content || !name.endsWith("-wal")));
 
 async function startServer(context: TestContext, folder: string): Promise<{ readonly answer: string; readonly kill: () => Promise<void> }> {
@@ -77,7 +78,7 @@ test("a folder that others can open is refused, and its permission stays", async
     rmSync(folder, { recursive: true, force: true });
     mkdirSync(folder);
     chmodSync(folder, mode);
-    await assert.rejects(openTeam({ folder, now: () => now }), { kind: "folder", message: /chmod 700 '/ });
+    await assert.rejects(openTeam({ rules: deliveryRules, folder, now: () => now }), { kind: "folder", message: /chmod 700 '/ });
     assert.equal(statSync(folder).mode & 0o777, mode);
     assert.deepEqual(readdirSync(folder), []);
   }
@@ -88,7 +89,7 @@ test("a link or a file in the place of the folder or of the database is refused"
   mkdirSync(join(place, "real"), { mode: 0o700 });
   symlinkSync(join(place, "real"), join(place, "link"));
   writeFileSync(join(place, "file"), "x", { mode: 0o600 });
-  for (const name of ["link", "link/", "file"]) await assert.rejects(openTeam({ folder: join(place, name), now: () => now }), { kind: "folder", message: /is a link or a file/ });
+  for (const name of ["link", "link/", "file"]) await assert.rejects(openTeam({ rules: deliveryRules, folder: join(place, name), now: () => now }), { kind: "folder", message: /is a link or a file/ });
   symlinkSync(join(place, "file"), join(place, "real", "team.db"));
   await refuses(join(place, "real"), "folder");
   assert.equal(readFileSync(join(place, "file"), "utf8"), "x");
@@ -103,7 +104,7 @@ test("a migration that fails leaves tables, data and version as they were", asyn
   const state = () => [rowsIn(path, "select name, sql from sqlite_schema order by name"), rowsIn(path, "select * from project"), rowsIn(path, "pragma user_version")];
   const before = state();
   for (const sql of ["create table half (id integer); update project set name = 'changed'; insert into nothing values (1)", "insert into delivery (message, project, bot) values (99, 1, 1)"]) {
-    await assert.rejects(openTeam({ folder, now: () => now, migrations: [...known, { number: next, sql }] }), { kind: "migration", message: new RegExp(`^Migration ${next} failed`) });
+    await assert.rejects(openTeam({ rules: deliveryRules, folder, now: () => now, migrations: [...known, { number: next, sql }] }), { kind: "migration", message: new RegExp(`^Migration ${next} failed`) });
     assert.deepEqual(state(), before);
   }
 });
@@ -120,8 +121,8 @@ test("a migration rebuilds a table that others point to, and the keys are on aft
   withDatabase(join(temporaryFolder(context), "team.db"), (database) => {
     known.forEach((migration) => migrate(database, migration));
     database.exec("insert into project (name, card_prefix) values ('one', 'ONE'); insert into bot (project, name, agent, folder, created_ms) values (1, 'ana', 'droid', '/a', 1); insert into message (project, author, text, created_ms) values (1, 'user', 'x', 1); insert into delivery (message, project, bot) values (1, 1, 1)");
-    const definition = known[0]?.sql.match(/create table message \([\s\S]*?\) strict;/)?.[0].replace("table message", "table message_new") ?? "";
-    const rebuild = `${definition} insert into message_new select * from message; drop table message; alter table message_new rename to message;`;
+    const definition = String(database.prepare("select sql from sqlite_schema where name = 'message'").get()?.["sql"]).replace('"message"', "message_new");
+    const rebuild = `${definition}; insert into message_new select * from message; drop table message; alter table message_new rename to message;`;
     const keysAreOn = () => assert.equal(database.prepare("pragma foreign_keys").get()?.["foreign_keys"], 1);
     assert.throws(() => migrate(database, { number: next, sql: `${rebuild} delete from message` }), /points to nothing/);
     keysAreOn();
@@ -259,6 +260,6 @@ test("a copy beside the changes of another file is refused", async (context) => 
   copyFileSync(join(folder, "copies", "team-2026-12-24.db"), path);
   writeFileSync(`${path}-wal`, changes);
   const before = filesOf(folder);
-  await assert.rejects(openTeam({ folder, now: () => now }), { kind: "unreadable", message: /Move away/ });
+  await assert.rejects(openTeam({ rules: deliveryRules, folder, now: () => now }), { kind: "unreadable", message: /Move away/ });
   assert.deepEqual(filesOf(folder), before);
 });

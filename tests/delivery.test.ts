@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { afterEvent, type Author, type Delivery, type DeliveryEvent, type DeliveryState, isWaitingToTryAgain, newDelivery } from "../server/core/team/delivery.ts";
+import type { Author, Delivery, DeliveryState } from "../server/core/ports/deliveries.ts";
+import { afterEvent, type DeliveryEvent, isWaitingToTryAgain, newDelivery } from "../server/core/team/delivery.ts";
 import type { Turn } from "../server/core/team/turn.ts";
 
 const second = 1000;
@@ -60,9 +61,11 @@ test("every state answers every event, and a late event never opens a delivery t
     ["ended failed", { kind: "terminalEnded", mark, turn: failure(true) }, { sending: "arrived", unconfirmed: "arrived", arrived: "failed", retrying: "failed" }],
     ["cancelled by the user", { kind: "cancelled", by: "user" }, { waiting: "cancelled", unconfirmed: "cancelled" }],
     ["cancelled by its author", { kind: "cancelled", by: "author" }, { waiting: "cancelled" }],
+    ["doubted", { kind: "sendDoubted" }, { sending: "unconfirmed", sendingAgain: "unconfirmed" }],
     ["sent again", { kind: "sentAgain" }, { unconfirmed: "cancelled" }],
     ["tried now", { kind: "triedNow" }, { retrying: "arrived" }],
     ["gave up", { kind: "gaveUp" }, { retrying: "failed" }],
+    ["room closed", { kind: "roomClosed", because: "roomRemoved" }, { waiting: "cancelled" }],
     ["removed", { kind: "botRemoved" }, { waiting: "cancelled", unconfirmed: "cancelled", arrived: "interrupted", retrying: "interrupted" }],
   ];
   for (const [name, event, expected] of events) {
@@ -150,6 +153,9 @@ test("each ending says why, and when", () => {
     [arrived, { kind: "terminalEnded", mark: "one", turn: failure(false) }, "terminalEnded", "Example"],
     [retrying, { kind: "gaveUp" }, "gaveUp", "Example"],
     [waiting, { kind: "botRemoved" }, "botRemoved", null],
+    [waiting, { kind: "roomClosed", because: "roomRemoved" }, "roomRemoved", null],
+    [waiting, { kind: "roomClosed", because: "leftRoom" }, "leftRoom", null],
+    [waiting, { kind: "roomClosed", because: "joinedCall" }, "joinedCall", null],
     [unconfirmed, { kind: "botRemoved" }, "botRemovedInDoubt", null],
     [unconfirmed, { kind: "sentAgain" }, "sentAgain", null],
     [waiting, { kind: "cancelled", by: "author" }, "cancelledByAuthor", null],

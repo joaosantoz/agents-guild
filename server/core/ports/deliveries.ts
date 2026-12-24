@@ -1,0 +1,137 @@
+import type { SendReport } from "./terminals.ts";
+
+export const reasonTexts = {
+  blocked: "a question was open in the terminal",
+  finished: "the program of the terminal ended",
+  terminalNotFound: "the terminal wasn't found",
+  machineNotFound: "the machine wasn't found",
+  notIdle: "the agent wasn't idle",
+  noProof: "no proof that it arrived",
+  markGone: "the conversation lost it",
+  terminalEnded: "the terminal ended",
+  stopped: "stopped",
+  withoutEnd: "the turn has no end",
+  modelError: "error of the model",
+  tooManyFailures: "the model refused it three times",
+  tooLongInDoubt: "The app gave up after 6 hours. It doesn't know if the error was temporary.",
+  cancelledByUser: "cancelled by the user",
+  cancelledByAuthor: "cancelled by its author",
+  sentAgain: "sent again by the user",
+  gaveUp: "the user gave up",
+  botRemoved: "bot removed",
+  botRemovedInDoubt: "bot removed, the message may have arrived",
+  roomRemoved: "the room was removed",
+  leftRoom: "the bot left the room",
+  joinedCall: "its message goes with another call of the room",
+  notInRoom: "its message isn't in the room",
+  restored: "restored from a copy, may have been sent",
+  restoredInDoubt: "restored from a copy",
+} as const satisfies Record<Extract<SendReport, { readonly kind: "refused" }>["reason"], string> & Readonly<Record<string, string>>;
+
+export type ReasonKind = keyof typeof reasonTexts;
+
+export type Retries = {
+  readonly tries: number;
+  readonly nextAtMilliseconds: number | null;
+  readonly permanentFailures: number;
+  readonly unknownSinceMilliseconds: number | null;
+};
+
+export type DeliveryState = "waiting" | "sending" | "arrived" | "unconfirmed" | "finished" | "failed" | "interrupted" | "cancelled";
+
+export type Author = { readonly kind: "user" | "app" } | { readonly kind: "bot"; readonly bot: number };
+
+export type Mark = {
+  readonly text: string;
+  readonly kind: "message" | "goOn";
+  readonly sendingAtMilliseconds: number;
+  readonly arrivedAtMilliseconds: number | null;
+};
+
+export type Reason = { readonly kind: ReasonKind; readonly detail: string | null };
+
+export type Delivery = {
+  readonly id: number;
+  readonly author: Author;
+  readonly state: DeliveryState;
+  readonly session: number | null;
+  readonly marks: readonly Mark[];
+  readonly reason: Reason | null;
+  readonly arrivedAtMilliseconds: number | null;
+  readonly endedAtMilliseconds: number | null;
+  readonly retries: Retries;
+};
+
+export type Notice = {
+  readonly bot: number;
+  readonly delivery: number;
+  readonly kind: "unconfirmed" | "failed" | "interrupted" | "cancelled" | "thirdTry" | "arrivedLate";
+  readonly reason: Reason | null;
+};
+
+export type Change = {
+  readonly delivery: Delivery;
+  readonly answer: string | null;
+  readonly holds: "stopped" | "unconfirmed message" | null;
+  readonly sendsAgain: boolean;
+  readonly arrivedLate: boolean;
+  readonly notice: Notice | null;
+};
+
+export type Resent = { readonly kind: "called" | "joinedWaitingCall"; readonly delivery: number } | { readonly kind: "notMember" };
+
+export type SavedChange = Change & { readonly resent: Resent | null };
+
+export type Held = "stopped" | "typed text" | "unconfirmed message";
+
+export type PairHold = { readonly heldAtMilliseconds: number; readonly releasedAtMilliseconds: number | null };
+
+export type Pair = { readonly sentAtMilliseconds: readonly number[]; readonly hold: PairHold | null };
+
+export type Line = {
+  readonly isPaused: boolean;
+  readonly isBotOn: boolean;
+  readonly session: { readonly id: number; readonly held: Held | null } | null;
+  readonly open: Delivery | null;
+  readonly waiting: readonly Delivery[];
+  readonly lastTurns: readonly { readonly hasFailed: boolean; readonly endedAtMilliseconds: number }[];
+  readonly wentOnAtMilliseconds: number | null;
+  readonly pairs: ReadonlyMap<number, Pair>;
+};
+
+export type Choice = { readonly claimed: Change | null; readonly holdsPairsWith: readonly number[] };
+
+export type Letter = { readonly delivery: Delivery; readonly message: number; readonly text: string; readonly from: string; readonly room: number | null };
+
+export type Decide = (delivery: Delivery, nowMilliseconds: number) => Change | null;
+
+export type DeliveryRules = {
+  readonly cancelledByAuthor: Decide;
+  readonly botRemoved: Decide;
+  readonly sendDoubted: Decide;
+  readonly textOfNotice: (notice: Notice, message: number, to: string) => string;
+  readonly pairWindowMilliseconds: number;
+};
+
+export type Sent = {
+  readonly mark: string;
+  readonly kind: Mark["kind"];
+  readonly text: string;
+  readonly author: { readonly kind: "user" | "app" } | { readonly kind: "bot"; readonly bot: number; readonly name: string };
+  readonly delivery: number;
+  readonly message: number;
+  readonly room: { readonly id: number; readonly name: string } | null;
+  readonly state: DeliveryState;
+};
+
+export interface QueueStore {
+  sentWith(bot: number, marks: readonly string[]): readonly Sent[];
+  openOf(bot: number): readonly Delivery[];
+  claim(bot: number, choose: (line: Line) => Choice, nowMilliseconds: number): Letter | null;
+  change(delivery: number, decide: Decide, nowMilliseconds: number): SavedChange | null;
+  saveUserMessage(message: { readonly project: number; readonly to: readonly number[]; readonly text: string }, nowMilliseconds: number): { readonly kind: "saved"; readonly message: number } | { readonly kind: "botNotFound" };
+  pause(sinceMilliseconds: number | null): void;
+  goOn(bot: number, nowMilliseconds: number): void;
+  emptyBox(session: number): void;
+  releasePair(bot: number, other: number, nowMilliseconds: number): void;
+}

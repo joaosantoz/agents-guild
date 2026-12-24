@@ -1,11 +1,13 @@
 import type { DatabaseSync } from "node:sqlite";
 import { normalName } from "../../core/ports/names.ts";
+import type { DeliveryRules } from "../../core/ports/deliveries.ts";
 import type { BotMessage, Store } from "../../core/ports/store.ts";
+import type { Deliveries } from "./deliveries.ts";
 import { inTransaction } from "./rows.ts";
 
 type Author = { readonly bot: number; readonly project: number };
 
-export function createMessages(database: DatabaseSync): Pick<Store, "saveMessage" | "messagesOf" | "cancelMessage"> {
+export function createMessages(database: DatabaseSync, { changeAll }: Deliveries, rules: DeliveryRules): Pick<Store, "saveMessage" | "messagesOf" | "cancelMessage"> {
   function authorOf(session: number): Author | null {
     const row = database.prepare("select bot.id, bot.project from session join bot on bot.id = session.bot where session.id = ? and session.ended_ms is null and bot.removed_ms is null").get(session);
     return row ? { bot: Number(row["id"]), project: Number(row["project"]) } : null;
@@ -37,7 +39,7 @@ export function createMessages(database: DatabaseSync): Pick<Store, "saveMessage
     messagesOf: (session, limit) => {
       const author = authorOf(session);
       if (!author) return [];
-      return database.prepare("select id, text, created_ms from message where author_bot = ? order by id desc limit ?").all(author.bot, limit).map((row) => ({
+      return database.prepare("select id, text, created_ms from message where author_bot = ? and room is null and exists (select 1 from delivery where delivery.message = message.id) order by id desc limit ?").all(author.bot, limit).map((row) => ({
         id: Number(row["id"]),
         text: String(row["text"]),
         createdAtMilliseconds: Number(row["created_ms"]),
@@ -48,10 +50,10 @@ export function createMessages(database: DatabaseSync): Pick<Store, "saveMessage
     cancelMessage: (session, message, nowMilliseconds) =>
       inTransaction(database, () => {
         const author = authorOf(session);
-        const isTheirs = author && database.prepare("select 1 from message where id = ? and author_bot = ?").get(message, author.bot);
+        const isTheirs = author && database.prepare("select 1 from message where id = ? and author_bot = ? and room is null and exists (select 1 from delivery where delivery.message = message.id)").get(message, author.bot);
         if (!isTheirs) return { kind: "notFound" };
         const waiting = database.prepare("select bot.name from delivery join bot on bot.id = delivery.bot where delivery.message = ? and delivery.state = 'waiting' order by delivery.id").all(message);
-        database.prepare("update delivery set state = 'cancelled', reason = 'cancelled by its author', ended_ms = ? where message = ? and state = 'waiting'").run(nowMilliseconds, message);
+        changeAll("delivery.message = ?", message, rules.cancelledByAuthor, nowMilliseconds);
         return { kind: "cancelled", bots: waiting.map(({ name }) => String(name)) };
       }),
   };

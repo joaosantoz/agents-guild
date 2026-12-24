@@ -4,6 +4,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import type { NewBot, Store } from "../server/core/ports/store.ts";
+import { deliveryRules } from "../server/core/team/queue.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 
 type Place = { readonly store: Store; readonly folder: string; readonly path: string; readonly bot: (changes?: Partial<NewBot>) => NewBot };
@@ -11,7 +12,7 @@ type Place = { readonly store: Store; readonly folder: string; readonly path: st
 async function place(context: TestContext): Promise<Place> {
   const folder = temporaryFolder(context);
   ["Ana", "Bia"].forEach((name) => mkdirSync(join(folder, name)));
-  const { store, close } = await openTeam({ folder: join(folder, "team"), now: () => 1 });
+  const { store, close } = await openTeam({ rules: deliveryRules, folder: join(folder, "team"), now: () => 1 });
   context.after(close);
   assert.deepEqual(store.createProject({ name: "one", cardPrefix: "ONE" }), { kind: "created", id: 1 });
   return { store, folder, path: join(folder, "team", "team.db"), bot: (changes) => ({ project: 1, name: "ana", agent: "droid", folder: join(folder, "Ana"), description: "writes the tests", reusesFolder: false, ...changes }) };

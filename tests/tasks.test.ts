@@ -23,6 +23,7 @@ function fixture(changes: Partial<Worktrees> = {}, open: () => Promise<{ machine
     checkBranch: async () => (calls.push("branch"), { kind: "free" }),
     findFolder: async (_machine, root, name) => (calls.push("folder"), { path: `/real${root}/${name}`, isTaken: false }),
     create: async ({ branch, baseCommit, path }) => (calls.push(`create ${branch} ${baseCommit} ${path}`), { kind: "created" }),
+    changesSince: async () => assert.fail("a task reads no changes"),
     ...changes,
   };
   const tasks = createTasks({
@@ -45,7 +46,7 @@ test("a task checks the base, the branch and the folder, and opens the agent in 
   const { tasks, calls, opened } = fixture();
   assert.deepEqual(await tasks.start("1", request), { kind: "started", address: "coder.example/t3", worktreePath: "/real/trees/fix-a" });
   assert.deepEqual(calls, ["base", "branch", "folder", "create fix/a abc /real/trees/fix-a", "open"]);
-  assert.deepEqual(opened, [{ machine: "coder.example", name: "task-1a2b3c4d", directory: "/real/trees/fix-a", labels: { "guild.repository": "example", "guild.branch": "fix/a" }, command: ["devin", "--", request.prompt] }]);
+  assert.deepEqual(opened, [{ machine: "coder.example", name: "task-1a2b3c4d", directory: "/real/trees/fix-a", labels: { "guild.repository": "example", "guild.branch": "fix/a", "guild.base": "abc" }, command: ["devin", "--", request.prompt] }]);
 });
 
 test("a wrong field is refused before anything runs", async () => {

@@ -1,4 +1,5 @@
 import { TerminalsError, type CommandResult, type Terminals } from "../../core/ports/terminals.ts";
+import { changesReader } from "./changes.ts";
 import type { BranchUse, Creation, NewWorktree, RepositoryPlace, Worktrees } from "../../core/ports/worktrees.ts";
 
 const checkSeconds = 30;
@@ -57,6 +58,7 @@ export function createWorktrees(terminals: Pick<Terminals, "run">): Worktrees {
   }
 
   return {
+    changesSince: changesReader(terminals),
     findBase: async (repository, reference) => {
       const found = await git(repository, "rev-parse", "--verify", "--quiet", "--end-of-options", `${reference}^{commit}`);
       if (found.exitCode === 1) return null;

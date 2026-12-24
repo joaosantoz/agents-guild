@@ -90,16 +90,16 @@ Dotted lines are the team, which comes after version 1.
 | --- | --- | --- |
 | Terminals | the live list and its changes, which machines are reachable, [if a terminal can receive a message](#which-terminals-receive-messages), open, close, how a terminal ended, attach, type a message, interrupt, run a command on a machine | `hc` |
 | Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to begin a conversation with a chosen id and how to resume it | `droid`, `devin`, and `claude` for the team |
-| Conversations | which conversation received a message and where in it, what was written since a position, in parts, and if a conversation exists | `claude`, `droid`, `devin` |
+| Conversations | which conversation received a message and where in it, what was written since a position, in parts, the last part and the ones before it for the page, and if a conversation exists | `claude`, `droid`, `devin` |
 | Machines | the list, turn on, turn off, the date of deletion | `coder` |
-| Worktrees | check the base and the branch, create the worktree | `git`, which runs through the port of terminals |
+| Worktrees | check the base and the branch, create the worktree, and read what a task changed, only when someone asks | `git`, which runs through the port of terminals |
 | Store | the queue, the rooms and the board of the team | `node:sqlite` |
 | Processes | the parents of a process, to know which bot runs the command | `ps` |
 | Folders | the real path of the folder of a bot, and a new file in it that never replaces one that exists | `files` |
 
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
 - **An adapter may answer `unknown`.** Agents don't all show the same things, and the screen never turns `unknown` into "nothing".
-- **`adapters/lines` fulfils no port by itself.** Claude Code and Droid write one JSON text on each line of a file. This module has what the two readers share, and only they import it. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory.
+- **`adapters/lines` fulfils no port by itself.** Claude Code and Droid write one JSON text on each line of a file. This module has what the two readers share, and only they import it. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory. The page reads 256 KB at a time and lets the queue of the team go first between two of these steps.
 - **`adapters/devin` also uses `node:sqlite`,** because Devin keeps its conversations in a database. It opens the file only for reading, on each request, and closes it at the end.
 - `main` builds the core with the adapters and gives it to `http`, which receives everything from the core and never imports a port.
 - The rules are pure functions without Node: how an event changes the state, why a terminal has no message box, and the next state of a delivery. They take the time as an argument.
@@ -269,7 +269,7 @@ The user releases it with one button, "The box is empty", after looking at the t
 
 The app doesn't see text typed, or a Stop made, in Herdr or in another window. For typed text there is still the wait of `draft_wait`. A Stop made there has no protection.
 
-Version 1 keeps this in memory. After the server starts, it doesn't know what happened to the terminals that already existed, so it asks about the box once for each one, before its first message.
+Version 1 keeps this in memory. After the server starts, it doesn't know what happened to the terminals that already existed, so it asks about the box once for each one, before its first message. A terminal is new only if the server saw Herdr create it, so one that was created while its workspace wasn't connected is asked about too. The clocks of the two machines aren't compared.
 
 The rules above have a cost for the user: an agent opened by hand inside a shell, as Herdr does, can be watched and typed into, but has no message box. If that agent ends, its shell stays at the same address and would run the message.
 
@@ -285,9 +285,15 @@ The adapter of `hc` reports what `hc` answered, and only the core says "sent" to
 
 `hc` also answers `started: true` for an agent that was already working, so `started` alone never becomes "sent". In version 1 there is no other proof, because the server doesn't read the conversations. The user checks a message that is "not confirmed" in the terminal beside the box.
 
+### Stop
+
+`Stop` runs `hc interrupt`, which presses Esc in a terminal that reports its status and Ctrl+C in one that doesn't. Ctrl+C can end a program, so the button works only while the status is `working` or `blocked`, read again right before the press, in a terminal that can receive a message. The terminal is held even if the answer of `hc` is lost. Droid and Devin weren't tested.
+
 ### When the agent is working
 
-The message box waits. It keeps the text, says that it waits for the agent, and asks the server to send it when the agent is `idle` or `done`. The user can edit or cancel the text meanwhile. To interrupt the agent, the user presses Stop or types in the terminal. Version 1 has no queue: the text lives only in the page, and closing the page sends nothing.
+A message with a control character other than a tab and a line break is refused before `hc send`, by the same rule as [the queue of the team](#how-a-bot-writes-to-another).
+
+The message box waits. It keeps the text, says that it waits for the agent, and asks the server to send it when the agent is `idle` or `done`. The user can edit or cancel the text meanwhile. If something was typed or stopped in the terminal while the message waited, the server refuses it, because a key such as Enter may have opened a menu that would take the text. To interrupt the agent, the user presses Stop or types in the terminal. Version 1 has no queue: the text lives only in the page, and closing the page sends nothing.
 
 The agent can start to work between the change of state and the send, so the core reads the state again right before it calls the adapter:
 
@@ -316,7 +322,7 @@ Direct messages, answers in rooms and cards use one table and one set of states.
 stateDiagram-v2
   [*] --> waiting
   waiting --> sending: claimed in the database
-  waiting --> cancelled: by the user, or by the bot that wrote it
+  waiting --> cancelled: by the user, by the bot that wrote it, or because the bot left the room
   sending --> waiting: one of the five errors that prove nothing was typed
   sending --> arrived: the same errors, in another try after an error of the model
   sending --> arrived: its mark is in the conversation
@@ -363,7 +369,9 @@ sequenceDiagram
 - **A `failed` turn holds nothing.** The errors 400 and 429 of the API left the box of Claude Code empty. With a hold, a limit of use reached at night would stop the bot until the user came back.
 - **The queue types only in terminals that this server opened for the bot,** and only if they [can receive messages](#which-terminals-receive-messages). It compares `address` and `created_ms` with the session saved in the database.
 - **`sending` is on disk before the text leaves.** The database uses `synchronous = full`, and also `fullfsync` and `checkpoint_fullfsync`: without them, macOS can leave the data in the memory of the disk, and a power cut would lose it. They change nothing on Linux.
-- **In doubt, the app never sends it again.** No message is promised to arrive exactly once. The promise is that none is repeated by the app and none disappears without a notice.
+- **A notice is a message of the app, saved with the change that it tells.** It goes through the same queue, so a stop of the server neither loses it nor sends it twice. A removed bot gets none.
+- **A bot and another one are held together after 120 messages in 120 minutes.** Their messages wait until the user releases the pair or writes to one of the two.
+- **In doubt, the app never sends it again.** No message is promised to arrive exactly once. The promise is that none is repeated by the app and none disappears without a notice. The exception is a team restored from a copy: its waiting messages are cancelled with the reason saved, and the bots that wrote them get no notice.
 - A bot waits for its current turn to end before it receives the next message, also from the user. To interrupt, the user types in the terminal or presses Stop.
 - The app says that a bot stopped only after its status leaves `working`.
 
@@ -384,6 +392,23 @@ A bot runs `bin/team` in its terminal, and the command sends one request to `tea
 
 A socket path can have 103 bytes. A longer `team.folder` is refused before the database is created.
 
+### How a room calls its bots
+
+A message in a room makes a delivery only for the bots that it calls. `@name` calls one member, and `@everyone`, which only the user can write, calls all of them. `@@name` calls nobody, and neither does a name in code, a link or a quote. If the user writes no name, the last bot that wrote is called. When that bot was removed or left the room, nobody is called and the user is told why.
+
+- **After three answers in a row, a bot calls nobody.** The answers are counted from the last message of the user. A call over this limit is saved, and the user can still make it.
+- **One delivery has everything that the bot hasn't seen.** Its text is made in the claim, so it has the names and messages of that moment. A bot has at most one waiting delivery in each room, and new calls join it.
+- **Calls go whole. The other messages have a limit,** because a bot that was away for long would pay for all of them. It gets the last message of the user whole, if there is space for it. Of the others, it gets the 30 newest, each cut after 6,000 characters and with at most 40,000 bytes together. The text says how many were left out, and they count as seen.
+- If the calls don't fit in 100,000 bytes, the first ones go, and the same claim creates a delivery for the others. A single call over the limit is cut, and says by how much.
+- **`mention` says which calls still wait, and which delivery carried each one.** A refused send, "Call again" and "Send again" make the calls of that delivery wait again. A call that the user cancelled comes later only as a message of the room.
+- **`member.seen` moves when the delivery arrives,** in the same transaction. In doubt it stays. If the mark disappears later, it goes back to `delivery.read_from`, unless a newer delivery has already moved it. The next delivery then brings those messages again, and tells the bot that they may be repeated.
+- A new member starts with `seen` at 0, under the same limit. When a bot leaves, its calls stop waiting, and they don't come back if it joins again.
+- "Call again" and "Send again" never leave two deliveries waiting. "Call again" is refused while another delivery of that bot in the room is open. It brings back the calls that no later delivery has carried, and is refused if there are none. "Send again" uses the one that waits and says so.
+- If `hc` refuses the text of a room, its delivery waits again. If another call already waits there, its message goes with that one instead. If the bot is no longer a member, the delivery is cancelled. A waiting delivery without a text for its bot is cancelled at the next claim, so it doesn't stop the messages behind it.
+- When a bot leaves or the room is removed, its waiting deliveries are cancelled with the reason. The bots that wrote get no notice about a delivery in a room, because its state is in the room.
+
+Posting the answer of a turn in the room isn't built yet. Until then, the database refuses to save it.
+
 ### When a turn ends
 
 The queue reads the end of a turn after the agent stops, which in `hc` is `idle`, `done` or `error`. Claude Code reported `done` up to 239 ms before the last line of its conversation. So the queue waits until the conversation hasn't changed for 2 s. A turn without an end becomes `interrupted` only after 20 s. Both times are choices with a margin.
@@ -402,6 +427,17 @@ What happened in the real Claude Code 2.1.358, with a made-up API in the place o
 | An answer that ends with `refusal` | Claude Code tried again by itself. After the last `refusal`, the status was `error`, and the last line was marked as an error of the API |
 
 Droid and Devin: not tested. [Gate G2](plan.md#g2-messages-survive-a-stop-of-the-workspace) asks the same questions of them.
+
+### How the page reads a conversation
+
+`GET /api/team/bots/ID/conversation` gives the last part of the last conversation of a bot, also when the bot is off. The answer has two positions. With `before`, the page asks for the part before one of them while the user scrolls up, and with `after` for what was written since. The page never names a file: the server finds the conversation in the last session of the bot.
+
+- **The database decides who wrote a message.** The mark must be of a delivery to this bot, and the text under the header must be the text of that delivery, apart from the kind of line break and spaces at its end. Everything else that the agent received is shown as typed in the terminal. Someone who copies a real header and writes other words under it gets no author.
+- **The text of a room isn't checked.** The server puts it together when it sends it and doesn't keep it, so there is nothing to compare. When the mark is of a room delivery to this bot, the page gets the room and the state of the delivery, with the text exactly as the agent received it, header included. That entry has no author, because its words could be of someone who copied the header.
+- **One entry can hold several messages,** because a stopped message may go out together with the next one. Each message keeps its own author and state, and the text between them is shown as typed.
+- **A position has a digest of the 4 KB before it.** If the file was cut or replaced, the digest is different: the server sends the last part again and says that it started again. After `/clear`, the position belongs to another conversation, and the same happens. For Devin the position has the number and the time of a message.
+- **A part ends at about 150,000 characters of text, or after 8 MB of the conversation.** One message can be longer than that, so the server also cuts each text at 64 KB and all the texts of an answer at 512 KB, and gives the whole size beside a text that was cut.
+- **The parts read back are the entries that the queue reads forward.** A test compares them for each agent, also while the conversation grows.
 
 ### When the server or the machine stops
 
@@ -472,6 +508,30 @@ The agent received nothing.
 
 These tests have limits. The VM shares its kernel with the host, so only the files on LazyFS lose what was not synced, and the state of `hc` did not go through a real loss of power. LazyFS imitates the disk. The stand-in looks for the number of the message, not for a random mark. The send was cut while it waited, not while it typed. Droid, Devin and Coder were not tested.
 
+## Board
+
+The board records work and types in no terminal. A card is in Backlog, To do, Doing or Done, and it changes column only when somebody moves it. Its number comes from a counter of the project, so `ONE-1` and `TWO-1` can both exist and the number of a removed card isn't used again.
+
+Every change says the `version` of the card that it read. If the card has another version, the change is refused and the answer brings the present card. An approval follows the same rule, so nobody approves a text that changed after they read it.
+
+| Action | Who can do it |
+| --- | --- |
+| Create a card, or comment on one | the user and any bot of the project |
+| Edit, move or assign a card | the user, a bot with `manage the board`, and the bot that created the card or has it |
+| Approve | the user, and a bot with `manage the board` if the idea isn't its own and the user hasn't approved the card yet |
+| Take back an approval | the user. A bot with `manage the board` takes back only the ones that bots gave |
+| Fix a card in its place, remove one, or give `manage the board` | only the user |
+
+- **The idea belongs to the bot that created the card,** unless it names another bot at the creation. It can't say that the idea came from the user. A bot with the permission could otherwise approve its own idea under that name.
+- **A bot says why it approves a card or takes an approval back.** The reason stays in the history. The user can leave it out.
+- **An edit keeps the approval.** The card shows which of its title, details and "done when" changed since the last approval, with the text before and after. These come from the history, and a new approval starts the count again.
+- **A bot can't move a card that the user fixed,** or put above it a card that was below it or in another column.
+- **When a bot is removed,** its cards stay on the board without a bot, and the app writes this in their history. Who created the card and whose idea it was don't change.
+
+The change, its rows in `card_change` and the new version are one transaction, which also reads the permission of the bot. A comment is a row of `card_change` too. It needs no version and doesn't change it, because a comment would otherwise refuse the edit that somebody else is writing.
+
+The order of a column is a whole number for each card. A move writes again only the numbers that change: from the last to the first place of a column with 200 cards, the median was 6 ms and the slowest of 50 moves took 17 ms, on a busy Mac.
+
 ## Data of the team
 
 ```mermaid
@@ -484,11 +544,20 @@ erDiagram
   BOT |o--o{ MESSAGE : writes
   ROOM ||--o{ MEMBER : has
   ROOM |o--o{ MESSAGE : holds
-  CARD |o--o{ MESSAGE : holds
+  CARD ||--o{ CARD_CHANGE : "keeps every"
+  CARD |o--o| CARD_CHANGE : "is approved by"
+  BOT |o--o{ CARD_CHANGE : makes
+  BOT ||--o{ PERMISSION : has
   MESSAGE ||--o{ DELIVERY : "goes out as"
+  MESSAGE ||--o{ MENTION : names
+  BOT ||--o{ MENTION : "is named in"
+  ROOM |o--o{ DELIVERY : "is read in"
   BOT ||--o{ DELIVERY : receives
   SESSION |o--o{ DELIVERY : "gets it in"
   DELIVERY ||--o{ MARK : "keeps every"
+  DELIVERY ||--o{ NOTICE : "is told in"
+  NOTICE ||--|| MESSAGE : is
+  BOT ||--o{ PAIR_HOLD : "is held with another in"
   DELIVERY |o--o| MESSAGE : "is answered by"
   BOT |o--o{ CARD : "works on"
   PROJECT {
@@ -504,6 +573,7 @@ erDiagram
     text folder
     text description "how the other bots see it"
     int removed_ms
+    int went_on_ms "failures after it count"
   }
   SESSION {
     int id PK
@@ -514,15 +584,35 @@ erDiagram
     text held "why its box can't be trusted"
     int ended_ms
   }
+  ROOM {
+    int id PK
+    int project FK
+    text name
+    int removed_ms
+  }
+  MEMBER {
+    int room PK
+    int bot PK
+    int position
+    int joined_after "last message before it joined"
+    int seen "last message that arrived"
+  }
+  MENTION {
+    int message PK
+    int bot PK
+    int position
+    text kind "call, over the limit or name"
+    int waits "no delivery carries it yet"
+    int carried_by FK
+  }
   MESSAGE {
     int id PK
     int project FK
     text author "user, bot or app, never empty"
     int author_bot FK
     int room FK
-    int card FK
     text text
-    int depth "calls since the user wrote"
+    int depth "answers since the user wrote"
   }
   DELIVERY {
     int id PK
@@ -532,7 +622,27 @@ erDiagram
     text mark FK "the last one, new at each send"
     text state
     text reason "why it waits or ended"
+    int tries "after an error of the model"
+    int next_ms
+    int permanent_failures
+    int unknown_ms "the first unknown error"
     int answer FK
+    int room FK
+    int read_from "seen by the bot at the claim"
+    int read_to FK
+    int answer_depth
+  }
+  NOTICE {
+    int delivery PK
+    text kind PK "one for each delivery and kind"
+    int message FK
+  }
+  PAIR_HOLD {
+    int id PK
+    int first_bot FK
+    int second_bot FK
+    int held_ms
+    int released_ms
   }
   MARK {
     text text PK
@@ -540,13 +650,38 @@ erDiagram
     text kind "message or go on"
     int sending_ms
     int arrived_ms
+    int refused_ms "hc typed nothing"
   }
   CARD {
     int id PK
     int project FK
+    int number "its own in the project"
     text title
-    text state
+    text details
+    text done_when
+    text place "backlog, todo, doing or done"
+    int position
+    int is_fixed "only the user moves it"
     int bot FK
+    int created_by FK "empty for the user"
+    int idea_of FK "empty for the user"
+    int approval FK
+    int version
+    int removed_ms
+  }
+  CARD_CHANGE {
+    int id PK
+    int card FK
+    text author "user, bot or app"
+    int author_bot FK
+    text field
+    text previous
+    text value
+    text reason
+  }
+  PERMISSION {
+    int bot PK
+    text name PK "manage the board"
   }
 ```
 

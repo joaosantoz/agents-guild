@@ -27,6 +27,8 @@ const running = known({ kind: "listed", workspaces: [{ name: "example", machine:
 
 async function thirdAgentLive() {
   const live = followAgents({
+    heldBecause: () => null,
+    onCreated: () => undefined,
     agents: [thirdAgent],
     terminals: {
       machines: async () => [{ name: "coder.example", state: "connected" }],

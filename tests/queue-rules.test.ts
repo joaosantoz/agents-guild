@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { afterEvent, type Author, type Delivery, newDelivery } from "../server/core/team/delivery.ts";
+import type { Author, Delivery } from "../server/core/ports/deliveries.ts";
+import { afterEvent, newDelivery } from "../server/core/team/delivery.ts";
 import { nextDelivery, type Obstacle, obstacleOf, type Situation } from "../server/core/team/obstacles.ts";
 import { pairLimitOf } from "../server/core/team/pairs.ts";
 import { isTurnOver } from "../server/core/team/turn-end.ts";

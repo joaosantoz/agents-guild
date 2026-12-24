@@ -1,41 +1,12 @@
+import type { RoomClosing } from "../ports/rooms.ts";
+import type { Author, Change, Delivery, Mark, Reason, Retries } from "../ports/deliveries.ts";
 import type { SendReport } from "../ports/terminals.ts";
-import { type Notice, noticeOf } from "./notices.ts";
-import { afterFailure, noRetries, type Retries } from "./retries.ts";
+import { noticeOf } from "./notices.ts";
+import { afterFailure, noRetries } from "./retries.ts";
 import type { Turn } from "./turn.ts";
 
 const proofMilliseconds = 20_000;
 const refusedMilliseconds = 5000;
-
-export type DeliveryState = "waiting" | "sending" | "arrived" | "unconfirmed" | "finished" | "failed" | "interrupted" | "cancelled";
-
-export type Author = { readonly kind: "user" | "app" } | { readonly kind: "bot"; readonly bot: number };
-
-export type Mark = {
-  readonly text: string;
-  readonly kind: "message" | "goOn";
-  readonly sendingAtMilliseconds: number;
-  readonly arrivedAtMilliseconds: number | null;
-};
-
-export type Reason = {
-  readonly kind:
-    | Extract<SendReport, { readonly kind: "refused" }>["reason"]
-    | "noProof" | "markGone" | "terminalEnded" | "stopped" | "withoutEnd" | "modelError" | "tooManyFailures" | "tooLongInDoubt"
-    | "cancelledByUser" | "cancelledByAuthor" | "sentAgain" | "gaveUp" | "botRemoved" | "botRemovedInDoubt";
-  readonly detail: string | null;
-};
-
-export type Delivery = {
-  readonly id: number;
-  readonly author: Author;
-  readonly state: DeliveryState;
-  readonly session: number | null;
-  readonly marks: readonly Mark[];
-  readonly reason: Reason | null;
-  readonly arrivedAtMilliseconds: number | null;
-  readonly endedAtMilliseconds: number | null;
-  readonly retries: Retries;
-};
 
 export type DeliveryEvent =
   | { readonly kind: "claimed"; readonly session: number; readonly mark: string }
@@ -45,15 +16,12 @@ export type DeliveryEvent =
   | { readonly kind: "turnRead"; readonly mark: string; readonly turn: Turn }
   | { readonly kind: "terminalEnded"; readonly mark: string; readonly turn: Turn }
   | { readonly kind: "cancelled"; readonly by: "user" | "author" }
-  | { readonly kind: "sentAgain" | "triedNow" | "gaveUp" | "botRemoved" };
-
-export type Change = {
-  readonly delivery: Delivery;
-  readonly holds: "stopped" | "unconfirmed message" | null;
-  readonly sendsAgain: boolean;
-  readonly arrivedLate: boolean;
-  readonly notice: Notice | null;
-};
+  | { readonly kind: "sendDoubted" }
+  | { readonly kind: "sentAgain" }
+  | { readonly kind: "triedNow" }
+  | { readonly kind: "gaveUp" }
+  | { readonly kind: "roomClosed"; readonly because: RoomClosing }
+  | { readonly kind: "botRemoved" };
 
 type Step = Pick<Change, "delivery"> & Partial<Pick<Change, "holds" | "sendsAgain" | "arrivedLate">>;
 type EventOf<Kind extends DeliveryEvent["kind"]> = Extract<DeliveryEvent, { readonly kind: Kind }>;
@@ -129,6 +97,7 @@ const rules: Rules = {
     if (turn.kind === "finished") return { delivery: ended(delivery, "finished", null, now) };
     return { delivery: turn.kind === "failed" ? ended(delivery, "failed", because("terminalEnded", turn.reason), now) : ended(delivery, "interrupted", because("terminalEnded"), now) };
   },
+  sendDoubted: (delivery) => (delivery.state === "sending" ? { delivery: doubted(delivery, because("noProof")) } : null),
   cancelled: (delivery, { by }, now) => {
     if (delivery.state === "waiting") return { delivery: ended(delivery, "cancelled", because(by === "user" ? "cancelledByUser" : "cancelledByAuthor"), now) };
     if (delivery.state !== "unconfirmed" || by !== "user") return null;
@@ -140,6 +109,7 @@ const rules: Rules = {
   },
   triedNow: (delivery, _event, now) => (isWaitingToTryAgain(delivery) ? { delivery: { ...delivery, retries: { ...delivery.retries, nextAtMilliseconds: now } } } : null),
   gaveUp: (delivery, _event, now) => (isWaitingToTryAgain(delivery) ? { delivery: ended(delivery, "failed", because("gaveUp", delivery.reason?.detail), now) } : null),
+  roomClosed: (delivery, { because: kind }, now) => (delivery.state === "waiting" ? { delivery: ended(delivery, "cancelled", because(kind), now) } : null),
   botRemoved: (delivery, _event, now) => {
     if (delivery.state === "waiting") return { delivery: ended(delivery, "cancelled", because("botRemoved"), now) };
     if (delivery.state === "unconfirmed") return { delivery: ended(delivery, "cancelled", because("botRemovedInDoubt"), now) };
@@ -155,5 +125,6 @@ export function afterEvent<Kind extends DeliveryEvent["kind"]>(delivery: Deliver
   const step = rules[event.kind](delivery, event, now);
   if (!step) return null;
   const { holds = null, sendsAgain = false, arrivedLate = false } = step;
-  return { delivery: step.delivery, holds, sendsAgain, arrivedLate, notice: noticeOf(delivery, step.delivery, arrivedLate) };
+  const answer = step.delivery.state === "finished" && "turn" in event && event.turn.kind === "finished" ? event.turn.answer : "";
+  return { delivery: step.delivery, answer: answer || null, holds, sendsAgain, arrivedLate, notice: noticeOf(delivery, step.delivery, arrivedLate) };
 }

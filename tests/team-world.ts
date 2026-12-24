@@ -10,6 +10,7 @@ import { type Address, formatAddress } from "../server/core/ports/address.ts";
 import type { Conversations } from "../server/core/ports/conversations.ts";
 import { type NewTerminal, type Terminal, type TerminalEnd, TerminalsError, type Terminals } from "../server/core/ports/terminals.ts";
 import { createSessions, type Sessions } from "../server/core/team/sessions.ts";
+import { deliveryRules } from "../server/core/team/queue.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 
 const nothingOpen = async (): Promise<void> => undefined;
@@ -108,12 +109,13 @@ export async function world(context: TestContext, terminals = new FakeTerminals(
     },
     find: async () => (found.conversation === null ? null : { conversation: found.conversation, position: "0:0", arrivedAtMilliseconds: found.arrivedAtMilliseconds }),
     read: () => assert.fail("nothing is read"),
+    readPage: () => assert.fail("nothing is read"),
   };
   const ids = Array.from({ length: 20 }, (_item, index) => `conversation-${index + 1}`).values();
   let close: () => Promise<void> = nothingOpen;
   const open = async () => {
     await close();
-    const team = await openTeam({ folder: join(folder, "team"), now: () => clock.now });
+    const team = await openTeam({ rules: deliveryRules, folder: join(folder, "team"), now: () => clock.now });
     close = team.close;
     if (!team.store.projects().length) {
       team.store.createProject({ name: "one", cardPrefix: "ONE" });

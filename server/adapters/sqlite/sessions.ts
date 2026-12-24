@@ -1,7 +1,9 @@
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { formatAddress, parseAddress } from "../../core/ports/address.ts";
+import type { DeliveryRules } from "../../core/ports/deliveries.ts";
 import type { BotSession, OffReason, SessionStore } from "../../core/ports/sessions.ts";
 import type { Session } from "../../core/ports/terminals.ts";
+import type { Deliveries } from "./deliveries.ts";
 import { inTransaction } from "./rows.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
@@ -22,7 +24,7 @@ function sessionOf(row: Row): BotSession {
   return { id: Number(row["id"]), openedAtMilliseconds: Number(row["opened_ms"]), terminal: terminalOf(row), conversation: typeof conversation === "string" ? conversation : null };
 }
 
-export function createSessionStore(database: DatabaseSync): SessionStore {
+export function createSessionStore(database: DatabaseSync, { changeAll }: Deliveries, rules: DeliveryRules): SessionStore {
   const one = (sql: string, ...values: readonly (string | number)[]) => database.prepare(sql).get(...values);
   const change = (sql: string, ...values: readonly (string | number | null)[]) => Number(database.prepare(sql).run(...values).changes);
 
@@ -75,7 +77,7 @@ export function createSessionStore(database: DatabaseSync): SessionStore {
 
     isSending: (bot) => one("select 1 from delivery where bot = ? and state = 'sending'", bot) !== undefined,
 
-    doubtSending: (bot) => void change("update delivery set state = 'unconfirmed' where bot = ? and state = 'sending'", bot),
+    doubtSending: (bot, nowMilliseconds) => void inTransaction(database, () => changeAll("delivery.bot = ? and delivery.state = 'sending'", bot, rules.sendDoubted, nowMilliseconds)),
 
     saveConversation: (session, conversation, arrivedAtMilliseconds) =>
       inTransaction(database, () => {
