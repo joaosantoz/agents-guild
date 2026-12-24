@@ -75,8 +75,10 @@ onUnmounted(() => {
 <template>
   <header>
     <h1>agents-guild</h1>
-    <button v-if="state?.team" type="button" :aria-pressed="board === 'shown'" @click="board = board === 'shown' ? 'hidden' : 'shown'">Board</button>
-    <button v-if="state && !isTaskOpen" type="button" @click="isTaskOpen = true">New task</button>
+    <div class="headerActions">
+      <button v-if="state?.team" type="button" :aria-pressed="board === 'shown'" @click="board = board === 'shown' ? 'hidden' : 'shown'">Board</button>
+      <button v-if="state && !isTaskOpen" type="button" @click="isTaskOpen = true">New task</button>
+    </div>
   </header>
   <div role="status" class="notices">
     <p v-for="notice in notices" :key="notice" class="notice">{{ notice }}</p>
@@ -91,7 +93,7 @@ onUnmounted(() => {
       <p v-else-if="state.coder.kind === 'ready'" class="empty">No workspaces.</p>
       <p v-else class="empty">Unknown while Coder doesn't answer.</p>
     </section>
-    <BoardSection v-if="board !== 'closed' && state.team?.kind === 'ready'" v-show="board === 'shown'" :team="state.team" :mark="state.board" :is-shown="board === 'shown'" :ask="ask" />
+    <BoardSection v-if="board !== 'closed' && state.team" v-show="board === 'shown'" :team="state.team" :mark="state.board" :is-shown="board === 'shown'" :ask="ask" />
     <TeamSection v-if="state.team" :team="state.team" :rows="rows" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :ask="ask" @open="open" />
     <section>
       <h2>Agents in workspaces</h2>

@@ -154,3 +154,23 @@ test("no screen of the page turns a text into HTML", () => {
   assert.ok(files.includes("board/CardDialog.vue"));
   assert.deepEqual(files.filter((file) => /v-html|innerHTML|insertAdjacentHTML|outerHTML/.test(readFileSync(`${folder}${file}`, "utf8"))), []);
 });
+
+test("a removed card closes, and one that wasn't removed stays", async () => {
+  const { model, last, shown } = await opened();
+  void model.act("remove");
+  await last("act").answer({ kind: "refused", code: "x", message: "no" });
+  await last("card").answer(done<CardAnswer>({ card: card(1), history: [] }));
+  assert.equal(shown().problem, "no");
+  void model.act("remove");
+  await last("act").answer(done({ card: null }));
+  assert.equal(model.opened.value, null);
+});
+
+test("a new card that was being written stays with its project", async () => {
+  const { model } = await opened();
+  model.newCard.value = { ...model.newCard.value, title: "for one" };
+  void model.show(2);
+  assert.equal(model.newCard.value.title, "");
+  void model.show(1);
+  assert.equal(model.newCard.value.title, "for one");
+});

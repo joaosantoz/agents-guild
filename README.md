@@ -69,6 +69,16 @@ If a workspace or the connection stops answering, the app doesn't send what you 
 
 `Stop` appears while the agent works or asks. It presses the stop key of Herdr, which is Esc for an agent that reports its status. Check that the agent stopped. This wasn't tested with Droid or Devin.
 
+## Board
+
+In a server with a team, the `Board` button shows the cards of each project in four columns: Backlog, To do, Doing and Done. A card says its title, its bot, its priority and who approved it, and if it changed after the approval. Done shows the 20 cards that got there last, and the older ones when you ask.
+
+Open a card to read it, edit it, comment on it, move it, approve it, fix it in its place or remove it. Its history says who did what. Only you give a bot `manage the board`, below the columns, and the page asks before it does.
+
+A change that a bot makes appears by itself. What you are writing stays, and the new text of the card shows beside it. If the title, details or "done when" change while the card is open, you say that you read them before you can approve.
+
+The text that you write in a card and don't save is kept while the page is open. A reload loses it.
+
 ## Configuration
 
 The configuration is one JSON file, in `~/.config/agents-guild/config.json`:

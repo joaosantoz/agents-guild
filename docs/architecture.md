@@ -126,7 +126,7 @@ server/
     files/  ps/                         (after version 1)
 web/
   agents/  terminals/  tasks/  workspaces/
-  team/                                 (after version 1)
+  team/  board/                         (after version 1)
 tests/
   fakes/  fixtures/
 ```

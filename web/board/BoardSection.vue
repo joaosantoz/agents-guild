@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { cardPlaces } from "../../contract/board.ts";
-import type { TeamView } from "../../contract/team.ts";
+import type { TeamState, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import CardDialog from "./CardDialog.vue";
@@ -10,7 +10,7 @@ import NewCardDialog from "./NewCardDialog.vue";
 import { boardRequests } from "./requests.ts";
 import { authorName, placeNames } from "./text.ts";
 
-const { team, mark, ask, isShown } = defineProps<{ readonly team: TeamView; readonly mark: string | null; readonly ask: Ask; readonly isShown: boolean }>();
+const { team, mark, ask, isShown } = defineProps<{ readonly team: NonNullable<TeamState>; readonly mark: string | null; readonly ask: Ask; readonly isShown: boolean }>();
 
 const model = createBoardModel(boardRequests(ask), () => crypto.randomUUID(), shallowRef);
 const project = computed(() => model.project.value);
@@ -18,11 +18,13 @@ const list = computed(() => model.list.value);
 const listProblem = computed(() => model.listProblem.value);
 const opened = computed(() => model.opened.value);
 const isCreating = ref(false);
+const known = computed<TeamView | null>((previous) => (team.kind === "ready" ? team : (previous ?? null)));
+const projects = computed(() => known.value?.projects ?? []);
 const candidate = shallowRef<{ readonly id: number; readonly name: string } | null>(null);
 
-const bots = computed(() => team.bots.filter((bot) => bot.project === project.value));
-const prefix = computed(() => team.projects.find(({ id }) => id === project.value)?.cardPrefix ?? "");
-const botName = (id: number) => team.bots.find((bot) => bot.id === id)?.name ?? "a removed bot";
+const bots = computed(() => (known.value?.bots ?? []).filter((bot) => bot.project === project.value));
+const prefix = computed(() => projects.value.find(({ id }) => id === project.value)?.cardPrefix ?? "");
+const botName = (id: number) => known.value?.bots.find((bot) => bot.id === id)?.name ?? "a removed bot";
 const columns = computed(() => cardPlaces.map((place) => ({ place, lines: list.value?.lines.filter((line) => line.place === place) ?? [] })));
 const doneLeft = computed(() => (list.value ? list.value.doneCount - list.value.lines.filter((line) => line.place === "done").length : 0));
 
@@ -33,9 +35,10 @@ function choose(next: number): void {
 
 function manage(bot: { readonly id: number; readonly name: string }, event: Event): void {
   const box = event.target as HTMLInputElement;
-  if (!box.checked) return void model.setManager(bot.id, false);
-  box.checked = false;
-  candidate.value = bot;
+  const isWanted = box.checked;
+  box.checked = !isWanted;
+  if (isWanted) candidate.value = bot;
+  else void model.setManager(bot.id, false);
 }
 
 function give(): void {
@@ -44,10 +47,10 @@ function give(): void {
 }
 
 onMounted(() => {
-  const [first] = team.projects;
+  const [first] = projects.value;
   if (first) choose(first.id);
 });
-watch(() => team.projects[0]?.id, (first) => {
+watch(() => projects.value[0]?.id, (first) => {
   if (first !== undefined && project.value === null) choose(first);
 });
 watch(() => [mark, isShown] as const, () => {
@@ -61,12 +64,13 @@ watch(() => [mark, isShown] as const, () => {
       <h2 id="board-title">Board</h2>
       <div v-if="project !== null" class="tools">
         <select :value="project" aria-label="Project" @change="choose(Number(($event.target as HTMLSelectElement).value))">
-          <option v-for="{ id, name } in team.projects" :key="id" :value="id">{{ name }}</option>
+          <option v-for="{ id, name } in projects" :key="id" :value="id">{{ name }}</option>
         </select>
         <button type="button" @click="isCreating = true">New card</button>
       </div>
     </header>
-    <p v-if="!team.projects.length" class="empty">Create a project in Team, and then its cards.</p>
+    <p v-if="!known" class="problem" role="alert">The app can't read the team now.</p>
+    <p v-else-if="!projects.length" class="empty">Create a project in Team, and then its cards.</p>
     <p v-if="listProblem" class="problem" role="alert">{{ listProblem }}</p>
     <template v-if="list">
       <p v-if="!list.lines.length" class="empty">This project has no cards.</p>

@@ -19,12 +19,24 @@ const isLocked = computed(() => card.isSending || card.isGone);
 const theirs = (name: Field) => ({ title: card.card.title, details: card.card.details, doneWhen: card.card.doneWhen, priority: card.card.priority, cardKind: card.card.kind })[name] || "(empty)";
 const valueIn = (event: Event) => (event.target as HTMLInputElement | HTMLSelectElement).value;
 
+function chosen(event: Event, onCard: string): string {
+  const select = event.target as HTMLSelectElement;
+  const { value } = select;
+  select.value = onCard;
+  return value;
+}
+
 function assign(event: Event): void {
-  void model.act("assign", { bot: Number(valueIn(event)) || null });
+  void model.act("assign", { bot: Number(chosen(event, String(card.card.bot ?? ""))) || null });
 }
 
 function move(event: Event): void {
-  void model.act("move", { place: valueIn(event) as CardPlace, before: null });
+  void model.act("move", { place: chosen(event, card.card.place) as CardPlace, before: null });
+}
+
+function fix(event: Event): void {
+  (event.target as HTMLInputElement).checked = card.card.isFixed;
+  void model.act("fix", { isFixed: !card.card.isFixed });
 }
 
 function decide(action: "approve" | "unapprove"): void {
@@ -101,7 +113,7 @@ onMounted(() => dialog.value?.showModal());
         </select>
       </label>
       <label class="wide check">
-        <input type="checkbox" :checked="card.card.isFixed" @change="model.act('fix', { isFixed: !card.card.isFixed })" />
+        <input type="checkbox" :checked="card.card.isFixed" @change="fix" />
         Fixed in its place, where no bot can move it
       </label>
     </fieldset>

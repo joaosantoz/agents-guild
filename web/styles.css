@@ -547,3 +547,8 @@ dialog.opened {
 .history li + li {
   margin-top: 10px;
 }
+
+.headerActions {
+  display: flex;
+  gap: 10px;
+}

@@ -49,6 +49,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
   const newProblem = box("");
   const isCreating = box(false);
   const kept = new Map<string, CardNotes>();
+  const newCards = new Map<number, NewCard>();
   let doneShown = doneShownFirst;
   let listRead = 0;
   let cardRead = 0;
@@ -118,12 +119,12 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
   function show(next: number): Promise<void> {
     if (project.value === next) return refresh();
     close();
+    if (project.value !== null) newCards.set(project.value, newCard.value);
     project.value = next;
     list.value = null;
     doneShown = doneShownFirst;
-    newCard.value = emptyCard;
+    newCard.value = newCards.get(next) ?? emptyCard;
     newProblem.value = "";
-    sentCard = null;
     return readList();
   }
 
@@ -135,12 +136,13 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     return readCard(ofProject, number);
   }
 
-  async function send<Answer>(request: (ofProject: number, card: Opened) => Promise<Sent<Answer>>, after: (sent: Sent<Answer>, notes: CardNotes) => Partial<CardNotes>): Promise<void> {
+  async function send<Answer>(request: (ofProject: number, card: Opened) => Promise<Sent<Answer>>, after: (sent: Sent<Answer>, notes: CardNotes) => Partial<CardNotes>, takesAway = false): Promise<void> {
     const [ofProject, card] = [project.value, opened.value];
     if (ofProject === null || !card || card.isSending || card.isGone) return;
     change(ofProject, card.number, () => ({ isSending: true, problem: "" }));
     const sent = await request(ofProject, card);
     change(ofProject, card.number, (notes) => ({ ...after(sent, notes), isSending: false }));
+    if (takesAway && sent.kind === "done" && isOpen(ofProject, card.number)) close();
     if (project.value === ofProject) await refresh();
   }
 
@@ -197,6 +199,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
       return send(
         (ofProject, { number, card }) => requests.act(ofProject, number, action, { ...body, version: card.version }),
         (sent) => ({ problem: problemOf(sent, changedSince) }),
+        action === "remove",
       );
     },
 
