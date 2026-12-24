@@ -4,9 +4,9 @@ import { cardPlaces } from "../../contract/board.ts";
 import type { TeamState, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
-import CardDialog from "./CardDialog.vue";
 import { createBoardModel } from "./model.ts";
 import NewCardDialog from "./NewCardDialog.vue";
+import OpenedCard from "./OpenedCard.vue";
 import { boardRequests } from "./requests.ts";
 import { authorName, placeNames } from "./text.ts";
 
@@ -16,7 +16,6 @@ const model = createBoardModel(boardRequests(ask), () => crypto.randomUUID(), sh
 const project = computed(() => model.project.value);
 const list = computed(() => model.list.value);
 const listProblem = computed(() => model.listProblem.value);
-const opened = computed(() => model.opened.value);
 const isCreating = ref(false);
 const known = computed<TeamView | null>((previous) => (team.kind === "ready" ? team : (previous ?? null)));
 const projects = computed(() => known.value?.projects ?? []);
@@ -99,7 +98,7 @@ watch(() => [mark, isShown] as const, () => {
         </label>
       </fieldset>
     </template>
-    <CardDialog v-if="opened" :key="`${project} ${opened.number}`" :model="model" :card="opened" :prefix="prefix" :bots="bots" :bot-name="botName" />
+    <OpenedCard :model="model" :prefix="prefix" :bots="bots" :bot-name="botName" />
     <NewCardDialog v-if="isCreating" :model="model" :bots="bots" @close="isCreating = false" />
     <ConfirmDialog
       v-if="candidate"
