@@ -9,7 +9,7 @@ import { isNew, saveTab, see, storedTab } from "../web/rooms/seen.ts";
 import { alreadyCalledText, authorName, callLine, callsText, removeText, roomNotice, turnLine } from "../web/rooms/text.ts";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
-const call = (state: RoomCallView["state"], changes: Partial<RoomCallView> = {}): RoomCallView => ({ bot: 1, name: "ana", kind: "call", delivery: 7, state, reason: null, detail: null, ...changes });
+const call = (state: RoomCallView["state"], changes: Partial<RoomCallView> = {}): RoomCallView => ({ bot: 1, name: "maple", kind: "call", delivery: 7, state, reason: null, detail: null, ...changes });
 const message = (id: number, ...calls: readonly RoomCallView[]): RoomMessageView => ({ id, atMilliseconds: 0, author: { kind: "user", name: null }, text: `m${id}`, calls });
 const part = (messages: readonly RoomMessageView[], hasMore = false): Read => ({ kind: "done", answer: { messages, hasMore } });
 
@@ -172,22 +172,22 @@ test("a room is new until it is seen, and the open tab stays", () => {
 });
 
 test("each call says its state and reason, and offers what can be done", () => {
-  assert.deepEqual(callLine(call("arrived")), { text: "ana: answering.", action: null });
-  assert.deepEqual(callLine(call("failed", { reason: "error of the model", detail: "overloaded" })), { text: "ana: failed (error of the model: overloaded).", action: "callAgain" });
-  assert.deepEqual(callLine(call("finished", { reason: "the bot passed" })), { text: "ana: answered (the bot passed).", action: null });
-  assert.deepEqual(callLine(call(null, { kind: "over the limit", delivery: null })), { text: "ana wasn't called: the bots called each other too many times in a row.", action: "call" });
+  assert.deepEqual(callLine(call("arrived")), { text: "maple: answering.", action: null });
+  assert.deepEqual(callLine(call("failed", { reason: "error of the model", detail: "overloaded" })), { text: "maple: failed (error of the model: overloaded).", action: "callAgain" });
+  assert.deepEqual(callLine(call("finished", { reason: "the bot passed" })), { text: "maple: answered (the bot passed).", action: null });
+  assert.deepEqual(callLine(call(null, { kind: "over the limit", delivery: null })), { text: "maple wasn't called: the bots called each other too many times in a row.", action: "call" });
   assert.equal(callLine(call("waiting", { kind: "over the limit" })).action, null);
   const states = (["waiting", "sending", "unconfirmed", "interrupted", "cancelled"] as const).map((state) => callLine(call(state)).text);
-  assert.deepEqual(states, ["ana: waiting.", "ana: being sent.", "ana: not confirmed.", "ana: interrupted.", "ana: not answered."]);
+  assert.deepEqual(states, ["maple: waiting.", "maple: being sent.", "maple: not confirmed.", "maple: interrupted.", "maple: not answered."]);
 });
 
-const nameOf = (bot: number) => ["ana", "bia"][bot - 1] ?? "?";
+const nameOf = (bot: number) => ["maple", "pebble"][bot - 1] ?? "?";
 const isOff = (bot: number) => bot === 2;
 
 test("a bot that was already called shows its last call", () => {
-  const messages = [message(1, call("finished")), message(2, call("failed", { reason: "stopped" }), call("waiting", { bot: 2, name: "bia" })), message(3, call(null, { kind: "over the limit", delivery: null }))];
-  assert.equal(alreadyCalledText(messages, 1, "ana"), "ana was already called. Its last call: ana: failed (stopped).");
-  assert.equal(alreadyCalledText([], 1, "ana"), "ana was already called.");
+  const messages = [message(1, call("finished")), message(2, call("failed", { reason: "stopped" }), call("waiting", { bot: 2, name: "pebble" })), message(3, call(null, { kind: "over the limit", delivery: null }))];
+  assert.equal(alreadyCalledText(messages, 1, "maple"), "maple was already called. Its last call: maple: failed (stopped).");
+  assert.equal(alreadyCalledText([], 1, "maple"), "maple was already called.");
 });
 
 test("each turn says who answers, who is next, who waits and who was passed over", () => {
@@ -198,21 +198,21 @@ test("each turn says who answers, who is next, who waits and who was passed over
     { kind: "waits", for: null, untilMilliseconds: null },
     ...(["botOff", "botHeld", "inAnotherTurn", "questionOpen", "noAnswer"] as const).map((because) => ({ kind: "passed", because }) as const),
   ] as const).map((turn) => turnLine({ ...turn, bot: 1, message: 1 } as RoomTurnView, nameOf));
-  assert.deepEqual(lines, ["ana is answering.", "ana is next.", "ana waits for bia.", "ana waits.", "ana was passed over: it is off.", "ana was passed over: a message to it is held.", "ana was passed over: it is busy with something else.", "ana was passed over: it has a question open.", "ana was passed over: it took too long."]);
+  assert.deepEqual(lines, ["maple is answering.", "maple is next.", "maple waits for pebble.", "maple waits.", "maple was passed over: it is off.", "maple was passed over: a message to it is held.", "maple was passed over: it is busy with something else.", "maple was passed over: it has a question open.", "maple was passed over: it took too long."]);
 });
 
 test("before the send the page says who answers, also when off, left or removed", () => {
-  assert.equal(callsText({ bots: [1], absent: null }, nameOf, isOff), "Will answer: ana.");
-  assert.equal(callsText({ bots: [2, 1], absent: null }, nameOf, isOff), "Will answer: bia (off), ana. This calls 2 bots, and each one spends a turn.");
-  assert.equal(callsText({ bots: [], absent: { name: "caio", because: "left" } }, nameOf, isOff), "No bot will answer. caio left the room.");
-  assert.equal(callsText({ bots: [], absent: { name: "caio", because: "removed" } }, nameOf, isOff), "No bot will answer. caio was removed.");
+  assert.equal(callsText({ bots: [1], absent: null }, nameOf, isOff), "Will answer: maple.");
+  assert.equal(callsText({ bots: [2, 1], absent: null }, nameOf, isOff), "Will answer: pebble (off), maple. This calls 2 bots, and each one spends a turn.");
+  assert.equal(callsText({ bots: [], absent: { name: "biscuit", because: "left" } }, nameOf, isOff), "No bot will answer. biscuit left the room.");
+  assert.equal(callsText({ bots: [], absent: { name: "biscuit", because: "removed" } }, nameOf, isOff), "No bot will answer. biscuit was removed.");
 });
 
 test("rooms without bots that can answer say so, and removing one says the calls that wait", () => {
   assert.deepEqual([roomNotice([], () => true), roomNotice([1, 2], () => true), roomNotice([1, 2], (bot) => bot === 1)], ["This room has no bots.", "Every bot of this room is off.", null]);
   const open = { bot: 1, delivery: 1, message: 1, state: "waiting", reason: null, detail: null, waitingMessages: 1 } as const;
   assert.deepEqual([[], [open], [open, open]].map((openCalls) => removeText({ openCalls })), ["The room and its messages can't be read again.", "The room and its messages can't be read again. 1 call hasn't ended.", "The room and its messages can't be read again. 2 calls haven't ended."]);
-  assert.deepEqual([authorName(message(1)), authorName({ author: { kind: "app", name: null } }), authorName({ author: { kind: "bot", bot: 1, name: "ana" } })], ["You", "The app", "ana"]);
+  assert.deepEqual([authorName(message(1)), authorName({ author: { kind: "app", name: null } }), authorName({ author: { kind: "bot", bot: 1, name: "maple" } })], ["You", "The app", "maple"]);
 });
 
 test("each request goes to its route, and a refusal keeps the new calls", async () => {
