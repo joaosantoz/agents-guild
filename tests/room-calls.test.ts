@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { Author } from "../server/core/team/delivery.ts";
+import type { Author } from "../server/core/ports/deliveries.ts";
 import { callsOf, depthOfAnswer, type Member, type NewRoomMessage, refusalOfCallAgain } from "../server/core/team/room-calls.ts";
 
 const members: readonly Member[] = [{ bot: 3, name: "cid" }, { bot: 1, name: "ana" }, { bot: 2, name: "bia" }];
