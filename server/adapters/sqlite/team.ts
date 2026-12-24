@@ -6,6 +6,7 @@ import type { BoardStore } from "../../core/ports/board.ts";
 import type { BoardPageStore } from "../../core/ports/board-page.ts";
 import type { QueueStore } from "../../core/ports/deliveries.ts";
 import type { RoomStore, TeamRules } from "../../core/ports/rooms.ts";
+import type { RoomsPageStore } from "../../core/ports/rooms-page.ts";
 import type { SessionStore } from "../../core/ports/sessions.ts";
 import type { Store } from "../../core/ports/store.ts";
 import { createBoardStore } from "./board.ts";
@@ -15,7 +16,9 @@ import { createDeliveries } from "./deliveries.ts";
 import { byteAt, entryAt, messageOf, preparePrivateFile, preparePrivateFolder, TeamDatabaseError } from "./files.ts";
 import { migrate, readMigrations, versionOf, type Migration } from "./migrations.ts";
 import { becomeOwner } from "./owner.ts";
+import { keepingFailed } from "./room-queue.ts";
 import { createRooms } from "./rooms.ts";
+import { createRoomsPageStore } from "./rooms-page.ts";
 import { inTransaction, numberOf, requireIntact, tablesOf, textOf } from "./rows.ts";
 import { createSessionStore } from "./sessions.ts";
 import { createStore } from "./store.ts";
@@ -35,6 +38,7 @@ export type OpenTeam = {
   readonly board: BoardStore;
   readonly boardPage: BoardPageStore;
   readonly rooms: RoomStore;
+  readonly roomsPage: RoomsPageStore;
   readonly close: () => Promise<void>;
 };
 
@@ -104,8 +108,8 @@ function nameTeam(database: DatabaseSync): void {
 function startCopy(database: DatabaseSync, nowMilliseconds: number): void {
   inTransaction(database, () => {
     if (numberOf(database, "select is_copy from team") === 0) return;
+    database.exec(`update mention set waits = 0, ${keepingFailed("(select delivery.id from delivery join message on message.room = delivery.room where message.id = mention.message and delivery.bot = mention.bot and delivery.state = 'waiting')")} where waits = 1`);
     database.prepare("update delivery set state = 'cancelled', reason = 'restored from a copy, may have been sent', ended_ms = ? where state = 'waiting'").run(nowMilliseconds);
-    database.exec("update mention set waits = 0 where waits = 1");
     database.exec("update delivery set state = 'unconfirmed', reason = 'restored from a copy' where state = 'sending'");
     database.prepare("update session set ended_ms = ? where ended_ms is null").run(nowMilliseconds);
     database.prepare("update team set id = ?, is_copy = 0").run(randomUUID());
@@ -159,6 +163,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       board: createBoardStore(database),
       boardPage: createBoardPageStore(database),
       rooms: createRooms(database, deliveries, rules.rooms),
+      roomsPage: createRoomsPageStore(database),
       close: async () => {
         await waitAtMost(copyLimitAtTheEnd, lastCopy);
         database.close();

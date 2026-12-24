@@ -1,0 +1,14 @@
+<script setup lang="ts">
+import { computed } from "vue";
+import CardDialog from "./CardDialog.vue";
+import type { BoardModel } from "./model.ts";
+import type { Names } from "./text.ts";
+
+const { model } = defineProps<{ readonly model: BoardModel; readonly prefix: string; readonly bots: readonly { readonly id: number; readonly name: string }[]; readonly botName: Names }>();
+
+const card = computed(() => model.opened.value);
+</script>
+
+<template>
+  <CardDialog v-if="card" :key="`${model.project.value} ${card.number}`" :model="model" :card="card" :prefix="prefix" :bots="bots" :bot-name="botName" />
+</template>

@@ -30,6 +30,7 @@ import { commandInstructions } from "./core/team/instructions.ts";
 import { createLiveTeam, type LiveTeam } from "./core/team/live.ts";
 import { createConversation } from "./core/team/conversation.ts";
 import { createRoomMessages } from "./core/team/room-messages.ts";
+import { announcedRooms, createRoomsPage } from "./core/team/rooms-page.ts";
 import { createSessions } from "./core/team/sessions.ts";
 import { acceptsTasksAt, followWorkspaces } from "./core/workspaces/live.ts";
 import { CommandSocketError, commandFileOf, openCommandSocket, socketPathOf } from "./http/command.ts";
@@ -148,7 +149,7 @@ async function start(path: string): Promise<void> {
   const page = await builtPage();
   const team = await teamOf(configuration.team);
   const access = createAccess(configuration.allowedOrigins);
-  const source = createStateSource({ read: () => applicationStateOf(liveAgents, liveWorkspaces, readTeam?.(), boardPage?.revision()), after });
+  const source = createStateSource({ read: () => applicationStateOf(liveAgents, liveWorkspaces, readTeam?.(), boardPage?.revision(), roomsPage?.summaries()), after });
   const terminals = createTerminals({ command: configuration.hc, environment: process.env });
   const links = createLinks({ terminals, now: () => performance.now(), after });
   const messages = createMessages({ terminals, agents, answers: links.answers, isReachable: (machine) => machine === null || liveAgents.machineState(machine) === "connected", onChange: source.changed, listed: (session) => liveAgents.terminals().find((terminal) => isSameTerminal(terminal, session)) ?? null, now: () => performance.now() });
@@ -170,6 +171,8 @@ async function start(path: string): Promise<void> {
   const readTeam = liveTeam && createTeamReader(liveTeam, [...programs.keys()], writeLog);
   const board = team && announced(team.board, source.changed);
   const boardPage = team && board && createBoardPage({ store: board, pageStore: team.boardPage, projects: team.store.projects, botsOf: team.store.bots, now: Date.now });
+  const rooms = team && announcedRooms(team.rooms, source.changed);
+  const roomsPage = team && rooms && createRoomsPage(rooms, team.roomsPage, Date.now);
   const commandSocket =
     configuration.team &&
     team &&
@@ -186,7 +189,7 @@ async function start(path: string): Promise<void> {
     port: configuration.port,
     access,
     page,
-    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(liveTeam ? teamRoutes(liveTeam) : []), ...(boardPage ? boardRoutes(boardPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs })), ...roomRoutes(createRoomMessages(team.rooms, Date.now))] : [])],
+    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(liveTeam ? teamRoutes(liveTeam) : []), ...(boardPage ? boardRoutes(boardPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
     sockets: [source.route, attached.route],
     log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
   }).catch((error: unknown) => {

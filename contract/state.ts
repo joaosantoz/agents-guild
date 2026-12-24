@@ -1,3 +1,4 @@
+import type { RoomView } from "./rooms.ts";
 import type { TeamState } from "./team.ts";
 
 export type AgentView = {
@@ -41,4 +42,5 @@ export type ApplicationState = {
   readonly workspaces: readonly WorkspaceView[];
   readonly team: TeamState;
   readonly board: string | null;
+  readonly rooms: readonly RoomView[] | null;
 };
