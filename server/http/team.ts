@@ -1,7 +1,7 @@
 import type { CreatedAnswer, NewBotAnswer, NewBotRequest, NewProjectRequest, RemovalAnswer, TeamState } from "../../contract/team.ts";
-import type { EmptyBoxRequest, NewMessageRequest, SavedMessageAnswer } from "../../contract/queue.ts";
+import type { EmptyBoxRequest, NewMessageRequest, ReleasePairRequest, SavedMessageAnswer, SendAgainAnswer, SendAgainRequest } from "../../contract/queue.ts";
 import type { LiveTeam } from "../core/team/live.ts";
-import type { TeamQueue } from "../core/team/team-queue.ts";
+import type { SentAgain, TeamQueue } from "../core/team/team-queue.ts";
 import { failure, failures } from "./answers.ts";
 import type { Answer, Route } from "./routes.ts";
 
@@ -21,6 +21,18 @@ const invalidName = failure(400, "invalid_name", "This name can't be used. It ca
 const descriptionTooLong = failure(400, "description_too_long", "The description has more than 300 characters.");
 const beingRemoved = failure(409, "being_removed", "This bot is being removed.");
 const terminalsUnavailable = failure(503, "terminals_unavailable", "The terminals didn't answer. Look at the state of the bot before you try again.");
+
+const deliveryNotFound = failure(404, "delivery_not_found", "This message doesn't exist.");
+const notTrying = failure(409, "not_trying", "This message isn't waiting for another try.");
+const warningNotShown = failure(400, "warning_not_shown", "The first message may have arrived. The page must warn the user before it sends the message again.");
+const sentAgainAnswers: Refusals<SentAgain> = {
+  called: { status: 200, body: { kind: "called" } satisfies SendAgainAnswer },
+  joinedWaitingCall: { status: 200, body: { kind: "joinedWaitingCall" } satisfies SendAgainAnswer },
+  notMember: failure(409, "not_member", "This bot isn't in the room anymore. The message was cancelled and wasn't sent again."),
+  arrived: failure(409, "already_arrived", "The message had arrived, so it wasn't sent again."),
+  notInDoubt: failure(409, "not_in_doubt", "This message isn't in doubt anymore, so it wasn't sent again."),
+  unreadable: failure(503, "conversation_unreadable", "The conversations of this bot couldn't be read, so the app doesn't know if the message arrived. It wasn't sent again."),
+};
 
 const creationRefusals: Refusals<CreationRefusal> = {
   projectNotFound: failure(404, "project_not_found", "This project doesn't exist."),
@@ -95,6 +107,21 @@ function botRoute(action: string, answer: (id: number, body: unknown) => Answer 
   };
 }
 
+function deliveryRoute(action: string, answer: (id: number, body: unknown) => Answer | Promise<Answer>): Route {
+  return {
+    method: "POST",
+    pattern: `/api/team/deliveries/:id/${action}`,
+    answer: ({ parameters: { id = "" }, body }) => (wholeNumber.test(id) ? answer(Number(id), body) : deliveryNotFound),
+  };
+}
+
+const isWarned = (body: unknown): body is SendAgainRequest => fieldsOf(body)["mayArriveTwice"] === true;
+
+function pairIn(body: unknown): ReleasePairRequest | null {
+  const { other, heldAtMilliseconds } = fieldsOf(body);
+  return Number.isSafeInteger(other) && typeof heldAtMilliseconds === "number" ? { other: Number(other), heldAtMilliseconds } : null;
+}
+
 async function turnOn(team: LiveTeam, id: number): Promise<Answer> {
   const result = await team.turnOn(id).catch(() => null);
   if (!result) return terminalsUnavailable;
@@ -167,11 +194,20 @@ export function teamRoutes(team: LiveTeam, queue: TeamQueue): readonly Route[] {
         return message ? write(queue, message) : failures.invalidBody;
       },
     },
-    {
-      method: "POST",
-      pattern: "/api/team/deliveries/:id/cancel",
-      answer: ({ parameters: { id = "" } }) => (wholeNumber.test(id) && queue.cancel(Number(id)) ? done : failure(409, "not_cancelled", "This message isn't waiting anymore, so it can't be cancelled.")),
-    },
+    deliveryRoute("cancel", (id) => (queue.cancel(id) ? done : failure(409, "not_cancelled", "This message isn't waiting anymore, so it can't be cancelled."))),
+    deliveryRoute("send-again", async (id, body) => (isWarned(body) ? sentAgainAnswers[await queue.sendAgain(id)] : warningNotShown)),
+    deliveryRoute("try-now", (id) => (queue.tryNow(id) ? done : notTrying)),
+    deliveryRoute("give-up", (id) => (queue.giveUp(id) ? done : notTrying)),
+    botRoute("go-on", (id, body) => {
+      const { lastFailureAtMilliseconds } = fieldsOf(body);
+      if (typeof lastFailureAtMilliseconds !== "number") return failures.invalidBody;
+      return queue.goOnWith(id, lastFailureAtMilliseconds) ? done : failure(409, "bot_changed", "This bot changed after the page showed it. Look at it again.");
+    }),
+    botRoute("release-pair", (id, body) => {
+      const pair = pairIn(body);
+      if (!pair) return failures.invalidBody;
+      return queue.releasePair(id, pair) ? done : failure(409, "pair_not_held", "These two bots aren't held anymore, or were held again after the page showed it.");
+    }),
     { method: "POST", pattern: "/api/team/pause", answer: () => (queue.pause(), done) },
     { method: "POST", pattern: "/api/team/go-on", answer: () => (queue.goOn(), done) },
     {

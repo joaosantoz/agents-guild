@@ -36,6 +36,7 @@ export type Delivering = {
   readonly look: (bot: number) => void;
   readonly lookAtAll: () => void;
   readonly lookAtNew: () => void;
+  readonly searchAgain: (bot: number, delivery: Delivery) => Promise<"arrived" | "notFound">;
   readonly stop: () => Promise<void>;
 };
 
@@ -252,8 +253,20 @@ export function createDelivering(options: DeliveringOptions): Delivering {
 
   const lookAtNew = () => lookAtNewExcept(null);
 
+  async function searchAgain(id: number, delivery: Delivery): Promise<"arrived" | "notFound"> {
+    const bot = sessions.bot(id);
+    const program = programs.get(bot?.agent ?? "");
+    const mark = delivery.marks.at(-1);
+    if (!bot || !program || !mark) throw new Error("the conversations of this bot can't be read");
+    const found = await reading(longestReading, "the conversation", () => program.conversations.find(bot.folder, mark.text, mark.sendingAtMilliseconds));
+    if (!found) return "notFound";
+    look(id);
+    return "arrived";
+  }
+
   return {
     look,
+    searchAgain,
     lookAtNew,
     lookAtAll: () => sessions.bots().forEach((id) => look(id)),
     stop: async () => {

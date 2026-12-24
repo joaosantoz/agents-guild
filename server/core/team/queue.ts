@@ -24,7 +24,7 @@ export const deliveryRules: TeamRules = {
   },
 };
 
-function failedTurnsInRow({ lastTurns, wentOnAtMilliseconds }: Line): number {
+export function failedTurnsInRow({ lastTurns, wentOnAtMilliseconds }: Line): number {
   const firstOther = lastTurns.findIndex(({ hasFailed, endedAtMilliseconds }) => !hasFailed || endedAtMilliseconds <= (wentOnAtMilliseconds ?? -Infinity));
   return firstOther === -1 ? lastTurns.length : firstOther;
 }

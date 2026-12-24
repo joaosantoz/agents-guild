@@ -65,7 +65,7 @@ test("a message says who wrote it, where and when, and a text that was cut says 
   const author = (changes: Partial<OpenDelivery>) => plain(deliveryText({ ...waiting, ...changes }, now).author);
   assert.equal(author({}), "You · 2:00 PM");
   assert.equal(author({ author: { kind: "app" } }), "The app · 2:00 PM");
-  assert.equal(author({ author: { kind: "bot", name: "bia" }, roomName: "plans" }), "bia in plans · 2:00 PM");
+  assert.equal(author({ author: { kind: "bot", bot: 2, name: "bia" }, roomName: "plans" }), "bia in plans · 2:00 PM");
   assert.equal(plain(timeText(new Date(2026, 0, 4, 15, 0).getTime(), now)), "Jan 4, 2026, 3:00 PM");
   assert.equal(plain(timeText(new Date(2025, 11, 5, 14, 0).getTime(), now)), "Dec 5, 2025, 2:00 PM");
   assert.equal(deliveryText({ ...waiting, text: "x".repeat(299) }, now).text.length, 299);
@@ -73,7 +73,7 @@ test("a message says who wrote it, where and when, and a text that was cut says 
 });
 
 test("the page says how many messages wait outside the list", () => {
-  const queue = { bot: 1, box: null, deliveries: [{ ...waiting, state: "arrived" as const }, waiting] };
+  const queue = { bot: 1, box: null, stoppedByFailures: null, deliveries: [{ ...waiting, state: "arrived" as const }, waiting] };
   assert.equal(hiddenText({ ...queue, waiting: 1 }), null);
   assert.equal(hiddenText({ ...queue, waiting: 2 }), "1 message more waits.");
   assert.equal(hiddenText({ ...queue, waiting: 4 }), "3 messages more wait.");
