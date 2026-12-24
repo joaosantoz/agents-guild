@@ -93,6 +93,7 @@ test("the end of the server ends the commands of hc that read, and lets one that
   const repositories = [{ name: "example", path: "/example", worktreeRoot: "/trees", defaultBase: "main" }];
   const { post, stop } = await runWithWorkspace(context, session, {}, { repositories });
   ["exec", "machine"].forEach((command) => writeFileSync(`${session.folder}/hold-${command}`, "hold\n"));
+  appendFileSync(`${session.folder}/events`, `${JSON.stringify({ type: "missed" })}\n`);
   const lost = assert.rejects(post("/api/tasks", { id: "0".repeat(36), machine: "coder.example", repository: "example", baseReference: "main", branch: "fix", agent: "droid", prompt: "Example" }));
   const running = () => commandsOf(session).map((line) => line.split(" ")[1]).toSorted();
   await until(() => ["exec", "machine"].every((command) => running().includes(command)));
