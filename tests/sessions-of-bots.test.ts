@@ -456,6 +456,19 @@ test("a failure that isn't known is shown until a look succeeds", async (context
   assert.deepEqual(sessions.stateOf(1, terminals.live()[0] ?? null), { kind: "starting" });
 });
 
+test("hc that answers again takes the failure away, also while the terminal is still looked for", async (context) => {
+  const { start, terminals } = await world(context);
+  terminals.onOpen = () => Promise.reject(doubt());
+  const sessions = await start();
+  await sessions.turnOn(1);
+  terminals.isReachable = false;
+  await assert.rejects(sessions.look(1));
+  assert.equal(sessions.stateOf(1, null)?.kind, "stuck");
+  terminals.isReachable = true;
+  await sessions.look(1);
+  assert.deepEqual(sessions.stateOf(1, null), { kind: "opening" });
+});
+
 test("each bot has its own turn, so a slow one doesn't stop the other", async (context) => {
   const { start, terminals, folder } = await world(context);
   mkdirSync(join(folder, "more"));

@@ -10,6 +10,7 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 30));
 async function liveTeam(context: TestContext) {
   const place = await world(context);
   const { team, sessions } = await place.open();
+  const looks = context.mock.method(sessions, "look");
   const timers = new Map<() => void, number>();
   const live = createLiveTeam({
     store: team.store,
@@ -29,7 +30,7 @@ async function liveTeam(context: TestContext) {
     run();
     await settled();
   };
-  return { ...place, live, timers, tick, state: (id: number) => live.bots().find((bot) => bot.id === id)?.state };
+  return { ...place, live, looksAt: (id: number) => looks.mock.calls.filter(({ arguments: [bot] }) => bot === id).length, timers, tick, state: (id: number) => live.bots().find((bot) => bot.id === id)?.state };
 }
 
 test("a team that is quiet asks nothing of hc", async (context) => {
@@ -57,7 +58,7 @@ test("a terminal that ended opens again at the next look, and nothing opens afte
 });
 
 test("a look that takes long isn't repeated, and doesn't stop the other bots", async (context) => {
-  const { live, terminals, tick, clock } = await liveTeam(context);
+  const { live, terminals, tick, clock, looksAt } = await liveTeam(context);
   await live.turnOn(1);
   await live.turnOn(2);
   live.start();
@@ -68,6 +69,7 @@ test("a look that takes long isn't repeated, and doesn't stop the other bots", a
   clock.now += 60_000;
   await tick();
   await tick();
+  assert.equal(looksAt(1), 1);
   assert.equal(terminals.opened.length, 4);
   assert.equal(terminals.live().length, 1);
 });
