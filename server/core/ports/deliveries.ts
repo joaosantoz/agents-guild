@@ -121,6 +121,13 @@ export type NotesRules = {
   readonly partOf: (notes: readonly Note[], total: number, folder: string) => string;
 };
 
+export type NamedCard = { readonly number: number; readonly title: string };
+
+export type CardsRules = {
+  readonly namedIn: (texts: readonly string[], cardPrefix: string) => readonly number[];
+  readonly partOf: (cards: readonly NamedCard[], cardPrefix: string) => string;
+};
+
 export type DeliveryRules = QuoteRules & {
   readonly cancelledByAuthor: Decide;
   readonly botRemoved: Decide;
@@ -131,6 +138,7 @@ export type DeliveryRules = QuoteRules & {
   readonly textToSend: (text: string, header: { readonly mark: string; readonly from: string; readonly quote?: string | null }) => string;
   readonly textToGoOn: (mark: string) => string;
   readonly notes: NotesRules;
+  readonly cards: CardsRules;
   readonly instructionsPartOf: (folder: string) => string;
   readonly withPart: (text: string, part: string) => string | null;
   readonly pairWindowMilliseconds: number;

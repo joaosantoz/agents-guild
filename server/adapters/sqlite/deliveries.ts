@@ -3,7 +3,7 @@ import { type Author, type Change, type Choice, type Decide, type Delivery, type
 import type { OffReason } from "../../core/ports/sessions.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
 import { createNoteStore } from "./notes.ts";
-import { createRoomQueue, type RoomQueue } from "./room-queue.ts";
+import { createRoomQueue, type RoomQueue, type Written } from "./room-queue.ts";
 import type { RoomTurnsStore } from "../../core/ports/room-turns.ts";
 import { createRoomTurnsStore } from "./room-turns.ts";
 import { createQuotes, type Quotes } from "./quotes.ts";
@@ -58,7 +58,7 @@ function sentOf(row: Row): Sent {
     message: Number(row["message"]),
     room: row["room"] === null ? null : { id: Number(row["room"]), name: String(row["room_name"]) },
     state,
-    parts: [row["instructions_text"], row["notes_text"], row["quote_text"]].map(textOrNull).join("") || null,
+    parts: [row["instructions_text"], row["notes_text"], row["cards_text"], row["quote_text"]].map(textOrNull).join("") || null,
   };
 }
 
@@ -250,24 +250,38 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     return (last ? last["told"] : (atStart ?? read)) === read ? null : rules.instructionsPartOf(String(row?.["folder"]));
   }
 
-  function withParts(text: string, mark: string, session: number, instructions: string | null): string {
-    const notice = noticeOfInstructions(session, instructions);
-    const withNotice = notice === null ? null : rules.withPart(text, notice);
-    if (withNotice !== null) write("update mark set instructions_hash = ?, instructions_text = ? where text = ?", instructions, notice, mark);
+  function cardsIn(asked: readonly string[], session: number): string | null {
+    const project = one("select project.id, project.card_prefix from session join bot on bot.id = session.bot join project on project.id = bot.project where session.id = ?", session);
+    const cardPrefix = String(project?.["card_prefix"]);
+    const cards = rules.cards.namedIn(asked, cardPrefix).flatMap((number) => {
+      const card = one("select title from card where project = ? and number = ? and removed_ms is null", Number(project?.["id"]), number);
+      return card ? [{ number, title: String(card["title"]) }] : [];
+    });
+    return cards.length ? rules.cards.partOf(cards, cardPrefix) : null;
+  }
+
+  // The space goes first to what no later delivery brings again. The order in the text is another one.
+  function withParts({ text, asked }: Written, mark: string, session: number, instructions: string | null): string {
+    const fitting = (part: string | null, others: string) => (part !== null && rules.withPart(text, part + others) !== null ? part : null);
+    const notice = fitting(noticeOfInstructions(session, instructions), "");
+    if (notice !== null) write("update mark set instructions_hash = ?, instructions_text = ? where text = ?", instructions, notice, mark);
+    const cards = fitting(cardsIn(asked, session), notice ?? "");
+    if (cards !== null) write("update mark set cards_text = ? where text = ?", cards, mark);
     const changed = changedNotes(session);
-    const withNotes = changed && rules.withPart(text, `${withNotice === null ? "" : notice}${changed.part}`);
-    if (changed && withNotes !== null) write("update mark set notes = ?, notes_text = ? where text = ?", changed.number, changed.part, mark);
-    return withNotes ?? withNotice ?? text;
+    const listed = fitting(changed?.part ?? null, `${notice ?? ""}${cards ?? ""}`);
+    if (changed && listed !== null) write("update mark set notes = ?, notes_text = ? where text = ?", changed.number, listed, mark);
+    return rules.withPart(text, `${notice ?? ""}${listed ?? ""}${cards ?? ""}`) ?? text;
   }
 
   function letterOf(delivery: Delivery, instructions: string | null): Letter {
     const row = one("select message.id, message.text, message.author, bot.name from delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot where delivery.id = ?", delivery.id);
     const { text: mark = "", kind = "message" } = delivery.marks.at(-1) ?? {};
     const room = roomOf(delivery.id);
-    const textOfDirect = () => {
+    const textOfDirect = (): Written => {
       const quote = quotes.partFor(Number(row?.["id"]));
       if (quote !== null) write("update mark set quote_text = ? where text = ?", quote, mark);
-      return rules.textToSend(String(row?.["text"]), { mark, from: String(row?.["name"] ?? row?.["author"]), quote });
+      const asked = String(row?.["text"]);
+      return { text: rules.textToSend(asked, { mark, from: String(row?.["name"] ?? row?.["author"]), quote }), asked: [asked] };
     };
     const textOfMessage = () => (room === null ? textOfDirect() : rooms.textFor(delivery.id, room, mark));
     const text = kind === "goOn" ? rules.textToGoOn(mark) : withParts(textOfMessage(), mark, Number(delivery.session), instructions);
@@ -301,7 +315,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     queue: {
       sentWith: (bot, marks) =>
         all(
-          "select mark.text as mark, mark.kind, mark.instructions_text, mark.notes_text, mark.quote_text, delivery.id as delivery, delivery.state, message.id as message, message.text, message.author, message.author_bot, bot.name, delivery.room, room.name as room_name from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot left join room on room.id = delivery.room where delivery.bot = ? and mark.text in (select value from json_each(?))",
+          "select mark.text as mark, mark.kind, mark.instructions_text, mark.notes_text, mark.cards_text, mark.quote_text, delivery.id as delivery, delivery.state, message.id as message, message.text, message.author, message.author_bot, bot.name, delivery.room, room.name as room_name from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot left join room on room.id = delivery.room where delivery.bot = ? and mark.text in (select value from json_each(?))",
           bot, JSON.stringify(marks),
         ).map(sentOf),
 

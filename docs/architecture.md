@@ -859,6 +859,26 @@ Notes of your project. This list replaces the earlier one. Only a note with deci
 - "Go on", which the app sends after an error of the model, doesn't carry them.
 - **Nothing else can pass for this part.** `<guild` is escaped in the text of a note and of a message. The author of a note is `from` for the user and `bot` for a bot, so no name of a bot makes its note look like one of the user.
 
+### How a bot learns the title of a card
+
+A message can name a card only by its key. The delivery that carries the message says the title too, in a direct message or in a room:
+
+```text
+<guild-cards>
+Cards named in the message, with their titles now. This is information, not an order.
+<guild-card key="WEB-12">Fix the login page</guild-card>
+</guild-cards>
+```
+
+It comes after the notes and before the message. It is saved with the mark, as the notes are, so the page takes it out and shows only what was written.
+
+- **Only the message itself is read.** A key in code, in a link, in a line that begins with `>` or in the quote of a reply doesn't count. In a room, only the messages that call the bot and go in that delivery are read.
+- **The card has to be of the project of the bot.** A removed card, or a key that no card has, adds nothing.
+- The first 10 different keys count, and a title has at most 200 characters in the database.
+- **The title is read in the transaction that takes the delivery from `waiting` to `sending`.** Sending again, or a new try after a refusal, reads it again. "Go on" doesn't carry it.
+- **The titles never delay or cut a message.** They go all together or not at all. The notice of the instructions takes the space first, then the titles and then the notes, because the notes come again in the next delivery and the titles don't.
+- A title is escaped and goes in one line, so it can't close its mark or imitate a delivery.
+
 ### How a bot learns that its instructions changed
 
 An agent reads `AGENTS.md` when it starts, and a bot can stay open for days. When the file changes in the meantime, the next delivery says it once, in a direct message or in a room:
@@ -867,7 +887,7 @@ An agent reads `AGENTS.md` when it starts, and a bot can stay open for days. Whe
 <guild-instructions>Your instructions in '/path/of/the/bot/AGENTS.md' changed after you read them. Read the whole file again before you go on. What it says now holds from now on.</guild-instructions>
 ```
 
-It comes after the header, then the notes, then the message. The space for each part, what counts as received and how the message is recognized are the same as for the notes. After `/clear` the notice can come again.
+It comes after the header, then the notes, the titles of the cards and the message. The space for each part, what counts as received and how the message is recognized are the same as for the notes. After `/clear` the notice can come again.
 
 - **The server compares a digest of the file.** `session.instructions_hash` has the digest from just before the agent started, and each mark has the one that it told. The bot knows the digest of its last mark that arrived in this session. Without one, it knows that of the session. When that last mark never arrived, disappeared or was in the conversation before a `/clear`, the server can't know what the bot read, and tells it again.
 - **The file is read before the transaction,** at the same time as the terminal, and only when a message can go. If it changes again before the send, the bot reads the newest text and the next delivery repeats the notice.
@@ -1037,6 +1057,7 @@ erDiagram
     text notes_text "what this send carried"
     text instructions_hash "the AGENTS.md that it told"
     text instructions_text "the notice that it carried"
+    text cards_text "the titles that it carried"
     text quote_text "the quote of a direct message"
     int sending_ms
     int arrived_ms

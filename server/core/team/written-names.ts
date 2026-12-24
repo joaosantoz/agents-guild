@@ -46,6 +46,8 @@ function withoutCode(paragraph: string): string {
 
 const readable = (text: string): string => withoutBlocks(text).split(/\n[^\S\n]*\n/).map((paragraph) => withoutCode(paragraph).replaceAll(linksAndAddresses, hidden)).join("\n\n");
 
+export const withoutCodeAndLinks = (text: string): string => readable(normalName(text).replaceAll(hiddenBreak, " "));
+
 function nameAt(text: string, names: readonly string[]): string | null {
   const begins = names.filter((name) => {
     const written = text.slice(0, name.length);
@@ -59,7 +61,7 @@ function nameAt(text: string, names: readonly string[]): string | null {
 }
 
 export function placesOfNames(text: string, names: readonly string[]): readonly PlacedName[] {
-  const shown = readable(normalName(text).replaceAll(hiddenBreak, " "));
+  const shown = withoutCodeAndLinks(text);
   const longest = Math.max(0, ...names.map((name) => name.length));
   const breaks = /[\n\v]/g;
   const breakAfter = (start: number): number => {
