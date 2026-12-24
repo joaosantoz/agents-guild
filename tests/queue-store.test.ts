@@ -61,9 +61,9 @@ test("a claim saves the sending, the session and the mark, and gives the text wi
   fromBot(2, "ana");
   fromUser("from the user");
   const letter = claim("m", 5);
-  assert.deepEqual([letter?.message, letter?.text, letter?.from], [2, "from the user", "user"]);
+  assert.deepEqual([letter?.message, letter?.text], [2, '<guild id="m" from="user">\nfrom the user\n</guild>']);
   assert.deepEqual(rows("select id, state, session, mark, sending_ms from delivery"), [[1, "waiting", null, null, null], [2, "sending", 1, "m", 5]]);
-  assert.deepEqual(rows("select * from mark"), [["m", 2, "message", 5, null, 0, null]]);
+  assert.deepEqual(rows("select * from mark"), [["m", 2, "message", 5, null, 0, null, null, null]]);
   assert.deepEqual(read(2), letter?.delivery);
   assert.equal(claim("n", 5), null);
 });
@@ -71,7 +71,7 @@ test("a claim saves the sending, the session and the mark, and gives the text wi
 test("the name of the bot that wrote goes with its text", async (context) => {
   const { fromBot, claim } = await team(context);
   fromBot(2, "ana");
-  assert.equal(claim("m")?.from, "bia");
+  assert.equal(claim("m")?.text, '<guild id="m" from="bia">\nhello\n</guild>');
 });
 
 test("nothing leaves if the session changed, is held or is closed, or if the team or the bot stopped", async (context) => {
@@ -278,10 +278,10 @@ test("a pair counts both directions, is held in the claim, and a message of the 
   writeIn(path, "insert into mark (text, delivery, kind, sending_ms) select 'try ' || id, id, 'go on', 20 from delivery");
   fromBot(2, "ana");
   fromBot(3, "ana");
-  assert.equal(claim("one", hour + 10)?.from, "bia");
+  assert.match(claim("one", hour + 10)?.text ?? "", / from="bia">/);
   writeIn(path, "update delivery set state = 'finished', ended_ms = 1 where state = 'sending'");
   fromBot(2, "ana");
-  assert.equal(claim("two", hour + 11)?.from, "carla");
+  assert.match(claim("two", hour + 11)?.text ?? "", / from="carla">/);
   const holds = "select first_bot, second_bot, held_ms, released_ms from pair_hold";
   assert.deepEqual(rows(holds), [[1, 2, hour + 11, null]]);
   writeIn(path, "update delivery set state = 'finished', ended_ms = 1 where state = 'sending'");
@@ -291,14 +291,14 @@ test("a pair counts both directions, is held in the claim, and a message of the 
   assert.deepEqual(rows(holds), [[1, 2, hour + 11, null]]);
   fromUser("hello", 9 * hour, [2]);
   assert.deepEqual(rows(holds), [[1, 2, hour + 11, 9 * hour]]);
-  assert.equal(claim("three", 9 * hour)?.from, "bia");
+  assert.match(claim("three", 9 * hour)?.text ?? "", / from="bia">/);
   writeIn(path, `update delivery set state = 'finished', ended_ms = 1 where state = 'sending'; insert into pair_hold (first_bot, second_bot, held_ms) values (1, 2, ${9 * hour})`);
   fromBot(2, "ana");
   assert.equal(claim("four", 9 * hour), null);
   assert.equal(queue.releasePair(2, 1, hour + 11, 9 * hour), false);
   assert.equal(queue.releasePair(2, 1, 9 * hour, 9 * hour), true);
   assert.deepEqual(rows(holds), [[1, 2, hour + 11, 9 * hour], [1, 2, 9 * hour, 9 * hour]]);
-  assert.equal(claim("four", 9 * hour)?.from, "bia");
+  assert.match(claim("four", 9 * hour)?.text ?? "", / from="bia">/);
 });
 
 test("a message of the user goes to all of its bots or to none", async (context) => {
@@ -334,7 +334,7 @@ test("the migration of the queue changes no delivery that exists, and the queue 
   const after = tables.map((table, index) => database.prepare(`select ${Object.keys(before[index]?.[0] ?? {}).join(", ")} from ${table}`).all());
   assert.deepEqual(after, before);
   const saved: Delivery[] = [];
-  createDeliveries(database, deliveryRules).changeAll("delivery.bot = ?", 1, (delivery) => {
+  createDeliveries(database, deliveryRules, "/team").changeAll("delivery.bot = ?", 1, (delivery) => {
     saved.push(delivery);
     return null;
   }, 1);

@@ -92,7 +92,10 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
       inTransaction(database, () => {
         const isOfAnother = one("select 1 from session where conversation = ? and bot <> (select bot from session where id = ?)", conversation, session) !== undefined;
         if (isOfAnother) return "ofAnotherBot";
-        return change("update session set conversation = ?1, conversation_ms = ?2 where id = ?3 and ended_ms is null and coalesce(conversation_ms, opened_ms) < ?2", conversation, arrivedAtMilliseconds, session) ? "saved" : "older";
+        const before = one("select conversation from session where id = ?", session)?.["conversation"];
+        if (!change("update session set conversation = ?1, conversation_ms = ?2 where id = ?3 and ended_ms is null and coalesce(conversation_ms, opened_ms) < ?2", conversation, arrivedAtMilliseconds, session)) return "older";
+        if (before !== conversation) change("update mark set notes = null where delivery in (select id from delivery where session = ? and ended_ms is not null)", session);
+        return "saved";
       }),
   };
 }
