@@ -65,7 +65,7 @@ test("an error of the server, or a refused token after a lost answer, is a doubt
 });
 
 test("the form offers the workspaces that accept tasks, or this computer", () => {
-  const workspace = { name: "example", machine: "coder.example", template: "", state: "running", acceptsTasks: true, deletionAtMilliseconds: null } as const;
+  const workspace = { name: "example", machine: "coder.example", template: "", state: "running", acceptsTasks: true, deletionAtMilliseconds: null, problem: null, mayBeWorking: [] } as const;
   const options = { runsOnThisComputer: false, repositories: [], agents: [] };
   assert.deepEqual(placesFor(options, [workspace, { ...workspace, name: "stopped", acceptsTasks: false }]), [{ machine: "coder.example", name: "example" }]);
   assert.deepEqual(placesFor({ ...options, runsOnThisComputer: true }, []), [{ machine: null, name: "This computer" }]);

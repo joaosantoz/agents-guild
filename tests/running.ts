@@ -7,7 +7,7 @@ import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { WebSocket } from "ws";
 import type { ApplicationState } from "../contract/state.ts";
-import { type Session, until } from "./sessions.ts";
+import { commandsOf, type Session, until } from "./sessions.ts";
 
 export const root = fileURLToPath(new URL("../", import.meta.url));
 
@@ -50,12 +50,12 @@ export async function run(context: TestContext, session: Session, configuration:
     const lines = execFileSync("ps", ["-A", "-o", "pid=,ppid=,args="], { encoding: "utf8" }).split("\n").map((line) => line.trim().split(/\s+/));
     return Number(lines.find(([, parent, ...command]) => parent === String(child.pid) && command.join(" ").endsWith("events --json"))?.[0] ?? 0);
   };
-  const stop = async (signal: NodeJS.Signals) => {
+  const stop = async (signal: NodeJS.Signals, areEnded = () => commandsOf(session).length === 0) => {
     await until(() => eventsPid() !== 0);
     const pid = eventsPid();
     child.kill(signal);
     const [code] = await exited;
-    await until(() => !isAlive(pid));
+    await until(() => !isAlive(pid) && areEnded());
     return code;
   };
   context.after(async () => {

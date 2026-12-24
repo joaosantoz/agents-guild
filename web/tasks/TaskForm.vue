@@ -3,7 +3,8 @@ import { computed, reactive, ref, shallowRef, watch } from "vue";
 import type { BaseAnswer, TaskOptions } from "../../contract/requests.ts";
 import type { WorkspaceView } from "../../contract/state.ts";
 import { elapsedText } from "../agents/rows.ts";
-import { createSender, type Ask, type Attempt } from "./attempt.ts";
+import type { Ask } from "../connection.ts";
+import { createSender, type Attempt } from "./attempt.ts";
 import { basePath, placesFor } from "./places.ts";
 
 const { ask, workspaces, now } = defineProps<{ readonly ask: Ask; readonly workspaces: readonly WorkspaceView[]; readonly now: number }>();
