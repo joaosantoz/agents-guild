@@ -1,8 +1,10 @@
 import { readdir, realpath, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { type Conversations, type Entry, marksIn, type Reading } from "../../core/ports/conversations.ts";
-import { type Fields, parsed, textOf } from "./fields.ts";
+import { type Fields, parsed } from "./fields.ts";
 import { findLastLine, readFirstLine, readLines } from "./file.ts";
+import { createPages, timeIn } from "./page.ts";
+import { inTurn } from "./turns.ts";
 
 export type Format = {
   readonly root: string;
@@ -17,10 +19,7 @@ type Position = { readonly offset: number; readonly time: number };
 const ending = ".jsonl";
 const isMissing = (error: unknown) => error instanceof Error && "code" in error && error.code === "ENOENT";
 
-function timeOf(line: Fields, previous: number): number {
-  const time = Date.parse(textOf(line.timestamp) ?? "");
-  return Number.isNaN(time) ? previous : time;
-}
+const timeOf = (line: Fields, previous: number): number => timeIn(line) ?? previous;
 
 function positionOf(text: string | null): Position {
   if (text === null) return { offset: 0, time: 0 };
@@ -36,14 +35,6 @@ async function newestFirst(place: string, sinceMilliseconds: number) {
   });
   const files = await Promise.all(names.filter((name) => name.endsWith(ending)).map(async (name) => ({ path: join(place, name), changed: (await stat(join(place, name))).mtimeMs })));
   return files.filter(({ changed }) => changed >= Math.floor(sinceMilliseconds / 1000) * 1000).toSorted((one, other) => other.changed - one.changed);
-}
-
-let lastUse: Promise<unknown> = Promise.resolve();
-
-function oneAtATime<Result>(use: () => Promise<Result>): Promise<Result> {
-  const result = lastUse.then(use);
-  lastUse = result.catch(() => undefined);
-  return result;
 }
 
 export function createConversations({ root, folderName, uselessWhenLong, isSubagent, entriesOf }: Format): Conversations {
@@ -94,9 +85,12 @@ export function createConversations({ root, folderName, uselessWhenLong, isSubag
     return { entries, position: `${end}:${time}`, startsAgain, hasMore };
   };
 
+  const readPage = createPages({ uselessWhenLong, entriesOf });
+
   return {
     exists,
-    find: (folder, mark, sinceMilliseconds) => oneAtATime(() => search(folder, mark, sinceMilliseconds)),
-    read: (folder, conversation, position) => oneAtATime(() => readFrom(folder, conversation, position)),
+    find: (folder, mark, sinceMilliseconds) => inTurn("queue", () => search(folder, mark, sinceMilliseconds)),
+    read: (folder, conversation, position) => inTurn("queue", () => readFrom(folder, conversation, position)),
+    readPage: async (folder, conversation, position, direction) => readPage(await fileOf(folder, conversation), position, direction),
   };
 }

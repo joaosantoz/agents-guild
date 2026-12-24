@@ -113,7 +113,19 @@ export type DeliveryRules = {
   readonly pairWindowMilliseconds: number;
 };
 
+export type Sent = {
+  readonly mark: string;
+  readonly kind: Mark["kind"];
+  readonly text: string;
+  readonly author: { readonly kind: "user" | "app" } | { readonly kind: "bot"; readonly bot: number; readonly name: string };
+  readonly delivery: number;
+  readonly message: number;
+  readonly room: { readonly id: number; readonly name: string } | null;
+  readonly state: DeliveryState;
+};
+
 export interface QueueStore {
+  sentWith(bot: number, marks: readonly string[]): readonly Sent[];
   openOf(bot: number): readonly Delivery[];
   claim(bot: number, choose: (line: Line) => Choice, nowMilliseconds: number): Letter | null;
   change(delivery: number, decide: Decide, nowMilliseconds: number): SavedChange | null;
