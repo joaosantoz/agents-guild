@@ -262,7 +262,7 @@ test("a bot whose send takes long, and one with an error, don't stop the others"
   assert.deepEqual(world.states(), ["sending", "waiting", "sending"]);
 });
 
-test("the answer to a room, which can't be saved yet, stops neither its bot nor the others", async (context) => {
+test("the answer to a room, which can't be saved yet, keeps its bot waiting and doesn't stop the others", async (context) => {
   const world = await deliveringWorld(context);
   assert.equal(world.team().rooms.createRoom({ project: 1, name: "plans", members: [1, 2] }, 1).kind, "created");
   world.team().rooms.saveMessage({ room: 1, text: "@ana hello" }, world.clock.now);
@@ -273,8 +273,9 @@ test("the answer to a room, which can't be saved yet, stops neither its bot nor 
   world.tell(1, { kind: "reply", text: "Hello" }, complete);
   world.status(1, "idle");
   await world.look(1);
-  await world.advance(minute);
+  await world.advance(60 * minute);
   assert.equal(world.states()[0], "arrived");
+  assert.ok(world.errors.length < 70, `${world.errors.length} errors in one hour`);
   assert.deepEqual([...new Set(world.errors)], ["1 The answer of the delivery 1 belongs to a room, and rooms don't receive answers yet"]);
   world.fromUser("one", 2);
   await world.look(2);
@@ -363,6 +364,12 @@ test("text typed in a terminal is saved in its session only when the state chang
   assert.equal(world.terminals.sent.length, 0);
   messages.typed(session, "\r");
   assert.deepEqual([saved, world.held(1), messages.boxOf(session).hasTypedText], [["typed text", null], null, false]);
+  world.write("update session set held = 'typed text'");
+  const restarted = createMessages({ terminals: world.terminals as never, agents: [], isReachable: () => true, onChange: () => undefined, onBox: world.team().sessions.saveBox });
+  restarted.typed(session, "\x1b[I");
+  assert.equal(world.held(1), "typed text");
+  restarted.typed(session, "\r");
+  assert.equal(world.held(1), null);
   messages.typed({ ...session, createdAtMilliseconds: 5 }, "a");
   assert.equal(world.held(1), null);
   messages.typed(session, "\x1b");
@@ -533,4 +540,105 @@ test("a delivery in doubt of an ended session doesn't disturb the turn of the ne
   await world.look(1);
   await world.advance(4000);
   assert.deepEqual(world.states(), ["unconfirmed", "finished"]);
+});
+
+test("a terminal that ends before the mark is found ends its delivery without another change", async (context) => {
+  for (const [entries, state] of [[[complete], "finished"], [[], "interrupted"]] as const) {
+    const world = await deliveringWorld(context, ["ana"]);
+    world.fromUser("one", 1);
+    await world.look(1);
+    world.receives(1);
+    world.tell(1, ...entries);
+    world.terminals.finish("t1", { reason: "exited", exitCode: 143 });
+    world.team().sessions.end(1, world.clock.now, null);
+    await world.look(1);
+    await world.advance(2000);
+    assert.deepEqual(world.states(), [state]);
+  }
+});
+
+test("an old doubt is searched again at a change, and not at each second of another turn", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  world.fromUser("one", 1);
+  world.fromUser("two", 1);
+  await world.look(1);
+  world.terminals.finish("t1", { reason: "serverDied", exitCode: null });
+  world.team().sessions.end(1, world.clock.now, null);
+  world.openBot(1);
+  await world.look(1);
+  const find = world.conversations.find;
+  const searched: string[] = [];
+  world.conversations.find = (folder, mark, since) => {
+    searched.push(mark);
+    return find(folder, mark, since);
+  };
+  const old = String(world.rows("select mark from delivery where id = 1").flat()[0]);
+  await world.advance(15_000);
+  assert.deepEqual([searched.filter((mark) => mark === old).length, searched.length > 10], [0, true]);
+  await world.look(1);
+  assert.equal(searched.filter((mark) => mark === old).length, 1);
+});
+
+test("a loop that stops in the middle of a look types nothing and doesn't look again", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  const read = world.terminals.read.bind(world.terminals);
+  const answer = Promise.withResolvers<void>();
+  world.terminals.read = async (address) => {
+    await answer.promise;
+    return read(address);
+  };
+  world.fromUser("one", 1);
+  await world.look(1);
+  await world.look(1);
+  const stopping = world.loop().stop();
+  answer.resolve();
+  await stopping;
+  assert.deepEqual([world.terminals.sent.length, world.terminals.reads, world.states()], [0, 1, ["waiting"]]);
+});
+
+test("a turn that can't be read gets no new try, and a reading that never ends has a limit", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  world.fromUser("one", 1);
+  await world.look(1);
+  world.receives(1);
+  await world.look(1);
+  world.tell(1, failed(true));
+  world.status(1, "error");
+  await world.look(1);
+  await world.advance(4000);
+  const read = world.conversations.read;
+  const { reads } = world.terminals;
+  await world.advance(30_000);
+  assert.ok(world.terminals.reads - reads <= 1, "the wait for a new try asks hc");
+  world.conversations.read = () => new Promise(() => {});
+  await world.advance(3 * minute);
+  assert.equal(world.terminals.sent.length, 1);
+  assert.ok(world.errors.includes("1 the conversation didn't answer in 30 s"));
+  world.conversations.read = read;
+  await world.advance(2 * minute);
+  assert.equal(world.terminals.sent.length, 2);
+});
+
+test("the search of a cancelled mark has a limit, and the next message still goes", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  world.fromUser("one", 1);
+  await world.look(1);
+  await world.advance(21_000);
+  world.team().queue.change(1, (delivery, now) => afterEvent(delivery, { kind: "cancelled", by: "user" }, now), world.clock.now);
+  world.team().queue.emptyBox(1);
+  world.fromUser("two", 1);
+  world.conversations.find = () => new Promise(() => {});
+  await world.look(1);
+  await world.advance(31_000);
+  assert.deepEqual(world.states(), ["cancelled", "sending"]);
+});
+
+test("a paused team has no timer, even when a refused message had a time for its next try", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  world.terminals.onSend = async () => ({ kind: "refused", reason: "notIdle" });
+  world.fromUser("one", 1);
+  await world.look(1);
+  world.team().queue.pause(1);
+  await world.look(1);
+  assert.equal(world.timers.size, 0);
 });

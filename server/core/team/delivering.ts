@@ -14,6 +14,7 @@ import { createTurnReader, type ReadTurn } from "./turn-reader.ts";
 
 const soon = 1000;
 const afterError = 5000;
+const longestAfterError = 60_000;
 const longestCall = 12_000;
 const longestReading = 30_000;
 const freshFor = 1000;
@@ -39,7 +40,8 @@ export type Delivering = {
 };
 
 type Place = { readonly bot: SessionBot; readonly program: TeamProgram; readonly terminal: Terminal | null; readonly wasUsed: () => boolean };
-type Work = { isAsked: boolean; running: Promise<void> | null; cancel: (() => void) | null };
+type Cause = "change" | "time";
+type Work = { asked: Cause | null; errorsInRow: number; running: Promise<void> | null; cancel: (() => void) | null };
 
 const earliest = (times: readonly (number | null)[]): number | null => times.reduce((first, time) => (first === null || (time !== null && time < first) ? time : first), null);
 
@@ -90,8 +92,8 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     if (!hasEnded && delivery.state === "arrived" && !hasStopped(status)) return null;
     const read = await readTurn(place, delivery);
     if (hasEnded) {
-      tell(delivery, { kind: "terminalEnded", mark, turn: read?.turn ?? { kind: "absent" } });
-      return null;
+      const change = tell(delivery, { kind: "terminalEnded", mark, turn: read?.turn ?? { kind: "absent" } });
+      return change?.delivery.state === "arrived" ? now() : null;
     }
     if (!read) {
       tell(delivery, { kind: "markMissing", mark });
@@ -135,7 +137,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
   async function send(place: Place): Promise<number | null> {
     const { bot, terminal } = place;
     const seen = bot.session && seenIn(place, bot.session);
-    if (!terminal || !seen) return null;
+    if (!terminal || !seen || isStopped) return null;
     if (place.wasUsed()) return now() + soon;
     let next: number | null = null;
     const letter = queue.claim(bot.id, (line) => {
@@ -148,12 +150,12 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     return now() + soon;
   }
 
-  async function step(id: number): Promise<number | null> {
+  async function step(id: number, cause: Cause): Promise<number | null> {
     const bot = sessions.bot(id);
     const program = programs.get(bot?.agent ?? "");
     if (!bot || !program) return null;
     const session = bot.session?.terminal ?? null;
-    const [open, late] = [queue.openOf(id), queue.cancelledInDoubt(id)];
+    const [open, late] = [queue.openOf(id), cause === "change" ? queue.cancelledInDoubt(id) : []];
     reader.keepOnly(id, open.map((delivery) => delivery.id));
     if (!open.length && !late.length && !queue.hasWaiting(id)) return null;
     const readPlace = async (): Promise<Place> => {
@@ -167,32 +169,47 @@ export function createDelivering(options: DeliveringOptions): Delivering {
       errors.push(error);
       return null;
     };
+    let isPresentUnknown = false;
     const times: (number | null)[] = [];
-    for (const delivery of open) times.push(await follow(place, delivery).catch(keep));
+    for (const delivery of open.filter(({ state }) => cause === "change" || state !== "unconfirmed")) {
+      times.push(await follow(place, delivery).catch((error: unknown) => {
+        isPresentUnknown ||= delivery.session === bot.session?.id;
+        return keep(error);
+      }));
+    }
     for (const delivery of late) await findLate(place, delivery).catch(keep);
-    const next = times.some((time) => time !== null) ? null : await send(now() - readAtMilliseconds > freshFor ? await readPlace() : place);
+    const next = isPresentUnknown || times.some((time) => time !== null) ? null : await send(now() - readAtMilliseconds > freshFor ? await readPlace() : place);
     if (errors.length) throw errors[0];
     return earliest([...times, next].filter((time) => time !== null));
   }
 
+  const isAskedAgain = ({ asked }: Work) => asked !== null && !isStopped;
+  const look = (id: number) => ask(id, "change");
+
   async function run(id: number, work: Work): Promise<void> {
     let next: number | null = null;
     do {
-      work.isAsked = false;
-      next = await step(id).catch((error: unknown) => {
+      const cause = work.asked ?? "time";
+      work.asked = null;
+      next = await step(id, cause).then((time) => {
+        work.errorsInRow = 0;
+        return time;
+      }, (error: unknown) => {
+        const wait = Math.min(afterError * 2 ** work.errorsInRow, longestAfterError);
+        work.errorsInRow += 1;
         onError(id, error);
-        return now() + afterError;
+        return now() + wait;
       });
-    } while (work.isAsked);
+    } while (isAskedAgain(work));
     work.running = null;
-    if (next !== null && !isStopped) work.cancel = after(Math.max(0, next - now()), () => look(id));
+    if (next !== null && !isStopped) work.cancel = after(Math.max(0, next - now()), () => ask(id, "time"));
   }
 
-  function look(id: number): void {
+  function ask(id: number, cause: Cause): void {
     if (isStopped) return;
-    const work = works.get(id) ?? { isAsked: false, running: null, cancel: null };
+    const work = works.get(id) ?? { asked: null, errorsInRow: 0, running: null, cancel: null };
     works.set(id, work);
-    work.isAsked = true;
+    work.asked = work.asked === "change" ? "change" : cause;
     work.cancel?.();
     work.cancel = null;
     work.running ??= run(id, work);
@@ -200,7 +217,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
 
   return {
     look,
-    lookAtAll: () => sessions.bots().forEach(look),
+    lookAtAll: () => sessions.bots().forEach((id) => look(id)),
     stop: async () => {
       isStopped = true;
       works.forEach(({ cancel }) => cancel?.());

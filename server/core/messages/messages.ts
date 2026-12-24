@@ -101,12 +101,15 @@ export function createMessages({ terminals, agents, isReachable, onChange, onBox
     if (heldAt(key) !== before) onChange();
   };
 
+  const savedHelds = new Map<string, SavedHeld | null>();
+
   const changeBox = (session: Session, next: (state: State) => Partial<State>) => {
     const key = keyOf(session);
-    const before = savedHeldOf(stateOf(key));
     change(key, next);
     const held = savedHeldOf(stateOf(key));
-    if (held !== before) onBox?.(session, held);
+    if (savedHelds.get(key) === held) return;
+    savedHelds.set(key, held);
+    onBox?.(session, held);
   };
 
   async function readAgentTerminal(address: string, createdAtMilliseconds: number): Promise<Terminal | string> {
@@ -188,7 +191,9 @@ export function createMessages({ terminals, agents, isReachable, onChange, onBox
       }
     },
     release: (address, createdAtMilliseconds) => change(`${address} ${createdAtMilliseconds}`, () => ({ ...untouched, isUnconfirmed: false, isKnownBox: true })),
-    typed: (session, keys) => changeBox(session, (state) => ({ ...afterKeys(state, keys), uses: state.uses + (isReply(keys) ? 0 : 1) })),
+    typed: (session, keys) => {
+      if (!isReply(keys)) changeBox(session, (state) => ({ ...afterKeys(state, keys), uses: state.uses + 1 }));
+    },
     created: (session) => change(keyOf(session), () => ({ isKnownBox: true })),
     heldBecause: (session) => heldAt(keyOf(session)),
     boxOf: (session) => stateOf(keyOf(session)),
