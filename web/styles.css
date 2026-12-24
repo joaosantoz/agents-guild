@@ -167,3 +167,98 @@ summary h2 {
     text-align: left;
   }
 }
+
+button {
+  flex: none;
+  align-self: center;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+button:disabled {
+  color: var(--quiet);
+  cursor: default;
+}
+
+button[aria-pressed="true"] {
+  border-color: var(--active);
+}
+
+body:has(.terminals) {
+  max-width: none;
+}
+
+.layouts {
+  display: flex;
+  gap: 6px;
+}
+
+.layouts h2 {
+  margin-right: auto;
+}
+
+.grid {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.grid.of-2,
+.grid.of-4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.terminal {
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #000;
+  color: #e8eaee;
+}
+
+.terminal header {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.terminal h3 {
+  overflow: hidden;
+  margin: 0;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.terminal .details {
+  flex: 1;
+}
+
+.screen {
+  height: 70vh;
+  overflow: hidden;
+}
+
+.of-4 .screen {
+  height: 40vh;
+}
+
+.terminal .xterm-scrollable-element > .scrollbar > .slider {
+  background: rgb(255 255 255 / 20%);
+}
+
+.terminal .xterm-scrollable-element > .scrollbar > .slider:hover {
+  background: rgb(255 255 255 / 40%);
+}
+
+.terminal .xterm-scrollable-element > .scrollbar > .slider.active {
+  background: rgb(255 255 255 / 50%);
+}

@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
-import { formatAddress, parseAddress } from "../../core/ports/address.ts";
-import type { Following, NewTerminal, TerminalChange, Terminals } from "../../core/ports/terminals.ts";
+import { formatAddress, parseAddress, type Address } from "../../core/ports/address.ts";
+import type { Following, NewTerminal, Terminal, TerminalChange, Terminals } from "../../core/ports/terminals.ts";
+import { attachTerminal } from "./attach.ts";
 import { HcError, type HcOptions, jsonOf, runHc } from "./command.ts";
 import { createEventReader } from "./events.ts";
 import { fieldsOf, textOf } from "./fields.ts";
@@ -39,19 +40,22 @@ function openOptions({ machine, name, directory, labels, command }: NewTerminal)
   return ["run", "--bg", "--json", "--no-parent", ...place, `--cwd=${directory}`, `--name=${name}`, ...marks, "--", ...command];
 }
 
-export function createTerminals(options: HcOptions): Pick<Terminals, "follow" | "read" | "machines" | "open"> {
+async function readTerminal(options: HcOptions, address: Address): Promise<Terminal | null> {
+  const answer = await runHc(options, ["get", "--json", formatAddress(address)], readTimeout).catch((error: unknown) => {
+    if (error instanceof HcError && error.kind === "not_found") return null;
+    throw error;
+  });
+  if (answer === null) return null;
+  const terminal = terminalOf(answer);
+  if (terminal === null) throw new HcError("unknown");
+  return terminal;
+}
+
+export function createTerminals(options: HcOptions): Pick<Terminals, "follow" | "read" | "machines" | "open" | "attach"> {
   return {
     follow: (onChange) => follow(options, onChange),
-    read: async (address) => {
-      const answer = await runHc(options, ["get", "--json", formatAddress(address)], readTimeout).catch((error: unknown) => {
-        if (error instanceof HcError && error.kind === "not_found") return null;
-        throw error;
-      });
-      if (answer === null) return null;
-      const terminal = terminalOf(answer);
-      if (terminal === null) throw new HcError("unknown");
-      return terminal;
-    },
+    read: (address) => readTerminal(options, address),
+    attach: (address, attachment) => attachTerminal(options, async () => (await readTerminal(options, address))?.isLive ?? false, address, attachment),
     machines: async () => {
       const answer = await runHc(options, ["machine", "ls", "--json"], readTimeout);
       if (!Array.isArray(fieldsOf(answer).machines)) throw new HcError("unknown");

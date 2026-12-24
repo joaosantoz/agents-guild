@@ -11,6 +11,7 @@ import { followWorkspaces } from "./core/workspaces/live.ts";
 import { readPage, type Page } from "./http/page.ts";
 import { createAccess, startServer } from "./http/server.ts";
 import { applicationStateOf, createStateSource } from "./http/state.ts";
+import { createTerminalSockets } from "./http/terminals.ts";
 
 type Agent = ReturnType<typeof createDroid>;
 
@@ -60,24 +61,26 @@ async function start(path: string): Promise<void> {
   const page = await builtPage();
   const access = createAccess(configuration.allowedOrigins);
   const source = createStateSource({ read: () => applicationStateOf(liveAgents, liveWorkspaces), after });
+  const terminals = createTerminals({ command: configuration.hc, environment: process.env });
+  const attached = createTerminalSockets(terminals);
   const server = await startServer({
     port: configuration.port,
     access,
     page,
     routes: [],
-    sockets: [source.route],
+    sockets: [source.route, attached.route],
     log: ({ method, route, status }) => console.error(`${new Date().toISOString()} ${method} ${route} ${status}`),
   }).catch((error: unknown) => {
     if (codeOf(error) === "EADDRINUSE") throw new StartError(`port: ${configuration.port} is in use by another program.`);
     throw error;
   });
-  const terminals = createTerminals({ command: configuration.hc, environment: process.env });
   const liveAgents = followAgents({ terminals, agents, after, onChange: source.changed });
   const liveWorkspaces = configuration.coder && followWorkspaces({ machines: createMachines({ ...configuration.coder, environment: process.env, timeoutMilliseconds: coderTimeout }), after, onChange: source.changed });
 
   const stop = async () => {
     liveAgents.stop();
     liveWorkspaces?.stop();
+    attached.closeAll();
     await server.close();
     process.exit(0);
   };

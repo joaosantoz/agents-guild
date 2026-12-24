@@ -25,7 +25,7 @@ before(async () => {
   folder = await mkdtemp(join(tmpdir(), "agents-guild-"));
   await mkdir(join(folder, "page", "assets"), { recursive: true });
   await writeFile(join(folder, "secret.txt"), "outside");
-  await writeFile(join(folder, "page", "index.html"), "<h1>page</h1>");
+  await writeFile(join(folder, "page", "index.html"), '<meta content="{style-nonce}">');
   await writeFile(join(folder, "page", "assets", "main.js"), "run();");
   await writeFile(join(folder, "page", "large.js"), "a".repeat(8 * 1024 * 1024));
   await symlink(join(folder, "secret.txt"), join(folder, "page", "link.txt"));
@@ -78,6 +78,7 @@ async function exchange(lines: readonly string[], body = ""): Promise<string> {
   return Buffer.concat(chunks).toString();
 }
 
+const policyOf = (response: string) => /Content-Security-Policy: ([^\r]*)/.exec(response)?.[1];
 const statusOf = (response: string) => Number(response.split(" ")[1]);
 const bodyOf = (response: string) => response.split("\r\n\r\n").slice(1).join("\r\n\r\n");
 const request = (target: string, ...headers: readonly string[]) => exchange([`GET ${target} HTTP/1.1`, "Host: 127.0.0.1:4317", "Connection: close", ...headers]);
@@ -103,7 +104,10 @@ test("the server listens only on 127.0.0.1", async () => {
 test("the page needs no token, only the right Host", async () => {
   const response = await request("/");
   assert.equal(statusOf(response), 200);
-  assert.equal(bodyOf(response), "<h1>page</h1>");
+  const nonce = /<meta content="([A-Za-z0-9+/]{22}==)">/.exec(bodyOf(response))?.[1];
+  assert.ok(nonce);
+  assert.equal(policyOf(response), `default-src 'none'; script-src 'self'; style-src 'self' 'nonce-${nonce}'; style-src-attr 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`);
+  assert.notEqual(bodyOf(await request("/")), bodyOf(response));
   assert.match(response, /Content-Type: text\/html; charset=utf-8/);
   assert.match(await request("/assets/main.js?v=1"), /Content-Type: text\/javascript[\s\S]*run\(\);$/);
   assert.equal(statusOf(await exchange(["GET / HTTP/1.1", "Host: evil.example.com", "Connection: close"])), 403);
@@ -123,7 +127,7 @@ test("only the files of the page are served", async () => {
 test("every answer has the headers of security and none of CORS", async () => {
   const upgraded = await upgrade("/api/echo/t4", "Host: 127.0.0.1:4317");
   for (const response of [await request("/"), await request("/api/session"), await request("/nothing"), upgraded]) {
-    assert.match(response, /Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self';[^\r]*frame-ancestors 'none'/);
+    assert.equal(policyOf(response), "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
     assert.match(response, /Cache-Control: no-store/);
     assert.match(response, /Referrer-Policy: no-referrer/);
     assert.match(response, /X-Content-Type-Options: nosniff/);
