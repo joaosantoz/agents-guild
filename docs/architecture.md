@@ -574,7 +574,7 @@ The turn holds only the messages of that room. Direct messages and other rooms g
 | The user calls three bots, and the second answers `PASS` | the third reads the answer of the first. `PASS` isn't in the room |
 | Two bots call each other in every answer | three answers, and the third calls nobody |
 | A direct message between two calls, and text typed in the terminal | neither answer is in the room |
-| The user stops a turn with Esc | nothing is posted. The next bot went 17 and 18 ms after the turn was lost, and the stopped delivery became `interrupted` about 20 s later |
+| The user stops a turn with Esc | nothing is posted. The next bot went 15 and 16 ms after the turn was lost, and the stopped delivery became `interrupted` about 20 s later |
 | The server stops during a turn, and the turn ends without it | the answer is in the room once, and the next bot goes after it |
 | The first of two bots is off | the second answers. The first answers when it is turned on |
 
