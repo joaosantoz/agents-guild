@@ -30,7 +30,7 @@ function coderOf(known: KnownWorkspaces | null): ApplicationState["coder"] {
   return known;
 }
 
-export function applicationStateOf(agents: Omit<LiveAgents, "stop">, workspaces: Pick<LiveWorkspaces, "known"> | null, team: ApplicationState["team"] = null): ApplicationState {
+export function applicationStateOf(agents: Omit<LiveAgents, "stop">, workspaces: Pick<LiveWorkspaces, "known"> | null, team: ApplicationState["team"] = null, board: ApplicationState["board"] = null): ApplicationState {
   const list = agents.agents();
   const known = workspaces?.known() ?? null;
   const listed = known?.kind === "listed" ? known.workspaces : [];
@@ -40,6 +40,7 @@ export function applicationStateOf(agents: Omit<LiveAgents, "stop">, workspaces:
     agents: list,
     workspaces: listed.map((workspace) => ({ ...workspace, acceptsTasks: acceptsTasks(workspace, agents.machineState(workspace.machine)), mayBeWorking: mayBeWorkingIn(list, workspace.machine) })),
     team,
+    board,
   };
 }
 

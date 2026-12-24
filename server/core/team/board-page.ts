@@ -1,0 +1,65 @@
+import type { BoardStore, Caller, Card, CardChange, CardKey, CardLine } from "../ports/board.ts";
+import type { BoardPageStore } from "../ports/board-page.ts";
+import { type CardProposal, type CardRequest, createBoard } from "./board.ts";
+
+export { cardKinds, places, priorities } from "../ports/board.ts";
+export type { Card, CardChange, CardKey, CardLine, CardProposal, CardRequest };
+
+const user: Caller = { kind: "user" };
+
+export function announced(store: BoardStore, onChange: () => void): BoardStore {
+  const telling = <Value>(value: Value): Value => {
+    onChange();
+    return value;
+  };
+  return {
+    ...store,
+    create: (...given) => telling(store.create(...given)),
+    change: (...given) => telling(store.change(...given)),
+    comment: (...given) => telling(store.comment(...given)),
+    setManager: (...given) => telling(store.setManager(...given)),
+  };
+}
+
+export type BoardPageOptions = {
+  readonly store: BoardStore;
+  readonly pageStore: BoardPageStore;
+  readonly projects: () => readonly { readonly id: number }[];
+  readonly botsOf: (project: number) => readonly { readonly id: number }[];
+  readonly now: () => number;
+};
+
+export type BoardPage = ReturnType<typeof createBoardPage>;
+
+export function createBoardPage({ store, pageStore, projects, botsOf, now }: BoardPageOptions) {
+  const board = createBoard(store, now);
+  return {
+    revision: (): string | null => {
+      try {
+        return pageStore.revision();
+      } catch {
+        return null;
+      }
+    },
+
+    list: (project: number, doneShown: number) => {
+      if (!projects().some(({ id }) => id === project)) return null;
+      const lines = store.cards(project, {});
+      const newest = pageStore.doneNewest(project);
+      const byNumber = new Map(lines.map((line) => [line.number, line]));
+      const done = newest.slice(0, doneShown).flatMap((number) => byNumber.get(number) ?? []);
+      return { lines: [...lines.filter(({ place }) => place !== "done"), ...done], doneCount: newest.length, managers: store.managers(project) };
+    },
+
+    open: (key: CardKey): { readonly card: Card; readonly history: readonly CardChange[] } | null => {
+      const card = store.card(key);
+      return card && { card, history: store.history(key) };
+    },
+
+    create: (proposal: CardProposal) => board.create(user, proposal),
+    change: (key: CardKey, version: number, request: CardRequest) => board.change(user, key, version, request),
+    comment: (key: CardKey, text: string) => board.comment(user, key, text),
+
+    setManager: (project: number, bot: number, isManager: boolean): "changed" | "notFound" => (botsOf(project).some(({ id }) => id === bot) ? store.setManager(bot, isManager, now()) : "notFound"),
+  };
+}

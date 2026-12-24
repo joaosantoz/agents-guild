@@ -1,0 +1,21 @@
+import type { DatabaseSync } from "node:sqlite";
+import type { BoardPageStore } from "../../core/ports/board-page.ts";
+
+export function createBoardPageStore(database: DatabaseSync): BoardPageStore {
+  return {
+    revision: () => {
+      const last = database.prepare("select coalesce(max(id), 0) as id from card_change").get()?.["id"];
+      const managers = database.prepare("select bot from permission order by bot").all().map((row) => row["bot"]);
+      return `${Number(last)}:${managers.join(",")}`;
+    },
+
+    doneNewest: (project) =>
+      database
+        .prepare(
+          `select card.number from card join card_change on card_change.card = card.id and card_change.field = 'place' and card_change.value = 'done'
+          where card.project = ? and card.place = 'done' and card.removed_ms is null group by card.id order by max(card_change.id) desc`,
+        )
+        .all(project)
+        .map((row) => Number(row["number"])),
+  };
+}
