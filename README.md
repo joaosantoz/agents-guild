@@ -53,7 +53,7 @@ The app never deletes a worktree or a branch. When you no longer need them, use 
 
 ## Messages
 
-Under each open terminal there is a box. Write there and press `Send`, or Ctrl+Enter (Cmd+Enter on the Mac). While the agent works or has a question open, the message waits in the page and goes when the agent stops. `Edit` takes it back. Closing the terminal or the page drops a message that waits.
+Under each open terminal there is a box. Write there and press `Send`, or Ctrl+Enter (Cmd+Enter on the Mac). While the agent works or has a question open, the message waits in the page and goes when the agent stops. `Edit` takes it back. If you type in the terminal or press `Stop` while it waits, it isn't sent: look at the terminal and send again. A message that waits is dropped when the page closes or its terminal leaves the screen, also when another terminal takes its place.
 
 The answer is one of these:
 

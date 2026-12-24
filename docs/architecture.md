@@ -292,7 +292,7 @@ The adapter of `hc` reports what `hc` answered, and only the core says "sent" to
 
 A message with a control character other than a tab and a line break is refused before `hc send`, by the same rule as [the queue of the team](#how-a-bot-writes-to-another).
 
-The message box waits. It keeps the text, says that it waits for the agent, and asks the server to send it when the agent is `idle` or `done`. The user can edit or cancel the text meanwhile. To interrupt the agent, the user presses Stop or types in the terminal. Version 1 has no queue: the text lives only in the page, and closing the page sends nothing.
+The message box waits. It keeps the text, says that it waits for the agent, and asks the server to send it when the agent is `idle` or `done`. The user can edit or cancel the text meanwhile. If something was typed or stopped in the terminal while the message waited, the server refuses it, because a key such as Enter may have opened a menu that would take the text. To interrupt the agent, the user presses Stop or types in the terminal. Version 1 has no queue: the text lives only in the page, and closing the page sends nothing.
 
 The agent can start to work between the change of state and the send, so the core reads the state again right before it calls the adapter:
 

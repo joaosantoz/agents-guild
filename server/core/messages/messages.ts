@@ -4,7 +4,7 @@ import { formatAddress, parseAddress } from "../ports/address.ts";
 import type { Agent } from "../ports/agent.ts";
 import type { SendReport, Session, Terminal, Terminals } from "../ports/terminals.ts";
 import { problemWithText, withPlainLines } from "../text.ts";
-import { afterKeys, type Box, untouched } from "./keys.ts";
+import { afterKeys, type Box, isReply, untouched } from "./keys.ts";
 
 export type Message = {
   readonly id: string;
@@ -38,6 +38,7 @@ export type MessagesOptions = {
 type State = Box & {
   readonly isUnconfirmed: boolean;
   readonly isKnownBox: boolean;
+  readonly uses: number;
 };
 
 const noBox: Readonly<Record<NoMessageBox, string>> = {
@@ -71,9 +72,11 @@ const keyOf = ({ address, createdAtMilliseconds }: Session) => `${formatAddress(
 export function createMessages({ terminals, agents, isReachable, onChange }: MessagesOptions): Messages {
   const states = new Map<string, State>();
   const sending = new Set<string>();
+  const stopping = new Set<string>();
+  const waiting = new Map<string, number>();
   const sent = new Map<string, { readonly content: string; readonly outcome: Promise<Outcome> }>();
 
-  const stateOf = (key: string): State => states.get(key) ?? { ...untouched, isUnconfirmed: false, isKnownBox: false };
+  const stateOf = (key: string): State => states.get(key) ?? { ...untouched, isUnconfirmed: false, isKnownBox: false, uses: 0 };
 
   const heldAt = (key: string): Held | null => {
     const { isUnconfirmed, wasStopped, hasTypedText, isKnownBox } = stateOf(key);
@@ -109,7 +112,10 @@ export function createMessages({ terminals, agents, isReachable, onChange }: Mes
     return { kind: "unconfirmed" };
   }
 
-  async function deliver({ address, createdAtMilliseconds, text }: Message): Promise<Outcome> {
+  const wasUsed = ({ id }: Message, key: string) => waiting.has(id) && waiting.get(id) !== stateOf(key).uses;
+
+  async function deliver(message: Message): Promise<Outcome> {
+    const { address, createdAtMilliseconds, text } = message;
     const problem = problemWithText(text);
     if (problem) return refused(problem);
     const key = `${address} ${createdAtMilliseconds}`;
@@ -118,11 +124,24 @@ export function createMessages({ terminals, agents, isReachable, onChange }: Mes
     try {
       const terminal = await readAgentTerminal(address, createdAtMilliseconds);
       if (typeof terminal === "string") return refused(terminal);
+      if (wasUsed(message, key)) return refused("The terminal was used while the message waited. Look at it before you send again.");
       const held = heldAt(key);
       return held ? refused(holds[held]) : await type(terminal, key, withPlainLines(text));
     } finally {
       sending.delete(key);
     }
+  }
+
+  async function press(address: string, createdAtMilliseconds: number): Promise<StopOutcome> {
+    const terminal = await readAgentTerminal(address, createdAtMilliseconds);
+    if (typeof terminal === "string") return { kind: "refused", reason: `${terminal} Nothing was pressed.` };
+    const status = terminal.status?.state;
+    if (status !== "working" && status !== "blocked") return { kind: "refused", reason: "The agent isn't working. Nothing was pressed." };
+    change(keyOf(terminal.session), ({ uses }) => ({ wasStopped: true, uses: uses + 1 }));
+    return terminals.interrupt(terminal.session.address).then(
+      () => ({ kind: "pressed" as const }),
+      () => ({ kind: "unconfirmed" as const }),
+    );
   }
 
   return {
@@ -134,23 +153,25 @@ export function createMessages({ terminals, agents, isReachable, onChange }: Mes
       const outcome = deliver(message);
       sent.set(message.id, { content, outcome });
       void outcome.then(({ kind }) => {
+        const key = `${message.address} ${message.createdAtMilliseconds}`;
+        if (kind === "waiting" && !waiting.has(message.id)) waiting.set(message.id, stateOf(key).uses);
+        if (kind !== "waiting") waiting.delete(message.id);
         if (kind === "waiting" || kind === "refused") sent.delete(message.id);
       });
       return outcome;
     },
     stop: async (address, createdAtMilliseconds) => {
-      const terminal = await readAgentTerminal(address, createdAtMilliseconds);
-      if (typeof terminal === "string") return { kind: "refused", reason: `${terminal} Nothing was pressed.` };
-      const status = terminal.status?.state;
-      if (status !== "working" && status !== "blocked") return { kind: "refused", reason: "The agent isn't working. Nothing was pressed." };
-      change(keyOf(terminal.session), () => ({ wasStopped: true }));
-      return terminals.interrupt(terminal.session.address).then(
-        () => ({ kind: "pressed" as const }),
-        () => ({ kind: "unconfirmed" as const }),
-      );
+      const key = `${address} ${createdAtMilliseconds}`;
+      if (stopping.has(key)) return { kind: "refused", reason: "Stop is already being pressed." };
+      stopping.add(key);
+      try {
+        return await press(address, createdAtMilliseconds);
+      } finally {
+        stopping.delete(key);
+      }
     },
     release: (address, createdAtMilliseconds) => change(`${address} ${createdAtMilliseconds}`, () => ({ ...untouched, isUnconfirmed: false, isKnownBox: true })),
-    typed: (session, keys) => change(keyOf(session), (state) => afterKeys(state, keys)),
+    typed: (session, keys) => change(keyOf(session), (state) => ({ ...afterKeys(state, keys), uses: state.uses + (isReply(keys) ? 0 : 1) })),
     created: (session) => change(keyOf(session), () => ({ isKnownBox: true })),
     heldBecause: (session) => heldAt(keyOf(session)),
   };

@@ -21,9 +21,14 @@ export type Box = {
 
 export const untouched: Box = { wasStopped: false, hasTypedText: false, endsWithBackslash: false };
 
+export const isReply = (keys: string): boolean => notText.test(keys);
+
+const endOfPaste = `${escape}[201~`;
+const endsInBackslash = (keys: string) => (keys.endsWith(endOfPaste) ? keys.slice(0, -endOfPaste.length) : keys).endsWith("\\");
+
 export function afterKeys(box: Box, keys: string): Box {
-  if (notText.test(keys)) return box;
+  if (isReply(keys)) return box;
   if (stopKeys.includes(keys)) return { ...box, wasStopped: true };
   if (keys === "\r" && !box.endsWithBackslash) return { ...box, hasTypedText: false };
-  return { ...box, hasTypedText: true, endsWithBackslash: keys.endsWith("\\") };
+  return { ...box, hasTypedText: true, endsWithBackslash: endsInBackslash(keys) };
 }

@@ -93,6 +93,36 @@ test("a message that waits can be asked again with the same id, also when hc saw
   assert.equal(sent.length, 2);
 });
 
+test("a message that waited doesn't go after the terminal was typed in or stopped", async () => {
+  const { messages, now, sent, held } = world();
+  const uses = [
+    async () => ["/model", "\r"].forEach((keys) => messages.typed(session, keys)),
+    async () => void (await messages.stop("vm/t1", 5000), messages.release("vm/t1", 5000)),
+  ];
+  for (const [index, use] of uses.entries()) {
+    const waited = { ...message, id: String(index) };
+    now.terminal = inState("working");
+    assert.deepEqual(await messages.send(waited), { kind: "waiting" });
+    await use();
+    now.terminal = idle;
+    assert.equal(held(), null);
+    assert.equal((await messages.send(waited)).kind, "refused");
+  }
+  now.terminal = inState("working");
+  await messages.send({ ...message, id: "quiet" });
+  messages.typed(session, "\u001b[I");
+  now.terminal = idle;
+  assert.deepEqual([await messages.send({ ...message, id: "quiet" }), sent.length], [{ kind: "sent" }, 1]);
+});
+
+test("two presses of Stop at once press once", async () => {
+  const { messages, now, interrupted } = world();
+  now.terminal = inState("working");
+  const answers = await Promise.all([messages.stop("vm/t1", 5000), messages.stop("vm/t1", 5000)]);
+  assert.deepEqual([answers.map(({ kind }) => kind), interrupted], [["pressed", "refused"], ["t1"]]);
+  assert.equal((await messages.stop("vm/t1", 5000)).kind, "pressed");
+});
+
 test("while one message goes to a terminal, another one waits", async () => {
   const { send, now, sent } = world();
   const report = Promise.withResolvers<SendReport>();
@@ -153,7 +183,7 @@ test("Esc and Ctrl+C hold the terminal, and Enter doesn't release a stop", () =>
   for (const key of ["\u001b", "\u0003"]) assert.equal(after(key, "\r").wasStopped, true);
   assert.equal(after("\u001b[I", "\u001b[O", "\u001b[<64;10;5M"), untouched);
   assert.equal(after("\u001b[A").hasTypedText, true);
-  for (const newLine of [["a\\", "\r"], ["a", "\u001b\r"], ["a", "\n"], ["\u001b[200~a\r\u001b[201~"]]) assert.equal(after(...newLine).hasTypedText, true);
+  for (const newLine of [["a\\", "\r"], ["a", "\u001b\r"], ["a", "\n"], ["\u001b[200~a\r\u001b[201~"], ["\u001b[200~C:\\\u001b[201~", "\r"]]) assert.equal(after(...newLine).hasTypedText, true);
   assert.equal(after("a", "\r").hasTypedText, false);
 });
 
