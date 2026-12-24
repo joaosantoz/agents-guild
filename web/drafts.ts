@@ -1,4 +1,6 @@
-export type Draft = { readonly text: string; readonly request: string | null };
+import { type Quoted, quoteIn } from "./quote.ts";
+
+export type Draft = { readonly text: string; readonly request: string | null; readonly quote?: Quoted };
 type TeamOwner = { readonly team: string; readonly kind: "bot" | "room"; readonly id: number };
 type TerminalOwner = { readonly kind: "terminal"; readonly address: string; readonly createdAtMilliseconds: number };
 export type DraftOwner = TeamOwner | TerminalOwner;
@@ -17,9 +19,10 @@ const keyOf = (owner: DraftOwner) => prefix + (owner.kind === "terminal" ? `term
 
 function parsed(raw: string | null): (Draft & { readonly changedAtMilliseconds: number }) | null {
   try {
-    const { text, request, changedAtMilliseconds } = JSON.parse(raw ?? "null") ?? {};
+    const { text, request, quote: saved, changedAtMilliseconds } = JSON.parse(raw ?? "null") ?? {};
     const isDraft = typeof text === "string" && (request === null || typeof request === "string") && typeof changedAtMilliseconds === "number";
-    return isDraft ? { text, request, changedAtMilliseconds } : null;
+    const quote = quoteIn(saved);
+    return isDraft ? { text, request, ...(quote && { quote }), changedAtMilliseconds } : null;
   } catch {
     return null;
   }
@@ -36,8 +39,8 @@ function attempt<Result>(work: () => Result, otherwise: Result): Result {
 export function keptDraft(owner: DraftOwner, storage: () => Storage, now: () => number, onKept: (isKept: boolean) => void) {
   const key = keyOf(owner);
   let mine = attempt(() => storage().getItem(key), null);
-  const { text, request } = parsed(mine) ?? empty;
-  const first: Draft = { text, request };
+  const { text, request, quote } = parsed(mine) ?? empty;
+  const first: Draft = { text, request, ...(quote && { quote }) };
   let current = first;
 
   const dropMine = () => attempt(() => {

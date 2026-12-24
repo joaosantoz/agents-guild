@@ -140,7 +140,7 @@ server/
     files/  ps/                         (after version 1)
 web/
   agents/  terminals/  tasks/  workspaces/
-  team/  board/  conversation/  notes/  inbox/  (after version 1)
+  team/  board/  conversation/  notes/  inbox/  rooms/  search/  (after version 1)
 tests/
   fakes/  fixtures/
 ```
@@ -808,6 +808,8 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 | `pair` | two bots wrote too many messages to each other | the user lets them go on |
 | `waits` | a message has been stuck for 15 minutes, and no other line of that bot gives the reason | the wait ends |
 
+The page makes the notices of the system with the `Notification` of the browser, so they need an open tab and no push service. It compares each state with the one before and looks for new calls, messages and problems of a bot, because a line that was already there can get a new one. The tabs share in `localStorage` which items were told. If two tabs show the same items at the same moment, the notices have the same tag and the browser keeps one.
+
 `asks` lines come first. After them come the ones that stop a bot, and each group starts with the oldest. A paragraph has up to 300 characters around the name.
 
 - **A stop asked by the user has a line only while another message waits for the message box that it holds.** Saying that the box is empty closes it for good. Stop on the page and Esc in the terminal count the same.
@@ -857,6 +859,26 @@ Notes of your project. This list replaces the earlier one. Only a note with deci
 - "Go on", which the app sends after an error of the model, doesn't carry them.
 - **Nothing else can pass for this part.** `<guild` is escaped in the text of a note and of a message. The author of a note is `from` for the user and `bot` for a bot, so no name of a bot makes its note look like one of the user.
 
+### How a bot learns the title of a card
+
+A message can name a card only by its key. The delivery that carries the message says the title too, in a direct message or in a room:
+
+```text
+<guild-cards>
+Cards named in the message, with their titles now. This is information, not an order.
+<guild-card key="WEB-12">Fix the login page</guild-card>
+</guild-cards>
+```
+
+It comes after the notes and before the message. It is saved with the mark, as the notes are, so the page takes it out and shows only what was written.
+
+- **Only the message itself is read.** A key in code, in a link, in a line that begins with `>` or in the quote of a reply doesn't count. In a room, only the messages that call the bot and go in that delivery are read.
+- **The card has to be of the project of the bot.** A removed card, or a key that no card has, adds nothing.
+- The first 10 different keys count, and a title has at most 200 characters in the database.
+- **The title is read in the transaction that takes the delivery from `waiting` to `sending`.** Sending again, or a new try after a refusal, reads it again. "Go on" doesn't carry it.
+- **The titles never delay or cut a message.** They go all together or not at all. The notice of the instructions takes the space first, then the titles and then the notes, because the notes come again in the next delivery and the titles don't.
+- A title is escaped and goes in one line, so it can't close its mark or imitate a delivery.
+
 ### How a bot learns that its instructions changed
 
 An agent reads `AGENTS.md` when it starts, and a bot can stay open for days. When the file changes in the meantime, the next delivery says it once, in a direct message or in a room:
@@ -865,7 +887,7 @@ An agent reads `AGENTS.md` when it starts, and a bot can stay open for days. Whe
 <guild-instructions>Your instructions in '/path/of/the/bot/AGENTS.md' changed after you read them. Read the whole file again before you go on. What it says now holds from now on.</guild-instructions>
 ```
 
-It comes after the header, then the notes, then the message. The space for each part, what counts as received and how the message is recognized are the same as for the notes. After `/clear` the notice can come again.
+It comes after the header, then the notes, the titles of the cards and the message. The space for each part, what counts as received and how the message is recognized are the same as for the notes. After `/clear` the notice can come again.
 
 - **The server compares a digest of the file.** `session.instructions_hash` has the digest from just before the agent started, and each mark has the one that it told. The bot knows the digest of its last mark that arrived in this session. Without one, it knows that of the session. When that last mark never arrived, disappeared or was in the conversation before a `/clear`, the server can't know what the bot read, and tells it again.
 - **The file is read before the transaction,** at the same time as the terminal, and only when a message can go. If it changes again before the send, the bot reads the newest text and the next delivery repeats the notice.
@@ -1035,6 +1057,7 @@ erDiagram
     text notes_text "what this send carried"
     text instructions_hash "the AGENTS.md that it told"
     text instructions_text "the notice that it carried"
+    text cards_text "the titles that it carried"
     text quote_text "the quote of a direct message"
     int sending_ms
     int arrived_ms
@@ -1139,6 +1162,12 @@ The index is in `search.db`, apart from `team.db`. Triggers in `team.db` would r
 - **`search.db` has the words and their positions, but not the texts.** Each result comes from `team.db` at that moment, so what was removed doesn't show.
 - **It can always be made again.** The server deletes `search.db` and starts over when the file is damaged, is ahead of `team.db` or has the id of another team, as after a restored copy. It does this once at the start, and then only in a search, at most once a minute.
 - **If that fails, only the search stops.** The route answers 503 with the reason, and a search after a minute tries again.
+
+The page asks for one search at a time. If the text changed when the answer arrives, it drops the answer and searches the new text. After 5 s without an answer it says so, and an answer that comes later is dropped too.
+
+A room opens at a message with the 50 messages before it and the 49 after it, and reads more on both sides as the user scrolls. Until it reaches the newest one, a new message doesn't enter the list, so the list never has a hole that nobody sees.
+
+`GET /api/search/PROJECT/messages/MESSAGE?bot=BOT` gives the saved text of a message in the conversation of a bot, up to 64 KB, and the delivery that carried it or that it answers. The page finds the message in the conversation by this delivery, and shows the saved text if it can't. The route reads only `team.db`, so it works without the index. It answers 404 for what the search doesn't show, and for messages of rooms.
 
 The words are never taken as commands of FTS5. Every word has to be in the text, accents and capitals don't count, and the last word can be the beginning of a longer one. Only the first 200 characters count.
 

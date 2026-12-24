@@ -11,12 +11,15 @@ export type SavedAnswer = { readonly message: number | null; readonly because: R
 
 export type SentRestoredCall = { readonly kind: "called"; readonly delivery: number } | { readonly kind: "notInRoom" | "anotherCallOpen" | "calledAgain" };
 
+// `asked` has the messages that the bot has to answer, as they were written.
+export type Written = { readonly text: string; readonly asked: readonly string[] };
+
 export type RoomQueue = {
   readonly sendRestored: (delivery: number, room: number, nowMilliseconds: number) => SentRestoredCall;
   readonly membersOf: (room: number) => readonly Member[];
   readonly callsOf: (message: NewPost) => RoomCalls;
   readonly post: (message: NewPost, nowMilliseconds: number) => PostedMessage;
-  readonly textFor: (delivery: number, room: number, mark: string) => string;
+  readonly textFor: (delivery: number, room: number, mark: string) => Written;
   readonly settled: (before: Delivery, change: Change, room: number, nowMilliseconds: number) => Change;
   readonly follow: (before: Delivery, change: Change, room: number) => void;
   readonly undeliverableOf: (bot: number) => readonly { readonly delivery: number; readonly because: RoomClosing }[];
@@ -128,7 +131,7 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules, quotes
       written.calls.forEach((message) => write("update mention set waits = 0, carried_by = ? where message = ? and bot = ?", delivery, message, bot));
       write("update delivery set message = ?, read_from = ?, read_to = ?, answer_depth = ? where id = ?", Math.min(...written.calls), seen, written.readTo, written.answerDepth, delivery);
       if (firstCallWaiting(room, bot) !== undefined) deliver(room, bot);
-      return written.text;
+      return { text: written.text, asked: messages.filter(({ id }) => written.calls.includes(id)).map(({ text }) => text) };
     },
 
     settled: (before, change, room, nowMilliseconds) => {

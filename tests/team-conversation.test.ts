@@ -83,7 +83,19 @@ test("a new try is a message of the app, and an entry with two messages gives tw
   queue.change(1, (delivery, now) => afterEvent(delivery, { kind: "triedNow" }, now), 1);
   claim("second");
   const both = `${textToSend("hello", { mark: "first", from: "user" })}\n${textToSend(goOnText, { mark: "second", from: "app" })}`;
-  assert.deepEqual((await entries(received(both))).map((entry) => entry.kind === "message" && [entry.id, entry.author.kind, entry.text, entry.delivery]), [["r", "user", "hello", 1], ["r/1", "app", goOnText, 1]]);
+  assert.deepEqual((await entries(received(both))).map((entry) => entry.kind === "message" && [entry.id, entry.author.kind, entry.text, entry.delivery, entry.message]), [["r", "user", "hello", 1, 1], ["r/1", "app", goOnText, 1, null]]);
+});
+
+test("the request to go on with a call of a room has no number, because its text isn't a message", async (context) => {
+  const { rooms, queue, claim, entries } = await place(context);
+  rooms.createRoom({ project: 1, name: "plans", members: [1] }, 1);
+  writeInRoom(rooms, 1, "@ant hello", 1);
+  claim("first");
+  queue.change(1, (delivery, now) => afterEvent(delivery, { kind: "markFound", mark: "first" }, now), 1);
+  queue.change(1, (delivery, now) => afterEvent(delivery, { kind: "turnRead", mark: "first", turn: { kind: "failed", reason: null, isTemporary: true } }, now), 1);
+  queue.change(1, (delivery, now) => afterEvent(delivery, { kind: "triedNow" }, now), 1);
+  const { text } = claim("second");
+  assert.deepEqual((await entries(received(text))).map((entry) => entry.kind === "message" && [entry.author.kind, entry.text, entry.message]), [["app", goOnText, null]]);
 });
 
 test("a room delivery says its room, with the present name, also after the room is removed, and has no author", async (context) => {

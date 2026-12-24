@@ -1,6 +1,7 @@
 import type { Choice, Delivery, Line } from "../ports/deliveries.ts";
 import type { TeamRules } from "../ports/rooms.ts";
 import { afterEvent, isWaitingToTryAgain } from "./delivery.ts";
+import { cardsNamedIn, cardsPartOf } from "./cards-text.ts";
 import { commandFileOf } from "./command-file.ts";
 import { textOfNotice, textOfOff } from "./notices.ts";
 import { instructionsPartOf } from "./instructions-file.ts";
@@ -29,6 +30,7 @@ export const deliveryRules: TeamRules = {
   quotePartOf,
   textToGoOn: (mark) => textToSend(goOnText, { mark, from: "app" }),
   notes: { mostRead: mostNotes, partOf: (notes, total, folder) => notesPartOf(notes, total, commandFileOf(folder)) },
+  cards: { namedIn: cardsNamedIn, partOf: cardsPartOf },
   instructionsPartOf,
   withPart,
   pairWindowMilliseconds,

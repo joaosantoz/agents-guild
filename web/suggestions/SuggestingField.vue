@@ -55,7 +55,7 @@ watch(shown, async ({ items }) => {
   await nextTick();
   list.value?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
 });
-defineExpose({ focus: () => field.value?.focus() });
+defineExpose({ focus: () => field.value?.focus(), scrollIntoView: (options: ScrollIntoViewOptions) => field.value?.scrollIntoView(options) });
 </script>
 
 <template>

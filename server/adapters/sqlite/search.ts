@@ -74,6 +74,13 @@ const comments = `select card_change.id, card_change.value, card_change.created_
   where comment_text match ? and card.project = ? and card.removed_ms is null
   order by comment_text.rowid desc limit ?`;
 
+const savedMessage = `select message.text from message join bot on bot.id = ?2 and bot.project = message.project and bot.removed_ms is null
+  left join bot as author on author.id = message.author_bot
+  where message.project = ?1 and message.id = ?3 and message.room is null and message.author <> 'app' and author.removed_ms is null
+    and (message.author_bot = ?2 or exists (select 1 from delivery where delivery.message = ?3 and delivery.bot = ?2))`;
+
+const targetOfMessage = `select id, message from delivery where bot = ?1 and (message = ?2 or answer = ?2) order by id desc limit 1`;
+
 const matchOf = (words: readonly string[]): string => `${words.map((word) => `"${word.replaceAll('"', '""')}"`).join(" ")}*`;
 
 function addMessages(database: DatabaseSync, from: number, last: number, isLate: () => boolean): number {
@@ -150,6 +157,13 @@ export function createSearchStore(team: DatabaseSync, folder: string): SearchSto
         .prepare("select 'bot' as kind, id, name, created_ms from bot where project = ?1 and removed_ms is null union all select 'room', id, name, created_ms from room where project = ?1 and removed_ms is null order by kind, name")
         .all(project)
         .map((row) => ({ kind: row["kind"] === "bot" ? "bot" : "room", id: Number(row["id"]), name: String(row["name"]), atMilliseconds: Number(row["created_ms"]) })),
+
+    message: (project, bot, message) => {
+      const saved = team.prepare(savedMessage).get(project, bot, message);
+      if (!saved) return null;
+      const target = team.prepare(targetOfMessage).get(bot, message);
+      return { text: String(saved["text"]), target: target ? { delivery: Number(target["id"]), what: target["message"] === message ? "message" : "answer" } : null };
+    },
 
     update: (milliseconds) =>
       using((database) => {

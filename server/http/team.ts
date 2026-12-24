@@ -95,7 +95,7 @@ function write(queue: TeamQueue, message: NewMessageRequest): Answer {
   const result = queue.write(message);
   if (result.kind === "saved") return { status: 201, body: { message: result.message } satisfies SavedMessageAnswer };
   if (result.kind === "invalidText") return failure(400, "invalid_text", result.problem);
-  if (result.kind === "quoteNotFound") return failure(404, "quote_not_found", "The quoted message isn't in the conversation of each of these bots. Nothing was saved.");
+  if (result.kind === "quoteNotFound") return failure(404, "quote_not_found", "The quoted message isn't in the conversation of each of these bots.");
   return result.kind === "botNotFound" ? failure(404, "bot_not_found", "One of these bots isn't in this project anymore. Nothing was saved.") : failure(409, "request_reused", "This request was already used for another message. Nothing was saved.");
 }
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { dropOldDrafts, keptDraft } from "../web/drafts.ts";
+import { quotedOf } from "../web/quote.ts";
 import { createLetter, type Letter } from "../web/team/letter.ts";
 import { memory } from "./memory-storage.ts";
 
@@ -160,4 +161,54 @@ test("a refused message and one edited as new stay without the identifier", asyn
   await lost.send("Example");
   lost.writeAnother();
   assert.deepEqual(open(storage).first, typed("Example"));
+});
+
+const saved = () => Response.json({ message: 1 }, { status: 201 });
+const quote = { message: 7, from: "maple", text: "Which one?" };
+
+test("the quote of a text comes back after a reload, and a broken one is left out", () => {
+  const storage = memory();
+  open(storage).keep({ ...typed("Example"), quote });
+  assert.deepEqual(open(storage).first, { ...typed("Example"), quote });
+  const key = storage.key(0) ?? assert.fail();
+  for (const broken of [null, 7, { ...quote, message: "7" }, { ...quote, from: 1 }, { message: 7, from: "maple" }]) {
+    storage.setItem(key, JSON.stringify({ ...typed("Example"), quote: broken, changedAtMilliseconds: 1 }));
+    assert.deepEqual(open(storage).first, typed("Example"));
+  }
+});
+
+test("a reply sends the number of its quote, also when it is tried again after a reload, and the next message has none", async () => {
+  const storage = memory();
+  const before = letterIn(storage, "first", new Error("lost"));
+  before.reply("Example", quote);
+  assert.deepEqual([before.quoted(), open(storage).first], [quote, { ...typed("Example"), quote }]);
+  before.write("Example!");
+  await before.send("Example!");
+  before.reply("Example!", null);
+  const after = letterIn(storage, "second", saved(), saved());
+  after.reply("Example!", { ...quote, message: 8 });
+  assert.deepEqual([before.quoted(), after.quoted()], [quote, quote]);
+  await after.send("Example!");
+  assert.deepEqual([after.asked, after.quoted()], [before.asked, null]);
+  await after.send("Next");
+  assert.deepEqual([before.asked, after.asked[1]].flat().map((body) => (body as { readonly quoted: number | null }).quoted), [7, null]);
+});
+
+test("a refused quote proves that nothing was saved, and can be removed", async () => {
+  const storage = memory();
+  const gone = Response.json({ error: { code: "quote_not_found", message: "Example." } }, { status: 404 });
+  const letter = letterIn(storage, "first", new Error("lost"), gone);
+  letter.reply("Example", quote);
+  await letter.send("Example");
+  await letter.send("Example");
+  assert.deepEqual([letter.letters.at(-1)?.kind, letter.quoted()], ["refused", quote]);
+  letter.reply("Example", null);
+  assert.deepEqual([letter.quoted(), open(storage).first], [null, typed("Example")]);
+});
+
+test("the page shows only the start of a quote, in one line", () => {
+  assert.equal(quotedOf({ ...quote, text: " one\n\n two " }).text, "one two");
+  assert.equal(quotedOf({ ...quote, text: "\u{1F600}".repeat(200) }).text, "\u{1F600}".repeat(200));
+  assert.equal(quotedOf({ ...quote, text: "\u{1F600}".repeat(201) }).text, `${"\u{1F600}".repeat(200)}…`);
+  assert.equal(quotedOf({ ...quote, text: `a${" ".repeat(5000)}b` }).text, "a…");
 });

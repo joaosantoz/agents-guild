@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { SearchAnswer, SearchResult } from "../contract/search.ts";
+import { createSearchModel, longestWaitMilliseconds } from "../web/search/model.ts";
+import { searchRequests, type Sent } from "../web/search/requests.ts";
+import { opensSearch, type Pressed, shortcutText } from "../web/search/shortcut.ts";
+import { savedText, segmentsOf, statusText, whereText } from "../web/search/text.ts";
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const result = (id: number, changes: Partial<SearchResult> = {}): SearchResult => ({ kind: "message", id, place: { kind: "room", room: 1, name: "garden" }, author: { kind: "user" }, atMilliseconds: 0, piece: { text: "river", matches: [], isCutBefore: false, isCutAfter: false }, ...changes });
+const answered = (text: string, ...ids: readonly number[]): Sent<SearchAnswer> => ({ kind: "done", answer: { text, results: ids.map((id) => result(id)), hasMore: false, isComplete: true } });
+
+function world() {
+  const asked: { readonly project: number; readonly text: string; readonly answer: (sent: Sent<SearchAnswer>) => Promise<unknown> }[] = [];
+  const timers = new Set<() => void>();
+  const model = createSearchModel(
+    (project, text) => new Promise((resolve) => void asked.push({ project, text, answer: (sent) => (resolve(sent), settle()) })),
+    (milliseconds, run) => {
+      assert.equal(milliseconds, longestWaitMilliseconds);
+      timers.add(run);
+      return () => void timers.delete(run);
+    },
+    (value) => ({ value }),
+  );
+  model.choose(1);
+  return { model, asked, timers, last: () => asked.at(-1) ?? assert.fail("nothing was asked"), ids: () => model.finding.value.answer?.results.map(({ id }) => id) ?? null };
+}
+
+test("one search runs at a time, and the newest text is searched after it", async () => {
+  const { model, asked, ids, last } = world();
+  ["r", "ri", "riv"].forEach(model.write);
+  assert.deepEqual(asked.map(({ text }) => text), ["r"]);
+  await last().answer(answered("r", 1));
+  assert.deepEqual([asked.map(({ text }) => text), ids()], [["r", "riv"], null]);
+  await last().answer(answered("riv", 2));
+  assert.deepEqual([ids(), asked.length], [[2], 2]);
+});
+
+test("an older answer never replaces the results of a newer text", async () => {
+  const { model, asked, timers, ids, last } = world();
+  model.write("old");
+  timers.forEach((run) => run());
+  await asked[0]?.answer(answered("old", 1));
+  assert.match(model.finding.value.problem, /too long/);
+  void model.askAgain();
+  timers.forEach((run) => run());
+  model.write("new");
+  await last().answer(answered("new", 2));
+  await asked[1]?.answer(answered("old", 1));
+  assert.deepEqual([ids(), model.finding.value.problem, timers.size], [[2], "", 0]);
+});
+
+test("an answer that arrives after the text was erased or the project changed is dropped", async () => {
+  const { model, asked, ids, last } = world();
+  model.write("river");
+  model.write("");
+  await last().answer(answered("river", 1));
+  assert.deepEqual([ids(), asked.length], [null, 1]);
+  model.write("river");
+  const first = last();
+  model.choose(2);
+  assert.equal(last().project, 2);
+  await last().answer(answered("river", 5));
+  await first.answer(answered("river", 4));
+  assert.deepEqual(ids(), [5]);
+});
+
+test("the arrows stay inside the results, and only a result of the present text opens", async () => {
+  const { model, last } = world();
+  model.move(1);
+  assert.equal(model.toOpen(), null);
+  model.write("river");
+  await last().answer(answered("river", 7, 8));
+  assert.equal(model.toOpen()?.id, 7);
+  model.move(-1);
+  assert.equal(model.toOpen()?.id, 7);
+  model.move(1);
+  model.move(1);
+  assert.equal(model.toOpen()?.id, 8);
+  model.write("rivers");
+  assert.equal(model.toOpen(), null);
+  await last().answer(answered("rivers", 9, 10));
+  assert.equal(model.toOpen()?.id, 9);
+});
+
+test("a refused search says why, and can be asked again", async () => {
+  const { model, last, ids, asked } = world();
+  model.write("river");
+  await last().answer({ kind: "refused", message: "the disk is full" });
+  assert.deepEqual([model.finding.value.problem, ids()], ["the disk is full", null]);
+  void model.askAgain();
+  await last().answer(answered("river", 1));
+  assert.deepEqual([model.finding.value.problem, ids(), asked.length], ["", [1], 2]);
+});
+
+test("the text goes in the address with its signs, and a problem has words", async () => {
+  const paths: string[] = [];
+  const requests = (response: () => Promise<Response>) => searchRequests((path) => (paths.push(path), response()));
+  await requests(async () => Response.json({})).find(1, `"a" & b*?`);
+  await requests(async () => Response.json({})).message(1, 2, 3);
+  assert.deepEqual([new URL(paths[0] ?? "", "http://x").searchParams.get("text"), paths[1]], [`"a" & b*?`, "/api/search/1/messages/3?bot=2"]);
+  assert.deepEqual(await requests(async () => Response.json({ error: { code: "x", message: "why" } }, { status: 503 })).find(1, "a"), { kind: "refused", message: "why" });
+  assert.equal((await requests(() => Promise.reject(new Error("x"))).find(1, "a")).kind, "refused");
+});
+
+test("the matches are marked and a cut piece says so", () => {
+  assert.deepEqual(segmentsOf({ text: "a river RIVER b", matches: [[2, 7], [8, 13]], isCutBefore: true, isCutAfter: true }).map(({ text, isMatch }) => (isMatch ? `[${text}]` : text)), ["…", "a ", "[river]", " ", "[RIVER]", " b…"]);
+  assert.deepEqual(segmentsOf({ text: "plain", matches: [], isCutBefore: false, isCutAfter: false }), [{ text: "plain", isMatch: false }]);
+});
+
+test("each result says where it is and who wrote it", () => {
+  const card = { kind: "card", number: 1, key: "ONE-1", title: "cross it" } as const;
+  const bot = { kind: "bot", bot: 2, name: "pebble", isRemoved: true } as const;
+  const starts = [
+    [result(1), "Room garden · You · "],
+    [result(1, { place: { kind: "conversation", bot: 1, name: "maple" }, author: { ...bot, isRemoved: false } }), "Conversation of maple · pebble · "],
+    [result(1, { kind: "card", place: card }), "ONE-1 cross it · You · "],
+    [result(1, { kind: "comment", place: card, author: bot }), "Comment on ONE-1 cross it · pebble (removed) · "],
+  ] as const;
+  starts.forEach(([shown, start]) => assert.ok(whereText(shown).startsWith(start), whereText(shown)));
+  assert.deepEqual([whereText(result(1, { kind: "bot", author: null })), whereText(result(1, { kind: "room", author: null }))], ["Bot", "Room"]);
+});
+
+const status = (text: string, changes: Partial<SearchAnswer> | null, problem = "") => statusText({ text, problem, selected: 0, answer: changes && { text, results: [], hasMore: false, isComplete: true, ...changes } });
+
+test("the page says when nothing was found and when there are more", () => {
+  assert.deepEqual([status("", null), status("a", null), status("a", null, "why"), status("a", {}), status("ab", { text: "a" })], ["", "Searching…", "", "Nothing was found.", "Searching…"]);
+  assert.deepEqual([status("a", { results: [result(1)] }), status("a", { results: [result(1), result(2)] })], ["1 result.", "2 results."]);
+  assert.match(status("a", { results: [result(1), result(2)], hasMore: true }), /^The first 2 results/);
+});
+
+test("the shortcut never takes a key that a terminal would receive", () => {
+  const key: Pressed = { key: "k", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, repeat: false, isComposing: false };
+  const places = [[true, true], [true, false], [false, true], [false, false]].map(([isApple = false, isInTerminal = false]) => ({ isApple, isInTerminal }));
+  const opens = (changes: Partial<Pressed>) => places.map((place) => opensSearch({ ...key, ...changes }, place));
+  assert.deepEqual(opens({ metaKey: true }), [true, true, false, false]);
+  assert.deepEqual(opens({ ctrlKey: true }), [false, false, false, true]);
+  for (const other of [{}, { metaKey: true, ctrlKey: true }, { ctrlKey: true, metaKey: true, key: "j" }]) assert.deepEqual(opens(other), [false, false, false, false]);
+  for (const extra of [{ altKey: true }, { shiftKey: true }, { repeat: true }, { isComposing: true }, { key: "j" }]) assert.deepEqual([...opens({ metaKey: true, ...extra }), ...opens({ ctrlKey: true, ...extra })].includes(true), false);
+  assert.match(shortcutText(false), /except in a terminal/);
+  assert.match(shortcutText(true), /terminal, which never receives/);
+});
+
+test("the saved text of a message says when it isn't whole", () => {
+  const piece = { text: "a river", matches: [], isCutBefore: true, isCutAfter: false };
+  const saved = (cutFrom: number | null) => savedText({ kind: "done", answer: { text: "the river", cutFrom, target: null } }, piece);
+  assert.deepEqual(saved(null), { text: "the river", note: "" });
+  assert.match(saved(70_000).note, /70,000 characters/);
+  const refused = savedText({ kind: "refused", message: "Why." }, piece);
+  assert.deepEqual([refused.text, refused.note], ["…a river", "Only the piece from the search is shown. Why."]);
+});
