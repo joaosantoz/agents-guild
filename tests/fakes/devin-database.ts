@@ -19,7 +19,7 @@ export function openDevin(home: string, { isIndexed = true } = {}) {
   mkdirSync(dirname(path), { recursive: true });
   const database = new DatabaseSync(path);
   if (isNew) {
-    database.exec(`pragma journal_mode = wal;
+    database.exec(`pragma page_size = 65536; pragma journal_mode = wal;
       create table sessions (id text primary key, working_directory text, hidden integer, last_activity_at integer, main_chain_id integer);
       create table message_nodes (session_id text, node_id integer, parent_node_id integer, chat_message text, created_at integer, metadata text${isIndexed ? ", unique (session_id, node_id)" : ""});
       create table tool_call_state (session_id text, tool_call_id text, tool_call_json text, tool_call_update_json text);`);
