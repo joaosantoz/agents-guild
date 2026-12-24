@@ -17,6 +17,9 @@ const arrows = [
   "http -> core",
   "core -> core/ports",
   ...adapters.map((adapter) => `${adapter} -> core/ports`),
+  "adapters/claude -> adapters/lines",
+  "adapters/droid -> adapters/lines",
+  "adapters/lines -> core/ports",
   "main -> http",
   "main -> core",
   ...adapters.map((adapter) => `main -> ${adapter}`),
@@ -41,7 +44,7 @@ test("the diagram has the arrows that this test knows", () => {
 test("a module imports another one only where there is an arrow", () => {
   const pairs = [...rules.modules].flatMap((from) => [...rules.modules].filter((to) => to !== from).map((to) => ({ from, to })));
   const accepted = pairs.filter(({ from, to }) => importBetween(from, to).length === 0).map(({ from, to }) => `${from} -> ${to}`);
-  assert.equal(rules.modules.size, 14);
+  assert.equal(rules.modules.size, 15);
   assert.deepEqual(accepted.toSorted(), arrows.toSorted());
 });
 

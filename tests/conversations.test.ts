@@ -1,0 +1,304 @@
+import assert from "node:assert/strict";
+import { execFile, execFileSync } from "node:child_process";
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test, { type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { createClaudeConversations } from "../server/adapters/claude/conversations.ts";
+import { createDroidConversations } from "../server/adapters/droid/conversations.ts";
+import type { Conversations, Entry } from "../server/core/ports/conversations.ts";
+import { turnOf } from "../server/core/team/turn.ts";
+
+type Line = Readonly<Record<string, unknown>>;
+type Kind = {
+  readonly name: string;
+  readonly create: (home: string) => Conversations;
+  readonly place: (folder: string) => string;
+  readonly fixture: string;
+  readonly received: (text: string, time?: string | null) => Line;
+  readonly reply: (text: string) => readonly Line[];
+  readonly toolResult: (text: string) => Line;
+};
+
+const since = Date.parse("2026-01-01T00:00:00.000Z");
+const time = (second: number) => new Date(since + second * 1000).toISOString();
+const header = (mark: string) => `<guild id="${mark}" from="user">\nhello\n</guild>`;
+const text = (value: string) => [{ type: "text", text: value }];
+const claudeLine = (type: string, message: object, more: object = {}): Line => ({ type, uuid: "u", isSidechain: false, timestamp: time(5), message: { role: type, ...message }, ...more });
+const droidLine = (role: string, content: unknown, more: object = {}): Line => ({ type: "message", id: "m", timestamp: time(5), message: { role, content, ...more } });
+
+const claude: Kind = {
+  name: "Claude Code",
+  create: createClaudeConversations,
+  place: (folder) => `.claude/projects/${folder.replace(/[^a-zA-Z0-9]/g, "-")}`,
+  fixture: "claude",
+  received: (value, at = time(5)) => claudeLine("user", { content: value }, { timestamp: at, origin: { kind: "human" } }),
+  reply: (value) => [claudeLine("assistant", { content: text(value), stop_reason: "end_turn" })],
+  toolResult: (value) => claudeLine("user", { content: [{ type: "tool_result", content: value }, ...text(value)] }),
+};
+const droid: Kind = {
+  name: "Droid",
+  create: createDroidConversations,
+  place: (folder) => `.factory/sessions/${folder.replaceAll("/", "-")}`,
+  fixture: "droid",
+  received: (value, at = time(5)) => ({ ...droidLine("user", text(value)), timestamp: at }),
+  reply: (value) => [droidLine("assistant", text(value)), { type: "agent_turn_outcome", turnId: "m", reason: "completed" }],
+  toolResult: (value) => droidLine("user", [{ type: "tool_result", content: value }, ...text(value)]),
+};
+
+function world(context: TestContext, { create, place }: Kind) {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "agents-guild-")));
+  context.after(() => rmSync(home, { recursive: true, force: true }));
+  const folder = `${home}/a_work.folder`;
+  const files = `${home}/${place(folder)}`;
+  [folder, files].forEach((path) => mkdirSync(path, { recursive: true }));
+  const pathOf = (name: string) => `${files}/${name}.jsonl`;
+  const write = (name: string, lines: readonly Line[], changedAt = time(10)) => {
+    writeFileSync(pathOf(name), lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
+    utimesSync(pathOf(name), new Date(changedAt), new Date(changedAt));
+  };
+  return { home, folder, files, pathOf, write, conversations: create(home) };
+}
+
+const short = (entries: readonly Entry[]) => entries.map((entry) => {
+  if (entry.kind === "received" || entry.kind === "reply") return `${entry.kind} ${entry.text}`;
+  return entry.kind === "step" ? `step ${entry.title}` : `ended ${entry.how}`;
+});
+const fixture = (name: string) => readFileSync(new URL(`fixtures/conversations/${name}.jsonl`, import.meta.url), "utf8");
+const entriesOf = async (context: TestContext, kind: Kind, lines: readonly Line[]) => {
+  const { write, conversations, folder } = world(context, kind);
+  write("one", lines);
+  return (await conversations.read(folder, "one", null)).entries;
+};
+
+[claude, droid].forEach((kind) => {
+  test(`${kind.name}: a recorded conversation gives its entries in order, with their times`, async (context) => {
+    const { pathOf, conversations, folder } = world(context, kind);
+    writeFileSync(pathOf("one"), fixture(kind.fixture));
+    const { entries, startsAgain, hasMore } = await conversations.read(folder, "one", null);
+    assert.deepEqual(short(entries), [`received ${header("one")}`, "step Create a test file", "reply Hello", "ended complete", `received ${header("two")}`, "ended interrupted"]);
+    assert.deepEqual(entries.map(({ atMilliseconds }) => (atMilliseconds - since) / 1000), [3, 4, 6, 6, 7, 8].map((second, index) => (kind === droid && index === 5 ? 7 : second)));
+    assert.equal(new Set(entries.map(({ id }) => id)).size, entries.length);
+    assert.deepEqual([startsAgain, hasMore], [false, false]);
+    assert.deepEqual(turnOf(entries, "one"), { kind: "finished", answer: "Hello" });
+    assert.deepEqual(turnOf(entries, "two"), { kind: "stopped" });
+  });
+
+  test(`${kind.name}: a line cut in the middle of an accent appears once, when it is complete`, async (context) => {
+    const { pathOf, conversations, folder } = world(context, kind);
+    const bytes = Buffer.from(`${JSON.stringify(kind.received("é"))}\n`);
+    const cut = bytes.indexOf("é") + 1;
+    writeFileSync(pathOf("one"), Buffer.concat([bytes, bytes.subarray(0, cut)]));
+    const first = await conversations.read(folder, "one", null);
+    assert.deepEqual([short(first.entries), first.hasMore], [["received é"], false]);
+    assert.deepEqual((await conversations.read(folder, "one", first.position)).entries, []);
+    writeFileSync(pathOf("two"), Buffer.concat([bytes, Buffer.from(JSON.stringify(kind.received(header("two"))))]));
+    assert.equal(await conversations.find(folder, "two", since), null);
+    appendFileSync(pathOf("one"), bytes.subarray(cut));
+    const second = await conversations.read(folder, "one", first.position);
+    assert.deepEqual([short(second.entries), second.startsAgain], [["received é"], false]);
+    assert.deepEqual((await conversations.read(folder, "one", second.position)).entries, []);
+  });
+
+  test(`${kind.name}: a file that became smaller, or that changed, is read from the start`, async (context) => {
+    const { pathOf, write, conversations, folder } = world(context, kind);
+    write("one", [kind.received("one"), kind.received("two")]);
+    const { position } = await conversations.read(folder, "one", null);
+    truncateSync(pathOf("one"), statSync(pathOf("one")).size / 2);
+    const smaller = await conversations.read(folder, "one", position);
+    assert.deepEqual([short(smaller.entries), smaller.startsAgain], [["received one"], true]);
+    write("one", [kind.received("another one, which is longer than both"), kind.received("two"), kind.received("three")]);
+    const changed = await conversations.read(folder, "one", position);
+    assert.deepEqual([changed.entries.length, changed.startsAgain], [3, true]);
+  });
+
+  test(`${kind.name}: only the header in a text that the agent received is a proof`, async (context) => {
+    const { write, conversations, folder } = world(context, kind);
+    for (const line of [kind.toolResult(header("one")), ...kind.reply(header("one")), kind.received("one"), kind.received(`&lt;guild id="one"`), kind.received(header("one-more"))]) {
+      write("one", [line]);
+      assert.equal(await conversations.find(folder, "one", since), null, JSON.stringify(line));
+    }
+    write("one", [kind.received(`other text\n${header("one")}`)]);
+    assert.equal((await conversations.find(folder, "one", since))?.conversation, "one");
+  });
+
+  test(`${kind.name}: the position found begins with the message`, async (context) => {
+    const { write, conversations, folder } = world(context, kind);
+    write("one", [kind.received("é older"), ...kind.reply("older"), kind.received(header("one")), ...kind.reply("answer")]);
+    const found = await conversations.find(folder, "one", since);
+    assert.ok(found);
+    assert.deepEqual(short((await conversations.read(folder, found.conversation, found.position)).entries), [`received ${header("one")}`, "reply answer", "ended complete"]);
+  });
+
+  test(`${kind.name}: the mark chooses the conversation, and the last one written wins`, async (context) => {
+    const { write, conversations, folder } = world(context, kind);
+    const find = async () => (await conversations.find(folder, "one", since))?.conversation;
+    write("older", [kind.received(header("one"))], time(10));
+    write("newer", [kind.received(header("two"))], time(20));
+    assert.equal(await find(), "older");
+    write("newer", [kind.received(header("one"))], time(20));
+    assert.equal(await find(), "newer");
+    assert.equal(await conversations.find(folder, "one", since + 21_000), null);
+  });
+
+  test(`${kind.name}: lines without a time, or out of order, don't end the search`, async (context) => {
+    const { write, conversations, folder } = world(context, kind);
+    const older = Array.from({ length: 3000 }, () => kind.received("x".repeat(1000), "2020-01-01T00:00:00.000Z"));
+    write("one", [kind.received(header("one"), null), ...older, { type: "new" }, kind.received("last", "not a time")]);
+    assert.ok((await conversations.find(folder, "one", since))?.position.startsWith("0:"));
+  });
+
+  test(`${kind.name}: a line longer than one reading arrives whole, and the reading goes on`, async (context) => {
+    const { write, conversations, folder } = world(context, kind);
+    const long = "é".repeat(5 * 1024 * 1024);
+    write("one", [kind.received("first"), kind.received(long), kind.received("last")]);
+    const first = await conversations.read(folder, "one", null);
+    assert.deepEqual([short(first.entries), first.hasMore], [["received first"], true]);
+    const second = await conversations.read(folder, "one", first.position);
+    assert.deepEqual([second.entries.map((entry) => entry.kind === "received" && entry.text === long), second.hasMore], [[true], true]);
+    const third = await conversations.read(folder, "one", second.position);
+    assert.deepEqual([short(third.entries), third.hasMore], [["received last"], false]);
+  });
+
+  test(`${kind.name}: a long message is kept, also when it quotes the format of a tool`, async (context) => {
+    const { write, conversations, folder } = world(context, kind);
+    const message = `${header("one")}${"x".repeat(100_000)}"type":"tool_result"`;
+    write("one", [kind.toolResult("x".repeat(100_000)), kind.received(message)]);
+    assert.deepEqual(short((await conversations.read(folder, "one", null)).entries), [`received ${message}`]);
+  });
+
+  test(`${kind.name}: a folder without conversations has none, and a file that can't be read is an error`, async (context) => {
+    const { write, pathOf, conversations, folder, home } = world(context, kind);
+    assert.equal(await conversations.find(`${home}/other`, "one", since), null);
+    assert.equal(await conversations.find(folder, "one", since), null);
+    await assert.rejects(conversations.read(folder, "one", null), { code: "ENOENT" });
+    write("one", [kind.received(header("one"))]);
+    await assert.rejects(conversations.read(folder, "../one", null), /name/);
+    await assert.rejects(conversations.read(folder, "one", "5"), /position/);
+    if (process.getuid?.() === 0) return;
+    chmodSync(pathOf("one"), 0);
+    await assert.rejects(conversations.read(folder, "one", null), { code: "EACCES" });
+    await assert.rejects(conversations.find(folder, "one", since), { code: "EACCES" });
+    chmodSync(pathOf("one"), 0o600);
+    assert.ok(await conversations.find(folder, "one", since));
+  });
+
+  test(`${kind.name}: lines that can't be understood are left out, and nothing is written`, async (context) => {
+    const { write, pathOf, conversations, folder } = world(context, kind);
+    write("one", [{ type: "new" }, kind.received(header("one"))]);
+    appendFileSync(pathOf("one"), `not JSON\nnull\n[]\n\0\0\n{"type":"message"}\n{"type":"user"}\n{"type":"assistant"}\n`);
+    chmodSync(pathOf("one"), 0o400);
+    const before = [readFileSync(pathOf("one")), statSync(pathOf("one")).mtimeMs];
+    assert.equal((await conversations.read(folder, "one", null)).entries.length, 1);
+    assert.ok(await conversations.find(folder, "one", since));
+    assert.deepEqual([readFileSync(pathOf("one")), statSync(pathOf("one")).mtimeMs], before);
+  });
+
+  test(`${kind.name}: a folder reached by a link is the real one`, async (context) => {
+    const { write, conversations, folder, home } = world(context, kind);
+    write("one", [kind.received(header("one"))]);
+    symlinkSync(folder, `${home}/link`);
+    assert.equal((await conversations.find(`${home}/link`, "one", since))?.conversation, "one");
+  });
+});
+
+test("Claude Code: each stop_reason ends the turn, or doesn't", async (context) => {
+  const cases: readonly (readonly [string | null, string | null, string | null])[] = [
+    ["end_turn", "complete", null], ["stop_sequence", "complete", null], ["tool_use", null, null], ["pause_turn", null, null], [null, null, null],
+    ["max_tokens", "failed", "max_tokens"], ["refusal", "failed", "refusal"], ["new_reason", "failed", "new_reason"],
+  ];
+  for (const [reason, how, why] of cases) {
+    const entries = await entriesOf(context, claude, [claudeLine("assistant", { content: text("Hello"), stop_reason: reason })]);
+    assert.equal(entries[0]?.kind, "reply");
+    assert.deepEqual(entries.slice(1), how === null ? [] : [{ kind: "ended", id: "u/end", atMilliseconds: since + 5000, how, reason: why, isTemporary: false }], String(reason));
+  }
+});
+
+test("Claude Code: an error of the API says if it is temporary, from its status", async (context) => {
+  const cases = [[429, true], [401, true], [403, true], [408, true], [500, true], [529, true], [400, false], [404, false], [undefined, "unknown"], ["429", "unknown"]] as const;
+  for (const [status, isTemporary] of cases) {
+    for (const reason of ["stop_sequence", "refusal"]) {
+      const line = claudeLine("assistant", { content: text("API Error"), stop_reason: reason }, { isApiErrorMessage: true, apiErrorStatus: status, apiErrorIsTransient: false });
+      assert.deepEqual(await entriesOf(context, claude, [line]), [{ kind: "ended", id: "u/end", atMilliseconds: since + 5000, how: "failed", reason: "API Error", isTemporary }], String(status));
+    }
+  }
+});
+
+test("Claude Code: the line with only the thinking doesn't take the place of the answer", async (context) => {
+  const thinking = claudeLine("assistant", { content: [{ type: "thinking", thinking: "private" }], stop_reason: "end_turn" });
+  const entries = await entriesOf(context, claude, [claude.received(header("one")), thinking, ...claude.reply("answer")]);
+  assert.deepEqual(turnOf(entries, "one"), { kind: "finished", answer: "answer" });
+});
+
+test("Claude Code: a message sent while it works appears once", async (context) => {
+  const queued = { type: "queued_command", commandMode: "prompt", origin: { kind: "human" }, prompt: header("one") };
+  const lines = [
+    { type: "queue-operation", operation: "enqueue", timestamp: time(5), content: header("one") },
+    { type: "queue-operation", operation: "remove", timestamp: time(5), content: header("one") },
+    { type: "attachment", uuid: "a", timestamp: time(5), attachment: queued },
+  ];
+  assert.deepEqual(short(await entriesOf(context, claude, lines)), [`received ${header("one")}`]);
+  assert.deepEqual(short(await entriesOf(context, claude, [{ ...lines[2], attachment: { ...queued, prompt: text(header("one")) } }])), [`received ${header("one")}`]);
+  assert.deepEqual(await entriesOf(context, claude, lines.slice(0, 2)), []);
+});
+
+test("Claude Code: what it writes by itself with the role of the user isn't received", async (context) => {
+  const content = header("one");
+  const lines: readonly Line[] = [
+    { type: "api-request-blob", uuid: "b", timestamp: time(5), message: { role: "user", content } },
+    claudeLine("user", { content }, { isCompactSummary: true }),
+    claudeLine("user", { content }, { isMeta: true }),
+    claudeLine("user", { content }, { isSidechain: true }),
+    claudeLine("user", { content }, { origin: { kind: "task-notification" } }),
+    { type: "attachment", uuid: "a", timestamp: time(5), attachment: { type: "queued_command", origin: { kind: "task-notification" }, prompt: content } },
+    { type: "attachment", uuid: "a", timestamp: time(5), attachment: { type: "queued_command", isMeta: true, prompt: content } },
+    { type: "attachment", uuid: "a", timestamp: time(5), attachment: { type: "other", prompt: content } },
+  ];
+  for (const line of lines) assert.deepEqual(await entriesOf(context, claude, [line]), [], JSON.stringify(line));
+});
+
+test("Droid: each reason ends the turn in its own way", async (context) => {
+  const cases = [["completed", "complete", null, false], ["spec_handoff", "complete", null, false], ["cancelled", "interrupted", "cancelled", false], ["process_exit", "interrupted", "process_exit", false], ["permission_rejected", "failed", "permission_rejected", "unknown"], [undefined, "failed", null, "unknown"]] as const;
+  for (const [value, how, reason, isTemporary] of cases) {
+    assert.deepEqual(await entriesOf(context, droid, [{ type: "agent_turn_outcome", turnId: "t", reason: value }]), [{ kind: "ended", id: "t/end", atMilliseconds: 0, how, reason, isTemporary }]);
+  }
+});
+
+test("Droid: an ending without a time has the one of the line before, also in another reading", async (context) => {
+  const { write, pathOf, conversations, folder } = world(context, droid);
+  write("one", [droid.received(header("one"))]);
+  const { position } = await conversations.read(folder, "one", null);
+  appendFileSync(pathOf("one"), `{"type":"agent_turn_outcome","turnId":"t","reason":"completed"}\n`);
+  assert.equal((await conversations.read(folder, "one", position)).entries[0]?.atMilliseconds, since + 5000);
+  write("two", [{ ...droid.toolResult("output"), timestamp: time(8) }, { type: "agent_turn_outcome", turnId: "t", reason: "cancelled" }]);
+  assert.equal((await conversations.read(folder, "two", null)).entries[0]?.atMilliseconds, since + 8000);
+});
+
+test("Droid: a notice, a text only for the model and a reminder aren't received", async (context) => {
+  const lines = [droidLine("user", text(header("one")), { systemNotice: true }), droidLine("user", text(header("one")), { visibility: "llm_only" }), droidLine("user", text(`<system-reminder>${header("one")}`))];
+  assert.deepEqual(await entriesOf(context, droid, lines), []);
+});
+
+test("Droid: the conversation of a subagent isn't the one of the bot", async (context) => {
+  const { write, conversations, folder } = world(context, droid);
+  write("bot", [{ type: "session_start", id: "1" }, droid.received(header("one"))], time(10));
+  write("subagent", [{ type: "session_start", id: "2", callingSessionId: "1" }, droid.received(header("one"))], time(20));
+  assert.equal((await conversations.find(folder, "one", since))?.conversation, "bot");
+});
+
+test("a conversation of 400 MB is searched and read with at most 200 MB above an empty process, and five readings with at most 300", { timeout: 120_000 }, async (context) => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "agents-guild-")));
+  context.after(() => rmSync(home, { recursive: true, force: true }));
+  const program = fileURLToPath(new URL("fakes/large-conversation.ts", import.meta.url));
+  const run = async (action: string): Promise<{ answer: number; milliseconds: number; peakMebibytes: number }> => JSON.parse((await promisify(execFile)(process.execPath, [program, action, home])).stdout);
+  const empty = Number(execFileSync(process.execPath, ["-p", "process.resourceUsage().maxRSS / 1024"], { encoding: "utf8" }));
+  context.diagnostic(`make: ${(await run("make")).milliseconds} ms`);
+  for (const [action, expected, limit] of [["find", 1, 200], ["findFive", 5, 200], ["read", 2, 200], ["readFive", 5, 300]] as const) {
+    const { answer, milliseconds, peakMebibytes } = await run(action);
+    context.diagnostic(`${action}: ${milliseconds} ms, ${Math.round(peakMebibytes - empty)} MB above an empty process`);
+    assert.equal(answer, expected);
+    assert.ok(peakMebibytes - empty <= limit, `${action} used ${peakMebibytes - empty} MB`);
+  }
+});

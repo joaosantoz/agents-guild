@@ -1,0 +1,58 @@
+import { join } from "node:path";
+import type { Conversations, Entry } from "../../core/ports/conversations.ts";
+import { createConversations } from "../lines/conversations.ts";
+import { type Block, blocksOf, type Fields, fieldsOf, textIn, textOf } from "../lines/fields.ts";
+
+const complete = ["end_turn", "stop_sequence"];
+const goesOn = ["tool_use", "pause_turn"];
+const temporaryStatuses = [401, 403, 408, 429];
+
+function isTemporary(status: unknown): boolean | "unknown" {
+  return typeof status === "number" ? status >= 500 || temporaryStatuses.includes(status) : "unknown";
+}
+
+function wasWrittenToTheAgent({ isMeta, origin }: Fields): boolean {
+  return isMeta !== true && (textOf(fieldsOf(origin).kind) ?? "human") === "human";
+}
+
+function receivedText(line: Fields): string {
+  const attachment = fieldsOf(line.attachment);
+  if (attachment.type === "queued_command") return wasWrittenToTheAgent(attachment) ? textIn(blocksOf(attachment.prompt)) : "";
+  if (line.type !== "user" || line.isCompactSummary === true || !wasWrittenToTheAgent(line)) return "";
+  const blocks = blocksOf(fieldsOf(line.message).content);
+  return blocks.some(({ type }) => type === "tool_result") ? "" : textIn(blocks);
+}
+
+function entriesOf(line: Fields, atMilliseconds: number): readonly Entry[] {
+  const id = textOf(line.uuid) ?? "";
+  if (line.isSidechain === true) return [];
+  if (line.type === "user" && line.interruptedMessageId !== undefined) return [{ kind: "ended", id, atMilliseconds, how: "interrupted", reason: null, isTemporary: false }];
+  const received = receivedText(line);
+  if (received) return [{ kind: "received", id, atMilliseconds, text: received }];
+  if (line.type !== "assistant") return [];
+
+  const { content, stop_reason: stopReason } = fieldsOf(line.message);
+  const blocks = blocksOf(content);
+  const ended = (how: "complete" | "failed", reason: string | null, temporary: boolean | "unknown" = false): Entry => ({ kind: "ended", id: `${id}/end`, atMilliseconds, how, reason, isTemporary: temporary });
+  if (line.isApiErrorMessage === true) return [ended("failed", textIn(blocks) || null, isTemporary(line.apiErrorStatus))];
+  const parts = blocks.flatMap((block, index) => partOf(block, `${id}/${index}`, atMilliseconds));
+  const reason = textOf(stopReason);
+  if (reason === null || goesOn.includes(reason)) return parts;
+  return [...parts, complete.includes(reason) ? ended("complete", null) : ended("failed", reason)];
+}
+
+function partOf({ type, text, fields }: Block, id: string, atMilliseconds: number): readonly Entry[] {
+  if (type === "text" && text) return [{ kind: "reply", id, atMilliseconds, text }];
+  if (type === "tool_use") return [{ kind: "step", id, atMilliseconds, title: textOf(fieldsOf(fields.input).description) ?? textOf(fields.name) ?? "" }];
+  return [];
+}
+
+export function createClaudeConversations(home: string): Conversations {
+  return createConversations({
+    root: join(home, ".claude", "projects"),
+    folderName: (folder) => folder.replace(/[^a-zA-Z0-9]/g, "-"),
+    uselessWhenLong: [`"type":"tool_result"`, `"type":"api-request-blob"`],
+    isSubagent: () => false,
+    entriesOf,
+  });
+}
