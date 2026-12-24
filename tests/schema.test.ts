@@ -5,7 +5,7 @@ import test from "node:test";
 import { migrate, readMigrations } from "../server/adapters/sqlite/migrations.ts";
 import { inTransaction } from "../server/adapters/sqlite/rows.ts";
 
-const published = ["367987f8ec498d6c7a06b03e841602a450236c1e203c78ca8bbd5e6bc125a962", "3f1d72da70f7d6b8194bf7f12c3a2bfbd2dcb0023a4d457b0b0c0a3551220126", "e65bdf950912c8832d873c22d4d9b3f4a9be1d5d9d157f34fde9c25803066b13", "7909f078313c77695d701e18385a6bcdbb89f37483b2407a25516e330c6d34ea"];
+const published = ["367987f8ec498d6c7a06b03e841602a450236c1e203c78ca8bbd5e6bc125a962", "3f1d72da70f7d6b8194bf7f12c3a2bfbd2dcb0023a4d457b0b0c0a3551220126", "e65bdf950912c8832d873c22d4d9b3f4a9be1d5d9d157f34fde9c25803066b13", "7909f078313c77695d701e18385a6bcdbb89f37483b2407a25516e330c6d34ea", "8450688e83a0f772332ae2bd83f5d521819e06fcddd646e60525337d43348a51"];
 const migrations = readMigrations();
 
 function team(): DatabaseSync {
