@@ -395,3 +395,13 @@ body:has(.terminals) {
   gap: 8px;
   align-items: center;
 }
+
+.notSent {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 0 0;
+  color: #ff9a90;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}

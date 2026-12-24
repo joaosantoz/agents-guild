@@ -351,7 +351,7 @@ test("text typed in a terminal is saved in its session only when the state chang
   const saved: (string | null)[] = [];
   const messages = createMessages({
     terminals: { ...world.terminals, read: async () => null, send: () => assert.fail(), interrupt: () => assert.fail() },
-    agents: [], isReachable: () => true, onChange: () => undefined,
+    agents: [], isReachable: () => true, answers: async () => true, onChange: () => undefined,
     onBox: (terminal, held) => {
       saved.push(held);
       world.team().sessions.saveBox(terminal, held);
@@ -365,7 +365,7 @@ test("text typed in a terminal is saved in its session only when the state chang
   messages.typed(session, "\r");
   assert.deepEqual([saved, world.held(1), messages.boxOf(session).hasTypedText], [["typed text", null], null, false]);
   world.write("update session set held = 'typed text'");
-  const restarted = createMessages({ terminals: world.terminals as never, agents: [], isReachable: () => true, onChange: () => undefined, onBox: world.team().sessions.saveBox });
+  const restarted = createMessages({ terminals: world.terminals as never, agents: [], isReachable: () => true, answers: async () => true, onChange: () => undefined, onBox: world.team().sessions.saveBox });
   restarted.typed(session, "\x1b[I");
   assert.equal(world.held(1), "typed text");
   restarted.typed(session, "\r");

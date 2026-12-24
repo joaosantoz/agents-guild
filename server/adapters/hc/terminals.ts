@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { formatAddress, parseAddress, type Address } from "../../core/ports/address.ts";
 import type { CommandResult, Following, NewTerminal, RemoteCommand, SendReport, Terminal, TerminalChange, Terminals } from "../../core/ports/terminals.ts";
 import { attachTerminal } from "./attach.ts";
-import { HcError, type HcOptions, jsonOf, runHc } from "./command.ts";
+import { HcError, type HcErrorKind, type HcOptions, jsonOf, runHc } from "./command.ts";
 import { createEventReader } from "./events.ts";
 import { fieldsOf, numberOf, textOf } from "./fields.ts";
 import { machinesOf, terminalOf } from "./records.ts";
@@ -101,6 +101,15 @@ async function send(options: HcOptions, address: Address, text: string, onlyIfId
   }
 }
 
+const answered: readonly HcErrorKind[] = ["not_found", "finished"];
+
+async function answers(options: HcOptions, address: Address, timeoutMilliseconds: number): Promise<boolean> {
+  return runHc(options, ["get", "--json", formatAddress(address)], timeoutMilliseconds).then(
+    () => true,
+    (error: unknown) => error instanceof HcError && answered.includes(error.kind),
+  );
+}
+
 export function createTerminals(options: HcOptions): Terminals {
   const reading = new AbortController();
   return {
@@ -108,6 +117,7 @@ export function createTerminals(options: HcOptions): Terminals {
     read: (address) => readTerminal(options, address, reading.signal),
     attach: (address, attachment) => attachTerminal(options, async () => (await readTerminal(options, address, reading.signal))?.isLive ?? false, address, attachment),
     list: () => list(options, reading.signal),
+    answers: (address, timeoutMilliseconds) => answers(options, address, timeoutMilliseconds),
     machines: async () => {
       const answer = await runHc(options, ["machine", "ls", "--json"], readTimeout, reading.signal);
       if (!Array.isArray(fieldsOf(answer).machines)) throw new HcError("unknown");

@@ -1,6 +1,6 @@
 import type { Held, NoMessageBox } from "../agents/view.ts";
 import { whyNoMessageBox } from "../agents/view.ts";
-import { formatAddress, parseAddress } from "../ports/address.ts";
+import { type Address, formatAddress, parseAddress } from "../ports/address.ts";
 import type { Agent } from "../ports/agent.ts";
 import type { SendReport, Session, Terminal, Terminals } from "../ports/terminals.ts";
 import { problemWithText, withPlainLines } from "../text.ts";
@@ -33,6 +33,7 @@ export type MessagesOptions = {
   readonly terminals: Pick<Terminals, "read" | "send" | "interrupt">;
   readonly agents: readonly Agent[];
   readonly isReachable: (machine: string | null) => boolean;
+  readonly answers: (address: Address) => Promise<boolean>;
   readonly onChange: () => void;
   readonly onBox?: (session: Session, held: SavedHeld | null) => void;
 };
@@ -76,9 +77,17 @@ function savedHeldOf({ wasStopped, hasTypedText }: Box): SavedHeld | null {
   return hasTypedText ? "typed text" : null;
 }
 
+const rememberedMessages = 1000;
+
+function summaryOf(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index += 1) hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193) >>> 0;
+  return `${text.length}:${hash}`;
+}
+
 const keyOf = ({ address, createdAtMilliseconds }: Session) => `${formatAddress(address)} ${createdAtMilliseconds}`;
 
-export function createMessages({ terminals, agents, isReachable, onChange, onBox }: MessagesOptions): Messages {
+export function createMessages({ terminals, agents, isReachable, answers, onChange, onBox }: MessagesOptions): Messages {
   const states = new Map<string, State>();
   const sending = new Set<string>();
   const stopping = new Set<string>();
@@ -115,6 +124,7 @@ export function createMessages({ terminals, agents, isReachable, onChange, onBox
   async function readAgentTerminal(address: string, createdAtMilliseconds: number): Promise<Terminal | string> {
     const parsed = parseAddress(address);
     if (parsed === null) return "This address isn't valid.";
+    if (!(await answers(parsed))) return "The workspace doesn't answer.";
     const terminal = await terminals.read(parsed).catch(() => undefined);
     if (terminal === undefined) return "Herdr didn't answer.";
     if (!terminal?.isLive || terminal.session.createdAtMilliseconds !== createdAtMilliseconds) return "This terminal has finished.";
@@ -166,15 +176,16 @@ export function createMessages({ terminals, agents, isReachable, onChange, onBox
 
   return {
     send: (message) => {
-      const content = JSON.stringify([message.address, message.createdAtMilliseconds, message.text]);
+      const content = JSON.stringify([message.address, message.createdAtMilliseconds, summaryOf(message.text)]);
       const earlier = sent.get(message.id);
       if (earlier && earlier.content !== content) return Promise.resolve(refused("This request was already used for another message."));
       if (earlier) return earlier.outcome;
+      const { uses } = stateOf(`${message.address} ${message.createdAtMilliseconds}`);
       const outcome = deliver(message);
       sent.set(message.id, { content, outcome });
+      if (sent.size > rememberedMessages) sent.delete(sent.keys().next().value ?? "");
       void outcome.then(({ kind }) => {
-        const key = `${message.address} ${message.createdAtMilliseconds}`;
-        if (kind === "waiting" && !waiting.has(message.id)) waiting.set(message.id, stateOf(key).uses);
+        if (kind === "waiting" && !waiting.has(message.id)) waiting.set(message.id, uses);
         if (kind !== "waiting") waiting.delete(message.id);
         if (kind === "waiting" || kind === "refused") sent.delete(message.id);
       });

@@ -23,6 +23,13 @@ export const untouched: Box = { wasStopped: false, hasTypedText: false, endsWith
 
 export const isReply = (keys: string): boolean => notText.test(keys);
 
+const mouse = new RegExp(`^${escape}\\[<(\\d+);\\d+;\\d+[Mm]$`);
+
+export function isKey(keys: string): boolean {
+  const button = mouse.exec(keys)?.[1];
+  return button === undefined ? !isReply(keys) : Number(button) < 32;
+}
+
 const endOfPaste = `${escape}[201~`;
 const endsInBackslash = (keys: string) => (keys.endsWith(endOfPaste) ? keys.slice(0, -endOfPaste.length) : keys).endsWith("\\");
 
