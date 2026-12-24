@@ -33,6 +33,7 @@ import { createRoomMessages } from "./core/team/room-messages.ts";
 import { createRoomLoop, type RoomLoop } from "./core/team/room-loop.ts";
 import { announcedRooms, createRoomsPage } from "./core/team/rooms-page.ts";
 import { announcedNotes, createNotesPage } from "./core/team/notes-page.ts";
+import { createSearch } from "./core/team/search.ts";
 import { createTeamRestores } from "./core/team/restores.ts";
 import { createSessions } from "./core/team/sessions.ts";
 import { createDelivering, type Delivering } from "./core/team/delivering.ts";
@@ -56,6 +57,7 @@ import { changesRoutes } from "./http/changes.ts";
 import { taskRoutes } from "./http/tasks.ts";
 import { createInboxReader, inboxRoutes } from "./http/inbox.ts";
 import { roomRoutes } from "./http/rooms.ts";
+import { searchRoute } from "./http/search.ts";
 import { createTeamReader, teamRoutes } from "./http/team.ts";
 import { createTerminalSockets } from "./http/terminals.ts";
 
@@ -248,6 +250,7 @@ async function start(path: string): Promise<void> {
   const roomsPage = team && rooms && runningTeam && createRoomsPage(rooms, { ...team.roomsPage, ...team.roomTurns }, runningTeam.rooms.clock, Date.now);
   const notes = team && announcedNotes(team.notes, source.changed);
   const notesPage = notes && createNotesPage(notes, Date.now);
+  const search = team && createSearch({ store: team.search, now: Date.now, after, tell: ({ problem }) => writeLog(`The search stopped, and the rest goes on: ${problem}`) });
   const commandSocket =
     configuration.team &&
     team &&
@@ -265,7 +268,7 @@ async function start(path: string): Promise<void> {
     port: configuration.port,
     access,
     page,
-    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? teamRoutes(runningTeam.live, runningTeam.queue) : []), ...(restores ? restoreRoutes(restores) : []), ...(inbox ? inboxRoutes(inbox) : []), ...(boardPage ? boardRoutes(boardPage) : []), ...(notesPage ? noteRoutes(notesPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
+    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? teamRoutes(runningTeam.live, runningTeam.queue) : []), ...(restores ? restoreRoutes(restores) : []), ...(inbox ? inboxRoutes(inbox) : []), ...(boardPage ? boardRoutes(boardPage) : []), ...(notesPage ? noteRoutes(notesPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : []), ...(search ? [searchRoute(search)] : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
     sockets: [source.route, attached.route],
     log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
   }).catch((error: unknown) => {
@@ -294,11 +297,13 @@ async function start(path: string): Promise<void> {
     runningTeam.delivering.lookAtAll();
     runningTeam.rooms.ask();
   }
+  search?.start();
   const longWaits = runningTeam?.followLongWaits();
   const dailyCopy = team && followDailyCopy({ copy: team.store.copyDaily, now: Date.now, after, tell: (notice) => console.error(textOf(notice)) });
 
   const stop = async () => {
     longWaits?.stop();
+    search?.stop();
     runningTeam?.rooms.stop();
     runningTeam?.live.stop();
     const delivered = runningTeam?.delivering.stop();

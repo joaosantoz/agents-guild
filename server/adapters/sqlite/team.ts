@@ -11,6 +11,7 @@ import type { RoomsPageStore } from "../../core/ports/rooms-page.ts";
 import type { RoomTurnsStore } from "../../core/ports/room-turns.ts";
 import type { NoteStore } from "../../core/ports/notes.ts";
 import type { RestoreStore } from "../../core/ports/restores.ts";
+import type { SearchStore } from "../../core/ports/search.ts";
 import type { SessionStore } from "../../core/ports/sessions.ts";
 import type { Store } from "../../core/ports/store.ts";
 import { createBoardStore } from "./board.ts";
@@ -27,6 +28,7 @@ import { createRooms } from "./rooms.ts";
 import { createRoomsPageStore } from "./rooms-page.ts";
 import { createRestoreStore, saveRestore } from "./restores.ts";
 import { inTransaction, numberOf, requireIntact, tablesOf, textOf } from "./rows.ts";
+import { createSearchStore } from "./search.ts";
 import { createSessionStore } from "./sessions.ts";
 import { createStore } from "./store.ts";
 
@@ -50,6 +52,7 @@ export type OpenTeam = {
   readonly restores: RestoreStore;
   readonly notes: NoteStore;
   readonly inbox: InboxStore;
+  readonly search: SearchStore;
   readonly close: () => Promise<void>;
 };
 
@@ -167,6 +170,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       return copy;
     };
     const deliveries = createDeliveries(database, rules);
+    const search = createSearchStore(database, folder);
     return {
       id: textOf(database, "select id from team"),
       store: createStore(database, realpathSync.native(folder), copyInTurn, deliveries, rules),
@@ -180,7 +184,9 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       restores: createRestoreStore(database, deliveries.rooms),
       notes: createNoteStore(database),
       inbox: createInboxStore(database, rules.longestWaitMilliseconds),
+      search,
       close: async () => {
+        search.close();
         await waitAtMost(copyLimitAtTheEnd, lastCopy);
         database.close();
         owner.close();
