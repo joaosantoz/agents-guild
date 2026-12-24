@@ -68,7 +68,6 @@ export function followChild({ file, configuration, environment, token, longestSt
   return {
     port: () => port,
     restart: async () => {
-      if (isStopped) return;
       isAskedAgain = true;
       await (restarting ??= restartUntilQuiet());
     },
