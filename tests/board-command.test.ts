@@ -7,7 +7,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
-import { boardText, boardUsage } from "../server/command/board-words.ts";
+import { boardActionOf, boardText, boardUsage } from "../server/command/board-words.ts";
 import type { CommandCard } from "../contract/board.ts";
 import { type CardRequest, createBoard } from "../server/core/team/board.ts";
 import { createBoardCommand } from "../server/core/team/board-command.ts";
@@ -18,6 +18,7 @@ import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 
 const [ana, bia, cid, eva] = ["t1", "t2", "t3", "t4"];
 const allSessions = `${sessions}; insert into session (bot, opened_ms, address, terminal_created_ms) values (3, 1, 't3', 30)`;
+const sessionOfCid = 4;
 const user = { kind: "user" } as const;
 
 const commands = (card: string) => [["show", card], ["comment", card, "x"], ["edit", card, "--version", "1", "--title", "x"], ["move", card, "--version", "1", "--column", "todo"], ["order", card, "--version", "1", "--last"], ["assign", card, "--version", "1", "--no-bot"], ["approve", card, "--version", "1", "--reason", "x"], ["unapprove", card, "--version", "1", "--reason", "x"], ["order", "1", "--version", "1", "--before", card]];
@@ -71,7 +72,7 @@ test("a bot without the permission creates, edits, moves, assigns and comments o
 });
 
 test("each rule of the board refuses the command, says why and saves nothing", async (context) => {
-  const { create, refused, asUser, card, store, path } = await place(context);
+  const { create, refused, asUser, card } = await place(context);
   await create(ana);
   await create(cid);
   const others = "A bot changes only the cards that it created or that are assigned to it. To change others, it needs the permission to manage the board, which only the user gives. Nothing was saved.";
@@ -89,6 +90,12 @@ test("each rule of the board refuses the command, says why and saves nothing", a
   assert.equal(await refused(cid, ["move", "1", "--version", "3", "--column", "done"]), "The user fixed this card in its place, so a bot can't move it. Nothing was saved.");
   assert.equal(await refused(cid, ["order", "2", "--version", "1", "--before", "1"]), "The user fixed ONE-1 in its place, so a bot can't put a card above it. Nothing was saved.");
   assert.equal(await refused(cid, ["move", "2", "--version", "1", "--column", "todo", "--before", "1"]), "ONE-1 isn't in that column. Nothing was saved.");
+});
+
+test("a bot that isn't there and a text that isn't valid are refused, and nothing is saved", async (context) => {
+  const { create, refused, store, path } = await place(context);
+  await create(ana);
+  await create(cid);
   writeIn(path, "update bot set removing_ms = 5 where id = 2");
   assert.equal(await refused(cid, ["assign", "2", "--version", "1", "--bot", "bia"]), "The bot bia is being removed. Nothing was saved.");
   store.removeBot(2, 5);
@@ -101,17 +108,26 @@ test("each rule of the board refuses the command, says why and saves nothing", a
 });
 
 test("a card or a bot of another project gets the same answer as one that doesn't exist", async (context) => {
-  const { create, refused, run } = await place(context);
+  const { create, refused, run, board, rules, path } = await place(context);
+  const command = createBoardCommand(board, rules);
+  const saved = () => [rowsIn(path, "select * from card"), rowsIn(path, "select * from card_change")];
+  const reasonFor = (words: readonly string[]) => {
+    const answer = command(sessionOfCid, boardActionOf(words)?.action ?? assert.fail(words.join(" ")));
+    return answer?.kind === "refused" ? answer.reason : assert.fail(JSON.stringify(answer));
+  };
   await create(ana);
   await create(eva);
   await create(eva);
+  const before = saved();
   for (const [index, words] of commands("TWO-1").entries()) {
-    const missing = await refused(cid, commands("TWO-9")[index] ?? []);
+    const missing = reasonFor(commands("TWO-9")[index] ?? []);
     assert.match(missing, /^There is no card TWO-9 in this project\./);
-    assert.equal(await refused(cid, words), missing.replace("TWO-9", "TWO-1"));
+    assert.equal(reasonFor(words), missing.replace("TWO-9", "TWO-1"));
   }
+  assert.deepEqual(saved(), before);
+  assert.equal(await refused(cid, ["show", "TWO-1"]), "There is no card TWO-1 in this project.");
   assert.equal(await refused(cid, ["show", "2"]), "There is no card 2 in this project.");
-  for (const [index, words] of commandsWithBot("eva").entries()) assert.equal(await refused(cid, words), (await refused(cid, commandsWithBot("nobody")[index] ?? [])).replace("nobody", "eva"));
+  for (const [index, words] of commandsWithBot("eva").entries()) assert.equal(reasonFor(words), reasonFor(commandsWithBot("nobody")[index] ?? []).replace("nobody", "eva"));
   assert.equal((await run(ana, ["list"])).output, "ONE-1  version 1  backlog  no bot  Example\n");
 });
 
