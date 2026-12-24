@@ -205,12 +205,12 @@ test("a restored copy never shows the text of the numbers that it uses again", a
 test("the index follows in parts, says when it isn't complete and goes on after a stop in the middle", async (context) => {
   const { team, search, inRoom, board, reopen } = await world(context);
   ["river one", "river two", "river three"].forEach(inRoom);
-  board().create({ ...noCard, title: "river card" });
+  ["river card", "river map"].forEach((title) => board().create({ ...noCard, title }));
   assert.equal(team().search.update(0), false);
   assert.deepEqual(team().search.find(1, ["river"], 9).map((result) => result.texts[0]), ["river one"]);
   await reopen();
-  assert.deepEqual([team().search.update(0), team().search.update(0)], [false, true]);
-  assert.equal(found(search().find(1, "river")).results.length, 4);
+  assert.deepEqual([team().search.update(0), team().search.update(0), team().search.update(0)], [false, false, true]);
+  assert.equal(found(search().find(1, "river")).results.length, 5);
 });
 
 test("a write that is open in the database neither stops the search nor waits for it", async (context) => {
