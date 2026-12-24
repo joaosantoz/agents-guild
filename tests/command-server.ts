@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { createProcesses } from "../server/adapters/ps/processes.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import { formatAddress } from "../server/core/ports/address.ts";
+import type { BoardStore } from "../server/core/ports/board.ts";
 import type { Store } from "../server/core/ports/store.ts";
 import type { Terminal } from "../server/core/ports/terminals.ts";
 import { createTeamCommand } from "../server/core/team/command.ts";
@@ -10,7 +11,7 @@ import { openCommandSocket } from "../server/http/command.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 
 const [folder = "", terminalsPath = "", dies = ""] = process.argv.slice(2);
-const { store, sessions } = await openTeam({ rules: deliveryRules, folder, now: Date.now });
+const { store, sessions, board } = await openTeam({ rules: deliveryRules, folder, now: Date.now });
 const die = () => process.kill(process.pid, "SIGKILL");
 
 const saveMessage: Store["saveMessage"] = (message, now) => {
@@ -20,11 +21,18 @@ const saveMessage: Store["saveMessage"] = (message, now) => {
   return saved;
 };
 
+const create: BoardStore["create"] = (...given) => {
+  if (dies === "before") die();
+  const created = board.create(...given);
+  if (dies === "after") die();
+  return created;
+};
+
 const read = async (address: Terminal["session"]["address"]) => JSON.parse(readFileSync(terminalsPath, "utf8"))[formatAddress(address)] ?? null;
 await openCommandSocket({
   folder,
   client: fileURLToPath(new URL("../server/command/team.ts", import.meta.url)),
-  command: createTeamCommand({ store: { ...store, saveMessage }, sessions, terminals: { read }, processes: createProcesses(), now: Date.now }),
+  command: createTeamCommand({ store: { ...store, saveMessage }, sessions, terminals: { read }, processes: createProcesses(), board: { ...board, create }, now: Date.now }),
   log: () => undefined,
 });
 console.log("ready");

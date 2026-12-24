@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { text } from "node:stream/consumers";
+import type { TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
+import { createProcesses } from "../server/adapters/ps/processes.ts";
+import { openTeam, type OpenTeam } from "../server/adapters/sqlite/team.ts";
+import { type Address, formatAddress } from "../server/core/ports/address.ts";
+import type { Terminal, Terminals } from "../server/core/ports/terminals.ts";
+import { createTeamCommand } from "../server/core/team/command.ts";
+import { deliveryRules } from "../server/core/team/queue.ts";
+import { type CommandSocket, commandFileOf, openCommandSocket } from "../server/http/command.ts";
+import { temporaryFolder } from "./team-folders.ts";
+
+export type Program = Pick<Terminal, "isLive" | "processId"> & { readonly created: number };
+export type Result = { readonly code: number | null; readonly output: string; readonly errors: string };
+export type Team = OpenTeam & { readonly folder: string; readonly path: string; readonly programs: Map<string, Program>; readonly log: string[]; readonly socket: CommandSocket };
+
+export const client = fileURLToPath(new URL("../server/command/team.ts", import.meta.url));
+
+export const terminalWith = (address: Address, { created, isLive, processId }: Program) => ({ session: { address, createdAtMilliseconds: created }, isLive, processId }) as Terminal;
+
+export const addBots = (store: OpenTeam["store"], place: string) => {
+  store.createProject({ name: "one", cardPrefix: "ONE" });
+  store.createProject({ name: "two", cardPrefix: "TWO" });
+  [["ana", 1], ["bia", 1], ["cid", 1], ["eva", 2]].forEach(([name, project]) => {
+    mkdirSync(`${place}/${name}`);
+    assert.equal(store.createBot({ project: Number(project), name: String(name), agent: "droid", folder: `${place}/${name}`, description: `is ${name}`, reusesFolder: false }, 1).kind, "created");
+  });
+};
+
+export const sessions = "insert into session (bot, opened_ms, address, terminal_created_ms) values (1, 1, 't1', 10), (2, 1, 't2', 20), (4, 1, 't4', 40)";
+
+export async function teamIn(context: TestContext, place = temporaryFolder(context), terminals?: Pick<Terminals, "read">): Promise<Team> {
+  const folder = join(place, "team");
+  const team = await openTeam({ rules: deliveryRules, folder, now: () => 1 });
+  const path = join(folder, "team.db");
+  const programs = new Map<string, Program>();
+  const log: string[] = [];
+  const read: Terminals["read"] = async (address) => {
+    const program = programs.get(formatAddress(address));
+    return program ? terminalWith(address, program) : null;
+  };
+  const command = createTeamCommand({ store: team.store, sessions: team.sessions, terminals: terminals ?? { read }, processes: createProcesses(), board: team.board, now: () => 5 });
+  const socket = await openCommandSocket({ folder, client, command, log: (line) => void log.push(line) });
+  context.after(async () => {
+    await socket.close().catch(() => undefined);
+    await team.close().catch(() => undefined);
+  });
+  addBots(team.store, place);
+  return { ...team, folder, path, programs, log, socket };
+}
+
+export function start(folder: string, words: readonly string[], input: string | Buffer = ""): { readonly pid: number; readonly result: Promise<Result> } {
+  const shell = spawn("/bin/sh", ["-c", '"$0" "$@"; exit $?', commandFileOf(folder), ...words], { env: { PATH: "/usr/bin:/bin" } });
+  shell.stdin.on("error", () => undefined);
+  shell.stdin.end(input);
+  const result = Promise.all([text(shell.stdout), text(shell.stderr), once(shell, "exit")]).then(([output, errors, [code]]) => ({ code: code as number | null, output, errors }));
+  return { pid: shell.pid ?? 0, result };
+}
+
+export async function runAs({ folder, programs }: Team, address: string, words: readonly string[], input?: string | Buffer): Promise<Result> {
+  const { pid, result } = start(folder, words, input);
+  programs.set(address, { created: Number(address.slice(1)) * 10, isLive: true, processId: pid });
+  return result;
+}

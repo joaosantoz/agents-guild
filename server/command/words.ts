@@ -1,3 +1,4 @@
+import { type AskedOnBoard, boardActionOf, boardText, visible } from "./board-words.ts";
 import type { CommandAction, CommandAnswer, CommandDelivery, CommandMessage } from "../../contract/command.ts";
 
 export const usage = `Usage:
@@ -6,12 +7,19 @@ export const usage = `Usage:
   team message BOT[,BOT...] < FILE
   team message list
   team message cancel MESSAGE
+  team board             (shows how to use the board)
 `;
 
-export type Asked = CommandAction | { readonly kind: "readText"; readonly to: readonly string[] };
+type AskedMessage = CommandAction | { readonly kind: "readText"; readonly to: readonly string[] };
+
+export type Asked = AskedMessage | (AskedOnBoard & { readonly kind: "board" });
 
 export function actionOf(words: readonly string[]): Asked | null {
   const [command, first, second, ...others] = words;
+  if (command === "board") {
+    const asked = boardActionOf(words.slice(1));
+    return asked && { kind: "board", ...asked };
+  }
   if (others.length) return null;
   if (command === "bots") return first === undefined ? { kind: "bots" } : null;
   if (command !== "message" || first === undefined) return null;
@@ -32,9 +40,10 @@ const firstWords = (text: string) => {
 const messageText = ({ id, text, createdAtMilliseconds, deliveries }: CommandMessage) => `${id}  ${new Date(createdAtMilliseconds).toISOString()}  ${deliveries.map(deliveryText).join(", ")}  "${firstWords(text)}"`;
 
 export function textOf(answer: CommandAnswer): string {
-  if (answer.kind === "refused") return answer.reason;
+  if (answer.kind === "refused") return visible(answer.reason);
   if (answer.kind === "saved") return `Message ${answer.message} is saved. ${answer.deliveries.map(deliveryText).join(", ")}`;
   if (answer.kind === "cancelled") return `Cancelled for ${answer.bots.join(", ")}.`;
   if (answer.kind === "messages") return answer.messages.map(messageText).join("\n") || "You sent no message.";
+  if (answer.kind !== "bots") return boardText(answer);
   return answer.bots.map(({ name, agent, description, isOn }) => `${name}  ${agent}  ${isOn ? "on" : "off"}${description && `  ${description}`}`).join("\n") || "There is no other bot in this project.";
 }

@@ -2,6 +2,7 @@ import { once } from "node:events";
 import { request } from "node:http";
 import { buffer, text } from "node:stream/consumers";
 import { type CommandAction, type CommandAnswer, commandPath, type CommandRequest } from "../../contract/command.ts";
+import { boardUsage } from "./board-words.ts";
 import { actionOf, type Asked, textOf, usage } from "./words.ts";
 
 const timeLimit = 60_000;
@@ -18,8 +19,8 @@ class Ending extends Error {
   }
 }
 
-async function textFromInput(): Promise<string> {
-  if (process.stdin.isTTY) throw new Ending(codes.wrongUse, usage);
+async function textFromInput(help: string): Promise<string> {
+  if (process.stdin.isTTY) throw new Ending(codes.wrongUse, help);
   try {
     return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await buffer(process.stdin));
   } catch {
@@ -28,17 +29,31 @@ async function textFromInput(): Promise<string> {
 }
 
 async function complete(asked: Asked): Promise<CommandAction> {
-  if (asked.kind === "message" && asked.text.includes("\ufffd")) throw new Ending(codes.wrongUse, notUtf8);
-  return asked.kind === "readText" ? { kind: "message", to: asked.to, text: await textFromInput() } : asked;
+  if (JSON.stringify(asked).includes("\ufffd")) throw new Ending(codes.wrongUse, notUtf8);
+  if (asked.kind === "readText") return { kind: "message", to: asked.to, text: await textFromInput(usage) };
+  if (asked.kind !== "board") return asked;
+  return asked.fieldFromInput === null ? asked.action : { ...asked.action, [asked.fieldFromInput]: await textFromInput(boardUsage) };
 }
 
 const isNotListening = (error: unknown) => error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ECONNREFUSED");
+
+const cardDoubt = "The change may have been saved. To know, run: team board show CARD";
 
 const doubts: Readonly<Record<CommandAction["kind"], string>> = {
   message: "The message may have been saved. Before you write it again, run: team message list",
   cancel: "The message may have been cancelled. To know, run: team message list",
   bots: "Try again.",
   list: "Try again.",
+  listCards: "Try again.",
+  showCard: "Try again.",
+  createCard: "The card may have been created. Before you create it again, run: team board list --newest",
+  commentCard: "The comment may have been saved. Before you write it again, run: team board show CARD",
+  editCard: cardDoubt,
+  moveCard: cardDoubt,
+  orderCard: cardDoubt,
+  assignCard: cardDoubt,
+  approveCard: cardDoubt,
+  unapproveCard: cardDoubt,
 };
 
 async function ask(socketPath: string, action: CommandAction): Promise<CommandAnswer> {
@@ -58,9 +73,9 @@ async function ask(socketPath: string, action: CommandAction): Promise<CommandAn
 
 async function run([socketPath = "", ...words]: readonly string[]): Promise<void> {
   const asked = actionOf(words);
-  if (!asked) throw new Ending(codes.wrongUse, usage);
+  if (!asked) throw new Ending(codes.wrongUse, words[0] === "board" ? boardUsage : usage);
   const answer = await ask(socketPath, await complete(asked));
-  if (answer.kind === "refused") throw new Ending(codes.refused, answer.reason);
+  if (answer.kind === "refused" || answer.kind === "stale") throw new Ending(codes.refused, textOf(answer));
   console.log(textOf(answer));
 }
 
