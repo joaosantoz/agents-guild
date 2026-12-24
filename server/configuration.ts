@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { isAbsolute } from "node:path";
+import { homedir } from "node:os";
+import { isAbsolute, join } from "node:path";
 import { nameForUser } from "./core/team/user-calls.ts";
 
 export type Repository = {
@@ -145,4 +146,22 @@ function jsonOf(text: string): unknown {
 
 export async function readConfiguration(path: string): Promise<Configuration> {
   return parseConfiguration(jsonOf(await readFile(path, "utf8")));
+}
+
+export class StartError extends Error {}
+
+export const defaultConfigurationPath = (): string => join(homedir(), ".config", "agents-guild", "config.json");
+
+export async function configurationAt(path: string): Promise<Configuration> {
+  return readConfiguration(path).catch((error: unknown) => {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") throw new StartError(`There is no configuration in ${path}. The README has an example.`);
+    if (error instanceof ConfigurationError) throw new StartError(`${path}: ${error.message}`);
+    throw error;
+  });
+}
+
+export function explainAndExit(error: unknown): never {
+  if (!(error instanceof StartError)) throw error;
+  console.error(error.message);
+  process.exit(1);
 }

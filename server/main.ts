@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createClaude } from "./adapters/claude/agent.ts";
 import { createClaudeConversations } from "./adapters/claude/conversations.ts";
@@ -13,7 +13,7 @@ import { createTerminals } from "./adapters/hc/terminals.ts";
 import { createProcesses } from "./adapters/ps/processes.ts";
 import { TeamDatabaseError } from "./adapters/sqlite/files.ts";
 import { openTeam, type OpenTeam } from "./adapters/sqlite/team.ts";
-import { ConfigurationError, readConfiguration, type Configuration } from "./configuration.ts";
+import { configurationAt, defaultConfigurationPath, explainAndExit, StartError, type Configuration } from "./configuration.ts";
 import { followAgents } from "./core/agents/live.ts";
 import { createChanges } from "./core/tasks/changes.ts";
 import { createTasks } from "./core/tasks/tasks.ts";
@@ -79,6 +79,7 @@ type TeamParts = {
   readonly isConnected: () => boolean;
   readonly onChange: () => void;
 };
+export type Development = { readonly token: string; readonly onListening: (port: number) => void };
 type RunningTeam = { readonly rooms: RoomLoop; readonly live: LiveTeam; readonly delivering: Delivering; readonly queue: TeamQueue; readonly followLongWaits: () => { readonly stop: () => void } };
 
 const teamKind = "claude";
@@ -87,8 +88,6 @@ const adapters = new Map<string, (command: readonly string[]) => Agent>([
   ["devin", createDevin],
   [teamKind, createClaude],
 ]);
-
-class StartError extends Error {}
 
 const noTerminals: TeamParts["live"] = () => [];
 const neverConnected = () => false;
@@ -112,14 +111,6 @@ function logged<Value>(what: string, run: () => Value, otherwise: Value): Value 
 function after(milliseconds: number, run: () => void): () => void {
   const timer = setTimeout(run, milliseconds);
   return () => clearTimeout(timer);
-}
-
-async function configurationAt(path: string): Promise<Configuration> {
-  return readConfiguration(path).catch((error: unknown) => {
-    if (codeOf(error) === "ENOENT") throw new StartError(`There is no configuration in ${path}. The README has an example.`);
-    if (error instanceof ConfigurationError) throw new StartError(`${path}: ${error.message}`);
-    throw error;
-  });
 }
 
 async function builtPage(): Promise<Page> {
@@ -203,14 +194,14 @@ function createTeam({ folder, team, terminals, agents, programs, live, messages,
   };
 }
 
-async function start(path: string): Promise<void> {
+async function start(path: string, development: Development | null): Promise<void> {
   const configuration = await configurationAt(path);
   const configured = agentsOf(configuration.agents);
   const agents = configured.map(({ agent }) => agent);
   const taskAgents = configured.filter(({ kind }) => kind !== teamKind).map(({ entry, agent }) => ({ ...agent, name: entry }));
-  const page = await builtPage();
+  const page: Page = development ? new Map() : await builtPage();
   const team = await teamOf(configuration.team);
-  const access = createAccess(configuration.allowedOrigins);
+  const access = createAccess(configuration.allowedOrigins, development?.token);
   const readState = () => {
     const seen = readTeam?.() ?? null;
     return applicationStateOf(liveAgents, liveWorkspaces, seen, boardPage?.revision(), roomsPage?.summaries(), notesPage?.revision(), readInbox?.(seen?.kind === "ready" ? seen : null));
@@ -267,7 +258,7 @@ async function start(path: string): Promise<void> {
       throw startErrorOf(error);
     }));
   const server = await startServer({
-    port: configuration.port,
+    port: development ? 0 : configuration.port,
     access,
     page,
     routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? teamRoutes(runningTeam.live, runningTeam.queue) : []), ...(restores ? restoreRoutes(restores) : []), ...(inbox ? inboxRoutes(inbox) : []), ...(boardPage ? boardRoutes(boardPage) : []), ...(notesPage ? noteRoutes(notesPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : []), ...(search ? searchRoutes(search) : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
@@ -321,12 +312,12 @@ async function start(path: string): Promise<void> {
     await team?.close();
     process.exit(0);
   };
-  (["SIGINT", "SIGTERM", "SIGHUP"] as const).forEach((signal) => process.once(signal, () => void stop()));
-  console.log(`Open ${configuration.allowedOrigins[0]}/#token=${access.token}`);
+  let stopping: Promise<void> | null = null;
+  (["SIGINT", "SIGTERM", "SIGHUP"] as const).forEach((signal) => process[development ? "on" : "once"](signal, () => void (stopping ??= stop())));
+  if (development) development.onListening(server.port);
+  if (!development) console.log(`Open ${configuration.allowedOrigins[0]}/#token=${access.token}`);
 }
 
-await start(process.argv[2] ?? join(homedir(), ".config", "agents-guild", "config.json")).catch((error: unknown) => {
-  if (!(error instanceof StartError)) throw error;
-  console.error(error.message);
-  process.exit(1);
-});
+export const startApplication = (path: string, development: Development | null = null): Promise<void> => start(path, development).catch(explainAndExit);
+
+if (import.meta.main) await startApplication(process.argv[2] ?? defaultConfigurationPath());

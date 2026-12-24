@@ -9,6 +9,7 @@
   "scripts": {
     "build": "vite build",
     "check": "npm run types && npm run lint && npm test",
+    "dev": "node development/main.ts",
     "lint": "oxlint --deny-warnings",
     "postinstall": "node -e \"require('node:fs').globSync('node_modules/node-pty/prebuilds/darwin-*/spawn-helper').forEach((path) => require('node:fs').chmodSync(path, 0o755))\"",
     "pretest": "npm run build",

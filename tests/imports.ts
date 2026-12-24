@@ -11,7 +11,7 @@ export type Rules = {
 
 const onlyScripts = /\.(?:ts|vue)$/;
 const anyScript = /\.(?:vue|[cm]?[jt]sx?)$/;
-const outsideServer = ["web", "contract"];
+const outsideServer = ["web", "contract", "development"];
 const withoutBuiltins = ["contract", "web", "core", "core/ports"];
 
 export function rulesFrom(architecture: string): Rules {

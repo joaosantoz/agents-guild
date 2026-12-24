@@ -204,6 +204,13 @@ npm run check
 
 `check` runs the types, the lint, the build of the page and the tests, each of which is also a script of its own. `npm test` builds the page first. The tests use a false `hc` and a false `coder`. If `hc` is installed, some also run with the real one, in a private session with its own temporary home folder, so your terminals aren't touched. The tests also compare the imports between the folders with the [diagram of the modules](docs/architecture.md#modules) and the [table of packages](docs/architecture.md#libraries). To allow a new import between modules or a new package, change the document first.
 
+To see your changes in the open page, run `npm run dev` in the place of `npm start`. It uses the same configuration, or the one that you give, as in `npm run dev -- /path/config.json`. The address that it prints works until you press Ctrl+C.
+
+- A change in `web/` appears without a reload when Vue allows it.
+- A change in `server/` or `contract/` starts the server again, and the page connects by itself. The agents go on. The server first finishes the message that it is sending. If that takes more than 10 seconds, the message can be left as not confirmed.
+- After a `git pull`, the new code can change the database of your team. The server makes a copy before that. To only test, use another configuration, with another `team.folder` and another port.
+- If `package-lock.json` changed, stop the command, run `npm ci` and start it again.
+
 To see whether a workspace has what the app needs, run `sh scripts/check-workspace` there. It changes nothing and prints only `passed` or `failed` for each check of [gate G0](docs/plan.md#g0-what-the-workspace-has), so you can share the result.
 
 GitHub runs the same checks on Linux and macOS for each pull request, and again after the merge. It has no `hc`, so it skips the tests that need it. Before you open a pull request, run those on a Mac with `hc`: `node --test --test-name-pattern='^real ' $(grep -lE 'real (hc|Claude Code)' tests/*.test.ts)`.

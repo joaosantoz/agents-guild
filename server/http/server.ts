@@ -37,13 +37,18 @@ export type RunningServer = {
 
 type Outcome = Answer & { readonly route: string; readonly type?: string; readonly headers?: Readonly<Record<string, string>> };
 
-const noncePlace = "{style-nonce}";
+export const createAccess = (allowedOrigins: readonly string[], token = createToken()): Access => ({ allowedOrigins, token });
 
-export const createAccess = (allowedOrigins: readonly string[]): Access => ({ allowedOrigins, token: createToken() });
+export const readsOnly = (method: string) => method === "GET" || method === "HEAD";
 
-const readsOnly = (method: string) => method === "GET" || method === "HEAD";
+export const pathOf = (request: IncomingMessage) => request.url?.split("?")[0] ?? "";
 
-const pathOf = (request: IncomingMessage) => request.url?.split("?")[0] ?? "";
+export const noncePlace = "{style-nonce}";
+
+export function withStyleNonce(html: string): Pick<Outcome, "body" | "headers"> {
+  const nonce = randomBytes(16).toString("base64");
+  return { body: Buffer.from(html.replaceAll(noncePlace, nonce)), headers: policyWithStyleNonce(nonce) };
+}
 
 function pageOutcome(page: Page, method: string, path: string): Outcome {
   const file = page.get(path);
@@ -51,8 +56,7 @@ function pageOutcome(page: Page, method: string, path: string): Outcome {
   if (!readsOnly(method)) return { ...failures.wrongMethod, route: "page" };
   const served = { status: 200, body: file.content, type: file.type, route: "page" };
   if (!file.type.startsWith("text/html")) return served;
-  const nonce = randomBytes(16).toString("base64");
-  return { ...served, body: Buffer.from(file.content.toString().replace(noncePlace, nonce)), headers: policyWithStyleNonce(nonce) };
+  return { ...served, ...withStyleNonce(file.content.toString()) };
 }
 
 async function apiOutcome(routes: readonly Route[], request: IncomingMessage, method: string): Promise<Outcome> {
@@ -67,7 +71,7 @@ async function apiOutcome(routes: readonly Route[], request: IncomingMessage, me
   return { ...(await route.answer({ parameters, query, body: body.value })), route: route.pattern };
 }
 
-function write(response: ServerResponse, { status, body, type, headers }: Outcome): void {
+export function write(response: ServerResponse, { status, body, type, headers }: Outcome): void {
   const content = body === undefined || Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body));
   response.writeHead(status, {
     ...securityHeaders,
@@ -78,7 +82,7 @@ function write(response: ServerResponse, { status, body, type, headers }: Outcom
   response.end(content);
 }
 
-function refuseUpgrade(socket: Duplex, { status, body }: Answer): void {
+export function refuseUpgrade(socket: Duplex, { status, body }: Answer): void {
   const content = JSON.stringify(body);
   const headers = { ...securityHeaders, Connection: "close", "Content-Type": "application/json; charset=utf-8", "Content-Length": Buffer.byteLength(content) };
   const lines = Object.entries(headers).map(([name, value]) => `${name}: ${value}`);
