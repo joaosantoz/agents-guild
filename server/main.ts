@@ -243,11 +243,7 @@ async function start(path: string): Promise<void> {
     port: configuration.port,
     access,
     page,
-<<<<<<< HEAD
-    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? teamRoutes(runningTeam.live, runningTeam.queue) : []), ...(restores ? restoreRoutes(restores) : []), ...(inbox ? inboxRoutes(inbox) : []), ...(boardPage ? boardRoutes(boardPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
-=======
-    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? teamRoutes(runningTeam.live, runningTeam.queue) : []), ...(restores ? restoreRoutes(restores) : []), ...(boardPage ? boardRoutes(boardPage) : []), ...(notesPage ? noteRoutes(notesPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
->>>>>>> origin/main
+    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? teamRoutes(runningTeam.live, runningTeam.queue) : []), ...(restores ? restoreRoutes(restores) : []), ...(inbox ? inboxRoutes(inbox) : []), ...(boardPage ? boardRoutes(boardPage) : []), ...(notesPage ? noteRoutes(notesPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
     sockets: [source.route, attached.route],
     log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
   }).catch((error: unknown) => {
