@@ -1,0 +1,61 @@
+import type { NoMessageBox } from "../agents/view.ts";
+import type { ReportedStatus } from "../ports/terminals.ts";
+import { type Delivery, isWaitingToTryAgain } from "./delivery.ts";
+import type { PairLimit } from "./pairs.ts";
+import { hasStopped } from "./turn-end.ts";
+
+const mostFailuresInRow = 2;
+
+export type Situation = {
+  readonly isPaused: boolean;
+  readonly bot: "off" | "starting" | "ready";
+  readonly openDelivery: number | null;
+  readonly held: "stopped" | "typed text" | "unconfirmed message" | null;
+  readonly hasTypedText: boolean;
+  readonly terminal: NoMessageBox | "anotherTerminal" | null;
+  readonly status: ReportedStatus["state"] | null;
+  readonly failedTurnsInRow: number;
+};
+
+export type Obstacle =
+  | { readonly kind: "paused" | "botOff" | "botStarting" | "inAnotherTurn" | "working" | "questionOpen" | "unknownStatus" | "twoFailedTurns" }
+  | { readonly kind: "boxMayHaveText"; readonly because: NonNullable<Situation["held"]> }
+  | { readonly kind: "terminal"; readonly because: NonNullable<Situation["terminal"]> }
+  | { readonly kind: "tooEarly"; readonly untilMilliseconds: number }
+  | { readonly kind: "limitOfPair"; readonly untilMilliseconds: number }
+  | { readonly kind: "pairHeld"; readonly sinceMilliseconds: number };
+
+function obstacleOfBot({ isPaused, bot, openDelivery, held, hasTypedText, terminal, status }: Situation, delivery: Delivery): Obstacle | null {
+  if (isPaused) return { kind: "paused" };
+  if (bot !== "ready") return { kind: bot === "off" ? "botOff" : "botStarting" };
+  if (openDelivery !== null && openDelivery !== delivery.id) return { kind: "inAnotherTurn" };
+  if (held) return { kind: "boxMayHaveText", because: held };
+  if (hasTypedText) return { kind: "boxMayHaveText", because: "typed text" };
+  if (terminal) return { kind: "terminal", because: terminal };
+  if (status === "working") return { kind: "working" };
+  if (status === "blocked") return { kind: "questionOpen" };
+  return hasStopped(status) ? null : { kind: "unknownStatus" };
+}
+
+function obstacleOfPair(delivery: Delivery, limit: PairLimit): Obstacle | null {
+  if (delivery.author.kind !== "bot" || limit.kind === "free") return null;
+  return limit.kind === "held" ? { kind: "pairHeld", sinceMilliseconds: limit.sinceMilliseconds } : { kind: "limitOfPair", untilMilliseconds: limit.untilMilliseconds };
+}
+
+export function obstacleOf(delivery: Delivery, situation: Situation, limit: PairLimit, now: number): Obstacle | null {
+  const ofBot = obstacleOfBot(situation, delivery);
+  if (ofBot) return ofBot;
+  const { nextAtMilliseconds: next } = delivery.retries;
+  const isTry = isWaitingToTryAgain(delivery);
+  if (!isTry && delivery.author.kind !== "user" && situation.failedTurnsInRow >= mostFailuresInRow) return { kind: "twoFailedTurns" };
+  if (next !== null && now < next) return { kind: "tooEarly", untilMilliseconds: next };
+  return isTry ? null : obstacleOfPair(delivery, limit);
+}
+
+const isFromUser = ({ author }: Delivery): number => Number(author.kind === "user");
+
+export function nextDelivery(waiting: readonly Delivery[], obstacleFor: (delivery: Delivery) => Obstacle | null): Delivery | null {
+  const inOrder = waiting.toSorted((one, other) => isFromUser(other) - isFromUser(one) || one.id - other.id);
+  const first = inOrder.map((delivery) => ({ delivery, obstacle: obstacleFor(delivery) })).find(({ obstacle }) => obstacle?.kind !== "limitOfPair" && obstacle?.kind !== "pairHeld");
+  return first && !first.obstacle ? first.delivery : null;
+}

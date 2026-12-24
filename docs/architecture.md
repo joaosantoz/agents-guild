@@ -291,12 +291,14 @@ stateDiagram-v2
   waiting --> sending: claimed in the database
   waiting --> cancelled: by the user
   sending --> waiting: one of the five errors that prove nothing was typed
+  sending --> arrived: the same errors, in another try after an error of the model
   sending --> arrived: its mark is in the conversation
   sending --> unconfirmed: no proof in time
   unconfirmed --> arrived: proof found later
   unconfirmed --> cancelled: by the user, who can also send it again
   arrived --> finished: the turn is complete in the conversation
   arrived --> failed: the agent ended the turn with an error
+  arrived --> sending: another try after an error of the model
   arrived --> interrupted: stopped, or the terminal died before the end
   arrived --> unconfirmed: the machine stopped, and the mark is gone
   finished --> [*]
