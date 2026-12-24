@@ -30,7 +30,7 @@ export type WorkspaceView = {
 
 export type ApplicationState = {
   readonly terminals: "connected" | "reconnecting";
-  readonly coder: { readonly kind: "off" } | { readonly kind: "ready" } | { readonly kind: "unavailable"; readonly instruction: string };
+  readonly coder: { readonly kind: "off" } | { readonly kind: "checking" } | { readonly kind: "ready" } | { readonly kind: "unavailable"; readonly instruction: string };
   readonly agents: readonly AgentView[];
   readonly workspaces: readonly WorkspaceView[];
 };
