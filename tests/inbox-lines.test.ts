@@ -17,7 +17,7 @@ const queueOf = (changes: Partial<BotQueue>): BotQueue => ({ bot: 1, waiting: 0,
 const box: BotQueue["box"] = { because: "typed text", address: "t1", createdAtMilliseconds: 1, seen: "x" };
 const waiting = (waitsBecause: OpenDelivery["waitsBecause"]) => queueOf({ waiting: 1, deliveries: [open(8, { waitsBecause })] });
 const late = (...deliveries: readonly number[]) => ({ ...nothing, longWaits: deliveries.map((delivery) => ({ bot: 1, delivery, sinceMilliseconds: 8 })) });
-const ended = (delivery: number, changes: Partial<SavedTroubles["ended"][number]> = {}): SavedTroubles["ended"][number] => ({ bot: 1, delivery, room: null, state: "interrupted", wasStopped: false, reason: "why", endedAtMilliseconds: delivery, ...changes });
+const ended = (delivery: number, changes: Partial<SavedTroubles["ended"][number]> = {}): SavedTroubles["ended"][number] => ({ bot: 1, delivery, room: null, state: "interrupted", wasStopped: false, reason: "why", text: "go", endedAtMilliseconds: delivery, ...changes });
 const call = (id: number, changes: Partial<UserCall> = {}): UserCall => ({ id, project: 1, bot: 1, place: { kind: "chat", delivery: id }, paragraph: `@zoe ${id}`, createdAtMilliseconds: id, ...changes });
 const lines = ({ queue, ...given }: Partial<Omit<Given, "team">> & { readonly queue?: BotQueue }) =>
   linesOf({ team: { bots: [bot(1), bot(2)], queue: { bots: queue ? [queue] : [] } }, calls: [], troubles: nothing, questions: [], areQuestionsKnown: true, shown: ({ paragraph }) => paragraph, ...given });
@@ -31,10 +31,10 @@ test("the calls of one bot in one place are one line, with the last paragraph an
 test("a long paragraph is shown around the call, and not around a name that calls nobody", () => {
   const read = createInboxLines({ store: { calls: () => paragraphs.map((paragraph, index) => call(index + 1, { paragraph, place: { kind: "card", number: index } })), troubles: () => nothing }, user: { name: "zoe", isUserName: () => false }, isConnected: () => true, agents: () => [], now: () => 50 });
   const filler = "a ".repeat(400);
-  const paragraphs = [`${filler}@Zoe can I merge?${filler}`, `Ask @zoetrope about it. ${filler}@zoe can I merge?`, `The \`@zoe\` sign. ${filler}\n${filler}@zoe can I merge?`, `@@zoe is a sign. ${filler}@zoe can I merge?`, `\`\`\`\n${filler}@zoe can I merge?`];
-  const team: TeamSeen = { bots: [bot(1, "maple"), bot(2, "zoetrope")], queue: { bots: [] } };
+  const paragraphs = [`${filler}@Zoe can I merge?${filler}`, `Ask @zoetrope about it. ${filler}@zoe can I merge?`, `The \`@zoe\` sign. ${filler}\n${filler}@zoe can I merge?`, `@@zoe is a sign. ${filler}@zoe can I merge?`, `\`\`\`\n@zoe first ${filler}@zoe can I merge?`, `@zoe can I merge? ${filler}@zoe.b knows.`];
+  const team: TeamSeen = { bots: [bot(1, "maple"), bot(2, "zoetrope"), bot(3, "zoe.b")], queue: { bots: [] } };
   const first = read(team).lines;
-  assert.equal(first.length, 5);
+  assert.equal(first.length, 6);
   first.forEach((line) => assert.ok(line.kind === "asks" && /@zoe can I merge\?/i.test(line.paragraph) && line.paragraph.length <= longestShown + 2, JSON.stringify(line)));
   assert.deepEqual(read(team).lines, first);
 });
@@ -43,7 +43,7 @@ test("the interrupted message, the session that it holds and the wait that comes
   const queue = queueOf({ waiting: 1, box, deliveries: [open(8, { waitsBecause: { kind: "boxMayHaveText", because: "stopped" } })] });
   const [line, ...others] = lines({ queue, troubles: { ...nothing, ended: [ended(3)], longWaits: [{ bot: 1, delivery: 8, sinceMilliseconds: 8 }] } });
   assert.deepEqual(others, []);
-  assert.deepEqual(line, { kind: "stopped", bot: 1, sinceMilliseconds: 3, inDoubt: [], interrupted: [{ delivery: 3, room: null, reason: "why" }], box, waiting: 1 });
+  assert.deepEqual(line, { kind: "stopped", bot: 1, sinceMilliseconds: 3, inDoubt: [], interrupted: [{ delivery: 3, room: null, reason: "why", text: "go" }], box, waiting: 1 });
 });
 
 test("a stop made by the user counts while a message waits for the box that it holds, and text in the box when a message waits", () => {
@@ -128,7 +128,7 @@ test("an interrupted message of the user is a trouble until Done, and one betwee
   await world.end(1, interrupted);
   await world.end(2, interrupted);
   assert.deepEqual(world.states().slice(0, 2), ["interrupted", "interrupted"]);
-  assert.deepEqual(world.troubles().ended.map(({ delivery, state }) => [delivery, state]), [[1, "interrupted"]]);
+  assert.deepEqual(world.troubles().ended.map(({ delivery, state, text }) => [delivery, state, text]), [[1, "interrupted", "one"]]);
   world.team().inbox.closeDelivery(1, world.clock.now);
   assert.deepEqual(world.troubles().ended, []);
 });

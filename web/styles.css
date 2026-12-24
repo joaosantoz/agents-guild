@@ -690,3 +690,9 @@ dialog.opened {
 .steps {
   color: var(--quiet);
 }
+
+.entry.found {
+  outline: 2px solid var(--review);
+  outline-offset: 6px;
+  border-radius: 4px;
+}
