@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import test from "node:test";
 import type { OpenDelivery, QueueView, WaitReason } from "../contract/queue.ts";
-import { boxText, cancelText, deliveryText, emptyText, goOnText, hiddenText, pauseText, timeText, waitText } from "../web/team/queue-text.ts";
-import { cancelDelivery, changePause, sayBoxIsEmpty } from "../web/team/requests.ts";
+import { createLetter, type Letter, letterText } from "../web/team/letter.ts";
+import { boxText, cancelText, deliveryText, emptyText, giveUpText, goOnText, heldPairOf, hiddenText, pauseText, sendAgainText, timeText, waitText } from "../web/team/queue-text.ts";
+import { cancelDelivery, changePause, changeTry, goOnAfterFailures, releasePair, sayBoxIsEmpty, sendAgainAfterWarning } from "../web/team/requests.ts";
 import { run } from "./running.ts";
 import { fakeSession, until } from "./sessions.ts";
 
@@ -20,7 +21,7 @@ const reasons: readonly (readonly [WaitReason, string])[] = [
   [{ kind: "working" }, "The agent is working."],
   [{ kind: "questionOpen" }, "The agent has a question open. Answer in its terminal."],
   [{ kind: "unknownStatus" }, "The app doesn't know what the agent is doing."],
-  [{ kind: "twoFailedTurns" }, "The last two turns of this bot failed, so only what you write to it goes out. When one of your messages ends well, the others go too."],
+  [{ kind: "twoFailedTurns" }, 'The last two turns of this bot failed, so only what you write to it goes out. When one of your messages ends well, the others go too. Press "Go on" to let them go out before that.'],
   [{ kind: "inLine" }, "Other messages go first."],
   [{ kind: "roomsWithoutAnswers" }, "Bots don't answer in rooms yet."],
   [{ kind: "boxMayHaveText", because: "stopped" }, "The message box of the bot may have text."],
@@ -33,7 +34,7 @@ const reasons: readonly (readonly [WaitReason, string])[] = [
   [{ kind: "terminal", because: "anotherTerminal" }, "Its terminal isn't the one that the app opened."],
   [{ kind: "tooEarly", untilMilliseconds: later }, "The app tries again at 2:30 PM."],
   [{ kind: "limitOfPair", untilMilliseconds: later }, "These two bots wrote too many messages in the last hour. It can go out at 2:30 PM."],
-  [{ kind: "pairHeld", sinceMilliseconds: now }, "These two bots wrote too many messages, so the app holds what they write to each other since 2:00 PM. Write to one of them, and they go on."],
+  [{ kind: "pairHeld", sinceMilliseconds: now }, 'These two bots wrote too many messages, so the app holds what they write to each other since 2:00 PM. Write to one of them or press "Release", and they go on.'],
 ];
 reasons.forEach(([reason, text]) => test(`a message that waits says why: ${reason.kind}${"because" in reason ? `, ${reason.because}` : ""}`, () => assert.equal(plain(waitText(reason, now)), text)));
 
@@ -106,6 +107,81 @@ test("the cancel stops promising when the message goes out or leaves the list", 
   assert.match(cancelText(null), /isn't in the list anymore\. The bot may have received it/);
 });
 
+test("sending again warns that the message can arrive twice, and stops when it isn't in doubt", () => {
+  const doubt: OpenDelivery = { ...waiting, state: "unconfirmed", waysOut: ["cancel", "sendAgain"] };
+  assert.match(sendAgainText(doubt), /receives it twice\.$/);
+  assert.match(sendAgainText({ ...doubt, waysOut: ["cancel", "sendAgain", "newTerminal"] }), /twice\. The new one waits until you say that the message box is empty/);
+  assert.match(sendAgainText({ ...doubt, state: "arrived", waysOut: [] }), /isn't in doubt anymore/);
+  assert.match(sendAgainText(null), /isn't in the list anymore/);
+});
+
+test("giving up says how the message ends, and stops when no try waits", () => {
+  assert.match(giveUpText({ ...waiting, state: "arrived", waysOut: ["tryNow", "giveUp"] }), /ends as failed/);
+  assert.match(giveUpText({ ...waiting, state: "arrived", waysOut: [] }), /nothing to give up/);
+  assert.match(giveUpText(null), /isn't in the list anymore/);
+});
+
+test("only a message of a held pair can release it, with the time that the page showed", () => {
+  const held: OpenDelivery = { ...waiting, author: { kind: "bot", bot: 2, name: "bia" }, waitsBecause: { kind: "pairHeld", sinceMilliseconds: 5 } };
+  assert.deepEqual(heldPairOf(held), { other: 2, heldAtMilliseconds: 5 });
+  assert.equal(heldPairOf({ ...held, waitsBecause: { kind: "limitOfPair", untilMilliseconds: 5 } }), null);
+  assert.equal(heldPairOf({ ...held, author: { kind: "user" } }), null);
+});
+
+function letterTo(...answers: readonly (Response | Error)[]) {
+  const asked: { readonly request: string; readonly text: string }[] = [];
+  const letters: Letter[] = [];
+  const left = [...answers];
+  let ids = 0;
+  const ask = async (_path: string, body?: unknown) => {
+    asked.push(body as (typeof asked)[number]);
+    const answer = left.shift();
+    if (!answer || answer instanceof Error) throw answer;
+    return answer;
+  };
+  const letter = createLetter(ask, { id: 1, project: 1 }, () => `id ${(ids += 1)}`, (next) => letters.push(next));
+  return { letter, asked, last: () => letters.at(-1) };
+}
+const saved = () => Response.json({ message: 1 }, { status: 201 });
+const failed = (status: number) => Response.json({ error: { code: "example", message: "Example." } }, { status });
+
+test("a message without an answer keeps its identifier and its text when it is tried again", async () => {
+  for (const lost of [new Error("lost"), failed(500)]) {
+    const { letter, asked, last } = letterTo(lost, new Error("lost"), saved(), saved());
+    await letter.send("one");
+    assert.deepEqual(last(), { kind: "unknown" });
+    await letter.send("changed");
+    await letter.send("one");
+    assert.deepEqual(last(), { kind: "saved" });
+    await letter.send("two");
+    assert.deepEqual(asked.map(({ request, text }) => [request, text]), [["id 1", "one"], ["id 1", "one"], ["id 1", "one"], ["id 2", "two"]]);
+  }
+});
+
+test("a refused message and one written after a doubt have a new identifier", async () => {
+  const { letter, asked, last } = letterTo(failed(400), new Error("lost"), saved());
+  await letter.send("one");
+  assert.deepEqual(last(), { kind: "refused", reason: "Example." });
+  await letter.send("two");
+  letter.writeAnother();
+  assert.deepEqual(last(), { kind: "writing" });
+  await letter.send("three");
+  assert.deepEqual(asked.map(({ request, text }) => [request, text]), [["id 1", "one"], ["id 2", "two"], ["id 3", "three"]]);
+});
+
+test("a second press while a message is saved, and an empty text, send nothing", async () => {
+  const { letter, asked } = letterTo(saved(), saved());
+  await letter.send("  ");
+  await Promise.all([letter.send("one"), letter.send("one")]);
+  assert.equal(asked.length, 1);
+});
+
+test("each answer to a message has its words", () => {
+  assert.match(letterText({ kind: "unknown" }), /doesn't know if the message was saved\. Try again/);
+  assert.match(letterText({ kind: "saved" }), /^Saved\./);
+  assert.equal(letterText({ kind: "refused", reason: "Example." }), "Example. Nothing was saved.");
+});
+
 test("false hc: the page pauses, cancels, continues and says that a box is empty", async (context) => {
   const session = fakeSession(context);
   const { folder } = session;
@@ -134,4 +210,12 @@ test("false hc: the page pauses, cancels, continues and says that a box is empty
   assert.deepEqual(queue()?.bots[0]?.deliveries.map(({ text, waitsBecause }) => [text, waitsBecause]), [["message 2", { kind: "botOff" }]]);
   const changed = await sayBoxIsEmpty(ask, 1, { address: "t1", createdAtMilliseconds: 1, seen: "old" });
   assert.equal(changed.kind === "refused" && changed.refusal.code, "box_changed");
+  const refusals = await Promise.all([changeTry(ask, 2, "try-now"), changeTry(ask, 2, "give-up"), sendAgainAfterWarning(ask, 2), goOnAfterFailures(ask, 1, 5), releasePair(ask, 1, { other: 2, heldAtMilliseconds: 5 })]);
+  assert.deepEqual(refusals.map((sent) => sent.kind === "refused" && sent.refusal.code), ["not_trying", "not_trying", "not_in_doubt", "bot_changed", "pair_not_held"]);
+  const shownLetters: Letter[] = [];
+  const letter = createLetter(ask, { id: 1, project: 1 }, () => crypto.randomUUID(), (next) => shownLetters.push(next));
+  await letter.send("from the page");
+  await letter.send("a\u001bb");
+  assert.deepEqual(shownLetters.map(({ kind }) => kind), ["sending", "saved", "sending", "refused"]);
+  await until(() => queue()?.bots[0]?.deliveries.at(-1)?.text === "from the page");
 });
