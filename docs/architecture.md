@@ -1,6 +1,6 @@
 # Architecture
 
-Status: accepted. Version 1 is being built, in the order of the [technical plan](plan.md#pull-requests-of-version-1). The team has no code yet.
+Status: accepted. Version 1 is being built, in the order of the [technical plan](plan.md#pull-requests-of-version-1).
 
 The app shows coding agents (Droid and Devin) on the computers that `hc` reaches, opens their terminals and starts tasks. That is version 1. Coder is one optional way to turn those computers on and off. Later, a team of bots talks and works in the app, with rooms, a board, messages and memory. It runs on the computer of the server, and keeps working while the Mac sleeps when that computer isn't the Mac.
 
@@ -52,7 +52,7 @@ The server of a team opens a small file beside the database, `owner.db`, with `b
 
 - A terminal goes on when the page or the server closes.
 - `hc` says what the agent in each terminal is doing, and sends each change as it happens.
-- One command lists the terminals of this computer and of the ones it reaches over SSH, and says which of those are connected.
+- One command lists the terminals of this computer and of the connected ones that it reaches over SSH. Another says which of those computers are connected.
 - `hc send` has errors that prove that nothing was typed, such as for a terminal whose agent waits for an answer or has finished. [Sending a message](#sending-a-message) lists them.
 
 `tmux` over SSH would also keep the terminals alive. It doesn't know what an agent is doing, so the app would lose the state of each agent and the proof that a message wasn't typed, and it would have to join the lists of the computers itself.
