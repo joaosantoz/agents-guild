@@ -74,7 +74,7 @@ test("the time counts from the call, from the start of the count or from the end
 
 test("while the team is paused, hc is disconnected or nothing counts yet, no bot loses the turn", () => {
   ([stopped, { isPaused: true }, { isConnected: false }] as const).forEach((clock) => {
-    assert.deepEqual(read(inTurn(called(3), called(4, { isBotOn: false }), called(1)), 9 * limit, clock).passes, []);
+    assert.deepEqual(read(inTurn(called(4, { isBotOn: false }), called(3), called(1)), 9 * limit, clock).passes, []);
     assert.deepEqual(turns(inTurn(called(3), called(1)), 9 * limit, clock), [{ bot: 3, kind: "waits", for: null, untilMilliseconds: null }, { bot: 1, kind: "waits", for: null, untilMilliseconds: null }]);
     assert.deepEqual(turns(inTurn(called(3, { state: "arrived" }), called(1)), 9 * limit, clock)[1], { bot: 1, kind: "waits", for: 3, untilMilliseconds: null });
   });
@@ -98,7 +98,8 @@ test("bots that lost the turn go one at a time, in the order in which they lost 
   assert.deepEqual(read(two, 30, {}, { lastPassAtMilliseconds: 20 }).waits.get(1), { for: 2, untilMilliseconds: 20 + headStart });
   assert.deepEqual(free([lost(1, 20), lost(2, 10, { state: "arrived", sendingAtMilliseconds: 30 })], 31), []);
   assert.deepEqual(free([lost(1, 20), lost(2, 10, { isBotOn: false })], 21, {}, { lastPassAtMilliseconds: 20 }), [1]);
-  assert.deepEqual(free(inTurn(lost(2, 10), lost(1, 10)), 11, {}, { lastPassAtMilliseconds: 10 }), [2]);
+  assert.deepEqual(free(two, 20 + headStart, {}, { lastPassAtMilliseconds: 20 }), [1, 2]);
+  assert.deepEqual(free(inTurn(lost(2, 10), lost(1, 10)).toReversed(), 11, {}, { lastPassAtMilliseconds: 10 }), [2]);
 });
 
 test("a bot that lost the turn goes before the calls made after the loss, and only for a short time", () => {

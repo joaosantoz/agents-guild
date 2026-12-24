@@ -17,7 +17,7 @@ const kinds = (texts: readonly string[]) => texts.map((text) => answerOf(text)).
 
 async function room(context: TestContext) {
   const place = temporaryFolder(context);
-  const { store, sessions, queue, rooms, close } = await openTeam({ rules: deliveryRules, folder: join(place, "team"), now: () => 1 });
+  const { store, sessions, queue, rooms, roomsPage, close } = await openTeam({ rules: deliveryRules, folder: join(place, "team"), now: () => 1 });
   context.after(close);
   store.createProject({ name: "one", cardPrefix: "ONE" });
   ["ana", "bia", "cid"].forEach((name, index) => {
@@ -41,7 +41,7 @@ async function room(context: TestContext) {
   const end = ({ id, mark }: { readonly id: number; readonly mark: string }, turn: Turn) => change(id, { kind: "turnRead", mark, turn });
   const rows = (sql: string) => rowsIn(path, sql) as readonly (readonly unknown[])[];
   return {
-    path, store, sessions, queue, rooms, clock, claim, change, receive, end, rows,
+    path, store, sessions, queue, rooms, roomsPage, clock, claim, change, receive, end, rows,
     answer: (bot: number, text: string) => {
       const received = receive(bot);
       end(received, { kind: "finished", answer: text });
@@ -215,10 +215,55 @@ test("a delivery counts in the pair of each bot that called, and is held only wh
   assert.ok(claim(1));
 });
 
-test("one free pair among the calls lets the delivery go", async (context) => {
-  const { path, writeAs, claim } = await room(context);
-  writeAs(2, "@ana one");
-  writeAs(3, "@ana two");
-  writeIn(path, "insert into pair_hold (first_bot, second_bot, held_ms) values (1, 2, 1)");
-  assert.ok(claim(1));
+for (const held of [2, 3]) {
+  test(`one free pair among the calls lets the delivery go, with the pair of ${held} held`, async (context) => {
+    const { path, writeAs, claim } = await room(context);
+    writeAs(2, "@ana one");
+    writeAs(3, "@ana two");
+    writeIn(path, `insert into pair_hold (first_bot, second_bot, held_ms) values (1, ${held}, 1)`);
+    assert.ok(claim(1));
+  });
+}
+
+test("a delivery that already finished never posts again", async (context) => {
+  const { write, answer, queue, said, clock } = await room(context);
+  write("@ana go");
+  const { id } = answer(1, "Done");
+  queue.change(id, (delivery) => ({ delivery, answer: "Done", holds: null, sendsAgain: false, arrivedLate: false, notice: null }), clock.now);
+  assert.equal(said().length, 2);
+});
+
+test("a lost turn is forgotten when the user calls the bot again", async (context) => {
+  const { write, receive, change, claim, rooms, clock, rows } = await room(context);
+  write("@ana @bia");
+  const { id, mark } = receive(1);
+  clock.now += turnMilliseconds;
+  assert.ok(claim(2));
+  change(id, { kind: "terminalEnded", mark, turn: { kind: "failed", reason: "Example", isTemporary: false } });
+  const passed = () => rows("select passed_ms from mention where bot = 1");
+  assert.deepEqual(passed(), [[clock.now]]);
+  rooms.callAgain(id, clock.now);
+  assert.deepEqual(passed(), [[null]]);
+});
+
+test("a bot that waits for its turn in a room still gets its direct messages", async (context) => {
+  const { write, claim, store, clock } = await room(context);
+  write("@bia @ana");
+  assert.equal(claim(1), null);
+  store.saveMessage({ session: 2, to: ["ana"], text: "direct" }, clock.now);
+  assert.equal(claim(1)?.room, null);
+});
+
+test("only a sent delivery ends a turn, and one lost while answering doesn't end another", async (context) => {
+  const { write, receive, end, claim, change, roomsPage, clock } = await room(context);
+  const line = () => roomsPage.roomLines()[0] ?? assert.fail();
+  write("@ana @bia @cid");
+  change(2, { kind: "cancelled", by: "user" });
+  assert.equal(line().lastEndAtMilliseconds, null);
+  const late = receive(1);
+  clock.now += turnMilliseconds;
+  assert.ok(claim(3));
+  clock.now += 5;
+  end(late, { kind: "finished", answer: "Late" });
+  assert.deepEqual([line().lastEndAtMilliseconds, line().lastLateTurn, line().lastPassAtMilliseconds], [null, null, clock.now - 5]);
 });
