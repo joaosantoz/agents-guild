@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { DatabaseSync } from "node:sqlite";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { migrate, readMigrations, type Migration } from "../server/adapters/sqlite/migrations.ts";
@@ -46,6 +47,16 @@ test("of four servers one is the owner, and after its death another one can be",
   assert.deepEqual(servers.map(({ answer }) => answer).toSorted(), ["notOwner", "notOwner", "notOwner", "owner"]);
   await servers.find(({ answer }) => answer === "owner")?.kill();
   assert.equal((await startServer(context, folder)).answer, "owner");
+});
+
+test("a server that is giving up doesn't stop the next one from being the only owner", async (context) => {
+  const folder = teamFolder(context);
+  await (await openTeam({ rules: deliveryRules, folder, now: Date.now })).close();
+  const givingUp = new DatabaseSync(join(folder, "owner.db"));
+  context.after(() => givingUp.close());
+  givingUp.exec("begin; select * from sqlite_master");
+  assert.equal((await startServer(context, folder)).answer, "owner");
+  assert.equal((await startServer(context, folder)).answer, "notOwner");
 });
 
 test("a second server doesn't open the database", async (context) => {
