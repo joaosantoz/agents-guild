@@ -22,22 +22,24 @@ export function tokenAt(text: string, caret: number): Token | null {
   return { start: caret - query.length - 1, end: caret, query };
 }
 
-function rankOf({ number, title, place }: { readonly number: number; readonly title: string; readonly place: CardPlace }, wanted: string): number {
+function rankOf({ number, title, place }: { readonly number: number; readonly title: string; readonly place: CardPlace }, wanted: string, prefix: string): number {
   const isDone = place === "done" ? 1 : 0;
-  if (`${number}` === wanted) return 0;
-  if (wanted && `${number}`.startsWith(wanted)) return 2 + isDone;
+  const digits = wanted.startsWith(prefix) ? wanted.slice(prefix.length) : wanted;
+  if (`${number}` === digits) return 0;
+  if (digits && `${number}`.startsWith(digits)) return 2 + isDone;
   return (title.toLowerCase().startsWith(wanted) ? 4 : 6) + isDone;
 }
 
 export function suggested(query: string, cards: readonly CardLineView[], { cardPrefix, rooms }: Omit<SuggestedProject, "id">): readonly Suggestion[] {
   const wanted = query.toLowerCase();
+  const prefix = `${cardPrefix}-`.toLowerCase();
   const foundRooms = rooms
     .filter(({ name }) => name.toLowerCase().includes(wanted))
     .slice(0, mostRooms)
     .map(({ id, name }) => ({ id: `room ${id}`, name: `#${name}`, details: "Room", written: `#${name}` }));
   const foundCards = cards
     .filter(({ number, title }) => `${cardPrefix}-${number} ${title}`.toLowerCase().includes(wanted))
-    .toSorted((one, other) => rankOf(one, wanted) - rankOf(other, wanted))
+    .toSorted((one, other) => rankOf(one, wanted, prefix) - rankOf(other, wanted, prefix))
     .slice(0, mostShown - foundRooms.length)
     .map(({ number, title, place }) => ({ id: `card ${number}`, name: `${cardPrefix}-${number} · ${title}`, details: placeNames[place], written: `${cardPrefix}-${number}` }));
   return [...foundCards, ...foundRooms];

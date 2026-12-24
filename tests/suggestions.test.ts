@@ -45,6 +45,13 @@ test("the card with that number comes first, and a done card after the others", 
   assert.deepEqual(written("login", some), ["WEB-5", "WEB-4"]);
 });
 
+test("the whole key gives its card first, like the number, also a done one among many that begin the same", () => {
+  const many = Array.from({ length: 30 }, (_, index) => card(30 - index, index === 29 ? "Done one" : "Same", index === 29 ? "done" : "todo"));
+  for (const [query, first] of [["1", "WEB-1"], ["web-1", "WEB-1"], ["WEB-2", "WEB-2"], ["WEB-1", "WEB-1"]] as const) assert.equal(written(query, many)[0], first, query);
+  assert.deepEqual(written("web-1", many), written("1", many));
+  assert.deepEqual(written("web-1", [card(3, "Like web-1"), card(12, "Other", "done"), card(14, "Other")]), ["WEB-14", "WEB-12", "WEB-3"]);
+});
+
 test("the list is short, and cards don't hide the rooms", () => {
   const many = Array.from({ length: 20 }, (_, index) => card(index + 1, "Same"));
   const rooms = ["a", "b", "c", "d"].map((name, id) => ({ id, name }));
@@ -123,4 +130,14 @@ test("without an answer the rooms are still offered, with the reason", async () 
   assert.deepEqual([names(), model.shown.value.problem], [["#release week"], "The cards can't be read now."]);
   type("#none");
   assert.deepEqual([names(), model.shown.value.problem], [[], "The cards can't be read now."]);
+});
+
+test("the cards already read stay in the list when a new reading fails", async () => {
+  const { model, reads, type, names, opened } = world();
+  await opened();
+  type("");
+  type("#login");
+  await reads[1]?.({ kind: "noAnswer" });
+  type("#logi");
+  assert.deepEqual([names(), model.shown.value.problem], [["WEB-1", "WEB-2"], "The cards can't be read now."]);
 });
