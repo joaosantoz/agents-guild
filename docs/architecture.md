@@ -126,6 +126,7 @@ server/
     files/  ps/                         (after version 1)
 web/
   agents/  terminals/  tasks/  workspaces/
+  team/                                 (after version 1)
 tests/
   fakes/  fixtures/
 ```
@@ -172,7 +173,7 @@ sequenceDiagram
 ```
 
 - Every end of `hc events` is a loss, whatever its exit code. It ended with 0 when we killed the core of `hc`.
-- The browser always receives the whole state, so a page that reconnects has nothing to catch up on.
+- The browser always receives the whole state, so a page that reconnects has nothing to catch up on. The team is a part of this state. If its database can't be read, only the team is marked as unavailable, and the rest still arrives.
 - `hc events` says nothing when the connection to a workspace falls. It goes on with its heartbeats, and only sends `missed` when the connection returns. `hc machine ls` shows `unreachable` in the meantime, so the server asks it.
 - `hc ls` leaves out the terminals of a workspace that isn't connected. Its agents stay on our list as "unreachable", and a missing line never means that an agent finished. An agent that a new snapshot leaves out goes away only if `hc machine ls`, asked right after, says that its workspace is connected. If the workspace leaves the list of machines, its agents are "unreachable" too.
 - A session is known by `address` and `created_ms`. The name isn't enough: `hc` gives it to another terminal as soon as the first one finishes.

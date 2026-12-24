@@ -3,6 +3,8 @@ import { situationOf, situationsByAttention, type Situation } from "./situation.
 
 export type AgentRow = {
   readonly key: string;
+  readonly address: string;
+  readonly createdAtMilliseconds: number;
   readonly title: string;
   readonly details: readonly string[];
   readonly situation: Situation;
@@ -54,6 +56,8 @@ function rowOf(agent: AgentView, received: ReceivedTimes, now: number): AgentRow
   const since = beforeStatus.includes(situation) ? agent.createdAtMilliseconds : changedAt;
   return {
     key: keyOf(agent),
+    address: agent.address,
+    createdAtMilliseconds: agent.createdAtMilliseconds,
     title: agent.title,
     details: [agent.agent, agent.machine, agent.location, agent.repository, agent.branch].filter((detail) => detail !== null),
     situation,

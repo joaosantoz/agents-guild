@@ -6,6 +6,7 @@ import { attentionText, receivedTimes, rowsOf, type ReceivedTimes } from "./agen
 import { askServer, followServer, serverAt, type Connection } from "./connection.ts";
 import { noticesOf } from "./notices.ts";
 import TaskForm from "./tasks/TaskForm.vue";
+import TeamSection from "./team/TeamSection.vue";
 import WorkspaceList from "./workspaces/WorkspaceList.vue";
 
 const { token } = defineProps<{ readonly token: string | null }>();
@@ -51,6 +52,7 @@ onUnmounted(() => clearInterval(clock));
       <p v-else-if="state.coder.kind === 'ready'" class="empty">No workspaces.</p>
       <p v-else class="empty">Unknown while Coder doesn't answer.</p>
     </section>
+    <TeamSection v-if="state.team" :team="state.team" :rows="rows" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :ask="ask" />
     <section>
       <h2>Agents in workspaces</h2>
       <AgentList v-if="remote.length" :rows="remote" />

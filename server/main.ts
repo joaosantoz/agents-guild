@@ -29,7 +29,7 @@ import { workspaceRoutes } from "./http/workspaces.ts";
 import { createAccess, startServer } from "./http/server.ts";
 import { applicationStateOf, createStateSource } from "./http/state.ts";
 import { taskRoutes } from "./http/tasks.ts";
-import { teamRoutes } from "./http/team.ts";
+import { createTeamReader, teamRoutes } from "./http/team.ts";
 
 type Agent = ReturnType<typeof createDroid>;
 type ConfiguredAgent = { readonly entry: string; readonly command: readonly string[]; readonly kind: string; readonly agent: Agent };
@@ -44,6 +44,7 @@ type TeamParts = {
   readonly agents: readonly Agent[];
   readonly programs: Programs;
   readonly live: Parameters<typeof createLiveTeam>[0]["terminals"];
+  readonly onChange: () => void;
 };
 
 const teamKind = "claude";
@@ -117,11 +118,11 @@ function programsOf(configured: readonly ConfiguredAgent[]): Programs {
   return new Map(configured.filter(({ kind }) => kind === teamKind).map(({ entry, command }) => [entry, { agent: createClaude(command), conversations }]));
 }
 
-function createTeam({ folder, team, terminals, agents, programs, live }: TeamParts): LiveTeam {
+function createTeam({ folder, team, terminals, agents, programs, live, onChange }: TeamParts): LiveTeam {
   const folders = createFolders();
   const sessions = createSessions({ team: team.id, store: team.store, sessions: team.sessions, terminals, folders, agents, programs, now: Date.now, newConversation: randomUUID });
   const create = createBotCreation({ store: team.store, sessions: team.sessions, folders, programs, instructionsOf: (name) => `# ${name}\n\n${commandInstructions(name, commandFileOf(folder))}`, now: Date.now });
-  return createLiveTeam({ store: team.store, sessionStore: team.sessions, sessions, create, terminals: live, after });
+  return createLiveTeam({ store: team.store, sessionStore: team.sessions, sessions, create, terminals: live, onChange, after });
 }
 
 async function start(path: string): Promise<void> {
@@ -132,7 +133,7 @@ async function start(path: string): Promise<void> {
   const page = await builtPage();
   const team = await teamOf(configuration.team);
   const access = createAccess(configuration.allowedOrigins);
-  const source = createStateSource({ read: () => applicationStateOf(liveAgents, liveWorkspaces), after });
+  const source = createStateSource({ read: () => applicationStateOf(liveAgents, liveWorkspaces, readTeam?.()), after });
   const terminals = createTerminals({ command: configuration.hc, environment: process.env });
   const { repositories } = configuration;
   const tasks = createTasks({
@@ -147,7 +148,8 @@ async function start(path: string): Promise<void> {
   });
   const options = { runsOnThisComputer: configuration.coder === null, repositories: repositories.map(({ name, defaultBase }) => ({ name, defaultBase })), agents: taskAgents.map(({ name }) => name) };
   const programs = programsOf(configured);
-  const liveTeam = configuration.team && team && createTeam({ folder: configuration.team.folder, team, terminals, agents, programs, live: () => liveAgents.terminals() });
+  const liveTeam = configuration.team && team && createTeam({ folder: configuration.team.folder, team, terminals, agents, programs, live: () => liveAgents.terminals(), onChange: source.changed });
+  const readTeam = liveTeam && createTeamReader(liveTeam, [...programs.keys()], writeLog);
   const commandSocket =
     configuration.team &&
     team &&
@@ -163,7 +165,7 @@ async function start(path: string): Promise<void> {
     port: configuration.port,
     access,
     page,
-    routes: [...taskRoutes(tasks, options), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(liveTeam ? teamRoutes(liveTeam, [...programs.keys()]) : [])],
+    routes: [...taskRoutes(tasks, options), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(liveTeam ? teamRoutes(liveTeam) : [])],
     sockets: [source.route],
     log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
   }).catch((error: unknown) => {
