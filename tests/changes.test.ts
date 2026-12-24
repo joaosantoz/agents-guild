@@ -280,7 +280,7 @@ test("with more files than the limit, the answer says how many were left out", a
 
 test("a list of names longer than the limit of bytes is cut, and still counted", async (context) => {
   const { write, read, inTree, tree } = fixture(context);
-  const names = Array.from({ length: 700 }, (_, index) => `${"n".repeat(200)}-${index}`);
+  const names = Array.from({ length: 450 }, (_, index) => `${"n".repeat(240)}-${index}`);
   names.forEach((name) => write(name, "x\n"));
   const untracked = await read();
   assert.deepEqual([untracked.files.length, untracked.leftOut], [fileLimit, names.length - fileLimit]);
