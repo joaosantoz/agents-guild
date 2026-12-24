@@ -148,3 +148,15 @@ test("the summary of a room changes with each message, call and end of a call, a
   sql("alter table room rename to lost");
   assert.equal(shown.summaries(), null);
 });
+
+test("the summary of a room has only its own calls, and no direct message", async (context) => {
+  const { store, rooms, shown, write, change } = await page(context);
+  rooms.createRoom({ project: 1, name: "other", members: [1, 2] }, 1);
+  const summary = () => shown.summaries()?.map(({ lastCall, openCalls }) => [lastCall, openCalls.map(({ delivery, bot }) => [delivery, bot])]);
+  write("@bia");
+  writeInRoom(rooms, 2, "@ana", 2);
+  store.saveMessage({ session: 2, to: ["ana"], text: "direct" }, 2);
+  assert.deepEqual(summary(), [[1, [[1, 2]]], [2, [[2, 1]]]]);
+  change(1, { kind: "cancelled", by: "user" });
+  assert.deepEqual(summary(), [[1, []], [2, [[2, 1]]]]);
+});
