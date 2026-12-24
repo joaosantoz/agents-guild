@@ -505,3 +505,16 @@ test("a hold saved before a restart isn't released by the answer to a question, 
     }
   }
 });
+
+test("a bot is looked at again when its terminal stops outliving its program", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  world.terminals.change("t1", { endsWithProgram: false });
+  world.queue().terminalsChanged();
+  write(world, "one", 1);
+  await world.settle();
+  assert.equal(world.terminals.sent.length, 0);
+  world.terminals.change("t1", { endsWithProgram: true });
+  world.queue().terminalsChanged();
+  await world.settle();
+  assert.equal(world.terminals.sent.length, 1);
+});

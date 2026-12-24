@@ -91,8 +91,8 @@ function openDeliveryOf(listed: Listed, line: Line, whyWaits: (delivery: Deliver
   };
 }
 
-const signatureOf = ({ session, isLive, status, statusChangedAtMilliseconds, turn, foregroundProgram }: Terminal) =>
-  JSON.stringify([formatAddress(session.address), session.createdAtMilliseconds, isLive, status?.state, statusChangedAtMilliseconds, turn, foregroundProgram]);
+const signatureOf = ({ session, isLive, status, statusChangedAtMilliseconds, turn, foregroundProgram, endsWithProgram }: Terminal) =>
+  JSON.stringify([formatAddress(session.address), session.createdAtMilliseconds, isLive, status?.state, statusChangedAtMilliseconds, turn, foregroundProgram, endsWithProgram]);
 
 export function createTeamQueue({ sight, sessions, queue, delivering, terminals, release, onChange, now, newRun, after }: TeamQueueOptions): TeamQueue {
   const run = newRun();
