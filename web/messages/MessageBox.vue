@@ -38,10 +38,10 @@ watch(() => [agent?.status, agent?.heldBecause], () => {
   void actions.offer(agent);
 });
 const retry = setInterval(() => void actions.offer(agent), 1000);
-window.addEventListener("storage", kept.followOtherTab);
+window.addEventListener("storage", actions.followOtherTab);
 onUnmounted(() => {
   clearInterval(retry);
-  window.removeEventListener("storage", kept.followOtherTab);
+  window.removeEventListener("storage", actions.followOtherTab);
 });
 </script>
 

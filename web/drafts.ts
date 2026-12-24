@@ -3,7 +3,7 @@ type TeamOwner = { readonly team: string; readonly kind: "bot" | "room"; readonl
 type TerminalOwner = { readonly kind: "terminal"; readonly address: string; readonly createdAtMilliseconds: number };
 export type DraftOwner = TeamOwner | TerminalOwner;
 export type LiveOwners = { readonly team: string; readonly bots: readonly number[]; readonly rooms: readonly number[] | null };
-type KeyChange = { readonly key: string | null; readonly oldValue: string | null; readonly newValue: string | null };
+export type KeyChange = { readonly key: string | null; readonly oldValue: string | null; readonly newValue: string | null };
 export type KeptDraft = ReturnType<typeof keptDraft>;
 
 export const notKeptText = "The browser didn't keep this text. It is lost if the page closes.";
@@ -60,6 +60,17 @@ export function keptDraft(owner: DraftOwner, storage: () => Storage, now: () => 
   return {
     first,
     keep,
+    keepIfMine: (draft: Draft): void => {
+      if (mine !== null && attempt(() => storage().getItem(key), null) === mine) keep(draft);
+    },
+    adoptSameText: (change: KeyChange): Draft | null => {
+      const changed = change.key === key ? parsed(change.newValue) : null;
+      if (!changed || changed.text !== current.text) return null;
+      if (changed.request === null && current.request !== null && current.request !== parsed(change.oldValue)?.request) return null;
+      mine = change.newValue;
+      current = { text: changed.text, request: changed.request };
+      return current;
+    },
     followOtherTab: (change: KeyChange): void => {
       const isRemoved = change.key === key && change.newValue === null && attempt(() => storage().getItem(key), null) === null;
       if (isRemoved && parsed(change.oldValue)?.text !== current.text) keep(current);

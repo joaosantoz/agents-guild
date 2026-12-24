@@ -1,7 +1,7 @@
 import type { MessageAnswer, StopAnswer } from "../../contract/requests.ts";
 import type { AgentView } from "../../contract/state.ts";
 import type { Ask } from "../connection.ts";
-import type { KeptDraft } from "../drafts.ts";
+import type { KeptDraft, KeyChange } from "../drafts.ts";
 
 export type Box =
   | { readonly kind: "writing" | "sending" | "waiting" | "sent" }
@@ -48,7 +48,7 @@ export function createBox(ask: Ask, target: Target, draft: KeptDraft, newId: () 
 
   const showAnswer = (answer: Box) => {
     if (answer.kind === "sent") draft.drop();
-    if (answer.kind === "waiting" || answer.kind === "refused") keepAsNew();
+    if (answer.kind === "waiting" || answer.kind === "refused") draft.keepIfMine({ text: pending.text, request: null });
     show(answer);
   };
 
@@ -74,6 +74,13 @@ export function createBox(ask: Ask, target: Target, draft: KeptDraft, newId: () 
     write: (text: string): void => {
       if (box.kind === "unconfirmed") pending = { ...pending, text };
       draft.keep({ text, request: box.kind === "unconfirmed" ? pending.id : null });
+    },
+    followOtherTab: (change: KeyChange): void => {
+      draft.followOtherTab(change);
+      const same = box.kind === "sending" || box.kind === "waiting" ? null : draft.adoptSameText(change);
+      if (!same) return;
+      if (same.request !== null) pending = { id: same.request, text: same.text };
+      show({ kind: same.request === null ? "writing" : "unconfirmed" });
     },
     send: async (text: string): Promise<void> => {
       if (isAsking || box.kind === "waiting" || box.kind === "unconfirmed") return;

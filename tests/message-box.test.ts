@@ -135,6 +135,57 @@ test("a text that comes back never goes by itself, and never shows in another te
   }
 });
 
+test("a late answer to a terminal that was closed and opened again doesn't touch what was written since", async () => {
+  for (const kind of ["waiting", "refused"] as const) {
+    const storage = memory();
+    const closed = box(storage);
+    const late = Promise.withResolvers<Response>();
+    closed.replies.push(() => late.promise);
+    const sending = closed.actions.send("Example");
+    const reopened = box(storage);
+    reopened.actions.write("Example, changed");
+    const written = draftIn(storage).first;
+    late.resolve(Response.json({ kind, reason: "Example" }));
+    await sending;
+    assert.deepEqual([written.text, draftIn(storage).first], ["Example, changed", written]);
+  }
+});
+
+test("a tab with the same text can't send it while the send of another tab is open or in doubt", async () => {
+  const storage = memory();
+  box(storage).actions.write("Example");
+  const [first, second, other] = [box(storage), box(storage), box(storage)];
+  other.actions.write("Other");
+  first.actions.write("Example");
+  const key = storage.key(0) ?? assert.fail();
+  first.replies.push(lost);
+  await first.actions.send("Example");
+  const inDoubt = { key, oldValue: null, newValue: storage.getItem(key) };
+  for (const { actions } of [second, other]) {
+    actions.followOtherTab({ ...inDoubt, key: "another" });
+  }
+  assert.equal(second.last(), undefined);
+  for (const { actions } of [second, other]) actions.followOtherTab(inDoubt);
+  await second.actions.send("Example");
+  assert.deepEqual([second.last(), second.requests, other.last()], ["unconfirmed", [], undefined]);
+  second.actions.write("Example, changed");
+  assert.deepEqual(draftIn(storage).first, { text: "Example, changed", request: "id-1" });
+
+  second.actions.write("Example");
+  const before = storage.getItem(key);
+  first.replies.push(json(200, {}));
+  await first.actions.release();
+  second.actions.followOtherTab({ key, oldValue: null, newValue: storage.getItem(key) });
+  assert.equal(second.last(), "unconfirmed");
+  second.actions.followOtherTab({ key, oldValue: before, newValue: storage.getItem(key) });
+  assert.equal(second.last(), "writing");
+
+  second.replies.push(json(200, { kind: "waiting" }));
+  await second.actions.send("Example");
+  second.actions.followOtherTab(inDoubt);
+  assert.equal(second.last(), "waiting");
+});
+
 test("a page that closes while it sends leaves the text in doubt", () => {
   const storage = memory();
   const { actions, replies } = box(storage);
