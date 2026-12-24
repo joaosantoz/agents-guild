@@ -3,7 +3,7 @@ import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch
 import type { TeamState, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import { followEnd } from "../following.ts";
-import { chosenBot, chosenTarget, showConversationOf } from "./chosen.ts";
+import { chosenBot, chosenSaved, chosenTarget, showConversationOf } from "./chosen.ts";
 import { createConversationModel } from "./model.ts";
 import { conversationRequests } from "./requests.ts";
 import { moveAfter } from "./scroll.ts";
@@ -55,6 +55,7 @@ async function goTo(target: Target): Promise<void> {
   const element = area.value;
   const entry = element?.querySelector<HTMLElement>(".entry.found");
   if (!element || !entry) return;
+  if (chosenSaved.value) element.focus({ preventScroll: true });
   element.scrollTop += entry.getBoundingClientRect().top - element.getBoundingClientRect().top - aboveFound;
   measure();
 }
@@ -65,7 +66,7 @@ watch(
   async (bot) => {
     const target = chosenTarget.value;
     found.value = null;
-    isMissing.value = false;
+    isMissing.value = !target && chosenSaved.value !== null;
     void model.show(bot);
     if (target) void goTo(target);
     await nextTick();
@@ -92,7 +93,12 @@ onUnmounted(() => clearInterval(timer));
     </header>
     <p v-if="conversation.problem" class="problem" role="alert">{{ conversation.problem }}</p>
     <p v-if="conversation.startedAgain" class="notice">The conversation was replaced or cut. This is what it has now.</p>
-    <p v-if="isMissing" class="notice" role="status">This message isn't in the recent part of the conversation. Scroll up to look for it.</p>
+    <div v-if="isMissing && chosenSaved" class="notice" role="status">
+      <p>This message isn't in the part of the conversation that the page read. This is the text that the app saved:</p>
+      <p class="text savedText">{{ chosenSaved.text }}</p>
+      <p v-if="chosenSaved.note" class="details">{{ chosenSaved.note }}</p>
+    </div>
+    <p v-else-if="isMissing" class="notice" role="status">This message isn't in the recent part of the conversation. Scroll up to look for it.</p>
     <div ref="area" class="entries" tabindex="0" :aria-label="`Conversation of ${botName}`" @scroll.passive="scrolled" @toggle.capture="measure">
       <button v-if="conversation.older !== null" type="button" class="link" @click="model.readOlder()">Show what came before</button>
       <p v-if="empty" class="empty">{{ empty }}</p>

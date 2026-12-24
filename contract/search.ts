@@ -19,6 +19,12 @@ export type SearchResult = {
   };
 };
 
+export type SavedMessageAnswer = {
+  readonly text: string;
+  readonly cutFrom: number | null;
+  readonly target: { readonly delivery: number; readonly what: "message" | "answer" } | null;
+};
+
 export type SearchAnswer = {
   readonly text: string;
   readonly results: readonly SearchResult[];

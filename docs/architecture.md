@@ -140,7 +140,7 @@ server/
     files/  ps/                         (after version 1)
 web/
   agents/  terminals/  tasks/  workspaces/
-  team/  board/  conversation/  notes/  inbox/  (after version 1)
+  team/  board/  conversation/  notes/  inbox/  rooms/  search/  (after version 1)
 tests/
   fakes/  fixtures/
 ```
@@ -1162,6 +1162,12 @@ The index is in `search.db`, apart from `team.db`. Triggers in `team.db` would r
 - **`search.db` has the words and their positions, but not the texts.** Each result comes from `team.db` at that moment, so what was removed doesn't show.
 - **It can always be made again.** The server deletes `search.db` and starts over when the file is damaged, is ahead of `team.db` or has the id of another team, as after a restored copy. It does this once at the start, and then only in a search, at most once a minute.
 - **If that fails, only the search stops.** The route answers 503 with the reason, and a search after a minute tries again.
+
+The page asks for one search at a time. If the text changed when the answer arrives, it drops the answer and searches the new text. After 5 s without an answer it says so, and an answer that comes later is dropped too.
+
+A room opens at a message with the 50 messages before it and the 49 after it, and reads more on both sides as the user scrolls. Until it reaches the newest one, a new message doesn't enter the list, so the list never has a hole that nobody sees.
+
+`GET /api/search/PROJECT/messages/MESSAGE?bot=BOT` gives the saved text of a message in the conversation of a bot, up to 64 KB, and the delivery that carried it or that it answers. The page finds the message in the conversation by this delivery, and shows the saved text if it can't. The route reads only `team.db`, so it works without the index. It answers 404 for what the search doesn't show, and for messages of rooms.
 
 The words are never taken as commands of FTS5. Every word has to be in the text, accents and capitals don't count, and the last word can be the beginning of a longer one. Only the first 200 characters count.
 
