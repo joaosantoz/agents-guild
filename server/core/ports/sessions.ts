@@ -32,6 +32,6 @@ export interface SessionStore {
   turnOff(bot: number, reason: OffReason | null): void;
   startRemoval(bot: number, nowMilliseconds: number): void;
   isSending(bot: number): boolean;
-  doubtSending(bot: number): void;
+  doubtSending(bot: number, nowMilliseconds: number): void;
   saveConversation(session: number, conversation: string, arrivedAtMilliseconds: number): "saved" | "older" | "ofAnotherBot";
 }

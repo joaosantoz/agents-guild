@@ -1,8 +1,9 @@
+import type { PairHold } from "../ports/deliveries.ts";
+
 const hour = 60 * 60 * 1000;
 const mostInOneHour = 60;
 const mostInTwoHours = 120;
-
-export type PairHold = { readonly heldAtMilliseconds: number; readonly releasedAtMilliseconds: number | null };
+export const pairWindowMilliseconds = 2 * hour;
 
 export type PairLimit =
   | { readonly kind: "free" }
@@ -12,7 +13,7 @@ export type PairLimit =
 export function pairLimitOf(sentAtMilliseconds: readonly number[], hold: PairHold | null, now: number): PairLimit {
   if (hold && hold.releasedAtMilliseconds === null) return { kind: "held", sinceMilliseconds: hold.heldAtMilliseconds };
   const released = hold?.releasedAtMilliseconds ?? -Infinity;
-  const sinceRelease = sentAtMilliseconds.filter((time) => time > released && time > now - 2 * hour);
+  const sinceRelease = sentAtMilliseconds.filter((time) => time > released && time > now - pairWindowMilliseconds);
   if (sinceRelease.length >= mostInTwoHours) return { kind: "held", sinceMilliseconds: now };
   const lastHour = sentAtMilliseconds.filter((time) => time > now - hour).toSorted((one, other) => one - other);
   const oldest = lastHour.at(-mostInOneHour);
