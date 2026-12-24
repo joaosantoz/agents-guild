@@ -66,6 +66,8 @@ const commands: Readonly<Record<string, () => void>> = {
   rm: () => add({ type: "removed", terminal: find(rest[0]).address, data: {} }),
   events: () => {
     let sent = entries().length;
+    process.stdout.on("error", () => process.exit());
+    setInterval(() => print({ jsonrpc: "2.0", method: "heartbeat" }), 200);
     print({ seq: sent, terminals: records(), channel: null });
     setInterval(() => {
       entries().slice(sent).forEach((params) => {

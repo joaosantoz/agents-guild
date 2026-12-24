@@ -15,15 +15,33 @@ After that, a team of bots runs inside the workspace, with rooms, a board, messa
 
 A small Node server runs the `hc` command of Herdr, which keeps the terminals of the agents alive and says what each one is doing. The page is made with Vue and receives the state live. When the page or the server closes, the agents go on.
 
-The app doesn't run yet: the repository has the types that its parts share, the reading of the configuration, the live list of agents, the HTTP server with its checks of security, and the tests. Its design is written:
+So far the page shows the agents and the workspaces, live. Terminals, messages, new tasks and turning workspaces on and off come next. The design is written:
 
 - [Architecture](docs/architecture.md): the parts of the app, how they talk, what happens when something fails, and the decisions with their costs.
 - [Technical plan](docs/plan.md): the order of the pull requests, the tests, and the checks that can change the design.
 - [Probes](docs/probes/): small programs that repeat the facts about `hc` that the design relies on. The [architecture](docs/architecture.md#repeating-the-tests) says how to run them.
 
+## Running the app
+
+You need Node 24.24 or newer and `hc`. The `coder` command is optional: without it, the page shows the agents but no workspaces. Write the [configuration](#configuration) first, because the app doesn't create the file. Then, in the folder of the repository:
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+The terminal shows an address that ends with a token. Open it in the browser. Whoever has the token can use the app, so don't share it. The token changes each time the server starts, and a page that was open then asks for the new address.
+
+`npm start` reads `~/.config/agents-guild/config.json`. To use another file, give its path: `npm start -- /path/to/config.json`.
+
+The page puts the agents that need you at the top. Agents that run on the same computer as the server are in a closed group below the others, with the number that need attention. If Coder doesn't answer, the page says what to do and keeps showing the agents.
+
+Ctrl+C stops the server and leaves the agents running. The terminal also shows one line for each request, with the method, the route and the result.
+
 ## Configuration
 
-The configuration is one JSON file:
+The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
 
 ```json
 {
@@ -53,7 +71,7 @@ The configuration is one JSON file:
 | `allowedOrigins` | addresses from which the page may be opened, without a path | `http://127.0.0.1:` and the port |
 | `hc` | command or path of `hc` | `hc` |
 | `coder` | address of Coder and command of its CLI | the app doesn't use Coder |
-| `agents` | command that starts each agent. The prompt goes in as its last argument | required, with at least one |
+| `agents` | command that starts each agent, `droid` or `devin`. The prompt goes in as its last argument | required, with at least one |
 | `repositories` | where each repository is in the workspace, the folder for its worktrees and the branch where a task starts | no repositories |
 | `team` | folder of the database of the team. The server creates it, or refuses one that other users can open. Nothing uses it yet | the server has no database |
 
@@ -68,6 +86,6 @@ npm ci
 npm run check
 ```
 
-`check` runs the types, the lint, the tests and the build of the page, each of which is also a script of its own. The tests use a false `hc`. If `hc` is installed, some also run with the real one, in a private session with its own temporary home folder, so your terminals aren't touched. The tests also compare the imports between the folders with the [diagram of the modules](docs/architecture.md#modules) and the [table of packages](docs/architecture.md#libraries). To allow a new import between modules or a new package, change the document first.
+`check` runs the types, the lint, the build of the page and the tests, each of which is also a script of its own. `npm test` builds the page first. The tests use a false `hc` and a false `coder`. If `hc` is installed, some also run with the real one, in a private session with its own temporary home folder, so your terminals aren't touched. The tests also compare the imports between the folders with the [diagram of the modules](docs/architecture.md#modules) and the [table of packages](docs/architecture.md#libraries). To allow a new import between modules or a new package, change the document first.
 
 GitHub runs the same checks on Linux for each pull request, and on macOS too after the merge. Run them on a Mac before you open one.

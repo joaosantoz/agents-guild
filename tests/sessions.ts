@@ -43,3 +43,11 @@ export function privateSession(context: TestContext, command: string): Session {
   });
   return session;
 }
+
+export async function until(isTrue: () => boolean): Promise<void> {
+  const limit = Date.now() + 8000;
+  while (!isTrue()) {
+    if (Date.now() > limit) throw new Error("waited too long");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}

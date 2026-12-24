@@ -4,6 +4,7 @@ import type { AddressInfo, Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
 import { applicationProtocol, refusePlace, refuseRequestToken, refuseSocketToken, type Access } from "../security/access.ts";
+import { createToken } from "../security/token.ts";
 import { failures, refusals, securityHeaders } from "./answers.ts";
 import { readBody } from "./body.ts";
 import type { Page } from "./page.ts";
@@ -34,6 +35,8 @@ export type RunningServer = {
 };
 
 type Outcome = Answer & { readonly route: string; readonly type?: string };
+
+export const createAccess = (allowedOrigins: readonly string[]): Access => ({ allowedOrigins, token: createToken() });
 
 const readsOnly = (method: string) => method === "GET" || method === "HEAD";
 

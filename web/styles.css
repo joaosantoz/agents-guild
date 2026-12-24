@@ -1,0 +1,169 @@
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#f6f7f9, #15171b);
+  --panel: light-dark(#ffffff, #1e2127);
+  --line: light-dark(#dfe2e8, #31353e);
+  --text: light-dark(#1b1e24, #e8eaee);
+  --quiet: light-dark(#5b6270, #a0a7b4);
+  --alert: light-dark(#b3261e, #ff9a90);
+  --review: light-dark(#8a4b00, #f2b866);
+  --active: light-dark(#1f5fbf, #8ab6ff);
+  --good: light-dark(#1c6e3d, #7fd6a0);
+  font: 15px/1.45 system-ui, sans-serif;
+  color: var(--text);
+  background: var(--page);
+}
+
+body {
+  margin: 0 auto;
+  max-width: 960px;
+  padding: 24px 20px 48px;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 20px;
+}
+
+h2 {
+  font-size: 15px;
+}
+
+section,
+details {
+  margin-top: 28px;
+}
+
+.notices {
+  position: sticky;
+  top: 0;
+}
+
+.notice {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--review);
+  border-radius: 8px;
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+
+.list {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.row {
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 10px 14px;
+}
+
+.row + .row {
+  border-top: 1px solid var(--line);
+}
+
+.what {
+  flex: 1;
+  min-width: 0;
+}
+
+.state {
+  flex: none;
+  max-width: 45%;
+  text-align: right;
+}
+
+.title {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.details,
+.message,
+.empty,
+.count {
+  color: var(--quiet);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  margin-top: 10px;
+}
+
+.unreachable .title {
+  color: var(--quiet);
+}
+
+.situation {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.needsYou,
+.error,
+.didNotStart,
+.failed {
+  color: var(--alert);
+}
+
+.finished,
+.attention {
+  color: var(--review);
+}
+
+.working,
+.starting,
+.stopping {
+  color: var(--active);
+}
+
+.running {
+  color: var(--good);
+}
+
+.situation.stopped,
+.withoutStatus,
+.deleting,
+.unknown {
+  color: var(--quiet);
+}
+
+summary {
+  cursor: pointer;
+}
+
+summary h2 {
+  display: inline;
+}
+
+.count,
+.attention {
+  margin-left: 8px;
+  font-size: 13px;
+}
+
+@media (max-width: 560px) {
+  .row {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .state {
+    max-width: none;
+    text-align: left;
+  }
+}
