@@ -9,6 +9,9 @@ export type Rules = {
   readonly packages: ReadonlyMap<string, string>;
 };
 
+const onlyScripts = /\.(?:ts|vue)$/;
+const anyScript = /\.(?:vue|[cm]?[jt]sx?)$/;
+const outsideServer = ["web", "contract"];
 const withoutBuiltins = ["contract", "web", "core", "core/ports"];
 
 export function rulesFrom(architecture: string): Rules {
@@ -21,10 +24,11 @@ export function rulesFrom(architecture: string): Rules {
   return { modules: new Set(names.values()), arrows: new Set(arrows), packages: new Map(packages) };
 }
 
+const placeOf = (module: string) => (outsideServer.includes(module) ? `${module}/` : `server/${module}/`);
+
 export function moduleOf(path: string, { modules }: Rules): string | null {
   if (path === "server/main.ts" || path === "server/configuration.ts") return "main";
-  const place = path.replace(/^server\//, "");
-  const name = [...modules].filter((module) => place.startsWith(`${module}/`)).toSorted((first, second) => second.length - first.length)[0];
+  const name = [...modules].filter((module) => path.startsWith(placeOf(module))).toSorted((first, second) => second.length - first.length)[0];
   return name ?? null;
 }
 
@@ -38,6 +42,7 @@ function scriptsOf(path: string, text: string): readonly string[] {
 function targetOf(node: ts.Node): ts.Node | undefined {
   if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return node.moduleSpecifier;
   if (ts.isImportTypeNode(node)) return ts.isLiteralTypeNode(node.argument) ? node.argument.literal : node.argument;
+  if (ts.isCallExpression(node) && node.expression.getText().startsWith("import.meta.glob")) return node;
   if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || node.expression.getText() === "require")) return node.arguments[0] ?? node;
   return undefined;
 }
@@ -68,7 +73,8 @@ function problemWith(path: string, target: string | null, rules: Rules): string 
 }
 
 export function problemsIn(files: ReadonlyMap<string, string>, rules: Rules): readonly string[] {
-  return [...files].flatMap(([path, text]) => {
+  return [...files].filter(([path]) => anyScript.test(path)).flatMap(([path, text]) => {
+    if (!onlyScripts.test(path)) return [`${path} must end in .ts or .vue`];
     if (moduleOf(path, rules) === null) return [`${path} is in no module of the architecture`];
     return importsOf(path, text).flatMap((target) => problemWith(path, target, rules) ?? []).map((problem) => `${path}: ${problem}`);
   });

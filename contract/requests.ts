@@ -18,6 +18,7 @@ export type BaseAnswer = {
 };
 
 export type MessageRequest = {
+  readonly createdAtMilliseconds: number;
   readonly text: string;
 };
 

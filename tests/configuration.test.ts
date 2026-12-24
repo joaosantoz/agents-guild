@@ -30,10 +30,11 @@ test("the example of the README is valid, and every value is kept", () => {
 test("an invalid value is refused with the name of the field", () => {
   [0, 65536, 1.5, "4317"].forEach((port) => refuses({ port }, "port"));
   refuses({ hc: "" }, "hc");
+  ["port", "allowedOrigins", "hc", "coder", "agents", "repositories"].forEach((field) => refuses({ [field]: null }, field));
+  refuses({ allowedOrigins: [] }, "allowedOrigins");
   refuses({ allowedOrigins: "http://127.0.0.1:4317" }, "allowedOrigins");
   ["https://example.com/", "https://example.com/page", "ftp://example.com", "example.com", "*"].forEach((origin) => refuses({ allowedOrigins: ["http://127.0.0.1:4317", origin] }, "allowedOrigins[1]"));
   refuses({ coder: "coder" }, "coder");
-  refuses({ coder: null }, "coder");
   refuses({ coder: {} }, "coder.url");
   refuses({ coder: { url: "https://name:secret@example.com" } }, "coder.url");
   refuses({ coder: { url: "https://example.com", command: 1 } }, "coder.command");

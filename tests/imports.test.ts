@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
-import { globSync, readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { posix } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { problemsIn, rulesFrom } from "./imports.ts";
 
 const root = new URL("../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
+const filesIn = (folder: string) => readdirSync(new URL(folder, root), { recursive: true, withFileTypes: true }).filter((entry) => !entry.isDirectory());
 const rules = rulesFrom(read("docs/architecture.md"));
 const adapters = ["adapters/hc", "adapters/coder", "adapters/droid", "adapters/devin", "adapters/git", "adapters/sqlite"];
 const arrows = [
@@ -26,7 +28,7 @@ const importBetween = (from: string, to: string) => {
 };
 
 test("the code follows the arrows of the architecture", () => {
-  const paths = globSync(["contract/**/*.{ts,vue}", "server/**/*.{ts,vue}", "web/**/*.{ts,vue}"], { cwd: root });
+  const paths = ["contract", "server", "web"].flatMap((folder) => filesIn(folder).map(({ parentPath, name }) => posix.relative(fileURLToPath(root), posix.join(parentPath, name))));
   assert.ok(paths.includes("server/configuration.ts") && paths.includes("web/App.vue"));
   assert.deepEqual(problemsIn(new Map(paths.map((path) => [path, read(path)])), rules), []);
 });
@@ -53,6 +55,7 @@ test("every way to import is checked", () => {
     `const a = require("${target}");`,
   ];
   ways.forEach((way) => assert.deepEqual(problems("server/core/file.ts", way), ["server/core/file.ts: core can't import adapters/hc"], way));
+  assert.deepEqual(problems("web/file.ts", `const a = import.meta.glob("../server/**/*.ts");`), ["web/file.ts: imports a name that is only known when it runs"]);
   assert.deepEqual(problems("server/core/file.ts", "const a = await import(name);"), ["server/core/file.ts: imports a name that is only known when it runs"]);
 });
 
@@ -80,5 +83,14 @@ test("Node stays out of the core, the contract and the page", () => {
 
 test("a file outside the modules is refused", () => {
   assert.deepEqual(problems("server/utilities.ts", ""), ["server/utilities.ts is in no module of the architecture"]);
+  assert.deepEqual(problems("server/contract/file.ts", ""), ["server/contract/file.ts is in no module of the architecture"]);
+  assert.deepEqual(problems("server/web/file.ts", ""), ["server/web/file.ts is in no module of the architecture"]);
+  assert.deepEqual(problems("core/file.ts", ""), ["core/file.ts is in no module of the architecture"]);
   assert.deepEqual(problems("server/http/file.ts", `import "../../tests/file.ts";`), ["server/http/file.ts: http can't import ../../tests/file.ts"]);
+});
+
+test("a script with another ending is refused, and a file without code isn't", () => {
+  ["mts", "cts", "tsx", "js", "mjs", "cjs", "jsx"].forEach((ending) => assert.deepEqual(problems(`server/core/file.${ending}`, ""), [`server/core/file.${ending} must end in .ts or .vue`]));
+  assert.deepEqual(problems("server/utilities.mts", ""), ["server/utilities.mts must end in .ts or .vue"]);
+  assert.deepEqual(problems("web/index.html", "<h1>Title</h1>"), []);
 });

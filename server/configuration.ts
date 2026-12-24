@@ -58,6 +58,12 @@ function originOf(value: unknown, field: string): string {
   return text;
 }
 
+function originsOf(value: unknown): readonly string[] {
+  const origins = listOf(value, "allowedOrigins", originOf);
+  if (!origins.length) throw new ConfigurationError("allowedOrigins", "must have at least one address");
+  return origins;
+}
+
 function folderOf(value: unknown, field: string): string {
   const text = textOf(value, field);
   if (!isAbsolute(text)) throw new ConfigurationError(field, "must be a whole path, which starts with /");
@@ -103,15 +109,15 @@ function repositoriesOf(value: unknown): readonly Repository[] {
 }
 
 export function parseConfiguration(value: unknown): Configuration {
-  const fields = fieldsOf(value, "configuration", ["port", "allowedOrigins", "hc", "coder", "agents", "repositories"]);
-  const port = portOf(fields["port"] ?? 4317);
+  const { port: portValue = 4317, allowedOrigins, hc = "hc", coder, agents, repositories = [] } = fieldsOf(value, "configuration", ["port", "allowedOrigins", "hc", "coder", "agents", "repositories"]);
+  const port = portOf(portValue);
   return {
     port,
-    allowedOrigins: listOf(fields["allowedOrigins"] ?? [`http://127.0.0.1:${port}`], "allowedOrigins", originOf),
-    hc: textOf(fields["hc"] ?? "hc", "hc"),
-    coder: fields["coder"] === undefined ? null : coderOf(fields["coder"]),
-    agents: agentsOf(fields["agents"]),
-    repositories: repositoriesOf(fields["repositories"] ?? []),
+    allowedOrigins: originsOf(allowedOrigins === undefined ? [`http://127.0.0.1:${port}`] : allowedOrigins),
+    hc: textOf(hc, "hc"),
+    coder: coder === undefined ? null : coderOf(coder),
+    agents: agentsOf(agents),
+    repositories: repositoriesOf(repositories),
   };
 }
 

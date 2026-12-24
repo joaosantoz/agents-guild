@@ -20,6 +20,7 @@ export type AgentView = {
 
 export type WorkspaceView = {
   readonly name: string;
+  readonly machine: string;
   readonly template: string;
   readonly state: "starting" | "running" | "stopping" | "stopped" | "failed" | "deleting" | "unknown";
   readonly acceptsTasks: boolean;
