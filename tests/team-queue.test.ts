@@ -454,6 +454,9 @@ type Keys = { readonly before: readonly string[]; readonly during: readonly stri
 for (const [name, keys] of Object.entries({
   "a digit chooses": { ...question, during: ["1"] },
   "arrows, Tab, space and Enter choose": { ...question, during: [down, `${down}\x1bOA`, "\t", " ", "\r"] },
+  "an arrow alone changes nothing": { ...question, during: [down] },
+  "Tab alone changes nothing": { ...question, during: ["\t"] },
+  "space alone changes nothing": { ...question, during: [" "] },
   "two questions in a row, without a change of state in hc": { ...question, during: ["1", down, "\r", "2"] },
   "a written answer ends with Enter": { ...question, during: ["n", "o", " ", "1", "\r"] },
   "a written answer without Enter holds": { ...question, during: ["n", "o"], held: "typed text" },
