@@ -1,5 +1,5 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
-import { type Author, type Change, type Choice, type Decide, type Delivery, type DeliveryRules, type DeliveryState, type Held, type Letter, type Line, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts } from "../../core/ports/deliveries.ts";
+import { type Author, type Change, type Choice, type Decide, type Delivery, type DeliveryRules, type DeliveryState, type Held, type Letter, type Line, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Sent } from "../../core/ports/deliveries.ts";
 import { inTransaction } from "./rows.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
@@ -27,6 +27,21 @@ function reasonOf(row: Row): Reason | null {
 function authorOf(row: Row): Author {
   if (row["author"] === "bot") return { kind: "bot", bot: Number(row["author_bot"]) };
   return { kind: row["author"] === "user" ? "user" : "app" };
+}
+
+function sentOf(row: Row): Sent {
+  const state = known(states, row["state"]);
+  if (!state) throw new Error(`The delivery ${String(row["delivery"])} has a state that isn't known`);
+  const author = authorOf(row);
+  return {
+    mark: String(row["mark"]),
+    kind: row["kind"] === "message" ? "message" : "goOn",
+    text: String(row["text"]),
+    author: author.kind === "bot" ? { ...author, name: String(row["name"]) } : author,
+    delivery: Number(row["delivery"]),
+    message: Number(row["message"]),
+    state,
+  };
 }
 
 export function createDeliveries(database: DatabaseSync, rules: DeliveryRules): Deliveries {
@@ -150,6 +165,12 @@ export function createDeliveries(database: DatabaseSync, rules: DeliveryRules): 
   return {
     changeAll,
     queue: {
+      sentWith: (bot, marks) =>
+        all(
+          "select mark.text as mark, mark.kind, delivery.id as delivery, delivery.state, message.id as message, message.text, message.author, message.author_bot, bot.name from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot where delivery.bot = ? and mark.text in (select value from json_each(?))",
+          bot, JSON.stringify(marks),
+        ).map(sentOf),
+
       openOf,
 
       claim: (bot, choose, nowMilliseconds) =>

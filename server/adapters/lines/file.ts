@@ -1,10 +1,20 @@
+import { createHash } from "node:crypto";
 import { type FileHandle, open } from "node:fs/promises";
 
 const lineBreak = 10;
 const step = 1024 * 1024;
 const longLine = step / 16;
+const pageStep = step / 4;
+const proofLength = 4096;
 
 export type Line = { readonly text: string; readonly start: number };
+
+export type PlacedLine = Line & { readonly end: number };
+
+export type Point = { readonly offset: number; readonly proof: string };
+
+export type LinesBack = { readonly lines: readonly PlacedLine[]; readonly start: number };
+export type LinesOn = { readonly lines: readonly PlacedLine[]; readonly end: number; readonly hasMore: boolean };
 
 type Bytes = { readonly bytes: Buffer; readonly hasMore: boolean };
 
@@ -35,17 +45,21 @@ async function withFile<Result>(path: string, use: (file: FileHandle, size: numb
   }
 }
 
-function* linesIn(bytes: Buffer, uselessWhenLong: readonly string[]): Iterable<string> {
+function* placedLines(bytes: Buffer, start: number, uselessWhenLong: readonly string[]): Iterable<PlacedLine> {
   let from = 0;
   for (let end = bytes.indexOf(lineBreak); end !== -1; end = bytes.indexOf(lineBreak, from)) {
     const line = bytes.subarray(from, end);
-    if (line.length < longLine || !uselessWhenLong.some((content) => line.includes(content))) yield line.toString("utf8");
+    if (line.length < longLine || !uselessWhenLong.some((content) => line.includes(content))) yield { text: line.toString("utf8"), start: start + from, end: start + end + 1 };
     from = end + 1;
   }
 }
 
-async function completeLines(file: FileHandle, start: number, size: number): Promise<Bytes> {
-  const first = await bytesAt(file, start, Math.min(step, size - start));
+function* linesIn(bytes: Buffer, uselessWhenLong: readonly string[]): Iterable<string> {
+  for (const { text } of placedLines(bytes, 0, uselessWhenLong)) yield text;
+}
+
+async function completeLines(file: FileHandle, start: number, size: number, length = step): Promise<Bytes> {
+  const first = await bytesAt(file, start, Math.min(length, size - start));
   const parts = [first];
   let read = first.length;
   let end = first.lastIndexOf(lineBreak);
@@ -104,5 +118,57 @@ export function findLastLine(path: string, content: string, accepts: (text: stri
       after = isComplete ? [bytes.subarray(0, end), ...after] : [];
     }
     return lineFrom(Buffer.alloc(0), 0);
+  });
+}
+
+async function pointAt(file: FileHandle, offset: number): Promise<Point> {
+  const length = Math.min(proofLength, offset);
+  return { offset, proof: createHash("sha256").update(await bytesAt(file, offset - length, length)).digest("base64url").slice(0, 16) };
+}
+
+export function endOfLines(path: string): Promise<Point> {
+  return withFile(path, async (file, size) => {
+    let end = size;
+    while (end > 0) {
+      const length = Math.min(pageStep, end);
+      const found = (await bytesAt(file, end - length, length)).lastIndexOf(lineBreak);
+      if (found !== -1) return pointAt(file, end - length + found + 1);
+      end -= length;
+    }
+    return pointAt(file, 0);
+  });
+}
+
+function withPoint<Result>(path: string, { offset, proof }: Point, use: (file: FileHandle, size: number) => Promise<Result>): Promise<Result | null> {
+  return withFile(path, async (file, size) => (offset <= size && (await pointAt(file, offset)).proof === proof ? use(file, size) : null));
+}
+
+export function pointInSameFile(path: string, known: Point, offset: number): Promise<Point | null> {
+  return withPoint(path, known, (file) => pointAt(file, offset));
+}
+
+export function linesBefore(path: string, point: Point, uselessWhenLong: readonly string[]): Promise<LinesBack | null> {
+  return withPoint(path, point, async (file) => {
+    let start = point.offset;
+    let after: readonly Buffer[] = [];
+    while (start > 0) {
+      const length = Math.min(pageStep, start);
+      start -= length;
+      const bytes = await bytesAt(file, start, length);
+      const isLast = after.length === 0;
+      const found = start === 0 ? -1 : bytes.subarray(0, isLast ? -1 : undefined).indexOf(lineBreak);
+      after = [bytes.subarray(found + 1), ...after];
+      if (found === -1 && start > 0) continue;
+      const first = start + found + 1;
+      return { lines: [...placedLines(Buffer.concat(after), first, uselessWhenLong)], start: first };
+    }
+    return { lines: [], start: 0 };
+  });
+}
+
+export function linesAfter(path: string, point: Point, uselessWhenLong: readonly string[]): Promise<LinesOn | null> {
+  return withPoint(path, point, async (file, size) => {
+    const { bytes, hasMore } = await completeLines(file, point.offset, size, pageStep);
+    return { lines: [...placedLines(bytes, point.offset, uselessWhenLong)], end: point.offset + bytes.length, hasMore };
   });
 }
