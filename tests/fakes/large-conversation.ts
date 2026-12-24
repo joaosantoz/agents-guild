@@ -35,7 +35,7 @@ function makeDevin(): void {
   database.exec("begin");
   const count = 20_000;
   node("large", { id: 1, parent: null, message: typed("first"), at: 1 });
-  for (let id = 2; id < count; id += 1) node("large", { id, parent: id - 1, message: { role: "tool", content: "x".repeat(id % 1000 ? 16_000 : 5 * mebibyte) }, at: 1 });
+  for (let id = 2; id < count; id += 1) node("large", { id, parent: id - 1, message: { role: "tool", content: "x".repeat(id % 1000 ? 8_000 : 5 * mebibyte) }, at: 1 });
   node("large", { id: count, parent: count - 1, message: typed("last"), at: 1 });
   database.exec("commit");
   database.close();

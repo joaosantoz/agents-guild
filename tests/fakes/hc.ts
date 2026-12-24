@@ -82,7 +82,7 @@ const commands: Readonly<Record<string, () => void>> = {
     setInterval(() => {
       entries().slice(sent).forEach((params) => {
         sent += 1;
-        print({ jsonrpc: "2.0", method: "event", params: { ...params, seq: sent } });
+        print(params.type === "missed" ? { jsonrpc: "2.0", method: "missed", params: { seq: sent, terminals: records() } } : { jsonrpc: "2.0", method: "event", params: { ...params, seq: sent } });
       });
     }, 20);
   },

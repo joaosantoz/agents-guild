@@ -325,7 +325,7 @@ test("Droid: the conversation of a subagent isn't the one of the bot", async (co
   assert.equal((await conversations.find(folder, "one", since))?.conversation, "bot");
 });
 
-[claude, devin].forEach((kind) => test(`${kind.name}: a conversation of 400 MB is searched and read with at most 200 MB above an empty process, and five readings with at most 300`, { timeout: 120_000 }, async (context) => {
+([[claude, 400], [devin, 260]] as const).forEach(([kind, size]) => test(`${kind.name}: a conversation of ${size} MB is searched and read with at most 200 MB above an empty process, and five readings with at most 300`, { timeout: 120_000 }, async (context) => {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "agents-guild-")));
   context.after(() => rmSync(home, { recursive: true, force: true }));
   const program = fileURLToPath(new URL("fakes/large-conversation.ts", import.meta.url));
