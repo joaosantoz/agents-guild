@@ -1,0 +1,156 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import type { BoardListAnswer, CardAnswer, CardDetailsView } from "../contract/board.ts";
+import { createBoardModel } from "../web/board/model.ts";
+import { boardRequests, type BoardRequests, type Sent } from "../web/board/requests.ts";
+import { changeText } from "../web/board/text.ts";
+
+const card = (number: number, changes: Partial<CardDetailsView> = {}): CardDetailsView => ({ project: 1, number, title: `card ${number}`, details: "", doneWhen: "", place: "backlog", isFixed: false, priority: null, kind: null, bot: null, createdBy: null, ideaOf: null, version: 1, approval: null, ...changes });
+const lines: BoardListAnswer = { lines: [], doneCount: 0, managers: [] };
+const done = <Answer>(answer: Answer): Sent<Answer> => ({ kind: "done", answer });
+const botName = () => "ana";
+const answer = (status: number, body: object | null) => boardRequests(async () => new Response(body && JSON.stringify(body), { status })).act(1, 1, "move", {});
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+type Call = { readonly name: keyof BoardRequests; readonly given: readonly unknown[]; readonly answer: (sent: Sent<unknown>) => Promise<unknown> };
+
+function board() {
+  const calls: Call[] = [];
+  const requests = Object.fromEntries(
+    (["list", "card", "create", "act", "comment", "setManager"] as const).map((name) => [
+      name,
+      (...given: unknown[]) =>
+        new Promise((resolve) => {
+          calls.push({ name, given, answer: (sent) => (resolve(sent), settle()) });
+        }),
+    ]),
+  ) as unknown as BoardRequests;
+  let identifiers = 0;
+  const model = createBoardModel(requests, () => `id${(identifiers += 1)}`, (value) => ({ value }));
+  const last = (name: keyof BoardRequests) => calls.findLast((call) => call.name === name) ?? assert.fail(`no ${name}`);
+  const sent = (name: keyof BoardRequests) => calls.filter((call) => call.name === name).map(({ given }) => given);
+  const open = async (number: number, changes: Partial<CardDetailsView> = {}) => {
+    void model.open(number);
+    await last("card").answer(done<CardAnswer>({ card: card(number, changes), history: [] }));
+  };
+  const arrives = async (changes: Partial<CardDetailsView>, number = 1) => {
+    void model.refresh();
+    await last("card").answer(done<CardAnswer>({ card: card(number, changes), history: [] }));
+  };
+  const shown = () => model.opened.value ?? assert.fail("no card is open");
+  return { model, calls, last, sent, open, arrives, shown };
+}
+
+async function opened() {
+  const world = board();
+  void world.model.show(1);
+  await world.last("list").answer(done(lines));
+  await world.open(1);
+  return world;
+}
+
+test("a change that arrives keeps what was written, and the fields that weren't touched follow it", async () => {
+  const { model, arrives, shown, last, sent } = await opened();
+  model.write("details", "mine");
+  await arrives({ title: "theirs", details: "other", version: 2 });
+  assert.deepEqual([shown().draft.values.title, shown().draft.values.details, shown().draft.changedUnder], ["theirs", "mine", ["details"]]);
+  void model.save();
+  assert.deepEqual(sent("act").at(-1), [1, 1, "edit", { version: 1, details: "mine" }]);
+  await last("act").answer({ kind: "stale", card: card(1, { title: "theirs", details: "other", version: 2 }) });
+  assert.match(shown().problem, /Nothing was saved/);
+  assert.equal(sent("act").length, 1);
+  await last("card").answer(done<CardAnswer>({ card: card(1, { title: "theirs", details: "other", version: 2 }), history: [] }));
+  void model.save();
+  assert.deepEqual(sent("act").at(-1), [1, 1, "edit", { version: 2, details: "mine" }]);
+});
+
+test("the text of the card can be taken instead of what was written", async () => {
+  const { model, arrives, shown } = await opened();
+  model.write("title", "mine");
+  await arrives({ title: "theirs", version: 2 });
+  model.useTheirs("title");
+  assert.deepEqual([shown().draft.values.title, shown().draft.version, model.hasChanges()], ["theirs", 2, false]);
+});
+
+test("a text that changed with the card open isn't approved before it is read", async () => {
+  const { model, arrives, sent } = await opened();
+  await arrives({ doneWhen: "new", version: 2 });
+  assert.equal(model.needsReading(), true);
+  void model.act("approve");
+  assert.equal(sent("act").length, 0);
+  model.markRead();
+  void model.act("approve");
+  assert.deepEqual([model.needsReading(), sent("act")], [false, [[1, 1, "approve", { version: 2 }]]]);
+});
+
+test("a late answer never shows on another card or project, and a late save goes to its own card", async () => {
+  const { model, shown, last, open, calls } = await opened();
+  void model.open(2);
+  const late = last("card");
+  await open(3);
+  await late.answer(done<CardAnswer>({ card: card(2), history: [] }));
+  assert.equal(shown().number, 3);
+  model.write("title", "for three");
+  void model.save();
+  const saving = last("act");
+  await open(4);
+  await saving.answer({ kind: "refused", code: "text_refused", message: "no" });
+  assert.deepEqual([shown().number, shown().problem, shown().draft.values.title, shown().isSending], [4, "", "card 4", false]);
+  await open(3);
+  assert.deepEqual([shown().problem, shown().draft.values.title], ["no", "for three"]);
+  void model.refresh();
+  const [oldList, oldCard] = [last("list"), last("card")];
+  void model.show(2);
+  await oldList.answer(done({ ...lines, doneCount: 9 }));
+  await oldCard.answer(done<CardAnswer>({ card: card(3), history: [] }));
+  assert.deepEqual([model.opened.value, model.list.value], [null, null]);
+  assert.equal(calls.at(-1)?.name === "setManager", false);
+});
+
+test("a card and a comment are sent once, with the same identifier if nothing changed", async () => {
+  const { model, sent, last } = await opened();
+  model.newCard.value = { ...model.newCard.value, title: "new" };
+  void model.create();
+  void model.create();
+  assert.equal(sent("create").length, 1);
+  await last("create").answer({ kind: "noAnswer" });
+  await last("list").answer(done(lines));
+  assert.match(model.newProblem.value, /doesn't know if it was saved/);
+  assert.deepEqual([sent("create").length, model.newCard.value.title], [1, "new"]);
+  void model.create();
+  model.writeComment("hello");
+  void model.comment();
+  void model.comment();
+  assert.deepEqual([sent("create").map((given) => (given[1] as { id: string }).id), sent("comment")], [["id1", "id1"], [[1, 1, { id: "id2", text: "hello" }]]]);
+});
+
+test("a card that left the board keeps what was written on the screen", async () => {
+  const { model, shown, last } = await opened();
+  model.write("details", "mine");
+  void model.refresh();
+  await last("card").answer({ kind: "refused", code: "card_not_found", message: "gone" });
+  assert.deepEqual([shown().isGone, shown().draft.values.details], [true, "mine"]);
+});
+
+test("an answer of the server is read by its kind", async () => {
+  assert.deepEqual(await answer(200, { card: null }), { kind: "done", answer: { card: null } });
+  assert.deepEqual(await answer(409, { error: { code: "stale", message: "m" }, card: card(1) }), { kind: "stale", card: card(1) });
+  assert.deepEqual(await answer(403, { error: { code: "only_user", message: "m" } }), { kind: "refused", code: "only_user", message: "m" });
+  assert.deepEqual(await boardRequests(async () => Promise.reject(new Error("off"))).list(1, 20), { kind: "noAnswer" });
+});
+
+test("the history says who did what, with the names of the bots", () => {
+  const change = { id: 1, reason: null, createdAtMilliseconds: 0 };
+  assert.equal(changeText({ ...change, author: { kind: "bot", bot: 1 }, field: "approval", previous: null, value: "yes" }, botName), "ana approved it");
+  assert.equal(changeText({ ...change, author: { kind: "app" }, field: "bot", previous: "1", value: null }, botName), "The app changed the bot from ana to nobody");
+  assert.equal(changeText({ ...change, author: { kind: "user" }, field: "place", previous: "todo", value: "done" }, botName), "You moved it from To do to Done");
+});
+
+test("no screen of the page turns a text into HTML", () => {
+  const folder = fileURLToPath(new URL("../web/", import.meta.url));
+  const files = readdirSync(folder, { recursive: true, encoding: "utf8" }).filter((file) => /\.(?:vue|ts)$/.test(file));
+  assert.ok(files.includes("board/CardDialog.vue"));
+  assert.deepEqual(files.filter((file) => /v-html|innerHTML|insertAdjacentHTML|outerHTML/.test(readFileSync(`${folder}${file}`, "utf8"))), []);
+});

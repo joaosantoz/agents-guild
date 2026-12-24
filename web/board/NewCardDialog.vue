@@ -1,0 +1,74 @@
+<script setup lang="ts">
+import { computed, onMounted, useTemplateRef } from "vue";
+import { cardPriorities, cardTypes, type CardPriority, type CardType } from "../../contract/board.ts";
+import type { BoardModel, NewCard } from "./model.ts";
+import { fieldNames } from "./text.ts";
+
+const { model, bots } = defineProps<{ readonly model: BoardModel; readonly bots: readonly { readonly id: number; readonly name: string }[] }>();
+const emit = defineEmits<{ close: [] }>();
+
+const newCard = computed(() => model.newCard.value);
+const newProblem = computed(() => model.newProblem.value);
+const isCreating = computed(() => model.isCreating.value);
+const dialog = useTemplateRef("dialog");
+
+const valueIn = (event: Event) => (event.target as HTMLInputElement | HTMLSelectElement).value;
+
+function write(changes: Partial<NewCard>): void {
+  model.newCard.value = { ...newCard.value, ...changes };
+}
+
+async function send(): Promise<void> {
+  if (await model.create()) dialog.value?.close();
+}
+
+onMounted(() => dialog.value?.showModal());
+</script>
+
+<template>
+  <dialog ref="dialog" class="opened" aria-label="New card" @close="emit('close')">
+    <h2>New card</h2>
+    <p v-if="newProblem" class="problem" role="alert">{{ newProblem }}</p>
+    <form @submit.prevent="send">
+      <fieldset :disabled="isCreating">
+        <label class="wide">
+          {{ fieldNames.title }}
+          <input :value="newCard.title" required maxlength="200" autofocus @input="write({ title: valueIn($event) })" />
+        </label>
+        <label class="wide">
+          {{ fieldNames.details }}
+          <textarea :value="newCard.details" rows="6" @input="write({ details: valueIn($event) })"></textarea>
+        </label>
+        <label class="wide">
+          {{ fieldNames.doneWhen }}
+          <textarea :value="newCard.doneWhen" rows="3" @input="write({ doneWhen: valueIn($event) })"></textarea>
+        </label>
+        <label>
+          {{ fieldNames.priority }}
+          <select :value="newCard.priority ?? ''" @change="write({ priority: (valueIn($event) || null) as CardPriority | null })">
+            <option value="">None</option>
+            <option v-for="priority in cardPriorities" :key="priority">{{ priority }}</option>
+          </select>
+        </label>
+        <label>
+          {{ fieldNames.cardKind }}
+          <select :value="newCard.cardKind ?? ''" @change="write({ cardKind: (valueIn($event) || null) as CardType | null })">
+            <option value="">None</option>
+            <option v-for="type in cardTypes" :key="type">{{ type }}</option>
+          </select>
+        </label>
+        <label>
+          Bot
+          <select :value="newCard.bot ?? ''" @change="write({ bot: Number(valueIn($event)) || null })">
+            <option value="">No bot</option>
+            <option v-for="{ id, name } in bots" :key="id" :value="id">{{ name }}</option>
+          </select>
+        </label>
+      </fieldset>
+      <div class="actions">
+        <button type="button" @click="dialog?.close()">Close</button>
+        <button type="submit" :disabled="isCreating">Create card</button>
+      </div>
+    </form>
+  </dialog>
+</template>

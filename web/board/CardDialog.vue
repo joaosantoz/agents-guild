@@ -1,0 +1,168 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, useTemplateRef } from "vue";
+import { cardPlaces, cardPriorities, cardTypes, type CardPlace, type CardPriority, type CardType } from "../../contract/board.ts";
+import ConfirmDialog from "../team/ConfirmDialog.vue";
+import type { Field } from "./draft.ts";
+import type { BoardModel, Opened } from "./model.ts";
+import { authorName, changeText, fieldNames, type Names, placeNames } from "./text.ts";
+
+const { model, card, prefix, bots, botName } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly prefix: string; readonly bots: readonly { readonly id: number; readonly name: string }[]; readonly botName: Names }>();
+
+const needsReading = computed(() => model.needsReading());
+const hasChanges = computed(() => model.hasChanges());
+const dialog = useTemplateRef("dialog");
+const reason = ref("");
+const isRemoving = ref(false);
+const key = computed(() => `${prefix}-${card.number}`);
+const isLocked = computed(() => card.isSending || card.isGone);
+
+const theirs = (name: Field) => ({ title: card.card.title, details: card.card.details, doneWhen: card.card.doneWhen, priority: card.card.priority, cardKind: card.card.kind })[name] || "(empty)";
+const valueIn = (event: Event) => (event.target as HTMLInputElement | HTMLSelectElement).value;
+
+function assign(event: Event): void {
+  void model.act("assign", { bot: Number(valueIn(event)) || null });
+}
+
+function move(event: Event): void {
+  void model.act("move", { place: valueIn(event) as CardPlace, before: null });
+}
+
+function decide(action: "approve" | "unapprove"): void {
+  void model.act(action, reason.value.trim() ? { reason: reason.value } : {});
+  reason.value = "";
+}
+
+function remove(): void {
+  isRemoving.value = false;
+  void model.act("remove");
+}
+
+onMounted(() => dialog.value?.showModal());
+</script>
+
+<template>
+  <dialog ref="dialog" class="opened" :aria-label="`Card ${key}`" @close="model.close()">
+    <header>
+      <h2>{{ key }}</h2>
+      <button type="button" @click="dialog?.close()">Close</button>
+    </header>
+    <p v-if="card.isGone" class="problem" role="alert">This card isn't on the board anymore. What you wrote is still here.</p>
+    <p v-else-if="card.problem" class="problem" role="alert">{{ card.problem }}</p>
+    <form aria-label="Texts of the card" @submit.prevent="model.save()">
+      <fieldset :disabled="isLocked">
+        <label class="wide">
+          {{ fieldNames.title }}
+          <input :value="card.draft.values.title" required maxlength="200" @input="model.write('title', valueIn($event))" />
+        </label>
+        <label class="wide">
+          {{ fieldNames.details }}
+          <textarea :value="card.draft.values.details" rows="6" @input="model.write('details', valueIn($event))"></textarea>
+        </label>
+        <label class="wide">
+          {{ fieldNames.doneWhen }}
+          <textarea :value="card.draft.values.doneWhen" rows="3" @input="model.write('doneWhen', valueIn($event))"></textarea>
+        </label>
+        <label>
+          {{ fieldNames.priority }}
+          <select :value="card.draft.values.priority ?? ''" @change="model.write('priority', (valueIn($event) || null) as CardPriority | null)">
+            <option value="">None</option>
+            <option v-for="priority in cardPriorities" :key="priority">{{ priority }}</option>
+          </select>
+        </label>
+        <label>
+          {{ fieldNames.cardKind }}
+          <select :value="card.draft.values.cardKind ?? ''" @change="model.write('cardKind', (valueIn($event) || null) as CardType | null)">
+            <option value="">None</option>
+            <option v-for="type in cardTypes" :key="type">{{ type }}</option>
+          </select>
+        </label>
+      </fieldset>
+      <div v-for="name in card.draft.changedUnder" :key="name" class="theirs">
+        <p>{{ fieldNames[name] }} changed while you were writing. Now on the card:</p>
+        <p class="text">{{ theirs(name) }}</p>
+        <button type="button" @click="model.useTheirs(name)">Use this</button>
+      </div>
+      <div class="actions">
+        <button type="submit" :disabled="isLocked || !hasChanges">Save</button>
+      </div>
+    </form>
+    <fieldset :disabled="isLocked">
+      <label>
+        Column
+        <select :value="card.card.place" @change="move">
+          <option v-for="place in cardPlaces" :key="place" :value="place">{{ placeNames[place] }}</option>
+        </select>
+      </label>
+      <label>
+        Bot
+        <select :value="card.card.bot ?? ''" @change="assign">
+          <option value="">No bot</option>
+          <option v-for="{ id, name } in bots" :key="id" :value="id">{{ name }}</option>
+        </select>
+      </label>
+      <label class="wide check">
+        <input type="checkbox" :checked="card.card.isFixed" @change="model.act('fix', { isFixed: !card.card.isFixed })" />
+        Fixed in its place, where no bot can move it
+      </label>
+    </fieldset>
+    <section aria-label="Approval">
+      <h3>Approval</h3>
+      <p v-if="!card.card.approval">Not approved.</p>
+      <template v-else>
+        <p>Approved by {{ authorName(card.card.approval.author, botName) }}.</p>
+        <details v-if="card.card.approval.changedSince.length">
+          <summary>Changed after the approval</summary>
+          <div v-for="change in card.card.approval.changedSince" :key="change.id">
+            <p>{{ changeText(change, botName) }}</p>
+            <p class="details">Before:</p>
+            <p class="text">{{ change.previous || "(empty)" }}</p>
+            <p class="details">After:</p>
+            <p class="text">{{ change.value || "(empty)" }}</p>
+          </div>
+        </details>
+      </template>
+      <p v-if="needsReading" class="problem" role="status">The text changed while the card was open. <button type="button" @click="model.markRead()">I read it</button></p>
+      <template v-else>
+        <label>
+          Reason (optional)
+          <input v-model="reason" :disabled="isLocked" />
+        </label>
+        <div class="actions">
+          <button type="button" :disabled="isLocked" @click="decide('approve')">Approve</button>
+          <button v-if="card.card.approval" type="button" :disabled="isLocked" @click="decide('unapprove')">Take back the approval</button>
+        </div>
+      </template>
+    </section>
+    <section aria-label="History">
+      <h3>History and comments</h3>
+      <ol class="history">
+        <li v-for="change in card.history" :key="change.id">
+          <p>{{ changeText(change, botName) }} <span class="details">{{ new Date(change.createdAtMilliseconds).toLocaleString() }}</span></p>
+          <p v-if="change.field === 'comment'" class="text">{{ change.value }}</p>
+          <p v-if="change.reason" class="text">Reason: {{ change.reason }}</p>
+        </li>
+      </ol>
+      <form aria-label="New comment" @submit.prevent="model.comment()">
+        <label>
+          Comment
+          <textarea :value="card.comment" :disabled="isLocked" rows="2" required @input="model.writeComment(valueIn($event))"></textarea>
+        </label>
+        <div class="actions">
+          <button type="submit" :disabled="isLocked">Add comment</button>
+          <button type="button" class="danger" :disabled="isLocked" @click="isRemoving = true">Remove card…</button>
+        </div>
+      </form>
+    </section>
+    <ConfirmDialog
+      v-if="isRemoving"
+      :title="`Remove ${key}, ${card.card.title}?`"
+      :warning="null"
+      text="It leaves the board. Its history is kept."
+      action="Remove"
+      :refusal="null"
+      :is-sending="card.isSending"
+      @confirm="remove"
+      @close="isRemoving = false"
+    />
+  </dialog>
+</template>
