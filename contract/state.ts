@@ -42,5 +42,6 @@ export type ApplicationState = {
   readonly workspaces: readonly WorkspaceView[];
   readonly team: TeamState;
   readonly board: string | null;
+  readonly notes: string | null;
   readonly rooms: readonly RoomView[] | null;
 };
