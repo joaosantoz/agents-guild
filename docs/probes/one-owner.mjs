@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 
 function own(folder) {
   const lock = new DatabaseSync(join(folder, "owner.db"), { timeout: 0 });
-  lock.exec("pragma journal_mode = delete; begin exclusive");
+  lock.exec("pragma journal_mode = delete; begin immediate");
   return lock;
 }
 
