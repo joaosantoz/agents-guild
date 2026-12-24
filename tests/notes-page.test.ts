@@ -48,6 +48,14 @@ test("a note of a bot becomes a decision of the user, and a second time changes 
   assert.deepEqual(addAs(1, "use tabs"), { kind: "alreadyThere", note: 2 });
 });
 
+test("a decision with the text of a note that exists makes that note a decision, once", async (context) => {
+  const { page, addAs, rows } = await place(context);
+  addAs(1, "Use tabs");
+  assert.deepEqual(page.add(1, "use  tabs", false), { kind: "alreadyThere", note: 1 });
+  assert.deepEqual([page.add(1, "use  tabs", true), page.add(1, "use  tabs", true)], [{ kind: "added", note: 2 }, { kind: "alreadyThere", note: 2 }]);
+  assert.deepEqual(rows("text, author, is_decision, removed_by"), [["Use tabs", "bot", 0, "user"], ["Use tabs", "user", 1, null]]);
+});
+
 test("a removed note or one of another project doesn't become a decision", async (context) => {
   const { page, addAs, rows } = await place(context);
   addAs(1, "Use tabs");
@@ -155,7 +163,7 @@ test("the server saves, decides and removes notes only for the page of the user,
   const first = server.states.at(-1)?.notes;
   const page = noteRequests(ask, 1);
   assert.deepEqual(await page.save({ text: "  SECRET <b>", isDecision: false }), { kind: "done", answer: { kind: "saved", note: 1 } });
-  assert.deepEqual(await page.save({ text: "secret <b>", isDecision: true }), { kind: "done", answer: { kind: "alreadyThere", note: 1 } });
+  assert.deepEqual(await page.save({ text: "secret <b>", isDecision: false }), { kind: "done", answer: { kind: "alreadyThere", note: 1 } });
   await until(() => server.states.at(-1)?.notes !== first);
   assert.deepEqual([await page.decide(1), await page.decide(1)], [{ kind: "done", answer: null }, { kind: "done", answer: null }]);
   const listed = await page.list(null);

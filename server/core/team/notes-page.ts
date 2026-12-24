@@ -31,7 +31,11 @@ export function createNotesPage(store: NoteStore, now: () => number) {
     add: (project: number, given: string, isDecision: boolean) => {
       const text = given.trim();
       const problem = problemWithNote(text);
-      return problem ? ({ kind: "textRefused", problem } as const) : store.add(userOf(project), { text, sameAs: comparedText(text), isDecision }, mostNotesOfBot, now());
+      if (problem) return { kind: "textRefused", problem } as const;
+      const added = store.add(userOf(project), { text, sameAs: comparedText(text), isDecision }, mostNotesOfBot, now());
+      if (added.kind !== "alreadyThere" || !isDecision) return added;
+      const decided = store.decide(project, added.note, now());
+      return decided.kind === "decided" ? ({ kind: "added", note: decided.note } as const) : added;
     },
     decide: (project: number, note: number) => store.decide(project, note, now()),
     remove: (project: number, note: number) => store.remove(userOf(project), note, now()),

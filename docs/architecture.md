@@ -741,7 +741,7 @@ The notes aren't part of a delivery yet. A bot sees them only when it runs the c
 
 The page has routes of its own under `/api/notes`, and the server takes every request to them as the user's. Only through them can somebody make a decision or remove the note of another author. They follow the same rules for the text as the command.
 
-- **A decision is always a note of the user.** `POST /api/notes/PROJECT/NOTE/decide` removes the note and saves its text again as a decision of the user, in one transaction. The old note stays in the database with its author.
+- **A decision is always a note of the user.** `POST /api/notes/PROJECT/NOTE/decide` removes the note and saves its text again as a decision of the user, in one transaction. The old note stays in the database with its author. A new decision with the text of a note that exists does the same.
 - **Every request can be repeated after a lost answer.** To save an equal text answers with the note that exists. To remove a note that was already removed, or to decide one that is already a decision, changes nothing.
 - `GET /api/notes/PROJECT` gives 50 notes in the order of the command and how many are left. `after` gives the ones that come next.
 
