@@ -1,0 +1,78 @@
+import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
+import type { DeliveryState } from "../../core/ports/deliveries.ts";
+import type { RoomCallState, RoomPlace, RoomsPageStore, SavedRoomLine } from "../../core/ports/rooms-page.ts";
+
+type Row = Readonly<Record<string, SQLOutputValue>>;
+
+const textOrNull = (value: SQLOutputValue | undefined): string | null => (typeof value === "string" ? value : null);
+const numberOrNull = (value: SQLOutputValue | undefined): number | null => (typeof value === "number" ? value : null);
+const numbersIn = (value: SQLOutputValue | undefined): readonly number[] => JSON.parse(String(value)) as readonly number[];
+
+const ranges: Readonly<Record<RoomPlace["kind"], string>> = {
+  newest: "message.id > ?2 order by message.id desc",
+  before: "message.id < ?2 order by message.id desc",
+  after: "message.id > ?2 order by message.id",
+};
+
+const deliveryOfCall = "case mention.waits when 1 then (select id from delivery where room = message.room and bot = mention.bot and state = 'waiting') else mention.carried_by end";
+
+function callOf(row: Row): RoomCallState {
+  return {
+    bot: Number(row["bot"]),
+    name: String(row["name"]),
+    kind: row["kind"] === "call" ? "call" : "over the limit",
+    delivery: numberOrNull(row["delivery"]),
+    state: textOrNull(row["state"]) as DeliveryState | null,
+    reason: textOrNull(row["reason"]),
+    detail: textOrNull(row["reason_detail"]),
+  };
+}
+
+function authorOf(row: Row): SavedRoomLine["author"] {
+  if (row["author"] === "bot") return { kind: "bot", bot: Number(row["author_bot"]), name: String(row["name"]) };
+  return { kind: row["author"] === "user" ? "user" : "app", name: null };
+}
+
+export function createRoomsPageStore(database: DatabaseSync): RoomsPageStore {
+  const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
+
+  return {
+    summaries: () => {
+      const open = Map.groupBy(all(`select id, room, bot, message, state, reason, reason_detail,
+        (select count(*) from mention join message on message.id = mention.message where delivery.state = 'waiting' and mention.bot = delivery.bot and mention.waits = 1 and message.room = delivery.room) as waiting_messages
+        from delivery indexed by delivery_open where ended_ms is null and room is not null order by id`), ({ room }) => Number(room));
+      return all(
+        `select room.id, room.project, room.name,
+          (select json_group_array(bot order by position) from member where room = room.id) as members,
+          (select coalesce(max(id), 0) from message where message.room = room.id) as last_message,
+          (select coalesce(max((select max(id) from delivery where delivery.room = member.room and delivery.bot = member.bot)), 0) from member where member.room = room.id) as last_call
+          from room where removed_ms is null order by id`,
+      ).map((room) => ({
+        id: Number(room["id"]),
+        project: Number(room["project"]),
+        name: String(room["name"]),
+        members: numbersIn(room["members"]),
+        lastMessage: Number(room["last_message"]),
+        lastCall: Number(room["last_call"]),
+        openCalls: (open.get(Number(room["id"])) ?? []).map((row) => ({
+          bot: Number(row["bot"]), delivery: Number(row["id"]), message: Number(row["message"]), state: String(row["state"]) as DeliveryState, reason: textOrNull(row["reason"]), detail: textOrNull(row["reason_detail"]), waitingMessages: Number(row["waiting_messages"]),
+        })),
+      }));
+    },
+
+    lines: (room, place, limit) => {
+      if (!all("select 1 from room where id = ? and removed_ms is null", room).length) return null;
+      const rows = all(`select message.id, message.created_ms, message.author, message.author_bot, message.text, bot.name from message left join bot on bot.id = message.author_bot where message.room = ?1 and ${ranges[place.kind]} limit ?3`, room, place.kind === "newest" ? 0 : place.message, limit);
+      const calls = all(
+        `select called.*, delivery.state, delivery.reason, delivery.reason_detail from (
+          select mention.message, mention.bot, mention.position, mention.kind, bot.name, ${deliveryOfCall} as delivery
+          from mention join message on message.id = mention.message join bot on bot.id = mention.bot
+          where mention.message in (select value from json_each(?1)) and mention.kind <> 'name'
+        ) as called left join delivery on delivery.id = called.delivery order by called.message, called.position`,
+        JSON.stringify(rows.map(({ id }) => id)),
+      );
+      const byMessage = Map.groupBy(calls, ({ message }) => Number(message));
+      return rows.map((row) => ({ id: Number(row["id"]), atMilliseconds: Number(row["created_ms"]), author: authorOf(row), text: String(row["text"]), calls: (byMessage.get(Number(row["id"])) ?? []).map(callOf) }));
+    },
+  };
+}

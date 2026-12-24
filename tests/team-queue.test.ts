@@ -4,6 +4,7 @@ import { createMessages } from "../server/core/messages/messages.ts";
 import { parseAddress } from "../server/core/ports/address.ts";
 import { whyEachWaits } from "../server/core/team/queue.ts";
 import { createTeamCommand } from "../server/core/team/command.ts";
+import { announcedRooms } from "../server/core/team/rooms-page.ts";
 import { createRoomMessages } from "../server/core/team/room-messages.ts";
 import { isSameTerminal } from "../server/core/team/rules.ts";
 import { waitText } from "../server/core/team/wait-text.ts";
@@ -326,6 +327,7 @@ test("each reason has a text for the bot that wrote", async (context) => {
   assert.equal(waitText(reasons.get("ana") ?? assert.fail()), "it is working");
   assert.match(waitText({ kind: "boxMayHaveText", because: "stopped" }), /message box/);
   assert.match(waitText({ kind: "terminal", because: "unknown" }), /terminal/);
+  assert.equal(waitText({ kind: "roomsWithoutAnswers" }), "bots don't answer in rooms yet");
 });
 
 test("the keys of a bot's terminal reach the page together, and the ones of another terminal don't", async (context) => {
@@ -448,7 +450,7 @@ test("a message of the user in a room frees the pair of the bot that it calls, a
   world.write("insert into room (project, name, created_ms) values (1, 'plans', 1); insert into member (room, project, bot, position, joined_after, seen) values (1, 1, 1, 1, 0, 0); insert into pair_hold (first_bot, second_bot, held_ms) values (1, 2, 1)");
   world.fromBot(1, 2, "waiting for the pair");
   await world.look(2);
-  const rooms = createRoomMessages(world.team().rooms, () => 1, world.queue().changed);
+  const rooms = createRoomMessages(announcedRooms(world.team().rooms, world.queue().changed), () => 1);
   assert.equal(rooms.save({ room: 1, text: "@ana hello", request: "00000000-0000-4000-8000-000000000001", expected: [1] }).kind, "saved");
   await world.settle();
   assert.deepEqual([world.terminals.sent.map(({ to }) => to), reasonsOf(world)], [["t2"], ["roomsWithoutAnswers"]]);

@@ -1,5 +1,7 @@
 import type { WaitReason } from "./queue.ts";
 
+export const roomsWithoutAnswers = "bots don't answer in rooms yet";
+
 const texts: Readonly<Record<Exclude<WaitReason["kind"], "terminal" | "boxMayHaveText">, string>> = {
   paused: "the user paused the team",
   botOff: "it is off",
@@ -10,7 +12,7 @@ const texts: Readonly<Record<Exclude<WaitReason["kind"], "terminal" | "boxMayHav
   unknownStatus: "its state isn't known",
   twoFailedTurns: "its last two turns failed, and the user decides when it goes on",
   inLine: "other messages go first",
-  roomsWithoutAnswers: "rooms don't deliver messages yet",
+  roomsWithoutAnswers,
   tooEarly: "the app tries again soon",
   limitOfPair: "you two wrote too many messages in the last hour, and it goes out later",
   pairHeld: "you two wrote too many messages, and the user decides when they go on",
