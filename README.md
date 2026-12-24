@@ -53,7 +53,7 @@ The app never deletes a worktree or a branch. When you no longer need them, use 
 
 ## Messages
 
-Under each open terminal there is a box. Write there and press `Send`, or Ctrl+Enter (Cmd+Enter on the Mac). While the agent works or has a question open, the message waits in the page and goes when the agent stops. `Edit` takes it back. If you type in the terminal or press `Stop` while it waits, it isn't sent: look at the terminal and send again. A message that waits is dropped when the page closes or its terminal leaves the screen, also when another terminal takes its place.
+Under each open terminal there is a box. Write there and press `Send`, or Ctrl+Enter (Cmd+Enter on the Mac). While the agent works or has a question open, the message waits in the page and goes when the agent stops. `Edit` takes it back. If you type in the terminal or press `Stop` while it waits, it isn't sent: look at the terminal and send again. A message that waits isn't sent if the page closes or its terminal leaves the screen, also when another terminal takes its place. Its text is still in the box when you open the terminal again.
 
 The answer is one of these:
 
@@ -69,7 +69,9 @@ If a workspace or the connection stops answering, the app doesn't send what you 
 
 `Stop` appears while the agent works or asks. It presses the stop key of Herdr, which is Esc for an agent that reports its status. Check that the agent stopped. This wasn't tested with Droid or Devin.
 
-What you write to a bot of the team with `Write`, or to a room, stays in this browser, as plain text, until the server says that the message was saved. It is still there after a reload. If the answer was lost, sending it again saves the message only once, also after a reload. With the page open in two tabs, each one keeps its own text, and a reload shows the last one written. The text goes away with its bot or room, or after 30 days without a change if it belongs to another team or to a team before a copy was restored. If the browser refuses to keep it, the page says so.
+What you write under a terminal stays in this browser, as plain text, until the server says that it was sent. If no answer came, the box says after a reload that the text may have been sent already. A text without a change for 30 days goes away.
+
+What you write to a bot of the team with `Write`, or to a room, stays in the same way until the server says that the message was saved. It is still there after a reload. If the answer was lost, sending it again saves the message only once, also after a reload. With the page open in two tabs, each one keeps its own text, and a reload shows the last one written. The text goes away with its bot or room, or after 30 days without a change if it belongs to another team or to a team before a copy was restored. If the browser refuses to keep it, the page says so.
 
 ## Inbox
 
