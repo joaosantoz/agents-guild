@@ -77,7 +77,7 @@ Dotted lines are the team, which comes after version 1.
 
 | Port | What the core asks of it | Adapter |
 | --- | --- | --- |
-| Terminals | the live list and its changes, which machines are reachable, open, attach, type a message, interrupt, run a command on a machine | `hc` |
+| Terminals | the live list and its changes, which machines are reachable, [if a terminal can receive a message](#which-terminals-receive-messages), open, attach, type a message, interrupt, run a command on a machine | `hc` |
 | Agent | the command that starts it with a prompt, how to recognise its terminal, its title, what a Stop does to it. For the team, also how to resume and read its conversation | `droid`, `devin` |
 | Machines | the list, turn on, turn off, the date of deletion | `coder` |
 | Worktrees | check the base and the branch, create the worktree | `git`, which runs through the port of terminals |
@@ -188,12 +188,31 @@ The PTY itself costs little: a letter came back in 0.6 ms on the Mac and 0.8 ms 
 | What happens | Rule |
 | --- | --- |
 | After a crash, a terminal with `--keep` came back as a shell at the same address, and the shell ran the message as a command. In some runs the first send failed with `unavailable` and the next one reached the shell | Never use `--keep`. Never send again by itself |
-| A terminal whose program is the agent ends with it, and `hc send` refuses it | Send only to terminals where `argv[0]` is a configured agent |
+| A terminal without `--keep`, whose program is the agent, ends with it, and `hc send` refuses it | Send only to [terminals that end with their agent](#which-terminals-receive-messages) |
 | With text typed and forgotten in the box, `hc send` waits `draft_wait` seconds, then sends both texts together | Hold the message while our own terminal has text without Enter. End a send after 10 s, before `draft_wait` |
 | A send that is killed while it waits types nothing, on the same machine and over SSH. **If the connection is frozen at that moment, the workspace doesn't hear of it, and types the message later, together with the text in the box** | A send that we ended counts as "not confirmed" and holds the terminal |
 | `started: false` came back after the text had been typed | It isn't a refusal. It counts as "not confirmed" |
 
 `hc` proves that nothing was typed with five errors: `blocked`, `finished`, `not_found`, `machine_unknown` and `status_mismatch`. Only these become `refused`. Everything else is "not confirmed", also `unavailable`, a time limit, a lost connection and any error that a new version of `hc` brings.
+
+### Which terminals receive messages
+
+The core reads the terminal again right before each send, from the message box or from the queue of the team, and types only if all of these are true. If a field is missing or `unknown`, nothing is typed.
+
+| The core asks | The adapter reads in `hc` |
+| --- | --- |
+| Is the program a configured agent? | `argv[0]` |
+| Does the terminal end together with its program? | `keep` is `false` |
+| Is the program running? | `pid` has a number |
+| Is the terminal free of the mark of another server? | the label `guild.team` is missing or is of this server |
+
+Neither the core nor the screen uses the words `keep` and `pid`. In `core/ports/terminals.ts`, a terminal has two more fields, `endsWithProgram` and `isProgramRunning`, each `true`, `false` or `unknown`. The labels are already there. `hc` sends all four fields in `hc get` and in the events, so the list knows them without another reading.
+
+`argv[0]` alone doesn't protect a terminal with `--keep`. When its program was killed, the terminal came back as a shell with the same address and the same `created_ms`. After a crash of `hc`, it first showed the `argv` of the old program, without a `pid`, and then the shell.
+
+This app never opens a terminal with `--keep`, but other programs do, and their terminals appear in the list. They can be watched and typed into, and in the place of the message box the screen says which of the four answers is missing.
+
+A server that runs a team puts the label `guild.team`, with the id of the team, on every terminal that it opens for a bot. Another server then shows that terminal without a message box, because the queue of the team wouldn't know what was typed there. A terminal that another program manages without `--keep` and without the label can't be recognised, so it gets a message box.
 
 ### When a terminal is held
 
@@ -211,7 +230,7 @@ The app doesn't see text typed, or a Stop made, in Herdr or in another window. F
 
 Version 1 keeps this in memory. After the server starts, it doesn't know what happened to the terminals that already existed, so it asks about the box once for each one, before its first message.
 
-The second rule has a cost for the user: an agent opened by hand inside a shell, as Herdr does, can be watched and typed into, but has no message box. If that agent ends, its shell stays at the same address and would run the message.
+The rules above have a cost for the user: an agent opened by hand inside a shell, as Herdr does, can be watched and typed into, but has no message box. If that agent ends, its shell stays at the same address and would run the message.
 
 ### Who says that a message was sent
 
@@ -265,7 +284,7 @@ sequenceDiagram
   participant A as Bot
   participant C as Conversation of the bot
   Q->>D: waiting to sending, saved on disk
-  Q->>H: is the agent still there?
+  Q->>H: can this terminal still receive a message?
   Q->>H: send, with the number of the message
   H->>A: text and Enter
   A->>C: writes what it received
@@ -278,6 +297,7 @@ sequenceDiagram
 
 - **One turn at a time.** A bot has one live session, and a unique index allows one row in `sending`, `arrived` or `unconfirmed` for each session. No lock lives in memory, so none can stay held after a crash. It also keeps a message out of the middle of a room turn, where the answer to the message could be taken for the answer to the room.
 - **`unconfirmed` holds the queue of that bot.** If its text is still in the box, the next message would go out together with it. The queue goes on with proof, with the decision of the user or in a new terminal. The other reasons to hold a terminal are saved in its session, so they survive a restart.
+- **The queue types only in terminals that this server opened for the bot,** and only if they [can receive messages](#which-terminals-receive-messages). It compares `address` and `created_ms` with the session saved in the database.
 - **`sending` is on disk before the text leaves.** The database uses `synchronous = full`.
 - **In doubt, the app never sends it again.** No message is promised to arrive exactly once. The promise is that none is repeated by the app and none disappears without a notice.
 - A bot waits for its current turn to end before it receives the next message, also from the user. To interrupt, the user types in the terminal or presses Stop.
@@ -441,6 +461,7 @@ npm install --no-save node-pty@1.1.0
 node terminal.mjs
 node typed-text.mjs
 node names-and-loss.mjs
+node kept-terminal.mjs
 node queue-after-a-crash.mjs
 node refusals.mjs
 node one-owner.mjs
