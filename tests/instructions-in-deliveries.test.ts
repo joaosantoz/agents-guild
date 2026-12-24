@@ -11,6 +11,7 @@ import { complete, deliveringWorld } from "./delivering-world.ts";
 import { directText, teamOfParts } from "./parts-of-deliveries.ts";
 import { writeInRoom } from "./room-messages.ts";
 import { temporaryFolder, writeIn } from "./team-folders.ts";
+import { world as worldOfSessions } from "./team-world.ts";
 
 const start = "<guild-instructions>";
 
@@ -255,4 +256,19 @@ test("a reading that doesn't end gives up, and at most two are open in the whole
   assert.equal(readings.length, 3);
   readings[2]?.resolve("digest");
   assert.equal(await last, "digest");
+});
+
+test("the session keeps the digest from before its terminal opened, and says when there was no file", async (context) => {
+  const { start, terminals, rows } = await worldOfSessions(context);
+  const sessions = await start();
+  const [[first]] = rows("select folder from bot where id = 1") as [[string]];
+  writeFileSync(join(first, "AGENTS.md"), "one");
+  const before = await createFolders().digestOf(first, "AGENTS.md");
+  terminals.onOpen = async (open) => {
+    writeFileSync(join(first, "AGENTS.md"), "two");
+    return open();
+  };
+  await sessions.turnOn(1);
+  await sessions.turnOn(2);
+  assert.deepEqual(rows("select bot, instructions_hash from session order by bot"), [[1, before], [2, unreadAtStart]]);
 });
