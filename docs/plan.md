@@ -1,0 +1,115 @@
+# Technical plan
+
+The design is in [architecture.md](architecture.md).
+
+## Order
+
+```mermaid
+flowchart TD
+  D1["Delivery 1: live state, on the Mac"] --> G2{{"G2: messages survive a stop of the workspace"}}
+  D1 --> G1{{"G1: time from key to letter"}}
+  G0{{"G0: what the workspace has"}} --> D2
+  G1 --> D2["Delivery 2: terminals and message box"]
+  D1 --> D3["Delivery 3: new task"]
+  D1 --> D4["Delivery 4: turn workspaces on and off"]
+  D2 --> U["Some days of real use"]
+  D3 --> U
+  D4 --> U
+  G2 --> T1
+  U --> T1["Team 1: server and queue in the workspace"]
+  T1 --> T2["Team 2: rooms, with two or three bots"]
+  T2 --> T3["Team 3: board"]
+```
+
+A gate is a test that can change the plan. The stage after it doesn't begin before its result is written in this file.
+
+## Gates
+
+### G0: what the workspace has
+
+`scripts/check-workspace` runs there before the first pull request that has native code or a database. It is one `sh` file without dependencies, it changes nothing, and it prints one line for each check, with only `passed` or `failed`. It never prints a path, a version, a name or the output of another program, so its result can be shared.
+
+| Check | Passes if |
+| --- | --- |
+| `system` | Linux, on x64 or arm64 |
+| `node` | the version is 24.24 or newer |
+| `sqlite` | `node:sqlite` opens a database in a temporary folder, and a second process can't become its owner |
+| `glibc` | it isn't older than the one where `node-pty` is compiled |
+| `compiler` | `gcc`, `make` and `python3` exist |
+| `herdr` | `hc` answers, with version 0.1.23 |
+| `agents` | `droid` and `devin` are on the `PATH` |
+| `start` | `~/personalize` exists |
+
+It ends with code 0 if everything passed, except `compiler` and `start`, which only choose a path below.
+
+| Result | Effect |
+| --- | --- |
+| `node` or `sqlite` failed | the team needs `better-sqlite3`, a second native package |
+| `compiler` failed | `node-pty` is compiled outside, on a system with the same `glibc` or an older one |
+| `glibc` failed | `node-pty` is compiled in an older image |
+| `herdr` failed | the probes run again with the version of the workspace |
+| `start` failed | after a stop, the user starts the server by hand until there is another way |
+
+### G1: time from key to letter
+
+In the workspace, through `hc attach` in a common terminal, measure the time between a key and its letter 50 times. Then measure it again in the browser, in the first version of delivery 2.
+
+Passes if the browser adds at most 10 ms to 95% of the letters. If the common terminal is already slow, the message box becomes the main way to write, and the terminal stays for permissions and menus.
+
+### G2: messages survive a stop of the workspace
+
+The prototype in [probes/queue-after-a-crash.mjs](probes/queue-after-a-crash.mjs) passed with a stand-in for the agent. The gate repeats it with one Droid and one Devin, numbered messages, and a workspace that really stops before saving `sending`, between saving and sending, between sending and confirming, and after the answer. Then only the server stops, in the same moments, with the agents in the middle of a turn.
+
+Passes if no message is repeated, none disappears without being marked as "not confirmed", and none reaches a shell. The same session answers three questions: how each agent goes back to its conversation, if Devin stops with one Esc, and if a stopped message returns to the text box.
+
+If it fails because the conversation file doesn't show the message in time, the queue has to wait for the status of the agent as its only proof, and the design goes back to review.
+
+## Pull requests of version 1
+
+Each pull request ends with a part that works, so that the pieces are tried together from the start.
+
+| | Pull request | After | Done when |
+| --- | --- | --- | --- |
+| 1 | Project: strict TypeScript, Vue with Vite, lint, tests, check of the imports between modules, CI, `contract`, configuration and `core/ports` | | an import against the arrows of the architecture fails the check, an invalid configuration is refused with the name of the field, and an address works with and without a machine |
+| 2 | Live state: `adapters/hc` with commands, errors and the stream of events, `core/agents`, and `adapters/droid` and `adapters/devin` with the start command, the recognition of the terminal and the title | 1 | each kind of error and each event has a test, and so has each state that the screen can show, with a fixed clock. The arguments arrive whole, with quotes, `$()` and line breaks. The tests of the port pass on the false and on the real `hc`. A shell is never recognised as an agent |
+| 3 | `http` and `security` | 1 | wrong or missing `Host`, `Origin` and token are refused, in HTTP and in WebSocket |
+| 4 | Page with agents and workspaces: `web`, `adapters/coder` only reading (login, URL and list of workspaces), and start and stop of the server | 2, 3 | acceptance of delivery 1. A failure of `coder` leaves the agents on the screen, and a third agent, made up in a test, works without a change in the core |
+| 5 | Terminals: `hc attach` in a PTY with its limits and its end, and the grid of 1, 2 or 4 terminals with reconnection | 4, G0 | two agents side by side accept keys, the end of the server ends every `attach` and no agent, and G1 passes in the browser |
+| 6 | Messages and Stop: `core/messages` with the message box, the wait for a working agent, the three answers and the held terminal, and what a Stop does in Droid and Devin | 5 | acceptance of delivery 2. A message to an agent that the core knows to be working, or whose state is `unknown`, is never "sent". The box waits and sends once when the agent stops, and a double click sends once. A program that is a shell gets no message, only the five safe errors count as a refusal, and a held terminal gets nothing until it is released |
+| 7 | New task: `core/tasks`, `adapters/git` and the form, with checks, worktree and start | 4 | acceptance of delivery 3. A failure at the start keeps the worktree and says its path |
+| 8 | Workspaces on and off: `core/workspaces`, their buttons, and the parts of `adapters/coder` that turn a workspace on and off and read its date of deletion | 4 | acceptance of delivery 4 |
+
+After 1, pull requests 2 and 3 can be written at the same time. After 4, so can 5, 7 and 8.
+
+**Acceptance of each delivery**
+
+1. A Droid started in a terminal appears on the page and goes from "Working" to "Finished, review" without a reload. After `hc events` is killed, the page recovers by itself.
+2. Two agents side by side accept keys. Closing the page and the server ends neither.
+3. Two tasks run at the same time in different branches and folders.
+4. Stopping a workspace with a working agent lists that agent before asking. After it starts, it accepts tasks again.
+
+## Team
+
+These stages get their own pull requests after G2 and the days of real use, because both can change them.
+
+| Stage | Content |
+| --- | --- |
+| Team 1 | store with migrations and a daily copy, one queue, reading of the conversations of Droid and Devin, bots with folder and instructions, the `team` command |
+| Team 2 | rooms, calls by `@name`, limit of calls shown on the screen, team notes |
+| Team 3 | board: cards, conditions, waits between cards |
+
+Team 1 needs the repository that receives the daily copy. It begins with two or three bots, because all of them share the processor and the memory of one workspace.
+
+## Tests
+
+- **Pure rules** run alone, with the time as an argument.
+- **False `hc` and `coder`** are programs that record the arguments they receive and answer from files without real data.
+- **Ports:** each one has a set of tests that every adapter of it has to pass.
+- **Real `hc`, private session:** a small set on macOS and Linux, with a stand-in for the agent, as in the [probes](probes/). It catches a change of `hc`, which is still a preview.
+- **Real agents:** only the gates and the acceptance, by hand.
+
+**CI:** every pull request runs on Linux, and macOS runs only on main. In a private repository GitHub charges the minutes, $0.006 for Linux and $0.062 for macOS ([rates](https://docs.github.com/en/billing/concepts/product-billing/github-actions), read on 2026-12-24). Because an error that exists only on macOS would appear after the merge, whoever opens a pull request also runs its tests on a Mac.
+
+## Going back
+
+Version 1 changes nothing in Coder, Herdr or SSH. To go back, stop the server: the agents continue, in Herdr or with `hc attach`. Worktrees and branches stay, and `git worktree list` shows them.
