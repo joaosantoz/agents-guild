@@ -1,0 +1,266 @@
+import type { Conversations } from "../ports/conversations.ts";
+import type { Delivery, Letter, Line, QueueStore, SavedChange } from "../ports/deliveries.ts";
+import type { SessionBot, SessionStore } from "../ports/sessions.ts";
+import type { Session, Terminal, Terminals } from "../ports/terminals.ts";
+import { afterEvent, type DeliveryEvent } from "./delivery.ts";
+import { pairLimitOf } from "./pairs.ts";
+import { chooseDelivery } from "./queue.ts";
+import { isSameTerminal } from "./rules.ts";
+import { seenIn, type SightOptions } from "./seen.ts";
+import type { Sessions, TeamProgram } from "./sessions.ts";
+import { goOnText, textToSend } from "./text.ts";
+import { hasStopped, isTurnOver } from "./turn-end.ts";
+import { createTurnReader, type ReadTurn } from "./turn-reader.ts";
+
+const soon = 1000;
+const afterError = 5000;
+const longestAfterError = 60_000;
+const longestCall = 12_000;
+const longestReading = 30_000;
+const freshFor = 1000;
+const quietAfterKeys = 2000;
+
+export type DeliveringOptions = SightOptions & {
+  readonly sessions: Pick<SessionStore, "bots" | "bot">;
+  readonly queue: Pick<QueueStore, "openOf" | "cancelledInDoubt" | "hasWaiting" | "waitingAfter" | "busy" | "claim" | "change">;
+  readonly live: Pick<Sessions, "stateOf" | "followConversation">;
+  readonly terminals: Pick<Terminals, "read" | "send">;
+  readonly now: () => number;
+  readonly after: (milliseconds: number, run: () => void) => () => void;
+  readonly newMark: () => string;
+  readonly onError: (bot: number, error: unknown) => void;
+  readonly onChange?: () => void;
+};
+
+export type Delivering = {
+  readonly look: (bot: number) => void;
+  readonly lookAtAll: () => void;
+  readonly lookAtNew: () => void;
+  readonly stop: () => Promise<void>;
+};
+
+type Place = { readonly bot: SessionBot; readonly program: TeamProgram; readonly terminal: Terminal | null; readonly wasUsed: () => boolean };
+type Cause = "change" | "time";
+type Work = { asked: Cause | null; errorsInRow: number; running: Promise<void> | null; cancel: (() => void) | null };
+
+const earliest = (times: readonly (number | null)[]): number | null => times.reduce((first, time) => (first === null || (time !== null && time < first) ? time : first), null);
+
+function endedIn({ session }: SessionBot, terminal: Terminal | null, delivery: Delivery): boolean {
+  if (session?.id !== delivery.session) return true;
+  return session?.terminal !== null && session?.terminal !== undefined && !(isSameTerminal(terminal, session.terminal) && terminal.isLive);
+}
+
+function timeOfNextTry({ waiting, open, pairs }: Line, now: number): number | null {
+  const times = (open ? [open] : waiting).flatMap(({ author, retries }) => {
+    const pair = author.kind === "bot" ? pairs.get(author.bot) : undefined;
+    const limit = pair && pairLimitOf(pair.sentAtMilliseconds, pair.hold, now);
+    return [retries.nextAtMilliseconds, limit?.kind === "limited" ? limit.untilMilliseconds : null];
+  });
+  return earliest(times.filter((time) => time !== null && time > now));
+}
+
+export function createDelivering(options: DeliveringOptions): Delivering {
+  const { sessions, queue, live, terminals, programs, boxOf, now, after, newMark, onError, onChange } = options;
+  const reader = createTurnReader(now);
+  const works = new Map<number, Work>();
+  const readings = new Set<(error: Error) => void>();
+  const lastUses = new Map<number, { readonly uses: number; readonly sinceMilliseconds: number }>();
+  let lastDelivery = 0;
+  let isStopped = false;
+
+  async function inTime<Value>(milliseconds: number, what: string, work: Promise<Value>): Promise<Value> {
+    const limit = Promise.withResolvers<never>();
+    const cancel = after(milliseconds, () => limit.reject(new Error(`${what} didn't answer in ${milliseconds / 1000} s`)));
+    return Promise.race([work, limit.promise]).finally(cancel);
+  }
+
+  async function reading<Value>(milliseconds: number, what: string, read: () => Promise<Value>): Promise<Value> {
+    if (isStopped) throw new Error("the queue stopped");
+    const end = Promise.withResolvers<never>();
+    readings.add(end.reject);
+    return Promise.race([inTime(milliseconds, what, read()), end.promise]).finally(() => readings.delete(end.reject));
+  }
+
+  const readTerminal = async (session: Session | null): Promise<Terminal | null> => session && reading(longestCall, "hc get", () => terminals.read(session.address));
+
+  function save(delivery: Delivery, event: DeliveryEvent): SavedChange | null {
+    const change = queue.change(delivery.id, (saved, time) => afterEvent(saved, event, time), now());
+    if (change) onChange?.();
+    return change;
+  }
+
+  const tell = (delivery: Delivery, event: DeliveryEvent) => (isStopped ? null : save(delivery, event));
+
+  function readTurn({ bot, program }: Place, delivery: Delivery): Promise<ReadTurn | null> {
+    const { text: mark = "", sendingAtMilliseconds = 0 } = delivery.marks.at(-1) ?? {};
+    const conversations: Conversations = program.conversations;
+    const isPresent = delivery.session === bot.session?.id;
+    const find = () => reading(longestReading, "the conversation", () => (isPresent ? live.followConversation(bot.id, mark, sendingAtMilliseconds, () => !isStopped) : conversations.find(bot.folder, mark, sendingAtMilliseconds)));
+    const read: Conversations["read"] = (...asked) => reading(longestReading, "the conversation", () => conversations.read(...asked));
+    return reader.read({ bot: bot.id, delivery: delivery.id, mark, folder: bot.folder, conversations: { read }, find });
+  }
+
+  async function follow(place: Place, delivery: Delivery): Promise<number | null> {
+    const { bot, terminal } = place;
+    const mark = delivery.marks.at(-1)?.text ?? "";
+    const status = terminal?.status?.state ?? null;
+    const hasEnded = endedIn(bot, terminal, delivery);
+    if (!hasEnded && delivery.state === "arrived" && !hasStopped(status)) return null;
+    const read = await readTurn(place, delivery);
+    if (hasEnded) {
+      const change = tell(delivery, { kind: "terminalEnded", mark, turn: read?.turn ?? { kind: "absent" } });
+      return change?.delivery.state === "arrived" ? now() : null;
+    }
+    if (!read) {
+      tell(delivery, { kind: "markMissing", mark });
+      return delivery.state === "sending" ? now() + soon : null;
+    }
+    if (delivery.state !== "arrived") {
+      tell(delivery, { kind: "markFound", mark });
+      return now();
+    }
+    const still = { status, statusChangedAtMilliseconds: terminal?.statusChangedAtMilliseconds ?? now(), conversationChangedAtMilliseconds: read.changedAtMilliseconds };
+    if (!isTurnOver(read.turn, still, now())) return now() + soon;
+    return tell(delivery, { kind: "turnRead", mark, turn: read.turn }) ? now() : null;
+  }
+
+  async function findLate({ bot, program }: Place, delivery: Delivery): Promise<void> {
+    for (const { text: mark, sendingAtMilliseconds } of delivery.marks.filter(({ arrivedAtMilliseconds }) => arrivedAtMilliseconds === null)) {
+      if (await reading(longestReading, "the conversation", () => program.conversations.find(bot.folder, mark, sendingAtMilliseconds))) tell(delivery, { kind: "markFound", mark });
+    }
+  }
+
+  async function type(terminal: Terminal, { delivery, room, text, from }: Letter): Promise<void> {
+    const { text: mark = "", kind = "message" } = delivery.marks.at(-1) ?? {};
+    const message = room === null ? textToSend(text, { mark, from }) : text;
+    const letter = kind === "goOn" ? textToSend(goOnText, { mark, from: "app" }) : message;
+    const report = await inTime(longestCall, "hc send", terminals.send(terminal.session.address, letter, { onlyIfIdle: terminal.status?.state === "idle" }));
+    save(delivery, { kind: "sendAnswered", mark, report });
+  }
+
+  function wasJustUsed(session: number, terminal: Session): boolean {
+    const { uses } = boxOf(terminal);
+    const known = lastUses.get(session) ?? { uses: 0, sinceMilliseconds: -Infinity };
+    const last = known.uses === uses ? known : { uses, sinceMilliseconds: now() };
+    lastUses.set(session, last);
+    return now() - last.sinceMilliseconds < quietAfterKeys;
+  }
+
+  async function send(place: Place): Promise<number | null> {
+    const { bot, terminal } = place;
+    const seen = seenIn(options, bot, terminal);
+    if (!terminal || !seen || isStopped) return null;
+    if (place.wasUsed() || wasJustUsed(seen.session, terminal.session)) return now() + soon;
+    let next: number | null = null;
+    const letter = queue.claim(bot.id, (line) => {
+      const canSendLater = !line.isPaused && line.isBotOn && seen.isReady && !line.session?.held && !seen.wasStopped && !seen.hasTypedText && !seen.terminal && hasStopped(seen.status);
+      next = canSendLater ? timeOfNextTry(line, now()) : null;
+      return chooseDelivery(line, seen, newMark(), now());
+    }, now());
+    if (!letter) return next;
+    onChange?.();
+    await type(terminal, letter);
+    return now() + soon;
+  }
+
+  async function step(id: number, cause: Cause): Promise<number | null> {
+    const bot = sessions.bot(id);
+    const program = programs.get(bot?.agent ?? "");
+    if (!bot || !program) return null;
+    const session = bot.session?.terminal ?? null;
+    const [open, late] = [queue.openOf(id), cause === "change" ? queue.cancelledInDoubt(id) : []];
+    reader.keepOnly(id, open.map((delivery) => delivery.id));
+    if (!open.length && !late.length && !queue.hasWaiting(id)) return null;
+    const readPlace = async (): Promise<Place> => {
+      const uses = session && boxOf(session).uses;
+      return { bot, program, terminal: await readTerminal(session), wasUsed: () => session !== null && boxOf(session).uses !== uses };
+    };
+    const place = await readPlace();
+    const readAtMilliseconds = now();
+    const errors: unknown[] = [];
+    const keep = (error: unknown) => {
+      errors.push(error);
+      return null;
+    };
+    let isPresentUnknown = false;
+    const times: (number | null)[] = [];
+    for (const delivery of open.filter(({ state }) => cause === "change" || state !== "unconfirmed")) {
+      times.push(await follow(place, delivery).catch((error: unknown) => {
+        isPresentUnknown ||= delivery.session === bot.session?.id;
+        return keep(error);
+      }));
+    }
+    for (const delivery of late) await findLate(place, delivery).catch(keep);
+    const next = isPresentUnknown || times.some((time) => time !== null) ? null : await send(now() - readAtMilliseconds > freshFor ? await readPlace() : place);
+    if (errors.length) throw errors[0];
+    return earliest([...times, next].filter((time) => time !== null));
+  }
+
+  const isAskedAgain = ({ asked }: Work) => asked !== null && !isStopped;
+  const look = (id: number) => ask(id, "change");
+
+  async function tryStep(id: number, work: Work, cause: Cause): Promise<{ readonly at: number | null; readonly cause: Cause }> {
+    try {
+      const at = await step(id, cause);
+      work.errorsInRow = 0;
+      return { at, cause: "time" };
+    } catch (error) {
+      const wait = Math.min(afterError * 2 ** work.errorsInRow, longestAfterError);
+      work.errorsInRow += 1;
+      if (!isStopped) onError(id, error);
+      return { at: now() + wait, cause };
+    }
+  }
+
+  async function run(id: number, work: Work): Promise<void> {
+    const cause = work.asked ?? "time";
+    work.asked = null;
+    const trying = tryStep(id, work, cause);
+    lookAtNewExcept(id);
+    const next = await trying;
+    lookAtNew();
+    if (isAskedAgain(work)) return run(id, work);
+    work.running = null;
+    if (next.at !== null && !isStopped) work.cancel = after(Math.max(0, next.at - now()), () => ask(id, next.cause));
+  }
+
+  function ask(id: number, cause: Cause): void {
+    if (isStopped) return;
+    const work = works.get(id) ?? { asked: null, errorsInRow: 0, running: null, cancel: null };
+    works.set(id, work);
+    work.asked = work.asked === "change" ? "change" : cause;
+    work.cancel?.();
+    work.cancel = null;
+    work.running ??= run(id, work);
+  }
+
+  function newDeliveries(): { readonly added: ReturnType<QueueStore["waitingAfter"]>; readonly freed: readonly number[] } {
+    try {
+      const added = queue.waitingAfter(lastDelivery);
+      return { added, freed: added.some(({ isFromUser }) => isFromUser) ? queue.busy() : [] };
+    } catch {
+      return { added: [], freed: [] };
+    }
+  }
+
+  function lookAtNewExcept(id: number | null): void {
+    if (isStopped) return;
+    const { added, freed } = newDeliveries();
+    lastDelivery = added.at(-1)?.delivery ?? lastDelivery;
+    new Set([...added.map(({ bot }) => bot), ...freed].filter((bot) => bot !== id)).forEach(look);
+  }
+
+  const lookAtNew = () => lookAtNewExcept(null);
+
+  return {
+    look,
+    lookAtNew,
+    lookAtAll: () => sessions.bots().forEach((id) => look(id)),
+    stop: async () => {
+      isStopped = true;
+      works.forEach(({ cancel }) => cancel?.());
+      readings.forEach((abandon) => abandon(new Error("the queue stopped")));
+      await Promise.all([...works.values()].map(({ running }) => running));
+    },
+  };
+}

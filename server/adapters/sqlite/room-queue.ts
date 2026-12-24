@@ -1,10 +1,15 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import type { Author, Change, Delivery, Resent } from "../../core/ports/deliveries.ts";
-import type { LastWriter, Member, NewCall, RoomClosing, RoomRules, SavedRoomMessage } from "../../core/ports/rooms.ts";
+import type { LastWriter, Member, NewCall, PostedMessage, RoomCalls, RoomClosing, RoomRules } from "../../core/ports/rooms.ts";
+
+type NewPost = { readonly room: number; readonly author: Author; readonly text: string; readonly depth: number };
+
+export const keepingFailed = (delivery: string): string => `carried_by = case when exists (select 1 from delivery where id = mention.carried_by and state in ('failed', 'interrupted')) then carried_by else ${delivery} end`;
 
 export type RoomQueue = {
   readonly membersOf: (room: number) => readonly Member[];
-  readonly post: (message: { readonly room: number; readonly author: Author; readonly text: string; readonly depth: number }, nowMilliseconds: number) => SavedRoomMessage;
+  readonly callsOf: (message: NewPost) => RoomCalls;
+  readonly post: (message: NewPost, nowMilliseconds: number) => PostedMessage;
   readonly textFor: (delivery: number, room: number, mark: string) => string;
   readonly settled: (before: Delivery, change: Change, room: number, nowMilliseconds: number) => Change;
   readonly follow: (before: Delivery, change: Change, room: number) => void;
@@ -49,18 +54,22 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules): RoomQ
     return { bot: Number(row["id"]), absence: row["member"] === null ? absence : null };
   }
 
+  const callsOf = ({ room, author, text, depth }: NewPost): RoomCalls => rules.callsOf({ author, text, depth, members: membersOf(room), lastWriter: lastWriterOf(room) });
+
   return {
     membersOf,
     deliver,
+    callsOf,
 
-    post: ({ room, author, text, depth }, nowMilliseconds) => {
-      const calls = rules.callsOf({ author, text, depth, members: membersOf(room), lastWriter: lastWriterOf(room) });
+    post: (post, nowMilliseconds) => {
+      const { room, author, text, depth } = post;
+      const calls = callsOf(post);
       const message = insert("insert into message (project, author, author_bot, text, created_ms, room, depth) select project, ?, ?, ?, ?, id, ? from room where id = ?", author.kind, author.kind === "bot" ? author.bot : null, text, nowMilliseconds, depth, room);
       calls.mentions.forEach(({ bot, kind }, position) => {
         write("insert into mention (message, bot, position, kind, waits) values (?, ?, ?, ?, ?)", message, bot, position, kind, Number(kind === "call"));
         if (kind === "call") deliver(room, bot);
       });
-      return { kind: "saved", message, ...calls };
+      return { message, ...calls };
     },
 
     textFor: (delivery, room, mark) => {
@@ -109,7 +118,7 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules): RoomQ
       const row = one("select bot, read_from, read_to from delivery where id = ?", delivery.id);
       const bot = Number(row?.["bot"]);
       const isTakenBack = before.state === "waiting" && delivery.state === "cancelled";
-      if (isTakenBack) write("update mention set waits = 0 where bot = ? and waits = 1 and message in (select id from message where room = ?)", bot, room);
+      if (isTakenBack) write(`update mention set waits = 0, ${keepingFailed("?1")} where bot = ?2 and waits = 1 and message in (select id from message where room = ?3)`, delivery.id, bot, room);
       const isRefused = before.state === "sending" && (delivery.state === "waiting" || delivery.reason?.kind === "joinedCall");
       if (isRefused) waitAgain(delivery.id);
       const hasArrived = arrivedLate || delivery.state === "arrived";

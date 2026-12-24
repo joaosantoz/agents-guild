@@ -1,0 +1,116 @@
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import test, { type TestContext } from "node:test";
+import type { BoardListAnswer, CardAnswer, CardDetailsView } from "../contract/board.ts";
+import type { ErrorAnswer } from "../contract/requests.ts";
+import type { BoardStore } from "../server/core/ports/board.ts";
+import { announced } from "../server/core/team/board-page.ts";
+import { run } from "./running.ts";
+import { fakeSession, until } from "./sessions.ts";
+
+type Answered = Partial<ErrorAnswer> & { readonly card?: CardDetailsView | null };
+
+const proposal = (changes: object = {}) => ({ id: crypto.randomUUID(), title: "Example", details: "", doneWhen: "", priority: null, cardKind: null, bot: null, ...changes });
+
+const written = () => "answer";
+const numbersOf = (answer: BoardListAnswer) => [answer.lines.map(({ number }) => number), answer.doneCount];
+
+async function boardServer(context: TestContext) {
+  const session = fakeSession(context);
+  const { folder } = session;
+  ["ana", "bia", "home"].forEach((name) => mkdirSync(`${folder}/${name}`));
+  const environment = { ...session.options.environment, HOME: `${folder}/home` };
+  const server = await run(context, { ...session, options: { ...session.options, environment } }, { team: { folder: `${folder}/team` }, agents: { droid: [`${folder}/droid`], claude: ["claude"] } });
+  const headers = { Authorization: `Bearer ${server.token}`, Origin: server.origin, "Content-Type": "application/json" };
+  const send = async (path: string, body?: object, sent: Readonly<Record<string, string>> = headers) => {
+    const response = await fetch(`${server.origin}/api/${path}`, body ? { method: "POST", headers: sent, body: JSON.stringify(body) } : { headers: sent });
+    const text = await response.text();
+    return { status: response.status, body: (text ? JSON.parse(text) : {}) as Answered };
+  };
+  const statusOf = async (path: string, body?: object) => {
+    const { status, body: answer } = await send(path, body);
+    return answer.error ? `${status} ${answer.error.code}` : String(status);
+  };
+  await send("team/projects", { name: "one", cardPrefix: "ONE" });
+  await send("team/projects", { name: "two", cardPrefix: "TWO" });
+  for (const [name, project] of [["ana", 1], ["bia", 2]] as const) await send("team/bots", { project, name, agent: "claude", folder: `${folder}/${name}`, description: "", reusesFolder: false });
+  const list = async (project = 1, query = "") => (await send(`board/${project}${query}`)).body as unknown as BoardListAnswer;
+  const open = async (number: number) => (await send(`board/1/cards/${number}`)).body as unknown as CardAnswer;
+  return { ...server, send, statusOf, list, open };
+}
+
+test("a card and a comment sent twice are written once, and another with the same identifier is refused", async (context) => {
+  const { send, statusOf, list, open, log } = await boardServer(context);
+  const card = proposal({ title: "SECRET", details: "<img src=x>" });
+  const first = await send("board/1/cards", card);
+  const second = await send("board/1/cards", card);
+  assert.deepEqual([first.status, first.body.card?.number, second], [201, 1, first]);
+  assert.equal(await statusOf("board/1/cards", { ...card, title: "other" }), "409 request_reused");
+  const comment = { id: "c1", text: "once" };
+  assert.deepEqual([await statusOf("board/1/cards/1/comment", comment), await statusOf("board/1/cards/1/comment", comment)], ["204", "204"]);
+  assert.deepEqual([(await list()).lines.length, (await open(1)).history.map(({ field, author }) => `${author.kind} ${field}`)], [1, ["user created", "user comment"]]);
+  assert.equal((await open(1)).card.details, "<img src=x>");
+  assert.ok(!log().includes("SECRET"));
+});
+
+test("a change with an old version is refused with the present card, and writes nothing", async (context) => {
+  const { send, open, statusOf } = await boardServer(context);
+  await send("board/1/cards", proposal());
+  assert.equal((await send("board/1/cards/1/edit", { version: 1, title: "New" })).body.card?.version, 2);
+  const stale = await send("board/1/cards/1/edit", { version: 1, details: "lost" });
+  assert.deepEqual([stale.status, stale.body.error?.code, stale.body.card?.title, stale.body.card?.version], [409, "stale", "New", 2]);
+  assert.deepEqual([(await open(1)).card.details, await statusOf("board/1/cards/1/approve", { version: 1 })], ["", "409 stale"]);
+  assert.deepEqual([(await send("board/1/cards/1/edit", { version: 2, title: "New" })).status, (await send("board/1/cards/1/approve", { version: 2 })).body.card?.approval?.author.kind], [200, "user"]);
+  assert.equal(await statusOf("board/1/cards/1/remove", { version: 3 }), "200");
+  assert.equal(await statusOf("board/1/cards/1"), "404 card_not_found");
+});
+
+test("Done gives the cards that got there last, and the others when asked", async (context) => {
+  const { send, list } = await boardServer(context);
+  for (const title of ["a", "b", "c", "d"]) await send("board/1/cards", proposal({ title }));
+  for (const number of [2, 3, 1]) await send(`board/1/cards/${number}/move`, { version: 1, place: "done", before: null });
+  assert.deepEqual(numbersOf(await list(1, "?done=2")), [[4, 1, 3], 3]);
+  assert.deepEqual(numbersOf(await list()), [[4, 1, 3, 2], 3]);
+  assert.deepEqual(numbersOf(await list(2)), [[], 0]);
+});
+
+test("only the page gives and takes manage the board, to a bot of the project", async (context) => {
+  const { origin, send, statusOf, list, states } = await boardServer(context);
+  const path = "board/bots/1/manager";
+  const give = { project: 1, isManager: true };
+  assert.equal((await send(path, give, { "Content-Type": "application/json", Origin: origin })).status, 401);
+  assert.equal((await send(path, give, { "Content-Type": "application/json", Authorization: "Bearer wrong", Origin: "http://example.com" })).status, 403);
+  assert.deepEqual([await statusOf("board/bots/2/manager", give), await statusOf("board/bots/9/manager", give), await statusOf(path, { project: 2, isManager: true }), await statusOf(path, { project: 1 })], ["404 bot_not_found", "404 bot_not_found", "404 bot_not_found", "400 invalid_body"]);
+  assert.deepEqual((await list()).managers, []);
+  const before = states.at(-1)?.board;
+  assert.equal(await statusOf(path, give), "204");
+  assert.deepEqual((await list()).managers, [1]);
+  await until(() => states.at(-1)?.board !== before);
+  await send("team/bots/1/remove", {});
+  assert.equal(await statusOf(path, give), "404 bot_not_found");
+});
+
+test("the mark of the board changes with every write, and a request that isn't right writes none", async (context) => {
+  const { send, statusOf, states } = await boardServer(context);
+  await until(() => states.at(-1)?.board === "0:");
+  await send("board/1/cards", proposal());
+  await until(() => states.at(-1)?.board === "1:");
+  await send("board/1/cards/1/comment", { id: "c", text: "x" });
+  await until(() => states.at(-1)?.board === "2:");
+  const wrong = [{ title: 1 }, { priority: "now" }, { cardKind: "x" }, { bot: "1" }, { bot: 0 }, { id: "" }].map((changes) => statusOf("board/1/cards", proposal(changes)));
+  assert.deepEqual(await Promise.all(wrong), Array.from({ length: 6 }, () => "400 invalid_body"));
+  const actions = [["edit", {}], ["edit", { version: 1, details: 2 }], ["move", { version: 1, place: "later", before: null }], ["fix", { version: 1 }], ["assign", { version: 1 }], ["approve", { version: 1, reason: 2 }]] as const;
+  assert.deepEqual(await Promise.all(actions.map(([action, body]) => statusOf(`board/1/cards/1/${action}`, body))), Array.from({ length: 6 }, () => "400 invalid_body"));
+  assert.deepEqual([await statusOf("board/1/cards/1/constructor", { version: 1 }), await statusOf("board/9"), await statusOf("board/9/cards", proposal()), await statusOf("board/1/cards/x")], ["404 not_found", "404 project_not_found", "404 project_not_found", "404 card_not_found"]);
+  assert.equal(await statusOf("board/1/cards", proposal({ title: " " })), "400 text_refused");
+  assert.equal(states.at(-1)?.board, "2:");
+});
+
+test("every write of the store, from the page or from a command, says that the board changed, and a read doesn't", () => {
+  let told = 0;
+  const store = announced({ create: written, change: written, comment: written, setManager: written, cards: written } as unknown as BoardStore, () => (told += 1));
+  const writes = [store.create, store.change, store.comment, store.setManager] as unknown as readonly (() => string)[];
+  assert.deepEqual([writes.map((write) => write()), told], [["answer", "answer", "answer", "answer"], 4]);
+  store.cards(1, {});
+  assert.equal(told, 4);
+});

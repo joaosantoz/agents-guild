@@ -1,3 +1,4 @@
+import type { OffReason } from "./sessions.ts";
 import type { SendReport } from "./terminals.ts";
 
 export const reasonTexts = {
@@ -52,6 +53,7 @@ export type Reason = { readonly kind: ReasonKind; readonly detail: string | null
 
 export type Delivery = {
   readonly id: number;
+  readonly room: number | null;
   readonly author: Author;
   readonly state: DeliveryState;
   readonly session: number | null;
@@ -110,6 +112,7 @@ export type DeliveryRules = {
   readonly botRemoved: Decide;
   readonly sendDoubted: Decide;
   readonly textOfNotice: (notice: Notice, message: number, to: string) => string;
+  readonly textOfOff: (name: string, reason: OffReason) => string;
   readonly pairWindowMilliseconds: number;
 };
 
@@ -124,12 +127,34 @@ export type Sent = {
   readonly state: DeliveryState;
 };
 
+export type UserMessage = { readonly request?: string; readonly project: number; readonly to: readonly number[]; readonly text: string };
+
+export type Listed = {
+  readonly delivery: Delivery;
+  readonly message: number;
+  readonly authorName: string | null;
+  readonly roomName: string | null;
+  readonly text: string;
+  readonly createdAtMilliseconds: number;
+};
+
+export type Paused = { readonly sinceMilliseconds: number; readonly because: "user" | "firstStart"; readonly willGoOut: number };
+
 export interface QueueStore {
   sentWith(bot: number, marks: readonly string[]): readonly Sent[];
   openOf(bot: number): readonly Delivery[];
+  cancelledInDoubt(bot: number): readonly Delivery[];
+  hasWaiting(bot: number): boolean;
   claim(bot: number, choose: (line: Line) => Choice, nowMilliseconds: number): Letter | null;
   change(delivery: number, decide: Decide, nowMilliseconds: number): SavedChange | null;
-  saveUserMessage(message: { readonly project: number; readonly to: readonly number[]; readonly text: string }, nowMilliseconds: number): { readonly kind: "saved"; readonly message: number } | { readonly kind: "botNotFound" };
+  busy(): readonly number[];
+  botOf(delivery: number): number | null;
+  waitingAfter(delivery: number): readonly { readonly delivery: number; readonly bot: number; readonly isFromUser: boolean }[];
+  line(bot: number, nowMilliseconds: number): Line;
+  listed(bot: number, most: number): readonly Listed[];
+  waitingOf(message: number): readonly { readonly delivery: number; readonly bot: number; readonly name: string }[];
+  saveUserMessage(message: UserMessage, nowMilliseconds: number): { readonly kind: "saved"; readonly message: number } | { readonly kind: "botNotFound" | "requestReused" };
+  paused(): Paused | null;
   pause(sinceMilliseconds: number | null): void;
   goOn(bot: number, nowMilliseconds: number): void;
   emptyBox(session: number): void;

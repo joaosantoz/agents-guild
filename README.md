@@ -6,7 +6,7 @@ Version 1 runs on a Mac, for one person, and does four things:
 
 - shows every agent, what it is doing and which ones need attention;
 - opens their terminals side by side in the browser;
-- starts a task in its own Git worktree;
+- starts a task in its own Git worktree, and shows the files that it changed;
 - turns workspaces on and off.
 
 After that, a team of bots runs inside the workspace, with rooms, a board, messages and memory, and goes on working while the Mac sleeps.
@@ -61,13 +61,25 @@ The answer is one of these:
 - **Refused:** nothing was typed, and the page says why.
 - **Not confirmed:** the text may or may not be in the terminal. The app doesn't send it again by itself. Look at the terminal first.
 
-The app holds a terminal when its box may have text that it doesn't know about: after a message that isn't confirmed, after `Stop` or an Esc or Ctrl+C typed in the terminal of the page, after typed text without Enter, and for a terminal that the server didn't see start, such as one that was already there when the server started. Look at the terminal and press `The box is empty`.
+The app holds a terminal when its box may have text that it doesn't know about: after a message that isn't confirmed, after `Stop` or an Esc or Ctrl+C typed in the terminal of the page, while it may have typed text or an open menu, and for a terminal that the server didn't see start, such as one that was already there when the server started. Look at the terminal and press `The box is empty`.
 
 A terminal has a message box only if it started as a configured agent, ends when the agent ends and has no label of another server. Otherwise the page says which of these is missing.
 
 If a workspace or the connection stops answering, the app doesn't send what you type in a terminal, and the page shows which keys were left out. Keys typed in the two seconds before it noticed may still arrive. To find out, the app checks a workspace only around typing, a message or `Stop`.
 
 `Stop` appears while the agent works or asks. It presses the stop key of Herdr, which is Esc for an agent that reports its status. Check that the agent stopped. This wasn't tested with Droid or Devin.
+
+## Board
+
+In a server with a team, the `Board` button shows the cards of the project you choose, in four columns: Backlog, To do, Doing and Done. Each card shows its title, bot and priority. An approved card also shows who approved it, and says so if it changed after that. Done shows the 20 cards that got there last, and `Show more` loads older ones.
+
+Open a card to read, edit, comment on, move, approve or remove it, or to fix it in its place. Its history says who did what. Below the columns you choose which bots have `manage the board`. Only you can give it, and the page asks you to confirm first.
+
+A change that a bot makes appears without a reload. A field that you are editing keeps your text, and the page shows below it what is on the card now.
+
+To approve a card you have to see the text that you are approving. Save or drop your own changes first. If the title, details or "done when" change while the card is open, press `I read it` before you approve.
+
+What you type and don't save stays while the page is open. A reload loses it.
 
 ## Configuration
 
@@ -103,7 +115,7 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
 | `coder` | address of Coder and command of its CLI | the app doesn't use Coder |
 | `agents` | command that starts each agent. The app knows Droid, Devin and Claude Code, by the name `droid`, `devin` or `claude`, or by the program of the command. So `"claude-small": ["claude", "--model", "sonnet"]` works too. For a new task, the prompt goes in as the last argument. Claude Code works only in a team, not in "New task" | required, with at least one |
 | `repositories` | where each repository is in the workspace, the folder for its worktrees and the branch where a task starts | no repositories |
-| `team` | folder of the database of the team. The server creates it and makes one copy a day in it. It refuses a folder that other users can open. Its path has at most 93 bytes. The page then shows the team, where you create its projects and bots and turn the bots on and off | the server has no database |
+| `team` | folder of the database of the team. The server creates it and makes one copy a day in it. It refuses a folder that other users can open. Its path has at most 93 bytes. The page then shows the team, where you create its projects and bots and turn the bots on and off. The server types the messages of the team in the terminals of its bots, one turn at a time. A team that already had messages waiting starts paused | the server has no database |
 
 An invalid value stops the reading, and the error begins with the field, such as `repositories[0].path`. So does a field with a wrong name.
 

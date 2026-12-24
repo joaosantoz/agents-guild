@@ -1,0 +1,194 @@
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import type { TestContext } from "node:test";
+import { createClaude } from "../server/adapters/claude/agent.ts";
+import { createFolders } from "../server/adapters/files/folders.ts";
+import { openTeam, type OpenTeam } from "../server/adapters/sqlite/team.ts";
+import { type Address, formatAddress } from "../server/core/ports/address.ts";
+import { type Conversations, type Entry, marksIn } from "../server/core/ports/conversations.ts";
+import type { ReportedStatus, SendReport, Session, Terminal } from "../server/core/ports/terminals.ts";
+import { createDelivering, type Delivering, type DeliveringOptions } from "../server/core/team/delivering.ts";
+import { deliveryRules } from "../server/core/team/queue.ts";
+import { labelsOf } from "../server/core/team/rules.ts";
+import { createSessions } from "../server/core/team/sessions.ts";
+import { createTeamQueue, type TeamQueue } from "../server/core/team/team-queue.ts";
+import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
+import { FakeTerminals } from "./team-world.ts";
+
+type Sent = { readonly to: string; readonly text: string; readonly onlyIfIdle: boolean };
+type State = ReportedStatus["state"];
+type Told = Entry extends infer One ? (One extends Entry ? Omit<One, "id" | "atMilliseconds"> : never) : never;
+
+export const complete: Told = { kind: "ended", how: "complete", reason: null, isTemporary: false };
+export const failed = (isTemporary: boolean | "unknown"): Told => ({ kind: "ended", how: "failed", reason: "Example", isTemporary });
+export const interrupted: Told = { kind: "ended", how: "interrupted", reason: null, isTemporary: false };
+
+const settle = async () => {
+  for (let count = 0; count < 30; count += 1) await new Promise((resolve) => setImmediate(resolve));
+};
+
+class TypingTerminals extends FakeTerminals {
+  sent: readonly Sent[] = [];
+  reads = 0;
+  onSend: (sent: Sent) => Promise<SendReport> = async () => ({ kind: "started" });
+
+  override async read(address: Address): Promise<Terminal | null> {
+    this.reads += 1;
+    return super.read(address);
+  }
+
+  async send(address: Address, text: string, { onlyIfIdle }: { readonly onlyIfIdle: boolean }): Promise<SendReport> {
+    const sent = { to: formatAddress(address), text, onlyIfIdle };
+    this.sent = [...this.sent, sent];
+    return this.onSend(sent);
+  }
+}
+
+export async function deliveringWorld(context: TestContext, names: readonly string[] = ["ana", "bia", "cid"], options: { readonly deliversRooms?: boolean } = {}) {
+  const folder = temporaryFolder(context);
+  const clock = { now: 1_000_000_000 };
+  const terminals = new TypingTerminals();
+  const talks = new Map<string, Entry[]>();
+  const errors: string[] = [];
+  const typed = new Set<string>();
+  const uses = new Map<string, number>();
+  const boxes: { of: DeliveringOptions["boxOf"]; release: (address: string, createdAtMilliseconds: number) => void } = { release: () => undefined, of: ({ address }) => ({ wasStopped: false, hasTypedText: typed.has(formatAddress(address)), uses: uses.get(formatAddress(address)) ?? 0 }) };
+  const broken = { conversations: false };
+  const during = { read: (): unknown => null };
+  const timers = new Set<{ readonly at: number; readonly run: () => void }>();
+  let marks = 0;
+  let team: OpenTeam | null = null;
+  let delivering: Delivering | null = null;
+  let actions: TeamQueue | null = null;
+  const released: string[] = [];
+  let changes = 0;
+  let runs = 0;
+
+  const talk = (place: string) => talks.get(place) ?? talks.set(place, []).get(place) ?? assert.fail();
+  const requireReadable = () => assert.ok(!broken.conversations, "the conversation can't be read");
+  const conversations: Conversations = {
+    exists: async () => true,
+    readPage: () => assert.fail(),
+    find: async (place, mark) => {
+      requireReadable();
+      const entries = talk(place);
+      const index = entries.findLastIndex((entry) => entry.kind === "received" && marksIn(entry.text).includes(mark));
+      return index === -1 ? null : { conversation: `talk of ${place}`, position: String(index), arrivedAtMilliseconds: entries[index]?.atMilliseconds ?? 0 };
+    },
+    read: async (place, _conversation, position) => {
+      requireReadable();
+      during.read();
+      const entries = talk(place);
+      const startsAgain = Number(position) > entries.length;
+      const first = startsAgain ? 0 : Number(position);
+      const end = Math.min(first + 2, entries.length);
+      return { entries: entries.slice(first, end), position: String(end), startsAgain, hasMore: end < entries.length };
+    },
+  };
+
+  const after = (milliseconds: number, run: () => void) => {
+    const timer = { at: clock.now + milliseconds, run };
+    timers.add(timer);
+    return () => void timers.delete(timer);
+  };
+  const opened = () => team ?? assert.fail();
+  const loop = () => delivering ?? assert.fail();
+  const nameOf = (bot: number) => names[bot - 1] ?? assert.fail();
+  const placeOf = (bot: number) => join(folder, nameOf(bot));
+
+  async function start(): Promise<void> {
+    team = await openTeam({ rules: deliveryRules, folder: join(folder, "team"), now: () => clock.now });
+    const { id, store, sessions, queue } = team;
+    const agent = createClaude(["claude"]);
+    const programs = new Map([["claude", { agent, conversations }]]);
+    const live = createSessions({ team: id, store, sessions, terminals, folders: createFolders(), agents: [agent], programs, now: () => clock.now, newConversation: () => assert.fail() });
+    const sight = { team: id, live, programs, deliversRooms: options.deliversRooms ?? true, boxOf: (session: Session) => boxes.of(session) };
+    delivering = createDelivering({
+      ...sight, live, sessions, queue, terminals,
+      now: () => clock.now,
+      after,
+      newMark: () => `m${(marks += 1)}`,
+      onError: (bot, error) => void errors.push(`${bot} ${error instanceof Error ? error.message : String(error)}`),
+      onChange: () => void (changes += 1),
+    });
+    actions = createTeamQueue({
+      sight, sessions, queue, delivering,
+      terminals: () => terminals.live(),
+      release: (address, createdAtMilliseconds) => {
+        released.push(address);
+        boxes.release(address, createdAtMilliseconds);
+      },
+      onChange: () => void (changes += 1),
+      now: () => clock.now,
+      newRun: () => `run${(runs += 1)}`,
+      after,
+    });
+  }
+
+  async function stop(): Promise<void> {
+    await loop().stop();
+    timers.clear();
+    await opened().close();
+    team = null;
+  }
+
+  function openBot(bot: number): void {
+    const session = opened().sessions.begin(bot, `talk of ${placeOf(bot)}`, clock.now);
+    const terminal = terminals.add({ labels: labelsOf(opened().id, session), command: ["claude"], foregroundProgram: "claude", directory: placeOf(bot), status: { state: "idle", program: "claude", blockedKind: null, message: null }, statusChangedAtMilliseconds: clock.now, turn: 1 });
+    opened().sessions.locate(session, terminal.session);
+  }
+
+  await start();
+  opened().store.createProject({ name: "one", cardPrefix: "ONE" });
+  names.forEach((name, index) => {
+    mkdirSync(join(folder, name));
+    assert.equal(opened().store.createBot({ project: 1, name, agent: "claude", folder: join(folder, name), description: "", reusesFolder: false }, clock.now).kind, "created");
+    openBot(index + 1);
+  });
+  context.after(async () => {
+    if (team) await stop();
+  });
+
+  const path = join(folder, "team", "team.db");
+  const terminalOf = (bot: number) => String(rowsIn(path, `select address from session where bot = ${bot} and ended_ms is null`).flat()[0]);
+  const look = async (...bots: readonly number[]) => {
+    bots.forEach((bot) => loop().look(bot));
+    await settle();
+  };
+  const tell = (bot: number, ...entries: readonly Told[]) => void talk(placeOf(bot)).push(...entries.map((entry, index) => ({ ...entry, id: `${clock.now}/${talk(placeOf(bot)).length + index}`, atMilliseconds: clock.now }) as Entry));
+  const status = (bot: number, state: State) => terminals.change(terminalOf(bot), { status: { state, program: "claude", blockedKind: null, message: null }, statusChangedAtMilliseconds: clock.now });
+
+  return {
+    clock, terminals, conversations, errors, typed, uses, boxes, broken, during, timers, start, stop, settle, look, tell, status, openBot, terminalOf, path,
+    team: opened, loop, released, changes: () => changes, queue: () => actions ?? assert.fail(), talk: (bot: number) => talk(placeOf(bot)),
+    lookAtAll: async () => {
+      loop().lookAtAll();
+      await settle();
+    },
+    advance: async (milliseconds: number) => {
+      const end = clock.now + milliseconds;
+      for (;;) {
+        const next = [...timers].filter(({ at }) => at <= end).toSorted((one, other) => one.at - other.at)[0];
+        if (!next) break;
+        clock.now = Math.max(clock.now, next.at);
+        timers.delete(next);
+        next.run();
+        await settle();
+      }
+      clock.now = end;
+    },
+    receives: (bot: number) => {
+      const text = terminals.sent.findLast(({ to }) => to === terminalOf(bot))?.text ?? assert.fail("nothing was sent");
+      tell(bot, { kind: "received", text });
+      status(bot, "working");
+    },
+    fromUser: (text: string, ...to: readonly number[]) => opened().queue.saveUserMessage({ project: 1, to, text }, clock.now),
+    fromBot: (from: number, to: number, text = "hello") => opened().store.saveMessage({ session: Number(rowsIn(path, `select id from session where bot = ${from} and ended_ms is null`).flat()[0]), to: [nameOf(to)], text }, clock.now),
+    states: () => rowsIn(path, "select state from delivery order by id").flat(),
+    reasons: () => rowsIn(path, "select reason from delivery order by id").flat(),
+    held: (bot: number) => rowsIn(path, `select held from session where bot = ${bot} order by id desc limit 1`).flat()[0],
+    rows: (sql: string) => rowsIn(path, sql),
+    write: (sql: string) => writeIn(path, sql),
+  };
+}

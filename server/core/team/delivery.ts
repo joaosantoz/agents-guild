@@ -118,7 +118,7 @@ const rules: Rules = {
 };
 
 export function newDelivery(id: number, author: Author): Delivery {
-  return { id, author, state: "waiting", session: null, marks: [], reason: null, arrivedAtMilliseconds: null, endedAtMilliseconds: null, retries: noRetries };
+  return { id, room: null, author, state: "waiting", session: null, marks: [], reason: null, arrivedAtMilliseconds: null, endedAtMilliseconds: null, retries: noRetries };
 }
 
 export function afterEvent<Kind extends DeliveryEvent["kind"]>(delivery: Delivery, event: EventOf<Kind> & { readonly kind: Kind }, now: number): Change | null {

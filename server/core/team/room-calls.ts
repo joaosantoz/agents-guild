@@ -29,7 +29,8 @@ export function callsOf({ author, text, depth, members, lastWriter }: NewRoomMes
 
 export const depthOfAnswer = (depthsOfCalls: readonly number[]): number => Math.min(...depthsOfCalls) + 1;
 
-export function refusalOfCallAgain(state: DeliveryState, hasOpenCall: boolean): CallAgainRefusal | null {
+export function refusalOfCallAgain({ state, hasCallsToBring, hasOpenCall }: { readonly state: DeliveryState; readonly hasCallsToBring: boolean; readonly hasOpenCall: boolean }): CallAgainRefusal | null {
   if (state !== "failed" && state !== "interrupted") return "turnNotFailed";
+  if (!hasCallsToBring) return "alreadyCalledAgain";
   return hasOpenCall ? "anotherCallOpen" : null;
 }

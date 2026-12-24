@@ -29,8 +29,9 @@ export interface SessionStore {
   begin(bot: number, conversation: string, nowMilliseconds: number): number;
   locate(session: number, terminal: Session): void;
   end(session: number, nowMilliseconds: number, offReason: OffReason | null): void;
-  turnOff(bot: number, reason: OffReason | null): void;
+  turnOff(bot: number, reason: OffReason | null, nowMilliseconds: number): void;
   startRemoval(bot: number, nowMilliseconds: number): void;
+  saveBox(terminal: Session, held: "stopped" | "typed text" | null): void;
   isSending(bot: number): boolean;
   doubtSending(bot: number, nowMilliseconds: number): void;
   saveConversation(session: number, conversation: string, arrivedAtMilliseconds: number): "saved" | "older" | "ofAnotherBot";

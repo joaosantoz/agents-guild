@@ -268,8 +268,9 @@ test("real hc: a message goes once to an agent that this server saw start, waits
 });
 
 test("real hc: no key typed while the link to a machine is frozen reaches it, and the page is told", { skip: hc === null && "hc isn't installed" }, async (context) => {
-  const far = privateSession(context, hc ?? "");
+  // The first one opened closes first. A near that is still open connects again, and that starts far again.
   const near = privateSession(context, hc ?? "");
+  const far = privateSession(context, hc ?? "");
   const frozen = `${near.folder}/frozen`;
   const variables = Object.entries(far.options.environment).map(([name, value]) => `${name}='${value}'`);
   writeFileSync(`${near.folder}/via.sh`, `#!/bin/sh\nexec env -i ${variables.join(" ")} '${process.execPath}' '${root}tests/fakes/link.ts' '${frozen}' "$1"\n`);
@@ -314,4 +315,47 @@ test("real hc: no key typed while the link to a machine is frozen reaches it, an
   await type("c");
   await until(() => received().endsWith("c"));
   assert.equal(received(), "ac");
+});
+
+test("real hc: a menu opened with Enter holds the message box, and a turn that begins with Enter doesn't", { skip: hc === null && "hc isn't installed" }, async (context) => {
+  const session = privateSession(context, hc ?? "");
+  const stand = `${session.folder}/droid`;
+  writeFileSync(stand, `#!/bin/sh\nstty -echo\n${statusCommand("idle")}\nwhile IFS= read -r line; do\n  echo "$line" >> ${session.folder}/lines\n  case "$line" in look*|*example*) ${statusCommand("working")}; sleep 0.3; ${statusCommand("idle")};; esac\ndone\n`);
+  chmodSync(stand, 0o755);
+  const { origin, token, states } = await run(context, session, { agents: { droid: [stand] } });
+  await until(() => states.at(-1)?.terminals === "connected");
+  const { address } = JSON.parse(session.run("run", "--bg", "--json", "--no-parent", "--", stand));
+  const agent = () => states.at(-1)?.agents.find((each) => each.address === address);
+  await until(() => agent()?.status === "idle");
+  assert.equal(agent()?.heldBecause, null);
+  const createdAtMilliseconds = agent()?.createdAtMilliseconds;
+  const socket = new WebSocket(`${origin.replace("http", "ws")}/api/terminals/${address}/${createdAtMilliseconds}`, ["agents-guild", `token.${token}`], { origin });
+  let screen = "";
+  socket.on("open", () => socket.send(JSON.stringify({ type: "resize", columns: 80, rows: 24 })));
+  socket.on("message", (data) => {
+    screen += String(data);
+    if (String(data).includes("\u001b[c")) socket.send(JSON.stringify({ type: "input", data: "\u001b[?1;2c", beat: 0 }));
+  });
+  await until(() => screen.includes("\u001b[2J"));
+  socket.send(JSON.stringify({ type: "ping" }));
+  await until(() => screen.includes('"type":"beat"'));
+  const type = (text: string) => [...text].forEach((data) => socket.send(JSON.stringify({ type: "input", data, beat: 1 })));
+  const lines = () => (existsSync(`${session.folder}/lines`) ? readFileSync(`${session.folder}/lines`, "utf8") : "");
+  const send = async (id: number) => {
+    const response = await fetch(`${origin}/api/agents/${address}/messages`, { method: "POST", headers: { Origin: origin, Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ id: `${id}`.padStart(36, "0"), createdAtMilliseconds, text: "example" }) });
+    return JSON.parse(await response.text());
+  };
+  const hasWorked = (since: number) => states.slice(since).some(({ agents }) => agents.some((each) => each.address === address && each.status === "working"));
+  type("look\r");
+  await until(() => hasWorked(0) && lines() === "look\n" && agent()?.status === "idle" && agent()?.heldBecause === null);
+  type("/model\r");
+  await until(() => lines() === "look\n/model\n" && agent()?.heldBecause === "typedText");
+  assert.deepEqual(await send(1), { kind: "refused", reason: "The terminal may have typed text or an open menu. Nothing was typed." });
+  await new Promise((resolve) => setTimeout(resolve, 2100));
+  const since = states.length;
+  type("look again\r");
+  await until(() => hasWorked(since) && lines().endsWith("look again\n") && agent()?.status === "idle" && agent()?.heldBecause === null);
+  assert.equal((await send(2)).kind, "sent");
+  await until(() => lines().endsWith("example\n"));
+  assert.equal(lines(), "look\n/model\nlook again\nexample\n");
 });

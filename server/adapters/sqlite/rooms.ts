@@ -1,9 +1,11 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import type { DeliveryState } from "../../core/ports/deliveries.ts";
 import { isValidRoomName, normalName } from "../../core/ports/names.ts";
-import type { RoomRules, RoomStore } from "../../core/ports/rooms.ts";
+import type { CalledBots, RoomRules, RoomStore, SavedUserMessage } from "../../core/ports/rooms.ts";
 import type { Deliveries } from "./deliveries.ts";
 import { inTransaction } from "./rows.ts";
+
+const postOf = (room: number, text: string) => ({ room, author: { kind: "user" }, text, depth: 0 }) as const;
 
 export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf, rooms: queue }: Deliveries, rules: RoomRules): RoomStore {
   const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
@@ -12,6 +14,22 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
   const roomOf = (id: number) => one("select id, project from room where id = ? and removed_ms is null", id);
   const isNameTaken = (project: number, name: string, except: number) => exists("select 1 from room where project = ? and name = ? and id <> ? and removed_ms is null", project, name, except);
   const isBotOf = (project: number, bot: number) => exists("select 1 from bot where id = ? and project = ? and removed_ms is null and removing_ms is null", bot, project);
+
+  function calledBy(room: number, text: string): CalledBots {
+    const { mentions, absent } = queue.callsOf(postOf(room, text));
+    return {
+      bots: mentions.filter(({ kind }) => kind === "call").map(({ bot }) => bot),
+      absent: absent && { name: String(one("select name from bot where id = ?", absent.bot)?.["name"]), because: absent.because },
+    };
+  }
+
+  function savedWith(request: string, room: number, text: string): SavedUserMessage | null {
+    const saved = one("select id, room, text from message where request = ?", request);
+    if (!saved) return null;
+    if (saved["room"] !== room || saved["text"] !== text) return { kind: "requestReused" };
+    const message = Number(saved["id"]);
+    return { kind: "saved", message, bots: database.prepare("select bot from mention where message = ? and kind = 'call' order by position").all(message).map(({ bot }) => Number(bot)) };
+  }
 
   function join(room: number, bot: number): void {
     write(
@@ -75,12 +93,20 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
         return "removed";
       }),
 
-    saveMessage: ({ room, text }, nowMilliseconds) =>
+    callsIn: (room, text) => (roomOf(room) ? calledBy(room, text) : null),
+
+    saveMessage: ({ room, text, request, expected }, nowMilliseconds) =>
       inTransaction(database, () => {
+        const earlier = savedWith(request, room, text);
+        if (earlier) return earlier;
         if (!roomOf(room)) return { kind: "roomNotFound" };
-        const saved = queue.post({ room, author: { kind: "user" }, text, depth: 0 }, nowMilliseconds);
-        saved.mentions.filter(({ kind }) => kind === "call").forEach(({ bot }) => releasePairsOf(bot, nowMilliseconds));
-        return saved;
+        const calls = calledBy(room, text);
+        const isAsExpected = calls.bots.every((bot) => expected.includes(bot)) && expected.every((bot) => calls.bots.includes(bot));
+        if (!isAsExpected) return { kind: "callsChanged", calls };
+        const { message } = queue.post(postOf(room, text), nowMilliseconds);
+        write("update message set request = ? where id = ?", request, message);
+        calls.bots.forEach((bot) => releasePairsOf(bot, nowMilliseconds));
+        return { kind: "saved", message, bots: calls.bots };
       }),
 
     callAgain: (delivery) =>
@@ -89,9 +115,12 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
         if (!row) return { kind: "notFound" };
         if (row["member"] === null) return { kind: "notMember" };
         const [room, bot] = [Number(row["room"]), Number(row["bot"])];
-        const refusal = rules.refusalOfCallAgain(row["state"] as DeliveryState, exists("select 1 from delivery where room = ? and bot = ? and ended_ms is null", room, bot));
+        const refusal = rules.refusalOfCallAgain({
+          state: row["state"] as DeliveryState,
+          hasCallsToBring: exists("select 1 from mention where carried_by = ? and waits = 0", delivery),
+          hasOpenCall: exists("select 1 from delivery where room = ? and bot = ? and ended_ms is null", room, bot),
+        });
         if (refusal) return { kind: refusal };
-        if (!exists("select 1 from mention where carried_by = ?", delivery)) return { kind: "alreadyCalledAgain" };
         queue.waitAgain(delivery);
         return queue.deliver(room, bot);
       }),

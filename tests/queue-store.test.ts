@@ -17,7 +17,7 @@ import { rowsIn, temporaryFolder, withDatabase, writeIn } from "./team-folders.t
 
 const minute = 60 * 1000;
 const hour = 60 * minute;
-const seen: Seen = { session: 1, isReady: true, hasTypedText: false, terminal: null, status: "idle" };
+const seen: Seen = { session: 1, deliversRooms: true, isReady: true, hasTypedText: false, terminal: null, status: "idle" };
 const failure = (isTemporary: boolean | "unknown"): Turn => ({ kind: "failed", reason: "Example", isTemporary });
 const program = fileURLToPath(new URL("fakes/queue-writer.ts", import.meta.url));
 
@@ -86,7 +86,7 @@ test("nothing leaves if the session changed, is held or is closed, or if the tea
   writeIn(path, "update session set held = 'stopped' where id = 1");
   assert.equal(claim("m"), null);
   queue.emptyBox(1);
-  sessions.turnOff(1, null);
+  sessions.turnOff(1, null, 1);
   assert.equal(claim("m"), null);
   writeIn(path, "update bot set is_on = 1, removing_ms = 1 where id = 1");
   assert.equal(claim("m"), null);
@@ -351,8 +351,10 @@ const held = "insert into pair_hold (first_bot, second_bot, held_ms) values (1, 
 const inRoom = `insert into room (project, name, created_ms) values (1, 'plans', 1); insert into member (room, project, bot, position, joined_after, seen) values (1, 1, 1, 1, 0, 0), (1, 1, 2, 2, 0, 0);
   insert into message (project, author, text, created_ms, room) values (1, 'user', 'a', 1, 1), (1, 'user', 'b', 1, 1); insert into mention (message, bot, position, kind, waits) values (1, 1, 0, 'call', 1), (2, 1, 0, 'call', 1); insert into delivery (message, project, bot, room) values (1, 1, 1, 1);`;
 const sendingInRoom = `${inRoom} insert into mark (text, delivery, kind, sending_ms) values ('one', 1, 'message', 1); update delivery set state = 'sending', session = 1, mark = 'one', sending_ms = 1, read_from = 0, read_to = 1, answer_depth = 1; update mention set waits = 0, carried_by = 1 where message = 1;`;
+const failedInRoom = `${sendingInRoom} update delivery set state = 'failed', ended_ms = 1; update mention set waits = 0;`;
+const overLimit = `${inRoom} delete from delivery; update mention set kind = 'over the limit', waits = 0;`;
 
-([["claim", waiting], ["claim", inRoom], ["arrive", sendingInRoom], ["refuseInRoom", `${sendingInRoom} insert into delivery (message, project, bot, room) values (2, 1, 1, 1);`], ["writeInRoom", inRoom], ["removeRoom", inRoom], ["fail", sent("arrived")], ["finish", sent("arrived")], ["sendAgain", sent("unconfirmed")], ["remove", sent("arrived")], ["write", held]] as const).forEach(([action, sql]) => test(`${action}${sql.includes("into room") ? " in a room" : ""}: a process killed at any write leaves all of it or nothing`, { timeout: 60_000 }, async (context) => {
+([["claim", waiting], ["claim", inRoom], ["arrive", sendingInRoom], ["refuseInRoom", `${sendingInRoom} insert into delivery (message, project, bot, room) values (2, 1, 1, 1);`], ["writeInRoom", inRoom], ["callAgain", failedInRoom], ["callOverLimit", overLimit], ["removeRoom", inRoom], ["fail", sent("arrived")], ["finish", sent("arrived")], ["sendAgain", sent("unconfirmed")], ["remove", sent("arrived")], ["write", held]] as const).forEach(([action, sql]) => test(`${action}${sql.includes("into room") ? " in a room" : ""}: a process killed at any write leaves all of it or nothing`, { timeout: 60_000 }, async (context) => {
   const { path, folder, close } = await team(context);
   writeIn(path, sql);
   await close();

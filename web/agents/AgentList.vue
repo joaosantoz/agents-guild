@@ -1,8 +1,17 @@
 <script setup lang="ts">
+import { ref } from "vue";
+import type { Ask } from "../connection.ts";
+import TaskChanges from "../tasks/TaskChanges.vue";
 import type { AgentRow } from "./rows.ts";
 
-defineProps<{ readonly rows: readonly AgentRow[] }>();
+defineProps<{ readonly rows: readonly AgentRow[]; readonly ask: Ask }>();
 defineEmits<{ open: [row: AgentRow] }>();
+
+const shown = ref<ReadonlySet<string>>(new Set());
+
+function toggle(key: string): void {
+  shown.value = shown.value.has(key) ? new Set([...shown.value].filter((other) => other !== key)) : new Set([...shown.value, key]);
+}
 </script>
 
 <template>
@@ -19,7 +28,9 @@ defineEmits<{ open: [row: AgentRow] }>();
           <span v-if="!row.isReachable">Unreachable<template v-if="row.elapsed"> · </template></span>{{ row.elapsed }}
         </p>
       </div>
+      <button v-if="row.isTask" type="button" class="toggle" :aria-expanded="shown.has(row.key)" :disabled="!row.isReachable && !shown.has(row.key)" @click="toggle(row.key)">Changes</button>
       <button type="button" class="open" :disabled="!row.isReachable" @click="$emit('open', row)">Open</button>
+      <TaskChanges v-if="shown.has(row.key)" :address="row.address" :created-at-milliseconds="row.createdAtMilliseconds" :ask="ask" />
     </li>
   </ul>
 </template>

@@ -16,10 +16,11 @@ export type Situation = {
   readonly terminal: NoMessageBox | "anotherTerminal" | null;
   readonly status: ReportedStatus["state"] | null;
   readonly failedTurnsInRow: number;
+  readonly deliversRooms: boolean;
 };
 
 export type Obstacle =
-  | { readonly kind: "paused" | "botOff" | "botStarting" | "inAnotherTurn" | "working" | "questionOpen" | "unknownStatus" | "twoFailedTurns" }
+  | { readonly kind: "paused" | "botOff" | "botStarting" | "inAnotherTurn" | "working" | "questionOpen" | "unknownStatus" | "twoFailedTurns" | "roomsWithoutAnswers" }
   | { readonly kind: "boxMayHaveText"; readonly because: NonNullable<Situation["held"]> }
   | { readonly kind: "terminal"; readonly because: NonNullable<Situation["terminal"]> }
   | { readonly kind: "tooEarly"; readonly untilMilliseconds: number }
@@ -44,6 +45,7 @@ function obstacleOfPair(delivery: Delivery, limit: PairLimit): Obstacle | null {
 }
 
 export function obstacleOf(delivery: Delivery, situation: Situation, limit: PairLimit, now: number): Obstacle | null {
+  if (delivery.room !== null && !situation.deliversRooms) return { kind: "roomsWithoutAnswers" };
   const ofBot = obstacleOfBot(situation, delivery);
   if (ofBot) return ofBot;
   const { nextAtMilliseconds: next } = delivery.retries;
@@ -53,10 +55,11 @@ export function obstacleOf(delivery: Delivery, situation: Situation, limit: Pair
   return isTry ? null : obstacleOfPair(delivery, limit);
 }
 
+const letsOthersPass: readonly Obstacle["kind"][] = ["limitOfPair", "pairHeld", "roomsWithoutAnswers"];
 const isFromUser = ({ author }: Delivery): number => Number(author.kind === "user");
 
 export function nextDelivery(waiting: readonly Delivery[], obstacleFor: (delivery: Delivery) => Obstacle | null): Delivery | null {
   const inOrder = waiting.toSorted((one, other) => isFromUser(other) - isFromUser(one) || one.id - other.id);
-  const first = inOrder.map((delivery) => ({ delivery, obstacle: obstacleFor(delivery) })).find(({ obstacle }) => obstacle?.kind !== "limitOfPair" && obstacle?.kind !== "pairHeld");
+  const first = inOrder.map((delivery) => ({ delivery, obstacle: obstacleFor(delivery) })).find(({ obstacle }) => !obstacle || !letsOthersPass.includes(obstacle.kind));
   return first && !first.obstacle ? first.delivery : null;
 }

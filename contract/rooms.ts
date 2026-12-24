@@ -1,0 +1,55 @@
+export type RoomCallsRequest = { readonly text: string };
+
+export type RoomCallsAnswer = {
+  readonly bots: readonly number[];
+  readonly absent: { readonly name: string; readonly because: "left" | "removed" } | null;
+};
+
+export type RoomMessageRequest = { readonly id: string; readonly text: string; readonly bots: readonly number[] };
+
+export type RoomMessageAnswer = { readonly message: number; readonly bots: readonly number[] };
+
+export type CallsChangedAnswer = {
+  readonly error: { readonly code: "calls_changed"; readonly message: string };
+  readonly calls: RoomCallsAnswer;
+};
+
+export type CallOverLimitRequest = { readonly bot: number };
+
+export type RoomCallAnswer = { readonly kind: "called" | "joinedWaitingCall" | "alreadyCalled" };
+
+export type RoomCallState = "waiting" | "sending" | "arrived" | "unconfirmed" | "finished" | "failed" | "interrupted" | "cancelled";
+
+type CallReason = { readonly reason: string | null; readonly detail: string | null };
+
+export type RoomView = {
+  readonly id: number;
+  readonly project: number;
+  readonly name: string;
+  readonly members: readonly number[];
+  readonly lastMessage: number;
+  readonly lastCall: number;
+  readonly openCalls: readonly (CallReason & { readonly bot: number; readonly delivery: number; readonly message: number; readonly state: RoomCallState; readonly waitingMessages: number })[];
+};
+
+export type RoomCallView = CallReason & {
+  readonly bot: number;
+  readonly name: string;
+  readonly kind: "call" | "over the limit";
+  readonly delivery: number | null;
+  readonly state: RoomCallState | null;
+};
+
+export type RoomMessageView = {
+  readonly id: number;
+  readonly atMilliseconds: number;
+  readonly author: { readonly kind: "user" | "app"; readonly name: null } | { readonly kind: "bot"; readonly bot: number; readonly name: string };
+  readonly text: string;
+  readonly calls: readonly RoomCallView[];
+};
+
+export type RoomMessagesAnswer = { readonly messages: readonly RoomMessageView[]; readonly hasMore: boolean };
+
+export type NewRoomRequest = { readonly project: number; readonly name: string; readonly members: readonly number[] };
+
+export type NewRoomAnswer = { readonly id: number };

@@ -9,6 +9,7 @@ import { afterEvent } from "../server/core/team/delivery.ts";
 import { chooseDelivery, deliveryRules } from "../server/core/team/queue.ts";
 import { goOnText, textToSend } from "../server/core/team/text.ts";
 import { conversationRoute } from "../server/http/conversation.ts";
+import { writeInRoom } from "./room-messages.ts";
 import { temporaryFolder, writeIn } from "./team-folders.ts";
 
 const received = (text: string, id = "r"): Entry => ({ kind: "received", id, atMilliseconds: 1, text });
@@ -38,7 +39,7 @@ async function place(context: TestContext) {
     },
   };
   const read = createConversation({ sessions, queue, programs: new Map([["claude", { conversations }]]) });
-  const claim = (mark: string, bot = 1) => queue.claim(bot, (line) => chooseDelivery(line, { session: bot, isReady: true, hasTypedText: false, terminal: null, status: "idle" }, mark, 1), 1) ?? assert.fail();
+  const claim = (mark: string, bot = 1) => queue.claim(bot, (line) => chooseDelivery(line, { session: bot, deliversRooms: true, isReady: true, hasTypedText: false, terminal: null, status: "idle" }, mark, 1), 1) ?? assert.fail();
   return {
     folder, sessions, queue, store, rooms, asked, files, read, claim,
     path: join(folder, "team", "team.db"),
@@ -88,7 +89,7 @@ test("a new try is a message of the app, and an entry with two messages gives tw
 test("a room delivery says its room, with the present name, also after the room is removed, and has no author", async (context) => {
   const { rooms, claim, queue, entries, store } = await place(context);
   rooms.createRoom({ project: 1, name: "plans", members: [1, 2] }, 1);
-  rooms.saveMessage({ room: 1, text: "@ana hello" }, 1);
+  writeInRoom(rooms, 1, "@ana hello", 1);
   const { text } = claim("m");
   const room = { kind: "room", id: "r", atMilliseconds: 1, text, cutFrom: null, room: 1, roomName: "plans", delivery: 1, state: "sending" };
   assert.deepEqual(await entries(received(text)), [room]);
@@ -152,7 +153,7 @@ test("the position of an older conversation, of another bot or of a path starts 
 test("a bot that is off shows its last conversation, and one without a conversation shows an empty one", async (context) => {
   const { read, sessions, files, show } = await place(context);
   show(received("typed"));
-  sessions.turnOff(1, null);
+  sessions.turnOff(1, null, 1);
   sessions.end(1, 1, null);
   const off = await read(1, null, "back");
   assert.equal(typeof off !== "string" && off.entries.length, 1);

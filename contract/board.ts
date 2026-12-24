@@ -1,0 +1,122 @@
+export const cardPlaces = ["backlog", "todo", "doing", "done"] as const;
+export const cardPriorities = ["urgent", "high", "medium", "low"] as const;
+export const cardTypes = ["bug", "feature", "improvement", "task", "discovery", "tech-debt"] as const;
+
+export type CardPlace = (typeof cardPlaces)[number];
+export type CardPriority = (typeof cardPriorities)[number];
+export type CardType = (typeof cardTypes)[number];
+
+type Changing = { readonly card: string; readonly version: number };
+
+export type BoardAction =
+  | { readonly kind: "listCards"; readonly place: CardPlace | null; readonly bot: string | null; readonly isApproved: boolean | null; readonly isNewestFirst: boolean }
+  | { readonly kind: "showCard"; readonly card: string }
+  | { readonly kind: "createCard"; readonly title: string; readonly details: string; readonly doneWhen: string; readonly priority: CardPriority | null; readonly type: CardType | null; readonly bot: string | null; readonly ideaOf: string | null }
+  | (Changing & { readonly kind: "editCard"; readonly title?: string; readonly details?: string; readonly doneWhen?: string; readonly priority?: CardPriority | null; readonly type?: CardType | null })
+  | (Changing & { readonly kind: "moveCard"; readonly place: CardPlace; readonly before: string | null })
+  | (Changing & { readonly kind: "orderCard"; readonly before: string | null })
+  | (Changing & { readonly kind: "assignCard"; readonly bot: string | null })
+  | (Changing & { readonly kind: "approveCard"; readonly reason: string })
+  | (Changing & { readonly kind: "unapproveCard"; readonly reason: string })
+  | { readonly kind: "commentCard"; readonly card: string; readonly text: string };
+
+export type CommandCardLine = {
+  readonly key: string;
+  readonly version: number;
+  readonly title: string;
+  readonly place: CardPlace;
+  readonly bot: string | null;
+  readonly priority: CardPriority | null;
+  readonly type: CardType | null;
+  readonly approval: "none" | "approved" | "changedSince";
+};
+
+export type CommandCardChange = {
+  readonly author: string;
+  readonly field: string;
+  readonly previous: string | null;
+  readonly value: string | null;
+  readonly reason: string | null;
+  readonly createdAtMilliseconds: number;
+};
+
+export type CommandCard = Omit<CommandCardLine, "approval"> & {
+  readonly details: string;
+  readonly doneWhen: string;
+  readonly isFixed: boolean;
+  readonly createdBy: string;
+  readonly ideaOf: string;
+  readonly approval: { readonly author: string; readonly createdAtMilliseconds: number; readonly changedSince: readonly CommandCardChange[] } | null;
+  readonly history: readonly CommandCardChange[];
+};
+
+export type BoardAnswer =
+  | { readonly kind: "cards"; readonly cards: readonly CommandCardLine[]; readonly leftOut: number }
+  | { readonly kind: "card"; readonly card: CommandCard }
+  | { readonly kind: "cardSaved"; readonly change: "created" | "changed" | "unchanged"; readonly key: string; readonly version: number }
+  | { readonly kind: "commented"; readonly key: string }
+  | { readonly kind: "stale"; readonly card: CommandCard };
+
+export type CardField = "created" | "title" | "details" | "done_when" | "place" | "order" | "fixed" | "priority" | "kind" | "bot" | "approval" | "comment" | "removed";
+
+export type CardAuthor = { readonly kind: "user" | "app" } | { readonly kind: "bot"; readonly bot: number };
+
+export type CardChangeView = {
+  readonly id: number;
+  readonly author: CardAuthor;
+  readonly field: CardField;
+  readonly previous: string | null;
+  readonly value: string | null;
+  readonly reason: string | null;
+  readonly createdAtMilliseconds: number;
+};
+
+type CardShared = {
+  readonly project: number;
+  readonly number: number;
+  readonly title: string;
+  readonly place: CardPlace;
+  readonly isFixed: boolean;
+  readonly priority: CardPriority | null;
+  readonly kind: CardType | null;
+  readonly bot: number | null;
+  readonly createdBy: number | null;
+  readonly ideaOf: number | null;
+  readonly version: number;
+};
+
+export type CardLineView = CardShared & { readonly approval: { readonly author: CardAuthor; readonly hasChangedSince: boolean } | null };
+
+export type CardDetailsView = CardShared & {
+  readonly details: string;
+  readonly doneWhen: string;
+  readonly approval: { readonly author: CardAuthor; readonly createdAtMilliseconds: number; readonly changedSince: readonly CardChangeView[] } | null;
+};
+
+export type BoardListAnswer = { readonly lines: readonly CardLineView[]; readonly doneCount: number; readonly managers: readonly number[] };
+export type CardAnswer = { readonly card: CardDetailsView; readonly history: readonly CardChangeView[] };
+export type ChangedCardAnswer = { readonly card: CardDetailsView | null };
+export type StaleCardAnswer = { readonly error: { readonly code: "stale"; readonly message: string }; readonly card: CardDetailsView };
+
+export type NewCardRequest = {
+  readonly id: string;
+  readonly title: string;
+  readonly details: string;
+  readonly doneWhen: string;
+  readonly priority: CardPriority | null;
+  readonly cardKind: CardType | null;
+  readonly bot: number | null;
+};
+
+export type NewCommentRequest = { readonly id: string; readonly text: string };
+
+export type CardActionRequest = { readonly version: number } & (
+  | { readonly action: "edit"; readonly title?: string; readonly details?: string; readonly doneWhen?: string; readonly priority?: CardPriority | null; readonly cardKind?: CardType | null }
+  | { readonly action: "assign"; readonly bot: number | null }
+  | { readonly action: "move"; readonly place: CardPlace; readonly before: number | null }
+  | { readonly action: "fix"; readonly isFixed: boolean }
+  | { readonly action: "approve" | "unapprove"; readonly reason?: string }
+  | { readonly action: "remove" }
+);
+
+export type ManagerRequest = { readonly project: number; readonly isManager: boolean };

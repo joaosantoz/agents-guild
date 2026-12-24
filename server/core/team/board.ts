@@ -14,7 +14,8 @@ export type BotProblem = { readonly kind: "botNotFound" | "botBeingRemoved"; rea
 export type CardRefusal =
   | TextProblem
   | BotProblem
-  | { readonly kind: "stale" | "unchanged"; readonly card: Card }
+  | { readonly kind: "stale"; readonly card: Card }
+  | { readonly kind: "unchanged"; readonly card: Card }
   | { readonly kind: "notYourCard" | "onlyUser" | "onlyManager" | "ownIdea" | "approvedByUser" | "notApproved" | "cardFixed" }
   | { readonly kind: "overFixedCard" | "notInColumn"; readonly number: number };
 

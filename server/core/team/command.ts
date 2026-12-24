@@ -1,28 +1,37 @@
+import type { BoardStore } from "../ports/board.ts";
 import type { Processes } from "../ports/processes.ts";
 import type { SessionStore } from "../ports/sessions.ts";
 import type { BotMessage, Store } from "../ports/store.ts";
 import type { Session, Terminals } from "../ports/terminals.ts";
+import { type BoardAction, type BoardAnswer, createBoardCommand } from "./board-command.ts";
+import { createBoard } from "./board.ts";
+import type { TeamQueue } from "./team-queue.ts";
 import { problemWithText } from "./text.ts";
+import { waitText } from "./wait-text.ts";
 
-export type Action =
+type MessageAction =
   | { readonly kind: "bots" }
   | { readonly kind: "message"; readonly to: readonly string[]; readonly text: string }
   | { readonly kind: "list" }
   | { readonly kind: "cancel"; readonly message: number };
+
+export type Action = MessageAction | BoardAction;
 
 export type Answer =
   | { readonly kind: "bots"; readonly bots: readonly { readonly name: string; readonly agent: string; readonly description: string; readonly isOn: boolean }[] }
   | { readonly kind: "saved"; readonly message: number; readonly deliveries: BotMessage["deliveries"] }
   | { readonly kind: "messages"; readonly messages: readonly BotMessage[] }
   | { readonly kind: "cancelled"; readonly bots: readonly string[] }
-  | { readonly kind: "refused"; readonly reason: string };
+  | BoardAnswer;
 
 export type CommandParts = {
   readonly store: Pick<Store, "botsBeside" | "saveMessage" | "messagesOf" | "cancelMessage">;
   readonly sessions: Pick<SessionStore, "bots" | "bot">;
   readonly terminals: Pick<Terminals, "read">;
   readonly processes: Processes;
+  readonly board: BoardStore;
   readonly now: () => number;
+  readonly queue?: Pick<TeamQueue, "whyWaits"> & { readonly changed: () => void };
 };
 
 export type TeamCommand = (process: number, action: Action) => Promise<Answer>;
@@ -32,7 +41,9 @@ const refused = (reason: string): Answer => ({ kind: "refused", reason });
 const notABot = refused("This command works only in the terminal of a bot of this team that is on.");
 const unknownCaller = refused("The server couldn't find out which bot is calling. Nothing was saved. Try again.");
 
-export function createTeamCommand({ store, sessions, terminals, processes, now }: CommandParts): TeamCommand {
+export function createTeamCommand({ store, sessions, terminals, processes, board, now, queue }: CommandParts): TeamCommand {
+  const onBoard = createBoardCommand(board, createBoard(board, now));
+
   async function programOf({ address, createdAtMilliseconds }: Session): Promise<number | null> {
     const terminal = address.machine === null ? await terminals.read(address) : null;
     const isTheSame = terminal?.isLive && terminal.session.createdAtMilliseconds === createdAtMilliseconds;
@@ -47,6 +58,14 @@ export function createTeamCommand({ store, sessions, terminals, processes, now }
     return programs.find((candidate) => program !== undefined && candidate.program === program)?.id ?? null;
   }
 
+  function withReasons(message: number, deliveries: BotMessage["deliveries"]): BotMessage["deliveries"] {
+    const reasons = deliveries.some(({ state }) => state === "waiting") ? queue?.whyWaits(message) : undefined;
+    return deliveries.map((delivery) => {
+      const reason = delivery.state === "waiting" ? reasons?.get(delivery.bot) : undefined;
+      return reason ? { ...delivery, reason: waitText(reason) } : delivery;
+    });
+  }
+
   function send(session: number, to: readonly string[], text: string): Answer {
     const problem = problemWithText(text);
     if (problem) return refused(problem);
@@ -54,19 +73,23 @@ export function createTeamCommand({ store, sessions, terminals, processes, now }
     if (saved.kind === "sessionEnded") return notABot;
     if (saved.kind === "itself") return refused("A bot can't write to itself. Nothing was saved.");
     if (saved.kind === "botNotFound") return refused(`There is no bot ${saved.name} in this project. Nothing was saved.`);
-    return saved;
+    const answer = { ...saved, deliveries: withReasons(saved.message, saved.deliveries) };
+    queue?.changed();
+    return answer;
   }
 
   function cancel(session: number, message: number): Answer {
     const cancelled = store.cancelMessage(session, message, now());
+    queue?.changed();
     if (cancelled.kind === "notFound") return refused(`You have no message ${message}.`);
     return cancelled.bots.length ? cancelled : refused(`Message ${message} no longer waits, so it can't be cancelled.`);
   }
 
   function answerTo(session: number, action: Action): Answer {
     if (action.kind === "bots") return { kind: "bots", bots: store.botsBeside(session).map(({ name, agent, description, isOn }) => ({ name, agent, description, isOn })) };
-    if (action.kind === "list") return { kind: "messages", messages: store.messagesOf(session, listed) };
-    return action.kind === "cancel" ? cancel(session, action.message) : send(session, action.to, action.text);
+    if (action.kind === "list") return { kind: "messages", messages: store.messagesOf(session, listed).map((message) => ({ ...message, deliveries: withReasons(message.id, message.deliveries) })) };
+    if (action.kind === "cancel") return cancel(session, action.message);
+    return action.kind === "message" ? send(session, action.to, action.text) : (onBoard(session, action) ?? notABot);
   }
 
   return async (process, action) => {
