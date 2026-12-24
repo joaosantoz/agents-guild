@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { createDevinConversations } from "../server/adapters/devin/conversations.ts";
+import { readDatabase } from "../server/adapters/devin/database.ts";
 import type { Entry } from "../server/core/ports/conversations.ts";
 import { turnOf } from "../server/core/team/turn.ts";
 import { type DevinNode, devinPath, openDevin } from "./fakes/devin-database.ts";
@@ -161,13 +162,25 @@ test("Devin: a reading changes no byte of the database or of its -wal, with Devi
 });
 
 test("Devin: a reading sees one moment of the database, and doesn't hold it after its end", async (context) => {
-  const { devin, conversations, folder, read } = world(context, nodesOf(...Array.from({ length: 5000 }, (_, index) => user(`${index}`))));
-  const reading = read();
-  await new Promise((resolve) => setImmediate(resolve));
-  devin.node("one", { id: 5001, parent: 5000, message: user(header("late")), at: second });
-  assert.ok((await reading).entries.length <= 5001);
-  assert.ok(await conversations.find(folder, "late", since));
+  const { devin, home, folder, read } = world(context, nodesOf(user("before")));
+  const texts = await readDatabase(devinPath(home), async (snapshot) => {
+    const [session = assert.fail()] = snapshot.sessions([folder]);
+    devin.node("one", { id: 2, parent: 1, message: user("late"), at: second });
+    devin.database.exec("update message_nodes set chat_message = json_set(chat_message, '$.content', 'after') where node_id = 1");
+    return (await snapshot.chain(session)).map((node) => snapshot.message(node)?.text);
+  });
+  assert.deepEqual(texts, ["before"]);
+  assert.deepEqual(short((await read()).entries), ["received after", "received late"]);
   assert.deepEqual({ ...devin.database.prepare("pragma wal_checkpoint(truncate)").get() }, { busy: 0, log: 0, checkpointed: 0 });
+});
+
+test("Devin: a reading stops after 64 MB of outputs of tools, and the next one goes on", async (context) => {
+  const output = { role: "tool", content: "x".repeat(40 * 1024 * 1024) };
+  const { read } = world(context, nodesOf(output, output, user("last")));
+  const first = await read();
+  assert.deepEqual([first.entries, first.position, first.hasMore], [[], "after:1", true]);
+  const next = await read(first.position);
+  assert.deepEqual([short(next.entries), next.hasMore], [["received last"], false]);
 });
 
 test("Devin: without an index, a long conversation is read in the same time", async (context) => {
