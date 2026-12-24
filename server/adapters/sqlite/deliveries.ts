@@ -238,13 +238,13 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
   function noticeOfInstructions(session: number, read: string | null): string | null {
     if (read === null) return null;
     const row = one("select bot.folder, session.instructions_hash from session join bot on bot.id = session.bot where session.id = ?", session);
-    const told = one(
-      "select mark.instructions_hash from mark join delivery on delivery.id = mark.delivery where delivery.session = ? and mark.instructions_hash is not null and mark.arrived_ms is not null and mark.refused_ms is null order by mark.sending_ms desc, delivery.id desc limit 1",
+    const last = one(
+      "select case when mark.arrived_ms is not null then mark.instructions_hash end as told from mark join delivery on delivery.id = mark.delivery where delivery.session = ? and mark.instructions_text is not null and mark.refused_ms is null order by mark.sending_ms desc, delivery.id desc limit 1",
       session,
     );
-    const lastKnown = textOrNull(told?.["instructions_hash"] ?? row?.["instructions_hash"]);
-    if (lastKnown === null) write("update session set instructions_hash = ? where id = ?", read, session);
-    return lastKnown === null || lastKnown === read ? null : rules.instructionsPartOf(String(row?.["folder"]));
+    const atStart = textOrNull(row?.["instructions_hash"]);
+    if (atStart === null) write("update session set instructions_hash = ? where id = ?", read, session);
+    return (last ? last["told"] : (atStart ?? read)) === read ? null : rules.instructionsPartOf(String(row?.["folder"]));
   }
 
   function withParts(text: string, mark: string, session: number, instructions: string | null): string {

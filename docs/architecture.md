@@ -841,12 +841,12 @@ An agent reads `AGENTS.md` when it starts, and a bot can stay open for days. Whe
 
 It comes after the header, then the notes, then the message. The space for each part, what counts as received and how the message is recognized are the same as for the notes. After `/clear` the notice can come again.
 
-- **The server compares a digest of the file.** `session.instructions_hash` has the digest from just before the agent started, and each mark has the one that it told. The bot knows the digest of its last mark that arrived in this session. Without one, it knows that of the session.
+- **The server compares a digest of the file.** `session.instructions_hash` has the digest from just before the agent started, and each mark has the one that it told. The bot knows the digest of its last mark that arrived in this session. Without one, it knows that of the session. When that last mark never arrived, disappeared or was in the conversation before a `/clear`, the server can't know what the bot read, and tells it again.
 - **The file is read before the transaction,** at the same time as the terminal, and only when a message can go. If it changes again before the send, the bot reads the newest text and the next delivery repeats the notice.
 - **A file that can't be read never holds a message.** The reading ends after 2 seconds. A missing file, a folder, a pipe or a file over 1 MiB makes no notice. A file that disappears and returns the same makes none either.
 - When the file couldn't be read at the start of the agent, the bot is told as soon as it can be read.
 - A link is followed. The files that `AGENTS.md` imports aren't.
-- At most two of these readings are open in the whole server, because a dead network disk could otherwise hold every thread that Node has for files. The others wait within the same 2 seconds.
+- At most two of these readings are open in the whole server, because a dead network disk could otherwise hold every thread that Node has for files. The others wait within the same 2 seconds, and a file that is being read isn't opened again.
 - A bot that changes its own file is told too.
 
 A session that was open before the server had this column takes the first digest that it reads, without a notice.

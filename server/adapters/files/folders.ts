@@ -28,33 +28,41 @@ async function digestOfFile(path: string): Promise<string | null> {
   }
 }
 
-export function createFolders(digest = digestOfFile, waitAtMost = longestReading): Folders {
-  const waiting = new Set<() => void>();
-  let readings = 0;
+type Waiting = { readonly path: string; readonly answer: (digest: string | null) => void };
 
-  function begin(): void {
-    const [next] = waiting;
-    if (!next || readings >= mostReadings) return;
-    waiting.delete(next);
-    readings += 1;
-    next();
+export function createFolders(digest = digestOfFile, waitAtMost = longestReading): Folders {
+  const waiting = new Set<Waiting>();
+  const readings = new Map<string, Promise<string | null>>();
+
+  function start(path: string): Promise<string | null> {
+    const reading = digest(path).catch(() => null);
+    readings.set(path, reading);
+    void reading.then(() => {
+      readings.delete(path);
+      begin();
+    });
+    return reading;
   }
 
-  function end(): void {
-    readings -= 1;
-    begin();
+  function begin(): void {
+    waiting.forEach((one) => {
+      const reading = readings.get(one.path) ?? (readings.size < mostReadings ? start(one.path) : null);
+      if (!reading) return;
+      waiting.delete(one);
+      void reading.then(one.answer);
+    });
   }
 
   return {
     digestOf: async (folder, name) => {
-      const answer = Promise.withResolvers<string | null>();
-      const read = () => void digest(join(folder, name)).then(answer.resolve, () => answer.resolve(null)).finally(end);
-      const timer = setTimeout(() => answer.resolve(null), waitAtMost);
-      waiting.add(read);
+      const { promise, resolve } = Promise.withResolvers<string | null>();
+      const one = { path: join(folder, name), answer: resolve };
+      const timer = setTimeout(() => resolve(null), waitAtMost);
+      waiting.add(one);
       begin();
-      return answer.promise.finally(() => {
+      return promise.finally(() => {
         clearTimeout(timer);
-        waiting.delete(read);
+        waiting.delete(one);
       });
     },
     realPath: (folder) =>

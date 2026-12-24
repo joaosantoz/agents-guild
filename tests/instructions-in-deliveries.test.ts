@@ -127,6 +127,24 @@ test("the notice comes again when its mark disappears and after a new conversati
   assert.ok(turn("d").includes(start));
 });
 
+test("a file that returns to its first content is told, when the bot may have read the other one", async (context) => {
+  for (const doubt of ["mark gone", "never proved", "new conversation"]) {
+    const { file, send, arrive, change, end, turn, sessions, session, folder } = await openedWith(context, "one");
+    file.digest = "two";
+    send("a");
+    if (doubt !== "never proved") arrive(1, "a");
+    if (doubt === "mark gone") change(1, { kind: "markMissing", mark: "a" });
+    if (doubt === "never proved") change(1, { kind: "sendDoubted" });
+    if (doubt !== "new conversation") change(1, { kind: "cancelled", by: "user" });
+    if (doubt === "new conversation") end(1, "a");
+    if (doubt === "new conversation") sessions.saveConversation(session, "after clear", 200);
+    writeIn(join(folder, "team.db"), "update session set held = null");
+    file.digest = "one";
+    assert.ok(turn("b").includes(start), doubt);
+    assert.equal(turn("c"), directText("c", "hello"), doubt);
+  }
+});
+
 test("without space the notice waits, and it enters before the notes", async (context) => {
   const { file, turn, note, parts, place } = await openedWith(context, "one");
   file.digest = "two";
@@ -177,6 +195,27 @@ test("the file is read only when a message can go, before the claim, and never h
   await world.advance(3000);
   assert.ok(world.terminals.sent[1]?.text.endsWith("\ntwo\n</guild>"));
   assert.ok(!world.terminals.sent[1]?.text.includes(start));
+});
+
+test("a message that arrives while the terminal is read takes the notice too", async (context) => {
+  const world = await deliveringWorld(context);
+  world.write("update session set instructions_hash = 'one'");
+  world.files.digestOf = () => "one";
+  world.fromUser("one", 1);
+  await world.look(1);
+  world.write("update delivery set state = 'cancelled', reason = 'cancelled by the user', ended_ms = 5");
+  await world.advance(5000);
+  world.files.digestOf = () => "two";
+  const { read } = world.terminals;
+  world.terminals.read = async (address) => {
+    world.terminals.read = read;
+    world.fromUser("two", 1);
+    return read.call(world.terminals, address);
+  };
+  await world.look(1);
+  await world.advance(0);
+  assert.equal(world.terminals.sent.length, 2);
+  assert.ok(world.terminals.sent[1]?.text.includes(start));
 });
 
 test("a file that changes between the reading and the send is told again by the next delivery", async (context) => {
@@ -252,6 +291,17 @@ test("many bots that start together wait for their turn to read, and each one ge
   const names = Array.from({ length: 10 }, (_, index) => `${index}`);
   assert.deepEqual(await Promise.all(names.map((name) => digestOf("a", name))), names.map((name) => `a/${name}`));
   assert.equal(most, 2);
+});
+
+test("a file that is being read isn't opened again, so one that never ends takes one place", async () => {
+  const opened: string[] = [];
+  const { digestOf } = createFolders((path) => {
+    opened.push(path);
+    return path === "a/x" ? new Promise(() => undefined) : Promise.resolve(path);
+  }, 5);
+  assert.deepEqual(await Promise.all([digestOf("a", "x"), digestOf("a", "x"), digestOf("b", "x")]), [null, null, "b/x"]);
+  assert.deepEqual([await digestOf("a", "x"), await digestOf("c", "x")], [null, "c/x"]);
+  assert.deepEqual(opened, ["a/x", "b/x", "c/x"]);
 });
 
 test("a reading that doesn't end gives up, and at most two are open in the whole server", async () => {

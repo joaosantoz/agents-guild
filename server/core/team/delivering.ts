@@ -144,11 +144,14 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     return now() - last.sinceMilliseconds < quietAfterKeys;
   }
 
-  async function send(place: Place, instructions: string | null): Promise<number | null> {
+  const canSendNew = ({ id, session }: SessionBot, open: readonly Delivery[]) => session !== null && queue.hasWaiting(id) && !open.some((delivery) => delivery.session === session.id);
+
+  async function send(place: Place, hasReadInstructions: boolean, instructions: string | null): Promise<number | null> {
     const { bot, terminal } = place;
     const seen = seenIn(options, bot, terminal);
     if (!terminal || !seen || isStopped) return null;
     if (place.wasUsed() || wasJustUsed(seen.session, terminal.session)) return now() + soon;
+    if (!hasReadInstructions && canSendNew(bot, queue.openOf(bot.id))) return now();
     let next: number | null = null;
     const letter = queue.claim(bot.id, (line) => {
       const canSendLater = !line.isPaused && line.isBotOn && seen.isReady && !line.session?.held && !seen.wasStopped && !seen.hasTypedText && !seen.terminal && hasStopped(seen.status);
@@ -174,7 +177,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
       const terminal = await readTerminal(session);
       return { bot, program, terminal, readAtMilliseconds: now(), wasUsed: () => session !== null && boxOf(session).uses !== uses };
     };
-    const canSend = queue.hasWaiting(id) && !open.some((delivery) => delivery.session === bot.session?.id);
+    const canSend = canSendNew(bot, open);
     const readInstructions = () => reading(longestCall, instructionsFile, () => folders.digestOf(bot.folder, instructionsFile));
     const [place, instructions] = await Promise.all([readPlace(), canSend ? readInstructions() : null]);
     const errors: unknown[] = [];
@@ -191,7 +194,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
       }));
     }
     for (const delivery of late) await findLate(place, delivery).catch(keep);
-    const next = isPresentUnknown || times.some((time) => time !== null) ? null : await send(now() - place.readAtMilliseconds > freshFor ? await readPlace() : place, instructions);
+    const next = isPresentUnknown || times.some((time) => time !== null) ? null : await send(now() - place.readAtMilliseconds > freshFor ? await readPlace() : place, canSend, instructions);
     if (errors.length) throw errors[0];
     return earliest([...times, next].filter((time) => time !== null));
   }
