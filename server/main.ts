@@ -1,26 +1,32 @@
+import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createMachines } from "./adapters/coder/machines.ts";
 import { createDevin } from "./adapters/devin/agent.ts";
 import { createDroid } from "./adapters/droid/agent.ts";
-import { createProcesses } from "./adapters/ps/processes.ts";
+import { createWorktrees } from "./adapters/git/worktrees.ts";
 import { createTerminals } from "./adapters/hc/terminals.ts";
+import { createProcesses } from "./adapters/ps/processes.ts";
 import { TeamDatabaseError } from "./adapters/sqlite/files.ts";
 import { openTeam, type OpenTeam } from "./adapters/sqlite/team.ts";
 import { ConfigurationError, readConfiguration, type Configuration } from "./configuration.ts";
 import { followAgents } from "./core/agents/live.ts";
+import { createTasks } from "./core/tasks/tasks.ts";
 import { createTeamCommand } from "./core/team/command.ts";
 import { followDailyCopy, type CopyNotice } from "./core/team/daily-copy.ts";
-import { followWorkspaces } from "./core/workspaces/live.ts";
+import { acceptsTasksAt, followWorkspaces } from "./core/workspaces/live.ts";
 import { CommandSocketError, openCommandSocket, socketPathOf } from "./http/command.ts";
 import { readPage, type Page } from "./http/page.ts";
+import { workspaceRoutes } from "./http/workspaces.ts";
 import { createAccess, startServer } from "./http/server.ts";
 import { applicationStateOf, createStateSource } from "./http/state.ts";
+import { taskRoutes } from "./http/tasks.ts";
 
 type Agent = ReturnType<typeof createDroid>;
 
 const coderTimeout = 20_000;
+const turnTimeout = 10 * 60_000;
 const adapters = new Map<string, (command: readonly string[]) => Agent>([
   ["droid", createDroid],
   ["devin", createDevin],
@@ -91,18 +97,19 @@ async function start(path: string): Promise<void> {
   const team = await teamOf(configuration.team);
   const access = createAccess(configuration.allowedOrigins);
   const source = createStateSource({ read: () => applicationStateOf(liveAgents, liveWorkspaces), after });
-  const server = await startServer({
-    port: configuration.port,
-    access,
-    page,
-    routes: [],
-    sockets: [source.route],
-    log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
-  }).catch((error: unknown) => {
-    if (codeOf(error) === "EADDRINUSE") throw new StartError(`port: ${configuration.port} is in use by another program.`);
-    throw error;
-  });
   const terminals = createTerminals({ command: configuration.hc, environment: process.env });
+  const { repositories } = configuration;
+  const tasks = createTasks({
+    repositories,
+    agents,
+    terminals,
+    worktrees: createWorktrees(terminals),
+    acceptsTasks: (machine) => acceptsTasksAt(machine, liveWorkspaces?.known() ?? null, liveAgents.machineState),
+    isListed: (address) => liveAgents.agents().some((agent) => agent.address === address),
+    now: Date.now,
+    newName: () => `task-${randomBytes(4).toString("hex")}`,
+  });
+  const options = { runsOnThisComputer: configuration.coder === null, repositories: repositories.map(({ name, defaultBase }) => ({ name, defaultBase })), agents: agents.map(({ name }) => name) };
   const commandSocket =
     configuration.team &&
     team &&
@@ -114,12 +121,30 @@ async function start(path: string): Promise<void> {
     }).catch((error: unknown) => {
       throw startErrorOf(error);
     }));
+  const server = await startServer({
+    port: configuration.port,
+    access,
+    page,
+    routes: [...taskRoutes(tasks, options), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : [])],
+    sockets: [source.route],
+    log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
+  }).catch((error: unknown) => {
+    if (codeOf(error) === "EADDRINUSE") throw new StartError(`port: ${configuration.port} is in use by another program.`);
+    throw error;
+  });
   const liveAgents = followAgents({ terminals, agents, after, onChange: source.changed });
-  const liveWorkspaces = configuration.coder && followWorkspaces({ machines: createMachines({ ...configuration.coder, environment: process.env, timeoutMilliseconds: coderTimeout }), after, onChange: source.changed });
+  const liveWorkspaces = configuration.coder && followWorkspaces({
+    machines: createMachines({ ...configuration.coder, environment: process.env, timeoutMilliseconds: coderTimeout, turnTimeoutMilliseconds: turnTimeout }),
+    agents: liveAgents.agents,
+    isCreatingTask: tasks.isCreatingTask,
+    after,
+    onChange: source.changed,
+  });
   const dailyCopy = team && followDailyCopy({ copy: team.store.copyDaily, now: Date.now, after, tell: (notice) => console.error(textOf(notice)) });
 
   const stop = async () => {
     liveAgents.stop();
+    terminals.stopReading();
     liveWorkspaces?.stop();
     dailyCopy?.stop();
     await server.close();

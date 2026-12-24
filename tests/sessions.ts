@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { HcOptions } from "../server/adapters/hc/command.ts";
@@ -17,7 +17,14 @@ function sessionOf(folder: string, options: HcOptions): Session {
 export function fakeSession(context: TestContext): Session {
   const folder = realpathSync(mkdtempSync("/tmp/agents-guild-"));
   context.after(() => rmSync(folder, { recursive: true, force: true }));
-  return sessionOf(folder, { command: fileURLToPath(new URL("fakes/hc.ts", import.meta.url)), environment: { PATH: process.env.PATH, FAKE_HC_FOLDER: folder } });
+  symlinkSync(fileURLToPath(new URL("fakes/hc.ts", import.meta.url)), `${folder}/hc`);
+  symlinkSync(fileURLToPath(new URL("fakes/coder.ts", import.meta.url)), `${folder}/coder`);
+  return sessionOf(folder, { command: `${folder}/hc`, environment: { PATH: process.env.PATH, FAKE_HC_FOLDER: folder } });
+}
+
+export function commandsOf({ folder }: Session): readonly string[] {
+  const programs = [`${folder}/hc `, `${folder}/coder `];
+  return execFileSync("ps", ["-A", "-ww", "-o", "args="], { encoding: "utf8" }).split("\n").flatMap((line) => programs.filter((program) => line.includes(program)).map((program) => line.slice(line.indexOf(program) + folder.length + 1)));
 }
 
 export function answers(session: Session, answer: { readonly output?: string; readonly errorOutput?: string; readonly code?: number; readonly waits?: boolean }): void {

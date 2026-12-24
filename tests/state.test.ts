@@ -23,7 +23,7 @@ const terminal: Terminal = {
   foregroundProgram: "third", labels: {}, hasReportedStatus: true, status: { state: "working", program: "third", blockedKind: null, message: null }, statusChangedAtMilliseconds: 2000, turn: 0,
 };
 const known = (value: KnownWorkspaces) => ({ known: () => value });
-const running = known({ kind: "listed", workspaces: [{ name: "example", machine: "coder.example", template: "base", state: "running", deletionAtMilliseconds: null }] });
+const running = known({ kind: "listed", workspaces: [{ name: "example", machine: "coder.example", template: "base", state: "running", deletionAtMilliseconds: null, problem: null }] });
 
 async function thirdAgentLive() {
   const live = followAgents({
@@ -42,6 +42,11 @@ async function thirdAgentLive() {
 test("a third agent reaches the page without a change in the core", async () => {
   const [row] = rowsOf(applicationStateOf(await thirdAgentLive(), running).agents, new Map(), 10_000);
   assert.deepEqual([row?.title, row?.text, row?.details], ["Example", "Working", ["third", "coder.example"]]);
+});
+
+test("a workspace names the agents that may be working in it", async () => {
+  const [workspace] = applicationStateOf(await thirdAgentLive(), running).workspaces;
+  assert.deepEqual(workspace?.mayBeWorking, [{ address: "coder.example/t1", createdAtMilliseconds: 1000 }]);
 });
 
 test("the agents don't depend on Coder: failing, missing or without their workspace", async () => {

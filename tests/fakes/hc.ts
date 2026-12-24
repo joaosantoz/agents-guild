@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
@@ -34,6 +35,7 @@ const find = (address = "") => {
 };
 
 writeFileSync(`${folder}/arguments`, JSON.stringify(process.argv.slice(2)));
+while (read(`hold-${command}`).length) await new Promise((resolve) => setTimeout(resolve, 20));
 const answer = read("answer")[0];
 if (answer !== undefined) {
   const { output = "", errorOutput = "", code = 0, waits = false } = JSON.parse(answer);
@@ -56,8 +58,16 @@ const commands: Readonly<Record<string, () => void>> = {
     add({ type: "created", terminal: address, data: { address, state: "live", ...data } });
     print({ address, state: "live" });
   },
+  exec: () => {
+    if (rest.some((option) => option.startsWith("--on="))) fail("machine_unknown", 4);
+    const [program = "", ...options] = rest.slice(rest.indexOf("--") + 1);
+    const directory = rest.find((option) => option.startsWith("--cwd="))?.slice("--cwd=".length);
+    const { error, status, stdout, stderr } = spawnSync(program, options, { cwd: directory });
+    if (error) fail("spawn_failed", 1);
+    print({ code: status, timed_out: false, stdout: stdout.toString("base64"), stderr: stderr.toString("base64") });
+  },
   get: () => print(find(rest.at(-1))),
-  machine: () => print({ machines: [] }),
+  machine: () => print({ machines: read("machines").map((line) => JSON.parse(line)) }),
   label: () => {
     const { address, labels } = find(rest[0]);
     add({ type: "labels", terminal: address, data: { labels: { ...Object(labels), ...labelsOf(rest.slice(1)) } } });
