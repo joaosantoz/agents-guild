@@ -37,7 +37,7 @@ export function createRoomLoop({ store, isPaused, bot, terminals, isConnected, n
   let cancel: (() => void) | null = null;
 
   const isLate = () => lastLook !== null && now() - lastLook.atMilliseconds > longestGap;
-  const graceLeft = () => (connectedAt === null ? graceAfterStart : Math.max(0, connectedAt + graceAfterStart - now()));
+  const graceLeft = () => Math.max(0, (connectedAt ?? -Infinity) + graceAfterStart - now());
   const isCounting = () => isConnected() && lastLook?.wasConnected === true && !isLate() && graceLeft() === 0;
 
   function workOf(id: number): OtherWork {
