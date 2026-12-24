@@ -263,3 +263,24 @@ test("a copy beside the changes of another file is refused", async (context) => 
   await assert.rejects(openTeam({ rules: deliveryRules, folder, now: () => now }), { kind: "unreadable", message: /Move away/ });
   assert.deepEqual(filesOf(folder), before);
 });
+
+test("a team of version 6 gets the requests of the messages, and its copy still opens in the app of before and in this one", async (context) => {
+  const folder = teamFolder(context);
+  const before = known.slice(0, 6);
+  const old = await open(context, folder, before);
+  const path = join(folder, "team.db");
+  writeIn(path, "insert into project (name, card_prefix) values ('one', 'ONE'); insert into bot (project, name, agent, folder, created_ms) values (1, 'ana', 'droid', '/a', 1); insert into room (project, name, created_ms) values (1, 'plans', 1); insert into message (project, author, author_bot, text, created_ms, room) values (1, 'user', null, 'x', 1, 1), (1, 'bot', 1, 'y', 2, 1), (1, 'user', null, 'direct', 3, null)");
+  const columns = "id, project, author, author_bot, text, created_ms, room, depth";
+  const messages = rowsIn(path, `select ${columns} from message`);
+  await old.close();
+  await (await open(context, folder)).close();
+  assert.deepEqual(rowsIn(path, `select ${columns}, request from message`), messages.map((row) => [...(row as readonly unknown[]), null]));
+  for (const migrations of [before, known]) {
+    const restored = join(teamFolder(context), "team");
+    mkdirSync(restored, { mode: 0o700, recursive: true });
+    copyFileSync(join(folder, "copies", "before-7.db"), join(restored, "team.db"));
+    await (await open(context, restored, migrations)).close();
+    assert.deepEqual(rowsIn(join(restored, "team.db"), `select ${columns} from message`), messages);
+    assert.deepEqual(rowsIn(join(restored, "team.db"), "pragma user_version"), [[migrations.length]]);
+  }
+});

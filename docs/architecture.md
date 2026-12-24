@@ -650,6 +650,7 @@ erDiagram
     int room FK
     text text
     int depth "answers since the user wrote"
+    text request "of the page, unique"
   }
   DELIVERY {
     int id PK
