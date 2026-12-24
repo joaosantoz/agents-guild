@@ -1,10 +1,14 @@
 import { formatAddress } from "../ports/address.ts";
 import type { Agent } from "../ports/agent.ts";
 import { programName } from "../ports/program.ts";
-import type { Known, ReportedStatus, Terminal } from "../ports/terminals.ts";
+import type { Known, ReportedStatus, Session, Terminal } from "../ports/terminals.ts";
 import { isReachable, type ListedTerminal, type TerminalsState } from "./state.ts";
 
 export type NoMessageBox = "unreachable" | "notStartedAsAgent" | "ownedByAnotherServer" | "outlivesItsProgram" | "programNotRunning" | "unknown";
+
+export type Held = "unconfirmedMessage" | "stopped" | "typedText" | "serverStarted";
+
+export type HeldBecause = (session: Session) => Held | null;
 
 export type LiveAgent = {
   readonly address: string;
@@ -19,7 +23,7 @@ export type LiveAgent = {
   readonly statusMessage: string | null;
   readonly statusChangedAtMilliseconds: number | null;
   readonly noMessageBoxBecause: NoMessageBox | null;
-  readonly heldBecause: "serverStarted";
+  readonly heldBecause: Held | null;
   readonly turn: number;
   readonly turnSeenInHerdr: number;
   readonly location: string | null;
@@ -47,7 +51,7 @@ function turnSeenInHerdr(terminal: Terminal): number {
   return Number.isSafeInteger(turn) && turn > 0 ? turn : 0;
 }
 
-function viewOf(state: TerminalsState, listed: ListedTerminal, agents: readonly Agent[]): readonly LiveAgent[] {
+function viewOf(state: TerminalsState, listed: ListedTerminal, agents: readonly Agent[], heldBecause: HeldBecause): readonly LiveAgent[] {
   const { terminal } = listed;
   const { session, status } = terminal;
   const agent = agents.find((candidate) => candidate.isProgramOf(terminal)) ?? agents.find((candidate) => candidate.recognizes(terminal));
@@ -67,7 +71,7 @@ function viewOf(state: TerminalsState, listed: ListedTerminal, agents: readonly 
     statusMessage: status?.message ?? null,
     statusChangedAtMilliseconds: terminal.statusChangedAtMilliseconds,
     noMessageBoxBecause: whyNoMessageBox(terminal, reachable, agents),
-    heldBecause: "serverStarted",
+    heldBecause: heldBecause(session),
     turn: terminal.turn,
     turnSeenInHerdr: turnSeenInHerdr(terminal),
     location: terminal.labels.where ?? null,
@@ -76,6 +80,6 @@ function viewOf(state: TerminalsState, listed: ListedTerminal, agents: readonly 
   }];
 }
 
-export function agentsIn(state: TerminalsState, agents: readonly Agent[]): readonly LiveAgent[] {
-  return [...state.terminals.values()].flatMap((listed) => viewOf(state, listed, agents));
+export function agentsIn(state: TerminalsState, agents: readonly Agent[], heldBecause: HeldBecause): readonly LiveAgent[] {
+  return [...state.terminals.values()].flatMap((listed) => viewOf(state, listed, agents, heldBecause));
 }

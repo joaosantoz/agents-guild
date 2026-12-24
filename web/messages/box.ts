@@ -1,0 +1,86 @@
+import type { MessageAnswer, StopAnswer } from "../../contract/requests.ts";
+import type { AgentView } from "../../contract/state.ts";
+import type { Ask } from "../connection.ts";
+
+export type Box =
+  | { readonly kind: "writing" | "sending" | "waiting" | "sent" }
+  | { readonly kind: "refused"; readonly reason: string }
+  | { readonly kind: "unconfirmed" };
+
+export type Target = {
+  readonly address: string;
+  readonly createdAtMilliseconds: number;
+};
+
+export const noBoxTexts: Readonly<Record<NonNullable<AgentView["noMessageBoxBecause"]>, string>> = {
+  unreachable: "No message box: the workspace isn't connected.",
+  notStartedAsAgent: "No message box: the terminal didn't start as an agent.",
+  ownedByAnotherServer: "No message box: another server owns this terminal.",
+  outlivesItsProgram: "No message box: this terminal stays open after its agent ends.",
+  programNotRunning: "No message box: the agent isn't running.",
+  unknown: "No message box: Herdr doesn't say enough about this terminal.",
+};
+
+export const heldTexts: Readonly<Record<NonNullable<AgentView["heldBecause"]>, string>> = {
+  unconfirmedMessage: "A message wasn't confirmed. Look at the terminal.",
+  stopped: "The agent was stopped, and its box may have the stopped message.",
+  typedText: "The terminal has typed text without Enter.",
+  serverStarted: "The server didn't see this terminal start. Look at it before the first message.",
+};
+
+const isReady = ({ status, heldBecause }: AgentView) => (status === "idle" || status === "done") && heldBecause === null;
+
+const pathOf = ({ address }: Target, action: string) => `/api/agents/${encodeURIComponent(address)}/${action}`;
+
+export function createBox(ask: Ask, target: Target, newId: () => string, onBox: (box: Box) => void) {
+  let box: Box = { kind: "writing" };
+  let pending = { id: "", text: "" };
+  let isAsking = false;
+
+  const show = (next: Box) => {
+    box = next;
+    onBox(next);
+  };
+
+  async function deliver(): Promise<void> {
+    isAsking = true;
+    const request = { ...pending, createdAtMilliseconds: target.createdAtMilliseconds };
+    const response = await ask(pathOf(target, "messages"), request).catch(() => null);
+    const answer = (response?.ok ? await response.json().catch(() => null) : null) as MessageAnswer | null;
+    isAsking = false;
+    if (answer) return show(answer);
+    const isRefused = response !== null && response.status >= 400 && response.status < 500;
+    show(isRefused ? { kind: "refused", reason: "The server refused the request. Nothing was typed." } : { kind: "unconfirmed" });
+  }
+
+  const post = async (action: string) => {
+    const response = await ask(pathOf(target, action), { createdAtMilliseconds: target.createdAtMilliseconds }).catch(() => null);
+    return response?.ok ? response : null;
+  };
+
+  return {
+    send: async (text: string): Promise<void> => {
+      if (isAsking || box.kind === "waiting" || box.kind === "unconfirmed") return;
+      pending = { id: newId(), text };
+      show({ kind: "sending" });
+      await deliver();
+    },
+    offer: async (agent: AgentView | undefined): Promise<void> => {
+      if (box.kind !== "waiting" || isAsking) return;
+      if (!agent) return show({ kind: "refused", reason: "This terminal has finished. Nothing was typed." });
+      if (isReady(agent)) await deliver();
+    },
+    cancel: (): void => {
+      if (box.kind === "waiting" && !isAsking) show({ kind: "writing" });
+    },
+    release: async (): Promise<void> => {
+      if ((await post("release")) && box.kind === "unconfirmed") show({ kind: "writing" });
+    },
+    stop: async (): Promise<string> => {
+      const response = await post("stop");
+      const answer = (response ? await response.json().catch(() => null) : null) as StopAnswer | null;
+      if (answer?.kind === "refused") return answer.reason;
+      return answer?.kind === "pressed" ? "Stop was pressed. Check that the agent stopped." : "Stop wasn't confirmed. Look at the terminal.";
+    },
+  };
+}

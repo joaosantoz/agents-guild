@@ -56,7 +56,8 @@ test("the first line and missed bring every terminal", () => {
 });
 
 test("created and restarted replace the terminal, and removed takes it away", () => {
-  ["created", "restarted"].forEach((type) => assert.deepEqual(changeOf(type, record), { kind: "replaced", terminal }));
+  assert.deepEqual(changeOf("created", record), { kind: "replaced", terminal, isNew: true });
+  assert.deepEqual(changeOf("restarted", record), { kind: "replaced", terminal });
   assert.deepEqual(changeOf("removed", {}), { kind: "removed", address });
 });
 

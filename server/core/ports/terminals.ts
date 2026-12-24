@@ -41,7 +41,7 @@ export type Terminal = {
 
 export type TerminalChange =
   | { readonly kind: "everything"; readonly terminals: readonly Terminal[] }
-  | { readonly kind: "replaced"; readonly terminal: Terminal }
+  | { readonly kind: "replaced"; readonly terminal: Terminal; readonly isNew?: boolean }
   | { readonly kind: "updated"; readonly address: Address; readonly fields: Partial<Omit<Terminal, "session">> }
   | { readonly kind: "removed"; readonly address: Address };
 
