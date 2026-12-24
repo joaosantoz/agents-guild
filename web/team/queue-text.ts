@@ -1,4 +1,4 @@
-import type { BoxHeld, BotQueue, OpenDelivery, TeamPause, WaitReason } from "../../contract/queue.ts";
+import type { BoxHeld, BotQueue, OpenDelivery, ReleasePairRequest, TeamPause, WaitReason } from "../../contract/queue.ts";
 import type { Tone } from "./text.ts";
 
 type Simple = Exclude<WaitReason["kind"], "boxMayHaveText" | "terminal" | "tooEarly" | "limitOfPair" | "pairHeld">;
@@ -16,7 +16,7 @@ const simple: Readonly<Record<Simple, string>> = {
   working: "The agent is working.",
   questionOpen: "The agent has a question open. Answer in its terminal.",
   unknownStatus: "The app doesn't know what the agent is doing.",
-  twoFailedTurns: "The last two turns of this bot failed, so only what you write to it goes out. When one of your messages ends well, the others go too.",
+  twoFailedTurns: 'The last two turns of this bot failed, so only what you write to it goes out. When one of your messages ends well, the others go too. Press "Go on" to let them go out before that.',
   inLine: "Other messages go first.",
   roomsWithoutAnswers: "Bots don't answer in rooms yet.",
 };
@@ -64,7 +64,7 @@ export function waitText(reason: WaitReason, now: number): string {
     case "limitOfPair":
       return `These two bots wrote too many messages in the last hour. It can go out at ${timeText(reason.untilMilliseconds, now)}.`;
     case "pairHeld":
-      return `These two bots wrote too many messages, so the app holds what they write to each other since ${timeText(reason.sinceMilliseconds, now)}. Write to one of them, and they go on.`;
+      return `These two bots wrote too many messages, so the app holds what they write to each other since ${timeText(reason.sinceMilliseconds, now)}. Write to one of them or press "Release", and they go on.`;
     default:
       return simple[reason.kind] ?? unknownReason;
   }
@@ -112,6 +112,24 @@ export function pauseText({ because, sinceMilliseconds }: TeamPause, now: number
 }
 
 export const goOnText = ({ willGoOut }: TeamPause): string => (willGoOut ? `Continue and send ${messagesText(willGoOut)}` : "Continue");
+
+const goneText = "This message isn't in the list anymore. Look at the bot before you decide.";
+
+export function sendAgainText(delivery: OpenDelivery | null): string {
+  if (!delivery) return goneText;
+  if (!delivery.waysOut.includes("sendAgain")) return "This message isn't in doubt anymore, so it can't be sent again.";
+  const twice = "The bot may have received this message already. If it did, it receives it twice.";
+  return delivery.waysOut.includes("newTerminal") ? `${twice} The new one waits until you say that the message box is empty.` : twice;
+}
+
+export function giveUpText(delivery: OpenDelivery | null): string {
+  if (!delivery) return goneText;
+  return delivery.waysOut.includes("giveUp") ? "The app stops trying, and the message ends as failed." : "The app isn't waiting for another try of this message, so there is nothing to give up.";
+}
+
+export function heldPairOf({ author, waitsBecause }: OpenDelivery): ReleasePairRequest | null {
+  return author.kind === "bot" && waitsBecause?.kind === "pairHeld" ? { other: author.bot, heldAtMilliseconds: waitsBecause.sinceMilliseconds } : null;
+}
 
 export function cancelText(delivery: OpenDelivery | null): string {
   if (!delivery) return "This message isn't in the list anymore. The bot may have received it already.";
