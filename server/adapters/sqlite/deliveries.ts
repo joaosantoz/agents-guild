@@ -3,6 +3,7 @@ import { type Author, type Change, type Choice, type Decide, type Delivery, type
 import type { OffReason } from "../../core/ports/sessions.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
 import { createRoomQueue, type RoomQueue } from "./room-queue.ts";
+import { createRoomTurnsStore } from "./room-turns.ts";
 import { inTransaction } from "./rows.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
@@ -55,6 +56,7 @@ function sentOf(row: Row): Sent {
 
 export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deliveries {
   const rooms = createRoomQueue(database, rules.rooms);
+  const turns = createRoomTurnsStore(database);
   const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
   const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
   const insert = (sql: string, ...values: readonly SQLInputValue[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
@@ -95,6 +97,8 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
       write("insert into mark (text, delivery, kind, sending_ms, arrived_ms, place) values (?, ?, ?, ?, ?, ?) on conflict (text, delivery) do update set arrived_ms = excluded.arrived_ms", text, id, kind === "message" ? kind : "go on", sendingAtMilliseconds, arrivedAtMilliseconds, place));
   }
 
+  const projectOf = (bot: number) => Number(one("select project from bot where id = ?", bot)?.["project"]);
+
   function writeAsApp(project: number, bot: number, text: string, nowMilliseconds: number): number {
     const message = insert("insert into message (project, author, text, created_ms) values (?, 'app', ?, ?)", project, text, nowMilliseconds);
     write("insert into delivery (message, project, bot) values (?, ?, ?)", message, project, bot);
@@ -130,8 +134,9 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
     const room = roomOf(before.id);
     const change = room === null ? asked : rooms.settled(before, asked, room, nowMilliseconds);
     const { delivery, answer, holds, sendsAgain, notice } = change;
-    if (room !== null && answer !== null) throw new Error(`The answer of the delivery ${delivery.id} belongs to a room, and rooms don't receive answers yet`);
-    const { id, state, session, marks, reason, arrivedAtMilliseconds, endedAtMilliseconds, retries } = delivery;
+    const inRoom = room !== null && before.state !== "finished" && delivery.state === "finished" ? rooms.answer(delivery.id, room, answer ?? "", nowMilliseconds) : null;
+    const reason = inRoom ? inRoom.because : delivery.reason;
+    const { id, state, session, marks, arrivedAtMilliseconds, endedAtMilliseconds, retries } = delivery;
     const mark = marks.at(-1);
     saveMarks(delivery);
     write(
@@ -139,7 +144,9 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
       state, session, mark?.text ?? null, mark?.sendingAtMilliseconds ?? null, reason && reasonTexts[reason.kind], reason?.detail ?? null, arrivedAtMilliseconds, endedAtMilliseconds, retries.tries, retries.nextAtMilliseconds, retries.permanentFailures, retries.unknownSinceMilliseconds, id,
     );
     before.marks.filter(({ text }) => !marks.some((other) => other.text === text)).forEach(({ text }) => write("update mark set refused_ms = ? where text = ?", nowMilliseconds, text));
-    if (answer !== null) write("update delivery set answer = ? where id = ?", insert("insert into message (project, author, author_bot, text, created_ms) select project, 'bot', bot, ?, ? from delivery where id = ?", answer, nowMilliseconds, id), id);
+    if (inRoom) write("update delivery set answer = ? where id = ?", inRoom.message, id);
+    inRoom?.told?.bots.forEach((bot) => writeAsApp(projectOf(bot), bot, inRoom.told?.text ?? "", nowMilliseconds));
+    if (answer !== null && room === null) write("update delivery set answer = ? where id = ?", insert("insert into message (project, author, author_bot, text, created_ms) select project, 'bot', bot, ?, ? from delivery where id = ?", answer, nowMilliseconds, id), id);
     if (holds) write("update session set held = ? where id = ? and ended_ms is null", holds, session);
     if (room !== null) rooms.follow(before, change, room);
     if (notice && room === null) saveNotice(notice, nowMilliseconds);
@@ -170,7 +177,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
 
   function pairWith(bot: number, other: number, nowMilliseconds: number): Pair {
     const sent = all(
-      "select mark.sending_ms from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message where mark.kind = 'message' and mark.refused_ms is null and mark.sending_ms > ?1 and ((message.author_bot = ?2 and delivery.bot = ?3) or (message.author_bot = ?3 and delivery.bot = ?2))",
+      "select mark.sending_ms from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message where mark.kind = 'message' and mark.refused_ms is null and mark.sending_ms > ?1 and ((message.author_bot = ?2 and delivery.bot = ?3) or (message.author_bot = ?3 and delivery.bot = ?2) or exists (select 1 from mention join message as call on call.id = mention.message where mention.carried_by = delivery.id and ((call.author_bot = ?2 and delivery.bot = ?3) or (call.author_bot = ?3 and delivery.bot = ?2))))",
       nowMilliseconds - rules.pairWindowMilliseconds, bot, other,
     );
     const hold = one("select held_ms, released_ms from pair_hold where first_bot = ? and second_bot = ? order by id desc limit 1", ...pairOf(bot, other));
@@ -186,7 +193,9 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
     const row = one("select is_on, removing_ms, went_on_ms from bot where id = ? and removed_ms is null", bot);
     const session = one("select id, held from session where bot = ? and ended_ms is null", bot);
     const waiting = deliveriesWhere("delivery.bot = ? and delivery.state = 'waiting'", bot);
-    const authors = [...new Set(waiting.flatMap(({ author }) => (author.kind === "bot" ? [author.bot] : [])))];
+    const roomLines = [...new Set(waiting.flatMap(({ room }) => (room === null ? [] : [room])))].map(turns.roomLine);
+    const callers = roomLines.flatMap(({ called }) => called.filter((other) => other.bot === bot).flatMap(({ calls }) => calls));
+    const authors = [...new Set([...waiting, ...callers].flatMap(({ author }) => (author.kind === "bot" ? [author.bot] : [])))];
     return {
       isPaused: one("select 1 from team where paused_ms is not null") !== undefined,
       isBotOn: row?.["is_on"] === 1 && row["removing_ms"] === null,
@@ -196,6 +205,8 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
       lastTurns: all("select state, ended_ms from delivery where bot = ? and ended_ms is not null and state <> 'cancelled' order by ended_ms desc, id desc limit 2", bot).map((turn) => ({ hasFailed: turn["state"] === "failed", endedAtMilliseconds: Number(turn["ended_ms"]) })),
       wentOnAtMilliseconds: numberOrNull(row?.["went_on_ms"]),
       pairs: new Map(authors.map((author) => [author, pairWith(bot, author, nowMilliseconds)])),
+      rooms: roomLines,
+      countingSinceMilliseconds: turns.countingSince(),
     };
   }
 
@@ -207,8 +218,10 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
     return { delivery, room, message: Number(row?.["id"]), text, from: String(row?.["name"] ?? row?.["author"]) };
   }
 
-  function claim(bot: number, { claimed, holdsPairsWith }: Choice, line: Line, nowMilliseconds: number): Letter | null {
+  function claim(bot: number, { claimed, holdsPairsWith, passes, startsCount }: Choice, line: Line, nowMilliseconds: number): Letter | null {
     holdsPairsWith.forEach((other) => write("insert into pair_hold (first_bot, second_bot, held_ms) values (?, ?, ?)", ...pairOf(bot, other), nowMilliseconds));
+    if (startsCount) write("update team set counting_since_ms = ? where counting_since_ms is null", nowMilliseconds);
+    passes.forEach((delivery) => rooms.pass(delivery, nowMilliseconds));
     const before = [line.open, ...line.waiting].find((delivery) => delivery?.id === claimed?.delivery.id);
     if (!claimed || !before) return null;
     save(before, claimed, nowMilliseconds);
@@ -307,7 +320,8 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
         const row = one("select paused_ms, paused_because, (select count(*) from delivery join bot on bot.id = delivery.bot where delivery.ended_ms is null and delivery.state = 'waiting' and delivery.room is null and bot.is_on = 1 and bot.removing_ms is null) as waiting from team where paused_ms is not null");
         return row ? { sinceMilliseconds: Number(row["paused_ms"]), because: row["paused_because"] === "firstStart" ? "firstStart" : "user", willGoOut: Number(row["waiting"]) } : null;
       },
-      pause: (sinceMilliseconds) => write("update team set paused_ms = ?, paused_because = ?", sinceMilliseconds, sinceMilliseconds === null ? null : "user"),
+      pause: (nowMilliseconds) => write("update team set paused_ms = ?, paused_because = 'user'", nowMilliseconds),
+      endPause: (nowMilliseconds) => write("update team set paused_ms = null, paused_because = null, counting_since_ms = case when counting_since_ms is null then null else ? end where paused_ms is not null", nowMilliseconds),
       goOn: (bot, lastFailureAtMilliseconds) => write("update bot set went_on_ms = max(coalesce(went_on_ms, 0), ?) where id = ?", lastFailureAtMilliseconds, bot),
       emptyBox: (session) => write("update session set held = null where id = ?", session),
       releasePair: (bot, other, heldAtMilliseconds, nowMilliseconds) => Number(database.prepare("update pair_hold set released_ms = ? where first_bot = ? and second_bot = ? and held_ms = ? and released_ms is null").run(nowMilliseconds, ...pairOf(bot, other), heldAtMilliseconds).changes) > 0,

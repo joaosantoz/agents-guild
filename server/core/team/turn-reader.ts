@@ -18,6 +18,7 @@ export type Asked = {
   readonly folder: string;
   readonly conversations: Pick<Conversations, "read">;
   readonly find: () => Promise<Found | null>;
+  readonly isOfRoom?: boolean;
 };
 
 export type ReadTurn = { readonly turn: Turn; readonly changedAtMilliseconds: number };
@@ -54,7 +55,7 @@ export function createTurnReader(now: () => number): TurnReader {
     const reached = continued ?? (start && (await goOn(start, asked.conversations)));
     if (!reached) return null;
     followed.set(delivery, reached);
-    return { turn: turnOf(reached.entries, mark), changedAtMilliseconds: reached.changedAtMilliseconds };
+    return { turn: turnOf(reached.entries, mark, asked.isOfRoom), changedAtMilliseconds: reached.changedAtMilliseconds };
   }
 
   function keepOnly(bot: number, deliveries: readonly number[]): void {

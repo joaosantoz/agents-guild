@@ -7,7 +7,7 @@ import type { RoomPlace, SavedRoomLine } from "../server/core/ports/rooms-page.t
 import { afterEvent, type DeliveryEvent } from "../server/core/team/delivery.ts";
 import { chooseDelivery, deliveryRules } from "../server/core/team/queue.ts";
 import { announcedRooms, createRoomsPage, mostLines } from "../server/core/team/rooms-page.ts";
-import { turnMilliseconds, turnsOf } from "../server/core/team/room-turns.ts";
+import { type RoomClock, turnMilliseconds, turnsIn } from "../server/core/team/room-turns.ts";
 import { writeInRoom } from "./room-messages.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 
@@ -39,6 +39,7 @@ async function page(context: TestContext) {
   };
 }
 
+const countingFrom = (countingSinceMilliseconds: number): RoomClock => ({ countingSinceMilliseconds, isPaused: false, isConnected: true, workOf: () => null });
 const ids = (messages: readonly SavedRoomLine[]) => messages.map(({ id }) => id);
 
 test("the messages come in parts, from the newest, always in the order of the room", async (context) => {
@@ -82,7 +83,7 @@ test("each call has the state and the reason of the delivery that has it now", a
   assert.deepEqual(calls()[1]?.[0], [1, 1, "failed", "the terminal ended"]);
   change(3, { kind: "cancelled", by: "user" });
   assert.deepEqual(calls()[2], [[1, 3, "cancelled", "cancelled by the user"]]);
-  rooms.callAgain(1);
+  rooms.callAgain(1, 5);
   assert.deepEqual(calls().map((line) => line[0]?.slice(1, 3)), [[4, "waiting"], [4, "waiting"], [3, "cancelled"]]);
   rooms.removeMember(1, 2, 9);
   assert.deepEqual(calls()[1]?.[1], [2, 2, "cancelled", "the bot left the room"]);
@@ -97,7 +98,7 @@ test("a call that hc refused and was cancelled later shows as cancelled, also wh
   assert.deepEqual(calls(), [[[1, 2, "waiting", waits]], [[1, 2, "waiting", waits]]]);
   change(2, { kind: "cancelled", by: "user" });
   assert.deepEqual(calls(), [[[1, 2, "cancelled", "cancelled by the user"]], [[1, 2, "cancelled", "cancelled by the user"]]]);
-  assert.equal(rooms.callAgain(1).kind, "turnNotFailed");
+  assert.equal(rooms.callAgain(1, 5).kind, "turnNotFailed");
 });
 
 test("the calls of a message come in its order, without the names that call nobody, and each cancelled one has its own delivery", async (context) => {
@@ -115,7 +116,7 @@ test("a call over the limit that joins a waiting one changes the summary", async
   write("@ana");
   const waiting = () => shown.summaries()?.[0]?.openCalls.map(({ delivery, waitingMessages }) => [delivery, waitingMessages]);
   assert.deepEqual(waiting(), [[1, 1]]);
-  assert.equal(rooms.callOverLimit(1, 1).kind, "joinedWaitingCall");
+  assert.equal(rooms.callOverLimit(1, 1, 5).kind, "joinedWaitingCall");
   assert.deepEqual(waiting(), [[1, 2]]);
   claim("m");
   write("@ana again");
@@ -131,7 +132,7 @@ test("a cancelled call has the delivery where it waited last, also when the user
   sql("insert into message (project, author, author_bot, text, created_ms, room, depth) values (1, 'bot', 2, '@ana', 1, 1, 3); insert into mention (message, bot, position, kind) values (1, 1, 0, 'over the limit')");
   write("@ana");
   change(1, { kind: "cancelled", by: "user" });
-  rooms.callOverLimit(1, 1);
+  rooms.callOverLimit(1, 1, 5);
   rooms.removeMember(1, 1, 9);
   assert.deepEqual(calls(), [[[1, 2, "cancelled", "the bot left the room"]], [[1, 1, "cancelled", "cancelled by the user"]]]);
   write("@bia");
@@ -148,10 +149,10 @@ test("a cancelled call has the delivery where it waited last, also when the user
   claim("m");
   change(1, { kind: "markFound", mark: "m" });
   change(1, { kind: "terminalEnded", mark: "m", turn });
-  rooms.callAgain(1);
+  rooms.callAgain(1, 5);
   change(2, { kind: "cancelled", by: "user" });
   assert.deepEqual(calls(), [[[1, 1, state, "the terminal ended"]]]);
-  assert.deepEqual(rooms.callAgain(1), { kind: "called", delivery: 3 });
+  assert.deepEqual(rooms.callAgain(1, 5), { kind: "called", delivery: 3 });
 }));
 
 test("a call that waited when the copy was made has its delivery, with the reason, in the restored team", async (context) => {
@@ -173,7 +174,7 @@ test("every change of a room tells the open pages", async (context) => {
   const announced = announcedRooms(rooms, () => void (told += 1));
   const changes = [
     () => announced.createRoom({ project: 1, name: "x", members: [] }, 1), () => announced.renameRoom(1, "y"), () => announced.removeMember(1, 1, 1), () => announced.addMember(1, 1),
-    () => writeInRoom(announced, 1, "x"), () => announced.callAgain(9), () => announced.callOverLimit(9, 1), () => announced.removeRoom(1, 1),
+    () => writeInRoom(announced, 1, "x"), () => announced.callAgain(9, 5), () => announced.callOverLimit(9, 1, 5), () => announced.removeRoom(1, 1),
   ];
   assert.deepEqual(changes.map((change) => (change(), told)), [1, 2, 3, 4, 5, 6, 7, 8]);
 });
@@ -185,7 +186,7 @@ test("a call over the limit has no delivery, and the author keeps its name after
   write("@ana");
   change(1, { kind: "cancelled", by: "user" });
   assert.deepEqual(calls()[0], [[1, null, null, null]]);
-  rooms.callOverLimit(1, 1);
+  rooms.callOverLimit(1, 1, 5);
   assert.deepEqual(calls()[0], [[1, 2, "waiting", waits]]);
   store.removeBot(2, 2);
   assert.deepEqual(part().messages[0]?.author, { kind: "bot", bot: 2, name: "bia" });
@@ -254,7 +255,7 @@ test("the turn of the second bot begins at the saved end of the first, also in a
   first.queue.claim(1, (line) => chooseDelivery(line, { session: 1, deliversRooms: true, isReady: true, hasTypedText: false, terminal: null, status: "idle" }, "m", 20_000), 20_000);
   first.queue.change(1, (saved, time) => afterEvent(saved, { kind: "markFound", mark: "m" }, time), 20_001);
   first.queue.change(1, (saved, time) => afterEvent(saved, { kind: "terminalEnded", mark: "m", turn: { kind: "failed", reason: "Example", isTemporary: true } }, time), 50_000);
-  const turns = ({ roomsPage }: typeof first) => roomsPage.turnMessages().flatMap((message) => turnsOf(message, 0, 60_000));
+  const turns = ({ roomsPage }: typeof first) => roomsPage.roomLines().flatMap((line) => turnsIn(line, countingFrom(0), 60_000).turns);
   const expected = [{ bot: 2, message: 1, kind: "next", untilMilliseconds: 50_000 + turnMilliseconds }];
   assert.deepEqual(turns(first), expected);
   await first.close();
@@ -263,17 +264,17 @@ test("the turn of the second bot begins at the saved end of the first, also in a
   assert.deepEqual(turns(second), expected);
 });
 
-test("only the oldest call of a delivery counts, also after the claim and for a call that the user made late", async (context) => {
+test("only the first call made of a delivery counts, also after the claim, and a call that the user made late comes last", async (context) => {
   const { rooms, shown, sql, write, claim } = await page(context);
   sql("insert into message (project, author, author_bot, text, created_ms, room, depth) values (1, 'bot', 2, '@ana', 1, 1, 3); insert into mention (message, bot, position, kind) values (1, 1, 0, 'over the limit')");
   const turns = () => shown.summaries()?.[0]?.turns.map(({ bot, message, kind }) => [bot, message, kind]);
   write("@ana @bia");
   assert.deepEqual(turns(), [[1, 2, "waits"], [2, 2, "waits"]]);
-  rooms.callOverLimit(1, 1);
+  rooms.callOverLimit(1, 1, 5);
   write("@bia @ana");
-  assert.deepEqual(turns(), [[1, 1, "waits"], [2, 2, "waits"]]);
+  assert.deepEqual(turns(), [[1, 2, "waits"], [2, 2, "waits"]]);
   claim("m");
-  assert.deepEqual(turns(), [[1, 1, "answering"], [2, 2, "waits"]]);
+  assert.deepEqual(turns(), [[1, 2, "answering"], [2, 2, "waits"]]);
 });
 
 test("two rooms that call the same bots in opposite orders don't wait for each other", async (context) => {
@@ -281,10 +282,10 @@ test("two rooms that call the same bots in opposite orders don't wait for each o
   rooms.createRoom({ project: 1, name: "other", members: [1, 2] }, 1);
   write("@ana @bia");
   writeInRoom(rooms, 2, "@bia @ana", 2);
-  const turns = (now: number) => roomsPage.turnMessages().map((message) => turnsOf(message, 0, now).map((turn) => [turn.bot, turn.kind === "passed" ? turn.because : turn.kind]));
+  const turns = (now: number) => roomsPage.roomLines().map((line) => turnsIn(line, countingFrom(0), now).turns.map((turn) => [turn.bot, turn.kind === "passed" ? turn.because : turn.kind]));
   assert.deepEqual(turns(3), [[[1, "next"], [2, "waits"]], [[2, "next"], [1, "waits"]]]);
   assert.deepEqual(turns(3 + turnMilliseconds), [[[1, "noAnswer"], [2, "next"]], [[2, "noAnswer"], [1, "next"]]]);
   claim("a");
   claim("b", 2, 3);
-  assert.deepEqual(turns(3), [[[1, "answering"], [2, "inAnotherTurn"]], [[2, "answering"], [1, "inAnotherTurn"]]]);
+  assert.deepEqual(turns(3), [[[1, "answering"], [2, "waits"]], [[2, "answering"], [1, "waits"]]]);
 });

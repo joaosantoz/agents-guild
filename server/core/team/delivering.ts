@@ -98,7 +98,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     const isPresent = delivery.session === bot.session?.id;
     const find = () => reading(longestReading, "the conversation", () => (isPresent ? live.followConversation(bot.id, mark, sendingAtMilliseconds, () => !isStopped) : conversations.find(bot.folder, mark, sendingAtMilliseconds)));
     const read: Conversations["read"] = (...asked) => reading(longestReading, "the conversation", () => conversations.read(...asked));
-    return reader.read({ bot: bot.id, delivery: delivery.id, mark, folder: bot.folder, conversations: { read }, find });
+    return reader.read({ bot: bot.id, delivery: delivery.id, mark, folder: bot.folder, conversations: { read }, find, isOfRoom: delivery.room !== null });
   }
 
   async function follow(place: Place, delivery: Delivery): Promise<number | null> {

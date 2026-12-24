@@ -17,7 +17,7 @@ const keysTogether = 500;
 export type TeamQueueOptions = {
   readonly sight: SightOptions;
   readonly sessions: Pick<SessionStore, "bots" | "bot" | "saveBox">;
-  readonly queue: Pick<QueueStore, "busy" | "botOf" | "line" | "listed" | "waitingOf" | "paused" | "pause" | "change" | "saveUserMessage" | "emptyBox" | "openOf" | "goOn" | "releasePair">;
+  readonly queue: Pick<QueueStore, "busy" | "botOf" | "line" | "listed" | "waitingOf" | "paused" | "pause" | "endPause" | "change" | "saveUserMessage" | "emptyBox" | "openOf" | "goOn" | "releasePair">;
   readonly delivering: Delivering;
   readonly terminals: () => readonly Terminal[];
   readonly release: (address: string, createdAtMilliseconds: number) => void;
@@ -199,7 +199,7 @@ export function createTeamQueue({ sight, sessions, queue, delivering, terminals,
     }),
 
     goOn: telling(() => {
-      queue.pause(null);
+      queue.endPause(now());
       delivering.lookAtAll();
     }),
 

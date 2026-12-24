@@ -9,10 +9,12 @@ export type Turn =
 
 const marksOf = (entry: Entry) => (entry.kind === "received" ? marksIn(entry.text) : []);
 
-export function turnOf(entries: readonly Entry[], mark: string): Turn {
+export function turnOf(entries: readonly Entry[], mark: string, endsBeforeTypedText = false): Turn {
   const start = entries.findIndex((entry) => marksOf(entry).includes(mark));
   if (start === -1) return { kind: "absent" };
-  const next = entries.findIndex((entry, index) => index > start && marksOf(entry).some((other) => other !== mark));
+  const firstEnd = entries.findIndex(({ kind }, index) => index > start && kind === "ended");
+  const isTypedLater = (entry: Entry, index: number) => endsBeforeTypedText && firstEnd !== -1 && index > firstEnd && entry.kind === "received" && !marksOf(entry).length;
+  const next = entries.findIndex((entry, index) => index > start && (isTypedLater(entry, index) || marksOf(entry).some((other) => other !== mark)));
   const part = entries.slice(start, next === -1 ? undefined : next);
   const end = part.findLastIndex(({ kind }) => kind === "ended");
   const ending = part[end];
