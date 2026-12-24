@@ -364,7 +364,7 @@ sequenceDiagram
 - **`sending` is on disk before the text leaves.** The database uses `synchronous = full`, and also `fullfsync` and `checkpoint_fullfsync`: without them, macOS can leave the data in the memory of the disk, and a power cut would lose it. They change nothing on Linux.
 - **A notice is a message of the app, saved with the change that it tells.** It goes through the same queue, so a stop of the server neither loses it nor sends it twice. A removed bot gets none.
 - **A bot and another one are held together after 120 messages in 120 minutes.** Their messages wait until the user releases the pair or writes to one of the two.
-- **In doubt, the app never sends it again.** No message is promised to arrive exactly once. The promise is that none is repeated by the app and none disappears without a notice.
+- **In doubt, the app never sends it again.** No message is promised to arrive exactly once. The promise is that none is repeated by the app and none disappears without a notice. The exception is a team restored from a copy: its waiting messages are cancelled with the reason saved, and the bots that wrote them get no notice.
 - A bot waits for its current turn to end before it receives the next message, also from the user. To interrupt, the user types in the terminal or presses Stop.
 - The app says that a bot stopped only after its status leaves `working`.
 
