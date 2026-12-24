@@ -129,6 +129,8 @@ When a text of a card names another card by its key, such as `WEB-12`, the page 
 
 When a message to a bot or to a room names a card by its key, the bot that has to answer also receives the title that the card has at that moment. The first 10 cards of its project count.
 
+When you write to a bot or to a room, type `#` to choose a card or a room of the project. Go on with part of the title, the key or the name of the room, choose with the arrows, and press Enter. The field gets the key of the card, such as `WEB-12`, or the name of the room, such as `#design`. Esc closes the list and keeps what you typed. The list has the open cards and the 50 done cards that the board shows first.
+
 A change that a bot makes appears without a reload. A field that you are editing keeps your text, and the page shows below it what is on the card now.
 
 To approve a card you have to see the text that you are approving. Save or drop your own changes first. If the title, details or "done when" change while the card is open, press `I read it` before you approve.

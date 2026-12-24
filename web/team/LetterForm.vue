@@ -6,9 +6,11 @@ import { keptDraft, notKeptText } from "../drafts.ts";
 import type { Quoted } from "../quote.ts";
 import QuoteLine from "../QuoteLine.vue";
 import { wantedReply } from "../reply.ts";
+import type { SuggestedProject } from "../suggestions/model.ts";
+import SuggestingField from "../suggestions/SuggestingField.vue";
 import { createLetter, type Letter, letterText } from "./letter.ts";
 
-const { team, bot, ask, isOpen } = defineProps<{ readonly team: string; readonly bot: BotView; readonly ask: Ask; readonly isOpen: boolean }>();
+const { team, bot, project, ask, isOpen } = defineProps<{ readonly team: string; readonly bot: BotView; readonly project: SuggestedProject; readonly ask: Ask; readonly isOpen: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
 const isKept = ref(true);
@@ -28,6 +30,11 @@ onMounted(focus);
 window.addEventListener("storage", kept.followOtherTab);
 onUnmounted(() => window.removeEventListener("storage", kept.followOtherTab));
 watch(() => isOpen, () => nextTick(focus));
+
+function write(text: string): void {
+  draft.value = text;
+  actions.write(text);
+}
 
 function reply(next: Quoted | null): void {
   actions.reply(draft.value, next);
@@ -52,7 +59,7 @@ watch(
 <template>
   <form v-show="isOpen" class="letter" :aria-label="`Message to ${bot.name}`" @submit.prevent="actions.send(draft)">
     <QuoteLine v-if="quote" :quote="quote" :is-fixed="isFixed" @remove="reply(null)" />
-    <textarea ref="field" v-model="draft" rows="3" :aria-label="`Message to ${bot.name}`" :readonly="isFixed" @input="actions.write(draft)" @keydown.meta.enter.prevent="actions.send(draft)" @keydown.ctrl.enter.prevent="actions.send(draft)"></textarea>
+    <SuggestingField ref="field" :value="draft" :project="project" :ask="ask" rows="3" :aria-label="`Message to ${bot.name}`" :readonly="isFixed" @input="write(($event.target as HTMLTextAreaElement).value)" @keydown.meta.enter.prevent="actions.send(draft)" @keydown.ctrl.enter.prevent="actions.send(draft)" />
     <p role="status" :class="letter.kind === 'refused' || letter.kind === 'unknown' ? 'problem' : 'details'">{{ letterText(letter) }}</p>
     <p v-if="!isKept" role="status" class="details">{{ notKeptText }}</p>
     <div class="actions">
