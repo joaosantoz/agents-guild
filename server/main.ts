@@ -34,6 +34,7 @@ import { announcedRooms, createRoomsPage } from "./core/team/rooms-page.ts";
 import { createTeamRestores } from "./core/team/restores.ts";
 import { createSessions } from "./core/team/sessions.ts";
 import { createDelivering, type Delivering } from "./core/team/delivering.ts";
+import { followLongWaits } from "./core/team/long-waits.ts";
 import { createTeamQueue, type TeamQueue } from "./core/team/team-queue.ts";
 import { acceptsTasksAt, followWorkspaces } from "./core/workspaces/live.ts";
 import { CommandSocketError, commandFileOf, openCommandSocket, socketPathOf } from "./http/command.ts";
@@ -67,7 +68,7 @@ type TeamParts = {
   readonly messages: ReturnType<typeof createMessages>;
   readonly onChange: () => void;
 };
-type RunningTeam = { readonly live: LiveTeam; readonly delivering: Delivering; readonly queue: TeamQueue };
+type RunningTeam = { readonly live: LiveTeam; readonly delivering: Delivering; readonly queue: TeamQueue; readonly followLongWaits: (isConnected: () => boolean) => { readonly stop: () => void } };
 
 const teamKind = "claude";
 const adapters = new Map<string, (command: readonly string[]) => Agent>([
@@ -172,7 +173,10 @@ function createTeam({ folder, team, terminals, agents, programs, live, messages,
     onChange,
   });
   const queue = createTeamQueue({ sight, sessions: team.sessions, queue: team.queue, delivering, terminals: live, release: messages.release, onChange, now: Date.now, newRun: () => randomBytes(4).toString("hex"), after });
-  return { live: createLiveTeam({ store: team.store, sessionStore: team.sessions, sessions, create, terminals: live, onChange, onBot: delivering.look, after }), delivering, queue };
+  return {
+    live: createLiveTeam({ store: team.store, sessionStore: team.sessions, sessions, create, terminals: live, onChange, onBot: delivering.look, after }), delivering, queue,
+    followLongWaits: (isConnected) => followLongWaits({ sight, sessions: team.sessions, queue: team.queue, terminals: live, isConnected, now: Date.now, after, onTold: queue.changed, onError: (error) => writeLog(`The long waits of the queue weren't looked at: ${problemOf(error)}`) }),
+  };
 }
 
 async function start(path: string): Promise<void> {
@@ -256,9 +260,11 @@ async function start(path: string): Promise<void> {
     runningTeam.live.start();
     runningTeam.delivering.lookAtAll();
   }
+  const longWaits = runningTeam?.followLongWaits(() => liveAgents.connection() === "connected");
   const dailyCopy = team && followDailyCopy({ copy: team.store.copyDaily, now: Date.now, after, tell: (notice) => console.error(textOf(notice)) });
 
   const stop = async () => {
+    longWaits?.stop();
     runningTeam?.live.stop();
     const delivered = runningTeam?.delivering.stop();
     liveAgents.stop();

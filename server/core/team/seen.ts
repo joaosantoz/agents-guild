@@ -27,3 +27,13 @@ export function seenIn({ team, live, programs, boxOf, deliversRooms = false }: S
     deliversRooms,
   };
 }
+
+const nothingSeen = { hasTypedText: false, terminal: null, status: null } as const;
+
+export function terminalOf({ session }: SessionBot, terminals: readonly Terminal[]): Terminal | null {
+  const saved = session?.terminal;
+  return (saved && terminals.find((terminal) => isSameTerminal(terminal, saved))) ?? null;
+}
+
+export const sightNow = (options: SightOptions, bot: SessionBot, terminals: readonly Terminal[]): Omit<Seen, "session"> =>
+  seenIn(options, bot, terminalOf(bot, terminals)) ?? { ...nothingSeen, isReady: Boolean(bot.session?.terminal) };

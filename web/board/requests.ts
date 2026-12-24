@@ -1,4 +1,4 @@
-import type { BoardListAnswer, CardAnswer, CardDetailsView } from "../../contract/board.ts";
+import type { BoardListAnswer, CardAnswer, CardDetailsView, CardLabelsAnswer } from "../../contract/board.ts";
 import type { ErrorAnswer } from "../../contract/requests.ts";
 import type { Ask } from "../connection.ts";
 
@@ -26,6 +26,7 @@ export type BoardRequests = ReturnType<typeof boardRequests>;
 export function boardRequests(ask: Ask) {
   return {
     list: (project: number, doneShown: number) => request<BoardListAnswer>(ask, `${project}?done=${doneShown}`),
+    labels: (keys: readonly string[]) => request<CardLabelsAnswer>(ask, `labels?${new URLSearchParams(keys.slice(0, 100).map((key): [string, string] => ["key", key]))}`),
     card: (project: number, number: number) => request<CardAnswer>(ask, `${project}/cards/${number}`),
     create: (project: number, body: object) => request<{ readonly card: CardDetailsView }>(ask, `${project}/cards`, body),
     act: (project: number, number: number, action: string, body: object) => request<{ readonly card: CardDetailsView | null }>(ask, `${project}/cards/${number}/${action}`, body),

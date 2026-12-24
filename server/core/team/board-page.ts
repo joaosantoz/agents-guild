@@ -24,7 +24,7 @@ export function announced(store: BoardStore, onChange: () => void): BoardStore {
 export type BoardPageOptions = {
   readonly store: BoardStore;
   readonly pageStore: BoardPageStore;
-  readonly projects: () => readonly { readonly id: number }[];
+  readonly projects: () => readonly { readonly id: number; readonly cardPrefix: string }[];
   readonly botsOf: (project: number) => readonly { readonly id: number }[];
   readonly now: () => number;
 };
@@ -54,6 +54,16 @@ export function createBoardPage({ store, pageStore, projects, botsOf, now }: Boa
     open: (key: CardKey): { readonly card: Card; readonly history: readonly CardChange[] } | null => {
       const card = store.card(key);
       return card && { card, history: store.history(key) };
+    },
+
+    labels: (keys: readonly string[]) => {
+      const known = projects();
+      return keys.flatMap((key) => {
+        const [, prefix, number] = /^(.+)-([1-9]\d{0,14})$/.exec(key) ?? [];
+        const project = known.find(({ cardPrefix }) => cardPrefix === prefix);
+        const card = project && store.card({ project: project.id, number: Number(number) });
+        return card ? [{ key, project: card.project, number: card.number, title: card.title, place: card.place }] : [];
+      });
     },
 
     create: (proposal: CardProposal) => board.create(user, proposal),

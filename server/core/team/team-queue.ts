@@ -8,7 +8,7 @@ import type { Delivering } from "./delivering.ts";
 import { mostFailuresInRow } from "./obstacles.ts";
 import { failedTurnsInRow, type WaitReason, whyEachWaits } from "./queue.ts";
 import { isSameTerminal } from "./rules.ts";
-import { seenIn, type SightOptions } from "./seen.ts";
+import { sightNow, type SightOptions } from "./seen.ts";
 import { problemWithText } from "./text.ts";
 
 const mostListed = 20;
@@ -67,8 +67,6 @@ export type TeamQueue = {
   readonly terminalsChanged: () => void;
 };
 
-const nothingSeen = { hasTypedText: false, terminal: null, status: null } as const;
-
 function waysOutOf(delivery: Delivery, line: Line): OpenDelivery["waysOut"] {
   const { state, session } = delivery;
   if (state === "waiting") return ["cancel"];
@@ -114,11 +112,6 @@ export function createTeamQueue({ sight, sessions, queue, delivering, terminals,
   let signatures: ReadonlyMap<string, string> = new Map();
   let willTellKeys = false;
 
-  function terminalOf({ session }: SessionBot): Terminal | null {
-    const saved = session?.terminal;
-    return (saved && terminals().find((terminal) => isSameTerminal(terminal, saved))) ?? null;
-  }
-
   function boxOf({ session }: SessionBot, line: Line): HeldBox | null {
     if (!session?.terminal) return null;
     const { wasStopped, hasTypedText, uses } = sight.boxOf(session.terminal);
@@ -127,7 +120,7 @@ export function createTeamQueue({ sight, sessions, queue, delivering, terminals,
     return because && { because, address: formatAddress(address), createdAtMilliseconds, seen: [run, session.id, uses, emptied.get(session.id) ?? 0, because].join(" ") };
   }
 
-  const reasonsIn = (bot: SessionBot, line: Line) => whyEachWaits(line, seenIn(sight, bot, terminalOf(bot)) ?? { ...nothingSeen, isReady: Boolean(bot.session?.terminal) }, now());
+  const reasonsIn = (bot: SessionBot, line: Line) => whyEachWaits(line, sightNow(sight, bot, terminals()), now());
 
   function queueOf(id: number): readonly BotQueue[] {
     const bot = sessions.bot(id);

@@ -1,4 +1,4 @@
-import type { BoardListAnswer, CardAnswer, ChangedCardAnswer, StaleCardAnswer } from "../../contract/board.ts";
+import type { BoardListAnswer, CardLabelsAnswer, CardAnswer, ChangedCardAnswer, StaleCardAnswer } from "../../contract/board.ts";
 import { type BoardPage, cardKinds, type CardKey, type CardRequest, places, priorities } from "../core/team/board-page.ts";
 import { failure, failures } from "./answers.ts";
 import type { Answer, Route } from "./routes.ts";
@@ -7,6 +7,7 @@ type Fields = Readonly<Record<string, unknown>>;
 type Refusal = Exclude<ReturnType<BoardPage["change"]> | ReturnType<BoardPage["create"]> | ReturnType<BoardPage["comment"]>, { readonly kind: "changed" | "created" | "commented" }>;
 
 const doneShownFirst = 20;
+const mostLabels = 100;
 const rememberedRequests = 1000;
 const longestIdentifier = 100;
 const done: Answer = { status: 204 };
@@ -118,6 +119,11 @@ export function boardRoutes(page: BoardPage): readonly Route[] {
   }
 
   return [
+    {
+      method: "GET",
+      pattern: "/api/board/labels",
+      answer: ({ query }) => ({ status: 200, body: { labels: page.labels(query.getAll("key").slice(0, mostLabels)) } satisfies CardLabelsAnswer }),
+    },
     {
       method: "GET",
       pattern: "/api/board/:project",

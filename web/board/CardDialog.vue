@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useTemplateRef } from "vue";
-import { cardPlaces, cardPriorities, cardTypes, type CardPlace, type CardPriority, type CardType } from "../../contract/board.ts";
+import { computed, onMounted, ref, useTemplateRef, watch } from "vue";
+import { cardPlaces, cardPriorities, cardTypes, type CardLabel, type CardPlace, type CardPriority, type CardType } from "../../contract/board.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import type { Field } from "./draft.ts";
+import { mentioned } from "./mentions.ts";
+import MentionText from "./MentionText.vue";
 import type { BoardModel, Opened } from "./model.ts";
+import { stepped } from "./moves.ts";
 import { authorName, changeText, fieldNames, type Names, placeNames } from "./text.ts";
 
-const { model, card, prefix, bots, botName } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly prefix: string; readonly bots: readonly { readonly id: number; readonly name: string }[]; readonly botName: Names }>();
+const { model, card, prefix, prefixes, bots, botName } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly prefix: string; readonly prefixes: readonly string[]; readonly bots: readonly { readonly id: number; readonly name: string }[]; readonly botName: Names }>();
 
 const needsReading = computed(() => model.needsReading());
 const hasChanges = computed(() => model.hasChanges());
@@ -15,6 +18,19 @@ const dialog = useTemplateRef("dialog");
 const isRemoving = ref(false);
 const key = computed(() => `${prefix}-${card.number}`);
 const isLocked = computed(() => card.isSending || card.isGone);
+const labels = computed(() => model.labels.value);
+const lines = computed(() => model.list.value?.lines ?? []);
+const up = computed(() => stepped(lines.value, lines.value, card.number, "up"));
+const down = computed(() => stepped(lines.value, lines.value, card.number, "down"));
+const inTexts = computed(() => mentioned([card.card.title, card.card.details, card.card.doneWhen], prefixes));
+const allMentioned = computed(() => mentioned([...inTexts.value, ...card.history.flatMap(({ value, reason }) => [value ?? "", reason ?? ""])], prefixes));
+const askedFor = computed(() => JSON.stringify(allMentioned.value));
+
+function follow(label: CardLabel): void {
+  void model.follow(label.project, label.number);
+}
+
+watch(() => [askedFor.value, model.list.value] as const, () => void model.readLabels(allMentioned.value), { immediate: true });
 
 const theirs = (name: Field) => ({ title: card.card.title, details: card.card.details, doneWhen: card.card.doneWhen, priority: card.card.priority, cardKind: card.card.kind })[name] || "(empty)";
 const valueIn = (event: Event) => (event.target as HTMLInputElement | HTMLSelectElement).value;
@@ -87,6 +103,9 @@ onMounted(() => dialog.value?.showModal());
           </select>
         </label>
       </fieldset>
+      <p v-if="inTexts.some((mention) => labels.has(mention))" class="mentions">
+        Cards mentioned: <template v-for="mention in inTexts" :key="mention"> <MentionText :text="mention" :prefixes="prefixes" :labels="labels" @open="follow" /></template>
+      </p>
       <div v-for="name in card.draft.changedUnder" :key="name" class="theirs">
         <p>{{ fieldNames[name] }} changed while you were writing. Now on the card:</p>
         <p class="text">{{ theirs(name) }}</p>
@@ -111,6 +130,10 @@ onMounted(() => dialog.value?.showModal());
           <option v-for="{ id, name } in bots" :key="id" :value="id">{{ name }}</option>
         </select>
       </label>
+      <div class="actions">
+        <button type="button" :disabled="!up" @click="up && model.act('move', up)">Move up</button>
+        <button type="button" :disabled="!down" @click="down && model.act('move', down)">Move down</button>
+      </div>
       <label class="wide check">
         <input type="checkbox" :checked="card.card.isFixed" @change="fix" />
         Fixed in its place, where no bot can move it
@@ -150,8 +173,8 @@ onMounted(() => dialog.value?.showModal());
       <ol class="history">
         <li v-for="change in card.history" :key="change.id">
           <p>{{ changeText(change, botName) }} <span class="details">{{ new Date(change.createdAtMilliseconds).toLocaleString() }}</span></p>
-          <p v-if="change.field === 'comment'" class="text">{{ change.value }}</p>
-          <p v-if="change.reason" class="text">Reason: {{ change.reason }}</p>
+          <p v-if="change.field === 'comment'" class="text"><MentionText :text="change.value ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></p>
+          <p v-if="change.reason" class="text">Reason: <MentionText :text="change.reason" :prefixes="prefixes" :labels="labels" @open="follow" /></p>
         </li>
       </ol>
       <form aria-label="New comment" @submit.prevent="model.comment()">

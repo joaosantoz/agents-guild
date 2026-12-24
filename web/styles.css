@@ -550,6 +550,22 @@ body:has(.board:not([style*="display: none"])) {
   margin-top: 0;
 }
 
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.mention {
+  padding: 0 6px;
+  font-size: inherit;
+}
+
+.mentions .mention {
+  margin-left: 6px;
+}
+
 .column ul,
 .history {
   margin: 8px 0;
