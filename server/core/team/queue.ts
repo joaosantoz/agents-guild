@@ -1,19 +1,20 @@
 import type { Choice, Delivery, Line } from "../ports/deliveries.ts";
 import type { TeamRules } from "../ports/rooms.ts";
 import { afterEvent, isWaitingToTryAgain } from "./delivery.ts";
-import { textOfNotice } from "./notices.ts";
+import { textOfNotice, textOfOff } from "./notices.ts";
 import { nextDelivery, obstacleOf, type Situation } from "./obstacles.ts";
 import { type PairLimit, pairLimitOf, pairWindowMilliseconds } from "./pairs.ts";
 import { callsOf, refusalOfCallAgain } from "./room-calls.ts";
 import { roomTextOf } from "./room-text.ts";
 
-export type Seen = Pick<Situation, "hasTypedText" | "terminal" | "status"> & { readonly session: number; readonly isReady: boolean };
+export type Seen = Pick<Situation, "hasTypedText" | "terminal" | "status"> & { readonly session: number; readonly isReady: boolean; readonly wasStopped?: boolean };
 
 export const deliveryRules: TeamRules = {
   cancelledByAuthor: (delivery, now) => afterEvent(delivery, { kind: "cancelled", by: "author" }, now),
   botRemoved: (delivery, now) => afterEvent(delivery, { kind: "botRemoved" }, now),
   sendDoubted: (delivery, now) => afterEvent(delivery, { kind: "sendDoubted" }, now),
   textOfNotice,
+  textOfOff,
   pairWindowMilliseconds,
   rooms: {
     callsOf,
@@ -41,7 +42,7 @@ export function chooseDelivery(line: Line, seen: Seen, mark: string, now: number
     isPaused: line.isPaused,
     bot: line.isBotOn && seen.isReady ? "ready" : "off",
     openDelivery: line.open?.id ?? null,
-    held: line.session.held,
+    held: line.session.held ?? (seen.wasStopped ? "stopped" : null),
     hasTypedText: seen.hasTypedText,
     terminal: seen.terminal,
     status: seen.status,
