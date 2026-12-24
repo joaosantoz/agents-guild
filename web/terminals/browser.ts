@@ -5,7 +5,7 @@ export type Target = {
   readonly createdAtMilliseconds: number;
 };
 
-export function terminalAt(place: { readonly host: string; readonly protocol: string }, token: string, { address, createdAtMilliseconds }: Target): Pick<LinkOptions, "open" | "sessionStatus" | "after"> {
+export function terminalAt(place: { readonly host: string; readonly protocol: string }, token: string, { address, createdAtMilliseconds }: Target): Pick<LinkOptions, "open" | "sessionStatus" | "after" | "now"> {
   const url = `${place.protocol === "https:" ? "wss" : "ws"}://${place.host}/api/terminals/${encodeURIComponent(address)}/${createdAtMilliseconds}`;
   return {
     open: ({ onBytes, onNotice, onOpen, onClose }) => {
@@ -23,5 +23,6 @@ export function terminalAt(place: { readonly host: string; readonly protocol: st
     },
     sessionStatus: async () => (await fetch("/api/session", { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(5000) })).status,
     after: (milliseconds, run) => void setTimeout(run, milliseconds),
+    now: () => performance.now(),
   };
 }

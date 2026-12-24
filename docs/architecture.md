@@ -197,13 +197,24 @@ sequenceDiagram
 
 Each terminal has its own WebSocket. Letters never wait for a change of state to be converted or sent.
 
-Each connection reads the terminal again and attaches only if it is still the one the page saw, by `address` and `created_ms`. A key typed while the page has no connection, or before the screen arrives, is dropped, so that a late Enter can't answer a question that nobody saw. A connection that died without anybody noticing is the exception: what was typed into it can still arrive when it comes back. In version 1, the part that can freeze is the SSH between the two `hc`. In a test with a VM, a key typed while it was frozen arrived when it came back, unless `hc` had given up the connection first, which took 25 to 37 s. It arrived after 5 s, after 30 s in one of two runs, and not after 120 s. Closing the `attach` didn't discard it. With the server in the workspace, the part between the browser and the server, through the proxy of Coder, can freeze too, and it wasn't tested.
+Each connection reads the terminal again and attaches only if it is still the one the page saw, by `address` and `created_ms`. A key typed while the page has no connection, or before the screen arrives, is dropped, so that a late Enter can't answer a question that nobody saw.
+
+### Keys that would arrive late
+
+Two parts can freeze without anybody noticing: the SSH between the two `hc`, and, with the server in the workspace, the proxy between the browser and the server. In a test with a VM, a key typed while the SSH was frozen arrived when it came back, unless `hc` had given up the connection first, which took 25 to 37 s. Closing the `attach` didn't discard it.
+
+- **Between the two `hc`,** the server types a key only if the workspace answered an `hc get` asked less than 2 s before. While someone types, and for 10 s after the last key, it asks once a second for each workspace. After a pause, the first key waits for the answer, with the next ones behind it. Without an answer in 2 s, none of them is typed. A message and `Stop` ask once before they begin.
+- **Between the browser and the server,** the server sends a numbered beat, once a second while keys arrive and for 10 s after. Each key carries the last number, and the server refuses one whose beat left more than 3 s before. After a pause, the page asks for a beat and holds the keys for up to 2 s.
+- **Nobody typing means no requests,** so that the app never looks like activity that would keep a workspace on. The answers that xterm.js gives by itself, the mouse wheel and the movement of the mouse aren't keys.
+- **A refused key is told.** The page shows the keys that weren't sent, and the server refuses all of that connection until the page has shown them.
+
+The time doesn't reach zero: a key typed in the 2 s after a freeze begins can still arrive late, and the page says that the last ones may. A round trip above 2 s would refuse keys without a freeze.
 
 The terminal takes the size of the page that typed or got the focus last, so two pages of different sizes change it back and forth. The answers that xterm.js gives by itself about colors and the kind of terminal don't reach the program and don't change the size. A program that asked to know about the focus is told, as in any terminal. `Ctrl+\` detaches, and the page offers to connect again.
 
 On Linux, `node-pty` lets the other programs that the server starts inherit the PTYs, so a server that dies without closing them would leave its `attach` alive. There each `attach` starts through `setpriv --pdeathsig HUP`, which ends it with the server. On the Mac `node-pty` closes them.
 
-When the browser is slow and 4 MiB wait to go out, the server stops reading the PTY until they leave. Keys typed during that time are dropped, `Ctrl+C` too, because the screen they answer is behind. The page doesn't say so.
+When the browser is slow and 4 MiB wait to go out, the server stops reading the PTY until they leave. Keys typed during that time are dropped, `Ctrl+C` too, because the screen they answer is behind. The page says which ones once it has caught up.
 
 A real browser test measured 200 letters in each case, on a Mac with a Chrome without a window at 60 Hz, `hc` on the same machine, keys 30 to 120 ms apart. The time goes from the key until the screen of the page has the letter. The flood was 4.4 MB a second in one of the four terminals.
 

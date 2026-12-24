@@ -35,6 +35,18 @@ class Browser extends EventEmitter {
   }
 }
 
+const notices = (browser: Browser) => browser.sent.filter((data) => typeof data === "string").map((data) => JSON.parse(String(data)) as { readonly type: string; readonly keys?: string; readonly number?: number });
+
+function clocked() {
+  const clock = { time: 0 };
+  const timers: (() => void)[] = [];
+  const after = (_milliseconds: number, run: () => void) => {
+    timers.push(run);
+    return () => void timers.splice(timers.indexOf(run), 1);
+  };
+  return { clock, timers, sockets: { now: () => clock.time, after } };
+}
+
 function attachmentFor(address: Address, options: AttachOptions) {
   const calls: unknown[] = [];
   const { promise: ended, resolve: end } = Promise.withResolvers<"detached" | "finished" | "lost">();
@@ -51,7 +63,8 @@ function attachmentFor(address: Address, options: AttachOptions) {
 
 const keysTold: string[] = [];
 
-function served(read: () => Promise<Terminal | null> = () => Promise.resolve(running), createdAt = "5000") {
+function served(read: () => Promise<Terminal | null> = () => Promise.resolve(running), createdAt = "5000", links: Parameters<typeof viewsOf>[2] = { type: (_address, send) => send() }) {
+  const time = clocked();
   const attached: ReturnType<typeof attachmentFor>[] = [];
   const sockets = createTerminalSockets(viewsOf({
     read,
@@ -60,13 +73,13 @@ function served(read: () => Promise<Terminal | null> = () => Promise.resolve(run
       attached.push(opened);
       return opened.attachment;
     },
-  }, (_session, keys) => void keysTold.push(keys)));
+  }, (_session, keys) => void keysTold.push(keys), links), time.sockets);
   const connect = async (parameters = { address: "vm/t1", createdAt }) => {
     const browser = new Browser();
     await sockets.route.accept(browser as unknown as WebSocket, parameters);
     return browser;
   };
-  return { sockets, attached, connect };
+  return { clock: time.clock, timers: time.timers, sockets, attached, connect };
 }
 
 const size = { type: "resize", columns: 90, rows: 25 };
@@ -122,14 +135,15 @@ test("keys that arrive before the screen are dropped, never kept for later", asy
   keysTold.length = 0;
   const { attached, connect } = served();
   const browser = await connect();
-  browser.says({ type: "input", data: "before the size" });
+  browser.says({ type: "input", data: "before the size", beat: 1 });
   browser.says(size);
-  browser.says({ type: "input", data: "while reading" });
+  browser.says({ type: "input", data: "while reading", beat: 1 });
   await settle();
   const [first = assert.fail()] = attached;
-  browser.says({ type: "input", data: "before the screen" });
+  browser.says({ type: "input", data: "before the screen", beat: 1 });
   first.options.onOutput(Uint8Array.of(1));
-  browser.says({ type: "input", data: "y\r" });
+  browser.says({ type: "ping" });
+  browser.says({ type: "input", data: "y\r", beat: 1 });
   assert.deepEqual(first.calls, [["write", "y\r"]]);
   assert.deepEqual(keysTold, ["y\r"]);
 });
@@ -204,11 +218,71 @@ test("while 4 MiB wait to go out the PTY stops and keys are dropped, only for th
   second.options.onOutput(Uint8Array.of(4));
   slow.flushes[0]?.();
   assert.deepEqual([first.calls, second.calls], [["pause"], []]);
-  slow.says({ type: "input", data: "\r" });
+  slow.says({ type: "ping" });
+  slow.says({ type: "input", data: "\u0003", beat: 1 });
+  slow.says({ type: "input", data: "\u001b[?1;2c", beat: 0 });
   assert.deepEqual(first.calls, ["pause"]);
   slow.bufferedAmount = 0;
   slow.flushes[1]?.();
   slow.flushes[2]?.();
-  slow.says({ type: "input", data: "y" });
+  assert.deepEqual(notices(slow).filter(({ type }) => type === "notSent"), [{ type: "notSent", keys: "\u0003" }]);
+  slow.says({ type: "input", data: "n", beat: 1 });
+  slow.says({ type: "seen" });
+  slow.says({ type: "input", data: "y", beat: 1 });
   assert.deepEqual(first.calls, ["pause", "resume", ["write", "y"]]);
+});
+
+async function typing(links?: Parameters<typeof viewsOf>[2]) {
+  const server = served(undefined, undefined, links);
+  const browser = await server.connect();
+  browser.says(size);
+  await settle();
+  const [attachment = assert.fail()] = server.attached;
+  attachment.options.onOutput(Uint8Array.of(1));
+  const key = (data: string, beat: number) => browser.says({ type: "input", data, beat });
+  const written = () => attachment.calls.flatMap((call) => (Array.isArray(call) && call[0] === "write" ? [call[1]] : []));
+  const lost = () => notices(browser).flatMap(({ type, keys }) => (type === "notSent" ? [keys] : []));
+  return { ...server, browser, key, written, lost };
+}
+
+test("a key with a beat that is more than 3 s old is refused, and all after it until the page says it saw", async () => {
+  const { browser, clock, key, written, lost } = await typing();
+  browser.says({ type: "ping" });
+  clock.time = 3000;
+  key("b", 1);
+  clock.time = 3001;
+  key("\r", 1);
+  browser.says({ type: "ping" });
+  key("c", 2);
+  assert.deepEqual([written(), lost()], [["b"], ["\r", "c"]]);
+  browser.says({ type: "seen" });
+  key("d", 2);
+  key("\u001b[?1;2c", 0);
+  assert.deepEqual(written(), ["b", "d", "\u001b[?1;2c"]);
+});
+
+test("beats go only while keys or pings arrive, and stop 10 s after the last one", async () => {
+  const { browser, clock, timers } = await typing();
+  const beats = () => notices(browser).filter(({ type }) => type === "beat").length;
+  assert.deepEqual([beats(), timers.length], [0, 0]);
+  browser.says({ type: "ping" });
+  clock.time = 9999;
+  timers.shift()?.();
+  assert.deepEqual([beats(), timers.length], [2, 1]);
+  clock.time = 10_000;
+  timers.shift()?.();
+  assert.deepEqual([beats(), timers.length], [2, 0]);
+});
+
+test("a key that the workspace didn't take is told to the page, and nothing that isn't a key asks it", async () => {
+  const asked: (() => void)[] = [];
+  const { browser, key, written, lost } = await typing({ type: (_address, _send, lose) => void asked.push(lose) });
+  browser.says({ type: "ping" });
+  key("\u001b[<64;1;1M", 1);
+  key("\u001b[I", 1);
+  assert.deepEqual([asked.length, written().length], [0, 2]);
+  key("\r", 1);
+  asked[0]?.();
+  key("x", 1);
+  assert.deepEqual([asked.length, lost()], [1, ["\r", "x"]]);
 });

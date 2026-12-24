@@ -221,3 +221,17 @@ test("a send that takes 10 s is ended and not confirmed", async (context) => {
   assert.deepEqual(await createTerminals(session.options).send({ machine: null, terminal: "t1" }, "Example", { onlyIfIdle: false }), { kind: "unconfirmed" });
   assert.ok(Date.now() - started >= 9000);
 });
+
+test("a machine answers when hc reads its terminal or says it isn't there, and not when it can't reach it", async (context) => {
+  const session = fakeSession(context);
+  const terminals = createTerminals(session.options);
+  const ask = (answer: Parameters<typeof answers>[1]) => {
+    answers(session, answer);
+    return terminals.answers({ machine: "vm", terminal: "t1" }, 2000);
+  };
+  assert.equal(await ask({ output: "{}" }), true);
+  assert.deepEqual(JSON.parse(readFileSync(`${session.folder}/arguments`, "utf8")), ["get", "--json", "vm/t1"]);
+  for (const kind of ["not_found", "finished"]) assert.equal(await ask({ errorOutput: JSON.stringify({ error: { kind } }), code: 1 }), true);
+  for (const kind of ["unavailable", "machine_unknown"]) assert.equal(await ask({ errorOutput: JSON.stringify({ error: { kind } }), code: 1 }), false);
+  assert.equal(await ask({ waits: true }), false);
+});

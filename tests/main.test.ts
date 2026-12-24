@@ -214,10 +214,12 @@ test("without the built page, the error says to build it", (context) => {
     socket.on("message", (data) => {
       const text = String(data);
       screen += text;
-      if (text.includes("\u001b[c")) socket.send(JSON.stringify({ type: "input", data: "\u001b[?1;2c" }));
+      if (text.includes("\u001b[c")) socket.send(JSON.stringify({ type: "input", data: "\u001b[?1;2c", beat: 0 }));
     });
     await until(() => screen.includes("\u001b[2J"));
-    socket.send(JSON.stringify({ type: "input", data: "private words\r" }));
+    socket.send(JSON.stringify({ type: "ping" }));
+    await until(() => screen.includes('"type":"beat"'));
+    socket.send(JSON.stringify({ type: "input", data: "private words\r", beat: 1 }));
     await until(() => screen.includes("private words"));
     const attach = Number(execFileSync("ps", ["-A", "-o", "pid=,ppid=,args="], { encoding: "utf8" }).split("\n").map((line) => line.trim().split(/\s+/)).find(([, parent, ...command]) => parent === String(child.pid) && command.includes("attach"))?.[0]);
     assert.ok(isAlive(attach));
@@ -263,4 +265,53 @@ test("real hc: a message goes once to an agent that this server saw start, waits
   assert.equal(await post(later, "stop"), "pressed");
   await until(() => agentAt(later)?.heldBecause === "stopped" && received("later").endsWith("\u001b"));
   assert.equal(received("later").split("example words").length, 2);
+});
+
+test("real hc: no key typed while the link to a machine is frozen reaches it, and the page is told", { skip: hc === null && "hc isn't installed" }, async (context) => {
+  const far = privateSession(context, hc ?? "");
+  const near = privateSession(context, hc ?? "");
+  const frozen = `${near.folder}/frozen`;
+  const variables = Object.entries(far.options.environment).map(([name, value]) => `${name}='${value}'`);
+  writeFileSync(`${near.folder}/via.sh`, `#!/bin/sh\nexec env -i ${variables.join(" ")} '${process.execPath}' '${root}tests/fakes/link.ts' '${frozen}' "$1"\n`);
+  chmodSync(`${near.folder}/via.sh`, 0o755);
+  const got = `${far.folder}/got`;
+  const { address } = JSON.parse(far.run("run", "--bg", "--json", "--no-parent", "--", "/bin/sh", "-c", `stty raw -echo; echo ready; exec dd bs=1 of=${got}`));
+  near.run("machine", "add", "--via", `${near.folder}/via.sh`, "--name", "far", "--session", "test", "--json");
+  const received = () => (existsSync(got) ? readFileSync(got, "utf8") : "");
+  const terminal = () => JSON.parse(near.run("get", "--json", `far/${address}`));
+  const { origin, token } = await run(context, near);
+  const socket = new WebSocket(`${origin.replace("http", "ws")}/api/terminals/${encodeURIComponent(`far/${address}`)}/${terminal().created_ms}`, ["agents-guild", `token.${token}`], { origin });
+  let screen = "";
+  let beat = 0;
+  const lost: string[] = [];
+  socket.on("open", () => socket.send(JSON.stringify({ type: "resize", columns: 80, rows: 24 })));
+  socket.on("message", (data) => {
+    const text = String(data);
+    if (!text.startsWith("{")) return void (screen += text);
+    const notice = JSON.parse(text);
+    if (notice.type === "beat") beat = notice.number;
+    if (notice.type === "notSent") lost.push(notice.keys);
+  });
+  const type = async (keys: string) => {
+    const before = beat;
+    socket.send(JSON.stringify({ type: "ping" }));
+    await until(() => beat > before);
+    socket.send(JSON.stringify({ type: "input", data: keys, beat }));
+  };
+  await until(() => screen.includes("ready"));
+  await type("a");
+  await until(() => received() === "a");
+  writeFileSync(frozen, "");
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  await type("b");
+  await until(() => lost.join("") === "b");
+  socket.send(JSON.stringify({ type: "seen" }));
+  await type("\r");
+  await until(() => lost.join("") === "b\r");
+  rmSync(frozen);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  socket.send(JSON.stringify({ type: "seen" }));
+  await type("c");
+  await until(() => received().endsWith("c"));
+  assert.equal(received(), "ac");
 });

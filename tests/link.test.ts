@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readableKeys } from "../web/terminals/keys.ts";
 import { followTerminal, type LinkOptions, type LinkStatus } from "../web/terminals/link.ts";
 import { layoutFor, opened } from "../web/terminals/open.ts";
 import { documentWithStyleNonce } from "../web/terminals/styled.ts";
@@ -13,6 +14,8 @@ function page(status: () => Promise<number> = () => Promise.resolve(204)) {
   const statuses: LinkStatus[] = [];
   const screen: unknown[] = [];
   let size = { columns: 80, rows: 24 };
+  const clock = { time: 0 };
+  const lost: string[] = [];
   const link = followTerminal({
     open: (listeners) => {
       const connection = { listeners, sent: [] as string[], isClosed: false };
@@ -24,22 +27,26 @@ function page(status: () => Promise<number> = () => Promise.resolve(204)) {
       delays.push(delay);
       timers.push(run);
     },
+    now: () => clock.time,
+    onNotSent: (keys) => void lost.push(keys),
     size: () => size,
     onReset: () => void screen.push("reset"),
     onBytes: (bytes) => void screen.push(bytes[0]),
     onStatus: (next) => void statuses.push(next),
   });
   const connection = (index = connections.length - 1) => connections[index] ?? assert.fail();
+  const beat = (number = 1) => connection().listeners.onNotice(JSON.stringify({ type: "beat", number, freshMilliseconds: 2000 }));
   const connect = (byte = 1) => {
     connection().listeners.onOpen();
     connection().listeners.onBytes(Uint8Array.of(byte));
+    beat();
   };
   const lose = async () => {
     connection().listeners.onClose();
     await settle();
   };
   const typed = () => connections.flatMap(({ sent }) => sent).map((text) => JSON.parse(text)).filter(({ type }) => type === "input").map(({ data }) => data as string);
-  return { link, connections, connection, connect, lose, typed, timers, delays, statuses, screen, grow: () => (size = { columns: 100, rows: 30 }) };
+  return { link, beat, clock, lost, connections, connection, connect, lose, typed, timers, delays, statuses, screen, grow: () => (size = { columns: 100, rows: 30 }) };
 }
 
 test("a key typed without a connection is dropped, and never sent later", async () => {
@@ -48,6 +55,7 @@ test("a key typed without a connection is dropped, and never sent later", async 
   terminal.connection().listeners.onOpen();
   terminal.link.type("before the screen");
   terminal.connection().listeners.onBytes(Uint8Array.of(1));
+  terminal.beat();
   terminal.link.type("y");
   await terminal.lose();
   terminal.link.type("\r");
@@ -153,4 +161,56 @@ test("the styles that xterm.js adds carry the nonce of the page, and nothing els
   styled.createElement("div");
   assert.deepEqual(made, [{ name: "style", nonce: "abc" }, { name: "div" }]);
   assert.equal(styled.owner(), "page");
+});
+
+const sentBy = (remote: ReturnType<typeof page>) => remote.connection().sent.map((text) => JSON.parse(text).type as string);
+
+test("a key after a pause waits for the server to answer, and goes in order with its number", () => {
+  const remote = page();
+  remote.connect();
+  remote.clock.time = 2000;
+  remote.link.type("l");
+  remote.link.type("s");
+  assert.deepEqual([remote.typed(), sentBy(remote)], [[], ["resize", "ping"]]);
+  remote.beat(2);
+  assert.deepEqual(remote.connection().sent.slice(2).map((text) => JSON.parse(text)), [{ type: "input", data: "l", beat: 2 }, { type: "input", data: "s", beat: 2 }]);
+});
+
+test("without a beat in 2 s the keys are told as not sent, and the page connects again", () => {
+  const remote = page();
+  remote.connect();
+  remote.clock.time = 2000;
+  remote.link.type("ls");
+  remote.link.type("\r");
+  remote.timers.shift()?.();
+  assert.deepEqual([remote.typed(), remote.lost, remote.connection().isClosed], [[], ["ls\r"], true]);
+});
+
+test("a beat in time keeps the connection, and a lost one drops what waited", async () => {
+  const remote = page();
+  remote.connect();
+  remote.clock.time = 2000;
+  remote.link.type("y");
+  remote.beat(2);
+  remote.timers.shift()?.();
+  assert.deepEqual([remote.lost, remote.connection().isClosed], [[], false]);
+  remote.clock.time = 4000;
+  remote.link.type("\r");
+  await remote.lose();
+  assert.deepEqual(remote.lost, ["\r"]);
+});
+
+test("what the server refused is shown and answered as seen, and an answer of xterm.js doesn't ping", () => {
+  const remote = page();
+  remote.connect();
+  remote.connection().listeners.onNotice(JSON.stringify({ type: "notSent", keys: "y" }));
+  remote.clock.time = 9000;
+  remote.link.type("\u001b[?1;2c");
+  remote.link.type("\u001b]10;rgb:ffff/ffff/ffff\u001b\\");
+  remote.link.type("\u001b[<64;1;1M");
+  assert.deepEqual([remote.lost, sentBy(remote)], [["y"], ["resize", "seen", "input", "input", "input"]]);
+});
+
+test("keys that weren't sent are read as words", () => {
+  assert.equal(readableKeys("ls -la\r\u001b\u0003\u001b[A"), "ls -la Enter Esc Ctrl+C [key]");
 });

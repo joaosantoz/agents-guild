@@ -1,6 +1,6 @@
 import type { Held, NoMessageBox } from "../agents/view.ts";
 import { whyNoMessageBox } from "../agents/view.ts";
-import { formatAddress, parseAddress } from "../ports/address.ts";
+import { type Address, formatAddress, parseAddress } from "../ports/address.ts";
 import type { Agent } from "../ports/agent.ts";
 import type { SendReport, Session, Terminal, Terminals } from "../ports/terminals.ts";
 import { problemWithText, withPlainLines } from "../text.ts";
@@ -32,6 +32,7 @@ export type MessagesOptions = {
   readonly terminals: Pick<Terminals, "read" | "send" | "interrupt">;
   readonly agents: readonly Agent[];
   readonly isReachable: (machine: string | null) => boolean;
+  readonly answers: (address: Address) => Promise<boolean>;
   readonly onChange: () => void;
 };
 
@@ -77,7 +78,7 @@ function summaryOf(text: string): string {
 
 const keyOf = ({ address, createdAtMilliseconds }: Session) => `${formatAddress(address)} ${createdAtMilliseconds}`;
 
-export function createMessages({ terminals, agents, isReachable, onChange }: MessagesOptions): Messages {
+export function createMessages({ terminals, agents, isReachable, answers, onChange }: MessagesOptions): Messages {
   const states = new Map<string, State>();
   const sending = new Set<string>();
   const stopping = new Set<string>();
@@ -103,6 +104,7 @@ export function createMessages({ terminals, agents, isReachable, onChange }: Mes
   async function readAgentTerminal(address: string, createdAtMilliseconds: number): Promise<Terminal | string> {
     const parsed = parseAddress(address);
     if (parsed === null) return "This address isn't valid.";
+    if (!(await answers(parsed))) return "The workspace doesn't answer.";
     const terminal = await terminals.read(parsed).catch(() => undefined);
     if (terminal === undefined) return "Herdr didn't answer.";
     if (!terminal?.isLive || terminal.session.createdAtMilliseconds !== createdAtMilliseconds) return "This terminal has finished.";

@@ -16,7 +16,7 @@ const message = { id: "1", address: "vm/t1", createdAtMilliseconds: 5000, text: 
 function world({ known = true } = {}) {
   const sent: { readonly text: string; readonly onlyIfIdle: boolean }[] = [];
   const interrupted: string[] = [];
-  const now = { terminal: idle as Terminal | null, isReachable: true, report: async (): Promise<SendReport> => ({ kind: "started" }), read: null as null | (() => Promise<Terminal | null>), interrupt: async () => {} };
+  const now = { terminal: idle as Terminal | null, isReachable: true, answers: true, report: async (): Promise<SendReport> => ({ kind: "started" }), read: null as null | (() => Promise<Terminal | null>), interrupt: async () => {} };
   let changes = 0;
   const messages = createMessages({
     terminals: {
@@ -26,6 +26,7 @@ function world({ known = true } = {}) {
     },
     agents: [agent],
     isReachable: () => now.isReachable,
+    answers: async () => now.answers,
     onChange: () => void (changes += 1),
   });
   if (known) messages.created(session);
@@ -68,6 +69,15 @@ test("a shell, a kept terminal, a stopped program, another server, a lost machin
   now.read = () => Promise.reject(new Error("example"));
   assert.deepEqual(await send(), { kind: "refused", reason: "Herdr didn't answer. Nothing was typed." });
   assert.equal(sent.length, 0);
+});
+
+test("a workspace that doesn't answer gets no message and no Stop", async () => {
+  const { messages, send, sent, now, interrupted } = world();
+  now.answers = false;
+  now.terminal = inState("working");
+  assert.deepEqual(await send(), { kind: "refused", reason: "The workspace doesn't answer. Nothing was typed." });
+  assert.equal((await messages.stop("vm/t1", 5000)).kind, "refused");
+  assert.deepEqual([sent, interrupted], [[], []]);
 });
 
 test("a text with a control character never reaches the terminal", async () => {
