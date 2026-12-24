@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { isAbsolute } from "node:path";
+import { nameForUser } from "./core/team/user-calls.ts";
 
 export type Repository = {
   readonly name: string;
@@ -15,7 +16,7 @@ export type Configuration = {
   readonly coder: { readonly url: string; readonly command: string } | null;
   readonly agents: Readonly<Record<string, readonly string[]>>;
   readonly repositories: readonly Repository[];
-  readonly team: { readonly folder: string } | null;
+  readonly team: { readonly folder: string; readonly user: string | null } | null;
 };
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -109,9 +110,15 @@ function repositoriesOf(value: unknown): readonly Repository[] {
   return repositories;
 }
 
+function userOf(value: unknown): string {
+  const name = nameForUser(textOf(value, "team.user"));
+  if (name === null) throw new ConfigurationError("team.user", "must be a name that a bot could have: up to 50 characters, without spaces or signs that a command would read, and not user, app, list, cancel or everyone");
+  return name;
+}
+
 function teamOf(value: unknown): Configuration["team"] {
-  const { folder } = fieldsOf(value, "team", ["folder"]);
-  return { folder: folderOf(folder, "team.folder") };
+  const { folder, user } = fieldsOf(value, "team", ["folder", "user"]);
+  return { folder: folderOf(folder, "team.folder"), user: user === undefined ? null : userOf(user) };
 }
 
 export function parseConfiguration(value: unknown): Configuration {
