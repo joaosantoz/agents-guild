@@ -232,3 +232,61 @@ test("each project has its own identifier for the card being created", async () 
   await create(1);
   assert.deepEqual(sent("create").map((given) => (given[1] as { id: string }).id), ["id1", "id2", "id1"]);
 });
+
+test("going back to the old text during a conflict is still something written", async () => {
+  const { model, arrives, shown, sent } = await opened();
+  model.write("details", "mine");
+  await arrives({ details: "a bot's", version: 2 });
+  model.write("details", "");
+  model.markRead();
+  void model.decide("approve");
+  assert.deepEqual([model.hasChanges(), model.hasUnsavedText(), sent("act").length], [true, true, 0]);
+  await arrives({ details: "a bot's", title: "new", version: 3 });
+  assert.equal(shown().draft.values.details, "");
+  void model.save();
+  assert.deepEqual(sent("act").at(-1), [1, 1, "edit", { version: 1, details: "" }]);
+});
+
+test("a text of the card typed by hand during a conflict is not something written", async () => {
+  const { model, arrives } = await opened();
+  model.write("details", "mine");
+  await arrives({ details: "a bot's", version: 2 });
+  model.write("details", "a bot's");
+  assert.equal(model.hasUnsavedText(), false);
+});
+
+test("a save doesn't count as read what changed before it", async () => {
+  const { model, arrives, last } = await opened();
+  await arrives({ details: "a bot's", version: 2 });
+  model.write("priority", "high");
+  void model.save();
+  const saved = card(1, { details: "a bot's", priority: "high", version: 3 });
+  await last("act").answer(done({ card: saved }));
+  await last("card").answer(done<CardAnswer>({ card: saved, history: [] }));
+  assert.equal(model.needsReading(), true);
+});
+
+test("a comment sent again after no answer goes with the same identifier", async () => {
+  const { model, sent, last } = await opened();
+  model.writeComment("hello");
+  void model.comment();
+  await last("comment").answer({ kind: "noAnswer" });
+  await last("card").answer(done<CardAnswer>({ card: card(1), history: [] }));
+  void model.comment();
+  assert.deepEqual(sent("comment").map((given) => (given[2] as { id: string }).id), ["id1", "id1"]);
+});
+
+test("an older read of the open card is ignored", async () => {
+  const { arrives, shown } = await opened();
+  await arrives({ title: "newer", version: 3 });
+  await arrives({ title: "older", version: 2 });
+  assert.equal(shown().card.title, "newer");
+});
+
+test("what was written on card 1 of a project doesn't show on card 1 of another", async () => {
+  const { model, open, shown } = await opened();
+  model.write("title", "for project one");
+  void model.show(2);
+  await open(1, { project: 2 });
+  assert.equal(shown().draft.values.title, "card 1");
+});

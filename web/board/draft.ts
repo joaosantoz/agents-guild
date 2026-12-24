@@ -13,6 +13,7 @@ export type Field = keyof Fields;
 export type Draft = {
   readonly base: Fields;
   readonly values: Fields;
+  readonly present: Fields;
   readonly version: number;
   readonly changedUnder: readonly Field[];
 };
@@ -21,9 +22,10 @@ const names: readonly Field[] = ["title", "details", "doneWhen", "priority", "ca
 
 export const fieldsOf = ({ title, details, doneWhen, priority, kind }: CardDetailsView): Fields => ({ title, details, doneWhen, priority, cardKind: kind });
 
-export const draftOf = (card: CardDetailsView): Draft => ({ base: fieldsOf(card), values: fieldsOf(card), version: card.version, changedUnder: [] });
+export const draftOf = (card: CardDetailsView): Draft => ({ base: fieldsOf(card), values: fieldsOf(card), present: fieldsOf(card), version: card.version, changedUnder: [] });
 
-export const touched = ({ base, values }: Draft): readonly Field[] => names.filter((name) => values[name] !== base[name]);
+export const touched = ({ base, values, present, changedUnder }: Draft): readonly Field[] =>
+  names.filter((name) => values[name] !== (changedUnder.includes(name) ? present : base)[name]);
 
 const picked = (from: Fields, fields: readonly Field[]): Partial<Fields> => Object.fromEntries(fields.map((name) => [name, from[name]]));
 
@@ -36,7 +38,7 @@ export function followed(draft: Draft, card: CardDetailsView): Draft {
   const changedUnder = mine.filter((name) => present[name] !== draft.base[name] || draft.changedUnder.includes(name));
   const base = { ...present, ...picked(draft.base, changedUnder) };
   const values = { ...present, ...picked(draft.values, mine) };
-  return { base, values, version: changedUnder.some((name) => present[name] !== draft.base[name]) ? draft.version : card.version, changedUnder };
+  return { base, values, present, version: changedUnder.some((name) => present[name] !== draft.base[name]) ? draft.version : card.version, changedUnder };
 }
 
 export function seen(draft: Draft, card: CardDetailsView): Draft {
