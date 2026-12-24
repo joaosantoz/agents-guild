@@ -191,7 +191,7 @@ test("a pause says who made it and how many messages will go out, without the on
 function withMessages(world: World) {
   const [address, createdAtMilliseconds] = world.rows("select address, terminal_created_ms from session where bot = 1").flat();
   const session = { address: parseAddress(String(address)) ?? assert.fail(), createdAtMilliseconds: Number(createdAtMilliseconds) };
-  const messages = createMessages({ terminals: world.terminals as never, agents: [], isReachable: () => true, answers: async () => true, onChange: () => undefined, onBox: (changed, held) => world.queue().boxChanged(changed, held), isAsking: (asked) => hasQuestionOpen(world.terminals.live(), asked) });
+  const messages = createMessages({ terminals: world.terminals as never, agents: [], isReachable: () => true, answers: async () => true, onChange: () => undefined, onBox: (changed, held) => world.queue().boxChanged(changed, held), isAsking: (asked) => hasQuestionOpen(world.terminals.live(), asked), savedHeld: (asked) => world.queue().savedHeld(asked) });
   world.boxes.of = messages.boxOf;
   return (keys: string) => messages.typed(session, keys);
 }
@@ -444,4 +444,61 @@ test("a message of the user in a room frees the pair of the bot that it calls, a
   assert.equal(rooms.save({ room: 1, text: "@ana hello", request: "00000000-0000-4000-8000-000000000001", expected: [1] }).kind, "saved");
   await world.settle();
   assert.deepEqual([world.terminals.sent.map(({ to }) => to), reasonsOf(world)], [["t2"], ["roomsWithoutAnswers"]]);
+});
+
+const down = "\x1b[B";
+const paste = (text: string) => `\x1b[200~${text}\x1b[201~`;
+const question = { before: [], during: [], after: [], held: null } satisfies Keys;
+type Keys = { readonly before: readonly string[]; readonly during: readonly string[]; readonly after: readonly string[]; readonly held: string | null };
+
+for (const [name, keys] of Object.entries({
+  "a digit chooses": { ...question, during: ["1"] },
+  "arrows, Tab, space and Enter choose": { ...question, during: [down, `${down}\x1bOA`, "\t", " ", "\r"] },
+  "two questions in a row, without a change of state in hc": { ...question, during: ["1", down, "\r", "2"] },
+  "a written answer ends with Enter": { ...question, during: ["n", "o", " ", "1", "\r"] },
+  "a written answer without Enter holds": { ...question, during: ["n", "o"], held: "typed text" },
+  "a line broken in the answer isn't its end": { ...question, during: ["n\\", "\r"], held: "typed text" },
+  "a pasted digit is text": { ...question, during: [paste("1")], held: "typed text" },
+  "two digits together are text": { ...question, during: ["12"], held: "typed text" },
+  "a draft from before the question stays, after a digit": { ...question, before: ["d"], during: ["1"], held: "typed text" },
+  "a draft from before the question stays, after a written answer": { ...question, before: ["d"], during: ["n", "\r"], held: "typed text" },
+  "a draft from before the question goes with a later Enter": { ...question, before: ["d"], during: ["1"], after: ["\r"] },
+  "a draft with a broken line stays after the question and its next Enter": { ...question, before: ["d\\"], during: ["1", "\r"], after: ["\r"], held: "typed text" },
+  "text right after the digit, before hc says that the question closed, holds": { ...question, during: ["1", "o", "k"], held: "typed text" },
+  "that text goes with a later Enter": { ...question, during: ["1", "o", "k"], after: ["\r"] },
+  "that text with a broken line stays": { ...question, during: ["1", "ok\\"], after: ["\r"], held: "typed text" },
+  "that text, a broken line and more text go with Enter": { ...question, during: ["1", "ok\\"], after: ["\r", "x", "\r"] },
+  "a digit after the question is a draft": { ...question, during: ["1"], after: ["1"], held: "typed text" },
+  "Esc holds": { ...question, during: ["\x1b"], held: "stopped" },
+  "Ctrl+C holds": { ...question, during: ["\x03", "\r"], held: "stopped" },
+} satisfies Record<string, Keys>)) {
+  test(`keys of a question: ${name}`, async (context) => {
+    const world = await deliveringWorld(context, ["ana"]);
+    const type = withMessages(world);
+    keys.before.forEach(type);
+    world.status(1, "blocked");
+    keys.during.forEach(type);
+    world.status(1, "idle");
+    keys.after.forEach(type);
+    write(world, "one", 1);
+    await world.settle();
+    await world.advance(3 * second);
+    assert.deepEqual([world.held(1), world.terminals.sent.length], [keys.held, keys.held === null ? 1 : 0]);
+  });
+}
+
+test("a hold saved before a restart isn't released by the answer to a question, and is by a later Enter", async (context) => {
+  for (const [held, afterEnter] of [["typed text", null], ["stopped", "stopped"], ["unconfirmed message", "unconfirmed message"]] as const) {
+    for (const answer of [["1"], ["\r"], ["n", "\r"]]) {
+      const world = await deliveringWorld(context, ["ana"]);
+      world.write(`update session set held = '${held}'`);
+      const type = withMessages(world);
+      world.status(1, "blocked");
+      answer.forEach(type);
+      assert.equal(world.held(1), held, JSON.stringify(answer));
+      world.status(1, "idle");
+      type("\r");
+      assert.equal(world.held(1), afterEnter);
+    }
+  }
 });

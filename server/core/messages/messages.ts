@@ -4,7 +4,7 @@ import { type Address, formatAddress, parseAddress } from "../ports/address.ts";
 import type { Agent } from "../ports/agent.ts";
 import type { SendReport, Session, Terminal, Terminals } from "../ports/terminals.ts";
 import { problemWithText, withPlainLines } from "../text.ts";
-import { afterKeys, type Box, isReply, untouched } from "./keys.ts";
+import { afterKeys, type Box, hasText, isReply, untouched } from "./keys.ts";
 
 export type Message = {
   readonly id: string;
@@ -36,6 +36,7 @@ export type MessagesOptions = {
   readonly answers: (address: Address) => Promise<boolean>;
   readonly onChange: () => void;
   readonly isAsking?: (session: Session) => boolean;
+  readonly savedHeld?: (session: Session) => SavedHeld | null;
   readonly onBox?: (session: Session, held: SavedHeld | null) => void;
 };
 
@@ -73,9 +74,9 @@ const refusals: Readonly<Record<Extract<SendReport, { kind: "refused" }>["reason
 
 const refused = (reason: string) => ({ kind: "refused" as const, reason: `${reason} Nothing was typed.` });
 
-function savedHeldOf({ wasStopped, hasTypedText }: Box): SavedHeld | null {
-  if (wasStopped) return "stopped";
-  return hasTypedText ? "typed text" : null;
+function savedHeldOf(box: Box): SavedHeld | null {
+  if (box.wasStopped) return "stopped";
+  return hasText(box) ? "typed text" : null;
 }
 
 const rememberedMessages = 1000;
@@ -88,7 +89,7 @@ function summaryOf(text: string): string {
 
 const keyOf = ({ address, createdAtMilliseconds }: Session) => `${formatAddress(address)} ${createdAtMilliseconds}`;
 
-export function createMessages({ terminals, agents, isReachable, answers, onChange, isAsking = () => false, onBox }: MessagesOptions): Messages {
+export function createMessages({ terminals, agents, isReachable, answers, onChange, isAsking = () => false, savedHeld = () => null, onBox }: MessagesOptions): Messages {
   const states = new Map<string, State>();
   const sending = new Set<string>();
   const stopping = new Set<string>();
@@ -98,10 +99,11 @@ export function createMessages({ terminals, agents, isReachable, answers, onChan
   const stateOf = (key: string): State => states.get(key) ?? { ...untouched, isUnconfirmed: false, isKnownBox: false, uses: 0 };
 
   const heldAt = (key: string): Held | null => {
-    const { isUnconfirmed, wasStopped, hasTypedText, isKnownBox } = stateOf(key);
+    const state = stateOf(key);
+    const { isUnconfirmed, wasStopped, isKnownBox } = state;
     if (isUnconfirmed) return "unconfirmedMessage";
     if (wasStopped) return "stopped";
-    if (hasTypedText) return "typedText";
+    if (hasText(state)) return "typedText";
     return isKnownBox ? null : "serverStarted";
   };
 
@@ -115,6 +117,11 @@ export function createMessages({ terminals, agents, isReachable, answers, onChan
 
   const changeBox = (session: Session, next: (state: State) => Partial<State>) => {
     const key = keyOf(session);
+    if (!savedHelds.has(key)) {
+      const saved = savedHeld(session);
+      savedHelds.set(key, saved);
+      change(key, ({ wasStopped, hasTypedText }) => ({ wasStopped: wasStopped || saved === "stopped", hasTypedText: hasTypedText || saved === "typed text" }));
+    }
     change(key, next);
     const held = savedHeldOf(stateOf(key));
     if (savedHelds.get(key) === held) return;
@@ -209,11 +216,14 @@ export function createMessages({ terminals, agents, isReachable, answers, onChan
     },
     typed: (session, keys) => {
       if (isReply(keys)) return;
-      if (keys === "\r" && isAsking(session)) return change(keyOf(session), ({ uses }) => ({ uses: uses + 1 }));
-      changeBox(session, (state) => ({ ...afterKeys(state, keys), uses: state.uses + 1 }));
+      const isAnswer = isAsking(session);
+      changeBox(session, (state) => ({ ...afterKeys(state, keys, isAnswer), uses: state.uses + 1 }));
     },
     created: (session) => change(keyOf(session), () => ({ isKnownBox: true })),
     heldBecause: (session) => heldAt(keyOf(session)),
-    boxOf: (session) => stateOf(keyOf(session)),
+    boxOf: (session) => {
+      const state = stateOf(keyOf(session));
+      return { wasStopped: state.wasStopped, hasTypedText: hasText(state), uses: state.uses };
+    },
   };
 }

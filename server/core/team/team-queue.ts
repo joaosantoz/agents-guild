@@ -54,6 +54,7 @@ export type TeamQueue = {
   readonly goOn: () => void;
   readonly emptyBox: (bot: number, box: Omit<HeldBox, "because">) => "emptied" | "changed";
   readonly whyWaits: (message: number) => ReadonlyMap<string, WaitReason>;
+  readonly savedHeld: (session: Session) => "stopped" | "typed text" | null;
   readonly boxChanged: (session: Session, held: "stopped" | "typed text" | null) => void;
   readonly typed: (session: Session) => void;
   readonly terminalsChanged: () => void;
@@ -127,6 +128,9 @@ export function createTeamQueue({ sight, sessions, queue, delivering, terminals,
     return session ? isWanted(session) : false;
   });
 
+  const botAt = ({ address, createdAtMilliseconds }: Session) =>
+    botWith(({ terminal }) => terminal !== null && formatAddress(terminal.address) === formatAddress(address) && terminal.createdAtMilliseconds === createdAtMilliseconds);
+
   function changed(): void {
     delivering.lookAtNew();
     onChange();
@@ -187,9 +191,15 @@ export function createTeamQueue({ sight, sessions, queue, delivering, terminals,
         }),
       ),
 
+    savedHeld: (session) => {
+      const bot = botAt(session);
+      const held = bot === undefined ? null : queue.line(bot, now()).session?.held;
+      return held === "stopped" || held === "typed text" ? held : null;
+    },
+
     boxChanged: (session, held) => {
       sessions.saveBox(session, held);
-      const bot = botWith(({ terminal }) => terminal !== null && formatAddress(terminal.address) === formatAddress(session.address) && terminal.createdAtMilliseconds === session.createdAtMilliseconds);
+      const bot = botAt(session);
       if (bot !== undefined) delivering.look(bot);
     },
 

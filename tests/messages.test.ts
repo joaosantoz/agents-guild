@@ -205,7 +205,7 @@ test("typed text holds until Enter, and a key that is typed while the terminal i
   assert.equal(sent.length, 0);
 });
 
-const after = (...keys: readonly string[]) => keys.reduce(afterKeys, untouched);
+const after = (...keys: readonly string[]) => keys.reduce((box, key) => afterKeys(box, key), untouched);
 
 test("Esc and Ctrl+C hold the terminal, and Enter doesn't release a stop", () => {
   for (const key of ["\u001b", "\u0003"]) assert.equal(after(key, "\r").wasStopped, true);

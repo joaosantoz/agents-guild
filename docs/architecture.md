@@ -283,9 +283,18 @@ The app sends nothing to a terminal whose box may have text that it doesn't know
 | --- | --- |
 | a message is "not confirmed" | proof that it arrived, the user, or a new terminal |
 | the agent was stopped, with the Stop button or with Esc or Ctrl+C typed in our terminal. The agent may put the stopped message back in the box | the user, or a new terminal |
-| our terminal has typed text without Enter | Enter, if the agent has no question open, the user, or a new terminal |
+| our terminal has typed text without Enter | Enter, the user, or a new terminal |
 
 The user releases it with one button, "The box is empty", after looking at the terminal. The same button covers text that was typed and erased, which the app can't tell from text that is still there.
+
+While the agent has a question open, keys follow another rule, because they answer it:
+
+- Arrows, Tab, space and one digit choose an answer, and change nothing.
+- Any other text holds the terminal at once, apart from a draft typed before the question. Pasted text counts as text, even if it is one digit.
+- Enter releases only the text typed during the question. An older draft stays held.
+- Esc and Ctrl+C hold the terminal, as always.
+
+`hc` says a little later that a question closed. Text typed in that moment is still held, except a draft made only of digits, spaces, tabs or arrows, typed one key at a time.
 
 The app doesn't see text typed, or a Stop made, in Herdr or in another window. For typed text there is still the wait of `draft_wait`. A Stop made there has no protection.
 
