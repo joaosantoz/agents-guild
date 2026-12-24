@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
@@ -38,6 +39,9 @@ function fixture(context: TestContext, start: (context: TestContext) => Session 
   };
   return { ...repository, session, base, tree, inTree, write, worktrees, read };
 }
+
+// The path of a program, also when the shell has one of its own with the same name.
+const programAt = (name: string) => execFileSync("which", [name], { encoding: "utf8" }).trim();
 
 const byPath = ({ files }: Extract<Changes, { readonly kind: "changes" }>) => Object.fromEntries(files.map(({ path, ...file }) => [path, file]));
 const change = (kind: FileChange["kind"], lines: FileChange["lines"], previousPath: string | null = null) => ({ kind, lines, previousPath });
@@ -145,6 +149,26 @@ printf 'version https://git-lfs.github.com/spec/v1\\noid sha256:%s\\nsize %s\\n'
   chmodSync(`${tree}/two * [x].bin`, 0o755);
   const changed = await worktrees.changesSince(null, tree, base);
   assert.deepEqual(changed.kind === "changes" && byPath(changed), { "one.bin": change("modified", "notCounted"), "two * [x].bin": change("modified", "notCounted") });
+});
+
+test("without a program of SHA-256, a git-lfs file is unverified and never taken for unchanged", async (context) => {
+  const { session, path, git, tree, write, inTree } = fixture(context);
+  const object = "0".repeat(64);
+  write("one.bin", `version https://git-lfs.github.com/spec/v1\noid sha256:${object}\nsize 4\n`);
+  inTree("add", ".");
+  inTree(...author, "commit", "--quiet", "--message=pointer");
+  const base = inTree("rev-parse", "HEAD");
+  git("config", "filter.lfs.clean", "cat");
+  writeFileSync(`${path}/.git/info/attributes`, "*.bin filter=lfs\n");
+  write("one.bin", "new\n");
+  const bin = `${session.folder}/bin`;
+  mkdirSync(bin);
+  for (const name of ["cp", "cut", "env", "git", "head", "mktemp", "node", "rm", "sh", "test", "tr", "wc", "xargs"]) {
+    symlinkSync(name === "node" ? process.execPath : programAt(name), `${bin}/${name}`);
+  }
+  const worktrees = createWorktrees(createTerminals({ command: session.options.command, environment: { ...session.options.environment, PATH: bin } }));
+  const changes = await worktrees.changesSince(null, tree, base);
+  assert.deepEqual(changes.kind === "changes" && byPath(changes), { "one.bin": change("unverified", "notCounted") });
 });
 
 test("a tab in a name doesn't mix the lines of two files", async (context) => {
