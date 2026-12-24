@@ -3,11 +3,13 @@ import { realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { BoardStore } from "../../core/ports/board.ts";
+import type { BoardPageStore } from "../../core/ports/board-page.ts";
 import type { QueueStore } from "../../core/ports/deliveries.ts";
 import type { RoomStore, TeamRules } from "../../core/ports/rooms.ts";
 import type { SessionStore } from "../../core/ports/sessions.ts";
 import type { Store } from "../../core/ports/store.ts";
 import { createBoardStore } from "./board.ts";
+import { createBoardPageStore } from "./board-page.ts";
 import { copyBeforeMigration, copyDaily, hasCopies, removeUnfinishedCopies } from "./copies.ts";
 import { createDeliveries } from "./deliveries.ts";
 import { byteAt, entryAt, messageOf, preparePrivateFile, preparePrivateFolder, TeamDatabaseError } from "./files.ts";
@@ -31,6 +33,7 @@ export type OpenTeam = {
   readonly sessions: SessionStore;
   readonly queue: QueueStore;
   readonly board: BoardStore;
+  readonly boardPage: BoardPageStore;
   readonly rooms: RoomStore;
   readonly close: () => Promise<void>;
 };
@@ -154,6 +157,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       sessions: createSessionStore(database, deliveries, rules),
       queue: deliveries.queue,
       board: createBoardStore(database),
+      boardPage: createBoardPageStore(database),
       rooms: createRooms(database, deliveries, rules.rooms),
       close: async () => {
         await waitAtMost(copyLimitAtTheEnd, lastCopy);
