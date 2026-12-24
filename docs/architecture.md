@@ -477,14 +477,16 @@ Bots called by the same message answer one at a time, in the order of the call, 
 - **Every other bot has 2 minutes.** They count from the end of the turn before it, or for the first bot from the message or the start of the count, the later one. Then the next bot goes too, even if this one is still answering.
 - **Only the oldest call of a delivery has a turn.** When one delivery carries calls of several messages, the later ones don't appear in `turns`, but the bots called after them still wait for that bot.
 
-Until bots answer in rooms, the count never begins. The page has the order and who was passed over, and no bot is `next`. The queue will ask the same function before it sends a call.
+Only the function and the field in the state exist today. The count never begins, so the page has the order and who was passed over, and no bot is `next`.
 
-The rule has these limits today. The first one has to be corrected before the count begins:
+Before the queue asks this function and the count begins, these parts have to be built:
 
-- **A call made late has no time of its own.** The database doesn't have the time when the user pressed "Call again" or made a call over the limit, so the 2 minutes count from the message. Two bots called again after 10 minutes are both `passed` at once, and neither waits for the other.
-- **A bot that is turned off or held in the middle of its turn shortens the next one,** because the time of the next one still counts from the start of that turn.
-- **A bot that comes back can change the turn of the others.** With the first of four bots off, the fourth is `next` after 5 minutes. If the first is turned on then, the third is `next` again and the fourth waits.
-- **A bot with a question open isn't passed over at once.** It takes its 2 minutes.
+- **The start of the count is saved,** so that a server that starts again doesn't begin the 2 minutes again.
+- **A call made late has its own time.** The database doesn't save when the user pressed "Call again" or made a call over the limit, so today the function counts from the message. Two bots called again after 10 minutes would both be `passed` at once, and neither would wait for the other.
+- **A bot that starts to answer inside its turn has 2 minutes from that start,** once for each call. Today, a bot that is turned off or held in the middle of its turn shortens the time of the next one.
+- **A bot with a question open from other work is passed over at once.** Today it takes its 2 minutes.
+
+One limit stays. A bot that can answer again, because it was turned on, was released or ended another turn, can change the turn of the others. With the first of four bots off, the fourth is `next` after 5 minutes. If the first is turned on then, the third is `next` again and the fourth waits.
 
 ### When a turn ends
 
