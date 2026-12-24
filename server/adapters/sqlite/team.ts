@@ -178,7 +178,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       roomsPage: { ...createRoomsPageStore(database), ...createRoomTurnsStore(database) },
       restores: createRestoreStore(database),
       notes: createNoteStore(database),
-      inbox: createInboxStore(database),
+      inbox: createInboxStore(database, rules.longestWaitMilliseconds),
       close: async () => {
         await waitAtMost(copyLimitAtTheEnd, lastCopy);
         database.close();

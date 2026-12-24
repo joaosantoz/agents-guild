@@ -741,6 +741,29 @@ A message that was already in the queue when the bot asked answers nothing. "Don
 
 A message that failed or was interrupted is closed with "Done" as well, which sends nothing and frees nothing. "Send again" writes a new message with the same author and text, because the database refuses a second delivery of the old one. The bot may have done part of the work, so the server refuses a request without that warning. The number of the new message is saved with the old delivery, and a second press gets the same message. In a room, the bot is called again instead.
 
+### Lines of the Inbox
+
+The page's state has an `inbox` with one line per problem, which can cover several messages. The server works the lines out from what it already saves and sees each time it reads the state for an open page. The page doesn't show them yet.
+
+| Line | Appears when | Leaves when |
+| --- | --- | --- |
+| `asks` | a bot called the user by name. Several calls of one bot in one place are one line, with the last paragraph | the question closes |
+| `question` | the terminal of a bot has a question open | it is answered |
+| `off` | the server turned the bot off | the bot is turned on or removed |
+| `stopped` | a message is in doubt or was interrupted, or a message waits because the box may have text | the doubt is solved, the box is released, or the user presses "Done" on the interrupted message |
+| `failed` | messages to a bot failed | the user presses "Done" or "Send again" |
+| `pair` | two bots wrote too many messages to each other | the user lets them go on |
+| `waits` | a message has been stuck for 15 minutes, and no other line of that bot gives the reason | the wait ends |
+
+`asks` lines come first. After them come the ones that stop a bot, and each group starts with the oldest. A paragraph has up to 300 characters around the name.
+
+- **A stop asked by the user has a line only if another message waits.** Stop on the page and Esc in the terminal count the same.
+- **An interrupted message between two bots has no line**, because its author gets a notice from the app. Nobody gets that notice in a room, so a call interrupted there does have one.
+- **Messages that the user gave up on, or whose bot was removed, have no line.**
+- **Without `hc`, open questions can't be checked.** The ones seen before stay, with `isKnown: false`. After a restart without `hc` there are none to keep, and `areQuestionsKnown: false` says that the list may lack some.
+
+The 15 minutes come from the same clock that tells the author of a long wait, which looks once a minute and leaves rooms out. A wait can therefore take up to two minutes more to appear.
+
 ## Team notes
 
 A note is one line of up to 300 characters that every bot of a project can read, such as a decision or a fact about the work. Bots use `team note list`, `team note add` and `team note remove`. The request takes [the same way as a message](#how-a-bot-writes-to-another), so the server finds the bot and its project from the terminal.

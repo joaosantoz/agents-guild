@@ -5,9 +5,8 @@ import { isWaitingToTryAgain } from "./delivery.ts";
 import type { Obstacle } from "./obstacles.ts";
 import { whatHolds } from "./queue.ts";
 import { sightNow, type SightOptions } from "./seen.ts";
-import { waitText } from "./wait-text.ts";
+import { longestWait, waitText } from "./wait-text.ts";
 
-export const longestWait = 15 * 60 * 1000;
 export const lookEvery = 60 * 1000;
 
 type Seen = ReturnType<typeof sightNow>;
@@ -65,6 +64,13 @@ export function afterLook({ to, line, seen, known, canTell, now }: Look): LongWa
   };
 }
 
+const isLate = (sinceMilliseconds: number | null, now: number): boolean => sinceMilliseconds !== null && now - sinceMilliseconds >= longestWait;
+
+export function hasCrossedLimit(known: readonly LongWait[], { since }: Pick<LongWaitChanges, "since">, lastLook: number, now: number): boolean {
+  const changed = new Map(since.map(({ delivery, sinceMilliseconds }) => [delivery, sinceMilliseconds]));
+  return known.some(({ delivery, sinceMilliseconds }) => isLate(sinceMilliseconds, lastLook) !== isLate(changed.has(delivery) ? changed.get(delivery) ?? null : sinceMilliseconds, now));
+}
+
 export type LongWaitsOptions = {
   readonly sight: SightOptions;
   readonly sessions: Pick<SessionStore, "bot">;
@@ -74,25 +80,27 @@ export type LongWaitsOptions = {
   readonly now: () => number;
   readonly after: (milliseconds: number, run: () => void) => () => void;
   readonly onTold: () => void;
+  readonly onLate: () => void;
   readonly onError: (error: unknown) => void;
 };
 
-export function followLongWaits({ sight, sessions, queue, terminals, isConnected, now, after, onTold, onError }: LongWaitsOptions): { readonly stop: () => void } {
+export function followLongWaits({ sight, sessions, queue, terminals, isConnected, now, after, onTold, onLate, onError }: LongWaitsOptions): { readonly stop: () => void } {
   let lastLook = -Infinity;
   let cancel: (() => void) | null = null;
 
-  function lookAt(id: number, canTell: boolean): boolean {
+  function lookAt(id: number, canTell: boolean, previous: number): boolean {
     const bot = sessions.bot(id);
     const known = queue.longWaits(id);
     if (!bot || !known.length) return false;
     const changes = afterLook({ to: bot.name, line: queue.line(id, now()), seen: sightNow(sight, bot, terminals()), known, canTell, now: now() });
     if (changes.since.length || changes.notices.length) queue.saveLongWaits(changes, now());
+    if (hasCrossedLimit(known, changes, previous, now())) onLate();
     return changes.notices.length > 0;
   }
 
-  function tryLookAt(id: number, canTell: boolean): boolean {
+  function tryLookAt(id: number, canTell: boolean, previous: number): boolean {
     try {
-      return lookAt(id, canTell);
+      return lookAt(id, canTell, previous);
     } catch (error) {
       onError(error);
       return false;
@@ -101,9 +109,10 @@ export function followLongWaits({ sight, sessions, queue, terminals, isConnected
 
   function lookAtAll(): void {
     if (!isConnected()) return;
+    const previous = lastLook;
     const canTell = now() - lastLook < 2 * lookEvery;
     lastLook = now();
-    if (queue.busy().map((bot) => tryLookAt(bot, canTell)).includes(true)) onTold();
+    if (queue.busy().map((bot) => tryLookAt(bot, canTell, previous)).includes(true)) onTold();
   }
 
   function look(): void {
