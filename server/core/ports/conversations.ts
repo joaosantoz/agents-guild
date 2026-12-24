@@ -18,6 +18,7 @@ export type Found = {
 
 export interface Conversations {
   find(folder: string, mark: string, sinceMilliseconds: number): Promise<Found | null>;
+  exists(folder: string, conversation: string): Promise<boolean>;
   read(folder: string, conversation: string, position: string | null): Promise<Reading>;
 }
 
