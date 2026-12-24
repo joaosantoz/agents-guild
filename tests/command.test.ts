@@ -224,7 +224,7 @@ for (const moment of ["before", "after"]) {
     await prepared.close();
     writeIn(join(folder, "team.db"), sessions);
     const serve = async (dies: string) => {
-      const server = spawn(process.execPath, [fileURLToPath(new URL("command-server.ts", import.meta.url)), folder, terminals, dies], { stdio: ["ignore", "pipe", "inherit"] });
+      const server = spawn(process.execPath, [fileURLToPath(new URL("command-server.ts", import.meta.url)), folder, terminals, dies], { stdio: ["pipe", "pipe", "inherit"] });
       context.after(() => server.kill("SIGKILL"));
       await once(server.stdout, "data");
     };
@@ -363,7 +363,7 @@ test("real hc: only a process inside the terminal of a bot speaks as it", { skip
   const say = (name: string) => `"${commandFileOf(team.folder)}" message cid "from ${name}" > "${at(name)}.out" 2>&1; echo $? > "${at(name)}.new"; mv "${at(name)}.new" "${at(name)}.code"`;
   const nested = `env ${variables(inner)} '${hc}' run --bg --no-parent -- /bin/sh -c '. "${at("nested.sh")}"; exec sleep 60'`;
   writeFileSync(at("nested.sh"), say("nested"));
-  const wait = (file: string) => `while [ ! -e "${at(file)}" ]; do sleep 0.05; done`;
+  const wait = (file: string) => `for _ in $(seq 400); do [ -e "${at(file)}" ] && break; sleep 0.05; done`;
   writeFileSync(at("survivor.sh"), `${wait("late")}\n${say("survivor")}\n`);
   const scripts = {
     ana: `'${process.execPath}' -e 'require("child_process").spawn("/bin/sh", [process.argv[1]], { detached: true, stdio: "ignore" }).unref()' "${at("survivor.sh")}"\n${wait("go")}\n${say("ana")}\n${nested} >"${at("inner.out")}" 2>&1\nexec sleep 60`,

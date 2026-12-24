@@ -41,11 +41,6 @@ export async function run(context: TestContext, session: Session, configuration:
   let log = "";
   child.stdout.on("data", (data) => void (output += data));
   child.stderr.on("data", (data) => void (log += data));
-  await until(() => output.includes("\n"));
-  const [, origin = "", token = ""] = /^Open (\S+)\/#token=(\S+)\n$/.exec(output) ?? assert.fail(output);
-  const states: ApplicationState[] = [];
-  const socket = new WebSocket(`${origin.replace("http", "ws")}/api/state`, ["agents-guild", `token.${token}`], { origin });
-  socket.on("message", (data) => void states.push(JSON.parse(String(data))));
   const eventsPid = () => {
     const lines = execFileSync("ps", ["-A", "-o", "pid=,ppid=,args="], { encoding: "utf8" }).split("\n").map((line) => line.trim().split(/\s+/));
     return Number(lines.find(([, parent, ...command]) => parent === String(child.pid) && command.join(" ").endsWith("events --json"))?.[0] ?? 0);
@@ -57,14 +52,26 @@ export async function run(context: TestContext, session: Session, configuration:
       return pid !== 0;
     });
     child.kill(signal);
+    await until(() => child.exitCode !== null || child.signalCode !== null, () => `, and the server ${child.pid} ignored ${signal}`);
     const [code] = await exited;
     await until(() => !isAlive(pid) && areEnded(), () => processesOf(session, pid));
     return code;
   };
   const end = async () => {
-    if (child.exitCode === null && child.signalCode === null) await stop("SIGTERM");
+    if (child.exitCode !== null || child.signalCode !== null) return;
+    try {
+      if (output.includes("\n")) await stop("SIGTERM");
+    } finally {
+      child.kill("SIGKILL");
+      await exited;
+    }
   };
   session.servers.push(end);
   context.after(end);
+  await until(() => output.includes("\n"));
+  const [, origin = "", token = ""] = /^Open (\S+)\/#token=(\S+)\n$/.exec(output) ?? assert.fail(output);
+  const states: ApplicationState[] = [];
+  const socket = new WebSocket(`${origin.replace("http", "ws")}/api/state`, ["agents-guild", `token.${token}`], { origin });
+  socket.on("message", (data) => void states.push(JSON.parse(String(data))));
   return { child, origin, token, states, eventsPid, stop, log: () => log };
 }
