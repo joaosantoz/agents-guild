@@ -479,7 +479,12 @@ Bots called by the same message answer one at a time, in the order of the call, 
 
 Until bots answer in rooms, the count never begins. The page has the order and who was passed over, and no bot is `next`. The queue will ask the same function before it sends a call.
 
-A bot with a question open isn't passed over at once yet: it takes its 2 minutes.
+The rule has these limits today. The first one has to be corrected before the count begins:
+
+- **A call made late has no time of its own.** The database doesn't have the time when the user pressed "Call again" or made a call over the limit, so the 2 minutes count from the message. Two bots called again after 10 minutes are both `passed` at once, and neither waits for the other.
+- **A bot that is turned off or held in the middle of its turn shortens the next one,** because the time of the next one still counts from the start of that turn.
+- **A bot that comes back can change the turn of the others.** With the first of four bots off, the fourth is `next` after 5 minutes. If the first is turned on then, the third is `next` again and the fourth waits.
+- **A bot with a question open isn't passed over at once.** It takes its 2 minutes.
 
 ### When a turn ends
 
