@@ -6,6 +6,7 @@ import { createNoteStore } from "./notes.ts";
 import { createRoomQueue, type RoomQueue } from "./room-queue.ts";
 import type { RoomTurnsStore } from "../../core/ports/room-turns.ts";
 import { createRoomTurnsStore } from "./room-turns.ts";
+import { createQuotes, type Quotes } from "./quotes.ts";
 import { inTransaction } from "./rows.ts";
 import { createUserCalls, type UserCalls } from "./user-calls.ts";
 
@@ -19,6 +20,7 @@ export type Deliveries = {
   readonly rooms: RoomQueue;
   readonly userCalls: UserCalls;
   readonly queue: QueueStore;
+  readonly quotes: Quotes;
 };
 
 const states: readonly DeliveryState[] = ["waiting", "sending", "arrived", "unconfirmed", "finished", "failed", "interrupted", "cancelled"];
@@ -56,12 +58,13 @@ function sentOf(row: Row): Sent {
     message: Number(row["message"]),
     room: row["room"] === null ? null : { id: Number(row["room"]), name: String(row["room_name"]) },
     state,
-    parts: [row["instructions_text"], row["notes_text"]].map(textOrNull).join("") || null,
+    parts: [row["instructions_text"], row["notes_text"], row["quote_text"]].map(textOrNull).join("") || null,
   };
 }
 
 export function createDeliveries(database: DatabaseSync, rules: TeamRules, folder: string): Deliveries {
-  const rooms = createRoomQueue(database, rules.rooms);
+  const quotes = createQuotes(database, rules);
+  const rooms = createRoomQueue(database, rules.rooms, quotes);
   const turns = createRoomTurnsStore(database);
   const notes = createNoteStore(database);
   const userCalls = createUserCalls(database, rules.user);
@@ -261,7 +264,12 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     const row = one("select message.id, message.text, message.author, bot.name from delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot where delivery.id = ?", delivery.id);
     const { text: mark = "", kind = "message" } = delivery.marks.at(-1) ?? {};
     const room = roomOf(delivery.id);
-    const textOfMessage = () => (room === null ? rules.textToSend(String(row?.["text"]), { mark, from: String(row?.["name"] ?? row?.["author"]) }) : rooms.textFor(delivery.id, room, mark));
+    const textOfDirect = () => {
+      const quote = quotes.partFor(Number(row?.["id"]));
+      if (quote !== null) write("update mark set quote_text = ? where text = ?", quote, mark);
+      return rules.textToSend(String(row?.["text"]), { mark, from: String(row?.["name"] ?? row?.["author"]), quote });
+    };
+    const textOfMessage = () => (room === null ? textOfDirect() : rooms.textFor(delivery.id, room, mark));
     const text = kind === "goOn" ? rules.textToGoOn(mark) : withParts(textOfMessage(), mark, Number(delivery.session), instructions);
     return { delivery, message: Number(row?.["id"]), text };
   }
@@ -289,12 +297,17 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       savePasses: (passes, nowMilliseconds) => inTransaction(database, () => passes.forEach((delivery) => rooms.pass(delivery, nowMilliseconds))),
     },
     userCalls,
+    quotes,
     queue: {
       sentWith: (bot, marks) =>
         all(
-          "select mark.text as mark, mark.kind, mark.instructions_text, mark.notes_text, delivery.id as delivery, delivery.state, message.id as message, message.text, message.author, message.author_bot, bot.name, delivery.room, room.name as room_name from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot left join room on room.id = delivery.room where delivery.bot = ? and mark.text in (select value from json_each(?))",
+          "select mark.text as mark, mark.kind, mark.instructions_text, mark.notes_text, mark.quote_text, delivery.id as delivery, delivery.state, message.id as message, message.text, message.author, message.author_bot, bot.name, delivery.room, room.name as room_name from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot left join room on room.id = delivery.room where delivery.bot = ? and mark.text in (select value from json_each(?))",
           bot, JSON.stringify(marks),
         ).map(sentOf),
+
+      answersOf: (bot, { from, to }) =>
+        all("select message.id, message.text, delivery.sending_ms, message.created_ms from delivery join message on message.id = delivery.answer where delivery.bot = ? and delivery.room is null and delivery.ended_ms >= ? and delivery.sending_ms <= ? order by delivery.id", bot, from, to)
+          .map((row) => ({ message: Number(row["id"]), text: String(row["text"]), sentAtMilliseconds: Number(row["sending_ms"]), savedAtMilliseconds: Number(row["created_ms"]) })),
 
       openOf,
 
@@ -350,19 +363,20 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
         all("select delivery.id, delivery.bot, bot.name from delivery join bot on bot.id = delivery.bot where delivery.message = ? and delivery.state = 'waiting' order by delivery.id", message)
           .map((row) => ({ delivery: Number(row["id"]), bot: Number(row["bot"]), name: String(row["name"]) })),
 
-      saveUserMessage: ({ request, project, to, text: given }, nowMilliseconds) =>
+      saveUserMessage: ({ request, project, to, text: given, quoted = null }, nowMilliseconds) =>
         inTransaction(database, () => {
           const bots = [...new Set(to)];
           const text = given.toWellFormed();
-          const earlier = request === undefined ? undefined : one("select id, room, text from message where request = ?", request);
+          const earlier = request === undefined ? undefined : one("select id, room, text, quoted from message where request = ?", request);
           if (earlier) {
             const receivers = all("select distinct bot from delivery where message = ?", Number(earlier["id"])).map((row) => Number(row["bot"]));
-            const isSame = earlier["room"] === null && earlier["text"] === text && receivers.length === bots.length && bots.every((bot) => receivers.includes(bot));
+            const isSame = earlier["room"] === null && earlier["text"] === text && earlier["quoted"] === quoted && receivers.length === bots.length && bots.every((bot) => receivers.includes(bot));
             return isSame ? { kind: "saved", message: Number(earlier["id"]) } : { kind: "requestReused" };
           }
           const isHere = (bot: number) => one("select 1 from bot where id = ? and project = ? and removed_ms is null and removing_ms is null", bot, project) !== undefined;
           if (!bots.length || !bots.every(isHere)) return { kind: "botNotFound" };
-          const message = insert("insert into message (project, author, text, created_ms, request) values (?, 'user', ?, ?, ?)", project, text, nowMilliseconds, request ?? null);
+          if (quoted !== null && !bots.every((bot) => quotes.isOfConversation(quoted, bot))) return { kind: "quoteNotFound" };
+          const message = insert("insert into message (project, author, text, created_ms, request, quoted) values (?, 'user', ?, ?, ?, ?)", project, text, nowMilliseconds, request ?? null, quoted);
           bots.forEach((bot) => {
             write("insert into delivery (message, project, bot) values (?, ?, ?)", message, project, bot);
             releasePairsOf(bot, nowMilliseconds);

@@ -10,6 +10,7 @@ type CallResult = ReturnType<RoomMessages["callAgain"]> | ReturnType<RoomMessage
 const roomNotFound = failure(404, "room_not_found", "This room doesn't exist anymore.");
 const callNotFound = failure(404, "call_not_found", "This call doesn't exist.");
 const requestReused = failure(409, "request_reused", "This identifier was already used for another message.");
+const quoteNotFound = failure(404, "quote_not_found", "The quoted message isn't in this room. Nothing was saved.");
 const done: Answer = { status: 204 };
 const botNotFound = failure(404, "bot_not_found", "This bot isn't in the project.");
 const nameTaken = failure(409, "name_taken", "Another room of this project has this name.");
@@ -35,12 +36,13 @@ const isRequest = (value: unknown): value is string => typeof value === "string"
 const areBots = (value: unknown): value is readonly number[] => Array.isArray(value) && value.every(isId);
 
 function save(rooms: RoomMessages, room: number, body: unknown): Answer {
-  const { id, text, bots } = fieldsOf(body);
-  if (!isRequest(id) || typeof text !== "string" || !areBots(bots)) return failures.invalidBody;
-  const result = rooms.save({ room, text, request: id, expected: bots });
+  const { id, text, bots, quoted = null } = fieldsOf(body);
+  if (!isRequest(id) || typeof text !== "string" || !areBots(bots) || (quoted !== null && !isId(quoted))) return failures.invalidBody;
+  const result = rooms.save({ room, text, request: id, expected: bots, quoted });
   if (result.kind === "textRefused") return failure(400, "text_refused", result.problem);
   if (result.kind === "roomNotFound") return roomNotFound;
   if (result.kind === "requestReused") return requestReused;
+  if (result.kind === "quoteNotFound") return quoteNotFound;
   if (result.kind === "saved") return { status: 200, body: { message: result.message, bots: result.bots } satisfies RoomMessageAnswer };
   const error = { code: "calls_changed", message: "The bots that this message calls changed. Look at them and send it again." } as const;
   return { status: 409, body: { error, calls: result.calls } satisfies CallsChangedAnswer };
