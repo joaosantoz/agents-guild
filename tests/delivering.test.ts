@@ -325,8 +325,10 @@ test("a terminal that was used while it was read is read again before the send",
   world.fromUser("one", 1);
   await world.look(1);
   assert.deepEqual([world.terminals.sent.length, world.states()], [0, ["waiting"]]);
+  await world.advance(2000);
+  assert.deepEqual([world.terminals.sent.length, world.states()], [0, ["waiting"]]);
   await world.advance(1000);
-  assert.deepEqual([world.terminals.sent.length, world.terminals.reads], [1, 2]);
+  assert.deepEqual([world.terminals.sent.length, world.terminals.reads], [1, 4]);
 });
 
 test("the mark of a cancelled delivery that appears later tells its sender once and changes no state", async (context) => {
@@ -374,11 +376,15 @@ test("text typed in a terminal is saved in its session only when the state chang
   assert.deepEqual([saved, world.held(1), messages.boxOf(session).hasTypedText], [["typed text", null], null, false]);
   world.status(1, "idle");
   world.write("update session set held = 'typed text'");
-  const restarted = createMessages({ terminals: world.terminals as never, agents: [], isReachable: () => true, answers: async () => true, onChange: () => undefined, listed: (asked) => listedIn(world, asked), now: () => world.clock.now, onBox: world.team().sessions.saveBox });
+  const restarted = createMessages({ savedHeld: () => "typed text", terminals: world.terminals as never, agents: [], isReachable: () => true, answers: async () => true, onChange: () => undefined, listed: (asked) => listedIn(world, asked), now: () => world.clock.now, onBox: world.team().sessions.saveBox });
   restarted.typed(session, "\x1b[I");
   assert.equal(world.held(1), "typed text");
   restarted.typed(session, "\r");
+  assert.equal(world.held(1), "typed text");
+  world.status(1, "working");
+  restarted.terminalsChanged();
   assert.equal(world.held(1), null);
+  world.status(1, "idle");
   messages.typed({ ...session, createdAtMilliseconds: 5 }, "a");
   assert.equal(world.held(1), null);
   messages.typed(session, "\x1b");

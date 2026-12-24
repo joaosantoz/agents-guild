@@ -433,6 +433,20 @@ sequenceDiagram
 - A bot waits for its current turn to end before it receives the next message, also from the user. To interrupt, the user types in the terminal or presses Stop.
 - The app says that a bot stopped only after its status leaves `working`.
 
+### How the page uses the queue
+
+The state of the team that the page receives has the pause and, for each bot with an open message, the number that wait and up to 20 of them. The first 300 characters of each text go to the page.
+
+- **Each waiting message has the reason why it waits,** calculated when the page or `team message` asks, by the same function that claims. It isn't saved, so it can't be older than the state beside it.
+- **A request to write carries a UUID made by the page,** saved with the message. The same request again gets the message of the first time. With another text, project or bot it is refused.
+- **A pause stops the next claim.** A send that began ends, and its turn is followed. No message begins after it, not even another try that already had its time. "Continue" shows how many messages of bots that are on will go out.
+- **The first start of a version that delivers by itself pauses the team if direct messages wait,** because they may be old. It also holds every open terminal once, because the versions before didn't save what was typed there.
+- **"The box is empty" carries what the page saw:** the terminal, the reason and the number of keys. If a key was typed after that, or the server restarted, it is refused and the page receives the new state. Keys reach the page together, twice a second at most.
+- **After a key, the queue waits 2 s before it types.** An Enter of the user begins a turn, and `hc` may still say `idle` when the queue reads it.
+- **A message in doubt says how to leave it:** cancel it and look at the box, or open a new terminal.
+- **The calls of rooms wait,** because the answer of a turn can't be posted in the room yet. They let the direct messages behind them pass.
+- **When the server stops, no new message begins.** Readings are left at once. A send that began has up to 12 s to answer, and only then the database closes.
+
 ### How a bot writes to another
 
 A bot runs `bin/team` in its terminal, and the command sends one request to `team.sock`. This is HTTP over a Unix socket, in a server apart from the one of the page: it has no token and none of the routes of the page.

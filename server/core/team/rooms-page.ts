@@ -1,9 +1,9 @@
 import type { RoomPlace, RoomsPageStore, RoomSummary, SavedRoomLine } from "../ports/rooms-page.ts";
 import type { RoomStore } from "../ports/rooms.ts";
+import { roomsWithoutAnswers } from "./wait-text.ts";
 
 export const mostLines = 50;
 const mostCharacters = 512 * 1024;
-const notBuiltYet = "bots don't answer in rooms yet";
 
 type Rooms = Pick<RoomStore, "createRoom" | "renameRoom" | "removeRoom" | "addMember" | "removeMember">;
 
@@ -37,7 +37,7 @@ export function announcedRooms(store: RoomStore, onChange: () => void): RoomStor
   };
 }
 
-const explained = <Call extends { readonly state: string | null; readonly reason: string | null }>(call: Call): Call => (call.state === "waiting" && call.reason === null ? { ...call, reason: notBuiltYet } : call);
+const explained = <Call extends { readonly state: string | null; readonly reason: string | null }>(call: Call): Call => (call.state === "waiting" && call.reason === null ? { ...call, reason: roomsWithoutAnswers } : call);
 
 function linesThatFit(lines: readonly SavedRoomLine[]): readonly SavedRoomLine[] {
   let characters = 0;

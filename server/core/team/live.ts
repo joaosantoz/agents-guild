@@ -15,6 +15,7 @@ export type LiveTeamOptions = {
   readonly create: ReturnType<typeof createBotCreation>;
   readonly terminals: () => readonly Terminal[];
   readonly onChange: () => void;
+  readonly onBot?: (id: number) => void;
   readonly after: (milliseconds: number, run: () => void) => () => void;
 };
 
@@ -35,7 +36,7 @@ export type LiveTeam = Pick<Sessions, "turnOn" | "turnOff" | "remove"> & {
   readonly stop: () => void;
 };
 
-export function createLiveTeam({ store, sessionStore, sessions, create, terminals, onChange, after }: LiveTeamOptions): LiveTeam {
+export function createLiveTeam({ store, sessionStore, sessions, create, terminals, onChange, onBot, after }: LiveTeamOptions): LiveTeam {
   const looking = new Set<number>();
   let cancel: (() => void) | null = null;
 
@@ -56,6 +57,7 @@ export function createLiveTeam({ store, sessionStore, sessions, create, terminal
     looking.add(id);
     void sessions.look(id).catch(() => undefined).then(() => {
       looking.delete(id);
+      onBot?.(id);
       onChange();
     });
   }
@@ -74,6 +76,8 @@ export function createLiveTeam({ store, sessionStore, sessions, create, terminal
 
   const tellingLater = <Given extends readonly unknown[], Value>(action: (...given: Given) => Promise<Value>) => (...given: Given): Promise<Value> => action(...given).finally(onChange);
 
+  const changingBot = <Value>(action: (id: number) => Promise<Value>) => tellingLater((id: number) => action(id).finally(() => onBot?.(id)));
+
   function viewOf({ id, project, name, agent, folder, description }: Bot): readonly LiveBot[] {
     const terminal = terminalOf(id);
     const state = sessions.stateOf(id, terminal);
@@ -88,9 +92,9 @@ export function createLiveTeam({ store, sessionStore, sessions, create, terminal
     create: tellingLater(create),
     rename: telling(store.renameBot),
     describe: telling(store.describeBot),
-    turnOn: tellingLater(sessions.turnOn),
-    turnOff: tellingLater(sessions.turnOff),
-    remove: tellingLater(sessions.remove),
+    turnOn: changingBot(sessions.turnOn),
+    turnOff: changingBot(sessions.turnOff),
+    remove: changingBot(sessions.remove),
     closeLeftOver: tellingLater(async ({ address: text, createdAtMilliseconds }) => {
       const address = parseAddress(text);
       return address ? sessions.closeLeftOver({ address, createdAtMilliseconds }) : "notLeftOver";

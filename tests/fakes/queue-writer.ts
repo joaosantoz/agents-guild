@@ -6,7 +6,7 @@ import { chooseDelivery, deliveryRules, type Seen } from "../../server/core/team
 import { afterEvent } from "../../server/core/team/delivery.ts";
 
 const [folder = "", action = "", value = "0"] = process.argv.slice(2);
-const seen: Seen = { session: 1, isReady: true, hasTypedText: false, terminal: null, status: "idle" };
+const seen: Seen = { session: 1, deliversRooms: true, isReady: true, hasTypedText: false, terminal: null, status: "idle" };
 
 function dieAt(place: number): void {
   let count = 0;

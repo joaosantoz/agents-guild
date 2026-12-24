@@ -38,6 +38,7 @@ export type MessagesOptions = {
   readonly onChange: () => void;
   readonly listed: (session: Session) => Terminal | null;
   readonly now: () => number;
+  readonly savedHeld?: (session: Session) => SavedHeld | null;
   readonly onBox?: (session: Session, held: SavedHeld | null) => void;
 };
 
@@ -105,7 +106,7 @@ function summaryOf(text: string): string {
 
 const keyOf = ({ address, createdAtMilliseconds }: Session) => `${formatAddress(address)} ${createdAtMilliseconds}`;
 
-export function createMessages({ terminals, agents, isReachable, answers, onChange, listed, now, onBox }: MessagesOptions): Messages {
+export function createMessages({ terminals, agents, isReachable, answers, onChange, listed, now, savedHeld = () => null, onBox }: MessagesOptions): Messages {
   const states = new Map<string, State>();
   const enters = new Map<string, Enter>();
   const sending = new Set<string>();
@@ -134,6 +135,11 @@ export function createMessages({ terminals, agents, isReachable, answers, onChan
 
   const changeBox = (session: Session, next: (state: State) => Partial<State>) => {
     const key = keyOf(session);
+    if (!savedHelds.has(key)) {
+      const saved = savedHeld(session);
+      savedHelds.set(key, saved);
+      change(key, (state) => ({ wasStopped: state.wasStopped || saved === "stopped", hasTypedText: state.hasTypedText || saved === "typed text", isPlain: state.isPlain && saved === null }));
+    }
     change(key, next);
     const held = savedHeldOf(stateOf(key));
     if (savedHelds.get(key) === held) return;
@@ -254,7 +260,7 @@ export function createMessages({ terminals, agents, isReachable, answers, onChan
       const moment = momentOf(terminal);
       const before = stateOf(key);
       changeBox(session, (state) => ({ ...afterKeys(state, keys, moment), uses: state.uses + 1 }));
-      rememberKey(session, moment === "stopped" && hasText(before) && isSending(before, keys), terminal?.turn ?? 0);
+      rememberKey(session, moment === "stopped" && hasText(stateOf(key)) && isSending(before, keys), terminal?.turn ?? 0);
     },
     terminalsChanged: () => [...enters.keys()].forEach(followEnter),
     created: (session) => change(keyOf(session), () => ({ isKnownBox: true })),

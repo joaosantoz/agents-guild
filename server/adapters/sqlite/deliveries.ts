@@ -19,6 +19,8 @@ const states: readonly DeliveryState[] = ["waiting", "sending", "arrived", "unco
 const helds: readonly Held[] = ["stopped", "typed text", "unconfirmed message"];
 const kindsByText = new Map<string, string>(Object.entries(reasonTexts).map(([kind, text]) => [text, kind]));
 const isKind = (kind: string | undefined): kind is ReasonKind => kind !== undefined && kind in reasonTexts;
+const longestListed = 300;
+const textOrNull = (value: SQLOutputValue | undefined) => (typeof value === "string" ? value : null);
 const numberOrNull = (value: SQLOutputValue | undefined) => (typeof value === "number" ? value : null);
 const known = <Value extends string>(values: readonly Value[], value: SQLOutputValue | undefined): Value | null => values.find((other) => other === value) ?? null;
 const pairOf = (bot: number, other: number) => [Math.min(bot, other), Math.max(bot, other)] as const;
@@ -73,6 +75,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
     if (!state) throw new Error(`The delivery ${String(row["id"])} has a state that isn't known`);
     return {
       id: Number(row["id"]),
+      room: numberOrNull(row["room"]),
       author: authorOf(row),
       state,
       session: numberOrNull(row["session"]),
@@ -226,12 +229,48 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
 
       change: (delivery, decide, nowMilliseconds) => inTransaction(database, () => changeAll("delivery.id = ?", delivery, decide, nowMilliseconds)[0] ?? null),
 
-      saveUserMessage: ({ project, to, text }, nowMilliseconds) =>
+      busy: () => all("select distinct bot from delivery where ended_ms is null order by bot").map((row) => Number(row["bot"])),
+
+      botOf: (delivery) => numberOrNull(one("select bot from delivery where id = ?", delivery)?.["bot"]),
+
+      waitingAfter: (delivery) =>
+        all("select delivery.id, delivery.bot, message.author from delivery join message on message.id = delivery.message where delivery.id > ? and delivery.ended_ms is null order by delivery.id", delivery)
+          .map((row) => ({ delivery: Number(row["id"]), bot: Number(row["bot"]), isFromUser: row["author"] === "user" })),
+
+      line: lineOf,
+
+      listed: (bot, most) =>
+        all(
+          `select delivery.*, message.author, message.author_bot, substr(message.text, 1, ${longestListed}) as text, message.created_ms, author.name as author_name, room.name as room_name
+            from delivery join message on message.id = delivery.message left join bot as author on author.id = message.author_bot left join room on room.id = delivery.room
+            where delivery.bot = ? and delivery.ended_ms is null order by delivery.state = 'waiting', message.author <> 'user', delivery.id limit ?`,
+          bot, most,
+        ).map((row) => ({
+          delivery: deliveryOf(row),
+          message: Number(row["message"]),
+          authorName: textOrNull(row["author_name"]),
+          roomName: textOrNull(row["room_name"]),
+          text: String(row["text"]),
+          createdAtMilliseconds: Number(row["created_ms"]),
+        })),
+
+      waitingOf: (message) =>
+        all("select delivery.id, delivery.bot, bot.name from delivery join bot on bot.id = delivery.bot where delivery.message = ? and delivery.state = 'waiting' order by delivery.id", message)
+          .map((row) => ({ delivery: Number(row["id"]), bot: Number(row["bot"]), name: String(row["name"]) })),
+
+      saveUserMessage: ({ request, project, to, text: given }, nowMilliseconds) =>
         inTransaction(database, () => {
           const bots = [...new Set(to)];
-          const isHere = (bot: number) => one("select 1 from bot where id = ? and project = ? and removed_ms is null", bot, project) !== undefined;
+          const text = given.toWellFormed();
+          const earlier = request === undefined ? undefined : one("select id, room, text from message where request = ?", request);
+          if (earlier) {
+            const receivers = all("select distinct bot from delivery where message = ?", Number(earlier["id"])).map((row) => Number(row["bot"]));
+            const isSame = earlier["room"] === null && earlier["text"] === text && receivers.length === bots.length && bots.every((bot) => receivers.includes(bot));
+            return isSame ? { kind: "saved", message: Number(earlier["id"]) } : { kind: "requestReused" };
+          }
+          const isHere = (bot: number) => one("select 1 from bot where id = ? and project = ? and removed_ms is null and removing_ms is null", bot, project) !== undefined;
           if (!bots.length || !bots.every(isHere)) return { kind: "botNotFound" };
-          const message = insert("insert into message (project, author, text, created_ms) values (?, 'user', ?, ?)", project, text, nowMilliseconds);
+          const message = insert("insert into message (project, author, text, created_ms, request) values (?, 'user', ?, ?, ?)", project, text, nowMilliseconds, request ?? null);
           bots.forEach((bot) => {
             write("insert into delivery (message, project, bot) values (?, ?, ?)", message, project, bot);
             releasePairsOf(bot, nowMilliseconds);
@@ -239,7 +278,11 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
           return { kind: "saved", message };
         }),
 
-      pause: (sinceMilliseconds) => write("update team set paused_ms = ?", sinceMilliseconds),
+      paused: () => {
+        const row = one("select paused_ms, paused_because, (select count(*) from delivery join bot on bot.id = delivery.bot where delivery.ended_ms is null and delivery.state = 'waiting' and delivery.room is null and bot.is_on = 1 and bot.removing_ms is null) as waiting from team where paused_ms is not null");
+        return row ? { sinceMilliseconds: Number(row["paused_ms"]), because: row["paused_because"] === "firstStart" ? "firstStart" : "user", willGoOut: Number(row["waiting"]) } : null;
+      },
+      pause: (sinceMilliseconds) => write("update team set paused_ms = ?, paused_because = ?", sinceMilliseconds, sinceMilliseconds === null ? null : "user"),
       goOn: (bot, nowMilliseconds) => write("update bot set went_on_ms = ? where id = ?", nowMilliseconds, bot),
       emptyBox: (session) => write("update session set held = null where id = ?", session),
       releasePair: (bot, other, nowMilliseconds) => write("update pair_hold set released_ms = ? where first_bot = ? and second_bot = ? and released_ms is null", nowMilliseconds, ...pairOf(bot, other)),
