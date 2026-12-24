@@ -1,0 +1,138 @@
+import assert from "node:assert/strict";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import test, { type TestContext } from "node:test";
+import type { QueueView } from "../contract/queue.ts";
+import { run } from "./running.ts";
+import { privateSession, realHc, type Session, until } from "./sessions.ts";
+import { rowsIn, writeIn } from "./team-folders.ts";
+
+const hc = realHc();
+const skip = hc === null && "hc isn't installed";
+const request = (number: number) => `00000000-0000-4000-8000-${String(number).padStart(12, "0")}`;
+
+const standIn = `import { spawnSync } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+const [, , root, , conversation] = process.argv;
+const folder = process.env.HOME + "/.claude/projects/" + process.cwd().replaceAll(/[^a-zA-Z0-9]/g, "-");
+mkdirSync(folder, { recursive: true });
+let count = 0;
+const say = (state) => process.stdout.write("\\u001b]7501;state=" + state + ":app=claude-code\\u001b\\\\");
+const write = (type, message) => appendFileSync(folder + "/" + conversation + ".jsonl", JSON.stringify({ type, uuid: type + (count += 1) + process.pid, timestamp: new Date().toISOString(), sessionId: conversation, cwd: process.cwd(), message: { role: type, ...message } }) + "\\n");
+process.stdin.setRawMode(true);
+let typed = "";
+process.stdin.on("data", (keys) => {
+  typed += keys;
+  if (!/<\\/guild>[^]*\\r$/.test(typed)) return;
+  const text = typed.replaceAll(/\\u001b\\[20[01]~/g, "").replaceAll("\\r", "\\n").trim();
+  typed = "";
+  say("working");
+  write("user", { content: text });
+  if (text.includes("tell bia")) writeFileSync(root + "/answer", spawnSync(root + "/team/bin/team", ["message", "bia", "from ana"], { encoding: "utf8" }).stdout);
+  const end = () => {
+    if (text.includes("wait here") && !existsSync(root + "/finish")) return setTimeout(end, 50);
+    write("assistant", { content: [{ type: "text", text: "Done" }], stop_reason: "end_turn" });
+    say("done");
+  };
+  setTimeout(end, 200);
+});
+say("idle");
+`;
+
+async function serve(context: TestContext, session: Session) {
+  const { folder } = session;
+  const server = await run(context, session, { team: { folder: `${folder}/team` }, agents: { claude: [`${folder}/bin/claude`, folder] } });
+  const post = async (path: string, body: object = {}) => {
+    const response = await fetch(`${server.origin}/api/team/${path}`, { method: "POST", headers: { Authorization: `Bearer ${server.token}`, Origin: server.origin, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const text = await response.text();
+    return { status: response.status, body: text ? JSON.parse(text) : null };
+  };
+  const team = () => {
+    const state = server.states.at(-1)?.team;
+    return state?.kind === "ready" ? state : null;
+  };
+  const queue = (): QueueView => team()?.queue ?? { pause: null, bots: [] };
+  await until(() => server.states.at(-1)?.terminals === "connected");
+  return { ...server, post, team, queue };
+}
+
+async function teamOf(context: TestContext, names: readonly string[]) {
+  const session = privateSession(context, hc ?? "");
+  const { folder } = session;
+  ["bin", ...names].forEach((name) => mkdirSync(`${folder}/${name}`));
+  writeFileSync(`${folder}/agent.mjs`, standIn);
+  writeFileSync(`${folder}/bin/claude`, `#!/bin/sh\nexec '${process.execPath}' '${folder}/agent.mjs' "$@"\n`);
+  chmodSync(`${folder}/bin/claude`, 0o700);
+  const server = await serve(context, session);
+  await server.post("projects", { name: "one", cardPrefix: "ONE" });
+  for (const name of names) await server.post("bots", { project: 1, name, agent: "claude", folder: `${folder}/${name}`, description: "", reusesFolder: false });
+  const turned = await Promise.all(names.map((_, index) => server.post(`bots/${index + 1}/start`)));
+  assert.ok(turned.every(({ status }) => status === 202));
+  await until(() => (server.team()?.bots ?? []).filter(({ state }) => state.kind === "ready").length === names.length);
+  const conversations = `${folder}/home/.claude/projects`;
+  const received = (name: string, text: string) => {
+    const place = readdirSync(conversations).find((directory) => directory.endsWith(`-${name}`));
+    if (!place) return 0;
+    return readdirSync(`${conversations}/${place}`).flatMap((file) => readFileSync(`${conversations}/${place}/${file}`, "utf8").split("\n")).filter((line) => line.includes('"type":"user"') && line.includes(text)).length;
+  };
+  return { session, folder, server, received, path: `${folder}/team/team.db` };
+}
+
+const states = (path: string) => rowsIn(path, "select state from delivery order by id").flat();
+
+test("real hc: the user writes to a bot, which writes to another, and each message arrives once", { skip }, async (context) => {
+  const { folder, server, received, path } = await teamOf(context, ["ana", "bia"]);
+  const message = { request: request(1), project: 1, to: [1], text: "SECRET tell bia" };
+  const [first, repeated] = [await server.post("messages", message), await server.post("messages", message)];
+  assert.deepEqual([first.status, repeated.status, first.body, repeated.body], [201, 201, { message: 1 }, { message: 1 }]);
+  await until(() => states(path).length === 2 && states(path).every((state) => state === "finished"));
+  assert.deepEqual([received("ana", "tell bia"), received("bia", "from ana")], [1, 1]);
+  assert.match(readFileSync(`${folder}/answer`, "utf8"), /bia: waiting/);
+  await until(() => server.queue().bots.length === 0);
+  assert.ok(!server.log().includes("SECRET") && !server.log().includes(folder), server.log());
+});
+
+test("real hc: the pause, its reason, the cancel and the refusals pass through the routes", { skip }, async (context) => {
+  const { server, received, path } = await teamOf(context, ["ana"]);
+  const write = (number: number, text: string, changes: object = {}) => server.post("messages", { request: request(number), project: 1, to: [1], text, ...changes });
+  assert.equal((await server.post("pause")).status, 204);
+  await write(1, "one");
+  await write(2, "two");
+  await until(() => server.queue().pause?.willGoOut === 2 && server.queue().bots[0]?.deliveries.length === 2);
+  assert.deepEqual([server.queue().pause?.because, server.queue().bots[0]?.deliveries.map(({ waitsBecause }) => waitsBecause)], ["user", [{ kind: "paused" }, { kind: "paused" }]]);
+  assert.deepEqual([(await server.post("deliveries/2/cancel")).status, (await server.post("deliveries/2/cancel")).status, (await server.post("deliveries/x/cancel")).status], [204, 409, 409]);
+  const box = { address: "t1", createdAtMilliseconds: 1, seen: "old" };
+  const answers = [await write(1, "other"), await write(3, "a\x1bb"), await write(4, "x", { to: [9] }), await write(5, "x", { request: request(5).toUpperCase().replace("8000", "ABCD") }), await write(6, "x", { to: [] }), await server.post("bots/1/box-is-empty", box), await server.post("bots/1/box-is-empty")];
+  assert.deepEqual(answers.map(({ status, body }) => [status, body.error.code]), [[409, "request_reused"], [400, "invalid_text"], [404, "bot_not_found"], [400, "invalid_body"], [400, "invalid_body"], [409, "box_changed"], [400, "invalid_body"]]);
+  assert.deepEqual([received("ana", "one"), states(path)], [0, ["waiting", "cancelled"]]);
+  assert.equal((await server.post("go-on")).status, 204);
+  await until(() => states(path)[0] === "finished");
+  assert.deepEqual([received("ana", "one"), received("ana", "two"), server.queue().pause], [1, 0, null]);
+});
+
+test("real hc: the server stops in the middle of a turn and returns, and no message is lost or repeated", { skip }, async (context) => {
+  const { session, folder, server, received, path } = await teamOf(context, ["ana"]);
+  await server.post("messages", { request: request(1), project: 1, to: [1], text: "wait here" });
+  await server.post("messages", { request: request(2), project: 1, to: [1], text: "second" });
+  await until(() => states(path)[0] === "arrived");
+  assert.equal(await server.stop("SIGTERM"), 0);
+  assert.deepEqual(states(path), ["arrived", "waiting"]);
+  writeFileSync(`${folder}/finish`, "");
+  await serve(context, session);
+  await until(() => states(path).every((state) => state === "finished"));
+  assert.deepEqual([received("ana", "wait here"), received("ana", "second")], [1, 1]);
+  assert.ok(existsSync(`${folder}/finish`));
+});
+
+test("real hc: a box that may have text holds the message until the user says that it is empty", { skip }, async (context) => {
+  const { session, server, received, path } = await teamOf(context, ["ana"]);
+  await server.stop("SIGTERM");
+  writeIn(path, "update session set held = 'typed text'");
+  const next = await serve(context, session);
+  await next.post("messages", { request: request(1), project: 1, to: [1], text: "one" });
+  await until(() => next.queue().bots[0]?.deliveries[0]?.waitsBecause?.kind === "boxMayHaveText");
+  const { address, createdAtMilliseconds, seen } = next.queue().bots[0]?.box ?? assert.fail();
+  assert.equal(received("ana", "one"), 0);
+  assert.equal((await next.post("bots/1/box-is-empty", { address, createdAtMilliseconds, seen })).status, 204);
+  await until(() => states(path)[0] === "finished");
+  assert.equal(received("ana", "one"), 1);
+});

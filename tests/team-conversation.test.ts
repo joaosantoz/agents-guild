@@ -39,7 +39,7 @@ async function place(context: TestContext) {
     },
   };
   const read = createConversation({ sessions, queue, programs: new Map([["claude", { conversations }]]) });
-  const claim = (mark: string, bot = 1) => queue.claim(bot, (line) => chooseDelivery(line, { session: bot, isReady: true, hasTypedText: false, terminal: null, status: "idle" }, mark, 1), 1) ?? assert.fail();
+  const claim = (mark: string, bot = 1) => queue.claim(bot, (line) => chooseDelivery(line, { session: bot, deliversRooms: true, isReady: true, hasTypedText: false, terminal: null, status: "idle" }, mark, 1), 1) ?? assert.fail();
   return {
     folder, sessions, queue, store, rooms, asked, files, read, claim,
     path: join(folder, "team", "team.db"),
