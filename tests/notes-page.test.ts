@@ -1,0 +1,180 @@
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import test, { type TestContext } from "node:test";
+import type { CommandNote, NoteListAnswer } from "../contract/notes.ts";
+import type { BotView } from "../contract/team.ts";
+import { comparedText, mostNotesOfBot } from "../server/core/team/notes.ts";
+import { announcedNotes, createNotesPage } from "../server/core/team/notes-page.ts";
+import { createNoteList, type NoteList } from "../web/notes/list.ts";
+import { noteRequests } from "../web/notes/requests.ts";
+import { authorsKey, decisionText, noteTitle, savedText } from "../web/notes/text.ts";
+import { sessions, teamIn } from "./command-team.ts";
+import { run } from "./running.ts";
+import { fakeSession, until } from "./sessions.ts";
+import { rowsIn, writeIn } from "./team-folders.ts";
+
+const manyNotes = "insert into note (project, text, same_as, author, is_decision, created_ms) with recursive n (i) as (select 1 union all select i + 1 from n where i < 120) select 1, 'x' || i, 'x' || i, 'user', i <= 60, 1 from n";
+const note: CommandNote = { id: 4, text: "x", author: { kind: "bot", name: "ana", isRemoved: false }, isDecision: false, createdAtMilliseconds: new Date(2026, 0, 5, 14, 0).getTime() };
+
+const broken = () => {
+  throw new Error("closed");
+};
+const plain = (text: string) => text.replaceAll("\u202f", " ");
+
+async function place(context: TestContext) {
+  const team = await teamIn(context);
+  writeIn(team.path, sessions);
+  const page = createNotesPage(team.notes, () => 7);
+  const addAs = (session: number, text: string) => team.notes.add({ kind: "session", session }, { text, sameAs: comparedText(text), isDecision: false }, mostNotesOfBot, 5);
+  const rows = (columns: string) => rowsIn(team.path, `select ${columns} from note order by id`);
+  return { ...team, page, addAs, rows };
+}
+
+function followed(ask: (path: string) => Promise<Response>) {
+  const lists: NoteList[] = [];
+  return { lists, list: createNoteList(noteRequests(ask, 1), (next) => lists.push(next)) };
+}
+
+test("a note of a bot becomes a decision of the user, and a second time changes nothing", async (context) => {
+  const { page, addAs, rows } = await place(context);
+  addAs(1, "Use tabs");
+  const before = page.revision();
+  assert.deepEqual(page.decide(1, 1), { kind: "decided", note: 2 });
+  assert.notEqual(page.revision(), before);
+  const saved = rows("text, author, author_bot, is_decision, created_ms, removed_ms, removed_by");
+  assert.deepEqual(saved, [["Use tabs", "bot", 1, 0, 5, 7, "user"], ["Use tabs", "user", null, 1, 7, null, null]]);
+  assert.deepEqual([page.decide(1, 1), page.decide(1, 2)], [{ kind: "alreadyDecided", note: 2 }, { kind: "alreadyDecided", note: 2 }]);
+  assert.deepEqual(rows("text, author, author_bot, is_decision, created_ms, removed_ms, removed_by"), saved);
+  assert.deepEqual(addAs(1, "use tabs"), { kind: "alreadyThere", note: 2 });
+});
+
+test("a decision with the text of a note that exists makes that note a decision, once", async (context) => {
+  const { page, addAs, rows } = await place(context);
+  addAs(1, "Use tabs");
+  assert.deepEqual(page.add(1, "use  tabs", false), { kind: "alreadyThere", note: 1 });
+  assert.deepEqual([page.add(1, "use  tabs", true), page.add(1, "use  tabs", true)], [{ kind: "added", note: 2 }, { kind: "alreadyThere", note: 2 }]);
+  assert.deepEqual(rows("text, author, is_decision, removed_by"), [["Use tabs", "bot", 0, "user"], ["Use tabs", "user", 1, null]]);
+});
+
+test("a removed note or one of another project doesn't become a decision", async (context) => {
+  const { page, addAs, rows } = await place(context);
+  addAs(1, "Use tabs");
+  assert.deepEqual([page.decide(2, 1), page.decide(1, 9)], [{ kind: "notFound" }, { kind: "notFound" }]);
+  page.remove(1, 1);
+  assert.deepEqual(page.decide(1, 1), { kind: "removed" });
+  assert.equal(rows("id").length, 1);
+});
+
+test("a failure while a note becomes a decision keeps the note", async (context) => {
+  const { page, addAs, rows, path } = await place(context);
+  addAs(1, "Use tabs");
+  writeIn(path, "create trigger broken before insert on note begin select raise(abort, 'stopped'); end");
+  assert.throws(() => page.decide(1, 1), /stopped/);
+  assert.deepEqual(rows("id, removed_ms"), [[1, null]]);
+});
+
+test("the mark changes with every note added or removed, and a database that fails gives none", async (context) => {
+  const { page, addAs, notes } = await place(context);
+  const marks = [page.revision()];
+  const follow = (change: () => unknown) => {
+    change();
+    marks.push(page.revision());
+  };
+  follow(() => addAs(1, "a"));
+  follow(() => addAs(2, "b"));
+  follow(() => page.remove(1, 1));
+  follow(() => page.remove(1, 2));
+  follow(() => page.add(1, "c", false));
+  assert.equal(new Set(marks).size, 6);
+  assert.equal(createNotesPage({ ...notes, revision: broken }, () => 1).revision(), null);
+});
+
+test("each write tells the page once, after it is saved, and a reading tells nothing", async (context) => {
+  const { notes, rows } = await place(context);
+  const told: number[] = [];
+  const page = createNotesPage(announcedNotes(notes, () => told.push(rows("id").length + rows("removed_ms").flat().filter((removed) => removed !== null).length)), () => 7);
+  page.add(1, "a", false);
+  page.decide(1, 1);
+  page.remove(1, 2);
+  page.list(1, null);
+  page.revision();
+  assert.deepEqual(told, [1, 3, 4]);
+});
+
+test("the list keeps its parts in order when notes come and go, without a repeated or a lost one", async (context) => {
+  const { page, path } = await place(context);
+  writeIn(path, manyNotes);
+  const { lists, list } = followed(async (path_) => {
+    const after = new URL(path_, "http://x").searchParams.get("after");
+    return Response.json(page.list(1, after === null ? null : Number(after)));
+  });
+  const ids = () => lists.at(-1)?.notes.map(({ id }) => id);
+  const stored = () => rowsIn(path, "select id from note where removed_ms is null order by is_decision desc, id desc").flat();
+  await list.refresh();
+  assert.deepEqual([ids()?.length, lists.at(-1)?.left], [50, 70]);
+  await list.more();
+  assert.deepEqual([ids(), lists.at(-1)?.left], [stored().slice(0, 100), 20]);
+  page.add(1, "new decision", true);
+  page.remove(1, 30);
+  page.remove(1, 11);
+  await Promise.all([list.refresh(), list.refresh()]);
+  assert.deepEqual([lists.length, ids(), lists.at(-1)?.left], [3, stored().slice(0, 100), 19]);
+  await list.more();
+  await list.more();
+  assert.deepEqual([ids(), lists.at(-1)?.left], [stored(), 0]);
+});
+
+test("a list that can't be read keeps what it had, and an empty one is known only after an answer", async () => {
+  let isBroken = true;
+  const { lists, list } = followed(async () => (isBroken ? new Response(null, { status: 500 }) : Response.json({ notes: [note], left: 1 })));
+  await list.refresh();
+  assert.deepEqual(lists.at(-1), { notes: [], left: 0, isRead: false, problem: "The notes couldn't be read. Try again." });
+  isBroken = false;
+  await list.refresh();
+  isBroken = true;
+  await list.more();
+  assert.deepEqual([lists.at(-1)?.notes.length, lists.at(-1)?.isRead, lists.at(-1)?.problem], [1, true, "The notes couldn't be read. Try again."]);
+});
+
+test("the page says who wrote a note and what a decision changes", () => {
+  const now = note.createdAtMilliseconds;
+  const byUser: CommandNote = { ...note, author: { kind: "user" } };
+  assert.deepEqual([note, { ...note, author: { kind: "bot", name: "ana", isRemoved: true } } as const, byUser].map((given) => plain(noteTitle(given, now))), ["ana · 2:00 PM", "ana (removed) · 2:00 PM", "You · 2:00 PM"]);
+  assert.match(decisionText(note), /becomes a note of yours.*ana can't remove it/);
+  assert.doesNotMatch(decisionText(byUser), /yours/);
+  assert.deepEqual([savedText({ kind: "saved", note: 1 }), savedText({ kind: "alreadyThere", note: 1 })], ["Note 1 is saved.", "Note 1 already says this, so nothing was saved."]);
+  const bot = { id: 1, project: 1, name: "ana" } as BotView;
+  assert.notEqual(authorsKey([bot], 1), authorsKey([{ ...bot, name: "bia" }], 1));
+  assert.equal(authorsKey([bot], 1), authorsKey([bot, { ...bot, id: 2, project: 2 }], 1));
+});
+
+test("the server saves, decides and removes notes only for the page of the user, and its state has no text of them", async (context) => {
+  const session = fakeSession(context);
+  mkdirSync(`${session.folder}/home`);
+  const server = await run(context, { ...session, options: { ...session.options, environment: { ...session.options.environment, HOME: `${session.folder}/home` } } }, { team: { folder: `${session.folder}/team` } });
+  const headers = { Authorization: `Bearer ${server.token}`, Origin: server.origin, "Content-Type": "application/json" };
+  const ask = (path: string, body?: unknown, sent: Readonly<Record<string, string>> = headers) => fetch(`${server.origin}${path}`, { headers: sent, ...(body !== undefined && { method: "POST", body: JSON.stringify(body) }) });
+  const outcome = async (path: string, body?: unknown, sent = headers) => {
+    const response = await ask(`/api/notes/${path}`, body, sent);
+    const text = await response.text();
+    return `${response.status} ${text ? (JSON.parse(text).error?.code ?? "") : ""}`.trim();
+  };
+  for (const name of ["one", "two"]) await ask("/api/team/projects", { name, cardPrefix: name.toUpperCase() });
+  const first = server.states.at(-1)?.notes;
+  const page = noteRequests(ask, 1);
+  assert.deepEqual(await page.save({ text: "  SECRET <b>", isDecision: false }), { kind: "done", answer: { kind: "saved", note: 1 } });
+  assert.deepEqual(await page.save({ text: "secret <b>", isDecision: false }), { kind: "done", answer: { kind: "alreadyThere", note: 1 } });
+  await until(() => server.states.at(-1)?.notes !== first);
+  assert.deepEqual([await page.decide(1), await page.decide(1)], [{ kind: "done", answer: null }, { kind: "done", answer: null }]);
+  const listed = await page.list(null);
+  assert.deepEqual(listed.kind === "done" && listed.answer.notes.map(({ id, text, isDecision, author }) => [id, text, isDecision, author.kind]), [[2, "SECRET <b>", true, "user"]]);
+  assert.deepEqual(await page.save({ text: "a\nb", isDecision: false }), { kind: "refused", message: "A note is one line, without tabs, control characters or characters that change the direction of the text." });
+  const refused = [outcome("9"), outcome("9", { text: "x", isDecision: false }), outcome("1?after=x"), outcome("1?after=99"), outcome("1", { text: "x" }), outcome("1", { text: 1, isDecision: true }), outcome("2/2/remove", {}), outcome("2/2/decide", {}), outcome("1/9/remove", {})];
+  assert.deepEqual(await Promise.all(refused), ["404 project_not_found", "404 project_not_found", "400 invalid_place", "404 note_not_found", "400 invalid_body", "400 invalid_body", "404 note_not_found", "404 note_not_found", "404 note_not_found"]);
+  assert.deepEqual([await outcome("1", undefined, { ...headers, Authorization: "Bearer x" }), await outcome("1/2/remove", {}, { ...headers, Origin: "http://other.test" })], ["401 token_refused", "403 origin_refused"]);
+  assert.deepEqual([await page.remove(2), await page.remove(2), await outcome("1/1/decide", {})], [{ kind: "done", answer: null }, { kind: "done", answer: null }, "409 note_removed"]);
+  const empty = (await (await ask("/api/notes/1")).json()) as NoteListAnswer;
+  assert.deepEqual(empty, { notes: [], left: 0 });
+  await until(() => server.states.at(-1)?.notes === "2:0");
+  assert.ok(!JSON.stringify(server.states).includes("SECRET") && !server.log().includes("SECRET"));
+});
