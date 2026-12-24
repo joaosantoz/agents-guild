@@ -10,6 +10,7 @@ import { createTerminals } from "../server/adapters/hc/terminals.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import type { Terminal } from "../server/core/ports/terminals.ts";
 import { createSessions } from "../server/core/team/sessions.ts";
+import { deliveryRules } from "../server/core/team/queue.ts";
 import { madeUpApi, madeUpKey } from "./fakes/claude-api.ts";
 import { privateSession, realHc } from "./sessions.ts";
 
@@ -48,7 +49,7 @@ async function claudeTeam(context: TestContext) {
   writeFileSync(`${home}/.claude.json`, JSON.stringify({ hasCompletedOnboarding: true, theme: "dark", customApiKeyResponses: { approved: [madeUpKey.slice(-20)], rejected: [] }, projects: { [folder]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }));
   writeFileSync(command, `#!/bin/sh\nexport ANTHROPIC_API_KEY=${madeUpKey} ANTHROPIC_BASE_URL=${api} CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 DISABLE_AUTOUPDATER=1\nexec ${quoted(program ?? "")} "$@"\n`, { mode: 0o755 });
 
-  const team = await openTeam({ folder: `${session.folder}/team`, now: Date.now });
+  const team = await openTeam({ rules: deliveryRules, folder: `${session.folder}/team`, now: Date.now });
   context.after(team.close);
   team.store.createProject({ name: "one", cardPrefix: "ONE" });
   assert.equal(team.store.createBot({ project: 1, name: "ana", agent: "claude", folder, description: "", reusesFolder: false }, Date.now()).kind, "created");
