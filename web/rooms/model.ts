@@ -41,6 +41,7 @@ export function createRoomModel(read: ReadMessages, box: <Value>(value: Value) =
   let isAskedAgain = false;
   let isReadingOlder = false;
   let isReadingNewer = false;
+  let refreshes = 0;
 
   function change(changes: Partial<History>): void {
     if (history.value) history.value = { ...history.value, ...changes };
@@ -83,14 +84,6 @@ export function createRoomModel(read: ReadMessages, box: <Value>(value: Value) =
     return now.hasNewer ? readShown(now.room, current) : readChanges(now.room, current);
   }
 
-  async function readWhileAsked(current: number): Promise<void> {
-    isAskedAgain = false;
-    const now = history.value;
-    if (!now) return;
-    await readNext(now, current);
-    if (current === shown && isAskedAgain) await readWhileAsked(current);
-  }
-
   async function readRoom(): Promise<void> {
     if (isReading) {
       isAskedAgain = true;
@@ -98,8 +91,13 @@ export function createRoomModel(read: ReadMessages, box: <Value>(value: Value) =
     }
     const current = shown;
     isReading = true;
-    await readWhileAsked(current);
-    if (current === shown) isReading = false;
+    for (;;) {
+      isAskedAgain = false;
+      if (history.value) await readNext(history.value, current);
+      if (current !== shown) return;
+      if (!isAskedAgain) break;
+    }
+    isReading = false;
   }
 
   function begin(room: number | null): number {
@@ -144,17 +142,19 @@ export function createRoomModel(read: ReadMessages, box: <Value>(value: Value) =
       const before = history.value;
       const last = before?.messages.at(-1);
       if (!before?.hasNewer || !last || isReadingNewer) return;
-      const current = shown;
+      const [current, known] = [shown, refreshes];
       isReadingNewer = true;
       const sent = await read(before.room, { after: last.id });
       if (current !== shown || !history.value) return;
       isReadingNewer = false;
       if (sent.kind !== "done") return change({ problem: sent.message });
       change({ messages: merged(history.value.messages, sent.answer.messages), hasNewer: sent.answer.hasMore, problem: "" });
+      if (known !== refreshes) await readRoom();
     },
 
     refresh: (calls: readonly { readonly message: number }[]): Promise<void> => {
       openCalls = calls;
+      refreshes += 1;
       return readRoom();
     },
 
