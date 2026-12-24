@@ -1,5 +1,5 @@
 import type { Agent } from "../ports/agent.ts";
-import type { Following, Terminals } from "../ports/terminals.ts";
+import type { Following, MachineLink, Terminals } from "../ports/terminals.ts";
 import { applyChange, applyMachines, nothingKnown } from "./state.ts";
 import { agentsIn, type LiveAgent } from "./view.ts";
 
@@ -19,6 +19,7 @@ export type LiveAgentsOptions = {
 export type LiveAgents = {
   readonly connection: () => Connection;
   readonly agents: () => readonly LiveAgent[];
+  readonly machineState: (machine: string) => MachineLink["state"] | null;
   readonly stop: () => void;
 };
 
@@ -79,6 +80,7 @@ export function followAgents({ terminals, agents, after, onChange }: LiveAgentsO
   return {
     connection: () => connection,
     agents: () => agentsIn(state, agents),
+    machineState: (machine) => state.machines?.get(machine) ?? null,
     stop: () => {
       isStopped = true;
       cancelStart?.();

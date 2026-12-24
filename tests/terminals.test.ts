@@ -4,19 +4,11 @@ import test, { type TestContext } from "node:test";
 import { createTerminals } from "../server/adapters/hc/terminals.ts";
 import { formatAddress } from "../server/core/ports/address.ts";
 import type { NewTerminal, TerminalChange } from "../server/core/ports/terminals.ts";
-import { answers, fakeSession, privateSession, realHc, type Session } from "./sessions.ts";
+import { answers, fakeSession, privateSession, realHc, type Session, until } from "./sessions.ts";
 
 const hc = realHc();
 const difficult = ["it's \"quoted\"", "$(touch executed) `id` $HOME", "two\nlines", "", "--keep", "é ⛬"];
 const newTerminal: NewTerminal = { machine: null, name: "example", directory: "/", labels: { "guild.branch": "a=b c" }, command: ["/bin/sleep", "60"] };
-
-async function until(isTrue: () => boolean): Promise<void> {
-  const limit = Date.now() + 8000;
-  while (!isTrue()) {
-    assert.ok(Date.now() < limit, "waited too long");
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-}
 
 function followed(context: TestContext, session: Session) {
   const changes: TerminalChange[] = [];
