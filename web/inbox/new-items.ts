@@ -43,6 +43,8 @@ function itemsOf({ inbox, nameOf }: Seen): Items {
   );
 }
 
+const isQuestion = (id: string) => id.startsWith("question ");
+
 export function noticeOf(team: string, items: Items): Notice {
   const tag = `agents-guild ${team} ${[...items.keys()].toSorted().join()}`;
   const [first] = items.values();
@@ -56,6 +58,7 @@ export function createNotices({ storage, isInUse, isAllowed, after, show }: Noti
   let known: ReadonlySet<string> = new Set();
   let fresh: Items = new Map();
   let isWaiting = false;
+  let hasSeenQuestions = false;
 
   function told(): readonly string[] {
     try {
@@ -85,18 +88,25 @@ export function createNotices({ storage, isInUse, isAllowed, after, show }: Noti
 
   return (seen: Seen): void => {
     const items = itemsOf(seen);
-    const before = known;
-    const isHidden = (id: string) => id.startsWith("question ") && !seen.inbox.areQuestionsKnown;
-    const gone = [...before].filter((id) => !items.has(id) && !isHidden(id));
-    known = new Set([...items.keys(), ...[...before].filter(isHidden)]);
-    if (seen.team !== team) {
+    const isHidden = (id: string) => isQuestion(id) && !seen.inbox.areQuestionsKnown;
+    const isGone = (id: string) => !items.has(id) && !isHidden(id);
+    const isFirst = seen.team !== team;
+    if (isFirst) {
       team = seen.team;
       known = new Set(items.keys());
       fresh = new Map();
-      return;
+      hasSeenQuestions = false;
     }
+    const before = known;
+    const isFirstWithQuestions = !hasSeenQuestions && seen.inbox.areQuestionsKnown;
+    const wasThere = (id: string) => before.has(id) || (isFirstWithQuestions && isQuestion(id));
+    hasSeenQuestions ||= seen.inbox.areQuestionsKnown;
+    known = new Set([...items.keys(), ...[...before].filter(isHidden)]);
+    // An item can be solved while no page is open, so the first look also forgets what was told and isn't there.
+    const gone = (isFirst || isFirstWithQuestions ? told() : [...before]).filter(isGone);
     if (gone.length) saveTold(told().filter((id) => !gone.includes(id)));
-    fresh = new Map([...items].filter(([id]) => fresh.has(id) || !before.has(id)));
+    if (isFirst) return;
+    fresh = new Map([...items].filter(([id]) => fresh.has(id) || !wasThere(id)));
     if (isInUse()) return tell(true);
     if (!fresh.size || isWaiting) return;
     isWaiting = true;

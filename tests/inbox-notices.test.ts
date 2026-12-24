@@ -175,3 +175,66 @@ test("an item of a bot that the page doesn't know makes no notice", () => {
   wait();
   assert.deepEqual(shown, []);
 });
+
+const off: InboxLineView = { ...common, kind: "off", reason: "terminal closed" };
+
+test("a problem solved while no page was open is new again when it comes back", () => {
+  for (const line of [question(), off]) {
+    for (const isInUse of [false, true]) {
+      const storage = shared();
+      const first = tab(storage);
+      first.page.isInUse = isInUse;
+      first.see([]);
+      first.see([line]);
+      first.wait();
+      const second = tab(storage);
+      second.see([]);
+      second.see([line]);
+      second.wait();
+      assert.equal(second.shown.length, 1);
+    }
+  }
+});
+
+test("a page that opens without seeing the terminals takes the questions as already there, and forgets the ones that ended", () => {
+  const storage = shared();
+  const first = tab(storage);
+  first.see([]);
+  first.see([question(1), question(2)]);
+  first.wait();
+  const second = tab(storage);
+  second.see([], { areQuestionsKnown: false });
+  second.see([question(1)]);
+  second.wait();
+  assert.deepEqual(second.shown, []);
+  second.see([question(1), question(2)]);
+  second.wait();
+  assert.deepEqual(second.shown.map(({ title }) => title), ["pebble"]);
+});
+
+test("a page that opens without seeing the terminals still tells other problems, and what was told is kept while hidden", () => {
+  const storage = shared();
+  const first = tab(storage);
+  first.see([]);
+  first.see([question(), off]);
+  first.wait();
+  const second = tab(storage);
+  second.see([], { areQuestionsKnown: false });
+  assert.match(storage.getItem() ?? "", /question 1/);
+  second.see([off], { areQuestionsKnown: false });
+  second.wait();
+  assert.deepEqual(second.shown.map(({ body }) => body), ["Was turned off by the app"]);
+});
+
+test("questions that were hidden when the page opened, or when the team changed, make no notice", () => {
+  const { see, wait, shown } = tab();
+  for (const team of ["one", "two"]) {
+    see([], { team, areQuestionsKnown: false });
+    see([question()], { team });
+    wait();
+    assert.deepEqual(shown, []);
+  }
+  see([question(), question(2)], { team: "two" });
+  wait();
+  assert.equal(shown.length, 1);
+});
