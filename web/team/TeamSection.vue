@@ -45,8 +45,8 @@ const asked = computed(() => {
   }
   const { id, name } = current.bot;
   if (current.kind === "cancel") {
-    const delivery = queueOf(id)?.deliveries.find((open) => open.id === current.delivery.id) ?? current.delivery;
-    return { title: `Cancel this message to ${name}?`, warning: cancelText(delivery), text: deliveryText(delivery, now).text, action: "Cancel message", back: "Keep it" };
+    const delivery = queueOf(id)?.deliveries.find((open) => open.id === current.delivery.id) ?? null;
+    return { title: `Cancel this message to ${name}?`, warning: cancelText(delivery), text: deliveryText(delivery ?? current.delivery, now).text, action: "Cancel message", back: "Keep it" };
   }
   const warning = botWarning(known.value?.bots.find((bot) => bot.id === id) ?? current.bot, rows, areAgentsLive);
   if (current.kind === "turnOff") return { title: `Turn off ${name}?`, warning, text: "Its terminal closes. The next time, it goes on with the same conversation.", action: "Turn off" };

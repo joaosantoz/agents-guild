@@ -113,7 +113,12 @@ export function pauseText({ because, sinceMilliseconds }: TeamPause, now: number
 
 export const goOnText = ({ willGoOut }: TeamPause): string => (willGoOut ? `Continue and send ${messagesText(willGoOut)}` : "Continue");
 
-export function cancelText({ state }: OpenDelivery): string {
-  if (state === "unconfirmed") return "The app stops waiting for its confirmation. The bot may have received it, and the next messages wait until you say that its message box is empty.";
-  return "The bot won't receive it.";
+export function cancelText(delivery: OpenDelivery | null): string {
+  if (!delivery) return "This message isn't in the list anymore. The bot may have received it already.";
+  const { state, waysOut } = delivery;
+  if (state === "sending") return "The app is sending it to the bot now, so it can't be cancelled.";
+  if (state === "arrived") return "The bot already received it, so it can't be cancelled.";
+  if (state === "waiting") return "The bot won't receive it.";
+  const inDoubt = "The app stops waiting for its confirmation. The bot may have received it";
+  return waysOut.includes("newTerminal") ? `${inDoubt}, and the next messages wait until you say that its message box is empty.` : `${inDoubt}.`;
 }

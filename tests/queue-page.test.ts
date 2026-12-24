@@ -86,13 +86,24 @@ test("the pause says why, since when, and how many messages go out", () => {
   assert.deepEqual([0, 1, 2].map((willGoOut) => goOnText({ ...pause, willGoOut })), ["Continue", "Continue and send 1 message", "Continue and send 2 messages"]);
 });
 
-test("the held box says what may be in it, and the cancel says what is lost", () => {
+test("the held box says what may be in it, and what to do first", () => {
   assert.match(boxText("stopped"), /stopped message/);
   assert.match(boxText("typed text"), /typed text or an open menu/);
   assert.match(boxText("unconfirmed message"), /wasn't confirmed/);
   assert.match(emptyText("t2"), /terminal t2: erase any text in its message box, and close any open menu/);
+});
+
+test("the cancel says what is lost, and that the next messages wait only in the same terminal", () => {
   assert.equal(cancelText(waiting), "The bot won't receive it.");
-  assert.match(cancelText({ ...waiting, state: "unconfirmed" }), /may have received it/);
+  const unconfirmed: OpenDelivery = { ...waiting, state: "unconfirmed" };
+  assert.match(cancelText({ ...unconfirmed, waysOut: ["cancel", "newTerminal"] }), /may have received it, and the next messages wait until/);
+  assert.match(cancelText(unconfirmed), /may have received it\.$/);
+});
+
+test("the cancel stops promising when the message goes out or leaves the list", () => {
+  assert.match(cancelText({ ...waiting, state: "sending", waysOut: [] }), /is sending it to the bot now, so it can't/);
+  assert.match(cancelText({ ...waiting, state: "arrived", waysOut: [] }), /already received it, so it can't/);
+  assert.match(cancelText(null), /isn't in the list anymore\. The bot may have received it/);
 });
 
 test("false hc: the page pauses, cancels, continues and says that a box is empty", async (context) => {
