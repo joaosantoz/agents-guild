@@ -69,9 +69,9 @@ If a workspace or the connection stops answering, the app doesn't send what you 
 
 `Stop` appears while the agent works or asks. It presses the stop key of Herdr, which is Esc for an agent that reports its status. Check that the agent stopped. This wasn't tested with Droid or Devin.
 
-What you write under a terminal stays in this browser, as plain text, until the server says that it was sent. If no answer came, the box says after a reload that the text may have been sent already. A text without a change for 30 days goes away.
+The browser keeps what you write under a terminal, as plain text, until the server says that it was sent. If no answer comes, the box warns that the text may have been sent already, also after a reload. A text that nobody changes for 30 days is deleted.
 
-What you write to a bot of the team with `Write`, or to a room, stays in the same way until the server says that the message was saved. It is still there after a reload. If the answer was lost, sending it again saves the message only once, also after a reload. With the page open in two tabs, each one keeps its own text, and a reload shows the last one written. The text goes away with its bot or room, or after 30 days without a change if it belongs to another team or to a team before a copy was restored. If the browser refuses to keep it, the page says so.
+What you write to a bot of the team with `Write`, or to a room, is kept in the same way until the server says that the message was saved. If the answer was lost, you can send it again, also after a reload, and the message is saved only once. When the page is open in two tabs, each one keeps its own text and a reload shows the last one written. Removing the bot or the room deletes its text. A text of another team, or of a team before a copy was restored, is deleted after 30 days without a change. If the browser refuses to keep a text, the page says so.
 
 ## Inbox
 
@@ -89,6 +89,8 @@ A bot gets a line when it:
 
 A question leaves the list when you answer in the same place, or when you press `Done`. The app doesn't see what you type in a terminal, so press `Done` after you answer there. For the same reason, a question that a bot asks in the answer to something you typed in its terminal isn't listed. `Send again` on a message that failed or was interrupted asks you first, because the bot may have done part of the work and may do it twice.
 
+Press `Notify me of new items` to get a notice of the system when something new reaches the Inbox. The browser asks for permission only then, and the Inbox works the same without it. The notice says which bot needs you and why, never the text of a message, and a click on it takes you to the line in the Inbox. Items that arrive within three seconds share one notice with their number, and two open tabs still show only one. Nothing appears while you are using the page, or for what was already in the Inbox when it opened. You turn the notices off in the settings of the browser.
+
 ## Conversation
 
 In a server with a team, the `Conversation` button of a bot shows what was said in its last conversation, also when the bot is off. It opens at the end. Scroll up and the older parts load, and the line you are reading stays where it is.
@@ -105,7 +107,7 @@ The page doesn't read work that the bot does in the background, so it can't say 
 
 The `Rooms` tab has the rooms of each project. Create a room with its bots, write to it and read what they answer. You can rename it and change its bots later, and removing it asks you to confirm.
 
-Before you send, the page says which bots will answer. Each one spends a turn. If you press `Send` before it says so, nothing is sent: read who will answer and press it again. Under the messages it says which bot is answering, which is next and which was passed over, with the reason.
+Before you send, the page says which bots will answer. Each one spends a turn. If you press `Send` before that, nothing is sent yet, so read who will answer and press it again. Under the messages it says which bot is answering, which is next and which was passed over, with the reason.
 
 `Reply` on a message quotes it in your next one. A name inside the quote calls nobody, so write the name of the bot that should answer.
 
