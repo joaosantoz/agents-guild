@@ -552,9 +552,9 @@ The change, its rows in `card_change` and the new version are one transaction, w
 
 The order of a column is a whole number for each card. A move writes again only the numbers that change: from the last to the first place of a column with 200 cards, the median was 6 ms and the slowest of 50 moves took 17 ms, on a busy Mac.
 
-The page reads and changes the board by routes under `/api/board`, only in a server with a team. The server takes every request there as the user's, so they need the token and the origin of the page, and the command of the bots has none of them. Any program that has the token can call them, `manage the board` included. A card or a comment sent twice with the same identifier is written once, as long as the server is the same.
+In a server with a team, the page reads and changes the board through routes under `/api/board`. The server takes every request to them as the user's, so it asks for the token and the origin of the page. The command of the bots has neither. Any program that has the token can call these routes, even to give `manage the board`. A card or a comment sent twice with the same identifier is written once. The server keeps the last 1,000 identifiers, and a restart of the server forgets them.
 
-The state of the page has a mark of the board: the last number of `card_change` and the list of managers. A page that sees another mark reads again what it shows. The database is read for it only while a page is open, and many writes close together are read once.
+The state of the page carries a mark of the board, made of the last number of `card_change` and the list of managers. When the mark changes, the page reads again what it shows. The server reads the database for the mark only while a page is open, and reads it once for many writes close together.
 
 ### How a bot uses the board
 
