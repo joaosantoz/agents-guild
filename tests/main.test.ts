@@ -320,7 +320,7 @@ test("real hc: no key typed while the link to a machine is frozen reaches it, an
 test("real hc: a menu opened with Enter holds the message box, and a turn that begins with Enter doesn't", { skip: hc === null && "hc isn't installed" }, async (context) => {
   const session = privateSession(context, hc ?? "");
   const stand = `${session.folder}/droid`;
-  writeFileSync(stand, `#!/bin/sh\nstty -echo\n${statusCommand("idle")}\nwhile IFS= read -r line; do\n  echo "$line" >> ${session.folder}/lines\n  case "$line" in look*) ${statusCommand("working")}; sleep 0.3; ${statusCommand("idle")};; esac\ndone\n`);
+  writeFileSync(stand, `#!/bin/sh\nstty -echo\n${statusCommand("idle")}\nwhile IFS= read -r line; do\n  echo "$line" >> ${session.folder}/lines\n  case "$line" in look*|*example*) ${statusCommand("working")}; sleep 0.3; ${statusCommand("idle")};; esac\ndone\n`);
   chmodSync(stand, 0o755);
   const { origin, token, states } = await run(context, session, { agents: { droid: [stand] } });
   await until(() => states.at(-1)?.terminals === "connected");
@@ -332,9 +332,14 @@ test("real hc: a menu opened with Enter holds the message box, and a turn that b
   const socket = new WebSocket(`${origin.replace("http", "ws")}/api/terminals/${address}/${createdAtMilliseconds}`, ["agents-guild", `token.${token}`], { origin });
   let screen = "";
   socket.on("open", () => socket.send(JSON.stringify({ type: "resize", columns: 80, rows: 24 })));
-  socket.on("message", (data) => void (screen += String(data)));
+  socket.on("message", (data) => {
+    screen += String(data);
+    if (String(data).includes("\u001b[c")) socket.send(JSON.stringify({ type: "input", data: "\u001b[?1;2c", beat: 0 }));
+  });
   await until(() => screen.includes("\u001b[2J"));
-  const type = (text: string) => [...text].forEach((data) => socket.send(JSON.stringify({ type: "input", data, beat: 0 })));
+  socket.send(JSON.stringify({ type: "ping" }));
+  await until(() => screen.includes('"type":"beat"'));
+  const type = (text: string) => [...text].forEach((data) => socket.send(JSON.stringify({ type: "input", data, beat: 1 })));
   const lines = () => (existsSync(`${session.folder}/lines`) ? readFileSync(`${session.folder}/lines`, "utf8") : "");
   const send = async (id: number) => {
     const response = await fetch(`${origin}/api/agents/${address}/messages`, { method: "POST", headers: { Origin: origin, Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ id: `${id}`.padStart(36, "0"), createdAtMilliseconds, text: "example" }) });
