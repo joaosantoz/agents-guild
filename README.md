@@ -69,9 +69,9 @@ If a workspace or the connection stops answering, the app doesn't send what you 
 
 `Stop` appears while the agent works or asks. It presses the stop key of Herdr, which is Esc for an agent that reports its status. Check that the agent stopped. This wasn't tested with Droid or Devin.
 
-What you write under a terminal stays in this browser, as plain text, until the server says that it was sent. If no answer came, the box says after a reload that the text may have been sent already. A text without a change for 30 days goes away.
+The browser keeps what you write under a terminal, as plain text, until the server says that it was sent. If no answer comes, the box warns that the text may have been sent already, also after a reload. A text that nobody changes for 30 days is deleted.
 
-What you write to a bot of the team with `Write`, or to a room, stays in the same way until the server says that the message was saved. It is still there after a reload. If the answer was lost, sending it again saves the message only once, also after a reload. With the page open in two tabs, each one keeps its own text, and a reload shows the last one written. The text goes away with its bot or room, or after 30 days without a change if it belongs to another team or to a team before a copy was restored. If the browser refuses to keep it, the page says so.
+What you write to a bot of the team with `Write`, or to a room, is kept in the same way until the server says that the message was saved. If the answer was lost, you can send it again, also after a reload, and the message is saved only once. When the page is open in two tabs, each one keeps its own text and a reload shows the last one written. Removing the bot or the room deletes its text. A text of another team, or of a team before a copy was restored, is deleted after 30 days without a change. If the browser refuses to keep a text, the page says so.
 
 ## Inbox
 
@@ -89,6 +89,8 @@ A bot gets a line when it:
 
 A question leaves the list when you answer in the same place, or when you press `Done`. The app doesn't see what you type in a terminal, so press `Done` after you answer there. For the same reason, a question that a bot asks in the answer to something you typed in its terminal isn't listed. `Send again` on a message that failed or was interrupted asks you first, because the bot may have done part of the work and may do it twice.
 
+Press `Notify me of new items` to get a notice of the system when something new reaches the Inbox. The browser asks for permission only then, and the Inbox works the same without it. The notice says which bot needs you and why, never the text of a message, and a click on it takes you to the line in the Inbox. Items that arrive within three seconds share one notice with their number, and two open tabs still show only one. Nothing appears while you are using the page, or for what was already in the Inbox when it opened. You turn the notices off in the settings of the browser.
+
 ## Conversation
 
 In a server with a team, the `Conversation` button of a bot shows what was said in its last conversation, also when the bot is off. It opens at the end. Scroll up and the older parts load, and the line you are reading stays where it is.
@@ -103,7 +105,7 @@ The page doesn't read work that the bot does in the background, so it can't say 
 
 The `Rooms` tab has the rooms of each project. Create a room with its bots, write to it and read what they answer. You can rename it and change its bots later, and removing it asks you to confirm.
 
-Before you send, the page says which bots will answer. Each one spends a turn. If you press `Send` before it says so, nothing is sent: read who will answer and press it again. Under the messages it says which bot is answering, which is next and which was passed over, with the reason.
+Before you send, the page says which bots will answer. Each one spends a turn. If you press `Send` before that, nothing is sent yet, so read who will answer and press it again. Under the messages it says which bot is answering, which is next and which was passed over, with the reason.
 
 Each message shows the calls it made. A turn that failed has a `Call again` button. When bots call each other too many times in a row, the next call isn't made, and its line has a button to make it.
 
@@ -119,13 +121,23 @@ Drag a card to another column, or onto a card to put it above that one. With the
 
 The filters above the columns narrow the cards by title or key, bot and priority. The text filters when you stop typing, or as soon as you press Enter. The filters don't look at older cards of Done that you haven't loaded.
 
-When a text of a card names another card by its key, such as `WEB-12`, the page shows that card's title and column, and a click opens it. In comments and reasons this label replaces the key. For the title, details and "done when", it shows below the fields. A key inside code or a link stays as text, and so does a key that no card has.
+When a text of a card names another card by its key, such as `WEB-12`, the page shows that card's title and column, and a click opens it. In comments and reasons this label replaces the key. For the title, details and "done when", it shows below the fields. In the conversation of a bot and in the messages of a room, the label replaces the key too. A key inside code or a link stays as text, and so does a key that no card has.
 
 A change that a bot makes appears without a reload. A field that you are editing keeps your text, and the page shows below it what is on the card now.
 
 To approve a card you have to see the text that you are approving. Save or drop your own changes first. If the title, details or "done when" change while the card is open, press `I read it` before you approve.
 
 What you type and don't save stays while the page is open. A reload loses it.
+
+## Search
+
+In a server with a team, the `Search` button opens a popup that searches the bots, rooms, messages, cards and comments of one project. On a Mac, `⌘K` opens it too, also from a terminal. On other systems it is `Ctrl+K`, except in a terminal, where the key goes to the program. The shortcut does nothing while another dialog is open.
+
+Accents and capitals don't matter, every word has to be in the text, and the last one can be incomplete. The arrows choose a result, Enter opens it, and Esc goes back to where you were typing, with your text as it was.
+
+A message opens in its room or conversation, outlined, and a comment opens its card. The page looks for a message in the last ten parts of the last conversation of the bot. If it isn't there, or the file of the conversation is gone, the page says so and shows the text that the app saved.
+
+What you type in a terminal, and its answer, isn't searched. While the server is still preparing the search, the popup says that a result may be missing.
 
 ## Notes
 

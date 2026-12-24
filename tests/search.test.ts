@@ -73,6 +73,31 @@ async function world(context: TestContext) {
 const found = (searched: Searched) => (searched.kind === "found" ? searched : assert.fail(JSON.stringify(searched)));
 const texts = (searched: Searched) => found(searched).results.map(({ kind, piece }) => [kind, piece.text]);
 
+test("a saved message has its text and the delivery that leads to it in the conversation", async (context) => {
+  const { search, direct, sql } = await world(context);
+  direct("river to both", 1, 2);
+  const message = (id: number, bot = 1) => search().message(1, bot, id);
+  assert.deepEqual([message(1)?.target, message(1, 2)?.target], [{ delivery: 1, what: "message" }, { delivery: 2, what: "message" }]);
+  sql("update delivery set state = 'cancelled', ended_ms = 1 where id = 1; insert into delivery (message, project, bot) values (1, 1, 1); insert into message (project, author, author_bot, text, created_ms) values (1, 'bot', 1, 'river answer', 5); update delivery set answer = 2 where id = 3");
+  assert.deepEqual([message(1)?.target, message(2)], [{ delivery: 3, what: "message" }, { text: "river answer", target: { delivery: 3, what: "answer" }, cutFrom: null }]);
+  assert.equal(message(2, 2), null);
+  sql("insert into message (project, author, author_bot, text, created_ms) values (1, 'bot', 1, printf('%.*c', 70000, 'x'), 6)");
+  assert.deepEqual([message(3)?.target, message(3)?.cutFrom, message(3)?.text.length], [null, 70_000, 64 * 1024]);
+});
+
+test("a saved message of another project, of a room, of the app or of a removed bot isn't given", async (context) => {
+  const { search, team, direct, inRoom, sql } = await world(context);
+  direct("river to maple", 1);
+  inRoom("river in the room");
+  sql("insert into message (project, author, author_bot, text, created_ms) values (1, 'app', null, 'river notice', 5), (1, 'bot', 1, 'river from maple', 6); insert into delivery (message, project, bot) values (3, 1, 1), (4, 1, 2); insert into message (project, author, author_bot, text, created_ms, room) values (1, 'bot', 1, 'river of maple in the room', 7, 1)");
+  const isGiven = (project: number, bot: number, id: number) => search().message(project, bot, id) !== null;
+  assert.deepEqual([isGiven(1, 1, 1), isGiven(1, 2, 4)], [true, true]);
+  assert.deepEqual([isGiven(2, 1, 1), isGiven(1, 2, 1), isGiven(1, 1, 2), isGiven(1, 1, 3), isGiven(1, 1, 5), isGiven(1, 1, 99)], [false, false, false, false, false, false]);
+  team().rooms.removeRoom(1, 3000);
+  team().store.removeBot(1, 3000);
+  assert.deepEqual([isGiven(1, 1, 1), isGiven(1, 2, 4), isGiven(1, 1, 2)], [false, false, false]);
+});
+
 test("a result has its kind, place, author, date and the text around the word", async (context) => {
   const { search, board, direct, inRoom, sql } = await world(context);
   direct("the river is high", 1);
@@ -310,6 +335,7 @@ function brokenStore(problem: () => Error | null) {
   const store: SearchStore = {
     hasProject: () => true,
     names: () => [],
+    message: () => null,
     update: () => {
       calls.update += 1;
       const error = problem();
@@ -395,6 +421,7 @@ test("the route gives back the text that it searched, and the log never has it",
   assert.deepEqual((await get("search/1")).body, { text: "", results: [], hasMore: false, isComplete: true });
   assert.equal((await get(`search/1?text=${"%22".repeat(3000)}`)).status, 200);
   assert.deepEqual([(await get("search/9?text=secretriver")).body.error?.code, (await get("search/x?text=secretriver")).status], ["project_not_found", 404]);
+  assert.deepEqual([(await get("search/1/messages/1?bot=1")).body.error?.code, (await get("search/1/messages/x?bot=1")).status, (await get("search/1/messages/1")).status], ["message_not_found", 404, 404]);
   assert.match(log(), /GET \/api\/search\/:project 200/);
   assert.doesNotMatch(log(), /secretr|text=/i);
 });

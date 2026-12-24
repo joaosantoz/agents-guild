@@ -144,7 +144,7 @@ server/
 development/ the command npm run dev
 web/
   agents/  terminals/  tasks/  workspaces/
-  team/  board/  conversation/  notes/  inbox/  (after version 1)
+  team/  board/  conversation/  notes/  inbox/  rooms/  search/  (after version 1)
 tests/
   fakes/  fixtures/
 ```
@@ -838,6 +838,8 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 | `pair` | two bots wrote too many messages to each other | the user lets them go on |
 | `waits` | a message has been stuck for 15 minutes, and no other line of that bot gives the reason | the wait ends |
 
+The page makes the notices of the system with the `Notification` of the browser, so they need an open tab and no push service. It compares each state with the one before and looks for new calls, messages and problems of a bot, because a line that was already there can get a new one. The tabs share in `localStorage` which items were told. If two tabs show the same items at the same moment, the notices have the same tag and the browser keeps one.
+
 `asks` lines come first. After them come the ones that stop a bot, and each group starts with the oldest. A paragraph has up to 300 characters around the name.
 
 - **A stop asked by the user has a line only while another message waits for the message box that it holds.** Saying that the box is empty closes it for good. Stop on the page and Esc in the terminal count the same.
@@ -1169,6 +1171,12 @@ The index is in `search.db`, apart from `team.db`. Triggers in `team.db` would r
 - **`search.db` has the words and their positions, but not the texts.** Each result comes from `team.db` at that moment, so what was removed doesn't show.
 - **It can always be made again.** The server deletes `search.db` and starts over when the file is damaged, is ahead of `team.db` or has the id of another team, as after a restored copy. It does this once at the start, and then only in a search, at most once a minute.
 - **If that fails, only the search stops.** The route answers 503 with the reason, and a search after a minute tries again.
+
+The page asks for one search at a time. If the text changed when the answer arrives, it drops the answer and searches the new text. After 5 s without an answer it says so, and an answer that comes later is dropped too.
+
+A room opens at a message with the 50 messages before it and the 49 after it, and reads more on both sides as the user scrolls. Until it reaches the newest one, a new message doesn't enter the list, so the list never has a hole that nobody sees.
+
+`GET /api/search/PROJECT/messages/MESSAGE?bot=BOT` gives the saved text of a message in the conversation of a bot, up to 64 KB, and the delivery that carried it or that it answers. The page finds the message in the conversation by this delivery, and shows the saved text if it can't. The route reads only `team.db`, so it works without the index. It answers 404 for what the search doesn't show, and for messages of rooms.
 
 The words are never taken as commands of FTS5. Every word has to be in the text, accents and capitals don't count, and the last word can be the beginning of a longer one. Only the first 200 characters count.
 

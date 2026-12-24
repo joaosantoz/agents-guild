@@ -87,7 +87,11 @@ export async function run(context: TestContext, session: Session, configuration:
   };
   session.servers.push(end);
   context.after(end);
-  await until(() => output.includes("\n"));
+  // "close" comes after the last text of a server that ended, so what it wrote is complete.
+  let isOver = false;
+  child.once("close", () => void (isOver = true));
+  await until(() => output.includes("\n") || isOver, () => `, and the server wrote: ${log}`);
+  assert.ok(output.includes("\n"), `the server ended with code ${child.exitCode}: ${log}`);
   const [, origin = "", token = ""] = /^Open (\S+)\/#token=(\S+)\n$/.exec(output) ?? assert.fail(output);
   const states: ApplicationState[] = [];
   const socket = new WebSocket(`${origin.replace("http", "ws")}/api/state`, ["agents-guild", `token.${token}`], { origin });

@@ -1,9 +1,11 @@
-import type { SearchAnswer } from "../../contract/search.ts";
+import type { SavedMessageAnswer, SearchAnswer } from "../../contract/search.ts";
 import type { Search, Searched } from "../core/team/search.ts";
 import { failure } from "./answers.ts";
 import type { Answer, Route } from "./routes.ts";
 
 const projectNotFound = failure(404, "project_not_found", "This project doesn't exist.");
+
+const messageNotFound = failure(404, "message_not_found", "This message isn't in the team anymore.");
 
 const reasons: Readonly<Record<Extract<Searched, { kind: "unavailable" }>["problem"], string>> = {
   damaged: "its index is damaged",
@@ -24,13 +26,22 @@ function answerTo(search: Search, project: number, text: string): Answer {
   return { status: 200, body: { text, results, hasMore, isComplete } satisfies SearchAnswer };
 }
 
-export function searchRoute(search: Search): Route {
-  return {
+export const searchRoutes = (search: Search): readonly Route[] => [
+  {
     method: "GET",
     pattern: "/api/search/:project",
     answer: ({ parameters, query }) => {
       const project = idIn(parameters["project"]);
       return project ? answerTo(search, project, query.get("text") ?? "") : projectNotFound;
     },
-  };
-}
+  },
+  {
+    method: "GET",
+    pattern: "/api/search/:project/messages/:message",
+    answer: ({ parameters, query }) => {
+      const [project, message, bot] = [idIn(parameters["project"]), idIn(parameters["message"]), idIn(query.get("bot") ?? "")];
+      const saved = project && message && bot ? search.message(project, bot, message) : null;
+      return saved ? { status: 200, body: saved satisfies SavedMessageAnswer } : messageNotFound;
+    },
+  },
+];
