@@ -216,9 +216,20 @@ test("a waiting delivery that has no text for its bot is cancelled, and never st
   writeIn(path, "insert into delivery (message, project, bot, room) values (1, 1, 1, 1), (2, 1, 1, 2)");
   assert.equal(claim("m")?.text, "direct");
   assert.deepEqual(rows("select state, reason from delivery where room is not null and bot = 1"), [["cancelled", "its message isn't in the room"], ["cancelled", "its message isn't in the room"]]);
-  writeIn(path, "insert into delivery (message, project, bot, room) values (2, 1, 1, 1); delete from member; update delivery set state = 'waiting', session = null, mark = null, sending_ms = null where id = 2");
+  writeIn(path, "insert into delivery (message, project, bot, room) values (2, 1, 1, 1); insert into mention (message, bot, position, kind, waits) values (2, 1, 1, 'call', 1); delete from member; update delivery set state = 'waiting', session = null, mark = null, sending_ms = null where id = 2");
   assert.equal(claim("n")?.text, "direct");
   assert.deepEqual(rows("select state, reason from delivery where id = 5"), [["cancelled", "the bot left the room"]]);
+});
+
+test("a cancelled call takes back only the calls of its bot in its room", async (context) => {
+  const { write, rooms, change, claim, rows } = await room(context);
+  rooms.createRoom({ project: 1, name: "other", members: [1] }, 1);
+  write("@ana @bia one");
+  rooms.saveMessage({ room: 2, text: "@ana two" }, 2);
+  change(1, { kind: "cancelled", by: "user" });
+  assert.deepEqual(rows("select message, bot from mention where waits = 1 order by message"), [[1, 2], [2, 1]]);
+  assert.match(claim("m")?.text ?? assert.fail(), /@ana two/);
+  assert.match(claim("n", 2)?.text ?? assert.fail(), /@ana @bia one/);
 });
 
 test("a send that hc refuses waits again when no other call waits", async (context) => {
