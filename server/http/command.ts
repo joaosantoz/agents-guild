@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { chmodSync, lstatSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import { dirname, join } from "node:path";
@@ -33,15 +33,20 @@ export const commandFileOf = (folder: string): string => join(folder, "bin", "te
 
 const quoted = (text: string) => `'${text.replaceAll("'", String.raw`'\''`)}'`;
 
+const commandStart = "#!/bin/sh\nexec ";
+
+const notCreatedHere = (path: string) => new CommandSocketError(`${path} isn't what the server created. Move it away, and start again`);
+
 function writeCommandFile(folder: string, client: string): void {
   const path = commandFileOf(folder);
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  const isFolder = lstatSync(dirname(path)).isDirectory();
+  const place = dirname(path);
+  if (!lstatSync(place, { throwIfNoEntry: false })) mkdirSync(place, { mode: 0o700 });
+  if (!lstatSync(place).isDirectory()) throw notCreatedHere(place);
   const entry = lstatSync(path, { throwIfNoEntry: false });
-  if (!isFolder || (entry && !entry.isFile())) throw new CommandSocketError(`${isFolder ? path : dirname(path)} isn't what the server created. Move it away, and start again`);
+  if (entry && !(entry.isFile() && readFileSync(path, "utf8").startsWith(commandStart))) throw notCreatedHere(path);
   const unfinished = `${path}.new`;
   rmSync(unfinished, { force: true });
-  writeFileSync(unfinished, `#!/bin/sh\nexec ${[process.execPath, client, socketPathOf(folder)].map(quoted).join(" ")} "$@"\n`, { flag: "wx", mode: 0o700 });
+  writeFileSync(unfinished, `${commandStart}${[process.execPath, client, socketPathOf(folder)].map(quoted).join(" ")} "$@"\n`, { flag: "wx", mode: 0o700 });
   renameSync(unfinished, path);
 }
 

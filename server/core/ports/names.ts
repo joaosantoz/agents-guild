@@ -1,6 +1,6 @@
 export const longestName = 50;
 
-const refused = /[\p{C}\s,<>"'`]|^[-@]/u;
+const refused = /[\p{C}\p{Default_Ignorable_Code_Point}\u2800\s,<>"'`;|&$()\\*?[\]{}!#~]|^[-@]/u;
 const takenWords = ["user", "app", "list", "cancel"];
 
 export const normalName = (name: string): string => name.normalize("NFC");

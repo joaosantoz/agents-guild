@@ -3,7 +3,7 @@ import { promisify } from "node:util";
 import type { Processes } from "../../core/ports/processes.ts";
 
 const run = promisify(execFile);
-const timeLimit = 5000;
+const longestWait = 5000;
 
 export function lineOf(output: string, process: number): readonly number[] {
   const parents = new Map(output.split("\n").map((line) => line.trim().split(/\s+/).map(Number)).map(([child = 0, parent = 0]) => [child, parent]));
@@ -16,7 +16,7 @@ export function lineOf(output: string, process: number): readonly number[] {
   return line;
 }
 
-export function createProcesses(command = "ps"): Processes {
+export function createProcesses(command = "ps", timeLimit = longestWait): Processes {
   return {
     parents: async (process) => {
       const { stdout } = await run(command, ["-A", "-o", "pid=,ppid="], { timeout: timeLimit, killSignal: "SIGKILL", maxBuffer: 16 * 1024 * 1024 });

@@ -5,6 +5,10 @@ export type HeaderOfText = {
   readonly from: string;
 };
 
+const controls = /(?![\t\n])\p{Cc}/gu;
+
+const withPlainLines = (text: string): string => text.replaceAll("\r\n", "\n");
+
 export const escaped = (text: string): string => text.replaceAll(/<(?=\/?guild)/gi, "&lt;");
 
 export function bytesOf(text: string): number {
@@ -18,9 +22,9 @@ export function bytesOf(text: string): number {
 
 export function problemWithText(text: string): string | null {
   if (text.trim() === "") return "The message is empty.";
-  if (text.includes("\0")) return "The message has a NUL character, which a terminal can't receive.";
+  if (withPlainLines(text).search(controls) !== -1) return "The message has a control character, which a terminal could take for a key. Remove it, or send the path of a file.";
   const bytes = bytesOf(escaped(text));
   return bytes > longestText ? `The message has ${bytes} bytes, and the limit is ${longestText}. Write the content in a file and send its path.` : null;
 }
 
-export const textToSend = (text: string, { mark, from }: HeaderOfText): string => `<guild id="${mark}" from="${from}">\n${escaped(text)}\n</guild>`;
+export const textToSend = (text: string, { mark, from }: HeaderOfText): string => `<guild id="${mark}" from="${from}">\n${escaped(withPlainLines(text).replaceAll(controls, ""))}\n</guild>`;

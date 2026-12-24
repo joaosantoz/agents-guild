@@ -7,6 +7,8 @@ import { actionOf, type Asked, textOf, usage } from "./words.ts";
 const timeLimit = 60_000;
 const codes = { refused: 1, wrongUse: 2, unknown: 3 };
 
+const notUtf8 = "The text isn't in UTF-8. Nothing was sent.";
+
 class Ending extends Error {
   readonly code: number;
 
@@ -21,11 +23,12 @@ async function textFromInput(): Promise<string> {
   try {
     return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await buffer(process.stdin));
   } catch {
-    throw new Ending(codes.wrongUse, "The text isn't in UTF-8. Nothing was sent.");
+    throw new Ending(codes.wrongUse, notUtf8);
   }
 }
 
 async function complete(asked: Asked): Promise<CommandAction> {
+  if (asked.kind === "message" && asked.text.includes("\ufffd")) throw new Ending(codes.wrongUse, notUtf8);
   return asked.kind === "readText" ? { kind: "message", to: asked.to, text: await textFromInput() } : asked;
 }
 
