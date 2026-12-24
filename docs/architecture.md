@@ -68,6 +68,8 @@ flowchart TD
   lines -.-> ports
   git["adapters/git"] -->|implements| ports
   sqlite["adapters/sqlite"] -.->|implements| ports
+  ps["adapters/ps"] -.->|implements| ports
+  command["command: what a bot runs in its terminal"] -.-> contract
   main --> http
   main --> core
   main --> hc
@@ -77,6 +79,7 @@ flowchart TD
   main --> git
   main -.-> claude
   main -.-> sqlite
+  main -.-> ps
 ```
 
 Dotted lines are the team, which comes after version 1.
@@ -89,6 +92,7 @@ Dotted lines are the team, which comes after version 1.
 | Machines | the list, turn on, turn off, the date of deletion | `coder` |
 | Worktrees | check the base and the branch, create the worktree | `git`, which runs through the port of terminals |
 | Store | the queue, the rooms and the board of the team | `node:sqlite` |
+| Processes | the parents of a process, to know which bot runs the command | `ps` |
 
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
 - **An adapter may answer `unknown`.** Agents don't all show the same things, and the screen never turns `unknown` into "nothing".
@@ -107,13 +111,14 @@ contract/    types shared by server and web
 server/
   main.ts  configuration.ts
   http/  security/
+  command/                              (after version 1)
   core/
     ports/
     agents/  tasks/  messages/  workspaces/
     team/                               (after version 1)
   adapters/
     hc/  coder/  droid/  devin/  git/
-    claude/  lines/  sqlite/            (after version 1)
+    claude/  lines/  sqlite/  ps/       (after version 1)
 web/
   agents/  terminals/  tasks/  workspaces/
 tests/
@@ -272,7 +277,7 @@ Direct messages, answers in rooms and cards use one table and one set of states.
 stateDiagram-v2
   [*] --> waiting
   waiting --> sending: claimed in the database
-  waiting --> cancelled: by the user
+  waiting --> cancelled: by the user, or by the bot that wrote it
   sending --> waiting: one of the five errors that prove nothing was typed
   sending --> arrived: its mark is in the conversation
   sending --> unconfirmed: no proof in time
@@ -320,6 +325,22 @@ sequenceDiagram
 - **In doubt, the app never sends it again.** No message is promised to arrive exactly once. The promise is that none is repeated by the app and none disappears without a notice.
 - A bot waits for its current turn to end before it receives the next message, also from the user. To interrupt, the user types in the terminal or presses Stop.
 - The app says that a bot stopped only after its status leaves `working`.
+
+### How a bot writes to another
+
+A bot runs `bin/team` in its terminal, and the command sends one request to `team.sock`. This is HTTP over a Unix socket, in a server apart from the one of the page: it has no token and none of the routes of the page.
+
+- **The server decides who is calling.** The command sends the number of its own process. The server asks `hc` for the program of each terminal with an open session, and `ps` for the parents of that process. The nearest parent that is one of these programs gives the bot. The `created_ms` of the terminal has to be the one saved in the session, so an address that `hc` used again proves nothing.
+- **In doubt, it refuses.** If `hc` or `ps` doesn't answer, nothing is saved. A process that is still alive after its terminal ended has no such parent, so it is refused too.
+- **This prevents mistakes, and doesn't stop a program that lies.** The number comes from the caller. Any program of the same user can send the number of another process and write as that bot.
+- The author is always the bot of the session. No request can say "user".
+- A message for several bots is saved for all of them or for none.
+- **The command never repeats a request by itself.** It ends with 0 if the message is saved, 1 if it was refused, 2 if the command was written wrong, and 3 if no answer came. With 3 the message may have been saved, so the bot looks at `team message list` before it writes again.
+- A text has at most 100,000 bytes, counted after the escape. Linux refuses an argument of 131,072 bytes, and the header takes less than 400.
+- The name of a bot goes in the command and in the header of each message. It has at most 50 characters, without spaces, commas, quotes, `<`, `>` or characters that don't show. It can't begin with `-` or `@`, and `user`, `app`, `list` and `cancel` are refused.
+- The log has the kind of each request and of its answer, and never the text.
+
+A socket path can have 103 bytes. A longer `team.folder` is refused before the database is created.
 
 ### When a turn ends
 
@@ -497,6 +518,8 @@ The database and its daily copies are in the folder that `team.folder` names. On
 | --- | --- |
 | `owner.db` | the lock of the server that runs the team |
 | `team.db` | the data |
+| `team.sock` | the socket of the [`team` command](#how-a-bot-writes-to-another), while the server runs |
+| `bin/team` | the command, written again at each start |
 | `copies/team-YYYY-MM-DD.db` | the daily copies, the last 7 |
 | `copies/before-N.db` | the copy made before the migrations of a start, where N is the first one. If it already exists with other content, the new one has the time in its name |
 

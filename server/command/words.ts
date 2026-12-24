@@ -1,0 +1,40 @@
+import type { CommandAction, CommandAnswer, CommandDelivery, CommandMessage } from "../../contract/command.ts";
+
+export const usage = `Usage:
+  team bots
+  team message BOT[,BOT...] "TEXT"
+  team message BOT[,BOT...] < FILE
+  team message list
+  team message cancel MESSAGE
+`;
+
+export type Asked = CommandAction | { readonly kind: "readText"; readonly to: readonly string[] };
+
+export function actionOf(words: readonly string[]): Asked | null {
+  const [command, first, second, ...others] = words;
+  if (others.length) return null;
+  if (command === "bots") return first === undefined ? { kind: "bots" } : null;
+  if (command !== "message" || first === undefined) return null;
+  if (first === "list") return second === undefined ? { kind: "list" } : null;
+  if (first === "cancel") return second !== undefined && /^[1-9]\d{0,14}$/.test(second) ? { kind: "cancel", message: Number(second) } : null;
+  const to = first.split(",");
+  if (to.includes("")) return null;
+  return second === undefined ? { kind: "readText", to } : { kind: "message", to, text: second };
+}
+
+const deliveryText = ({ bot, state, reason }: CommandDelivery) => `${bot}: ${state}${reason === null ? "" : ` (${reason})`}`;
+
+const firstWords = (text: string) => {
+  const line = text.trim().replaceAll(/\s+/g, " ");
+  return line.length > 60 ? `${line.slice(0, 60)}...` : line;
+};
+
+const messageText = ({ id, text, createdAtMilliseconds, deliveries }: CommandMessage) => `${id}  ${new Date(createdAtMilliseconds).toISOString()}  ${deliveries.map(deliveryText).join(", ")}  "${firstWords(text)}"`;
+
+export function textOf(answer: CommandAnswer): string {
+  if (answer.kind === "refused") return answer.reason;
+  if (answer.kind === "saved") return `Message ${answer.message} is saved. ${answer.deliveries.map(deliveryText).join(", ")}`;
+  if (answer.kind === "cancelled") return `Cancelled for ${answer.bots.join(", ")}.`;
+  if (answer.kind === "messages") return answer.messages.map(messageText).join("\n") || "You sent no message.";
+  return answer.bots.map(({ name, agent, description, isOn }) => `${name}  ${agent}  ${isOn ? "on" : "off"}${description && `  ${description}`}`).join("\n") || "There is no other bot in this project.";
+}

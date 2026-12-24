@@ -1,7 +1,9 @@
 import { realpathSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { longestDescription, type NewBot, type NewProject, type Store } from "../../core/ports/store.ts";
+import { isValidName, normalName } from "../../core/ports/names.ts";
+import { type Bot, longestDescription, type NewBot, type NewProject, type Store } from "../../core/ports/store.ts";
+import { createMessages } from "./messages.ts";
 import { inTransaction } from "./rows.ts";
 
 const endings = [
@@ -16,6 +18,17 @@ function realFolder(folder: string): string | null {
   const isFolder = isAbsolute(folder) && statSync(folder, { throwIfNoEntry: false })?.isDirectory();
   return isFolder ? realpathSync.native(folder) : null;
 }
+
+const botOf = (row: Readonly<Record<string, unknown>>): Bot => ({
+  id: Number(row["id"]),
+  project: Number(row["project"]),
+  name: String(row["name"]),
+  agent: String(row["agent"]),
+  folder: String(row["folder"]),
+  description: String(row["description"]),
+  isOn: row["is_on"] === 1,
+  createdAtMilliseconds: Number(row["created_ms"]),
+});
 
 export function createStore(database: DatabaseSync, copyDaily: Store["copyDaily"]): Store {
   const exists = (sql: string, ...values: readonly (string | number)[]) => database.prepare(sql).get(...values) !== undefined;
@@ -32,21 +45,19 @@ export function createStore(database: DatabaseSync, copyDaily: Store["copyDaily"
         return { kind: "created", id: insert("insert into project (name, card_prefix) values (?, ?)", name, cardPrefix) };
       }),
 
-    bots: (project) =>
-      database.prepare("select * from bot where project = ? and removed_ms is null order by id").all(project).map((row) => ({
-        id: Number(row["id"]),
-        project: Number(row["project"]),
-        name: String(row["name"]),
-        agent: String(row["agent"]),
-        folder: String(row["folder"]),
-        description: String(row["description"]),
-        isOn: row["is_on"] === 1,
-        createdAtMilliseconds: Number(row["created_ms"]),
-      })),
+    bots: (project) => database.prepare("select * from bot where project = ? and removed_ms is null order by id").all(project).map(botOf),
 
-    createBot: ({ project, name, agent, folder, description, reusesFolder }: NewBot, nowMilliseconds) =>
+    botsBeside: (session) =>
+      database
+        .prepare("select other.* from session join bot on bot.id = session.bot join bot as other on other.project = bot.project where session.id = ? and session.ended_ms is null and other.id <> bot.id and other.removed_ms is null order by other.id")
+        .all(session)
+        .map(botOf),
+
+    createBot: ({ project, name: givenName, agent, folder, description, reusesFolder }: NewBot, nowMilliseconds) =>
       inTransaction(database, () => {
+        const name = normalName(givenName);
         if (!exists("select 1 from project where id = ?", project)) return { kind: "projectNotFound" };
+        if (!isValidName(name)) return { kind: "invalidName" };
         if (isNameTaken(project, name, 0)) return { kind: "nameTaken" };
         if (isTooLong(description)) return { kind: "descriptionTooLong" };
         const place = realFolder(folder);
@@ -56,10 +67,12 @@ export function createStore(database: DatabaseSync, copyDaily: Store["copyDaily"
         return { kind: "created", id: insert("insert into bot (project, name, agent, folder, description, created_ms) values (?, ?, ?, ?, ?, ?)", project, name, agent, place, description, nowMilliseconds) };
       }),
 
-    renameBot: (id, name) =>
+    renameBot: (id, givenName) =>
       inTransaction(database, () => {
+        const name = normalName(givenName);
         const bot = database.prepare("select project from bot where id = ? and removed_ms is null").get(id);
         if (!bot) return "notFound";
+        if (!isValidName(name)) return "invalidName";
         if (isNameTaken(Number(bot["project"]), name, id)) return "nameTaken";
         database.prepare("update bot set name = ? where id = ?").run(name, id);
         return "renamed";
@@ -82,6 +95,7 @@ export function createStore(database: DatabaseSync, copyDaily: Store["copyDaily"
         return "removed";
       }),
 
+    ...createMessages(database),
     copyDaily,
   };
 }

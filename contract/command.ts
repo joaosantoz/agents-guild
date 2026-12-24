@@ -1,0 +1,39 @@
+export const commandPath = "/command";
+
+export type CommandAction =
+  | { readonly kind: "bots" }
+  | { readonly kind: "message"; readonly to: readonly string[]; readonly text: string }
+  | { readonly kind: "list" }
+  | { readonly kind: "cancel"; readonly message: number };
+
+export type CommandRequest = {
+  readonly process: number;
+  readonly action: CommandAction;
+};
+
+export type CommandBot = {
+  readonly name: string;
+  readonly agent: string;
+  readonly description: string;
+  readonly isOn: boolean;
+};
+
+export type CommandDelivery = {
+  readonly bot: string;
+  readonly state: string;
+  readonly reason: string | null;
+};
+
+export type CommandMessage = {
+  readonly id: number;
+  readonly text: string;
+  readonly createdAtMilliseconds: number;
+  readonly deliveries: readonly CommandDelivery[];
+};
+
+export type CommandAnswer =
+  | { readonly kind: "bots"; readonly bots: readonly CommandBot[] }
+  | { readonly kind: "saved"; readonly message: number; readonly deliveries: readonly CommandDelivery[] }
+  | { readonly kind: "messages"; readonly messages: readonly CommandMessage[] }
+  | { readonly kind: "cancelled"; readonly bots: readonly string[] }
+  | { readonly kind: "refused"; readonly reason: string };

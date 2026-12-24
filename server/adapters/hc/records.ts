@@ -47,6 +47,7 @@ export function terminalOf(value: unknown): Terminal | null {
     isLive: record.state === "live",
     endsWithProgram: endsWithProgramOf(record.keep),
     isProgramRunning: isProgramRunningOf(record.pid),
+    processId: numberOf(record.pid),
     name: textOf(record.name),
     title: textOf(record.title) ?? "",
     directory: textOf(record.cwd) ?? "",

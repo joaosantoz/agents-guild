@@ -17,8 +17,8 @@ const updates: Readonly<Record<string, (data: Fields) => Changes>> = {
   labels: ({ labels }) => ({ labels: labelsOf(labels) }),
   foreground: (data) => ({ foregroundProgram: foregroundOf(data) }),
   keep: ({ keep }) => ({ endsWithProgram: endsWithProgramOf(keep) }),
-  lost: () => ({ isProgramRunning: false, foregroundProgram: null }),
-  finished: () => ({ isLive: false, isProgramRunning: false, foregroundProgram: null }),
+  lost: () => ({ isProgramRunning: false, processId: null, foregroundProgram: null }),
+  finished: () => ({ isLive: false, isProgramRunning: false, processId: null, foregroundProgram: null }),
 };
 
 const everything = (terminals: readonly unknown[]): TerminalChange => ({ kind: "everything", terminals: terminals.flatMap((record) => terminalOf(record) ?? []) });
