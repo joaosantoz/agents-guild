@@ -5,7 +5,6 @@ import { type RoomClock, type RoomTurn, turnsIn } from "./room-turns.ts";
 
 export const mostLines = 50;
 const mostCharacters = 512 * 1024;
-const notCountingYet: RoomClock = { countingSinceMilliseconds: null, isPaused: false, isConnected: true, workOf: () => null };
 
 type Rooms = Pick<RoomStore, "createRoom" | "renameRoom" | "removeRoom" | "addMember" | "removeMember">;
 
@@ -50,14 +49,15 @@ function linesThatFit(lines: readonly SavedRoomLine[]): readonly SavedRoomLine[]
   return firstOver === -1 ? lines : lines.slice(0, firstOver);
 }
 
-export function createRoomsPage(rooms: Rooms, store: RoomsPageStore & RoomTurnsStore, now: () => number): RoomsPage {
+export function createRoomsPage(rooms: Rooms, store: RoomsPageStore & Pick<RoomTurnsStore, "roomLines">, clock: () => RoomClock, now: () => number): RoomsPage {
   return {
     summaries: () => {
       try {
+        const current = clock();
         const lines = new Map(store.roomLines().map((line) => [line.room, line]));
         return store.summaries().map((room) => {
           const line = lines.get(room.id);
-          return { ...room, turns: line ? turnsIn(line, notCountingYet, now()).turns : [] };
+          return { ...room, turns: line ? turnsIn(line, current, now()).turns : [] };
         });
       } catch {
         return null;

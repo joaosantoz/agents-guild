@@ -29,7 +29,7 @@ export type RoomClock = {
   readonly workOf: (bot: number) => OtherWork;
 };
 
-type Holder = { readonly called: RoomCalled; readonly beginsAt: number };
+type Holder = { readonly called: RoomCalled; readonly beginsAt: number; readonly goesAt: number };
 type Search = { readonly held: Holder | null; readonly start: number; readonly passes: ReadonlyMap<number, PassedBecause> };
 type Late = { readonly called: RoomCalled; readonly passedAt: number };
 
@@ -80,11 +80,13 @@ export function turnsIn(line: RoomLine, clock: RoomClock, now: number): RoomTurn
     const next = reserved[index];
     if (!next) return { held: null, start, passes };
     const { called, call } = next;
-    const lateFirst = isAnswering(called) ? 0 : lateOnes.filter((late) => isReady(late.called) && late.passedAt < call.calledAtMilliseconds).length;
-    const beginsAt = latest(start, call.calledAtMilliseconds) + lateFirst * headStart;
+    const lateBefore = lateOnes.filter(({ called: late, passedAt }) => late.state === "waiting" && passedAt < call.calledAtMilliseconds);
+    const comesAt = latest(start, call.calledAtMilliseconds);
+    const beginsAt = comesAt + lateBefore.length * headStart;
+    const goesAt = comesAt + lateBefore.filter((late) => isReady(late.called)).length * headStart;
     const isOver = isCounting && now >= beginsAt + turnMilliseconds;
     const because = lateNow ? null : (whyPassed(called, clock) ?? (isOver ? "noAnswer" : null));
-    if (!because) return { held: { called, beginsAt }, start, passes };
+    if (!because) return { held: { called, beginsAt, goesAt }, start, passes };
     return searchFrom(index + 1, latest(start, now), new Map([...passes, [called.delivery, because]]));
   }
 
@@ -100,7 +102,7 @@ export function turnsIn(line: RoomLine, clock: RoomClock, now: number): RoomTurn
   function waitOfHolder(): TurnWait | null {
     const [first] = readyLate;
     if (behindLateTurn) return behindLateTurn;
-    return held && first && now < held.beginsAt ? { for: first.called.bot, untilMilliseconds: held.beginsAt } : null;
+    return held && first && now < held.goesAt ? { for: first.called.bot, untilMilliseconds: held.goesAt } : null;
   }
 
   function waitOfLate({ called, passedAt }: Late): TurnWait | null {
