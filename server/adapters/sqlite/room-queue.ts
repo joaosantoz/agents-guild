@@ -1,10 +1,12 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
-import type { Author, Change, Delivery, Resent } from "../../core/ports/deliveries.ts";
+import type { Author, Change, Delivery, Reason, Resent } from "../../core/ports/deliveries.ts";
 import type { LastWriter, Member, NewCall, PostedMessage, RoomCalls, RoomClosing, RoomRules } from "../../core/ports/rooms.ts";
 
 type NewPost = { readonly room: number; readonly author: Author; readonly text: string; readonly depth: number };
 
 export const keepingFailed = (delivery: string): string => `carried_by = case when exists (select 1 from delivery where id = mention.carried_by and state in ('failed', 'interrupted')) then carried_by else ${delivery} end`;
+
+export type SavedAnswer = { readonly message: number | null; readonly because: Reason | null; readonly told: { readonly bots: readonly number[]; readonly text: string } | null };
 
 export type RoomQueue = {
   readonly membersOf: (room: number) => readonly Member[];
@@ -17,6 +19,8 @@ export type RoomQueue = {
   readonly waitAgain: (delivery: number) => void;
   readonly sendAgain: (delivery: number, room: number) => Resent;
   readonly deliver: (room: number, bot: number) => NewCall;
+  readonly pass: (delivery: number, nowMilliseconds: number) => void;
+  readonly answer: (delivery: number, room: number, text: string, nowMilliseconds: number) => SavedAnswer;
 };
 
 export function createRoomQueue(database: DatabaseSync, rules: RoomRules): RoomQueue {
@@ -56,20 +60,42 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules): RoomQ
 
   const callsOf = ({ room, author, text, depth }: NewPost): RoomCalls => rules.callsOf({ author, text, depth, members: membersOf(room), lastWriter: lastWriterOf(room) });
 
+  function post(given: NewPost, nowMilliseconds: number): PostedMessage {
+    const { room, author, text, depth } = given;
+    const calls = callsOf(given);
+    const message = insert("insert into message (project, author, author_bot, text, created_ms, room, depth) select project, ?, ?, ?, ?, id, ? from room where id = ?", author.kind, author.kind === "bot" ? author.bot : null, text, nowMilliseconds, depth, room);
+    calls.mentions.forEach(({ bot, kind }, position) => {
+      write("insert into mention (message, bot, position, kind, waits) values (?, ?, ?, ?, ?)", message, bot, position, kind, Number(kind === "call"));
+      if (kind === "call") deliver(room, bot);
+    });
+    return { message, ...calls };
+  }
+
+  function answer(delivery: number, room: number, text: string, nowMilliseconds: number): SavedAnswer {
+    const row = one("select delivery.bot, delivery.answer_depth, bot.name as bot_name, room.name as room_name, member.bot as member from delivery join bot on bot.id = delivery.bot join room on room.id = delivery.room left join member on member.room = delivery.room and member.bot = delivery.bot where delivery.id = ?", delivery);
+    if (!row || row["member"] === null) return { message: null, because: { kind: closingOf(room), detail: null }, told: null };
+    const [bot, depth] = [Number(row["bot"]), Number(row["answer_depth"])];
+    const given = rules.answerOf(text);
+    if (given.kind === "posted") return { message: post({ room, author: { kind: "bot", bot }, text: given.text, depth }, nowMilliseconds).message, because: null, told: null };
+    if (given.because.kind !== "answerRefused") return { message: null, because: given.because, told: null };
+    const notice = rules.refusedAnswerText({ bot: String(row["bot_name"]), room: String(row["room_name"]), problem: given.because.detail ?? "" });
+    post({ room, author: { kind: "app" }, text: notice, depth }, nowMilliseconds);
+    const callers = all("select distinct bot.id from mention join message on message.id = mention.message join bot on bot.id = message.author_bot where mention.carried_by = ? and mention.waits = 0 and bot.removed_ms is null and bot.removing_ms is null order by bot.id", delivery);
+    return { message: null, because: given.because, told: { bots: callers.map(({ id }) => Number(id)), text: notice } };
+  }
+
   return {
     membersOf,
     deliver,
     callsOf,
+    post,
+    answer,
 
-    post: (post, nowMilliseconds) => {
-      const { room, author, text, depth } = post;
-      const calls = callsOf(post);
-      const message = insert("insert into message (project, author, author_bot, text, created_ms, room, depth) select project, ?, ?, ?, ?, id, ? from room where id = ?", author.kind, author.kind === "bot" ? author.bot : null, text, nowMilliseconds, depth, room);
-      calls.mentions.forEach(({ bot, kind }, position) => {
-        write("insert into mention (message, bot, position, kind, waits) values (?, ?, ?, ?, ?)", message, bot, position, kind, Number(kind === "call"));
-        if (kind === "call") deliver(room, bot);
-      });
-      return { message, ...calls };
+    pass: (delivery, nowMilliseconds) => {
+      const row = one("select bot, room, state from delivery where id = ?", delivery);
+      if (row?.["state"] === "waiting") write("update mention set passed_ms = ? where passed_ms is null and bot = ? and waits = 1 and message in (select id from message where room = ?)", nowMilliseconds, Number(row["bot"]), Number(row["room"]));
+      if (row?.["state"] !== "waiting") write("update mention set passed_ms = ? where passed_ms is null and carried_by = ? and waits = 0", nowMilliseconds, delivery);
+      write("update room set last_pass_ms = ? where id = ?", nowMilliseconds, Number(row?.["room"]));
     },
 
     textFor: (delivery, room, mark) => {

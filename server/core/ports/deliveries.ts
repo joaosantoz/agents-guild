@@ -1,4 +1,5 @@
 import type { OffReason } from "./sessions.ts";
+import type { RoomLine } from "./room-turns.ts";
 import type { SendReport } from "./terminals.ts";
 
 export const reasonTexts = {
@@ -26,6 +27,9 @@ export const reasonTexts = {
   joinedCall: "its message goes with another call of the room",
   notInRoom: "its message isn't in the room",
   waitEnded: "the message that it told about left the queue",
+  passedTurn: "the bot passed",
+  emptyAnswer: "the bot ended its turn without an answer",
+  answerRefused: "the room didn't accept its answer",
   restored: "restored from a copy, may have been sent",
   restoredInDoubt: "restored from a copy",
 } as const satisfies Record<Extract<SendReport, { readonly kind: "refused" }>["reason"], string> & Readonly<Record<string, string>>;
@@ -100,9 +104,11 @@ export type Line = {
   readonly lastTurns: readonly { readonly hasFailed: boolean; readonly endedAtMilliseconds: number }[];
   readonly wentOnAtMilliseconds: number | null;
   readonly pairs: ReadonlyMap<number, Pair>;
+  readonly rooms: readonly RoomLine[];
+  readonly countingSinceMilliseconds: number | null;
 };
 
-export type Choice = { readonly claimed: Change | null; readonly holdsPairsWith: readonly number[] };
+export type Choice = { readonly claimed: Change | null; readonly holdsPairsWith: readonly number[]; readonly passes: readonly number[]; readonly startsCount: boolean };
 
 export type Letter = { readonly delivery: Delivery; readonly message: number; readonly text: string; readonly from: string; readonly room: number | null };
 
@@ -166,7 +172,8 @@ export interface QueueStore {
   waitingOf(message: number): readonly { readonly delivery: number; readonly bot: number; readonly name: string }[];
   saveUserMessage(message: UserMessage, nowMilliseconds: number): { readonly kind: "saved"; readonly message: number } | { readonly kind: "botNotFound" | "requestReused" };
   paused(): Paused | null;
-  pause(sinceMilliseconds: number | null): void;
+  pause(nowMilliseconds: number): void;
+  endPause(nowMilliseconds: number): void;
   goOn(bot: number, lastFailureAtMilliseconds: number): void;
   emptyBox(session: number): void;
   releasePair(bot: number, other: number, heldAtMilliseconds: number, nowMilliseconds: number): boolean;

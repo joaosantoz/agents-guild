@@ -14,6 +14,7 @@ export type Conversation = {
   readonly newer: string | null;
   readonly isLoaded: boolean;
   readonly startedAgain: boolean;
+  readonly replacements: number;
   readonly problem: string;
 };
 
@@ -25,7 +26,7 @@ const noAnswer = "The server didn't answer. What is below can be old.";
 
 const isUnsettled = (entry: ConversationEntry) => "state" in entry && unsettled.includes(entry.state);
 
-const empty = (bot: number): Conversation => ({ bot, entries: [], older: null, newer: null, isLoaded: false, startedAgain: false, problem: "" });
+const empty = (bot: number): Conversation => ({ bot, entries: [], older: null, newer: null, isLoaded: false, startedAgain: false, replacements: 0, problem: "" });
 
 function joined(earlier: readonly ConversationEntry[], later: readonly ConversationEntry[]): readonly ConversationEntry[] {
   const repeated = new Set(later.map(({ id }) => id));
@@ -46,7 +47,8 @@ export function createConversationModel(read: ReadPart, box: <Value>(value: Valu
 
   function replaced(answer: ConversationAnswer): void {
     const { entries, older, newer } = answer;
-    change({ entries, older, newer, isLoaded: true, problem: "", startedAgain: answer.startsAgain });
+    const replacements = (conversation.value?.replacements ?? 0) + (answer.startsAgain ? 1 : 0);
+    change({ entries, older, newer, isLoaded: true, problem: "", startedAgain: answer.startsAgain, replacements });
   }
 
   async function readNewer(): Promise<void> {
