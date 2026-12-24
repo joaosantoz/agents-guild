@@ -176,7 +176,7 @@ function shownOf(line: InboxLineView, bot: BotView, known: Known): Shown {
   }
 }
 
-function keyOf(line: InboxLineView): string {
+export function keyOf(line: InboxLineView): string {
   if (line.kind === "pair") return `pair ${line.bot} ${line.other}`;
   if (line.kind !== "asks") return `${line.kind} ${line.bot}`;
   const { place } = line;

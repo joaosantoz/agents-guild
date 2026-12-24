@@ -87,6 +87,8 @@ A bot gets a line when it:
 
 A question leaves the list when you answer in the same place, or when you press `Done`. The app doesn't see what you type in a terminal, so press `Done` after you answer there. For the same reason, a question that a bot asks in the answer to something you typed in its terminal isn't listed. `Send again` on a message that failed or was interrupted asks you first, because the bot may have done part of the work and may do it twice.
 
+`Notify me of new items` asks the browser for permission to show a notice of the system when something new reaches the Inbox. The app never asks by itself, and the Inbox works the same without it. A notice has the name of the bot and why it needs you, and never the text of a message. Several items within three seconds make one notice with their number, and so do two open tabs. There is no notice while you are using the page, or for what was already in the Inbox when it opened. Click it to go to the line in the Inbox. To stop the notices, take the permission back in the settings of the browser.
+
 ## Conversation
 
 In a server with a team, the `Conversation` button of a bot shows what was said in its last conversation, also when the bot is off. It opens at the end. Scroll up and the older parts load, and the line you are reading stays where it is.

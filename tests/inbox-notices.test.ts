@@ -1,0 +1,177 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { InboxLineView } from "../contract/inbox.ts";
+import { createNotices, millisecondsTogether, type Notice } from "../web/inbox/new-items.ts";
+
+const common = { bot: 1, sinceMilliseconds: 0 };
+const secret = "SECRET";
+const asks = (call: number, bot = 1): InboxLineView => ({ ...common, bot, kind: "asks", call, calls: 1, paragraph: secret, place: { kind: "chat", delivery: 1 } });
+const question = (bot = 1): InboxLineView => ({ ...common, bot, kind: "question", address: "t1", isKnown: true });
+const failed = (...deliveries: readonly number[]): InboxLineView => ({ ...common, kind: "failed", failures: deliveries.map((delivery) => ({ delivery, room: null, reason: secret, text: secret })), lastFailureAtMilliseconds: null });
+const names = new Map([[1, "maple"], [2, "pebble"]]);
+
+function shared(limit = Infinity) {
+  let saved: string | null = null;
+  return {
+    getItem: () => saved,
+    setItem: (_: string, value: string) => {
+      if (value.length > limit) throw new DOMException("full", "QuotaExceededError");
+      saved = value;
+    },
+  };
+}
+
+function tab(storage = shared()) {
+  const shown: Notice[] = [];
+  const timers: (() => void)[] = [];
+  const page = { isInUse: false, isAllowed: true };
+  const look = createNotices({
+    storage: () => storage,
+    isInUse: () => page.isInUse,
+    isAllowed: () => page.isAllowed,
+    after: (milliseconds, work) => {
+      assert.equal(milliseconds, millisecondsTogether);
+      timers.push(work);
+    },
+    show: (notice) => shown.push(notice),
+  });
+  const see = (lines: readonly InboxLineView[], { team = "one", areQuestionsKnown = true } = {}) => look({ team, inbox: { lines, areQuestionsKnown, botsWithNameOfUser: [] }, nameOf: (bot) => names.get(bot) ?? null });
+  const wait = () => timers.splice(0).forEach((work) => work());
+  return { see, wait, shown, page, timers };
+}
+
+test("a new item makes one notice with the bot and never the text, and what was there when the page opened makes none", () => {
+  const { see, wait, shown } = tab();
+  see([asks(1)]);
+  wait();
+  assert.deepEqual(shown, []);
+  see([asks(1), failed(7)]);
+  see([asks(1), failed(7)]);
+  wait();
+  assert.deepEqual(shown, [{ title: "maple", body: "Has a message that failed", tag: "agents-guild one delivery 7", line: "failed 1" }]);
+  assert.ok(!JSON.stringify(shown).includes(secret));
+  see([asks(1), failed(7)]);
+  wait();
+  assert.equal(shown.length, 1);
+});
+
+test("several items together make one notice with their number, and one already solved isn't counted", () => {
+  const { see, wait, shown, timers } = tab();
+  see([]);
+  see([asks(1)]);
+  see([asks(1), asks(2, 2), question()]);
+  see([asks(1), asks(2, 2)]);
+  assert.equal(timers.length, 1);
+  wait();
+  assert.deepEqual(shown.map(({ title, body, line }) => [title, body, line]), [["2 new items in the Inbox", "maple, pebble", null]]);
+  see([asks(1), asks(2, 2), failed(7, 8)]);
+  wait();
+  assert.deepEqual(shown.slice(1).map(({ title, body, line }) => [title, body, line]), [["2 new items in the Inbox", "maple", "failed 1"]]);
+  see([asks(1), asks(2, 2), asks(3)]);
+  see([asks(1), asks(2, 2)]);
+  wait();
+  assert.equal(shown.length, 2);
+});
+
+test("a second question in the same line, and a question opened again, are new items", () => {
+  const { see, wait, shown } = tab();
+  see([asks(1), question()]);
+  see([asks(2), question()]);
+  wait();
+  see([asks(2)]);
+  see([asks(2), question()]);
+  wait();
+  see([asks(2)]);
+  see([asks(2), question()]);
+  wait();
+  assert.deepEqual(shown.map(({ body }) => body), ["Asks you", "Has a question open", "Has a question open"]);
+});
+
+test("a question that disappears only because the terminals can't be seen isn't new when it comes back", () => {
+  const { see, wait, shown } = tab();
+  see([question()]);
+  see([], { areQuestionsKnown: false });
+  see([], { areQuestionsKnown: false });
+  see([question()]);
+  wait();
+  assert.deepEqual(shown, []);
+});
+
+test("two tabs show one notice, and a page in use shows none in any tab", () => {
+  const storage = shared();
+  const [first, second] = [tab(storage), tab(storage)];
+  const both = (lines: readonly InboxLineView[]) => [first, second].forEach(({ see }) => see(lines));
+  const waitBoth = () => [first, second].forEach(({ wait }) => wait());
+  both([]);
+  both([asks(1)]);
+  waitBoth();
+  assert.deepEqual([first.shown.length, second.shown.length], [1, 0]);
+  second.page.isInUse = true;
+  both([asks(1), asks(2, 2)]);
+  waitBoth();
+  assert.deepEqual([first.shown.length, second.shown.length], [1, 0]);
+  second.page.isInUse = false;
+  both([asks(1), asks(2, 2), failed(7)]);
+  first.page.isInUse = true;
+  waitBoth();
+  assert.deepEqual([first.shown.length, second.shown.length], [1, 0]);
+});
+
+test("two tabs that can't share what was told use the same tag", () => {
+  const [first, second] = [tab(shared(0)), tab(shared(0))];
+  first.see([]);
+  second.see([]);
+  first.see([asks(1), asks(2, 2)]);
+  second.see([asks(1)]);
+  second.see([asks(2, 2), asks(1)]);
+  first.wait();
+  second.wait();
+  assert.equal(first.shown.length, 1);
+  assert.equal(first.shown[0]?.tag, second.shown[0]?.tag);
+});
+
+test("without the permission nothing shows, also later for the same items", () => {
+  const { see, wait, shown, page } = tab();
+  page.isAllowed = false;
+  see([]);
+  see([asks(1)]);
+  wait();
+  page.isAllowed = true;
+  see([asks(1)]);
+  wait();
+  assert.deepEqual(shown, []);
+  see([asks(1), asks(2, 2)]);
+  wait();
+  assert.equal(shown.length, 1);
+});
+
+test("another team starts again with what it already has", () => {
+  const { see, wait, shown } = tab();
+  see([]);
+  see([asks(1)]);
+  see([asks(1), failed(7)], { team: "two" });
+  wait();
+  assert.deepEqual(shown, []);
+  see([asks(1), failed(7, 8)], { team: "two" });
+  wait();
+  assert.deepEqual(shown.map(({ tag }) => tag), ["agents-guild two delivery 8"]);
+});
+
+test("what one team was told doesn't silence the same number in another team", () => {
+  const storage = shared();
+  for (const team of ["one", "two"]) {
+    const { see, wait, shown } = tab(storage);
+    see([], { team });
+    see([asks(1)], { team });
+    wait();
+    assert.equal(shown.length, 1);
+  }
+});
+
+test("an item of a bot that the page doesn't know makes no notice", () => {
+  const { see, wait, shown } = tab();
+  see([]);
+  see([asks(1, 9)]);
+  wait();
+  assert.deepEqual(shown, []);
+});
