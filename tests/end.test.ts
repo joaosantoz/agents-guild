@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createEnd } from "../web/end.ts";
+
+const areaOf = (scrollTop: number) => {
+  const area = { scrollTop, scrollHeight: 1000, clientHeight: 400 };
+  return { area, ...createEnd(() => area, (value) => ({ value })) };
+};
+
+test("a list at its end goes to the new end when it is shown again after text arrived", () => {
+  const { area, isAtEnd, measure, toEnd, resized } = areaOf(600);
+  measure();
+  Object.assign(area, { clientHeight: 0, scrollHeight: 0 });
+  toEnd();
+  measure();
+  assert.equal(isAtEnd(), true);
+  Object.assign(area, { clientHeight: 400, scrollHeight: 1700, scrollTop: 600 });
+  resized();
+  assert.equal(area.scrollTop, 1700);
+});
+
+test("a list taken to its end by the button stays at the end", () => {
+  const { area, isAtEnd, measure, toEnd, hasNewBelow } = areaOf(100);
+  measure();
+  hasNewBelow.value = true;
+  toEnd();
+  assert.deepEqual([isAtEnd(), hasNewBelow.value, area.scrollTop], [true, false, 1000]);
+});
+
+test("a list left above its end stays there after it was hidden, with its notice of new text", () => {
+  const { area, isAtEnd, measure, resized, hasNewBelow } = areaOf(100);
+  measure();
+  hasNewBelow.value = true;
+  Object.assign(area, { clientHeight: 0, scrollHeight: 0 });
+  measure();
+  Object.assign(area, { clientHeight: 400, scrollHeight: 1700 });
+  resized();
+  assert.deepEqual([isAtEnd(), area.scrollTop, hasNewBelow.value], [false, 100, true]);
+});
+
+test("a list within 40 pixels of its end is at the end, and that takes the notice away", () => {
+  const { area, isAtEnd, measure, hasNewBelow } = areaOf(560);
+  hasNewBelow.value = true;
+  measure();
+  assert.deepEqual([isAtEnd(), hasNewBelow.value], [false, true]);
+  area.scrollTop = 561;
+  measure();
+  assert.deepEqual([isAtEnd(), hasNewBelow.value], [true, false]);
+});
