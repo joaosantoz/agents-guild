@@ -38,6 +38,14 @@ test("after 2 minutes without an answer the next one goes, and the time of each 
   assert.deepEqual(turns([call(3, { state: "finished", endedAtMilliseconds: 9 * limit }), call(1)], limit), [{ bot: 1, kind: "next", untilMilliseconds: 2 * limit }]);
 });
 
+test("with the first of three bots silent, the second has 2 whole minutes, and the third doesn't go with it", () => {
+  const three = [call(3), call(1), call(2)];
+  assert.deepEqual(turns(three, limit + 1).slice(1), [{ bot: 1, kind: "next", untilMilliseconds: 2 * limit }, { bot: 2, kind: "waits", for: 1, untilMilliseconds: 2 * limit }]);
+  assert.deepEqual(turns(three, 2 * limit - 1).slice(1).map(({ kind }) => kind), ["next", "waits"]);
+  assert.deepEqual(turns(three, 2 * limit).slice(1), [{ bot: 1, kind: "passed", because: "noAnswer" }, { bot: 2, kind: "next", untilMilliseconds: 3 * limit }]);
+  assert.deepEqual(turns([call(3), call(1, { state: "finished", endedAtMilliseconds: limit + 30 }), call(2)], limit + 40)[1], { bot: 2, kind: "next", untilMilliseconds: 2 * limit + 30 });
+});
+
 test("the time counts from the message or from the start of the count, the later one", () => {
   assert.deepEqual(turns([call(3)], 500, 400, 100), [{ bot: 3, kind: "next", untilMilliseconds: 400 + limit }]);
   assert.deepEqual(turns([call(3)], 500, 100, 400), [{ bot: 3, kind: "next", untilMilliseconds: 400 + limit }]);

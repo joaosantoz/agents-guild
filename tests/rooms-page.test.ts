@@ -237,6 +237,30 @@ test("the state has the order of the bots called, without a promise of time whil
   assert.deepEqual(turns(), []);
 });
 
+test("the turn of the second bot begins at the saved end of the first, also in a server that starts again", async (context) => {
+  const place = temporaryFolder(context);
+  const open = () => openTeam({ rules: deliveryRules, folder: join(place, "team"), now: () => 1 });
+  const first = await open();
+  first.store.createProject({ name: "one", cardPrefix: "ONE" });
+  ["ana", "bia"].forEach((name, index) => {
+    mkdirSync(join(place, name));
+    first.store.createBot({ project: 1, name, agent: "droid", folder: join(place, name), description: "", reusesFolder: false }, 1);
+    first.sessions.begin(index + 1, `conversation ${name}`, 1);
+  });
+  first.rooms.createRoom({ project: 1, name: "plans", members: [1, 2] }, 1);
+  writeInRoom(first.rooms, 1, "@ana @bia", 10);
+  first.queue.claim(1, (line) => chooseDelivery(line, { session: 1, isReady: true, hasTypedText: false, terminal: null, status: "idle" }, "m", 20_000), 20_000);
+  first.queue.change(1, (saved, time) => afterEvent(saved, { kind: "markFound", mark: "m" }, time), 20_001);
+  first.queue.change(1, (saved, time) => afterEvent(saved, { kind: "terminalEnded", mark: "m", turn: { kind: "failed", reason: "Example", isTemporary: true } }, time), 50_000);
+  const turns = ({ roomsPage }: typeof first) => roomsPage.turnMessages().flatMap((message) => turnsOf(message, 0, 60_000));
+  const expected = [{ bot: 2, message: 1, kind: "next", untilMilliseconds: 50_000 + turnMilliseconds }];
+  assert.deepEqual(turns(first), expected);
+  await first.close();
+  const second = await open();
+  context.after(second.close);
+  assert.deepEqual(turns(second), expected);
+});
+
 test("only the oldest call of a delivery counts, also after the claim and for a call that the user made late", async (context) => {
   const { rooms, shown, sql, write, claim } = await page(context);
   sql("insert into message (project, author, author_bot, text, created_ms, room, depth) values (1, 'bot', 2, '@ana', 1, 1, 3); insert into mention (message, bot, position, kind) values (1, 1, 0, 'over the limit')");
