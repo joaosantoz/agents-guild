@@ -86,7 +86,7 @@ test("nothing leaves if the session changed, is held or is closed, or if the tea
   writeIn(path, "update session set held = 'stopped' where id = 1");
   assert.equal(claim("m"), null);
   queue.emptyBox(1);
-  sessions.turnOff(1, null);
+  sessions.turnOff(1, null, 1);
   assert.equal(claim("m"), null);
   writeIn(path, "update bot set is_on = 1, removing_ms = 1 where id = 1");
   assert.equal(claim("m"), null);

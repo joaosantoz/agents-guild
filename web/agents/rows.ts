@@ -14,6 +14,7 @@ export type AgentRow = {
   readonly elapsed: string | null;
   readonly isReachable: boolean;
   readonly isRemote: boolean;
+  readonly isTask: boolean;
 };
 
 export type ReceivedTimes = ReadonlyMap<string, number>;
@@ -66,6 +67,7 @@ function rowOf(agent: AgentView, received: ReceivedTimes, now: number, seen: See
     elapsed: since === null ? null : elapsedText(now - since),
     isReachable: agent.isReachable,
     isRemote: agent.machine !== null,
+    isTask: agent.repository !== null && agent.branch !== null,
   };
 }
 

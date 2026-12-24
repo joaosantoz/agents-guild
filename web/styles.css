@@ -155,6 +155,7 @@ h3 {
 
 .row {
   display: flex;
+  flex-wrap: wrap;
   gap: 16px;
   justify-content: space-between;
   padding: 10px 14px;
@@ -302,6 +303,7 @@ dialog .actions {
 @media (max-width: 560px) {
   .row {
     flex-direction: column;
+    flex-wrap: nowrap;
     gap: 4px;
   }
 
@@ -316,6 +318,7 @@ dialog .actions {
 }
 
 button.open,
+button.toggle,
 .layouts button,
 .terminal button {
   flex: none;
@@ -431,4 +434,38 @@ body:has(.terminals) {
   color: #ff9a90;
   font-size: 13px;
   overflow-wrap: anywhere;
+}
+
+.changes {
+  flex-basis: 100%;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.changes ul {
+  max-height: 320px;
+  margin: 6px 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.changes li {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 2px 0;
+}
+
+.changes .path {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.changes .lines {
+  flex: none;
+  max-width: 45%;
+  color: var(--quiet);
+  text-align: right;
 }

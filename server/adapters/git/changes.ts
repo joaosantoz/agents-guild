@@ -43,6 +43,7 @@ for name do
     pointer=$(git cat-file blob "$object" | head -c 200)
     case $pointer in "version https://git-lfs.github.com/spec/"*) ;; *) continue ;; esac
     digest=$({ sha256sum || shasum -a 256; } 2>/dev/null < "$file" | cut -c 1-64)
+    [ -n "$digest" ] || continue
     size=$(($(wc -c < "$file")))
     case $pointer in *"oid sha256:$digest"*"size $size") ;; *) continue ;; esac
   fi
@@ -152,13 +153,15 @@ export function changesReader(terminals: Pick<Terminals, "run">) {
     const paths = [...shown.map(({ path }) => path), ...added];
     const attributes = filters.length === 0 || paths.length === 0 ? [] : recordsOf(await succeeded(["git", "check-attr", "-z", "filter", "--", ...paths]));
     const filtered = new Map(paths.map((_, index) => [attributes[index * 3] ?? "", attributes[index * 3 + 2] ?? ""] as const).filter(([, name]) => filters.includes(name)));
+    // Without a program of SHA-256, a pointer of git-lfs can't be compared either.
+    const provable = [...filtered.values()].includes("lfs") && (await run(["sh", "-c", "command -v sha256sum || command -v shasum"])).exitCode === 0;
     const newLines = added.length === 0 ? [] : (await succeeded(["sh", "-c", countNewLines, "sh", ...added])).split("\n");
     const counted = trackedLines(numbers.output);
     // Only git-lfs says in the repository what the content is. With another filter, a change can't be told from none.
     const fileOf = ({ path, previousPath, kind }: Omit<FileChange, "lines">, lines: FileChange["lines"]): FileChange => {
       const filter = filtered.get(path);
       if (filter === undefined) return { path, previousPath, kind, lines };
-      return { path, previousPath, kind: kind === "modified" && filter !== "lfs" ? "unverified" : kind, lines: "notCounted" };
+      return { path, previousPath, kind: kind === "modified" && !(filter === "lfs" && provable) ? "unverified" : kind, lines: "notCounted" };
     };
 
     const files = [

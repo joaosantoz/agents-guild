@@ -145,7 +145,7 @@ export function createSessions({ team, store, sessions, terminals, folders, agen
   async function reopen(bot: SessionBot): Promise<void> {
     if (sessions.openedSince(bot.id, now() - countedMilliseconds) >= mostOpenings) {
       problems.delete(bot.id);
-      return sessions.turnOff(bot.id, "opened too often");
+      return sessions.turnOff(bot.id, "opened too often", now());
     }
     const program = programs.get(bot.agent);
     problems.delete(bot.id);
@@ -188,7 +188,7 @@ export function createSessions({ team, store, sessions, terminals, folders, agen
     const bot = sessions.bot(id);
     if (!bot) return "notFound";
     if (bot.removingSinceMilliseconds !== null) return "beingRemoved";
-    sessions.turnOff(id, null);
+    sessions.turnOff(id, null, now());
     await settle(id).catch(() => undefined);
     return "turnedOff";
   }

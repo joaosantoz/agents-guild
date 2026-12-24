@@ -26,6 +26,7 @@ export type Messages = {
   readonly typed: (session: Session, keys: string) => void;
   readonly created: (session: Session) => void;
   readonly heldBecause: (session: Session) => Held | null;
+  readonly boxOf: (session: Session) => { readonly wasStopped: boolean; readonly hasTypedText: boolean; readonly uses: number };
 };
 
 export type MessagesOptions = {
@@ -34,7 +35,10 @@ export type MessagesOptions = {
   readonly isReachable: (machine: string | null) => boolean;
   readonly answers: (address: Address) => Promise<boolean>;
   readonly onChange: () => void;
+  readonly onBox?: (session: Session, held: SavedHeld | null) => void;
 };
+
+export type SavedHeld = "stopped" | "typed text";
 
 type State = Box & {
   readonly isUnconfirmed: boolean;
@@ -68,6 +72,11 @@ const refusals: Readonly<Record<Extract<SendReport, { kind: "refused" }>["reason
 
 const refused = (reason: string) => ({ kind: "refused" as const, reason: `${reason} Nothing was typed.` });
 
+function savedHeldOf({ wasStopped, hasTypedText }: Box): SavedHeld | null {
+  if (wasStopped) return "stopped";
+  return hasTypedText ? "typed text" : null;
+}
+
 const rememberedMessages = 1000;
 
 function summaryOf(text: string): string {
@@ -78,7 +87,7 @@ function summaryOf(text: string): string {
 
 const keyOf = ({ address, createdAtMilliseconds }: Session) => `${formatAddress(address)} ${createdAtMilliseconds}`;
 
-export function createMessages({ terminals, agents, isReachable, answers, onChange }: MessagesOptions): Messages {
+export function createMessages({ terminals, agents, isReachable, answers, onChange, onBox }: MessagesOptions): Messages {
   const states = new Map<string, State>();
   const sending = new Set<string>();
   const stopping = new Set<string>();
@@ -99,6 +108,17 @@ export function createMessages({ terminals, agents, isReachable, answers, onChan
     const before = heldAt(key);
     states.set(key, { ...stateOf(key), ...next(stateOf(key)) });
     if (heldAt(key) !== before) onChange();
+  };
+
+  const savedHelds = new Map<string, SavedHeld | null>();
+
+  const changeBox = (session: Session, next: (state: State) => Partial<State>) => {
+    const key = keyOf(session);
+    change(key, next);
+    const held = savedHeldOf(stateOf(key));
+    if (savedHelds.get(key) === held) return;
+    savedHelds.set(key, held);
+    onBox?.(session, held);
   };
 
   async function readAgentTerminal(address: string, createdAtMilliseconds: number): Promise<Terminal | string> {
@@ -147,7 +167,7 @@ export function createMessages({ terminals, agents, isReachable, answers, onChan
     if (typeof terminal === "string") return { kind: "refused", reason: `${terminal} Nothing was pressed.` };
     const status = terminal.status?.state;
     if (status !== "working" && status !== "blocked") return { kind: "refused", reason: "The agent isn't working. Nothing was pressed." };
-    change(keyOf(terminal.session), ({ uses }) => ({ wasStopped: true, uses: uses + 1 }));
+    changeBox(terminal.session, ({ uses }) => ({ wasStopped: true, uses: uses + 1 }));
     return terminals.interrupt(terminal.session.address).then(
       () => ({ kind: "pressed" as const }),
       () => ({ kind: "unconfirmed" as const }),
@@ -181,9 +201,16 @@ export function createMessages({ terminals, agents, isReachable, answers, onChan
         stopping.delete(key);
       }
     },
-    release: (address, createdAtMilliseconds) => change(`${address} ${createdAtMilliseconds}`, () => ({ ...untouched, isUnconfirmed: false, isKnownBox: true })),
-    typed: (session, keys) => change(keyOf(session), (state) => ({ ...afterKeys(state, keys), uses: state.uses + (isReply(keys) ? 0 : 1) })),
+    release: (address, createdAtMilliseconds) => {
+      const key = `${address} ${createdAtMilliseconds}`;
+      savedHelds.delete(key);
+      change(key, () => ({ ...untouched, isUnconfirmed: false, isKnownBox: true }));
+    },
+    typed: (session, keys) => {
+      if (!isReply(keys)) changeBox(session, (state) => ({ ...afterKeys(state, keys), uses: state.uses + 1 }));
+    },
     created: (session) => change(keyOf(session), () => ({ isKnownBox: true })),
     heldBecause: (session) => heldAt(keyOf(session)),
+    boxOf: (session) => stateOf(keyOf(session)),
   };
 }

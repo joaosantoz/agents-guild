@@ -1,3 +1,4 @@
+import type { OffReason } from "../ports/sessions.ts";
 import { type Delivery, type DeliveryState, type Notice, reasonTexts } from "../ports/deliveries.ts";
 
 const toldStates = ["unconfirmed", "failed", "interrupted", "cancelled"] as const satisfies readonly DeliveryState[];
@@ -23,6 +24,13 @@ const whatHappened: Readonly<Record<Notice["kind"], string>> = {
   thirdTry: "arrived, and the model failed three times. The app goes on trying",
   arrivedLate: "arrived late, after it was cancelled. If it was sent again, it arrived twice",
 };
+
+const whyOff: Readonly<Record<OffReason, string>> = {
+  "terminal closed": "somebody closed its terminal",
+  "opened too often": "its terminal opened 3 times in 10 minutes and didn't stay open",
+};
+
+export const textOfOff = (name: string, reason: OffReason): string => `The app turned ${name} off, because ${whyOff[reason]}. Your messages to ${name} wait until the user turns it on.`;
 
 export function textOfNotice({ kind, reason }: Notice, message: number, to: string): string {
   const why = reason && [reasonTexts[reason.kind], reason.detail].filter(Boolean).join(": ");

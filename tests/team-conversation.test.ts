@@ -152,7 +152,7 @@ test("the position of an older conversation, of another bot or of a path starts 
 test("a bot that is off shows its last conversation, and one without a conversation shows an empty one", async (context) => {
   const { read, sessions, files, show } = await place(context);
   show(received("typed"));
-  sessions.turnOff(1, null);
+  sessions.turnOff(1, null, 1);
   sessions.end(1, 1, null);
   const off = await read(1, null, "back");
   assert.equal(typeof off !== "string" && off.entries.length, 1);

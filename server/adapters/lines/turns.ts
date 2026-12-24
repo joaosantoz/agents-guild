@@ -1,6 +1,8 @@
 type Kind = "queue" | "page";
 type Wait = () => void;
 
+const longestUse = 20_000;
+
 const waiting: Readonly<Record<Kind, Wait[]>> = { queue: [], page: [] };
 let isBusy = false;
 
@@ -10,10 +12,15 @@ function next(): void {
   begin?.();
 }
 
-export async function inTurn<Result>(kind: Kind, use: () => Promise<Result>): Promise<Result> {
+export async function inTurn<Result>(kind: Kind, use: () => Promise<Result>, longest = longestUse): Promise<Result> {
   await new Promise<void>((begin) => {
     waiting[kind].push(begin);
     if (!isBusy) next();
   });
-  return use().finally(() => setImmediate(next));
+  const limit = Promise.withResolvers<never>();
+  const timer = setTimeout(() => limit.reject(new Error(`The conversation didn't answer in ${longest / 1000} s`)), longest);
+  return Promise.race([use(), limit.promise]).finally(() => {
+    clearTimeout(timer);
+    setImmediate(next);
+  });
 }
