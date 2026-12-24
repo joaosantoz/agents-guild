@@ -49,6 +49,8 @@ function attachmentFor(address: Address, options: AttachOptions) {
   return { address, options, calls, attachment, end };
 }
 
+const keysTold: string[] = [];
+
 function served(read: () => Promise<Terminal | null> = () => Promise.resolve(running), createdAt = "5000") {
   const attached: ReturnType<typeof attachmentFor>[] = [];
   const sockets = createTerminalSockets(viewsOf({
@@ -58,7 +60,7 @@ function served(read: () => Promise<Terminal | null> = () => Promise.resolve(run
       attached.push(opened);
       return opened.attachment;
     },
-  }));
+  }, (_session, keys) => void keysTold.push(keys)));
   const connect = async (parameters = { address: "vm/t1", createdAt }) => {
     const browser = new Browser();
     await sockets.route.accept(browser as unknown as WebSocket, parameters);
@@ -117,6 +119,7 @@ test("a terminal that can't be read is reported as lost, to try again", async ()
 });
 
 test("keys that arrive before the screen are dropped, never kept for later", async () => {
+  keysTold.length = 0;
   const { attached, connect } = served();
   const browser = await connect();
   browser.says({ type: "input", data: "before the size" });
@@ -128,6 +131,7 @@ test("keys that arrive before the screen are dropped, never kept for later", asy
   first.options.onOutput(Uint8Array.of(1));
   browser.says({ type: "input", data: "y\r" });
   assert.deepEqual(first.calls, [["write", "y\r"]]);
+  assert.deepEqual(keysTold, ["y\r"]);
 });
 
 test("a message that isn't input or a size closes the connection", async () => {

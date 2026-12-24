@@ -77,7 +77,7 @@ onUnmounted(() => {
   <div role="status" class="notices">
     <p v-for="notice in notices" :key="notice" class="notice">{{ notice }}</p>
   </div>
-  <TerminalGrid v-if="token !== null && terminals.length" :terminals="terminals" :layout="layout" :token="token" @close="close" @layout="arrange" />
+  <TerminalGrid v-if="token !== null && terminals.length" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" @close="close" @layout="arrange" />
   <main v-if="state">
     <TaskForm v-if="isTaskOpen" :ask="ask" :workspaces="state.workspaces" :now="now" @close="isTaskOpen = false" />
     <section v-if="state.coder.kind !== 'off'">
