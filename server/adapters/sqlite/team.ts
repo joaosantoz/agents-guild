@@ -99,6 +99,7 @@ function startCopy(database: DatabaseSync, nowMilliseconds: number): void {
   inTransaction(database, () => {
     if (numberOf(database, "select is_copy from team") === 0) return;
     database.prepare("update delivery set state = 'cancelled', reason = 'restored from a copy, may have been sent', ended_ms = ? where state = 'waiting'").run(nowMilliseconds);
+    database.exec("update mention set waits = 0 where waits = 1");
     database.exec("update delivery set state = 'unconfirmed', reason = 'restored from a copy' where state = 'sending'");
     database.prepare("update session set ended_ms = ? where ended_ms is null").run(nowMilliseconds);
     database.prepare("update team set id = ?, is_copy = 0").run(randomUUID());

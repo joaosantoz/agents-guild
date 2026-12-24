@@ -76,8 +76,8 @@ function othersThatFit(others: readonly RoomMessage[], space: number): readonly 
 }
 
 export function roomTextOf(delivery: RoomDelivery): RoomText | null {
-  const { mark, room, messages, hasJustJoined, seen, call } = delivery;
-  const unseen = messages.filter(({ id, isOwn }) => !isOwn && (id > seen || id === call)).map((message) => (message.id === call ? { ...message, callsReader: true } : message));
+  const { mark, room, messages, hasJustJoined, seen } = delivery;
+  const unseen = messages.filter(({ id, isOwn, callsReader }) => !isOwn && (id > seen || callsReader));
   const calls = unseen.filter(({ callsReader }) => callsReader).map(whole);
   const [first] = calls;
   if (!first) return null;
@@ -98,6 +98,6 @@ export function roomTextOf(delivery: RoomDelivery): RoomText | null {
     text: `${opening}${noteOf(others.length - sentOthers.length, hasJustJoined)}${sent.some(({ message }) => message.mayBeRepeated) ? repeated : ""}${sent.map(({ text }) => text).join("")}${ending}`,
     readTo: Math.max(seen, ...messages.filter(isInReach).map(({ id }) => id)),
     answerDepth: depthOfAnswer(sentCalls.map(({ message }) => message.depth)),
-    hasMoreCalls: waiting !== undefined,
+    calls: sentCalls.map(({ message }) => message.id),
   };
 }

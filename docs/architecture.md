@@ -392,9 +392,10 @@ A message in a room makes a delivery only for the bots that it calls. `@name` ca
 - **After three answers in a row, a bot calls nobody.** The answers are counted from the last message of the user. A call over this limit is saved, and the user can still make it.
 - **One delivery has everything that the bot hasn't seen.** Its text is made in the claim, so it has the names and messages of that moment. A bot has at most one waiting delivery in each room, and new calls join it.
 - **Calls go whole. The other messages have a limit,** because a bot that was away for long would pay for all of them. It gets the last message of the user whole, if there is space for it. Of the others, it gets the 30 newest, each cut after 6,000 characters and with at most 40,000 bytes together. The text says how many were left out, and they count as seen.
-- If the calls don't fit in 100,000 bytes, the first ones go and the arrival of that delivery creates the next. A single call over the limit is cut, and says by how much.
+- If the calls don't fit in 100,000 bytes, the first ones go, and the same claim creates a delivery for the others. A single call over the limit is cut, and says by how much.
+- **`mention` says which calls still wait, and which delivery carried each one.** A refused send, "Call again" and "Send again" make the calls of that delivery wait again. A call that the user cancelled comes later only as a message of the room.
 - **`member.seen` moves when the delivery arrives,** in the same transaction. In doubt it stays. If the mark disappears later, it goes back to `delivery.read_from`, unless a newer delivery has already moved it. The next delivery then brings those messages again, and tells the bot that they may be repeated.
-- A new member starts with `seen` at 0, under the same limit. Calls from before it joined don't count.
+- A new member starts with `seen` at 0, under the same limit. When a bot leaves, its calls stop waiting, and they don't come back if it joins again.
 - "Call again" and "Send again" never leave two deliveries waiting. "Call again" is refused while another delivery of that bot in the room is open. "Send again" uses the one that waits and says so.
 - If `hc` refuses the text of a room, its delivery waits again. If another call already waits there, its message goes with that one instead. If the bot is no longer a member, the delivery is cancelled. A waiting delivery without a text for its bot is cancelled at the next claim, so it doesn't stop the messages behind it.
 - When a bot leaves or the room is removed, its waiting deliveries are cancelled with the reason. The bots that wrote get no notice about a delivery in a room, because its state is in the room.
@@ -548,7 +549,7 @@ erDiagram
     int room PK
     int bot PK
     int position
-    int joined_after "older calls don't count"
+    int joined_after "last message before it joined"
     int seen "last message that arrived"
   }
   MENTION {
@@ -556,6 +557,8 @@ erDiagram
     int bot PK
     int position
     text kind "call, over the limit or name"
+    int waits "no delivery carries it yet"
+    int carried_by FK
   }
   MESSAGE {
     int id PK

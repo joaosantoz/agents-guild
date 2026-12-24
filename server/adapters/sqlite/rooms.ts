@@ -91,21 +91,20 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
         const [message, room, bot] = [Number(row["message"]), Number(row["room"]), Number(row["bot"])];
         const refusal = rules.refusalOfCallAgain(row["state"] as DeliveryState, exists("select 1 from delivery where room = ? and bot = ? and ended_ms is null", room, bot));
         if (refusal) return { kind: refusal };
-        if (exists("select 1 from delivery where message = ? and bot = ? and state = 'finished'", message, bot)) return { kind: "alreadyCalledAgain" };
-        return queue.deliver(message, room, bot);
+        if (exists("select 1 from mention join delivery on delivery.id = mention.carried_by where mention.message = ? and mention.bot = ? and delivery.state = 'finished'", message, bot)) return { kind: "alreadyCalledAgain" };
+        write("update mention set waits = 1 where message = ? and bot = ?", message, bot);
+        queue.waitAgain(delivery);
+        return queue.deliver(room, bot);
       }),
 
     callOverLimit: (message, bot) =>
       inTransaction(database, () => {
-        const row = one("select mention.kind, message.room, member.seen from mention join message on message.id = mention.message left join member on member.room = message.room and member.bot = mention.bot where mention.message = ? and mention.bot = ?", message, bot);
+        const row = one("select mention.kind, message.room, member.bot as member from mention join message on message.id = mention.message left join member on member.room = message.room and member.bot = mention.bot where mention.message = ? and mention.bot = ?", message, bot);
         if (!row || row["kind"] === "name") return { kind: "notFound" };
         if (row["kind"] === "call") return { kind: "alreadyCalled" };
-        if (row["seen"] === null) return { kind: "notMember" };
-        const room = Number(row["room"]);
-        const canJoin = message > Number(row["seen"]);
-        if (exists("select 1 from delivery where room = ? and bot = ? and ended_ms is null and (state <> 'waiting' or not ?)", room, bot, Number(canJoin))) return { kind: "anotherCallOpen" };
-        write("update mention set kind = 'call' where message = ? and bot = ?", message, bot);
-        return queue.deliver(message, room, bot);
+        if (row["member"] === null) return { kind: "notMember" };
+        write("update mention set kind = 'call', waits = 1 where message = ? and bot = ?", message, bot);
+        return queue.deliver(Number(row["room"]), bot);
       }),
   };
 }

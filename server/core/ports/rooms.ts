@@ -37,14 +37,13 @@ export type RoomDelivery = {
   readonly messages: readonly RoomMessage[];
   readonly hasJustJoined: boolean;
   readonly seen: number;
-  readonly call: number;
 };
 
 export type RoomText = {
   readonly text: string;
   readonly readTo: number;
   readonly answerDepth: number;
-  readonly hasMoreCalls: boolean;
+  readonly calls: readonly number[];
 };
 
 export type CallAgainRefusal = "turnNotFailed" | "anotherCallOpen";
@@ -75,5 +74,5 @@ export interface RoomStore {
   removeMember(room: number, bot: number, nowMilliseconds: number): "removed" | "notFound";
   saveMessage(message: { readonly room: number; readonly text: string }, nowMilliseconds: number): SavedRoomMessage | { readonly kind: "roomNotFound" };
   callAgain(delivery: number): NewCall | { readonly kind: CallAgainRefusal | "alreadyCalledAgain" | "notMember" | "notFound" };
-  callOverLimit(message: number, bot: number): NewCall | { readonly kind: "alreadyCalled" | "anotherCallOpen" | "notMember" | "notFound" };
+  callOverLimit(message: number, bot: number): NewCall | { readonly kind: "alreadyCalled" | "notMember" | "notFound" };
 }

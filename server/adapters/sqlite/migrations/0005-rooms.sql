@@ -45,8 +45,13 @@ create table mention (
   bot integer not null references bot,
   position integer not null,
   kind text not null check (kind in ('call', 'over the limit', 'name')),
-  primary key (message, bot)
+  waits integer not null default 0 check (waits in (0, 1)),
+  carried_by integer references delivery,
+  primary key (message, bot),
+  check (waits = 0 or kind = 'call')
 ) strict, without rowid;
+create index mention_waiting on mention (bot, message) where waits = 1;
+create index mention_carried on mention (carried_by) where carried_by is not null;
 
 alter table delivery add column room integer references room;
 alter table delivery add column read_from integer;
