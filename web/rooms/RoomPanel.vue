@@ -7,6 +7,7 @@ import MentionText from "../board/MentionText.vue";
 import { useCardLabels } from "../board/useCardLabels.ts";
 import type { Ask } from "../connection.ts";
 import { followEnd } from "../following.ts";
+import { holdPlace } from "../holding.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import { createRoomModel } from "./model.ts";
 import type { RoomRequests, Sent } from "./requests.ts";
@@ -97,11 +98,9 @@ watch(
   },
 );
 
-// A label is longer than its key, so whoever was at the end stays there.
+// A label is longer than its key, so the entries grow when the labels arrive.
 watch(labels, async () => {
-  const wasAtEnd = isAtEnd();
-  await nextTick();
-  if (wasAtEnd) toEnd();
+  if (area.value) await holdPlace(area.value, isAtEnd(), toEnd, () => nextTick());
 });
 </script>
 
