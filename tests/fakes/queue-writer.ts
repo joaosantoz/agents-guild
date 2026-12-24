@@ -52,7 +52,7 @@ async function writeOnce(): Promise<void> {
 }
 
 function race(): void {
-  const { queue } = createDeliveries(openDatabase(join(folder, "team.db")), deliveryRules);
+  const { queue } = createDeliveries(openDatabase(join(folder, "team.db")), deliveryRules, folder);
   while (Date.now() < Number(value)) continue;
   console.log(queue.claim(1, (line) => chooseDelivery(line, seen, `mark ${process.pid}`, 100), 100) !== null);
 }

@@ -7,6 +7,7 @@ import { type CommandAction, type CommandAnswer, commandPath, type CommandReques
 import { boardActionOf } from "./board-command.ts";
 import { noteActionOf } from "./note-command.ts";
 import type { TeamCommand } from "../core/team/command.ts";
+import { commandFileOf } from "../core/team/command-file.ts";
 
 export class CommandSocketError extends Error {}
 
@@ -30,8 +31,6 @@ export function socketPathOf(folder: string): string {
   if (extra > 0) throw new CommandSocketError(`${folder} is ${extra} bytes too long for the socket of the team. Choose a shorter one`);
   return path;
 }
-
-export const commandFileOf = (folder: string): string => join(folder, "bin", "team");
 
 const quoted = (text: string) => `'${text.replaceAll("'", String.raw`'\''`)}'`;
 

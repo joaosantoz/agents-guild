@@ -166,7 +166,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       lastCopy = copy.catch(() => undefined);
       return copy;
     };
-    const deliveries = createDeliveries(database, rules);
+    const deliveries = createDeliveries(database, rules, folder);
     return {
       id: textOf(database, "select id from team"),
       store: createStore(database, realpathSync.native(folder), copyInTurn, deliveries, rules),
