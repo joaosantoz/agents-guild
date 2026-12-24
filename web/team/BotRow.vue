@@ -38,5 +38,6 @@ const other = computed(() => rowAt(otherAddress.value));
         <button v-if="canRemove(bot)" type="button" :disabled="isSending" :aria-label="`Remove ${bot.name}`" @click="emit('remove')">Remove…</button>
       </div>
     </div>
+    <slot />
   </li>
 </template>

@@ -94,7 +94,7 @@ onUnmounted(() => {
       <p v-else class="empty">Unknown while Coder doesn't answer.</p>
     </section>
     <BoardSection v-if="board !== 'closed' && state.team" v-show="board === 'shown'" :team="state.team" :mark="state.board" :is-shown="board === 'shown'" :ask="ask" />
-    <TeamSection v-if="state.team" :team="state.team" :rows="rows" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :ask="ask" @open="open" />
+    <TeamSection v-if="state.team" :team="state.team" :rows="rows" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :now="now" :ask="ask" @open="open" />
     <section>
       <h2>Agents in workspaces</h2>
       <AgentList v-if="remote.length" :rows="remote" :ask="ask" @open="open" />

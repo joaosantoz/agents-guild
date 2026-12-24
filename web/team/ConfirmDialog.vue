@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, useTemplateRef } from "vue";
 
-defineProps<{ readonly title: string; readonly warning: string | null; readonly text: string; readonly action: string; readonly refusal: string | null; readonly isSending: boolean }>();
+defineProps<{ readonly title: string; readonly warning: string | null; readonly text: string; readonly action: string; readonly back?: string | undefined; readonly refusal: string | null; readonly isSending: boolean }>();
 const emit = defineEmits<{ confirm: []; close: [] }>();
 
 const dialog = useTemplateRef("dialog");
@@ -15,7 +15,7 @@ onMounted(() => dialog.value?.showModal());
     <p v-if="warning" class="problem">{{ warning }}</p>
     <p>{{ text }}</p>
     <div class="actions">
-      <button type="button" autofocus @click="dialog?.close()">Cancel</button>
+      <button type="button" autofocus @click="dialog?.close()">{{ back ?? "Cancel" }}</button>
       <button type="button" class="danger" :disabled="isSending" @click="emit('confirm')">{{ action }}</button>
     </div>
   </dialog>
