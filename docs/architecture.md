@@ -522,6 +522,7 @@ Every change says the `version` of the card that it read. If the card has anothe
 | Fix a card in its place, remove one, or give `manage the board` | only the user |
 
 - **The idea belongs to the bot that created the card,** unless it names another bot at the creation. It can't say that the idea came from the user. A bot with the permission could otherwise approve its own idea under that name.
+- **A bot says why it approves a card or takes an approval back.** The reason stays in the history. The user can leave it out.
 - **An edit keeps the approval.** The card shows which of its title, details and "done when" changed since the last approval, with the text before and after. These come from the history, and a new approval starts the count again.
 - **A bot can't move a card that the user fixed,** or put above it a card that was below it or in another column.
 - **When a bot is removed,** its cards stay on the board without a bot, and the app writes this in their history. Who created the card and whose idea it was don't change.

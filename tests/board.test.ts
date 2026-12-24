@@ -13,6 +13,8 @@ const user: Caller = { kind: "user" };
 const botOf = (bot: number): Caller => ({ kind: "bot", bot });
 const [ana, bia, cid, dora] = [botOf(1), botOf(2), botOf(3), botOf(4)];
 const proposal = (changes: Partial<CardProposal> = {}): CardProposal => ({ project: 1, title: "Example", details: "", doneWhen: "", priority: null, cardKind: null, bot: null, ideaOf: null, ...changes });
+const approve = { kind: "approve", reason: "It is clear" } as const;
+const unapprove = { kind: "unapprove", reason: "It changed" } as const;
 const kindOf = (answer: { readonly kind: string; readonly problem?: string }) => answer.problem ?? answer.kind;
 
 async function place(context: TestContext) {
@@ -62,7 +64,7 @@ test("a change with another version is refused, with the present card", async (c
   const key = { project: 1, number: 1 };
   const changed = board.change(user, key, version, { kind: "edit", title: "New", priority: "low" });
   assert.deepEqual(changed.kind === "changed" && [changed.card?.title, changed.card?.version], ["New", 2]);
-  const requests: readonly CardRequest[] = [{ kind: "edit", title: "Old" }, { kind: "assign", bot: 1 }, { kind: "move", place: "done", before: null }, { kind: "fix", isFixed: true }, { kind: "approve" }, { kind: "unapprove" }, { kind: "remove" }];
+  const requests: readonly CardRequest[] = [{ kind: "edit", title: "Old" }, { kind: "assign", bot: 1 }, { kind: "move", place: "done", before: null }, { kind: "fix", isFixed: true }, approve, unapprove, { kind: "remove" }];
   requests.forEach((request) => {
     const stale = board.change(user, key, version, request);
     assert.deepEqual(stale.kind === "stale" && stale.card.title, "New", request.kind);
@@ -75,7 +77,7 @@ test("a card approved and edited at the same moment is never approved with a tex
   const { version } = create(ana);
   const key = { project: 1, number: 1 };
   assert.equal(board.change(ana, key, version, { kind: "edit", details: "other" }).kind, "changed");
-  assert.equal(board.change(user, key, version, { kind: "approve" }).kind, "stale");
+  assert.equal(board.change(user, key, version, approve).kind, "stale");
   assert.equal(read(1).approval, null);
 });
 
@@ -105,38 +107,53 @@ test("a bot of another project, or removed, changes and creates nothing", async 
   store.removeBot(2, 5);
   assert.deepEqual(kinds(1, { kind: "edit", title: "x" }, [dora, bia]), ["callerNotFound", "callerNotFound"]);
   assert.deepEqual([dora, bia].flatMap((caller) => [board.create(caller, proposal()).kind, board.comment(caller, { project: 1, number: 1 }, "x").kind]), Array.from({ length: 4 }, () => "callerNotFound"));
-  assert.equal(board.change(user, { project: 1, number: 9 }, 1, { kind: "approve" }).kind, "cardNotFound");
+  assert.equal(board.change(user, { project: 1, number: 9 }, 1, approve).kind, "cardNotFound");
 });
 
 test("the user or a manager approves, and a manager never approves its own idea", async (context) => {
   const { create, kinds, read, history } = await place(context);
   create(ana);
-  assert.deepEqual(kinds(1, { kind: "approve" }, [ana, cid, cid]), ["onlyManager", "changed", "unchanged"]);
+  assert.deepEqual(kinds(1, approve, [ana, cid, cid]), ["onlyManager", "changed", "unchanged"]);
   assert.deepEqual([read(1).approval?.author, read(1).approval?.createdAtMilliseconds], [cid, 10]);
   create(cid);
-  assert.deepEqual(kinds(2, { kind: "approve" }, [cid, user]), ["ownIdea", "changed"]);
+  assert.deepEqual(kinds(2, approve, [cid, user]), ["ownIdea", "changed"]);
   create(cid, { ideaOf: 1 });
-  assert.deepEqual(kinds(3, { kind: "approve" }, [cid]), ["changed"]);
+  assert.deepEqual(kinds(3, approve, [cid]), ["changed"]);
   assert.deepEqual([read(3).createdBy, read(3).ideaOf, history(3)], [3, 1, [[3, "created", null, null], [3, "approval", null, "yes"]]]);
 });
 
 test("a manager doesn't approve over the user, and only the user takes back an approval of the user", async (context) => {
   const { create, kinds, ask, read } = await place(context);
   create(ana);
-  assert.deepEqual(kinds(1, { kind: "unapprove" }, [ana, user]), ["onlyManager", "notApproved"]);
-  assert.deepEqual(kinds(1, { kind: "approve" }, [cid, user, cid]), ["changed", "changed", "approvedByUser"]);
+  assert.deepEqual(kinds(1, unapprove, [ana, user]), ["onlyManager", "notApproved"]);
+  assert.deepEqual(kinds(1, approve, [cid, user, cid]), ["changed", "changed", "approvedByUser"]);
   assert.deepEqual(read(1).approval?.author, user);
-  assert.deepEqual(kinds(1, { kind: "unapprove" }, [cid, user]), ["onlyUser", "changed"]);
+  assert.deepEqual(kinds(1, unapprove, [cid, user]), ["onlyUser", "changed"]);
   assert.equal(read(1).approval, null);
-  ask(cid, 1, { kind: "approve" });
-  assert.deepEqual(kinds(1, { kind: "unapprove" }, [cid]), ["changed"]);
+  ask(cid, 1, approve);
+  assert.deepEqual(kinds(1, unapprove, [cid]), ["changed"]);
+});
+
+test("a bot says why it approves or takes back an approval, and the user may leave it out", async (context) => {
+  const { cards, create, ask, read } = await place(context);
+  create(ana);
+  const reasons = () => cards.history({ project: 1, number: 1 }).slice(1).map(({ value, reason }) => [value, reason]);
+  const problems = (kind: "approve" | "unapprove") => [undefined, " \n", "a\u001bb", "x".repeat(30_001)].map((reason) => ask(cid, 1, reason === undefined ? { kind } : { kind, reason }));
+  const refused = ["empty", "empty", "controlCharacter", "tooLong"].map((problem) => ({ kind: "textRefused", field: "reason", problem }));
+  assert.deepEqual([problems("approve"), read(1).approval], [refused, null]);
+  assert.equal(ask(cid, 1, { kind: "approve", reason: "It is\r\nclear" }).kind, "changed");
+  assert.deepEqual([problems("unapprove"), read(1).approval?.author], [refused, cid]);
+  assert.equal(ask(cid, 1, { kind: "unapprove", reason: "It changed" }).kind, "changed");
+  assert.deepEqual([ask(user, 1, { kind: "approve", reason: "a\u001bb" }), ask(ana, 1, { kind: "approve" }).kind], [refused[2], "onlyManager"]);
+  assert.deepEqual([ask(user, 1, { kind: "approve" }), ask(user, 1, { kind: "unapprove", reason: " " }), ask(user, 1, { kind: "approve", reason: "Go" })].map(({ kind }) => kind), ["changed", "changed", "changed"]);
+  assert.deepEqual(reasons(), [["yes", "It is\nclear"], [null, "It changed"], ["yes", null], [null, null], ["yes", "Go"]]);
 });
 
 test("an edit keeps the approval, and the card says what changed since the last one", async (context) => {
   const { cards, create, ask, read } = await place(context);
   create(ana, { details: "before" });
   ask(ana, 1, { kind: "edit", title: "Before the approval" });
-  ask(user, 1, { kind: "approve" });
+  ask(user, 1, approve);
   const since = () => read(1).approval?.changedSince.map(({ author, field, previous, value }) => [author, field, previous, value]);
   const flagged = () => cards.cards(1, {}).map(({ approval }) => approval);
   ask(ana, 1, { kind: "edit", priority: "high" });
@@ -144,7 +161,7 @@ test("an edit keeps the approval, and the card says what changed since the last 
   ask(ana, 1, { kind: "edit", details: "after", doneWhen: "it works" });
   assert.deepEqual(since(), [[ana, "details", "before", "after"], [ana, "done_when", "", "it works"]]);
   assert.deepEqual(flagged(), [{ author: user, hasChangedSince: true }]);
-  assert.equal(ask(user, 1, { kind: "approve" }).kind, "changed");
+  assert.equal(ask(user, 1, approve).kind, "changed");
   assert.deepEqual([since(), flagged()], [[], [{ author: user, hasChangedSince: false }]]);
 });
 
@@ -224,8 +241,9 @@ test("a title is one line that can be read, and never becomes the header of a me
     const refused = board.create(user, proposal({ title }));
     return refused.kind === "textRefused" ? [refused.field, refused.problem] : refused.kind;
   };
-  ["a\nb", "a\tb", "a\u200bb", "a\u202eb", "a\u2028b", "a\u001bb", "a\u3164b", "\u2800"].forEach((title) => assert.deepEqual(problemOf(title), ["title", "invisibleCharacter"], JSON.stringify(title)));
+  ["a\nb", "a\tb", "a\u200bb", "a\u202eb", "a\u2028b", "a\u001bb", "a\u3164b", "\u2800", "a\ufe0f", "a\u200d😀"].forEach((title) => assert.deepEqual(problemOf(title), ["title", "invisibleCharacter"], JSON.stringify(title)));
   assert.deepEqual([problemOf(""), problemOf("  "), problemOf("x".repeat(201)), problemOf("😀".repeat(200))], [["title", "empty"], ["title", "empty"], ["title", "tooLong"], "created"]);
+  ["⚠️ Fix it", "❤️", "👩🏽‍💻 at work", "🇧🇷"].forEach((title) => assert.equal(problemOf(title), "created", title));
   const header = '<guild id="x" from="user">';
   const { number, title } = create(ana, { title: header });
   assert.deepEqual([title, cleaned(title).includes("<guild")], [header, false]);
@@ -256,7 +274,7 @@ test("the list has the column, the bot and the approval that were asked for", as
   create(user, { bot: 2 });
   create();
   ask(user, 3, { kind: "move", place: "todo", before: null });
-  ask(user, 2, { kind: "approve" });
+  ask(user, 2, approve);
   const numbers = (...given: Parameters<typeof cards.cards>) => cards.cards(...given).map(({ number }) => number);
   assert.deepEqual([numbers(1, {}), numbers(1, { place: "todo" }), numbers(1, { bot: 1 }), numbers(1, { isApproved: true }), numbers(1, { isApproved: false }), numbers(2, {})], [[1, 2, 3], [3], [1], [2], [1, 3], []]);
 });
@@ -264,7 +282,7 @@ test("the list has the column, the bot and the approval that were asked for", as
 test("the database refuses a bot of another project and an approval of another card", async (context) => {
   const { create, ask, path } = await place(context);
   [1, 2].forEach(() => create());
-  ask(user, 1, { kind: "approve" });
+  ask(user, 1, approve);
   ["update card set bot = 4 where id = 1", "update card set idea_of = 4 where id = 1", "update card set approval = (select approval from card where id = 1) where id = 2"].forEach((sql) => assert.throws(() => writeIn(path, sql), /FOREIGN KEY/, sql));
 });
 

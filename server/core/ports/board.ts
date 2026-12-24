@@ -56,7 +56,7 @@ export type CardView = BoardView & {
   readonly column: (place: Place) => readonly Pick<Card, "number" | "isFixed">[];
 };
 
-export type NewCardChange = Pick<CardChange, "field" | "previous" | "value">;
+export type NewCardChange = Pick<CardChange, "field" | "previous" | "value"> & { readonly reason?: string };
 
 export type CardWrite = {
   readonly kind: "write";

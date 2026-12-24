@@ -5,8 +5,9 @@ export const longestTitle = 200;
 export const longestCardText = 30_000;
 
 const invisible = /[\p{C}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800]/u;
+const emojis = /\p{RGI_Emoji}/gv;
 
-export type TextProblem = { readonly kind: "textRefused"; readonly field: keyof CardTexts | "comment"; readonly problem: "empty" | "tooLong" | "invisibleCharacter" | "controlCharacter" };
+export type TextProblem = { readonly kind: "textRefused"; readonly field: keyof CardTexts | "comment" | "reason"; readonly problem: "empty" | "tooLong" | "invisibleCharacter" | "controlCharacter" };
 
 export type BotProblem = { readonly kind: "botNotFound" | "botBeingRemoved"; readonly bot: number };
 
@@ -22,8 +23,8 @@ export type CardRequest =
   | { readonly kind: "assign"; readonly bot: number | null }
   | { readonly kind: "move"; readonly place: Place; readonly before: number | null }
   | { readonly kind: "fix"; readonly isFixed: boolean }
-  | { readonly kind: "approve" }
-  | { readonly kind: "unapprove" }
+  | { readonly kind: "approve"; readonly reason?: string }
+  | { readonly kind: "unapprove"; readonly reason?: string }
   | { readonly kind: "remove" };
 
 export type CardProposal = CardTexts & {
@@ -42,14 +43,14 @@ const fieldNames = { title: "title", details: "details", doneWhen: "done_when", 
 
 export function problemWithTitle(title: string): TextProblem | null {
   const refused = (problem: TextProblem["problem"]): TextProblem => ({ kind: "textRefused", field: "title", problem });
-  if (invisible.test(title)) return refused("invisibleCharacter");
+  if (invisible.test(title.replaceAll(emojis, ""))) return refused("invisibleCharacter");
   if (title.trim() === "") return refused("empty");
   return [...title].length > longestTitle ? refused("tooLong") : null;
 }
 
-export function problemWithLongText(field: "details" | "doneWhen" | "comment", text: string): TextProblem | null {
+export function problemWithLongText(field: "details" | "doneWhen" | "comment" | "reason", text: string): TextProblem | null {
   if (hasControls(text)) return { kind: "textRefused", field, problem: "controlCharacter" };
-  if (field === "comment" && text.trim() === "") return { kind: "textRefused", field, problem: "empty" };
+  if ((field === "comment" || field === "reason") && text.trim() === "") return { kind: "textRefused", field, problem: "empty" };
   return bytesOf(text) > longestCardText ? { kind: "textRefused", field, problem: "tooLong" } : null;
 }
 
@@ -120,11 +121,16 @@ function ofUser({ card, caller }: CardView, request: Request<"fix" | "remove">):
   return request.kind === "fix" ? withValues(card, { isFixed: request.isFixed }) : written(card, [{ field: "removed", previous: null, value: null }], { isRemoved: true });
 }
 
+function withReason(decision: CardWrite | CardRefusal, { caller }: CardView, reason = ""): CardWrite | CardRefusal {
+  if (decision.kind !== "write" || (caller.kind === "user" && reason.trim() === "")) return decision;
+  return problemWithLongText("reason", reason) ?? { ...decision, changes: decision.changes.map((change) => ({ ...change, reason: withPlainLines(reason) })) };
+}
+
 export function decideCard(view: CardView, version: number, request: CardRequest): CardWrite | CardRefusal {
   const { card, caller } = view;
   if (card.version !== version) return { kind: "stale", card };
-  if (request.kind === "approve") return approved(view);
-  if (request.kind === "unapprove") return unapproved(view);
+  if (request.kind === "approve") return withReason(approved(view), view, request.reason);
+  if (request.kind === "unapprove") return withReason(unapproved(view), view, request.reason);
   if (request.kind === "fix" || request.kind === "remove") return ofUser(view, request);
   if (!mayChange(caller, card)) return { kind: "notYourCard" };
   if (request.kind === "edit") return edited(view, request);

@@ -85,9 +85,9 @@ export function createBoardStore(database: DatabaseSync): BoardStore {
   const columnOf = (project: number): CardView["column"] => (place) =>
     all("select number, is_fixed from card where project = ? and place = ? and removed_ms is null order by position, id", project, place).map((row) => ({ number: Number(row["number"]), isFixed: row["is_fixed"] === 1 }));
 
-  function addChange(id: number, project: number, caller: Caller, { field, previous, value }: CardWrite["changes"][number], nowMilliseconds: number): number {
+  function addChange(id: number, project: number, caller: Caller, { field, previous, value, reason }: CardWrite["changes"][number], nowMilliseconds: number): number {
     const bot = caller.kind === "bot" ? caller.bot : null;
-    return Number(run("insert into card_change (card, project, author, author_bot, field, previous, value, created_ms) values (?, ?, ?, ?, ?, ?, ?, ?)", id, project, caller.kind, bot, field, previous, value, nowMilliseconds).lastInsertRowid);
+    return Number(run("insert into card_change (card, project, author, author_bot, field, previous, value, reason, created_ms) values (?, ?, ?, ?, ?, ?, ?, ?, ?)", id, project, caller.kind, bot, field, previous, value, reason ?? null, nowMilliseconds).lastInsertRowid);
   }
 
   function write(id: number, project: number, caller: Caller, { card: next, approval, isRemoved, order, changes }: CardWrite, nowMilliseconds: number): void {
