@@ -69,6 +69,22 @@ If a workspace or the connection stops answering, the app doesn't send what you 
 
 `Stop` appears while the agent works or asks. It presses the stop key of Herdr, which is Esc for an agent that reports its status. Check that the agent stopped. This wasn't tested with Droid or Devin.
 
+## Inbox
+
+In a server with a team, the top of the page lists what waits for you, and the title of the tab shows how many lines there are. Each line has the bot, since when it waits and the buttons that solve it.
+
+A bot gets a line when it:
+
+- calls you by the name in `team.user`, in an answer or in a comment on a card
+- has a question open in its terminal
+- has a message that failed, was interrupted or isn't confirmed
+- was turned off by the app, or was held with another bot because the two wrote too much to each other
+- has messages that can't go out for more than 15 minutes
+
+`Conversation` opens the conversation at the question, with the answer outlined. If the question is far back, the page looks through the last ten parts of the conversation and then says that it didn't find it. A question on a card opens the card.
+
+A question leaves the list when you answer in the same place, or when you press `Done`. The app doesn't see what you type in a terminal, so press `Done` after you answer there. `Send again` on a message that failed or was interrupted asks you first, because the bot may have done part of the work and may do it twice.
+
 ## Conversation
 
 In a server with a team, the `Conversation` button of a bot shows what was said in its last conversation, also when the bot is off. It opens at the end. Scroll up and the older parts load, and the line you are reading stays where it is.
