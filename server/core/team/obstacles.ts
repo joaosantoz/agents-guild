@@ -58,8 +58,12 @@ export function obstacleOf(delivery: Delivery, situation: Situation, limit: Pair
 const letsOthersPass: readonly Obstacle["kind"][] = ["limitOfPair", "pairHeld", "roomsWithoutAnswers"];
 const isFromUser = ({ author }: Delivery): number => Number(author.kind === "user");
 
-export function nextDelivery(waiting: readonly Delivery[], obstacleFor: (delivery: Delivery) => Obstacle | null): Delivery | null {
+export function firstInLine(waiting: readonly Delivery[], obstacleFor: (delivery: Delivery) => Obstacle | null): { readonly delivery: Delivery; readonly obstacle: Obstacle | null } | null {
   const inOrder = waiting.toSorted((one, other) => isFromUser(other) - isFromUser(one) || one.id - other.id);
-  const first = inOrder.map((delivery) => ({ delivery, obstacle: obstacleFor(delivery) })).find(({ obstacle }) => !obstacle || !letsOthersPass.includes(obstacle.kind));
+  return inOrder.map((delivery) => ({ delivery, obstacle: obstacleFor(delivery) })).find(({ obstacle }) => !obstacle || !letsOthersPass.includes(obstacle.kind)) ?? null;
+}
+
+export function nextDelivery(waiting: readonly Delivery[], obstacleFor: (delivery: Delivery) => Obstacle | null): Delivery | null {
+  const first = firstInLine(waiting, obstacleFor);
   return first && !first.obstacle ? first.delivery : null;
 }

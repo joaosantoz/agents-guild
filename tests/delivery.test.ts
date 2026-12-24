@@ -66,6 +66,7 @@ test("every state answers every event, and a late event never opens a delivery t
     ["tried now", { kind: "triedNow" }, { retrying: "arrived" }],
     ["gave up", { kind: "gaveUp" }, { retrying: "failed" }],
     ["room closed", { kind: "roomClosed", because: "roomRemoved" }, { waiting: "cancelled" }],
+    ["wait ended", { kind: "waitEnded" }, { waiting: "cancelled" }],
     ["removed", { kind: "botRemoved" }, { waiting: "cancelled", unconfirmed: "cancelled", arrived: "interrupted", retrying: "interrupted" }],
   ];
   for (const [name, event, expected] of events) {

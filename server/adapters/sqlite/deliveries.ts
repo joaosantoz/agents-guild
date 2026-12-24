@@ -1,5 +1,5 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
-import { type Author, type Change, type Choice, type Decide, type Delivery, type DeliveryState, type Held, type Letter, type Line, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent } from "../../core/ports/deliveries.ts";
+import { type Author, type Change, type Choice, type Decide, type Delivery, type DeliveryState, type Held, type Letter, type Line, type LongWaitChanges, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent } from "../../core/ports/deliveries.ts";
 import type { OffReason } from "../../core/ports/sessions.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
 import { createRoomQueue, type RoomQueue } from "./room-queue.ts";
@@ -143,7 +143,22 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
     if (holds) write("update session set held = ? where id = ? and ended_ms is null", holds, session);
     if (room !== null) rooms.follow(before, change, room);
     if (notice && room === null) saveNotice(notice, nowMilliseconds);
+    if (state !== "waiting" && state !== "sending") endLongWait(id, nowMilliseconds);
     return { ...change, resent: sendsAgain ? sendAgain(id, room) : null };
+  }
+
+  function endLongWait(delivery: number, nowMilliseconds: number): void {
+    const notice = numberOrNull(one("select stuck_notice from delivery where id = ?", delivery)?.["stuck_notice"]);
+    write("update delivery set stuck_ms = null where id = ? and stuck_ms is not null", delivery);
+    if (notice === null || one("select 1 from delivery where stuck_notice = ? and state in ('waiting', 'sending')", notice)) return;
+    changeAll("delivery.message = ?", notice, rules.waitEnded, nowMilliseconds);
+  }
+
+  function saveLongWait({ bot, deliveries, text }: LongWaitChanges["notices"][number], nowMilliseconds: number): void {
+    const receiver = one("select project from bot where id = ? and removed_ms is null and removing_ms is null", bot);
+    if (!receiver) return;
+    const message = writeAsApp(Number(receiver["project"]), bot, text, nowMilliseconds);
+    deliveries.forEach((delivery) => write("update delivery set stuck_notice = ? where id = ?", message, delivery));
   }
 
   function changeAll(where: string, value: number, decide: Decide, nowMilliseconds: number): readonly SavedChange[] {
@@ -238,6 +253,16 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
           .map((row) => ({ delivery: Number(row["id"]), bot: Number(row["bot"]), isFromUser: row["author"] === "user" })),
 
       line: lineOf,
+
+      longWaits: (bot) =>
+        all("select delivery.id, delivery.message, delivery.stuck_ms, delivery.stuck_notice, message.author_bot from delivery join message on message.id = delivery.message where delivery.bot = ? and delivery.ended_ms is null and delivery.state in ('waiting', 'sending') and delivery.room is null order by delivery.id", bot)
+          .map((row) => ({ delivery: Number(row["id"]), message: Number(row["message"]), author: numberOrNull(row["author_bot"]), sinceMilliseconds: numberOrNull(row["stuck_ms"]), isTold: row["stuck_notice"] !== null })),
+
+      saveLongWaits: ({ since, notices }, nowMilliseconds) =>
+        inTransaction(database, () => {
+          since.forEach(({ delivery, sinceMilliseconds }) => write("update delivery set stuck_ms = ? where id = ?", sinceMilliseconds, delivery));
+          notices.forEach((notice) => saveLongWait(notice, nowMilliseconds));
+        }),
 
       listed: (bot, most) =>
         all(
