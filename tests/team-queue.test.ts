@@ -1,3 +1,4 @@
+import { writeInRoom } from "./room-messages.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMessages } from "../server/core/messages/messages.ts";
@@ -81,14 +82,16 @@ test("the view has at most 20 messages of a bot, the open one first, and the cou
   assert.deepEqual([waiting, deliveries.length, deliveries[0]?.state, deliveries[1]?.text.length], [24, 20, "sending", 300]);
 });
 
-test("a call of a room waits with its reason, isn't claimed, and lets the direct messages pass", async (context) => {
-  const world = await deliveringWorld(context, ["ana"], { deliversRooms: false });
-  world.write(inRoom);
+test("a call that waits for its turn in a room says so, isn't claimed, and lets the direct messages pass", async (context) => {
+  const world = await deliveringWorld(context);
+  world.team().rooms.createRoom({ project: 1, name: "plans", members: [1, 2] }, 1);
+  writeInRoom(world.team().rooms, 1, "@bia @ana", world.clock.now);
   await world.look(1);
-  assert.deepEqual([world.states(), reasonsOf(world), viewOf(world).deliveries[0]?.roomName], [["waiting"], ["roomsWithoutAnswers"], "plans"]);
+  const [call] = viewOf(world).deliveries;
+  assert.deepEqual([world.states(), call?.waitsBecause?.kind, call?.roomName], [["waiting", "waiting"], "waitsTurn", "plans"]);
   write(world, "direct", 1);
   await world.settle();
-  assert.deepEqual([world.states(), world.terminals.sent.length], [["waiting", "sending"], 1]);
+  assert.deepEqual(world.states(), ["waiting", "waiting", "sending"]);
   assert.match(world.terminals.sent[0]?.text ?? "", /direct/);
 });
 
@@ -175,7 +178,7 @@ test("a pause between the reading of the terminal and the claim stops the messag
 });
 
 test("a pause says who made it and how many messages will go out, without the ones of rooms and of bots that are off", async (context) => {
-  const world = await deliveringWorld(context, ["ana", "bia"], { deliversRooms: false });
+  const world = await deliveringWorld(context, ["ana", "bia"]);
   world.write(inRoom);
   world.write("update bot set is_on = 0 where id = 2");
   world.queue().pause();
@@ -327,7 +330,7 @@ test("each reason has a text for the bot that wrote", async (context) => {
   assert.equal(waitText(reasons.get("ana") ?? assert.fail()), "it is working");
   assert.match(waitText({ kind: "boxMayHaveText", because: "stopped" }), /message box/);
   assert.match(waitText({ kind: "terminal", because: "unknown" }), /terminal/);
-  assert.equal(waitText({ kind: "roomsWithoutAnswers" }), "bots don't answer in rooms yet");
+  assert.equal(waitText({ kind: "waitsTurn", for: 1, untilMilliseconds: null }), "another bot has the turn in the room");
 });
 
 test("the keys of a bot's terminal reach the page together, and the ones of another terminal don't", async (context) => {
@@ -446,14 +449,14 @@ test("the command says why a message waits, and the loop looks after it saves or
 });
 
 test("a message of the user in a room frees the pair of the bot that it calls, and the other bot goes on at once", async (context) => {
-  const world = await deliveringWorld(context, ["ana", "bia"], { deliversRooms: false });
+  const world = await deliveringWorld(context, ["ana", "bia"]);
   world.write("insert into room (project, name, created_ms) values (1, 'plans', 1); insert into member (room, project, bot, position, joined_after, seen) values (1, 1, 1, 1, 0, 0); insert into pair_hold (first_bot, second_bot, held_ms) values (1, 2, 1)");
   world.fromBot(1, 2, "waiting for the pair");
   await world.look(2);
   const rooms = createRoomMessages(announcedRooms(world.team().rooms, world.queue().changed), () => 1);
   assert.equal(rooms.save({ room: 1, text: "@ana hello", request: "00000000-0000-4000-8000-000000000001", expected: [1] }).kind, "saved");
   await world.settle();
-  assert.deepEqual([world.terminals.sent.map(({ to }) => to), reasonsOf(world)], [["t2"], ["roomsWithoutAnswers"]]);
+  assert.deepEqual([world.terminals.sent.map(({ to }) => to), reasonsOf(world)], [["t2", "t1"], [null]]);
 });
 
 test("a hold saved before a restart is released only by a turn that begins with an Enter, and never a Stop", async (context) => {

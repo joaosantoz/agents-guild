@@ -3,12 +3,14 @@ import { type Author, type Change, type Choice, type Decide, type Delivery, type
 import type { OffReason } from "../../core/ports/sessions.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
 import { createRoomQueue, type RoomQueue } from "./room-queue.ts";
+import type { RoomTurnsStore } from "../../core/ports/room-turns.ts";
 import { createRoomTurnsStore } from "./room-turns.ts";
 import { inTransaction } from "./rows.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
 
 export type Deliveries = {
+  readonly roomTurns: RoomTurnsStore;
   readonly changeAll: (where: string, value: number, decide: Decide, nowMilliseconds: number) => readonly SavedChange[];
   readonly releasePairsOf: (bot: number, nowMilliseconds: number) => void;
   readonly tellOff: (bot: number, reason: OffReason, nowMilliseconds: number) => void;
@@ -235,6 +237,11 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
     releasePairsOf,
     tellOff,
     rooms,
+    roomTurns: {
+      ...turns,
+      beginCount: (nowMilliseconds) => write("update team set counting_since_ms = ?", nowMilliseconds),
+      savePasses: (passes, nowMilliseconds) => inTransaction(database, () => passes.forEach((delivery) => rooms.pass(delivery, nowMilliseconds))),
+    },
     queue: {
       sentWith: (bot, marks) =>
         all(

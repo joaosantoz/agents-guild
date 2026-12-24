@@ -75,7 +75,6 @@ const obstacles: Readonly<Record<NonNullable<RestoredLineView["cannotSendBecause
   botRemoved: "This bot was removed.",
   roomRemoved: "This room was removed.",
   leftRoom: "The bot isn't in this room anymore.",
-  roomsWithoutAnswers: "Bots don't answer in rooms yet, so it can't be sent again.",
 };
 
 const endedBadly = new Set<RestoredLineView["now"]["state"]>(["failed", "interrupted", "cancelled"]);
