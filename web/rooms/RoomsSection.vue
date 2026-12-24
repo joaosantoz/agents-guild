@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 import type { RoomView } from "../../contract/rooms.ts";
 import type { TeamState, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
@@ -33,6 +33,7 @@ function choose(id: number): void {
   localStorage.setItem(roomKey, String(id));
 }
 
+const panel = useTemplateRef("panel");
 const wantedMessage = shallowRef<{ readonly message: number } | null>(null);
 
 function pick(id: number): void {
@@ -42,10 +43,12 @@ function pick(id: number): void {
 
 watch(
   () => wanted,
-  (next) => {
+  async (next) => {
     if (!next) return;
     choose(next.room);
     wantedMessage.value = next.message === null ? null : { message: next.message };
+    await nextTick();
+    (panel.value?.$el as HTMLElement | undefined)?.scrollIntoView({ block: "start" });
   },
   { immediate: true },
 );
@@ -83,7 +86,7 @@ onUnmounted(() => document.removeEventListener("visibilitychange", look));
         </ul>
         <p v-else class="empty">No rooms in this project.</p>
       </template>
-      <RoomPanel v-if="room" :key="`${known.id} ${room.id}`" :team="known.id" :room="room" :bots="known.bots" :requests="requests" :wanted="wantedMessage" />
+      <RoomPanel v-if="room" ref="panel" :key="`${known.id} ${room.id}`" :team="known.id" :room="room" :bots="known.bots" :requests="requests" :wanted="wantedMessage" />
     </template>
   </section>
 </template>

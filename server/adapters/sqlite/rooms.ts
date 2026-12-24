@@ -5,9 +5,9 @@ import type { CalledBots, RoomRules, RoomStore, SavedUserMessage } from "../../c
 import type { Deliveries } from "./deliveries.ts";
 import { inTransaction } from "./rows.ts";
 
-const postOf = (room: number, text: string) => ({ room, author: { kind: "user" }, text, depth: 0 }) as const;
+const postOf = (room: number, text: string, quoted: number | null = null) => ({ room, author: { kind: "user" }, text, depth: 0, quoted }) as const;
 
-export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf, rooms: queue, userCalls }: Deliveries, rules: RoomRules): RoomStore {
+export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf, rooms: queue, userCalls, quotes }: Deliveries, rules: RoomRules): RoomStore {
   const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
   const exists = (sql: string, ...values: readonly SQLInputValue[]) => one(sql, ...values) !== undefined;
   const write = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).run(...values);
@@ -23,10 +23,10 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
     };
   }
 
-  function savedWith(request: string, room: number, text: string): SavedUserMessage | null {
-    const saved = one("select id, room, text from message where request = ?", request);
+  function savedWith(request: string, room: number, text: string, quoted: number | null): SavedUserMessage | null {
+    const saved = one("select id, room, text, quoted from message where request = ?", request);
     if (!saved) return null;
-    if (saved["room"] !== room || saved["text"] !== text) return { kind: "requestReused" };
+    if (saved["room"] !== room || saved["text"] !== text || saved["quoted"] !== quoted) return { kind: "requestReused" };
     const message = Number(saved["id"]);
     return { kind: "saved", message, bots: database.prepare("select bot from mention where message = ? and kind = 'call' order by position").all(message).map(({ bot }) => Number(bot)) };
   }
@@ -96,15 +96,16 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
 
     callsIn: (room, text) => (roomOf(room) ? calledBy(room, text) : null),
 
-    saveMessage: ({ room, text, request, expected }, nowMilliseconds) =>
+    saveMessage: ({ room, text, request, expected, quoted = null }, nowMilliseconds) =>
       inTransaction(database, () => {
-        const earlier = savedWith(request, room, text);
+        const earlier = savedWith(request, room, text, quoted);
         if (earlier) return earlier;
         if (!roomOf(room)) return { kind: "roomNotFound" };
+        if (quoted !== null && !quotes.isOfRoom(quoted, room)) return { kind: "quoteNotFound" };
         const calls = calledBy(room, text);
         const isAsExpected = calls.bots.every((bot) => expected.includes(bot)) && expected.every((bot) => calls.bots.includes(bot));
         if (!isAsExpected) return { kind: "callsChanged", calls };
-        const { message } = queue.post(postOf(room, text), nowMilliseconds);
+        const { message } = queue.post(postOf(room, text, quoted), nowMilliseconds);
         write("update message set request = ? where id = ?", request, message);
         calls.bots.forEach((bot) => releasePairsOf(bot, nowMilliseconds));
         userCalls.close("room", room, nowMilliseconds);

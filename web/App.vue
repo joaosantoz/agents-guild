@@ -10,6 +10,7 @@ import { chosenBot, showConversationOf } from "./conversation/chosen.ts";
 import { dropOldDrafts, type LiveOwners } from "./drafts.ts";
 import InboxSection from "./inbox/InboxSection.vue";
 import type { Place } from "./inbox/lines.ts";
+import { waitingText } from "./inbox/tabs.ts";
 import { noticesOf } from "./notices.ts";
 import { isNew, saveTab, storedTab, type Tab } from "./rooms/seen.ts";
 import type { WantedRoom } from "./rooms/wanted.ts";
@@ -58,11 +59,14 @@ const remote = computed(() => rows.value.filter(({ isRemote }) => isRemote));
 const local = computed(() => rows.value.filter(({ isRemote }) => !isRemote));
 const localAttention = computed(() => attentionText(local.value));
 const attention = computed(() => attentionText(rows.value));
+const waitingInChats = computed(() => waitingText(state.value?.inbox ?? null, "chats"));
+const waitingInRooms = computed(() => waitingText(state.value?.inbox ?? null, "rooms"));
 const notices = computed(() => noticesOf(connection.value, state.value));
 
 const draftOwners = computed(() => {
   const team = state.value?.team;
-  if (team?.kind !== "ready") return null;
+  if (!state.value || team?.kind === "unavailable") return "";
+  if (!team) return "null";
   return JSON.stringify({ team: team.id, bots: team.bots.map(({ id }) => id), rooms: state.value?.rooms?.map(({ id }) => id) ?? null } satisfies LiveOwners);
 });
 watch(draftOwners, (owners) => owners && dropOldDrafts(JSON.parse(owners), () => localStorage, Date.now()));
@@ -110,14 +114,21 @@ function open({ key, address, createdAtMilliseconds, title }: AgentRow): void {
 
 const rowAt = (address: string) => rows.value.find((row) => row.address === address);
 
-const canOpen = (place: Place): boolean => place.kind !== "terminal" || rowAt(place.address) !== undefined;
+function canOpen(place: Place): boolean {
+  if (place.kind === "terminal") return rowAt(place.address) !== undefined;
+  return place.kind !== "room" || (state.value?.rooms ?? []).some(({ id }) => id === place.room);
+}
 
 function openPlace(place: Place): void {
   if (place.kind === "terminal") {
     const row = rowAt(place.address);
     return row && open(row);
   }
-  choose("chats");
+  choose(place.kind === "room" ? "rooms" : "chats");
+  if (place.kind === "room") {
+    wantedRoom.value = { room: place.room, message: place.message };
+    return;
+  }
   if (place.kind === "conversation") return showConversationOf(place.bot, place.target);
   board.value = "shown";
   wantedCard.value = { project: place.project, number: place.number };
@@ -187,8 +198,8 @@ onUnmounted(() => {
   <SearchDialog v-if="isSearching" v-model:project="searchedProject" :projects="projects" :ask="ask" :shortcut="shortcutText(onApple)" @open="openResult" @close="isSearching = false" />
   <TerminalGrid v-if="token !== null && terminals.length" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" @close="close" @layout="arrange" />
   <nav v-if="state?.team" class="tabs" aria-label="Views">
-    <button type="button" :aria-pressed="tab === 'chats'" @click="choose('chats')">Chats<span v-if="attention" class="attention"> {{ attention }}</span></button>
-    <button type="button" :aria-pressed="tab === 'rooms'" @click="choose('rooms')">Rooms<span v-if="hasNewInRooms" class="attention"> new</span></button>
+    <button type="button" :aria-pressed="tab === 'chats'" @click="choose('chats')">Chats<span v-if="waitingInChats" class="waiting needsYou"> {{ waitingInChats }}</span><span v-if="attention" class="attention"> {{ attention }}</span></button>
+    <button type="button" :aria-pressed="tab === 'rooms'" @click="choose('rooms')">Rooms<span v-if="waitingInRooms" class="waiting needsYou"> {{ waitingInRooms }}</span><span v-if="hasNewInRooms" class="attention"> new</span></button>
   </nav>
   <main v-if="state">
     <InboxSection v-if="state.team" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" />

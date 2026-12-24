@@ -79,10 +79,11 @@ function botOf(body: unknown): NewBotRequest | null {
 }
 
 function messageOf(body: unknown): NewMessageRequest | null {
-  const { request, project, to, text } = fieldsOf(body);
+  const { request, project, to, text, quoted = null } = fieldsOf(body);
   if (typeof request !== "string" || !uuid.test(request) || !Number.isSafeInteger(project) || typeof text !== "string") return null;
   if (!Array.isArray(to) || !to.length || to.length > mostReceivers || !to.every((bot) => Number.isSafeInteger(bot))) return null;
-  return { request, project: Number(project), to, text };
+  if (quoted !== null && !(Number.isSafeInteger(quoted) && Number(quoted) > 0)) return null;
+  return { request, project: Number(project), to, text, quoted: quoted === null ? null : Number(quoted) };
 }
 
 function boxOf(body: unknown): EmptyBoxRequest | null {
@@ -94,6 +95,7 @@ function write(queue: TeamQueue, message: NewMessageRequest): Answer {
   const result = queue.write(message);
   if (result.kind === "saved") return { status: 201, body: { message: result.message } satisfies SavedMessageAnswer };
   if (result.kind === "invalidText") return failure(400, "invalid_text", result.problem);
+  if (result.kind === "quoteNotFound") return failure(404, "quote_not_found", "The quoted message isn't in the conversation of each of these bots. Nothing was saved.");
   return result.kind === "botNotFound" ? failure(404, "bot_not_found", "One of these bots isn't in this project anymore. Nothing was saved.") : failure(409, "request_reused", "This request was already used for another message. Nothing was saved.");
 }
 

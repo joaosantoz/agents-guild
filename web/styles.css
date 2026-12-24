@@ -244,7 +244,8 @@ summary h2 {
 }
 
 .count,
-.attention {
+.attention,
+.waiting {
   margin-left: 8px;
   font-size: 13px;
 }

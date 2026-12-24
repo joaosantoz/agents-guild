@@ -11,7 +11,7 @@ import { callAgainAfterWarning, closeCall, closeMessage, closeMessages, repeatAf
 
 export const mostItems = 10;
 
-export type Place = { readonly kind: "conversation"; readonly bot: number; readonly target: Target | null } | { readonly kind: "card"; readonly project: number; readonly number: number } | { readonly kind: "terminal"; readonly address: string };
+export type Place = { readonly kind: "conversation"; readonly bot: number; readonly target: Target | null } | { readonly kind: "card"; readonly project: number; readonly number: number } | { readonly kind: "room"; readonly room: number; readonly message: number } | { readonly kind: "terminal"; readonly address: string };
 
 export type Action = {
   readonly text: string;
@@ -84,7 +84,7 @@ const roomName = (room: number, { rooms }: Known): string => rooms.find(({ id })
 
 function placeOfCall({ place }: Line<"asks">, bot: BotView, known: Known): { readonly state: string } & Pick<Shown, "place" | "placeText"> {
   if (place.kind === "chat") return { state: "Asks you", ...conversationOf(bot.id, { delivery: place.delivery, what: "answer" }) };
-  if (place.kind === "room") return { state: `Asks you in ${roomName(place.room, known)}`, place: null, placeText: "" };
+  if (place.kind === "room") return { state: `Asks you in ${roomName(place.room, known)}`, place: { kind: "room", room: place.room, message: place.message }, placeText: `Open ${roomName(place.room, known)}` };
   const prefix = known.team.projects.find(({ id }) => id === bot.project)?.cardPrefix;
   const card = `${prefix ? `${prefix}-` : ""}${place.number}`;
   return { state: `Asks you on ${card}`, place: { kind: "card", project: bot.project, number: place.number }, placeText: `Open ${card}` };
