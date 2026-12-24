@@ -63,7 +63,7 @@ test("a claim saves the sending, the session and the mark, and gives the text wi
   const letter = claim("m", 5);
   assert.deepEqual([letter?.message, letter?.text, letter?.from], [2, "from the user", "user"]);
   assert.deepEqual(rows("select id, state, session, mark, sending_ms from delivery"), [[1, "waiting", null, null, null], [2, "sending", 1, "m", 5]]);
-  assert.deepEqual(rows("select * from mark"), [["m", 2, "message", 5, null]]);
+  assert.deepEqual(rows("select * from mark"), [["m", 2, "message", 5, null, 0, null]]);
   assert.deepEqual(read(2), letter?.delivery);
   assert.equal(claim("n", 5), null);
 });
@@ -120,6 +120,38 @@ test("each change comes back from the disk as the rule left it", async (context)
   assert.deepEqual(read(1).retries, { tries: 2, nextAtMilliseconds: null, permanentFailures: 1, unknownSinceMilliseconds: 7000 });
 });
 
+test("a refused mark stays in the database, and doesn't count as the last one after the clock goes back", async (context) => {
+  const { fromUser, claim, change, arrive, end, read, rows } = await team(context);
+  fromUser();
+  claim("one", hour);
+  change(1, { kind: "sendAnswered", mark: "one", report: { kind: "refused", reason: "notIdle" } }, hour);
+  [["two", 2 * hour], ["three", 3 * hour], ["four", 4 * hour]].forEach(([mark, now]) => {
+    claim(String(mark), Number(now));
+    arrive(1, String(mark), Number(now));
+    end(1, String(mark), failure(true), mark === "four" ? 1 : Number(now));
+  });
+  claim("five", 1 + 20 * minute);
+  arrive(1, "five");
+  end(1, "five", failure(true), 1);
+  claim("six", 5 * hour);
+  change(1, { kind: "sendAnswered", mark: "six", report: { kind: "refused", reason: "notIdle" } }, 5 * hour);
+  assert.deepEqual(read(1).marks.map(({ text }) => text), ["two", "three", "four", "five"]);
+  assert.deepEqual(rows("select text from mark where refused_ms is not null order by text"), [["one"], ["six"]]);
+});
+
+test("a doubt of a terminal that ended doesn't stop the next one", async (context) => {
+  const { fromUser, claim, change, sessions, queue } = await team(context);
+  fromUser();
+  fromUser();
+  claim("one");
+  change(1, { kind: "sendDoubted" });
+  assert.equal(claim("two"), null);
+  sessions.end(1, 1, null);
+  const session = sessions.begin(1, "other", 1);
+  assert.equal(claim("two", 1, { session })?.delivery.id, 2);
+  assert.deepEqual(queue.openOf(1).map(({ id, state }) => [id, state]), [[1, "unconfirmed"], [2, "sending"]]);
+});
+
 test("a turn that finished keeps its answer, which isn't a message that the bot wrote", async (context) => {
   const { fromUser, claim, arrive, end, rows, store } = await team(context);
   ["one", "two"].forEach((mark, index) => {
@@ -130,6 +162,7 @@ test("a turn that finished keeps its answer, which isn't a message that the bot 
   });
   assert.deepEqual(rows("select delivery.state, message.text, message.author_bot from delivery left join message on message.id = delivery.answer"), [["finished", "Hello", 1], ["finished", null, null]]);
   assert.deepEqual(store.messagesOf(1, 9), []);
+  assert.deepEqual(store.cancelMessage(1, 2, 9), { kind: "notFound" });
 });
 
 test("a hold is saved with the ending, only in its session, and the next message waits for the empty box", async (context) => {
@@ -241,6 +274,7 @@ test("a pair counts both directions, is held in the claim, and a message of the 
   sent(1, 2, 60, 10);
   sent(2, 1, 59, 20);
   sent(3, 2, 119, 20);
+  writeIn(path, "insert into mark (text, delivery, kind, sending_ms, refused_ms) values ('refused', 1, 'message', 20, 20)");
   writeIn(path, "insert into mark (text, delivery, kind, sending_ms) select 'try ' || id, id, 'go on', 20 from delivery");
   fromBot(2, "ana");
   fromBot(3, "ana");

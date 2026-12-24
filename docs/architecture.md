@@ -541,6 +541,7 @@ erDiagram
     text kind "message or go on"
     int sending_ms
     int arrived_ms
+    int refused_ms "hc typed nothing"
   }
   CARD {
     int id PK

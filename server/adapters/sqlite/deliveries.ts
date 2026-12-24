@@ -35,15 +35,13 @@ export function createDeliveries(database: DatabaseSync, rules: DeliveryRules): 
   const insert = (sql: string, ...values: readonly SQLInputValue[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
   const write = (sql: string, ...values: readonly SQLInputValue[]) => void database.prepare(sql).run(...values);
 
-  function marksOf({ id, mark }: Row): readonly Mark[] {
-    if (mark === null) return [];
-    return all("select * from mark where delivery = ? order by text = ?, sending_ms", Number(id), String(mark)).map((row) => ({
+  const marksOf = ({ id }: Row): readonly Mark[] =>
+    all("select * from mark where delivery = ? and refused_ms is null order by place", Number(id)).map((row) => ({
       text: String(row["text"]),
       kind: row["kind"] === "message" ? "message" : "goOn",
       sendingAtMilliseconds: Number(row["sending_ms"]),
       arrivedAtMilliseconds: numberOrNull(row["arrived_ms"]),
     }));
-  }
 
   function deliveryOf(row: Row): Delivery {
     const state = known(states, row["state"]);
@@ -65,8 +63,8 @@ export function createDeliveries(database: DatabaseSync, rules: DeliveryRules): 
     all(`select delivery.*, message.author, message.author_bot from delivery join message on message.id = delivery.message where ${where} order by delivery.id`, value).map(deliveryOf);
 
   function saveMarks({ id, marks }: Delivery): void {
-    marks.forEach(({ text, kind, sendingAtMilliseconds, arrivedAtMilliseconds }) =>
-      write("insert into mark (text, delivery, kind, sending_ms, arrived_ms) values (?, ?, ?, ?, ?) on conflict (text, delivery) do update set arrived_ms = excluded.arrived_ms", text, id, kind === "message" ? kind : "go on", sendingAtMilliseconds, arrivedAtMilliseconds));
+    marks.forEach(({ text, kind, sendingAtMilliseconds, arrivedAtMilliseconds }, place) =>
+      write("insert into mark (text, delivery, kind, sending_ms, arrived_ms, place) values (?, ?, ?, ?, ?, ?) on conflict (text, delivery) do update set arrived_ms = excluded.arrived_ms", text, id, kind === "message" ? kind : "go on", sendingAtMilliseconds, arrivedAtMilliseconds, place));
   }
 
   function saveNotice(notice: Notice, nowMilliseconds: number): void {
@@ -88,7 +86,7 @@ export function createDeliveries(database: DatabaseSync, rules: DeliveryRules): 
       "update delivery set state = ?, session = ?, mark = ?, sending_ms = ?, reason = ?, reason_detail = ?, arrived_ms = ?, ended_ms = ?, tries = ?, next_ms = ?, permanent_failures = ?, unknown_ms = ? where id = ?",
       state, session, mark?.text ?? null, mark?.sendingAtMilliseconds ?? null, reason && reasonTexts[reason.kind], reason?.detail ?? null, arrivedAtMilliseconds, endedAtMilliseconds, retries.tries, retries.nextAtMilliseconds, retries.permanentFailures, retries.unknownSinceMilliseconds, id,
     );
-    before.marks.filter(({ text }) => !marks.some((other) => other.text === text)).forEach(({ text }) => write("delete from mark where text = ?", text));
+    before.marks.filter(({ text }) => !marks.some((other) => other.text === text)).forEach(({ text }) => write("update mark set refused_ms = ? where text = ?", nowMilliseconds, text));
     if (answer !== null) write("update delivery set answer = ? where id = ?", insert("insert into message (project, author, author_bot, text, created_ms) select project, 'bot', bot, ?, ? from delivery where id = ?", answer, nowMilliseconds, id), id);
     if (holds) write("update session set held = ? where id = ? and ended_ms is null", holds, session);
     if (sendsAgain) write("insert into delivery (message, project, bot) select message, project, bot from delivery where id = ?", id);
@@ -105,7 +103,7 @@ export function createDeliveries(database: DatabaseSync, rules: DeliveryRules): 
 
   function pairWith(bot: number, other: number, nowMilliseconds: number): Pair {
     const sent = all(
-      "select mark.sending_ms from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message where mark.kind = 'message' and mark.sending_ms > ?1 and ((message.author_bot = ?2 and delivery.bot = ?3) or (message.author_bot = ?3 and delivery.bot = ?2))",
+      "select mark.sending_ms from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message where mark.kind = 'message' and mark.refused_ms is null and mark.sending_ms > ?1 and ((message.author_bot = ?2 and delivery.bot = ?3) or (message.author_bot = ?3 and delivery.bot = ?2))",
       nowMilliseconds - rules.pairWindowMilliseconds, bot, other,
     );
     const hold = one("select held_ms, released_ms from pair_hold where first_bot = ? and second_bot = ? order by id desc limit 1", ...pairOf(bot, other));
@@ -115,7 +113,7 @@ export function createDeliveries(database: DatabaseSync, rules: DeliveryRules): 
     };
   }
 
-  const openOf = (bot: number) => deliveriesWhere("delivery.bot = ? and delivery.ended_ms is null and delivery.state <> 'waiting'", bot)[0] ?? null;
+  const openOf = (bot: number) => deliveriesWhere("delivery.bot = ? and delivery.ended_ms is null and delivery.state <> 'waiting'", bot);
 
   function lineOf(bot: number, nowMilliseconds: number): Line {
     const row = one("select is_on, removing_ms, went_on_ms from bot where id = ? and removed_ms is null", bot);
@@ -126,7 +124,7 @@ export function createDeliveries(database: DatabaseSync, rules: DeliveryRules): 
       isPaused: one("select 1 from team where paused_ms is not null") !== undefined,
       isBotOn: row?.["is_on"] === 1 && row["removing_ms"] === null,
       session: session ? { id: Number(session["id"]), held: known(helds, session["held"]) } : null,
-      open: openOf(bot),
+      open: openOf(bot).find((delivery) => delivery.session === session?.["id"]) ?? null,
       waiting,
       lastTurns: all("select state, ended_ms from delivery where bot = ? and ended_ms is not null and state <> 'cancelled' order by ended_ms desc, id desc limit 2", bot).map((turn) => ({ hasFailed: turn["state"] === "failed", endedAtMilliseconds: Number(turn["ended_ms"]) })),
       wentOnAtMilliseconds: numberOrNull(row?.["went_on_ms"]),
