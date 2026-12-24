@@ -54,6 +54,9 @@ const doubts: Readonly<Record<CommandAction["kind"], string>> = {
   assignCard: cardDoubt,
   approveCard: cardDoubt,
   unapproveCard: cardDoubt,
+  listNotes: "Try again.",
+  addNote: "The note may have been saved. It is safe to run the same command again.",
+  removeNote: "The note may have been removed. It is safe to run the same command again.",
 };
 
 async function ask(socketPath: string, action: CommandAction): Promise<CommandAnswer> {
