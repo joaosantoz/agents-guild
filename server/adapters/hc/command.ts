@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import type { Readable } from "node:stream";
 import { TerminalsError } from "../../core/ports/terminals.ts";
 import { fieldsOf, textOf } from "./fields.ts";
@@ -42,15 +42,27 @@ const mostOutput = 64 * 1024 * 1024;
 // Each command has a group of its own, so Ctrl+C in the terminal of the server doesn't cut a send.
 export function runHc({ command, environment }: HcOptions, options: readonly string[], timeoutMilliseconds: number, signal?: AbortSignal): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, options, { env: environment, detached: true, stdio: ["ignore", "pipe", "pipe"], killSignal: "SIGKILL", ...(signal && { signal }) });
-    let problem: HcErrorKind | null = null;
-    const end = (kind: HcErrorKind) => {
-      problem ??= kind;
-      child.kill("SIGKILL");
-      child.stdout.destroy();
-      child.stderr.destroy();
-    };
+    const child: ChildProcess = spawn(command, options, { env: environment, detached: true, stdio: ["ignore", "pipe", "pipe"], killSignal: "SIGKILL", ...(signal && { signal }) });
+    const { stdout, stderr } = child;
     const timer = setTimeout(() => end("timeout"), timeoutMilliseconds);
+    let endedFor: "timeout" | "unknown" | null = null;
+    let readErrors = () => "";
+    const close = () => {
+      clearTimeout(timer);
+      stdout?.destroy();
+      stderr?.destroy();
+    };
+    const end = (reason: "timeout" | "unknown") => {
+      endedFor ??= reason;
+      child.kill("SIGKILL");
+      close();
+    };
+    child.on("error", () => {
+      close();
+      reject(new HcError(child.pid === undefined ? "not_started" : reportedKind(readErrors())));
+    });
+    // Without a free descriptor, Node gives a child without its streams.
+    if (!stdout || !stderr) return;
     const textOfStream = (stream: Readable) => {
       const parts: string[] = [];
       let size = 0;
@@ -61,16 +73,12 @@ export function runHc({ command, environment }: HcOptions, options: readonly str
       });
       return () => parts.join("");
     };
-    const output = textOfStream(child.stdout);
-    const errorOutput = textOfStream(child.stderr);
-    child.on("error", () => {
-      clearTimeout(timer);
-      reject(new HcError(child.pid === undefined ? "not_started" : reportedKind(errorOutput())));
-    });
+    const readOutput = textOfStream(stdout);
+    readErrors = textOfStream(stderr);
     child.on("close", (code) => {
       clearTimeout(timer);
-      if (problem === null && code === 0) return resolve(jsonOf(output()));
-      return reject(new HcError(problem ?? reportedKind(errorOutput())));
+      if (code === 0 && endedFor !== "unknown") return resolve(jsonOf(readOutput()));
+      return reject(new HcError(endedFor ?? reportedKind(readErrors())));
     });
   });
 }
