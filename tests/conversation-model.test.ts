@@ -3,6 +3,7 @@ import test from "node:test";
 import type { ConversationAnswer, ConversationEntry } from "../contract/conversation.ts";
 import { createConversationModel, type Position, type Read } from "../web/conversation/model.ts";
 import { conversationRequests } from "../web/conversation/requests.ts";
+import { moveAfter } from "../web/conversation/scroll.ts";
 import { emptyText, shownOf } from "../web/conversation/text.ts";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -129,6 +130,81 @@ test("each entry says where its text came from", () => {
   assert.equal(shownOf({ kind: "step", id: "2", atMilliseconds: 0, title: "s" }, "ana"), null);
   assert.equal(shownOf({ kind: "ended", id: "3", atMilliseconds: 0, how: "complete", reason: null }, "ana"), null);
   assert.equal(shownOf({ kind: "ended", id: "3", atMilliseconds: 0, how: "failed", reason: "limit" }, "ana")?.text, "The turn failed. limit");
+});
+
+test("another bot or a replaced file goes to the end, only in the answer that brought it", async () => {
+  const { model, last, shown, opened } = world();
+  await opened();
+  const first = shown();
+  assert.equal(moveAfter(null, first, false), "end");
+  void model.poll();
+  await last().answer(part(["new file"], { startsAgain: true, newer: "d/n1" }));
+  const replaced = shown();
+  assert.equal(moveAfter(first, replaced, false), "end");
+  void model.poll();
+  await last().answer(part([], { newer: "d/n1" }));
+  assert.equal(moveAfter(replaced, shown(), false), "stay");
+  void model.readOlder();
+  const before = shown();
+  await last().answer(part(["older"]));
+  assert.equal(moveAfter(before, shown(), false), "keepLine");
+  void model.poll();
+  const again = shown();
+  await last().answer(part(["third file"], { startsAgain: true, newer: "e/n1" }));
+  assert.equal(moveAfter(again, shown(), false), "end");
+});
+
+test("new text is offered above the end and followed at the end, and a hidden entry is no new text", async () => {
+  const { model, last, shown, opened } = world();
+  await opened();
+  const added = async (entry: ConversationEntry) => {
+    const before = shown();
+    void model.poll();
+    await last().answer({ kind: "done", answer: { entries: [entry], older: null, newer: "c/n1", hasNewer: false, startsAgain: false } });
+    return [moveAfter(before, shown(), false), moveAfter(before, shown(), true)];
+  };
+  assert.deepEqual(await added({ kind: "step", id: "s", atMilliseconds: 0, title: "look" }), ["stay", "end"]);
+  assert.deepEqual(await added({ kind: "ended", id: "e", atMilliseconds: 0, how: "complete", reason: null }), ["stay", "end"]);
+  assert.deepEqual(await added(reply("d")), ["offer", "end"]);
+});
+
+test("a late older part of one bot never shows under another that is at the same place", async () => {
+  const { model, last, ids, opened } = world();
+  await opened();
+  void model.readOlder();
+  const late = last();
+  await opened(2);
+  await late.answer(part(["of one"]));
+  assert.deepEqual(ids(), ["b", "c"]);
+});
+
+test("an older read that finds another file replaces the text, and the newer read of the old file is dropped", async () => {
+  const { model, last, ids, shown, opened } = world();
+  await opened();
+  void model.poll();
+  const newer = last();
+  void model.readOlder();
+  await last().answer(part(["new file"], { startsAgain: true, newer: "d/n1" }));
+  await newer.answer(part(["old file"]));
+  assert.deepEqual([ids(), shown().startedAgain, shown().newer], [["new file"], true, "d/n1"]);
+});
+
+test("choosing the bot that is shown reads nothing, and another bot goes to the end", async () => {
+  const { model, calls, shown, opened } = world();
+  await opened();
+  const first = shown();
+  void model.show(1);
+  assert.deepEqual([calls.length, shown()], [1, first]);
+  await opened(2);
+  assert.equal(moveAfter(first, shown(), false), "end");
+});
+
+test("at most four parts are read in a row", async () => {
+  const { model, calls, last, opened } = world();
+  await opened();
+  void model.poll();
+  for (const place of [2, 3, 4, 5]) await last().answer(part([`p${place}`], { newer: `c/n${place}`, hasNewer: true }));
+  assert.equal(calls.length, 5);
 });
 
 test("the position goes in the address, and an answer is read by its kind", async () => {

@@ -5,6 +5,7 @@ import type { Ask } from "../connection.ts";
 import { chosenBot } from "./chosen.ts";
 import { createConversationModel } from "./model.ts";
 import { conversationRequests } from "./requests.ts";
+import { moveAfter } from "./scroll.ts";
 import { emptyText, shownOf } from "./text.ts";
 
 const { team, ask } = defineProps<{ readonly team: NonNullable<TeamState>; readonly ask: Ask }>();
@@ -42,16 +43,13 @@ async function scrolled(): Promise<void> {
 watch(
   () => model.conversation.value,
   async (next, previous) => {
+    const move = moveAfter(previous, next, isAtEnd);
     const element = area.value;
-    const isOther = next?.bot !== previous?.bot || (next?.startedAgain && next.entries !== previous?.entries);
-    const addedAbove = !isOther && previous?.entries.length && next?.entries[0]?.id !== previous.entries[0]?.id;
     const fromTheEnd = element ? element.scrollHeight - element.scrollTop : 0;
-    const addedBelow = next?.entries.at(-1)?.id !== previous?.entries.at(-1)?.id;
-    if (isOther) isAtEnd = true;
     await nextTick();
-    if (addedAbove && !addedBelow && element) element.scrollTop = element.scrollHeight - fromTheEnd;
-    else if (isAtEnd) toEnd();
-    else if (addedBelow) hasNewBelow.value = true;
+    if (move === "end") toEnd();
+    else if (move === "keepLine" && element) element.scrollTop = element.scrollHeight - fromTheEnd;
+    else if (move === "offer") hasNewBelow.value = true;
   },
 );
 
