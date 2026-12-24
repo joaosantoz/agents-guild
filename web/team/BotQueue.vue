@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { BotQueue, HeldBox, OpenDelivery } from "../../contract/queue.ts";
-import { boxText, deliveryText, hiddenText } from "./queue-text.ts";
+import { boxText, deliveryText, emptyText, hiddenText } from "./queue-text.ts";
 import type { Refusal } from "./requests.ts";
 
 const { queue, name, now } = defineProps<{ readonly queue: BotQueue; readonly name: string; readonly now: number; readonly refusal: Refusal | null; readonly isSending: boolean }>();
@@ -14,7 +14,7 @@ const hidden = computed(() => hiddenText(queue));
 <template>
   <div class="queue">
     <div v-if="queue.box" class="held">
-      <p>{{ boxText(queue.box.because) }} Look at the terminal {{ queue.box.address }}, and empty the box before you press this.</p>
+      <p>{{ boxText(queue.box.because) }} {{ emptyText(queue.box.address) }}</p>
       <button type="button" :disabled="isSending" :aria-label="`The box of ${name} is empty`" @click="emit('emptyBox', queue.box)">The box is empty</button>
     </div>
     <p v-if="refusal" class="problem" role="alert">{{ refusal.message }}</p>

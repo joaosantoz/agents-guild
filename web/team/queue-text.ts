@@ -51,6 +51,8 @@ export function timeText(milliseconds: number, now: number): string {
 
 export const boxText = (because: BoxHeld): string => boxes[because] ?? "Its message box may have text.";
 
+export const emptyText = (address: string): string => `Before you press this, look at the terminal ${address}: erase any text in its message box, and close any open menu. Text that stays there goes out together with the next message.`;
+
 export function waitText(reason: WaitReason, now: number): string {
   switch (reason.kind) {
     case "boxMayHaveText":

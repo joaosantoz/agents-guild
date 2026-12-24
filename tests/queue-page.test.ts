@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import test from "node:test";
 import type { OpenDelivery, QueueView, WaitReason } from "../contract/queue.ts";
-import { boxText, cancelText, deliveryText, goOnText, hiddenText, pauseText, timeText, waitText } from "../web/team/queue-text.ts";
+import { boxText, cancelText, deliveryText, emptyText, goOnText, hiddenText, pauseText, timeText, waitText } from "../web/team/queue-text.ts";
 import { cancelDelivery, changePause, sayBoxIsEmpty } from "../web/team/requests.ts";
 import { run } from "./running.ts";
 import { fakeSession, until } from "./sessions.ts";
@@ -90,6 +90,7 @@ test("the held box says what may be in it, and the cancel says what is lost", ()
   assert.match(boxText("stopped"), /stopped message/);
   assert.match(boxText("typed text"), /typed text or an open menu/);
   assert.match(boxText("unconfirmed message"), /wasn't confirmed/);
+  assert.match(emptyText("t2"), /terminal t2: erase any text in its message box, and close any open menu/);
   assert.equal(cancelText(waiting), "The bot won't receive it.");
   assert.match(cancelText({ ...waiting, state: "unconfirmed" }), /may have received it/);
 });
