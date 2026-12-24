@@ -69,7 +69,7 @@ test("Devin: a summarized conversation comes in order, each message once, and th
   assert.deepEqual(short((await read()).entries), [`received ${header("one")}`, "reply Hello", "ended complete", `received ${header("two")}`]);
   const next = await read(position);
   assert.deepEqual([short(next.entries), next.startsAgain], [[`received ${header("two")}`], false]);
-  assert.deepEqual([await conversations.find(folder, "one", since), await conversations.find(folder, "two", since)], [{ conversation: "one", position: "start" }, { conversation: "one", position: "after:3" }]);
+  assert.deepEqual([await conversations.find(folder, "one", since), await conversations.find(folder, "two", since)], [{ conversation: "one", position: "start", arrivedAtMilliseconds: since }, { conversation: "one", position: "after:3", arrivedAtMilliseconds: since + 4000 }]);
   assert.equal(await conversations.find(folder, "three", since), null);
 });
 

@@ -27,4 +27,6 @@ export function problemWithText(text: string): string | null {
   return bytes > longestText ? `The message has ${bytes} bytes, and the limit is ${longestText}. Write the content in a file and send its path.` : null;
 }
 
-export const textToSend = (text: string, { mark, from }: HeaderOfText): string => `<guild id="${mark}" from="${from}">\n${escaped(withPlainLines(text).replaceAll(controls, ""))}\n</guild>`;
+export const cleaned = (text: string): string => escaped(withPlainLines(text).replaceAll(controls, ""));
+
+export const textToSend = (text: string, { mark, from }: HeaderOfText): string => `<guild id="${mark}" from="${from}">\n${cleaned(text)}\n</guild>`;

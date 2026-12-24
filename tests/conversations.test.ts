@@ -327,6 +327,28 @@ test("Droid: the conversation of a subagent isn't the one of the bot", async (co
   assert.equal((await conversations.find(folder, "one", since))?.conversation, "bot");
 });
 
+[claude, droid].forEach((kind) => test(`${kind.name}: a long output of a tool isn't parsed, and a long message is`, async (context) => {
+  const { write, conversations, folder } = filesOf(context, kind);
+  const long = "x".repeat(70_000);
+  write("one", [kind.toolResult(long), kind.received(`${long} "type":"tool_result" "type":"api-request-blob"`), kind.toolResult("short")]);
+  const { mock } = context.mock.method(JSON, "parse");
+  const { entries } = await conversations.read(folder, "one", null);
+  const lengths = mock.calls.map(({ arguments: [line] }) => String(line).length);
+  mock.restore();
+  assert.equal(entries.length, 1);
+  assert.deepEqual(lengths.map((length) => length > long.length), [true, false]);
+}));
+
+test("Claude Code: a long copy of a request isn't parsed", async (context) => {
+  const { write, conversations, folder } = filesOf(context, claude);
+  write("one", [{ type: "api-request-blob", content: "x".repeat(70_000) }, claude.received("hello")]);
+  const { mock } = context.mock.method(JSON, "parse");
+  await conversations.read(folder, "one", null);
+  const count = mock.callCount();
+  mock.restore();
+  assert.equal(count, 1);
+});
+
 ([[claude, droid], [droid, claude]] as const).forEach(([kind, other]) => test(`${kind.name}: a request begins only after the one before it ended, also one of ${other.name} or one that failed`, async (context) => {
   const [one, two] = [filesOf(context, kind), filesOf(context, other)];
   one.write("one", [kind.received(header("one"))]);

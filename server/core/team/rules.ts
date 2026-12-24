@@ -10,10 +10,10 @@ export const mostOpenings = 3;
 const longestStart = 90_000;
 
 export type Obstacle =
-  | { readonly kind: "folderMissing" }
+  | { readonly kind: "folderMissing" | "conversationUnreadable" }
   | { readonly kind: "agentInFolder" | "nameInUse"; readonly address: string };
 
-export type Problem = Obstacle | { readonly kind: "notOpened" | "notOurTerminal" };
+export type Problem = Obstacle | { readonly kind: "notOpened" | "agentNotConfigured" | "notOurTerminal" | "terminalsUnavailable" | "unexpected" };
 
 export type BotState =
   | { readonly kind: "off"; readonly reason: SessionBot["offReason"] }

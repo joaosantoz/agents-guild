@@ -59,7 +59,10 @@ export function createConversations({ root, folderName, uselessWhenLong, isSubag
     const isProof = (text: string) => entriesOf(parsed(text), 0).some((entry) => entry.kind === "received" && marksIn(entry.text).includes(mark));
     for (const { path } of await newestFirst(await placeOf(folder), sinceMilliseconds)) {
       const line = await findLastLine(path, mark, isProof);
-      if (line && !isSubagent(parsed((await readFirstLine(path)) ?? ""))) return { conversation: basename(path, ending), position: `${line.start}:${timeOf(parsed(line.text), 0)}` };
+      if (line && !isSubagent(parsed((await readFirstLine(path)) ?? ""))) {
+        const arrivedAtMilliseconds = timeOf(parsed(line.text), 0);
+        return { conversation: basename(path, ending), position: `${line.start}:${arrivedAtMilliseconds}`, arrivedAtMilliseconds };
+      }
     }
     return null;
   };
