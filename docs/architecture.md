@@ -250,7 +250,7 @@ The PTY itself costs little: a letter came back in 0.6 ms on the Mac and 0.8 ms 
 | --- | --- |
 | After a crash, a terminal with `--keep` came back as a shell at the same address, and the shell ran the message as a command. In some runs the first send failed with `unavailable` and the next one reached the shell | Never use `--keep`. Never send again by itself |
 | A terminal without `--keep`, whose program is the agent, ends with it, and `hc send` refuses it | Send only to [terminals that end with their agent](#which-terminals-receive-messages) |
-| With text typed and forgotten in the box, `hc send` waits `draft_wait` seconds, then sends both texts together | Hold the message while our own terminal has text without Enter. End a send after 10 s, before `draft_wait` |
+| With text typed and forgotten in the box, `hc send` waits `draft_wait` seconds, then sends both texts together | Hold the message while our own terminal may have text or an open menu. End a send after 10 s, before `draft_wait` |
 | A send that is killed while it waits types nothing, on the same machine and over SSH. **If the connection is frozen at that moment, the workspace doesn't hear of it, and types the message later, together with the text in the box** | A send that we ended counts as "not confirmed" and holds the terminal |
 | `started: false` came back after the text had been typed | It isn't a refusal. It counts as "not confirmed" |
 
@@ -283,7 +283,7 @@ The app sends nothing to a terminal whose box may have text that it doesn't know
 | --- | --- |
 | a message is "not confirmed" | proof that it arrived, the user, or a new terminal |
 | the agent was stopped, with the Stop button or with Esc or Ctrl+C typed in our terminal. The agent may put the stopped message back in the box | the user, or a new terminal |
-| our terminal has typed text without Enter | Enter, the user, or a new terminal |
+| our terminal may have typed text or an open menu | [a turn that begins with the Enter](#what-an-enter-releases), the user, or a new terminal |
 
 The user releases it with one button, "The box is empty", after looking at the terminal. The same button covers text that was typed and erased, which the app can't tell from text that is still there.
 
@@ -292,6 +292,40 @@ The app doesn't see text typed, or a Stop made, in Herdr or in another window. F
 Version 1 keeps this in memory. After the server starts, it doesn't know what happened to the terminals that already existed, so it asks about the box once for each one, before its first message. A terminal is new only if the server saw Herdr create it, so one that was created while its workspace wasn't connected is asked about too. The clocks of the two machines aren't compared.
 
 The rules above have a cost for the user: an agent opened by hand inside a shell, as Herdr does, can be watched and typed into, but has no message box. If that agent ends, its shell stays at the same address and would run the message.
+
+### What an Enter releases
+
+An Enter doesn't always send the text of the box: after `/model` it opens a menu, where a message would be lost and its own Enter would choose an option. `hc` doesn't show the menu, so the terminal stays held until something shows that the text left the box.
+
+| The agent, in the list of `hc`, at the Enter | What releases the text |
+| --- | --- |
+| stopped: `idle`, `done` or `error` | a turn that the server sees begin within 2 s. If something was typed after the Enter, that turn releases nothing |
+| `working` | the Enter itself, but only for common text. The turn that comes next proves nothing, because it may belong to a message that was already waiting in the agent |
+| `blocked`, with a question open | the Enter releases only the text typed during the question. A draft from before it stays held |
+| unknown, or the workspace or the list isn't connected | nothing |
+
+Text is common if the box was empty before it and it was typed or pasted without arrows, Tab, Backspace or another special key. It can't begin with `/`, `!`, `#` or `?`, also after spaces, nor have an `@`.
+
+During a question, arrows, Tab, space and one digit choose an answer and hold nothing. Any other text holds the terminal at once. Pasted text counts as text, even one digit.
+
+An Enter in an empty box holds nothing. After `/clear` and other commands without a turn, the user says that the box is empty.
+
+These gaps stay open:
+
+- Text typed after an answer, before `hc` says that the question closed, counts as part of the answer. An Enter in that moment releases it, and a draft made only of digits, spaces, tabs or arrows isn't seen.
+- If the agent begins a turn by itself within 2 s of an Enter that opened a menu, the terminal is released with the menu open.
+- A menu that opens with common text while the agent works isn't seen. We know of none.
+
+We typed these keys in Claude Code 2.1.358 with `hc` 0.1.23 and a made-up API, once for each case, and then sent a message. Droid and Devin follow the same rule and weren't tested.
+
+| Keys, then Enter | `hc` after the Enter | The message sent next |
+| --- | --- | --- |
+| `hello` or `!ls` | `working` after 11 to 22 ms, then `done` | arrived |
+| `see @REA`, with or without the list of files open | `working` after 7 to 12 ms, then `done` | arrived |
+| `/model` | still `idle`, with the menu open | was lost, and its Enter chose an option and saved it as the default model |
+| `/clear`, or nothing | still `idle` | arrived |
+| `/model` while the agent worked | `done` when the turn ended, with the menu open | was lost |
+| `see @REA` while the agent worked | still `working`, without `done` between the two turns | arrived |
 
 ### Who says that a message was sent
 

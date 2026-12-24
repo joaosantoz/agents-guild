@@ -16,7 +16,7 @@ const message = { id: "1", address: "vm/t1", createdAtMilliseconds: 5000, text: 
 function world({ known = true } = {}) {
   const sent: { readonly text: string; readonly onlyIfIdle: boolean }[] = [];
   const interrupted: string[] = [];
-  const now = { terminal: idle as Terminal | null, isReachable: true, answers: true, report: async (): Promise<SendReport> => ({ kind: "started" }), read: null as null | (() => Promise<Terminal | null>), interrupt: async () => {} };
+  const now = { terminal: idle as Terminal | null, isReachable: true, answers: true, report: async (): Promise<SendReport> => ({ kind: "started" }), read: null as null | (() => Promise<Terminal | null>), interrupt: async () => {}, isListed: true, milliseconds: 0 };
   let changes = 0;
   const messages = createMessages({
     terminals: {
@@ -28,6 +28,8 @@ function world({ known = true } = {}) {
     isReachable: () => now.isReachable,
     answers: async () => now.answers,
     onChange: () => void (changes += 1),
+    listed: () => (now.isListed ? now.terminal : null),
+    now: () => now.milliseconds,
   });
   if (known) messages.created(session);
   let count = 0;
@@ -106,7 +108,7 @@ test("a message that waits can be asked again with the same id, also when hc saw
 test("a message that waited doesn't go after the terminal was typed in or stopped", async () => {
   const { messages, now, sent, held } = world();
   const uses = [
-    async () => ["/model", "\r"].forEach((keys) => messages.typed(session, keys)),
+    async () => ["look", "\r"].forEach((keys) => messages.typed(session, keys)),
     async () => void (await messages.stop("vm/t1", 5000), messages.release("vm/t1", 5000)),
   ];
   for (const [index, use] of uses.entries()) {
@@ -193,19 +195,22 @@ test("a terminal that this server didn't see start is held until a person releas
   assert.deepEqual([held(), await send(), sent.length, changes()], [null, { kind: "sent" }, 1, 1]);
 });
 
-test("typed text holds until Enter, and a key that is typed while the terminal is read counts", async () => {
+test("typed text holds until its turn begins, and a key that is typed while the terminal is read counts", async () => {
   const { send, messages, now, sent, held, changes } = world();
   messages.typed(session, "a");
   messages.typed(session, "b");
   assert.deepEqual([held(), changes()], ["typedText", 2]);
   messages.typed(session, "\r");
+  now.terminal = inState("working");
+  messages.terminalsChanged();
   assert.equal(held(), null);
+  now.terminal = idle;
   now.read = async () => (messages.typed(session, "a"), idle);
   assert.equal((await send()).kind, "refused");
   assert.equal(sent.length, 0);
 });
 
-const after = (...keys: readonly string[]) => keys.reduce(afterKeys, untouched);
+const after = (...keys: readonly string[]) => keys.reduce((box, key) => afterKeys(box, key, "working"), untouched);
 
 test("Esc and Ctrl+C hold the terminal, and Enter doesn't release a stop", () => {
   for (const key of ["\u001b", "\u0003"]) assert.equal(after(key, "\r").wasStopped, true);
@@ -217,8 +222,8 @@ test("Esc and Ctrl+C hold the terminal, and Enter doesn't release a stop", () =>
 
 test("what xterm.js answers by itself is not typed text", () => {
   const answers = ["\u001b]10;rgb:ffff/ffff/ffff\u001b\\", "\u001b]11;rgb:0000/0000/0000\u001b\\", "\u001b]12;rgb:ffff/ffff/ffff\u0007", "\u001b[?1;2c", "\u001b[>0;276;0c", "\u001b[0n", "\u001b[24;80R", "\u001b[?2004;1$y", "\u001b[8;24;80t", "\u001bP1$r0m\u001b\\", "\u001b[I"];
-  answers.forEach((answer) => assert.equal(afterKeys(untouched, answer), untouched, JSON.stringify(answer)));
-  for (const typed of ["\u001b[?1;2cls", "\u001b[1;5C", "\u001bOR", "\u001bb"]) assert.equal(afterKeys(untouched, typed).hasTypedText, true);
+  answers.forEach((answer) => assert.equal(afterKeys(untouched, answer, "stopped"), untouched, JSON.stringify(answer)));
+  for (const typed of ["\u001b[?1;2cls", "\u001b[1;5C", "\u001bOR", "\u001bb"]) assert.equal(afterKeys(untouched, typed, "stopped").hasTypedText, true);
 });
 
 test("Stop presses only in a working or asking agent, and holds the terminal also when the answer is lost", async () => {
@@ -234,4 +239,134 @@ test("Stop presses only in a working or asking agent, and holds the terminal als
   now.interrupt = () => Promise.reject(new Error("example"));
   assert.deepEqual(await messages.stop("vm/t1", 5000), { kind: "unconfirmed" });
   assert.deepEqual([interrupted, held()], [["t1", "t1"], "stopped"]);
+});
+
+const down = "\u001b[B";
+const paste = (text: string) => `\u001b[200~${text}\u001b[201~`;
+type Step = string | { readonly state?: "idle" | "working" | "done" | "blocked" | "error" | "unknown"; readonly turn?: number; readonly wait?: number; readonly isListed?: boolean; readonly isReachable?: boolean };
+const works: Step = { state: "working" };
+const ends: Step = { state: "done", turn: 2 };
+const asks: Step = { state: "blocked" };
+const stops: Step = { state: "idle" };
+
+function play(steps: readonly Step[]) {
+  const made = world();
+  for (const step of steps) {
+    if (typeof step === "string") made.messages.typed(session, step);
+    if (typeof step === "string") continue;
+    const { state, turn, wait = 0, ...rest } = step;
+    made.now.milliseconds += wait;
+    Object.assign(made.now, rest);
+    const terminal = made.now.terminal ?? idle;
+    made.now.terminal = { ...terminal, turn: turn ?? terminal.turn, status: state === undefined ? terminal.status : { state, program: "droid", blockedKind: null, message: null } };
+    made.messages.terminalsChanged();
+  }
+  return made;
+}
+
+const free: Readonly<Record<string, readonly Step[]>> = {
+  "text and Enter begin a turn": [..."look", "\r", works],
+  "a turn so short that only its number is seen": [..."look", "\r", ends],
+  "a turn after an error": [{ state: "error" }, ..."look", "\r", works],
+  "a turn that begins at the limit": [..."look", "\r", { ...works, wait: 2000 }],
+  "a command that begins a turn": [..."!ls", "\r", works],
+  "a second Enter before the turn is seen": [..."look", "\r", "\r", works],
+  "Enter in an empty box": ["\r"],
+  "Enter in an empty box, and then a text that begins a turn": ["\r", ..."look", "\r", works],
+  "Enter in an empty box, and then plain text while the agent works": ["\r", works, ..."look", "\r"],
+  "Enter in an empty box while the agent works, and then plain text": [works, "\r", ..."look", "\r"],
+  "/model, and later a text that begins a turn": [..."/model", "\r", { wait: 9000 }, ..."look", "\r", works],
+  "plain text while the agent works": [works, ..."look at a/b, is it 1 of 2?", "\r"],
+  "pasted text while the agent works": [works, paste("one\r\n\ttwo"), "\r"],
+  "accents and emoji while the agent works": [works, "é", "🙂", "\r"],
+  "two texts while the agent works": [works, ..."one", "\r", ..."two", "\r"],
+  "a digit answers a question": [asks, "1"],
+  "arrows, Tab, space and Enter answer a question": [asks, down, `${down}\u001bOA`, "\t", " ", "\r"],
+  "an arrow alone during a question": [asks, down],
+  "Tab alone during a question": [asks, "\t"],
+  "space alone during a question": [asks, " "],
+  "two questions in a row, without a change of state": [asks, "1", down, "\r", "2"],
+  "a written answer": [asks, ..."no 1", "\r"],
+  "text right after the digit, sent while the agent works": [asks, "1", ..."ok", works, "\r"],
+  "text right after the digit, which begins a turn": [asks, "1", ..."ok", stops, "\r", works],
+};
+const held: Readonly<Record<string, readonly Step[]>> = {
+  "text without Enter": [..."look", works, ends],
+  "/model opens a menu": [..."/model", "\r", { wait: 9000 }],
+  "/model, and Enter chooses an option": [..."/model", "\r", { wait: 500 }, down, "\r", { wait: 9000 }],
+  "a turn that begins too late": [..."look", "\r", { ...works, wait: 2001 }],
+  "a turn that begins too late, seen by the next key": [..."/model", "\r", { wait: 2001 }, works, "\r"],
+  "plain text after an Enter without a turn": [..."look", "\r", { wait: 9000 }, works, ..."more", "\r"],
+  "a paste with a control character": [works, paste("a\u0007b"), "\r"],
+  "text typed after Enter, before the turn is seen": [..."look", "\r", "x", works],
+  "a menu opened before the turn of the earlier text is seen": [..."look", "\r", ..."/model", "\r", works, ends],
+  "/model while the agent works": [works, ..."/model", "\r", ends],
+  "/model while the agent works, and a message that waited in the agent begins a turn": [works, ..."/model", "\r", ends, works, { state: "done", turn: 3 }],
+  "plain text after /model": [works, ..."/model", "\r", ..."look", "\r", ends],
+  "plain text after /model opened with the agent stopped": [..."/model", "\r", { wait: 9000 }, works, ..."look", "\r"],
+  "spaces before a command": [works, "  ", ..."/model", "\r"],
+  "a pasted command": [works, paste(" /model"), "\r"],
+  "a paste that arrives in two parts": [works, "\u001b[200~one", "two\u001b[201~", "\r"],
+  ...Object.fromEntries(["!ls", "#note", "?", "see @REA", paste("see @REA")].map((text) => [`${JSON.stringify(text)} while the agent works`, [works, ...(text.length > 12 ? [text] : text), "\r"]])),
+  ...Object.fromEntries([down, "\t", "\u007f", "\u0012", "\u001bb"].map((key) => [`text with the key ${JSON.stringify(key)} while the agent works`, [works, "a", key, "b", "\r"]])),
+  "a line broken with a backslash": [works, "a\\", "\r"],
+  "a broken line at the end of a paste in two parts": ["\u001b[200~one", "two\\\u001b[201~", "\r", works],
+  "Enter without the list of hc": [..."look", { isListed: false }, "\r", { isListed: true }, works],
+  "Enter while the workspace isn't connected": [works, ..."look", { isReachable: false }, "\r"],
+  "Enter with a state that hc doesn't know": [..."look", { state: "unknown" }, "\r", works],
+  "an answer without the list of hc leaves the draft": [..."look", asks, { isListed: false }, "\r", { isListed: true }, stops],
+  "a draft from before the question, after a digit": ["d", asks, "1", works],
+  "a draft from before the question, after a written answer": ["d", asks, ..."no", "\r", works],
+  "a written answer without Enter": [asks, ..."no", works],
+  "a broken line in the answer": [asks, "no\\", "\r"],
+  "a pasted digit during a question": [asks, paste("1")],
+  "two digits together during a question": [asks, "12"],
+  "text right after the digit": [asks, "1", ..."ok", stops],
+  "a command right after the digit": [asks, "1", ..."/mo", works, ..."del", "\r"],
+  "that text with a broken line": [asks, "1", "ok\\", stops, "\r", works],
+  "a digit after the question": [asks, "1", stops, "1"],
+};
+
+Object.entries(free).forEach(([name, steps]) =>
+  test(`the box works after: ${name}`, async () => {
+    const { messages, now, send, sent } = play(steps);
+    assert.equal(messages.heldBecause(session), null);
+    now.terminal = idle;
+    assert.deepEqual([await send(), sent.length], [{ kind: "sent" }, 1]);
+  }));
+
+Object.entries(held).forEach(([name, steps]) =>
+  test(`the box is held after: ${name}`, async () => {
+    const { messages, now, send, sent } = play(steps);
+    Object.assign(now, { isReachable: true, isListed: true, terminal: { ...idle, turn: 9 } });
+    assert.deepEqual([await send(), sent.length], [{ kind: "refused", reason: "The terminal may have typed text or an open menu. Nothing was typed." }, 0]);
+    messages.release("vm/t1", 5000);
+    messages.terminalsChanged();
+    assert.deepEqual([await send(), sent.length], [{ kind: "sent" }, 1]);
+  }));
+
+test("a message that waited in the page isn't typed in a menu, and a turn releases no Stop", async () => {
+  const { messages, now, sent } = play([works]);
+  assert.deepEqual(await messages.send(message), { kind: "waiting" });
+  [..."/model", "\r"].forEach((key) => messages.typed(session, key));
+  now.terminal = idle;
+  assert.equal((await messages.send(message)).kind, "refused");
+  assert.equal(sent.length, 0);
+  for (const stop of ["\u001b", "\u0003"]) assert.equal(play([..."look", stop, "\r", works]).held(), "stopped");
+});
+
+test("the box is empty forgets an Enter that waited for its turn", () => {
+  const { messages, now, held: heldNow } = play([..."look", "\r"]);
+  messages.release("vm/t1", 5000);
+  [..."more", "\r"].forEach((key) => messages.typed(session, key));
+  now.terminal = inState("working");
+  messages.terminalsChanged();
+  assert.equal(heldNow(), null);
+});
+
+test("a key looks at the list of hc before it counts, even if the change wasn't told yet", () => {
+  const { messages, now, held: heldNow } = play([..."look", "\r"]);
+  now.terminal = inState("working");
+  [..."more", "\r"].forEach((key) => messages.typed(session, key));
+  assert.equal(heldNow(), null);
 });
