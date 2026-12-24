@@ -6,6 +6,7 @@ import { createRoomQueue, type RoomQueue } from "./room-queue.ts";
 import type { RoomTurnsStore } from "../../core/ports/room-turns.ts";
 import { createRoomTurnsStore } from "./room-turns.ts";
 import { inTransaction } from "./rows.ts";
+import { createUserCalls, type UserCalls } from "./user-calls.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
 
@@ -15,6 +16,7 @@ export type Deliveries = {
   readonly releasePairsOf: (bot: number, nowMilliseconds: number) => void;
   readonly tellOff: (bot: number, reason: OffReason, nowMilliseconds: number) => void;
   readonly rooms: RoomQueue;
+  readonly userCalls: UserCalls;
   readonly queue: QueueStore;
 };
 
@@ -59,6 +61,7 @@ function sentOf(row: Row): Sent {
 export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deliveries {
   const rooms = createRoomQueue(database, rules.rooms);
   const turns = createRoomTurnsStore(database);
+  const userCalls = createUserCalls(database, rules.user);
   const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
   const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
   const insert = (sql: string, ...values: readonly SQLInputValue[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
@@ -130,6 +133,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
     return { kind: "called", delivery: insert("insert into delivery (message, project, bot) select message, project, bot from delivery where id = ?", delivery) };
   }
 
+  const botOf = (delivery: number) => Number(one("select bot from delivery where id = ?", delivery)?.["bot"]);
   const roomOf = (delivery: number) => numberOrNull(one("select room from delivery where id = ?", delivery)?.["room"]);
 
   function save(before: Delivery, asked: Change, nowMilliseconds: number): SavedChange {
@@ -149,6 +153,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
     if (inRoom) write("update delivery set answer = ? where id = ?", inRoom.message, id);
     inRoom?.told?.bots.forEach((bot) => writeAsApp(projectOf(bot), bot, inRoom.told?.text ?? "", nowMilliseconds));
     if (answer !== null && room === null) write("update delivery set answer = ? where id = ?", insert("insert into message (project, author, author_bot, text, created_ms) select project, 'bot', bot, ?, ? from delivery where id = ?", answer, nowMilliseconds, id), id);
+    if (answer !== null && (room === null || inRoom?.message)) userCalls.save(botOf(id), answer, { delivery: id }, nowMilliseconds);
     if (holds) write("update session set held = ? where id = ? and ended_ms is null", holds, session);
     if (room !== null) rooms.follow(before, change, room);
     if (notice && room === null) saveNotice(notice, nowMilliseconds);
@@ -242,6 +247,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
       beginCount: (nowMilliseconds) => write("update team set counting_since_ms = ?", nowMilliseconds),
       savePasses: (passes, nowMilliseconds) => inTransaction(database, () => passes.forEach((delivery) => rooms.pass(delivery, nowMilliseconds))),
     },
+    userCalls,
     queue: {
       sentWith: (bot, marks) =>
         all(
@@ -319,6 +325,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
           bots.forEach((bot) => {
             write("insert into delivery (message, project, bot) values (?, ?, ?)", message, project, bot);
             releasePairsOf(bot, nowMilliseconds);
+            userCalls.close("chat", bot, nowMilliseconds);
           });
           return { kind: "saved", message };
         }),

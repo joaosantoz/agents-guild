@@ -37,6 +37,8 @@ import { createTeamRestores } from "./core/team/restores.ts";
 import { createSessions } from "./core/team/sessions.ts";
 import { createDelivering, type Delivering } from "./core/team/delivering.ts";
 import { followLongWaits } from "./core/team/long-waits.ts";
+import { createInbox } from "./core/team/inbox.ts";
+import { userRules } from "./core/team/user-calls.ts";
 import { createTeamQueue, type TeamQueue } from "./core/team/team-queue.ts";
 import { acceptsTasksAt, followWorkspaces } from "./core/workspaces/live.ts";
 import { CommandSocketError, commandFileOf, openCommandSocket, socketPathOf } from "./http/command.ts";
@@ -51,6 +53,7 @@ import { restoreRoutes } from "./http/restores.ts";
 import { boardRoutes } from "./http/board.ts";
 import { changesRoutes } from "./http/changes.ts";
 import { taskRoutes } from "./http/tasks.ts";
+import { inboxRoutes } from "./http/inbox.ts";
 import { roomRoutes } from "./http/rooms.ts";
 import { createTeamReader, teamRoutes } from "./http/team.ts";
 import { createTerminalSockets } from "./http/terminals.ts";
@@ -142,7 +145,7 @@ async function teamOf(team: Configuration["team"]): Promise<OpenTeam | null> {
   if (!team) return null;
   try {
     socketPathOf(team.folder);
-    return await openTeam({ folder: team.folder, now: Date.now, rules: deliveryRules });
+    return await openTeam({ folder: team.folder, now: Date.now, rules: team.user === null ? deliveryRules : { ...deliveryRules, user: userRules(team.user) } });
   } catch (error) {
     throw startErrorOf(error);
   }
@@ -230,6 +233,7 @@ async function start(path: string): Promise<void> {
   const programs = programsOf(configured);
   const runningTeam = configuration.team && team && createTeam({ folder: configuration.team.folder, team, terminals, agents, programs, live: () => listedTerminals(), messages, isConnected: () => isConnected(), onChange: source.changed });
   const restores = team && runningTeam && createTeamRestores({ store: team.restores, onChange: runningTeam.queue.changed, now: Date.now });
+  const inbox = team && runningTeam && createInbox({ store: team.inbox, onChange: runningTeam.queue.changed, now: Date.now });
   const readTeam = runningTeam && restores && createTeamReader(runningTeam.live, runningTeam.queue, restores, [...programs.keys()], writeLog);
   const board = team && announced(team.board, source.changed);
   const boardPage = team && board && createBoardPage({ store: board, pageStore: team.boardPage, projects: team.store.projects, botsOf: team.store.bots, now: Date.now });
@@ -254,7 +258,7 @@ async function start(path: string): Promise<void> {
     port: configuration.port,
     access,
     page,
-    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? teamRoutes(runningTeam.live, runningTeam.queue) : []), ...(restores ? restoreRoutes(restores) : []), ...(boardPage ? boardRoutes(boardPage) : []), ...(notesPage ? noteRoutes(notesPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
+    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? teamRoutes(runningTeam.live, runningTeam.queue) : []), ...(restores ? restoreRoutes(restores) : []), ...(inbox ? inboxRoutes(inbox) : []), ...(boardPage ? boardRoutes(boardPage) : []), ...(notesPage ? noteRoutes(notesPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
     sockets: [source.route, attached.route],
     log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
   }).catch((error: unknown) => {

@@ -7,7 +7,7 @@ import { inTransaction } from "./rows.ts";
 
 const postOf = (room: number, text: string) => ({ room, author: { kind: "user" }, text, depth: 0 }) as const;
 
-export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf, rooms: queue }: Deliveries, rules: RoomRules): RoomStore {
+export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf, rooms: queue, userCalls }: Deliveries, rules: RoomRules): RoomStore {
   const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
   const exists = (sql: string, ...values: readonly SQLInputValue[]) => one(sql, ...values) !== undefined;
   const write = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).run(...values);
@@ -72,6 +72,7 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
         changeAll("delivery.room = ? and delivery.state = 'waiting'", id, rules.closed("roomRemoved"), nowMilliseconds);
         write("delete from member where room = ?", id);
         write("update room set removed_ms = ? where id = ?", nowMilliseconds, id);
+        userCalls.close("room", id, nowMilliseconds);
         return "removed";
       }),
 
@@ -106,6 +107,7 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
         const { message } = queue.post(postOf(room, text), nowMilliseconds);
         write("update message set request = ? where id = ?", request, message);
         calls.bots.forEach((bot) => releasePairsOf(bot, nowMilliseconds));
+        userCalls.close("room", room, nowMilliseconds);
         return { kind: "saved", message, bots: calls.bots };
       }),
 
@@ -122,6 +124,7 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
         });
         if (refusal) return { kind: refusal };
         write("update mention set made_ms = ?, passed_ms = null where carried_by = ? and waits = 0", nowMilliseconds, delivery);
+        write("update delivery set inbox_done_ms = coalesce(inbox_done_ms, ?) where id = ?", nowMilliseconds, delivery);
         queue.waitAgain(delivery);
         return queue.deliver(room, bot);
       }),
