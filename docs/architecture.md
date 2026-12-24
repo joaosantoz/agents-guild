@@ -92,7 +92,7 @@ Dotted lines are the team, which comes after version 1.
 | Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to begin a conversation with a chosen id and how to resume it | `droid`, `devin`, and `claude` for the team |
 | Conversations | which conversation received a message and where in it, what was written since a position, in parts, and if a conversation exists | `claude`, `droid`, `devin` |
 | Machines | the list, turn on, turn off, the date of deletion | `coder` |
-| Worktrees | check the base and the branch, create the worktree | `git`, which runs through the port of terminals |
+| Worktrees | check the base and the branch, create the worktree, and read what a task changed, only when someone asks | `git`, which runs through the port of terminals |
 | Store | the queue, the rooms and the board of the team | `node:sqlite` |
 | Processes | the parents of a process, to know which bot runs the command | `ps` |
 | Folders | the real path of the folder of a bot, and a new file in it that never replaces one that exists | `files` |

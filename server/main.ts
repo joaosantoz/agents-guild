@@ -15,6 +15,7 @@ import { TeamDatabaseError } from "./adapters/sqlite/files.ts";
 import { openTeam, type OpenTeam } from "./adapters/sqlite/team.ts";
 import { ConfigurationError, readConfiguration, type Configuration } from "./configuration.ts";
 import { followAgents } from "./core/agents/live.ts";
+import { createChanges } from "./core/tasks/changes.ts";
 import { createTasks } from "./core/tasks/tasks.ts";
 import { createBotCreation } from "./core/team/bots.ts";
 import { createTeamCommand } from "./core/team/command.ts";
@@ -30,6 +31,7 @@ import { readPage, type Page } from "./http/page.ts";
 import { workspaceRoutes } from "./http/workspaces.ts";
 import { createAccess, startServer } from "./http/server.ts";
 import { applicationStateOf, createStateSource } from "./http/state.ts";
+import { changesRoutes } from "./http/changes.ts";
 import { taskRoutes } from "./http/tasks.ts";
 import { teamRoutes } from "./http/team.ts";
 import { createTerminalSockets } from "./http/terminals.ts";
@@ -167,7 +169,7 @@ async function start(path: string): Promise<void> {
     port: configuration.port,
     access,
     page,
-    routes: [...taskRoutes(tasks, options), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(liveTeam ? teamRoutes(liveTeam, [...programs.keys()]) : [])],
+    routes: [...taskRoutes(tasks, options), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(liveTeam ? teamRoutes(liveTeam, [...programs.keys()]) : [])],
     sockets: [source.route, attached.route],
     log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
   }).catch((error: unknown) => {

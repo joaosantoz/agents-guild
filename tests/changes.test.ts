@@ -1,0 +1,229 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import test, { type TestContext } from "node:test";
+import { fileLimit } from "../server/adapters/git/changes.ts";
+import { createWorktrees } from "../server/adapters/git/worktrees.ts";
+import { createTerminals } from "../server/adapters/hc/terminals.ts";
+import type { Terminal } from "../server/core/ports/terminals.ts";
+import type { Changes, FileChange } from "../server/core/ports/worktrees.ts";
+import { createChanges } from "../server/core/tasks/changes.ts";
+import { changesRoutes } from "../server/http/changes.ts";
+import { createRepository } from "./repositories.ts";
+import { fakeSession, privateSession, realHc, type Session } from "./sessions.ts";
+
+const author = ["-c", "user.name=Example", "-c", "user.email=example@example.com"];
+
+function fixture(context: TestContext, start: (context: TestContext) => Session = fakeSession) {
+  const session = start(context);
+  const repository = createRepository(session.folder);
+  const { git } = repository;
+  writeFileSync(`${repository.path}/kept`, "one\ntwo\nthree\n");
+  writeFileSync(`${repository.path}/moved`, "a\nb\nc\nd\ne\n");
+  writeFileSync(`${repository.path}/removed`, "gone\n");
+  git("add", ".");
+  git(...author, "commit", "--quiet", "--message=files");
+  const base = git("rev-parse", "HEAD");
+  const tree = `${session.folder}/tree`;
+  git("worktree", "add", "--quiet", "-b", "task", tree, base);
+  const inTree = (...options: readonly string[]) => git("-C", tree, ...options);
+  const write = (name: string, content: string | Uint8Array) => writeFileSync(`${tree}/${name}`, content);
+  const worktrees = createWorktrees(createTerminals(session.options));
+  const read = async () => {
+    const changes = await worktrees.changesSince(null, tree, base);
+    return changes.kind === "changes" ? changes : assert.fail(changes.kind);
+  };
+  return { ...repository, session, base, tree, inTree, write, worktrees, read };
+}
+
+const byPath = ({ files }: Extract<Changes, { readonly kind: "changes" }>) => Object.fromEntries(files.map(({ path, ...file }) => [path, file]));
+const change = (kind: FileChange["kind"], lines: FileChange["lines"], previousPath: string | null = null) => ({ kind, lines, previousPath });
+const counted = (added: number, removed: number) => ({ added, removed });
+
+// The content of every file under .git, so that a write of any kind shows.
+function gitFolder(path: string): string {
+  const entries = readdirSync(`${path}/.git`, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
+  return entries.map((entry) => `${entry.parentPath}/${entry.name}`).toSorted().map((file) => `${file} ${createHash("sha256").update(readFileSync(file)).digest("hex")} ${statSync(file).mtimeMs}`).join("\n");
+}
+
+const hc = realHc();
+const sessions: readonly { readonly name: string; readonly skip: string | false; readonly start: (context: TestContext) => Session }[] = [
+  { name: "false hc", skip: false, start: fakeSession },
+  { name: "real hc", skip: hc === null && "hc isn't installed", start: (context) => privateSession(context, hc ?? "") },
+];
+
+sessions.forEach(({ name, skip, start }) => {
+  test(`${name}: every kind of change is listed, committed or not, and nothing is written`, { skip }, async (context) => {
+    const { path, inTree, write, read, tree } = fixture(context, start);
+    write("committed", "1\n2\n");
+    inTree("add", "committed");
+    inTree(...author, "commit", "--quiet", "--message=agent");
+    write("kept", "one\n2\nthree\nfour\n");
+    write("new", "x\ny");
+    write("empty", "");
+    write("image", new Uint8Array([0, 1, 2, 0]));
+    write("-a name\nwith a break", "z\n");
+    write("-", "z\n");
+    rmSync(`${tree}/removed`);
+    inTree("mv", "moved", "renamed to");
+    const before = gitFolder(path);
+    assert.deepEqual(byPath(await read()), {
+      committed: change("added", counted(2, 0)),
+      kept: change("modified", counted(2, 1)),
+      removed: change("removed", counted(0, 1)),
+      "renamed to": change("renamed", counted(0, 0), "moved"),
+      new: change("added", counted(2, 0)),
+      empty: change("added", counted(0, 0)),
+      image: change("added", "binary"),
+      "-a name\nwith a break": change("added", counted(1, 0)),
+      "-": change("added", counted(1, 0)),
+    });
+    assert.equal(gitFolder(path), before);
+  });
+});
+
+test("a task that changed nothing says so, also after a file was only touched and the base moved on", async (context) => {
+  const { path, git, tree, read } = fixture(context);
+  writeFileSync(`${path}/later`, "later\n");
+  git("add", "later");
+  git(...author, "commit", "--quiet", "--message=later");
+  utimesSync(`${tree}/kept`, new Date(0), new Date(0));
+  const before = gitFolder(path);
+  assert.deepEqual(await read(), { kind: "changes", files: [], leftOut: 0 });
+  assert.equal(gitFolder(path), before);
+});
+
+test("a binary file that changed is told apart", async (context) => {
+  const { write, read } = fixture(context);
+  write("kept", new Uint8Array([0, 1]));
+  assert.deepEqual(byPath(await read()), { kept: change("modified", "binary") });
+});
+
+test("a worktree that was removed, or a folder inside another repository, has no changes to show", async (context) => {
+  const { path, tree, base, worktrees } = fixture(context);
+  mkdirSync(`${path}/inside`);
+  assert.deepEqual(await worktrees.changesSince(null, `${path}/inside`, base), { kind: "noWorktree" });
+  rmSync(tree, { recursive: true });
+  assert.deepEqual(await worktrees.changesSince(null, tree, base), { kind: "noWorktree" });
+});
+
+test("a base that isn't a whole commit of the repository is unknown", async (context) => {
+  const { tree, base, worktrees, inTree } = fixture(context);
+  const wrong = ["", "HEAD", "main", "--output=x", base.slice(0, 39), `${base}0`, "0".repeat(40), inTree("rev-parse", "HEAD:kept")];
+  for (const commit of wrong) assert.deepEqual(await worktrees.changesSince(null, tree, commit), { kind: "unknownBase" }, commit);
+});
+
+test("no program of the repository runs, and the lines of a filtered file aren't counted", async (context) => {
+  const { session, path, git, tree, write, read } = fixture(context);
+  const program = `${session.folder}/program`;
+  writeFileSync(program, `#!/bin/sh\ntouch ${session.folder}/executed\ncat\n`);
+  chmodSync(program, 0o700);
+  for (const name of ["large", "a=b"]) {
+    git("config", `filter.${name}.clean`, program);
+    git("config", `filter.${name}.smudge`, program);
+    git("config", `filter.${name}.process`, program);
+    git("config", `filter.${name}.required`, "true");
+  }
+  git("config", "diff.external", program);
+  git("config", "diff.text.textconv", program);
+  git("config", "core.fsmonitor", program);
+  writeFileSync(`${path}/.git/info/attributes`, "kept filter=large diff=text\nstored filter=a=b\nmoved diff=text\n");
+  write("kept", "other\n");
+  write("moved", "other\n");
+  write("stored", "new\n");
+  utimesSync(`${tree}/removed`, new Date(0), new Date(0));
+  assert.deepEqual(byPath(await read()), { kept: change("modified", "notCounted"), moved: change("modified", counted(1, 5)), stored: change("added", "notCounted") });
+  assert.equal(existsSync(`${session.folder}/executed`), false);
+});
+
+test("a new link is listed, and nothing of where it goes is read", async (context) => {
+  const { session, tree, read } = fixture(context);
+  mkdirSync(`${session.folder}/outside`);
+  writeFileSync(`${session.folder}/outside/secret`, "secret\n");
+  symlinkSync(`${session.folder}/outside`, `${tree}/folder`);
+  symlinkSync(`${session.folder}/outside/secret`, `${tree}/to-file`);
+  assert.deepEqual(byPath(await read()), { "to-file": change("added", "notCounted"), folder: change("added", "notCounted") });
+});
+
+test("a large new file and another repository inside aren't counted", async (context) => {
+  const { git, tree, write, read } = fixture(context);
+  write("large", "line\n".repeat(300_000));
+  git("init", "--quiet", `${tree}/nested`);
+  writeFileSync(`${tree}/nested/file`, "x\n");
+  assert.deepEqual(byPath(await read()), { large: change("added", "notCounted"), "nested/": change("added", "notCounted") });
+});
+
+test("a submodule is not entered", async (context) => {
+  const { session, git, tree, worktrees, inTree } = fixture(context);
+  git("init", "--quiet", `${session.folder}/other`);
+  git("-C", `${session.folder}/other`, ...author, "commit", "--quiet", "--allow-empty", "--message=other");
+  inTree("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", `${session.folder}/other`, "sub");
+  inTree(...author, "commit", "--quiet", "--message=sub");
+  // A filter that only the submodule has would run if Git looked inside it.
+  git("-C", `${session.folder}/other`, ...author, "commit", "--quiet", "--allow-empty", "--message=later");
+  writeFileSync(`${tree}/sub/file`, "x\n");
+  inTree("-C", "sub", "add", "file");
+  inTree("-C", "sub", ...author, "commit", "--quiet", "--message=file");
+  inTree("add", "sub");
+  inTree(...author, "commit", "--quiet", "--message=sub file");
+  const program = `${session.folder}/program`;
+  writeFileSync(program, `#!/bin/sh\ntouch ${session.folder}/executed\ncat\n`);
+  chmodSync(program, 0o700);
+  inTree("-C", "sub", "config", "filter.inside.clean", program);
+  writeFileSync(`${session.folder}/attributes`, "file filter=inside\n");
+  inTree("-C", "sub", "config", "core.attributesFile", `${session.folder}/attributes`);
+  utimesSync(`${tree}/sub/file`, new Date(0), new Date(0));
+  assert.deepEqual(await worktrees.changesSince(null, tree, inTree("rev-parse", "HEAD")), { kind: "changes", files: [], leftOut: 0 });
+  assert.equal(existsSync(`${session.folder}/executed`), false);
+});
+
+test("with more files than the limit, the answer says how many were left out", async (context) => {
+  const { write, read, tree } = fixture(context);
+  rmSync(`${tree}/removed`);
+  Array.from({ length: fileLimit + 20 }, (_, index) => write(`new-${index}`, "x\n"));
+  const { files, leftOut } = await read();
+  assert.deepEqual([files.length, leftOut], [fileLimit, 21]);
+});
+
+test("a list of names longer than the limit of bytes is cut, and still counted", async (context) => {
+  const { write, read, inTree, tree } = fixture(context);
+  const names = Array.from({ length: 700 }, (_, index) => `${"n".repeat(200)}-${index}`);
+  names.forEach((name) => write(name, "x\n"));
+  const untracked = await read();
+  assert.deepEqual([untracked.files.length, untracked.leftOut], [fileLimit, names.length - fileLimit]);
+  inTree("add", ".");
+  renameSync(`${tree}/kept`, `${tree}/kept again`);
+  const tracked = await read();
+  assert.deepEqual([tracked.files.length, tracked.files.length + tracked.leftOut], [fileLimit, names.length + 2]);
+});
+
+const terminalOf = (labels: Record<string, string>) => ({ session: { address: { machine: "coder.example", terminal: "t3" }, createdAtMilliseconds: 7 }, directory: "/trees/a", labels }) as unknown as Terminal;
+
+test("the folder and the base come from the terminal of the task", async () => {
+  const asked: unknown[] = [];
+  const answer = { kind: "noWorktree" } as const;
+  const changesOf = (labels: Record<string, string> | null) =>
+    createChanges({ terminals: { read: async () => labels && terminalOf(labels) }, worktrees: { changesSince: async (...given) => (asked.push(given), answer) } });
+  const task = { "guild.branch": "a", "guild.base": "abc" };
+  assert.equal(await changesOf(task)("coder.example/t3", 7), answer);
+  assert.deepEqual(asked, [["coder.example", "/trees/a", "abc"]]);
+  assert.equal(await changesOf(task)("coder.example/t3", 8), null);
+  assert.equal(await changesOf(task)("/trees/a", 7), null);
+  assert.equal(await changesOf({ "guild.base": "abc" })("coder.example/t3", 7), null);
+  assert.equal(await changesOf(null)("coder.example/t3", 7), null);
+  assert.deepEqual(await changesOf({ "guild.branch": "a" })("coder.example/t3", 7), { kind: "unknownBase" });
+  assert.equal(asked.length, 1);
+});
+
+async function answerOf(changesOf: Parameters<typeof changesRoutes>[0]) {
+  const [route = assert.fail("no route")] = changesRoutes(changesOf);
+  return route.answer({ parameters: { address: "t3" }, query: new URLSearchParams("createdAtMilliseconds=7"), body: null });
+}
+
+test("the route answers the changes, a task that isn't listed and a failure without its text", async () => {
+  assert.deepEqual(await answerOf(async (address, created) => (address === "t3" && created === 7 ? { kind: "unknownBase" } : null)), { status: 200, body: { kind: "unknownBase" } });
+  assert.equal((await answerOf(async () => null)).status, 404);
+  const failed = await answerOf(async () => Promise.reject(new Error("/a/path")));
+  assert.equal(failed.status, 502);
+  assert.doesNotMatch(JSON.stringify(failed), /path/);
+});
