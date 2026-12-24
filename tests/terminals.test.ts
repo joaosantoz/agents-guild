@@ -36,17 +36,19 @@ sessions.forEach(({ name, skip, start }) => {
     const address = await terminals.open(newTerminal);
     const terminal = await terminals.read(address);
     assert.ok(terminal);
-    assert.deepEqual({ ...terminal, session: null, foregroundProgram: null }, {
-      session: null, isLive: true, endsWithProgram: true, isProgramRunning: true, name: "example", title: "", directory: "/", command: newTerminal.command,
-      foregroundProgram: null, labels: newTerminal.labels, hasReportedStatus: false, status: null, statusChangedAtMilliseconds: null, turn: 0,
+    assert.deepEqual({ ...terminal, session: null, foregroundProgram: null, foregroundDirectory: null }, {
+      session: null, isLive: true, end: null, endsWithProgram: true, isProgramRunning: true, name: "example", title: "", directory: "/", command: newTerminal.command,
+      foregroundProgram: null, foregroundDirectory: null, labels: newTerminal.labels, hasReportedStatus: false, status: null, statusChangedAtMilliseconds: null, turn: 0,
     });
     await until(() => changes.some((change) => change.kind === "replaced" && change.terminal.session.createdAtMilliseconds === terminal.session.createdAtMilliseconds));
 
     session.run("label", formatAddress(address), "where=here");
     await until(() => changes.some((change) => change.kind === "updated" && change.fields.labels?.where === "here"));
-    session.run("kill", formatAddress(address));
+    assert.deepEqual((await terminals.list()).map(({ name: title, isLive }) => [title, isLive]), [["first", true], ["example", true]]);
+    await terminals.close(address);
     await until(() => updated("isLive", false));
-    assert.equal((await terminals.read(address))?.isLive, false);
+    assert.deepEqual((await terminals.read(address))?.end, { reason: "killed", exitCode: null });
+    assert.equal((await terminals.list()).find(({ name: title }) => title === "example")?.isLive, false);
     session.run("rm", formatAddress(address));
     await until(() => changes.some(({ kind }) => kind === "removed"));
     assert.equal(await terminals.read(address), null);
@@ -71,6 +73,7 @@ sessions.forEach(({ name, skip, start }) => {
     await assert.rejects(terminals.open({ ...newTerminal, name: "other", machine: "nowhere" }), { kind: "machine_unknown" });
     await assert.rejects(terminals.read({ machine: "nowhere", terminal: "t1" }), { kind: "machine_unknown" });
     assert.equal(await terminals.read({ machine: null, terminal: "t99" }), null);
+    await assert.rejects(terminals.close({ machine: null, terminal: "t99" }), { kind: "not_found" });
     assert.deepEqual(await terminals.machines(), []);
   });
 });
@@ -87,6 +90,14 @@ test("real hc: a kept terminal that loses its program is seen without one, and t
   await until(() => updated("isProgramRunning", false));
   session.run("keep", text, "--off");
   await until(() => updated("endsWithProgram", true));
+});
+
+test("a list that hc doesn't answer is an error, never an empty one", async (context) => {
+  const session = fakeSession(context);
+  for (const answer of [{ code: 1 }, { output: "not JSON\n" }]) {
+    answers(session, answer);
+    await assert.rejects(createTerminals(session.options).list(), { kind: "unavailable" });
+  }
 });
 
 test("the arguments of hc are a list, with the options before the program", async (context) => {

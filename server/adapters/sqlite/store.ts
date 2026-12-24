@@ -1,6 +1,7 @@
 import { realpathSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import { areNested } from "../../core/ports/folders.ts";
 import { longestDescription, type NewBot, type NewProject, type Store } from "../../core/ports/store.ts";
 import { inTransaction } from "./rows.ts";
 
@@ -17,7 +18,7 @@ function realFolder(folder: string): string | null {
   return isFolder ? realpathSync.native(folder) : null;
 }
 
-export function createStore(database: DatabaseSync, copyDaily: Store["copyDaily"]): Store {
+export function createStore(database: DatabaseSync, teamFolder: string, copyDaily: Store["copyDaily"]): Store {
   const exists = (sql: string, ...values: readonly (string | number)[]) => database.prepare(sql).get(...values) !== undefined;
   const insert = (sql: string, ...values: readonly (string | number)[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
   const isNameTaken = (project: number, name: string, except: number) => exists("select 1 from bot where project = ? and name = ? and id <> ? and removed_ms is null", project, name, except);
@@ -51,7 +52,9 @@ export function createStore(database: DatabaseSync, copyDaily: Store["copyDaily"
         if (isTooLong(description)) return { kind: "descriptionTooLong" };
         const place = realFolder(folder);
         if (place === null) return { kind: "folderNotFound" };
+        if (areNested(place, teamFolder)) return { kind: "folderOfTeam" };
         if (exists("select 1 from bot where folder = ? and removed_ms is null", place)) return { kind: "folderTaken" };
+        if (database.prepare("select folder from bot where removed_ms is null").all().some((row) => areNested(place, String(row["folder"])))) return { kind: "folderOverlapsBot" };
         if (!reusesFolder && exists("select 1 from bot where folder = ?", place)) return { kind: "folderOfRemovedBot" };
         return { kind: "created", id: insert("insert into bot (project, name, agent, folder, description, created_ms) values (?, ?, ?, ?, ?, ?)", project, name, agent, place, description, nowMilliseconds) };
       }),

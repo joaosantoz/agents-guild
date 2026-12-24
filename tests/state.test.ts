@@ -19,8 +19,8 @@ const thirdAgent: Agent = {
   titleOf: ({ title }) => title,
 };
 const terminal: Terminal = {
-  session: { address: { machine: "coder.example", terminal: "t1" }, createdAtMilliseconds: 1000 }, isLive: true, endsWithProgram: true, isProgramRunning: true, name: null, title: "Example", directory: "/", command: ["third", "Example"],
-  foregroundProgram: "third", labels: {}, hasReportedStatus: true, status: { state: "working", program: "third", blockedKind: null, message: null }, statusChangedAtMilliseconds: 2000, turn: 0,
+  session: { address: { machine: "coder.example", terminal: "t1" }, createdAtMilliseconds: 1000 }, isLive: true, end: null, endsWithProgram: true, isProgramRunning: true, name: null, title: "Example", directory: "/", command: ["third", "Example"],
+  foregroundProgram: "third", foregroundDirectory: "/", labels: {}, hasReportedStatus: true, status: { state: "working", program: "third", blockedKind: null, message: null }, statusChangedAtMilliseconds: 2000, turn: 0,
 };
 const known = (value: KnownWorkspaces) => ({ known: () => value });
 const running = known({ kind: "listed", workspaces: [{ name: "example", machine: "coder.example", template: "base", state: "running", deletionAtMilliseconds: null }] });

@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { formatAddress, parseAddress } from "../../core/ports/address.ts";
-import type { CommandResult, Following, NewTerminal, RemoteCommand, TerminalChange, Terminals } from "../../core/ports/terminals.ts";
+import type { CommandResult, Following, NewTerminal, RemoteCommand, Terminal, TerminalChange, Terminals } from "../../core/ports/terminals.ts";
 import { HcError, type HcOptions, jsonOf, runHc } from "./command.ts";
 import { createEventReader } from "./events.ts";
 import { fieldsOf, numberOf, textOf } from "./fields.ts";
@@ -8,6 +8,7 @@ import { machinesOf, terminalOf } from "./records.ts";
 
 const readTimeout = 10_000;
 const openTimeout = 30_000;
+const closeTimeout = 15_000;
 const answerDelay = 15_000;
 
 function follow({ command, environment }: HcOptions, onChange: (change: TerminalChange) => void): Following {
@@ -34,6 +35,19 @@ function follow({ command, environment }: HcOptions, onChange: (change: Terminal
   return { ended, stop };
 }
 
+async function list(options: HcOptions): Promise<readonly Terminal[]> {
+  const answer = Promise.withResolvers<readonly Terminal[]>();
+  const following = follow(options, (change) => change.kind === "everything" && answer.resolve(change.terminals));
+  void following.ended.then(() => answer.reject(new HcError("unavailable")));
+  const timer = setTimeout(() => answer.reject(new HcError("timeout")), readTimeout);
+  try {
+    return await answer.promise;
+  } finally {
+    clearTimeout(timer);
+    following.stop();
+  }
+}
+
 function openOptions({ machine, name, directory, labels, command }: NewTerminal): readonly string[] {
   const place = machine === null ? [] : [`--on=${machine}`];
   const marks = Object.entries(labels).map(([label, value]) => `--label=${label}=${value}`);
@@ -51,7 +65,7 @@ async function run(options: HcOptions, { machine, directory, command, timeoutSec
   return { exitCode, output: decoded(answer.stdout), errorOutput: decoded(answer.stderr) };
 }
 
-export function createTerminals(options: HcOptions): Pick<Terminals, "follow" | "read" | "machines" | "open" | "run"> {
+export function createTerminals(options: HcOptions): Pick<Terminals, "follow" | "read" | "list" | "machines" | "open" | "close" | "run"> {
   return {
     follow: (onChange) => follow(options, onChange),
     read: async (address) => {
@@ -64,10 +78,14 @@ export function createTerminals(options: HcOptions): Pick<Terminals, "follow" | 
       if (terminal === null) throw new HcError("unknown");
       return terminal;
     },
+    list: () => list(options),
     machines: async () => {
       const answer = await runHc(options, ["machine", "ls", "--json"], readTimeout);
       if (!Array.isArray(fieldsOf(answer).machines)) throw new HcError("unknown");
       return machinesOf(answer);
+    },
+    close: async (address) => {
+      await runHc(options, ["kill", "--json", formatAddress(address)], closeTimeout);
     },
     run: (command) => run(options, command),
     open: async (terminal) => {

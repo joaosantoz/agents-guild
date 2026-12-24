@@ -27,7 +27,7 @@ export type LiveAgent = {
   readonly branch: string | null;
 };
 
-export const labels = { team: "guild.team", repository: "guild.repository", branch: "guild.branch" } as const;
+export const labels = { team: "guild.team", session: "guild.session", repository: "guild.repository", branch: "guild.branch" } as const;
 
 export function whyNoMessageBox(terminal: Terminal, reachable: boolean, agents: readonly Agent[]): NoMessageBox | null {
   if (!reachable) return "unreachable";

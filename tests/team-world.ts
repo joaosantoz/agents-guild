@@ -1,0 +1,120 @@
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import type { TestContext } from "node:test";
+import { createClaude } from "../server/adapters/claude/agent.ts";
+import { createDroid } from "../server/adapters/droid/agent.ts";
+import { createFolders } from "../server/adapters/files/folders.ts";
+import { openTeam } from "../server/adapters/sqlite/team.ts";
+import { type Address, formatAddress } from "../server/core/ports/address.ts";
+import type { Conversations } from "../server/core/ports/conversations.ts";
+import { type NewTerminal, type Terminal, type TerminalEnd, TerminalsError, type Terminals } from "../server/core/ports/terminals.ts";
+import { createSessions, type Sessions } from "../server/core/team/sessions.ts";
+import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
+
+const nothingOpen = async (): Promise<void> => undefined;
+
+type Ports = Pick<Terminals, "list" | "read" | "open" | "close">;
+
+export class FakeTerminals implements Ports {
+  records: readonly Terminal[] = [];
+  isReachable = true;
+  opened: readonly NewTerminal[] = [];
+  closed: readonly string[] = [];
+  onOpen: (open: () => Address) => Promise<Address> = async (open) => open();
+  onList: () => void = () => undefined;
+  ignoresClose = false;
+
+  private require(): void {
+    if (!this.isReachable) throw new TerminalsError("unavailable", false);
+  }
+
+  add(changes: Partial<Terminal>): Terminal {
+    const terminal: Terminal = {
+      session: { address: { machine: null, terminal: `t${this.records.length + 1}` }, createdAtMilliseconds: 1000 + this.records.length },
+      isLive: true, end: null, endsWithProgram: true, isProgramRunning: true, name: null, title: "", directory: "/", command: ["/bin/zsh", "-i"], foregroundProgram: "zsh", foregroundDirectory: null,
+      labels: {}, hasReportedStatus: false, status: null, statusChangedAtMilliseconds: null, turn: 0, ...changes,
+    };
+    this.records = [...this.records, terminal];
+    return terminal;
+  }
+
+  change(address: string, changes: Partial<Terminal>): void {
+    this.records = this.records.map((terminal) => (formatAddress(terminal.session.address) === address ? { ...terminal, ...changes } : terminal));
+  }
+
+  finish(address: string, end: TerminalEnd): void {
+    this.change(address, { isLive: false, end });
+  }
+
+  live(): readonly Terminal[] {
+    return this.records.filter(({ isLive }) => isLive);
+  }
+
+  async list(): Promise<readonly Terminal[]> {
+    this.require();
+    this.onList();
+    return this.records;
+  }
+
+  async read(address: Address): Promise<Terminal | null> {
+    this.require();
+    return this.records.find(({ session }) => formatAddress(session.address) === formatAddress(address)) ?? null;
+  }
+
+  async open(terminal: NewTerminal): Promise<Address> {
+    this.require();
+    this.opened = [...this.opened, terminal];
+    return this.onOpen(() => {
+      if (this.live().some(({ name }) => name === terminal.name)) throw new TerminalsError("name_taken", true);
+      return this.add({ name: terminal.name, directory: terminal.directory, labels: terminal.labels, command: terminal.command, foregroundProgram: "claude" }).session.address;
+    });
+  }
+
+  async close(address: Address): Promise<void> {
+    this.require();
+    this.closed = [...this.closed, formatAddress(address)];
+    if (!this.ignoresClose) this.finish(formatAddress(address), { reason: "killed", exitCode: null });
+  }
+}
+
+export type World = {
+  readonly folder: string;
+  readonly path: string;
+  readonly terminals: FakeTerminals;
+  readonly files: Set<string>;
+  readonly found: { conversation: string | null };
+  readonly clock: { now: number };
+  readonly start: () => Promise<Sessions>;
+  readonly rows: (sql: string) => readonly unknown[];
+  readonly write: (sql: string) => void;
+};
+
+export async function world(context: TestContext, terminals = new FakeTerminals()): Promise<World> {
+  const folder = temporaryFolder(context);
+  ["ana", "bia"].forEach((name) => mkdirSync(join(folder, name, "inside"), { recursive: true }));
+  const clock = { now: 1_000_000 };
+  const files = new Set<string>();
+  const found: { conversation: string | null } = { conversation: null };
+  const conversations: Conversations = {
+    exists: async (place, conversation) => files.has(`${place} ${conversation}`),
+    find: async () => (found.conversation === null ? null : { conversation: found.conversation, position: "0:0" }),
+    read: () => assert.fail("nothing is read"),
+  };
+  const ids = Array.from({ length: 20 }, (_item, index) => `conversation-${index + 1}`).values();
+  let close: () => Promise<void> = nothingOpen;
+  const start = async () => {
+    await close();
+    const team = await openTeam({ folder: join(folder, "team"), now: () => clock.now });
+    close = team.close;
+    if (!team.store.projects().length) {
+      team.store.createProject({ name: "one", cardPrefix: "ONE" });
+      ["ana", "bia"].forEach((name) => assert.equal(team.store.createBot({ project: 1, name, agent: "claude", folder: join(folder, name), description: "", reusesFolder: false }, clock.now).kind, "created"));
+    }
+    const claude = createClaude(["claude"]);
+    return createSessions({ team: team.id, store: team.store, sessions: team.sessions, terminals, folders: createFolders(), agents: [claude, createDroid(["droid"])], programs: new Map([["claude", { agent: claude, conversations }]]), now: () => clock.now, newConversation: () => ids.next().value ?? assert.fail() });
+  };
+  context.after(() => close());
+  const path = join(folder, "team", "team.db");
+  return { folder, path, terminals, files, found, clock, start, rows: (sql) => rowsIn(path, sql), write: (sql) => writeIn(path, sql) };
+}
