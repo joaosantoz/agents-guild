@@ -93,6 +93,28 @@ test("a task that changed nothing says so, also after a file was only touched an
   assert.equal(gitFolder(path), before);
 });
 
+test("files that were only touched are never counted, also past the limit of bytes", async (context) => {
+  const { git, tree, inTree, write, worktrees } = fixture(context);
+  const names = Array.from({ length: 500 }, (_, index) => `${"t".repeat(200)}-${String(index).padStart(5, "0")}`);
+  names.forEach((name) => write(name, "x\n"));
+  write("image", new Uint8Array([0, 1]));
+  inTree("add", ".");
+  inTree(...author, "commit", "--quiet", "--message=many");
+  const base = git("-C", tree, "rev-parse", "HEAD");
+  [...names, "image"].forEach((name) => utimesSync(`${tree}/${name}`, new Date(0), new Date(0)));
+  assert.deepEqual(await worktrees.changesSince(null, tree, base), { kind: "changes", files: [], leftOut: 0 });
+  write(names.at(-1) ?? "", "changed\n");
+  assert.deepEqual(await worktrees.changesSince(null, tree, base), { kind: "changes", files: [{ path: names.at(-1), previousPath: null, kind: "modified", lines: counted(1, 1) }], leftOut: 0 });
+});
+
+test("a change that keeps the size, made in the same second as the index, is seen", async (context) => {
+  const { write, read, inTree } = fixture(context);
+  write("kept", "one\ntwo\nthree\n");
+  inTree("add", "kept");
+  write("kept", "one\ntwo\nTHREE\n");
+  assert.deepEqual(byPath(await read()), { kept: change("modified", counted(1, 1)) });
+});
+
 test("a binary file that changed is told apart", async (context) => {
   const { write, read } = fixture(context);
   write("kept", new Uint8Array([0, 1]));
@@ -115,6 +137,7 @@ test("a base that isn't a whole commit of the repository is unknown", async (con
 
 test("no program of the repository runs, and the lines of a filtered file aren't counted", async (context) => {
   const { session, path, git, tree, write, read } = fixture(context);
+  mkdirSync(`${path}/.git/hooks`, { recursive: true });
   const program = `${session.folder}/program`;
   writeFileSync(program, `#!/bin/sh\ntouch ${session.folder}/executed\ncat\n`);
   chmodSync(program, 0o700);
@@ -127,6 +150,8 @@ test("no program of the repository runs, and the lines of a filtered file aren't
   git("config", "diff.external", program);
   git("config", "diff.text.textconv", program);
   git("config", "core.fsmonitor", program);
+  writeFileSync(`${path}/.git/hooks/post-index-change`, readFileSync(program));
+  chmodSync(`${path}/.git/hooks/post-index-change`, 0o700);
   writeFileSync(`${path}/.git/info/attributes`, "kept filter=large diff=text\nstored filter=a=b\nmoved diff=text\n");
   write("kept", "other\n");
   write("moved", "other\n");
