@@ -1,0 +1,138 @@
+import { randomUUID } from "node:crypto";
+import { join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import type { Store } from "../../core/ports/store.ts";
+import { copyBeforeMigration, copyDaily, hasCopies, removeUnfinishedCopies } from "./copies.ts";
+import { byteAt, entryAt, messageOf, preparePrivateFile, preparePrivateFolder, TeamDatabaseError } from "./files.ts";
+import { migrate, readMigrations, versionOf, type Migration } from "./migrations.ts";
+import { becomeOwner } from "./owner.ts";
+import { inTransaction, numberOf, requireIntact, tablesOf, textOf } from "./rows.ts";
+import { createStore } from "./store.ts";
+
+export type TeamOptions = {
+  readonly folder: string;
+  readonly now: () => number;
+  readonly migrations?: readonly Migration[];
+};
+
+export type OpenTeam = {
+  readonly store: Store;
+  readonly close: () => Promise<void>;
+};
+
+const formatByte = 18;
+const rollbackFormat = 1;
+
+function refuseChangesOfAnotherFile(path: string): void {
+  if (byteAt(path, formatByte) !== rollbackFormat || !entryAt(`${path}-wal`)?.size) return;
+  throw new TeamDatabaseError("unreadable", `${path} is a copy, and ${path}-wal has changes of another file. Move away ${path}-wal and ${path}-shm, and start again`);
+}
+
+function versionOfFile(path: string): number {
+  refuseChangesOfAnotherFile(path);
+  const database = new DatabaseSync(path, { readOnly: true });
+  try {
+    requireIntact(database);
+    const version = versionOf(database);
+    if (version === 0 && tablesOf(database).length) throw new Error("it has tables and no version of this app");
+    if (version > 0 && !tablesOf(database).includes("team")) throw new Error("it has no team");
+    return version;
+  } catch (error) {
+    throw new TeamDatabaseError("unreadable", `${path} isn't a database of a team, or it is damaged. Nothing was changed: ${messageOf(error)}`);
+  } finally {
+    database.close();
+  }
+}
+
+function savedVersion(path: string, copies: string, known: number): number {
+  const version = entryAt(path)?.size ? versionOfFile(path) : 0;
+  if (version > known) throw new TeamDatabaseError("newer", `${path} has version ${version}, and this app knows up to ${known}. Use the newer app`);
+  const isEmpty = version === 0;
+  if (isEmpty && (hasCopies(copies) || (!entryAt(path)?.size && entryAt(`${path}-wal`)?.size))) {
+    throw new TeamDatabaseError("missing", `${path} is missing or empty, but the team had data. Put a file of ${copies} in its place, or choose another folder`);
+  }
+  return version;
+}
+
+const settings = [
+  ["synchronous", 2],
+  ["fullfsync", 1],
+  ["checkpoint_fullfsync", 1],
+  ["foreign_keys", 1],
+] as const;
+
+export function openDatabase(path: string): DatabaseSync {
+  const database = new DatabaseSync(path, { timeout: 5000 });
+  settings.forEach(([name, value]) => database.exec(`pragma ${name} = ${value}`));
+  const isReady = textOf(database, "pragma journal_mode = wal") === "wal" && settings.every(([name, value]) => numberOf(database, `pragma ${name}`) === value);
+  if (isReady) return database;
+  database.close();
+  throw new TeamDatabaseError("unreadable", `${path} doesn't accept the way that the team saves its data`);
+}
+
+async function migrateAll(database: DatabaseSync, version: number, migrations: readonly Migration[], copies: string, nowMilliseconds: number): Promise<void> {
+  const pending = migrations.slice(version);
+  if (version > 0) nameTeam(database);
+  const [first] = pending;
+  if (first && version > 0) await copyBeforeMigration(database, copies, first.number, nowMilliseconds);
+  pending.forEach((migration) => migrate(database, migration));
+}
+
+function nameTeam(database: DatabaseSync): void {
+  database.prepare("insert into team (only_row, id) select 1, ? where not exists (select 1 from team)").run(randomUUID());
+}
+
+function startCopy(database: DatabaseSync, nowMilliseconds: number): void {
+  inTransaction(database, () => {
+    if (numberOf(database, "select is_copy from team") === 0) return;
+    database.prepare("update delivery set state = 'cancelled', reason = 'restored from a copy, may have been sent', ended_ms = ? where state = 'waiting'").run(nowMilliseconds);
+    database.exec("update delivery set state = 'unconfirmed', reason = 'restored from a copy' where state = 'sending'");
+    database.prepare("update session set ended_ms = ? where ended_ms is null").run(nowMilliseconds);
+    database.prepare("update team set id = ?, is_copy = 0").run(randomUUID());
+  });
+}
+
+async function openOwned(folder: string, now: () => number, migrations: readonly Migration[]): Promise<{ readonly database: DatabaseSync; readonly copies: string }> {
+  const path = join(folder, "team.db");
+  const copies = join(folder, "copies");
+  preparePrivateFolder(copies);
+  removeUnfinishedCopies(copies);
+  const version = savedVersion(path, copies, migrations.length);
+  preparePrivateFile(path);
+  const database = openDatabase(path);
+  try {
+    await migrateAll(database, version, migrations, copies, now());
+    nameTeam(database);
+    startCopy(database, now());
+    return { database, copies };
+  } catch (error) {
+    database.close();
+    throw error;
+  }
+}
+
+export async function openTeam({ folder: givenFolder, now, migrations = readMigrations() }: TeamOptions): Promise<OpenTeam> {
+  const folder = resolve(givenFolder);
+  preparePrivateFolder(folder);
+  const owner = becomeOwner(join(folder, "owner.db"));
+  try {
+    const { database, copies } = await openOwned(folder, now, migrations);
+    let lastCopy: Promise<unknown> = Promise.resolve();
+    const copyInTurn = (day: string) => {
+      const copy = lastCopy.then(() => copyDaily(database, copies, day));
+      lastCopy = copy.catch(() => undefined);
+      return copy;
+    };
+    return {
+      store: createStore(database, copyInTurn),
+      close: async () => {
+        await lastCopy;
+        database.close();
+        owner.close();
+      },
+    };
+  } catch (error) {
+    owner.close();
+    throw error;
+  }
+}

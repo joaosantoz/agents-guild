@@ -310,7 +310,7 @@ sequenceDiagram
 - **An interrupted turn also holds its session, whoever stopped it.** The queue sees it without knowing about the Stop: the message is in the conversation, the agent stopped, and the turn has no end. The reasons to hold a terminal are saved in its session, so they survive a restart.
 - **A `failed` turn holds nothing.** The errors 400 and 429 of the API left the box of Claude Code empty. With a hold, a limit of use reached at night would stop the bot until the user came back.
 - **The queue types only in terminals that this server opened for the bot,** and only if they [can receive messages](#which-terminals-receive-messages). It compares `address` and `created_ms` with the session saved in the database.
-- **`sending` is on disk before the text leaves.** The database uses `synchronous = full`.
+- **`sending` is on disk before the text leaves.** The database uses `synchronous = full`, and also `fullfsync` and `checkpoint_fullfsync`: without them, macOS can leave the data in the memory of the disk, and a power cut would lose it. They change nothing on Linux.
 - **In doubt, the app never sends it again.** No message is promised to arrive exactly once. The promise is that none is repeated by the app and none disappears without a notice.
 - A bot waits for its current turn to end before it receives the next message, also from the user. To interrupt, the user types in the terminal or presses Stop.
 - The app says that a bot stopped only after its status leaves `working`.
@@ -389,6 +389,7 @@ erDiagram
   MESSAGE ||--o{ DELIVERY : "goes out as"
   BOT ||--o{ DELIVERY : receives
   SESSION |o--o{ DELIVERY : "gets it in"
+  DELIVERY ||--o{ MARK : "keeps every"
   DELIVERY |o--o| MESSAGE : "is answered by"
   BOT |o--o{ CARD : "works on"
   PROJECT {
@@ -402,6 +403,7 @@ erDiagram
     text name
     text agent
     text folder
+    text description "how the other bots see it"
     int removed_ms
   }
   SESSION {
@@ -428,10 +430,17 @@ erDiagram
     int message FK
     int bot FK
     int session FK
-    text mark "new at each send"
+    text mark FK "the last one, new at each send"
     text state
     text reason "why it waits or ended"
     int answer FK
+  }
+  MARK {
+    text text PK
+    int delivery FK
+    text kind "message or go on"
+    int sending_ms
+    int arrived_ms
   }
   CARD {
     int id PK
@@ -445,6 +454,19 @@ erDiagram
 The database refuses these errors itself: a message without an author, a message that goes from one project to another, two open turns in one session, and a delivery in a session of another bot. A new bot with the name of a removed one gets another id, so it inherits no message. The folder of a removed bot is refused for a new one, unless the user chooses to reuse it.
 
 Instructions and memory stay as files (`AGENTS.md`, `MEMORY.md`) in the folder of each bot, because the agents read them there. A workspace can be deleted with its disk after some time without use, so a daily copy of the database and of those folders goes to a repository outside it.
+
+The database and its daily copies are in the folder that `team.folder` names. Only the user can open it:
+
+| File | Content |
+| --- | --- |
+| `owner.db` | the lock of the server that runs the team |
+| `team.db` | the data |
+| `copies/team-YYYY-MM-DD.db` | the daily copies, the last 7 |
+| `copies/before-N.db` | the copy made before the migrations of a start, where N is the first one. If it already exists with other content, the new one has the time in its name |
+
+After a good copy of today, the server deletes the daily copies of the same team that are older than the last 7. It deletes none if one of them has more rows than today's in any table, has a date after today or can't be read, because the database may have lost data. Lost rows aren't noticed when as many new ones were written before the next copy. The copies made before a migration are never deleted, so the user removes them by hand.
+
+To go back to a copy, stop the server, move `team.db`, `team.db-wal` and `team.db-shm` out of the folder, and put the copy there with the name `team.db`. For a copy made before a migration, start the older version of the app. What was written after the copy isn't in it.
 
 **When a copy is put back,** what was waiting in it may have gone out already, and the next ids repeat. Every copy has a mark. A server that opens one gives the team a new id, ends the sessions and cancels what was waiting, with the reason. The user sees that list and sends again what is still needed.
 

@@ -1,0 +1,116 @@
+import { randomUUID } from "node:crypto";
+import { closeSync, fsyncSync, linkSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { backup, DatabaseSync } from "node:sqlite";
+import type { CopyProblem, DailyCopy } from "../../core/ports/store.ts";
+import { entryAt, TeamDatabaseError } from "./files.ts";
+import { countsOf, requireIntact, tableWithFewerRows, textOf, type Counts } from "./rows.ts";
+
+const daysKept = 7;
+const dailyName = /^team-\d{4}-\d{2}-\d{2}\.db$/;
+const anyCopyName = /^(?:team-\d{4}-\d{2}-\d{2}|before-\d+(?:-\d{8}T\d{9}Z)?)\.db$/;
+const unfinishedName = /^copying-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.part(?:-journal|-wal|-shm)?$/;
+
+type Content = { readonly team: string; readonly counts: Counts };
+
+const filesIn = (folder: string, name: RegExp): readonly string[] =>
+  readdirSync(folder, { withFileTypes: true }).filter((entry) => entry.isFile() && name.test(entry.name)).map((entry) => entry.name);
+
+export const hasCopies = (folder: string): boolean => filesIn(folder, anyCopyName).length > 0;
+
+export const removeUnfinishedCopies = (folder: string): void => filesIn(folder, unfinishedName).forEach((name) => rmSync(join(folder, name)));
+
+function saveNames(folder: string): void {
+  const descriptor = openSync(folder, "r");
+  try {
+    fsyncSync(descriptor);
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
+function contentOf(path: string): Content {
+  const database = new DatabaseSync(path, { readOnly: true });
+  try {
+    requireIntact(database);
+    return { team: textOf(database, "select id from team"), counts: countsOf(database) };
+  } finally {
+    database.close();
+  }
+}
+
+function markAsCopy(path: string): void {
+  const database = new DatabaseSync(path);
+  try {
+    database.exec("pragma journal_mode = delete; update team set is_copy = 1");
+  } finally {
+    database.close();
+  }
+}
+
+function hasSameBytes(path: string, other: string): boolean {
+  return statSync(path).size === statSync(other).size && readFileSync(path).equals(readFileSync(other));
+}
+
+async function copyTo(database: DatabaseSync, folder: string, name: string, equals: readonly string[] = []): Promise<Content> {
+  const unfinished = join(folder, `copying-${randomUUID()}.part`);
+  closeSync(openSync(unfinished, "wx", 0o600));
+  try {
+    const before = countsOf(database);
+    await backup(database, unfinished);
+    markAsCopy(unfinished);
+    const content = contentOf(unfinished);
+    const table = tableWithFewerRows(content.counts, before);
+    if (table) throw new TeamDatabaseError("copy", `The copy ${name} has fewer rows in ${table} than the database`);
+    if (equals.some((equal) => hasSameBytes(unfinished, join(folder, equal)))) return content;
+    linkSync(unfinished, join(folder, name));
+    saveNames(folder);
+    return content;
+  } finally {
+    ["", "-journal", "-wal", "-shm"].forEach((ending) => rmSync(`${unfinished}${ending}`, { force: true }));
+  }
+}
+
+export async function copyBeforeMigration(database: DatabaseSync, folder: string, number: number, nowMilliseconds: number): Promise<void> {
+  const time = new Date(nowMilliseconds).toISOString().replaceAll(/[-:.]/g, "");
+  const name = entryAt(join(folder, `before-${number}.db`)) ? `before-${number}-${time}.db` : `before-${number}.db`;
+  const earlier = filesIn(folder, anyCopyName).filter((file) => file.startsWith(`before-${number}.`) || file.startsWith(`before-${number}-`));
+  await copyTo(database, folder, name, earlier);
+}
+
+function readContent(path: string): Content | null {
+  try {
+    return contentOf(path);
+  } catch {
+    return null;
+  }
+}
+
+function problemWith(file: string, content: Content | null, today: string, copy: Content): CopyProblem | null {
+  if (!content) return { kind: "unreadable", file };
+  if (file > today) return { kind: "dateAfterToday", file };
+  const table = tableWithFewerRows(copy.counts, content.counts);
+  return table ? { kind: "fewerRows", file, table } : null;
+}
+
+function removeOldCopies(folder: string, today: string, copy: Content): CopyProblem | null {
+  const others = filesIn(folder, dailyName)
+    .filter((file) => file !== today)
+    .toSorted()
+    .toReversed()
+    .map((file) => ({ file, content: readContent(join(folder, file)) }))
+    .filter(({ content }) => !content || content.team === copy.team);
+  const problem = others.map(({ file, content }) => problemWith(file, content, today, copy)).find((found) => found !== null) ?? null;
+  if (!problem) others.slice(daysKept - 1).forEach(({ file }) => rmSync(join(folder, file)));
+  return problem;
+}
+
+export async function copyDaily(database: DatabaseSync, folder: string, day: string): Promise<DailyCopy> {
+  const today = `team-${day}.db`;
+  if (!dailyName.test(today)) throw new TeamDatabaseError("copy", `${day} isn't a day`);
+  const existing = entryAt(join(folder, today));
+  if (existing?.isFile()) return { kind: "alreadyMade" };
+  if (existing) throw new TeamDatabaseError("copy", `${join(folder, today)} isn't a common file`);
+  const copy = await copyTo(database, folder, today);
+  return { kind: "made", keptOldCopiesBecause: removeOldCopies(folder, today, copy) };
+}

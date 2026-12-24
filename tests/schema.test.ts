@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import test from "node:test";
+import { migrate, readMigrations } from "../server/adapters/sqlite/migrations.ts";
+import { inTransaction } from "../server/adapters/sqlite/rows.ts";
+
+const published = ["367987f8ec498d6c7a06b03e841602a450236c1e203c78ca8bbd5e6bc125a962"];
+const migrations = readMigrations();
+
+function team(): DatabaseSync {
+  const database = new DatabaseSync(":memory:");
+  migrations.forEach((migration) => migrate(database, migration));
+  database.exec(`
+    insert into project (name, card_prefix) values ('one', 'ONE'), ('two', 'TWO');
+    insert into bot (project, name, agent, folder, created_ms) values (1, 'ana', 'droid', '/a', 1), (1, 'bia', 'droid', '/b', 1), (2, 'ana', 'droid', '/c', 1);
+    insert into session (bot, opened_ms, address, terminal_created_ms) values (1, 1, 't1', 10), (2, 1, 't2', 11);
+    insert into message (project, author, text, created_ms) values (1, 'user', 'x', 1), (1, 'user', 'y', 2);`);
+  return database;
+}
+
+const refuses = (database: DatabaseSync, sql: string, pattern: RegExp) => assert.throws(() => database.exec(sql), pattern, sql);
+
+function claim(database: DatabaseSync, message: number, session: number, mark: string): void {
+  inTransaction(database, () => {
+    const { lastInsertRowid } = database.prepare("insert into delivery (message, project, bot) values (?, 1, 1)").run(message);
+    database.prepare("insert into mark (text, delivery, kind, sending_ms) values (?, ?, 'message', 1)").run(mark, lastInsertRowid);
+    database.prepare("update delivery set state = 'sending', session = ?, mark = ?, sending_ms = 1 where id = ?").run(session, mark, lastInsertRowid);
+  });
+}
+
+test("a published migration never changes", () => {
+  assert.deepEqual(migrations.map(({ sql }) => createHash("sha256").update(sql).digest("hex")), published);
+});
+
+test("a message always has an author, and a bot is named by its id", () => {
+  const database = team();
+  refuses(database, "insert into message (project, text, created_ms) values (1, 'x', 1)", /NOT NULL/);
+  refuses(database, "insert into message (project, author, text, created_ms) values (1, 'other', 'x', 1)", /CHECK/);
+  refuses(database, "insert into message (project, author, text, created_ms) values (1, 'bot', 'x', 1)", /CHECK/);
+  refuses(database, "insert into message (project, author, author_bot, text, created_ms) values (1, 'user', 1, 'x', 1)", /CHECK/);
+});
+
+test("nothing goes from one project to another", () => {
+  const database = team();
+  refuses(database, "insert into delivery (message, project, bot) values (1, 1, 3)", /FOREIGN KEY/);
+  refuses(database, "insert into delivery (message, project, bot) values (1, 2, 3)", /FOREIGN KEY/);
+  refuses(database, "insert into message (project, author, author_bot, text, created_ms) values (2, 'bot', 1, 'x', 1)", /FOREIGN KEY/);
+});
+
+test("a bot has one open session, and a session has one open turn of its own bot", () => {
+  const database = team();
+  refuses(database, "insert into session (bot, opened_ms) values (1, 2)", /UNIQUE/);
+  assert.throws(() => claim(database, 1, 2, "a"), /FOREIGN KEY/);
+  claim(database, 1, 1, "a");
+  for (const state of ["sending", "arrived", "unconfirmed"]) {
+    database.exec(`update delivery set state = '${state}'`);
+    assert.throws(() => claim(database, 2, 1, "b"), /UNIQUE/);
+  }
+});
+
+test("a delivery has what its state needs", () => {
+  const database = team();
+  ["sending", "arrived", "unconfirmed", "finished", "failed", "interrupted", "cancelled", "other"].forEach((state) => refuses(database, `insert into delivery (message, project, bot, state) values (1, 1, 1, '${state}')`, /CHECK/));
+  refuses(database, "insert into delivery (message, project, bot, session, mark) values (1, 1, 1, 1, 'a')", /CHECK/);
+});
+
+test("a name and a folder belong to one bot at a time, and an id is never used again", () => {
+  const database = team();
+  refuses(database, "insert into bot (project, name, agent, folder, created_ms) values (1, 'ana', 'droid', '/d', 1)", /UNIQUE/);
+  refuses(database, "insert into bot (project, name, agent, folder, created_ms) values (2, 'cid', 'droid', '/a', 1)", /UNIQUE/);
+  database.exec("delete from bot where id = 3; insert into bot (project, name, agent, folder, created_ms) values (2, 'ana', 'droid', '/c', 1)");
+  assert.equal(database.prepare("select max(id) as id from bot").get()?.["id"], 4);
+});
+
+test("a delivery keeps every mark that it had, and never uses the one of another", () => {
+  const database = team();
+  claim(database, 1, 1, "a");
+  database.exec("insert into mark (text, delivery, kind, sending_ms) values ('b', 1, 'go on', 5); update delivery set mark = 'b'");
+  assert.deepEqual(database.prepare("select text from mark where delivery = 1 order by text").all().map(({ text }) => text), ["a", "b"]);
+  refuses(database, "insert into mark (text, delivery, kind, sending_ms) values ('a', 1, 'message', 6)", /UNIQUE/);
+  refuses(database, "insert into mark (text, delivery, kind, sending_ms) values ('c', 1, 'other', 6)", /CHECK/);
+  database.exec("update delivery set state = 'finished', ended_ms = 7");
+  claim(database, 2, 1, "c");
+  refuses(database, "update delivery set mark = 'a' where id = 2", /FOREIGN KEY/);
+});
+
+test("a description is empty at first and has at most 300 characters", () => {
+  const database = team();
+  assert.equal(database.prepare("select description from bot where id = 1").get()?.["description"], "");
+  database.prepare("update bot set description = ? where id = 1").run("é".repeat(300));
+  assert.throws(() => database.prepare("update bot set description = ? where id = 1").run("é".repeat(301)), /CHECK/);
+});

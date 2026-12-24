@@ -15,6 +15,7 @@ export type Configuration = {
   readonly coder: { readonly url: string; readonly command: string } | null;
   readonly agents: Readonly<Record<string, readonly string[]>>;
   readonly repositories: readonly Repository[];
+  readonly team: { readonly folder: string } | null;
 };
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -108,8 +109,13 @@ function repositoriesOf(value: unknown): readonly Repository[] {
   return repositories;
 }
 
+function teamOf(value: unknown): Configuration["team"] {
+  const { folder } = fieldsOf(value, "team", ["folder"]);
+  return { folder: folderOf(folder, "team.folder") };
+}
+
 export function parseConfiguration(value: unknown): Configuration {
-  const { port: portValue = 4317, allowedOrigins, hc = "hc", coder, agents, repositories = [] } = fieldsOf(value, "configuration", ["port", "allowedOrigins", "hc", "coder", "agents", "repositories"]);
+  const { port: portValue = 4317, allowedOrigins, hc = "hc", coder, agents, repositories = [], team } = fieldsOf(value, "configuration", ["port", "allowedOrigins", "hc", "coder", "agents", "repositories", "team"]);
   const port = portOf(portValue);
   return {
     port,
@@ -118,6 +124,7 @@ export function parseConfiguration(value: unknown): Configuration {
     coder: coder === undefined ? null : coderOf(coder),
     agents: agentsOf(agents),
     repositories: repositoriesOf(repositories),
+    team: team === undefined ? null : teamOf(team),
   };
 }
 

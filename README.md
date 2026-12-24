@@ -42,7 +42,8 @@ The configuration is one JSON file:
       "worktreeRoot": "/home/me/worktrees/example",
       "defaultBase": "origin/main"
     }
-  ]
+  ],
+  "team": { "folder": "/home/me/agents-guild-team" }
 }
 ```
 
@@ -54,6 +55,7 @@ The configuration is one JSON file:
 | `coder` | address of Coder and command of its CLI | the app doesn't use Coder |
 | `agents` | command that starts each agent. The prompt goes in as its last argument | required, with at least one |
 | `repositories` | where each repository is in the workspace, the folder for its worktrees and the branch where a task starts | no repositories |
+| `team` | folder of the database of the team. The server creates it, or refuses one that other users can open. Nothing uses it yet | the server has no database |
 
 An invalid value stops the reading, and the error begins with the field, such as `repositories[0].path`. So does a field with a wrong name.
 
