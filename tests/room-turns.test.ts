@@ -124,3 +124,17 @@ test("while a bot answers after it lost the turn, nobody loses one", () => {
   const answering = lost(3, 10, { state: "arrived", sendingAtMilliseconds: 100 });
   assert.deepEqual(read([answering, called(3, { delivery: 9, isInAnotherTurn: true }), called(1)], 101).passes, []);
 });
+
+const afterLoss = (given: Partial<RoomCalled>, late: Partial<RoomCalled> = {}) => [lost(3, 10, late), called(1, given, { calledAtMilliseconds: 100 }), called(2, {}, { calledAtMilliseconds: 101 })];
+
+test("the turn doesn't begin earlier because the bot went out, or because a bot that lost its turn can't go anymore", () => {
+  const now = 100 + limit + headStart / 2;
+  const sent = { state: "sending", sendingAtMilliseconds: now } as const;
+  [read(afterLoss({}), now), read(afterLoss(sent), now), read(afterLoss(sent, { isInAnotherTurn: true }), now)].forEach(({ passes }) => assert.deepEqual(passes, []));
+  assert.equal(read(afterLoss(sent), now).waits.get(2)?.for, 1);
+  assert.deepEqual(read(afterLoss(sent), 100 + limit + headStart).passes, [1]);
+});
+
+test("a bot that lost its turn and can't go makes nobody wait", () => {
+  assert.deepEqual(free([lost(3, 10, { isBotOn: false }), called(1, {}, { calledAtMilliseconds: 100 })], 101), [1]);
+});

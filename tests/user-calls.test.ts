@@ -43,7 +43,7 @@ async function world(context: TestContext, given: typeof deliveryRules = rules) 
   const change = (delivery: number, event: DeliveryEvent) => team.queue.change(delivery, (saved, now) => afterEvent(saved, event, now), clock.now);
   const receive = (receiver: number) => {
     const mark = `m${(marks += 1)}`;
-    const letter = team.queue.claim(receiver, (line) => chooseDelivery(line, { session: receiver, deliversRooms: true, isReady: true, hasTypedText: false, terminal: null, status: "idle" }, mark, clock.now), clock.now);
+    const letter = team.queue.claim(receiver, (line) => chooseDelivery(line, { session: receiver, isReady: true, hasTypedText: false, terminal: null, status: "idle" }, mark, clock.now), clock.now);
     const { id } = letter?.delivery ?? assert.fail(`Nothing was claimed for ${receiver}`);
     change(id, { kind: "markFound", mark });
     return { id, end: (turn: Turn) => change(id, { kind: "turnRead", mark, turn }) };

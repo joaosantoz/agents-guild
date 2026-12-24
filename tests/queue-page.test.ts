@@ -23,7 +23,7 @@ const reasons: readonly (readonly [WaitReason, string])[] = [
   [{ kind: "unknownStatus" }, "The app doesn't know what the agent is doing."],
   [{ kind: "twoFailedTurns" }, 'The last two turns of this bot failed, so only what you write to it goes out. When one of your messages ends well, the others go too. Press "Go on" to let them go out before that.'],
   [{ kind: "inLine" }, "Other messages go first."],
-  [{ kind: "roomsWithoutAnswers" }, "Bots don't answer in rooms yet."],
+  [{ kind: "waitsTurn", for: 1, untilMilliseconds: null }, "Another bot has the turn in the room."],
   [{ kind: "boxMayHaveText", because: "stopped" }, "The message box of the bot may have text."],
   [{ kind: "terminal", because: "unreachable" }, "The machine of its terminal isn't connected."],
   [{ kind: "terminal", because: "notStartedAsAgent" }, "Its terminal didn't start as an agent."],

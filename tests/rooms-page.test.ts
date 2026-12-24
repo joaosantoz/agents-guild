@@ -11,11 +11,11 @@ import { type RoomClock, turnMilliseconds, turnsIn } from "../server/core/team/r
 import { writeInRoom } from "./room-messages.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 
-const waits = "bots don't answer in rooms yet";
+const notCounting: RoomClock = { countingSinceMilliseconds: null, isPaused: false, isConnected: true, workOf: () => null };
 
 async function page(context: TestContext) {
   const place = temporaryFolder(context);
-  const { store, sessions, queue, rooms, roomsPage, close } = await openTeam({ rules: deliveryRules, folder: join(place, "team"), now: () => 1 });
+  const { store, sessions, queue, rooms, roomsPage, roomTurns, close } = await openTeam({ rules: deliveryRules, folder: join(place, "team"), now: () => 1 });
   context.after(close);
   store.createProject({ name: "one", cardPrefix: "ONE" });
   ["ana", "bia"].forEach((name, index) => {
@@ -26,14 +26,14 @@ async function page(context: TestContext) {
   rooms.createRoom({ project: 1, name: "plans", members: [2, 1] }, 1);
   const path = join(place, "team", "team.db");
   let now = 1;
-  const shown = createRoomsPage(rooms, roomsPage, () => now);
+  const shown = createRoomsPage(rooms, { ...roomsPage, ...roomTurns }, () => notCounting, () => now);
   const change = (delivery: number, event: DeliveryEvent) => queue.change(delivery, (saved, time) => afterEvent(saved, event, time), (now += 1));
   return {
-    place, store, sessions, rooms, roomsPage, shown, change,
+    place, store, sessions, rooms, roomsPage, roomTurns, shown, change,
     write: (text: string) => writeInRoom(rooms, 1, text, (now += 1)),
     sql: (text: string) => writeIn(path, text),
     rows: (text: string) => rowsIn(path, text),
-    claim: (mark: string, session = 1, only?: number) => queue.claim(session, (line) => chooseDelivery({ ...line, waiting: line.waiting.filter(({ id }) => id === (only ?? id)) }, { session, deliversRooms: true, isReady: true, hasTypedText: false, terminal: null, status: "idle" }, mark, now), (now += 10_000)),
+    claim: (mark: string, session = 1, only?: number) => queue.claim(session, (line) => chooseDelivery({ ...line, waiting: line.waiting.filter(({ id }) => id === (only ?? id)) }, { session, isReady: true, hasTypedText: false, terminal: null, status: "idle" }, mark, now), (now += 10_000)),
     part: (where: RoomPlace = { kind: "newest" }) => shown.part(1, where) ?? assert.fail(),
     calls: () => (shown.part(1, { kind: "newest" }) ?? assert.fail()).messages.map(({ calls }) => calls.map(({ bot, delivery, state, reason }) => [bot, delivery, state, reason])),
   };
@@ -71,14 +71,14 @@ test("each call has the state and the reason of the delivery that has it now", a
   const { write, claim, change, calls, rooms } = await page(context);
   write("@ana one");
   write("@ana two, @bia and not @@bia");
-  assert.deepEqual(calls(), [[[1, 1, "waiting", waits]], [[1, 1, "waiting", waits], [2, 2, "waiting", waits]]]);
+  assert.deepEqual(calls(), [[[1, 1, "waiting", null]], [[1, 1, "waiting", null], [2, 2, "waiting", null]]]);
   claim("m");
   change(1, { kind: "sendAnswered", mark: "m", report: { kind: "refused", reason: "notIdle" } });
   assert.deepEqual(calls()[0], [[1, 1, "waiting", "the agent wasn't idle"]]);
   claim("n");
   change(1, { kind: "markFound", mark: "n" });
   write("@ana three");
-  assert.deepEqual(calls().map((line) => line[0]), [[1, 1, "arrived", null], [1, 1, "arrived", null], [1, 3, "waiting", waits]]);
+  assert.deepEqual(calls().map((line) => line[0]), [[1, 1, "arrived", null], [1, 1, "arrived", null], [1, 3, "waiting", null]]);
   change(1, { kind: "terminalEnded", mark: "n", turn: { kind: "failed", reason: "Example", isTemporary: true } });
   assert.deepEqual(calls()[1]?.[0], [1, 1, "failed", "the terminal ended"]);
   change(3, { kind: "cancelled", by: "user" });
@@ -95,7 +95,7 @@ test("a call that hc refused and was cancelled later shows as cancelled, also wh
   claim("m");
   write("@ana two");
   change(1, { kind: "sendAnswered", mark: "m", report: { kind: "refused", reason: "notIdle" } });
-  assert.deepEqual(calls(), [[[1, 2, "waiting", waits]], [[1, 2, "waiting", waits]]]);
+  assert.deepEqual(calls(), [[[1, 2, "waiting", null]], [[1, 2, "waiting", null]]]);
   change(2, { kind: "cancelled", by: "user" });
   assert.deepEqual(calls(), [[[1, 2, "cancelled", "cancelled by the user"]], [[1, 2, "cancelled", "cancelled by the user"]]]);
   assert.equal(rooms.callAgain(1, 5).kind, "turnNotFailed");
@@ -187,7 +187,7 @@ test("a call over the limit has no delivery, and the author keeps its name after
   change(1, { kind: "cancelled", by: "user" });
   assert.deepEqual(calls()[0], [[1, null, null, null]]);
   rooms.callOverLimit(1, 1, 5);
-  assert.deepEqual(calls()[0], [[1, 2, "waiting", waits]]);
+  assert.deepEqual(calls()[0], [[1, 2, "waiting", null]]);
   store.removeBot(2, 2);
   assert.deepEqual(part().messages[0]?.author, { kind: "bot", bot: 2, name: "bia" });
 });
@@ -197,7 +197,7 @@ test("the summary of a room changes with each message, call and end of a call, a
   const summary = () => shown.summaries()?.map(({ members, lastMessage, lastCall, openCalls }) => [members, lastMessage, lastCall, openCalls.map(({ bot, message, state, reason }) => [bot, message, state, reason])]);
   assert.deepEqual(summary(), [[[2, 1], 0, 0, []]]);
   write("@ana one");
-  assert.deepEqual(summary(), [[[2, 1], 1, 1, [[1, 1, "waiting", waits]]]]);
+  assert.deepEqual(summary(), [[[2, 1], 1, 1, [[1, 1, "waiting", null]]]]);
   claim("m");
   assert.deepEqual(summary(), [[[2, 1], 1, 1, [[1, 1, "sending", null]]]]);
   change(1, { kind: "markFound", mark: "m" });
@@ -252,10 +252,10 @@ test("the turn of the second bot begins at the saved end of the first, also in a
   });
   first.rooms.createRoom({ project: 1, name: "plans", members: [1, 2] }, 1);
   writeInRoom(first.rooms, 1, "@ana @bia", 10);
-  first.queue.claim(1, (line) => chooseDelivery(line, { session: 1, deliversRooms: true, isReady: true, hasTypedText: false, terminal: null, status: "idle" }, "m", 20_000), 20_000);
+  first.queue.claim(1, (line) => chooseDelivery(line, { session: 1, isReady: true, hasTypedText: false, terminal: null, status: "idle" }, "m", 20_000), 20_000);
   first.queue.change(1, (saved, time) => afterEvent(saved, { kind: "markFound", mark: "m" }, time), 20_001);
   first.queue.change(1, (saved, time) => afterEvent(saved, { kind: "terminalEnded", mark: "m", turn: { kind: "failed", reason: "Example", isTemporary: true } }, time), 50_000);
-  const turns = ({ roomsPage }: typeof first) => roomsPage.roomLines().flatMap((line) => turnsIn(line, countingFrom(0), 60_000).turns);
+  const turns = ({ roomTurns }: typeof first) => roomTurns.roomLines().flatMap((line) => turnsIn(line, countingFrom(0), 60_000).turns);
   const expected = [{ bot: 2, message: 1, kind: "next", untilMilliseconds: 50_000 + turnMilliseconds }];
   assert.deepEqual(turns(first), expected);
   await first.close();
@@ -278,11 +278,11 @@ test("only the first call made of a delivery counts, also after the claim, and a
 });
 
 test("two rooms that call the same bots in opposite orders don't wait for each other", async (context) => {
-  const { rooms, roomsPage, write, claim } = await page(context);
+  const { rooms, roomTurns, write, claim } = await page(context);
   rooms.createRoom({ project: 1, name: "other", members: [1, 2] }, 1);
   write("@ana @bia");
   writeInRoom(rooms, 2, "@bia @ana", 2);
-  const turns = (now: number) => roomsPage.roomLines().map((line) => turnsIn(line, countingFrom(0), now).turns.map((turn) => [turn.bot, turn.kind === "passed" ? turn.because : turn.kind]));
+  const turns = (now: number) => roomTurns.roomLines().map((line) => turnsIn(line, countingFrom(0), now).turns.map((turn) => [turn.bot, turn.kind === "passed" ? turn.because : turn.kind]));
   assert.deepEqual(turns(3), [[[1, "next"], [2, "waits"]], [[2, "next"], [1, "waits"]]]);
   assert.deepEqual(turns(3 + turnMilliseconds), [[[1, "noAnswer"], [2, "next"]], [[2, "noAnswer"], [1, "next"]]]);
   claim("a");

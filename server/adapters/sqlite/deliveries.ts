@@ -3,6 +3,7 @@ import { type Author, type Change, type Choice, type Decide, type Delivery, type
 import type { OffReason } from "../../core/ports/sessions.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
 import { createRoomQueue, type RoomQueue } from "./room-queue.ts";
+import type { RoomTurnsStore } from "../../core/ports/room-turns.ts";
 import { createRoomTurnsStore } from "./room-turns.ts";
 import { inTransaction } from "./rows.ts";
 import { createUserCalls, type UserCalls } from "./user-calls.ts";
@@ -10,6 +11,7 @@ import { createUserCalls, type UserCalls } from "./user-calls.ts";
 type Row = Readonly<Record<string, SQLOutputValue>>;
 
 export type Deliveries = {
+  readonly roomTurns: RoomTurnsStore;
   readonly changeAll: (where: string, value: number, decide: Decide, nowMilliseconds: number) => readonly SavedChange[];
   readonly releasePairsOf: (bot: number, nowMilliseconds: number) => void;
   readonly tellOff: (bot: number, reason: OffReason, nowMilliseconds: number) => void;
@@ -240,6 +242,11 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
     releasePairsOf,
     tellOff,
     rooms,
+    roomTurns: {
+      ...turns,
+      beginCount: (nowMilliseconds) => write("update team set counting_since_ms = ?", nowMilliseconds),
+      savePasses: (passes, nowMilliseconds) => inTransaction(database, () => passes.forEach((delivery) => rooms.pass(delivery, nowMilliseconds))),
+    },
     userCalls,
     queue: {
       sentWith: (bot, marks) =>
@@ -324,13 +331,17 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
         }),
 
       paused: () => {
-        const row = one("select paused_ms, paused_because, (select count(*) from delivery join bot on bot.id = delivery.bot where delivery.ended_ms is null and delivery.state = 'waiting' and delivery.room is null and bot.is_on = 1 and bot.removing_ms is null) as waiting from team where paused_ms is not null");
+        const row = one("select paused_ms, paused_because, (select count(*) from delivery join bot on bot.id = delivery.bot where delivery.ended_ms is null and delivery.state = 'waiting' and bot.is_on = 1 and bot.removing_ms is null) as waiting from team where paused_ms is not null");
         return row ? { sinceMilliseconds: Number(row["paused_ms"]), because: row["paused_because"] === "firstStart" ? "firstStart" : "user", willGoOut: Number(row["waiting"]) } : null;
       },
       pause: (nowMilliseconds) => write("update team set paused_ms = ?, paused_because = 'user'", nowMilliseconds),
       endPause: (nowMilliseconds) => write("update team set paused_ms = null, paused_because = null, counting_since_ms = case when counting_since_ms is null then null else ? end where paused_ms is not null", nowMilliseconds),
       goOn: (bot, lastFailureAtMilliseconds) => write("update bot set went_on_ms = max(coalesce(went_on_ms, 0), ?) where id = ?", lastFailureAtMilliseconds, bot),
-      emptyBox: (session) => write("update session set held = null where id = ?", session),
+      emptyBox: (session) =>
+        inTransaction(database, () => {
+          write("update session set held = null where id = ?", session);
+          write("update delivery set inbox_done_ms = ended_ms where session = ? and state = 'interrupted' and reason = ? and inbox_done_ms is null", session, reasonTexts.stopped);
+        }),
       releasePair: (bot, other, heldAtMilliseconds, nowMilliseconds) => Number(database.prepare("update pair_hold set released_ms = ? where first_bot = ? and second_bot = ? and held_ms = ? and released_ms is null").run(nowMilliseconds, ...pairOf(bot, other), heldAtMilliseconds).changes) > 0,
     },
   };
