@@ -11,7 +11,7 @@ import { type RoomClock, turnMilliseconds, turnsIn } from "../server/core/team/r
 import { writeInRoom } from "./room-messages.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 
-const waits = "bots don't answer in rooms yet";
+const waits = null;
 
 async function page(context: TestContext) {
   const place = temporaryFolder(context);
