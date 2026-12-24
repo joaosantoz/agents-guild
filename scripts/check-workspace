@@ -1,0 +1,125 @@
+#!/bin/sh
+# Gate G0 of docs/plan.md. The output can be shared, so it never shows anything of the machine.
+set -u
+
+seconds=${CHECK_WORKSPACE_SECONDS:-10}
+hc_version=0.1.23
+oldest_glibc=2.35
+failures=0
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/check-workspace.XXXXXX" 2>/dev/null) || scratch=
+
+remove_scratch() {
+  [ -z "$scratch" ] || rm -rf "$scratch"
+}
+trap remove_scratch EXIT
+trap 'exit 1' HUP INT TERM
+
+# The output goes to a file and not to a pipe, so a child that the program
+# leaves behind can't keep the script waiting.
+limited() {
+  [ -n "$scratch" ] || return 1
+  "$@" >"$scratch/output" 2>/dev/null </dev/null &
+  program=$!
+  # The guard ends by itself, at most a second after the program. Ending it with a
+  # signal could leave its sleep running.
+  (
+    left=$seconds
+    while [ "$left" -gt 0 ]; do
+      sleep 1
+      kill -0 "$program" || exit
+      left=$((left - 1))
+    done
+    kill -9 "$program"
+  ) >/dev/null 2>&1 &
+  wait "$program" 2>/dev/null
+  status=$?
+  return "$status"
+}
+
+answer() {
+  limited "$@" && cat "$scratch/output"
+}
+
+at_least() {
+  major=${1%%.*}
+  minor=${1#*.}
+  minor=${minor%%.*}
+  case "$major:$minor" in
+    *[!0-9:]* | :* | *:) return 1 ;;
+  esac
+  [ "$major" -gt "${2%.*}" ] || { [ "$major" -eq "${2%.*}" ] && [ "$minor" -ge "${2#*.}" ]; }
+}
+
+system_check() {
+  [ "$(answer uname -s)" = Linux ] || return 1
+  case "$(answer uname -m)" in
+    x86_64 | aarch64 | arm64) return 0 ;;
+  esac
+  return 1
+}
+
+node_check() {
+  version=$(answer node --version) || return 1
+  at_least "${version#v}" 24.24
+}
+
+# The same lock that keeps one owner of the database, as in docs/probes/one-owner.mjs.
+sqlite_check() {
+  limited node -e '
+    const { spawnSync } = require("node:child_process");
+    const { DatabaseSync } = require("node:sqlite");
+    const own = `
+      const { DatabaseSync } = require("node:sqlite");
+      try {
+        new DatabaseSync(process.argv[1], { timeout: 0 }).exec("pragma journal_mode = delete; begin exclusive");
+      } catch (error) {
+        process.exit(error.errcode === 5 ? 3 : 1);
+      }
+    `;
+    const file = process.argv[1];
+    new DatabaseSync(file, { timeout: 0 }).exec("pragma journal_mode = delete; begin exclusive");
+    const second = spawnSync(process.execPath, ["-e", own, file], { timeout: 5000 });
+    process.exit(second.status === 3 ? 0 : 1);
+  ' "$scratch/owner.db"
+}
+
+glibc_check() {
+  version=$(answer getconf GNU_LIBC_VERSION) || return 1
+  at_least "${version#glibc }" "$oldest_glibc"
+}
+
+compiler_check() {
+  command -v gcc && command -v make && command -v python3
+}
+
+# Only the version: other commands of hc can start its server.
+herdr_check() {
+  [ "$(answer hc --version)" = "hc $hc_version" ]
+}
+
+agents_check() {
+  command -v droid && command -v devin
+}
+
+start_check() {
+  [ -e "${HOME:-}/personalize" ]
+}
+
+report() {
+  if "${1}_check" >/dev/null 2>&1; then
+    echo "$1: passed"
+    return
+  fi
+  echo "$1: failed"
+  [ "$2" = optional ] || failures=1
+}
+
+report system required
+report node required
+report sqlite required
+report glibc required
+report compiler optional
+report herdr required
+report agents required
+report start optional
+exit "$failures"

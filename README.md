@@ -68,4 +68,6 @@ npm run check
 
 `check` runs the types, the lint, the tests and the build of the page, each of which is also a script of its own. The tests use a false `hc`. If `hc` is installed, some also run with the real one, in a private session with its own temporary home folder, so your terminals aren't touched. The tests also compare the imports between the folders with the [diagram of the modules](docs/architecture.md#modules) and the [table of packages](docs/architecture.md#libraries). To allow a new import between modules or a new package, change the document first.
 
+To see whether a workspace has what the app needs, run `sh scripts/check-workspace` there. It changes nothing and prints only `passed` or `failed` for each check of [gate G0](docs/plan.md#g0-what-the-workspace-has), so you can share the result.
+
 GitHub runs the same checks on Linux for each pull request, and on macOS too after the merge. Run them on a Mac before you open one.
