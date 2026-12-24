@@ -7,8 +7,8 @@ import { moveAfter } from "../web/conversation/scroll.ts";
 import { emptyText, shownOf } from "../web/conversation/text.ts";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
-const reply = (id: string): ConversationEntry => ({ kind: "reply", id, atMilliseconds: 0, text: id, cutFrom: null });
-const part = (ids: readonly string[], changes: Partial<ConversationAnswer> = {}): Read => ({ kind: "done", answer: { entries: ids.map(reply), older: "c/o1", newer: "c/n1", hasNewer: false, startsAgain: false, ...changes } });
+const reply = (id: string, text = id): ConversationEntry => ({ kind: "reply", id, atMilliseconds: 0, text, cutFrom: null });
+const part = (ids: readonly string[], changes: Partial<ConversationAnswer> = {}): Read => ({ kind: "done", answer: { entries: ids.map((id) => reply(id)), older: "c/o1", newer: "c/n1", hasNewer: false, startsAgain: false, ...changes } });
 
 type Call = { readonly bot: number; readonly position: Position; readonly answer: (read: Read) => Promise<unknown> };
 
@@ -121,15 +121,45 @@ test("a bot without a conversation is asked again from the start", async () => {
   assert.deepEqual([emptyText(shown()), ids()], [null, ["a"]]);
 });
 
-const from = (entry: ConversationEntry) => shownOf(entry, "ana")?.from;
+const from = (entry: ConversationEntry) => said(entry)?.from;
+const said = (entry: ConversationEntry) => shownOf([entry], "maple").find((shown) => shown.kind === "said");
+const common = { id: "1", atMilliseconds: 0, text: "t", cutFrom: null };
+const message = { kind: "message", ...common, delivery: 1, message: 1, state: "finished", author: { kind: "user" } } as const;
 
-test("each entry says where its text came from", () => {
-  const common = { id: "1", atMilliseconds: 0, text: "t", cutFrom: null };
-  assert.deepEqual([from({ kind: "typed", ...common }), from({ kind: "reply", ...common })], ["Typed in the terminal", "ana"]);
-  assert.match(shownOf({ kind: "typed", ...common, cutFrom: 90_000 }, "ana")?.cut ?? "", /90,000 characters/);
-  assert.equal(shownOf({ kind: "step", id: "2", atMilliseconds: 0, title: "s" }, "ana"), null);
-  assert.equal(shownOf({ kind: "ended", id: "3", atMilliseconds: 0, how: "complete", reason: null }, "ana"), null);
-  assert.equal(shownOf({ kind: "ended", id: "3", atMilliseconds: 0, how: "failed", reason: "limit" }, "ana")?.text, "The turn failed. limit");
+test("each entry says where its text came from, and who sent it", () => {
+  assert.deepEqual([from({ kind: "typed", ...common }), from({ kind: "reply", ...common })], ["Typed in the terminal", "maple"]);
+  assert.deepEqual([from(message), from({ ...message, author: { kind: "app" } }), from({ ...message, author: { kind: "bot", bot: 2, name: "pebble" } })], ["You", "The app", "pebble"]);
+  assert.equal(from({ kind: "room", ...common, room: 1, roomName: "launch", delivery: 1, state: "finished" }), "Room launch");
+  assert.match(said({ kind: "typed", ...common, cutFrom: 90_000 })?.cut ?? "", /90,000 characters/);
+  assert.equal(said({ kind: "ended", id: "3", atMilliseconds: 0, how: "complete", reason: null }), undefined);
+  assert.equal(said({ kind: "ended", id: "3", atMilliseconds: 0, how: "failed", reason: "limit" })?.text, "The turn failed. limit");
+});
+
+test("a message says its state until it is finished", () => {
+  assert.deepEqual([said(message)?.state, said({ ...message, state: "unconfirmed" })?.state, said({ kind: "typed", ...common })?.state], [null, "Not confirmed", null]);
+});
+
+const step = (id: string): ConversationEntry => ({ kind: "step", id, atMilliseconds: 0, title: id });
+
+test("steps one after the other are one closed group", () => {
+  const groups = shownOf([step("a"), step("b"), reply("r"), step("c")], "maple");
+  assert.deepEqual(groups.map((group) => (group.kind === "steps" ? group.titles.map(({ title }) => title) : group.id)), [["a", "b"], "r", ["c"]]);
+});
+
+test("the state of a message that isn't finished is read again, and nothing is added by that", async () => {
+  const { model, calls, last, shown } = world();
+  const sent = (state: "arrived" | "finished"): Read => ({ kind: "done", answer: { entries: [{ ...message, state }], older: null, newer: "c/n1", hasNewer: false, startsAgain: false } });
+  void model.show(1);
+  await last().answer(sent("arrived"));
+  void model.poll();
+  assert.equal(last().position, null);
+  await last().answer({ kind: "done", answer: { entries: [{ ...message, state: "finished" }, reply("z")], older: null, newer: "c/n9", hasNewer: false, startsAgain: false } });
+  assert.deepEqual(last().position, { after: "c/n1" });
+  await last().answer(part([]));
+  assert.deepEqual(shown().entries, [{ ...message, state: "finished" }]);
+  const before = calls.length;
+  void model.poll();
+  assert.deepEqual([calls.length - before, last().position], [1, { after: "c/n1" }]);
 });
 
 test("another bot or a replaced file goes to the end, only in the answer that brought it", async () => {
@@ -152,6 +182,16 @@ test("another bot or a replaced file goes to the end, only in the answer that br
   const again = shown();
   await last().answer(part(["third file"], { startsAgain: true, newer: "e/n1" }));
   assert.equal(moveAfter(again, shown(), false), "end");
+});
+
+test("a read that brought nothing moves nothing, also at the end", async () => {
+  const { model, last, shown, opened } = world();
+  await opened();
+  const before = shown();
+  void model.poll();
+  await last().answer(part([]));
+  assert.notEqual(shown(), before);
+  assert.equal(moveAfter(before, shown(), true), "stay");
 });
 
 test("new text is offered above the end and followed at the end, and a hidden entry is no new text", async () => {
@@ -205,6 +245,30 @@ test("at most four parts are read in a row", async () => {
   void model.poll();
   for (const place of [2, 3, 4, 5]) await last().answer(part([`p${place}`], { newer: `c/n${place}`, hasNewer: true }));
   assert.equal(calls.length, 5);
+});
+
+const answered = (...entries: readonly ConversationEntry[]): Read => ({ kind: "done", answer: { entries, older: null, newer: "c/n1", hasNewer: false, startsAgain: false } });
+
+test("a state read again changes only the messages that weren't finished", async () => {
+  const { model, last, shown } = world();
+  void model.show(1);
+  await last().answer(answered(reply("a"), { ...message, state: "arrived" }));
+  void model.poll();
+  await last().answer(answered(reply("a", "other"), { ...message, state: "finished" }));
+  assert.deepEqual(shown().entries, [reply("a"), { ...message, state: "finished" }]);
+});
+
+test("a late state of one bot never shows under another, and nothing more is read for it", async () => {
+  const { model, calls, last, shown } = world();
+  void model.show(1);
+  await last().answer(answered({ ...message, state: "arrived" }));
+  void model.poll();
+  const late = last();
+  void model.show(2);
+  await last().answer(answered({ ...message, state: "sending" }));
+  const before = calls.length;
+  await late.answer(answered({ ...message, state: "finished" }));
+  assert.deepEqual([shown().entries, calls.length], [[{ ...message, state: "sending" }], before]);
 });
 
 test("the position goes in the address, and an answer is read by its kind", async () => {

@@ -19,7 +19,7 @@ const conversation = computed(() => model.conversation.value);
 const known = computed<TeamView | null>((previous) => (team.kind === "ready" ? team : (previous ?? null)));
 const bots = computed(() => known.value?.bots ?? []);
 const botName = computed(() => bots.value.find(({ id }) => id === conversation.value?.bot)?.name ?? "A removed bot");
-const entries = computed(() => (conversation.value?.entries ?? []).flatMap((entry) => shownOf(entry, botName.value) ?? []));
+const entries = computed(() => shownOf(conversation.value?.entries ?? [], botName.value));
 const empty = computed(() => conversation.value && emptyText(conversation.value));
 const area = useTemplateRef("area");
 const hasNewBelow = ref(false);
@@ -32,12 +32,16 @@ function toEnd(): void {
   hasNewBelow.value = false;
 }
 
-async function scrolled(): Promise<void> {
+function measure(): void {
   const element = area.value;
   if (!element) return;
   isAtEnd = element.scrollHeight - element.scrollTop - element.clientHeight < nearTheEnd;
   if (isAtEnd) hasNewBelow.value = false;
-  if (element.scrollTop < nearTheStart) await model.readOlder();
+}
+
+async function scrolled(): Promise<void> {
+  measure();
+  if (area.value && area.value.scrollTop < nearTheStart) await model.readOlder();
 }
 
 watch(
@@ -82,14 +86,22 @@ onUnmounted(() => clearInterval(timer));
     </header>
     <p v-if="conversation.problem" class="problem" role="alert">{{ conversation.problem }}</p>
     <p v-if="conversation.startedAgain" class="notice">The conversation was replaced or cut. This is what it has now.</p>
-    <div ref="area" class="entries" tabindex="0" :aria-label="`Conversation of ${botName}`" @scroll.passive="scrolled">
+    <div ref="area" class="entries" tabindex="0" :aria-label="`Conversation of ${botName}`" @scroll.passive="scrolled" @toggle.capture="measure">
       <button v-if="conversation.older !== null" type="button" class="link" @click="model.readOlder()">Show what came before</button>
       <p v-if="empty" class="empty">{{ empty }}</p>
-      <article v-for="entry in entries" :key="entry.id" :class="['entry', { reply: entry.isReply }]">
-        <p v-if="entry.from" class="details">{{ entry.from }} · {{ new Date(entry.atMilliseconds).toLocaleString() }}</p>
-        <p class="text">{{ entry.text }}</p>
-        <p v-if="entry.cut" class="details">{{ entry.cut }}</p>
-      </article>
+      <template v-for="entry in entries" :key="entry.id">
+        <details v-if="entry.kind === 'steps'" class="entry steps">
+          <summary>{{ entry.titles.length === 1 ? "1 step" : `${entry.titles.length} steps` }}</summary>
+          <ul>
+            <li v-for="step in entry.titles" :key="step.id" class="text">{{ step.title }}</li>
+          </ul>
+        </details>
+        <article v-else :class="['entry', { reply: entry.isReply }]">
+          <p v-if="entry.from" class="details">{{ entry.from }} · {{ new Date(entry.atMilliseconds).toLocaleString() }}<template v-if="entry.state"> · {{ entry.state }}</template></p>
+          <p class="text">{{ entry.text }}</p>
+          <p v-if="entry.cut" class="details">{{ entry.cut }}</p>
+        </article>
+      </template>
     </div>
     <button v-if="hasNewBelow" type="button" @click="toEnd">New text below</button>
     <p class="details">Work that the bot does in the background isn't read here, so it isn't known if there is any.</p>
