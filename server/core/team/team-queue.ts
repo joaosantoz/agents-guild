@@ -46,6 +46,7 @@ export type BotQueue = { readonly bot: number; readonly waiting: number; readonl
 export type Written = ReturnType<QueueStore["saveUserMessage"]> | { readonly kind: "invalidText"; readonly problem: string };
 
 export type TeamQueue = {
+  readonly changed: () => void;
   readonly view: () => { readonly pause: Paused | null; readonly bots: readonly BotQueue[] };
   readonly write: (message: UserMessage) => Written;
   readonly cancel: (delivery: number) => boolean;
@@ -126,14 +127,20 @@ export function createTeamQueue({ sight, sessions, queue, delivering, terminals,
     return session ? isWanted(session) : false;
   });
 
-  const telling = <Given extends readonly unknown[], Value>(action: (...given: Given) => Value) => (...given: Given): Value => {
-    const result = action(...given);
+  function changed(): void {
     delivering.lookAtNew();
     onChange();
+  }
+
+  const telling = <Given extends readonly unknown[], Value>(action: (...given: Given) => Value) => (...given: Given): Value => {
+    const result = action(...given);
+    changed();
     return result;
   };
 
   return {
+    changed,
+
     view: () => ({ pause: queue.paused(), bots: queue.busy().flatMap(queueOf) }),
 
     write: telling((message) => {
@@ -197,9 +204,9 @@ export function createTeamQueue({ sight, sessions, queue, delivering, terminals,
 
     terminalsChanged: () => {
       const next = new Map(terminals().filter((terminal) => terminal.labels[labels.team] === sight.team).map((terminal) => [terminal.labels[labels.session] ?? "", signatureOf(terminal)]));
-      const changed = [...new Set([...signatures.keys(), ...next.keys()])].filter((session) => signatures.get(session) !== next.get(session));
-      if (!changed.length) return;
-      changed.map((label) => botWith(({ id }) => String(id) === label)).forEach((bot) => bot !== undefined && delivering.look(bot));
+      const different = [...new Set([...signatures.keys(), ...next.keys()])].filter((session) => signatures.get(session) !== next.get(session));
+      if (!different.length) return;
+      different.map((label) => botWith(({ id }) => String(id) === label)).forEach((bot) => bot !== undefined && delivering.look(bot));
       signatures = next;
     },
   };

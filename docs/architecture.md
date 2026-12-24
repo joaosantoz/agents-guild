@@ -441,11 +441,25 @@ A message in a room makes a delivery only for the bots that it calls. `@name` ca
 - **`mention` says which calls still wait, and which delivery carried each one.** A refused send, "Call again" and "Send again" make the calls of that delivery wait again. A call that the user cancelled comes later only as a message of the room.
 - **`member.seen` moves when the delivery arrives,** in the same transaction. In doubt it stays. If the mark disappears later, it goes back to `delivery.read_from`, unless a newer delivery has already moved it. The next delivery then brings those messages again, and tells the bot that they may be repeated.
 - A new member starts with `seen` at 0, under the same limit. When a bot leaves, its calls stop waiting, and they don't come back if it joins again.
-- "Call again" and "Send again" never leave two deliveries waiting. "Call again" is refused while another delivery of that bot in the room is open. It brings back the calls that no later delivery has carried, and is refused if there are none. "Send again" uses the one that waits and says so.
+- "Call again" and "Send again" never leave two deliveries waiting. "Call again" brings back the calls that no later delivery has carried. If there are none, or if they already wait again, it says that the bot was already called. It is refused while another delivery of that bot in the room is open. "Send again" uses the one that waits and says so.
 - If `hc` refuses the text of a room, its delivery waits again. If another call already waits there, its message goes with that one instead. If the bot is no longer a member, the delivery is cancelled. A waiting delivery without a text for its bot is cancelled at the next claim, so it doesn't stop the messages behind it.
 - When a bot leaves or the room is removed, its waiting deliveries are cancelled with the reason. The bots that wrote get no notice about a delivery in a room, because its state is in the room.
 
 Posting the answer of a turn in the room isn't built yet. Until then, the database refuses to save it.
+
+### How the page writes in a room
+
+Before the send, `POST /api/rooms/ROOM/calls` answers which bots a text calls, by the same rule that saves the message. If the text has no name and the last bot that wrote left or was removed, the answer has its name and the reason. Bots that are off are in the list too, because their calls wait in the queue.
+
+`POST /api/rooms/ROOM/messages` takes the text, the bots that the page showed and an identifier made by the page. One transaction does the rest, in this order:
+
+1. If the identifier is already saved with the same room and text, the answer is the message of the first time and the bots that it called, also when the room has changed or was removed. With another room or text, the request is refused with `request_reused`.
+2. If the text now calls other bots, nothing is saved. The answer is `calls_changed` with the new list, and the page can send again with the same identifier. This happens when a message has no name and another bot answers while the user writes.
+3. The message, its calls and its identifier are saved together.
+
+The identifier is a UUID in lowercase. It is unique in the whole database and stays there with the message, so a request repeated after a restart of the server doesn't call the bots a second time.
+
+"Call again" and the call of a bot over the limit need no identifier. The database already knows that the call was made, and a repeated request gets `alreadyCalled` with status 200. If the bot has left the room, "Call again" is refused with `not_member`, also when the request is a repeated one.
 
 ### When a turn ends
 

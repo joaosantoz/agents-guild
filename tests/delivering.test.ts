@@ -5,6 +5,7 @@ import { parseAddress } from "../server/core/ports/address.ts";
 import { type SendReport, TerminalsError } from "../server/core/ports/terminals.ts";
 import { afterEvent } from "../server/core/team/delivery.ts";
 import { complete, deliveringWorld, failed, interrupted } from "./delivering-world.ts";
+import { writeInRoom } from "./room-messages.ts";
 
 const minute = 60_000;
 type World = Awaited<ReturnType<typeof deliveringWorld>>;
@@ -266,7 +267,7 @@ test("a bot whose send takes long, and one with an error, don't stop the others"
 test("the answer to a room, which can't be saved yet, keeps its bot waiting and doesn't stop the others", async (context) => {
   const world = await deliveringWorld(context);
   assert.equal(world.team().rooms.createRoom({ project: 1, name: "plans", members: [1, 2] }, 1).kind, "created");
-  world.team().rooms.saveMessage({ room: 1, text: "@ana hello" }, world.clock.now);
+  writeInRoom(world.team().rooms, 1, "@ana hello", world.clock.now);
   await world.look(1);
   assert.match(world.terminals.sent[0]?.text ?? "", /^<guild id="m1" room="plans">\nYou are ana/);
   world.receives(1);

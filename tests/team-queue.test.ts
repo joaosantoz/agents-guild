@@ -4,6 +4,7 @@ import { createMessages } from "../server/core/messages/messages.ts";
 import { parseAddress } from "../server/core/ports/address.ts";
 import { whyEachWaits } from "../server/core/team/queue.ts";
 import { createTeamCommand } from "../server/core/team/command.ts";
+import { createRoomMessages } from "../server/core/team/room-messages.ts";
 import { waitText } from "../server/core/team/wait-text.ts";
 import { complete, deliveringWorld } from "./delivering-world.ts";
 
@@ -431,4 +432,15 @@ test("the command says why a message waits, and the loop looks after it saves or
   const list = await command(process.pid, { kind: "list" });
   assert.deepEqual(list.kind === "messages" && list.messages[0]?.deliveries, deliveries);
   assert.deepEqual([await command(process.pid, { kind: "cancel", message: 1 }), changes], [{ kind: "cancelled", bots: ["bia"] }, 2]);
+});
+
+test("a message of the user in a room frees the pair of the bot that it calls, and the other bot goes on at once", async (context) => {
+  const world = await deliveringWorld(context, ["ana", "bia"], { deliversRooms: false });
+  world.write("insert into room (project, name, created_ms) values (1, 'plans', 1); insert into member (room, project, bot, position, joined_after, seen) values (1, 1, 1, 1, 0, 0); insert into pair_hold (first_bot, second_bot, held_ms) values (1, 2, 1)");
+  world.fromBot(1, 2, "waiting for the pair");
+  await world.look(2);
+  const rooms = createRoomMessages(world.team().rooms, () => 1, world.queue().changed);
+  assert.equal(rooms.save({ room: 1, text: "@ana hello", request: "00000000-0000-4000-8000-000000000001", expected: [1] }).kind, "saved");
+  await world.settle();
+  assert.deepEqual([world.terminals.sent.map(({ to }) => to), reasonsOf(world)], [["t2"], ["roomsWithoutAnswers"]]);
 });
