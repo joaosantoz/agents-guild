@@ -6,7 +6,7 @@ import { createServer, request } from "node:http";
 import type { AddressInfo } from "node:net";
 import test, { type TestContext } from "node:test";
 import { WebSocket } from "ws";
-import { configure, freePort, isAlive, root } from "./running.ts";
+import { configure, endChild, endLeftovers, freePort, isAlive, root } from "./running.ts";
 import { fakeSession, type Session, until } from "./sessions.ts";
 
 function copyOf(session: Session): string {
@@ -34,10 +34,16 @@ async function develop(context: TestContext) {
   let log = "";
   parent.stdout.on("data", (data) => void (output += data));
   parent.stderr.on("data", (data) => void (log += data));
-  const server = () => childrenOf(parent.pid).find(({ command }) => command.includes("development/server.ts"))?.pid;
+  const servers = new Set<number>();
+  const server = () => {
+    const pid = childrenOf(parent.pid).find(({ command }) => command.includes("development/server.ts"))?.pid;
+    if (pid !== undefined) servers.add(pid);
+    return pid;
+  };
   const end = async () => {
-    if (parent.exitCode === null && parent.signalCode === null) parent.kill("SIGTERM");
-    await exited;
+    server();
+    await endChild(parent);
+    await endLeftovers(servers);
   };
   session.servers.push(end);
   context.after(end);
@@ -61,6 +67,7 @@ async function develop(context: TestContext) {
     }
   };
   await untilUp();
+  server();
   return { session, app, port, origin, token, path, parent, exited, server, status, bearer, edit, isUp, untilUp, output: () => output, log: () => log };
 }
 
@@ -215,6 +222,9 @@ test("a port in use stops the command, and no server starts", async (context) =>
   const { port } = other.address() as AddressInfo;
   const path = configure(session, { port, allowedOrigins: [`http://127.0.0.1:${port}`] });
   const child = spawn(process.execPath, [`${root}development/main.ts`, path], { env: session.options.environment, stdio: ["ignore", "ignore", "pipe"] });
+  const end = () => endChild(child);
+  session.servers.push(end);
+  context.after(end);
   let log = "";
   child.stderr.on("data", (data) => void (log += data));
   assert.deepEqual(await once(child, "close"), [1, null]);
@@ -229,11 +239,7 @@ test("npm start makes its own token, whatever it receives", async (context) => {
   const origin = `http://127.0.0.1:${port}`;
   const path = configure(session, { port, allowedOrigins: [origin] });
   const child = fork(`${root}server/main.ts`, [path, given, `--token=${given}`], { env: { ...session.options.environment, TOKEN: given, AGENTS_GUILD_TOKEN: given }, stdio: ["ignore", "pipe", "pipe", "ipc"] });
-  const exited = once(child, "exit");
-  const end = async () => {
-    child.kill("SIGTERM");
-    await exited;
-  };
+  const end = () => endChild(child);
   session.servers.push(end);
   context.after(end);
   child.send(given);

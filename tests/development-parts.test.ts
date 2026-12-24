@@ -5,21 +5,32 @@ import test, { type TestContext } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 import { followChanges } from "../development/changes.ts";
 import { followChild } from "../development/child.ts";
+import { endLeftovers } from "./running.ts";
 import { until } from "./sessions.ts";
 import { temporaryFolder } from "./team-folders.ts";
 
 function follow(context: TestContext, onStop: string, longestStop = 10_000) {
+  let end = async () => {};
+  context.after(() => end());
   const folder = temporaryFolder(context);
   const file = join(folder, "child.mjs");
   const log = join(folder, "log");
+  const pids = join(folder, "pids");
   writeFileSync(log, "");
-  writeFileSync(file, `import { appendFileSync } from "node:fs"; const say = (text) => { try { appendFileSync(${JSON.stringify(log)}, text + "\\n"); } catch { process.exit(0); } };
+  writeFileSync(pids, "");
+  writeFileSync(file, `import { appendFileSync } from "node:fs"; const say = (text) => appendFileSync(${JSON.stringify(log)}, text + "\\n");
+appendFileSync(${JSON.stringify(pids)}, process.pid + "\\n");
 process.on("SIGTERM", () => { say("asked"); ${onStop} });
 process.once("disconnect", () => process.exit(0));
 process.once("message", (token) => { say("open " + token + " " + process.argv.slice(2).join()); process.send(4321); });`);
   const told: string[] = [];
   const child = followChild({ file, configuration: "config.json", environment: { PATH: process.env["PATH"] }, token: "secret", longestStop, tell: (text) => void told.push(text) });
-  context.after(child.stop);
+  end = async () => {
+    const stopped = child.stop();
+    await Promise.race([stopped, wait(2000, undefined, { ref: false })]);
+    await endLeftovers(readFileSync(pids, "utf8").split("\n").filter(Boolean).map(Number), 0);
+    await stopped;
+  };
   return { child, file, told, lines: () => readFileSync(log, "utf8").split("\n").filter(Boolean) };
 }
 

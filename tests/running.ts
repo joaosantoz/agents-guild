@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
@@ -25,6 +25,25 @@ export function isAlive(pid: number): boolean {
   } catch {
     return false;
   }
+}
+
+const endsWithin = 4000;
+
+export async function endChild(child: ChildProcess, limit = endsWithin): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const exited = once(child, "exit");
+  const timer = setTimeout(() => child.kill("SIGKILL"), limit);
+  child.kill("SIGTERM");
+  await exited;
+  clearTimeout(timer);
+}
+
+// A test whose rule is broken must fail and end, so it leaves none of these processes alive.
+export async function endLeftovers(pids: Iterable<number>, limit = endsWithin): Promise<void> {
+  const all = [...pids];
+  const last = Date.now() + limit;
+  while (all.some(isAlive) && Date.now() < last) await new Promise((resolve) => setTimeout(resolve, 20));
+  all.filter(isAlive).forEach((pid) => process.kill(pid, "SIGKILL"));
 }
 
 export function configure(session: Session, configuration: object): string {
