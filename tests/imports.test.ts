@@ -18,6 +18,7 @@ const arrows = [
   "core -> core/ports",
   ...adapters.map((adapter) => `${adapter} -> core/ports`),
   "main -> http",
+  "main -> core",
   ...adapters.map((adapter) => `main -> ${adapter}`),
 ];
 const fileOf = (module: string) => ({ main: "server/main.ts", web: "web/file.ts", contract: "contract/file.ts" })[module] ?? `server/${module}/file.ts`;

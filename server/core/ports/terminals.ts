@@ -12,15 +12,20 @@ export type ReportedStatus = {
   readonly message: string | null;
 };
 
+export type Known = boolean | "unknown";
+
 export type Terminal = {
   readonly session: Session;
   readonly isLive: boolean;
+  readonly endsWithProgram: Known;
+  readonly isProgramRunning: Known;
   readonly name: string | null;
   readonly title: string;
   readonly directory: string;
   readonly command: readonly string[];
   readonly foregroundProgram: string | null;
   readonly labels: Readonly<Record<string, string>>;
+  readonly hasReportedStatus: Known;
   readonly status: ReportedStatus | null;
   readonly statusChangedAtMilliseconds: number | null;
   readonly turn: number;

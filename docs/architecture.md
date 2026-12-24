@@ -1,6 +1,6 @@
 # Architecture
 
-Status: proposed. Version 1 is being built, and the team has no code yet.
+Status: accepted. Version 1 is being built, in the order of the [technical plan](plan.md#pull-requests-of-version-1). The team has no code yet.
 
 The app shows coding agents (Droid and Devin) that run in Coder workspaces, opens their terminals and starts tasks. That is version 1. Later, a team of bots talks and works in the app, with rooms, a board, messages and memory. In the workspace, it keeps working while the Mac sleeps.
 
@@ -66,6 +66,7 @@ flowchart TD
   git["adapters/git"] -->|implements| ports
   sqlite["adapters/sqlite"] -.->|implements| ports
   main --> http
+  main --> core
   main --> hc
   main --> coder
   main --> droid
@@ -80,7 +81,7 @@ Dotted lines are the team, which comes after version 1.
 | Port | What the core asks of it | Adapter |
 | --- | --- | --- |
 | Terminals | the live list and its changes, which machines are reachable, [if a terminal can receive a message](#which-terminals-receive-messages), open, attach, type a message, interrupt, run a command on a machine | `hc` |
-| Agent | the command that starts it with a prompt, how to recognise its terminal, its title, what a Stop does to it. For the team, also how to resume it | `droid`, `devin`, and `claude` for the team |
+| Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to resume it | `droid`, `devin`, and `claude` for the team |
 | Conversations | which conversation received a message, and what was written in it since the last reading | `claude`, `droid`, `devin` |
 | Machines | the list, turn on, turn off, the date of deletion | `coder` |
 | Worktrees | check the base and the branch, create the worktree | `git`, which runs through the port of terminals |
@@ -88,7 +89,9 @@ Dotted lines are the team, which comes after version 1.
 
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
 - **An adapter may answer `unknown`.** Agents don't all show the same things, and the screen never turns `unknown` into "nothing".
-- The rules are pure functions without Node: how an event changes the state, what the screen says of an agent, and the next state of a delivery. They take the time as an argument.
+- `main` builds the core with the adapters and gives it to `http`, which receives everything from the core and never imports a port.
+- The rules are pure functions without Node: how an event changes the state, why a terminal has no message box, and the next state of a delivery. They take the time as an argument.
+- **One rule lives in the page.** What the screen says of an agent, such as "Working" or "Finished, review", depends on the last turn that this browser saw, so it is a pure function in `web/agents`. It takes that turn and the time as arguments.
 - Each port has one set of tests. For terminals, it runs against the false `hc` and against the real one in a private session, so the two can't drift apart unnoticed.
 - Without a `coder` section in the configuration, `main` doesn't load that adapter, and the app has no buttons to turn a workspace on or off.
 - A test reads the imports and fails when one goes against the arrows, such as the core importing an adapter.
@@ -157,7 +160,7 @@ sequenceDiagram
 - Every end of `hc events` is a loss, whatever its exit code. It ended with 0 when we killed the core of `hc`.
 - The browser always receives the whole state, so a page that reconnects has nothing to catch up on.
 - `hc events` says nothing when the connection to a workspace falls. It goes on with its heartbeats, and only sends `missed` when the connection returns. `hc machine ls` shows `unreachable` in the meantime, so the server asks it.
-- `hc ls` leaves out the terminals of a workspace that isn't connected. Its agents stay on our list as "unreachable", and a missing line never means that an agent finished.
+- `hc ls` leaves out the terminals of a workspace that isn't connected. Its agents stay on our list as "unreachable", and a missing line never means that an agent finished. An agent that a new snapshot leaves out goes away only if `hc machine ls`, asked right after, says that its workspace is connected. If the workspace leaves the list of machines, its agents are "unreachable" too.
 - A session is known by `address` and `created_ms`. The name isn't enough: `hc` gives it to another terminal as soon as the first one finishes.
 
 ## Terminal
@@ -327,6 +330,7 @@ What happened in the real Claude Code 2.1.358, with a made-up API in the place o
 | Stop before the first letter of the answer | the message stayed in the conversation and also returned to the box. The next send went out with both, so the agent received the first one twice |
 | `/clear`, then a message | the message was only in a new file |
 | Errors 400 and 429 | status `error`, and a line marked as an error of the API |
+| An answer that ends with `refusal` | Claude Code tried again by itself. After the last `refusal`, the status was `error`, and the last line was marked as an error of the API |
 
 Droid and Devin: not tested. [Gate G2](plan.md#g2-messages-survive-a-stop-of-the-workspace) asks the same questions of them.
 
@@ -454,6 +458,12 @@ Whoever reaches the API can run commands as the user, on the Mac and in the work
 | `Host` and `Origin` accepted | `127.0.0.1:<port>` | exact list in the configuration, with the address of Open Ports |
 | Who gets to the port | programs of the Mac | the owner, by the login of Coder. The port is never shared |
 | Token | 32 random bytes, new at each start, in the fragment of the URL | the same size, kept in a file that only the user reads, so that a restart doesn't end the page |
+
+The page reads the token from the fragment, which the browser never sends, and shows it in every call to `/api/`. In HTTP it goes in `Authorization: Bearer`. A browser can't add that header to a WebSocket, so there the page asks for two subprotocols, `agents-guild` and `token.<token>`, and the server answers only with the first. `Host`, `Origin` and the token are checked before the server accepts the WebSocket. The files of the page have no secret and need only the right `Host`.
+
+The browser doesn't tell the page why a WebSocket was refused. `GET /api/session` does: it answers 204 to the right token and 401 to an old one, so the page can tell a server that stopped from one that started again.
+
+A proxy can write the subprotocols in its log, and the token with them. No proxy exists on the Mac, but the one of Coder does in the workspace, so this has to be reviewed before the server runs there.
 
 Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP allows no outside scripts, processes receive a list of arguments and never a shell line, and logs have no token, prompt or terminal text. Titles, status and output come from agents and are shown only as text.
 
