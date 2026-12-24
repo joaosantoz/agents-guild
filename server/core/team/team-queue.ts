@@ -9,6 +9,7 @@ import { mostFailuresInRow } from "./obstacles.ts";
 import { failedTurnsInRow, type WaitReason, whyEachWaits } from "./queue.ts";
 import { isSameTerminal } from "./rules.ts";
 import { sightNow, type SightOptions } from "./seen.ts";
+import { problemWithReply } from "./quote-text.ts";
 import { problemWithText } from "./text.ts";
 
 const mostListed = 20;
@@ -171,7 +172,7 @@ export function createTeamQueue({ sight, sessions, queue, delivering, terminals,
     view: () => ({ pause: queue.paused(), bots: queue.busy().flatMap(queueOf) }),
 
     write: telling((message) => {
-      const problem = problemWithText(message.text);
+      const problem = problemWithText(message.text) ?? (message.quoted ? problemWithReply(message.text) : null);
       return problem ? { kind: "invalidText", problem } : queue.saveUserMessage(message, now());
     }),
 

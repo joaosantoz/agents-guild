@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test, { type TestContext } from "node:test";
 import { migrate, readMigrations } from "../server/adapters/sqlite/migrations.ts";
+import { createQuotes } from "../server/adapters/sqlite/quotes.ts";
 import { createRoomQueue } from "../server/adapters/sqlite/room-queue.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import type { Author } from "../server/core/ports/deliveries.ts";
@@ -42,7 +43,7 @@ async function room(context: TestContext, members: readonly number[] = [1, 2, 3]
     rows: (sql: string) => rowsIn(path, sql),
     seen: (id = 1) => rowsIn(path, `select seen from member where bot = ${id}`)[0],
     write: (text: string) => writeInRoom(rooms, 1, text),
-    writeAs: (author: Author, text: string, depth = 1) => withDatabase(path, (database) => createRoomQueue(database, deliveryRules.rooms).post({ room: 1, author, text, depth }, 2)),
+    writeAs: (author: Author, text: string, depth = 1) => withDatabase(path, (database) => createRoomQueue(database, deliveryRules.rooms, createQuotes(database, deliveryRules)).post({ room: 1, author, text, depth }, 2)),
     receive: (delivery: number, mark: string, id = 1) => {
       const letter = claim(mark, id) ?? assert.fail("Nothing was claimed");
       assert.equal(letter.delivery.id, delivery);

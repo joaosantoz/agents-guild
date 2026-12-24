@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
+import type { ConversationAnswer } from "../contract/conversation.ts";
 import type { QueueView } from "../contract/queue.ts";
 import { run } from "./running.ts";
 import { privateSession, realHc, type Session, until } from "./sessions.ts";
@@ -89,6 +90,25 @@ test("real hc: the user writes to a bot, which writes to another, and each messa
   assert.match(readFileSync(`${folder}/answer`, "utf8"), /bia: waiting/);
   await until(() => server.queue().bots.length === 0);
   assert.ok(!server.log().includes("SECRET") && !server.log().includes(folder), server.log());
+});
+
+test("real hc: a reply to the last answer of a bot arrives with its quote, and the page shows only the reply", { skip }, async (context) => {
+  const { server, received, path } = await teamOf(context, ["maple"]);
+  const write = (number: number, text: string, quoted?: unknown) => server.post("messages", { request: request(number), project: 1, to: [1], text, quoted });
+  const entries = async (): Promise<ConversationAnswer["entries"]> => {
+    const response = await fetch(`${server.origin}/api/team/bots/1/conversation`, { headers: { Authorization: `Bearer ${server.token}` } });
+    return ((await response.json()) as ConversationAnswer).entries;
+  };
+  await write(1, "first");
+  await until(() => states(path)[0] === "finished");
+  const answer = (await entries()).find((entry) => entry.kind === "reply");
+  assert.deepEqual([answer?.kind === "reply" && answer.text, answer?.kind === "reply" && answer.message], ["Done", 2]);
+  const refused = [await write(2, "x", 9), await write(2, "x", "2"), await write(2, "x", 0)];
+  assert.deepEqual(refused.map(({ status, body }) => [status, body.error.code]), [[404, "quote_not_found"], [400, "invalid_body"], [400, "invalid_body"]]);
+  assert.equal((await write(3, "second", 2)).status, 201);
+  await until(() => states(path)[1] === "finished");
+  assert.equal(received("maple", '<guild-quote bot=\\"maple\\">\\nDone\\n</guild-quote>\\nsecond'), 1);
+  assert.deepEqual((await entries()).flatMap((entry) => (entry.kind === "message" ? [entry.text] : [])), ["first", "second"]);
 });
 
 test("real hc: the pause, its reason, the cancel and the refusals pass through the routes", { skip }, async (context) => {

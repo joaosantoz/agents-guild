@@ -1,8 +1,9 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import type { Author, Change, Delivery, Reason, Resent } from "../../core/ports/deliveries.ts";
 import type { LastWriter, Member, NewCall, PostedMessage, RoomCalls, RoomClosing, RoomRules } from "../../core/ports/rooms.ts";
+import type { Quotes } from "./quotes.ts";
 
-type NewPost = { readonly room: number; readonly author: Author; readonly text: string; readonly depth: number };
+type NewPost = { readonly room: number; readonly author: Author; readonly text: string; readonly depth: number; readonly quoted?: number | null };
 
 export const keepingFailed = (delivery: string): string => `carried_by = case when exists (select 1 from delivery where id = mention.carried_by and state in ('failed', 'interrupted')) then carried_by else ${delivery} end`;
 
@@ -26,7 +27,7 @@ export type RoomQueue = {
   readonly answer: (delivery: number, room: number, text: string, nowMilliseconds: number) => SavedAnswer;
 };
 
-export function createRoomQueue(database: DatabaseSync, rules: RoomRules): RoomQueue {
+export function createRoomQueue(database: DatabaseSync, rules: RoomRules, quotes: Pick<Quotes, "partFor">): RoomQueue {
   const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
   const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
   const insert = (sql: string, ...values: readonly SQLInputValue[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
@@ -64,9 +65,9 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules): RoomQ
   const callsOf = ({ room, author, text, depth }: NewPost): RoomCalls => rules.callsOf({ author, text, depth, members: membersOf(room), lastWriter: lastWriterOf(room) });
 
   function post(given: NewPost, nowMilliseconds: number): PostedMessage {
-    const { room, author, text, depth } = given;
+    const { room, author, text, depth, quoted = null } = given;
     const calls = callsOf(given);
-    const message = insert("insert into message (project, author, author_bot, text, created_ms, room, depth) select project, ?, ?, ?, ?, id, ? from room where id = ?", author.kind, author.kind === "bot" ? author.bot : null, text, nowMilliseconds, depth, room);
+    const message = insert("insert into message (project, author, author_bot, text, created_ms, quoted, room, depth) select project, ?, ?, ?, ?, ?, id, ? from room where id = ?", author.kind, author.kind === "bot" ? author.bot : null, text, nowMilliseconds, quoted, depth, room);
     calls.mentions.forEach(({ bot, kind }, position) => {
       write("insert into mention (message, bot, position, kind, waits) values (?, ?, ?, ?, ?)", message, bot, position, kind, Number(kind === "call"));
       if (kind === "call") deliver(room, bot);
@@ -106,7 +107,7 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules): RoomQ
       if (!row) throw new Error(`The delivery ${delivery} is for a bot that isn't in its room`);
       const [bot, seen] = [Number(row["bot"]), Number(row["seen"])];
       const messages = all(
-        `select message.id, message.author, message.author_bot, message.depth, message.text, bot.name, mention.waits,
+        `select message.id, message.author, message.author_bot, message.depth, message.text, message.quoted, bot.name, mention.waits,
           exists (select 1 from delivery as earlier where earlier.room = ?2 and earlier.bot = ?1 and earlier.id <> ?4 and earlier.session is not null and earlier.read_to >= message.id) as was_sent
           from message left join bot on bot.id = message.author_bot left join mention on mention.message = message.id and mention.bot = ?1
           where message.room = ?2 and (message.id > ?3 or mention.waits = 1) order by message.id`,
@@ -119,6 +120,7 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules): RoomQ
         mayBeRepeated: message["was_sent"] === 1,
         depth: Number(message["depth"]),
         text: String(message["text"]),
+        quote: message["quoted"] === null ? null : quotes.partFor(Number(message["id"])),
       }));
       const members = all("select bot.name, bot.description from member join bot on bot.id = member.bot where member.room = ? order by member.position", room).map((member) => ({ name: String(member["name"]), description: String(member["description"]) }));
       const written = rules.roomTextOf({ mark, room: String(row["room"]), reader: String(row["reader"]), members, messages, hasJustJoined: seen < Number(row["joined_after"]), seen });

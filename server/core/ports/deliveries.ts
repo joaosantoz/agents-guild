@@ -1,4 +1,5 @@
 import type { Note } from "./notes.ts";
+import type { QuoteRules } from "./quotes.ts";
 import type { OffReason } from "./sessions.ts";
 import type { RoomLine } from "./room-turns.ts";
 import type { SendReport } from "./terminals.ts";
@@ -121,14 +122,14 @@ export type NotesRules = {
   readonly withNotes: (text: string, part: string) => string | null;
 };
 
-export type DeliveryRules = {
+export type DeliveryRules = QuoteRules & {
   readonly cancelledByAuthor: Decide;
   readonly botRemoved: Decide;
   readonly sendDoubted: Decide;
   readonly waitEnded: Decide;
   readonly textOfNotice: (notice: Notice, message: number, to: string) => string;
   readonly textOfOff: (name: string, reason: OffReason) => string;
-  readonly textToSend: (text: string, header: { readonly mark: string; readonly from: string }) => string;
+  readonly textToSend: (text: string, header: { readonly mark: string; readonly from: string; readonly quote?: string | null }) => string;
   readonly textToGoOn: (mark: string) => string;
   readonly notes: NotesRules;
   readonly pairWindowMilliseconds: number;
@@ -147,7 +148,9 @@ export type Sent = {
   readonly notes: string | null;
 };
 
-export type UserMessage = { readonly request?: string; readonly project: number; readonly to: readonly number[]; readonly text: string };
+export type UserMessage = { readonly request?: string; readonly project: number; readonly to: readonly number[]; readonly text: string; readonly quoted?: number | null };
+
+export type SavedAnswer = { readonly message: number; readonly text: string; readonly sentAtMilliseconds: number; readonly savedAtMilliseconds: number };
 
 export type Listed = {
   readonly delivery: Delivery;
@@ -169,6 +172,7 @@ export type LongWaitChanges = {
 
 export interface QueueStore {
   sentWith(bot: number, marks: readonly string[]): readonly Sent[];
+  answersOf(bot: number, between: { readonly from: number; readonly to: number }): readonly SavedAnswer[];
   openOf(bot: number): readonly Delivery[];
   cancelledInDoubt(bot: number): readonly Delivery[];
   hasWaiting(bot: number): boolean;
@@ -182,7 +186,7 @@ export interface QueueStore {
   saveLongWaits(changes: LongWaitChanges, nowMilliseconds: number): void;
   listed(bot: number, most: number): readonly Listed[];
   waitingOf(message: number): readonly { readonly delivery: number; readonly bot: number; readonly name: string }[];
-  saveUserMessage(message: UserMessage, nowMilliseconds: number): { readonly kind: "saved"; readonly message: number } | { readonly kind: "botNotFound" | "requestReused" };
+  saveUserMessage(message: UserMessage, nowMilliseconds: number): { readonly kind: "saved"; readonly message: number } | { readonly kind: "botNotFound" | "quoteNotFound" | "requestReused" };
   paused(): Paused | null;
   pause(nowMilliseconds: number): void;
   endPause(nowMilliseconds: number): void;
