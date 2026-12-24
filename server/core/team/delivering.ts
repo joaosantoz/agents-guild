@@ -3,7 +3,7 @@ import type { Conversations } from "../ports/conversations.ts";
 import type { Delivery, Letter, Line, QueueStore } from "../ports/deliveries.ts";
 import type { BotSession, SessionBot, SessionStore } from "../ports/sessions.ts";
 import type { Session, Terminal, Terminals } from "../ports/terminals.ts";
-import { afterEvent, type DeliveryEvent, isWaitingToTryAgain } from "./delivery.ts";
+import { afterEvent, type DeliveryEvent } from "./delivery.ts";
 import { pairLimitOf } from "./pairs.ts";
 import { chooseDelivery, type Seen } from "./queue.ts";
 import { hasLabelsOf, isSameTerminal } from "./rules.ts";
@@ -104,7 +104,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
       return now();
     }
     const still = { status, statusChangedAtMilliseconds: terminal?.statusChangedAtMilliseconds ?? now(), conversationChangedAtMilliseconds: read.changedAtMilliseconds };
-    if (!isTurnOver(read.turn, still, now())) return isWaitingToTryAgain(delivery) ? null : now() + soon;
+    if (!isTurnOver(read.turn, still, now())) return now() + soon;
     return tell(delivery, { kind: "turnRead", mark, turn: read.turn }) ? now() : null;
   }
 

@@ -627,10 +627,20 @@ test("the search of a cancelled mark has a limit, and the next message still goe
   world.team().queue.change(1, (delivery, now) => afterEvent(delivery, { kind: "cancelled", by: "user" }, now), world.clock.now);
   world.team().queue.emptyBox(1);
   world.fromUser("two", 1);
-  world.conversations.find = () => new Promise(() => {});
+  const { find } = world.conversations;
+  const searched: string[] = [];
+  world.conversations.find = (_folder, mark) => {
+    searched.push(mark);
+    return new Promise(() => {});
+  };
+  const old = String(world.rows("select mark from delivery where id = 1").flat()[0]);
   await world.look(1);
   await world.advance(31_000);
   assert.deepEqual(world.states(), ["cancelled", "sending"]);
+  await world.advance(3 * minute);
+  assert.deepEqual([searched.filter((mark) => mark === old).length, searched.length > 2], [1, true]);
+  world.conversations.find = find;
+  await world.advance(minute);
 });
 
 test("a paused team has no timer, even when a refused message had a time for its next try", async (context) => {
