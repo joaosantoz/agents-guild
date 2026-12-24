@@ -1,6 +1,6 @@
 # Architecture
 
-Status: proposed. The app has no code yet.
+Status: accepted. Version 1 is being built, in the order of the [technical plan](plan.md#pull-requests-of-version-1).
 
 The app shows coding agents (Droid and Devin) that run in Coder workspaces, opens their terminals and starts tasks. That is version 1. Later, a team of bots runs in the workspace and keeps working while the Mac sleeps, with rooms, a board, messages and memory.
 
@@ -65,6 +65,7 @@ flowchart TD
   git["adapters/git"] -->|implements| ports
   sqlite["adapters/sqlite"] -.->|implements| ports
   main --> http
+  main --> core
   main --> hc
   main --> coder
   main --> droid
@@ -85,6 +86,7 @@ Dotted lines are the team, which comes after version 1.
 
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
 - **An adapter may answer `unknown`.** Agents don't all show the same things, and the screen never turns `unknown` into "nothing".
+- `main` builds the core with the adapters and gives it to `http`, which receives everything from the core and never imports a port.
 - The rules are pure functions without Node: how an event changes the state, what the screen says of an agent, and the next state of a delivery. They take the time as an argument.
 - Each port has one set of tests. For terminals, it runs against the false `hc` and against the real one in a private session, so the two can't drift apart unnoticed.
 - Without a `coder` section in the configuration, `main` doesn't load that adapter, and the app has no buttons to turn a workspace on or off.
@@ -385,6 +387,12 @@ Whoever reaches the API can run commands as the user, on the Mac and in the work
 | `Host` and `Origin` accepted | `127.0.0.1:<port>` | exact list in the configuration, with the address of Open Ports |
 | Who gets to the port | programs of the Mac | the owner, by the login of Coder. The port is never shared |
 | Token | 32 random bytes, new at each start, in the fragment of the URL | the same size, kept in a file that only the user reads, so that a restart doesn't end the page |
+
+The page reads the token from the fragment, which the browser never sends, and shows it in every call to `/api/`. In HTTP it goes in `Authorization: Bearer`. A browser can't add that header to a WebSocket, so there the page asks for two subprotocols, `agents-guild` and `token.<token>`, and the server answers only with the first. `Host`, `Origin` and the token are checked before the server accepts the WebSocket. The files of the page have no secret and need only the right `Host`.
+
+The browser doesn't tell the page why a WebSocket was refused. `GET /api/session` does: it answers 204 to the right token and 401 to an old one, so the page can tell a server that stopped from one that started again.
+
+A proxy can write the subprotocols in its log, and the token with them. No proxy exists on the Mac, but the one of Coder does in the workspace, so this has to be reviewed before the server runs there.
 
 Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP allows no outside scripts, processes receive a list of arguments and never a shell line, and logs have no token, prompt or terminal text. Titles, status and output come from agents and are shown only as text.
 
