@@ -303,7 +303,7 @@ for (const moment of ["before", "after"]) {
     await prepared.close();
     writeIn(join(folder, "team.db"), sessions);
     const serve = async (dies: string) => {
-      const server = spawn(process.execPath, [fileURLToPath(new URL("command-server.ts", import.meta.url)), folder, terminals, dies], { stdio: ["ignore", "pipe", "inherit"] });
+      const server = spawn(process.execPath, [fileURLToPath(new URL("command-server.ts", import.meta.url)), folder, terminals, dies], { stdio: ["pipe", "pipe", "inherit"] });
       context.after(() => server.kill("SIGKILL"));
       await once(server.stdout, "data");
     };

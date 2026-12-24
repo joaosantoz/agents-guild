@@ -1,8 +1,11 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import type { TestContext } from "node:test";
+import type { Socket } from "node:net";
+import { after, type TestContext } from "node:test";
+import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import type { HcOptions } from "../server/adapters/hc/command.ts";
+import { endLeft, environmentOf, hasPrivateHc, type Opened } from "./left.ts";
 
 export type Session = {
   readonly folder: string;
@@ -15,10 +18,40 @@ function sessionOf(folder: string, options: HcOptions): Session {
   return { folder, options, servers: [], run: (...parts) => execFileSync(options.command, parts, { env: options.environment, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) };
 }
 
+const opened: Opened[] = [];
+let keeper: Socket | null = null;
+
+// The shell ends at once, so the keeper isn't under the tests, and stopping them with every process under them leaves it alive.
+// Node closes the input of a process that ended. The keeper reads from another pipe, which stays open.
+function startKeeper(): Socket {
+  const child = spawn("/bin/sh", ["-c", '"$0" "$1" <&3 3<&- &', process.execPath, fileURLToPath(new URL("keeper.ts", import.meta.url))], { detached: true, stdio: ["ignore", "ignore", "ignore", "pipe"] });
+  const input = child.stdio[3] as Socket;
+  child.unref();
+  input.unref();
+  return input;
+}
+
+function keep(session: Opened): void {
+  opened.push(session);
+  keeper ??= startKeeper();
+  keeper.write(`${JSON.stringify(session)}\n`);
+}
+
+// A command that is late can start the private hc again after its cleanup, in a new folder with the same name.
+after(async () => {
+  if (opened.some(({ privateHc }) => privateHc)) await wait(1000);
+  const left = opened.filter(({ folder }) => hasPrivateHc(folder));
+  await endLeft(left);
+  if (!left.length) return;
+  process.exitCode = 1;
+  throw new Error(`These tests left a session open:\n${left.map(({ folder, test }) => `${test} (${folder})`).join("\n")}`);
+});
+
 const endServers = async ({ servers }: Session): Promise<void> => void (await Promise.all(servers.map((end) => end())));
 
 export function fakeSession(context: TestContext): Session {
   const folder = realpathSync(mkdtempSync("/tmp/agents-guild-"));
+  keep({ folder, test: context.name, privateHc: null });
   const session = sessionOf(folder, { command: `${folder}/hc`, environment: { PATH: process.env.PATH, FAKE_HC_FOLDER: folder } });
   context.after(async () => {
     await endServers(session);
@@ -54,7 +87,8 @@ export function realHc(): string | null {
 export function privateSession(context: TestContext, command: string): Session {
   const folder = realpathSync(mkdtempSync("/tmp/agents-guild-"));
   ["home", "state", "run"].forEach((name) => mkdirSync(`${folder}/${name}`, { mode: 0o700 }));
-  const environment = { HOME: `${folder}/home`, XDG_STATE_HOME: `${folder}/state`, XDG_RUNTIME_DIR: `${folder}/run`, HC_SESSION: "test", PATH: process.env.PATH, TERM: "xterm-256color", SHELL: "/bin/sh" };
+  const environment = environmentOf(folder);
+  keep({ folder, test: context.name, privateHc: command });
   const session = sessionOf(folder, { command, environment });
   context.after(async () => {
     await endServers(session);
