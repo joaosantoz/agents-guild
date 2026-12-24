@@ -27,7 +27,7 @@ const refuses = (folder: string, kind: string, migrations = known) => assert.rej
 const filesOf = (folder: string) => Object.fromEntries(readdirSync(folder, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile() && !entry.name.endsWith("-shm")).map(({ parentPath, name }) => [join(parentPath, name), readFileSync(join(parentPath, name), "latin1")] as const).filter(([name, content]) => content || !name.endsWith("-wal")));
 
 async function startServer(context: TestContext, folder: string): Promise<{ readonly answer: string; readonly kill: () => Promise<void> }> {
-  const child = spawn(process.execPath, [fileURLToPath(new URL("team-server.ts", import.meta.url)), folder], { stdio: ["ignore", "pipe", "ignore"] });
+  const child = spawn(process.execPath, [fileURLToPath(new URL("team-server.ts", import.meta.url)), folder], { stdio: ["pipe", "pipe", "ignore"] });
   const ended = once(child, "exit");
   context.after(() => child.kill("SIGKILL"));
   const [answer] = await once(createInterface(child.stdout), "line");

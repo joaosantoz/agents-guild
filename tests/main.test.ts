@@ -268,8 +268,9 @@ test("real hc: a message goes once to an agent that this server saw start, waits
 });
 
 test("real hc: no key typed while the link to a machine is frozen reaches it, and the page is told", { skip: hc === null && "hc isn't installed" }, async (context) => {
-  const far = privateSession(context, hc ?? "");
+  // The first one opened closes first. A near that is still open connects again, and that starts far again.
   const near = privateSession(context, hc ?? "");
+  const far = privateSession(context, hc ?? "");
   const frozen = `${near.folder}/frozen`;
   const variables = Object.entries(far.options.environment).map(([name, value]) => `${name}='${value}'`);
   writeFileSync(`${near.folder}/via.sh`, `#!/bin/sh\nexec env -i ${variables.join(" ")} '${process.execPath}' '${root}tests/fakes/link.ts' '${frozen}' "$1"\n`);
