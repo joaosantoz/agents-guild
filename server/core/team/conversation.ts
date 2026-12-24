@@ -10,6 +10,7 @@ type Written = Common & { readonly text: string; readonly cutFrom: number | null
 
 export type PageEntry =
   | (Written & { readonly kind: "message"; readonly author: Sent["author"]; readonly delivery: number; readonly message: number; readonly state: Sent["state"] })
+  | (Written & { readonly kind: "room"; readonly room: number; readonly roomName: string; readonly delivery: number; readonly state: Sent["state"] })
   | (Written & { readonly kind: "typed" | "reply" })
   | (Common & { readonly kind: "step"; readonly title: string })
   | (Common & { readonly kind: "ended"; readonly how: "complete" | "interrupted" | "failed"; readonly reason: string | null });
@@ -58,7 +59,8 @@ export function createConversation({ sessions, queue, programs }: ConversationOp
     return receivedIn(entry.text, (marks) => queue.sentWith(bot, marks)).map(({ text, sent }, index) => {
       const common = { id: index ? `${id}/${index}` : id, atMilliseconds, text, cutFrom: null };
       if (!sent) return { kind: "typed", ...common };
-      const { author, delivery, message, state } = sent;
+      const { author, delivery, message, room, state } = sent;
+      if (room && sent.kind === "message") return { kind: "room", ...common, room: room.id, roomName: room.name, delivery, state };
       return { kind: "message", ...common, author: sent.kind === "goOn" ? { kind: "app" } : author, delivery, message, state };
     });
   }

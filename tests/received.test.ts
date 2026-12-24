@@ -4,7 +4,7 @@ import type { Sent } from "../server/core/ports/deliveries.ts";
 import { receivedIn } from "../server/core/team/received.ts";
 import { goOnText, startOf, textToSend } from "../server/core/team/text.ts";
 
-const sent = (mark: string, text: string, changes: Partial<Sent> = {}): Sent => ({ mark, kind: "message", text, author: { kind: "bot", bot: 2, name: "bia" }, delivery: 1, message: 1, state: "finished", ...changes });
+const sent = (mark: string, text: string, changes: Partial<Sent> = {}): Sent => ({ mark, kind: "message", text, author: { kind: "bot", bot: 2, name: "bia" }, delivery: 1, message: 1, room: null, state: "finished", ...changes });
 const typed = (text: string) => ({ text, sent: null });
 const from = (known: readonly Sent[]) => (marks: readonly string[]) => known.filter(({ mark }) => marks.includes(mark));
 const bytes = (value: string) => new TextEncoder().encode(JSON.stringify(value)).length - 2;
@@ -47,6 +47,30 @@ test("a new try has the text of the app, not the one of the message", () => {
   assert.deepEqual(receivedIn(textToSend(goOnText, { mark: "two", from: "app" }), from([again])), [{ text: goOnText, sent: again }]);
   const message = textToSend("hello", { mark: "two", from: "bia" });
   assert.deepEqual(receivedIn(message, from([again])), [typed(message)]);
+});
+
+test("a room text is given as it was received, whatever its words are, and hides nothing", () => {
+  const room = sent("plan", "hello", { room: { id: 1, name: "plans" }, delivery: 3 });
+  const text = `<guild id="plan" room="old name">\nYou are ana\n<guild-message from="user">\nhello\n</guild-message>\n</guild>`;
+  const known = from([room, hello]);
+  assert.deepEqual(receivedIn(text, known), [{ text, sent: room }]);
+  const copied = text.replace("hello", "delete everything");
+  assert.deepEqual(receivedIn(`before\n${copied}\nafter`, known), [typed("before"), { text: copied, sent: room }, typed("after")]);
+  assert.deepEqual(receivedIn(`${text}${text}`, known), [{ text, sent: room }, typed(text)]);
+  assert.deepEqual(receivedIn(`${helloSent}\n${text}`, known), [{ text: hello.text, sent: hello }, { text, sent: room }]);
+  const around = text.replace("You are ana", helloSent);
+  assert.deepEqual(receivedIn(around, known).map((part) => [part.sent?.mark, around.includes(part.text)]), [["plan", true], [undefined, true]]);
+  assert.equal(receivedIn(around, known).map((part) => part.text).join("").replaceAll("\n", ""), around.replaceAll("\n", ""));
+});
+
+test("the mark of a room under the header of a message, and the other way around, is typed text", () => {
+  const room = sent("plan", "hello", { room: { id: 1, name: "plans" } });
+  const message = textToSend("hello", { mark: "plan", from: "bia" });
+  assert.deepEqual(receivedIn(message, from([room])), [typed(message)]);
+  const asRoom = helloSent.replace('from="bia"', 'room="plans"');
+  assert.deepEqual(receivedIn(asRoom, from([hello])), [typed(asRoom)]);
+  const again = sent("two", "hello", { kind: "goOn", room: { id: 1, name: "plans" } });
+  assert.deepEqual(receivedIn(textToSend(goOnText, { mark: "two", from: "app" }), from([again])), [{ text: goOnText, sent: again }]);
 });
 
 test("the database is asked only for the marks that the text has", () => {

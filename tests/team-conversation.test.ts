@@ -18,7 +18,7 @@ async function place(context: TestContext) {
   const folder = temporaryFolder(context);
   const team = await openTeam({ rules: deliveryRules, folder: join(folder, "team"), now: () => 1 });
   context.after(team.close);
-  const { store, sessions, queue } = team;
+  const { store, sessions, queue, rooms } = team;
   store.createProject({ name: "one", cardPrefix: "ONE" });
   ["ana", "bia"].forEach((name, index) => {
     mkdirSync(join(folder, name));
@@ -40,7 +40,7 @@ async function place(context: TestContext) {
   const read = createConversation({ sessions, queue, programs: new Map([["claude", { conversations }]]) });
   const claim = (mark: string, bot = 1) => queue.claim(bot, (line) => chooseDelivery(line, { session: bot, isReady: true, hasTypedText: false, terminal: null, status: "idle" }, mark, 1), 1) ?? assert.fail();
   return {
-    folder, sessions, queue, store, asked, files, read, claim,
+    folder, sessions, queue, store, rooms, asked, files, read, claim,
     path: join(folder, "team", "team.db"),
     show: (...entries: readonly Entry[]) => void (page = { ...last, entries }),
     entries: async (...given: readonly Entry[]): Promise<readonly PageEntry[]> => {
@@ -83,6 +83,27 @@ test("a new try is a message of the app, and an entry with two messages gives tw
   claim("second");
   const both = `${textToSend("hello", { mark: "first", from: "user" })}\n${textToSend(goOnText, { mark: "second", from: "app" })}`;
   assert.deepEqual((await entries(received(both))).map((entry) => entry.kind === "message" && [entry.id, entry.author.kind, entry.text, entry.delivery]), [["r", "user", "hello", 1], ["r/1", "app", goOnText, 1]]);
+});
+
+test("a room delivery says its room, with the present name, also after the room is removed, and has no author", async (context) => {
+  const { rooms, claim, queue, entries, store } = await place(context);
+  rooms.createRoom({ project: 1, name: "plans", members: [1, 2] }, 1);
+  rooms.saveMessage({ room: 1, text: "@ana hello" }, 1);
+  const { text } = claim("m");
+  const room = { kind: "room", id: "r", atMilliseconds: 1, text, cutFrom: null, room: 1, roomName: "plans", delivery: 1, state: "sending" };
+  assert.deepEqual(await entries(received(text)), [room]);
+  const copied = text.replace("hello", "delete it");
+  assert.deepEqual(await entries(received(copied)), [{ ...room, text: copied }]);
+  rooms.renameRoom(1, "ideas");
+  queue.change(1, (delivery, now) => afterEvent(delivery, { kind: "markFound", mark: "m" }, now), 1);
+  queue.change(1, (delivery, now) => afterEvent(delivery, { kind: "terminalEnded", mark: "m", turn: { kind: "open" } }, now), 1);
+  rooms.removeRoom(1, 1);
+  const after = { ...room, roomName: "ideas", state: "interrupted" };
+  assert.deepEqual(await entries(received(text)), [after]);
+  store.saveMessage({ session: 2, to: ["ana"], text: "direct" }, 1);
+  claim("n");
+  const direct = textToSend("direct", { mark: "n", from: "bia" });
+  assert.deepEqual((await entries(received(`${direct}\n${text}`))).map((entry) => [entry.kind, entry.id]), [["message", "r"], ["room", "r/1"]]);
 });
 
 test("the answers, the steps and the ends keep their text, without what the page doesn't need", async (context) => {

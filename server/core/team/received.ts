@@ -4,11 +4,12 @@ import { cleaned, goOnText } from "./text.ts";
 
 export type Received = { readonly text: string; readonly sent: Sent | null };
 
-const header = /<guild id="([^"]*)" from="[^"]*">\n/g;
+const header = /<guild id="([^"]*)" (from|room)="[^"]*">\n/g;
 const ending = "</guild>";
 
 const withPlainLines = (text: string) => text.replaceAll(/\r\n?/g, "\n");
 const isSame = (body: string, { kind, text }: Sent) => body.trimEnd() === cleaned(kind === "goOn" ? goOnText : text).trimEnd();
+const isRoomText = ({ room, kind }: Sent) => room !== null && kind === "message";
 const typed = (text: string): readonly Received[] => (text.trim() ? [{ text: text.trim(), sent: null }] : []);
 
 export function receivedIn(received: string, sentWith: (marks: readonly string[]) => readonly Sent[]): readonly Received[] {
@@ -17,13 +18,17 @@ export function receivedIn(received: string, sentWith: (marks: readonly string[]
   const unused = new Map((marks.length ? sentWith(marks) : []).map((sent) => [sent.mark, sent]));
   const parts: Received[] = [];
   let from = 0;
-  for (const { index, 0: opening, 1: mark = "" } of text.matchAll(header)) {
+  for (const { index, 0: opening, 1: mark = "", 2: place } of text.matchAll(header)) {
     const sent = unused.get(mark);
     const end = text.indexOf(ending, index);
-    if (!sent || end === -1 || !isSame(text.slice(index + opening.length, end), sent)) continue;
+    const isOfRoom = sent !== undefined && isRoomText(sent);
+    if (!sent || index < from || end === -1 || isOfRoom !== (place === "room")) continue;
+    if (!isOfRoom && !isSame(text.slice(index + opening.length, end), sent)) continue;
     unused.delete(mark);
-    parts.push(...typed(text.slice(from, index)), { text: sent.kind === "goOn" ? goOnText : sent.text, sent });
-    from = end + ending.length;
+    const after = end + ending.length;
+    const ofDatabase = sent.kind === "goOn" ? goOnText : sent.text;
+    parts.push(...typed(text.slice(from, index)), { text: isOfRoom ? text.slice(index, after) : ofDatabase, sent });
+    from = after;
   }
   return from ? [...parts, ...typed(text.slice(from))] : [{ text: received, sent: null }];
 }

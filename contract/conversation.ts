@@ -7,6 +7,7 @@ type Written = Common & { readonly text: string; readonly cutFrom: number | null
 
 export type ConversationEntry =
   | (Written & { readonly kind: "message"; readonly author: ConversationAuthor; readonly delivery: number; readonly message: number; readonly state: SentState })
+  | (Written & { readonly kind: "room"; readonly room: number; readonly roomName: string; readonly delivery: number; readonly state: SentState })
   | (Written & { readonly kind: "typed" | "reply" })
   | (Common & { readonly kind: "step"; readonly title: string })
   | (Common & { readonly kind: "ended"; readonly how: "complete" | "interrupted" | "failed"; readonly reason: string | null });

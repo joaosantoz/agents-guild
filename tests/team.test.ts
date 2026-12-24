@@ -121,8 +121,8 @@ test("a migration rebuilds a table that others point to, and the keys are on aft
   withDatabase(join(temporaryFolder(context), "team.db"), (database) => {
     known.forEach((migration) => migrate(database, migration));
     database.exec("insert into project (name, card_prefix) values ('one', 'ONE'); insert into bot (project, name, agent, folder, created_ms) values (1, 'ana', 'droid', '/a', 1); insert into message (project, author, text, created_ms) values (1, 'user', 'x', 1); insert into delivery (message, project, bot) values (1, 1, 1)");
-    const definition = known[0]?.sql.match(/create table message \([\s\S]*?\) strict;/)?.[0].replace("table message", "table message_new") ?? "";
-    const rebuild = `${definition} insert into message_new select * from message; drop table message; alter table message_new rename to message;`;
+    const definition = String(database.prepare("select sql from sqlite_schema where name = 'message'").get()?.["sql"]).replace('"message"', "message_new");
+    const rebuild = `${definition}; insert into message_new select * from message; drop table message; alter table message_new rename to message;`;
     const keysAreOn = () => assert.equal(database.prepare("pragma foreign_keys").get()?.["foreign_keys"], 1);
     assert.throws(() => migrate(database, { number: next, sql: `${rebuild} delete from message` }), /points to nothing/);
     keysAreOn();

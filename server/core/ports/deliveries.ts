@@ -20,6 +20,10 @@ export const reasonTexts = {
   gaveUp: "the user gave up",
   botRemoved: "bot removed",
   botRemovedInDoubt: "bot removed, the message may have arrived",
+  roomRemoved: "the room was removed",
+  leftRoom: "the bot left the room",
+  joinedCall: "its message goes with another call of the room",
+  notInRoom: "its message isn't in the room",
   restored: "restored from a copy, may have been sent",
   restoredInDoubt: "restored from a copy",
 } as const satisfies Record<Extract<SendReport, { readonly kind: "refused" }>["reason"], string> & Readonly<Record<string, string>>;
@@ -74,6 +78,10 @@ export type Change = {
   readonly notice: Notice | null;
 };
 
+export type Resent = { readonly kind: "called" | "joinedWaitingCall"; readonly delivery: number } | { readonly kind: "notMember" };
+
+export type SavedChange = Change & { readonly resent: Resent | null };
+
 export type Held = "stopped" | "typed text" | "unconfirmed message";
 
 export type PairHold = { readonly heldAtMilliseconds: number; readonly releasedAtMilliseconds: number | null };
@@ -93,7 +101,7 @@ export type Line = {
 
 export type Choice = { readonly claimed: Change | null; readonly holdsPairsWith: readonly number[] };
 
-export type Letter = { readonly delivery: Delivery; readonly message: number; readonly text: string; readonly from: string };
+export type Letter = { readonly delivery: Delivery; readonly message: number; readonly text: string; readonly from: string; readonly room: number | null };
 
 export type Decide = (delivery: Delivery, nowMilliseconds: number) => Change | null;
 
@@ -112,6 +120,7 @@ export type Sent = {
   readonly author: { readonly kind: "user" | "app" } | { readonly kind: "bot"; readonly bot: number; readonly name: string };
   readonly delivery: number;
   readonly message: number;
+  readonly room: { readonly id: number; readonly name: string } | null;
   readonly state: DeliveryState;
 };
 
@@ -119,7 +128,7 @@ export interface QueueStore {
   sentWith(bot: number, marks: readonly string[]): readonly Sent[];
   openOf(bot: number): readonly Delivery[];
   claim(bot: number, choose: (line: Line) => Choice, nowMilliseconds: number): Letter | null;
-  change(delivery: number, decide: Decide, nowMilliseconds: number): Change | null;
+  change(delivery: number, decide: Decide, nowMilliseconds: number): SavedChange | null;
   saveUserMessage(message: { readonly project: number; readonly to: readonly number[]; readonly text: string }, nowMilliseconds: number): { readonly kind: "saved"; readonly message: number } | { readonly kind: "botNotFound" };
   pause(sinceMilliseconds: number | null): void;
   goOn(bot: number, nowMilliseconds: number): void;
