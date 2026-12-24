@@ -1,4 +1,5 @@
 import type { RoomCallsAnswer, RoomCallState, RoomCallView, RoomMessageView, RoomTurnView, RoomView } from "../../contract/rooms.ts";
+import type { Finding } from "./model.ts";
 
 export type NameOf = (bot: number) => string;
 
@@ -56,6 +57,11 @@ export function callsText({ bots, absent }: RoomCallsAnswer, nameOf: NameOf, isO
   const names = bots.map((bot) => (isOff(bot) ? `${nameOf(bot)} (off)` : nameOf(bot))).join(", ");
   const count = bots.length === 1 ? "" : ` This calls ${bots.length} bots, and each one spends a turn.`;
   return `Will answer: ${names}.${count}${gone}`;
+}
+
+export function notFoundText(finding: Finding | null): string | null {
+  if (finding === "gone") return "This message isn't in the room anymore. Below are the newest ones.";
+  return finding === "notRead" ? "The server didn't give this message now. Below are the newest ones that the page could read." : null;
 }
 
 export function roomNotice(members: readonly number[], isOff: (bot: number) => boolean): string | null {

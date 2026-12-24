@@ -13,6 +13,8 @@ export type History = {
   readonly problem: string;
 };
 
+export type Finding = "shown" | "gone" | "notRead" | "replaced";
+
 export type Box<Value> = { value: Value };
 
 const unsettled: readonly (string | null)[] = ["waiting", "sending", "arrived", "unconfirmed"];
@@ -109,27 +111,31 @@ export function createRoomModel(read: ReadMessages, box: <Value>(value: Value) =
     return shown;
   }
 
-  async function readAround(room: number, message: number): Promise<boolean> {
+  async function readAround(room: number, message: number): Promise<Finding> {
     const current = begin(room);
     isReading = true;
     const [before, after] = await Promise.all([read(room, { before: message }), read(room, { after: message - 1 })]);
-    if (current !== shown) return false;
+    if (current !== shown) return "replaced";
     isReading = false;
-    if (before.kind !== "done" || after.kind !== "done" || after.answer.messages[0]?.id !== message) {
+    if (before.kind !== "done" || after.kind !== "done") {
       await readRoom();
-      return false;
+      return "notRead";
+    }
+    if (after.answer.messages[0]?.id !== message) {
+      await readRoom();
+      return "gone";
     }
     change({ messages: [...before.answer.messages, ...after.answer.messages], hasOlder: before.answer.hasMore, hasNewer: after.answer.hasMore, isLoaded: true });
     if (isAskedAgain) await readRoom();
-    return current === shown;
+    return current === shown ? "shown" : "replaced";
   }
 
   return {
     history,
 
-    find: (room: number, message: number): Promise<boolean> => {
+    find: (room: number, message: number): Promise<Finding> => {
       const isThere = history.value?.room === room && history.value.messages.some(({ id }) => id === message);
-      return isThere ? Promise.resolve(true) : readAround(room, message);
+      return isThere ? Promise.resolve("shown") : readAround(room, message);
     },
 
     showNewest: (): Promise<void> => {

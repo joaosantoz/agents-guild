@@ -10,11 +10,11 @@ import { followEnd } from "../following.ts";
 import { holdPlace } from "../holding.ts";
 import { quotedOf } from "../quote.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
-import { createRoomModel } from "./model.ts";
+import { createRoomModel, type Finding } from "./model.ts";
 import type { RoomRequests, Sent } from "./requests.ts";
 import RoomComposer from "./RoomComposer.vue";
 import { moveAfter } from "./scroll.ts";
-import { alreadyCalledText, authorName, callLine, removeText, roomNotice, turnLine } from "./text.ts";
+import { alreadyCalledText, authorName, callLine, notFoundText, removeText, roomNotice, turnLine } from "./text.ts";
 
 const { team, room, bots, requests, wanted, prefixes, mark: boardMark, ask } = defineProps<{ readonly team: string; readonly room: RoomView; readonly wanted: { readonly message: number } | null; readonly bots: readonly BotView[]; readonly requests: RoomRequests; readonly prefixes: readonly string[]; readonly mark: string | null; readonly ask: Ask }>();
 const emit = defineEmits<{ openCard: [label: CardLabel] }>();
@@ -40,7 +40,8 @@ const name = ref<string | null>(null);
 const isRemoving = ref(false);
 const composer = useTemplateRef("composer");
 const found = ref<number | null>(null);
-const isMissing = ref(false);
+const finding = ref<Finding | null>(null);
+const notFound = computed(() => notFoundText(finding.value));
 const area = useTemplateRef("area");
 const { hasNewBelow, isAtEnd, toEnd, measure } = followEnd(area);
 
@@ -112,12 +113,12 @@ watch(labels, async () => {
 });
 
 async function goTo(target: { readonly message: number }): Promise<void> {
-  isMissing.value = false;
+  finding.value = null;
   found.value = null;
-  const isThere = await model.find(room.id, target.message);
+  const next = await model.find(room.id, target.message);
   if (wanted !== target) return;
-  isMissing.value = !isThere;
-  found.value = isThere ? target.message : null;
+  finding.value = next;
+  found.value = next === "shown" ? target.message : null;
   await nextTick();
   await nextTick();
   area.value?.querySelector(".entry.found")?.scrollIntoView({ block: "center" });
@@ -157,7 +158,7 @@ watch(
     <p v-if="notice" class="notice">{{ notice }}</p>
     <p v-if="problem || history?.problem" class="problem" role="alert">{{ problem || history?.problem }}</p>
     <p v-if="answer" class="details" role="status">{{ answer }}</p>
-    <p v-if="isMissing" class="notice" role="status">This message can't be shown now. Below are the newest ones.</p>
+    <p v-if="notFound" class="notice" role="status">{{ notFound }}</p>
     <div ref="area" class="entries" tabindex="0" :aria-label="`Messages of ${room.name}`" @scroll.passive="scrolled">
       <button v-if="history?.hasOlder" type="button" class="link" @click="model.readOlder()">Show what came before</button>
       <p v-if="!history?.isLoaded" class="empty">Reading the room…</p>

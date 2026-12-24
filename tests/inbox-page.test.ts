@@ -6,6 +6,8 @@ import type { RoomView } from "../contract/rooms.ts";
 import type { BotView } from "../contract/team.ts";
 import { inboxNotices, type Known, mostItems, pageTitle, type ShownLine, shownLines, textsBelow } from "../web/inbox/lines.ts";
 import { waitingText } from "../web/inbox/tabs.ts";
+import { createRoomModel } from "../web/rooms/model.ts";
+import { roomRequests } from "../web/rooms/requests.ts";
 import { closeMessages } from "../web/inbox/requests.ts";
 
 const now = new Date(2026, 0, 5, 14, 0).getTime();
@@ -54,6 +56,23 @@ test("a call on a card opens the card, and one in a room opens the room", () => 
   assert.deepEqual([inRoom.state, inRoom.place, inRoom.notes], ["Asks you in plans", { kind: "room", room: 7, message: 41 }, []]);
   assert.equal(inRoom.placeText, "Open plans");
   assert.equal(show({ ...asks, place: { kind: "room", room: 9, delivery: 1, message: 41 } }).state, "Asks you in a room");
+});
+
+test("a question far back in a room opens the room at the question, with what came before and after it", async () => {
+  const { place } = show({ ...asks, place: { kind: "room", room: 7, delivery: 1, message: 41 } });
+  assert.ok(place?.kind === "room" && place.message !== null);
+  const messages = Array.from({ length: 400 }, (_, index) => ({ id: index + 1, atMilliseconds: 0, author: { kind: "user", name: null }, text: "x", calls: [] }));
+  const ask = async (path: string) => {
+    const { pathname, searchParams } = new URL(path, "http://x");
+    assert.equal(pathname, "/api/rooms/7/messages");
+    const [before, after] = [Number(searchParams.get("before")), Number(searchParams.get("after"))];
+    const part = before ? messages.filter(({ id }) => id < before).slice(-50) : messages.filter(({ id }) => id > after).slice(0, 50);
+    return Response.json({ messages: part, hasMore: before ? part[0]?.id !== 1 : part.at(-1)?.id !== 400 });
+  };
+  const model = createRoomModel(roomRequests(ask).messages, (value) => ({ value }));
+  assert.equal(await model.find(place.room, place.message), "shown");
+  const { messages: shown = [], hasNewer } = model.history.value ?? {};
+  assert.deepEqual([shown[0]?.id, shown.at(-1)?.id, hasNewer], [1, 90, true]);
 });
 
 test("the calls of one bot in two places are two rows of the list", () => {
