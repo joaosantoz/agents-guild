@@ -1,8 +1,10 @@
 import type { Conversations } from "../ports/conversations.ts";
 import type { Delivery, Letter, Line, QueueStore, SavedChange } from "../ports/deliveries.ts";
+import type { Folders } from "../ports/folders.ts";
 import type { SessionBot, SessionStore } from "../ports/sessions.ts";
 import type { Session, Terminal, Terminals } from "../ports/terminals.ts";
 import { afterEvent, type DeliveryEvent } from "./delivery.ts";
+import { instructionsFile } from "./instructions-file.ts";
 import { pairLimitOf } from "./pairs.ts";
 import { chooseDelivery } from "./queue.ts";
 import { isSameTerminal } from "./rules.ts";
@@ -24,6 +26,7 @@ export type DeliveringOptions = SightOptions & {
   readonly queue: Pick<QueueStore, "openOf" | "cancelledInDoubt" | "hasWaiting" | "waitingAfter" | "busy" | "claim" | "change">;
   readonly live: Pick<Sessions, "stateOf" | "followConversation">;
   readonly terminals: Pick<Terminals, "read" | "send">;
+  readonly folders: Pick<Folders, "digestOf">;
   readonly now: () => number;
   readonly after: (milliseconds: number, run: () => void) => () => void;
   readonly newMark: () => string;
@@ -39,7 +42,7 @@ export type Delivering = {
   readonly stop: () => Promise<void>;
 };
 
-type Place = { readonly bot: SessionBot; readonly program: TeamProgram; readonly terminal: Terminal | null; readonly wasUsed: () => boolean };
+type Place = { readonly bot: SessionBot; readonly program: TeamProgram; readonly terminal: Terminal | null; readonly readAtMilliseconds: number; readonly wasUsed: () => boolean };
 type Cause = "change" | "time";
 type Work = { asked: Cause | null; errorsInRow: number; running: Promise<void> | null; cancel: (() => void) | null };
 
@@ -57,7 +60,7 @@ function timeOfNextTry({ waiting, open, pairs }: Line, now: number): number | nu
 }
 
 export function createDelivering(options: DeliveringOptions): Delivering {
-  const { sessions, queue, live, terminals, programs, boxOf, now, after, newMark, onError, onChange } = options;
+  const { sessions, queue, live, terminals, folders, programs, boxOf, now, after, newMark, onError, onChange } = options;
   const reader = createTurnReader(now);
   const works = new Map<number, Work>();
   const readings = new Set<(error: Error) => void>();
@@ -141,7 +144,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     return now() - last.sinceMilliseconds < quietAfterKeys;
   }
 
-  async function send(place: Place): Promise<number | null> {
+  async function send(place: Place, instructions: string | null): Promise<number | null> {
     const { bot, terminal } = place;
     const seen = seenIn(options, bot, terminal);
     if (!terminal || !seen || isStopped) return null;
@@ -151,7 +154,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
       const canSendLater = !line.isPaused && line.isBotOn && seen.isReady && !line.session?.held && !seen.wasStopped && !seen.hasTypedText && !seen.terminal && hasStopped(seen.status);
       next = canSendLater ? timeOfNextTry(line, now()) : null;
       return chooseDelivery(line, seen, newMark(), now());
-    }, now());
+    }, now(), instructions);
     if (!letter) return next;
     onChange?.();
     await type(terminal, letter);
@@ -168,10 +171,12 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     if (!open.length && !late.length && !queue.hasWaiting(id)) return null;
     const readPlace = async (): Promise<Place> => {
       const uses = session && boxOf(session).uses;
-      return { bot, program, terminal: await readTerminal(session), wasUsed: () => session !== null && boxOf(session).uses !== uses };
+      const terminal = await readTerminal(session);
+      return { bot, program, terminal, readAtMilliseconds: now(), wasUsed: () => session !== null && boxOf(session).uses !== uses };
     };
-    const place = await readPlace();
-    const readAtMilliseconds = now();
+    const canSend = queue.hasWaiting(id) && !open.some((delivery) => delivery.session === bot.session?.id);
+    const readInstructions = () => reading(longestCall, instructionsFile, () => folders.digestOf(bot.folder, instructionsFile));
+    const [place, instructions] = await Promise.all([readPlace(), canSend ? readInstructions() : null]);
     const errors: unknown[] = [];
     const keep = (error: unknown) => {
       errors.push(error);
@@ -186,7 +191,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
       }));
     }
     for (const delivery of late) await findLate(place, delivery).catch(keep);
-    const next = isPresentUnknown || times.some((time) => time !== null) ? null : await send(now() - readAtMilliseconds > freshFor ? await readPlace() : place);
+    const next = isPresentUnknown || times.some((time) => time !== null) ? null : await send(now() - place.readAtMilliseconds > freshFor ? await readPlace() : place, instructions);
     if (errors.length) throw errors[0];
     return earliest([...times, next].filter((time) => time !== null));
   }

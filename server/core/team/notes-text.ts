@@ -1,5 +1,5 @@
 import type { Note } from "../ports/notes.ts";
-import { bytesOf, cleaned, longestText } from "./text.ts";
+import { cleaned } from "./text.ts";
 
 export const longestPart = 4000;
 export const mostNotes = 100;
@@ -30,10 +30,4 @@ export function notesPartOf(notes: readonly Note[], total: number, command: stri
   };
   const counts = Array.from({ length: notes.length + 1 }, (_, index) => notes.length - index);
   return partWith(counts.find((count) => lengthOf(partWith(count)) <= longestPart) ?? 0);
-}
-
-export function withNotes(text: string, part: string): string | null {
-  if (bytesOf(text) + bytesOf(part) > longestText) return null;
-  const start = text.indexOf("\n") + 1;
-  return `${text.slice(0, start)}${part}${text.slice(start)}`;
 }

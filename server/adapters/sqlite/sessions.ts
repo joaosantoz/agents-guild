@@ -62,11 +62,11 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
       return typeof conversation === "string" ? conversation : null;
     },
 
-    begin: (bot, conversation, nowMilliseconds) =>
+    begin: (bot, conversation, nowMilliseconds, instructions) =>
       inTransaction(database, () => {
         const changes = change("update bot set is_on = 1, off_reason = null where id = ? and removed_ms is null and removing_ms is null", bot);
         if (!changes) throw new Error(`The bot ${bot} can't open, because it is being removed`);
-        return Number(database.prepare("insert into session (bot, opened_ms, conversation, conversation_ms) values (?1, ?2, ?3, coalesce((select max(conversation_ms) from session where bot = ?1 and conversation = ?3), ?2))").run(bot, nowMilliseconds, conversation).lastInsertRowid);
+        return Number(database.prepare("insert into session (bot, opened_ms, conversation, conversation_ms, instructions_hash) values (?1, ?2, ?3, coalesce((select max(conversation_ms) from session where bot = ?1 and conversation = ?3), ?2), ?4)").run(bot, nowMilliseconds, conversation, instructions ?? null).lastInsertRowid);
       }),
 
     locate: (session, { address, createdAtMilliseconds }) => void change("update session set address = ?, terminal_created_ms = ? where id = ? and ended_ms is null", formatAddress(address), createdAtMilliseconds, session),
@@ -94,7 +94,7 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
         if (isOfAnother) return "ofAnotherBot";
         const before = one("select conversation from session where id = ?", session)?.["conversation"];
         if (!change("update session set conversation = ?1, conversation_ms = ?2 where id = ?3 and ended_ms is null and coalesce(conversation_ms, opened_ms) < ?2", conversation, arrivedAtMilliseconds, session)) return "older";
-        if (before !== conversation) change("update mark set notes = null where delivery in (select id from delivery where session = ?1) and text not in (select mark from delivery where session = ?1 and ended_ms is null and mark is not null)", session);
+        if (before !== conversation) change("update mark set notes = null, instructions_hash = null where delivery in (select id from delivery where session = ?1) and text not in (select mark from delivery where session = ?1 and ended_ms is null and mark is not null)", session);
         return "saved";
       }),
   };

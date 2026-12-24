@@ -4,7 +4,7 @@ import type { Sent } from "../server/core/ports/deliveries.ts";
 import { receivedIn } from "../server/core/team/received.ts";
 import { goOnText, startOf, textToSend } from "../server/core/team/text.ts";
 
-const sent = (mark: string, text: string, changes: Partial<Sent> = {}): Sent => ({ mark, kind: "message", text, author: { kind: "bot", bot: 2, name: "bia" }, delivery: 1, message: 1, room: null, state: "finished", notes: null, ...changes });
+const sent = (mark: string, text: string, changes: Partial<Sent> = {}): Sent => ({ mark, kind: "message", text, author: { kind: "bot", bot: 2, name: "bia" }, delivery: 1, message: 1, room: null, state: "finished", parts: null, ...changes });
 const typed = (text: string) => ({ text, sent: null });
 const from = (known: readonly Sent[]) => (marks: readonly string[]) => known.filter(({ mark }) => marks.includes(mark));
 const bytes = (value: string) => new TextEncoder().encode(JSON.stringify(value)).length - 2;
@@ -98,7 +98,7 @@ const notes = '<guild-team-notes>\nNotes\n<guild-team-note number="1" bot="biscu
 const withPart = (text: string, part = notes) => text.replace(/^(<guild [^\n]*\n)/, (opening) => `${opening}${part}`);
 
 test("a text that carried notes is recognized by the notes saved with it, and is shown without them", () => {
-  const carried = { ...hello, notes };
+  const carried = { ...hello, parts: notes };
   for (const text of [withPart(helloSent), withPart(helloSent).replaceAll("\n", "\r\n")]) assert.deepEqual(receivedIn(text, from([carried])), [{ text: hello.text, sent: carried }]);
   const other = notes.replace("Example", "Another");
   for (const text of [withPart(helloSent, other), helloSent.replace("</guild>", `${notes}</guild>`)]) assert.deepEqual(receivedIn(text, from([carried])), [typed(text)]);
@@ -109,11 +109,11 @@ test("a message that has the text of the notes is a message, with or without rea
   const written = sent("one", `${notes}do it`);
   const text = textToSend(written.text, { mark: "one", from: "user" });
   assert.deepEqual(receivedIn(text, from([written])), [{ text: written.text, sent: written }]);
-  assert.deepEqual(receivedIn(withPart(text), from([{ ...written, notes }])), [{ text: written.text, sent: { ...written, notes } }]);
+  assert.deepEqual(receivedIn(withPart(text), from([{ ...written, parts: notes }])), [{ text: written.text, sent: { ...written, parts: notes } }]);
 });
 
 test("a text of a room is shown without the notes that it carried", () => {
   const text = '<guild id="plan" room="plans">\nYou are maple\n<guild-message from="user" calls-you="yes">\n@maple hello\n</guild-message>\n</guild>';
-  const room = sent("plan", "@maple hello", { room: { id: 1, name: "plans" }, notes });
+  const room = sent("plan", "@maple hello", { room: { id: 1, name: "plans" }, parts: notes });
   assert.deepEqual(receivedIn(withPart(text), from([room])), [{ text, sent: room }]);
 });

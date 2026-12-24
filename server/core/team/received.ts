@@ -8,7 +8,7 @@ const header = /<guild id="([^"]*)" (from|room)="[^"]*">\n/g;
 const ending = "</guild>";
 
 const withPlainLines = (text: string) => text.replaceAll(/\r\n?/g, "\n");
-const withoutNotes = (body: string, { notes }: Sent) => (notes !== null && body.startsWith(notes) ? body.slice(notes.length) : body);
+const withoutParts = (body: string, { parts }: Sent) => (parts !== null && body.startsWith(parts) ? body.slice(parts.length) : body);
 const isSame = (body: string, { kind, text }: Sent) => body.trimEnd() === cleaned(kind === "goOn" ? goOnText : text).trimEnd();
 const isRoomText = ({ room, kind }: Sent) => room !== null && kind === "message";
 const typed = (text: string): readonly Received[] => (text.trim() ? [{ text: text.trim(), sent: null }] : []);
@@ -24,7 +24,7 @@ export function receivedIn(received: string, sentWith: (marks: readonly string[]
     const end = text.indexOf(ending, index);
     const isOfRoom = sent !== undefined && isRoomText(sent);
     if (!sent || index < from || end === -1 || isOfRoom !== (place === "room")) continue;
-    const body = withoutNotes(text.slice(index + opening.length, end), sent);
+    const body = withoutParts(text.slice(index + opening.length, end), sent);
     if (!isOfRoom && !isSame(body, sent)) continue;
     unused.delete(mark);
     const after = end + ending.length;

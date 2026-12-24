@@ -1,4 +1,4 @@
-import { bytesOf, controls, problemWithText as problemWithPlainText, withPlainLines } from "../text.ts";
+import { bytesOf, controls, longestText, problemWithText as problemWithPlainText, withPlainLines } from "../text.ts";
 
 export { bytesOf, longestText } from "../text.ts";
 
@@ -31,4 +31,10 @@ export function startOf(text: string, bytes: number): string {
     end += letter.length;
   }
   return text;
+}
+
+export function withPart(text: string, part: string): string | null {
+  if (bytesOf(text) + bytesOf(part) > longestText) return null;
+  const start = text.indexOf("\n") + 1;
+  return `${text.slice(0, start)}${part}${text.slice(start)}`;
 }

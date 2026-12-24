@@ -58,6 +58,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   const boxes: { of: DeliveringOptions["boxOf"]; release: (address: string, createdAtMilliseconds: number) => void } = { release: () => undefined, of: ({ address }) => ({ wasStopped: false, hasTypedText: typed.has(formatAddress(address)), uses: uses.get(formatAddress(address)) ?? 0 }) };
   const broken = { conversations: false };
   const during = { read: (): unknown => null };
+  const files: { digestOf: (folder: string) => string | null | Promise<string | null> } = { digestOf: () => null };
   const timers = new Set<{ readonly at: number; readonly run: () => void }>();
   let marks = 0;
   let team: OpenTeam | null = null;
@@ -112,13 +113,14 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     team = await openTeam({ rules: deliveryRules, folder: join(folder, "team"), now: () => clock.now });
     const { id, store, sessions, queue } = team;
     const agent = createClaude(["claude"]);
+    const folders = { ...createFolders(), digestOf: async (place: string) => files.digestOf(place) };
     const programs = new Map([["claude", { agent, conversations }]]);
-    const live = createSessions({ team: id, store, sessions, terminals, folders: createFolders(), agents: [agent], programs, now: () => clock.now, newConversation: () => assert.fail() });
+    const live = createSessions({ team: id, store, sessions, terminals, folders, agents: [agent], programs, now: () => clock.now, newConversation: () => assert.fail() });
     const rooms = createRoomLoop({ store: team.roomTurns, isPaused: () => queue.paused() !== null, bot: sessions.bot, terminals: () => terminals.live(), isConnected: () => link.isConnected, now: () => clock.now, after, wake: (bot) => delivering?.look(bot), onChange: () => void (changes += 1), onError: (error) => void errors.push(String(error)) });
     roomLoop = rooms;
     const sight = { team: id, live, programs, rooms: rooms.sight, boxOf: (session: Session) => boxes.of(session) };
     delivering = createDelivering({
-      ...sight, live, sessions, queue, terminals,
+      ...sight, live, sessions, queue, terminals, folders,
       now: () => clock.now,
       after,
       newMark: () => `m${(marks += 1)}`,
@@ -176,7 +178,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   const status = (bot: number, state: State) => terminals.change(terminalOf(bot), { status: { state, program: "claude", blockedKind: null, message: null }, statusChangedAtMilliseconds: clock.now });
 
   return {
-    clock, terminals, conversations, errors, typed, uses, boxes, broken, during, timers, start, stop, settle, look, tell, status, openBot, terminalOf, path,
+    clock, terminals, conversations, errors, typed, uses, boxes, broken, during, files, timers, start, stop, settle, look, tell, status, openBot, terminalOf, path,
     askRooms: async () => {
       roomLoop?.ask();
       await settle();
