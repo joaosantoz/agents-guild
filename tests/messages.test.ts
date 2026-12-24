@@ -115,6 +115,24 @@ test("a message that waited doesn't go after the terminal was typed in or stoppe
   assert.deepEqual([await messages.send({ ...message, id: "quiet" }), sent.length], [{ kind: "sent" }, 1]);
 });
 
+test("a key typed while the terminal is read, before a message waits, counts as use", async () => {
+  const { messages, now, sent } = world();
+  now.read = async () => (messages.typed(session, "\r"), inState("working"));
+  assert.deepEqual(await messages.send(message), { kind: "waiting" });
+  now.read = null;
+  assert.equal((await messages.send(message)).kind, "refused");
+  assert.equal(sent.length, 0);
+});
+
+test("only the last 1,000 messages are remembered", async () => {
+  const { messages, sent } = world();
+  for (let id = 0; id <= 1000; id += 1) await messages.send({ ...message, id: String(id) });
+  await messages.send({ ...message, id: "1000" });
+  assert.equal(sent.length, 1001);
+  await messages.send({ ...message, id: "0" });
+  assert.equal(sent.length, 1002);
+});
+
 test("two presses of Stop at once press once", async () => {
   const { messages, now, interrupted } = world();
   now.terminal = inState("working");

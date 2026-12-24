@@ -67,6 +67,14 @@ const refusals: Readonly<Record<Extract<SendReport, { kind: "refused" }>["reason
 
 const refused = (reason: string) => ({ kind: "refused" as const, reason: `${reason} Nothing was typed.` });
 
+const rememberedMessages = 1000;
+
+function summaryOf(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index += 1) hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193) >>> 0;
+  return `${text.length}:${hash}`;
+}
+
 const keyOf = ({ address, createdAtMilliseconds }: Session) => `${formatAddress(address)} ${createdAtMilliseconds}`;
 
 export function createMessages({ terminals, agents, isReachable, onChange }: MessagesOptions): Messages {
@@ -146,15 +154,16 @@ export function createMessages({ terminals, agents, isReachable, onChange }: Mes
 
   return {
     send: (message) => {
-      const content = JSON.stringify([message.address, message.createdAtMilliseconds, message.text]);
+      const content = JSON.stringify([message.address, message.createdAtMilliseconds, summaryOf(message.text)]);
       const earlier = sent.get(message.id);
       if (earlier && earlier.content !== content) return Promise.resolve(refused("This request was already used for another message."));
       if (earlier) return earlier.outcome;
+      const { uses } = stateOf(`${message.address} ${message.createdAtMilliseconds}`);
       const outcome = deliver(message);
       sent.set(message.id, { content, outcome });
+      if (sent.size > rememberedMessages) sent.delete(sent.keys().next().value ?? "");
       void outcome.then(({ kind }) => {
-        const key = `${message.address} ${message.createdAtMilliseconds}`;
-        if (kind === "waiting" && !waiting.has(message.id)) waiting.set(message.id, stateOf(key).uses);
+        if (kind === "waiting" && !waiting.has(message.id)) waiting.set(message.id, uses);
         if (kind !== "waiting") waiting.delete(message.id);
         if (kind === "waiting" || kind === "refused") sent.delete(message.id);
       });
