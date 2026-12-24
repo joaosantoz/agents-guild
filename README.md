@@ -79,6 +79,18 @@ Each text says where it came from: typed in the terminal, sent by you, by the ap
 
 The page doesn't read work that the bot does in the background, so it can't say if there is any.
 
+## Rooms
+
+The `Rooms` tab has the rooms of each project. Create a room with its bots, write to it and read what they answer. You can rename it and change its bots later, and removing it asks you to confirm.
+
+Before you send, the page says which bots will answer. Each one spends a turn. If you press `Send` before it says so, nothing is sent: read who will answer and press it again. Under the messages it says which bot is answering, which is next and which was passed over, with the reason.
+
+Each message shows the calls it made. A turn that failed has a `Call again` button. When bots call each other too many times in a row, the next call isn't made, and its line has a button to make it.
+
+If the server doesn't answer when you send, the text stays in the box, also after a reload. Sending it again saves it only once.
+
+The tab shows `new` when a room has a message that you haven't seen. The page remembers the tab that was open.
+
 ## Board
 
 In a server with a team, the `Board` button shows the cards of the project you choose, in four columns: Backlog, To do, Doing and Done. Each card shows its title, bot and priority. An approved card also shows who approved it, and says so if it changed after that. Done shows the 20 cards that got there last, and `Show more` loads older ones.

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onUnmounted, shallowRef, useTemplateRef, watch } from "vue";
 import type { TeamState, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
+import { followEnd } from "../following.ts";
 import { chosenBot } from "./chosen.ts";
 import { createConversationModel } from "./model.ts";
 import { conversationRequests } from "./requests.ts";
@@ -11,7 +12,6 @@ import { emptyText, shownOf } from "./text.ts";
 const { team, ask } = defineProps<{ readonly team: NonNullable<TeamState>; readonly ask: Ask }>();
 
 const millisecondsBetweenReads = 2000;
-const nearTheEnd = 40;
 const nearTheStart = 200;
 
 const model = createConversationModel(conversationRequests(ask), shallowRef);
@@ -22,32 +22,17 @@ const botName = computed(() => bots.value.find(({ id }) => id === conversation.v
 const entries = computed(() => shownOf(conversation.value?.entries ?? [], botName.value));
 const empty = computed(() => conversation.value && emptyText(conversation.value));
 const area = useTemplateRef("area");
-const hasNewBelow = ref(false);
-let isAtEnd = true;
-
-function toEnd(): void {
-  const element = area.value;
-  if (element) element.scrollTop = element.scrollHeight;
-  isAtEnd = true;
-  hasNewBelow.value = false;
-}
-
-function measure(): void {
-  const element = area.value;
-  if (!element) return;
-  isAtEnd = element.scrollHeight - element.scrollTop - element.clientHeight < nearTheEnd;
-  if (isAtEnd) hasNewBelow.value = false;
-}
+const { hasNewBelow, isAtEnd, toEnd, measure } = followEnd(area);
 
 async function scrolled(): Promise<void> {
   measure();
-  if (area.value && area.value.scrollTop < nearTheStart) await model.readOlder();
+  if (area.value?.clientHeight && area.value.scrollTop < nearTheStart) await model.readOlder();
 }
 
 watch(
   () => model.conversation.value,
   async (next, previous) => {
-    const move = moveAfter(previous, next, isAtEnd);
+    const move = moveAfter(previous, next, isAtEnd());
     const element = area.value;
     const fromTheEnd = element ? element.scrollHeight - element.scrollTop : 0;
     await nextTick();
