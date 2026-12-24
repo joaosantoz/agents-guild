@@ -59,7 +59,7 @@ The server creates the folder of the team. Use a folder of its own, never the fo
 1. Press `New project`, give it a name and a prefix for its cards, such as `TRY`, and press `Create project`.
 2. Press `New bot`. Choose the agent `claude`, name the bot `maple` and give the whole path of its folder, which `echo ~/guild-trial/maple` prints. Press `Create bot`.
 3. Do the same for `biscuit`, with its own folder.
-4. Press `Turn on`. This starts a real Claude Code, which spends your plan. In a new folder, Claude Code may first ask if you trust it: press `Open` and answer in the terminal.
+4. Press `Turn on`. This starts a real Claude Code, which spends your plan. In a new folder, Claude Code may first ask if you trust it: press `Open`, choose `Yes, I trust this folder` and press Enter. Don't press Enter alone, because the option already marked closes Claude Code. If that happens, the app opens another terminal with the same question, so press `Open` again. If the agent ends 3 times in 10 minutes, the app stops opening it and the bot shows as off: press `Turn on`.
 5. Press `Write` and send a message to the bot.
 
 The page also shows the other agents of the same `hc`. `Stop` and the message box act on them for real.
