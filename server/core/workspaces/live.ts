@@ -133,3 +133,8 @@ export function followWorkspaces({ machines, agents, isCreatingTask, after, onCh
     },
   };
 }
+
+export function acceptsTasksAt(machine: string | null, known: KnownWorkspaces | null, linkOf: (machine: string) => MachineLink["state"] | null): boolean {
+  if (known === null || machine === null) return known === null && machine === null;
+  return known.kind === "listed" && known.workspaces.some((workspace) => workspace.machine === machine && acceptsTasks(workspace, linkOf(machine)));
+}

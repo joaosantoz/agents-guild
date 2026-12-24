@@ -144,14 +144,14 @@ test("a workspace says what failed, how to see why, and when Coder deletes it", 
   assert.match(deletionText({ ...workspace, deletionAtMilliseconds: now }, now) ?? "", /any moment/);
 });
 
-test("the page sends the token, the name and the agents, and says why the server refused", async () => {
+test("the page sends the name and the agents, and says why the server refused", async () => {
   const sent: unknown[] = [];
-  const send = (answer: () => Promise<Response>) => (path: string, { method, headers, body }: { method: string; headers: Record<string, string>; body: string }) => (sent.push([method, path, headers.Authorization, JSON.parse(body)]), answer());
-  const accepts = send(async () => new Response(null, { status: 202 }));
+  const answers = (answer: () => Promise<Response>) => (path: string, body?: unknown) => (sent.push([path, body]), answer());
+  const accepts = answers(async () => new Response(null, { status: 202 }));
   const seen = [{ address: "t1", createdAtMilliseconds: 1 }];
-  assert.deepEqual([await turnOn(accepts, "secret", "a/b"), await turnOff(accepts, "secret", "example", seen)], [null, null]);
-  assert.deepEqual(sent, [["POST", "/api/workspaces/a%2Fb/start", "Bearer secret", {}], ["POST", "/api/workspaces/example/stop", "Bearer secret", { agentsSeen: seen }]]);
+  assert.deepEqual([await turnOn(accepts, "a/b"), await turnOff(accepts, "example", seen)], [null, null]);
+  assert.deepEqual(sent, [["/api/workspaces/a%2Fb/start", {}], ["/api/workspaces/example/stop", { agentsSeen: seen }]]);
   const error = { code: "new_agents", message: "Example" };
-  assert.deepEqual(await turnOn(send(async () => Response.json({ error }, { status: 409 })), "secret", "example"), error);
-  assert.equal((await turnOn(send(() => Promise.reject(new Error("example"))), "secret", "example"))?.code, "no_answer");
+  assert.deepEqual(await turnOn(answers(async () => Response.json({ error }, { status: 409 })), "example"), error);
+  assert.equal((await turnOn(answers(() => Promise.reject(new Error("example"))), "example"))?.code, "no_answer");
 });

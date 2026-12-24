@@ -539,7 +539,7 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 | Agent asks for a permission | "Needs you" | leads to the terminal, never answers |
 | Agent without a status for 90 s | "Didn't start, open the terminal" | nothing |
 | Agent doesn't start after the worktree was made | the path of the worktree | keeps the worktree |
-| Server stops | the page reconnects | ends its own `attach`, `events` and `coder`, never an agent. Coder goes on with a start or stop that it already accepted. When it returns, it follows the turns that were open |
+| Server stops | the page reconnects | ends its own `attach`, `events` and `coder`, and the commands of `hc` that only read. It never ends an agent, or a command that is creating a worktree or starting an agent. Coder goes on with a start or stop that it already accepted. When it returns, it follows the turns that were open |
 | Workspace stops | bots return in new terminals, with interrupted work marked | the recovery above |
 
 ## Decisions

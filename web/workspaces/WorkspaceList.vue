@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import type { AgentView, WorkspaceView } from "../../contract/state.ts";
+import type { Ask } from "../connection.ts";
 import { type Refused, turnOff, turnOn } from "./requests.ts";
 import { canTurnOff, canTurnOn, deletionText, problemText, stateText } from "./text.ts";
 import TurnOffDialog from "./TurnOffDialog.vue";
 
-const { workspaces, agents, areAgentsLive, token } = defineProps<{ readonly workspaces: readonly WorkspaceView[]; readonly agents: readonly AgentView[]; readonly areAgentsLive: boolean; readonly token: string }>();
+const { workspaces, agents, areAgentsLive, ask } = defineProps<{ readonly workspaces: readonly WorkspaceView[]; readonly agents: readonly AgentView[]; readonly areAgentsLive: boolean; readonly ask: Ask }>();
 
 const asked = ref<string | null>(null);
 const sending = ref<string | null>(null);
@@ -23,11 +24,11 @@ async function send(name: string, request: () => Promise<Refused | null>): Promi
   if (refusal?.code !== "new_agents") asked.value = null;
 }
 
-const start = (name: string) => send(name, () => turnOn(fetch, token, name));
+const start = (name: string) => send(name, () => turnOn(ask, name));
 
-const stop = (name: string, seen: readonly AgentView[]) => send(name, () => turnOff(fetch, token, name, seen.map(({ address, createdAtMilliseconds }) => ({ address, createdAtMilliseconds }))));
+const stop = (name: string, seen: readonly AgentView[]) => send(name, () => turnOff(ask, name, seen.map(({ address, createdAtMilliseconds }) => ({ address, createdAtMilliseconds }))));
 
-function ask(name: string): void {
+function open(name: string): void {
   refused.value = null;
   asked.value = name;
 }
@@ -48,7 +49,7 @@ function ask(name: string): void {
         <p class="details">{{ workspace.acceptsTasks ? "Accepts tasks" : "Doesn't accept tasks" }}</p>
         <div v-if="canTurnOn(workspace) || canTurnOff(workspace)" class="actions">
           <button v-if="canTurnOn(workspace)" type="button" :disabled="sending !== null" :aria-label="`Turn on ${workspace.name}`" @click="start(workspace.name)">Turn on</button>
-          <button v-if="canTurnOff(workspace)" type="button" :disabled="sending !== null" :aria-label="`Turn off ${workspace.name}`" @click="ask(workspace.name)">Turn off…</button>
+          <button v-if="canTurnOff(workspace)" type="button" :disabled="sending !== null" :aria-label="`Turn off ${workspace.name}`" @click="open(workspace.name)">Turn off…</button>
         </div>
       </div>
     </li>
