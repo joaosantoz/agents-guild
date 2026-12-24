@@ -15,7 +15,7 @@ After that, a team of bots runs inside the workspace, with rooms, a board, messa
 
 A small Node server runs the `hc` command of Herdr, which keeps the terminals of the agents alive and says what each one is doing. The page is made with Vue and receives the state live. When the page or the server closes, the agents go on.
 
-So far the page shows the agents and the workspaces, live, starts tasks, and turns workspaces on and off. Before it turns one off, it lists the agents that may be working there. Terminals and messages come next. The design is written:
+So far the page shows the agents and the workspaces, live, starts tasks, and turns workspaces on and off. Before it turns one off, it lists the agents that may be working there. `Open` shows the terminal of an agent, one, two or four side by side, and closing the page leaves the agents running. Messages come next. The design is written:
 
 - [Architecture](docs/architecture.md): the parts of the app, how they talk, what happens when something fails, and the decisions with their costs.
 - [Technical plan](docs/plan.md): the order of the pull requests, the tests, and the checks that can change the design.
@@ -23,7 +23,7 @@ So far the page shows the agents and the workspaces, live, starts tasks, and tur
 
 ## Running the app
 
-You need Node 24.24 or newer and `hc`. The `coder` command is optional: without it, the page shows the agents but no workspaces. Write the [configuration](#configuration) first, because the app doesn't create the file. Then, in the folder of the repository:
+You need Node 24.24 or newer and `hc`. On Linux, `npm ci` compiles `node-pty`, which needs `make`, a C++ compiler and Python. The terminals also need `setpriv`, from `util-linux`. The `coder` command is optional: without it, the page shows the agents but no workspaces. Write the [configuration](#configuration) first, because the app doesn't create the file. Then, in the folder of the repository:
 
 ```sh
 npm ci

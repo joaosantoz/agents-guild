@@ -198,7 +198,27 @@ sequenceDiagram
 
 Each terminal has its own WebSocket. Letters never wait for a change of state to be converted or sent.
 
-When the browser is slow and 4 MiB wait to go out, the server stops reading the PTY until they leave.
+Each connection reads the terminal again and attaches only if it is still the one the page saw, by `address` and `created_ms`. A key typed while the page has no connection, or before the screen arrives, is dropped, so that a late Enter can't answer a question that nobody saw. A connection that died without anybody noticing is the exception: what was typed into it can still arrive when it comes back. In version 1, the part that can freeze is the SSH between the two `hc`. In a test with a VM, a key typed while it was frozen arrived when it came back, unless `hc` had given up the connection first, which took 25 to 37 s. It arrived after 5 s, after 30 s in one of two runs, and not after 120 s. Closing the `attach` didn't discard it. With the server in the workspace, the part between the browser and the server, through the proxy of Coder, can freeze too, and it wasn't tested.
+
+The terminal takes the size of the page that typed or got the focus last, so two pages of different sizes change it back and forth. The answers that xterm.js gives by itself about colors and the kind of terminal don't reach the program and don't change the size. A program that asked to know about the focus is told, as in any terminal. `Ctrl+\` detaches, and the page offers to connect again.
+
+On Linux, `node-pty` lets the other programs that the server starts inherit the PTYs, so a server that dies without closing them would leave its `attach` alive. There each `attach` starts through `setpriv --pdeathsig HUP`, which ends it with the server. On the Mac `node-pty` closes them.
+
+When the browser is slow and 4 MiB wait to go out, the server stops reading the PTY until they leave. Keys typed during that time are dropped, `Ctrl+C` too, because the screen they answer is behind. The page doesn't say so.
+
+A real browser test measured 200 letters in each case, on a Mac with a Chrome without a window at 60 Hz, `hc` on the same machine, keys 30 to 120 ms apart. The time goes from the key until the screen of the page has the letter. The flood was 4.4 MB a second in one of the four terminals.
+
+| Case | 95% of the letters | Longest | 95% without the wait for frames |
+| --- | --- | --- | --- |
+| 1 terminal | 30.2 ms | 38.7 ms | 2.9 ms |
+| 4 terminals | 27.1 ms | 34.0 ms | 3.4 ms |
+| 4 terminals, one flooding | 34.6 ms | 37.3 ms | 2.0 ms |
+
+`hc attach` without a browser gave 0.7 ms for 95% of the letters, so the browser adds less than 3 ms, and the whole time stays under 50 ms. The wait for frames is measured by turning off the frame limit of Chrome. A common terminal also waits for the screen, which wasn't measured.
+
+At 60 Hz, a key often costs two frames instead of one. After a key, Chrome holds the next messages of the page until it has drawn a frame (`DeferRendererTasksAfterInput`), and the echo is one of them. With that feature off, the bytes reached the page in 0.5 ms for 95% of the letters instead of 20 ms, and 95% of the letters were on the screen in 21 ms instead of 37. It shows with keys 30 ms apart and didn't with 50 ms apart, which falls in step with the frames. Reading the WebSocket in a Worker didn't avoid it, and a page can't turn it off.
+
+Scrolling the 1000 lines changes the screen of the page in under 1 ms, and the next frame shows it. Other browsers, a Chrome with a window and the distance to the workspace weren't tested.
 
 The PTY itself costs little: a letter came back in 0.6 ms on the Mac and 0.8 ms on Linux (medians, `hc` on the same machine, without a browser). The distance to the workspace should weigh more, and [gate G1](plan.md#g1-time-from-key-to-letter) measures it. For that reason the terminals come with a message box that sends only the finished text.
 
@@ -570,6 +590,8 @@ A proxy can write the subprotocols in its log, and the token with them. No proxy
 
 Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP allows no outside scripts, processes receive a list of arguments and never a shell line, and logs have no token, prompt or terminal text. Titles, status and output come from agents and are shown only as text.
 
+**The terminal needs inline style attributes.** xterm.js sets the colors of the text in `style` attributes and adds `<style>` elements as it runs. The policy allows the attributes (`style-src-attr 'unsafe-inline'`), and allows only the elements that carry a number that the server makes for each load of the page. xterm.js creates one more element, for the colors of its scrollbar, without that number: the browser blocks it and logs an error, and the page has those colors in its own stylesheet. The risk is that text that became HTML by mistake could change how the page looks. It couldn't run a script or load anything from outside, because `script-src` stays `'self'` and images, fonts and connections stay on the server.
+
 **The token doesn't protect the app from the bots.** In the workspace they can have the same access as the user, and then they can read its file and the database. Bots talk to the team through a command on a Unix socket, and everything that comes from there is signed as a bot. That prevents mistakes. A bot that goes looking for the token can still speak as the user, and only another user or another machine would change that.
 
 ## When something fails
@@ -584,7 +606,7 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 | Agent asks for a permission | "Needs you" | leads to the terminal, never answers |
 | Agent without a status for 90 s | "Didn't start, open the terminal" | nothing |
 | Agent doesn't start after the worktree was made | the path of the worktree | keeps the worktree |
-| Server stops | the page reconnects | ends its own `attach`, `events` and `coder`, and the commands of `hc` that only read. It never ends an agent, or a command that is creating a worktree or starting an agent. Coder goes on with a start or stop that it already accepted. When it returns, it follows the turns that were open |
+| Server stops | the page reconnects | ends its own `attach`, `events` and `coder`, and the commands of `hc` that only read. If it dies suddenly, one `hc events`, which only reads, can stay alive for up to 15 s. It never ends an agent, or a command that is creating a worktree or starting an agent. Coder goes on with a start or stop that it already accepted. When it returns, it follows the turns that were open |
 | Workspace stops | bots return in new terminals, with interrupted work marked | the recovery above |
 
 ## Decisions

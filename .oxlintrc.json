@@ -9,6 +9,7 @@
     "eslint/no-var": "error",
     "eslint/prefer-const": "error",
     "import/no-cycle": "error",
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
     "typescript/no-explicit-any": "error",
     "typescript/no-non-null-assertion": "error"
   },

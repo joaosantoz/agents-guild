@@ -1,13 +1,17 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, shallowRef } from "vue";
+import { computed, defineAsyncComponent, onUnmounted, ref, shallowRef } from "vue";
 import type { ApplicationState } from "../contract/state.ts";
 import AgentList from "./agents/AgentList.vue";
-import { attentionText, receivedTimes, rowsOf, type ReceivedTimes } from "./agents/rows.ts";
+import { attentionText, receivedTimes, rowsOf, type AgentRow, type ReceivedTimes } from "./agents/rows.ts";
+import { saveSeenTurns, storedTurns, type SeenTurns } from "./agents/seen.ts";
 import { askServer, followServer, serverAt, type Connection } from "./connection.ts";
 import { noticesOf } from "./notices.ts";
 import TaskForm from "./tasks/TaskForm.vue";
 import TeamSection from "./team/TeamSection.vue";
+import { layoutFor, opened, type Layout, type OpenTerminal } from "./terminals/open.ts";
 import WorkspaceList from "./workspaces/WorkspaceList.vue";
+
+const TerminalGrid = defineAsyncComponent(() => import("./terminals/TerminalGrid.vue"));
 
 const { token } = defineProps<{ readonly token: string | null }>();
 
@@ -15,10 +19,13 @@ const state = shallowRef<ApplicationState | null>(null);
 const connection = ref<Connection>(token === null ? "refused" : "connecting");
 const received = shallowRef<ReceivedTimes>(new Map());
 const now = ref(Date.now());
+const seen = shallowRef<SeenTurns>(new Map());
+const terminals = shallowRef<readonly OpenTerminal[]>([]);
+const layout = ref<Layout>(1);
 const isTaskOpen = ref(false);
 const ask = (path: string, body?: unknown) => askServer(path, token ?? "", body);
 
-const rows = computed(() => rowsOf(state.value?.agents ?? [], received.value, now.value));
+const rows = computed(() => rowsOf(state.value?.agents ?? [], received.value, now.value, seen.value));
 const remote = computed(() => rows.value.filter(({ isRemote }) => isRemote));
 const local = computed(() => rows.value.filter(({ isRemote }) => !isRemote));
 const localAttention = computed(() => attentionText(local.value));
@@ -28,11 +35,39 @@ function show(next: ApplicationState): void {
   now.value = Date.now();
   received.value = receivedTimes(received.value, next.agents, now.value);
   state.value = next;
+  see();
 }
+
+function see(): void {
+  const agents = state.value?.agents ?? [];
+  const visible = new Set(document.visibilityState === "visible" ? terminals.value.map(({ key }) => key) : []);
+  saveSeenTurns(agents, visible, localStorage);
+  seen.value = storedTurns(agents, localStorage);
+}
+
+function open({ key, address, createdAtMilliseconds, title }: AgentRow): void {
+  layout.value = layoutFor(layout.value, terminals.value.length + 1);
+  terminals.value = opened(terminals.value, { key, address, createdAtMilliseconds, title }, layout.value);
+  see();
+}
+
+function close(key: string): void {
+  terminals.value = terminals.value.filter((terminal) => terminal.key !== key);
+}
+
+function arrange(next: Layout): void {
+  layout.value = next;
+  terminals.value = terminals.value.slice(-next);
+}
+
+document.addEventListener("visibilitychange", see);
 
 if (token !== null) followServer({ ...serverAt(location, token), onState: show, onConnection: (next) => (connection.value = next) });
 const clock = setInterval(() => (now.value = Date.now()), 1000);
-onUnmounted(() => clearInterval(clock));
+onUnmounted(() => {
+  clearInterval(clock);
+  document.removeEventListener("visibilitychange", see);
+});
 </script>
 
 <template>
@@ -43,6 +78,7 @@ onUnmounted(() => clearInterval(clock));
   <div role="status" class="notices">
     <p v-for="notice in notices" :key="notice" class="notice">{{ notice }}</p>
   </div>
+  <TerminalGrid v-if="token !== null && terminals.length" :terminals="terminals" :layout="layout" :token="token" @close="close" @layout="arrange" />
   <main v-if="state">
     <TaskForm v-if="isTaskOpen" :ask="ask" :workspaces="state.workspaces" :now="now" @close="isTaskOpen = false" />
     <section v-if="state.coder.kind !== 'off'">
@@ -52,10 +88,10 @@ onUnmounted(() => clearInterval(clock));
       <p v-else-if="state.coder.kind === 'ready'" class="empty">No workspaces.</p>
       <p v-else class="empty">Unknown while Coder doesn't answer.</p>
     </section>
-    <TeamSection v-if="state.team" :team="state.team" :rows="rows" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :ask="ask" />
+    <TeamSection v-if="state.team" :team="state.team" :rows="rows" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :ask="ask" @open="open" />
     <section>
       <h2>Agents in workspaces</h2>
-      <AgentList v-if="remote.length" :rows="remote" />
+      <AgentList v-if="remote.length" :rows="remote" @open="open" />
       <p v-else-if="state.terminals === 'connected'" class="empty">No agents.</p>
     </section>
     <details v-if="local.length">
@@ -64,7 +100,7 @@ onUnmounted(() => clearInterval(clock));
         <span class="count">{{ local.length }}</span>
         <span v-if="localAttention" class="attention">{{ localAttention }}</span>
       </summary>
-      <AgentList :rows="local" />
+      <AgentList :rows="local" @open="open" />
     </details>
   </main>
   <p v-else-if="connection === 'connecting'" class="empty">Connecting…</p>

@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
-import { formatAddress, parseAddress } from "../../core/ports/address.ts";
+import { formatAddress, parseAddress, type Address } from "../../core/ports/address.ts";
 import type { CommandResult, Following, NewTerminal, RemoteCommand, Terminal, TerminalChange, Terminals } from "../../core/ports/terminals.ts";
+import { attachTerminal } from "./attach.ts";
 import { HcError, type HcOptions, jsonOf, runHc } from "./command.ts";
 import { createEventReader } from "./events.ts";
 import { fieldsOf, numberOf, textOf } from "./fields.ts";
@@ -68,20 +69,23 @@ async function run(options: HcOptions, { machine, directory, command, timeoutSec
   return { exitCode, output: decoded(answer.stdout), errorOutput: decoded(answer.stderr) };
 }
 
-export function createTerminals(options: HcOptions): Pick<Terminals, "follow" | "read" | "list" | "machines" | "open" | "close" | "run" | "stopReading"> {
+async function readTerminal(options: HcOptions, address: Address, signal: AbortSignal): Promise<Terminal | null> {
+  const answer = await runHc(options, ["get", "--json", formatAddress(address)], readTimeout, signal).catch((error: unknown) => {
+    if (error instanceof HcError && error.kind === "not_found") return "notFound";
+    throw error;
+  });
+  if (answer === "notFound") return null;
+  const terminal = terminalOf(answer);
+  if (terminal === null) throw new HcError("unknown");
+  return terminal;
+}
+
+export function createTerminals(options: HcOptions): Pick<Terminals, "follow" | "read" | "list" | "machines" | "open" | "close" | "run" | "stopReading" | "attach"> {
   const reading = new AbortController();
   return {
     follow: (onChange) => follow(options, onChange),
-    read: async (address) => {
-      const answer = await runHc(options, ["get", "--json", formatAddress(address)], readTimeout, reading.signal).catch((error: unknown) => {
-        if (error instanceof HcError && error.kind === "not_found") return "notFound";
-        throw error;
-      });
-      if (answer === "notFound") return null;
-      const terminal = terminalOf(answer);
-      if (terminal === null) throw new HcError("unknown");
-      return terminal;
-    },
+    read: (address) => readTerminal(options, address, reading.signal),
+    attach: (address, attachment) => attachTerminal(options, async () => (await readTerminal(options, address, reading.signal))?.isLive ?? false, address, attachment),
     list: () => list(options, reading.signal),
     machines: async () => {
       const answer = await runHc(options, ["machine", "ls", "--json"], readTimeout, reading.signal);
