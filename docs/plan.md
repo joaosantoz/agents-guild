@@ -48,7 +48,7 @@ It ends with code 0 if everything passed, except `compiler` and `start`, which o
 | --- | --- |
 | `node` or `sqlite` failed | the team needs `better-sqlite3`, a second native package |
 | `compiler` failed | `node-pty` is compiled outside, on a system with the same `glibc` or an older one |
-| `glibc` failed | `node-pty` is compiled in an older image |
+| `glibc` failed | Node 24 doesn't run there either, and compiling `node-pty` elsewhere doesn't help. Before any other step, the user chooses again: a newer system in the workspace, or another place for the server |
 | `herdr` failed | the probes run again with the version of the workspace |
 | `start` failed | after a stop, the user starts the server by hand until there is another way |
 
