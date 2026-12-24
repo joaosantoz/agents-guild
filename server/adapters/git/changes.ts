@@ -53,6 +53,7 @@ const countRecords = `"$@" | tr -cd '\\000' | wc -c`;
 // The names are arguments, never text of the command. A link, a folder and a large file aren't read.
 // Git counts all the files at once, from an index of its own in a temporary folder, where each name has the same
 // content that no file has. So an empty file is listed too, and a file that went away isn't taken for an empty one.
+// That index takes any name that Git lists, also the ones that a checkout would refuse on another system.
 // If Git can't count them all at once, it counts one by one, and only the file that failed is left without lines.
 const countNewLines = `folder=$(mktemp -d) || exit 1
 trap 'rm -rf "$folder"' EXIT
@@ -70,7 +71,7 @@ together() (
   other=$(printf '%s' "$folder" | git hash-object -w --stdin) || exit 1
   find "$@" -prune -type f -size -${newFileLimit + 1}c -print0 |
     xargs -0 sh -c 'for file do printf "100644 %s\\\\t%s\\\\0" "$0" "\${file#./}"; done' "$other" |
-    git update-index -z --add --index-info &&
+    git -c core.protectNTFS=false -c core.protectHFS=false update-index -z --add --index-info &&
     git diff-files -z --numstat --diff-filter=M --no-renames --no-ext-diff --no-textconv >"$folder/counted"
 )
 if together "$@"; then

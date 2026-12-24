@@ -206,7 +206,7 @@ test("each new file has its own answer: empty, without a last break, at the limi
   const { path, tree, write, read } = fixture(context);
   writeFileSync(`${path}/.git/info/attributes`, "*.blob binary\n");
   const limit = "x\n".repeat(512 * 1024);
-  const contents = { empty: "", "empty.blob": "", "text.blob": "x\n", nobreak: "a\nb", exact: limit, over: `${limit}x`, 'q"u': "x\n", "back\\slash": "x\n", ":(glob)*": "x\n", "-dash": "x\n" };
+  const contents = { empty: "", "empty.blob": "", "text.blob": "x\n", nobreak: "a\nb", exact: limit, over: `${limit}x`, 'q"u': "x\n", "back\\slash": "x\n", ":(glob)*": "x\n", "-dash": "x\n", "git~1": "x\n", ".git.": "x\n" };
   Object.entries(contents).forEach(([name, content]) => write(name, content));
   write("unreadable", "x\n");
   chmodSync(`${tree}/unreadable`, 0);
@@ -222,6 +222,8 @@ test("each new file has its own answer: empty, without a last break, at the limi
     "back\\slash": one,
     ":(glob)*": one,
     "-dash": one,
+    "git~1": one,
+    ".git.": one,
     unreadable: change("added", "notCounted"),
   });
 });
