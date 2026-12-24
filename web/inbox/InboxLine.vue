@@ -1,0 +1,36 @@
+<script setup lang="ts">
+import type { Action, Place, ShownLine } from "./lines.ts";
+
+defineProps<{ readonly line: ShownLine; readonly refusal: string | null; readonly isSending: boolean }>();
+const emit = defineEmits<{ act: [action: Action]; open: [place: Place] }>();
+</script>
+
+<template>
+  <li class="row">
+    <div class="what">
+      <p class="title">{{ line.bot }}</p>
+      <p class="details">{{ line.details }}</p>
+      <p v-if="line.text" class="text">{{ line.text }}</p>
+      <p v-for="note in line.notes" :key="note" class="details">{{ note }}</p>
+      <p v-if="refusal" class="problem" role="alert">{{ refusal }}</p>
+    </div>
+    <div class="state">
+      <p class="situation" :class="line.tone">{{ line.state }}</p>
+      <div class="actions">
+        <button v-if="line.place" type="button" :aria-label="`${line.placeText}: ${line.bot}`" @click="emit('open', line.place)">{{ line.placeText }}</button>
+        <button v-for="action in line.actions" :key="action.text" type="button" :disabled="isSending" :aria-label="action.label" @click="emit('act', action)">{{ action.text }}</button>
+      </div>
+    </div>
+    <ul v-if="line.items.length" class="queue" :aria-label="`Messages to ${line.bot}`">
+      <li v-for="item in line.items" :key="item.key" class="delivery">
+        <div class="what">
+          <p class="text">{{ item.text }}</p>
+          <p class="details">{{ item.note }}</p>
+        </div>
+        <div class="actions">
+          <button v-for="action in item.actions" :key="action.text" type="button" :disabled="isSending" :aria-label="action.label" @click="emit('act', action)">{{ action.text }}</button>
+        </div>
+      </li>
+    </ul>
+  </li>
+</template>

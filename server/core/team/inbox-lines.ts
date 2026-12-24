@@ -9,7 +9,7 @@ import { waitText } from "./wait-text.ts";
 export const longestShown = 300;
 
 type Common = { readonly bot: number; readonly sinceMilliseconds: number };
-type Ended = Pick<EndedBadly, "delivery" | "room" | "reason">;
+type Ended = Pick<EndedBadly, "delivery" | "room" | "reason" | "text">;
 
 export type InboxLine =
   | (Common & { readonly kind: "asks"; readonly call: number; readonly calls: number; readonly place: UserCall["place"]; readonly paragraph: string })
@@ -32,7 +32,7 @@ type Given = { readonly team: TeamSeen; readonly calls: readonly UserCall[]; rea
 type Line<Kind extends InboxLine["kind"]> = Extract<InboxLine, { readonly kind: Kind }>;
 
 const earliest = (times: readonly number[]): number => Math.min(...times);
-const endedOf = ({ delivery, room, reason }: EndedBadly): Ended => ({ delivery, room, reason });
+const endedOf = ({ delivery, room, reason, text }: EndedBadly): Ended => ({ delivery, room, reason, text });
 
 function shownOf(paragraph: string, user: string | null): string {
   const place = user === null ? 0 : paragraph.toLowerCase().indexOf(`@${user.toLowerCase()}`);

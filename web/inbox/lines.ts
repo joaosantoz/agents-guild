@@ -1,0 +1,204 @@
+import type { InboxLineView, InboxView } from "../../contract/inbox.ts";
+import type { OpenDelivery } from "../../contract/queue.ts";
+import type { RoomView } from "../../contract/rooms.ts";
+import type { BotView, TeamView } from "../../contract/team.ts";
+import type { Ask } from "../connection.ts";
+import { boxText, cancelText, emptyText, messagesText, sendAgainText, timeText } from "../team/queue-text.ts";
+import { cancelDelivery, changeBot, goOnAfterFailures, releasePair, sayBoxIsEmpty, sendAgainAfterWarning, type Sent } from "../team/requests.ts";
+import { botText, type Tone } from "../team/text.ts";
+import { callAgainAfterWarning, closeCall, closeMessage, closeMessages, repeatAfterWarning } from "./requests.ts";
+
+export const mostItems = 10;
+
+export type Place = { readonly kind: "conversation"; readonly bot: number } | { readonly kind: "card"; readonly project: number; readonly number: number } | { readonly kind: "terminal"; readonly address: string };
+
+export type Action = {
+  readonly text: string;
+  readonly label: string;
+  readonly question: { readonly title: string; readonly warning: string; readonly text: string; readonly action: string } | null;
+  readonly send: (ask: Ask) => Promise<Sent<null>>;
+};
+
+export type Item = { readonly key: string; readonly text: string; readonly note: string; readonly actions: readonly Action[] };
+
+export type ShownLine = {
+  readonly key: string;
+  readonly bot: string;
+  readonly state: string;
+  readonly tone: Tone;
+  readonly details: string;
+  readonly text: string | null;
+  readonly notes: readonly string[];
+  readonly items: readonly Item[];
+  readonly actions: readonly Action[];
+  readonly place: Place | null;
+  readonly placeText: string;
+};
+
+export type Known = { readonly team: TeamView; readonly rooms: readonly RoomView[]; readonly now: number };
+type Line<Kind extends InboxLineView["kind"]> = Extract<InboxLineView, { readonly kind: Kind }>;
+type Ended = Line<"failed">["failures"][number];
+type Shown = Pick<ShownLine, "state" | "tone" | "text" | "notes" | "items" | "actions" | "place" | "placeText">;
+
+const twiceText = "The bot may have done part of the work already. If you send the message again, it may do that part twice.";
+const plain = { text: null, notes: [], items: [], actions: [], place: null, placeText: "" } as const;
+const conversationOf = (bot: number) => ({ place: { kind: "conversation", bot }, placeText: "Conversation" }) as const;
+
+const at = (address: string | null) => (address === null ? {} : ({ place: { kind: "terminal", address }, placeText: "Open terminal" } as const));
+const simple = (text: string, label: string, send: Action["send"]): Action => ({ text, label, question: null, send });
+
+function endedItem({ delivery, room, reason, text }: Ended, bot: BotView, what: string, known: Known): Item {
+  const place = room === null ? "" : ` in ${roomName(room, known)}`;
+  const again = room === null ? { text: "Send again…", title: `Send this message to ${bot.name} again?`, action: "Send again", send: repeatAfterWarning } : { text: "Call again…", title: `Call ${bot.name} again${place}?`, action: "Call again", send: callAgainAfterWarning };
+  return {
+    key: `ended ${delivery}`,
+    text,
+    note: `${what}${place}${reason ? `: ${reason}` : ""}`,
+    actions: [
+      { text: again.text, label: `${again.action}: ${text}`, question: { title: again.title, warning: twiceText, text, action: again.action }, send: (ask) => again.send(ask, delivery) },
+      simple("Done", `Done with: ${text}`, (ask) => closeMessage(ask, delivery)),
+    ],
+  };
+}
+
+function doubtItem(delivery: OpenDelivery, name: string): Item {
+  const { id, text, waysOut } = delivery;
+  return {
+    key: `doubt ${id}`,
+    text,
+    note: "Not confirmed. The bot may have received it. Look at its terminal.",
+    actions: [
+      ...(waysOut.includes("sendAgain") ? [{ text: "Send again…", label: `Send again: ${text}`, question: { title: `Send this message to ${name} again?`, warning: sendAgainText(delivery), text, action: "Send again" }, send: (ask: Ask) => sendAgainAfterWarning(ask, id) }] : []),
+      ...(waysOut.includes("cancel") ? [{ text: "Cancel…", label: `Cancel: ${text}`, question: { title: `Cancel this message to ${name}?`, warning: cancelText(delivery), text, action: "Cancel message" }, send: (ask: Ask) => cancelDelivery(ask, id) }] : []),
+    ],
+  };
+}
+
+function limited(items: readonly Item[]): Pick<Shown, "items" | "notes"> {
+  const hidden = items.length - mostItems;
+  return { items: items.slice(0, mostItems), notes: hidden > 0 ? [`${messagesText(hidden)} more, shown as you close these.`] : [] };
+}
+
+const roomName = (room: number, { rooms }: Known): string => rooms.find(({ id }) => id === room)?.name ?? "a room";
+
+function placeOfCall({ place }: Line<"asks">, bot: BotView, known: Known): { readonly state: string } & Pick<Shown, "place" | "placeText"> {
+  if (place.kind === "chat") return { state: "Asks you", ...conversationOf(bot.id) };
+  if (place.kind === "room") return { state: `Asks you in ${roomName(place.room, known)}`, place: null, placeText: "" };
+  const prefix = known.team.projects.find(({ id }) => id === bot.project)?.cardPrefix;
+  const card = `${prefix ? `${prefix}-` : ""}${place.number}`;
+  return { state: `Asks you on ${card}`, place: { kind: "card", project: bot.project, number: place.number }, placeText: `Open ${card}` };
+}
+
+function showAsks(line: Line<"asks">, bot: BotView, known: Known): Shown {
+  return {
+    ...plain,
+    ...placeOfCall(line, bot, known),
+    tone: "needsYou",
+    text: line.paragraph,
+    notes: line.calls > 1 ? [`The last of ${line.calls} questions here.`] : [],
+    actions: [simple("Done", `Done with the question of ${bot.name}`, (ask) => closeCall(ask, line.call))],
+  };
+}
+
+function showQuestion({ address, isKnown }: Line<"question">): Shown {
+  return { ...plain, state: "Question open", tone: "needsYou", notes: [isKnown ? "Answer in its terminal." : "The app can't see the terminals now, so this may be answered already."], ...at(address) };
+}
+
+function showOff(bot: BotView): Shown {
+  const { reason } = botText(bot, null);
+  return { ...plain, state: "Turned off by the app", tone: "error", notes: reason ? [reason] : [], actions: [simple("Turn on", `Turn on ${bot.name}`, (ask) => changeBot(ask, bot.id, "start"))], ...conversationOf(bot.id) };
+}
+
+function showStopped({ inDoubt, interrupted, box, waiting }: Line<"stopped">, bot: BotView, known: Known): Shown {
+  const open = known.team.queue.bots.find((queue) => queue.bot === bot.id)?.deliveries ?? [];
+  const { items, notes } = limited([...open.filter(({ id }) => inDoubt.includes(id)).map((delivery) => doubtItem(delivery, bot.name)), ...interrupted.map((ended) => endedItem(ended, bot, "Interrupted", known))]);
+  return {
+    ...plain,
+    state: inDoubt.length ? "Not confirmed" : "Stopped",
+    tone: "error",
+    items,
+    notes: [...(waiting ? [`${messagesText(waiting)} ${waiting === 1 ? "waits" : "wait"} for this bot.`] : []), ...(box ? [`${boxText(box.because)} ${emptyText(box.address)}`] : []), ...notes],
+    actions: box ? [simple("The box is empty", `The box of ${bot.name} is empty`, (ask) => sayBoxIsEmpty(ask, bot.id, box))] : [],
+    ...at(bot.address),
+  };
+}
+
+function showFailed({ failures, lastFailureAtMilliseconds }: Line<"failed">, bot: BotView, known: Known): Shown {
+  const { items, notes } = limited(failures.map((ended) => endedItem(ended, bot, "Failed", known)));
+  const all = failures.map(({ delivery }) => delivery);
+  return {
+    ...plain,
+    state: failures.length === 1 ? "A message failed" : `${messagesText(failures.length)} failed`,
+    tone: "error",
+    items,
+    notes: [...(lastFailureAtMilliseconds === null ? [] : ["The last two turns of this bot failed, so the messages of other bots wait."]), ...notes],
+    actions: [
+      ...(lastFailureAtMilliseconds === null ? [] : [simple("Go on", `Go on with ${bot.name}`, (ask) => goOnAfterFailures(ask, bot.id, lastFailureAtMilliseconds))]),
+      ...(all.length > 1 ? [simple("Done with all", `Done with all the failed messages to ${bot.name}`, (ask) => closeMessages(ask, all))] : []),
+    ],
+    ...conversationOf(bot.id),
+  };
+}
+
+function showPair({ other, sinceMilliseconds }: Line<"pair">, bot: BotView, { team }: Known): Shown {
+  const name = team.bots.find(({ id }) => id === other)?.name ?? "another bot";
+  return {
+    ...plain,
+    state: "Held by the app",
+    tone: "stopped",
+    notes: [`${bot.name} and ${name} wrote too many messages to each other. Write to one of them or press "Release", and they go on.`],
+    actions: [simple("Release", `Release ${bot.name} and ${name}`, (ask) => releasePair(ask, bot.id, { other, heldAtMilliseconds: sinceMilliseconds }))],
+    ...conversationOf(bot.id),
+  };
+}
+
+function showWaits({ messages, why }: Line<"waits">, bot: BotView): Shown {
+  return { ...plain, state: "Waits too long", tone: "stopped", notes: [`${messagesText(messages)} to this bot can't go out: ${why}.`], ...at(bot.address) };
+}
+
+function shownOf(line: InboxLineView, bot: BotView, known: Known): Shown {
+  switch (line.kind) {
+    case "asks":
+      return showAsks(line, bot, known);
+    case "question":
+      return showQuestion(line);
+    case "off":
+      return showOff(bot);
+    case "stopped":
+      return showStopped(line, bot, known);
+    case "failed":
+      return showFailed(line, bot, known);
+    case "pair":
+      return showPair(line, bot, known);
+    case "waits":
+      return showWaits(line, bot);
+  }
+}
+
+function keyOf(line: InboxLineView): string {
+  if (line.kind === "pair") return `pair ${line.bot} ${line.other}`;
+  if (line.kind !== "asks") return `${line.kind} ${line.bot}`;
+  const { place } = line;
+  if (place.kind === "chat") return `asks ${line.bot} chat`;
+  return `asks ${line.bot} ${place.kind} ${place.kind === "room" ? place.room : place.number}`;
+}
+
+export function shownLines({ lines }: InboxView, known: Known): readonly ShownLine[] {
+  const bots = new Map(known.team.bots.map((bot) => [bot.id, bot]));
+  const projects = new Map(known.team.projects.map(({ id, name }) => [id, name]));
+  return lines.flatMap((line) => {
+    const bot = bots.get(line.bot);
+    if (!bot) return [];
+    return [{ key: keyOf(line), bot: bot.name, details: `${projects.get(bot.project) ?? ""} · since ${timeText(line.sinceMilliseconds, known.now)}`, ...shownOf(line, bot, known) }];
+  });
+}
+
+export function inboxNotices({ areQuestionsKnown, botsWithNameOfUser }: InboxView, { team }: Known): readonly string[] {
+  const names = team.bots.filter(({ id }) => botsWithNameOfUser.includes(id)).map(({ name }) => name);
+  return [
+    ...(areQuestionsKnown ? [] : ["The app can't see the terminals now, so an open question may be missing here."]),
+    ...names.map((name) => `The bot ${name} has your name, so no bot of its project can call you. Give it another name.`),
+  ];
+}
+
+export const pageTitle = (count: number): string => (count ? `(${count}) agents-guild` : "agents-guild");

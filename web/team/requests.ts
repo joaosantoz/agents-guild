@@ -7,9 +7,9 @@ export type Refusal = { readonly code: string; readonly message: string; readonl
 
 export type Sent<Answer> = { readonly kind: "done"; readonly answer: Answer } | { readonly kind: "refused"; readonly refusal: Refusal };
 
-async function post<Answer>(ask: Ask, path: string, body: object, read: (response: Response) => Promise<Answer>): Promise<Sent<Answer>> {
+export async function postTo<Answer>(ask: Ask, path: string, body: object, read: (response: Response) => Promise<Answer>): Promise<Sent<Answer>> {
   try {
-    const response = await ask(`/api/team/${path}`, body);
+    const response = await ask(path, body);
     if (response.ok) return { kind: "done", answer: await read(response) };
     const { error } = (await response.json()) as ErrorAnswer;
     return { kind: "refused", refusal: { code: error.code, message: error.message, address: error.address ?? null } };
@@ -17,6 +17,8 @@ async function post<Answer>(ask: Ask, path: string, body: object, read: (respons
     return { kind: "refused", refusal: { code: "no_answer", message: "The server didn't answer. Look at the team before you try again.", address: null } };
   }
 }
+
+const post = <Answer>(ask: Ask, path: string, body: object, read: (response: Response) => Promise<Answer>): Promise<Sent<Answer>> => postTo(ask, `/api/team/${path}`, body, read);
 
 const nothing = async (): Promise<null> => null;
 
