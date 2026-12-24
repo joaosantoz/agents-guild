@@ -24,7 +24,8 @@ const members = computed(() => room.members.map((bot) => `${bot} ${nameOf(bot)} 
 const mark = computed(() => JSON.stringify([room.id, room.lastMessage, room.lastCall, room.openCalls]));
 const notice = computed(() => roomNotice(room.members, isOff));
 
-const answer = ref("");
+const alreadyCalled = shallowRef<{ readonly bot: number; readonly name: string } | null>(null);
+const answer = computed(() => alreadyCalled.value && alreadyCalledText(messages.value, alreadyCalled.value.bot, alreadyCalled.value.name));
 const problem = ref("");
 const name = ref<string | null>(null);
 const isRemoving = ref(false);
@@ -49,7 +50,7 @@ async function scrolled(): Promise<void> {
 
 async function done<Answer>(request: Promise<Sent<Answer>>): Promise<Answer | null> {
   problem.value = "";
-  answer.value = "";
+  alreadyCalled.value = null;
   const sent = await request;
   if (sent.kind === "done") return sent.answer;
   problem.value = sent.message;
@@ -58,9 +59,8 @@ async function done<Answer>(request: Promise<Sent<Answer>>): Promise<Answer | nu
 
 async function call(message: RoomMessageView, { bot, name: called, delivery }: RoomCallView): Promise<void> {
   const result = await done(delivery === null ? requests.callOverLimit(message.id, bot) : requests.callAgain(delivery));
-  if (result?.kind === "alreadyCalled") answer.value = `${called} was already called.`;
+  if (result?.kind === "alreadyCalled") alreadyCalled.value = { bot, name: called };
   await model.refresh([...room.openCalls, { message: message.id }]);
-  if (result?.kind === "alreadyCalled") answer.value = alreadyCalledText(messages.value, bot, called);
 }
 
 async function rename(): Promise<void> {
