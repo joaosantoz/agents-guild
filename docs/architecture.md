@@ -784,7 +784,7 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 | `pair` | two bots wrote too many messages to each other | the user lets them go on |
 | `waits` | a message has been stuck for 15 minutes, and no other line of that bot gives the reason | the wait ends |
 
-**Notices of the system** come from the page, with the `Notification` of the browser, so they need an open tab and no push service. An item is a call, a message or a problem of a bot, not a line. The page compares each state with the one before. Tabs share the items already told in `localStorage`, and the tag of the notice covers two tabs that show it at the same moment.
+The page makes the notices of the system with the `Notification` of the browser, so they need an open tab and no push service. It compares each state with the one before and looks for new calls, messages and problems of a bot, because a line that was already there can get a new one. The tabs share in `localStorage` which items were told. If two tabs show the same items at the same moment, the notices have the same tag and the browser keeps one.
 
 `asks` lines come first. After them come the ones that stop a bot, and each group starts with the oldest. A paragraph has up to 300 characters around the name.
 
