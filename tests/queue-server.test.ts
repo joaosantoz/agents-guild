@@ -27,7 +27,7 @@ process.stdin.on("data", (keys) => {
   typed = "";
   say("working");
   write("user", { content: text });
-  if (text.includes("tell bia")) writeFileSync(root + "/answer", spawnSync(root + "/team/bin/team", ["message", "bia", "from ana"], { encoding: "utf8" }).stdout);
+  if (text.includes("tell bay")) writeFileSync(root + "/answer", spawnSync(root + "/team/bin/team", ["message", "bay", "from ant"], { encoding: "utf8" }).stdout);
   const end = () => {
     if (text.includes("wait here") && !existsSync(root + "/finish")) return setTimeout(end, 50);
     write("assistant", { content: [{ type: "text", text: "Done" }], stop_reason: "end_turn" });
@@ -80,19 +80,19 @@ async function teamOf(context: TestContext, names: readonly string[]) {
 const states = (path: string) => rowsIn(path, "select state from delivery order by id").flat();
 
 test("real hc: the user writes to a bot, which writes to another, and each message arrives once", { skip }, async (context) => {
-  const { folder, server, received, path } = await teamOf(context, ["ana", "bia"]);
-  const message = { request: request(1), project: 1, to: [1], text: "SECRET tell bia" };
+  const { folder, server, received, path } = await teamOf(context, ["ant", "bay"]);
+  const message = { request: request(1), project: 1, to: [1], text: "SECRET tell bay" };
   const [first, repeated] = [await server.post("messages", message), await server.post("messages", message)];
   assert.deepEqual([first.status, repeated.status, first.body, repeated.body], [201, 201, { message: 1 }, { message: 1 }]);
   await until(() => states(path).length === 2 && states(path).every((state) => state === "finished"));
-  assert.deepEqual([received("ana", "tell bia"), received("bia", "from ana")], [1, 1]);
-  assert.match(readFileSync(`${folder}/answer`, "utf8"), /bia: waiting/);
+  assert.deepEqual([received("ant", "tell bay"), received("bay", "from ant")], [1, 1]);
+  assert.match(readFileSync(`${folder}/answer`, "utf8"), /bay: waiting/);
   await until(() => server.queue().bots.length === 0);
   assert.ok(!server.log().includes("SECRET") && !server.log().includes(folder), server.log());
 });
 
 test("real hc: the pause, its reason, the cancel and the refusals pass through the routes", { skip }, async (context) => {
-  const { server, received, path } = await teamOf(context, ["ana"]);
+  const { server, received, path } = await teamOf(context, ["ant"]);
   const write = (number: number, text: string, changes: object = {}) => server.post("messages", { request: request(number), project: 1, to: [1], text, ...changes });
   assert.equal((await server.post("pause")).status, 204);
   await write(1, "one");
@@ -105,14 +105,14 @@ test("real hc: the pause, its reason, the cancel and the refusals pass through t
   assert.deepEqual(answers.map(({ status, body }) => [status, body.error.code]), [[409, "request_reused"], [400, "invalid_text"], [404, "bot_not_found"], [400, "invalid_body"], [400, "invalid_body"], [409, "box_changed"], [400, "invalid_body"]]);
   const ways = [await server.post("deliveries/1/send-again"), await server.post("deliveries/1/send-again", { mayArriveTwice: true }), await server.post("deliveries/1/try-now"), await server.post("deliveries/1/give-up"), await server.post("deliveries/x/try-now"), await server.post("bots/1/go-on", { lastFailureAtMilliseconds: 1 }), await server.post("bots/1/go-on"), await server.post("bots/1/release-pair", { other: 2, heldAtMilliseconds: 1 }), await server.post("bots/1/release-pair")];
   assert.deepEqual(ways.map(({ status, body }) => [status, body.error.code]), [[400, "warning_not_shown"], [409, "not_in_doubt"], [409, "not_trying"], [409, "not_trying"], [404, "delivery_not_found"], [409, "bot_changed"], [400, "invalid_body"], [409, "pair_not_held"], [400, "invalid_body"]]);
-  assert.deepEqual([received("ana", "one"), states(path)], [0, ["waiting", "cancelled"]]);
+  assert.deepEqual([received("ant", "one"), states(path)], [0, ["waiting", "cancelled"]]);
   assert.equal((await server.post("go-on")).status, 204);
   await until(() => states(path)[0] === "finished");
-  assert.deepEqual([received("ana", "one"), received("ana", "two"), server.queue().pause], [1, 0, null]);
+  assert.deepEqual([received("ant", "one"), received("ant", "two"), server.queue().pause], [1, 0, null]);
 });
 
 test("real hc: the server stops in the middle of a turn and returns, and no message is lost or repeated", { skip }, async (context) => {
-  const { session, folder, server, received, path } = await teamOf(context, ["ana"]);
+  const { session, folder, server, received, path } = await teamOf(context, ["ant"]);
   await server.post("messages", { request: request(1), project: 1, to: [1], text: "wait here" });
   await server.post("messages", { request: request(2), project: 1, to: [1], text: "second" });
   await until(() => states(path)[0] === "arrived");
@@ -121,20 +121,20 @@ test("real hc: the server stops in the middle of a turn and returns, and no mess
   writeFileSync(`${folder}/finish`, "");
   await serve(context, session);
   await until(() => states(path).every((state) => state === "finished"));
-  assert.deepEqual([received("ana", "wait here"), received("ana", "second")], [1, 1]);
+  assert.deepEqual([received("ant", "wait here"), received("ant", "second")], [1, 1]);
   assert.ok(existsSync(`${folder}/finish`));
 });
 
 test("real hc: a box that may have text holds the message until the user says that it is empty", { skip }, async (context) => {
-  const { session, server, received, path } = await teamOf(context, ["ana"]);
+  const { session, server, received, path } = await teamOf(context, ["ant"]);
   await server.stop("SIGTERM");
   writeIn(path, "update session set held = 'typed text'");
   const next = await serve(context, session);
   await next.post("messages", { request: request(1), project: 1, to: [1], text: "one" });
   await until(() => next.queue().bots[0]?.deliveries[0]?.waitsBecause?.kind === "boxMayHaveText");
   const { address, createdAtMilliseconds, seen } = next.queue().bots[0]?.box ?? assert.fail();
-  assert.equal(received("ana", "one"), 0);
+  assert.equal(received("ant", "one"), 0);
   assert.equal((await next.post("bots/1/box-is-empty", { address, createdAtMilliseconds, seen })).status, 204);
   await until(() => states(path)[0] === "finished");
-  assert.equal(received("ana", "one"), 1);
+  assert.equal(received("ant", "one"), 1);
 });

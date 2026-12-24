@@ -6,7 +6,7 @@ import { complete, deliveringWorld } from "./delivering-world.ts";
 import { writeInRoom } from "./room-messages.ts";
 import { writeIn } from "./team-folders.ts";
 
-async function room(context: TestContext, text = "@ana @bia @cid") {
+async function room(context: TestContext, text = "@ant @bay @cod") {
   const world = await deliveringWorld(context);
   world.team().rooms.createRoom({ project: 1, name: "plans", members: [1, 2, 3] }, 1);
   await world.askRooms();
@@ -49,19 +49,19 @@ test("each bot goes by itself when the one before it answers, and reads its answ
 });
 
 test("the answer that calls another bot goes on by itself, and stops at the third one", async (context) => {
-  const { answer, sentTo } = await room(context, "@ana go");
-  await answer(1, "@bia look");
-  await answer(2, "@ana look");
-  await answer(1, "@bia again");
+  const { answer, sentTo } = await room(context, "@ant go");
+  await answer(1, "@bay look");
+  await answer(2, "@ant look");
+  await answer(1, "@bay again");
   assert.deepEqual(sentTo(), ["t1", "t2", "t1"]);
 });
 
 test("a silent bot loses the turn after 2 minutes, also when no bot of the room is ready", async (context) => {
-  const { advance, passed, sentTo, status, write, askRooms, since, clock } = await room(context, "@ana nothing");
+  const { advance, passed, sentTo, status, write, askRooms, since, clock } = await room(context, "@ant nothing");
   await advance(turnMilliseconds + beat);
   assert.deepEqual([sentTo(), passed()], [["t1"], [1]]);
   [2, 3].forEach((bot) => status(bot, "unknown"));
-  await write("@bia @cid");
+  await write("@bay @cod");
   await askRooms();
   assert.ok(clock.now > since());
   await advance(turnMilliseconds);
@@ -77,7 +77,7 @@ test("a bot that is turned off, works or asks something of other work loses the 
     world.status(1, state);
     await world.askRooms();
     world.clock.now += graceAfterStart;
-    writeInRoom(world.team().rooms, 1, "@ana @bia", world.clock.now);
+    writeInRoom(world.team().rooms, 1, "@ant @bay", world.clock.now);
     await world.askRooms();
     assert.deepEqual(world.terminals.sent.map(({ to }) => to), ["t2"], state);
     world.status(1, "idle");
@@ -168,7 +168,7 @@ test("a turn without an answer is lost right after the first 30 s of connection,
   const { returns, advance, write, sentTo, passed } = await stoppedInATurn(context);
   await returns();
   await advance(graceAfterStart / 2);
-  await write("@cid again");
+  await write("@cod again");
   await advance(graceAfterStart / 2 - 1);
   assert.deepEqual([sentTo(), passed()], [["t1"], []]);
   await advance(1);
@@ -186,11 +186,11 @@ test("a turn lost before the restart stays lost", async (context) => {
 });
 
 test("a long time without calls doesn't move the start of the count", async (context) => {
-  const { answer, clock, write, since } = await room(context, "@ana one");
+  const { answer, clock, write, since } = await room(context, "@ant one");
   const first = since();
   await answer(1, "Done");
   clock.now += 9 * turnMilliseconds;
-  await write("@ana two");
+  await write("@ant two");
   assert.equal(since(), first);
 });
 
@@ -206,13 +206,13 @@ test("in a pause nothing is lost, and its end begins the count again", async (co
 });
 
 test("a ready bot that lost the turn holds a newer call for 10 s at most", async (context) => {
-  const { sentTo, status, write, advance, team, typed } = await room(context, "@ana @bia");
+  const { sentTo, status, write, advance, team, typed } = await room(context, "@ant @bay");
   assert.deepEqual(sentTo(), ["t1"]);
   typed.add("t2");
   await advance(2 * turnMilliseconds);
   team().rooms.removeMember(1, 1, 5);
   status(2, "idle");
-  await write("@cid");
+  await write("@cod");
   assert.deepEqual(sentTo(), ["t1"]);
   await advance(headStart);
   assert.deepEqual(sentTo(), ["t1", "t3"]);

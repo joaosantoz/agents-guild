@@ -66,7 +66,7 @@ test("a message says who wrote it, where and when, and a text that was cut says 
   const author = (changes: Partial<OpenDelivery>) => plain(deliveryText({ ...waiting, ...changes }, now).author);
   assert.equal(author({}), "You · 2:00 PM");
   assert.equal(author({ author: { kind: "app" } }), "The app · 2:00 PM");
-  assert.equal(author({ author: { kind: "bot", bot: 2, name: "bia" }, roomName: "plans" }), "bia in plans · 2:00 PM");
+  assert.equal(author({ author: { kind: "bot", bot: 2, name: "bay" }, roomName: "plans" }), "bay in plans · 2:00 PM");
   assert.equal(plain(timeText(new Date(2026, 0, 4, 15, 0).getTime(), now)), "Jan 4, 2026, 3:00 PM");
   assert.equal(plain(timeText(new Date(2025, 11, 5, 14, 0).getTime(), now)), "Dec 5, 2025, 2:00 PM");
   assert.equal(deliveryText({ ...waiting, text: "x".repeat(299) }, now).text.length, 299);
@@ -122,7 +122,7 @@ test("giving up says how the message ends, and stops when no try waits", () => {
 });
 
 test("only a message of a held pair can release it, with the time that the page showed", () => {
-  const held: OpenDelivery = { ...waiting, author: { kind: "bot", bot: 2, name: "bia" }, waitsBecause: { kind: "pairHeld", sinceMilliseconds: 5 } };
+  const held: OpenDelivery = { ...waiting, author: { kind: "bot", bot: 2, name: "bay" }, waitsBecause: { kind: "pairHeld", sinceMilliseconds: 5 } };
   assert.deepEqual(heldPairOf(held), { other: 2, heldAtMilliseconds: 5 });
   assert.equal(heldPairOf({ ...held, waitsBecause: { kind: "limitOfPair", untilMilliseconds: 5 } }), null);
   assert.equal(heldPairOf({ ...held, author: { kind: "user" } }), null);
@@ -203,7 +203,7 @@ test("each answer to a message has its words", () => {
 test("false hc: the page pauses, cancels, continues and says that a box is empty", async (context) => {
   const session = fakeSession(context);
   const { folder } = session;
-  ["ana", "bin"].forEach((name) => mkdirSync(`${folder}/${name}`));
+  ["ant", "bin"].forEach((name) => mkdirSync(`${folder}/${name}`));
   writeFileSync(`${folder}/bin/claude`, "#!/bin/sh\nexec sleep 60\n");
   chmodSync(`${folder}/bin/claude`, 0o700);
   const server = await run(context, session, { team: { folder: `${folder}/team` }, agents: { claude: [`${folder}/bin/claude`] } });
@@ -213,7 +213,7 @@ test("false hc: the page pauses, cancels, continues and says that a box is empty
     return team?.kind === "ready" ? team.queue : null;
   };
   await ask("/api/team/projects", { name: "one", cardPrefix: "ONE" });
-  await ask("/api/team/bots", { project: 1, name: "ana", agent: "claude", folder: `${folder}/ana`, description: "", reusesFolder: false });
+  await ask("/api/team/bots", { project: 1, name: "ant", agent: "claude", folder: `${folder}/ant`, description: "", reusesFolder: false });
   const write = (number: number) => ask("/api/team/messages", { request: `00000000-0000-4000-8000-00000000000${number}`, project: 1, to: [1], text: `message ${number}` });
   assert.deepEqual([(await write(1)).status, (await write(2)).status], [201, 201]);
   const done = { kind: "done", answer: null };

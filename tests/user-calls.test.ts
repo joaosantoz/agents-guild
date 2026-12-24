@@ -17,11 +17,11 @@ import { writeInRoom } from "./room-messages.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 
 const user: Caller = { kind: "user" };
-const ana: Caller = { kind: "bot", bot: 1 };
+const ant: Caller = { kind: "bot", bot: 1 };
 const rules = { ...deliveryRules, user: userRules("zoe") };
 const finished = (answer: string): Turn => ({ kind: "finished", answer });
 const configured = (name: string) => parseConfiguration({ agents: { droid: ["droid"] }, team: { folder: "/t", user: name } }).team?.user;
-const callIn = (text: string, bots: readonly string[] = ["ana"]) => userRules("zoe").callIn(text, bots);
+const callIn = (text: string, bots: readonly string[] = ["ant"]) => userRules("zoe").callIn(text, bots);
 
 async function world(context: TestContext, given: typeof deliveryRules = rules) {
   const place = temporaryFolder(context);
@@ -33,7 +33,7 @@ async function world(context: TestContext, given: typeof deliveryRules = rules) 
   context.after(() => team.close());
   team.store.createProject({ name: "one", cardPrefix: "ONE" });
   const bot = (name: string) => ({ project: 1, name, agent: "claude", folder: join(place, name), description: "", reusesFolder: false });
-  ["ana", "bia"].forEach((name, index) => {
+  ["ant", "bay"].forEach((name, index) => {
     mkdirSync(join(place, name));
     team.store.createBot(bot(name), 1);
     team.sessions.begin(index + 1, `conversation ${name}`, 1);
@@ -67,7 +67,7 @@ async function world(context: TestContext, given: typeof deliveryRules = rules) 
       return received.id;
     },
     askInRoom: (answer: string) => {
-      writeInRoom(team.rooms, 1, "@ana go", clock.now);
+      writeInRoom(team.rooms, 1, "@ant go", clock.now);
       const received = receive(1);
       received.end(finished(answer));
       return received.id;
@@ -97,7 +97,7 @@ test("the name of a bot that begins with the one of the user calls only the bot"
 
 test("the names of a very long line are found in time", () => {
   const start = performance.now();
-  assert.equal(callIn(`${"@ana ".repeat(80_000)}${"x".repeat(400_000)}`), null);
+  assert.equal(callIn(`${"@ant ".repeat(80_000)}${"x".repeat(400_000)}`), null);
   assert.ok(performance.now() - start < 5000);
 });
 
@@ -131,7 +131,7 @@ test("an answer in a chat, one in a room and a comment call the user from their 
   const chat = ask(1, "@zoe chat?");
   const room = askInRoom("@zoe room?");
   card();
-  board().comment(ana, { project: 1, number: 1 }, "@zoe card?");
+  board().comment(ant, { project: 1, number: 1 }, "@zoe card?");
   const expected = [
     { id: 1, project: 1, bot: 1, place: { kind: "chat", delivery: chat }, paragraph: "@zoe chat?", createdAtMilliseconds: 100 },
     { id: 2, project: 1, bot: 1, place: { kind: "room", room: 1, delivery: room }, paragraph: "@zoe room?", createdAtMilliseconds: 100 },
@@ -144,7 +144,7 @@ test("an answer in a chat, one in a room and a comment call the user from their 
 
 test("a message between bots and a comment of the user call nobody, and the answer to a bot does", async (context) => {
   const { team, receive, card, board, calls } = await world(context);
-  team().store.saveMessage({ session: 2, to: ["ana"], text: "@zoe said so" }, 100);
+  team().store.saveMessage({ session: 2, to: ["ant"], text: "@zoe said so" }, 100);
   card();
   board().comment(user, { project: 1, number: 1 }, "@zoe is me");
   assert.deepEqual(calls(), []);
@@ -155,7 +155,7 @@ test("a message between bots and a comment of the user call nobody, and the answ
 test("an answer that doesn't enter the room calls nobody", async (context) => {
   const { askInRoom, tell, receive, team, calls, rows } = await world(context);
   ["PASS", " ", "@zoe \u0007", `@zoe ${"x".repeat(100_001)}`].forEach(askInRoom);
-  writeInRoom(team().rooms, 1, "@bia go", 100);
+  writeInRoom(team().rooms, 1, "@bay go", 100);
   const received = receive(2);
   team().rooms.removeMember(1, 2, 100);
   received.end(finished("@zoe which?"));
@@ -182,7 +182,7 @@ test("a stop while a comment is saved leaves neither the comment nor the call", 
   const { card, board, path, rows } = await world(context);
   card();
   writeIn(path, "create trigger stops before insert on user_call begin select raise(abort, 'stopped'); end");
-  assert.throws(() => board().comment(ana, { project: 1, number: 1 }, "@zoe which?"), /stopped/);
+  assert.throws(() => board().comment(ant, { project: 1, number: 1 }, "@zoe which?"), /stopped/);
   assert.deepEqual(rows("select count(*) from card_change where field = 'comment'"), [[0]]);
 });
 
@@ -196,7 +196,7 @@ test("only a later message of the user to that bot answers its call in the chat"
   receive(1).end(finished("Going on"));
   ask(2, "@zoe other?");
   askInRoom("@zoe room?");
-  team().store.saveMessage({ session: 2, to: ["ana"], text: "hello" }, 100);
+  team().store.saveMessage({ session: 2, to: ["ant"], text: "hello" }, 100);
   assert.deepEqual(calls(), ["@zoe first?", "@zoe other?", "@zoe room?"]);
   tell(1);
   assert.deepEqual(calls(), ["@zoe other?", "@zoe room?"]);
@@ -207,9 +207,9 @@ test("a message of the user in a room answers the calls of that room only", asyn
   ask(1, "@zoe chat?");
   askInRoom("@zoe room?");
   team().rooms.createRoom({ project: 1, name: "other", members: [1] }, 1);
-  writeInRoom(team().rooms, 2, "@ana hello", 100);
+  writeInRoom(team().rooms, 2, "@ant hello", 100);
   assert.deepEqual(calls(), ["@zoe chat?", "@zoe room?"]);
-  writeInRoom(team().rooms, 1, "@bia hello", 100);
+  writeInRoom(team().rooms, 1, "@bay hello", 100);
   assert.deepEqual(calls(), ["@zoe chat?"]);
 });
 
@@ -217,7 +217,7 @@ test("a comment or an approval of the user answers the calls of a card, and an e
   const { card, board, team, tell, calls } = await world(context);
   const key = { project: 1, number: 1 };
   const change = (caller: Caller, request: Parameters<ReturnType<typeof board>["change"]>[3]) => assert.equal(board().change(caller, key, team().board.card(key)?.version ?? 0, request).kind, "changed");
-  const comment = () => board().comment(ana, key, "@zoe which?");
+  const comment = () => board().comment(ant, key, "@zoe which?");
   card();
   card();
   team().board.setManager(2, true, 1);
@@ -241,10 +241,10 @@ test("a comment or an approval of the user answers the calls of a card, and an e
 
 test("the calls of a removed bot and of a removed room leave", async (context) => {
   const { ask, askInRoom, team, calls } = await world(context);
-  ask(2, "@zoe bia?");
+  ask(2, "@zoe bay?");
   askInRoom("@zoe room?");
   team().rooms.removeRoom(1, 100);
-  assert.deepEqual(calls(), ["@zoe bia?"]);
+  assert.deepEqual(calls(), ["@zoe bay?"]);
   team().store.removeBot(2, 100);
   assert.deepEqual(calls(), []);
 });
@@ -252,21 +252,21 @@ test("the calls of a removed bot and of a removed room leave", async (context) =
 test("Done closes the calls of that bot in that place that the page showed, and not a later one", async (context) => {
   const { team, receive, askInRoom, ask, card, board, inbox, changes, calls, rows, clock } = await world(context);
   const askedByBot = (answer: string) => {
-    team().store.saveMessage({ session: 2, to: ["ana"], text: "hello" }, 100);
+    team().store.saveMessage({ session: 2, to: ["ant"], text: "hello" }, 100);
     receive(1).end(finished(answer));
   };
-  ask(2, "@zoe bia");
+  ask(2, "@zoe bay");
   ["@zoe 1", "@zoe 2", "@zoe 3"].forEach(askedByBot);
   askInRoom("@zoe room");
   card();
   card();
-  [1, 2].forEach((number) => board().comment(ana, { project: 1, number }, `@zoe card ${number}`));
+  [1, 2].forEach((number) => board().comment(ant, { project: 1, number }, `@zoe card ${number}`));
   clock.now = 200;
   assert.equal(inbox().closeCall(3), "closed");
-  assert.deepEqual(calls(), ["@zoe bia", "@zoe 3", "@zoe room", "@zoe card 1", "@zoe card 2"]);
+  assert.deepEqual(calls(), ["@zoe bay", "@zoe 3", "@zoe room", "@zoe card 1", "@zoe card 2"]);
   clock.now = 300;
   assert.deepEqual([inbox().closeCall(3), inbox().closeCall(5), inbox().closeCall(6), inbox().closeCall(99)], ["closed", "closed", "closed", "notFound"]);
-  assert.deepEqual(calls(), ["@zoe bia", "@zoe 3", "@zoe card 2"]);
+  assert.deepEqual(calls(), ["@zoe bay", "@zoe 3", "@zoe card 2"]);
   assert.deepEqual(rows("select id, done_ms from user_call where done_ms is not null order by id"), [[2, 200], [3, 200], [5, 300], [6, 300]]);
   assert.equal(changes(), 5);
 });
@@ -287,7 +287,7 @@ test("Done on a message that ended badly is saved once, and one that didn't is r
 test("a message that ended badly goes again once, as a new message with the same author and text", async (context) => {
   const { tell, receive, inbox, rows, restart, ask, calls, team } = await world(context);
   ask(1, "@zoe which?");
-  team().store.saveMessage({ session: 2, to: ["ana"], text: "from bia" }, 100);
+  team().store.saveMessage({ session: 2, to: ["ant"], text: "from bay" }, 100);
   const received = receive(1);
   assert.equal(inbox().repeat(received.id).kind, "notEnded");
   received.end({ kind: "stopped" });
@@ -295,7 +295,7 @@ test("a message that ended badly goes again once, as a new message with the same
   assert.equal(sent.kind, "sent");
   await restart();
   assert.deepEqual(inbox().repeat(received.id), sent);
-  assert.deepEqual(rows(`select author, author_bot, text from message where text = 'from bia'`), [["bot", 2, "from bia"], ["bot", 2, "from bia"]]);
+  assert.deepEqual(rows(`select author, author_bot, text from message where text = 'from bay'`), [["bot", 2, "from bay"], ["bot", 2, "from bay"]]);
   assert.deepEqual(rows(`select bot, state from delivery where message = ${sent.kind === "sent" && sent.message}`), [[1, "waiting"]]);
   assert.deepEqual(rows(`select inbox_done_ms from delivery where id = ${received.id}`), [[100]]);
   assert.deepEqual(calls(), ["@zoe which?"]);
@@ -308,7 +308,7 @@ test("a message that ended badly goes again once, as a new message with the same
 
 test("a call of a room goes again only there, and that takes its line away", async (context) => {
   const { team, receive, inbox, rows } = await world(context);
-  writeInRoom(team().rooms, 1, "@ana go", 100);
+  writeInRoom(team().rooms, 1, "@ant go", 100);
   const received = receive(1);
   received.end({ kind: "stopped" });
   assert.equal(inbox().repeat(received.id).kind, "inRoom");
@@ -324,7 +324,7 @@ test("the migration marks as seen only what had already ended", async (context) 
   await (await openTeam({ rules, folder, now: () => 1, migrations: before })).close();
   writeIn(path, `
     insert into project (name, card_prefix) values ('one', 'ONE');
-    insert into bot (project, name, agent, folder, created_ms) values (1, 'ana', 'claude', '/a', 1);
+    insert into bot (project, name, agent, folder, created_ms) values (1, 'ant', 'claude', '/a', 1);
     insert into session (bot, opened_ms) values (1, 1);
     insert into message (project, author, text, created_ms) values (1, 'user', 'a', 1), (1, 'user', 'b', 1), (1, 'user', 'c', 1), (1, 'user', 'd', 1);
     insert into delivery (message, project, bot) values (1, 1, 1), (2, 1, 1), (3, 1, 1), (4, 1, 1);

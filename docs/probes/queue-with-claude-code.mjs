@@ -1,7 +1,7 @@
 import { pause } from "./session.mjs";
 import { emptyBox, openWorld, screenOf, startServer, terminalOf, until } from "./team-with-claude-code.mjs";
 
-const names = ["ana", "bia"];
+const names = ["ant", "bay"];
 
 function compare({ rows, received }) {
   const deliveries = rows("select delivery.id, delivery.bot, delivery.state, delivery.reason, message.author, message.text from delivery join message on message.id = delivery.message order by delivery.id");
@@ -28,9 +28,9 @@ async function attempt(hc, signal) {
     for (const [index] of names.entries()) await server.post(`bots/${index + 1}/start`);
     await until("two bots ready", () => (server.team()?.bots ?? []).filter(({ state }) => state.kind === "ready").length === 2);
 
-    await server.write(1, "please ask bia question-1");
-    await until("the reply of bia", () => stateOf("reply-1") === "finished" || stateOf("reply-1") === "failed", 40_000);
-    say(`exchange: ${["please ask bia question-1", "ask ana reply-1"].map((text) => `${text}: ${stateOf(text)}`).join(", ")}`);
+    await server.write(1, "please ask bay question-1");
+    await until("the reply of bay", () => stateOf("reply-1") === "finished" || stateOf("reply-1") === "failed", 40_000);
+    say(`exchange: ${["please ask bay question-1", "ask ant reply-1"].map((text) => `${text}: ${stateOf(text)}`).join(", ")}`);
 
     api.held.add("slow-1").add("slow-2");
     await server.write(1, "slow-1");
@@ -64,7 +64,7 @@ async function attempt(hc, signal) {
     const isOpen = /Default \(recommended\)/.test(screenOf(world, 1));
     await server.write(1, "after-the-menu");
     await pause(6000);
-    say(`menu ${isOpen ? "open" : "NOT OPEN"}: after-the-menu ${stateOf("after-the-menu")} because ${JSON.stringify(server.queueOf(1)?.deliveries[0]?.waitsBecause)}, copies ${received("ana").filter((text) => text.includes("after-the-menu")).length}`);
+    say(`menu ${isOpen ? "open" : "NOT OPEN"}: after-the-menu ${stateOf("after-the-menu")} because ${JSON.stringify(server.queueOf(1)?.deliveries[0]?.waitsBecause)}, copies ${received("ant").filter((text) => text.includes("after-the-menu")).length}`);
     await first.type("\u001b");
     await emptyBox(world, server, 1);
     await until("after-the-menu", () => stateOf("after-the-menu") === "finished");

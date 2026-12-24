@@ -8,7 +8,7 @@ import { complete, deliveringWorld, failed } from "./delivering-world.ts";
 
 const minute = 60_000;
 const hour = 60 * minute;
-const [ana, bia, cid] = [1, 2, 3];
+const [ant, bay, cod] = [1, 2, 3];
 
 const delivery = (changes: Partial<Delivery>): Delivery => ({ ...newDelivery(1, { kind: "user" }), ...changes });
 
@@ -43,40 +43,40 @@ test("only a wait that doesn't end by itself is stuck", () => {
 
 test("the text says why, since when and what to do", () => {
   const sinceMilliseconds = new Date(2026, 0, 2, 3, 4).getTime();
-  const text = textOfLongWait({ messages: [7], to: "bia", why: "it is starting", sinceMilliseconds });
-  assert.equal(text, "Your message 7 to bia is still in the queue, stopped since 2026-01-02 03:04. Reason: it is starting. The app sends it by itself when it can, so don't write it again. If you can, go on with something else.");
-  assert.match(textOfLongWait({ messages: [7, 9, 10], to: "bia", why: "x", sinceMilliseconds }), /^Your message 7 to bia and 2 more are still .* sends them by itself/);
+  const text = textOfLongWait({ messages: [7], to: "bay", why: "it is starting", sinceMilliseconds });
+  assert.equal(text, "Your message 7 to bay is still in the queue, stopped since 2026-01-02 03:04. Reason: it is starting. The app sends it by itself when it can, so don't write it again. If you can, go on with something else.");
+  assert.match(textOfLongWait({ messages: [7, 9, 10], to: "bay", why: "x", sinceMilliseconds }), /^Your message 7 to bay and 2 more are still .* sends them by itself/);
 });
 
 test("after 15 minutes each author gets one notice for all its messages, and the user none", async (context) => {
   const world = await worldWith(context);
-  world.hold(bia);
-  world.fromBot(ana, bia, "one");
-  world.fromBot(ana, bia, "two");
-  world.fromBot(cid, bia, "three");
-  world.fromUser("four", bia);
-  await world.look(bia);
+  world.hold(bay);
+  world.fromBot(ant, bay, "one");
+  world.fromBot(ant, bay, "two");
+  world.fromBot(cod, bay, "three");
+  world.fromUser("four", bay);
+  await world.look(bay);
   await world.advance(15 * minute);
   assert.deepEqual(world.notices(), []);
   await world.advance(minute);
-  assert.deepEqual(world.notices().map(([bot]) => bot), [ana, cid]);
-  assert.match(world.notices()[0]?.[1] ?? "", /^Your message 1 to bia and 1 more are .* its message box may have text/);
-  assert.deepEqual(world.terminals.sent.map(({ to }) => to), [world.terminalOf(ana), world.terminalOf(cid)]);
+  assert.deepEqual(world.notices().map(([bot]) => bot), [ant, cod]);
+  assert.match(world.notices()[0]?.[1] ?? "", /^Your message 1 to bay and 1 more are .* its message box may have text/);
+  assert.deepEqual(world.terminals.sent.map(({ to }) => to), [world.terminalOf(ant), world.terminalOf(cod)]);
   assert.equal(world.since().every((value) => typeof value === "number"), true);
-  world.fromBot(ana, bia, "five");
+  world.fromBot(ant, bay, "five");
   await world.advance(hour);
   assert.equal(world.notices().length, 2);
 });
 
 test("a normal wait counts nothing, and starts the count again", async (context) => {
   const world = await worldWith(context);
-  world.status(bia, "working");
-  world.fromBot(ana, bia);
-  await world.look(bia);
+  world.status(bay, "working");
+  world.fromBot(ant, bay);
+  await world.look(bay);
   await world.advance(2 * hour);
   assert.deepEqual([world.notices(), world.since()], [[], [null]]);
-  world.hold(bia);
-  world.status(bia, "done");
+  world.hold(bay);
+  world.status(bay, "done");
   await world.advance(10 * minute);
   assert.notEqual(world.since()[0], null);
   world.queue().pause();
@@ -91,11 +91,11 @@ test("a normal wait counts nothing, and starts the count again", async (context)
 
 test("from one stuck reason to another the count goes on, and the notice has the last reason", async (context) => {
   const world = await worldWith(context);
-  world.status(bia, "blocked");
-  world.fromBot(ana, bia);
+  world.status(bay, "blocked");
+  world.fromBot(ant, bay);
   await world.advance(10 * minute);
-  world.status(bia, "done");
-  world.hold(bia);
+  world.status(bay, "done");
+  world.hold(bay);
   await world.advance(6 * minute);
   assert.equal(world.notices().length, 1);
   assert.match(world.notices()[0]?.[1] ?? "", /message box may have text/);
@@ -104,29 +104,29 @@ test("from one stuck reason to another the count goes on, and the notice has the
 test("with a loop that never comes back the notice still goes out", async (context) => {
   const world = await worldWith(context);
   const { look } = world.loop();
-  context.mock.method(world.terminals, "read", (address: { readonly terminal: string }) => (address.terminal === world.terminalOf(bia) ? new Promise<never>(() => undefined) : Promise.resolve(world.terminals.live().find(({ session }) => session.address.terminal === address.terminal) ?? null)));
-  world.fromBot(ana, bia);
-  look(bia);
+  context.mock.method(world.terminals, "read", (address: { readonly terminal: string }) => (address.terminal === world.terminalOf(bay) ? new Promise<never>(() => undefined) : Promise.resolve(world.terminals.live().find(({ session }) => session.address.terminal === address.terminal) ?? null)));
+  world.fromBot(ant, bay);
+  look(bay);
   await world.advance(16 * minute);
   assert.match(world.notices()[0]?.[1] ?? "", /the app sees nothing that holds it/);
-  assert.deepEqual(world.terminals.sent.map(({ to }) => to), [world.terminalOf(ana)]);
+  assert.deepEqual(world.terminals.sent.map(({ to }) => to), [world.terminalOf(ant)]);
 });
 
 test("a message that the terminal keeps refusing is stuck, and so is the one behind it", async (context) => {
   const world = await worldWith(context);
-  world.terminals.onSend = async ({ to }) => (to === world.terminalOf(bia) ? { kind: "refused", reason: "notIdle" } : { kind: "started" });
+  world.terminals.onSend = async ({ to }) => (to === world.terminalOf(bay) ? { kind: "refused", reason: "notIdle" } : { kind: "started" });
   world.clock.now += 2000;
-  world.fromUser("first", bia);
-  world.fromBot(ana, bia);
-  await world.look(bia);
+  world.fromUser("first", bay);
+  world.fromBot(ant, bay);
+  await world.look(bay);
   await world.advance(16 * minute);
   assert.match(world.notices()[0]?.[1] ?? "", /refuses the message/);
 });
 
 test("a restart keeps the count, never repeats a notice, and tells nobody at the first look", async (context) => {
   const world = await worldWith(context);
-  world.hold(bia);
-  world.fromBot(ana, bia);
+  world.hold(bay);
+  world.fromBot(ant, bay);
   await world.advance(10 * minute);
   await world.stop();
   world.clock.now += hour;
@@ -146,8 +146,8 @@ test("a restart keeps the count, never repeats a notice, and tells nobody at the
 test("without hc nothing is counted or told, and after a sleep the first look tells nobody", async (context) => {
   const world = await worldWith(context);
   world.link.isConnected = false;
-  world.hold(bia);
-  world.fromBot(ana, bia);
+  world.hold(bay);
+  world.fromBot(ant, bay);
   await world.advance(hour);
   assert.deepEqual([world.notices(), world.since()], [[], [null]]);
   world.link.isConnected = true;
@@ -161,55 +161,55 @@ test("without hc nothing is counted or told, and after a sleep the first look te
 
 test("a notice that waits is cancelled when all its messages left the queue, and it makes no other notice", async (context) => {
   const world = await worldWith(context);
-  world.hold(ana);
-  world.hold(bia);
-  world.fromBot(ana, bia, "one");
-  world.fromBot(ana, bia, "two");
+  world.hold(ant);
+  world.hold(bay);
+  world.fromBot(ant, bay, "one");
+  world.fromBot(ant, bay, "two");
   await world.advance(2 * hour);
-  assert.deepEqual(world.notices().map(([bot, , state]) => [bot, state]), [[ana, "waiting"]]);
+  assert.deepEqual(world.notices().map(([bot, , state]) => [bot, state]), [[ant, "waiting"]]);
   assert.equal(world.queue().cancel(1), true);
   await world.settle();
   assert.equal(world.notices()[0]?.[2], "waiting");
-  await world.free(bia);
+  await world.free(bay);
   assert.equal(world.notices()[0]?.[2], "waiting");
-  world.receives(bia);
-  world.tell(bia, complete);
-  await world.look(bia);
+  world.receives(bay);
+  world.tell(bay, complete);
+  await world.look(bay);
   assert.equal(world.notices()[0]?.[2], "cancelled");
   assert.deepEqual([world.since(), world.reasons()[2]], [[null, null], "the message that it told about left the queue"]);
 });
 
 test("a message behind another try after an error of the model waits normally, and an error in one bot doesn't stop the others", async (context) => {
   const world = await worldWith(context);
-  world.fromUser("one", bia);
-  await world.look(bia);
-  world.receives(bia);
-  world.tell(bia, failed(true));
-  world.status(bia, "error");
-  world.fromBot(ana, bia, "two");
-  await world.look(bia);
+  world.fromUser("one", bay);
+  await world.look(bay);
+  world.receives(bay);
+  world.tell(bay, failed(true));
+  world.status(bay, "error");
+  world.fromBot(ant, bay, "two");
+  await world.look(bay);
   await world.advance(65_000);
-  world.receives(bia);
-  world.tell(bia, failed(true));
-  world.status(bia, "error");
-  await world.look(bia);
+  world.receives(bay);
+  world.tell(bay, failed(true));
+  world.status(bay, "error");
+  await world.look(bay);
   await world.advance(3 * minute);
   assert.deepEqual([world.states()[0], world.since()[1]], ["arrived", null]);
-  world.hold(cid);
-  world.fromBot(ana, cid, "three");
+  world.hold(cod);
+  world.fromBot(ant, cod, "three");
   const line = world.team().queue.line;
-  context.mock.method(world.team().queue, "line", (bot: number, now: number) => (bot === bia ? assert.fail("SECRET") : line(bot, now)));
+  context.mock.method(world.team().queue, "line", (bot: number, now: number) => (bot === bay ? assert.fail("SECRET") : line(bot, now)));
   await world.advance(17 * minute);
-  assert.match(world.notices()[0]?.[1] ?? "", /to cid is/);
+  assert.match(world.notices()[0]?.[1] ?? "", /to cod is/);
   assert.ok(world.errors.length > 0);
 });
 
 test("a call of a room, and a bot that was removed, get no notice", async (context) => {
   const world = await worldWith(context);
-  world.hold(bia);
-  world.team().rooms.createRoom({ project: 1, name: "plans", members: [ana, bia] }, 1);
-  world.write("insert into message (project, author, author_bot, text, created_ms, room, depth) values (1, 'bot', 1, '@bia', 1, 1, 0); insert into mention (message, bot, position, kind, waits) values (1, 2, 0, 'call', 1); insert into delivery (message, project, bot, room) values (1, 1, 2, 1)");
-  world.fromBot(cid, bia);
+  world.hold(bay);
+  world.team().rooms.createRoom({ project: 1, name: "plans", members: [ant, bay] }, 1);
+  world.write("insert into message (project, author, author_bot, text, created_ms, room, depth) values (1, 'bot', 1, '@bay', 1, 1, 0); insert into mention (message, bot, position, kind, waits) values (1, 2, 0, 'call', 1); insert into delivery (message, project, bot, room) values (1, 1, 2, 1)");
+  world.fromBot(cod, bay);
   world.write("update bot set removed_ms = 1 where id = 3");
   await world.advance(hour);
   assert.deepEqual([world.notices(), world.errors, world.since()[0]], [[], [], null]);

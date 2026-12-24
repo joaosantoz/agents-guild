@@ -131,7 +131,7 @@ test("a database newer than the app is refused and doesn't change", async (conte
 test("a migration rebuilds a table that others point to, and the keys are on after it, also when it fails", (context) => {
   withDatabase(join(temporaryFolder(context), "team.db"), (database) => {
     known.forEach((migration) => migrate(database, migration));
-    database.exec("insert into project (name, card_prefix) values ('one', 'ONE'); insert into bot (project, name, agent, folder, created_ms) values (1, 'ana', 'droid', '/a', 1); insert into message (project, author, text, created_ms) values (1, 'user', 'x', 1); insert into delivery (message, project, bot) values (1, 1, 1)");
+    database.exec("insert into project (name, card_prefix) values ('one', 'ONE'); insert into bot (project, name, agent, folder, created_ms) values (1, 'ant', 'droid', '/a', 1); insert into message (project, author, text, created_ms) values (1, 'user', 'x', 1); insert into delivery (message, project, bot) values (1, 1, 1)");
     const definition = String(database.prepare("select sql from sqlite_schema where name = 'message'").get()?.["sql"]).replace('"message"', "message_new");
     const rebuild = `${definition}; insert into message_new select * from message; drop table message; alter table message_new rename to message;`;
     const keysAreOn = () => assert.equal(database.prepare("pragma foreign_keys").get()?.["foreign_keys"], 1);
@@ -280,7 +280,7 @@ test("a team of version 6 gets the requests of the messages, and its copy still 
   const before = known.slice(0, 6);
   const old = await open(context, folder, before);
   const path = join(folder, "team.db");
-  writeIn(path, "insert into project (name, card_prefix) values ('one', 'ONE'); insert into bot (project, name, agent, folder, created_ms) values (1, 'ana', 'droid', '/a', 1); insert into room (project, name, created_ms) values (1, 'plans', 1); insert into message (project, author, author_bot, text, created_ms, room) values (1, 'user', null, 'x', 1, 1), (1, 'bot', 1, 'y', 2, 1), (1, 'user', null, 'direct', 3, null)");
+  writeIn(path, "insert into project (name, card_prefix) values ('one', 'ONE'); insert into bot (project, name, agent, folder, created_ms) values (1, 'ant', 'droid', '/a', 1); insert into room (project, name, created_ms) values (1, 'plans', 1); insert into message (project, author, author_bot, text, created_ms, room) values (1, 'user', null, 'x', 1, 1), (1, 'bot', 1, 'y', 2, 1), (1, 'user', null, 'direct', 3, null)");
   const columns = "id, project, author, author_bot, text, created_ms, room, depth";
   const messages = rowsIn(path, `select ${columns} from message`);
   await old.close();
@@ -306,7 +306,7 @@ for (const [what, sql, isPaused] of [
     const folder = teamFolder(context);
     const path = join(folder, "team.db");
     const old = await open(context, folder, known.slice(0, 7));
-    writeIn(path, `insert into project (name, card_prefix) values ('one', 'ONE'); insert into bot (project, name, agent, folder, created_ms) values (1, 'ana', 'claude', '/a', 1), (1, 'bia', 'claude', '/b', 1);
+    writeIn(path, `insert into project (name, card_prefix) values ('one', 'ONE'); insert into bot (project, name, agent, folder, created_ms) values (1, 'ant', 'claude', '/a', 1), (1, 'bay', 'claude', '/b', 1);
       insert into session (bot, opened_ms, ended_ms, held) values (1, 1, 2, null), (1, 3, null, null), (2, 3, null, 'stopped'); ${sql}`);
     await old.close();
     for (const time of ["first", "second"]) {

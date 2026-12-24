@@ -5,7 +5,7 @@ import { deliveringWorld, failed } from "./delivering-world.ts";
 const second = 1000;
 const minute = 60 * second;
 
-async function worldWith(context: TestContext, names: readonly string[] = ["ana"]) {
+async function worldWith(context: TestContext, names: readonly string[] = ["ant"]) {
   const world = await deliveringWorld(context, names);
   const queueOf = (bot = 1) => world.queue().view().bots.find((queue) => queue.bot === bot) ?? assert.fail(`the bot ${bot} has nothing open`);
   const failTurn = async () => {
@@ -105,7 +105,7 @@ test("a try that is asked for now still waits for a paused team", async (context
 });
 
 test("after two failed turns the user lets the bot go on, only for the failures that the page showed", async (context) => {
-  const world = await worldWith(context, ["ana", "bia"]);
+  const world = await worldWith(context, ["ant", "bay"]);
   const fail = (at: number) => world.write(`insert into message (project, author, text, created_ms) values (1, 'user', 'x', 1); insert into delivery (message, project, bot) select max(id), 1, 1 from message;
     insert into mark (text, delivery, kind, sending_ms) select 'old ${at}', max(id), 'message', 1 from delivery; update delivery set state = 'failed', session = 1, mark = 'old ${at}', sending_ms = 1, ended_ms = ${at} where id = (select max(id) from delivery)`);
   fail(10);
@@ -126,13 +126,13 @@ test("after two failed turns the user lets the bot go on, only for the failures 
 });
 
 test("a held pair is released for both bots, only for the hold that the page showed", async (context) => {
-  const world = await worldWith(context, ["ana", "bia"]);
+  const world = await worldWith(context, ["ant", "bay"]);
   world.write("insert into pair_hold (first_bot, second_bot, held_ms) values (1, 2, 5)");
   world.fromBot(1, 2);
   world.fromBot(2, 1);
   await world.look(1, 2);
   const [delivery] = world.queueOf(2).deliveries;
-  assert.deepEqual([delivery?.waitsBecause, delivery?.author], [{ kind: "pairHeld", sinceMilliseconds: 5 }, { kind: "bot", bot: 1, name: "ana" }]);
+  assert.deepEqual([delivery?.waitsBecause, delivery?.author], [{ kind: "pairHeld", sinceMilliseconds: 5 }, { kind: "bot", bot: 1, name: "ant" }]);
   assert.deepEqual([world.queue().releasePair(2, { other: 1, heldAtMilliseconds: 4 }), world.terminals.sent.length], [false, 0]);
   assert.equal(world.queue().releasePair(2, { other: 1, heldAtMilliseconds: 5 }), true);
   await world.settle();
@@ -163,7 +163,7 @@ test("with the team paused each action is saved, and nothing is typed until the 
   await failing.settle();
   assert.deepEqual([failing.states(), failing.terminals.sent.length], [["failed", "waiting"], 1]);
 
-  const pair = await worldWith(context, ["ana", "bia"]);
+  const pair = await worldWith(context, ["ant", "bay"]);
   pair.write("insert into pair_hold (first_bot, second_bot, held_ms) values (1, 2, 5)");
   pair.fromBot(1, 2);
   pair.queue().pause();

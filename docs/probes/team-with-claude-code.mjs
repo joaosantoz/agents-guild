@@ -29,9 +29,9 @@ async function madeUpApi(teamCommand, answerTo) {
     const { content } = messages.findLast(({ role }) => role === "user");
     if (answerTo && tools.length) return plain(answerTo(textOf(content)));
     const hasResult = Array.isArray(content) && content.some(({ type }) => type === "tool_result");
-    const [, to, text] = /ask (ana|bia) (\S+)/.exec(textOf(content)) ?? [];
+    const [, to, text] = /ask (ant|bay) (\S+)/.exec(textOf(content)) ?? [];
     if (hasResult || !to || !tools.some(({ name }) => name === "Bash")) return plain("made-up answer");
-    const answer = text.startsWith("question") ? `ask ${to === "bia" ? "ana" : "bia"} ${text.replace("question", "reply")}` : text;
+    const answer = text.startsWith("question") ? `ask ${to === "bay" ? "ant" : "bay"} ${text.replace("question", "reply")}` : text;
     const input = { command: `${teamCommand} message ${to} "${answer}"`, description: "Write to another bot" };
     return { start: { type: "tool_use", id: `toolu_${randomUUID().replaceAll("-", "")}`, name: "Bash", input: {} }, delta: { type: "input_json_delta", partial_json: JSON.stringify(input) }, reason: "tool_use" };
   };

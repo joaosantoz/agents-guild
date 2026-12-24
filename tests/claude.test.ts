@@ -42,7 +42,7 @@ async function claudeTeam(context: TestContext) {
   const api = await madeUpApi(context);
   const session = privateSession(context, hc ?? "");
   const home = `${session.folder}/home`;
-  const folder = `${session.folder}/ana`;
+  const folder = `${session.folder}/ant`;
   mkdirSync(folder);
   mkdirSync(`${session.folder}/bin`);
   const command = `${session.folder}/bin/claude`;
@@ -52,7 +52,7 @@ async function claudeTeam(context: TestContext) {
   const team = await openTeam({ rules: deliveryRules, folder: `${session.folder}/team`, now: Date.now });
   context.after(team.close);
   team.store.createProject({ name: "one", cardPrefix: "ONE" });
-  assert.equal(team.store.createBot({ project: 1, name: "ana", agent: "claude", folder, description: "", reusesFolder: false }, Date.now()).kind, "created");
+  assert.equal(team.store.createBot({ project: 1, name: "ant", agent: "claude", folder, description: "", reusesFolder: false }, Date.now()).kind, "created");
   const terminals = createTerminals(session.options);
   const agent = createClaude([command]);
   const conversations = createClaudeConversations(home);

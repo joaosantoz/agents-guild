@@ -18,7 +18,7 @@ test("a bot opens in its folder, with its labels, a fixed name and a conversatio
   const sessions = await start();
   assert.deepEqual(await sessions.turnOn(1), { kind: "turnedOn" });
   const [[team]] = rows("select id from team") as [[string]];
-  assert.deepEqual(terminals.opened, [{ machine: null, name: `bot-${team.slice(0, 8)}-1`, directory: join(folder, "ana"), labels: { "guild.team": team, "guild.session": "1" }, command: ["claude", "--session-id", "conversation-1"] }]);
+  assert.deepEqual(terminals.opened, [{ machine: null, name: `bot-${team.slice(0, 8)}-1`, directory: join(folder, "ant"), labels: { "guild.team": team, "guild.session": "1" }, command: ["claude", "--session-id", "conversation-1"] }]);
   assert.deepEqual(rows("select bot, address, terminal_created_ms, conversation, ended_ms from session"), [[1, "t1", 1000, "conversation-1", null]]);
   assert.deepEqual(await sessions.turnOn(1), { kind: "alreadyOn" });
   assert.deepEqual(await sessions.turnOn(9), { kind: "notFound" });
@@ -140,16 +140,16 @@ test("a terminal of someone else with the name of the bot is neither used nor cl
 test("another agent in the folder stops the opening, and the answer says where it is", async (context) => {
   const { start, terminals, folder } = await world(context);
   const sessions = await start();
-  const ana = join(folder, "ana");
-  symlinkSync(ana, join(folder, "link"));
+  const ant = join(folder, "ant");
+  symlinkSync(ant, join(folder, "link"));
   const agents: Readonly<Record<string, Partial<Terminal>>> = {
-    "in the folder": { directory: ana, command: ["droid", "x"] },
+    "in the folder": { directory: ant, command: ["droid", "x"] },
     "through a link": { directory: join(folder, "link"), command: ["droid", "x"] },
-    "inside a shell": { directory: "/usr", foregroundProgram: "claude", foregroundDirectory: ana },
-    "with a status": { directory: ana, status: idle },
-    "in a folder inside it": { directory: join(ana, "inside"), command: ["claude", "x"] },
+    "inside a shell": { directory: "/usr", foregroundProgram: "claude", foregroundDirectory: ant },
+    "with a status": { directory: ant, status: idle },
+    "in a folder inside it": { directory: join(ant, "inside"), command: ["claude", "x"] },
     "in a folder that contains it": { directory: folder, command: ["claude", "x"] },
-    "through /tmp": { directory: ana.replace(/^\/private\//, "/"), command: ["claude", "x"] },
+    "through /tmp": { directory: ant.replace(/^\/private\//, "/"), command: ["claude", "x"] },
   };
   for (const [title, changes] of Object.entries(agents)) {
     const { session } = terminals.add(changes);
@@ -157,10 +157,10 @@ test("another agent in the folder stops the opening, and the answer says where i
     assert.deepEqual(await sessions.turnOn(1), { kind: "agentInFolder", address }, title);
     terminals.finish(address, crash);
   }
-  terminals.add({ directory: ana, foregroundDirectory: ana });
-  terminals.add({ directory: join(folder, "bia"), command: ["claude", "x"] });
-  terminals.add({ directory: `${ana}-other`, command: ["claude", "x"] });
-  terminals.add({ directory: ana, command: ["claude", "x"], session: { address: { machine: "away", terminal: "t1" }, createdAtMilliseconds: 1 } });
+  terminals.add({ directory: ant, foregroundDirectory: ant });
+  terminals.add({ directory: join(folder, "bay"), command: ["claude", "x"] });
+  terminals.add({ directory: `${ant}-other`, command: ["claude", "x"] });
+  terminals.add({ directory: ant, command: ["claude", "x"], session: { address: { machine: "away", terminal: "t1" }, createdAtMilliseconds: 1 } });
   assert.deepEqual(await sessions.turnOn(1), { kind: "turnedOn" });
 });
 
@@ -169,7 +169,7 @@ test("a bot that should be on waits for the other agent to leave, and says where
   const sessions = await start();
   await sessions.turnOn(1);
   terminals.finish("t1", crash);
-  terminals.add({ directory: join(folder, "ana"), status: idle });
+  terminals.add({ directory: join(folder, "ant"), status: idle });
   await sessions.look(1);
   assert.deepEqual(sessions.stateOf(1, null), { kind: "stuck", problem: { kind: "agentInFolder", address: "t2" } });
   terminals.finish("t2", crash);
@@ -181,9 +181,9 @@ test("a bot that should be on waits for the other agent to leave, and says where
 test("a folder that is gone, or that became a link, opens nothing", async (context) => {
   const { start, folder, terminals } = await world(context);
   const sessions = await start();
-  renameSync(join(folder, "ana"), join(folder, "moved"));
+  renameSync(join(folder, "ant"), join(folder, "moved"));
   assert.deepEqual(await sessions.turnOn(1), { kind: "folderMissing" });
-  symlinkSync(join(folder, "moved"), join(folder, "ana"));
+  symlinkSync(join(folder, "moved"), join(folder, "ant"));
   assert.deepEqual(await sessions.turnOn(1), { kind: "folderMissing" });
   assert.equal(terminals.opened.length, 0);
 });
@@ -362,16 +362,16 @@ test("a bot goes back only to a conversation of its own that has a file", async 
   const { start, terminals, files, found, folder, clock } = await world(context);
   const sessions = await start();
   const reopened = async () => {
-    const last = terminals.live().find(({ directory }) => directory === join(folder, "ana"));
+    const last = terminals.live().find(({ directory }) => directory === join(folder, "ant"));
     terminals.finish(formatAddress(last?.session.address ?? assert.fail()), crash);
     await sessions.look(1);
     return terminals.opened.at(-1)?.command.slice(1);
   };
   await sessions.turnOn(1);
-  files.add(`${join(folder, "ana")} newest-of-the-folder`);
+  files.add(`${join(folder, "ant")} newest-of-the-folder`);
   assert.deepEqual(await reopened(), ["--session-id", "conversation-2"]);
-  files.add(`${join(folder, "ana")} conversation-2`);
-  files.add(`${join(folder, "ana")} after-clear`);
+  files.add(`${join(folder, "ant")} conversation-2`);
+  files.add(`${join(folder, "ant")} after-clear`);
   Object.assign(found, { conversation: "after-clear", arrivedAtMilliseconds: clock.now + 1 });
   assert.equal((await sessions.followConversation(1, "mark", 0))?.conversation, "after-clear");
   assert.deepEqual(await reopened(), ["--resume", "after-clear"]);
@@ -382,7 +382,7 @@ test("an old mark proves that its message arrived, and only a newer message chan
   let sessions = await start();
   await sessions.turnOn(1);
   const see = async (conversation: string, arrivedAtMilliseconds: number) => {
-    files.add(`${join(folder, "ana")} ${conversation}`);
+    files.add(`${join(folder, "ant")} ${conversation}`);
     Object.assign(found, { conversation, arrivedAtMilliseconds });
     assert.equal((await sessions.followConversation(1, "mark", 0))?.conversation, conversation);
     return rows("select conversation from session where ended_ms is null");
@@ -436,7 +436,7 @@ test("a conversation that can't be read opens nothing, and the state says why, w
   const sessions = await start();
   await sessions.turnOn(1);
   terminals.finish("t1", crash);
-  unreadable.add(join(folder, "ana"));
+  unreadable.add(join(folder, "ant"));
   await sessions.look(1);
   assert.deepEqual(sessions.stateOf(1, null), { kind: "stuck", problem: { kind: "conversationUnreadable" } });
   await sessions.turnOff(1);

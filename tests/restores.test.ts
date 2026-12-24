@@ -18,7 +18,7 @@ import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 const known = readMigrations();
 const people = `
   insert into project (name, card_prefix) values ('one', 'ONE');
-  insert into bot (project, name, agent, folder, created_ms) values (1, 'ana', 'claude', '/a', 1), (1, 'bia', 'claude', '/b', 1);
+  insert into bot (project, name, agent, folder, created_ms) values (1, 'ant', 'claude', '/a', 1), (1, 'bay', 'claude', '/b', 1);
   insert into session (bot, opened_ms) values (1, 1), (2, 1);`;
 const messages = `
   insert into message (project, author, author_bot, text, created_ms) values (1, 'user', null, 'first', 1), (1, 'bot', 2, 'second', 2), (1, 'user', null, 'going', 3), (1, 'user', null, 'old doubt', 4), (1, 'user', null, 'done', 5);
@@ -48,7 +48,7 @@ test("a restored copy counts only what it changed, once, and sends nothing", asy
   assert.deepEqual(team.restored.list(), [{ id: 1, restoredAtMilliseconds: 9, cancelled: 2, inDoubt: 1, isSeen: false }]);
   assert.deepEqual(team.restored.part(1, null)?.messages.map(({ text, outcome, authorName, cannotSendBecause, now }) => [text, outcome, authorName, cannotSendBecause, now.state]), [
     ["going", "inDoubt", null, "inDoubt", "unconfirmed"],
-    ["second", "cancelled", "bia", null, "cancelled"],
+    ["second", "cancelled", "bay", null, "cancelled"],
     ["first", "cancelled", null, null, "cancelled"],
   ]);
   assert.deepEqual(rowsIn(path, "select count(*) from delivery where state = 'waiting'"), [[0]]);
@@ -111,14 +111,14 @@ test("a message for two bots, sent again to one of them, can still be sent to th
     insert into delivery (message, project, bot) values (1, 1, 1), (1, 1, 2);${asCopy}`);
   const { restored } = await open();
   restored.send(1);
-  assert.deepEqual(restored.part(1, null)?.messages.map(({ bot, now: { state }, cannotSendBecause }) => [bot, state, cannotSendBecause]), [["bia", "cancelled", null], ["ana", "waiting", "alreadySent"]]);
+  assert.deepEqual(restored.part(1, null)?.messages.map(({ bot, now: { state }, cannotSendBecause }) => [bot, state, cannotSendBecause]), [["bay", "cancelled", null], ["ant", "waiting", "alreadySent"]]);
 });
 
 test("a call of a room keeps its own state when the same message calls the bot again", async (context) => {
   const { path, open } = await teamWith(context, `${people}
     insert into room (project, name, created_ms) values (1, 'plans', 1);
     insert into member (room, project, bot, position, joined_after, seen) values (1, 1, 1, 0, 0, 0);
-    insert into message (project, author, text, created_ms, room) values (1, 'user', '@ana x', 1, 1);
+    insert into message (project, author, text, created_ms, room) values (1, 'user', '@ant x', 1, 1);
     insert into delivery (message, project, bot, room) values (1, 1, 1, 1);${asCopy}`);
   const { restored } = await open();
   writeIn(path, "insert into delivery (message, project, bot, room) values (1, 1, 1, 1)");
@@ -146,7 +146,7 @@ test("what is in doubt, a message that the copy didn't cancel and a removed bot 
 const inRoom = `${people}
   insert into room (project, name, created_ms) values (1, 'plans', 1);
   insert into member (room, project, bot, position, joined_after, seen) values (1, 1, 1, 0, 0, 0);
-  insert into message (project, author, text, created_ms, room) values (1, 'user', '@ana x', 1, 1);
+  insert into message (project, author, text, created_ms, room) values (1, 'user', '@ant x', 1, 1);
   insert into delivery (message, project, bot, room) values (1, 1, 1, 1);
   insert into mention (message, bot, position, kind, waits, passed_ms) values (1, 1, 0, 'call', 1, 5);`;
 
@@ -166,7 +166,7 @@ test("a call of a room that can't go again says why, and saves nothing", async (
   const { path, open } = await teamWith(context, `${inRoom}${asCopy}`);
   const { restored } = await open();
   const why = () => restored.part(1, null)?.messages[0]?.cannotSendBecause;
-  writeIn(path, "insert into message (project, author, text, created_ms, room) values (1, 'user', '@ana y', 1, 1); insert into delivery (message, project, bot, room) values (2, 1, 1, 1); insert into mention (message, bot, position, kind, waits) values (2, 1, 0, 'call', 1)");
+  writeIn(path, "insert into message (project, author, text, created_ms, room) values (1, 'user', '@ant y', 1, 1); insert into delivery (message, project, bot, room) values (2, 1, 1, 1); insert into mention (message, bot, position, kind, waits) values (2, 1, 0, 'call', 1)");
   assert.equal(restored.send(1), "anotherCallOpen");
   writeIn(path, "delete from mention where message = 2; delete from delivery where id = 2; delete from member");
   assert.deepEqual([restored.send(1), why()], ["notInRoom", "leftRoom"]);
@@ -252,7 +252,7 @@ test("a list that can't be read keeps what it had and can be tried again", async
 
 const now = new Date(2026, 0, 5, 14, 0).getTime();
 const restore: RestoreView = { id: 1, restoredAtMilliseconds: now, cancelled: 2, inDoubt: 1, isSeen: false };
-const line: RestoredLineView = { delivery: 1, outcome: "cancelled", author: "user", authorName: null, bot: "ana", botId: 1, room: null, text: "x", createdAtMilliseconds: now, now: { state: "cancelled", reason: "restored from a copy, may have been sent" }, isSentAgain: false, cannotSendBecause: null };
+const line: RestoredLineView = { delivery: 1, outcome: "cancelled", author: "user", authorName: null, bot: "ant", botId: 1, room: null, text: "x", createdAtMilliseconds: now, now: { state: "cancelled", reason: "restored from a copy, may have been sent" }, isSentAgain: false, cannotSendBecause: null };
 const plain = (text: string) => text.replaceAll("\u202f", " ");
 
 test("the notice says how many were cancelled and how many are in doubt", () => {
@@ -263,7 +263,7 @@ test("the notice says how many were cancelled and how many are in doubt", () => 
 test("each message of a restored copy says its state and what the user can do", () => {
   const notes = (change: Partial<RestoredLineView>) => restoredText({ ...line, ...change }, now).notes;
   assert.deepEqual(notes({}), []);
-  assert.equal(plain(restoredText({ ...line, author: "bot", authorName: "bia", room: "plans" }, now).title), "bia to ana in plans · 2:00 PM");
+  assert.equal(plain(restoredText({ ...line, author: "bot", authorName: "bay", room: "plans" }, now).title), "bay to ant in plans · 2:00 PM");
   assert.deepEqual(notes({ cannotSendBecause: "botRemoved" }), ["This bot was removed."]);
   assert.deepEqual(notes({ cannotSendBecause: "leftRoom" }), ["The bot isn't in this room anymore."]);
   assert.deepEqual(notes({ outcome: "inDoubt", cannotSendBecause: "inDoubt", now: { state: "unconfirmed", reason: null } }), ["It is in the list of the bot, where you can send it again or cancel it."]);
@@ -271,16 +271,16 @@ test("each message of a restored copy says its state and what the user can do", 
   assert.deepEqual(notes({ isSentAgain: true, cannotSendBecause: "alreadySent", now: { state: "failed", reason: "example" } }), ["You sent it again.", "Write to the bot if it still needs this message.", "Reason: example"]);
 });
 
-const ana: BotView = { id: 1, project: 1, name: "ana", agent: "claude", folder: "/a", description: "", state: { kind: "ready" }, address: "t1" };
-const off: BotView = { ...ana, state: { kind: "off", reason: null }, address: null };
+const ant: BotView = { id: 1, project: 1, name: "ant", agent: "claude", folder: "/a", description: "", state: { kind: "ready" }, address: "t1" };
+const off: BotView = { ...ant, state: { kind: "off", reason: null }, address: null };
 
 test("sending a restored message again warns that it can arrive twice, and follows what happens to the bot", () => {
-  assert.match(sendRestoredText(ana), /receives it twice\.$/);
-  assert.match(sendRestoredText(off), /twice\. ana is off, so the message waits until you turn it on\.$/);
+  assert.match(sendRestoredText(ant), /receives it twice\.$/);
+  assert.match(sendRestoredText(off), /twice\. ant is off, so the message waits until you turn it on\.$/);
   assert.match(sendRestoredText(null), /^This bot was removed/);
 });
 
-const keyOf = (state: "waiting" | "sending", tries: number, bot = ana) => teamKey({ bots: [bot], queue: { pause: null, bots: [{ bot: 1, waiting: 1, box: null, stoppedByFailures: null, deliveries: [{ id: 1, message: 1, author: { kind: "user" }, roomName: null, text: "x", createdAtMilliseconds: 1, state, waitsBecause: null, reason: null, tries, nextTryAtMilliseconds: null, waysOut: [] }] }] } });
+const keyOf = (state: "waiting" | "sending", tries: number, bot = ant) => teamKey({ bots: [bot], queue: { pause: null, bots: [{ bot: 1, waiting: 1, box: null, stoppedByFailures: null, deliveries: [{ id: 1, message: 1, author: { kind: "user" }, roomName: null, text: "x", createdAtMilliseconds: 1, state, waitsBecause: null, reason: null, tries, nextTryAtMilliseconds: null, waysOut: [] }] }] } });
 
 test("the list is read again only when a delivery or a bot changes", () => {
   assert.equal(keyOf("waiting", 0), keyOf("waiting", 1));
