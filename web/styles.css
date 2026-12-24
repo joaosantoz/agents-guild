@@ -686,3 +686,7 @@ dialog.opened {
 .member {
   display: block;
 }
+
+.steps {
+  color: var(--quiet);
+}
