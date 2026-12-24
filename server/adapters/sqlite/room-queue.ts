@@ -4,6 +4,8 @@ import type { LastWriter, Member, NewCall, PostedMessage, RoomCalls, RoomClosing
 
 type NewPost = { readonly room: number; readonly author: Author; readonly text: string; readonly depth: number };
 
+export const keepingFailed = (delivery: string): string => `carried_by = case when exists (select 1 from delivery where id = mention.carried_by and state in ('failed', 'interrupted')) then carried_by else ${delivery} end`;
+
 export type RoomQueue = {
   readonly membersOf: (room: number) => readonly Member[];
   readonly callsOf: (message: NewPost) => RoomCalls;
@@ -116,7 +118,7 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules): RoomQ
       const row = one("select bot, read_from, read_to from delivery where id = ?", delivery.id);
       const bot = Number(row?.["bot"]);
       const isTakenBack = before.state === "waiting" && delivery.state === "cancelled";
-      if (isTakenBack) write("update mention set waits = 0 where bot = ? and waits = 1 and message in (select id from message where room = ?)", bot, room);
+      if (isTakenBack) write(`update mention set waits = 0, ${keepingFailed("?1")} where bot = ?2 and waits = 1 and message in (select id from message where room = ?3)`, delivery.id, bot, room);
       const isRefused = before.state === "sending" && (delivery.state === "waiting" || delivery.reason?.kind === "joinedCall");
       if (isRefused) waitAgain(delivery.id);
       const hasArrived = arrivedLate || delivery.state === "arrived";

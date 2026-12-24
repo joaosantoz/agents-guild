@@ -26,6 +26,7 @@ export type OpenRoomCall = {
   readonly state: DeliveryState;
   readonly reason: string | null;
   readonly detail: string | null;
+  readonly waitingMessages: number;
 };
 
 export type RoomSummary = Pick<Room, "id" | "project" | "name"> & {

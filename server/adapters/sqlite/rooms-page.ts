@@ -1,5 +1,5 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
-import { type DeliveryState, reasonTexts } from "../../core/ports/deliveries.ts";
+import type { DeliveryState } from "../../core/ports/deliveries.ts";
 import type { RoomCallState, RoomPlace, RoomsPageStore, SavedRoomLine } from "../../core/ports/rooms-page.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
@@ -14,12 +14,7 @@ const ranges: Readonly<Record<RoomPlace["kind"], string>> = {
   after: "message.id > ?2 order by message.id",
 };
 
-const deliveryOfCall = `case
-  when mention.waits = 1 then (select id from delivery where room = message.room and bot = mention.bot and state = 'waiting')
-  when mention.kind = 'call' then coalesce(
-    (select id from delivery where id = mention.carried_by and reason is not ?2),
-    (select id from delivery where room = message.room and bot = mention.bot and state = 'cancelled' and session is null and reason is not ?2 and ended_ms >= message.created_ms order by ended_ms, id limit 1))
-  end`;
+const deliveryOfCall = "case mention.waits when 1 then (select id from delivery where room = message.room and bot = mention.bot and state = 'waiting') else mention.carried_by end";
 
 function callOf(row: Row): RoomCallState {
   return {
@@ -43,7 +38,9 @@ export function createRoomsPageStore(database: DatabaseSync): RoomsPageStore {
 
   return {
     summaries: () => {
-      const open = Map.groupBy(all("select id, room, bot, message, state, reason, reason_detail from delivery indexed by delivery_open where ended_ms is null and room is not null order by id"), ({ room }) => Number(room));
+      const open = Map.groupBy(all(`select id, room, bot, message, state, reason, reason_detail,
+        (select count(*) from mention join message on message.id = mention.message where delivery.state = 'waiting' and mention.bot = delivery.bot and mention.waits = 1 and message.room = delivery.room) as waiting_messages
+        from delivery indexed by delivery_open where ended_ms is null and room is not null order by id`), ({ room }) => Number(room));
       return all(
         `select room.id, room.project, room.name,
           (select json_group_array(bot order by position) from member where room = room.id) as members,
@@ -58,7 +55,7 @@ export function createRoomsPageStore(database: DatabaseSync): RoomsPageStore {
         lastMessage: Number(room["last_message"]),
         lastCall: Number(room["last_call"]),
         openCalls: (open.get(Number(room["id"])) ?? []).map((row) => ({
-          bot: Number(row["bot"]), delivery: Number(row["id"]), message: Number(row["message"]), state: String(row["state"]) as DeliveryState, reason: textOrNull(row["reason"]), detail: textOrNull(row["reason_detail"]),
+          bot: Number(row["bot"]), delivery: Number(row["id"]), message: Number(row["message"]), state: String(row["state"]) as DeliveryState, reason: textOrNull(row["reason"]), detail: textOrNull(row["reason_detail"]), waitingMessages: Number(row["waiting_messages"]),
         })),
       }));
     },
@@ -72,7 +69,7 @@ export function createRoomsPageStore(database: DatabaseSync): RoomsPageStore {
           from mention join message on message.id = mention.message join bot on bot.id = mention.bot
           where mention.message in (select value from json_each(?1)) and mention.kind <> 'name'
         ) as called left join delivery on delivery.id = called.delivery order by called.message, called.position`,
-        JSON.stringify(rows.map(({ id }) => id)), reasonTexts.joinedCall,
+        JSON.stringify(rows.map(({ id }) => id)),
       );
       const byMessage = Map.groupBy(calls, ({ message }) => Number(message));
       return rows.map((row) => ({ id: Number(row["id"]), atMilliseconds: Number(row["created_ms"]), author: authorOf(row), text: String(row["text"]), calls: (byMessage.get(Number(row["id"])) ?? []).map(callOf) }));

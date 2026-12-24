@@ -29,7 +29,7 @@ export type RoomView = {
   readonly members: readonly number[];
   readonly lastMessage: number;
   readonly lastCall: number;
-  readonly openCalls: readonly (CallReason & { readonly bot: number; readonly delivery: number; readonly message: number; readonly state: RoomCallState })[];
+  readonly openCalls: readonly (CallReason & { readonly bot: number; readonly delivery: number; readonly message: number; readonly state: RoomCallState; readonly waitingMessages: number })[];
 };
 
 export type RoomCallView = CallReason & {

@@ -424,7 +424,7 @@ A message in a room makes a delivery only for the bots that it calls. `@name` ca
 - **One delivery has everything that the bot hasn't seen.** Its text is made in the claim, so it has the names and messages of that moment. A bot has at most one waiting delivery in each room, and new calls join it.
 - **Calls go whole. The other messages have a limit,** because a bot that was away for long would pay for all of them. It gets the last message of the user whole, if there is space for it. Of the others, it gets the 30 newest, each cut after 6,000 characters and with at most 40,000 bytes together. The text says how many were left out, and they count as seen.
 - If the calls don't fit in 100,000 bytes, the first ones go, and the same claim creates a delivery for the others. A single call over the limit is cut, and says by how much.
-- **`mention` says which calls still wait, and which delivery carried each one.** A refused send, "Call again" and "Send again" make the calls of that delivery wait again. A call that the user cancelled comes later only as a message of the room.
+- **`mention` says which calls still wait, and which delivery carried each one.** A refused send, "Call again" and "Send again" make the calls of that delivery wait again. A call that the user cancelled comes later only as a message of the room. It keeps the delivery where it waited, unless a failed turn had already carried it: then it stays with that turn, so the user can call again.
 - **`member.seen` moves when the delivery arrives,** in the same transaction. In doubt it stays. If the mark disappears later, it goes back to `delivery.read_from`, unless a newer delivery has already moved it. The next delivery then brings those messages again, and tells the bot that they may be repeated.
 - A new member starts with `seen` at 0, under the same limit. When a bot leaves, its calls stop waiting, and they don't come back if it joins again.
 - "Call again" and "Send again" never leave two deliveries waiting. "Call again" brings back the calls that no later delivery has carried. If there are none, or if they already wait again, it says that the bot was already called. It is refused while another delivery of that bot in the room is open. "Send again" uses the one that waits and says so.
@@ -449,7 +449,7 @@ The identifier is a UUID in lowercase. It is unique in the whole database and st
 
 ### How the page reads the rooms
 
-The state of the page has every room with its members, its last message, its last call and the calls that are open. When one of these changes, the page reads the messages again. The server reads this only while a page is open.
+The state of the page has every room with its members, its last message, its last call and the calls that are open, with how many messages wait in each. When one of these changes, the page reads the messages again. The server reads this only while a page is open.
 
 `GET /api/rooms/ROOM/messages` gives the 50 newest messages, in the order of the room. With `before` or `after` and the number of a message, it gives the 50 next to it on that side. A part ends earlier if its texts pass 512 thousand characters, and `hasMore` says if there are others.
 
@@ -457,7 +457,7 @@ Each message has its calls, with the state and the reason of the delivery that h
 
 - A call that waits has the waiting delivery of its bot, also when an older call created it.
 - After the claim, it has the delivery that carried it. When the bot is called again, it goes back to the one that waits.
-- A call that was cancelled before the claim has the delivery that was cancelled, with the reason.
+- A call that was cancelled while it waited has the delivery that was cancelled, with the reason. If the call was made again after a failed turn, it shows that turn as failed, and the user can make it again.
 - A call over the limit has no delivery until the user makes it.
 
 A room that was removed isn't in the state, and its messages can't be read by the page. Until bots answer in rooms, a call that waits says so in its reason.

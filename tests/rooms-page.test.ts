@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
@@ -28,7 +28,7 @@ async function page(context: TestContext) {
   const shown = createRoomsPage(rooms, roomsPage, () => now);
   const change = (delivery: number, event: DeliveryEvent) => queue.change(delivery, (saved, time) => afterEvent(saved, event, time), (now += 1));
   return {
-    store, rooms, shown, change,
+    place, store, rooms, shown, change,
     write: (text: string) => writeInRoom(rooms, 1, text, (now += 1)),
     sql: (text: string) => writeIn(path, text),
     rows: (text: string) => rowsIn(path, text),
@@ -106,6 +106,62 @@ test("the calls of a message come in its order, without the names that call nobo
   write("@ana, not @@bia");
   change(3, { kind: "cancelled", by: "user" });
   assert.deepEqual(calls().map((line) => line.map((call) => call.slice(0, 3))), [[[2, 1, "waiting"], [1, 2, "cancelled"]], [[1, 3, "cancelled"]]]);
+});
+
+test("a call over the limit that joins a waiting one changes the summary", async (context) => {
+  const { rooms, shown, sql, write, claim } = await page(context);
+  sql("insert into message (project, author, author_bot, text, created_ms, room, depth) values (1, 'bot', 2, '@ana', 1, 1, 3); insert into mention (message, bot, position, kind) values (1, 1, 0, 'over the limit')");
+  write("@ana");
+  const waiting = () => shown.summaries()?.[0]?.openCalls.map(({ delivery, waitingMessages }) => [delivery, waitingMessages]);
+  assert.deepEqual(waiting(), [[1, 1]]);
+  assert.equal(rooms.callOverLimit(1, 1).kind, "joinedWaitingCall");
+  assert.deepEqual(waiting(), [[1, 2]]);
+  claim("m");
+  write("@ana again");
+  rooms.createRoom({ project: 1, name: "other", members: [1] }, 1);
+  writeInRoom(rooms, 2, "@ana", 2);
+  assert.deepEqual(waiting(), [[1, 0], [2, 1]]);
+});
+
+test("a cancelled call has the delivery where it waited last, also when the user made it late or sent it again", async (context) => {
+  const { rooms, sql, write, change, claim, calls } = await page(context);
+  sql("insert into message (project, author, author_bot, text, created_ms, room, depth) values (1, 'bot', 2, '@ana', 1, 1, 3); insert into mention (message, bot, position, kind) values (1, 1, 0, 'over the limit')");
+  write("@ana");
+  change(1, { kind: "cancelled", by: "user" });
+  rooms.callOverLimit(1, 1);
+  rooms.removeMember(1, 1, 9);
+  assert.deepEqual(calls(), [[[1, 2, "cancelled", "the bot left the room"]], [[1, 1, "cancelled", "cancelled by the user"]]]);
+  write("@bia");
+  claim("m", 2);
+  change(3, { kind: "sendDoubted" });
+  change(3, { kind: "sentAgain" });
+  change(4, { kind: "cancelled", by: "user" });
+  assert.deepEqual(calls()[2], [[2, 4, "cancelled", "cancelled by the user"]]);
+});
+
+test("a call that failed, was made again and was cancelled before the send is still the failed one, and can be made again", async (context) => {
+  const { rooms, write, change, claim, calls } = await page(context);
+  write("@ana");
+  claim("m");
+  change(1, { kind: "markFound", mark: "m" });
+  change(1, { kind: "terminalEnded", mark: "m", turn: { kind: "failed", reason: "Example", isTemporary: true } });
+  rooms.callAgain(1);
+  change(2, { kind: "cancelled", by: "user" });
+  assert.deepEqual(calls(), [[[1, 1, "failed", "the terminal ended"]]]);
+  assert.deepEqual(rooms.callAgain(1), { kind: "called", delivery: 3 });
+});
+
+test("a call that waited when the copy was made has its delivery, with the reason, in the restored team", async (context) => {
+  const { store, write, place } = await page(context);
+  write("@bia @ana");
+  const day = await store.copyDaily("2026-01-01").then(() => readdirSync(join(place, "team", "copies")));
+  const folder = join(place, "restored");
+  mkdirSync(folder, { mode: 0o700 });
+  copyFileSync(join(place, "team", "copies", day[0] ?? assert.fail()), join(folder, "team.db"));
+  const restored = await openTeam({ rules: deliveryRules, folder, now: () => 9 });
+  context.after(restored.close);
+  const [line] = restored.roomsPage.lines(1, { kind: "newest" }, 5) ?? assert.fail();
+  assert.deepEqual(line?.calls.map(({ delivery, state, reason }) => [delivery, state, reason]), [[1, "cancelled", "restored from a copy, may have been sent"], [2, "cancelled", "restored from a copy, may have been sent"]]);
 });
 
 test("every change of a room tells the open pages", async (context) => {
