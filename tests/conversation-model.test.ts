@@ -122,13 +122,13 @@ test("a bot without a conversation is asked again from the start", async () => {
 });
 
 const from = (entry: ConversationEntry) => said(entry)?.from;
-const said = (entry: ConversationEntry) => shownOf([entry], "ana").find((shown) => shown.kind === "said");
+const said = (entry: ConversationEntry) => shownOf([entry], "maple").find((shown) => shown.kind === "said");
 const common = { id: "1", atMilliseconds: 0, text: "t", cutFrom: null };
 const message = { kind: "message", ...common, delivery: 1, message: 1, state: "finished", author: { kind: "user" } } as const;
 
 test("each entry says where its text came from, and who sent it", () => {
-  assert.deepEqual([from({ kind: "typed", ...common }), from({ kind: "reply", ...common })], ["Typed in the terminal", "ana"]);
-  assert.deepEqual([from(message), from({ ...message, author: { kind: "app" } }), from({ ...message, author: { kind: "bot", bot: 2, name: "bia" } })], ["You", "The app", "bia"]);
+  assert.deepEqual([from({ kind: "typed", ...common }), from({ kind: "reply", ...common })], ["Typed in the terminal", "maple"]);
+  assert.deepEqual([from(message), from({ ...message, author: { kind: "app" } }), from({ ...message, author: { kind: "bot", bot: 2, name: "pebble" } })], ["You", "The app", "pebble"]);
   assert.equal(from({ kind: "room", ...common, room: 1, roomName: "launch", delivery: 1, state: "finished" }), "Room launch");
   assert.match(said({ kind: "typed", ...common, cutFrom: 90_000 })?.cut ?? "", /90,000 characters/);
   assert.equal(said({ kind: "ended", id: "3", atMilliseconds: 0, how: "complete", reason: null }), undefined);
@@ -142,7 +142,7 @@ test("a message says its state until it is finished", () => {
 const step = (id: string): ConversationEntry => ({ kind: "step", id, atMilliseconds: 0, title: id });
 
 test("steps one after the other are one closed group", () => {
-  const groups = shownOf([step("a"), step("b"), reply("r"), step("c")], "ana");
+  const groups = shownOf([step("a"), step("b"), reply("r"), step("c")], "maple");
   assert.deepEqual(groups.map((group) => (group.kind === "steps" ? group.titles.map(({ title }) => title) : group.id)), [["a", "b"], "r", ["c"]]);
 });
 
