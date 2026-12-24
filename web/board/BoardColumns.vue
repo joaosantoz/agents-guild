@@ -15,11 +15,13 @@ const filter = ref<Filter>(everything);
 let dragged: number | null = null;
 
 const shown = computed(() => filtered(list.lines, filter.value, prefix));
+const visible = computed(() => new Set(shown.value.map(({ number }) => number)));
 const columns = computed(() =>
   cardPlaces.map((place) => {
-    const lines = shown.value.filter((line) => line.place === place);
-    const total = place === "done" ? list.doneCount : list.lines.filter((line) => line.place === place).length;
-    return { place, lines, count: isFiltering(filter.value) ? `${lines.length} of ${total}` : String(total) };
+    const all = list.lines.filter((line) => line.place === place);
+    const lines = all.filter((line) => visible.value.has(line.number));
+    const total = place === "done" ? list.doneCount : all.length;
+    return { place, all, lines, count: isFiltering(filter.value) ? `${lines.length} of ${total}` : String(total) };
   }),
 );
 const doneLeft = computed(() => list.doneCount - list.lines.filter((line) => line.place === "done").length);
@@ -28,6 +30,7 @@ function narrow(changes: Partial<Filter>): void {
   filter.value = { ...filter.value, ...changes };
 }
 
+const namesOf = ({ bot, approval }: BoardListAnswer["lines"][number]) => `${bot === null ? "" : botName(bot)} ${approval ? authorName(approval.author, botName) : ""}`;
 const cardOf = (number: number) => area.value?.querySelector<HTMLButtonElement>(`[data-card="${number}"]`);
 const valueIn = (event: Event) => (event.target as HTMLInputElement | HTMLSelectElement).value;
 const botIn = (value: string) => (value === "any" || value === "none" ? value : Number(value));
@@ -82,11 +85,11 @@ function drop(event: DragEvent, place: CardPlace, before: number | null): void {
     </div>
     <p v-if="isFiltering(filter) && doneLeft > 0" class="details">The filter doesn't look at the older cards of Done that aren't loaded.</p>
     <div class="columns">
-      <section v-for="{ place, lines, count } in columns" :key="place" :aria-label="placeNames[place]" class="column" @dragover="hover" @drop="drop($event, place, null)">
+      <section v-for="{ place, all, lines, count } in columns" :key="place" :aria-label="placeNames[place]" class="column" @dragover="hover" @drop="drop($event, place, null)">
         <h3>{{ placeNames[place] }} ({{ count }})</h3>
         <p v-if="!lines.length" class="empty">No cards.</p>
-        <ul v-else>
-          <li v-for="line in lines" :key="line.number" draggable="true" @dragstart="drag($event, line.number)" @dragend="dragged = null" @drop.stop="drop($event, place, line.number)">
+        <ul>
+          <li v-for="line in all" v-show="visible.has(line.number)" :key="line.number" v-memo="[line.version, line.approval?.hasChangedSince, namesOf(line), prefix, visible.has(line.number)]" draggable="true" @dragstart="drag($event, line.number)" @dragend="dragged = null" @drop.stop="drop($event, place, line.number)">
             <button type="button" class="card" :data-card="line.number" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight" @click="model.open(line.number)" @keydown="press($event, line.number)">
               <span class="details">{{ prefix }}-{{ line.number }}</span>
               <span class="name">{{ line.title }}</span>

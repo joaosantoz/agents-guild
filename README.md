@@ -75,6 +75,12 @@ In a server with a team, the `Board` button shows the cards of the project you c
 
 Open a card to read, edit, comment on, move, approve or remove it, or to fix it in its place. Its history says who did what. Below the columns you choose which bots have `manage the board`. Only you can give it, and the page asks you to confirm first.
 
+Drag a card to another column, or onto a card to put it above that one. With the keyboard, the arrows go from card to card and Alt with an arrow moves the card. An open card has the `Column` list and the `Move up` and `Move down` buttons. Done has no order of its own, because it shows the newest first.
+
+The filters above the columns narrow the cards by title or key, bot and priority. They don't look at the older cards of Done that you haven't loaded.
+
+A card key in the texts of a card, such as `WEB-12`, shows with the title and column of that card, and a click opens it. In comments and reasons the label takes the place of the key. For the title, details and "done when", the labels show below the fields. A key in code or in a link stays as text, and so does a key of no card.
+
 A change that a bot makes appears without a reload. A field that you are editing keeps your text, and the page shows below it what is on the card now.
 
 To approve a card you have to see the text that you are approving. Save or drop your own changes first. If the title, details or "done when" change while the card is open, press `I read it` before you approve.
