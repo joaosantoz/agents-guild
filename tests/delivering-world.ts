@@ -47,7 +47,7 @@ class TypingTerminals extends FakeTerminals {
   }
 }
 
-export async function deliveringWorld(context: TestContext, names: readonly string[] = ["ana", "bia", "cid"]) {
+export async function deliveringWorld(context: TestContext, names: readonly string[] = ["ant", "bay", "cod"]) {
   const folder = temporaryFolder(context);
   const clock = { now: 1_000_000_000 };
   const terminals = new TypingTerminals();

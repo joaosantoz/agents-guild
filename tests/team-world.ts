@@ -97,7 +97,7 @@ export type World = {
 
 export async function world(context: TestContext, terminals = new FakeTerminals()): Promise<World> {
   const folder = temporaryFolder(context);
-  ["ana", "bia"].forEach((name) => mkdirSync(join(folder, name, "inside"), { recursive: true }));
+  ["ant", "bay"].forEach((name) => mkdirSync(join(folder, name, "inside"), { recursive: true }));
   const clock = { now: 1_000_000 };
   const files = new Set<string>();
   const unreadable = new Set<string>();
@@ -119,7 +119,7 @@ export async function world(context: TestContext, terminals = new FakeTerminals(
     close = team.close;
     if (!team.store.projects().length) {
       team.store.createProject({ name: "one", cardPrefix: "ONE" });
-      ["ana", "bia"].forEach((name) => assert.equal(team.store.createBot({ project: 1, name, agent: "claude", folder: join(folder, name), description: "", reusesFolder: false }, clock.now).kind, "created"));
+      ["ant", "bay"].forEach((name) => assert.equal(team.store.createBot({ project: 1, name, agent: "claude", folder: join(folder, name), description: "", reusesFolder: false }, clock.now).kind, "created"));
     }
     const claude = createClaude(["claude"]);
     const sessions = createSessions({ team: team.id, store: team.store, sessions: team.sessions, terminals, folders: createFolders(), agents: [claude, createDroid(["droid"])], programs: new Map([["claude", { agent: claude, conversations }]]), now: () => clock.now, newConversation: () => ids.next().value ?? assert.fail() });
