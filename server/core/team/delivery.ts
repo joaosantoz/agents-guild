@@ -19,6 +19,7 @@ export type DeliveryEvent =
   | { readonly kind: "sentAgain" }
   | { readonly kind: "triedNow" }
   | { readonly kind: "gaveUp" }
+  | { readonly kind: "roomClosed"; readonly because: "roomRemoved" | "leftRoom" }
   | { readonly kind: "botRemoved" };
 
 type Step = Pick<Change, "delivery"> & Partial<Pick<Change, "holds" | "sendsAgain" | "arrivedLate">>;
@@ -107,6 +108,7 @@ const rules: Rules = {
   },
   triedNow: (delivery, _event, now) => (isWaitingToTryAgain(delivery) ? { delivery: { ...delivery, retries: { ...delivery.retries, nextAtMilliseconds: now } } } : null),
   gaveUp: (delivery, _event, now) => (isWaitingToTryAgain(delivery) ? { delivery: ended(delivery, "failed", because("gaveUp", delivery.reason?.detail), now) } : null),
+  roomClosed: (delivery, { because: kind }, now) => (delivery.state === "waiting" ? { delivery: ended(delivery, "cancelled", because(kind), now) } : null),
   botRemoved: (delivery, _event, now) => {
     if (delivery.state === "waiting") return { delivery: ended(delivery, "cancelled", because("botRemoved"), now) };
     if (delivery.state === "unconfirmed") return { delivery: ended(delivery, "cancelled", because("botRemovedInDoubt"), now) };

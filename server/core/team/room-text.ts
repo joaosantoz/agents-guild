@@ -1,40 +1,23 @@
+import type { RoomDelivery, RoomMessage, RoomText } from "../ports/rooms.ts";
 import { depthOfAnswer } from "./room-calls.ts";
 import { bytesOf, cleaned, longestText } from "./text.ts";
 
 export const longestOfOthers = 6000;
-
-export type RoomMessage = {
-  readonly id: number;
-  readonly from: string;
-  readonly isOwn: boolean;
-  readonly callsReader: boolean;
-  readonly depth: number;
-  readonly text: string;
-};
-
-export type RoomDelivery = {
-  readonly mark: string;
-  readonly room: string;
-  readonly reader: string;
-  readonly members: readonly { readonly name: string; readonly description: string }[];
-  readonly messages: readonly RoomMessage[];
-  readonly seen: number;
-  readonly call: number;
-};
-
-export type RoomText = {
-  readonly text: string;
-  readonly readTo: number;
-  readonly answerDepth: number;
-  readonly hasMoreCalls: boolean;
-};
+export const mostOthers = 30;
+export const mostBytesOfOthers = 40_000;
 
 type Part = { readonly message: RoomMessage; readonly text: string; readonly bytes: number };
 
 const inOneLine = (text: string): string => cleaned(text).replaceAll(/\s+/g, " ").trim();
 const attribute = (text: string): string => inOneLine(text).replaceAll('"', "&quot;");
-const noteOf = (count: number): string => (count === 0 ? "" : `<guild-note>${count} older ${count === 1 ? "message that doesn't call you was" : "messages that don't call you were"} left out, because they didn't fit.</guild-note>\n`);
-const longestNote = bytesOf(noteOf(Number.MAX_SAFE_INTEGER));
+const joined = "You have just joined this room. ";
+const longestNote = bytesOf(noteOf(Number.MAX_SAFE_INTEGER, true));
+
+function noteOf(count: number, hasJustJoined: boolean): string {
+  const leftOut = count === 0 ? "" : `${count} older ${count === 1 ? "message that doesn't call you was" : "messages that don't call you were"} left out.`;
+  const note = `${hasJustJoined ? joined : ""}${leftOut}`.trim();
+  return note === "" ? "" : `<guild-note>${note}</guild-note>\n`;
+}
 
 function introductionOf({ room, reader, members }: RoomDelivery): string {
   const lines = members.map(({ name, description }) => `- ${[`${inOneLine(name)}${name === reader ? " (you)" : ""}`, inOneLine(description)].filter((part) => part !== "").join(": ")}`);
@@ -53,9 +36,14 @@ function partOf(message: RoomMessage, letters: readonly string[], kept: number):
   return { message, text, bytes: bytesOf(text) };
 }
 
-function wholeOrShort(message: RoomMessage): Part {
+function whole(message: RoomMessage): Part {
   const letters = [...message.text];
-  return partOf(message, letters, message.callsReader ? letters.length : Math.min(letters.length, longestOfOthers));
+  return partOf(message, letters, letters.length);
+}
+
+function short(message: RoomMessage): Part {
+  const letters = [...message.text];
+  return partOf(message, letters, Math.min(letters.length, longestOfOthers));
 }
 
 function cutToFit(message: RoomMessage, space: number): Part {
@@ -70,36 +58,44 @@ function cutToFit(message: RoomMessage, space: number): Part {
   return partOf(message, letters, fits);
 }
 
+const bytesOfAll = (parts: readonly Part[]): number => parts.reduce((total, { bytes }) => total + bytes, 0);
+
 function firstThatFit(parts: readonly Part[], space: number): readonly Part[] {
   let used = 0;
   const tooLarge = parts.findIndex(({ bytes }) => (used += bytes) > space);
   return tooLarge === -1 ? parts : parts.slice(0, tooLarge);
 }
 
+function othersThatFit(others: readonly RoomMessage[], space: number): readonly Part[] {
+  const last = others.findLast(({ from }) => from === "user");
+  const ofUser = last ? [whole(last), short(last)].filter(({ bytes }) => bytes <= space).slice(0, 1) : [];
+  const spaceLeft = space - bytesOfAll(ofUser);
+  const newest = others.filter((message) => message !== last).slice(-mostOthers).toReversed().map(short);
+  return [...ofUser, ...firstThatFit(newest, Math.min(spaceLeft, mostBytesOfOthers))];
+}
+
 export function roomTextOf(delivery: RoomDelivery): RoomText | null {
-  const { mark, room, messages, seen, call } = delivery;
-  const parts = messages.filter(({ id, isOwn }) => !isOwn && (id > seen || id === call)).map((message) => wholeOrShort(message.id === call ? { ...message, callsReader: true } : message));
-  const calls = parts.filter(({ message }) => message.callsReader);
+  const { mark, room, messages, hasJustJoined, seen, call } = delivery;
+  const unseen = messages.filter(({ id, isOwn }) => !isOwn && (id > seen || id === call)).map((message) => (message.id === call ? { ...message, callsReader: true } : message));
+  const calls = unseen.filter(({ callsReader }) => callsReader).map(whole);
   const [first] = calls;
   if (!first) return null;
 
-  const introduction = introductionOf(delivery);
-  const opening = `<guild id="${mark}" room="${attribute(room)}">\n${introduction}`;
+  const opening = `<guild id="${mark}" room="${attribute(room)}">\n${introductionOf(delivery)}`;
   const ending = "</guild>";
   const space = longestText - bytesOf(opening) - bytesOf(ending) - longestNote;
-  const whole = firstThatFit(calls, space);
-  const sentCalls = whole.length ? whole : [cutToFit(first.message, space)];
-  const waiting = calls[sentCalls.length];
+  const complete = firstThatFit(calls, space);
+  const sentCalls = complete.length ? complete : [cutToFit(first.message, space)];
+  const waiting = calls[sentCalls.length]?.message;
 
-  const inReach = messages.filter(({ id }) => !waiting || id < waiting.message.id);
-  const others = parts.filter(({ message }) => !message.callsReader && (!waiting || message.id < waiting.message.id));
-  const spaceOfOthers = space - sentCalls.reduce((total, { bytes }) => total + bytes, 0);
-  const sentOthers = firstThatFit(others.toReversed(), spaceOfOthers);
+  const isInReach = ({ id }: RoomMessage) => !waiting || id < waiting.id;
+  const others = unseen.filter((message) => !message.callsReader && isInReach(message));
+  const sentOthers = othersThatFit(others, space - bytesOfAll(sentCalls));
   const sent = [...sentCalls, ...sentOthers].toSorted((one, other) => one.message.id - other.message.id);
 
   return {
-    text: `${opening}${noteOf(others.length - sentOthers.length)}${sent.map(({ text }) => text).join("")}${ending}`,
-    readTo: Math.max(seen, ...inReach.map(({ id }) => id)),
+    text: `${opening}${noteOf(others.length - sentOthers.length, hasJustJoined)}${sent.map(({ text }) => text).join("")}${ending}`,
+    readTo: Math.max(seen, ...messages.filter(isInReach).map(({ id }) => id)),
     answerDepth: depthOfAnswer(sentCalls.map(({ message }) => message.depth)),
     hasMoreCalls: waiting !== undefined,
   };

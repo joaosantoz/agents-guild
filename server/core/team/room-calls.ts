@@ -1,29 +1,9 @@
 import { everyone, normalName } from "../ports/names.ts";
-import type { Author, DeliveryState } from "./delivery.ts";
+import type { Author, DeliveryState } from "../ports/deliveries.ts";
+import type { CallAgainRefusal, LastWriter, Member, NewRoomMessage, RoomCalls } from "../ports/rooms.ts";
 import { namesIn, type WrittenName } from "./written-names.ts";
 
 export const deepestAnswer = 3;
-
-export type Member = { readonly bot: number; readonly name: string };
-
-export type Mention = { readonly bot: number; readonly kind: "call" | "over the limit" | "name" };
-
-export type LastWriter = { readonly bot: number; readonly absence: "left" | "removed" | null };
-
-export type RoomCalls = {
-  readonly mentions: readonly Mention[];
-  readonly absent: { readonly bot: number; readonly because: "left" | "removed" } | null;
-};
-
-export type NewRoomMessage = {
-  readonly author: Author;
-  readonly text: string;
-  readonly depth: number;
-  readonly members: readonly Member[];
-  readonly lastWriter: LastWriter | null;
-};
-
-export type CallAgainRefusal = "turnNotFailed" | "anotherCallWaits";
 
 function botsNamed({ name }: WrittenName, author: Author, members: readonly Member[]): readonly number[] {
   if (name === everyone) return author.kind === "user" ? members.map(({ bot }) => bot) : [];
@@ -49,7 +29,7 @@ export function callsOf({ author, text, depth, members, lastWriter }: NewRoomMes
 
 export const depthOfAnswer = (depthsOfCalls: readonly number[]): number => Math.min(...depthsOfCalls) + 1;
 
-export function refusalOfCallAgain(state: DeliveryState, hasWaitingCall: boolean): CallAgainRefusal | null {
+export function refusalOfCallAgain(state: DeliveryState, hasOpenCall: boolean): CallAgainRefusal | null {
   if (state !== "failed" && state !== "interrupted") return "turnNotFailed";
-  return hasWaitingCall ? "anotherCallWaits" : null;
+  return hasOpenCall ? "anotherCallOpen" : null;
 }

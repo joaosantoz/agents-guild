@@ -295,7 +295,7 @@ Direct messages, answers in rooms and cards use one table and one set of states.
 stateDiagram-v2
   [*] --> waiting
   waiting --> sending: claimed in the database
-  waiting --> cancelled: by the user, or by the bot that wrote it
+  waiting --> cancelled: by the user, by the bot that wrote it, or because the bot left the room
   sending --> waiting: one of the five errors that prove nothing was typed
   sending --> arrived: the same errors, in another try after an error of the model
   sending --> arrived: its mark is in the conversation
@@ -364,6 +364,21 @@ A bot runs `bin/team` in its terminal, and the command sends one request to `tea
 - The log has the kind of each request and of its answer, and never the text.
 
 A socket path can have 103 bytes. A longer `team.folder` is refused before the database is created.
+
+### How a room calls its bots
+
+A message in a room makes a delivery only for the bots that it calls. `@name` calls one member, and `@everyone`, which only the user can write, calls all of them. `@@name` calls nobody, and neither does a name in code, a link or a quote. If the user writes no name, the last bot that wrote is called. When that bot was removed or left the room, nobody is called and the user is told why.
+
+- **After three answers in a row, a bot calls nobody.** The answers are counted from the last message of the user. A call over this limit is saved, and the user can still make it.
+- **One delivery has everything that the bot hasn't seen.** Its text is made in the claim, so it has the names and messages of that moment. A bot has at most one waiting delivery in each room, and new calls join it.
+- **Calls go whole. The other messages have a limit,** because a bot that was away for long would pay for all of them. It gets the last message of the user whole, if there is space for it. Of the others, it gets the 30 newest, each cut after 6,000 characters and with at most 40,000 bytes together. The text says how many were left out, and they count as seen.
+- If the calls don't fit in 100,000 bytes, the first ones go and the arrival of that delivery creates the next. A single call over the limit is cut, and says by how much.
+- **`member.seen` moves when the delivery arrives,** in the same transaction. In doubt it stays. If the mark disappears later, it goes back to `delivery.read_from`, and the next delivery brings those messages again.
+- A new member starts with `seen` at 0, under the same limit. Calls from before it joined don't count.
+- "Call again" and "Send again" never leave two deliveries waiting. "Call again" is refused while another delivery of that bot in the room is open. "Send again" uses the one that waits and says so.
+- When a bot leaves or the room is removed, its waiting deliveries are cancelled with the reason. The bots that wrote get no notice about a delivery in a room, because its state is in the room.
+
+Posting the answer of a turn in the room isn't built yet. Until then, the database refuses to save it.
 
 ### When a turn ends
 
@@ -467,6 +482,9 @@ erDiagram
   ROOM |o--o{ MESSAGE : holds
   CARD |o--o{ MESSAGE : holds
   MESSAGE ||--o{ DELIVERY : "goes out as"
+  MESSAGE ||--o{ MENTION : names
+  BOT ||--o{ MENTION : "is named in"
+  ROOM |o--o{ DELIVERY : "is read in"
   BOT ||--o{ DELIVERY : receives
   SESSION |o--o{ DELIVERY : "gets it in"
   DELIVERY ||--o{ MARK : "keeps every"
@@ -499,6 +517,25 @@ erDiagram
     text held "why its box can't be trusted"
     int ended_ms
   }
+  ROOM {
+    int id PK
+    int project FK
+    text name
+    int removed_ms
+  }
+  MEMBER {
+    int room PK
+    int bot PK
+    int position
+    int joined_after "older calls don't count"
+    int seen "last message that arrived"
+  }
+  MENTION {
+    int message PK
+    int bot PK
+    int position
+    text kind "call, over the limit or name"
+  }
   MESSAGE {
     int id PK
     int project FK
@@ -507,7 +544,7 @@ erDiagram
     int room FK
     int card FK
     text text
-    int depth "calls since the user wrote"
+    int depth "answers since the user wrote"
   }
   DELIVERY {
     int id PK
@@ -522,6 +559,10 @@ erDiagram
     int permanent_failures
     int unknown_ms "the first unknown error"
     int answer FK
+    int room FK
+    int read_from "seen by the bot at the claim"
+    int read_to FK
+    int answer_depth
   }
   NOTICE {
     int delivery PK

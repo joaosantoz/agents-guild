@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { DeliveryRules, QueueStore } from "../../core/ports/deliveries.ts";
+import type { QueueStore } from "../../core/ports/deliveries.ts";
+import type { RoomStore, TeamRules } from "../../core/ports/rooms.ts";
 import type { SessionStore } from "../../core/ports/sessions.ts";
 import type { Store } from "../../core/ports/store.ts";
 import { copyBeforeMigration, copyDaily, hasCopies, removeUnfinishedCopies } from "./copies.ts";
@@ -10,6 +11,7 @@ import { createDeliveries } from "./deliveries.ts";
 import { byteAt, entryAt, messageOf, preparePrivateFile, preparePrivateFolder, TeamDatabaseError } from "./files.ts";
 import { migrate, readMigrations, versionOf, type Migration } from "./migrations.ts";
 import { becomeOwner } from "./owner.ts";
+import { createRooms } from "./rooms.ts";
 import { inTransaction, numberOf, requireIntact, tablesOf, textOf } from "./rows.ts";
 import { createSessionStore } from "./sessions.ts";
 import { createStore } from "./store.ts";
@@ -17,7 +19,7 @@ import { createStore } from "./store.ts";
 export type TeamOptions = {
   readonly folder: string;
   readonly now: () => number;
-  readonly rules: DeliveryRules;
+  readonly rules: TeamRules;
   readonly migrations?: readonly Migration[];
 };
 
@@ -26,6 +28,7 @@ export type OpenTeam = {
   readonly store: Store;
   readonly sessions: SessionStore;
   readonly queue: QueueStore;
+  readonly rooms: RoomStore;
   readonly close: () => Promise<void>;
 };
 
@@ -146,6 +149,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       store: createStore(database, realpathSync.native(folder), copyInTurn, deliveries, rules),
       sessions: createSessionStore(database, deliveries, rules),
       queue: deliveries.queue,
+      rooms: createRooms(database, deliveries, rules.rooms),
       close: async () => {
         await waitAtMost(copyLimitAtTheEnd, lastCopy);
         database.close();
