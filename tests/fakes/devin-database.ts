@@ -31,6 +31,10 @@ export function openDevin(home: string, { isIndexed = true } = {}) {
     session: ({ id, folder, changedAt, tip = null, isHidden = false }: DevinSession) => void database.prepare("insert or replace into sessions values (?, ?, ?, ?, ?)").run(id, folder, Number(isHidden), changedAt, tip),
     node: (session: string, { id, parent, message, at, summarizedFrom = undefined }: DevinNode) =>
       void insert.run(session, id, parent, typeof message === "string" ? message : JSON.stringify(message), at, JSON.stringify({ summarized_from: summarizedFrom ?? null })),
+    fillOnRead: () =>
+      database.exec(`alter table message_nodes rename to written_nodes;
+        create view message_nodes as select rowid as rowid, session_id, node_id, parent_node_id, created_at, metadata,
+          chat_message || printf('%*s', coalesce(json_extract(chat_message, '$.bytes') - octet_length(chat_message), 0), '') as chat_message from written_nodes`),
     call: (session: string, id: string, title: string) => void database.prepare("insert into tool_call_state values (?, ?, ?, ?)").run(session, id, JSON.stringify({ title: "Older title" }), JSON.stringify({ title })),
   };
 }
