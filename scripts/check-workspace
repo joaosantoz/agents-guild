@@ -4,7 +4,7 @@ set -u
 
 seconds=${CHECK_WORKSPACE_SECONDS:-10}
 hc_version=0.1.23
-oldest_glibc=2.35
+oldest_glibc=2.28
 failures=0
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/check-workspace.XXXXXX" 2>/dev/null) || scratch=
 
