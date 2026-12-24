@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { beat, createRoomLoop } from "../server/core/team/room-loop.ts";
+import { beat, createRoomLoop, graceAfterStart } from "../server/core/team/room-loop.ts";
 import { headStart, turnMilliseconds } from "../server/core/team/room-turns.ts";
 import { complete, deliveringWorld } from "./delivering-world.ts";
 import { writeInRoom } from "./room-messages.ts";
@@ -10,6 +10,7 @@ async function room(context: TestContext, text = "@ana @bia @cid") {
   const world = await deliveringWorld(context);
   world.team().rooms.createRoom({ project: 1, name: "plans", members: [1, 2, 3] }, 1);
   await world.askRooms();
+  world.clock.now += graceAfterStart;
   const write = async (written: string) => {
     writeInRoom(world.team().rooms, 1, written, world.clock.now);
     world.loop().lookAtNew();
@@ -75,6 +76,7 @@ test("a bot that is turned off, works or asks something of other work loses the 
     world.team().rooms.createRoom({ project: 1, name: "plans", members: [1, 2] }, 1);
     world.status(1, state);
     await world.askRooms();
+    world.clock.now += graceAfterStart;
     writeInRoom(world.team().rooms, 1, "@ana @bia", world.clock.now);
     await world.askRooms();
     assert.deepEqual(world.terminals.sent.map(({ to }) => to), ["t2"], state);
@@ -127,8 +129,60 @@ test("a restart of the server doesn't begin the 2 minutes again", async (context
   await lookAtAll();
   await askRooms();
   assert.equal(since(), first);
+  await advance(graceAfterStart - 1);
+  assert.deepEqual(passed(), []);
+  await advance(1);
+  assert.deepEqual([passed(), clock.now], [[1], first + turnMilliseconds - 5000 + graceAfterStart]);
+});
+
+async function stoppedInATurn(context: TestContext) {
+  const world = await room(context);
+  await world.receives(1);
+  await world.stop();
+  return {
+    ...world,
+    returns: async () => {
+      world.clock.now += 3 * turnMilliseconds;
+      world.link.isConnected = false;
+      await world.start();
+      await world.askRooms();
+      await world.advance(2 * graceAfterStart);
+      world.link.isConnected = true;
+      await world.askRooms();
+      await world.lookAtAll();
+    },
+  };
+}
+
+test("a turn that ended while the server was stopped lets the next bot read its answer, without the whole wait", async (context) => {
+  const { returns, tell, status, advance, sentTo, terminals, passed } = await stoppedInATurn(context);
+  tell(1, { kind: "reply", text: "Said without the server" }, complete);
+  status(1, "idle");
+  await returns();
   await advance(5000);
-  assert.deepEqual([passed(), clock.now], [[1], first + turnMilliseconds]);
+  assert.deepEqual([sentTo(), passed()], [["t1", "t2"], []]);
+  assert.match(terminals.sent[1]?.text ?? "", /Said without the server/);
+});
+
+test("a turn without an answer is lost right after the first 30 s of connection, also when a call comes in the middle", async (context) => {
+  const { returns, advance, write, sentTo, passed } = await stoppedInATurn(context);
+  await returns();
+  await advance(graceAfterStart / 2);
+  await write("@cid again");
+  await advance(graceAfterStart / 2 - 1);
+  assert.deepEqual([sentTo(), passed()], [["t1"], []]);
+  await advance(1);
+  assert.deepEqual([sentTo(), passed()], [["t1", "t2"], [1]]);
+});
+
+test("a turn lost before the restart stays lost", async (context) => {
+  const { advance, receives, stop, start, askRooms, passed, roomClock, sentTo } = await room(context);
+  await receives(1);
+  await advance(turnMilliseconds);
+  await stop();
+  await start();
+  await askRooms();
+  assert.deepEqual([passed(), sentTo(), roomClock().isConnected], [[1], ["t1", "t2"], false]);
 });
 
 test("a long time without calls doesn't move the start of the count", async (context) => {

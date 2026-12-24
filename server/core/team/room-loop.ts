@@ -6,6 +6,7 @@ import { terminalOf } from "./seen.ts";
 
 export const beat = 30_000;
 const longestGap = 2 * beat;
+export const graceAfterStart = 30_000;
 
 export type RoomLoopOptions = {
   readonly store: RoomTurnsStore;
@@ -29,14 +30,15 @@ export type RoomLoop = {
 
 export function createRoomLoop({ store, isPaused, bot, terminals, isConnected, now, after, wake, onChange, onError }: RoomLoopOptions): RoomLoop {
   let lastLook: { readonly atMilliseconds: number; readonly wasConnected: boolean; readonly hadCalls: boolean } | null = null;
-  let hasConnected = false;
+  let connectedAt: number | null = null;
   let sentToLook: ReadonlySet<number> = new Set();
   let isAsked = false;
   let isStopped = false;
   let cancel: (() => void) | null = null;
 
   const isLate = () => lastLook !== null && now() - lastLook.atMilliseconds > longestGap;
-  const isCounting = () => isConnected() && lastLook?.wasConnected === true && !isLate();
+  const graceLeft = () => (connectedAt === null ? graceAfterStart : Math.max(0, connectedAt + graceAfterStart - now()));
+  const isCounting = () => isConnected() && lastLook?.wasConnected === true && !isLate() && graceLeft() === 0;
 
   function workOf(id: number): OtherWork {
     const known = bot(id);
@@ -49,7 +51,7 @@ export function createRoomLoop({ store, isPaused, bot, terminals, isConnected, n
   const clock = (): RoomClock => ({ ...sight(), countingSinceMilliseconds: store.countingSince(), isPaused: isPaused() });
 
   function hadGap(): boolean {
-    if (!isConnected() || !hasConnected || !lastLook) return false;
+    if (!isConnected() || connectedAt === null || !lastLook) return false;
     return !lastLook.wasConnected || (lastLook.hadCalls && isLate());
   }
 
@@ -63,7 +65,7 @@ export function createRoomLoop({ store, isPaused, bot, terminals, isConnected, n
 
   function nextLook(rooms: readonly RoomTurns[]): number {
     const times = rooms.flatMap(({ turns, waits }) => [...turns, ...waits.values()]).flatMap((turn) => ("untilMilliseconds" in turn && turn.untilMilliseconds !== null && turn.untilMilliseconds > now() ? [turn.untilMilliseconds - now()] : []));
-    return Math.min(beat, ...times);
+    return Math.min(beat, graceLeft() || beat, ...times);
   }
 
   function plan(milliseconds: number, run: () => void): void {
@@ -77,7 +79,7 @@ export function createRoomLoop({ store, isPaused, bot, terminals, isConnected, n
     const lines = store.roomLines();
     const begins = hadGap() || (lines.length > 0 && isConnected() && !isPaused() && store.countingSince() === null);
     if (begins) store.beginCount(now());
-    hasConnected ||= isConnected();
+    if (isConnected()) connectedAt ??= now();
     lastLook = { atMilliseconds: now(), wasConnected: isConnected(), hadCalls: lines.length > 0 };
     const current = clock();
     const rooms = lines.map((line) => turnsIn(line, current, now()));
