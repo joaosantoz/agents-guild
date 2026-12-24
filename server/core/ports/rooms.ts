@@ -46,14 +46,14 @@ export type RoomText = {
   readonly calls: readonly number[];
 };
 
-export type CallAgainRefusal = "turnNotFailed" | "anotherCallOpen";
+export type CallAgainRefusal = "turnNotFailed" | "alreadyCalledAgain" | "anotherCallOpen";
 
 export type RoomClosing = "roomRemoved" | "leftRoom" | "joinedCall" | "notInRoom";
 
 export type RoomRules = {
   readonly callsOf: (message: NewRoomMessage) => RoomCalls;
   readonly roomTextOf: (delivery: RoomDelivery) => RoomText | null;
-  readonly refusalOfCallAgain: (state: DeliveryState, hasOpenCall: boolean) => CallAgainRefusal | null;
+  readonly refusalOfCallAgain: (turn: { readonly state: DeliveryState; readonly hasCallsToBring: boolean; readonly hasOpenCall: boolean }) => CallAgainRefusal | null;
   readonly closed: (because: RoomClosing) => Decide;
 };
 
@@ -61,7 +61,25 @@ export type TeamRules = DeliveryRules & { readonly rooms: RoomRules };
 
 export type Room = { readonly id: number; readonly project: number; readonly name: string; readonly members: readonly Member[] };
 
-export type SavedRoomMessage = { readonly kind: "saved"; readonly message: number } & RoomCalls;
+export type PostedMessage = { readonly message: number } & RoomCalls;
+
+export type CalledBots = {
+  readonly bots: readonly number[];
+  readonly absent: { readonly name: string; readonly because: "left" | "removed" } | null;
+};
+
+export type NewUserMessage = {
+  readonly room: number;
+  readonly text: string;
+  readonly request: string;
+  readonly expected: readonly number[];
+};
+
+export type SavedUserMessage =
+  | { readonly kind: "saved"; readonly message: number; readonly bots: readonly number[] }
+  | { readonly kind: "callsChanged"; readonly calls: CalledBots }
+  | { readonly kind: "requestReused" }
+  | { readonly kind: "roomNotFound" };
 
 export type NewCall = { readonly kind: "called" | "joinedWaitingCall"; readonly delivery: number };
 
@@ -72,7 +90,8 @@ export interface RoomStore {
   removeRoom(room: number, nowMilliseconds: number): "removed" | "notFound";
   addMember(room: number, bot: number): "added" | "alreadyMember" | "roomNotFound" | "botNotFound";
   removeMember(room: number, bot: number, nowMilliseconds: number): "removed" | "notFound";
-  saveMessage(message: { readonly room: number; readonly text: string }, nowMilliseconds: number): SavedRoomMessage | { readonly kind: "roomNotFound" };
-  callAgain(delivery: number): NewCall | { readonly kind: CallAgainRefusal | "alreadyCalledAgain" | "notMember" | "notFound" };
+  callsIn(room: number, text: string): CalledBots | null;
+  saveMessage(message: NewUserMessage, nowMilliseconds: number): SavedUserMessage;
+  callAgain(delivery: number): NewCall | { readonly kind: CallAgainRefusal | "notMember" | "notFound" };
   callOverLimit(message: number, bot: number): NewCall | { readonly kind: "alreadyCalled" | "notMember" | "notFound" };
 }

@@ -9,6 +9,7 @@ import { afterEvent } from "../server/core/team/delivery.ts";
 import { chooseDelivery, deliveryRules } from "../server/core/team/queue.ts";
 import { goOnText, textToSend } from "../server/core/team/text.ts";
 import { conversationRoute } from "../server/http/conversation.ts";
+import { writeInRoom } from "./room-messages.ts";
 import { temporaryFolder, writeIn } from "./team-folders.ts";
 
 const received = (text: string, id = "r"): Entry => ({ kind: "received", id, atMilliseconds: 1, text });
@@ -88,7 +89,7 @@ test("a new try is a message of the app, and an entry with two messages gives tw
 test("a room delivery says its room, with the present name, also after the room is removed, and has no author", async (context) => {
   const { rooms, claim, queue, entries, store } = await place(context);
   rooms.createRoom({ project: 1, name: "plans", members: [1, 2] }, 1);
-  rooms.saveMessage({ room: 1, text: "@ana hello" }, 1);
+  writeInRoom(rooms, 1, "@ana hello", 1);
   const { text } = claim("m");
   const room = { kind: "room", id: "r", atMilliseconds: 1, text, cutFrom: null, room: 1, roomName: "plans", delivery: 1, state: "sending" };
   assert.deepEqual(await entries(received(text)), [room]);
