@@ -5,11 +5,12 @@ export type AgentView = {
   readonly isReachable: boolean;
   readonly agent: string;
   readonly title: string;
+  readonly hasReportedStatus: boolean | "unknown";
   readonly status: "working" | "blocked" | "error" | "done" | "idle" | "unknown" | null;
   readonly blockedKind: string | null;
   readonly statusMessage: string | null;
   readonly statusChangedAtMilliseconds: number | null;
-  readonly hasMessageBox: boolean;
+  readonly noMessageBoxBecause: "unreachable" | "notStartedAsAgent" | "ownedByAnotherServer" | "outlivesItsProgram" | "programNotRunning" | "unknown" | null;
   readonly heldBecause: "unconfirmedMessage" | "stopped" | "typedText" | "serverStarted" | null;
   readonly turn: number;
   readonly turnSeenInHerdr: number;
