@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Author, Delivery, DeliveryState } from "../server/core/ports/deliveries.ts";
 import { afterEvent, type DeliveryEvent, isWaitingToTryAgain, newDelivery } from "../server/core/team/delivery.ts";
+import { textOfNotice } from "../server/core/team/notices.ts";
 import type { Turn } from "../server/core/team/turn.ts";
 
 const second = 1000;
@@ -234,4 +235,11 @@ test("the bot that wrote is told of each doubt, each bad ending and the third tr
     return { delivery: arrive(claim(change.delivery, `${index}`, now + hour), now + hour), kinds: [...told, change.notice?.kind] };
   }, { delivery: arrived, kinds: [] });
   assert.deepEqual(notices.kinds, [undefined, undefined, "thirdTry", undefined]);
+});
+
+const told = (event: DeliveryEvent) => textOfNotice(after(unconfirmed, event).notice ?? assert.fail(), 1, "bia");
+
+test("the bot that wrote a message sent again by the user is told not to write it again, and a message only cancelled has the usual text", () => {
+  assert.equal(told({ kind: "sentAgain" }), "Your message 1 to bia had no proof that it arrived, so the user asked the app to send it again. The app does it: don't write the message again.");
+  assert.match(told({ kind: "cancelled", by: "user" }), /^Your message 1 to bia was cancelled\. Reason: /);
 });
