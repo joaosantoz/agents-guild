@@ -156,7 +156,7 @@ export interface QueueStore {
   saveUserMessage(message: UserMessage, nowMilliseconds: number): { readonly kind: "saved"; readonly message: number } | { readonly kind: "botNotFound" | "requestReused" };
   paused(): Paused | null;
   pause(sinceMilliseconds: number | null): void;
-  goOn(bot: number, nowMilliseconds: number): void;
+  goOn(bot: number, lastFailureAtMilliseconds: number): void;
   emptyBox(session: number): void;
-  releasePair(bot: number, other: number, nowMilliseconds: number): void;
+  releasePair(bot: number, other: number, heldAtMilliseconds: number, nowMilliseconds: number): boolean;
 }

@@ -7,12 +7,12 @@ export type WaitReason =
 
 export type BoxHeld = "stopped" | "typed text" | "unconfirmed message";
 
-export type WayOut = "cancel" | "newTerminal";
+export type WayOut = "cancel" | "newTerminal" | "sendAgain" | "tryNow" | "giveUp";
 
 export type OpenDelivery = {
   readonly id: number;
   readonly message: number;
-  readonly author: { readonly kind: "user" | "app" } | { readonly kind: "bot"; readonly name: string };
+  readonly author: { readonly kind: "user" | "app" } | { readonly kind: "bot"; readonly bot: number; readonly name: string };
   readonly roomName: string | null;
   readonly text: string;
   readonly createdAtMilliseconds: number;
@@ -36,7 +36,10 @@ export type BotQueue = {
   readonly waiting: number;
   readonly deliveries: readonly OpenDelivery[];
   readonly box: HeldBox | null;
+  readonly stoppedByFailures: StoppedByFailures | null;
 };
+
+export type StoppedByFailures = { readonly lastFailureAtMilliseconds: number };
 
 export type TeamPause = {
   readonly sinceMilliseconds: number;
@@ -49,5 +52,11 @@ export type QueueView = { readonly pause: TeamPause | null; readonly bots: reado
 export type NewMessageRequest = { readonly request: string; readonly project: number; readonly to: readonly number[]; readonly text: string };
 
 export type SavedMessageAnswer = { readonly message: number };
+
+export type ReleasePairRequest = { readonly other: number; readonly heldAtMilliseconds: number };
+
+export type SendAgainRequest = { readonly mayArriveTwice: true };
+
+export type SendAgainAnswer = { readonly kind: "called" | "joinedWaitingCall" };
 
 export type EmptyBoxRequest = Pick<HeldBox, "address" | "createdAtMilliseconds" | "seen">;
