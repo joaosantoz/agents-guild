@@ -4,7 +4,7 @@ import test, { type TestContext } from "node:test";
 import type { CommandNote, NoteListAnswer } from "../contract/notes.ts";
 import type { BotView } from "../contract/team.ts";
 import { comparedText, mostNotesOfBot } from "../server/core/team/notes.ts";
-import { createNotesPage } from "../server/core/team/notes-page.ts";
+import { announcedNotes, createNotesPage } from "../server/core/team/notes-page.ts";
 import { createNoteList, type NoteList } from "../web/notes/list.ts";
 import { noteRequests } from "../web/notes/requests.ts";
 import { authorsKey, decisionText, noteTitle, savedText } from "../web/notes/text.ts";
@@ -79,6 +79,18 @@ test("the mark changes with every note added or removed, and a database that fai
   follow(() => page.add(1, "c", false));
   assert.equal(new Set(marks).size, 6);
   assert.equal(createNotesPage({ ...notes, revision: broken }, () => 1).revision(), null);
+});
+
+test("each write tells the page once, after it is saved, and a reading tells nothing", async (context) => {
+  const { notes, rows } = await place(context);
+  const told: number[] = [];
+  const page = createNotesPage(announcedNotes(notes, () => told.push(rows("id").length + rows("removed_ms").flat().filter((removed) => removed !== null).length)), () => 7);
+  page.add(1, "a", false);
+  page.decide(1, 1);
+  page.remove(1, 2);
+  page.list(1, null);
+  page.revision();
+  assert.deepEqual(told, [1, 3, 4]);
 });
 
 test("the list keeps its parts in order when notes come and go, without a repeated or a lost one", async (context) => {
