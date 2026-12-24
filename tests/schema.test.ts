@@ -5,7 +5,7 @@ import test from "node:test";
 import { migrate, readMigrations } from "../server/adapters/sqlite/migrations.ts";
 import { inTransaction } from "../server/adapters/sqlite/rows.ts";
 
-const published = ["367987f8ec498d6c7a06b03e841602a450236c1e203c78ca8bbd5e6bc125a962", "3f1d72da70f7d6b8194bf7f12c3a2bfbd2dcb0023a4d457b0b0c0a3551220126", "e65bdf950912c8832d873c22d4d9b3f4a9be1d5d9d157f34fde9c25803066b13", "7909f078313c77695d701e18385a6bcdbb89f37483b2407a25516e330c6d34ea", "8450688e83a0f772332ae2bd83f5d521819e06fcddd646e60525337d43348a51", "86710643ab7e13d16d1a3e77eb1ad4100a7a0073d35fa42d9453c81a575b5862"];
+const published = ["367987f8ec498d6c7a06b03e841602a450236c1e203c78ca8bbd5e6bc125a962", "3f1d72da70f7d6b8194bf7f12c3a2bfbd2dcb0023a4d457b0b0c0a3551220126", "e65bdf950912c8832d873c22d4d9b3f4a9be1d5d9d157f34fde9c25803066b13", "7909f078313c77695d701e18385a6bcdbb89f37483b2407a25516e330c6d34ea", "8450688e83a0f772332ae2bd83f5d521819e06fcddd646e60525337d43348a51", "86710643ab7e13d16d1a3e77eb1ad4100a7a0073d35fa42d9453c81a575b5862", "630abd86df3460c55f524c4f1cde835c7a2f59e28cc9073690161a6d5f56d9a6"];
 const migrations = readMigrations();
 
 function team(): DatabaseSync {
@@ -90,4 +90,12 @@ test("a description is empty at first and has at most 300 characters", () => {
   assert.equal(database.prepare("select description from bot where id = 1").get()?.["description"], "");
   database.prepare("update bot set description = ? where id = 1").run("é".repeat(300));
   assert.throws(() => database.prepare("update bot set description = ? where id = 1").run("é".repeat(301)), /CHECK/);
+});
+
+test("the identifier of a request has 36 characters and belongs to one message", () => {
+  const database = team();
+  const id = "00000000-0000-4000-8000-000000000001";
+  refuses(database, "update message set request = 'short' where id = 1", /CHECK/);
+  database.exec(`update message set request = '${id}' where id = 1`);
+  refuses(database, `update message set request = '${id}' where id = 2`, /UNIQUE/);
 });
