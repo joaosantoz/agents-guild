@@ -69,6 +69,8 @@ If a workspace or the connection stops answering, the app doesn't send what you 
 
 `Stop` appears while the agent works or asks. It presses the stop key of Herdr, which is Esc for an agent that reports its status. Check that the agent stopped. This wasn't tested with Droid or Devin.
 
+What you write to a bot of the team with `Write`, or to a room, stays in this browser, as plain text, until the server says that the message was saved. It is still there after a reload. If the answer was lost, sending it again saves the message only once, also after a reload. With the page open in two tabs, each one keeps its own text, and a reload shows the last one written. The text goes away with its bot or room, or after 30 days without a change if it belongs to another team or to a team before a copy was restored. If the browser refuses to keep it, the page says so.
+
 ## Conversation
 
 In a server with a team, the `Conversation` button of a bot shows what was said in its last conversation, also when the bot is off. It opens at the end. Scroll up and the older parts load, and the line you are reading stays where it is.
@@ -86,8 +88,6 @@ The `Rooms` tab has the rooms of each project. Create a room with its bots, writ
 Before you send, the page says which bots will answer. Each one spends a turn. If you press `Send` before it says so, nothing is sent: read who will answer and press it again. Under the messages it says which bot is answering, which is next and which was passed over, with the reason.
 
 Each message shows the calls it made. A turn that failed has a `Call again` button. When bots call each other too many times in a row, the next call isn't made, and its line has a button to make it.
-
-If the server doesn't answer when you send, the text stays in the box, also after a reload. Sending it again saves it only once.
 
 The tab shows `new` when a room has a message that you haven't seen. The page remembers the tab that was open.
 
