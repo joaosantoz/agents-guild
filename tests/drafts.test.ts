@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { type DraftOwner, dropOldDrafts, keptDraft } from "../web/drafts.ts";
+import { dropOldDrafts, keptDraft } from "../web/drafts.ts";
 import { createLetter, type Letter } from "../web/team/letter.ts";
 import { memory } from "./memory-storage.ts";
 
 const day = 24 * 60 * 60 * 1000;
 const owner = { team: "one", kind: "bot", id: 1 } as const;
-const open = (storage: Storage, changes: Partial<DraftOwner> = {}, now = 0) => {
+type Changes = { readonly team?: string; readonly kind?: "bot" | "room"; readonly id?: number };
+const open = (storage: Storage, changes: Changes = {}, now = 0) => {
   const kept: boolean[] = [];
   return { ...keptDraft({ ...owner, ...changes }, () => storage, () => now, (isKept) => kept.push(isKept)), kept };
 };
@@ -14,7 +15,7 @@ const typed = (text: string) => ({ text, request: null });
 const refused = () => {
   throw new DOMException("refused", "SecurityError");
 };
-const textIn = (storage: Storage, changes: Partial<DraftOwner> = {}) => open(storage, changes).first.text;
+const textIn = (storage: Storage, changes: Changes = {}) => open(storage, changes).first.text;
 
 test("a text comes back after a reload, only in its own conversation and team", () => {
   const storage = memory();
@@ -90,7 +91,7 @@ test("a full or refused storage says that the text isn't kept, and leaves no old
 
 test("the text of a removed bot or room goes away, and one of another team only after 30 days without a change", () => {
   const storage = memory();
-  const keep = (changes: Partial<DraftOwner>, now = 0) => open(storage, changes, now).keep(typed("Example"));
+  const keep = (changes: Changes, now = 0) => open(storage, changes, now).keep(typed("Example"));
   storage.setItem("agents-guild.seen.t1 1", "4");
   storage.setItem("agents-guild.room-draft.1", "{}");
   keep({ id: 1 });
@@ -105,6 +106,18 @@ test("the text of a removed bot or room goes away, and one of another team only 
   dropOldDrafts({ team: "one", bots: [1], rooms: [2] }, () => storage, 30 * day + 1);
   assert.deepEqual(shown(), [true, false, false, true, false, true]);
   assert.deepEqual([storage.getItem("agents-guild.seen.t1 1"), storage.getItem("agents-guild.room-draft.1")], ["4", null]);
+});
+
+test("the text of a terminal belongs to its address and creation time, and goes away after 30 days without a change", () => {
+  const storage = memory();
+  const terminal = (address: string, createdAtMilliseconds: number) => keptDraft({ kind: "terminal", address, createdAtMilliseconds }, () => storage, () => 0, () => {});
+  terminal("vm/t1", 1).keep(typed("Example"));
+  assert.deepEqual([terminal("vm/t1", 1).first.text, terminal("vm/t1", 2).first.text, terminal("t1", 1).first.text], ["Example", "", ""]);
+  dropOldDrafts({ team: "one", bots: [], rooms: [] }, () => storage, 30 * day);
+  dropOldDrafts(null, () => storage, 30 * day);
+  assert.equal(terminal("vm/t1", 1).first.text, "Example");
+  dropOldDrafts(null, () => storage, 30 * day + 1);
+  assert.equal(terminal("vm/t1", 1).first.text, "");
 });
 
 function letterIn(storage: Storage, ids: string, ...answers: readonly (Response | Error)[]) {
