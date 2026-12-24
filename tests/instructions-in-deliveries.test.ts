@@ -239,6 +239,21 @@ test("a digest is of the content, also through a link, and only of a common file
   assert.equal(await digestOf(place, "link"), null);
 });
 
+test("many bots that start together wait for their turn to read, and each one gets its digest", async () => {
+  let open = 0;
+  let most = 0;
+  const { digestOf } = createFolders(async (path) => {
+    open += 1;
+    most = Math.max(most, open);
+    await new Promise((resolve) => setImmediate(resolve));
+    open -= 1;
+    return path;
+  });
+  const names = Array.from({ length: 10 }, (_, index) => `${index}`);
+  assert.deepEqual(await Promise.all(names.map((name) => digestOf("a", name))), names.map((name) => `a/${name}`));
+  assert.equal(most, 2);
+});
+
 test("a reading that doesn't end gives up, and at most two are open in the whole server", async () => {
   const readings: PromiseWithResolvers<string | null>[] = [];
   const { digestOf } = createFolders(() => {
@@ -259,14 +274,14 @@ test("a reading that doesn't end gives up, and at most two are open in the whole
 });
 
 test("the session keeps the digest from before its terminal opened, and says when there was no file", async (context) => {
-  const { start, terminals, rows } = await worldOfSessions(context);
-  const sessions = await start();
+  const { open, terminals, rows } = await worldOfSessions(context);
+  const { sessions } = await open();
   const [[first]] = rows("select folder from bot where id = 1") as [[string]];
   writeFileSync(join(first, "AGENTS.md"), "one");
   const before = await createFolders().digestOf(first, "AGENTS.md");
-  terminals.onOpen = async (open) => {
+  terminals.onOpen = async (openIt) => {
     writeFileSync(join(first, "AGENTS.md"), "two");
-    return open();
+    return openIt();
   };
   await sessions.turnOn(1);
   await sessions.turnOn(2);

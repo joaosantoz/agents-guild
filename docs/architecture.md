@@ -846,7 +846,7 @@ It comes after the header, then the notes, then the message. The space for each 
 - **A file that can't be read never holds a message.** The reading ends after 2 seconds. A missing file, a folder, a pipe or a file over 1 MiB makes no notice. A file that disappears and returns the same makes none either.
 - When the file couldn't be read at the start of the agent, the bot is told as soon as it can be read.
 - A link is followed. The files that `AGENTS.md` imports aren't.
-- At most two of these readings are open in the whole server, because a dead network disk could otherwise hold every thread that Node has for files.
+- At most two of these readings are open in the whole server, because a dead network disk could otherwise hold every thread that Node has for files. The others wait within the same 2 seconds.
 - A bot that changes its own file is told too.
 
 A session that was open before the server had this column takes the first digest that it reads, without a notice.

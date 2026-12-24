@@ -29,16 +29,33 @@ async function digestOfFile(path: string): Promise<string | null> {
 }
 
 export function createFolders(digest = digestOfFile, waitAtMost = longestReading): Folders {
+  const waiting = new Set<() => void>();
   let readings = 0;
+
+  function begin(): void {
+    const [next] = waiting;
+    if (!next || readings >= mostReadings) return;
+    waiting.delete(next);
+    readings += 1;
+    next();
+  }
+
+  function end(): void {
+    readings -= 1;
+    begin();
+  }
 
   return {
     digestOf: async (folder, name) => {
-      if (readings >= mostReadings) return null;
-      readings += 1;
-      const limit = Promise.withResolvers<null>();
-      const timer = setTimeout(() => limit.resolve(null), waitAtMost);
-      const reading = digest(join(folder, name)).catch(() => null).finally(() => (readings -= 1));
-      return Promise.race([reading, limit.promise]).finally(() => clearTimeout(timer));
+      const answer = Promise.withResolvers<string | null>();
+      const read = () => void digest(join(folder, name)).then(answer.resolve, () => answer.resolve(null)).finally(end);
+      const timer = setTimeout(() => answer.resolve(null), waitAtMost);
+      waiting.add(read);
+      begin();
+      return answer.promise.finally(() => {
+        clearTimeout(timer);
+        waiting.delete(read);
+      });
     },
     realPath: (folder) =>
       realpath(folder).catch((error: unknown) => {
