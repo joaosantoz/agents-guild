@@ -5,7 +5,7 @@ export type RoomCallsAnswer = {
   readonly absent: { readonly name: string; readonly because: "left" | "removed" } | null;
 };
 
-export type RoomMessageRequest = { readonly id: string; readonly text: string; readonly bots: readonly number[] };
+export type RoomMessageRequest = { readonly id: string; readonly text: string; readonly bots: readonly number[]; readonly quoted?: number | null };
 
 export type RoomMessageAnswer = { readonly message: number; readonly bots: readonly number[] };
 

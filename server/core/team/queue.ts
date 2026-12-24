@@ -5,6 +5,7 @@ import { commandFileOf } from "./command-file.ts";
 import { textOfNotice, textOfOff } from "./notices.ts";
 import { instructionsPartOf } from "./instructions-file.ts";
 import { mostNotes, notesPartOf } from "./notes-text.ts";
+import { quotePartOf } from "./quote-text.ts";
 import { goOnText, textToSend, withPart } from "./text.ts";
 import { firstInLine, nextDelivery, type Obstacle, obstacleOf, type Situation } from "./obstacles.ts";
 import { limitOfAll, type PairLimit, pairLimitOf, pairWindowMilliseconds } from "./pairs.ts";
@@ -25,6 +26,7 @@ export const deliveryRules: TeamRules = {
   textOfNotice,
   textOfOff,
   textToSend,
+  quotePartOf,
   textToGoOn: (mark) => textToSend(goOnText, { mark, from: "app" }),
   notes: { mostRead: mostNotes, partOf: (notes, total, folder) => notesPartOf(notes, total, commandFileOf(folder)) },
   instructionsPartOf,

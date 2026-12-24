@@ -9,7 +9,7 @@ export type UserCall = {
   readonly id: number;
   readonly project: number;
   readonly bot: number;
-  readonly place: { readonly kind: "chat"; readonly delivery: number } | { readonly kind: "room"; readonly room: number; readonly delivery: number } | { readonly kind: "card"; readonly number: number };
+  readonly place: { readonly kind: "chat"; readonly delivery: number } | { readonly kind: "room"; readonly room: number; readonly delivery: number; readonly message: number } | { readonly kind: "card"; readonly number: number };
   readonly paragraph: string;
   readonly createdAtMilliseconds: number;
 };

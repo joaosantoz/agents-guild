@@ -127,14 +127,14 @@ test("nobody calls the user without a name in the configuration, or while a bot 
 });
 
 test("an answer in a chat, one in a room and a comment call the user from their places", async (context) => {
-  const { ask, askInRoom, card, board, team, restart } = await world(context);
+  const { ask, askInRoom, card, board, team, restart, path } = await world(context);
   const chat = ask(1, "@zoe chat?");
   const room = askInRoom("@zoe room?");
   card();
   board().comment(ant, { project: 1, number: 1 }, "@zoe card?");
   const expected = [
     { id: 1, project: 1, bot: 1, place: { kind: "chat", delivery: chat }, paragraph: "@zoe chat?", createdAtMilliseconds: 100 },
-    { id: 2, project: 1, bot: 1, place: { kind: "room", room: 1, delivery: room }, paragraph: "@zoe room?", createdAtMilliseconds: 100 },
+    { id: 2, project: 1, bot: 1, place: { kind: "room", room: 1, delivery: room, message: Number(rowsIn(path, `select answer from delivery where id = ${room}`).flat()[0]) }, paragraph: "@zoe room?", createdAtMilliseconds: 100 },
     { id: 3, project: 1, bot: 1, place: { kind: "card", number: 1 }, paragraph: "@zoe card?", createdAtMilliseconds: 100 },
   ];
   assert.deepEqual(team().inbox.calls(), expected);

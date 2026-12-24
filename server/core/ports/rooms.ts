@@ -1,3 +1,4 @@
+import type { Quote } from "./quotes.ts";
 import type { UserRules } from "./inbox.ts";
 import type { Author, Decide, DeliveryRules, DeliveryState, Reason } from "./deliveries.ts";
 
@@ -28,6 +29,7 @@ export type RoomMessage = {
   readonly mayBeRepeated: boolean;
   readonly depth: number;
   readonly text: string;
+  readonly quote?: Quote | null;
 };
 
 export type RoomDelivery = {
@@ -78,12 +80,14 @@ export type NewUserMessage = {
   readonly text: string;
   readonly request: string;
   readonly expected: readonly number[];
+  readonly quoted?: number | null;
 };
 
 export type SavedUserMessage =
   | { readonly kind: "saved"; readonly message: number; readonly bots: readonly number[] }
   | { readonly kind: "callsChanged"; readonly calls: CalledBots }
   | { readonly kind: "requestReused" }
+  | { readonly kind: "quoteNotFound" }
   | { readonly kind: "roomNotFound" };
 
 export type NewCall = { readonly kind: "called" | "joinedWaitingCall"; readonly delivery: number };

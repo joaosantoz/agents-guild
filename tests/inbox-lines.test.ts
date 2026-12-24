@@ -24,7 +24,7 @@ const lines = ({ queue, ...given }: Partial<Omit<Given, "team">> & { readonly qu
 const kinds = (given: Parameters<typeof lines>[0]) => lines(given).map(({ kind }) => kind);
 
 test("the calls of one bot in one place are one line, with the last paragraph and the first time", () => {
-  const calls = [call(1), call(2), call(3, { place: { kind: "room", room: 7, delivery: 3 } }), call(4, { place: { kind: "card", number: 5 } }), call(5, { bot: 2 })];
+  const calls = [call(1), call(2), call(3, { place: { kind: "room", room: 7, delivery: 3, message: 9 } }), call(4, { place: { kind: "card", number: 5 } }), call(5, { bot: 2 })];
   assert.deepEqual(lines({ calls }).map((line) => line.kind === "asks" && [line.bot, line.call, line.calls, line.paragraph, line.sinceMilliseconds]), [[1, 2, 2, "@zoe 2", 1], [1, 3, 1, "@zoe 3", 3], [1, 4, 1, "@zoe 4", 4], [2, 5, 1, "@zoe 5", 5]]);
 });
 
