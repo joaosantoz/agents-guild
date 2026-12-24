@@ -452,4 +452,17 @@ The tests over SSH use Docker and two sessions of `hc` in one container. They ne
 ./remote/run.sh
 ```
 
+Two tests stop a real machine, a throwaway Linux VM that you can lose. The first runs inside it, as root, with `hc` on the `PATH` and [LazyFS](https://github.com/dsrhaslab/lazyfs) built in `/opt/lazyfs`, which forgets what was not synced to disk. It powers the VM off. Start the VM again between the two commands. The points are `before-claim`, `after-claim`, `after-send`, `after-arrival` and `after-answer`. With `nosync` the stand-in doesn't sync its conversation, and `normal` weakens the database on purpose, which makes messages go out twice.
+
+```sh
+MAY_POWER_OFF=yes node queue-after-a-machine-stop.mjs before after-send sync full
+MAY_POWER_OFF=yes node queue-after-a-machine-stop.mjs after after-send sync full
+```
+
+The second runs outside the VM and reaches it over SSH. It takes the SSH command, the command that stops the VM and the one that starts it.
+
+```sh
+python3 remote/stop.py "ssh -F <config> <host>" "<stop>" "<start>"
+```
+
 On Linux, `node-pty` 1.1.0 compiled without a download, with the headers that come with Node (`npm_config_nodedir=/usr/local`), and the result ran on a system without a compiler. It has to be compiled on a system with the same `glibc` as the workspace, or an older one.
