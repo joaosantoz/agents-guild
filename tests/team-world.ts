@@ -109,6 +109,7 @@ export async function world(context: TestContext, terminals = new FakeTerminals(
     },
     find: async () => (found.conversation === null ? null : { conversation: found.conversation, position: "0:0", arrivedAtMilliseconds: found.arrivedAtMilliseconds }),
     read: () => assert.fail("nothing is read"),
+    readPage: () => assert.fail("nothing is read"),
   };
   const ids = Array.from({ length: 20 }, (_item, index) => `conversation-${index + 1}`).values();
   let close: () => Promise<void> = nothingOpen;
