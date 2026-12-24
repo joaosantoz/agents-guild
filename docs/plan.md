@@ -120,7 +120,7 @@ A team in the workspace needs the repository that receives the daily copy. It be
 - **Real `hc`, private session:** a small set on macOS and Linux, with a stand-in for the agent, as in the [probes](probes/). It catches a change of `hc`, which is still a preview.
 - **Real agents:** only the gates and the acceptance, by hand.
 
-**CI:** every pull request and every push to main run on Linux and macOS. GitHub has no `hc`, so it skips the tests that need it, and the one with the real Claude Code. Whoever opens a pull request runs those on a Mac with `hc`, on the exact commit: `node --test --test-name-pattern='real (hc|Claude Code)' 'tests/*.test.ts'`.
+**CI:** every pull request and every push to main run on Linux and macOS. GitHub has no `hc`, so it skips the tests that need it, and the one with the real Claude Code. Whoever opens a pull request runs those on a Mac with `hc`, on the exact commit: `node --test --test-name-pattern='^real ' 'tests/*.test.ts'`.
 
 ## Going back
 
