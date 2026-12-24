@@ -50,7 +50,7 @@ export function createMessages(database: DatabaseSync, { changeAll }: Deliveries
     cancelMessage: (session, message, nowMilliseconds) =>
       inTransaction(database, () => {
         const author = authorOf(session);
-        const isTheirs = author && database.prepare("select 1 from message where id = ? and author_bot = ?").get(message, author.bot);
+        const isTheirs = author && database.prepare("select 1 from message where id = ? and author_bot = ? and exists (select 1 from delivery where delivery.message = message.id)").get(message, author.bot);
         if (!isTheirs) return { kind: "notFound" };
         const waiting = database.prepare("select bot.name from delivery join bot on bot.id = delivery.bot where delivery.message = ? and delivery.state = 'waiting' order by delivery.id").all(message);
         changeAll("delivery.message = ?", message, rules.cancelledByAuthor, nowMilliseconds);

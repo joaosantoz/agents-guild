@@ -10,8 +10,10 @@ create index delivery_of_message on delivery (message);
 create index delivery_open on delivery (bot, state) where ended_ms is null;
 create index delivery_ended on delivery (bot, ended_ms) where ended_ms is not null;
 
+alter table mark add column place integer not null default 0;
+alter table mark add column refused_ms integer;
 create index mark_of_delivery on mark (delivery);
-create index mark_sent on mark (sending_ms) where kind = 'message';
+create index mark_sent on mark (sending_ms) where kind = 'message' and refused_ms is null;
 
 create table notice (
   delivery integer not null references delivery,
