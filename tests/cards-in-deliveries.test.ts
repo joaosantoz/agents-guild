@@ -29,9 +29,9 @@ async function teamWithCards(context: TestContext) {
 
 test("a key is found where the page finds a name, and not in code, in a link or in a quoted line", () => {
   assert.deepEqual(found("WEB-1, (WEB-2) and WEB-3. Then WEB-1"), [1, 2, 3]);
-  for (const text of ["web-1", "xWEB-1", "WEB-1x", "WEB-01", "WEB-0", "WEB-", "WEB-1_a", "WEB-1-2", "a/WEB-1", "WEB-1234567890123456", "OTHER-1"]) assert.deepEqual(found(text), [], text);
+  for (const text of ["web-1", "xWEB-1", "e\u0301WEB-1", "WEB-1\u0301", "WEB-1x", "WEB-01", "WEB-0", "WEB-", "WEB-1_a", "WEB-1-2", "a/WEB-1", "WEB-1234567890123456", "OTHER-1"]) assert.deepEqual(found(text), [], text);
   for (const text of ["`WEB-1`", "```\nWEB-1\n```", "https://example.com/WEB-1", "[WEB-1](https://example.com)", "> WEB-1"]) assert.deepEqual(found(`${text}\n\nWEB-2`), [2], text);
-  assert.deepEqual([found("A.B-1", "A.B"), found("AxB-1", "A.B"), found("E\u0301-1", "\u00C9"), found("\u00C9-1", "E\u0301")], [[1], [], [1], [1]]);
+  assert.deepEqual([found("A.B-1", "A.B"), found("AxB-1", "A.B")], [[1], []]);
 });
 
 test("the first 10 different keys count, over all the messages", () => {

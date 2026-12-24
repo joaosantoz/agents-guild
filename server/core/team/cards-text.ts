@@ -1,5 +1,4 @@
 import type { NamedCard } from "../ports/deliveries.ts";
-import { normalName } from "../ports/names.ts";
 import { cleaned } from "./text.ts";
 import { withoutCodeAndLinks } from "./written-names.ts";
 
@@ -10,11 +9,11 @@ const symbols = /[.*+?^${}()|[\]\\]/g;
 const inOneLine = (text: string): string => cleaned(text).replaceAll(/\s+/g, " ").trim();
 
 export function cardsNamedIn(texts: readonly string[], cardPrefix: string): readonly number[] {
-  const prefix = normalName(cardPrefix).replaceAll(symbols, String.raw`\$&`);
-  const keys = new RegExp(String.raw`(?<![\p{L}\p{N}_./-])${prefix}-([1-9]\d{0,14})(?![\p{L}\p{N}_-])`, "gu");
+  const prefix = cardPrefix.replaceAll(symbols, String.raw`\$&`);
+  const keys = new RegExp(String.raw`(?<![\p{L}\p{N}\p{M}_./-])${prefix}-([1-9]\d{0,14})(?![\p{L}\p{N}\p{M}_-])`, "gu");
   const found = new Set<number>();
   for (const text of texts) {
-    if (normalName(text).search(keys) === -1) continue;
+    if (text.search(keys) === -1) continue;
     for (const [, number] of withoutCodeAndLinks(text).matchAll(keys)) {
       found.add(Number(number));
       if (found.size === mostCards) return [...found];
