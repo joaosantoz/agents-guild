@@ -445,7 +445,7 @@ Before the send, `POST /api/rooms/ROOM/calls` answers which bots a text calls, b
 
 The identifier is a UUID in lowercase. It is unique in the whole database and stays there with the message, so a request repeated after a restart of the server doesn't call the bots a second time.
 
-"Call again" and the call of a bot over the limit need no identifier. The database already knows that the call was made, and a repeated request gets `alreadyCalled` with status 200.
+"Call again" and the call of a bot over the limit need no identifier. The database already knows that the call was made, and a repeated request gets `alreadyCalled` with status 200. If the bot has left the room, "Call again" is refused with `not_member`, also when the request is a repeated one.
 
 ### When a turn ends
 
