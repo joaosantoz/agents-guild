@@ -182,7 +182,7 @@ test("the server sends the lines of the inbox with its own data, and each one le
   const [asks, off, , failed] = inbox();
   assert.deepEqual(asks, { kind: "asks", bot: 1, sinceMilliseconds: now, call: 1, calls: 1, place: { kind: "chat", delivery: 1 }, paragraph: "@zoe may I?" });
   assert.equal(off?.kind === "off" && off.reason, "terminal closed");
-  assert.deepEqual(failed?.kind === "failed" && failed.failures, [{ delivery: 2, room: null, reason: "error of the model", text: "message 2" }]);
+  assert.deepEqual(failed?.kind === "failed" && failed.failures, [{ delivery: 2, room: null, message: null, reason: "error of the model", text: "message 2" }]);
 
   assert.equal((await post("inbox/calls/1/done")).status, 204);
   await seen("off", "waits", "failed", "pair");
