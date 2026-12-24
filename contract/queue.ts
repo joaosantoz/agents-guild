@@ -50,7 +50,7 @@ export type TeamPause = {
 
 export type QueueView = { readonly pause: TeamPause | null; readonly bots: readonly BotQueue[] };
 
-export type NewMessageRequest = { readonly request: string; readonly project: number; readonly to: readonly number[]; readonly text: string };
+export type NewMessageRequest = { readonly request: string; readonly project: number; readonly to: readonly number[]; readonly text: string; readonly quoted?: number | null };
 
 export type SavedMessageAnswer = { readonly message: number };
 

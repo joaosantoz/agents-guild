@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, shallowRef, watchEffect } from "vue";
+import { computed, onUnmounted, ref, shallowRef, useTemplateRef, watch, watchEffect } from "vue";
 import type { InboxView } from "../../contract/inbox.ts";
 import type { RoomView } from "../../contract/rooms.ts";
 import type { TeamState } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import InboxLine from "./InboxLine.vue";
+import { createNotices, type Notice } from "./new-items.ts";
 import { inboxNotices, pageTitle, shownLines, textsBelow, type Action, type Place } from "./lines.ts";
 
 const { inbox, team, rooms, now, ask } = defineProps<{ readonly inbox: InboxView | null; readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[]; readonly now: number; readonly ask: Ask; readonly canOpen: (place: Place) => boolean }>();
@@ -36,13 +37,46 @@ function start(line: string, action: Action): void {
   if (!action.question) void send(line, action);
 }
 
+const section = useTemplateRef("section");
+const permission = ref("Notification" in window ? Notification.permission : "denied");
+
+async function askPermission(): Promise<void> {
+  permission.value = await Notification.requestPermission();
+}
+
+function goTo(line: string | null): void {
+  window.focus();
+  const row = [...(section.value?.querySelectorAll<HTMLElement>("[data-line]") ?? [])].find((one) => one.dataset["line"] === line) ?? section.value;
+  row?.scrollIntoView({ block: "center" });
+  row?.focus({ preventScroll: true });
+}
+
+function show({ title, body, tag, line }: Notice): void {
+  const notification = new Notification(title, { body, tag });
+  notification.addEventListener("click", () => {
+    notification.close();
+    goTo(line);
+  });
+}
+
+const look = createNotices({
+  storage: () => localStorage,
+  isInUse: () => document.visibilityState === "visible" && document.hasFocus(),
+  isAllowed: () => "Notification" in window && Notification.permission === "granted",
+  after: (milliseconds, work) => void setTimeout(work, milliseconds),
+  show,
+});
+watch(known, (seen) => seen && look({ team: seen.about.team.id, inbox: seen.inbox, nameOf: (bot) => seen.about.team.bots.find(({ id }) => id === bot)?.name ?? null }), { immediate: true });
 watchEffect(() => (document.title = pageTitle(lines.value.length)));
 onUnmounted(() => (document.title = pageTitle(0)));
 </script>
 
 <template>
-  <section aria-labelledby="inbox-title">
-    <h2 id="inbox-title">Inbox <span v-if="lines.length" class="count">{{ lines.length }}</span></h2>
+  <section ref="section" aria-labelledby="inbox-title" tabindex="-1">
+    <header>
+      <h2 id="inbox-title">Inbox <span v-if="lines.length" class="count">{{ lines.length }}</span></h2>
+      <button v-if="permission === 'default'" type="button" @click="askPermission">Notify me of new items</button>
+    </header>
     <p v-if="!known" class="problem" role="alert">The app can't read the Inbox now.</p>
     <p v-for="notice in notices" :key="notice" class="notice">{{ notice }}</p>
     <ul v-if="lines.length" class="list">

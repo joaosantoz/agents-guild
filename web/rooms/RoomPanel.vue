@@ -15,10 +15,11 @@ import RoomComposer from "./RoomComposer.vue";
 import { moveAfter } from "./scroll.ts";
 import { alreadyCalledText, authorName, callLine, removeText, roomNotice, turnLine } from "./text.ts";
 
-const { team, room, bots, requests, prefixes, mark: boardMark, ask } = defineProps<{ readonly team: string; readonly room: RoomView; readonly bots: readonly BotView[]; readonly requests: RoomRequests; readonly prefixes: readonly string[]; readonly mark: string | null; readonly ask: Ask }>();
+const { team, room, bots, requests, wanted, prefixes, mark: boardMark, ask } = defineProps<{ readonly team: string; readonly room: RoomView; readonly wanted: { readonly message: number } | null; readonly bots: readonly BotView[]; readonly requests: RoomRequests; readonly prefixes: readonly string[]; readonly mark: string | null; readonly ask: Ask }>();
 const emit = defineEmits<{ openCard: [label: CardLabel] }>();
 
 const nearTheStart = 200;
+const nearTheEnd = 200;
 
 const model = createRoomModel(requests.messages, shallowRef);
 const history = computed(() => model.history.value);
@@ -36,12 +37,17 @@ const answer = computed(() => alreadyCalled.value && alreadyCalledText(messages.
 const problem = ref("");
 const name = ref<string | null>(null);
 const isRemoving = ref(false);
+const found = ref<number | null>(null);
+const isMissing = ref(false);
 const area = useTemplateRef("area");
 const { hasNewBelow, isAtEnd, toEnd, measure } = followEnd(area);
 
 async function scrolled(): Promise<void> {
   measure();
-  if (area.value?.clientHeight && area.value.scrollTop < nearTheStart) await model.readOlder();
+  const element = area.value;
+  if (!element?.clientHeight) return;
+  if (element.scrollHeight - element.scrollTop - element.clientHeight < nearTheEnd) await model.readNewer();
+  if (element.scrollTop < nearTheStart) await model.readOlder();
 }
 
 async function done<Answer>(request: Promise<Sent<Answer>>): Promise<Answer | null> {
@@ -102,6 +108,27 @@ watch(
 watch(labels, async () => {
   if (area.value) await holdPlace(area.value, isAtEnd(), toEnd, () => nextTick());
 });
+
+async function goTo(target: { readonly message: number }): Promise<void> {
+  isMissing.value = false;
+  found.value = null;
+  const isThere = await model.find(room.id, target.message);
+  if (wanted !== target) return;
+  isMissing.value = !isThere;
+  found.value = isThere ? target.message : null;
+  await nextTick();
+  await nextTick();
+  area.value?.querySelector(".entry.found")?.scrollIntoView({ block: "center" });
+  area.value?.focus({ preventScroll: true });
+}
+
+watch(
+  () => wanted,
+  (target) => {
+    if (target) void goTo(target);
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
@@ -128,11 +155,12 @@ watch(labels, async () => {
     <p v-if="notice" class="notice">{{ notice }}</p>
     <p v-if="problem || history?.problem" class="problem" role="alert">{{ problem || history?.problem }}</p>
     <p v-if="answer" class="details" role="status">{{ answer }}</p>
+    <p v-if="isMissing" class="notice" role="status">This message can't be shown now. Below are the newest ones.</p>
     <div ref="area" class="entries" tabindex="0" :aria-label="`Messages of ${room.name}`" @scroll.passive="scrolled">
       <button v-if="history?.hasOlder" type="button" class="link" @click="model.readOlder()">Show what came before</button>
       <p v-if="!history?.isLoaded" class="empty">Reading the room…</p>
       <p v-else-if="!messages.length" class="empty">No messages in this room.</p>
-      <article v-for="message in messages" :key="message.id" :class="['entry', { reply: message.author.kind === 'bot' }]">
+      <article v-for="message in messages" :key="message.id" :class="['entry', { reply: message.author.kind === 'bot', found: message.id === found }]">
         <p class="details">{{ authorName(message) }} · {{ new Date(message.atMilliseconds).toLocaleString() }}</p>
         <p class="text"><MentionText :text="message.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></p>
         <p v-for="called in message.calls" :key="`${called.bot} ${called.delivery}`" class="details">
@@ -141,9 +169,10 @@ watch(labels, async () => {
         </p>
       </article>
     </div>
-    <button v-if="hasNewBelow" type="button" @click="toEnd">New text below</button>
+    <button v-if="history?.hasNewer" type="button" @click="model.showNewest()">Show the newest messages</button>
+    <button v-else-if="hasNewBelow" type="button" @click="toEnd">New text below</button>
     <p v-for="turn in room.turns" :key="`${turn.bot} ${turn.message}`" class="details">{{ turnLine(turn, nameOf) }}</p>
-    <RoomComposer :team="team" :room="room.id" :members="members" :name-of="nameOf" :is-off="isOff" :requests="requests" @sent="model.refresh(room.openCalls)" />
+    <RoomComposer :team="team" :room="room.id" :members="members" :name-of="nameOf" :is-off="isOff" :requests="requests" @sent="history?.hasNewer ? model.showNewest() : model.refresh(room.openCalls)" />
     <ConfirmDialog v-if="isRemoving" :title="`Remove ${room.name}?`" :warning="removeText(room)" text="The bots of the room stay in the team." action="Remove" back="Keep it" :refusal="null" :is-sending="false" @confirm="remove" @close="isRemoving = false" />
   </div>
 </template>

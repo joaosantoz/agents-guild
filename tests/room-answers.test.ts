@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { createQuotes } from "../server/adapters/sqlite/quotes.ts";
 import { createRoomQueue } from "../server/adapters/sqlite/room-queue.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import { afterEvent, type DeliveryEvent } from "../server/core/team/delivery.ts";
@@ -48,7 +49,7 @@ async function room(context: TestContext) {
       return received;
     },
     write: (text: string) => writeInRoom(rooms, 1, text, clock.now),
-    writeAs: (bot: number, text: string, depth = 1) => withDatabase(path, (database) => createRoomQueue(database, deliveryRules.rooms).post({ room: 1, author: { kind: "bot", bot }, text, depth }, clock.now)),
+    writeAs: (bot: number, text: string, depth = 1) => withDatabase(path, (database) => createRoomQueue(database, deliveryRules.rooms, createQuotes(database, deliveryRules)).post({ room: 1, author: { kind: "bot", bot }, text, depth }, clock.now)),
     said: () => rows("select author, author_bot, text, depth from message where room is not null order by id"),
     ending: (delivery: number) => rows(`select state, reason, answer from delivery where id = ${delivery}`)[0],
   };

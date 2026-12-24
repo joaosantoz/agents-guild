@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from "vue";
 import type { TeamState, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
@@ -9,7 +9,7 @@ import NewCardDialog from "./NewCardDialog.vue";
 import OpenedCard from "./OpenedCard.vue";
 import { boardRequests } from "./requests.ts";
 
-const { team, mark, ask, isShown, wanted } = defineProps<{ readonly team: NonNullable<TeamState>; readonly mark: string | null; readonly ask: Ask; readonly isShown: boolean; readonly wanted: { readonly project: number; readonly number: number } | null }>();
+const { team, mark, ask, isShown, wanted } = defineProps<{ readonly team: NonNullable<TeamState>; readonly mark: string | null; readonly ask: Ask; readonly isShown: boolean; readonly wanted: { readonly project: number; readonly number: number; readonly comment?: number | null } | null }>();
 
 const model = createBoardModel(boardRequests(ask), () => crypto.randomUUID(), shallowRef);
 const project = computed(() => model.project.value);
@@ -43,6 +43,13 @@ function give(): void {
   candidate.value = null;
 }
 
+async function openWanted(card: { readonly project: number; readonly number: number; readonly comment?: number | null }): Promise<void> {
+  await model.follow(card.project, card.number);
+  if (!card.comment) return;
+  await nextTick();
+  document.getElementById(`card-change-${card.comment}`)?.scrollIntoView({ block: "center" });
+}
+
 onMounted(() => {
   const [first] = projects.value;
   if (first && project.value === null) choose(first.id);
@@ -51,7 +58,7 @@ watch(() => projects.value[0]?.id, (first) => {
   if (first !== undefined && project.value === null) choose(first);
 });
 watch(() => wanted, (card) => {
-  if (card) void model.follow(card.project, card.number);
+  if (card) void openWanted(card);
 }, { immediate: true });
 watch(() => [mark, isShown] as const, () => {
   if (isShown) void model.refresh();

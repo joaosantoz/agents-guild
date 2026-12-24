@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onUnmounted, ref, shallowRef, watch } from "vue";
+import type { SearchResult } from "../contract/search.ts";
 import type { ApplicationState } from "../contract/state.ts";
 import AgentList from "./agents/AgentList.vue";
 import { attentionText, receivedTimes, rowsOf, type AgentRow, type ReceivedTimes } from "./agents/rows.ts";
@@ -9,8 +10,14 @@ import { chosenBot, showConversationOf } from "./conversation/chosen.ts";
 import { dropOldDrafts, type LiveOwners } from "./drafts.ts";
 import InboxSection from "./inbox/InboxSection.vue";
 import type { Place } from "./inbox/lines.ts";
+import { waitingText } from "./inbox/tabs.ts";
 import { noticesOf } from "./notices.ts";
 import { isNew, saveTab, storedTab, type Tab } from "./rooms/seen.ts";
+import type { WantedRoom } from "./rooms/wanted.ts";
+import { searchRequests } from "./search/requests.ts";
+import SearchDialog from "./search/SearchDialog.vue";
+import { isApple, opensSearch, shortcutName, shortcutText } from "./search/shortcut.ts";
+import { savedText } from "./search/text.ts";
 import TaskForm from "./tasks/TaskForm.vue";
 import TeamSection from "./team/TeamSection.vue";
 import { layoutFor, opened, type Layout, type OpenTerminal } from "./terminals/open.ts";
@@ -33,10 +40,16 @@ const terminals = shallowRef<readonly OpenTerminal[]>([]);
 const layout = ref<Layout>(1);
 const isTaskOpen = ref(false);
 const board = ref<"closed" | "shown" | "hidden">("closed");
-const wantedCard = shallowRef<{ readonly project: number; readonly number: number } | null>(null);
+const wantedCard = shallowRef<{ readonly project: number; readonly number: number; readonly comment?: number | null } | null>(null);
 const notes = ref<"closed" | "shown" | "hidden">("closed");
 const tab = ref<Tab>(storedTab(localStorage));
 const hasOpenedRooms = ref(tab.value === "rooms");
+const wantedRoom = shallowRef<WantedRoom | null>(null);
+const isSearching = ref(false);
+const searchedProject = ref<number | null>(null);
+const onApple = isApple(navigator);
+const projects = computed(() => (state.value?.team?.kind === "ready" ? state.value.team.projects : []));
+let openedResults = 0;
 const seenRooms = ref(0);
 const hasNewInRooms = computed(() => seenRooms.value >= 0 && (state.value?.rooms ?? []).some((room) => isNew(room, localStorage)));
 const ask = (path: string, body?: unknown) => askServer(path, token ?? "", body);
@@ -46,11 +59,14 @@ const remote = computed(() => rows.value.filter(({ isRemote }) => isRemote));
 const local = computed(() => rows.value.filter(({ isRemote }) => !isRemote));
 const localAttention = computed(() => attentionText(local.value));
 const attention = computed(() => attentionText(rows.value));
+const waitingInChats = computed(() => waitingText(state.value?.inbox ?? null, "chats"));
+const waitingInRooms = computed(() => waitingText(state.value?.inbox ?? null, "rooms"));
 const notices = computed(() => noticesOf(connection.value, state.value));
 
 const draftOwners = computed(() => {
   const team = state.value?.team;
-  if (team?.kind !== "ready") return null;
+  if (!state.value || team?.kind === "unavailable") return "";
+  if (!team) return "null";
   return JSON.stringify({ team: team.id, bots: team.bots.map(({ id }) => id), rooms: state.value?.rooms?.map(({ id }) => id) ?? null } satisfies LiveOwners);
 });
 watch(draftOwners, (owners) => owners && dropOldDrafts(JSON.parse(owners), () => localStorage, Date.now()));
@@ -98,14 +114,21 @@ function open({ key, address, createdAtMilliseconds, title }: AgentRow): void {
 
 const rowAt = (address: string) => rows.value.find((row) => row.address === address);
 
-const canOpen = (place: Place): boolean => place.kind !== "terminal" || rowAt(place.address) !== undefined;
+function canOpen(place: Place): boolean {
+  if (place.kind === "terminal") return rowAt(place.address) !== undefined;
+  return place.kind !== "room" || (state.value?.rooms ?? []).some(({ id }) => id === place.room);
+}
 
 function openPlace(place: Place): void {
   if (place.kind === "terminal") {
     const row = rowAt(place.address);
     return row && open(row);
   }
-  choose("chats");
+  choose(place.kind === "room" ? "rooms" : "chats");
+  if (place.kind === "room") {
+    wantedRoom.value = { room: place.room, message: place.message };
+    return;
+  }
   if (place.kind === "conversation") return showConversationOf(place.bot, place.target);
   openCard(place);
 }
@@ -125,12 +148,41 @@ function arrange(next: Layout): void {
   terminals.value = terminals.value.slice(-next);
 }
 
+async function openMessage(project: number, bot: number, { id, piece }: SearchResult): Promise<void> {
+  openedResults += 1;
+  const current = openedResults;
+  const sent = await searchRequests(ask).message(project, bot, id);
+  if (current === openedResults) showConversationOf(bot, sent.kind === "done" ? sent.answer.target : null, savedText(sent, piece));
+}
+
+function openResult(project: number, result: SearchResult): void {
+  const { id, kind, place } = result;
+  choose(place.kind === "room" ? "rooms" : "chats");
+  openedResults += 1;
+  if (place.kind === "room") wantedRoom.value = { room: place.room, message: kind === "message" ? id : null };
+  else if (place.kind === "card") {
+    board.value = "shown";
+    wantedCard.value = { project, number: place.number, comment: kind === "comment" ? id : null };
+  } else if (kind === "bot") showConversationOf(place.bot);
+  else void openMessage(project, place.bot, result);
+}
+
+function press(event: KeyboardEvent): void {
+  const isInTerminal = event.target instanceof Element && event.target.closest(".screen") !== null;
+  if (!opensSearch(event, { isApple: onApple, isInTerminal }) || !projects.value.length || document.querySelector("dialog[open]")) return;
+  event.preventDefault();
+  event.stopPropagation();
+  isSearching.value = true;
+}
+
+document.addEventListener("keydown", press, { capture: true });
 document.addEventListener("visibilitychange", see);
 
 if (token !== null) followServer({ ...serverAt(location, token), onState: show, onConnection: (next) => (connection.value = next) });
 const clock = setInterval(() => (now.value = Date.now()), 1000);
 onUnmounted(() => {
   clearInterval(clock);
+  document.removeEventListener("keydown", press, { capture: true });
   document.removeEventListener("visibilitychange", see);
 });
 </script>
@@ -139,6 +191,7 @@ onUnmounted(() => {
   <header>
     <h1>agents-guild</h1>
     <div class="headerActions">
+      <button v-if="projects.length" type="button" :title="shortcutText(onApple)" @click="isSearching = true">Search <kbd>{{ shortcutName(onApple) }}</kbd></button>
       <button v-if="state?.team" type="button" :aria-pressed="board === 'shown' && tab === 'chats'" @click="board = toggled(board)">Board</button>
       <button v-if="state?.team" type="button" :aria-pressed="notes === 'shown' && tab === 'chats'" @click="notes = toggled(notes)">Notes</button>
       <button v-if="state && (!isTaskOpen || (state.team && tab === 'rooms'))" type="button" @click="openTask">New task</button>
@@ -147,14 +200,15 @@ onUnmounted(() => {
   <div role="status" class="notices">
     <p v-for="notice in notices" :key="notice" class="notice">{{ notice }}</p>
   </div>
+  <SearchDialog v-if="isSearching" v-model:project="searchedProject" :projects="projects" :ask="ask" :shortcut="shortcutText(onApple)" @open="openResult" @close="isSearching = false" />
   <TerminalGrid v-if="token !== null && terminals.length" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" @close="close" @layout="arrange" />
   <nav v-if="state?.team" class="tabs" aria-label="Views">
-    <button type="button" :aria-pressed="tab === 'chats'" @click="choose('chats')">Chats<span v-if="attention" class="attention"> {{ attention }}</span></button>
-    <button type="button" :aria-pressed="tab === 'rooms'" @click="choose('rooms')">Rooms<span v-if="hasNewInRooms" class="attention"> new</span></button>
+    <button type="button" :aria-pressed="tab === 'chats'" @click="choose('chats')">Chats<span v-if="waitingInChats" class="waiting needsYou"> {{ waitingInChats }}</span><span v-if="attention" class="attention"> {{ attention }}</span></button>
+    <button type="button" :aria-pressed="tab === 'rooms'" @click="choose('rooms')">Rooms<span v-if="waitingInRooms" class="waiting needsYou"> {{ waitingInRooms }}</span><span v-if="hasNewInRooms" class="attention"> new</span></button>
   </nav>
   <main v-if="state">
     <InboxSection v-if="state.team" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" />
-    <RoomsSection v-if="hasOpenedRooms && state.team" v-show="tab === 'rooms'" :team="state.team" :rooms="state.rooms" :mark="state.board" :is-shown="tab === 'rooms'" :ask="ask" @seen="seenRooms += 1" @open-card="openCard" />
+    <RoomsSection v-if="hasOpenedRooms && state.team" v-show="tab === 'rooms'" :team="state.team" :rooms="state.rooms" :mark="state.board" :is-shown="tab === 'rooms'" :wanted="wantedRoom" :ask="ask" @seen="seenRooms += 1" @open-card="openCard" />
     <div v-show="tab === 'chats' || !state.team" class="chats">
       <TaskForm v-if="isTaskOpen" :ask="ask" :workspaces="state.workspaces" :now="now" @close="isTaskOpen = false" />
       <section v-if="state.coder.kind !== 'off'">

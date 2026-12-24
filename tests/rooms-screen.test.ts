@@ -237,3 +237,92 @@ test("each request goes to its route, and a refusal keeps the new calls", async 
   assert.deepEqual(asked, [["/api/rooms/1/messages", undefined], ["/api/rooms/1/messages?before=3", undefined], ["/api/rooms/1/messages?after=0", undefined], ["/api/rooms/1/messages", { id: "i", text: "t", bots: [] }], ["/api/rooms/1/members/2/remove", {}], ["/api/rooms/deliveries/4/call-again", {}], ["/api/rooms/messages/5/call-over-limit", { bot: 2 }]]);
   assert.equal((await roomRequests(async () => Promise.reject(new Error("off"))).remove(1)).kind, "refused");
 });
+
+test("a room opens at a message far from the end, and reads on in both directions", async () => {
+  const { model, asked, last, ids, history } = world();
+  void model.show(1);
+  const newest = last();
+  const finding = model.find(1, 20);
+  void model.refresh([]);
+  const [before, after] = asked.slice(-2);
+  assert.deepEqual([before?.place, after?.place], [{ before: 20 }, { after: 19 }]);
+  await newest.answer(part([message(90)]));
+  await before?.answer(part([message(18), message(19)], true));
+  await after?.answer(part([message(20), message(21)], true));
+  assert.deepEqual([ids(), history().hasOlder, history().hasNewer], [[18, 19, 20, 21], true, true]);
+  assert.equal(await finding, true);
+  void model.readNewer();
+  void model.readNewer();
+  assert.deepEqual([last().place, asked.length], [{ after: 21 }, 4]);
+  await last().answer(part([message(22)]));
+  assert.deepEqual([ids(), history().hasNewer], [[18, 19, 20, 21, 22], false]);
+  const count = asked.length;
+  assert.equal(await model.find(1, 19), true);
+  void model.readNewer();
+  assert.equal(asked.length, count);
+});
+
+test("while the newest messages aren't shown, a change never leaves a hole in the list", async () => {
+  const { model, asked, last, ids, history } = world();
+  const finding = model.find(1, 20);
+  await asked[0]?.answer(part([]));
+  await asked[1]?.answer(part([message(20, call("waiting")), message(21)], true));
+  await finding;
+  void model.refresh([]);
+  await last().answer(part([message(20, call("finished")), message(21), message(22)], true));
+  assert.deepEqual([ids(), history().messages[0]?.calls[0]?.state, history().hasNewer], [[20, 21], "finished", true]);
+  const count = asked.length;
+  void model.refresh([]);
+  assert.equal(asked.length, count);
+  void model.showNewest();
+  assert.deepEqual([last().place, history().isLoaded], [null, false]);
+  await last().answer(part([message(90)], true));
+  assert.deepEqual([ids(), history().hasNewer], [[90], false]);
+});
+
+test("a message that can't be read opens the room at the end and says so", async () => {
+  for (const around of [part([message(21)]), part([]), { kind: "refused", message: "x" } as const]) {
+    const { model, asked, last, ids } = world();
+    const finding = model.find(1, 20);
+    await asked[0]?.answer(part([]));
+    await asked[1]?.answer(around);
+    assert.equal(last().place, null);
+    await last().answer(part([message(90)]));
+    assert.deepEqual([await finding, ids()], [false, [90]]);
+  }
+});
+
+const at = (ids: readonly number[], hasNewer: boolean, isLoaded = true) => ({ room: 1, messages: ids.map((id) => message(id)), hasOlder: true, hasNewer, isLoaded, problem: "" });
+
+test("the page doesn't jump to the end while newer messages aren't shown", () => {
+  assert.equal(moveAfter(at([], false, false), at([5, 6], true), true), "stay");
+  assert.equal(moveAfter(at([5, 6], true), at([5, 6, 7], false), true), "stay");
+  assert.equal(moveAfter(at([5, 6], true), at([4, 5, 6], true), true), "keepLine");
+  assert.equal(moveAfter(at([5, 6], true), at([], false, false), false), "end");
+});
+
+test("a message that arrives while the last part is read is read after it", async () => {
+  const { model, asked, last, ids, history } = world();
+  const finding = model.find(1, 20);
+  await asked[0]?.answer(part([]));
+  await asked[1]?.answer(part([message(20)], true));
+  await finding;
+  void model.readNewer();
+  const newer = last();
+  void model.refresh([]);
+  await newer.answer(part([message(21)]));
+  assert.deepEqual([last().place, asked.length], [{ after: 21 }, 4]);
+  await last().answer(part([message(22)]));
+  assert.deepEqual([ids(), history().hasNewer], [[20, 21, 22], false]);
+});
+
+test("a message that arrives while the room opens in the middle is read after it", async () => {
+  const { model, asked, last, ids } = world();
+  const finding = model.find(1, 20);
+  void model.refresh([]);
+  await asked[0]?.answer(part([]));
+  await asked[1]?.answer(part([message(20)]));
+  assert.deepEqual([last().place, asked.length], [{ after: 20 }, 3]);
+  await last().answer(part([message(21)]));
+  assert.deepEqual([await finding, ids()], [true, [20, 21]]);
+});

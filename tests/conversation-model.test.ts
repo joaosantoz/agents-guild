@@ -8,7 +8,7 @@ import { entryOf } from "../web/conversation/target.ts";
 import { emptyText, shownOf } from "../web/conversation/text.ts";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
-const reply = (id: string, text = id): ConversationEntry => ({ kind: "reply", id, atMilliseconds: 0, text, cutFrom: null });
+const reply = (id: string, text = id): ConversationEntry => ({ kind: "reply", id, atMilliseconds: 0, text, cutFrom: null, message: null });
 const part = (ids: readonly string[], changes: Partial<ConversationAnswer> = {}): Read => ({ kind: "done", answer: { entries: ids.map((id) => reply(id)), older: "c/o1", newer: "c/n1", hasNewer: false, startsAgain: false, ...changes } });
 
 type Call = { readonly bot: number; readonly position: Position; readonly answer: (read: Read) => Promise<unknown> };
@@ -128,7 +128,7 @@ const common = { id: "1", atMilliseconds: 0, text: "t", cutFrom: null };
 const message = { kind: "message", ...common, delivery: 1, message: 1, state: "finished", author: { kind: "user" } } as const;
 
 test("each entry says where its text came from, and who sent it", () => {
-  assert.deepEqual([from({ kind: "typed", ...common }), from({ kind: "reply", ...common })], ["Typed in the terminal", "maple"]);
+  assert.deepEqual([from({ kind: "typed", ...common }), from({ kind: "reply", message: null, ...common })], ["Typed in the terminal", "maple"]);
   assert.deepEqual([from(message), from({ ...message, author: { kind: "app" } }), from({ ...message, author: { kind: "bot", bot: 2, name: "pebble" } })], ["You", "The app", "pebble"]);
   assert.equal(from({ kind: "room", ...common, room: 1, roomName: "launch", delivery: 1, state: "finished" }), "Room launch");
   assert.match(said({ kind: "typed", ...common, cutFrom: 90_000 })?.cut ?? "", /90,000 characters/);
