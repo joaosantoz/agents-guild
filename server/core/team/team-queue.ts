@@ -1,11 +1,12 @@
 import { labels } from "../agents/view.ts";
 import { formatAddress } from "../ports/address.ts";
-import { type Delivery, type Held, type Line, type Listed, type Paused, type QueueStore, reasonTexts, type UserMessage } from "../ports/deliveries.ts";
+import { type Delivery, type Held, type Line, type Listed, type Paused, type QueueStore, reasonTexts, type SavedChange, type UserMessage } from "../ports/deliveries.ts";
 import type { SessionBot, SessionStore } from "../ports/sessions.ts";
 import type { Session, Terminal } from "../ports/terminals.ts";
-import { afterEvent } from "./delivery.ts";
+import { afterEvent, type DeliveryEvent, isWaitingToTryAgain } from "./delivery.ts";
 import type { Delivering } from "./delivering.ts";
-import { type WaitReason, whyEachWaits } from "./queue.ts";
+import { mostFailuresInRow } from "./obstacles.ts";
+import { failedTurnsInRow, type WaitReason, whyEachWaits } from "./queue.ts";
 import { isSameTerminal } from "./rules.ts";
 import { seenIn, type SightOptions } from "./seen.ts";
 import { problemWithText } from "./text.ts";
@@ -16,7 +17,7 @@ const keysTogether = 500;
 export type TeamQueueOptions = {
   readonly sight: SightOptions;
   readonly sessions: Pick<SessionStore, "bots" | "bot" | "saveBox">;
-  readonly queue: Pick<QueueStore, "busy" | "botOf" | "line" | "listed" | "waitingOf" | "paused" | "pause" | "change" | "saveUserMessage" | "emptyBox">;
+  readonly queue: Pick<QueueStore, "busy" | "botOf" | "line" | "listed" | "waitingOf" | "paused" | "pause" | "change" | "saveUserMessage" | "emptyBox" | "openOf" | "goOn" | "releasePair">;
   readonly delivering: Delivering;
   readonly terminals: () => readonly Terminal[];
   readonly release: (address: string, createdAtMilliseconds: number) => void;
@@ -29,7 +30,7 @@ export type TeamQueueOptions = {
 export type OpenDelivery = {
   readonly id: number;
   readonly message: number;
-  readonly author: { readonly kind: "user" | "app" } | { readonly kind: "bot"; readonly name: string };
+  readonly author: { readonly kind: "user" | "app" } | { readonly kind: "bot"; readonly bot: number; readonly name: string };
   readonly roomName: string | null;
   readonly text: string;
   readonly createdAtMilliseconds: number;
@@ -38,11 +39,12 @@ export type OpenDelivery = {
   readonly reason: string | null;
   readonly tries: number;
   readonly nextTryAtMilliseconds: number | null;
-  readonly waysOut: readonly ("cancel" | "newTerminal")[];
+  readonly waysOut: readonly ("cancel" | "newTerminal" | "sendAgain" | "tryNow" | "giveUp")[];
 };
 
 export type HeldBox = { readonly because: Held; readonly address: string; readonly createdAtMilliseconds: number; readonly seen: string };
-export type BotQueue = { readonly bot: number; readonly waiting: number; readonly deliveries: readonly OpenDelivery[]; readonly box: HeldBox | null };
+export type BotQueue = { readonly bot: number; readonly waiting: number; readonly deliveries: readonly OpenDelivery[]; readonly box: HeldBox | null; readonly stoppedByFailures: { readonly lastFailureAtMilliseconds: number } | null };
+export type SentAgain = "called" | "joinedWaitingCall" | "notMember" | "arrived" | "notInDoubt" | "unreadable";
 export type Written = ReturnType<QueueStore["saveUserMessage"]> | { readonly kind: "invalidText"; readonly problem: string };
 
 export type TeamQueue = {
@@ -50,6 +52,11 @@ export type TeamQueue = {
   readonly view: () => { readonly pause: Paused | null; readonly bots: readonly BotQueue[] };
   readonly write: (message: UserMessage) => Written;
   readonly cancel: (delivery: number) => boolean;
+  readonly sendAgain: (delivery: number) => Promise<SentAgain>;
+  readonly tryNow: (delivery: number) => boolean;
+  readonly giveUp: (delivery: number) => boolean;
+  readonly goOnWith: (bot: number, lastFailureAtMilliseconds: number) => boolean;
+  readonly releasePair: (bot: number, pair: { readonly other: number; readonly heldAtMilliseconds: number }) => boolean;
   readonly pause: () => void;
   readonly goOn: () => void;
   readonly emptyBox: (bot: number, box: Omit<HeldBox, "because">) => "emptied" | "changed";
@@ -62,10 +69,17 @@ export type TeamQueue = {
 
 const nothingSeen = { hasTypedText: false, terminal: null, status: null } as const;
 
-function waysOutOf({ state, session }: Delivery, line: Line): OpenDelivery["waysOut"] {
+function waysOutOf(delivery: Delivery, line: Line): OpenDelivery["waysOut"] {
+  const { state, session } = delivery;
   if (state === "waiting") return ["cancel"];
+  if (isWaitingToTryAgain(delivery)) return ["tryNow", "giveUp"];
   if (state !== "unconfirmed") return [];
-  return session === line.session?.id ? ["cancel", "newTerminal"] : ["cancel"];
+  return session === line.session?.id ? ["cancel", "sendAgain", "newTerminal"] : ["cancel", "sendAgain"];
+}
+
+function stopOf(line: Line): BotQueue["stoppedByFailures"] {
+  const [last] = line.lastTurns;
+  return last && failedTurnsInRow(line) >= mostFailuresInRow ? { lastFailureAtMilliseconds: last.endedAtMilliseconds } : null;
 }
 
 function openStateOf(state: Delivery["state"]): OpenDelivery["state"] {
@@ -74,7 +88,7 @@ function openStateOf(state: Delivery["state"]): OpenDelivery["state"] {
 }
 
 function authorOf({ delivery: { author }, authorName }: Listed): OpenDelivery["author"] {
-  return author.kind === "bot" ? { kind: "bot", name: authorName ?? "" } : { kind: author.kind };
+  return author.kind === "bot" ? { kind: "bot", bot: author.bot, name: authorName ?? "" } : { kind: author.kind };
 }
 
 function openDeliveryOf(listed: Listed, line: Line, whyWaits: (delivery: Delivery) => WaitReason | null): OpenDelivery {
@@ -120,7 +134,7 @@ export function createTeamQueue({ sight, sessions, queue, delivering, terminals,
     if (!bot) return [];
     const line = queue.line(id, now());
     const whyWaits = reasonsIn(bot, line);
-    return [{ bot: id, waiting: line.waiting.length, deliveries: queue.listed(id, mostListed).map((listed) => openDeliveryOf(listed, line, whyWaits)), box: boxOf(bot, line) }];
+    return [{ bot: id, waiting: line.waiting.length, deliveries: queue.listed(id, mostListed).map((listed) => openDeliveryOf(listed, line, whyWaits)), box: boxOf(bot, line), stoppedByFailures: stopOf(line) }];
   }
 
   const botWith = (isWanted: (session: NonNullable<SessionBot["session"]>) => boolean) => sessions.bots().find((id) => {
@@ -142,6 +156,22 @@ export function createTeamQueue({ sight, sessions, queue, delivering, terminals,
     return result;
   };
 
+  function apply(delivery: number, event: DeliveryEvent): SavedChange | null {
+    const bot = queue.botOf(delivery);
+    const change = queue.change(delivery, (saved, time) => afterEvent(saved, event, time), now());
+    if (change && bot !== null) delivering.look(bot);
+    return change;
+  }
+
+  async function sendAgain(id: number): Promise<SentAgain> {
+    const bot = queue.botOf(id);
+    const delivery = bot === null ? undefined : queue.openOf(bot).find((open) => open.id === id && open.state === "unconfirmed");
+    if (bot === null || !delivery) return "notInDoubt";
+    const search = await delivering.searchAgain(bot, delivery).catch(() => "unreadable" as const);
+    if (search !== "notFound") return search;
+    return apply(id, { kind: "sentAgain" })?.resent?.kind ?? "notInDoubt";
+  }
+
   return {
     changed,
 
@@ -152,11 +182,23 @@ export function createTeamQueue({ sight, sessions, queue, delivering, terminals,
       return problem ? { kind: "invalidText", problem } : queue.saveUserMessage(message, now());
     }),
 
-    cancel: telling((delivery) => {
-      const bot = queue.botOf(delivery);
-      const change = queue.change(delivery, (saved, time) => afterEvent(saved, { kind: "cancelled", by: "user" }, time), now());
-      if (change && bot !== null) delivering.look(bot);
-      return change !== null;
+    cancel: telling((delivery) => apply(delivery, { kind: "cancelled", by: "user" }) !== null),
+    tryNow: telling((delivery) => apply(delivery, { kind: "triedNow" }) !== null),
+    giveUp: telling((delivery) => apply(delivery, { kind: "gaveUp" }) !== null),
+    sendAgain: (delivery) => sendAgain(delivery).finally(changed),
+
+    goOnWith: telling((bot, lastFailureAtMilliseconds) => {
+      const stop = stopOf(queue.line(bot, now()));
+      if (stop?.lastFailureAtMilliseconds !== lastFailureAtMilliseconds) return false;
+      queue.goOn(bot, lastFailureAtMilliseconds);
+      delivering.look(bot);
+      return true;
+    }),
+
+    releasePair: telling((bot, { other, heldAtMilliseconds }) => {
+      const isReleased = queue.releasePair(bot, other, heldAtMilliseconds, now());
+      if (isReleased) [bot, other].forEach(delivering.look);
+      return isReleased;
     }),
 
     pause: telling(() => {

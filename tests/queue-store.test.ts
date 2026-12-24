@@ -295,7 +295,8 @@ test("a pair counts both directions, is held in the claim, and a message of the 
   writeIn(path, `update delivery set state = 'finished', ended_ms = 1 where state = 'sending'; insert into pair_hold (first_bot, second_bot, held_ms) values (1, 2, ${9 * hour})`);
   fromBot(2, "ana");
   assert.equal(claim("four", 9 * hour), null);
-  queue.releasePair(2, 1, 9 * hour);
+  assert.equal(queue.releasePair(2, 1, hour + 11, 9 * hour), false);
+  assert.equal(queue.releasePair(2, 1, 9 * hour, 9 * hour), true);
   assert.deepEqual(rows(holds), [[1, 2, hour + 11, 9 * hour], [1, 2, 9 * hour, 9 * hour]]);
   assert.equal(claim("four", 9 * hour)?.from, "bia");
 });

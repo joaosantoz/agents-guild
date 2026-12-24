@@ -1,0 +1,196 @@
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+import { deliveringWorld, failed } from "./delivering-world.ts";
+
+const second = 1000;
+const minute = 60 * second;
+
+async function worldWith(context: TestContext, names: readonly string[] = ["ana"]) {
+  const world = await deliveringWorld(context, names);
+  const queueOf = (bot = 1) => world.queue().view().bots.find((queue) => queue.bot === bot) ?? assert.fail(`the bot ${bot} has nothing open`);
+  const failTurn = async () => {
+    world.receives(1);
+    world.tell(1, failed(false));
+    world.status(1, "error");
+    world.queue().terminalsChanged();
+    await world.settle();
+    await world.advance(5 * second);
+  };
+  const doubt = async (...texts: readonly string[]) => {
+    texts.forEach((text) => world.queue().write({ project: 1, to: [1], text }));
+    await world.settle();
+    await world.advance(30 * second);
+    assert.equal(world.states()[0], "unconfirmed");
+  };
+  return { ...world, queueOf, failTurn, doubt };
+}
+
+test("send again looks for the mark once more, and only then makes one new delivery, which waits for the empty box", async (context) => {
+  const world = await worldWith(context);
+  await world.doubt("one");
+  assert.deepEqual(world.queueOf().deliveries[0]?.waysOut, ["cancel", "sendAgain", "newTerminal"]);
+  assert.deepEqual(await Promise.all([world.queue().sendAgain(1), world.queue().sendAgain(1)]), ["called", "notInDoubt"]);
+  await world.settle();
+  assert.deepEqual([world.states(), world.terminals.sent.length, world.queueOf().box?.because], [["cancelled", "waiting"], 1, "unconfirmed message"]);
+  world.queue().emptyBox(1, world.queueOf().box ?? assert.fail());
+  await world.settle();
+  assert.deepEqual([world.states(), world.terminals.sent.length], [["cancelled", "sending"], 2]);
+  assert.deepEqual([await world.queue().sendAgain(1), await world.queue().sendAgain(9)], ["notInDoubt", "notInDoubt"]);
+});
+
+test("a message that had arrived isn't sent again, and its turn is followed", async (context) => {
+  const world = await worldWith(context);
+  await world.doubt("one");
+  world.receives(1);
+  assert.equal(await world.queue().sendAgain(1), "arrived");
+  await world.settle();
+  assert.deepEqual([world.states(), world.terminals.sent.length], [["arrived"], 1]);
+  assert.equal(await world.queue().sendAgain(1), "notInDoubt");
+});
+
+test("a conversation that can't be read, or that never answers, sends nothing again", async (context) => {
+  const world = await worldWith(context);
+  await world.doubt("one");
+  world.broken.conversations = true;
+  assert.equal(await world.queue().sendAgain(1), "unreadable");
+  world.broken.conversations = false;
+  const never = context.mock.method(world.conversations, "find", () => new Promise<never>(() => undefined));
+  const asked = world.queue().sendAgain(1);
+  await world.advance(30 * second);
+  assert.equal(await asked, "unreadable");
+  never.mock.restore();
+  assert.deepEqual([world.states(), world.terminals.sent.length], [["unconfirmed"], 1]);
+});
+
+test("a message that the user cancels while the app looks for its mark isn't sent again", async (context) => {
+  const world = await worldWith(context);
+  await world.doubt("one");
+  const asked = world.queue().sendAgain(1);
+  world.queue().cancel(1);
+  assert.equal(await asked, "notInDoubt");
+  assert.deepEqual(world.states(), ["cancelled"]);
+});
+
+test("try now sends the next try at once, and give up ends the message and lets the next one go", async (context) => {
+  const world = await worldWith(context);
+  world.queue().write({ project: 1, to: [1], text: "one" });
+  world.queue().write({ project: 1, to: [1], text: "two" });
+  await world.settle();
+  assert.deepEqual([world.queue().tryNow(1), world.queue().giveUp(1), world.queue().tryNow(9)], [false, false, false]);
+  await world.failTurn();
+  assert.deepEqual([world.queueOf().deliveries[0]?.waysOut, world.terminals.sent.length], [["tryNow", "giveUp"], 1]);
+  assert.equal(world.queue().tryNow(1), true);
+  await world.settle();
+  assert.equal(world.terminals.sent.length, 2);
+  await world.failTurn();
+  assert.equal(world.queue().giveUp(1), true);
+  await world.settle();
+  assert.deepEqual([world.states(), world.reasons()[0]], [["failed", "sending"], "the user gave up"]);
+  assert.match(world.terminals.sent[2]?.text ?? "", /two/);
+});
+
+test("a try that is asked for now still waits for a paused team", async (context) => {
+  const world = await worldWith(context);
+  world.queue().write({ project: 1, to: [1], text: "one" });
+  await world.settle();
+  await world.failTurn();
+  world.queue().pause();
+  assert.equal(world.queue().tryNow(1), true);
+  await world.settle();
+  await world.advance(minute);
+  assert.equal(world.terminals.sent.length, 1);
+  world.queue().goOn();
+  await world.settle();
+  assert.equal(world.terminals.sent.length, 2);
+});
+
+test("after two failed turns the user lets the bot go on, only for the failures that the page showed", async (context) => {
+  const world = await worldWith(context, ["ana", "bia"]);
+  const fail = (at: number) => world.write(`insert into message (project, author, text, created_ms) values (1, 'user', 'x', 1); insert into delivery (message, project, bot) select max(id), 1, 1 from message;
+    insert into mark (text, delivery, kind, sending_ms) select 'old ${at}', max(id), 'message', 1 from delivery; update delivery set state = 'failed', session = 1, mark = 'old ${at}', sending_ms = 1, ended_ms = ${at} where id = (select max(id) from delivery)`);
+  fail(10);
+  world.queue().pause();
+  world.fromBot(2, 1);
+  assert.equal(world.queueOf().stoppedByFailures, null);
+  fail(20);
+  world.queue().goOn();
+  await world.settle();
+  assert.deepEqual([world.queueOf().stoppedByFailures, world.queueOf().deliveries[0]?.waitsBecause?.kind], [{ lastFailureAtMilliseconds: 20 }, "twoFailedTurns"]);
+  fail(30);
+  assert.deepEqual([world.queue().goOnWith(1, 20), world.queue().goOnWith(2, 20)], [false, false]);
+  await world.settle();
+  assert.equal(world.terminals.sent.length, 0);
+  assert.equal(world.queue().goOnWith(1, 30), true);
+  await world.settle();
+  assert.deepEqual([world.terminals.sent.length, world.queue().goOnWith(1, 30)], [1, false]);
+});
+
+test("a held pair is released for both bots, only for the hold that the page showed", async (context) => {
+  const world = await worldWith(context, ["ana", "bia"]);
+  world.write("insert into pair_hold (first_bot, second_bot, held_ms) values (1, 2, 5)");
+  world.fromBot(1, 2);
+  world.fromBot(2, 1);
+  await world.look(1, 2);
+  const [delivery] = world.queueOf(2).deliveries;
+  assert.deepEqual([delivery?.waitsBecause, delivery?.author], [{ kind: "pairHeld", sinceMilliseconds: 5 }, { kind: "bot", bot: 1, name: "ana" }]);
+  assert.deepEqual([world.queue().releasePair(2, { other: 1, heldAtMilliseconds: 4 }), world.terminals.sent.length], [false, 0]);
+  assert.equal(world.queue().releasePair(2, { other: 1, heldAtMilliseconds: 5 }), true);
+  await world.settle();
+  assert.deepEqual(world.terminals.sent.map(({ to }) => to).toSorted(), ["t1", "t2"]);
+  assert.equal(world.queue().releasePair(2, { other: 1, heldAtMilliseconds: 5 }), false);
+});
+
+test("with the team paused each action is saved, and nothing is typed until the user continues", async (context) => {
+  const inDoubt = await worldWith(context);
+  await inDoubt.doubt("one");
+  inDoubt.queue().pause();
+  assert.equal(await inDoubt.queue().sendAgain(1), "called");
+  inDoubt.queue().emptyBox(1, inDoubt.queueOf().box ?? assert.fail());
+  await inDoubt.settle();
+  await inDoubt.advance(minute);
+  assert.deepEqual([inDoubt.states(), inDoubt.terminals.sent.length], [["cancelled", "waiting"], 1]);
+  inDoubt.queue().goOn();
+  await inDoubt.settle();
+  assert.equal(inDoubt.terminals.sent.length, 2);
+
+  const failing = await worldWith(context);
+  failing.queue().write({ project: 1, to: [1], text: "one" });
+  await failing.settle();
+  await failing.failTurn();
+  failing.queue().write({ project: 1, to: [1], text: "two" });
+  failing.queue().pause();
+  assert.deepEqual([failing.queue().giveUp(1), failing.queue().giveUp(1), failing.queue().tryNow(1)], [true, false, false]);
+  await failing.settle();
+  assert.deepEqual([failing.states(), failing.terminals.sent.length], [["failed", "waiting"], 1]);
+
+  const pair = await worldWith(context, ["ana", "bia"]);
+  pair.write("insert into pair_hold (first_bot, second_bot, held_ms) values (1, 2, 5)");
+  pair.fromBot(1, 2);
+  pair.queue().pause();
+  assert.equal(pair.queue().releasePair(1, { other: 2, heldAtMilliseconds: 5 }), true);
+  await pair.settle();
+  assert.equal(pair.terminals.sent.length, 0);
+  pair.queue().goOn();
+  await pair.settle();
+  assert.equal(pair.terminals.sent.length, 1);
+});
+
+test("try now pressed twice sends one try, and is refused while that try runs", async (context) => {
+  const world = await worldWith(context);
+  world.queue().write({ project: 1, to: [1], text: "one" });
+  await world.settle();
+  await world.failTurn();
+  assert.deepEqual([world.queue().tryNow(1), world.queue().tryNow(1)], [true, true]);
+  await world.settle();
+  assert.deepEqual([world.terminals.sent.length, world.queue().tryNow(1), world.queue().giveUp(1)], [2, false, false]);
+});
+
+test("when the first message arrives after \"send again\", the new one still waits for the box, where the user can cancel it", async (context) => {
+  const world = await worldWith(context);
+  await world.doubt("one");
+  assert.equal(await world.queue().sendAgain(1), "called");
+  world.receives(1);
+  await world.look(1);
+  await world.settle();
+  assert.deepEqual([world.states(), world.terminals.sent.length, world.queue().cancel(2)], [["cancelled", "waiting"], 1, true]);
+});

@@ -283,9 +283,9 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
         return row ? { sinceMilliseconds: Number(row["paused_ms"]), because: row["paused_because"] === "firstStart" ? "firstStart" : "user", willGoOut: Number(row["waiting"]) } : null;
       },
       pause: (sinceMilliseconds) => write("update team set paused_ms = ?, paused_because = ?", sinceMilliseconds, sinceMilliseconds === null ? null : "user"),
-      goOn: (bot, nowMilliseconds) => write("update bot set went_on_ms = ? where id = ?", nowMilliseconds, bot),
+      goOn: (bot, lastFailureAtMilliseconds) => write("update bot set went_on_ms = max(coalesce(went_on_ms, 0), ?) where id = ?", lastFailureAtMilliseconds, bot),
       emptyBox: (session) => write("update session set held = null where id = ?", session),
-      releasePair: (bot, other, nowMilliseconds) => write("update pair_hold set released_ms = ? where first_bot = ? and second_bot = ? and released_ms is null", nowMilliseconds, ...pairOf(bot, other)),
+      releasePair: (bot, other, heldAtMilliseconds, nowMilliseconds) => Number(database.prepare("update pair_hold set released_ms = ? where first_bot = ? and second_bot = ? and held_ms = ? and released_ms is null").run(nowMilliseconds, ...pairOf(bot, other), heldAtMilliseconds).changes) > 0,
     },
   };
 }
