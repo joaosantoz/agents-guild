@@ -6,6 +6,7 @@ import type { BotSession, SessionBot, SessionStore } from "../ports/sessions.ts"
 import type { Store } from "../ports/store.ts";
 import { type Session, type Terminal, TerminalsError, type Terminals } from "../ports/terminals.ts";
 import { labels } from "../agents/view.ts";
+import { instructionsFile, unreadAtStart } from "./instructions-file.ts";
 import { agentIn, type BotState, botStateOf, countedMilliseconds, foldersOf, hasLabelsOf, isHere, isSameTerminal, labelsOf, mostOpenings, type Obstacle, type Problem, terminalName, wasClosedOnPurpose } from "./rules.ts";
 
 const longestDoubt = 10_000;
@@ -18,7 +19,7 @@ export type SessionsOptions = {
   readonly store: Pick<Store, "removeBot">;
   readonly sessions: SessionStore;
   readonly terminals: Pick<Terminals, "list" | "read" | "open" | "close">;
-  readonly folders: Pick<Folders, "realPath">;
+  readonly folders: Pick<Folders, "realPath" | "digestOf">;
   readonly agents: readonly Agent[];
   readonly programs: ReadonlyMap<string, TeamProgram>;
   readonly now: () => number;
@@ -80,7 +81,8 @@ export function createSessions({ team, store, sessions, terminals, folders, agen
 
   async function openTerminal(bot: SessionBot, agent: TeamAgent, resumed: string | null): Promise<void> {
     const conversation = resumed ?? newConversation();
-    const session = sessions.begin(bot.id, conversation, now());
+    const instructions = (await folders.digestOf(bot.folder, instructionsFile)) ?? unreadAtStart;
+    const session = sessions.begin(bot.id, conversation, now(), instructions);
     const opening = await terminals.open({
       machine: null,
       name: terminalName(team, bot.id),

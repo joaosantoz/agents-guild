@@ -119,7 +119,6 @@ export type Decide = (delivery: Delivery, nowMilliseconds: number) => Change | n
 export type NotesRules = {
   readonly mostRead: number;
   readonly partOf: (notes: readonly Note[], total: number, folder: string) => string;
-  readonly withNotes: (text: string, part: string) => string | null;
 };
 
 export type DeliveryRules = QuoteRules & {
@@ -132,6 +131,8 @@ export type DeliveryRules = QuoteRules & {
   readonly textToSend: (text: string, header: { readonly mark: string; readonly from: string; readonly quote?: string | null }) => string;
   readonly textToGoOn: (mark: string) => string;
   readonly notes: NotesRules;
+  readonly instructionsPartOf: (folder: string) => string;
+  readonly withPart: (text: string, part: string) => string | null;
   readonly pairWindowMilliseconds: number;
   readonly longestWaitMilliseconds: number;
 };
@@ -145,7 +146,7 @@ export type Sent = {
   readonly message: number;
   readonly room: { readonly id: number; readonly name: string } | null;
   readonly state: DeliveryState;
-  readonly notes: string | null;
+  readonly parts: string | null;
 };
 
 export type UserMessage = { readonly request?: string; readonly project: number; readonly to: readonly number[]; readonly text: string; readonly quoted?: number | null };
@@ -176,7 +177,7 @@ export interface QueueStore {
   openOf(bot: number): readonly Delivery[];
   cancelledInDoubt(bot: number): readonly Delivery[];
   hasWaiting(bot: number): boolean;
-  claim(bot: number, choose: (line: Line) => Choice, nowMilliseconds: number): Letter | null;
+  claim(bot: number, choose: (line: Line) => Choice, nowMilliseconds: number, instructions?: string | null): Letter | null;
   change(delivery: number, decide: Decide, nowMilliseconds: number): SavedChange | null;
   busy(): readonly number[];
   botOf(delivery: number): number | null;

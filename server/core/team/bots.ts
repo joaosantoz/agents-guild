@@ -1,6 +1,7 @@
 import type { Folders } from "../ports/folders.ts";
 import type { SessionStore } from "../ports/sessions.ts";
 import type { NewBot, Store } from "../ports/store.ts";
+import { instructionsFile } from "./instructions-file.ts";
 import type { TeamProgram } from "./sessions.ts";
 
 export type CreationOptions = {
@@ -29,7 +30,7 @@ export function createBotCreation({ store, sessions, folders, programs, instruct
     const creation = store.createBot(request, now());
     if (creation.kind !== "created") return creation;
     const { name: savedName, folder } = sessions.bot(creation.id) ?? request;
-    const files = [{ name: "AGENTS.md", text: instructionsOf(savedName) }, ...program.agent.instructionFiles];
+    const files = [{ name: instructionsFile, text: instructionsOf(savedName) }, ...program.agent.instructionFiles];
     const written = await Promise.allSettled(files.map(({ name, text }) => folders.createFile(folder, name, text)));
     return { kind: "created", id: creation.id, instructions: instructionsAfter(written) };
   };

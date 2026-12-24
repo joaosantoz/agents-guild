@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onUnmounted, ref, shallowRef } from "vue";
+import { computed, defineAsyncComponent, onUnmounted, ref, shallowRef, watch } from "vue";
 import type { ApplicationState } from "../contract/state.ts";
 import AgentList from "./agents/AgentList.vue";
 import { attentionText, receivedTimes, rowsOf, type AgentRow, type ReceivedTimes } from "./agents/rows.ts";
@@ -7,6 +7,7 @@ import { saveSeenTurns, storedTurns, type SeenTurns } from "./agents/seen.ts";
 import { askServer, followServer, serverAt, type Connection } from "./connection.ts";
 import { chosenBot } from "./conversation/chosen.ts";
 import { noticesOf } from "./notices.ts";
+import { isNew, saveTab, storedTab, type Tab } from "./rooms/seen.ts";
 import TaskForm from "./tasks/TaskForm.vue";
 import TeamSection from "./team/TeamSection.vue";
 import { layoutFor, opened, type Layout, type OpenTerminal } from "./terminals/open.ts";
@@ -15,6 +16,7 @@ import WorkspaceList from "./workspaces/WorkspaceList.vue";
 const TerminalGrid = defineAsyncComponent(() => import("./terminals/TerminalGrid.vue"));
 const BoardSection = defineAsyncComponent(() => import("./board/BoardSection.vue"));
 const NotesSection = defineAsyncComponent(() => import("./notes/NotesSection.vue"));
+const RoomsSection = defineAsyncComponent(() => import("./rooms/RoomsSection.vue"));
 const ConversationSection = defineAsyncComponent(() => import("./conversation/ConversationSection.vue"));
 
 const { token } = defineProps<{ readonly token: string | null }>();
@@ -29,12 +31,17 @@ const layout = ref<Layout>(1);
 const isTaskOpen = ref(false);
 const board = ref<"closed" | "shown" | "hidden">("closed");
 const notes = ref<"closed" | "shown" | "hidden">("closed");
+const tab = ref<Tab>(storedTab(localStorage));
+const hasOpenedRooms = ref(tab.value === "rooms");
+const seenRooms = ref(0);
+const hasNewInRooms = computed(() => seenRooms.value >= 0 && (state.value?.rooms ?? []).some((room) => isNew(room, localStorage)));
 const ask = (path: string, body?: unknown) => askServer(path, token ?? "", body);
 
 const rows = computed(() => rowsOf(state.value?.agents ?? [], received.value, now.value, seen.value));
 const remote = computed(() => rows.value.filter(({ isRemote }) => isRemote));
 const local = computed(() => rows.value.filter(({ isRemote }) => !isRemote));
 const localAttention = computed(() => attentionText(local.value));
+const attention = computed(() => attentionText(rows.value));
 const notices = computed(() => noticesOf(connection.value, state.value));
 
 function show(next: ApplicationState): void {
@@ -43,6 +50,27 @@ function show(next: ApplicationState): void {
   state.value = next;
   see();
 }
+
+function choose(next: Tab): void {
+  tab.value = next;
+  hasOpenedRooms.value ||= next === "rooms";
+  saveTab(next, localStorage);
+}
+
+function toggled(view: "closed" | "shown" | "hidden"): "shown" | "hidden" {
+  const isHiding = view === "shown" && tab.value === "chats";
+  choose("chats");
+  return isHiding ? "hidden" : "shown";
+}
+
+function openTask(): void {
+  choose("chats");
+  isTaskOpen.value = true;
+}
+
+watch(chosenBot, (bot) => {
+  if (bot !== null) choose("chats");
+});
 
 function see(): void {
   const agents = state.value?.agents ?? [];
@@ -80,41 +108,48 @@ onUnmounted(() => {
   <header>
     <h1>agents-guild</h1>
     <div class="headerActions">
-      <button v-if="state?.team" type="button" :aria-pressed="board === 'shown'" @click="board = board === 'shown' ? 'hidden' : 'shown'">Board</button>
-      <button v-if="state?.team" type="button" :aria-pressed="notes === 'shown'" @click="notes = notes === 'shown' ? 'hidden' : 'shown'">Notes</button>
-      <button v-if="state && !isTaskOpen" type="button" @click="isTaskOpen = true">New task</button>
+      <button v-if="state?.team" type="button" :aria-pressed="board === 'shown' && tab === 'chats'" @click="board = toggled(board)">Board</button>
+      <button v-if="state?.team" type="button" :aria-pressed="notes === 'shown' && tab === 'chats'" @click="notes = toggled(notes)">Notes</button>
+      <button v-if="state && (!isTaskOpen || (state.team && tab === 'rooms'))" type="button" @click="openTask">New task</button>
     </div>
   </header>
   <div role="status" class="notices">
     <p v-for="notice in notices" :key="notice" class="notice">{{ notice }}</p>
   </div>
   <TerminalGrid v-if="token !== null && terminals.length" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" @close="close" @layout="arrange" />
+  <nav v-if="state?.team" class="tabs" aria-label="Views">
+    <button type="button" :aria-pressed="tab === 'chats'" @click="choose('chats')">Chats<span v-if="attention" class="attention"> {{ attention }}</span></button>
+    <button type="button" :aria-pressed="tab === 'rooms'" @click="choose('rooms')">Rooms<span v-if="hasNewInRooms" class="attention"> new</span></button>
+  </nav>
   <main v-if="state">
-    <TaskForm v-if="isTaskOpen" :ask="ask" :workspaces="state.workspaces" :now="now" @close="isTaskOpen = false" />
-    <section v-if="state.coder.kind !== 'off'">
-      <h2>Workspaces</h2>
-      <WorkspaceList v-if="state.workspaces.length" :workspaces="state.workspaces" :agents="state.agents" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :ask="ask" />
-      <p v-else-if="state.coder.kind === 'checking'" class="empty">Asking Coder…</p>
-      <p v-else-if="state.coder.kind === 'ready'" class="empty">No workspaces.</p>
-      <p v-else class="empty">Unknown while Coder doesn't answer.</p>
-    </section>
-    <BoardSection v-if="board !== 'closed' && state.team" v-show="board === 'shown'" :team="state.team" :mark="state.board" :is-shown="board === 'shown'" :ask="ask" />
-    <NotesSection v-if="notes !== 'closed' && state.team" v-show="notes === 'shown'" :team="state.team" :mark="state.notes" :is-shown="notes === 'shown'" :now="now" :ask="ask" />
-    <ConversationSection v-if="state.team && chosenBot !== null" :team="state.team" :ask="ask" />
-    <TeamSection v-if="state.team" :team="state.team" :rows="rows" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :now="now" :ask="ask" @open="open" />
-    <section>
-      <h2>Agents in workspaces</h2>
-      <AgentList v-if="remote.length" :rows="remote" :ask="ask" @open="open" />
-      <p v-else-if="state.terminals === 'connected'" class="empty">No agents.</p>
-    </section>
-    <details v-if="local.length">
-      <summary>
-        <h2>Agents on this computer</h2>
-        <span class="count">{{ local.length }}</span>
-        <span v-if="localAttention" class="attention">{{ localAttention }}</span>
-      </summary>
-      <AgentList :rows="local" :ask="ask" @open="open" />
-    </details>
+    <RoomsSection v-if="hasOpenedRooms && state.team" v-show="tab === 'rooms'" :team="state.team" :rooms="state.rooms" :is-shown="tab === 'rooms'" :ask="ask" @seen="seenRooms += 1" />
+    <div v-show="tab === 'chats' || !state.team" class="chats">
+      <TaskForm v-if="isTaskOpen" :ask="ask" :workspaces="state.workspaces" :now="now" @close="isTaskOpen = false" />
+      <section v-if="state.coder.kind !== 'off'">
+        <h2>Workspaces</h2>
+        <WorkspaceList v-if="state.workspaces.length" :workspaces="state.workspaces" :agents="state.agents" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :ask="ask" />
+        <p v-else-if="state.coder.kind === 'checking'" class="empty">Asking Coder…</p>
+        <p v-else-if="state.coder.kind === 'ready'" class="empty">No workspaces.</p>
+        <p v-else class="empty">Unknown while Coder doesn't answer.</p>
+      </section>
+      <BoardSection v-if="board !== 'closed' && state.team" v-show="board === 'shown'" :team="state.team" :mark="state.board" :is-shown="board === 'shown'" :ask="ask" />
+      <NotesSection v-if="notes !== 'closed' && state.team" v-show="notes === 'shown'" :team="state.team" :mark="state.notes" :is-shown="notes === 'shown'" :now="now" :ask="ask" />
+      <ConversationSection v-if="state.team && chosenBot !== null" :team="state.team" :ask="ask" />
+      <TeamSection v-if="state.team" :team="state.team" :rows="rows" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :now="now" :ask="ask" @open="open" />
+      <section>
+        <h2>Agents in workspaces</h2>
+        <AgentList v-if="remote.length" :rows="remote" :ask="ask" @open="open" />
+        <p v-else-if="state.terminals === 'connected'" class="empty">No agents.</p>
+      </section>
+      <details v-if="local.length">
+        <summary>
+          <h2>Agents on this computer</h2>
+          <span class="count">{{ local.length }}</span>
+          <span v-if="localAttention" class="attention">{{ localAttention }}</span>
+        </summary>
+        <AgentList :rows="local" :ask="ask" @open="open" />
+      </details>
+    </div>
   </main>
   <p v-else-if="connection === 'connecting'" class="empty">Connecting…</p>
 </template>

@@ -171,7 +171,7 @@ test("the server of a team owns its database, makes the copy of the day and clos
   await until(() => states.at(-1)?.terminals === "connected" && readdirSync(`${folder}/copies`).some((name) => /^team-[\d-]+\.db$/.test(name)));
   assert.equal(failure(session, configure(session, { port: await freePort(), team: { folder } })), "team.folder: Another server already runs this team\n");
   assert.equal(await stop("SIGTERM"), 0);
-  assert.deepEqual(readdirSync(folder).toSorted(), ["bin", "copies", "owner.db", "team.db"]);
+  assert.deepEqual(readdirSync(folder).toSorted(), ["bin", "copies", "owner.db", "search.db", "team.db"]);
 });
 
 test("a folder of the team that others can open stops the start", async (context) => {

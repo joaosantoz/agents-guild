@@ -58,7 +58,7 @@ function sentOf(row: Row): Sent {
     message: Number(row["message"]),
     room: row["room"] === null ? null : { id: Number(row["room"]), name: String(row["room_name"]) },
     state,
-    notes: [row["notes_text"], row["quote_text"]].map(textOrNull).join("") || null,
+    parts: [row["instructions_text"], row["notes_text"], row["quote_text"]].map(textOrNull).join("") || null,
   };
 }
 
@@ -156,7 +156,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       state, session, mark?.text ?? null, mark?.sendingAtMilliseconds ?? null, reason && reasonTexts[reason.kind], reason?.detail ?? null, arrivedAtMilliseconds, endedAtMilliseconds, retries.tries, retries.nextAtMilliseconds, retries.permanentFailures, retries.unknownSinceMilliseconds, id,
     );
     before.marks.filter(({ text }) => !marks.some((other) => other.text === text)).forEach(({ text }) => write("update mark set refused_ms = ? where text = ?", nowMilliseconds, text));
-    if (before.state === "arrived" && state === "unconfirmed") write("update mark set notes = null where delivery = ?", id);
+    if (before.state === "arrived" && state === "unconfirmed") write("update mark set notes = null, instructions_hash = null where delivery = ?", id);
     if (inRoom) write("update delivery set answer = ? where id = ?", inRoom.message, id);
     inRoom?.told?.bots.forEach((bot) => writeAsApp(projectOf(bot), bot, inRoom.told?.text ?? "", nowMilliseconds));
     if (answer !== null && room === null) write("update delivery set answer = ? where id = ?", insert("insert into message (project, author, author_bot, text, created_ms) select project, 'bot', bot, ?, ? from delivery where id = ?", answer, nowMilliseconds, id), id);
@@ -238,15 +238,29 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     return listed.kind === "notes" ? { number, part: rules.notes.partOf(listed.notes, active, folder) } : null;
   }
 
-  function withNotes(text: string, mark: string, session: number): string {
-    const changed = changedNotes(session);
-    const whole = changed && rules.notes.withNotes(text, changed.part);
-    if (!whole) return text;
-    write("update mark set notes = ?, notes_text = ? where text = ?", changed.number, changed.part, mark);
-    return whole;
+  function noticeOfInstructions(session: number, read: string | null): string | null {
+    if (read === null) return null;
+    const row = one("select bot.folder, session.instructions_hash from session join bot on bot.id = session.bot where session.id = ?", session);
+    const last = one(
+      "select case when mark.arrived_ms is not null then mark.instructions_hash end as told from mark join delivery on delivery.id = mark.delivery where delivery.session = ? and mark.instructions_text is not null and mark.refused_ms is null order by mark.sending_ms desc, delivery.id desc limit 1",
+      session,
+    );
+    const atStart = textOrNull(row?.["instructions_hash"]);
+    if (atStart === null) write("update session set instructions_hash = ? where id = ?", read, session);
+    return (last ? last["told"] : (atStart ?? read)) === read ? null : rules.instructionsPartOf(String(row?.["folder"]));
   }
 
-  function letterOf(delivery: Delivery): Letter {
+  function withParts(text: string, mark: string, session: number, instructions: string | null): string {
+    const notice = noticeOfInstructions(session, instructions);
+    const withNotice = notice === null ? null : rules.withPart(text, notice);
+    if (withNotice !== null) write("update mark set instructions_hash = ?, instructions_text = ? where text = ?", instructions, notice, mark);
+    const changed = changedNotes(session);
+    const withNotes = changed && rules.withPart(text, `${withNotice === null ? "" : notice}${changed.part}`);
+    if (changed && withNotes !== null) write("update mark set notes = ?, notes_text = ? where text = ?", changed.number, changed.part, mark);
+    return withNotes ?? withNotice ?? text;
+  }
+
+  function letterOf(delivery: Delivery, instructions: string | null): Letter {
     const row = one("select message.id, message.text, message.author, bot.name from delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot where delivery.id = ?", delivery.id);
     const { text: mark = "", kind = "message" } = delivery.marks.at(-1) ?? {};
     const room = roomOf(delivery.id);
@@ -256,18 +270,18 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       return rules.textToSend(String(row?.["text"]), { mark, from: String(row?.["name"] ?? row?.["author"]), quote });
     };
     const textOfMessage = () => (room === null ? textOfDirect() : rooms.textFor(delivery.id, room, mark));
-    const text = kind === "goOn" ? rules.textToGoOn(mark) : withNotes(textOfMessage(), mark, Number(delivery.session));
+    const text = kind === "goOn" ? rules.textToGoOn(mark) : withParts(textOfMessage(), mark, Number(delivery.session), instructions);
     return { delivery, message: Number(row?.["id"]), text };
   }
 
-  function claim(bot: number, { claimed, holdsPairsWith, passes, startsCount }: Choice, line: Line, nowMilliseconds: number): Letter | null {
+  function claim(bot: number, { claimed, holdsPairsWith, passes, startsCount }: Choice, line: Line, instructions: string | null, nowMilliseconds: number): Letter | null {
     holdsPairsWith.forEach((other) => write("insert into pair_hold (first_bot, second_bot, held_ms) values (?, ?, ?)", ...pairOf(bot, other), nowMilliseconds));
     if (startsCount) write("update team set counting_since_ms = ? where counting_since_ms is null", nowMilliseconds);
     passes.forEach((delivery) => rooms.pass(delivery, nowMilliseconds));
     const before = [line.open, ...line.waiting].find((delivery) => delivery?.id === claimed?.delivery.id);
     if (!claimed || !before) return null;
     save(before, claimed, nowMilliseconds);
-    return letterOf(claimed.delivery);
+    return letterOf(claimed.delivery, instructions);
   }
 
   const releasePairsOf = (bot: number, nowMilliseconds: number) => write("update pair_hold set released_ms = ?1 where released_ms is null and ?2 in (first_bot, second_bot)", nowMilliseconds, bot);
@@ -287,7 +301,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     queue: {
       sentWith: (bot, marks) =>
         all(
-          "select mark.text as mark, mark.kind, mark.notes_text, mark.quote_text, delivery.id as delivery, delivery.state, message.id as message, message.text, message.author, message.author_bot, bot.name, delivery.room, room.name as room_name from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot left join room on room.id = delivery.room where delivery.bot = ? and mark.text in (select value from json_each(?))",
+          "select mark.text as mark, mark.kind, mark.instructions_text, mark.notes_text, mark.quote_text, delivery.id as delivery, delivery.state, message.id as message, message.text, message.author, message.author_bot, bot.name, delivery.room, room.name as room_name from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot left join room on room.id = delivery.room where delivery.bot = ? and mark.text in (select value from json_each(?))",
           bot, JSON.stringify(marks),
         ).map(sentOf),
 
@@ -301,11 +315,11 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
       hasWaiting: (bot) => one("select 1 from delivery where bot = ? and ended_ms is null and state = 'waiting'", bot) !== undefined,
 
-      claim: (bot, choose, nowMilliseconds) =>
+      claim: (bot, choose, nowMilliseconds, instructions = null) =>
         inTransaction(database, () => {
           rooms.undeliverableOf(bot).forEach(({ delivery, because }) => changeAll("delivery.id = ?", delivery, rules.rooms.closed(because), nowMilliseconds));
           const line = lineOf(bot, nowMilliseconds);
-          return claim(bot, choose(line), line, nowMilliseconds);
+          return claim(bot, choose(line), line, instructions, nowMilliseconds);
         }),
 
       change: (delivery, decide, nowMilliseconds) => inTransaction(database, () => changeAll("delivery.id = ?", delivery, decide, nowMilliseconds)[0] ?? null),
