@@ -483,7 +483,7 @@ Before the queue asks this function and the count begins, these parts have to be
 
 - **The start of the count is saved,** so that a server that starts again doesn't begin the 2 minutes again.
 - **A call made late has its own time.** The database doesn't save when the user pressed "Call again" or made a call over the limit, so today the function counts from the message. Two bots called again after 10 minutes would both be `passed` at once, and neither would wait for the other.
-- **A bot that starts to answer inside its turn has 2 minutes from that start,** once for each call. Today, a bot that is turned off or held in the middle of its turn shortens the time of the next one.
+- **A lost turn is saved, and the next bot has 2 whole minutes from then.** Today, a bot that is turned off or held in the middle of its turn shortens the time of the next one.
 - **A bot with a question open from other work is passed over at once.** Today it takes its 2 minutes.
 - **A bot that lost its turn doesn't take it back.** Today, a bot that was turned on, was released or ended another turn returns to its place. With the first of four bots off, the fourth is `next` after 5 minutes. If the first is turned on then, the third is `next` again and the fourth waits.
 
