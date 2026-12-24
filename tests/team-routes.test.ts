@@ -25,7 +25,7 @@ async function teamServer(context: TestContext, started: Session) {
   ["ana", "bia", "bin"].forEach((name) => mkdirSync(`${folder}/${name}`));
   writeFileSync(`${folder}/bin/claude`, `#!/bin/sh\nprintf '\\033]7501;state=idle:app=claude-code\\033\\\\'\nexec sleep 60\n`);
   chmodSync(`${folder}/bin/claude`, 0o700);
-  const server = await run(context, session, { team: { folder: `${folder}/team` }, agents: { droid: [`${folder}/droid`], "claude-small": [`${folder}/bin/claude`, "--model", "small"] } });
+  const server = await run(context, session, { team: { folder: `${folder}/team`, user: "zoe" }, agents: { droid: [`${folder}/droid`], "claude-small": [`${folder}/bin/claude`, "--model", "small"] } });
   const headers = { Authorization: `Bearer ${server.token}`, Origin: server.origin, "Content-Type": "application/json" };
   const get = async (path: string) => (await fetch(`${server.origin}${path}`, { headers })).json();
   const post = async (path: string, body: object = {}) => {
@@ -141,4 +141,13 @@ test("Claude Code isn't offered for a new task, and a server without a team has 
   assert.equal(other.states.at(-1)?.team, null);
   const response = await fetch(`${other.origin}/api/team/projects`, { method: "POST", headers: { Authorization: `Bearer ${other.token}`, Origin: other.origin, "Content-Type": "application/json" }, body: "{}" });
   assert.equal(response.status, 404);
+});
+
+test("the server keeps the name of the user from the bots, and has the routes of the questions", async (context) => {
+  const { post, bot } = await teamServer(context, fakeSession(context));
+  const taken = await post("bots", bot("ana", { name: "Zoe" }));
+  assert.deepEqual([taken.status, taken.code], [409, "name_of_user"]);
+  assert.equal((await post("bots", bot("ana"))).status, 201);
+  assert.equal((await post("bots/1/rename", { name: "zoe" })).code, "name_of_user");
+  assert.equal((await post("inbox/calls/1/done")).code, "call_not_found");
 });
