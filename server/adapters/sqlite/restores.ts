@@ -1,0 +1,82 @@
+import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
+import type { DeliveryState } from "../../core/ports/deliveries.ts";
+import type { RestoredMessage, RestoreStore } from "../../core/ports/restores.ts";
+import { inTransaction } from "./rows.ts";
+
+type Row = Readonly<Record<string, SQLOutputValue>>;
+
+const longestListed = 300;
+const textOrNull = (value: SQLOutputValue | undefined): string | null => (typeof value === "string" ? value : null);
+
+export function saveRestore(database: DatabaseSync, nowMilliseconds: number): void {
+  const { lastInsertRowid } = database.prepare("insert into restore (restored_ms) values (?)").run(nowMilliseconds);
+  database
+    .prepare("insert into restored_delivery (delivery, restore, outcome) select id, ?, case state when 'waiting' then 'cancelled' else 'in doubt' end from delivery where state in ('waiting', 'sending') and ended_ms is null")
+    .run(lastInsertRowid);
+}
+
+const authorOf = (value: SQLOutputValue | undefined): RestoredMessage["author"] => (value === "bot" || value === "app" ? value : "user");
+
+const messageOf = (row: Row): RestoredMessage => ({
+  delivery: Number(row["delivery"]),
+  outcome: row["outcome"] === "cancelled" ? "cancelled" : "inDoubt",
+  author: authorOf(row["author"]),
+  authorName: textOrNull(row["author_name"]),
+  bot: { id: Number(row["bot"]), name: String(row["bot_name"]), isOn: row["is_on"] === 1, isRemoved: row["is_removed"] === 1 },
+  room: row["room_name"] === null ? null : { name: String(row["room_name"]), isRemoved: row["is_room_removed"] === 1, hasBot: row["is_member"] === 1 },
+  text: String(row["text"]),
+  createdAtMilliseconds: Number(row["created_ms"]),
+  now: { state: String(row["state"]) as DeliveryState, reason: [textOrNull(row["reason"]), textOrNull(row["reason_detail"])].filter(Boolean).join(": ") || null },
+  isSentAgain: row["sent_again"] !== null,
+});
+
+export function createRestoreStore(database: DatabaseSync): RestoreStore {
+  const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
+  const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
+  const run = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).run(...values);
+
+  return {
+    restores: () =>
+      all(
+        `select restore.id, restore.restored_ms, restore.seen_ms, count(*) filter (where outcome = 'cancelled') as cancelled, count(*) filter (where outcome = 'in doubt') as in_doubt
+          from restore join restored_delivery on restored_delivery.restore = restore.id group by restore.id order by restore.id desc`,
+      ).map((row) => ({ id: Number(row["id"]), restoredAtMilliseconds: Number(row["restored_ms"]), cancelled: Number(row["cancelled"]), inDoubt: Number(row["in_doubt"]), isSeen: row["seen_ms"] !== null })),
+
+    restoredMessages: (restore, before, most) => {
+      if (!one("select 1 from restore where id = ?", restore)) return null;
+      return all(
+        `select restored_delivery.delivery, restored_delivery.outcome, restored_delivery.sent_again, delivery.bot,
+            message.author, author.name as author_name, substr(message.text, 1, ${longestListed}) as text, message.created_ms,
+            bot.name as bot_name, bot.is_on, bot.removed_ms is not null or bot.removing_ms is not null as is_removed,
+            room.name as room_name, room.removed_ms is not null as is_room_removed, member.bot is not null as is_member,
+            latest.state, latest.reason, latest.reason_detail
+          from restored_delivery join delivery on delivery.id = restored_delivery.delivery
+          join delivery as latest on latest.id = coalesce(restored_delivery.sent_again, restored_delivery.delivery)
+          join message on message.id = delivery.message join bot on bot.id = delivery.bot
+          left join bot as author on author.id = message.author_bot left join room on room.id = delivery.room
+          left join member on member.room = delivery.room and member.bot = delivery.bot
+          where restored_delivery.restore = ? and restored_delivery.delivery < ? order by restored_delivery.delivery desc limit ?`,
+        restore, before ?? Number.MAX_SAFE_INTEGER, most,
+      ).map(messageOf);
+    },
+
+    closeNotice: (restore, nowMilliseconds) => run("update restore set seen_ms = coalesce(seen_ms, ?) where id = ?", nowMilliseconds, restore).changes > 0,
+
+    sendRestored: (delivery) =>
+      inTransaction(database, () => {
+        const saved = one(
+          `select restored_delivery.sent_again, delivery.room, bot.removed_ms is not null or bot.removing_ms is not null as is_removed
+            from restored_delivery join delivery on delivery.id = restored_delivery.delivery join bot on bot.id = delivery.bot
+            where restored_delivery.delivery = ? and restored_delivery.outcome = 'cancelled'`,
+          delivery,
+        );
+        if (!saved) return { kind: "notFound" };
+        if (typeof saved["sent_again"] === "number") return { kind: "sent", delivery: saved["sent_again"] };
+        if (saved["room"] !== null) return { kind: "fromRoom" };
+        if (saved["is_removed"] === 1) return { kind: "botRemoved" };
+        const added = Number(run("insert into delivery (message, project, bot) select message, project, bot from delivery where id = ?", delivery).lastInsertRowid);
+        run("update restored_delivery set sent_again = ? where delivery = ?", added, delivery);
+        return { kind: "sent", delivery: added };
+      }),
+  };
+}
