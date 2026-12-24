@@ -30,7 +30,7 @@ async function team(context: TestContext) {
   context.after(close);
   const { store, sessions, queue } = opened;
   store.createProject({ name: "one", cardPrefix: "ONE" });
-  ["ana", "bia", "carla"].forEach((name, index) => {
+  ["ant", "bay", "cedar"].forEach((name, index) => {
     mkdirSync(join(place, name));
     store.createBot({ project: 1, name, agent: "droid", folder: join(place, name), description: "", reusesFolder: false }, 1);
     sessions.begin(index + 1, `conversation ${name}`, 1);
@@ -58,7 +58,7 @@ async function team(context: TestContext) {
 
 test("a claim saves the sending, the session and the mark, and gives the text with its author", async (context) => {
   const { fromUser, fromBot, claim, rows, read } = await team(context);
-  fromBot(2, "ana");
+  fromBot(2, "ant");
   fromUser("from the user");
   const letter = claim("m", 5);
   assert.deepEqual([letter?.message, letter?.text], [2, '<guild id="m" from="user">\nfrom the user\n</guild>']);
@@ -70,8 +70,8 @@ test("a claim saves the sending, the session and the mark, and gives the text wi
 
 test("the name of the bot that wrote goes with its text", async (context) => {
   const { fromBot, claim } = await team(context);
-  fromBot(2, "ana");
-  assert.equal(claim("m")?.text, '<guild id="m" from="bia">\nhello\n</guild>');
+  fromBot(2, "ant");
+  assert.equal(claim("m")?.text, '<guild id="m" from="bay">\nhello\n</guild>');
 });
 
 test("nothing leaves if the session changed, is held or is closed, or if the team or the bot stopped", async (context) => {
@@ -186,7 +186,7 @@ const notices = "select notice.kind, delivery.bot, delivery.state, message.autho
 
 test("the bot that wrote gets one message for each delivery and kind, and a doubt doesn't hide the ending", async (context) => {
   const { fromBot, claim, change, arrive, end, rows } = await team(context);
-  fromBot(2, "ana");
+  fromBot(2, "ant");
   claim("one");
   change(1, { kind: "markMissing", mark: "one" }, minute);
   arrive(1, "one", minute);
@@ -195,15 +195,15 @@ test("the bot that wrote gets one message for each delivery and kind, and a doub
   arrive(1, "one", minute);
   end(1, "one", { kind: "stopped" }, minute);
   assert.deepEqual(rows(notices), [["unconfirmed", 2, "waiting", "app"], ["interrupted", 2, "waiting", "app"]]);
-  assert.deepEqual(rows("select text from message where author = 'app'"), [["Your message 1 to ana is in doubt: it may have arrived. The app doesn't send it again by itself. Reason: no proof that it arrived"], ["Your message 1 to ana arrived, and its turn was interrupted. Reason: stopped"]]);
+  assert.deepEqual(rows("select text from message where author = 'app'"), [["Your message 1 to ant is in doubt: it may have arrived. The app doesn't send it again by itself. Reason: no proof that it arrived"], ["Your message 1 to ant arrived, and its turn was interrupted. Reason: stopped"]]);
 });
 
 test("a removed bot, the user, the app and a bot that cancelled its own message get no notice", async (context) => {
   const { fromUser, fromBot, rows, store, path } = await team(context);
-  fromBot(2, "ana");
+  fromBot(2, "ant");
   store.cancelMessage(2, 1, 1);
   fromUser();
-  fromBot(3, "ana");
+  fromBot(3, "ant");
   store.removeBot(3, 1);
   writeIn(path, "insert into message (project, author, text, created_ms) values (1, 'app', 'x', 1); insert into delivery (message, project, bot) values (4, 1, 1)");
   store.removeBot(1, 1);
@@ -213,8 +213,8 @@ test("a removed bot, the user, the app and a bot that cancelled its own message 
 
 test("a removal tells the bots that wrote, and holds only the session that ends with it", async (context) => {
   const { fromBot, claim, sessions, store, rows } = await team(context);
-  fromBot(2, "ana");
-  fromBot(3, "ana");
+  fromBot(2, "ant");
+  fromBot(3, "ant");
   claim("one");
   sessions.startRemoval(1, 1);
   assert.equal(store.removeBot(1, 1), "sending");
@@ -233,7 +233,7 @@ test("after two failed turns only the user goes on, or the click that is saved",
     arrive(index + 1, mark);
     change(index + 1, { kind: "terminalEnded", mark, turn: failure(true) }, 10 + index);
   });
-  fromBot(2, "ana");
+  fromBot(2, "ant");
   assert.equal(claim("three", 20), null);
   queue.goOn(1, 9);
   assert.equal(claim("three", 20), null);
@@ -250,11 +250,11 @@ test("the last turn decides, also when a cancelled message came after it", async
     if (index === 1) end(2, mark, { kind: "finished", answer: "" }, 11);
     if (index !== 1) change(index + 1, { kind: "terminalEnded", mark, turn: failure(true) }, 10 + index);
   });
-  fromBot(2, "ana");
+  fromBot(2, "ant");
   assert.equal(claim("four", 20)?.delivery.id, 4);
   arrive(4, "four");
   change(4, { kind: "terminalEnded", mark: "four", turn: failure(true) }, 21);
-  fromBot(2, "ana");
+  fromBot(2, "ant");
   writeIn(path, "insert into message (project, author, text, created_ms) values (1, 'user', 'x', 1); insert into delivery (message, project, bot, state, ended_ms) select max(id), 1, 1, 'cancelled', 30 from message");
   assert.equal(claim("five", 40), null);
 });
@@ -276,12 +276,12 @@ test("a pair counts both directions, is held in the claim, and a message of the 
   sent(3, 2, 119, 20);
   writeIn(path, "insert into mark (text, delivery, kind, sending_ms, refused_ms) values ('refused', 1, 'message', 20, 20)");
   writeIn(path, "insert into mark (text, delivery, kind, sending_ms) select 'try ' || id, id, 'go on', 20 from delivery");
-  fromBot(2, "ana");
-  fromBot(3, "ana");
-  assert.match(claim("one", hour + 10)?.text ?? "", / from="bia">/);
+  fromBot(2, "ant");
+  fromBot(3, "ant");
+  assert.match(claim("one", hour + 10)?.text ?? "", / from="bay">/);
   writeIn(path, "update delivery set state = 'finished', ended_ms = 1 where state = 'sending'");
-  fromBot(2, "ana");
-  assert.match(claim("two", hour + 11)?.text ?? "", / from="carla">/);
+  fromBot(2, "ant");
+  assert.match(claim("two", hour + 11)?.text ?? "", / from="cedar">/);
   const holds = "select first_bot, second_bot, held_ms, released_ms from pair_hold";
   assert.deepEqual(rows(holds), [[1, 2, hour + 11, null]]);
   writeIn(path, "update delivery set state = 'finished', ended_ms = 1 where state = 'sending'");
@@ -291,14 +291,14 @@ test("a pair counts both directions, is held in the claim, and a message of the 
   assert.deepEqual(rows(holds), [[1, 2, hour + 11, null]]);
   fromUser("hello", 9 * hour, [2]);
   assert.deepEqual(rows(holds), [[1, 2, hour + 11, 9 * hour]]);
-  assert.match(claim("three", 9 * hour)?.text ?? "", / from="bia">/);
+  assert.match(claim("three", 9 * hour)?.text ?? "", / from="bay">/);
   writeIn(path, `update delivery set state = 'finished', ended_ms = 1 where state = 'sending'; insert into pair_hold (first_bot, second_bot, held_ms) values (1, 2, ${9 * hour})`);
-  fromBot(2, "ana");
+  fromBot(2, "ant");
   assert.equal(claim("four", 9 * hour), null);
   assert.equal(queue.releasePair(2, 1, hour + 11, 9 * hour), false);
   assert.equal(queue.releasePair(2, 1, 9 * hour, 9 * hour), true);
   assert.deepEqual(rows(holds), [[1, 2, hour + 11, 9 * hour], [1, 2, 9 * hour, 9 * hour]]);
-  assert.match(claim("four", 9 * hour)?.text ?? "", / from="bia">/);
+  assert.match(claim("four", 9 * hour)?.text ?? "", / from="bay">/);
 });
 
 test("a message of the user goes to all of its bots or to none", async (context) => {
@@ -315,7 +315,7 @@ test("the migration of the queue changes no delivery that exists, and the queue 
   const migrations = readMigrations();
   const number = migrations.findIndex(({ sql }) => sql.includes("create table pair_hold"));
   migrations.slice(0, number).forEach((migration) => migrate(database, migration));
-  database.exec("insert into project (name, card_prefix) values ('one', 'ONE'); insert into bot (project, name, agent, folder, created_ms) values (1, 'ana', 'droid', '/a', 1)");
+  database.exec("insert into project (name, card_prefix) values ('one', 'ONE'); insert into bot (project, name, agent, folder, created_ms) values (1, 'ant', 'droid', '/a', 1)");
   const states = ["waiting", "sending", "arrived", "unconfirmed", "finished", "failed", "interrupted", "cancelled", "cancelled", "unconfirmed"];
   const reasons = [null, null, null, null, null, null, "bot removed", "cancelled by its author", "restored from a copy, may have been sent", "restored from a copy"];
   states.forEach((state, index) => {

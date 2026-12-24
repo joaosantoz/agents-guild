@@ -238,9 +238,9 @@ test("the bot that wrote is told of each doubt, each bad ending and the third tr
   assert.deepEqual(notices.kinds, [undefined, undefined, "thirdTry", undefined]);
 });
 
-const told = (event: DeliveryEvent) => textOfNotice(after(unconfirmed, event).notice ?? assert.fail(), 1, "bia");
+const told = (event: DeliveryEvent) => textOfNotice(after(unconfirmed, event).notice ?? assert.fail(), 1, "bay");
 
 test("the bot that wrote a message sent again by the user is told not to write it again, and a message only cancelled has the usual text", () => {
-  assert.equal(told({ kind: "sentAgain" }), "Your message 1 to bia had no proof that it arrived, so the user asked the app to send it again. The app does it: don't write the message again.");
-  assert.match(told({ kind: "cancelled", by: "user" }), /^Your message 1 to bia was cancelled\. Reason: /);
+  assert.equal(told({ kind: "sentAgain" }), "Your message 1 to bay had no proof that it arrived, so the user asked the app to send it again. The app does it: don't write the message again.");
+  assert.match(told({ kind: "cancelled", by: "user" }), /^Your message 1 to bay was cancelled\. Reason: /);
 });

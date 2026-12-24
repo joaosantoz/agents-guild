@@ -54,7 +54,7 @@ async function serve(root, program, point) {
   if (!team.store.projects().length) {
     mkdirSync(`${root}/bot`);
     team.store.createProject({ name: "one", cardPrefix: "ONE" });
-    team.store.createBot({ project: 1, name: "ana", agent: "claude", folder: `${root}/bot`, description: "", reusesFolder: false }, Date.now());
+    team.store.createBot({ project: 1, name: "ant", agent: "claude", folder: `${root}/bot`, description: "", reusesFolder: false }, Date.now());
     team.notes.add({ kind: "user", project: 1 }, { text: "Example", sameAs: "Example", isDecision: true }, 50, Date.now());
     [1, 2, 3].forEach((number) => team.queue.saveUserMessage({ project: 1, to: [1], text: `message ${number}` }, Date.now()));
   }

@@ -27,7 +27,7 @@ export const terminalWith = (address: Address, { created, isLive, processId }: P
 export const addBots = (store: OpenTeam["store"], place: string) => {
   store.createProject({ name: "one", cardPrefix: "ONE" });
   store.createProject({ name: "two", cardPrefix: "TWO" });
-  [["ana", 1], ["bia", 1], ["cid", 1], ["eva", 2]].forEach(([name, project]) => {
+  [["ant", 1], ["bay", 1], ["cod", 1], ["elm", 2]].forEach(([name, project]) => {
     mkdirSync(`${place}/${name}`);
     assert.equal(store.createBot({ project: Number(project), name: String(name), agent: "droid", folder: `${place}/${name}`, description: `is ${name}`, reusesFolder: false }, 1).kind, "created");
   });

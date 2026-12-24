@@ -54,7 +54,7 @@ test("the reason on the page is the one that stops the claim, for each state of 
     terminal: (world) => void world.terminals.change("t1", { labels: {} }),
   };
   await Promise.all(Object.entries(situations).map(async ([reason, arrange]) => {
-    const world = await deliveringWorld(context, ["ana"]);
+    const world = await deliveringWorld(context, ["ant"]);
     arrange(world);
     write(world, "hello", 1);
     await world.settle();
@@ -65,17 +65,17 @@ test("the reason on the page is the one that stops the claim, for each state of 
 test("the messages behind the first one say that others go first, the ones of the user before the ones of bots", async (context) => {
   const world = await deliveringWorld(context);
   world.queue().pause();
-  world.fromBot(2, 1, "from bia");
+  world.fromBot(2, 1, "from bay");
   write(world, "one", 1);
   write(world, "two", 1);
   const line = world.team().queue.line(1, world.clock.now);
   const why = whyEachWaits({ ...line, isPaused: false }, { isReady: true, hasTypedText: false, terminal: null, status: "idle" }, world.clock.now);
   assert.deepEqual(line.waiting.map((delivery) => why(delivery)?.kind ?? null), ["inLine", null, "inLine"]);
-  assert.deepEqual(viewOf(world).deliveries.map(({ text, author }) => [text, author]), [["one", { kind: "user" }], ["two", { kind: "user" }], ["from bia", { kind: "bot", bot: 2, name: "bia" }]]);
+  assert.deepEqual(viewOf(world).deliveries.map(({ text, author }) => [text, author]), [["one", { kind: "user" }], ["two", { kind: "user" }], ["from bay", { kind: "bot", bot: 2, name: "bay" }]]);
 });
 
 test("the view has at most 20 messages of a bot, the open one first, and the count of all that wait", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   Array.from({ length: 25 }, (_, index) => write(world, `${index} ${"x".repeat(400)}`, 1));
   await world.settle();
   const { waiting, deliveries } = viewOf(world);
@@ -85,7 +85,7 @@ test("the view has at most 20 messages of a bot, the open one first, and the cou
 test("a call that waits for its turn in a room says so, isn't claimed, and lets the direct messages pass", async (context) => {
   const world = await deliveringWorld(context);
   world.team().rooms.createRoom({ project: 1, name: "plans", members: [1, 2] }, 1);
-  writeInRoom(world.team().rooms, 1, "@bia @ana", world.clock.now);
+  writeInRoom(world.team().rooms, 1, "@bay @ant", world.clock.now);
   await world.look(1);
   const call = viewOf(world, 1).deliveries[0];
   assert.deepEqual([world.states(), call?.waitsBecause?.kind, call?.roomName], [["sending", "waiting"], "waitsTurn", "plans"]);
@@ -120,7 +120,7 @@ test("a message for a bot that is being removed, or with a text that can't be ty
 });
 
 test("a message that waits is cancelled and never goes out, and one that arrived isn't", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   write(world, "one", 1);
   write(world, "two", 1);
   await world.settle();
@@ -131,7 +131,7 @@ test("a message that waits is cancelled and never goes out, and one that arrived
 });
 
 test("a message in doubt says how to leave it, and after its cancel and the empty box the next one goes out", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   write(world, "one", 1);
   write(world, "two", 1);
   await world.settle();
@@ -148,7 +148,7 @@ test("a message in doubt says how to leave it, and after its cancel and the empt
 });
 
 test("a pause during a send lets it end and claims nothing new, not even a try that was already scheduled", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   const answer = Promise.withResolvers<{ readonly kind: "refused"; readonly reason: "notIdle" }>();
   world.terminals.onSend = () => answer.promise;
   write(world, "one", 1);
@@ -166,7 +166,7 @@ test("a pause during a send lets it end and claims nothing new, not even a try t
 });
 
 test("a pause between the reading of the terminal and the claim stops the message", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   const read = context.mock.method(world.terminals, "read", async (address: Parameters<typeof world.terminals.read>[0]) => {
     world.queue().pause();
     read.mock.restore();
@@ -178,7 +178,7 @@ test("a pause between the reading of the terminal and the claim stops the messag
 });
 
 test("a pause says who made it and how many messages will go out, with the calls of rooms and without the ones of bots that are off", async (context) => {
-  const world = await deliveringWorld(context, ["ana", "bia"]);
+  const world = await deliveringWorld(context, ["ant", "bay"]);
   world.write(inRoom);
   world.write("update bot set is_on = 0 where id = 2");
   world.queue().pause();
@@ -207,7 +207,7 @@ function withMessages(world: World) {
 }
 
 test("text that is typed holds the queue with its reason, and a turn that begins with Enter lets the message go out by itself", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   const type = withMessages(world);
   type("draft");
   write(world, "one", 1);
@@ -224,7 +224,7 @@ test("text that is typed holds the queue with its reason, and a turn that begins
 });
 
 test("the box is empty only as the page saw it: a newer key, another terminal, an old request or a restart is refused", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   const type = withMessages(world);
   type("a");
   write(world, "one", 1);
@@ -266,7 +266,7 @@ test("the loop looks at a bot when its terminal changes, and not when another te
 });
 
 test("a notice of the app for another bot goes out without a new look at all of them", async (context) => {
-  const world = await deliveringWorld(context, ["ana", "bia"]);
+  const world = await deliveringWorld(context, ["ant", "bay"]);
   world.fromBot(1, 2, "do it");
   world.loop().lookAtNew();
   await world.settle();
@@ -284,7 +284,7 @@ test("ten bots with nothing open cost no call to hc and no timer", async (contex
 });
 
 test("the stop leaves a reading that doesn't answer, and what it brings later isn't saved", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   write(world, "one", 1);
   await world.settle();
   world.receives(1);
@@ -306,7 +306,7 @@ test("the stop leaves a reading that doesn't answer, and what it brings later is
 });
 
 test("the stop waits for a send that began, saves its answer, and claims nothing after it", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   const answer = Promise.withResolvers<{ readonly kind: "refused"; readonly reason: "blocked" }>();
   world.terminals.onSend = () => answer.promise;
   write(world, "one", 1);
@@ -326,15 +326,15 @@ test("each reason has a text for the bot that wrote", async (context) => {
   world.status(1, "working");
   world.fromBot(2, 1);
   const reasons = world.queue().whyWaits(1);
-  assert.deepEqual([...reasons], [["ana", { kind: "working" }]]);
-  assert.equal(waitText(reasons.get("ana") ?? assert.fail()), "it is working");
+  assert.deepEqual([...reasons], [["ant", { kind: "working" }]]);
+  assert.equal(waitText(reasons.get("ant") ?? assert.fail()), "it is working");
   assert.match(waitText({ kind: "boxMayHaveText", because: "stopped" }), /message box/);
   assert.match(waitText({ kind: "terminal", because: "unknown" }), /terminal/);
   assert.equal(waitText({ kind: "waitsTurn", for: 1, untilMilliseconds: null }), "another bot has the turn in the room");
 });
 
 test("the keys of a bot's terminal reach the page together, and the ones of another terminal don't", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   const sessionOf = (address: string) => world.terminals.live().find(({ session }) => session.address.terminal === address)?.session ?? assert.fail();
   const other = world.terminals.add({ labels: {} }).session;
   const before = world.changes();
@@ -347,7 +347,7 @@ test("the keys of a bot's terminal reach the page together, and the ones of anot
 });
 
 test("a database that fails after a step doesn't end the loop, and the new message is found later", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   const failing = context.mock.method(world.team().queue, "waitingAfter", () => assert.fail("disk I/O error"));
   write(world, "one", 1);
   await world.settle();
@@ -359,7 +359,7 @@ test("a database that fails after a step doesn't end the loop, and the new messa
 });
 
 test("an Enter that answers a question leaves the draft of the box held", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   const type = withMessages(world);
   type("draft");
   world.status(1, "blocked");
@@ -375,7 +375,7 @@ test("an Enter that answers a question leaves the draft of the box held", async 
 });
 
 test("a message of the user to one bot of a held pair lets the other one go on at once", async (context) => {
-  const world = await deliveringWorld(context, ["ana", "bia"]);
+  const world = await deliveringWorld(context, ["ant", "bay"]);
   world.write("insert into pair_hold (first_bot, second_bot, held_ms) values (1, 2, 1)");
   world.fromBot(1, 2, "waiting for the pair");
   await world.look(2);
@@ -386,7 +386,7 @@ test("a message of the user to one bot of a held pair lets the other one go on a
 });
 
 test("a message lost with its terminal tells its sender at once", async (context) => {
-  const world = await deliveringWorld(context, ["ana", "bia"]);
+  const world = await deliveringWorld(context, ["ant", "bay"]);
   world.fromBot(1, 2, "do it");
   await world.look(2);
   world.terminals.finish("t2", { reason: "exited", exitCode: null });
@@ -395,7 +395,7 @@ test("a message lost with its terminal tells its sender at once", async (context
 });
 
 test("the cancel of a message that waits for its next try lets the one behind it go out at once", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   world.terminals.onSend = async () => ({ kind: "refused", reason: "notIdle" });
   write(world, "one", 1);
   write(world, "two", 1);
@@ -409,7 +409,7 @@ test("the cancel of a message that waits for its next try lets the one behind it
 test("a stop at any moment of a look claims nothing and saves nothing after it", async (context) => {
   let sawChange = false;
   for (const moment of [2, 8, 10, 12, 14, 20, 29, 33, 35, 37, 39, 45]) {
-    const world = await deliveringWorld(context, ["ana"]);
+    const world = await deliveringWorld(context, ["ant"]);
     world.team().queue.saveUserMessage({ project: 1, to: [1], text: "one" }, 1);
     if (moment % 2) {
       await world.look(1);
@@ -435,26 +435,26 @@ test("a stop at any moment of a look claims nothing and saves nothing after it",
 });
 
 test("the command says why a message waits, and the loop looks after it saves or cancels", async (context) => {
-  const world = await deliveringWorld(context, ["ana", "bia"]);
+  const world = await deliveringWorld(context, ["ant", "bay"]);
   world.status(2, "working");
   world.terminals.change("t1", { processId: process.pid });
   let changes = 0;
   const { store, sessions, board, notes } = world.team();
   const command = createTeamCommand({ store, sessions, board, notes, terminals: world.terminals, processes: { parents: async (id) => [id] }, now: () => 1, queue: { whyWaits: world.queue().whyWaits, changed: () => void (changes += 1) } });
-  const deliveries = [{ bot: "bia", state: "waiting", reason: "it is working" }];
-  assert.deepEqual([await command(process.pid, { kind: "message", to: ["bia"], text: "hello" }), changes], [{ kind: "saved", message: 1, deliveries }, 1]);
+  const deliveries = [{ bot: "bay", state: "waiting", reason: "it is working" }];
+  assert.deepEqual([await command(process.pid, { kind: "message", to: ["bay"], text: "hello" }), changes], [{ kind: "saved", message: 1, deliveries }, 1]);
   const list = await command(process.pid, { kind: "list" });
   assert.deepEqual(list.kind === "messages" && list.messages[0]?.deliveries, deliveries);
-  assert.deepEqual([await command(process.pid, { kind: "cancel", message: 1 }), changes], [{ kind: "cancelled", bots: ["bia"] }, 2]);
+  assert.deepEqual([await command(process.pid, { kind: "cancel", message: 1 }), changes], [{ kind: "cancelled", bots: ["bay"] }, 2]);
 });
 
 test("a message of the user in a room frees the pair of the bot that it calls, and the other bot goes on at once", async (context) => {
-  const world = await deliveringWorld(context, ["ana", "bia"]);
+  const world = await deliveringWorld(context, ["ant", "bay"]);
   world.write("insert into room (project, name, created_ms) values (1, 'plans', 1); insert into member (room, project, bot, position, joined_after, seen) values (1, 1, 1, 1, 0, 0); insert into pair_hold (first_bot, second_bot, held_ms) values (1, 2, 1)");
   world.fromBot(1, 2, "waiting for the pair");
   await world.look(2);
   const rooms = createRoomMessages(announcedRooms(world.team().rooms, world.queue().changed), () => 1);
-  assert.equal(rooms.save({ room: 1, text: "@ana hello", request: "00000000-0000-4000-8000-000000000001", expected: [1] }).kind, "saved");
+  assert.equal(rooms.save({ room: 1, text: "@ant hello", request: "00000000-0000-4000-8000-000000000001", expected: [1] }).kind, "saved");
   await world.settle();
   assert.deepEqual([world.terminals.sent.map(({ to }) => to), reasonsOf(world)], [["t1", "t2"], [null]]);
 });
@@ -462,7 +462,7 @@ test("a message of the user in a room frees the pair of the bot that it calls, a
 test("a hold saved before a restart is released only by a turn that begins with an Enter, and never a Stop", async (context) => {
   for (const [held, afterTurn] of [["typed text", null], ["stopped", "stopped"], ["unconfirmed message", "unconfirmed message"]] as const) {
     for (const answer of [["1"], ["\r"], ["n", "\r"]]) {
-      const world = await deliveringWorld(context, ["ana"]);
+      const world = await deliveringWorld(context, ["ant"]);
       world.write(`update session set held = '${held}'`);
       const type = withMessages(world);
       type.show("blocked");
@@ -481,7 +481,7 @@ test("a hold saved before a restart is released only by a turn that begins with 
 test("a message isn't typed in a menu, and goes out after the box is empty or after a turn", async (context) => {
   for (const keys of [[..."/model", "\r"], [..."/model", "\r", "\u001b[B", "\r"]]) {
     for (const isWorking of [false, true]) {
-      const world = await deliveringWorld(context, ["ana"]);
+      const world = await deliveringWorld(context, ["ant"]);
       const type = withMessages(world);
       if (isWorking) type.show("working");
       type(...keys);
@@ -505,7 +505,7 @@ test("a message isn't typed in a menu, and goes out after the box is empty or af
 
 test("the answer to a question lets the message go out by itself", async (context) => {
   for (const answer of [["1"], ["\u001b[B", "\r"], [..."no", "\r"]]) {
-    const world = await deliveringWorld(context, ["ana"]);
+    const world = await deliveringWorld(context, ["ant"]);
     const type = withMessages(world);
     type.show("blocked");
     write(world, "one", 1);
@@ -519,7 +519,7 @@ test("the answer to a question lets the message go out by itself", async (contex
 });
 
 test("a bot is looked at again when its terminal stops outliving its program", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   world.terminals.change("t1", { endsWithProgram: false });
   world.queue().terminalsChanged();
   write(world, "one", 1);
