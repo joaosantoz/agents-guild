@@ -1,3 +1,4 @@
+import type { OffReason } from "./sessions.ts";
 import type { SendReport } from "./terminals.ts";
 
 export const reasonTexts = {
@@ -110,11 +111,14 @@ export type DeliveryRules = {
   readonly botRemoved: Decide;
   readonly sendDoubted: Decide;
   readonly textOfNotice: (notice: Notice, message: number, to: string) => string;
+  readonly textOfOff: (name: string, reason: OffReason) => string;
   readonly pairWindowMilliseconds: number;
 };
 
 export interface QueueStore {
   openOf(bot: number): readonly Delivery[];
+  cancelledInDoubt(bot: number): readonly Delivery[];
+  hasWaiting(bot: number): boolean;
   claim(bot: number, choose: (line: Line) => Choice, nowMilliseconds: number): Letter | null;
   change(delivery: number, decide: Decide, nowMilliseconds: number): SavedChange | null;
   saveUserMessage(message: { readonly project: number; readonly to: readonly number[]; readonly text: string }, nowMilliseconds: number): { readonly kind: "saved"; readonly message: number } | { readonly kind: "botNotFound" };

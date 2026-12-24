@@ -1,7 +1,7 @@
 import type { Choice, Delivery, Line } from "../ports/deliveries.ts";
 import type { TeamRules } from "../ports/rooms.ts";
 import { afterEvent, isWaitingToTryAgain } from "./delivery.ts";
-import { textOfNotice } from "./notices.ts";
+import { textOfNotice, textOfOff } from "./notices.ts";
 import { nextDelivery, obstacleOf, type Situation } from "./obstacles.ts";
 import { type PairLimit, pairLimitOf, pairWindowMilliseconds } from "./pairs.ts";
 import { callsOf, refusalOfCallAgain } from "./room-calls.ts";
@@ -14,6 +14,7 @@ export const deliveryRules: TeamRules = {
   botRemoved: (delivery, now) => afterEvent(delivery, { kind: "botRemoved" }, now),
   sendDoubted: (delivery, now) => afterEvent(delivery, { kind: "sendDoubted" }, now),
   textOfNotice,
+  textOfOff,
   pairWindowMilliseconds,
   rooms: {
     callsOf,

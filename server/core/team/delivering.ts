@@ -19,11 +19,11 @@ export type DeliveringOptions = {
   readonly team: string;
   readonly goOnText: string;
   readonly sessions: Pick<SessionStore, "bots" | "bot">;
-  readonly queue: Pick<QueueStore, "openOf" | "claim" | "change">;
+  readonly queue: Pick<QueueStore, "openOf" | "cancelledInDoubt" | "hasWaiting" | "claim" | "change">;
   readonly live: Pick<Sessions, "stateOf" | "followConversation">;
   readonly terminals: Pick<Terminals, "read" | "send">;
   readonly programs: ReadonlyMap<string, TeamProgram>;
-  readonly hasTextInBox: (session: Session) => boolean;
+  readonly boxOf: (session: Session) => { readonly hasTypedText: boolean; readonly uses: number };
   readonly now: () => number;
   readonly after: (milliseconds: number, run: () => void) => () => void;
   readonly newMark: () => string;
@@ -36,7 +36,7 @@ export type Delivering = {
   readonly stop: () => Promise<void>;
 };
 
-type Place = { readonly bot: SessionBot; readonly program: TeamProgram; readonly terminal: Terminal | null };
+type Place = { readonly bot: SessionBot; readonly program: TeamProgram; readonly terminal: Terminal | null; readonly wasUsed: () => boolean };
 type Work = { isAsked: boolean; running: Promise<void> | null; cancel: (() => void) | null };
 
 const earliest = (times: readonly (number | null)[]): number | null => times.reduce((first, time) => (first === null || (time !== null && time < first) ? time : first), null);
@@ -56,7 +56,7 @@ function timeOfNextTry({ waiting, open, pairs }: Line, now: number): number | nu
 }
 
 export function createDelivering(options: DeliveringOptions): Delivering {
-  const { team, goOnText, sessions, queue, live, terminals, programs, hasTextInBox, now, after, newMark, onError } = options;
+  const { team, goOnText, sessions, queue, live, terminals, programs, boxOf, now, after, newMark, onError } = options;
   const reader = createTurnReader(now);
   const works = new Map<number, Work>();
   let isStopped = false;
@@ -102,10 +102,16 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     return {
       session: session.id,
       isReady: live.stateOf(bot.id, terminal)?.kind === "ready",
-      hasTypedText: hasTextInBox(terminal.session),
+      hasTypedText: boxOf(terminal.session).hasTypedText,
       terminal: isOurs ? whyNoMessageBox({ ...terminal, labels: {} }, true, [program.agent]) : "anotherTerminal",
       status: terminal.status?.state ?? null,
     };
+  }
+
+  async function findLate({ bot, program }: Place, delivery: Delivery): Promise<void> {
+    for (const { text: mark, sendingAtMilliseconds } of delivery.marks.filter(({ arrivedAtMilliseconds }) => arrivedAtMilliseconds === null)) {
+      if (await program.conversations.find(bot.folder, mark, sendingAtMilliseconds)) tell(delivery, { kind: "markFound", mark });
+    }
   }
 
   async function type(terminal: Terminal, { delivery, room, text, from }: Letter): Promise<void> {
@@ -120,6 +126,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     const { bot, terminal } = place;
     const seen = bot.session && seenIn(place, bot.session);
     if (!terminal || !seen) return null;
+    if (place.wasUsed()) return now() + soon;
     let next: number | null = null;
     const letter = queue.claim(bot.id, (line) => {
       const canSendLater = !line.isPaused && line.isBotOn && seen.isReady && !line.session?.held && !seen.hasTypedText && !seen.terminal && hasStopped(seen.status);
@@ -136,13 +143,18 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     const program = programs.get(bot?.agent ?? "");
     if (!bot || !program) return null;
     const session = bot.session?.terminal;
-    const place = { bot, program, terminal: session ? await terminals.read(session.address) : null };
+    const [open, late] = [queue.openOf(id), queue.cancelledInDoubt(id)];
+    if (!open.length && !late.length && !queue.hasWaiting(id)) return null;
+    const uses = session && boxOf(session).uses;
+    const place = { bot, program, terminal: session ? await terminals.read(session.address) : null, wasUsed: () => session !== null && session !== undefined && boxOf(session).uses !== uses };
     const errors: unknown[] = [];
-    const times: (number | null)[] = [];
-    for (const delivery of queue.openOf(id)) times.push(await follow(place, delivery).catch((error: unknown) => {
+    const keep = (error: unknown) => {
       errors.push(error);
       return null;
-    }));
+    };
+    const times: (number | null)[] = [];
+    for (const delivery of open) times.push(await follow(place, delivery).catch(keep));
+    for (const delivery of late) await findLate(place, delivery).catch(keep);
     const next = times.some((time) => time !== null) ? null : await send(place);
     if (errors.length) throw errors[0];
     return earliest([...times, next].filter((time) => time !== null));

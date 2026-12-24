@@ -1,5 +1,6 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import { type Author, type Change, type Choice, type Decide, type Delivery, type DeliveryState, type Held, type Letter, type Line, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange } from "../../core/ports/deliveries.ts";
+import type { OffReason } from "../../core/ports/sessions.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
 import { createRoomQueue, type RoomQueue } from "./room-queue.ts";
 import { inTransaction } from "./rows.ts";
@@ -9,6 +10,7 @@ type Row = Readonly<Record<string, SQLOutputValue>>;
 export type Deliveries = {
   readonly changeAll: (where: string, value: number, decide: Decide, nowMilliseconds: number) => readonly SavedChange[];
   readonly releasePairsOf: (bot: number, nowMilliseconds: number) => void;
+  readonly tellOff: (bot: number, reason: OffReason, nowMilliseconds: number) => void;
   readonly rooms: RoomQueue;
   readonly queue: QueueStore;
 };
@@ -74,14 +76,27 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
       write("insert into mark (text, delivery, kind, sending_ms, arrived_ms, place) values (?, ?, ?, ?, ?, ?) on conflict (text, delivery) do update set arrived_ms = excluded.arrived_ms", text, id, kind === "message" ? kind : "go on", sendingAtMilliseconds, arrivedAtMilliseconds, place));
   }
 
+  function writeAsApp(project: number, bot: number, text: string, nowMilliseconds: number): number {
+    const message = insert("insert into message (project, author, text, created_ms) values (?, 'app', ?, ?)", project, text, nowMilliseconds);
+    write("insert into delivery (message, project, bot) values (?, ?, ?)", message, project, bot);
+    return message;
+  }
+
+  function tellOff(bot: number, reason: OffReason, nowMilliseconds: number): void {
+    const name = String(one("select name from bot where id = ?", bot)?.["name"]);
+    all(
+      "select distinct sender.id, sender.project from delivery join message on message.id = delivery.message join bot as sender on sender.id = message.author_bot where delivery.bot = ?1 and delivery.state = 'waiting' and delivery.room is null and sender.id <> ?1 and sender.removed_ms is null and sender.removing_ms is null order by sender.id",
+      bot,
+    ).forEach((sender) => writeAsApp(Number(sender["project"]), Number(sender["id"]), rules.textOfOff(name, reason), nowMilliseconds));
+  }
+
   function saveNotice(notice: Notice, nowMilliseconds: number): void {
     const isTold = one("select 1 from notice where delivery = ? and kind = ?", notice.delivery, notice.kind) !== undefined;
     const receiver = one("select project from bot where id = ? and removed_ms is null and removing_ms is null", notice.bot);
     const about = one("select delivery.message, bot.name from delivery join bot on bot.id = delivery.bot where delivery.id = ?", notice.delivery);
     if (isTold || !receiver || !about) return;
     const project = Number(receiver["project"]);
-    const message = insert("insert into message (project, author, text, created_ms) values (?, 'app', ?, ?)", project, rules.textOfNotice(notice, Number(about["message"]), String(about["name"])), nowMilliseconds);
-    write("insert into delivery (message, project, bot) values (?, ?, ?)", message, project, notice.bot);
+    const message = writeAsApp(project, notice.bot, rules.textOfNotice(notice, Number(about["message"]), String(about["name"])), nowMilliseconds);
     write("insert into notice (delivery, kind, message) values (?, ?, ?)", notice.delivery, notice.kind, message);
   }
 
@@ -171,9 +186,14 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
   return {
     changeAll,
     releasePairsOf,
+    tellOff,
     rooms,
     queue: {
       openOf,
+
+      cancelledInDoubt: (bot) => deliveriesWhere("delivery.bot = ? and delivery.state = 'cancelled' and exists (select 1 from session where session.id = delivery.session and session.ended_ms is null) and exists (select 1 from mark where mark.delivery = delivery.id and mark.refused_ms is null and mark.arrived_ms is null)", bot),
+
+      hasWaiting: (bot) => one("select 1 from delivery where bot = ? and ended_ms is null and state = 'waiting'", bot) !== undefined,
 
       claim: (bot, choose, nowMilliseconds) =>
         inTransaction(database, () => {

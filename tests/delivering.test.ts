@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createMessages } from "../server/core/messages/messages.ts";
+import { parseAddress } from "../server/core/ports/address.ts";
 import { type SendReport, TerminalsError } from "../server/core/ports/terminals.ts";
+import { afterEvent } from "../server/core/team/delivery.ts";
 import { complete, deliveringWorld, failed, interrupted } from "./delivering-world.ts";
 
 const minute = 60_000;
@@ -92,7 +95,7 @@ test("nothing is typed when the terminal has text, is another one, asks, works, 
     blocked: (world) => world.status(1, "blocked"),
     unknown: (world) => world.status(1, "unknown"),
     paused: (world) => world.team().queue.pause(1),
-    off: (world) => world.team().sessions.turnOff(1, null),
+    off: (world) => world.team().sessions.turnOff(1, null, 1),
     held: (world) => world.write("update session set held = 'stopped' where id = 1"),
   };
   for (const [name, change] of Object.entries(cases)) {
@@ -299,4 +302,96 @@ test("two looks at the same bot never run together, and a stop waits for the sen
   answer.resolve({ kind: "refused", reason: "notIdle" });
   await stopping;
   assert.deepEqual([order, world.states(), world.timers.size], [["answered", "stopped"], ["waiting"], 0]);
+});
+
+test("a bot with nothing to send or to follow never asks hc", async (context) => {
+  const world = await deliveringWorld(context);
+  await world.lookAtAll();
+  assert.deepEqual([world.terminals.reads, world.timers.size], [0, 0]);
+});
+
+test("a terminal that was used while it was read is read again before the send", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  const read = world.terminals.read.bind(world.terminals);
+  world.terminals.read = async (address) => {
+    const terminal = await read(address);
+    if (world.terminals.reads === 1) world.uses.set("t1", 1);
+    return terminal;
+  };
+  world.fromUser("one", 1);
+  await world.look(1);
+  assert.deepEqual([world.terminals.sent.length, world.states()], [0, ["waiting"]]);
+  await world.advance(1000);
+  assert.deepEqual([world.terminals.sent.length, world.terminals.reads], [1, 2]);
+});
+
+test("the mark of a cancelled delivery that appears later tells its sender once and changes no state", async (context) => {
+  const world = await deliveringWorld(context);
+  world.fromBot(2, 1);
+  await world.look(1);
+  await world.advance(21_000);
+  world.team().queue.change(1, (delivery, now) => afterEvent(delivery, { kind: "cancelled", by: "user" }, now), world.clock.now);
+  const isLate = "select count(*) from notice where kind = 'arrivedLate'";
+  await world.look(1);
+  assert.deepEqual([world.rows(isLate), world.held(1)], [[[0]], "unconfirmed message"]);
+  world.receives(1);
+  await world.look(1);
+  await world.look(1);
+  assert.deepEqual([world.rows(isLate), world.states()[0], world.errors], [[[1]], "cancelled", []]);
+});
+
+test("text typed in a terminal is saved in its session only when the state changes, and a stop wins over it", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  const [address, createdAtMilliseconds] = world.rows("select address, terminal_created_ms from session").flat();
+  const session = { address: parseAddress(String(address)) ?? assert.fail(), createdAtMilliseconds: Number(createdAtMilliseconds) };
+  const saved: (string | null)[] = [];
+  const messages = createMessages({
+    terminals: { ...world.terminals, read: async () => null, send: () => assert.fail(), interrupt: () => assert.fail() },
+    agents: [], isReachable: () => true, onChange: () => undefined,
+    onBox: (terminal, held) => {
+      saved.push(held);
+      world.team().sessions.saveBox(terminal, held);
+    },
+  });
+  [..."hello"].forEach((key) => messages.typed(session, key));
+  assert.deepEqual([saved, world.held(1)], [["typed text"], "typed text"]);
+  world.fromUser("one", 1);
+  await world.look(1);
+  assert.equal(world.terminals.sent.length, 0);
+  messages.typed(session, "\r");
+  assert.deepEqual([saved, world.held(1), messages.boxOf(session).hasTypedText], [["typed text", null], null, false]);
+  messages.typed({ ...session, createdAtMilliseconds: 5 }, "a");
+  assert.equal(world.held(1), null);
+  messages.typed(session, "\x1b");
+  messages.typed(session, "a");
+  messages.typed(session, "\r");
+  assert.deepEqual([saved.slice(3), world.held(1)], [["stopped"], "stopped"]);
+  await world.look(1);
+  assert.equal(world.terminals.sent.length, 0);
+  world.write("update session set held = 'unconfirmed message'");
+  world.team().sessions.saveBox(session, null);
+  world.team().sessions.saveBox(session, "typed text");
+  assert.equal(world.held(1), "unconfirmed message");
+});
+
+test("when the server turns a bot off, each bot with a message waiting is told once, also after a restart", async (context) => {
+  for (const reason of ["opened too often", "terminal closed"] as const) {
+    const world = await deliveringWorld(context);
+    world.fromBot(2, 1);
+    world.fromBot(2, 1);
+    world.fromUser("one", 1);
+    const turnOff = () => (reason === "terminal closed" ? world.team().sessions.end(1, 5, reason) : world.team().sessions.turnOff(1, reason, 5));
+    turnOff();
+    await world.stop();
+    await world.start();
+    turnOff();
+    const told = world.rows("select delivery.bot, message.text from delivery join message on message.id = delivery.message where message.author = 'app'");
+    assert.deepEqual(told.map((row) => row[0]), [2]);
+    assert.match(String(told.flat()[1]), reason === "terminal closed" ? /^The app turned ana off, because somebody closed/ : /^The app turned ana off, because its terminal opened 3 times/);
+    assert.deepEqual(world.states().slice(0, 3), ["waiting", "waiting", "waiting"]);
+  }
+  const world = await deliveringWorld(context);
+  world.fromBot(2, 1);
+  world.team().sessions.turnOff(1, null, 5);
+  assert.deepEqual(world.rows("select id from message where author = 'app'"), []);
 });

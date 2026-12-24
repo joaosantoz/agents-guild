@@ -26,6 +26,7 @@ export type Messages = {
   readonly typed: (session: Session, keys: string) => void;
   readonly created: (session: Session) => void;
   readonly heldBecause: (session: Session) => Held | null;
+  readonly boxOf: (session: Session) => { readonly hasTypedText: boolean; readonly uses: number };
 };
 
 export type MessagesOptions = {
@@ -33,7 +34,10 @@ export type MessagesOptions = {
   readonly agents: readonly Agent[];
   readonly isReachable: (machine: string | null) => boolean;
   readonly onChange: () => void;
+  readonly onBox?: (session: Session, held: SavedHeld | null) => void;
 };
+
+export type SavedHeld = "stopped" | "typed text";
 
 type State = Box & {
   readonly isUnconfirmed: boolean;
@@ -67,9 +71,14 @@ const refusals: Readonly<Record<Extract<SendReport, { kind: "refused" }>["reason
 
 const refused = (reason: string) => ({ kind: "refused" as const, reason: `${reason} Nothing was typed.` });
 
+function savedHeldOf({ wasStopped, hasTypedText }: Box): SavedHeld | null {
+  if (wasStopped) return "stopped";
+  return hasTypedText ? "typed text" : null;
+}
+
 const keyOf = ({ address, createdAtMilliseconds }: Session) => `${formatAddress(address)} ${createdAtMilliseconds}`;
 
-export function createMessages({ terminals, agents, isReachable, onChange }: MessagesOptions): Messages {
+export function createMessages({ terminals, agents, isReachable, onChange, onBox }: MessagesOptions): Messages {
   const states = new Map<string, State>();
   const sending = new Set<string>();
   const stopping = new Set<string>();
@@ -90,6 +99,14 @@ export function createMessages({ terminals, agents, isReachable, onChange }: Mes
     const before = heldAt(key);
     states.set(key, { ...stateOf(key), ...next(stateOf(key)) });
     if (heldAt(key) !== before) onChange();
+  };
+
+  const changeBox = (session: Session, next: (state: State) => Partial<State>) => {
+    const key = keyOf(session);
+    const before = savedHeldOf(stateOf(key));
+    change(key, next);
+    const held = savedHeldOf(stateOf(key));
+    if (held !== before) onBox?.(session, held);
   };
 
   async function readAgentTerminal(address: string, createdAtMilliseconds: number): Promise<Terminal | string> {
@@ -137,7 +154,7 @@ export function createMessages({ terminals, agents, isReachable, onChange }: Mes
     if (typeof terminal === "string") return { kind: "refused", reason: `${terminal} Nothing was pressed.` };
     const status = terminal.status?.state;
     if (status !== "working" && status !== "blocked") return { kind: "refused", reason: "The agent isn't working. Nothing was pressed." };
-    change(keyOf(terminal.session), ({ uses }) => ({ wasStopped: true, uses: uses + 1 }));
+    changeBox(terminal.session, ({ uses }) => ({ wasStopped: true, uses: uses + 1 }));
     return terminals.interrupt(terminal.session.address).then(
       () => ({ kind: "pressed" as const }),
       () => ({ kind: "unconfirmed" as const }),
@@ -171,8 +188,9 @@ export function createMessages({ terminals, agents, isReachable, onChange }: Mes
       }
     },
     release: (address, createdAtMilliseconds) => change(`${address} ${createdAtMilliseconds}`, () => ({ ...untouched, isUnconfirmed: false, isKnownBox: true })),
-    typed: (session, keys) => change(keyOf(session), (state) => ({ ...afterKeys(state, keys), uses: state.uses + (isReply(keys) ? 0 : 1) })),
+    typed: (session, keys) => changeBox(session, (state) => ({ ...afterKeys(state, keys), uses: state.uses + (isReply(keys) ? 0 : 1) })),
     created: (session) => change(keyOf(session), () => ({ isKnownBox: true })),
     heldBecause: (session) => heldAt(keyOf(session)),
+    boxOf: (session) => stateOf(keyOf(session)),
   };
 }
