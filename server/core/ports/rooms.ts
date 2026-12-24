@@ -1,3 +1,4 @@
+import type { Quote } from "./quotes.ts";
 import type { UserRules } from "./inbox.ts";
 import type { Author, Decide, DeliveryRules, DeliveryState, Reason } from "./deliveries.ts";
 
@@ -28,7 +29,7 @@ export type RoomMessage = {
   readonly mayBeRepeated: boolean;
   readonly depth: number;
   readonly text: string;
-  readonly quote?: string | null;
+  readonly quote?: Quote | null;
 };
 
 export type RoomDelivery = {

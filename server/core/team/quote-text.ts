@@ -16,8 +16,7 @@ function partWith({ author, text }: Quote, kept: number): string {
 const largestAuthor = { kind: "bot", name: "\u{1F600}".repeat(longestName), isRemoved: true } as const;
 const mostBytesWithoutText = bytesOf(partWith({ author: largestAuthor, text: "x".repeat(longestText) }, 0));
 
-export function quotePartOf(quote: Quote, message: string): string {
-  const space = longestText - bytesOf(cleaned(message));
+export function quoteWithin(quote: Quote, space: number): string {
   let fits = 0;
   let tooMany = Math.min([...quote.text].length, longestQuote) + 1;
   while (tooMany - fits > 1) {
@@ -27,6 +26,8 @@ export function quotePartOf(quote: Quote, message: string): string {
   }
   return partWith(quote, fits);
 }
+
+export const quotePartOf = (quote: Quote, message: string): string => quoteWithin(quote, longestText - bytesOf(cleaned(message)));
 
 export function problemWithReply(message: string): string | null {
   const space = longestText - mostBytesWithoutText;

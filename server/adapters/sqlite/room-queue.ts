@@ -27,7 +27,7 @@ export type RoomQueue = {
   readonly answer: (delivery: number, room: number, text: string, nowMilliseconds: number) => SavedAnswer;
 };
 
-export function createRoomQueue(database: DatabaseSync, rules: RoomRules, quotes: Pick<Quotes, "partFor">): RoomQueue {
+export function createRoomQueue(database: DatabaseSync, rules: RoomRules, quotes: Pick<Quotes, "quoteOf">): RoomQueue {
   const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
   const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
   const insert = (sql: string, ...values: readonly SQLInputValue[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
@@ -120,7 +120,7 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules, quotes
         mayBeRepeated: message["was_sent"] === 1,
         depth: Number(message["depth"]),
         text: String(message["text"]),
-        quote: message["quoted"] === null ? null : quotes.partFor(Number(message["id"])),
+        quote: message["quoted"] === null ? null : quotes.quoteOf(Number(message["id"])),
       }));
       const members = all("select bot.name, bot.description from member join bot on bot.id = member.bot where member.room = ? order by member.position", room).map((member) => ({ name: String(member["name"]), description: String(member["description"]) }));
       const written = rules.roomTextOf({ mark, room: String(row["room"]), reader: String(row["reader"]), members, messages, hasJustJoined: seen < Number(row["joined_after"]), seen });

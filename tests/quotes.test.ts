@@ -250,3 +250,19 @@ test("the page gets the number of a reply only when it is the saved answer of a 
   const part = await read(replies.map(([text, atMilliseconds], index) => ({ kind: "reply", id: `${index}`, atMilliseconds, text })));
   assert.deepEqual(typeof part === "string" ? part : part.entries.map((entry) => entry.kind === "reply" && entry.message), [null, 2, 2, null, null, 4, null, null]);
 });
+
+test("in a room, a long message keeps its text and the quote gives up the space, and only a longer one is cut", async (context) => {
+  const { rooms, writeInRoom, claim, end } = await team(context);
+  rooms.createRoom({ project: 1, name: "plans", members: [1] }, 1);
+  writeInRoom(1, "x".repeat(3000));
+  const text = `@maple ${"y".repeat(98_000)}`;
+  writeInRoom(1, text, 1);
+  const { delivery, text: sent } = claim("a");
+  assert.ok(sent.includes(`</guild-quote>\n${text}\n</guild-message>`));
+  assert.match(sent, /<guild-quote from="user" cut="\d+ characters at the end were left out">\nx+\n/);
+  end(delivery.id, "a");
+  writeInRoom(1, `@maple ${"y".repeat(99_400)}`, 1);
+  const { text: cut } = claim("b");
+  assert.match(cut, /cut="3000 characters at the end were left out">\n\n<\/guild-quote>\n@maple y{98000}/);
+  assert.ok([sent, cut].every((one) => bytesOf(one) <= longestText));
+});
