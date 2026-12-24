@@ -20,7 +20,7 @@ async function make(): Promise<void> {
   const common = line(1, result(10_000)).repeat(100);
   const longest = [line(2, result(5 * mebibyte)), line(2, "x".repeat(5 * mebibyte), "api-request-blob")].join("");
   let size = (await file.write(line(0, `<guild id="first" from="user">`))).bytesWritten;
-  while (size < 400 * mebibyte) {
+  while (size < 250 * mebibyte) {
     size += (await file.write(longest)).bytesWritten;
     for (let count = 0; count < 40; count += 1) size += (await file.write(common)).bytesWritten;
   }

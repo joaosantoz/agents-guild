@@ -105,6 +105,17 @@ test("the end of the server ends the commands of hc that read, and lets one that
   await until(() => running().length === 0);
 });
 
+test("a test that ends at once ends its server before the folder of its false hc is removed", async (context) => {
+  const seen: boolean[] = [];
+  let folder = "";
+  await context.test("the test that ends", (inner) => {
+    const session = fakeSession(inner);
+    folder = session.folder;
+    session.servers.push(async () => void seen.push(existsSync(folder)));
+  });
+  assert.deepEqual([seen, existsSync(folder)], [[true], false]);
+});
+
 test("hc events ends by itself when the server is killed", async (context) => {
   const { states, stop } = await run(context, fakeSession(context));
   await until(() => states.at(-1)?.terminals === "connected");
@@ -146,7 +157,7 @@ test("a problem at the start says what to do, and nothing is created", async (co
   assert.equal(failure(session, missing), `There is no configuration in ${missing}. The README has an example.\n`);
   assert.equal(existsSync(missing), false);
   assert.match(failure(session, configure(session, { port: "x" })), /config\.json: port: must be/);
-  assert.match(failure(session, configure(session, { agents: { other: ["other"] } })), /agents\.other: isn't an agent.*droid and devin/);
+  assert.match(failure(session, configure(session, { agents: { other: ["other"] } })), /agents\.other: isn't an agent.*droid, devin or claude/);
   const used = createServer().listen(0, "127.0.0.1");
   context.after(() => used.close());
   await once(used, "listening");
@@ -210,8 +221,10 @@ test("without the built page, the error says to build it", (context) => {
     await until(() => screen.includes("private words"));
     const attach = Number(execFileSync("ps", ["-A", "-o", "pid=,ppid=,args="], { encoding: "utf8" }).split("\n").map((line) => line.trim().split(/\s+/)).find(([, parent, ...command]) => parent === String(child.pid) && command.includes("attach"))?.[0]);
     assert.ok(isAlive(attach));
-    child.once("exit", () => session.run("label", address, "test=1"));
-    await stop(signal);
+    const stopping = stop(signal);
+    await once(child, "exit");
+    session.run("label", address, "test=1");
+    await stopping;
     await until(() => !isAlive(attach));
     assert.equal(record().state, "live");
     assert.doesNotMatch(log(), /private/);

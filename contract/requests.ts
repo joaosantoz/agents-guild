@@ -46,6 +46,7 @@ export type ErrorAnswer = {
     readonly code: string;
     readonly message: string;
     readonly worktreePath?: string;
+    readonly address?: string;
     readonly isUnconfirmed?: true;
   };
 };

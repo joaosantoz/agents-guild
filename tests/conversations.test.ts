@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import files from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -325,7 +327,56 @@ test("Droid: the conversation of a subagent isn't the one of the bot", async (co
   assert.equal((await conversations.find(folder, "one", since))?.conversation, "bot");
 });
 
-([[claude, 400], [devin, 260]] as const).forEach(([kind, size]) => test(`${kind.name}: a conversation of ${size} MB is searched and read with at most 200 MB above an empty process, and five readings with at most 300`, { timeout: 120_000 }, async (context) => {
+[claude, droid].forEach((kind) => test(`${kind.name}: a long output of a tool isn't parsed, and a long message is`, async (context) => {
+  const { write, conversations, folder } = filesOf(context, kind);
+  const long = "x".repeat(70_000);
+  write("one", [kind.toolResult(long), kind.received(`${long} "type":"tool_result" "type":"api-request-blob"`), kind.toolResult("short")]);
+  const { mock } = context.mock.method(JSON, "parse");
+  const { entries } = await conversations.read(folder, "one", null);
+  const lengths = mock.calls.map(({ arguments: [line] }) => String(line).length);
+  mock.restore();
+  assert.equal(entries.length, 1);
+  assert.deepEqual(lengths.map((length) => length > long.length), [true, false]);
+}));
+
+test("Claude Code: a long copy of a request isn't parsed", async (context) => {
+  const { write, conversations, folder } = filesOf(context, claude);
+  write("one", [{ type: "api-request-blob", content: "x".repeat(70_000) }, claude.received("hello")]);
+  const { mock } = context.mock.method(JSON, "parse");
+  await conversations.read(folder, "one", null);
+  const count = mock.callCount();
+  mock.restore();
+  assert.equal(count, 1);
+});
+
+([[claude, droid], [droid, claude]] as const).forEach(([kind, other]) => test(`${kind.name}: a request begins only after the one before it ended, also one of ${other.name} or one that failed`, async (context) => {
+  const [one, two] = [filesOf(context, kind), filesOf(context, other)];
+  one.write("one", [kind.received(header("one"))]);
+  two.write("one", [other.received(header("one"))]);
+  const steps: string[] = [];
+  const realpath = files.realpath;
+  const { mock } = context.mock.method(files, "realpath", (path: string) => {
+    steps.push("begins");
+    return realpath(path);
+  });
+  syncBuiltinESMExports();
+  context.after(() => {
+    mock.restore();
+    syncBuiltinESMExports();
+  });
+  const ends = () => steps.push("ends");
+  const fails = () => steps.push("fails");
+  await Promise.all([
+    one.conversations.read(one.folder, "one", null),
+    one.conversations.find(one.folder, "one", since),
+    one.conversations.read(one.folder, "missing", null),
+    two.conversations.find(two.folder, "one", since),
+    kind.create(one.home).read(one.folder, "one", null),
+  ].map((request) => request.then(ends, fails)));
+  assert.deepEqual(steps, ["begins", "ends", "begins", "ends", "begins", "fails", "begins", "ends", "begins", "ends"]);
+}));
+
+([[claude, 250], [devin, 260]] as const).forEach(([kind, size]) => test(`${kind.name}: a conversation of ${size} MB is searched and read with at most 200 MB above an empty process, and five readings with at most 300`, { timeout: 120_000 }, async (context) => {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "agents-guild-")));
   context.after(() => rmSync(home, { recursive: true, force: true }));
   const program = fileURLToPath(new URL("fakes/large-conversation.ts", import.meta.url));

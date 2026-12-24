@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import test, { type TestContext } from "node:test";
+import type { TeamAnswer } from "../contract/team.ts";
+import type { ErrorAnswer } from "../contract/requests.ts";
+import { run } from "./running.ts";
+import { fakeSession, privateSession, realHc, type Session, until } from "./sessions.ts";
+
+const hc = realHc();
+const starts: readonly { readonly name: string; readonly skip: string | false; readonly start: (context: TestContext) => Session }[] = [
+  { name: "false hc", skip: false, start: fakeSession },
+  { name: "real hc", skip: hc === null && "hc isn't installed", start: (context) => privateSession(context, hc ?? "") },
+];
+
+function withHome(session: Session): Session {
+  mkdirSync(`${session.folder}/home`, { recursive: true });
+  return { ...session, options: { ...session.options, environment: { ...session.options.environment, HOME: `${session.folder}/home` } } };
+}
+
+async function teamServer(context: TestContext, started: Session) {
+  const session = withHome(started);
+  const { folder } = session;
+  ["ana", "bia", "bin"].forEach((name) => mkdirSync(`${folder}/${name}`));
+  writeFileSync(`${folder}/bin/claude`, `#!/bin/sh\nprintf '\\033]7501;state=idle:app=claude-code\\033\\\\'\nexec sleep 60\n`);
+  chmodSync(`${folder}/bin/claude`, 0o700);
+  const server = await run(context, session, { team: { folder: `${folder}/team` }, agents: { droid: [`${folder}/droid`], "claude-small": [`${folder}/bin/claude`, "--model", "small"] } });
+  const headers = { Authorization: `Bearer ${server.token}`, Origin: server.origin, "Content-Type": "application/json" };
+  const get = async (path: string) => (await fetch(`${server.origin}${path}`, { headers })).json();
+  const post = async (path: string, body: object = {}) => {
+    const response = await fetch(`${server.origin}/api/team/${path}`, { method: "POST", headers, body: JSON.stringify(body) });
+    const text = await response.text();
+    const answer: Partial<ErrorAnswer> & { readonly id?: number; readonly hasInstructions?: boolean; readonly isRemoved?: boolean } = text ? JSON.parse(text) : {};
+    return { status: response.status, code: answer.error?.code, address: answer.error?.address, answer };
+  };
+  const team = async (): Promise<TeamAnswer> => (await get("/api/team")) as TeamAnswer;
+  const bot = (name: string, changes: object = {}) => ({ project: 1, name, agent: "claude-small", folder: `${folder}/${name}`, description: "", reusesFolder: false, ...changes });
+  await until(() => server.states.at(-1)?.terminals === "connected");
+  assert.deepEqual((await post("projects", { name: "one", cardPrefix: "ONE" })).answer, { id: 1 });
+  return { ...server, session, folder, get, post, team, bot };
+}
+
+starts.forEach(({ name, skip, start }) => {
+  test(`${name}: a bot is created, turned on, turned off and removed`, { skip }, async (context) => {
+    const { session, folder, post, team, bot, log } = await teamServer(context, start(context));
+    assert.deepEqual((await post("bots", bot("ana", { description: "SECRET" }))).answer, { id: 1, hasInstructions: true });
+    assert.match(readFileSync(`${folder}/ana/AGENTS.md`, "utf8"), /ana/);
+    assert.equal((await post("bots/1/start")).status, 202);
+    const { address } = JSON.parse(session.run("get", "--json", "t1"));
+    const listed = async () => (await team()).bots[0];
+    for (const limit = Date.now() + 5000; (await listed())?.address !== address && Date.now() < limit; ) await new Promise((resolve) => setTimeout(resolve, 50));
+    const { state, ...view } = (await listed()) ?? assert.fail();
+    assert.deepEqual(view, { id: 1, project: 1, name: "ana", agent: "claude-small", folder: `${folder}/ana`, description: "SECRET", address: "t1" });
+    assert.ok(["starting", "ready"].includes(state.kind));
+    assert.deepEqual(JSON.parse(session.run("get", "--json", "t1")).argv.slice(0, 4), [`${folder}/bin/claude`, "--model", "small", "--session-id"]);
+    assert.equal((await post("bots/1/start")).status, 204);
+
+    assert.equal((await post("bots/1/stop")).status, 202);
+    assert.equal(JSON.parse(session.run("get", "--json", "t1")).state, "finished");
+    assert.deepEqual((await listed())?.state, { kind: "off", reason: null });
+    assert.deepEqual((await post("bots/1/remove")).answer, { isRemoved: true });
+    assert.deepEqual((await team()).bots, []);
+    assert.deepEqual(await post("bots/1/start").then(({ status, code }) => [status, code]), [404, "bot_not_found"]);
+    assert.ok(!log().includes("SECRET") && !log().includes(folder));
+  });
+});
+
+test("real hc: a new bot has the command of the team in its AGENTS.md, and the command answers in its terminal", { skip: hc === null && "hc isn't installed" }, async (context) => {
+  const session = privateSession(context, hc ?? "");
+  const { folder, post, bot, log } = await teamServer(context, session);
+  const result = `${folder}/ana/result`;
+  writeFileSync(`${folder}/bin/claude`, `#!/bin/sh\nwhile [ ! -e go ]; do sleep 0.05; done\nsed -n 's/ bots  *#.*/ bots/p' AGENTS.md > command.sh\nsh command.sh > answer 2>&1\necho $? >> answer\nmv answer result\nexec sleep 60\n`);
+  await post("bots", bot("ana"));
+  await post("bots", bot("bia", { description: "reads the code" }));
+  const instructions = readFileSync(`${folder}/ana/AGENTS.md`, "utf8");
+  assert.ok(instructions.startsWith("# ana\n") && instructions.includes(`'${folder}/team/bin/team' message NAME`));
+  assert.equal((await post("bots/1/start")).status, 202);
+  writeFileSync(`${folder}/ana/go`, "");
+  await until(() => existsSync(result));
+  const answer = readFileSync(result, "utf8");
+  assert.match(answer, /bia[\s\S]*reads the code[\s\S]*\n0\n$/, `${answer}${log()}`);
+});
+
+test("each refusal has its own code, and the one of a folder in use says where the other agent is", async (context) => {
+  const { session, folder, post, bot, team } = await teamServer(context, fakeSession(context));
+  mkdirSync(`${folder}/ana/inside`);
+  await post("bots", bot("ana"));
+  const refusal = async (path: string, body: object = {}) => {
+    const { status, code } = await post(path, body);
+    return `${status} ${code}`;
+  };
+  assert.deepEqual(await Promise.all([{ name: "one", cardPrefix: "TWO" }, { name: "two", cardPrefix: "ONE" }, { name: "" }].map((body) => refusal("projects", body))), ["409 project_name_taken", "409 card_prefix_taken", "400 invalid_body"]);
+  const creations = [{ name: "ana" }, { folder: `${folder}/ana` }, { folder: `${folder}/ana/inside` }, { folder: `${folder}/team` }, { folder: "bia" }, { agent: "droid" }, { project: 9 }, { description: "x".repeat(301) }, { project: "1" }, { name: " " }, { name: "a b" }, { name: "list" }];
+  assert.deepEqual(await Promise.all(creations.map((changes) => refusal("bots", bot("bia", changes)))), [
+    "409 name_taken", "409 folder_taken", "409 folder_overlaps_bot", "409 folder_of_team", "400 folder_not_found", "400 agent_not_supported", "404 project_not_found", "400 description_too_long", "400 invalid_body", "400 invalid_body", "400 invalid_name", "400 invalid_name",
+  ]);
+  assert.equal(existsSync(`${folder}/bia/AGENTS.md`), false);
+  await post("bots", bot("bia"));
+  assert.deepEqual([await refusal("bots/1/rename", { name: "bia" }), await refusal("bots/1/rename", { name: "a;b" }), await refusal("bots/1/rename"), await refusal("bots/9/rename", { name: "x" }), await refusal("bots/1/describe"), await refusal("bots/1/describe", { description: "x".repeat(301) })], ["409 name_taken", "400 invalid_name", "400 invalid_body", "404 bot_not_found", "400 invalid_body", "400 description_too_long"]);
+  assert.deepEqual([(await post("bots/1/rename", { name: "cid" })).status, (await post("bots/1/describe", { description: "writes" })).status], [204, 204]);
+  assert.deepEqual((await team()).bots.map(({ name, description }) => [name, description]), [["cid", "writes"], ["bia", ""]]);
+  assert.deepEqual([await refusal("bots/x/start"), await refusal("bots/9/start"), await refusal("bots/9/stop"), await refusal("bots/9/remove"), await refusal("bots/01/stop")], Array.from({ length: 5 }, () => "404 bot_not_found"));
+
+  session.run("run", "--name=other", `--cwd=${folder}/ana/inside`, "--", `${folder}/droid`, "x");
+  const busy = await post("bots/1/start");
+  assert.deepEqual([busy.status, busy.code, busy.address], [409, "agent_in_folder", "t1"]);
+  assert.deepEqual([await refusal("left-over/close", { address: "t1" }), await refusal("left-over/close", { address: "--all" }), await refusal("left-over/close")], ["409 not_left_over", "409 not_left_over", "400 invalid_body"]);
+  assert.equal(JSON.parse(session.run("get", "--json", "t1")).state, "live");
+});
+
+test("Claude Code isn't offered for a new task, and a server without a team has no route of it", async (context) => {
+  const { get, team } = await teamServer(context, fakeSession(context));
+  assert.deepEqual(((await get("/api/tasks/options")) as { agents: unknown }).agents, ["droid"]);
+  assert.deepEqual((await team()).agents, ["claude-small"]);
+  const other = await run(context, withHome(fakeSession(context)));
+  const response = await fetch(`${other.origin}/api/team`, { headers: { Authorization: `Bearer ${other.token}` } });
+  assert.equal(response.status, 404);
+});

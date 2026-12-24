@@ -5,7 +5,7 @@ import type { TestContext } from "node:test";
 import { createClaude } from "../server/adapters/claude/agent.ts";
 import { createDroid } from "../server/adapters/droid/agent.ts";
 import { createFolders } from "../server/adapters/files/folders.ts";
-import { openTeam } from "../server/adapters/sqlite/team.ts";
+import { openTeam, type OpenTeam } from "../server/adapters/sqlite/team.ts";
 import { type Address, formatAddress } from "../server/core/ports/address.ts";
 import type { Conversations } from "../server/core/ports/conversations.ts";
 import { type NewTerminal, type Terminal, type TerminalEnd, TerminalsError, type Terminals } from "../server/core/ports/terminals.ts";
@@ -85,9 +85,11 @@ export type World = {
   readonly path: string;
   readonly terminals: FakeTerminals;
   readonly files: Set<string>;
-  readonly found: { conversation: string | null };
+  readonly unreadable: Set<string>;
+  readonly found: { conversation: string | null; arrivedAtMilliseconds: number };
   readonly clock: { now: number };
   readonly start: () => Promise<Sessions>;
+  readonly open: () => Promise<{ readonly team: OpenTeam; readonly sessions: Sessions }>;
   readonly rows: (sql: string) => readonly unknown[];
   readonly write: (sql: string) => void;
 };
@@ -97,15 +99,19 @@ export async function world(context: TestContext, terminals = new FakeTerminals(
   ["ana", "bia"].forEach((name) => mkdirSync(join(folder, name, "inside"), { recursive: true }));
   const clock = { now: 1_000_000 };
   const files = new Set<string>();
-  const found: { conversation: string | null } = { conversation: null };
+  const unreadable = new Set<string>();
+  const found: World["found"] = { conversation: null, arrivedAtMilliseconds: 0 };
   const conversations: Conversations = {
-    exists: async (place, conversation) => files.has(`${place} ${conversation}`),
-    find: async () => (found.conversation === null ? null : { conversation: found.conversation, position: "0:0" }),
+    exists: async (place, conversation) => {
+      if (unreadable.has(place)) throw new Error("SECRET");
+      return files.has(`${place} ${conversation}`);
+    },
+    find: async () => (found.conversation === null ? null : { conversation: found.conversation, position: "0:0", arrivedAtMilliseconds: found.arrivedAtMilliseconds }),
     read: () => assert.fail("nothing is read"),
   };
   const ids = Array.from({ length: 20 }, (_item, index) => `conversation-${index + 1}`).values();
   let close: () => Promise<void> = nothingOpen;
-  const start = async () => {
+  const open = async () => {
     await close();
     const team = await openTeam({ folder: join(folder, "team"), now: () => clock.now });
     close = team.close;
@@ -114,9 +120,10 @@ export async function world(context: TestContext, terminals = new FakeTerminals(
       ["ana", "bia"].forEach((name) => assert.equal(team.store.createBot({ project: 1, name, agent: "claude", folder: join(folder, name), description: "", reusesFolder: false }, clock.now).kind, "created"));
     }
     const claude = createClaude(["claude"]);
-    return createSessions({ team: team.id, store: team.store, sessions: team.sessions, terminals, folders: createFolders(), agents: [claude, createDroid(["droid"])], programs: new Map([["claude", { agent: claude, conversations }]]), now: () => clock.now, newConversation: () => ids.next().value ?? assert.fail() });
+    const sessions = createSessions({ team: team.id, store: team.store, sessions: team.sessions, terminals, folders: createFolders(), agents: [claude, createDroid(["droid"])], programs: new Map([["claude", { agent: claude, conversations }]]), now: () => clock.now, newConversation: () => ids.next().value ?? assert.fail() });
+    return { team, sessions };
   };
   context.after(() => close());
   const path = join(folder, "team", "team.db");
-  return { folder, path, terminals, files, found, clock, start, rows: (sql) => rowsIn(path, sql), write: (sql) => writeIn(path, sql) };
+  return { folder, path, terminals, files, unreadable, found, clock, open, start: async () => (await open()).sessions, rows: (sql) => rowsIn(path, sql), write: (sql) => writeIn(path, sql) };
 }
