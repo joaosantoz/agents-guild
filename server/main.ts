@@ -7,14 +7,17 @@ import { createDevin } from "./adapters/devin/agent.ts";
 import { createDroid } from "./adapters/droid/agent.ts";
 import { createWorktrees } from "./adapters/git/worktrees.ts";
 import { createTerminals } from "./adapters/hc/terminals.ts";
+import { createProcesses } from "./adapters/ps/processes.ts";
 import { TeamDatabaseError } from "./adapters/sqlite/files.ts";
 import { openTeam, type OpenTeam } from "./adapters/sqlite/team.ts";
 import { ConfigurationError, readConfiguration, type Configuration } from "./configuration.ts";
 import { followAgents } from "./core/agents/live.ts";
 import { createTasks } from "./core/tasks/tasks.ts";
+import { createTeamCommand } from "./core/team/command.ts";
 import { viewsOf } from "./core/terminals/views.ts";
 import { followDailyCopy, type CopyNotice } from "./core/team/daily-copy.ts";
 import { acceptsTasksAt, followWorkspaces } from "./core/workspaces/live.ts";
+import { CommandSocketError, openCommandSocket, socketPathOf } from "./http/command.ts";
 import { readPage, type Page } from "./http/page.ts";
 import { workspaceRoutes } from "./http/workspaces.ts";
 import { createAccess, startServer } from "./http/server.ts";
@@ -34,6 +37,8 @@ const adapters = new Map<string, (command: readonly string[]) => Agent>([
 class StartError extends Error {}
 
 const codeOf = (error: unknown) => (error instanceof Error && "code" in error ? error.code : null);
+
+const writeLog = (text: string) => console.error(`${new Date().toISOString()} ${text}`);
 
 function after(milliseconds: number, run: () => void): () => void {
   const timer = setTimeout(run, milliseconds);
@@ -65,12 +70,19 @@ function agentsOf(commands: Configuration["agents"]): readonly Agent[] {
   });
 }
 
+function startErrorOf(error: unknown): unknown {
+  const isKnown = error instanceof TeamDatabaseError || error instanceof CommandSocketError;
+  return isKnown ? new StartError(`team.folder: ${error.message}`) : error;
+}
+
 async function teamOf(team: Configuration["team"]): Promise<OpenTeam | null> {
   if (!team) return null;
-  return openTeam({ folder: team.folder, now: Date.now }).catch((error: unknown) => {
-    if (error instanceof TeamDatabaseError) throw new StartError(`team.folder: ${error.message}`);
-    throw error;
-  });
+  try {
+    socketPathOf(team.folder);
+    return await openTeam({ folder: team.folder, now: Date.now });
+  } catch (error) {
+    throw startErrorOf(error);
+  }
 }
 
 function textOf(notice: CopyNotice): string {
@@ -101,13 +113,24 @@ async function start(path: string): Promise<void> {
     newName: () => `task-${randomBytes(4).toString("hex")}`,
   });
   const options = { runsOnThisComputer: configuration.coder === null, repositories: repositories.map(({ name, defaultBase }) => ({ name, defaultBase })), agents: agents.map(({ name }) => name) };
+  const commandSocket =
+    configuration.team &&
+    team &&
+    (await openCommandSocket({
+      folder: configuration.team.folder,
+      client: fileURLToPath(new URL("command/team.ts", import.meta.url)),
+      command: createTeamCommand({ store: team.store, sessions: team.sessions, terminals, processes: createProcesses(), now: Date.now }),
+      log: writeLog,
+    }).catch((error: unknown) => {
+      throw startErrorOf(error);
+    }));
   const server = await startServer({
     port: configuration.port,
     access,
     page,
     routes: [...taskRoutes(tasks, options), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : [])],
     sockets: [source.route, attached.route],
-    log: ({ method, route, status }) => console.error(`${new Date().toISOString()} ${method} ${route} ${status}`),
+    log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
   }).catch((error: unknown) => {
     if (codeOf(error) === "EADDRINUSE") throw new StartError(`port: ${configuration.port} is in use by another program.`);
     throw error;
@@ -129,6 +152,7 @@ async function start(path: string): Promise<void> {
     attached.closeAll();
     dailyCopy?.stop();
     await server.close();
+    await commandSocket?.close();
     await team?.close();
     process.exit(0);
   };

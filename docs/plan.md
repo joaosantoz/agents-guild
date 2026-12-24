@@ -54,7 +54,7 @@ It ends with code 0 if everything passed, except `compiler` and `start`, which o
 
 ### G1: time from key to letter
 
-The gate measures the time between a key and its letter, 50 times in each place.
+The gate measures the time between a key and its letter, at least 50 times in each place.
 
 - **On the Mac, in pull request 5:** through `hc attach` in a common terminal, and then in the browser. It has two limits, and whoever uses the app confirms by using it that typing feels right.
   - What the browser adds: passes if the browser adds at most 10 ms to 95% of the letters, measured on both sides without the wait for the next frame of the screen.

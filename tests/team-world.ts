@@ -33,7 +33,7 @@ export class FakeTerminals implements Ports {
   add(changes: Partial<Terminal>): Terminal {
     const terminal: Terminal = {
       session: { address: { machine: null, terminal: `t${this.records.length + 1}` }, createdAtMilliseconds: 1000 + this.records.length },
-      isLive: true, end: null, endsWithProgram: true, isProgramRunning: true, name: null, title: "", directory: "/", command: ["/bin/zsh", "-i"], foregroundProgram: "zsh", foregroundDirectory: null,
+      isLive: true, end: null, endsWithProgram: true, isProgramRunning: true, processId: 100, name: null, title: "", directory: "/", command: ["/bin/zsh", "-i"], foregroundProgram: "zsh", foregroundDirectory: null,
       labels: {}, hasReportedStatus: false, status: null, statusChangedAtMilliseconds: null, turn: 0, ...changes,
     };
     this.records = [...this.records, terminal];
