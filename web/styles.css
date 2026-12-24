@@ -288,22 +288,18 @@ dialog .actions {
   }
 }
 
-button {
+button.open,
+.layouts button,
+.terminal button {
   flex: none;
   align-self: center;
   padding: 4px 10px;
-  font: inherit;
   font-size: 13px;
-  color: var(--text);
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  cursor: pointer;
 }
 
-button:disabled {
-  color: var(--quiet);
-  cursor: default;
+.terminal button {
+  color: #e8eaee;
+  background: transparent;
 }
 
 button[aria-pressed="true"] {
