@@ -8,7 +8,7 @@ import ConfirmDialog from "../team/ConfirmDialog.vue";
 import InboxLine from "./InboxLine.vue";
 import { inboxNotices, pageTitle, shownLines, type Action, type Place } from "./lines.ts";
 
-const { inbox, team, rooms, now, ask } = defineProps<{ readonly inbox: InboxView | null; readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[]; readonly now: number; readonly ask: Ask }>();
+const { inbox, team, rooms, now, ask } = defineProps<{ readonly inbox: InboxView | null; readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[]; readonly now: number; readonly ask: Ask; readonly canOpen: (place: Place) => boolean }>();
 const emit = defineEmits<{ open: [place: Place] }>();
 
 const sending = ref(false);
@@ -46,7 +46,7 @@ onUnmounted(() => (document.title = pageTitle(0)));
     <p v-if="!known" class="problem" role="alert">The app can't read the Inbox now.</p>
     <p v-for="notice in notices" :key="notice" class="notice">{{ notice }}</p>
     <ul v-if="lines.length" class="list">
-      <InboxLine v-for="line in lines" :key="line.key" :line="line" :refusal="refused?.line === line.key && !question ? refused.message : null" :is-sending="sending" @act="(action) => start(line.key, action)" @open="(place) => emit('open', place)" />
+      <InboxLine v-for="line in lines" :key="line.key" :line="line" :refusal="refused?.line === line.key && !question ? refused.message : null" :is-sending="sending" :can-open="line.place !== null && canOpen(line.place)" @act="(action) => start(line.key, action)" @open="(place) => emit('open', place)" />
     </ul>
     <p v-else-if="known" class="empty">Nothing waits for you.</p>
     <ConfirmDialog

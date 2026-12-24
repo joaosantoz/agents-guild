@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ConversationAnswer, ConversationEntry } from "../contract/conversation.ts";
-import { createConversationModel, type Position, type Read } from "../web/conversation/model.ts";
+import { createConversationModel, mostPartsBack, type Position, type Read } from "../web/conversation/model.ts";
 import { conversationRequests } from "../web/conversation/requests.ts";
 import { moveAfter } from "../web/conversation/scroll.ts";
+import { entryOf } from "../web/conversation/target.ts";
 import { emptyText, shownOf } from "../web/conversation/text.ts";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -280,4 +281,79 @@ test("the position goes in the address, and an answer is read by its kind", asyn
   assert.deepEqual(await read(3, { before: "c/1:a&b" }), { kind: "refused", message: "m" });
   await read(3, null);
   assert.deepEqual(paths, ["/api/team/bots/3/conversation?before=c%2F1%3Aa%26b", "/api/team/bots/3/conversation"]);
+});
+
+const received = (id: string, delivery: number): ConversationEntry => ({ kind: "message", id, atMilliseconds: 0, text: id, cutFrom: null, author: { kind: "user" }, delivery, message: delivery, state: "finished" });
+const withEntries = (entries: readonly ConversationEntry[], older: string | null): Read => ({ kind: "done", answer: { entries, older, newer: "c/n1", hasNewer: false, startsAgain: false } });
+const target = { delivery: 7, what: "answer" } as const;
+
+test("a message that is further back is found, part by part", async () => {
+  const { model, calls, last, ids } = world();
+  void model.show(1);
+  const found = model.find(target);
+  await last().answer(withEntries([reply("c")], "c/o1"));
+  assert.deepEqual(last().position, { before: "c/o1" });
+  await last().answer(withEntries([reply("b")], "c/o2"));
+  assert.deepEqual(last().position, { before: "c/o2" });
+  await last().answer(withEntries([received("a", 7)], "c/o3"));
+  assert.equal(await found, true);
+  assert.deepEqual([ids(), calls.length], [["a", "b", "c"], 3]);
+});
+
+test("in a conversation that is open, what came since is read before the older parts", async () => {
+  const { model, last, opened } = world();
+  await opened();
+  void model.show(1);
+  const found = model.find(target);
+  assert.deepEqual(last().position, { after: "c/n1" });
+  await last().answer(withEntries([received("d", 7)], null));
+  assert.equal(await found, true);
+  assert.deepEqual(last().position, { after: "c/n1" });
+});
+
+test("a search ends at the start of the conversation, at a problem, and after ten parts", async () => {
+  const [start, broken, long] = [world(), world(), world()];
+  const search = async ({ model, last }: ReturnType<typeof world>, older: string | null) => {
+    void model.show(1);
+    const found = model.find(target);
+    await last().answer(withEntries([reply("z")], older));
+    return found;
+  };
+  assert.equal(await search(start, null), false);
+  const refused = search(broken, "c/o1");
+  await settle();
+  await broken.last().answer({ kind: "noAnswer" });
+  assert.equal(await refused, false);
+  const tooLong = search(long, "c/o0");
+  await settle();
+  for (let index = 1; index <= mostPartsBack; index += 1) await long.last().answer(withEntries([reply(`p${index}`)], `c/o${index}`));
+  assert.equal(await tooLong, false);
+  assert.equal(long.calls.length, 1 + mostPartsBack);
+});
+
+test("a search that another bot replaced finds nothing", async () => {
+  const { model, last } = world();
+  void model.show(1);
+  const found = model.find(target);
+  const first = last();
+  void model.show(2);
+  await first.answer(withEntries([received("a", 7)], null));
+  assert.equal(await found, false);
+});
+
+test("what came before can be asked for again after the start was reached", async () => {
+  const { model, calls, last, opened } = world();
+  await opened();
+  void model.readOlder();
+  void model.readOlder();
+  assert.equal(calls.length, 2);
+  await last().answer(part(["a"], { older: "c/o2" }));
+  void model.readOlder();
+  assert.deepEqual(last().position, { before: "c/o2" });
+});
+
+test("a question is at the last answer of its turn, and a message at itself", () => {
+  const entries = [received("a", 7), reply("b"), { kind: "step", id: "s", atMilliseconds: 0, title: "x" } as const, reply("c"), received("d", 8), reply("e")];
+  assert.deepEqual([entryOf(entries, target), entryOf(entries, { delivery: 7, what: "message" }), entryOf(entries, { delivery: 8, what: "answer" })], ["c", "a", "e"]);
+  assert.deepEqual([entryOf([received("a", 7)], target), entryOf(entries, { delivery: 9, what: "answer" })], ["a", null]);
 });

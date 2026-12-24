@@ -40,7 +40,7 @@ async function press(actions: ShownLine["actions"], text: string) {
 
 test("a call says the bot, the place and since when, and Done closes the one that is shown", async () => {
   const line = show({ ...asks, calls: 3 });
-  assert.deepEqual([line.bot, line.state, line.text, line.place, line.notes], ["maple", "Asks you", "@zoe look", { kind: "conversation", bot: 1 }, ["The last of 3 questions here."]]);
+  assert.deepEqual([line.bot, line.state, line.text, line.place, line.notes], ["maple", "Asks you", "@zoe look", { kind: "conversation", bot: 1, target: { delivery: 1, what: "answer" } }, ["The last of 3 questions here."]]);
   assert.match(line.details, /^one · since 2:00/);
   assert.deepEqual(await press(line.actions, "Done"), { path: "/api/team/inbox/calls/4/done", body: {}, warning: null });
 });

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Action, Place, ShownLine } from "./lines.ts";
 
-defineProps<{ readonly line: ShownLine; readonly refusal: string | null; readonly isSending: boolean }>();
+defineProps<{ readonly line: ShownLine; readonly refusal: string | null; readonly isSending: boolean; readonly canOpen: boolean }>();
 const emit = defineEmits<{ act: [action: Action]; open: [place: Place] }>();
 </script>
 
@@ -17,7 +17,7 @@ const emit = defineEmits<{ act: [action: Action]; open: [place: Place] }>();
     <div class="state">
       <p class="situation" :class="line.tone">{{ line.state }}</p>
       <div class="actions">
-        <button v-if="line.place" type="button" :aria-label="`${line.placeText}: ${line.bot}`" @click="emit('open', line.place)">{{ line.placeText }}</button>
+        <button v-if="line.place && canOpen" type="button" :aria-label="`${line.placeText}: ${line.bot}`" @click="emit('open', line.place)">{{ line.placeText }}</button>
         <button v-for="action in line.actions" :key="action.text" type="button" :disabled="isSending" :aria-label="action.label" @click="emit('act', action)">{{ action.text }}</button>
       </div>
     </div>

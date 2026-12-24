@@ -3,6 +3,7 @@ import type { OpenDelivery } from "../../contract/queue.ts";
 import type { RoomView } from "../../contract/rooms.ts";
 import type { BotView, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
+import type { Target } from "../conversation/target.ts";
 import { boxText, cancelText, emptyText, messagesText, sendAgainText, timeText } from "../team/queue-text.ts";
 import { cancelDelivery, changeBot, goOnAfterFailures, releasePair, sayBoxIsEmpty, sendAgainAfterWarning, type Sent } from "../team/requests.ts";
 import { botText, type Tone } from "../team/text.ts";
@@ -10,7 +11,7 @@ import { callAgainAfterWarning, closeCall, closeMessage, closeMessages, repeatAf
 
 export const mostItems = 10;
 
-export type Place = { readonly kind: "conversation"; readonly bot: number } | { readonly kind: "card"; readonly project: number; readonly number: number } | { readonly kind: "terminal"; readonly address: string };
+export type Place = { readonly kind: "conversation"; readonly bot: number; readonly target: Target | null } | { readonly kind: "card"; readonly project: number; readonly number: number } | { readonly kind: "terminal"; readonly address: string };
 
 export type Action = {
   readonly text: string;
@@ -42,7 +43,7 @@ type Shown = Pick<ShownLine, "state" | "tone" | "text" | "notes" | "items" | "ac
 
 const twiceText = "The bot may have done part of the work already. If you send the message again, it may do that part twice.";
 const plain = { text: null, notes: [], items: [], actions: [], place: null, placeText: "" } as const;
-const conversationOf = (bot: number) => ({ place: { kind: "conversation", bot }, placeText: "Conversation" }) as const;
+const conversationOf = (bot: number, target: Target | null = null) => ({ place: { kind: "conversation", bot, target }, placeText: "Conversation" }) as const;
 
 const at = (address: string | null) => (address === null ? {} : ({ place: { kind: "terminal", address }, placeText: "Open terminal" } as const));
 const simple = (text: string, label: string, send: Action["send"]): Action => ({ text, label, question: null, send });
@@ -82,7 +83,7 @@ function limited(items: readonly Item[]): Pick<Shown, "items" | "notes"> {
 const roomName = (room: number, { rooms }: Known): string => rooms.find(({ id }) => id === room)?.name ?? "a room";
 
 function placeOfCall({ place }: Line<"asks">, bot: BotView, known: Known): { readonly state: string } & Pick<Shown, "place" | "placeText"> {
-  if (place.kind === "chat") return { state: "Asks you", ...conversationOf(bot.id) };
+  if (place.kind === "chat") return { state: "Asks you", ...conversationOf(bot.id, { delivery: place.delivery, what: "answer" }) };
   if (place.kind === "room") return { state: `Asks you in ${roomName(place.room, known)}`, place: null, placeText: "" };
   const prefix = known.team.projects.find(({ id }) => id === bot.project)?.cardPrefix;
   const card = `${prefix ? `${prefix}-` : ""}${place.number}`;

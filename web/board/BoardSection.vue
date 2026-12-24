@@ -9,7 +9,7 @@ import NewCardDialog from "./NewCardDialog.vue";
 import OpenedCard from "./OpenedCard.vue";
 import { boardRequests } from "./requests.ts";
 
-const { team, mark, ask, isShown } = defineProps<{ readonly team: NonNullable<TeamState>; readonly mark: string | null; readonly ask: Ask; readonly isShown: boolean }>();
+const { team, mark, ask, isShown, wanted } = defineProps<{ readonly team: NonNullable<TeamState>; readonly mark: string | null; readonly ask: Ask; readonly isShown: boolean; readonly wanted: { readonly project: number; readonly number: number } | null }>();
 
 const model = createBoardModel(boardRequests(ask), () => crypto.randomUUID(), shallowRef);
 const project = computed(() => model.project.value);
@@ -45,11 +45,14 @@ function give(): void {
 
 onMounted(() => {
   const [first] = projects.value;
-  if (first) choose(first.id);
+  if (first && project.value === null) choose(first.id);
 });
 watch(() => projects.value[0]?.id, (first) => {
   if (first !== undefined && project.value === null) choose(first);
 });
+watch(() => wanted, (card) => {
+  if (card) void model.follow(card.project, card.number);
+}, { immediate: true });
 watch(() => [mark, isShown] as const, () => {
   if (isShown) void model.refresh();
 });
