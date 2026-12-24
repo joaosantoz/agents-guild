@@ -1,0 +1,176 @@
+import { whyNoMessageBox } from "../agents/view.ts";
+import type { Conversations } from "../ports/conversations.ts";
+import type { Delivery, Letter, Line, QueueStore } from "../ports/deliveries.ts";
+import type { BotSession, SessionBot, SessionStore } from "../ports/sessions.ts";
+import type { SendReport, Session, Terminal, Terminals } from "../ports/terminals.ts";
+import { afterEvent, type DeliveryEvent, isWaitingToTryAgain } from "./delivery.ts";
+import { pairLimitOf } from "./pairs.ts";
+import { chooseDelivery, type Seen } from "./queue.ts";
+import { hasLabelsOf, isSameTerminal } from "./rules.ts";
+import type { Sessions, TeamProgram } from "./sessions.ts";
+import { textToSend } from "./text.ts";
+import { hasStopped, isTurnOver } from "./turn-end.ts";
+import { createTurnReader, type ReadTurn } from "./turn-reader.ts";
+
+const soon = 1000;
+const afterError = 5000;
+
+export type DeliveringOptions = {
+  readonly team: string;
+  readonly goOnText: string;
+  readonly sessions: Pick<SessionStore, "bots" | "bot">;
+  readonly queue: Pick<QueueStore, "openOf" | "claim" | "change">;
+  readonly live: Pick<Sessions, "stateOf" | "followConversation">;
+  readonly terminals: Pick<Terminals, "read" | "send">;
+  readonly programs: ReadonlyMap<string, TeamProgram>;
+  readonly hasTextInBox: (session: Session) => boolean;
+  readonly now: () => number;
+  readonly after: (milliseconds: number, run: () => void) => () => void;
+  readonly newMark: () => string;
+  readonly onError: (bot: number, error: unknown) => void;
+};
+
+export type Delivering = {
+  readonly look: (bot: number) => void;
+  readonly lookAtAll: () => void;
+  readonly stop: () => Promise<void>;
+};
+
+type Place = { readonly bot: SessionBot; readonly program: TeamProgram; readonly terminal: Terminal | null };
+type Work = { isAsked: boolean; running: Promise<void> | null; cancel: (() => void) | null };
+
+const earliest = (times: readonly (number | null)[]): number | null => times.reduce((first, time) => (first === null || (time !== null && time < first) ? time : first), null);
+
+function endedIn({ session }: SessionBot, terminal: Terminal | null, delivery: Delivery): boolean {
+  if (session?.id !== delivery.session) return true;
+  return session?.terminal !== null && session?.terminal !== undefined && !(isSameTerminal(terminal, session.terminal) && terminal.isLive);
+}
+
+function timeOfNextTry({ waiting, open, pairs }: Line, now: number): number | null {
+  const limits = waiting.flatMap(({ author }) => {
+    const pair = author.kind === "bot" ? pairs.get(author.bot) : undefined;
+    const limit = pair && pairLimitOf(pair.sentAtMilliseconds, pair.hold, now);
+    return limit?.kind === "limited" ? [limit.untilMilliseconds] : [];
+  });
+  return earliest([...(open ? [open] : waiting).map(({ retries }) => retries.nextAtMilliseconds), ...(open ? [] : limits)].filter((time) => time !== null && time > now));
+}
+
+export function createDelivering(options: DeliveringOptions): Delivering {
+  const { team, goOnText, sessions, queue, live, terminals, programs, hasTextInBox, now, after, newMark, onError } = options;
+  const reader = createTurnReader(now);
+  const works = new Map<number, Work>();
+  let isStopped = false;
+
+  const tell = (delivery: Delivery, event: DeliveryEvent) => queue.change(delivery.id, (saved, time) => afterEvent(saved, event, time), now());
+
+  function readTurn({ bot, program }: Place, delivery: Delivery): Promise<ReadTurn | null> {
+    const { text: mark = "", sendingAtMilliseconds = 0 } = delivery.marks.at(-1) ?? {};
+    const conversations: Conversations = program.conversations;
+    const isPresent = delivery.session === bot.session?.id;
+    const find = () => (isPresent ? live.followConversation(bot.id, mark, sendingAtMilliseconds) : conversations.find(bot.folder, mark, sendingAtMilliseconds));
+    return reader.read({ bot: bot.id, mark, folder: bot.folder, conversations, find });
+  }
+
+  async function follow(place: Place, delivery: Delivery): Promise<number | null> {
+    const { bot, terminal } = place;
+    const mark = delivery.marks.at(-1)?.text ?? "";
+    const status = terminal?.status?.state ?? null;
+    const hasEnded = endedIn(bot, terminal, delivery);
+    if (!hasEnded && delivery.state === "arrived" && !hasStopped(status)) return null;
+    const read = await readTurn(place, delivery);
+    if (hasEnded) {
+      tell(delivery, { kind: "terminalEnded", mark, turn: read?.turn ?? { kind: "absent" } });
+      reader.forget(bot.id);
+      return null;
+    }
+    if (!read) {
+      tell(delivery, { kind: "markMissing", mark });
+      return delivery.state === "sending" ? now() + soon : null;
+    }
+    if (delivery.state !== "arrived") {
+      tell(delivery, { kind: "markFound", mark });
+      return now();
+    }
+    const still = { status, statusChangedAtMilliseconds: terminal?.statusChangedAtMilliseconds ?? now(), conversationChangedAtMilliseconds: read.changedAtMilliseconds };
+    if (!isTurnOver(read.turn, still, now())) return isWaitingToTryAgain(delivery) ? null : now() + soon;
+    return tell(delivery, { kind: "turnRead", mark, turn: read.turn }) ? now() : null;
+  }
+
+  function seenIn({ bot, program, terminal }: Place, session: BotSession): Seen | null {
+    if (!terminal || !session.terminal || !isSameTerminal(terminal, session.terminal)) return null;
+    const isOurs = hasLabelsOf(terminal, team, session.id);
+    return {
+      session: session.id,
+      isReady: live.stateOf(bot.id, terminal)?.kind === "ready",
+      hasTypedText: hasTextInBox(terminal.session),
+      terminal: isOurs ? whyNoMessageBox({ ...terminal, labels: {} }, true, [program.agent]) : "anotherTerminal",
+      status: terminal.status?.state ?? null,
+    };
+  }
+
+  async function type(terminal: Terminal, { delivery, text, from }: Letter): Promise<void> {
+    const { text: mark = "", kind = "message" } = delivery.marks.at(-1) ?? {};
+    const letter = kind === "goOn" ? textToSend(goOnText, { mark, from: "app" }) : textToSend(text, { mark, from });
+    const report = await terminals.send(terminal.session.address, letter, { onlyIfIdle: terminal.status?.state === "idle" }).catch((): SendReport => ({ kind: "unconfirmed" }));
+    tell(delivery, { kind: "sendAnswered", mark, report });
+  }
+
+  async function send(place: Place): Promise<number | null> {
+    const { bot, terminal } = place;
+    const seen = bot.session && seenIn(place, bot.session);
+    if (!terminal || !seen) return null;
+    let next: number | null = null;
+    const letter = queue.claim(bot.id, (line) => {
+      const canSendLater = !line.isPaused && line.isBotOn && seen.isReady && !line.session?.held && !seen.hasTypedText && !seen.terminal && hasStopped(seen.status);
+      next = canSendLater ? timeOfNextTry(line, now()) : null;
+      return chooseDelivery(line, seen, newMark(), now());
+    }, now());
+    if (!letter) return next;
+    await type(terminal, letter);
+    return now() + soon;
+  }
+
+  async function step(id: number): Promise<number | null> {
+    const bot = sessions.bot(id);
+    const program = programs.get(bot?.agent ?? "");
+    if (!bot || !program) return null;
+    const session = bot.session?.terminal;
+    const place = { bot, program, terminal: session ? await terminals.read(session.address) : null };
+    const times: (number | null)[] = [];
+    for (const delivery of queue.openOf(id)) times.push(await follow(place, delivery));
+    return earliest([...times, times.some((time) => time !== null) ? null : await send(place)].filter((time) => time !== null));
+  }
+
+  async function run(id: number, work: Work): Promise<void> {
+    let next: number | null = null;
+    do {
+      work.isAsked = false;
+      next = await step(id).catch((error: unknown) => {
+        onError(id, error);
+        return now() + afterError;
+      });
+    } while (work.isAsked);
+    work.running = null;
+    if (next !== null && !isStopped) work.cancel = after(Math.max(0, next - now()), () => look(id));
+  }
+
+  function look(id: number): void {
+    if (isStopped) return;
+    const work = works.get(id) ?? { isAsked: false, running: null, cancel: null };
+    works.set(id, work);
+    work.isAsked = true;
+    work.cancel?.();
+    work.cancel = null;
+    work.running ??= run(id, work);
+  }
+
+  return {
+    look,
+    lookAtAll: () => sessions.bots().forEach(look),
+    stop: async () => {
+      isStopped = true;
+      works.forEach(({ cancel }) => cancel?.());
+      await Promise.all([...works.values()].map(({ running }) => running));
+    },
+  };
+}
