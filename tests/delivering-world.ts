@@ -7,11 +7,12 @@ import { createFolders } from "../server/adapters/files/folders.ts";
 import { openTeam, type OpenTeam } from "../server/adapters/sqlite/team.ts";
 import { type Address, formatAddress } from "../server/core/ports/address.ts";
 import { type Conversations, type Entry, marksIn } from "../server/core/ports/conversations.ts";
-import type { ReportedStatus, SendReport, Terminal } from "../server/core/ports/terminals.ts";
+import type { ReportedStatus, SendReport, Session, Terminal } from "../server/core/ports/terminals.ts";
 import { createDelivering, type Delivering, type DeliveringOptions } from "../server/core/team/delivering.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { labelsOf } from "../server/core/team/rules.ts";
 import { createSessions } from "../server/core/team/sessions.ts";
+import { createTeamQueue, type TeamQueue } from "../server/core/team/team-queue.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 import { FakeTerminals } from "./team-world.ts";
 
@@ -44,7 +45,7 @@ class TypingTerminals extends FakeTerminals {
   }
 }
 
-export async function deliveringWorld(context: TestContext, names: readonly string[] = ["ana", "bia", "cid"]) {
+export async function deliveringWorld(context: TestContext, names: readonly string[] = ["ana", "bia", "cid"], options: { readonly deliversRooms?: boolean } = {}) {
   const folder = temporaryFolder(context);
   const clock = { now: 1_000_000_000 };
   const terminals = new TypingTerminals();
@@ -59,6 +60,10 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   let marks = 0;
   let team: OpenTeam | null = null;
   let delivering: Delivering | null = null;
+  let actions: TeamQueue | null = null;
+  const released: string[] = [];
+  let changes = 0;
+  let runs = 0;
 
   const talk = (place: string) => talks.get(place) ?? talks.set(place, []).get(place) ?? assert.fail();
   const requireReadable = () => assert.ok(!broken.conversations, "the conversation can't be read");
@@ -93,9 +98,9 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     const agent = createClaude(["claude"]);
     const programs = new Map([["claude", { agent, conversations }]]);
     const live = createSessions({ team: id, store, sessions, terminals, folders: createFolders(), agents: [agent], programs, now: () => clock.now, newConversation: () => assert.fail() });
+    const sight = { team: id, live, programs, deliversRooms: options.deliversRooms ?? true, boxOf: (session: Session) => boxes.of(session) };
     delivering = createDelivering({
-      team: id, sessions, queue, live, terminals, programs,
-      boxOf: (session) => boxes.of(session),
+      ...sight, live, sessions, queue, terminals,
       now: () => clock.now,
       after: (milliseconds, run) => {
         const timer = { at: clock.now + milliseconds, run };
@@ -104,6 +109,15 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
       },
       newMark: () => `m${(marks += 1)}`,
       onError: (bot, error) => void errors.push(`${bot} ${error instanceof Error ? error.message : String(error)}`),
+      onChange: () => void (changes += 1),
+    });
+    actions = createTeamQueue({
+      sight, sessions, queue, delivering,
+      terminals: () => terminals.live(),
+      release: (address) => void released.push(address),
+      onChange: () => void (changes += 1),
+      now: () => clock.now,
+      newRun: () => `run${(runs += 1)}`,
     });
   }
 
@@ -142,7 +156,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
 
   return {
     clock, terminals, conversations, errors, typed, uses, boxes, broken, during, timers, start, stop, settle, look, tell, status, openBot, terminalOf, path,
-    team: opened, loop, talk: (bot: number) => talk(placeOf(bot)),
+    team: opened, loop, released, changes: () => changes, queue: () => actions ?? assert.fail(), talk: (bot: number) => talk(placeOf(bot)),
     lookAtAll: async () => {
       loop().lookAtAll();
       await settle();

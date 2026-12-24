@@ -17,7 +17,7 @@ import { rowsIn, temporaryFolder, withDatabase, writeIn } from "./team-folders.t
 
 const minute = 60 * 1000;
 const hour = 60 * minute;
-const seen: Seen = { session: 1, isReady: true, hasTypedText: false, terminal: null, status: "idle" };
+const seen: Seen = { session: 1, deliversRooms: true, isReady: true, hasTypedText: false, terminal: null, status: "idle" };
 const failure = (isTemporary: boolean | "unknown"): Turn => ({ kind: "failed", reason: "Example", isTemporary });
 const program = fileURLToPath(new URL("fakes/queue-writer.ts", import.meta.url));
 

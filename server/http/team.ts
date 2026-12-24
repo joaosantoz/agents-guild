@@ -1,5 +1,7 @@
 import type { CreatedAnswer, NewBotAnswer, NewBotRequest, NewProjectRequest, RemovalAnswer, TeamState } from "../../contract/team.ts";
+import type { EmptyBoxRequest, NewMessageRequest, SavedMessageAnswer } from "../../contract/queue.ts";
 import type { LiveTeam } from "../core/team/live.ts";
+import type { TeamQueue } from "../core/team/team-queue.ts";
 import { failure, failures } from "./answers.ts";
 import type { Answer, Route } from "./routes.ts";
 
@@ -9,6 +11,9 @@ type CreationRefusal = Exclude<Awaited<ReturnType<LiveTeam["create"]>>["kind"], 
 type OpeningRefusal = Exclude<Awaited<ReturnType<LiveTeam["turnOn"]>>["kind"], "turnedOn">;
 
 const longestName = 100;
+const mostReceivers = 100;
+const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const wholeNumber = /^[1-9]\d{0,14}$/;
 const done: Answer = { status: 204 };
 const botNotFound = failure(404, "bot_not_found", "This bot doesn't exist anymore.");
 const nameTaken = failure(409, "name_taken", "Another bot of this project has this name.");
@@ -58,6 +63,25 @@ function botOf(body: unknown): NewBotRequest | null {
   return { project: Number(project), name, agent, folder, description, reusesFolder };
 }
 
+function messageOf(body: unknown): NewMessageRequest | null {
+  const { request, project, to, text } = fieldsOf(body);
+  if (typeof request !== "string" || !uuid.test(request) || !Number.isSafeInteger(project) || typeof text !== "string") return null;
+  if (!Array.isArray(to) || !to.length || to.length > mostReceivers || !to.every((bot) => Number.isSafeInteger(bot))) return null;
+  return { request, project: Number(project), to, text };
+}
+
+function boxOf(body: unknown): EmptyBoxRequest | null {
+  const { address, createdAtMilliseconds, seen } = fieldsOf(body);
+  return typeof address === "string" && typeof createdAtMilliseconds === "number" && typeof seen === "string" ? { address, createdAtMilliseconds, seen } : null;
+}
+
+function write(queue: TeamQueue, message: NewMessageRequest): Answer {
+  const result = queue.write(message);
+  if (result.kind === "saved") return { status: 201, body: { message: result.message } satisfies SavedMessageAnswer };
+  if (result.kind === "invalidText") return failure(400, "invalid_text", result.problem);
+  return result.kind === "botNotFound" ? failure(404, "bot_not_found", "One of these bots isn't in this project anymore. Nothing was saved.") : failure(409, "request_reused", "This request was already used for another message. Nothing was saved.");
+}
+
 function withAddress(answer: Answer, address: string): Answer {
   const { error } = fieldsOf(answer.body);
   return { ...answer, body: { error: { ...fieldsOf(error), address } } };
@@ -67,7 +91,7 @@ function botRoute(action: string, answer: (id: number, body: unknown) => Answer 
   return {
     method: "POST",
     pattern: `/api/team/bots/:id/${action}`,
-    answer: ({ parameters: { id = "" }, body }) => (/^[1-9]\d{0,14}$/.test(id) ? answer(Number(id), body) : botNotFound),
+    answer: ({ parameters: { id = "" }, body }) => (wholeNumber.test(id) ? answer(Number(id), body) : botNotFound),
   };
 }
 
@@ -78,11 +102,11 @@ async function turnOn(team: LiveTeam, id: number): Promise<Answer> {
   return "address" in result ? withAddress(openingRefusals[result.kind], result.address) : openingRefusals[result.kind];
 }
 
-export function createTeamReader(team: LiveTeam, agents: readonly string[], log: (text: string) => void): () => TeamState {
+export function createTeamReader(team: LiveTeam, queue: Pick<TeamQueue, "view">, agents: readonly string[], log: (text: string) => void): () => TeamState {
   let isFailing = false;
   return () => {
     try {
-      const state: TeamState = { kind: "ready", projects: team.projects(), agents, bots: team.bots(), leftOver: team.leftOver() };
+      const state: TeamState = { kind: "ready", projects: team.projects(), agents, bots: team.bots(), leftOver: team.leftOver(), queue: queue.view() };
       isFailing = false;
       return state;
     } catch (error) {
@@ -93,7 +117,7 @@ export function createTeamReader(team: LiveTeam, agents: readonly string[], log:
   };
 }
 
-export function teamRoutes(team: LiveTeam): readonly Route[] {
+export function teamRoutes(team: LiveTeam, queue: TeamQueue): readonly Route[] {
   return [
     {
       method: "POST",
@@ -130,6 +154,26 @@ export function teamRoutes(team: LiveTeam): readonly Route[] {
       const result = await team.remove(id);
       return result === "notFound" ? botNotFound : { status: 202, body: { isRemoved: result === "removed" } satisfies RemovalAnswer };
     }),
+    botRoute("box-is-empty", (id, body) => {
+      const box = boxOf(body);
+      if (!box) return failures.invalidBody;
+      return queue.emptyBox(id, box) === "emptied" ? done : failure(409, "box_changed", "This terminal changed after the page showed it. Look at it again.");
+    }),
+    {
+      method: "POST",
+      pattern: "/api/team/messages",
+      answer: ({ body }) => {
+        const message = messageOf(body);
+        return message ? write(queue, message) : failures.invalidBody;
+      },
+    },
+    {
+      method: "POST",
+      pattern: "/api/team/deliveries/:id/cancel",
+      answer: ({ parameters: { id = "" } }) => (wholeNumber.test(id) && queue.cancel(Number(id)) ? done : failure(409, "not_cancelled", "This message isn't waiting anymore, so it can't be cancelled.")),
+    },
+    { method: "POST", pattern: "/api/team/pause", answer: () => (queue.pause(), done) },
+    { method: "POST", pattern: "/api/team/go-on", answer: () => (queue.goOn(), done) },
     {
       method: "POST",
       pattern: "/api/team/left-over/close",
