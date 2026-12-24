@@ -7,9 +7,10 @@ import type { Store } from "../server/core/ports/store.ts";
 import type { Terminal } from "../server/core/ports/terminals.ts";
 import { createTeamCommand } from "../server/core/team/command.ts";
 import { openCommandSocket } from "../server/http/command.ts";
+import { deliveryRules } from "../server/core/team/queue.ts";
 
 const [folder = "", terminalsPath = "", dies = ""] = process.argv.slice(2);
-const { store, sessions } = await openTeam({ folder, now: Date.now });
+const { store, sessions } = await openTeam({ rules: deliveryRules, folder, now: Date.now });
 const die = () => process.kill(process.pid, "SIGKILL");
 
 const saveMessage: Store["saveMessage"] = (message, now) => {

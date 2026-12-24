@@ -10,13 +10,14 @@ import { copyDaily } from "../server/adapters/sqlite/copies.ts";
 import { tableWithFewerRows } from "../server/adapters/sqlite/rows.ts";
 import { openTeam, waitAtMost, type OpenTeam } from "../server/adapters/sqlite/team.ts";
 import { afterCopy, dayOf, firstCopyState, followDailyCopy, needsCopy, retryAfterMilliseconds, type CopyOutcome } from "../server/core/team/daily-copy.ts";
+import { deliveryRules } from "../server/core/team/queue.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 
 type Place = OpenTeam & { readonly folder: string; readonly copies: string; readonly path: string };
 
 async function place(context: TestContext): Promise<Place> {
   const folder = join(temporaryFolder(context), "team");
-  const team = await openTeam({ folder, now: () => 1 });
+  const team = await openTeam({ rules: deliveryRules, folder, now: () => 1 });
   context.after(() => team.close().catch(() => undefined));
   team.store.createProject({ name: "one", cardPrefix: "ONE" });
   return { ...team, folder, copies: join(folder, "copies"), path: join(folder, "team.db") };
@@ -166,7 +167,7 @@ test("a start deletes only the unfinished copies", async (context) => {
   mkdirSync(join(copies, folderName));
   symlinkSync(join(copies, "notes.txt"), join(copies, linkName));
   writeFileSync(join(folder, unfinished[0] ?? ""), "outside");
-  const team = await openTeam({ folder, now: () => 1 });
+  const team = await openTeam({ rules: deliveryRules, folder, now: () => 1 });
   await team.close();
   assert.deepEqual(readdirSync(copies).toSorted(), [...others, folderName, linkName].toSorted());
   assert.ok(existsSync(join(folder, unfinished[0] ?? "")));

@@ -1,14 +1,7 @@
-import type { Delivery, DeliveryState, Reason } from "./delivery.ts";
+import { type Delivery, type DeliveryState, type Notice, reasonTexts } from "../ports/deliveries.ts";
 
 const toldStates = ["unconfirmed", "failed", "interrupted", "cancelled"] as const satisfies readonly DeliveryState[];
 const toldTry = 3;
-
-export type Notice = {
-  readonly bot: number;
-  readonly delivery: number;
-  readonly kind: (typeof toldStates)[number] | "thirdTry" | "arrivedLate";
-  readonly reason: Reason | null;
-};
 
 function kindOf(before: Delivery, after: Delivery, arrivedLate: boolean): Notice["kind"] | null {
   if (arrivedLate) return "arrivedLate";
@@ -20,4 +13,18 @@ function kindOf(before: Delivery, after: Delivery, arrivedLate: boolean): Notice
 export function noticeOf(before: Delivery, after: Delivery, arrivedLate: boolean): Notice | null {
   const kind = kindOf(before, after, arrivedLate);
   return kind && after.author.kind === "bot" ? { bot: after.author.bot, delivery: after.id, kind, reason: after.reason } : null;
+}
+
+const whatHappened: Readonly<Record<Notice["kind"], string>> = {
+  unconfirmed: "is in doubt: it may have arrived. The app doesn't send it again by itself",
+  failed: "failed",
+  interrupted: "arrived, and its turn was interrupted",
+  cancelled: "was cancelled",
+  thirdTry: "arrived, and the model failed three times. The app goes on trying",
+  arrivedLate: "arrived late, after it was cancelled. If it was sent again, it arrived twice",
+};
+
+export function textOfNotice({ kind, reason }: Notice, message: number, to: string): string {
+  const why = reason && [reasonTexts[reason.kind], reason.detail].filter(Boolean).join(": ");
+  return `Your message ${message} to ${to} ${whatHappened[kind]}.${why ? ` Reason: ${why}` : ""}`;
 }
