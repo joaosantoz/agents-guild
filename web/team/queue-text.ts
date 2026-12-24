@@ -37,7 +37,7 @@ const boxes: Readonly<Record<BoxHeld, string>> = {
   "unconfirmed message": "Its message box may have a message that wasn't confirmed.",
 };
 
-const states: Readonly<Record<OpenDelivery["state"], { readonly text: string; readonly tone: Tone }>> = {
+export const states: Readonly<Record<OpenDelivery["state"], { readonly text: string; readonly tone: Tone }>> = {
   waiting: { text: "Waiting", tone: "stopped" },
   sending: { text: "Being sent", tone: "starting" },
   arrived: { text: "With the bot", tone: "working" },

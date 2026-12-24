@@ -1,4 +1,5 @@
 import type { QueueView } from "./queue.ts";
+import type { RestoreView } from "./restores.ts";
 
 export type BotProblem =
   | { readonly kind: "folderMissing" | "conversationUnreadable" | "notOpened" | "agentNotConfigured" | "notOurTerminal" | "terminalsUnavailable" | "unexpected" }
@@ -29,6 +30,7 @@ export type TeamView = {
   readonly bots: readonly BotView[];
   readonly leftOver: readonly LeftOverTerminal[];
   readonly queue: QueueView;
+  readonly restores: readonly RestoreView[];
 };
 
 export type TeamState = TeamView | { readonly kind: "unavailable" } | null;

@@ -38,6 +38,10 @@ export const goOnAfterFailures = (ask: Ask, bot: number, lastFailureAtMillisecon
 
 export const releasePair = (ask: Ask, bot: number, pair: ReleasePairRequest): Promise<Sent<null>> => post(ask, `bots/${bot}/release-pair`, pair, nothing);
 
+export const sendRestored = (ask: Ask, delivery: number): Promise<Sent<null>> => post(ask, `restored-messages/${delivery}/send-again`, { mayArriveTwice: true } satisfies SendAgainRequest, nothing);
+
+export const closeRestore = (ask: Ask, restore: number): Promise<Sent<null>> => post(ask, `restores/${restore}/close`, {}, nothing);
+
 export const changePause = (ask: Ask, action: "pause" | "go-on"): Promise<Sent<null>> => post(ask, action, {}, nothing);
 
 export const sayBoxIsEmpty = (ask: Ask, bot: number, { address, createdAtMilliseconds, seen }: EmptyBoxRequest): Promise<Sent<null>> => post(ask, `bots/${bot}/box-is-empty`, { address, createdAtMilliseconds, seen }, nothing);
