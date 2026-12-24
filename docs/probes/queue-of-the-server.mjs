@@ -53,6 +53,7 @@ async function serve(root, program, point) {
   const team = await openTeam({ folder: `${root}/team`, now: Date.now, rules: deliveryRules });
   if (!team.store.projects().length) {
     mkdirSync(`${root}/bot`);
+    writeFileSync(`${root}/bot/AGENTS.md`, "One");
     team.store.createProject({ name: "one", cardPrefix: "ONE" });
     team.store.createBot({ project: 1, name: "ant", agent: "claude", folder: `${root}/bot`, description: "", reusesFolder: false }, Date.now());
     team.notes.add({ kind: "user", project: 1 }, { text: "Example", sameAs: "Example", isDecision: true }, 50, Date.now());
@@ -65,12 +66,12 @@ async function serve(root, program, point) {
   const second = () => team.queue.openOf(1).some(({ id }) => id === 2);
   const queue = {
     ...team.queue,
-    claim: (bot, choose, now) =>
+    claim: (bot, choose, now, instructions) =>
       team.queue.claim(bot, (line) => {
         const choice = choose(line);
         if (point === "before-claim" && choice.claimed?.delivery.id === 2) crash();
         return choice;
-      }, now),
+      }, now, instructions),
     change: (delivery, decide, now) => {
       if (point === "after-arrival" && delivery === 2 && decide(team.queue.openOf(1)[0], now)?.delivery.state === "arrived") crash();
       if (point === "after-answer" && delivery === 2 && decide(team.queue.openOf(1)[0], now)?.delivery.state === "finished") crash();
@@ -84,7 +85,7 @@ async function serve(root, program, point) {
     return report;
   };
   const delivering = createDelivering({
-    team: team.id, sessions: team.sessions, queue, live: sessions, terminals: { read: terminals.read, send }, programs,
+    team: team.id, sessions: team.sessions, queue, live: sessions, terminals: { read: terminals.read, send }, folders: createFolders(), programs,
     boxOf: () => ({ wasStopped: false, hasTypedText: false, uses: 0 }),
     now: Date.now,
     after: (milliseconds, run) => {
@@ -105,6 +106,7 @@ async function serve(root, program, point) {
     await sessions.look(1).catch(() => undefined);
     delivering.lookAtAll();
     const open = team.queue.openOf(1);
+    if (open.some(({ id }) => id === 1)) writeFileSync(`${root}/bot/AGENTS.md`, "Two");
     const isSettled = !team.queue.hasWaiting(1) && !open.length;
     const isHeld = open.some(({ state }) => state === "unconfirmed");
     process.send({ isSettled, isHeld, isAnotherWaiting: open.length > 1 || team.queue.hasWaiting(1) });
@@ -123,8 +125,9 @@ async function describe({ root }) {
   const rows = database.prepare("select delivery.id, delivery.state, message.text from delivery join message on message.id = delivery.message where message.author = 'user' order by delivery.id").all();
   database.close();
   const received = entriesIn(`${root}/conversation`).filter(({ kind }) => kind === "received");
+  const partsOf = (copies) => [["<guild-instructions>", ", with the notice"], ["<guild-team-notes>", ", with notes"]].map(([tag, name]) => (copies.some((entry) => entry.text.includes(tag)) ? name : "")).join("");
   const copiesOf = (text) => received.filter((entry) => entry.text.includes(`\n${text}\n`));
-  return rows.map(({ id, state, text }) => `${id} ${state} (${copiesOf(text).length}${copiesOf(text).some((entry) => entry.text.includes("<guild-team-notes>")) ? ", with notes" : ""})`).join(", ");
+  return rows.map(({ id, state, text }) => `${id} ${state} (${copiesOf(text).length}${partsOf(copiesOf(text))})`).join(", ");
 }
 
 async function until(server, isReached) {
@@ -157,7 +160,7 @@ async function attempt(program, crash) {
 
 async function compare(program) {
   const crashes = ["none", ...points.flatMap((point) => [`server ${point}`, `machine ${point}`])];
-  console.log("state of each message, its copies in the conversation, and if it carried the notes");
+  console.log("state of each message, its copies in the conversation, and if it carried the notes or the notice of AGENTS.md");
   await Promise.all(crashes.map(async (crash) => console.log(await attempt(program, crash))));
 }
 

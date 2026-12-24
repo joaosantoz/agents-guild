@@ -26,7 +26,7 @@ export interface SessionStore {
   isOpen(session: number): boolean;
   openedSince(bot: number, milliseconds: number): number;
   lastConversation(bot: number): string | null;
-  begin(bot: number, conversation: string, nowMilliseconds: number): number;
+  begin(bot: number, conversation: string, nowMilliseconds: number, instructions?: string): number;
   locate(session: number, terminal: Session): void;
   end(session: number, nowMilliseconds: number, offReason: OffReason | null): void;
   turnOff(bot: number, reason: OffReason | null, nowMilliseconds: number): void;

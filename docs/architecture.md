@@ -662,7 +662,7 @@ A prototype of this queue ran with a stand-in for the agent. It stopped while me
 
 The same stops with the real Claude Code and the made-up API gave the same states, with one exception. When the whole machine stopped right after `hc send`, message 2 was `unconfirmed`, because the agent died before it wrote the message. That run isn't in the probes.
 
-The queue of the server, in [probes/queue-of-the-server.mjs](probes/queue-of-the-server.mjs), gave the same states as the prototype in all ten stops, with the stand-in and a real `hc`. It starts with one note, which went once in each session: with message 1, and again with the first message sent after the terminal was opened again.
+The queue of the server, in [probes/queue-of-the-server.mjs](probes/queue-of-the-server.mjs), gave the same states as the prototype in all ten stops, with the stand-in and a real `hc`. It starts with one note, which went once in each session: with message 1, and again with the first message sent after the terminal was opened again. `AGENTS.md` changed during message 1, and the next message sent in that session had the notice. When the server stopped right after the claim, message 2 never arrived, and message 3 had it.
 
 [probes/queue-with-claude-code.mjs](probes/queue-with-claude-code.mjs) runs the whole server with two bots in the real Claude Code 2.1.358 and the made-up API. It ran twice with `SIGTERM` and twice with `SIGKILL`, always with the same result:
 
@@ -832,6 +832,26 @@ Notes of your project. This list replaces the earlier one. Only a note with deci
 - "Go on", which the app sends after an error of the model, doesn't carry them.
 - **Nothing else can pass for this part.** `<guild` is escaped in the text of a note and of a message. The author of a note is `from` for the user and `bot` for a bot, so no name of a bot makes its note look like one of the user.
 
+### How a bot learns that its instructions changed
+
+An agent reads `AGENTS.md` when it starts, and a bot can stay open for days. When the file changes in the meantime, the next delivery says it once, in a direct message or in a room:
+
+```text
+<guild-instructions>Your instructions in '/path/of/the/bot/AGENTS.md' changed after you read them. Read the whole file again before you go on. What it says now holds from now on.</guild-instructions>
+```
+
+It comes after the header, then the notes, then the message. The space for each part, what counts as received and how the message is recognized are the same as for the notes. After `/clear` the notice can come again.
+
+- **The server compares a digest of the file.** `session.instructions_hash` has the digest from just before the agent started, and each mark has the one that it told. The bot knows the digest of its last mark that arrived in this session. Without one, it knows that of the session. When that last mark never arrived, disappeared or was in the conversation before a `/clear`, the server can't know what the bot read, and tells it again.
+- **The file is read before the transaction,** at the same time as the terminal, and only when a message can go. If it changes again before the send, the bot reads the newest text and the next delivery repeats the notice.
+- **A file that can't be read never holds a message.** The reading ends after 2 seconds. A missing file, a folder, a pipe or a file over 1 MiB makes no notice. A file that disappears and returns the same makes none either.
+- When the file couldn't be read at the start of the agent, the bot is told as soon as it can be read.
+- A link is followed. The files that `AGENTS.md` imports aren't.
+- At most two of these readings are open in the whole server, because a dead network disk could otherwise hold every thread that Node has for files. The others wait within the same 2 seconds, and a file that is being read isn't opened again.
+- A bot that changes its own file is told too.
+
+A session that was open before the server had this column takes the first digest that it reads, without a notice.
+
 ### How the page uses the notes
 
 The page has routes of its own under `/api/notes`, and the server takes every request to them as the user's. Only through them can somebody make a decision or remove the note of another author. They follow the same rules for the text as the command.
@@ -899,6 +919,7 @@ erDiagram
     int terminal_created_ms
     text conversation
     text held "why its box can't be trusted"
+    text instructions_hash "AGENTS.md when the agent started"
     int ended_ms
   }
   ROOM {
@@ -986,6 +1007,8 @@ erDiagram
     text kind "message or go on"
     int notes "how many changes the notes had"
     text notes_text "what this send carried"
+    text instructions_hash "the AGENTS.md that it told"
+    text instructions_text "the notice that it carried"
     int sending_ms
     int arrived_ms
     int refused_ms "hc typed nothing"
