@@ -30,7 +30,8 @@ function eventChange({ type, terminal, data }: Fields): TerminalChange | null {
   if (address === null) return null;
   if (name === "removed") return { kind: "removed", address };
   const replacement = terminalOf(name === "labels" ? fields.record : data);
-  if (["created", "restarted", "labels"].includes(name) && replacement) return { kind: "replaced", terminal: replacement };
+  if (name === "created" && replacement) return { kind: "replaced", terminal: replacement, isNew: true };
+  if (["restarted", "labels"].includes(name) && replacement) return { kind: "replaced", terminal: replacement };
   const update = Object.hasOwn(updates, name) ? updates[name] : undefined;
   return update ? { kind: "updated", address, fields: update(fields) } : null;
 }

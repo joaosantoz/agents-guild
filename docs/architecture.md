@@ -268,7 +268,7 @@ The user releases it with one button, "The box is empty", after looking at the t
 
 The app doesn't see text typed, or a Stop made, in Herdr or in another window. For typed text there is still the wait of `draft_wait`. A Stop made there has no protection.
 
-Version 1 keeps this in memory. After the server starts, it doesn't know what happened to the terminals that already existed, so it asks about the box once for each one, before its first message.
+Version 1 keeps this in memory. After the server starts, it doesn't know what happened to the terminals that already existed, so it asks about the box once for each one, before its first message. A terminal is new only if the server saw Herdr create it, so one that was created while its workspace wasn't connected is asked about too. The clocks of the two machines aren't compared.
 
 The rules above have a cost for the user: an agent opened by hand inside a shell, as Herdr does, can be watched and typed into, but has no message box. If that agent ends, its shell stays at the same address and would run the message.
 
@@ -284,7 +284,13 @@ The adapter of `hc` reports what `hc` answered, and only the core says "sent" to
 
 `hc` also answers `started: true` for an agent that was already working, so `started` alone never becomes "sent". In version 1 there is no other proof, because the server doesn't read the conversations. The user checks a message that is "not confirmed" in the terminal beside the box.
 
+### Stop
+
+`Stop` runs `hc interrupt`, which presses Esc in a terminal that reports its status and Ctrl+C in one that doesn't. Ctrl+C can end a program, so the button works only while the status is `working` or `blocked`, read again right before the press, in a terminal that can receive a message. The terminal is held even if the answer of `hc` is lost. Droid and Devin weren't tested.
+
 ### When the agent is working
+
+A message with a control character other than a tab and a line break is refused before `hc send`, by the same rule as [the queue of the team](#how-a-bot-writes-to-another).
 
 The message box waits. It keeps the text, says that it waits for the agent, and asks the server to send it when the agent is `idle` or `done`. The user can edit or cancel the text meanwhile. To interrupt the agent, the user presses Stop or types in the terminal. Version 1 has no queue: the text lives only in the page, and closing the page sends nothing.
 
