@@ -447,6 +447,21 @@ The identifier is a UUID in lowercase. It is unique in the whole database and st
 
 "Call again" and the call of a bot over the limit need no identifier. The database already knows that the call was made, and a repeated request gets `alreadyCalled` with status 200. If the bot has left the room, "Call again" is refused with `not_member`, also when the request is a repeated one.
 
+### How the page reads the rooms
+
+The state of the page has every room with its members, its last message, how many calls ended in it and the calls that are open. When one of these changes, the page reads the messages again. The server reads this only while a page is open.
+
+`GET /api/rooms/ROOM/messages` gives the 50 newest messages, in the order of the room. With `before` or `after` and the number of a message, it gives the 50 next to it on that side. A part ends earlier if its texts pass 512 thousand characters, and `hasMore` says if there are others.
+
+Each message has its calls, with the state and the reason of the delivery that has the call now:
+
+- A call that waits has the waiting delivery of its bot, also when an older call created it.
+- After the claim, it has the delivery that carried it. When the bot is called again, it goes back to the one that waits.
+- A call that was cancelled before the claim has the delivery that was cancelled, with the reason.
+- A call over the limit has no delivery until the user makes it.
+
+A room that was removed isn't in the state, and its messages can't be read by the page. Until bots answer in rooms, a call that waits says so in its reason.
+
 ### When a turn ends
 
 The queue reads the end of a turn after the agent stops, which in `hc` is `idle`, `done` or `error`. Claude Code reported `done` up to 239 ms before the last line of its conversation. So the queue waits until the conversation hasn't changed for 2 s. A turn without an end becomes `interrupted` only after 20 s. Both times are choices with a margin.

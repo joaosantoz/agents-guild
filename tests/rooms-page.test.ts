@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import test, { type TestContext } from "node:test";
+import { openTeam } from "../server/adapters/sqlite/team.ts";
+import type { RoomPlace, SavedRoomLine } from "../server/core/ports/rooms-page.ts";
+import { afterEvent, type DeliveryEvent } from "../server/core/team/delivery.ts";
+import { chooseDelivery, deliveryRules } from "../server/core/team/queue.ts";
+import { createRoomsPage, mostLines } from "../server/core/team/rooms-page.ts";
+import { writeInRoom } from "./room-messages.ts";
+import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
+
+const waits = "bots don't answer in rooms yet";
+
+async function page(context: TestContext) {
+  const place = temporaryFolder(context);
+  const { store, sessions, queue, rooms, roomsPage, close } = await openTeam({ rules: deliveryRules, folder: join(place, "team"), now: () => 1 });
+  context.after(close);
+  store.createProject({ name: "one", cardPrefix: "ONE" });
+  ["ana", "bia"].forEach((name, index) => {
+    mkdirSync(join(place, name));
+    store.createBot({ project: 1, name, agent: "droid", folder: join(place, name), description: "", reusesFolder: false }, 1);
+    sessions.begin(index + 1, `conversation ${name}`, 1);
+  });
+  rooms.createRoom({ project: 1, name: "plans", members: [2, 1] }, 1);
+  const path = join(place, "team", "team.db");
+  let now = 1;
+  const shown = createRoomsPage(rooms, roomsPage, () => now);
+  const change = (delivery: number, event: DeliveryEvent) => queue.change(delivery, (saved, time) => afterEvent(saved, event, time), (now += 1));
+  return {
+    store, rooms, shown, change,
+    write: (text: string) => writeInRoom(rooms, 1, text, (now += 1)),
+    sql: (text: string) => writeIn(path, text),
+    rows: (text: string) => rowsIn(path, text),
+    claim: (mark: string, session = 1) => queue.claim(session, (line) => chooseDelivery(line, { session, isReady: true, hasTypedText: false, terminal: null, status: "idle" }, mark, now), (now += 10_000)),
+    part: (where: RoomPlace = { kind: "newest" }) => shown.part(1, where) ?? assert.fail(),
+    calls: () => (shown.part(1, { kind: "newest" }) ?? assert.fail()).messages.map(({ calls }) => calls.map(({ bot, delivery, state, reason }) => [bot, delivery, state, reason])),
+  };
+}
+
+const ids = (messages: readonly SavedRoomLine[]) => messages.map(({ id }) => id);
+
+test("the messages come in parts, from the newest, always in the order of the room", async (context) => {
+  const { sql, part, shown, rooms } = await page(context);
+  rooms.createRoom({ project: 1, name: "other", members: [] }, 1);
+  sql(`with recursive number (n) as (select 1 union all select n + 1 from number where n < 240) insert into message (project, author, text, created_ms, room) select 1, 'user', n, n, 1 + (n % 2) from number`);
+  const newest = part();
+  assert.deepEqual([newest.messages.length, newest.messages.at(-1)?.id, newest.messages[0]?.id, newest.hasMore], [mostLines, 240, 142, true]);
+  const older = part({ kind: "before", message: 142 });
+  assert.deepEqual([older.messages.at(-1)?.id, older.messages[0]?.id, older.hasMore], [140, 42, true]);
+  const first = part({ kind: "before", message: 42 });
+  assert.deepEqual([ids(first.messages).slice(0, 2), first.messages.length, first.hasMore], [[2, 4], 20, false]);
+  const next = part({ kind: "after", message: 100 });
+  assert.deepEqual([ids(next.messages).slice(0, 2), next.messages.at(-1)?.id, next.hasMore], [[102, 104], 200, true]);
+  assert.deepEqual([ids(part({ kind: "after", message: 236 }).messages), part({ kind: "after", message: 236 }).hasMore], [[238, 240], false]);
+  assert.equal(shown.part(9, { kind: "newest" }), null);
+});
+
+test("long messages make a part shorter, and none is skipped between two parts", async (context) => {
+  const { write, part } = await page(context);
+  Array.from({ length: 12 }, (_, index) => write(`${index} ${"x".repeat(99_000)}`));
+  const newest = part();
+  assert.deepEqual([ids(newest.messages), newest.hasMore], [[8, 9, 10, 11, 12], true]);
+  assert.deepEqual(ids(part({ kind: "before", message: 8 }).messages), [3, 4, 5, 6, 7]);
+  assert.deepEqual(ids(part({ kind: "after", message: 2 }).messages), [3, 4, 5, 6, 7]);
+});
+
+test("each call has the state and the reason of the delivery that has it now", async (context) => {
+  const { write, claim, change, calls, rooms } = await page(context);
+  write("@ana one");
+  write("@ana two, @bia and not @@bia");
+  assert.deepEqual(calls(), [[[1, 1, "waiting", waits]], [[1, 1, "waiting", waits], [2, 2, "waiting", waits]]]);
+  claim("m");
+  change(1, { kind: "sendAnswered", mark: "m", report: { kind: "refused", reason: "notIdle" } });
+  assert.deepEqual(calls()[0], [[1, 1, "waiting", "the agent wasn't idle"]]);
+  claim("n");
+  change(1, { kind: "markFound", mark: "n" });
+  write("@ana three");
+  assert.deepEqual(calls().map((line) => line[0]), [[1, 1, "arrived", null], [1, 1, "arrived", null], [1, 3, "waiting", waits]]);
+  change(1, { kind: "terminalEnded", mark: "n", turn: { kind: "failed", reason: "Example", isTemporary: true } });
+  assert.deepEqual(calls()[1]?.[0], [1, 1, "failed", "the terminal ended"]);
+  change(3, { kind: "cancelled", by: "user" });
+  assert.deepEqual(calls()[2], [[1, 3, "cancelled", "cancelled by the user"]]);
+  rooms.callAgain(1);
+  assert.deepEqual(calls().map((line) => line[0]?.slice(1, 3)), [[4, "waiting"], [4, "waiting"], [3, "cancelled"]]);
+  rooms.removeMember(1, 2, 9);
+  assert.deepEqual(calls()[1]?.[1], [2, 2, "cancelled", "the bot left the room"]);
+});
+
+test("a call that hc refused and was cancelled later shows as cancelled, also when it had joined another one", async (context) => {
+  const { write, claim, change, calls, rooms } = await page(context);
+  write("@ana one");
+  claim("m");
+  write("@ana two");
+  change(1, { kind: "sendAnswered", mark: "m", report: { kind: "refused", reason: "notIdle" } });
+  assert.deepEqual(calls(), [[[1, 2, "waiting", waits]], [[1, 2, "waiting", waits]]]);
+  change(2, { kind: "cancelled", by: "user" });
+  assert.deepEqual(calls(), [[[1, 2, "cancelled", "cancelled by the user"]], [[1, 2, "cancelled", "cancelled by the user"]]]);
+  assert.equal(rooms.callAgain(1).kind, "turnNotFailed");
+});
+
+test("a call over the limit has no delivery, and the author keeps its name after it is removed", async (context) => {
+  const { sql, part, store, rooms, calls } = await page(context);
+  sql("insert into message (project, author, author_bot, text, created_ms, room, depth) values (1, 'bot', 2, '@ana', 1, 1, 3); insert into mention (message, bot, position, kind) values (1, 1, 0, 'over the limit')");
+  assert.deepEqual(part().messages[0], { id: 1, atMilliseconds: 1, author: { kind: "bot", bot: 2, name: "bia" }, text: "@ana", calls: [{ bot: 1, name: "ana", kind: "over the limit", delivery: null, state: null, reason: null, detail: null }] });
+  rooms.callOverLimit(1, 1);
+  assert.deepEqual(calls(), [[[1, 1, "waiting", waits]]]);
+  store.removeBot(2, 2);
+  assert.deepEqual(part().messages[0]?.author, { kind: "bot", bot: 2, name: "bia" });
+});
+
+test("the summary of a room changes with each message, call and end of a call, and is null when the database can't be read", async (context) => {
+  const { write, claim, change, shown, rooms, sql } = await page(context);
+  const summary = () => shown.summaries()?.map(({ members, lastMessage, endedCalls, openCalls }) => [members, lastMessage, endedCalls, openCalls.map(({ bot, message, state, reason }) => [bot, message, state, reason])]);
+  assert.deepEqual(summary(), [[[2, 1], 0, 0, []]]);
+  write("@ana one");
+  assert.deepEqual(summary(), [[[2, 1], 1, 0, [[1, 1, "waiting", waits]]]]);
+  claim("m");
+  assert.deepEqual(summary(), [[[2, 1], 1, 0, [[1, 1, "sending", null]]]]);
+  change(1, { kind: "markFound", mark: "m" });
+  change(1, { kind: "turnRead", mark: "m", turn: { kind: "stopped" } });
+  assert.deepEqual(summary(), [[[2, 1], 1, 1, []]]);
+  rooms.removeRoom(1, 9);
+  assert.deepEqual(summary(), []);
+  sql("alter table room rename to lost");
+  assert.equal(shown.summaries(), null);
+});

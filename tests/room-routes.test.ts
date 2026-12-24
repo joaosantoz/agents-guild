@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import type { CallsChangedAnswer } from "../contract/rooms.ts";
+import type { ErrorAnswer } from "../contract/requests.ts";
+import type { CallsChangedAnswer, RoomMessagesAnswer } from "../contract/rooms.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { run } from "./running.ts";
-import { fakeSession } from "./sessions.ts";
+import { fakeSession, until } from "./sessions.ts";
 import { rowsIn, writeIn } from "./team-folders.ts";
 
 type Call = readonly [address: string, body: object];
@@ -28,11 +29,14 @@ async function roomServer(context: TestContext) {
   const start = async () => {
     const server = await run(context, session, { team: { folder } });
     const post = async (address: string, body: object = {}) => {
-      const response = await fetch(`${server.origin}/api/rooms/${address}`, { method: "POST", headers: { Authorization: `Bearer ${server.token}`, Origin: server.origin, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      const answer = (await response.json()) as Partial<CallsChangedAnswer>;
+      const response = await fetch(`${server.origin}/api/rooms${address && `/${address}`}`, { method: "POST", headers: { Authorization: `Bearer ${server.token}`, Origin: server.origin, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const text = await response.text();
+      if (!text) return [response.status];
+      const answer = JSON.parse(text) as Partial<CallsChangedAnswer>;
       return [response.status, answer.error?.code ?? answer, ...(answer.calls ? [answer.calls] : [])];
     };
-    return { ...server, post };
+    const get = async (address: string) => (await fetch(`${server.origin}/api/rooms/${address}`, { headers: { Authorization: `Bearer ${server.token}`, Origin: server.origin } })).json() as Promise<RoomMessagesAnswer & Partial<ErrorAnswer>>;
+    return { ...server, post, get };
   };
   return { start, rows: (sql: string) => rowsIn(path, sql), change: (sql: string) => writeIn(path, sql) };
 }
@@ -96,4 +100,29 @@ test("each refusal has its own code and saves nothing", async (context) => {
   assert.deepEqual(await post("deliveries/1/call-again"), [409, "turn_not_failed"]);
   change("insert into message (project, author, author_bot, text, created_ms, room, depth) values (1, 'bot', 1, '@bia', 1, 1, 3); insert into mention (message, bot, position, kind) values (2, 2, 0, 'over the limit'); delete from member where bot = 2");
   assert.deepEqual(await post("messages/2/call-over-limit", { bot: 2 }), [409, "not_member"]);
+});
+
+test("rooms and members change by the routes, an open page sees it at once, and each refusal has its own code", async (context) => {
+  const { start } = await roomServer(context);
+  const { post, get, states } = await start();
+  const shown = () => states.at(-1)?.rooms?.map(({ name, members, lastMessage, openCalls }) => [name, members, lastMessage, openCalls.map(({ bot, state, reason }) => [bot, state, reason])]);
+  assert.deepEqual(await post("", { project: 1, name: "ideas", members: [2] }), [201, { id: 2 }]);
+  assert.deepEqual([await post("2/rename", { name: "new ideas" }), await post("2/members", { bot: 1 }), await post("2/members", { bot: 1 }), await post("2/members/2/remove")], [[204], [204], [204], [204]]);
+  await post("2/messages", { id, text: "@ana", bots: [1] });
+  const waits = "bots don't answer in rooms yet";
+  await until(() => shown()?.[1]?.[2] === 1);
+  assert.deepEqual(shown(), [["plans", [1, 2], 0, []], ["new ideas", [1], 1, [[1, "waiting", waits]]]]);
+  const { messages, hasMore } = await get("2/messages");
+  assert.deepEqual([messages, hasMore], [[{ id: 1, atMilliseconds: messages[0]?.atMilliseconds, author: { kind: "user", name: null }, text: "@ana", calls: [{ bot: 1, name: "ana", kind: "call", delivery: 1, state: "waiting", reason: waits, detail: null }] }], false]);
+  assert.deepEqual([(await get("2/messages?after=1")).messages, (await get("2/messages?before=1")).messages], [[], []]);
+  const codes = await Promise.all(["2/messages?after=1&before=2", "2/messages?after=x", "9/messages", "x/messages"].map(async (address) => (await get(address)).error?.code));
+  assert.deepEqual(codes, ["two_places", "invalid_place", "room_not_found", "room_not_found"]);
+  const refused = [
+    ["", { project: 9, name: "x", members: [] }, "404 project_not_found"], ["", { project: 1, name: " ", members: [] }, "400 invalid_name"], ["", { project: 1, name: "plans", members: [] }, "409 name_taken"], ["", { project: 1, name: "x", members: [9] }, "404 bot_not_found"], ["", { project: 1, name: "x" }, "400 invalid_body"],
+    ["2/rename", { name: "plans" }, "409 name_taken"], ["2/rename", { name: "" }, "400 invalid_name"], ["2/rename", {}, "400 invalid_body"], ["9/rename", { name: "x" }, "404 room_not_found"], ["2/members", { bot: 9 }, "404 bot_not_found"], ["2/members", {}, "400 invalid_body"], ["9/members", { bot: 1 }, "404 room_not_found"], ["2/members/2/remove", {}, "409 not_member"], ["2/members/x/remove", {}, "409 not_member"], ["9/remove", {}, "404 room_not_found"],
+  ] as const;
+  for (const [address, body, expected] of refused) assert.equal((await post(address, body)).join(" "), expected, `${address} ${JSON.stringify(body)}`);
+  assert.deepEqual(await post("2/remove"), [204]);
+  await until(() => shown()?.length === 1);
+  assert.equal((await get("2/messages")).error?.code, "room_not_found");
 });
