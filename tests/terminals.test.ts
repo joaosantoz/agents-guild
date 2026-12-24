@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import test, { type TestContext } from "node:test";
 import { createTerminals } from "../server/adapters/hc/terminals.ts";
 import { formatAddress } from "../server/core/ports/address.ts";
@@ -109,6 +109,17 @@ test("a list that is on its way ends with the reading of the server, and leaves 
   terminals.stopReading();
   await listing;
   await until(() => commandsOf(session).length === 0);
+  rmSync(`${session.folder}/arguments`);
+  await assert.rejects(terminals.list(), { kind: "unavailable" });
+  assert.equal(existsSync(`${session.folder}/arguments`), false);
+});
+
+test("an empty answer never says that a terminal doesn't exist", async (context) => {
+  const session = fakeSession(context);
+  for (const output of ["", "not JSON", "null"]) {
+    answers(session, { output });
+    await assert.rejects(createTerminals(session.options).read({ machine: null, terminal: "t1" }), { kind: "unknown" });
+  }
 });
 
 test("the arguments of hc are a list, with the options before the program", async (context) => {

@@ -36,6 +36,7 @@ function follow({ command, environment }: HcOptions, onChange: (change: Terminal
 }
 
 async function list(options: HcOptions, signal: AbortSignal): Promise<readonly Terminal[]> {
+  if (signal.aborted) throw new HcError("unavailable");
   const answer = Promise.withResolvers<readonly Terminal[]>();
   const following = follow(options, (change) => change.kind === "everything" && answer.resolve(change.terminals));
   void following.ended.then(() => answer.reject(new HcError("unavailable")));
@@ -73,10 +74,10 @@ export function createTerminals(options: HcOptions): Pick<Terminals, "follow" | 
     follow: (onChange) => follow(options, onChange),
     read: async (address) => {
       const answer = await runHc(options, ["get", "--json", formatAddress(address)], readTimeout, reading.signal).catch((error: unknown) => {
-        if (error instanceof HcError && error.kind === "not_found") return null;
+        if (error instanceof HcError && error.kind === "not_found") return "notFound";
         throw error;
       });
-      if (answer === null) return null;
+      if (answer === "notFound") return null;
       const terminal = terminalOf(answer);
       if (terminal === null) throw new HcError("unknown");
       return terminal;
