@@ -7,7 +7,7 @@ import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { WebSocket } from "ws";
 import type { ApplicationState } from "../contract/state.ts";
-import { commandsOf, type Session, until } from "./sessions.ts";
+import { commandsOf, processesOf, type Session, until } from "./sessions.ts";
 
 export const root = fileURLToPath(new URL("../", import.meta.url));
 
@@ -51,15 +51,20 @@ export async function run(context: TestContext, session: Session, configuration:
     return Number(lines.find(([, parent, ...command]) => parent === String(child.pid) && command.join(" ").endsWith("events --json"))?.[0] ?? 0);
   };
   const stop = async (signal: NodeJS.Signals, areEnded = () => commandsOf(session).length === 0) => {
-    await until(() => eventsPid() !== 0);
-    const pid = eventsPid();
+    let pid = 0;
+    await until(() => {
+      pid = eventsPid();
+      return pid !== 0;
+    });
     child.kill(signal);
     const [code] = await exited;
-    await until(() => !isAlive(pid) && areEnded());
+    await until(() => !isAlive(pid) && areEnded(), () => processesOf(session, pid));
     return code;
   };
-  context.after(async () => {
+  const end = async () => {
     if (child.exitCode === null && child.signalCode === null) await stop("SIGTERM");
-  });
+  };
+  session.servers.push(end);
+  context.after(end);
   return { child, origin, token, states, eventsPid, stop, log: () => log };
 }

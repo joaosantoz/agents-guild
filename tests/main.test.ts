@@ -104,6 +104,17 @@ test("the end of the server ends the commands of hc that read, and lets one that
   await until(() => running().length === 0);
 });
 
+test("a test that ends at once ends its server before the folder of its false hc is removed", async (context) => {
+  const seen: boolean[] = [];
+  let folder = "";
+  await context.test("the test that ends", (inner) => {
+    const session = fakeSession(inner);
+    folder = session.folder;
+    session.servers.push(async () => void seen.push(existsSync(folder)));
+  });
+  assert.deepEqual([seen, existsSync(folder)], [[true], false]);
+});
+
 test("hc events ends by itself when the server is killed", async (context) => {
   const { states, stop } = await run(context, fakeSession(context));
   await until(() => states.at(-1)?.terminals === "connected");
