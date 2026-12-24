@@ -1,0 +1,250 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import test, { type TestContext } from "node:test";
+import { setImmediate, setTimeout } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { copyDaily } from "../server/adapters/sqlite/copies.ts";
+import { tableWithFewerRows } from "../server/adapters/sqlite/rows.ts";
+import { openTeam, waitAtMost, type OpenTeam } from "../server/adapters/sqlite/team.ts";
+import { afterCopy, dayOf, firstCopyState, followDailyCopy, needsCopy, retryAfterMilliseconds, type CopyOutcome } from "../server/core/team/daily-copy.ts";
+import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
+
+type Place = OpenTeam & { readonly folder: string; readonly copies: string; readonly path: string };
+
+async function place(context: TestContext): Promise<Place> {
+  const folder = join(temporaryFolder(context), "team");
+  const team = await openTeam({ folder, now: () => 1 });
+  context.after(() => team.close().catch(() => undefined));
+  team.store.createProject({ name: "one", cardPrefix: "ONE" });
+  return { ...team, folder, copies: join(folder, "copies"), path: join(folder, "team.db") };
+}
+
+const messages = (count: number) => `with recursive number (n) as (select 1 union all select n + 1 from number where n < ${count}) insert into message (project, author, text, created_ms) select 1, 'user', hex(randomblob(500)), n from number`;
+const days = (first: number, last: number) => Array.from({ length: last - first + 1 }, (_item, index) => `2026-12-${String(first + index).padStart(2, "0")}`);
+const nameOf = (day: string) => `team-${day}.db`;
+
+test("a copy is one private file with every row, also when it is made in the middle of writes", async (context) => {
+  const { store, copies, path } = await place(context);
+  writeIn(path, messages(5000));
+  let writes = 0;
+  const writing = setInterval(() => {
+    writes += 1;
+    store.createProject({ name: `late ${writes}`, cardPrefix: `L${writes}` });
+  }, 1);
+  context.after(() => clearInterval(writing));
+  await setTimeout(20);
+  const before = writes;
+  assert.deepEqual(await store.copyDaily("2026-12-24"), { kind: "made", keptOldCopiesBecause: null });
+  clearInterval(writing);
+  const copy = join(copies, nameOf("2026-12-24"));
+  assert.equal(statSync(copy).mode & 0o777, 0o600);
+  assert.deepEqual(rowsIn(copy, "pragma journal_mode"), [["delete"]]);
+  assert.deepEqual(rowsIn(copy, "select count(*) from message"), [[5000]]);
+  assert.deepEqual(rowsIn(copy, "select is_copy from team"), [[1]]);
+  assert.deepEqual(rowsIn(path, "select is_copy from team"), [[0]]);
+  assert.ok(Number(rowsIn(copy, "select count(*) from project").flat()[0]) > before);
+  assert.deepEqual(readdirSync(copies), [nameOf("2026-12-24")]);
+});
+
+test("a day has one copy, also with two runs at the same moment", async (context) => {
+  const { store, copies } = await place(context);
+  const both = await Promise.all([store.copyDaily("2026-12-24"), store.copyDaily("2026-12-24")]);
+  assert.deepEqual(both.map(({ kind }) => kind), ["made", "alreadyMade"]);
+  const first = readFileSync(join(copies, nameOf("2026-12-24")));
+  store.createProject({ name: "two", cardPrefix: "TWO" });
+  assert.deepEqual(await store.copyDaily("2026-12-24"), { kind: "alreadyMade" });
+  assert.deepEqual(readFileSync(join(copies, nameOf("2026-12-24"))), first);
+  assert.equal(readdirSync(copies).length, 1);
+  for (const day of ["../2026-12-25", "2026-12-25\n", "today"]) await assert.rejects(store.copyDaily(day), /isn't a day/);
+});
+
+test("the last 7 copies stay, and so do files with other names", async (context) => {
+  const { store, copies } = await place(context);
+  const others = ["before-1.db", "before-2-20261201T000000000Z.db", "team-2026-12-01.db.txt", "my-team-2026-12-01.db", "team-2026-1-1.db"];
+  others.forEach((name) => writeFileSync(join(copies, name), "x"));
+  mkdirSync(join(copies, "team-2026-11-30.db"));
+  symlinkSync(join(copies, "before-1.db"), join(copies, "team-2026-11-29.db"));
+  for (const day of days(10, 17)) await store.copyDaily(day);
+  assert.deepEqual(readdirSync(copies).toSorted(), [...others, "team-2026-11-29.db", "team-2026-11-30.db", ...days(11, 17).map(nameOf)].toSorted());
+});
+
+test("no old copy is deleted when one has more rows, a date after today or can't be read", async (context) => {
+  const { store, copies, path } = await place(context);
+  store.createProject({ name: "two", cardPrefix: "TWO" });
+  for (const day of days(1, 7)) await store.copyDaily(day);
+  const all = (last: number) => days(1, last).map(nameOf);
+  const kept = async (day: number, problem: object) => {
+    assert.deepEqual(await store.copyDaily(days(day, day)[0] ?? ""), { kind: "made", keptOldCopiesBecause: problem });
+    assert.deepEqual(readdirSync(copies).filter((name) => name < "team-2026-12-3").toSorted(), all(day));
+  };
+  writeIn(path, "delete from project where name = 'two'");
+  await kept(8, { kind: "fewerRows", file: nameOf("2026-12-07"), table: "project" });
+  store.createProject({ name: "two", cardPrefix: "TWO" });
+  copyFileSync(join(copies, nameOf("2026-12-07")), join(copies, nameOf("2026-12-31")));
+  await kept(9, { kind: "dateAfterToday", file: nameOf("2026-12-31") });
+  writeFileSync(join(copies, nameOf("2026-12-31")), "damaged");
+  await kept(10, { kind: "unreadable", file: nameOf("2026-12-31") });
+});
+
+test("a copy with one damaged page is noticed, although its rows can be counted", async (context) => {
+  const { store, copies } = await place(context);
+  for (const day of days(1, 7)) await store.copyDaily(day);
+  const damaged = join(copies, nameOf("2026-12-01"));
+  const [page] = rowsIn(damaged, "select rootpage from sqlite_schema where name = 'bot_folder'").flat();
+  writeFileSync(damaged, readFileSync(damaged).fill(0xff, (Number(page) - 1) * 4096, Number(page) * 4096));
+  assert.deepEqual(rowsIn(damaged, "select count(*) from project"), [[1]]);
+  assert.deepEqual(await store.copyDaily("2026-12-08"), { kind: "made", keptOldCopiesBecause: { kind: "unreadable", file: nameOf("2026-12-01") } });
+  assert.equal(readdirSync(copies).length, 8);
+});
+
+test("two days asked at the same moment have a copy each", async (context) => {
+  const { store, copies } = await place(context);
+  await Promise.all(days(24, 25).map((day) => store.copyDaily(day)));
+  assert.deepEqual(readdirSync(copies).toSorted(), days(24, 25).map(nameOf));
+});
+
+test("the copies of another team don't count and are never deleted", async (context) => {
+  const { store, copies, path } = await place(context);
+  store.createProject({ name: "two", cardPrefix: "TWO" });
+  for (const day of days(1, 5)) await store.copyDaily(day);
+  writeIn(path, "update team set id = 'other'; delete from project where name = 'two'");
+  for (const day of days(6, 13)) assert.deepEqual(await store.copyDaily(day), { kind: "made", keptOldCopiesBecause: null });
+  assert.deepEqual(readdirSync(copies).toSorted(), [...days(1, 5), ...days(7, 13)].map(nameOf));
+});
+
+test("only the tables that both databases have are compared", () => {
+  const counts = new Map([["bot", 2], ["message", 5]]);
+  assert.equal(tableWithFewerRows(counts, new Map([["bot", 2], ["message", 4], ["old", 9]])), null);
+  assert.equal(tableWithFewerRows(counts, new Map([["bot", 2], ["message", 6]])), "message");
+});
+
+test("a copy with fewer rows than the database is refused, and deletes nothing", async (context) => {
+  const { store, copies, path } = await place(context);
+  for (const day of days(1, 7)) await store.copyDaily(day);
+  const before = readdirSync(copies);
+  const database = new DatabaseSync(path);
+  context.after(() => database.close());
+  database.exec("begin; insert into project (name, card_prefix) values ('not saved', 'NOT')");
+  await assert.rejects(copyDaily(database, copies, "2026-12-08"), { kind: "copy", message: /fewer rows in project/ });
+  assert.deepEqual(readdirSync(copies), before);
+});
+
+test("a link in the place of the copy is refused, and nothing is written through it", async (context) => {
+  const { store, copies, folder } = await place(context);
+  writeFileSync(join(folder, "target"), "mine");
+  symlinkSync(join(folder, "target"), join(copies, nameOf("2026-12-24")));
+  symlinkSync(join(folder, "nothing"), join(copies, nameOf("2026-12-25")));
+  for (const day of days(24, 25)) await assert.rejects(store.copyDaily(day), { kind: "copy" });
+  assert.equal(readFileSync(join(folder, "target"), "utf8"), "mine");
+  assert.ok(!existsSync(join(folder, "nothing")));
+});
+
+test("a copy without space on the disk leaves nothing behind and deletes nothing", async (context) => {
+  const { store, copies, folder, path, close } = await place(context);
+  for (const day of days(1, 7)) await store.copyDaily(day);
+  writeIn(path, messages(3000));
+  await close();
+  const before = readdirSync(copies);
+  const program = fileURLToPath(new URL("team-server.ts", import.meta.url));
+  const { stdout } = spawnSync("/bin/sh", ["-c", 'ulimit -f 1000; exec "$@"', "sh", process.execPath, program, folder, "2026-12-08"], { encoding: "utf8", timeout: 10000 });
+  assert.match(stdout, /^failed: /);
+  assert.deepEqual(readdirSync(copies), before);
+});
+
+test("a start deletes only the unfinished copies", async (context) => {
+  const { copies, folder, close } = await place(context);
+  await close();
+  const id = "0b0e7a52-6b0f-4c1e-9a53-0f3c5f9f3f11";
+  const unfinished = [`copying-${id}.part`, `copying-${id}.part-journal`, `copying-${id}.part-wal`, `copying-${id}.part-shm`];
+  const others = [`copying-${id}.part.txt`, `my-copying-${id}.part`, "copying-1.part", "before-1.db", "notes.txt"];
+  [...unfinished, ...others].forEach((name) => writeFileSync(join(copies, name), "x"));
+  const folderName = `copying-${id.replace("0b", "0c")}.part`;
+  const linkName = `copying-${id.replace("0b", "0d")}.part`;
+  mkdirSync(join(copies, folderName));
+  symlinkSync(join(copies, "notes.txt"), join(copies, linkName));
+  writeFileSync(join(folder, unfinished[0] ?? ""), "outside");
+  const team = await openTeam({ folder, now: () => 1 });
+  await team.close();
+  assert.deepEqual(readdirSync(copies).toSorted(), [...others, folderName, linkName].toSorted());
+  assert.ok(existsSync(join(folder, unfinished[0] ?? "")));
+});
+
+test("the end of the team waits for the copy", async (context) => {
+  const { store, copies, path, close } = await place(context);
+  writeIn(path, messages(3000));
+  const copy = store.copyDaily("2026-12-24");
+  await close();
+  assert.deepEqual(readdirSync(copies), [nameOf("2026-12-24")]);
+  assert.equal((await copy).kind, "made");
+});
+
+test("a copy that never ends doesn't hold the end of the team", { timeout: 2000 }, async () => {
+  await waitAtMost(10, new Promise(() => {}));
+  const start = performance.now();
+  await waitAtMost(60_000, Promise.resolve());
+  assert.ok(performance.now() - start < 1000);
+});
+
+test("a copy is made once a day, and one that failed is tried again after 30 minutes", () => {
+  const morning = new Date(2026, 11, 24, 8).getTime();
+  assert.equal(dayOf(morning), "2026-12-24");
+  assert.ok(needsCopy(firstCopyState, morning));
+  const made = afterCopy(firstCopyState, { kind: "made", keptOldCopiesBecause: null }, morning).state;
+  assert.ok(!needsCopy(made, new Date(2026, 11, 24, 23, 59).getTime()));
+  assert.ok(needsCopy(made, new Date(2026, 11, 25).getTime()));
+  const failed = afterCopy(made, { kind: "failed", reason: "x" }, new Date(2026, 11, 25).getTime()).state;
+  assert.ok(!needsCopy(failed, new Date(2026, 11, 25).getTime() + retryAfterMilliseconds - 1));
+  assert.ok(needsCopy(failed, new Date(2026, 11, 25).getTime() + retryAfterMilliseconds));
+});
+
+test("each problem is told once, and again only after it was solved", () => {
+  const problem = { kind: "unreadable", file: "team-2026-12-01.db" } as const;
+  const kept: CopyOutcome = { kind: "made", keptOldCopiesBecause: problem };
+  const outcomes: readonly CopyOutcome[] = [{ kind: "failed", reason: "one" }, { kind: "failed", reason: "two" }, kept, kept, { kind: "alreadyMade" }, kept, { kind: "made", keptOldCopiesBecause: null }, kept];
+  let state = firstCopyState;
+  const notices = outcomes.map((outcome) => {
+    const next = afterCopy(state, outcome, 1);
+    state = next.state;
+    return next.notice?.kind ?? null;
+  });
+  assert.deepEqual(notices, ["copyFailed", null, "oldCopiesKept", null, null, null, null, "oldCopiesKept"]);
+});
+
+test("the server checks every minute, tells a failure once, and stops", async () => {
+  let time = new Date(2026, 11, 24, 23, 50).getTime();
+  let canceled = 0;
+  const checks: (() => void)[] = [];
+  const asked: string[] = [];
+  const told: string[] = [];
+  const copy = async (day: string) => {
+    asked.push(day);
+    if (asked.length < 3) throw new Error(`failure ${asked.length}`);
+    return { kind: "made", keptOldCopiesBecause: null } as const;
+  };
+  const after = (milliseconds: number, run: () => void) => {
+    assert.equal(milliseconds, 60_000);
+    checks.push(run);
+    return () => void (canceled += 1);
+  };
+  const following = followDailyCopy({ copy, now: () => time, after, tell: (notice) => void told.push(JSON.stringify(notice)) });
+  await setImmediate();
+  for (let minute = 0; minute < 90; minute += 1) {
+    time += 60_000;
+    checks.at(-1)?.();
+    await setImmediate();
+  }
+  assert.deepEqual(asked, ["2026-12-24", "2026-12-25", "2026-12-25"]);
+  assert.deepEqual(told, ['{"kind":"copyFailed","reason":"failure 1"}']);
+  assert.equal(checks.length, 91);
+  following.stop();
+  assert.equal(canceled, 1);
+});
+
+test("a server that stops in the middle of a copy doesn't check again", async () => {
+  const following = followDailyCopy({ copy: async () => ({ kind: "alreadyMade" }), now: () => 1, after: () => assert.fail("it waits for another check"), tell: () => assert.fail("it tells") });
+  following.stop();
+  await setImmediate();
+});

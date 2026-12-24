@@ -63,6 +63,9 @@ flowchart TD
   droid["adapters/droid"] -->|implements| ports
   devin["adapters/devin"] -->|implements| ports
   claude["adapters/claude"] -.->|implements| ports
+  claude -.-> lines["adapters/lines: reads conversations kept as lines"]
+  droid -.-> lines
+  lines -.-> ports
   git["adapters/git"] -->|implements| ports
   sqlite["adapters/sqlite"] -.->|implements| ports
   main --> http
@@ -82,13 +85,14 @@ Dotted lines are the team, which comes after version 1.
 | --- | --- | --- |
 | Terminals | the live list and its changes, which machines are reachable, [if a terminal can receive a message](#which-terminals-receive-messages), open, attach, type a message, interrupt, run a command on a machine | `hc` |
 | Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to resume it | `droid`, `devin`, and `claude` for the team |
-| Conversations | which conversation received a message, and what was written in it since the last reading | `claude`, `droid`, `devin` |
+| Conversations | which conversation received a message and where in it, and what was written since a position, in parts | `claude`, `droid`, `devin` |
 | Machines | the list, turn on, turn off, the date of deletion | `coder` |
 | Worktrees | check the base and the branch, create the worktree | `git`, which runs through the port of terminals |
 | Store | the queue, the rooms and the board of the team | `node:sqlite` |
 
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
 - **An adapter may answer `unknown`.** Agents don't all show the same things, and the screen never turns `unknown` into "nothing".
+- **`adapters/lines` fulfils no port by itself.** Claude Code and Droid write one JSON text on each line of a file. This module has what the two readers share, and only they import it. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory.
 - `main` builds the core with the adapters and gives it to `http`, which receives everything from the core and never imports a port.
 - The rules are pure functions without Node: how an event changes the state, why a terminal has no message box, and the next state of a delivery. They take the time as an argument.
 - **One rule lives in the page.** What the screen says of an agent, such as "Working" or "Finished, review", depends on the last turn that this browser saw, so it is a pure function in `web/agents`. It takes that turn and the time as arguments.
@@ -109,7 +113,7 @@ server/
     team/                               (after version 1)
   adapters/
     hc/  coder/  droid/  devin/  git/
-    claude/  sqlite/                    (after version 1)
+    claude/  lines/  sqlite/            (after version 1)
 web/
   agents/  terminals/  tasks/  workspaces/
 tests/
@@ -312,7 +316,7 @@ sequenceDiagram
 - **`arrived` can go back to `unconfirmed`.** When the machine stops, the conversation may not be on disk yet, and the mark that proved the arrival goes with it. Lines of messages that had already finished can go too, so a bot may come back without remembering them. Their answers stay in the database.
 - **A `failed` turn holds nothing.** The errors 400 and 429 of the API left the box of Claude Code empty. With a hold, a limit of use reached at night would stop the bot until the user came back.
 - **The queue types only in terminals that this server opened for the bot,** and only if they [can receive messages](#which-terminals-receive-messages). It compares `address` and `created_ms` with the session saved in the database.
-- **`sending` is on disk before the text leaves.** The database uses `synchronous = full`.
+- **`sending` is on disk before the text leaves.** The database uses `synchronous = full`, and also `fullfsync` and `checkpoint_fullfsync`: without them, macOS can leave the data in the memory of the disk, and a power cut would lose it. They change nothing on Linux.
 - **In doubt, the app never sends it again.** No message is promised to arrive exactly once. The promise is that none is repeated by the app and none disappears without a notice.
 - A bot waits for its current turn to end before it receives the next message, also from the user. To interrupt, the user types in the terminal or presses Stop.
 - The app says that a bot stopped only after its status leaves `working`.
@@ -421,6 +425,7 @@ erDiagram
   MESSAGE ||--o{ DELIVERY : "goes out as"
   BOT ||--o{ DELIVERY : receives
   SESSION |o--o{ DELIVERY : "gets it in"
+  DELIVERY ||--o{ MARK : "keeps every"
   DELIVERY |o--o| MESSAGE : "is answered by"
   BOT |o--o{ CARD : "works on"
   PROJECT {
@@ -434,6 +439,7 @@ erDiagram
     text name
     text agent
     text folder
+    text description "how the other bots see it"
     int removed_ms
   }
   SESSION {
@@ -460,10 +466,17 @@ erDiagram
     int message FK
     int bot FK
     int session FK
-    text mark "new at each send"
+    text mark FK "the last one, new at each send"
     text state
     text reason "why it waits or ended"
     int answer FK
+  }
+  MARK {
+    text text PK
+    int delivery FK
+    text kind "message or go on"
+    int sending_ms
+    int arrived_ms
   }
   CARD {
     int id PK
@@ -477,6 +490,19 @@ erDiagram
 The database refuses these errors itself: a message without an author, a message that goes from one project to another, two open turns in one session, and a delivery in a session of another bot. A new bot with the name of a removed one gets another id, so it inherits no message. The folder of a removed bot is refused for a new one, unless the user chooses to reuse it.
 
 Instructions and memory stay as files (`AGENTS.md`, `MEMORY.md`) in the folder of each bot, because the agents read them there. A workspace can be deleted with its disk after some time without use, so a daily copy of the database and of those folders goes to a repository outside it.
+
+The database and its daily copies are in the folder that `team.folder` names. Only the user can open it:
+
+| File | Content |
+| --- | --- |
+| `owner.db` | the lock of the server that runs the team |
+| `team.db` | the data |
+| `copies/team-YYYY-MM-DD.db` | the daily copies, the last 7 |
+| `copies/before-N.db` | the copy made before the migrations of a start, where N is the first one. If it already exists with other content, the new one has the time in its name |
+
+After a good copy of today, the server deletes the daily copies of the same team that are older than the last 7. It deletes none if one of them has more rows than today's in any table, has a date after today or can't be read, because the database may have lost data. Lost rows aren't noticed when as many new ones were written before the next copy. The copies made before a migration are never deleted, so the user removes them by hand.
+
+To go back to a copy, stop the server, move `team.db`, `team.db-wal` and `team.db-shm` out of the folder, and put the copy there with the name `team.db`. For a copy made before a migration, start the older version of the app. What was written after the copy isn't in it.
 
 **When a copy is put back,** what was waiting in it may have gone out already, and the next ids repeat. Every copy has a mark. A server that opens one gives the team a new id, ends the sessions and cancels what was waiting, with the reason. The user sees that list and sends again what is still needed.
 
@@ -546,7 +572,7 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 
 ## Repeating the tests
 
-The files are in [probes](probes/). Each one starts a private `hc` in a temporary folder and stops it at the end. The ones that use `hc` ran on macOS with `hc` 0.1.23 and Node 26.15. `claude-code.mjs` needs Claude Code, and uses no account: it has its own home folder and a made-up API on the same computer. The terminal also ran on Debian with Node 24.24, with an earlier version of the same file.
+The files are in [probes](probes/). Each one starts a private `hc` in a temporary folder and stops it at the end. The ones that use `hc` ran on macOS with `hc` 0.1.23 and Node 26.15. `claude-code.mjs` and `claude-conversations.mjs` need Claude Code, and use no account: they have their own home folder and a made-up API on the same computer. The terminal also ran on Debian with Node 24.24, with an earlier version of the same file.
 
 ```sh
 cd docs/probes
@@ -557,6 +583,7 @@ node names-and-loss.mjs
 node kept-terminal.mjs
 node queue-after-a-crash.mjs
 node claude-code.mjs
+node claude-conversations.mjs
 node refusals.mjs
 node one-owner.mjs
 ```

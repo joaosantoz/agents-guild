@@ -1,0 +1,137 @@
+import assert from "node:assert/strict";
+import { mkdirSync, realpathSync, symlinkSync } from "node:fs";
+import { join } from "node:path";
+import test, { type TestContext } from "node:test";
+import { openTeam } from "../server/adapters/sqlite/team.ts";
+import type { NewBot, Store } from "../server/core/ports/store.ts";
+import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
+
+type Place = { readonly store: Store; readonly folder: string; readonly path: string; readonly bot: (changes?: Partial<NewBot>) => NewBot };
+
+async function place(context: TestContext): Promise<Place> {
+  const folder = temporaryFolder(context);
+  ["Ana", "Bia"].forEach((name) => mkdirSync(join(folder, name)));
+  const { store, close } = await openTeam({ folder: join(folder, "team"), now: () => 1 });
+  context.after(close);
+  assert.deepEqual(store.createProject({ name: "one", cardPrefix: "ONE" }), { kind: "created", id: 1 });
+  return { store, folder, path: join(folder, "team", "team.db"), bot: (changes) => ({ project: 1, name: "ana", agent: "droid", folder: join(folder, "Ana"), description: "writes the tests", reusesFolder: false, ...changes }) };
+}
+
+test("a project has a name and a prefix of its own", async (context) => {
+  const { store } = await place(context);
+  assert.deepEqual(store.createProject({ name: "one", cardPrefix: "TWO" }), { kind: "nameTaken" });
+  assert.deepEqual(store.createProject({ name: "two", cardPrefix: "ONE" }), { kind: "cardPrefixTaken" });
+  assert.deepEqual(store.createProject({ name: "two", cardPrefix: "TWO" }), { kind: "created", id: 2 });
+  assert.deepEqual(store.projects(), [{ id: 1, name: "one", cardPrefix: "ONE" }, { id: 2, name: "two", cardPrefix: "TWO" }]);
+});
+
+test("a bot is saved in its project, with a name and a folder of its own", async (context) => {
+  const { store, folder, bot } = await place(context);
+  store.createProject({ name: "two", cardPrefix: "TWO" });
+  assert.deepEqual(store.createBot(bot(), 7), { kind: "created", id: 1 });
+  assert.deepEqual(store.bots(1), [{ id: 1, project: 1, name: "ana", agent: "droid", folder: join(folder, "Ana"), description: "writes the tests", isOn: false, createdAtMilliseconds: 7 }]);
+  assert.deepEqual(store.bots(2), []);
+  assert.deepEqual(store.createBot(bot({ folder: join(folder, "Bia") }), 8), { kind: "nameTaken" });
+  assert.deepEqual(store.createBot(bot({ name: "bia" }), 8), { kind: "folderTaken" });
+  assert.deepEqual(store.createBot(bot({ project: 9 }), 8), { kind: "projectNotFound" });
+  ["Nothing", "team/team.db"].forEach((name) => assert.deepEqual(store.createBot(bot({ name: "bia", folder: join(folder, name) }), 8), { kind: "folderNotFound" }));
+  assert.deepEqual(store.createBot(bot({ name: "bia", folder: "." }), 8), { kind: "folderNotFound" });
+  assert.deepEqual(store.createBot(bot({ project: 2, folder: join(folder, "Bia") }), 8), { kind: "created", id: 2 });
+});
+
+test("a bot keeps its id when its name changes", async (context) => {
+  const { store, folder, bot } = await place(context);
+  store.createBot(bot(), 1);
+  store.createBot(bot({ name: "bia", folder: join(folder, "Bia") }), 1);
+  assert.equal(store.renameBot(1, "bia"), "nameTaken");
+  assert.equal(store.renameBot(1, "ana"), "renamed");
+  assert.equal(store.renameBot(1, "carla"), "renamed");
+  assert.equal(store.renameBot(1, "dora"), "renamed");
+  assert.equal(store.renameBot(9, "eva"), "notFound");
+  assert.deepEqual(store.bots(1).map(({ id, name }) => [id, name]), [[1, "dora"], [2, "bia"]]);
+});
+
+test("a description changes, and has at most 300 characters", async (context) => {
+  const { store, folder, bot } = await place(context);
+  const longest = "\u{1F600}".repeat(300);
+  store.createBot(bot(), 1);
+  assert.deepEqual(store.createBot(bot({ name: "bia", folder: join(folder, "Bia"), description: `${longest}x` }), 1), { kind: "descriptionTooLong" });
+  assert.equal(store.describeBot(1, longest), "described");
+  assert.equal(store.describeBot(1, `${longest}x`), "descriptionTooLong");
+  assert.equal(store.bots(1)[0]?.description, longest);
+  store.removeBot(1, 9);
+  assert.equal(store.describeBot(1, "other"), "notFound");
+});
+
+const delivery = (state: string) => `
+  insert into session (bot, opened_ms) values (1, 1);
+  insert into message (project, author, text, created_ms) values (1, 'user', 'x', 1), (1, 'user', 'y', 1);
+  insert into delivery (message, project, bot) values (2, 1, 1), (1, 1, 1);
+  insert into mark (text, delivery, kind, sending_ms) values ('m', 2, 'message', 1);
+  update delivery set session = 1, mark = 'm', sending_ms = 1, state = '${state}' where id = 2;`;
+
+test("the removal of a bot ends its session and every open delivery with the reason", async (context) => {
+  const endings = { arrived: ["interrupted", "bot removed", 9], unconfirmed: ["cancelled", "bot removed, the message may have arrived", 9] };
+  for (const [state, ending] of Object.entries(endings)) {
+    const { store, path, bot } = await place(context);
+    store.createBot(bot(), 1);
+    writeIn(path, delivery(state));
+    assert.equal(store.removeBot(1, 9), "removed");
+    assert.deepEqual(rowsIn(path, "select state, reason, ended_ms from delivery order by id"), [["cancelled", "bot removed", 9], ending]);
+    assert.deepEqual(rowsIn(path, "select ended_ms from session"), [[9]]);
+    assert.deepEqual(store.bots(1), []);
+    assert.equal(store.removeBot(1, 10), "notFound");
+    assert.equal(store.renameBot(1, "other"), "notFound");
+  }
+});
+
+test("a removal waits for a send that is on its way", async (context) => {
+  const { store, path, bot } = await place(context);
+  store.createBot(bot(), 1);
+  writeIn(path, delivery("sending"));
+  assert.equal(store.removeBot(1, 9), "sending");
+  assert.deepEqual(rowsIn(path, "select state from delivery order by id"), [["waiting"], ["sending"]]);
+  assert.equal(store.bots(1).length, 1);
+  writeIn(path, "update delivery set state = 'unconfirmed' where state = 'sending'");
+  assert.equal(store.removeBot(1, 9), "removed");
+});
+
+test("the removal of a bot leaves the deliveries of the others and the ones that ended", async (context) => {
+  const { store, folder, path, bot } = await place(context);
+  store.createBot(bot(), 1);
+  store.createBot(bot({ name: "bia", folder: join(folder, "Bia") }), 1);
+  writeIn(path, `${delivery("arrived")} update delivery set state = 'finished', ended_ms = 5 where state = 'arrived'; insert into session (bot, opened_ms) values (2, 1); insert into delivery (message, project, bot) values (1, 1, 2)`);
+  store.removeBot(1, 9);
+  assert.deepEqual(rowsIn(path, "select bot, state, ended_ms from delivery order by id"), [[1, "cancelled", 9], [1, "finished", 5], [2, "waiting", null]]);
+  assert.deepEqual(rowsIn(path, "select ended_ms from session order by id"), [[9], [null]]);
+});
+
+test("a new bot with the name of a removed one has another id and none of its messages", async (context) => {
+  const { store, folder, path, bot } = await place(context);
+  store.createBot(bot(), 1);
+  writeIn(path, delivery("arrived"));
+  store.removeBot(1, 9);
+  assert.deepEqual(store.createBot(bot({ folder: join(folder, "Bia") }), 10), { kind: "created", id: 2 });
+  assert.deepEqual(rowsIn(path, "select count(*) from delivery where bot = 2"), [[0]]);
+});
+
+test("the folder of a removed bot is refused in any form, unless the user reuses it", async (context) => {
+  const { store, folder, bot } = await place(context);
+  store.createBot(bot(), 1);
+  store.removeBot(1, 9);
+  symlinkSync(join(folder, "Ana"), join(folder, "link"));
+  ["Ana", "Ana/", "Bia/../Ana", "link"].forEach((name) => assert.deepEqual(store.createBot(bot({ folder: `${folder}/${name}` }), 10), { kind: "folderOfRemovedBot" }, name));
+  assert.deepEqual(store.createBot(bot({ folder: join(folder, "link"), reusesFolder: true }), 10), { kind: "created", id: 2 });
+  assert.equal(store.bots(1)[0]?.folder, join(folder, "Ana"));
+});
+
+test("on a Mac the folder is the same with other capital letters", async (context) => {
+  const { store, folder, bot } = await place(context);
+  const other = join(folder, "aNA");
+  if (process.platform !== "darwin") return context.skip("only on macOS");
+  assert.equal(realpathSync.native(other), join(folder, "Ana"));
+  store.createBot(bot({ folder: other }), 1);
+  assert.equal(store.bots(1)[0]?.folder, join(folder, "Ana"));
+  assert.deepEqual(store.createBot(bot({ name: "bia" }), 1), { kind: "folderTaken" });
+  return undefined;
+});

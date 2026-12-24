@@ -7,9 +7,12 @@ import { createDevin } from "./adapters/devin/agent.ts";
 import { createDroid } from "./adapters/droid/agent.ts";
 import { createWorktrees } from "./adapters/git/worktrees.ts";
 import { createTerminals } from "./adapters/hc/terminals.ts";
+import { TeamDatabaseError } from "./adapters/sqlite/files.ts";
+import { openTeam, type OpenTeam } from "./adapters/sqlite/team.ts";
 import { ConfigurationError, readConfiguration, type Configuration } from "./configuration.ts";
 import { followAgents } from "./core/agents/live.ts";
 import { createTasks } from "./core/tasks/tasks.ts";
+import { followDailyCopy, type CopyNotice } from "./core/team/daily-copy.ts";
 import { acceptsTasksAt, followWorkspaces } from "./core/workspaces/live.ts";
 import { readPage, type Page } from "./http/page.ts";
 import { createAccess, startServer } from "./http/server.ts";
@@ -58,10 +61,26 @@ function agentsOf(commands: Configuration["agents"]): readonly Agent[] {
   });
 }
 
+async function teamOf(team: Configuration["team"]): Promise<OpenTeam | null> {
+  if (!team) return null;
+  return openTeam({ folder: team.folder, now: Date.now }).catch((error: unknown) => {
+    if (error instanceof TeamDatabaseError) throw new StartError(`team.folder: ${error.message}`);
+    throw error;
+  });
+}
+
+function textOf(notice: CopyNotice): string {
+  if (notice.kind === "copyFailed") return `The daily copy of the team failed, and the server tries again every 30 minutes: ${notice.reason}`;
+  const { problem } = notice;
+  const problems = { fewerRows: "has more rows than the copy of today", dateAfterToday: "has a date after today", unreadable: "can't be read" };
+  return `No old copy of the team was deleted, because ${problem.file} ${problems[problem.kind]}.`;
+}
+
 async function start(path: string): Promise<void> {
   const configuration = await configurationAt(path);
   const agents = agentsOf(configuration.agents);
   const page = await builtPage();
+  const team = await teamOf(configuration.team);
   const access = createAccess(configuration.allowedOrigins);
   const source = createStateSource({ read: () => applicationStateOf(liveAgents, liveWorkspaces), after });
   const terminals = createTerminals({ command: configuration.hc, environment: process.env });
@@ -90,11 +109,14 @@ async function start(path: string): Promise<void> {
   });
   const liveAgents = followAgents({ terminals, agents, after, onChange: source.changed });
   const liveWorkspaces = configuration.coder && followWorkspaces({ machines: createMachines({ ...configuration.coder, environment: process.env, timeoutMilliseconds: coderTimeout }), after, onChange: source.changed });
+  const dailyCopy = team && followDailyCopy({ copy: team.store.copyDaily, now: Date.now, after, tell: (notice) => console.error(textOf(notice)) });
 
   const stop = async () => {
     liveAgents.stop();
     liveWorkspaces?.stop();
+    dailyCopy?.stop();
     await server.close();
+    await team?.close();
     process.exit(0);
   };
   (["SIGINT", "SIGTERM", "SIGHUP"] as const).forEach((signal) => process.once(signal, () => void stop()));
