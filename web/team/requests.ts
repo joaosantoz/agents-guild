@@ -1,3 +1,4 @@
+import type { EmptyBoxRequest } from "../../contract/queue.ts";
 import type { ErrorAnswer } from "../../contract/requests.ts";
 import type { LeftOverTerminal, NewBotAnswer, NewBotRequest, NewProjectRequest } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
@@ -26,6 +27,12 @@ export const createBot = (ask: Ask, bot: NewBotRequest): Promise<Sent<NewBotAnsw
 export const changeBot = (ask: Ask, id: number, action: "start" | "stop" | "remove"): Promise<Sent<null>> => post(ask, `bots/${id}/${action}`, {}, nothing);
 
 export const closeLeftOver = (ask: Ask, { address, createdAtMilliseconds }: LeftOverTerminal): Promise<Sent<null>> => post(ask, "left-over/close", { address, createdAtMilliseconds }, nothing);
+
+export const cancelDelivery = (ask: Ask, delivery: number): Promise<Sent<null>> => post(ask, `deliveries/${delivery}/cancel`, {}, nothing);
+
+export const changePause = (ask: Ask, action: "pause" | "go-on"): Promise<Sent<null>> => post(ask, action, {}, nothing);
+
+export const sayBoxIsEmpty = (ask: Ask, bot: number, { address, createdAtMilliseconds, seen }: EmptyBoxRequest): Promise<Sent<null>> => post(ask, `bots/${bot}/box-is-empty`, { address, createdAtMilliseconds, seen }, nothing);
 
 export type BotDetails = { readonly name: string; readonly description: string };
 

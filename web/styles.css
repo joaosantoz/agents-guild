@@ -300,6 +300,58 @@ dialog .actions {
   margin-top: 18px;
 }
 
+.queue {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+.queue ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.held,
+.pause {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.held p,
+.pause p {
+  flex: 1 1 260px;
+}
+
+.held {
+  padding: 8px 0;
+  color: var(--review);
+  font-size: 13px;
+}
+
+.delivery {
+  display: flex;
+  gap: 16px;
+  padding: 8px 0 8px 12px;
+  border-left: 3px solid var(--line);
+}
+
+.delivery + .delivery {
+  border-top: 1px solid var(--line);
+}
+
+.delivery .text {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.delivery .situation,
+.delivery button {
+  font-size: 13px;
+}
+
 @media (max-width: 560px) {
   .row {
     flex-direction: column;

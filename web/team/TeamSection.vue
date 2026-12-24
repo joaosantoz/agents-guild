@@ -1,19 +1,22 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from "vue";
+import type { OpenDelivery } from "../../contract/queue.ts";
 import type { BotView, LeftOverTerminal, TeamState, TeamView } from "../../contract/team.ts";
 import type { AgentRow } from "../agents/rows.ts";
 import type { Ask } from "../connection.ts";
 import BotForm from "./BotForm.vue";
+import BotQueue from "./BotQueue.vue";
 import BotRow from "./BotRow.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import DetailsDialog from "./DetailsDialog.vue";
 import ProjectForm from "./ProjectForm.vue";
-import { changeBot, closeLeftOver, type Refusal, type Sent } from "./requests.ts";
+import { cancelText, deliveryText, goOnText, pauseText } from "./queue-text.ts";
+import { cancelDelivery, changeBot, changePause, closeLeftOver, sayBoxIsEmpty, type Refusal, type Sent } from "./requests.ts";
 import { botWarning, interruptionText } from "./text.ts";
 
-type Question = { readonly kind: "turnOff" | "remove"; readonly bot: BotView } | { readonly kind: "close"; readonly terminal: LeftOverTerminal };
+type Question = { readonly kind: "turnOff" | "remove"; readonly bot: BotView } | { readonly kind: "close"; readonly terminal: LeftOverTerminal } | { readonly kind: "cancel"; readonly bot: BotView; readonly delivery: OpenDelivery };
 
-const { team, rows, areAgentsLive, ask } = defineProps<{ readonly team: NonNullable<TeamState>; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly ask: Ask }>();
+const { team, rows, areAgentsLive, now, ask } = defineProps<{ readonly team: NonNullable<TeamState>; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly now: number; readonly ask: Ask }>();
 const emit = defineEmits<{ open: [row: AgentRow] }>();
 
 const known = computed<TeamView | null>((previous) => (team.kind === "ready" ? team : (previous ?? null)));
@@ -24,9 +27,13 @@ const question = shallowRef<Question | null>(null);
 const sending = ref<string | null>(null);
 const refused = shallowRef<{ readonly key: string; readonly refusal: Refusal } | null>(null);
 
-const keyOf = (asked: Question) => (asked.kind === "close" ? `terminal ${asked.terminal.address}` : `bot ${asked.bot.id}`);
+const keyOf = (asked: Question) => {
+  if (asked.kind === "close") return `terminal ${asked.terminal.address}`;
+  return asked.kind === "cancel" ? `delivery ${asked.delivery.id}` : `bot ${asked.bot.id}`;
+};
 const refusalOf = (key: string) => (refused.value?.key === key ? refused.value.refusal : null);
 const rowAt = (address: string | null) => rows.find((row) => row.address === address) ?? null;
+const queueOf = (bot: number) => known.value?.queue.bots.find((queue) => queue.bot === bot) ?? null;
 const botsOf = (project: number) => known.value?.bots.filter((bot) => bot.project === project) ?? [];
 
 const asked = computed(() => {
@@ -37,6 +44,10 @@ const asked = computed(() => {
     return { title: `Close the terminal ${address}?`, warning: interruptionText(rowAt(address), areAgentsLive), text: "This terminal belonged to a bot of the team, and no bot uses it now. The program in it ends.", action: "Close terminal" };
   }
   const { id, name } = current.bot;
+  if (current.kind === "cancel") {
+    const delivery = queueOf(id)?.deliveries.find((open) => open.id === current.delivery.id) ?? null;
+    return { title: `Cancel this message to ${name}?`, warning: cancelText(delivery), text: deliveryText(delivery ?? current.delivery, now).text, action: "Cancel message", back: "Keep it" };
+  }
   const warning = botWarning(known.value?.bots.find((bot) => bot.id === id) ?? current.bot, rows, areAgentsLive);
   if (current.kind === "turnOff") return { title: `Turn off ${name}?`, warning, text: "Its terminal closes. The next time, it goes on with the same conversation.", action: "Turn off" };
   return { title: `Remove ${name}?`, warning, text: "It leaves the team and its terminal closes. Its folder and the files in it stay.", action: "Remove" };
@@ -55,7 +66,11 @@ async function send(key: string, request: () => Promise<Sent<null>>): Promise<vo
 function confirm(): void {
   const current = question.value;
   if (!current) return;
-  void send(keyOf(current), () => (current.kind === "close" ? closeLeftOver(ask, current.terminal) : changeBot(ask, current.bot.id, current.kind === "turnOff" ? "stop" : "remove")));
+  void send(keyOf(current), () => {
+    if (current.kind === "close") return closeLeftOver(ask, current.terminal);
+    if (current.kind === "cancel") return cancelDelivery(ask, current.delivery.id);
+    return changeBot(ask, current.bot.id, current.kind === "turnOff" ? "stop" : "remove");
+  });
 }
 
 function show(next: Question): void {
@@ -74,6 +89,7 @@ function closeBotForm(next: string | null): void {
     <header>
       <h2>Team</h2>
       <div v-if="known" class="tools">
+        <button v-if="!known.queue.pause && known.bots.length" type="button" :disabled="sending !== null" @click="send('pause', () => changePause(ask, 'pause'))">Pause messages</button>
         <button v-if="form !== 'project'" type="button" @click="form = 'project'">New project</button>
         <button v-if="form !== 'bot' && known.projects.length" type="button" @click="form = 'bot'">New bot</button>
       </div>
@@ -81,6 +97,11 @@ function closeBotForm(next: string | null): void {
     <p v-if="team.kind === 'unavailable'" class="problem" role="alert">The app can't read the team now. {{ known ? "Below is the last known state." : "The rest of the page still works." }}</p>
     <p v-if="notice" class="notice" role="status">{{ notice }} <button type="button" class="link" @click="notice = null">Close</button></p>
     <template v-if="known">
+      <div v-if="known.queue.pause" class="notice pause">
+        <p role="status">{{ pauseText(known.queue.pause, now) }}</p>
+        <button type="button" :disabled="sending !== null" @click="send('pause', () => changePause(ask, 'go-on'))">{{ goOnText(known.queue.pause) }}</button>
+      </div>
+      <p v-if="refusalOf('pause')" class="problem" role="alert">{{ refusalOf("pause")?.message }}</p>
       <ProjectForm v-if="form === 'project'" :ask="ask" @close="form = null" />
       <BotForm v-if="form === 'bot'" :projects="known.projects" :agents="known.agents" :ask="ask" @close="closeBotForm" />
       <p v-if="!known.projects.length" class="empty">Create a project, and then its bots.</p>
@@ -99,7 +120,18 @@ function closeBotForm(next: string | null): void {
             @turn-off="show({ kind: 'turnOff', bot })"
             @edit="edited = bot"
             @remove="show({ kind: 'remove', bot })"
-          />
+          >
+            <BotQueue
+              v-if="queueOf(bot.id)"
+              :queue="queueOf(bot.id)!"
+              :name="bot.name"
+              :now="now"
+              :refusal="refusalOf(`box ${bot.id}`)"
+              :is-sending="sending !== null"
+              @cancel="(delivery) => show({ kind: 'cancel', bot, delivery })"
+              @empty-box="(box) => send(`box ${bot.id}`, () => sayBoxIsEmpty(ask, bot.id, box))"
+            />
+          </BotRow>
         </ul>
         <p v-else class="empty">No bots.</p>
       </section>
@@ -124,6 +156,7 @@ function closeBotForm(next: string | null): void {
       :warning="asked.warning"
       :text="asked.text"
       :action="asked.action"
+      :back="asked.back"
       :refusal="refusalOf(keyOf(question))?.message ?? null"
       :is-sending="sending !== null"
       @confirm="confirm"
