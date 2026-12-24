@@ -640,3 +640,22 @@ dialog.opened {
   display: flex;
   gap: 10px;
 }
+
+.entries {
+  height: 70vh;
+  margin-top: 10px;
+  padding: 0 12px;
+  overflow-y: auto;
+  overflow-anchor: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.entry {
+  margin: 14px 0;
+}
+
+.entry.reply {
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+}

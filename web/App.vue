@@ -5,6 +5,7 @@ import AgentList from "./agents/AgentList.vue";
 import { attentionText, receivedTimes, rowsOf, type AgentRow, type ReceivedTimes } from "./agents/rows.ts";
 import { saveSeenTurns, storedTurns, type SeenTurns } from "./agents/seen.ts";
 import { askServer, followServer, serverAt, type Connection } from "./connection.ts";
+import { chosenBot } from "./conversation/chosen.ts";
 import { noticesOf } from "./notices.ts";
 import TaskForm from "./tasks/TaskForm.vue";
 import TeamSection from "./team/TeamSection.vue";
@@ -14,6 +15,7 @@ import WorkspaceList from "./workspaces/WorkspaceList.vue";
 const TerminalGrid = defineAsyncComponent(() => import("./terminals/TerminalGrid.vue"));
 const BoardSection = defineAsyncComponent(() => import("./board/BoardSection.vue"));
 const NotesSection = defineAsyncComponent(() => import("./notes/NotesSection.vue"));
+const ConversationSection = defineAsyncComponent(() => import("./conversation/ConversationSection.vue"));
 
 const { token } = defineProps<{ readonly token: string | null }>();
 
@@ -98,6 +100,7 @@ onUnmounted(() => {
     </section>
     <BoardSection v-if="board !== 'closed' && state.team" v-show="board === 'shown'" :team="state.team" :mark="state.board" :is-shown="board === 'shown'" :ask="ask" />
     <NotesSection v-if="notes !== 'closed' && state.team" v-show="notes === 'shown'" :team="state.team" :mark="state.notes" :is-shown="notes === 'shown'" :now="now" :ask="ask" />
+    <ConversationSection v-if="state.team && chosenBot !== null" :team="state.team" :ask="ask" />
     <TeamSection v-if="state.team" :team="state.team" :rows="rows" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :now="now" :ask="ask" @open="open" />
     <section>
       <h2>Agents in workspaces</h2>
