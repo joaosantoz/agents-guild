@@ -410,6 +410,19 @@ test("call again brings every call of the failed turn", async (context) => {
   assert.match(claim("n")?.text ?? assert.fail(), /calls-you="yes" maybe-repeated="yes">\n@ana one[\s\S]*calls-you="yes" maybe-repeated="yes">\n@ana two/);
 });
 
+test("a turn that failed again is called again by the last delivery that carried its calls", async (context) => {
+  const { write, failed, rooms, claim, rows } = await room(context);
+  write("@ana one");
+  write("@ana two");
+  failed(1, "m");
+  rooms.callAgain(1);
+  failed(2, "n");
+  assert.deepEqual(rooms.callAgain(1), { kind: "alreadyCalledAgain" });
+  assert.equal(rows("select * from delivery").length, 2);
+  assert.deepEqual(rooms.callAgain(2), { kind: "called", delivery: 3 });
+  assert.match(claim("o")?.text ?? assert.fail(), /calls-you="yes" maybe-repeated="yes">\n@ana one[\s\S]*calls-you="yes" maybe-repeated="yes">\n@ana two/);
+});
+
 test("two doubts sent again go together", async (context) => {
   const { write, claim, change, queue } = await room(context);
   write("@ana one");
@@ -523,7 +536,7 @@ test("call again after a failed turn makes one delivery for two clicks, with the
   assert.match(receive(2, "n"), /calls-you="yes" maybe-repeated="yes">\n@ana one[\s\S]*from="user">\ntwo/);
   assert.deepEqual(rooms.callAgain(1), { kind: "anotherCallOpen" });
   change(2, { kind: "turnRead", mark: "n", turn: { kind: "stopped" } });
-  assert.deepEqual(rooms.callAgain(1), { kind: "called", delivery: 3 });
+  assert.deepEqual(rooms.callAgain(2), { kind: "called", delivery: 3 });
   assert.deepEqual(rows("select message, answer_depth from delivery where id < 3"), [[1, 1], [1, 1]]);
 });
 
