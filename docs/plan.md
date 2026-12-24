@@ -54,9 +54,11 @@ It ends with code 0 if everything passed, except `compiler` and `start`, which o
 
 ### G1: time from key to letter
 
-The gate measures the time between a key and its letter, 50 times in each place.
+The gate measures the time between a key and its letter, at least 50 times in each place.
 
-- **On the Mac, in pull request 5:** through `hc attach` in a common terminal, and then in the browser. Passes if the browser adds at most 10 ms to 95% of the letters.
+- **On the Mac, in pull request 5:** through `hc attach` in a common terminal, and then in the browser. It has two limits, and whoever uses the app confirms by using it that typing feels right.
+  - What the browser adds: passes if the browser adds at most 10 ms to 95% of the letters, measured on both sides without the wait for the next frame of the screen.
+  - The whole time until the letter is on the page: at most 50 ms for 95% of the letters, and none above 100 ms. The frequency of the screen and the longest time are written beside it.
 - **With the distance to the workspace, before the days of real use:** through `hc attach` in a common terminal, with an agent of the workspace. If it is already slow, the message box becomes the main way to write, and the terminal stays for permissions and menus.
 
 ### G2: messages survive a stop of the workspace

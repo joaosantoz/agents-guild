@@ -2,6 +2,7 @@
 import type { AgentRow } from "./rows.ts";
 
 defineProps<{ readonly rows: readonly AgentRow[] }>();
+defineEmits<{ open: [row: AgentRow] }>();
 </script>
 
 <template>
@@ -18,6 +19,7 @@ defineProps<{ readonly rows: readonly AgentRow[] }>();
           <span v-if="!row.isReachable">Unreachable<template v-if="row.elapsed"> · </template></span>{{ row.elapsed }}
         </p>
       </div>
+      <button type="button" class="open" :disabled="!row.isReachable" @click="$emit('open', row)">Open</button>
     </li>
   </ul>
 </template>

@@ -2,10 +2,14 @@ import type { ErrorAnswer } from "../../contract/requests.ts";
 import type { Refusal } from "../security/access.ts";
 import type { Answer } from "./routes.ts";
 
+const policy = (styleElements: string) =>
+  `default-src 'none'; script-src 'self'; style-src ${styleElements}; style-src-attr 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+
+export const policyWithStyleNonce = (nonce: string) => ({ "Content-Security-Policy": policy(`'self' 'nonce-${nonce}'`) });
+
 export const securityHeaders: Readonly<Record<string, string>> = {
   "Cache-Control": "no-store",
-  "Content-Security-Policy":
-    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  "Content-Security-Policy": policy("'self'"),
   "Referrer-Policy": "no-referrer",
   "X-Content-Type-Options": "nosniff",
 };
