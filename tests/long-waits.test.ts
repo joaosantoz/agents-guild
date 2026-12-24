@@ -112,10 +112,11 @@ test("with a loop that never comes back the notice still goes out", async (conte
   assert.deepEqual(world.terminals.sent.map(({ to }) => to), [world.terminalOf(ana)]);
 });
 
-test("a message that the terminal keeps refusing is stuck", async (context) => {
+test("a message that the terminal keeps refusing is stuck, and so is the one behind it", async (context) => {
   const world = await worldWith(context);
   world.terminals.onSend = async ({ to }) => (to === world.terminalOf(bia) ? { kind: "refused", reason: "notIdle" } : { kind: "started" });
   world.clock.now += 2000;
+  world.fromUser("first", bia);
   world.fromBot(ana, bia);
   await world.look(bia);
   await world.advance(16 * minute);
@@ -178,7 +179,7 @@ test("a notice that waits is cancelled when all its messages left the queue, and
   assert.deepEqual([world.since(), world.reasons()[2]], [[null, null], "the message that it told about left the queue"]);
 });
 
-test("a message behind another one has the reason of the first, and an error in one bot doesn't stop the others", async (context) => {
+test("a message behind another try after an error of the model waits normally, and an error in one bot doesn't stop the others", async (context) => {
   const world = await worldWith(context);
   world.fromUser("one", bia);
   await world.look(bia);
@@ -187,7 +188,7 @@ test("a message behind another one has the reason of the first, and an error in 
   world.status(bia, "error");
   world.fromBot(ana, bia, "two");
   await world.look(bia);
-  await world.advance(minute);
+  await world.advance(65_000);
   world.receives(bia);
   world.tell(bia, failed(true));
   world.status(bia, "error");
@@ -201,4 +202,16 @@ test("a message behind another one has the reason of the first, and an error in 
   await world.advance(17 * minute);
   assert.match(world.notices()[0]?.[1] ?? "", /to cid is/);
   assert.ok(world.errors.length > 0);
+});
+
+test("a call of a room, and a bot that was removed, get no notice", async (context) => {
+  const world = await worldWith(context);
+  world.hold(bia);
+  world.team().rooms.createRoom({ project: 1, name: "plans", members: [ana, bia] }, 1);
+  world.write("insert into message (project, author, author_bot, text, created_ms, room, depth) values (1, 'bot', 1, '@bia', 1, 1, 0); insert into mention (message, bot, position, kind, waits) values (1, 2, 0, 'call', 1); insert into delivery (message, project, bot, room) values (1, 1, 2, 1)");
+  world.fromBot(cid, bia);
+  world.write("update bot set removed_ms = 1 where id = 3");
+  await world.advance(hour);
+  assert.deepEqual([world.notices(), world.errors, world.since()[0]], [[], [], null]);
+  assert.notEqual(world.since()[1], null);
 });

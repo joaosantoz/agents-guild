@@ -46,7 +46,7 @@ type Look = { readonly to: string; readonly line: Line; readonly seen: Seen; rea
 
 export function afterLook({ to, line, seen, known, canTell, now }: Look): LongWaitChanges {
   const holds = whatHolds(line, seen, now);
-  const waits = line.waiting.filter(({ room }) => room === null).flatMap((delivery) => {
+  const waits = line.waiting.flatMap((delivery) => {
     const saved = known.find((wait) => wait.delivery === delivery.id);
     const stuck = whyStuck(holds(delivery), line, seen);
     return saved ? [{ delivery, saved, stuck, sinceMilliseconds: stuck && (saved.sinceMilliseconds ?? now) }] : [];
