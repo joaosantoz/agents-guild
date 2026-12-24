@@ -784,7 +784,7 @@ Notes of your project. This list replaces the earlier one. Only a note with deci
 </guild-team-notes>
 ```
 
-- **The whole list goes, not only what changed.** A bot then never has to put pieces together, and a removed note disappears. The author of a new note receives it too. When the last note is removed, the bots are told once that there is none.
+- **The whole list goes, not only what changed.** A bot then never has to put pieces together, and a removed note disappears. The author of a new note receives it too. When the last note is removed, the bots that had notes in their conversation are told once that there is none, also after they are closed and opened again.
 - **The part has at most 4,000 characters.** The decisions enter first and then the newest notes, in the order of `team note list`. The older ones are left out, and the part says how many.
 - **The notes never delay or cut a message.** If they don't fit in the 100,000 bytes beside it, the message goes without them, and the next delivery tries again. In a room, all the messages that would go without the notes still go.
 - **The notes are read once, in the transaction that takes the delivery from `waiting` to `sending`.** Their text is saved with the mark of that send, and the terminal receives exactly it. A note that changes after that goes in the next delivery. Sending again, or a new try after a refusal, reads them again. A delivery in doubt is compared only with the text saved in its own mark, never with the notes of now.

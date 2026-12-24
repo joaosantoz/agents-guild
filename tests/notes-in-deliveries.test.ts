@@ -175,6 +175,37 @@ test("a new conversation and a new session receive the notes again", async (cont
   assert.match(turn("f", "hello", 1, session), /Example/);
 });
 
+test("the notes go again after a new conversation that Go on found first", async (context) => {
+  const { note, send, claim, change, arrive, end, turn, sessions } = await team(context);
+  note("Example");
+  send("a");
+  arrive(1, "a");
+  change(1, { kind: "turnRead", mark: "a", turn: { kind: "failed", reason: "Example", isTemporary: true } });
+  change(1, { kind: "triedNow" });
+  claim("b");
+  sessions.saveConversation(1, "after clear", 200);
+  arrive(1, "b");
+  end(1, "b");
+  assert.match(turn("c"), /Example/);
+});
+
+test("a bot that returns to its conversation is told once that the notes in it were removed", async (context) => {
+  const { note, removeNote, turn, sessions } = await team(context);
+  const only = note("Example", user, true);
+  turn("a");
+  sessions.end(1, 300, null);
+  removeNote(only);
+  const second = sessions.begin(1, "talk of maple", 400);
+  assert.ok(turn("b", "hello", 1, second).includes(none));
+  assert.equal(turn("c", "hello", 1, second), directText("c", "hello"));
+  sessions.end(second, 500, null);
+  const third = sessions.begin(1, "talk of maple", 600);
+  assert.equal(turn("d", "hello", 1, third), directText("d", "hello"));
+  sessions.end(third, 700, null);
+  const fourth = sessions.begin(1, "another talk", 800);
+  assert.equal(turn("e", "hello", 1, fourth), directText("e", "hello"));
+});
+
 test("a delivery that is open when the conversation changes keeps the notes that it carried", async (context) => {
   const { note, send, arrive, end, turn, sessions } = await team(context);
   note("Example");

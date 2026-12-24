@@ -223,9 +223,14 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
   function changedNotes(session: number): { readonly number: number; readonly part: string } | null {
     const row = one("select count(*) + count(removed_ms) as number, count(*) - count(removed_ms) as active from note where project = (select bot.project from session join bot on bot.id = session.bot where session.id = ?)", session);
-    const sent = one("select count(*) as count, max(case when mark.arrived_ms is not null then mark.notes end) as received from mark join delivery on delivery.id = mark.delivery where delivery.session = ? and mark.notes_text is not null and mark.refused_ms is null", session);
+    const sentIn = (where: string) => {
+      const sent = one(`select count(*) as count, max(case when mark.arrived_ms is not null then mark.notes end) as received from mark join delivery on delivery.id = mark.delivery where delivery.session in (select id from session where ${where}) and mark.notes_text is not null and mark.refused_ms is null`, session);
+      return { isAny: Number(sent?.["count"]) > 0, received: numberOrNull(sent?.["received"]) };
+    };
     const [number, active] = [Number(row?.["number"]), Number(row?.["active"])];
-    if (sent?.["received"] === number || (active === 0 && sent?.["count"] === 0)) return null;
+    if (sentIn("id = ?").received === number) return null;
+    const inConversation = sentIn("(bot, conversation) = (select bot, conversation from session where id = ?)");
+    if (active === 0 && (!inConversation.isAny || inConversation.received === number)) return null;
     const listed = notes.list({ kind: "session", session }, null, rules.notes.mostRead);
     return listed.kind === "notes" ? { number, part: rules.notes.partOf(listed.notes, active, folder) } : null;
   }
