@@ -7,6 +7,7 @@ import { limitOfAll, type PairLimit, pairLimitOf, pairWindowMilliseconds } from 
 import { callsOf, refusalOfCallAgain } from "./room-calls.ts";
 import { answerOf, refusedAnswerText } from "./room-answers.ts";
 import { roomTextOf } from "./room-text.ts";
+import { withoutUser } from "./user-calls.ts";
 import { type OtherWork, type RoomTurns, turnsIn, type TurnWait } from "./room-turns.ts";
 
 export type Seen = Pick<Situation, "hasTypedText" | "terminal" | "status"> & { readonly session: number; readonly isReady: boolean; readonly wasStopped?: boolean; readonly deliversRooms?: boolean; readonly isConnected?: boolean; readonly workOf?: (bot: number) => OtherWork };
@@ -19,6 +20,7 @@ export const deliveryRules: TeamRules = {
   textOfNotice,
   textOfOff,
   pairWindowMilliseconds,
+  user: withoutUser,
   rooms: {
     callsOf,
     roomTextOf,

@@ -56,6 +56,7 @@ export function createStore(database: DatabaseSync, teamFolder: string, copyDail
         const name = normalName(givenName);
         if (!exists("select 1 from project where id = ?", project)) return { kind: "projectNotFound" };
         if (!isValidName(name)) return { kind: "invalidName" };
+        if (deliveries.userCalls.isUserName(name)) return { kind: "nameOfUser" };
         if (isNameTaken(project, name, 0)) return { kind: "nameTaken" };
         if (isTooLong(description)) return { kind: "descriptionTooLong" };
         const place = realFolder(folder);
@@ -73,6 +74,7 @@ export function createStore(database: DatabaseSync, teamFolder: string, copyDail
         const bot = database.prepare("select project from bot where id = ? and removed_ms is null").get(id);
         if (!bot) return "notFound";
         if (!isValidName(name)) return "invalidName";
+        if (deliveries.userCalls.isUserName(name)) return "nameOfUser";
         if (isNameTaken(Number(bot["project"]), name, id)) return "nameTaken";
         database.prepare("update bot set name = ? where id = ?").run(name, id);
         return "renamed";
@@ -91,6 +93,7 @@ export function createStore(database: DatabaseSync, teamFolder: string, copyDail
         deliveries.changeAll("delivery.bot = ? and delivery.ended_ms is null", id, rules.botRemoved, nowMilliseconds);
         database.prepare("update session set ended_ms = ? where bot = ? and ended_ms is null").run(nowMilliseconds, id);
         leaveCards(database, id, nowMilliseconds);
+        deliveries.userCalls.close("bot", id, nowMilliseconds);
         database.prepare("delete from member where bot = ?").run(id);
         database.prepare("update bot set removed_ms = ?, is_on = 0 where id = ?").run(nowMilliseconds, id);
         return "removed";
