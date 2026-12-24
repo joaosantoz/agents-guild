@@ -608,6 +608,19 @@ The same stops with the real Claude Code and the made-up API gave the same state
 
 The queue of the server, in [probes/queue-of-the-server.mjs](probes/queue-of-the-server.mjs), gave the same states as the prototype in all ten stops, with the stand-in and a real `hc`.
 
+[probes/queue-with-claude-code.mjs](probes/queue-with-claude-code.mjs) runs the whole server with two bots in the real Claude Code 2.1.358 and the made-up API. It ran twice with `SIGTERM` and twice with `SIGKILL`, always with the same result:
+
+| Case | Result |
+| --- | --- |
+| One bot writes to the other with `team message`, and the other answers | both messages `finished` |
+| The server stops during a turn, and the turn ends without it | `finished` after the restart, and the next message goes |
+| The user stops a turn with Esc, and the server stops too | `interrupted` after the restart. The next message waits for "The box is empty" |
+| `/model` is open | the message waits. After the menu is closed and "The box is empty", it goes |
+
+At the end, each of the 8 messages was in the conversations exactly once.
+
+After Esc, Claude Code put the stopped text back in the box. In an earlier run the box still had part of that text when "The box is empty" was sent. The next message was typed after it, arrived with the two texts joined, and stayed `unconfirmed`. So the user must erase the text first.
+
 No message had more than one copy in the conversation. "Unconfirmed" had none, and every other result had one. This doesn't replace the test with the real Droid and Devin and a workspace that stops, which is [gate G2](plan.md#g2-messages-survive-a-stop-of-the-workspace).
 
 #### With the power cut
@@ -923,7 +936,7 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 
 ## Repeating the tests
 
-The files are in [probes](probes/). Each one starts a private `hc` in a temporary folder and stops it at the end. The ones that use `hc` ran on macOS with `hc` 0.1.23 and Node 26.15. `claude-code.mjs` and `claude-conversations.mjs` need Claude Code, and use no account: they have their own home folder and a made-up API on the same computer. The terminal also ran on Debian with Node 24.24, with an earlier version of the same file.
+The files are in [probes](probes/). Each one starts a private `hc` in a temporary folder and stops it at the end. The ones that use `hc` ran on macOS with `hc` 0.1.23 and Node 26.15. `claude-code.mjs`, `claude-conversations.mjs` and `queue-with-claude-code.mjs` need Claude Code, and use no account: they have their own home folder and a made-up API on the same computer. The terminal also ran on Debian with Node 24.24, with an earlier version of the same file.
 
 ```sh
 cd docs/probes
@@ -936,6 +949,7 @@ node queue-after-a-crash.mjs
 node queue-of-the-server.mjs
 node claude-code.mjs
 node claude-conversations.mjs
+node queue-with-claude-code.mjs
 node refusals.mjs
 node one-owner.mjs
 ```

@@ -33,6 +33,7 @@ const whyOff: Readonly<Record<OffReason, string>> = {
 export const textOfOff = (name: string, reason: OffReason): string => `The app turned ${name} off, because ${whyOff[reason]}. Your messages to ${name} wait until the user turns it on.`;
 
 export function textOfNotice({ kind, reason }: Notice, message: number, to: string): string {
+  if (kind === "cancelled" && reason?.kind === "sentAgain") return `Your message ${message} to ${to} had no proof that it arrived, so the user asked the app to send it again. The app does it: don't write the message again.`;
   const why = reason && [reasonTexts[reason.kind], reason.detail].filter(Boolean).join(": ");
   return `Your message ${message} to ${to} ${whatHappened[kind]}.${why ? ` Reason: ${why}` : ""}`;
 }
