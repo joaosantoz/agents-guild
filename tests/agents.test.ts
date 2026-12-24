@@ -15,8 +15,8 @@ const addressOf = (text: string) => parseAddress(text) ?? assert.fail(text);
 
 function terminalAt(address: string, changes: Partial<Terminal> = {}): Terminal {
   return {
-    session: { address: addressOf(address), createdAtMilliseconds: 1000 }, isLive: true, endsWithProgram: true, isProgramRunning: true, name: null, title: "", directory: "/", command: ["droid", "Example"],
-    foregroundProgram: "droid", labels: {}, hasReportedStatus: true, status: working, statusChangedAtMilliseconds: 2000, turn: 0, ...changes,
+    session: { address: addressOf(address), createdAtMilliseconds: 1000 }, isLive: true, end: null, endsWithProgram: true, isProgramRunning: true, processId: 100, name: null, title: "", directory: "/", command: ["droid", "Example"],
+    foregroundProgram: "droid", foregroundDirectory: "/", labels: {}, hasReportedStatus: true, status: working, statusChangedAtMilliseconds: 2000, turn: 0, ...changes,
   };
 }
 

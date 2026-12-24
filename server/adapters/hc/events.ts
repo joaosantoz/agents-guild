@@ -1,7 +1,7 @@
 import { parseAddress } from "../../core/ports/address.ts";
 import type { Terminal, TerminalChange } from "../../core/ports/terminals.ts";
 import { type Fields, fieldsOf, listOf, numberOf, textOf } from "./fields.ts";
-import { endsWithProgramOf, foregroundOf, knownOf, labelsOf, statusOf, terminalOf } from "./records.ts";
+import { endOf, endsWithProgramOf, foregroundDirectoryOf, foregroundOf, knownOf, labelsOf, statusOf, terminalOf } from "./records.ts";
 
 type Changes = Partial<Omit<Terminal, "session">>;
 
@@ -15,10 +15,10 @@ const updates: Readonly<Record<string, (data: Fields) => Changes>> = {
   turn: ({ turn }) => ({ turn: numberOf(turn) ?? 0 }),
   title: ({ title }) => ({ title: textOf(title) ?? "" }),
   labels: ({ labels }) => ({ labels: labelsOf(labels) }),
-  foreground: (data) => ({ foregroundProgram: foregroundOf(data) }),
+  foreground: (data) => ({ foregroundProgram: foregroundOf(data), foregroundDirectory: foregroundDirectoryOf(data) }),
   keep: ({ keep }) => ({ endsWithProgram: endsWithProgramOf(keep) }),
-  lost: () => ({ isProgramRunning: false, foregroundProgram: null }),
-  finished: () => ({ isLive: false, isProgramRunning: false, foregroundProgram: null }),
+  lost: () => ({ isProgramRunning: false, processId: null, foregroundProgram: null, foregroundDirectory: null }),
+  finished: (data) => ({ isLive: false, end: endOf(data), isProgramRunning: false, processId: null, foregroundProgram: null, foregroundDirectory: null }),
 };
 
 const everything = (terminals: readonly unknown[]): TerminalChange => ({ kind: "everything", terminals: terminals.flatMap((record) => terminalOf(record) ?? []) });

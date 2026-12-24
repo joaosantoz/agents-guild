@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import files from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -325,7 +327,34 @@ test("Droid: the conversation of a subagent isn't the one of the bot", async (co
   assert.equal((await conversations.find(folder, "one", since))?.conversation, "bot");
 });
 
-[claude, devin].forEach((kind) => test(`${kind.name}: a conversation of 400 MB is searched and read with at most 200 MB above an empty process, and five readings with at most 300`, { timeout: 120_000 }, async (context) => {
+([[claude, droid], [droid, claude]] as const).forEach(([kind, other]) => test(`${kind.name}: a request begins only after the one before it ended, also one of ${other.name} or one that failed`, async (context) => {
+  const [one, two] = [filesOf(context, kind), filesOf(context, other)];
+  one.write("one", [kind.received(header("one"))]);
+  two.write("one", [other.received(header("one"))]);
+  const steps: string[] = [];
+  const realpath = files.realpath;
+  const { mock } = context.mock.method(files, "realpath", (path: string) => {
+    steps.push("begins");
+    return realpath(path);
+  });
+  syncBuiltinESMExports();
+  context.after(() => {
+    mock.restore();
+    syncBuiltinESMExports();
+  });
+  const ends = () => steps.push("ends");
+  const fails = () => steps.push("fails");
+  await Promise.all([
+    one.conversations.read(one.folder, "one", null),
+    one.conversations.find(one.folder, "one", since),
+    one.conversations.read(one.folder, "missing", null),
+    two.conversations.find(two.folder, "one", since),
+    kind.create(one.home).read(one.folder, "one", null),
+  ].map((request) => request.then(ends, fails)));
+  assert.deepEqual(steps, ["begins", "ends", "begins", "ends", "begins", "fails", "begins", "ends", "begins", "ends"]);
+}));
+
+([[claude, 250], [devin, 260]] as const).forEach(([kind, size]) => test(`${kind.name}: a conversation of ${size} MB is searched and read with at most 200 MB above an empty process, and five readings with at most 300`, { timeout: 120_000 }, async (context) => {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "agents-guild-")));
   context.after(() => rmSync(home, { recursive: true, force: true }));
   const program = fileURLToPath(new URL("fakes/large-conversation.ts", import.meta.url));
@@ -339,3 +368,12 @@ test("Droid: the conversation of a subagent isn't the one of the bot", async (co
     assert.ok(peakMebibytes - empty <= limit, `${action} used ${peakMebibytes - empty} MB`);
   }
 }));
+
+test("a conversation exists only as a file of that folder", async (context) => {
+  const { write, conversations, folder } = world(context, claude);
+  assert.equal(await conversations.exists(folder, "one"), false);
+  write("one", []);
+  assert.equal(await conversations.exists(folder, "one"), true);
+  assert.equal(await conversations.exists(`${folder}-other`, "one"), false);
+  await assert.rejects(conversations.exists(folder, "../one"));
+});

@@ -1,0 +1,31 @@
+import type { Folders } from "../ports/folders.ts";
+import type { SessionStore } from "../ports/sessions.ts";
+import type { NewBot, Store } from "../ports/store.ts";
+import type { TeamProgram } from "./sessions.ts";
+
+export type CreationOptions = {
+  readonly store: Pick<Store, "createBot">;
+  readonly sessions: Pick<SessionStore, "bot">;
+  readonly folders: Pick<Folders, "createFile">;
+  readonly programs: ReadonlyMap<string, TeamProgram>;
+  readonly instructionsOf: (name: string) => string;
+  readonly now: () => number;
+};
+
+export type BotCreation =
+  | { readonly kind: "created"; readonly id: number; readonly hasInstructions: boolean }
+  | Exclude<ReturnType<Store["createBot"]>, { readonly kind: "created" }>
+  | { readonly kind: "agentNotSupported" };
+
+export function createBotCreation({ store, sessions, folders, programs, instructionsOf, now }: CreationOptions): (request: NewBot) => Promise<BotCreation> {
+  return async (request) => {
+    const program = programs.get(request.agent);
+    if (!program) return { kind: "agentNotSupported" };
+    const creation = store.createBot(request, now());
+    if (creation.kind !== "created") return creation;
+    const folder = sessions.bot(creation.id)?.folder ?? request.folder;
+    const files = [{ name: "AGENTS.md", text: instructionsOf(request.name) }, ...program.agent.instructionFiles];
+    const written = await Promise.allSettled(files.map(({ name, text }) => folders.createFile(folder, name, text)));
+    return { kind: "created", id: creation.id, hasInstructions: written.every(({ status }) => status === "fulfilled") };
+  };
+}

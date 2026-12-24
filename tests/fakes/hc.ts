@@ -72,7 +72,7 @@ const commands: Readonly<Record<string, () => void>> = {
     const { address, labels } = find(rest[0]);
     add({ type: "labels", terminal: address, data: { labels: { ...Object(labels), ...labelsOf(rest.slice(1)) } } });
   },
-  kill: () => add({ type: "finished", terminal: find(rest[0]).address, data: { reason: "killed" } }),
+  kill: () => add({ type: "finished", terminal: find(rest.at(-1)).address, data: { reason: "killed", exit_code: null, signal: 1 } }),
   rm: () => add({ type: "removed", terminal: find(rest[0]).address, data: {} }),
   events: () => {
     let sent = entries().length;
@@ -82,7 +82,7 @@ const commands: Readonly<Record<string, () => void>> = {
     setInterval(() => {
       entries().slice(sent).forEach((params) => {
         sent += 1;
-        print({ jsonrpc: "2.0", method: "event", params: { ...params, seq: sent } });
+        print(params.type === "missed" ? { jsonrpc: "2.0", method: "missed", params: { seq: sent, terminals: records() } } : { jsonrpc: "2.0", method: "event", params: { ...params, seq: sent } });
       });
     }, 20);
   },

@@ -39,6 +39,17 @@ test("a bot is saved in its project, with a name and a folder of its own", async
   assert.deepEqual(store.createBot(bot({ project: 2, folder: join(folder, "Bia") }), 8), { kind: "created", id: 2 });
 });
 
+test("a folder that is the one of another bot or of the team, or is nested with one of them, is refused", async (context) => {
+  const { store, folder, bot } = await place(context);
+  ["Ana/inside/more", "Ana-other", "team/inside"].forEach((name) => mkdirSync(join(folder, name), { recursive: true }));
+  store.createBot(bot({ folder: join(folder, "Ana/inside") }), 1);
+  const kindOf = (name: string) => store.createBot(bot({ name: "bia", folder: join(folder, name) }), 1).kind;
+  symlinkSync(join(folder, "team/inside"), join(folder, "link"));
+  assert.deepEqual(["Ana", "Ana/inside/more"].map(kindOf), ["folderOverlapsBot", "folderOverlapsBot"]);
+  assert.deepEqual(["team", "team/inside", "link", ""].map(kindOf), ["folderOfTeam", "folderOfTeam", "folderOfTeam", "folderOfTeam"]);
+  assert.equal(kindOf("Ana-other"), "created");
+});
+
 test("a bot keeps its id when its name changes", async (context) => {
   const { store, folder, bot } = await place(context);
   store.createBot(bot(), 1);
@@ -49,6 +60,16 @@ test("a bot keeps its id when its name changes", async (context) => {
   assert.equal(store.renameBot(1, "dora"), "renamed");
   assert.equal(store.renameBot(9, "eva"), "notFound");
   assert.deepEqual(store.bots(1).map(({ id, name }) => [id, name]), [[1, "dora"], [2, "bia"]]);
+});
+
+test("a name that can't be written in the command or in the header is refused", async (context) => {
+  const { store, bot } = await place(context);
+  const refused = ["", " ", "a b", " a", "a ", "a,b", "a<b", "a>b", 'a"b', "a'b", "a`b", "a\nb", "a\tb", "a\0b", "a\u001bb", "a\u00a0b", "a\u200bb", "a\u202eb", "a\u2028b", "-a", "@a", "user", "App", "list", "cancel", "a".repeat(51), "ana\u034f", "ana\u3164", "ana\u115f", "\u2800", "user\ufe0f", ...[..."\\;|&$()*?[]{}!#~"].map((letter) => `a${letter}b`)];
+  refused.forEach((name) => assert.deepEqual(store.createBot(bot({ name }), 1), { kind: "invalidName" }, JSON.stringify(name)));
+  assert.equal(store.createBot(bot({ name: "jose\u0301-1.b@c" }), 1).kind, "created");
+  assert.equal(store.bots(1)[0]?.name, "jos\u00e9-1.b@c");
+  refused.forEach((name) => assert.equal(store.renameBot(1, name), "invalidName"));
+  assert.equal(store.renameBot(1, "\u{1F600}".repeat(50)), "renamed");
 });
 
 test("a description changes, and has at most 300 characters", async (context) => {

@@ -64,10 +64,23 @@ export function createConversations({ root, folderName, uselessWhenLong, isSubag
     return null;
   };
 
-  const readFrom = async (folder: string, conversation: string, position: string | null): Promise<Reading> => {
+  const fileOf = async (folder: string, conversation: string) => {
     if (basename(conversation) !== conversation) throw new Error("The name of the conversation isn't valid");
+    return join(await placeOf(folder), `${conversation}${ending}`);
+  };
+
+  const exists = async (folder: string, conversation: string) => {
+    const file = await stat(await fileOf(folder, conversation)).catch((error: unknown) => {
+      if (isMissing(error)) return null;
+      throw error;
+    });
+    return file?.isFile() ?? false;
+  };
+
+  const readFrom = async (folder: string, conversation: string, position: string | null): Promise<Reading> => {
+    const file = await fileOf(folder, conversation);
     const from = positionOf(position);
-    const { lines, end, startsAgain, hasMore } = await readLines(join(await placeOf(folder), `${conversation}${ending}`), from.offset, uselessWhenLong);
+    const { lines, end, startsAgain, hasMore } = await readLines(file, from.offset, uselessWhenLong);
     const entries: Entry[] = [];
     let time = startsAgain ? 0 : from.time;
     for (const text of lines) {
@@ -79,6 +92,7 @@ export function createConversations({ root, folderName, uselessWhenLong, isSubag
   };
 
   return {
+    exists,
     find: (folder, mark, sinceMilliseconds) => oneAtATime(() => search(folder, mark, sinceMilliseconds)),
     read: (folder, conversation, position) => oneAtATime(() => readFrom(folder, conversation, position)),
   };

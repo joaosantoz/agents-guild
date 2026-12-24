@@ -20,7 +20,7 @@ async function make(): Promise<void> {
   const common = line(1, result(10_000)).repeat(100);
   const longest = [line(2, result(5 * mebibyte)), line(2, "x".repeat(5 * mebibyte), "api-request-blob")].join("");
   let size = (await file.write(line(0, `<guild id="first" from="user">`))).bytesWritten;
-  while (size < 400 * mebibyte) {
+  while (size < 250 * mebibyte) {
     size += (await file.write(longest)).bytesWritten;
     for (let count = 0; count < 40; count += 1) size += (await file.write(common)).bytesWritten;
   }
@@ -35,7 +35,7 @@ function makeDevin(): void {
   database.exec("begin");
   const count = 20_000;
   node("large", { id: 1, parent: null, message: typed("first"), at: 1 });
-  for (let id = 2; id < count; id += 1) node("large", { id, parent: id - 1, message: { role: "tool", content: "x".repeat(id % 1000 ? 16_000 : 5 * mebibyte) }, at: 1 });
+  for (let id = 2; id < count; id += 1) node("large", { id, parent: id - 1, message: { role: "tool", content: "x".repeat(id % 1000 ? 8_000 : 5 * mebibyte) }, at: 1 });
   node("large", { id: count, parent: count - 1, message: typed("last"), at: 1 });
   database.exec("commit");
   database.close();

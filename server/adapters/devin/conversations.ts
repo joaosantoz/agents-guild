@@ -95,6 +95,13 @@ export function createDevinConversations(home: string): Conversations {
   const path = join(home, ".local", "share", "devin", "cli", "sessions.db");
 
   return {
+    exists: async (folder, conversation) => {
+      const folders = await foldersOf(folder);
+      return readDatabase(path, async (snapshot) => snapshot.sessions(folders).some(({ id }) => id === conversation)).catch((error: unknown) => {
+        if (isMissing(error)) return false;
+        throw error;
+      });
+    },
     find: async (folder, mark, sinceMilliseconds) => {
       const folders = await foldersOf(folder);
       return readDatabase(path, async (snapshot) => {
