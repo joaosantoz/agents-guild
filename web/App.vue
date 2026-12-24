@@ -91,7 +91,7 @@ onUnmounted(() => {
     <TeamSection v-if="state.team" :team="state.team" :rows="rows" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :ask="ask" @open="open" />
     <section>
       <h2>Agents in workspaces</h2>
-      <AgentList v-if="remote.length" :rows="remote" @open="open" />
+      <AgentList v-if="remote.length" :rows="remote" :ask="ask" @open="open" />
       <p v-else-if="state.terminals === 'connected'" class="empty">No agents.</p>
     </section>
     <details v-if="local.length">
@@ -100,7 +100,7 @@ onUnmounted(() => {
         <span class="count">{{ local.length }}</span>
         <span v-if="localAttention" class="attention">{{ localAttention }}</span>
       </summary>
-      <AgentList :rows="local" @open="open" />
+      <AgentList :rows="local" :ask="ask" @open="open" />
     </details>
   </main>
   <p v-else-if="connection === 'connecting'" class="empty">Connecting…</p>

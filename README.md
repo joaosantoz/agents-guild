@@ -6,7 +6,7 @@ Version 1 runs on a Mac, for one person, and does four things:
 
 - shows every agent, what it is doing and which ones need attention;
 - opens their terminals side by side in the browser;
-- starts a task in its own Git worktree;
+- starts a task in its own Git worktree, and shows the files that it changed;
 - turns workspaces on and off.
 
 After that, a team of bots runs inside the workspace, with rooms, a board, messages and memory, and goes on working while the Mac sleeps.
