@@ -10,8 +10,8 @@ const { model, card, prefix, bots, botName } = defineProps<{ readonly model: Boa
 
 const needsReading = computed(() => model.needsReading());
 const hasChanges = computed(() => model.hasChanges());
+const hasUnsavedText = computed(() => model.hasUnsavedText());
 const dialog = useTemplateRef("dialog");
-const reason = ref("");
 const isRemoving = ref(false);
 const key = computed(() => `${prefix}-${card.number}`);
 const isLocked = computed(() => card.isSending || card.isGone);
@@ -39,11 +39,6 @@ function fix(event: Event): void {
   void model.act("fix", { isFixed: !card.card.isFixed });
 }
 
-function decide(action: "approve" | "unapprove"): void {
-  void model.act(action, reason.value.trim() ? { reason: reason.value } : {});
-  reason.value = "";
-}
-
 function remove(): void {
   isRemoving.value = false;
   void model.act("remove");
@@ -59,7 +54,10 @@ onMounted(() => dialog.value?.showModal());
       <button type="button" @click="dialog?.close()">Close</button>
     </header>
     <p v-if="card.isGone" class="problem" role="alert">This card isn't on the board anymore. What you wrote is still here.</p>
-    <p v-else-if="card.problem" class="problem" role="alert">{{ card.problem }}</p>
+    <template v-else>
+      <p v-if="card.problem" class="problem" role="alert">{{ card.problem }}</p>
+      <p v-if="card.readProblem" class="problem" role="alert">{{ card.readProblem }}</p>
+    </template>
     <form aria-label="Texts of the card" @submit.prevent="model.save()">
       <fieldset :disabled="isLocked">
         <label class="wide">
@@ -95,6 +93,7 @@ onMounted(() => dialog.value?.showModal());
         <button type="button" @click="model.useTheirs(name)">Use this</button>
       </div>
       <div class="actions">
+        <button v-if="hasChanges" type="button" :disabled="isLocked" @click="model.dropChanges()">Drop my changes</button>
         <button type="submit" :disabled="isLocked || !hasChanges">Save</button>
       </div>
     </form>
@@ -137,11 +136,12 @@ onMounted(() => dialog.value?.showModal());
       <template v-else>
         <label>
           Reason (optional)
-          <input v-model="reason" :disabled="isLocked" />
+          <input :value="card.reason" :disabled="isLocked" @input="model.writeReason(valueIn($event))" />
         </label>
+        <p v-if="hasUnsavedText" class="details">Save or drop your changes before you approve.</p>
         <div class="actions">
-          <button type="button" :disabled="isLocked" @click="decide('approve')">Approve</button>
-          <button v-if="card.card.approval" type="button" :disabled="isLocked" @click="decide('unapprove')">Take back the approval</button>
+          <button type="button" :disabled="isLocked || hasUnsavedText" @click="model.decide('approve')">Approve</button>
+          <button v-if="card.card.approval" type="button" :disabled="isLocked" @click="model.decide('unapprove')">Take back the approval</button>
         </div>
       </template>
     </section>

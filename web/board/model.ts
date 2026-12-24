@@ -18,14 +18,16 @@ type CardNotes = {
   readonly draft: Draft;
   readonly read: string;
   readonly comment: string;
+  readonly reason: string;
   readonly sentComment: Written | null;
   readonly problem: string;
   readonly isSending: boolean;
 };
 
-export type Opened = CardAnswer & CardNotes & { readonly number: number; readonly isGone: boolean };
+export type Opened = CardAnswer & CardNotes & { readonly number: number; readonly isGone: boolean; readonly readProblem: string };
 
 const textsOf = ({ title, details, doneWhen }: CardDetailsView) => JSON.stringify([title, details, doneWhen]);
+const hasTextChanges = (draft: Draft) => touched(draft).some((name) => name === "title" || name === "details" || name === "doneWhen");
 
 const keyOf = (ofProject: number, number: number) => `${ofProject} ${number}`;
 
@@ -53,10 +55,10 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
   let doneShown = doneShownFirst;
   let listRead = 0;
   let cardRead = 0;
-  let sentCard: Written | null = null;
+  const sentCards = new Map<number, Written>();
 
   const isOpen = (ofProject: number, number: number) => project.value === ofProject && opened.value?.number === number;
-  const notesOf = ({ draft, read, comment, sentComment, problem, isSending }: Opened): CardNotes => ({ draft, read, comment, sentComment, problem, isSending });
+  const notesOf = ({ draft, read, comment, reason, sentComment, problem, isSending }: Opened): CardNotes => ({ draft, read, comment, reason, sentComment, problem, isSending });
 
   function keep(ofProject: number): void {
     if (opened.value) kept.set(keyOf(ofProject, opened.value.number), notesOf(opened.value));
@@ -78,7 +80,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     const notes = current ? notesOf(current) : kept.get(keyOf(ofProject, number));
     const draft = notes ? followed(notes.draft, answer.card) : draftOf(answer.card);
     const read = current?.read ?? textsOf(answer.card);
-    opened.value = { comment: "", sentComment: null, problem: "", isSending: false, ...notes, ...answer, draft, read, number, isGone: false };
+    opened.value = { comment: "", reason: "", sentComment: null, problem: "", isSending: false, ...notes, ...answer, draft, read, number, isGone: false, readProblem: "" };
   }
 
   async function readCard(ofProject: number, number: number): Promise<void> {
@@ -87,7 +89,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     const sent = await requests.card(ofProject, number);
     if (current !== cardRead || project.value !== ofProject || openingNumber.value !== number) return;
     if (sent.kind === "done") return arrived(ofProject, number, sent.answer);
-    if (opened.value) opened.value = { ...opened.value, isGone: sent.kind === "refused" && sent.code === "card_not_found", problem: sent.kind === "refused" ? sent.message : "The card can't be read now." };
+    if (opened.value) opened.value = { ...opened.value, isGone: sent.kind === "refused" && sent.code === "card_not_found", readProblem: sent.kind === "refused" ? sent.message : "The card can't be read now." };
     if (!opened.value) {
       openingNumber.value = null;
       listProblem.value = sent.kind === "refused" ? sent.message : "The card can't be read now.";
@@ -136,12 +138,12 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     return readCard(ofProject, number);
   }
 
-  async function send<Answer>(request: (ofProject: number, card: Opened) => Promise<Sent<Answer>>, after: (sent: Sent<Answer>, notes: CardNotes) => Partial<CardNotes>, takesAway = false): Promise<void> {
+  async function send<Answer>(request: (ofProject: number, card: Opened) => Promise<Sent<Answer>>, after: (sent: Sent<Answer>, notes: CardNotes, card: CardDetailsView) => Partial<CardNotes>, takesAway = false): Promise<void> {
     const [ofProject, card] = [project.value, opened.value];
     if (ofProject === null || !card || card.isSending || card.isGone) return;
     change(ofProject, card.number, () => ({ isSending: true, problem: "" }));
     const sent = await request(ofProject, card);
-    change(ofProject, card.number, (notes) => ({ ...after(sent, notes), isSending: false }));
+    change(ofProject, card.number, (notes) => ({ ...after(sent, notes, card.card), isSending: false }));
     if (takesAway && sent.kind === "done" && isOpen(ofProject, card.number)) close();
     if (project.value === ofProject) await refresh();
   }
@@ -156,6 +158,15 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     isCreating,
     needsReading: (): boolean => Boolean(opened.value && textsOf(opened.value.card) !== opened.value.read),
     hasChanges: (): boolean => Boolean(opened.value && touched(opened.value.draft).length),
+    hasUnsavedText: (): boolean => Boolean(opened.value && hasTextChanges(opened.value.draft)),
+
+    dropChanges: (): void => {
+      if (opened.value) opened.value = { ...opened.value, draft: draftOf(opened.value.card) };
+    },
+
+    writeReason: (reason: string): void => {
+      if (opened.value) opened.value = { ...opened.value, reason };
+    },
 
     show,
     refresh,
@@ -186,20 +197,28 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     save: (): Promise<void> =>
       send(
         (ofProject, { number, draft }) => requests.act(ofProject, number, "edit", { version: draft.version, ...changesOf(draft) }),
-        (sent, { draft }) => {
+        (sent, { draft, read }, card) => {
           if (sent.kind === "stale") return { draft: seen(draft, sent.card), problem: changedWhileWriting };
           const saved = sent.kind === "done" ? sent.answer.card : null;
-          return saved ? { draft: draftOf(saved), read: textsOf(saved), problem: "" } : { problem: problemOf(sent, changedWhileWriting) };
+          if (!saved) return { problem: problemOf(sent, changedWhileWriting) };
+          return { draft: draftOf(saved), read: textsOf(card) === read ? textsOf(saved) : read, problem: "" };
         },
       ),
 
-    act: (action: string, body: object = {}): Promise<void> => {
-      const isUnread = action === "approve" && opened.value && textsOf(opened.value.card) !== opened.value.read;
-      if (isUnread) return Promise.resolve();
-      return send(
+    act: (action: string, body: object = {}): Promise<void> =>
+      send(
         (ofProject, { number, card }) => requests.act(ofProject, number, action, { ...body, version: card.version }),
         (sent) => ({ problem: problemOf(sent, changedSince) }),
         action === "remove",
+      ),
+
+    decide: (action: "approve" | "unapprove"): Promise<void> => {
+      const card = opened.value;
+      const isUnseen = card && (textsOf(card.card) !== card.read || hasTextChanges(card.draft));
+      if (action === "approve" && isUnseen) return Promise.resolve();
+      return send(
+        (ofProject, { number, card: shown, reason }) => requests.act(ofProject, number, action, { ...(reason.trim() && { reason }), version: shown.version }),
+        (sent, { reason }) => ({ reason: sent.kind === "done" ? "" : reason, problem: problemOf(sent, changedSince) }),
       );
     },
 
@@ -219,13 +238,18 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
       isCreating.value = true;
       newProblem.value = "";
       const content = JSON.stringify(fields);
-      sentCard = sentCard?.content === content ? sentCard : { content, id: newIdentifier() };
-      const sent = await requests.create(ofProject, { id: sentCard.id, ...fields });
+      const earlier = sentCards.get(ofProject);
+      const next = earlier?.content === content ? earlier : { content, id: newIdentifier() };
+      sentCards.set(ofProject, next);
+      const sent = await requests.create(ofProject, { id: next.id, ...fields });
       isCreating.value = false;
+      if (sent.kind === "done") {
+        sentCards.delete(ofProject);
+        newCards.delete(ofProject);
+      }
       if (project.value !== ofProject) return false;
       if (sent.kind === "done") {
         newCard.value = emptyCard;
-        sentCard = null;
       } else newProblem.value = problemOf(sent, changedSince);
       await readList();
       return sent.kind === "done";

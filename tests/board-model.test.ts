@@ -78,10 +78,10 @@ test("a text that changed with the card open isn't approved before it is read", 
   const { model, arrives, sent } = await opened();
   await arrives({ doneWhen: "new", version: 2 });
   assert.equal(model.needsReading(), true);
-  void model.act("approve");
+  void model.decide("approve");
   assert.equal(sent("act").length, 0);
   model.markRead();
-  void model.act("approve");
+  void model.decide("approve");
   assert.deepEqual([model.needsReading(), sent("act")], [false, [[1, 1, "approve", { version: 2 }]]]);
 });
 
@@ -173,4 +173,62 @@ test("a new card that was being written stays with its project", async () => {
   assert.equal(model.newCard.value.title, "");
   void model.show(1);
   assert.equal(model.newCard.value.title, "for one");
+});
+
+test("a save of the title doesn't count the new details as read", async () => {
+  const { model, arrives, last } = await opened();
+  await arrives({ details: "a bot's", version: 2 });
+  model.write("title", "mine");
+  void model.save();
+  await last("act").answer(done({ card: card(1, { title: "mine", details: "a bot's", version: 3 }) }));
+  assert.equal(model.needsReading(), true);
+});
+
+test("a text written and not saved blocks the approval, and can be dropped", async () => {
+  const { model, sent, shown } = await opened();
+  model.write("details", "mine");
+  void model.decide("approve");
+  assert.deepEqual([sent("act").length, model.hasUnsavedText()], [0, true]);
+  model.dropChanges();
+  void model.decide("approve");
+  assert.deepEqual([shown().draft.values.details, sent("act")], ["", [[1, 1, "approve", { version: 1 }]]]);
+});
+
+test("that nobody knows if it was saved stays, and the failure to read goes when the card is read", async () => {
+  const { model, last, shown, arrives } = await opened();
+  model.writeComment("hello");
+  void model.comment();
+  await last("comment").answer({ kind: "noAnswer" });
+  await last("card").answer({ kind: "noAnswer" });
+  assert.match(shown().problem, /doesn't know if it was saved/);
+  assert.match(shown().readProblem, /can't be read/);
+  await arrives({});
+  assert.deepEqual([/doesn't know/.test(shown().problem), shown().readProblem], [true, ""]);
+});
+
+test("the reason stays until the approval is done, also with the card closed", async () => {
+  const { model, last, shown, open } = await opened();
+  model.writeReason("it is clear");
+  void model.decide("approve");
+  await last("act").answer({ kind: "noAnswer" });
+  await open(2);
+  await open(1);
+  assert.equal(shown().reason, "it is clear");
+  void model.decide("approve");
+  await last("act").answer(done({ card: card(1, { version: 2 }) }));
+  assert.equal(shown().reason, "");
+});
+
+test("each project has its own identifier for the card being created", async () => {
+  const { model, last, sent } = await opened();
+  const create = async (project: number) => {
+    void model.show(project);
+    model.newCard.value = { ...model.newCard.value, title: "same" };
+    void model.create();
+    await last("create").answer({ kind: "noAnswer" });
+  };
+  await create(1);
+  await create(2);
+  await create(1);
+  assert.deepEqual(sent("create").map((given) => (given[1] as { id: string }).id), ["id1", "id2", "id1"]);
 });
