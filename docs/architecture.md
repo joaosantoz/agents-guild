@@ -1,14 +1,14 @@
 # Architecture
 
-Status: proposed. The app has no code yet.
+Status: accepted. Version 1 is being built, in the order of the [technical plan](plan.md#pull-requests-of-version-1). The team has no code yet.
 
-The app shows coding agents (Droid and Devin) that run in Coder workspaces, opens their terminals and starts tasks. That is version 1. Later, a team of bots runs in the workspace and keeps working while the Mac sleeps, with rooms, a board, messages and memory.
+The app shows coding agents (Droid and Devin) that run in Coder workspaces, opens their terminals and starts tasks. That is version 1. Later, a team of bots talks and works in the app, with rooms, a board, messages and memory. In the workspace, it keeps working while the Mac sleeps.
 
 In this document, an **agent** is a program such as Droid. A **bot** is an agent with a name, a folder of instructions and memory, and a place in the team. A **session** is one run of an agent in one terminal. `hc` is the command of Herdr that keeps terminals alive, on the Mac and in the workspaces.
 
 ## Two places, one program
 
-The same server runs on the Mac or in the workspace. Version 1 runs on the Mac. The team runs in the workspace, because a queue on the Mac stops when the Mac sleeps.
+The same server runs on the Mac or in the workspace. Version 1 runs on the Mac. The team runs where its bots are. The workspace is the place for daily work, because a queue on the Mac stops when the Mac sleeps. On the Mac, a team of Claude Code bots allows the queue to be tried without a workspace.
 
 ```mermaid
 flowchart LR
@@ -24,7 +24,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  subgraph two["Team: server in the workspace"]
+  subgraph two["Team: server beside its bots, here in the workspace"]
     direction LR
     b2["Browser"] -->|"Open Ports of Coder, HTTPS"| s2["Server"]
     s2 --> d2[("SQLite")]
@@ -39,12 +39,12 @@ flowchart LR
 | --- | --- | --- |
 | Address of an agent | `coder.example/t4` | `t4` |
 | Turns the workspace on and off | yes, with `coder` | no: a server in there can't turn on its own machine |
-| Queue, rooms, board | no | yes |
-| Works with the Mac asleep | the agents do, the app doesn't | yes, until the workspace stops |
+| Queue, rooms, board | only with a `team` section in the configuration | only with a `team` section in the configuration |
+| Works with the Mac asleep | the agents of the workspaces do, the app doesn't | yes, until the workspace stops |
 
-Only one server owns a queue. The one on the Mac never has a database, so the two can run together.
+The server that runs the team owns its database. Without the `team` section, a server opens no database. A server on the Mac and one in the workspace can run together, each with its own team or without one, because a queue types only in the terminals that its own server opened, and [their label](#which-terminals-receive-messages) tells the other server to leave them alone.
 
-In the workspace, the server opens a small file beside the database, `owner.db`, with `begin exclusive`, and keeps that transaction open while it lives. A second server gets `database is locked`, says so and ends before it reads the queue. The system releases the lock when the process dies, also with `kill -9`, so nothing is left to clean. Four servers started at the same moment gave one owner, on macOS and on Linux. The database itself stays free for reading, which the daily copy needs.
+The server of a team opens a small file beside the database, `owner.db`, with `begin exclusive`, and keeps that transaction open while it lives. A second server gets `database is locked`, says so and ends before it reads the queue. The system releases the lock when the process dies, also with `kill -9`, so nothing is left to clean. Four servers started at the same moment gave one owner, on macOS and on Linux. The database itself stays free for reading, which the daily copy needs.
 
 ## Modules
 
@@ -62,14 +62,17 @@ flowchart TD
   coder["adapters/coder"] -->|implements| ports
   droid["adapters/droid"] -->|implements| ports
   devin["adapters/devin"] -->|implements| ports
+  claude["adapters/claude"] -.->|implements| ports
   git["adapters/git"] -->|implements| ports
   sqlite["adapters/sqlite"] -.->|implements| ports
   main --> http
+  main --> core
   main --> hc
   main --> coder
   main --> droid
   main --> devin
   main --> git
+  main -.-> claude
   main -.-> sqlite
 ```
 
@@ -77,15 +80,18 @@ Dotted lines are the team, which comes after version 1.
 
 | Port | What the core asks of it | Adapter |
 | --- | --- | --- |
-| Terminals | the live list and its changes, which machines are reachable, open, attach, type a message, interrupt, run a command on a machine | `hc` |
-| Agent | the command that starts it with a prompt, how to recognise its terminal, its title, what a Stop does to it. For the team, also how to resume and read its conversation | `droid`, `devin` |
+| Terminals | the live list and its changes, which machines are reachable, [if a terminal can receive a message](#which-terminals-receive-messages), open, attach, type a message, interrupt, run a command on a machine | `hc` |
+| Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to resume it | `droid`, `devin`, and `claude` for the team |
+| Conversations | which conversation received a message, and what was written in it since the last reading | `claude`, `droid`, `devin` |
 | Machines | the list, turn on, turn off, the date of deletion | `coder` |
 | Worktrees | check the base and the branch, create the worktree | `git`, which runs through the port of terminals |
 | Store | the queue, the rooms and the board of the team | `node:sqlite` |
 
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
 - **An adapter may answer `unknown`.** Agents don't all show the same things, and the screen never turns `unknown` into "nothing".
-- The rules are pure functions without Node: how an event changes the state, what the screen says of an agent, and the next state of a delivery. They take the time as an argument.
+- `main` builds the core with the adapters and gives it to `http`, which receives everything from the core and never imports a port.
+- The rules are pure functions without Node: how an event changes the state, why a terminal has no message box, and the next state of a delivery. They take the time as an argument.
+- **One rule lives in the page.** What the screen says of an agent, such as "Working" or "Finished, review", depends on the last turn that this browser saw, so it is a pure function in `web/agents`. It takes that turn and the time as arguments.
 - Each port has one set of tests. For terminals, it runs against the false `hc` and against the real one in a private session, so the two can't drift apart unnoticed.
 - Without a `coder` section in the configuration, `main` doesn't load that adapter, and the app has no buttons to turn a workspace on or off.
 - A test reads the imports and fails when one goes against the arrows, such as the core importing an adapter.
@@ -103,7 +109,7 @@ server/
     team/                               (after version 1)
   adapters/
     hc/  coder/  droid/  devin/  git/
-    sqlite/                             (after version 1)
+    claude/  sqlite/                    (after version 1)
 web/
   agents/  terminals/  tasks/  workspaces/
 tests/
@@ -154,7 +160,7 @@ sequenceDiagram
 - Every end of `hc events` is a loss, whatever its exit code. It ended with 0 when we killed the core of `hc`.
 - The browser always receives the whole state, so a page that reconnects has nothing to catch up on.
 - `hc events` says nothing when the connection to a workspace falls. It goes on with its heartbeats, and only sends `missed` when the connection returns. `hc machine ls` shows `unreachable` in the meantime, so the server asks it.
-- `hc ls` leaves out the terminals of a workspace that isn't connected. Its agents stay on our list as "unreachable", and a missing line never means that an agent finished.
+- `hc ls` leaves out the terminals of a workspace that isn't connected. Its agents stay on our list as "unreachable", and a missing line never means that an agent finished. An agent that a new snapshot leaves out goes away only if `hc machine ls`, asked right after, says that its workspace is connected. If the workspace leaves the list of machines, its agents are "unreachable" too.
 - A session is known by `address` and `created_ms`. The name isn't enough: `hc` gives it to another terminal as soon as the first one finishes.
 
 ## Terminal
@@ -188,12 +194,31 @@ The PTY itself costs little: a letter came back in 0.6 ms on the Mac and 0.8 ms 
 | What happens | Rule |
 | --- | --- |
 | After a crash, a terminal with `--keep` came back as a shell at the same address, and the shell ran the message as a command. In some runs the first send failed with `unavailable` and the next one reached the shell | Never use `--keep`. Never send again by itself |
-| A terminal whose program is the agent ends with it, and `hc send` refuses it | Send only to terminals where `argv[0]` is a configured agent |
+| A terminal without `--keep`, whose program is the agent, ends with it, and `hc send` refuses it | Send only to [terminals that end with their agent](#which-terminals-receive-messages) |
 | With text typed and forgotten in the box, `hc send` waits `draft_wait` seconds, then sends both texts together | Hold the message while our own terminal has text without Enter. End a send after 10 s, before `draft_wait` |
 | A send that is killed while it waits types nothing, on the same machine and over SSH. **If the connection is frozen at that moment, the workspace doesn't hear of it, and types the message later, together with the text in the box** | A send that we ended counts as "not confirmed" and holds the terminal |
 | `started: false` came back after the text had been typed | It isn't a refusal. It counts as "not confirmed" |
 
 `hc` proves that nothing was typed with five errors: `blocked`, `finished`, `not_found`, `machine_unknown` and `status_mismatch`. Only these become `refused`. Everything else is "not confirmed", also `unavailable`, a time limit, a lost connection and any error that a new version of `hc` brings.
+
+### Which terminals receive messages
+
+The core reads the terminal again right before each send, from the message box or from the queue of the team, and types only if all of these are true. If a field is missing or `unknown`, nothing is typed.
+
+| The core asks | The adapter reads in `hc` |
+| --- | --- |
+| Is the program a configured agent? | `argv[0]` |
+| Does the terminal end together with its program? | `keep` is `false` |
+| Is the program running? | `pid` has a number |
+| Is the terminal free of the mark of another server? | the label `guild.team` is missing or is of this server |
+
+Neither the core nor the screen uses the words `keep` and `pid`. In `core/ports/terminals.ts`, a terminal has two more fields, `endsWithProgram` and `isProgramRunning`, each `true`, `false` or `unknown`. The labels are already there. `hc` sends all four fields in `hc get` and in the events, so the list knows them without another reading.
+
+`argv[0]` alone doesn't protect a terminal with `--keep`. When its program was killed, the terminal came back as a shell with the same address and the same `created_ms`. After a crash of `hc`, it first showed the `argv` of the old program, without a `pid`, and then the shell.
+
+This app never opens a terminal with `--keep`, but other programs do, and their terminals appear in the list. They can be watched and typed into, and in the place of the message box the screen says which of the four answers is missing.
+
+A server that runs a team puts the label `guild.team`, with the id of the team, on every terminal that it opens for a bot. Another server then shows that terminal without a message box, because the queue of the team wouldn't know what was typed there. A terminal that another program manages without `--keep` and without the label can't be recognised, so it gets a message box.
 
 ### When a terminal is held
 
@@ -211,7 +236,7 @@ The app doesn't see text typed, or a Stop made, in Herdr or in another window. F
 
 Version 1 keeps this in memory. After the server starts, it doesn't know what happened to the terminals that already existed, so it asks about the box once for each one, before its first message.
 
-The second rule has a cost for the user: an agent opened by hand inside a shell, as Herdr does, can be watched and typed into, but has no message box. If that agent ends, its shell stays at the same address and would run the message.
+The rules above have a cost for the user: an agent opened by hand inside a shell, as Herdr does, can be watched and typed into, but has no message box. If that agent ends, its shell stays at the same address and would run the message.
 
 ### Who says that a message was sent
 
@@ -233,7 +258,7 @@ The agent can start to work between the change of state and the send, so the cor
 
 - **`working`:** it types nothing, and the box waits again.
 - **`idle`:** it sends with `--if idle`. If the agent began to work, `hc` refuses with `status_mismatch` without typing, and the box waits again.
-- **`done`:** `hc` has no option for this state, and `--if idle` refuses it. An agent that starts to work by itself between this reading and the send still gets the message in the middle of a turn. The core can't tell this from an agent that started because of the message, so the user sees "sent". The queue of the team doesn't have this gap, because it looks for the number of the message in the conversation.
+- **`done`:** `hc` has no option for this state, and `--if idle` refuses it. An agent that starts to work by itself between this reading and the send still gets the message in the middle of a turn. The core can't tell this from an agent that started because of the message, so the user sees "sent". The queue of the team doesn't have this gap, because it looks for the mark of the delivery in the conversation.
 
 ## Queue of the team
 
@@ -245,14 +270,15 @@ stateDiagram-v2
   waiting --> sending: claimed in the database
   waiting --> cancelled: by the user
   sending --> waiting: one of the five errors that prove nothing was typed
-  sending --> arrived: its number is in the conversation
+  sending --> arrived: its mark is in the conversation
   sending --> unconfirmed: no proof in time
   unconfirmed --> arrived: proof found later
-  unconfirmed --> waiting: only the user sends again
-  unconfirmed --> cancelled: by the user
-  arrived --> finished: the answer is complete in the conversation
-  arrived --> interrupted: stopped, or the terminal died without a complete answer
+  unconfirmed --> cancelled: by the user, who can also send it again
+  arrived --> finished: the turn is complete in the conversation
+  arrived --> failed: the agent ended the turn with an error
+  arrived --> interrupted: stopped, or the terminal died before the end
   finished --> [*]
+  failed --> [*]
   interrupted --> [*]
   cancelled --> [*]
 ```
@@ -265,23 +291,48 @@ sequenceDiagram
   participant A as Bot
   participant C as Conversation of the bot
   Q->>D: waiting to sending, saved on disk
-  Q->>H: is the agent still there?
-  Q->>H: send, with the number of the message
+  Q->>H: can this terminal still receive a message?
+  Q->>H: send, with the mark of the delivery
   H->>A: text and Enter
   A->>C: writes what it received
-  Q->>C: looks for the number
+  Q->>C: looks for the mark
   Q->>D: arrived
   A->>H: status done
-  Q->>C: reads the answer of this turn
+  Q->>C: reads the turn, when the conversation is quiet
   Q->>D: finished, with the answer
 ```
 
 - **One turn at a time.** A bot has one live session, and a unique index allows one row in `sending`, `arrived` or `unconfirmed` for each session. No lock lives in memory, so none can stay held after a crash. It also keeps a message out of the middle of a room turn, where the answer to the message could be taken for the answer to the room.
-- **`unconfirmed` holds the queue of that bot.** If its text is still in the box, the next message would go out together with it. The queue goes on with proof, with the decision of the user or in a new terminal. The other reasons to hold a terminal are saved in its session, so they survive a restart.
+- **Each delivery has a random mark, new at each send.** The text that the bot receives starts with `<guild id="MARK" from="...">`, and `<guild` inside the text itself is escaped. The number of the message would not be enough: somebody can quote it, and it is the same when the user sends again.
+- **The mark is searched in all conversations of the bot, and only in what the agent received.** In Claude Code, `/clear` starts another file. The mark in the output of a tool or in an answer proves nothing.
+- **`unconfirmed` holds the queue of that bot.** If its text is still in the box, the next message would go out together with it. The queue goes on with proof, or in a new terminal. When the user cancels the message, the session stays held until the user says that the box is empty.
+- **Sending again makes a new delivery.** Only the user does it, and only after one more search for the mark. The old delivery becomes `cancelled` and keeps its mark. If that mark appears later, the screen says that the message arrived late, or twice.
+- **An interrupted turn also holds its session, whoever stopped it.** The queue sees it without knowing about the Stop: the message is in the conversation, the agent stopped, and the turn has no end. The reasons to hold a terminal are saved in its session, so they survive a restart.
+- **A `failed` turn holds nothing.** The errors 400 and 429 of the API left the box of Claude Code empty. With a hold, a limit of use reached at night would stop the bot until the user came back.
+- **The queue types only in terminals that this server opened for the bot,** and only if they [can receive messages](#which-terminals-receive-messages). It compares `address` and `created_ms` with the session saved in the database.
 - **`sending` is on disk before the text leaves.** The database uses `synchronous = full`.
 - **In doubt, the app never sends it again.** No message is promised to arrive exactly once. The promise is that none is repeated by the app and none disappears without a notice.
 - A bot waits for its current turn to end before it receives the next message, also from the user. To interrupt, the user types in the terminal or presses Stop.
 - The app says that a bot stopped only after its status leaves `working`.
+
+### When a turn ends
+
+The queue reads the end of a turn after the agent stops, which in `hc` is `idle`, `done` or `error`. Claude Code reported `done` up to 239 ms before the last line of its conversation. So the queue waits until the conversation hasn't changed for 2 s. A turn without an end becomes `interrupted` only after 20 s. Both times are choices with a margin.
+
+- The last end of the turn counts. After `max_tokens`, Claude Code went on by itself, three times.
+- A turn that ends without text, for example with only tools, is `finished` without an answer.
+- An error that the agent writes as an answer is `failed`, with the error as the reason.
+
+What happened in the real Claude Code 2.1.358, with a made-up API in the place of the model:
+
+| Test | Result |
+| --- | --- |
+| Stop before the first letter of the answer | the message stayed in the conversation and also returned to the box. The next send went out with both, so the agent received the first one twice |
+| `/clear`, then a message | the message was only in a new file |
+| Errors 400 and 429 | status `error`, and a line marked as an error of the API |
+| An answer that ends with `refusal` | Claude Code tried again by itself. After the last `refusal`, the status was `error`, and the last line was marked as an error of the API |
+
+Droid and Devin: not tested. [Gate G2](plan.md#g2-messages-survive-a-stop-of-the-workspace) asks the same questions of them.
 
 ### When the server or the machine stops
 
@@ -291,13 +342,13 @@ A server that restarts usually finds its bots alive, in the middle of a turn. Af
 flowchart TD
   start["The server starts"] --> open["Become the only owner of the database"]
   open --> alive{"For each bot: is its terminal live, with the same address and created_ms?"}
-  alive -->|yes| number1{"Number of the open delivery in the conversation?"}
-  number1 -->|yes| follow["arrived: follow the turn until its answer"]
+  alive -->|yes| number1{"Mark of the open delivery in the conversation?"}
+  number1 -->|yes| follow["arrived: follow the turn until its end"]
   number1 -->|"no, after a few seconds"| hold["unconfirmed: this bot is held"]
   follow --> go["The queue of the bot goes on"]
   hold -->|"proof, or the user"| go
-  alive -->|no| number2{"Number of the open delivery in the conversation?"}
-  number2 -->|"yes, with a complete answer"| finished["finished"]
+  alive -->|no| number2{"Mark of the open delivery in the conversation?"}
+  number2 -->|"yes, with an end"| finished["finished or failed"]
   number2 -->|"yes, without it"| cut["interrupted: the user decides if it goes on"]
   number2 -->|no| doubt["unconfirmed: the user decides"]
   finished --> bots["Start the bot in a new terminal"]
@@ -318,14 +369,20 @@ A prototype of this queue ran with a stand-in for the agent. It stopped while me
 | After the agent wrote it | finished | interrupted |
 | After the answer | finished | finished |
 
+The same stops with the real Claude Code and the made-up API gave the same states, with one exception. When the whole machine stopped right after `hc send`, message 2 was `unconfirmed`, because the agent died before it wrote the message. That run isn't in the probes.
+
 No message had more than one copy in the conversation. "Unconfirmed" had none, and every other result had one. This doesn't replace the test with the real Droid and Devin and a workspace that stops, which is [gate G2](plan.md#g2-messages-survive-a-stop-of-the-workspace).
 
 ## Data of the team
 
 ```mermaid
 erDiagram
+  PROJECT ||--o{ BOT : has
+  PROJECT ||--o{ ROOM : has
+  PROJECT ||--o{ CARD : has
   BOT ||--o{ SESSION : "runs in"
   BOT ||--o{ MEMBER : is
+  BOT |o--o{ MESSAGE : writes
   ROOM ||--o{ MEMBER : has
   ROOM |o--o{ MESSAGE : holds
   CARD |o--o{ MESSAGE : holds
@@ -334,24 +391,34 @@ erDiagram
   SESSION |o--o{ DELIVERY : "gets it in"
   DELIVERY |o--o| MESSAGE : "is answered by"
   BOT |o--o{ CARD : "works on"
+  PROJECT {
+    int id PK
+    text name
+    text card_prefix
+  }
   BOT {
-    text name PK
+    int id PK "never used again"
+    int project FK
+    text name
     text agent
     text folder
+    int removed_ms
   }
   SESSION {
     int id PK
-    text bot FK
+    int bot FK
     text address
-    int created_ms
-    text agent_session
+    int terminal_created_ms
+    text conversation
     text held "why its box can't be trusted"
-    int ended
+    int ended_ms
   }
   MESSAGE {
     int id PK
-    text author "empty for the user"
-    text room FK
+    int project FK
+    text author "user, bot or app, never empty"
+    int author_bot FK
+    int room FK
     int card FK
     text text
     int depth "calls since the user wrote"
@@ -359,21 +426,27 @@ erDiagram
   DELIVERY {
     int id PK
     int message FK
-    text bot FK
+    int bot FK
     int session FK
+    text mark "new at each send"
     text state
-    text reason "why it waits"
+    text reason "why it waits or ended"
     int answer FK
   }
   CARD {
     int id PK
+    int project FK
     text title
     text state
-    text bot FK
+    int bot FK
   }
 ```
 
+The database refuses these errors itself: a message without an author, a message that goes from one project to another, two open turns in one session, and a delivery in a session of another bot. A new bot with the name of a removed one gets another id, so it inherits no message. The folder of a removed bot is refused for a new one, unless the user chooses to reuse it.
+
 Instructions and memory stay as files (`AGENTS.md`, `MEMORY.md`) in the folder of each bot, because the agents read them there. A workspace can be deleted with its disk after some time without use, so a daily copy of the database and of those folders goes to a repository outside it.
+
+**When a copy is put back,** what was waiting in it may have gone out already, and the next ids repeat. Every copy has a mark. A server that opens one gives the team a new id, ends the sessions and cancels what was waiting, with the reason. The user sees that list and sends again what is still needed.
 
 ## Security
 
@@ -385,6 +458,12 @@ Whoever reaches the API can run commands as the user, on the Mac and in the work
 | `Host` and `Origin` accepted | `127.0.0.1:<port>` | exact list in the configuration, with the address of Open Ports |
 | Who gets to the port | programs of the Mac | the owner, by the login of Coder. The port is never shared |
 | Token | 32 random bytes, new at each start, in the fragment of the URL | the same size, kept in a file that only the user reads, so that a restart doesn't end the page |
+
+The page reads the token from the fragment, which the browser never sends, and shows it in every call to `/api/`. In HTTP it goes in `Authorization: Bearer`. A browser can't add that header to a WebSocket, so there the page asks for two subprotocols, `agents-guild` and `token.<token>`, and the server answers only with the first. `Host`, `Origin` and the token are checked before the server accepts the WebSocket. The files of the page have no secret and need only the right `Host`.
+
+The browser doesn't tell the page why a WebSocket was refused. `GET /api/session` does: it answers 204 to the right token and 401 to an old one, so the page can tell a server that stopped from one that started again.
+
+A proxy can write the subprotocols in its log, and the token with them. No proxy exists on the Mac, but the one of Coder does in the workspace, so this has to be reviewed before the server runs there.
 
 Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP allows no outside scripts, processes receive a list of arguments and never a shell line, and logs have no token, prompt or terminal text. Titles, status and output come from agents and are shown only as text.
 
@@ -419,7 +498,8 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 | 9 | One queue for every kind of delivery | One queue for messages, one for rooms and one for cards: simpler tables, and three sets of states to compare | One table has to fit the three kinds |
 | 10 | Whole state to the browser | Only the changes: smaller, and easy to get out of step | More bytes. To review if the state passes 100 KB |
 | 11 | Hold the terminal in doubt | Send the next message anyway | The user has to look at the terminal and press a button. A bot can wait for that all night |
-| 12 | Prove arrival in the conversation file | Trust `hc send` | Depends on the format of the conversations of Droid and Devin |
+| 12 | Prove arrival in the conversation file | Trust `hc send` | Depends on the format of the conversations of each agent |
+| 13 | The team runs where its bots are, also on the Mac | Only in the workspace: the queue could be tried only there | Two teams can exist. Each needs its own copy |
 
 ## Not known yet
 
@@ -430,10 +510,11 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 | How Droid and Devin go back to an earlier conversation from the command line | recovery of a bot with its context | gate G2. Droid lists `--resume` in its help |
 | If Droid asks for trust in each new worktree | start of a task | a test before delivery 3 |
 | If Devin stops with one Esc | Stop | gate G2 |
+| If Droid and Devin put a stopped message back in the box, start another conversation file, or write their last line after the status | when a turn ends and what holds a terminal | gate G2 |
 
 ## Repeating the tests
 
-The files are in [probes](probes/). Each one starts a private `hc` in a temporary folder and stops it at the end. The ones that use `hc` ran on macOS with `hc` 0.1.23 and Node 26.15. The terminal also ran on Debian with Node 24.24, with an earlier version of the same file.
+The files are in [probes](probes/). Each one starts a private `hc` in a temporary folder and stops it at the end. The ones that use `hc` ran on macOS with `hc` 0.1.23 and Node 26.15. `claude-code.mjs` needs Claude Code, and uses no account: it has its own home folder and a made-up API on the same computer. The terminal also ran on Debian with Node 24.24, with an earlier version of the same file.
 
 ```sh
 cd docs/probes
@@ -441,7 +522,9 @@ npm install --no-save node-pty@1.1.0
 node terminal.mjs
 node typed-text.mjs
 node names-and-loss.mjs
+node kept-terminal.mjs
 node queue-after-a-crash.mjs
+node claude-code.mjs
 node refusals.mjs
 node one-owner.mjs
 ```

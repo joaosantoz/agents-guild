@@ -1,0 +1,28 @@
+import type { ErrorAnswer } from "../../contract/requests.ts";
+import type { Refusal } from "../security/access.ts";
+import type { Answer } from "./routes.ts";
+
+export const securityHeaders: Readonly<Record<string, string>> = {
+  "Cache-Control": "no-store",
+  "Content-Security-Policy":
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  "Referrer-Policy": "no-referrer",
+  "X-Content-Type-Options": "nosniff",
+};
+
+const failure = (status: number, code: string, message: string): Answer => ({ status, body: { error: { code, message } } satisfies ErrorAnswer });
+
+export const refusals: Readonly<Record<Refusal, Answer>> = {
+  host: failure(403, "host_refused", "This address isn't allowed."),
+  origin: failure(403, "origin_refused", "This page isn't allowed to use the server."),
+  token: failure(401, "token_refused", "Open the address that the server showed when it started."),
+};
+
+export const failures = {
+  invalidBody: failure(400, "invalid_body", "The body must be valid JSON."),
+  notFound: failure(404, "not_found", "There is nothing at this address."),
+  wrongMethod: failure(405, "wrong_method", "This address doesn't accept this method."),
+  bodyTooLarge: failure(413, "body_too_large", "The body is too large."),
+  wrongType: failure(415, "wrong_type", "The body must be JSON."),
+  unexpected: failure(500, "unexpected", "Something failed in the server."),
+};

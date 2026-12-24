@@ -15,7 +15,7 @@ After that, a team of bots runs inside the workspace, with rooms, a board, messa
 
 A small Node server runs the `hc` command of Herdr, which keeps the terminals of the agents alive and says what each one is doing. The page is made with Vue and receives the state live. When the page or the server closes, the agents go on.
 
-The app doesn't run yet: the repository has the types that its parts share, the reading of the configuration and the checks. Its design is written:
+The app doesn't run yet: the repository has the types that its parts share, the reading of the configuration, the live list of agents, the HTTP server with its checks of security, and the tests. Its design is written:
 
 - [Architecture](docs/architecture.md): the parts of the app, how they talk, what happens when something fails, and the decisions with their costs.
 - [Technical plan](docs/plan.md): the order of the pull requests, the tests, and the checks that can change the design.
@@ -66,6 +66,6 @@ npm ci
 npm run check
 ```
 
-`check` runs the types, the lint, the tests and the build of the page, each of which is also a script of its own. The tests also compare the imports between the folders with the [diagram of the modules](docs/architecture.md#modules) and the [table of packages](docs/architecture.md#libraries). To allow a new import between modules or a new package, change the document first.
+`check` runs the types, the lint, the tests and the build of the page, each of which is also a script of its own. The tests use a false `hc`. If `hc` is installed, some also run with the real one, in a private session with its own temporary home folder, so your terminals aren't touched. The tests also compare the imports between the folders with the [diagram of the modules](docs/architecture.md#modules) and the [table of packages](docs/architecture.md#libraries). To allow a new import between modules or a new package, change the document first.
 
 GitHub runs the same checks on Linux for each pull request, and on macOS too after the merge. Run them on a Mac before you open one.
