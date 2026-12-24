@@ -12,7 +12,8 @@ import { rowsIn, temporaryFolder, withDatabase, writeIn } from "./team-folders.t
 
 const known = readMigrations();
 const now = Date.UTC(2026, 11, 24, 10, 20, 30, 456);
-const second: Migration = { number: 2, sql: "create table second (id integer primary key) strict" };
+const next = known.length + 1;
+const second: Migration = { number: next, sql: "create table second (id integer primary key) strict" };
 
 async function open(context: TestContext, folder: string, migrations: readonly Migration[] = known): Promise<OpenTeam> {
   const team = await openTeam({ folder, now: () => now, migrations });
@@ -102,7 +103,7 @@ test("a migration that fails leaves tables, data and version as they were", asyn
   const state = () => [rowsIn(path, "select name, sql from sqlite_schema order by name"), rowsIn(path, "select * from project"), rowsIn(path, "pragma user_version")];
   const before = state();
   for (const sql of ["create table half (id integer); update project set name = 'changed'; insert into nothing values (1)", "insert into delivery (message, project, bot) values (99, 1, 1)"]) {
-    await assert.rejects(openTeam({ folder, now: () => now, migrations: [...known, { number: 2, sql }] }), { kind: "migration", message: /^Migration 2 failed/ });
+    await assert.rejects(openTeam({ folder, now: () => now, migrations: [...known, { number: next, sql }] }), { kind: "migration", message: new RegExp(`^Migration ${next} failed`) });
     assert.deepEqual(state(), before);
   }
 });
@@ -122,9 +123,9 @@ test("a migration rebuilds a table that others point to, and the keys are on aft
     const definition = known[0]?.sql.match(/create table message \([\s\S]*?\) strict;/)?.[0].replace("table message", "table message_new") ?? "";
     const rebuild = `${definition} insert into message_new select * from message; drop table message; alter table message_new rename to message;`;
     const keysAreOn = () => assert.equal(database.prepare("pragma foreign_keys").get()?.["foreign_keys"], 1);
-    assert.throws(() => migrate(database, { number: 2, sql: `${rebuild} delete from message` }), /points to nothing/);
+    assert.throws(() => migrate(database, { number: next, sql: `${rebuild} delete from message` }), /points to nothing/);
     keysAreOn();
-    migrate(database, { number: 2, sql: rebuild });
+    migrate(database, { number: next, sql: rebuild });
     keysAreOn();
     assert.equal(database.prepare("select count(*) as rows from delivery join message on message.id = delivery.message").get()?.["rows"], 1);
     assert.throws(() => database.exec("insert into delivery (message, project, bot) values (99, 1, 1)"), /FOREIGN KEY/);
@@ -138,22 +139,22 @@ test("a copy is made before a migration, and an older one with the same name sta
   assert.deepEqual(readdirSync(copies), []);
   copyFileSync(join(folder, "team.db"), join(folder, "older.db"));
   await (await open(context, folder, [...known, second])).close();
-  assert.deepEqual(readdirSync(copies), ["before-2.db"]);
-  const first = readFileSync(join(copies, "before-2.db"));
+  assert.deepEqual(readdirSync(copies), [`before-${next}.db`]);
+  const first = readFileSync(join(copies, `before-${next}.db`));
   renameSync(join(folder, "older.db"), join(folder, "team.db"));
   writeIn(join(folder, "team.db"), "insert into project (name, card_prefix) values ('one', 'ONE')");
   await (await open(context, folder, [...known, second])).close();
-  assert.deepEqual(readdirSync(copies), ["before-2-20261224T102030456Z.db", "before-2.db"]);
-  assert.deepEqual(readFileSync(join(copies, "before-2.db")), first);
-  assert.deepEqual(rowsIn(join(copies, "before-2.db"), "pragma user_version"), [[1]]);
+  assert.deepEqual(readdirSync(copies), [`before-${next}-20261224T102030456Z.db`, `before-${next}.db`]);
+  assert.deepEqual(readFileSync(join(copies, `before-${next}.db`)), first);
+  assert.deepEqual(rowsIn(join(copies, `before-${next}.db`), "pragma user_version"), [[known.length]]);
 });
 
 test("starts that fail in the same migration keep one copy", async (context) => {
   const folder = teamFolder(context);
   await (await open(context, folder)).close();
-  const failing = [...known, { number: 2, sql: "insert into nothing values (1)" }];
+  const failing = [...known, { number: next, sql: "insert into nothing values (1)" }];
   for (const migrations of [failing, failing, failing]) await refuses(folder, "migration", migrations);
-  assert.deepEqual(readdirSync(join(folder, "copies")), ["before-2.db"]);
+  assert.deepEqual(readdirSync(join(folder, "copies")), [`before-${next}.db`]);
 });
 
 test("what can't be read is never replaced by an empty database", async (context) => {

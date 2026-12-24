@@ -1,7 +1,7 @@
-import { type Address, parseAddress } from "../ports/address.ts";
 import type { Processes } from "../ports/processes.ts";
-import type { BotMessage, OpenSession, Store } from "../ports/store.ts";
-import type { Terminals } from "../ports/terminals.ts";
+import type { SessionStore } from "../ports/sessions.ts";
+import type { BotMessage, Store } from "../ports/store.ts";
+import type { Session, Terminals } from "../ports/terminals.ts";
 import { problemWithText } from "./text.ts";
 
 export type Action =
@@ -18,7 +18,8 @@ export type Answer =
   | { readonly kind: "refused"; readonly reason: string };
 
 export type CommandParts = {
-  readonly store: Pick<Store, "openSessions" | "botsBeside" | "saveMessage" | "messagesOf" | "cancelMessage">;
+  readonly store: Pick<Store, "botsBeside" | "saveMessage" | "messagesOf" | "cancelMessage">;
+  readonly sessions: Pick<SessionStore, "bots" | "bot">;
   readonly terminals: Pick<Terminals, "read">;
   readonly processes: Processes;
   readonly now: () => number;
@@ -31,21 +32,16 @@ const refused = (reason: string): Answer => ({ kind: "refused", reason });
 const notABot = refused("This command works only in the terminal of a bot of this team that is on.");
 const unknownCaller = refused("The server couldn't find out which bot is calling. Nothing was saved. Try again.");
 
-function localAddress({ address }: OpenSession): Address | null {
-  const parsed = parseAddress(address);
-  return parsed?.machine === null ? parsed : null;
-}
-
-export function createTeamCommand({ store, terminals, processes, now }: CommandParts): TeamCommand {
-  async function programOf(session: OpenSession): Promise<number | null> {
-    const address = localAddress(session);
-    const terminal = address && (await terminals.read(address));
-    const isTheSame = terminal?.isLive && terminal.session.createdAtMilliseconds === session.terminalCreatedAtMilliseconds;
+export function createTeamCommand({ store, sessions, terminals, processes, now }: CommandParts): TeamCommand {
+  async function programOf({ address, createdAtMilliseconds }: Session): Promise<number | null> {
+    const terminal = address.machine === null ? await terminals.read(address) : null;
+    const isTheSame = terminal?.isLive && terminal.session.createdAtMilliseconds === createdAtMilliseconds;
     return isTheSame ? terminal.processId : null;
   }
 
   async function sessionOf(process: number): Promise<number | null> {
-    const programs = await Promise.all(store.openSessions().map(async (session) => ({ id: session.id, program: await programOf(session) })));
+    const open = sessions.bots().flatMap((bot) => sessions.bot(bot)?.session ?? []);
+    const programs = await Promise.all(open.map(async ({ id, terminal }) => ({ id, program: terminal && (await programOf(terminal)) })));
     const line = await processes.parents(process);
     const program = line.find((parent) => programs.some((candidate) => candidate.program === parent));
     return programs.find((candidate) => program !== undefined && candidate.program === program)?.id ?? null;

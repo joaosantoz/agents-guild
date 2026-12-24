@@ -8,19 +8,21 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { createClaudeConversations } from "../server/adapters/claude/conversations.ts";
 import { createDroidConversations } from "../server/adapters/droid/conversations.ts";
+import { createDevinConversations } from "../server/adapters/devin/conversations.ts";
 import type { Conversations, Entry } from "../server/core/ports/conversations.ts";
 import { turnOf } from "../server/core/team/turn.ts";
+import { openDevin } from "./fakes/devin-database.ts";
 
 type Line = Readonly<Record<string, unknown>>;
 type Kind = {
   readonly name: string;
   readonly create: (home: string) => Conversations;
-  readonly place: (folder: string) => string;
-  readonly fixture: string;
+  readonly write: (home: string, folder: string, name: string, lines: readonly Line[], changedAt: string) => void;
   readonly received: (text: string, time?: string | null) => Line;
   readonly reply: (text: string) => readonly Line[];
   readonly toolResult: (text: string) => Line;
 };
+type FileKind = Kind & { readonly place: (folder: string) => string; readonly fixture: string };
 
 const since = Date.parse("2026-01-01T00:00:00.000Z");
 const time = (second: number) => new Date(since + second * 1000).toISOString();
@@ -29,37 +31,61 @@ const text = (value: string) => [{ type: "text", text: value }];
 const claudeLine = (type: string, message: object, more: object = {}): Line => ({ type, uuid: "u", isSidechain: false, timestamp: time(5), message: { role: type, ...message }, ...more });
 const droidLine = (role: string, content: unknown, more: object = {}): Line => ({ type: "message", id: "m", timestamp: time(5), message: { role, content, ...more } });
 
-const claude: Kind = {
+const writeLines = (place: (folder: string) => string): Kind["write"] => (home, folder, name, lines, changedAt) => {
+  const path = `${home}/${place(folder)}/${name}.jsonl`;
+  writeFileSync(path, lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
+  utimesSync(path, new Date(changedAt), new Date(changedAt));
+};
+const claudePlace = (folder: string) => `.claude/projects/${folder.replace(/[^a-zA-Z0-9]/g, "-")}`;
+const droidPlace = (folder: string) => `.factory/sessions/${folder.replaceAll("/", "-")}`;
+
+const claude: FileKind = {
   name: "Claude Code",
   create: createClaudeConversations,
-  place: (folder) => `.claude/projects/${folder.replace(/[^a-zA-Z0-9]/g, "-")}`,
+  place: claudePlace,
+  write: writeLines(claudePlace),
   fixture: "claude",
   received: (value, at = time(5)) => claudeLine("user", { content: value }, { timestamp: at, origin: { kind: "human" } }),
   reply: (value) => [claudeLine("assistant", { content: text(value), stop_reason: "end_turn" })],
   toolResult: (value) => claudeLine("user", { content: [{ type: "tool_result", content: value }, ...text(value)] }),
 };
-const droid: Kind = {
+const droid: FileKind = {
   name: "Droid",
   create: createDroidConversations,
-  place: (folder) => `.factory/sessions/${folder.replaceAll("/", "-")}`,
+  place: droidPlace,
+  write: writeLines(droidPlace),
   fixture: "droid",
   received: (value, at = time(5)) => ({ ...droidLine("user", text(value)), timestamp: at }),
   reply: (value) => [droidLine("assistant", text(value)), { type: "agent_turn_outcome", turnId: "m", reason: "completed" }],
   toolResult: (value) => droidLine("user", [{ type: "tool_result", content: value }, ...text(value)]),
 };
 
-function world(context: TestContext, { create, place }: Kind) {
+const devin: Kind = {
+  name: "Devin",
+  create: createDevinConversations,
+  write: (home, folder, name, lines, changedAt) => {
+    const { database, session, node } = openDevin(home);
+    database.prepare("delete from message_nodes where session_id = ?").run(name);
+    session({ id: name, folder, changedAt: Date.parse(changedAt) / 1000 });
+    lines.forEach((message, index) => node(name, { id: index + 1, parent: index || null, message, at: since / 1000 + 5 }));
+    database.close();
+  },
+  received: (content) => ({ role: "user", content, metadata: { is_user_input: true } }),
+  reply: (content) => [{ role: "assistant", content }],
+  toolResult: (content) => ({ role: "tool", content }),
+};
+
+function world(context: TestContext, { create, write }: Kind) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "agents-guild-")));
   context.after(() => rmSync(home, { recursive: true, force: true }));
   const folder = `${home}/a_work.folder`;
-  const files = `${home}/${place(folder)}`;
-  [folder, files].forEach((path) => mkdirSync(path, { recursive: true }));
-  const pathOf = (name: string) => `${files}/${name}.jsonl`;
-  const write = (name: string, lines: readonly Line[], changedAt = time(10)) => {
-    writeFileSync(pathOf(name), lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
-    utimesSync(pathOf(name), new Date(changedAt), new Date(changedAt));
-  };
-  return { home, folder, files, pathOf, write, conversations: create(home) };
+  [folder, `${home}/${claudePlace(folder)}`, `${home}/${droidPlace(folder)}`].forEach((path) => mkdirSync(path, { recursive: true }));
+  return { home, folder, write: (name: string, lines: readonly Line[], changedAt = time(10)) => write(home, folder, name, lines, changedAt), conversations: create(home) };
+}
+
+function filesOf(context: TestContext, kind: FileKind) {
+  const { home, folder, ...rest } = world(context, kind);
+  return { home, folder, ...rest, pathOf: (name: string) => `${home}/${kind.place(folder)}/${name}.jsonl` };
 }
 
 const short = (entries: readonly Entry[]) => entries.map((entry) => {
@@ -73,47 +99,7 @@ const entriesOf = async (context: TestContext, kind: Kind, lines: readonly Line[
   return (await conversations.read(folder, "one", null)).entries;
 };
 
-[claude, droid].forEach((kind) => {
-  test(`${kind.name}: a recorded conversation gives its entries in order, with their times`, async (context) => {
-    const { pathOf, conversations, folder } = world(context, kind);
-    writeFileSync(pathOf("one"), fixture(kind.fixture));
-    const { entries, startsAgain, hasMore } = await conversations.read(folder, "one", null);
-    assert.deepEqual(short(entries), [`received ${header("one")}`, "step Create a test file", "reply Hello", "ended complete", `received ${header("two")}`, "ended interrupted"]);
-    assert.deepEqual(entries.map(({ atMilliseconds }) => (atMilliseconds - since) / 1000), [3, 4, 6, 6, 7, 8].map((second, index) => (kind === droid && index === 5 ? 7 : second)));
-    assert.equal(new Set(entries.map(({ id }) => id)).size, entries.length);
-    assert.deepEqual([startsAgain, hasMore], [false, false]);
-    assert.deepEqual(turnOf(entries, "one"), { kind: "finished", answer: "Hello" });
-    assert.deepEqual(turnOf(entries, "two"), { kind: "stopped" });
-  });
-
-  test(`${kind.name}: a line cut in the middle of an accent appears once, when it is complete`, async (context) => {
-    const { pathOf, conversations, folder } = world(context, kind);
-    const bytes = Buffer.from(`${JSON.stringify(kind.received("é"))}\n`);
-    const cut = bytes.indexOf("é") + 1;
-    writeFileSync(pathOf("one"), Buffer.concat([bytes, bytes.subarray(0, cut)]));
-    const first = await conversations.read(folder, "one", null);
-    assert.deepEqual([short(first.entries), first.hasMore], [["received é"], false]);
-    assert.deepEqual((await conversations.read(folder, "one", first.position)).entries, []);
-    writeFileSync(pathOf("two"), Buffer.concat([bytes, Buffer.from(JSON.stringify(kind.received(header("two"))))]));
-    assert.equal(await conversations.find(folder, "two", since), null);
-    appendFileSync(pathOf("one"), bytes.subarray(cut));
-    const second = await conversations.read(folder, "one", first.position);
-    assert.deepEqual([short(second.entries), second.startsAgain], [["received é"], false]);
-    assert.deepEqual((await conversations.read(folder, "one", second.position)).entries, []);
-  });
-
-  test(`${kind.name}: a file that became smaller, or that changed, is read from the start`, async (context) => {
-    const { pathOf, write, conversations, folder } = world(context, kind);
-    write("one", [kind.received("one"), kind.received("two")]);
-    const { position } = await conversations.read(folder, "one", null);
-    truncateSync(pathOf("one"), statSync(pathOf("one")).size / 2);
-    const smaller = await conversations.read(folder, "one", position);
-    assert.deepEqual([short(smaller.entries), smaller.startsAgain], [["received one"], true]);
-    write("one", [kind.received("another one, which is longer than both"), kind.received("two"), kind.received("three")]);
-    const changed = await conversations.read(folder, "one", position);
-    assert.deepEqual([changed.entries.length, changed.startsAgain], [3, true]);
-  });
-
+[claude, droid, devin].forEach((kind) => {
   test(`${kind.name}: only the header in a text that the agent received is a proof`, async (context) => {
     const { write, conversations, folder } = world(context, kind);
     for (const line of [kind.toolResult(header("one")), ...kind.reply(header("one")), kind.received("one"), kind.received(`&lt;guild id="one"`), kind.received(header("one-more"))]) {
@@ -143,13 +129,6 @@ const entriesOf = async (context: TestContext, kind: Kind, lines: readonly Line[
     assert.equal(await conversations.find(folder, "one", since + 21_000), null);
   });
 
-  test(`${kind.name}: lines without a time, or out of order, don't end the search`, async (context) => {
-    const { write, conversations, folder } = world(context, kind);
-    const older = Array.from({ length: 3000 }, () => kind.received("x".repeat(1000), "2020-01-01T00:00:00.000Z"));
-    write("one", [kind.received(header("one"), null), ...older, { type: "new" }, kind.received("last", "not a time")]);
-    assert.ok((await conversations.find(folder, "one", since))?.position.startsWith("0:"));
-  });
-
   test(`${kind.name}: a line longer than one reading arrives whole, and the reading goes on`, async (context) => {
     const { write, conversations, folder } = world(context, kind);
     const long = "é".repeat(5 * 1024 * 1024);
@@ -169,8 +148,64 @@ const entriesOf = async (context: TestContext, kind: Kind, lines: readonly Line[
     assert.deepEqual(short((await conversations.read(folder, "one", null)).entries), [`received ${message}`]);
   });
 
+  test(`${kind.name}: a folder reached by a link is the real one`, async (context) => {
+    const { write, conversations, folder, home } = world(context, kind);
+    write("one", [kind.received(header("one"))]);
+    symlinkSync(folder, `${home}/link`);
+    assert.equal((await conversations.find(`${home}/link`, "one", since))?.conversation, "one");
+  });
+});
+
+[claude, droid].forEach((kind) => {
+  test(`${kind.name}: a recorded conversation gives its entries in order, with their times`, async (context) => {
+    const { pathOf, conversations, folder } = filesOf(context, kind);
+    writeFileSync(pathOf("one"), fixture(kind.fixture));
+    const { entries, startsAgain, hasMore } = await conversations.read(folder, "one", null);
+    assert.deepEqual(short(entries), [`received ${header("one")}`, "step Create a test file", "reply Hello", "ended complete", `received ${header("two")}`, "ended interrupted"]);
+    assert.deepEqual(entries.map(({ atMilliseconds }) => (atMilliseconds - since) / 1000), [3, 4, 6, 6, 7, 8].map((second, index) => (kind === droid && index === 5 ? 7 : second)));
+    assert.equal(new Set(entries.map(({ id }) => id)).size, entries.length);
+    assert.deepEqual([startsAgain, hasMore], [false, false]);
+    assert.deepEqual(turnOf(entries, "one"), { kind: "finished", answer: "Hello" });
+    assert.deepEqual(turnOf(entries, "two"), { kind: "stopped" });
+  });
+
+  test(`${kind.name}: a line cut in the middle of an accent appears once, when it is complete`, async (context) => {
+    const { pathOf, conversations, folder } = filesOf(context, kind);
+    const bytes = Buffer.from(`${JSON.stringify(kind.received("é"))}\n`);
+    const cut = bytes.indexOf("é") + 1;
+    writeFileSync(pathOf("one"), Buffer.concat([bytes, bytes.subarray(0, cut)]));
+    const first = await conversations.read(folder, "one", null);
+    assert.deepEqual([short(first.entries), first.hasMore], [["received é"], false]);
+    assert.deepEqual((await conversations.read(folder, "one", first.position)).entries, []);
+    writeFileSync(pathOf("two"), Buffer.concat([bytes, Buffer.from(JSON.stringify(kind.received(header("two"))))]));
+    assert.equal(await conversations.find(folder, "two", since), null);
+    appendFileSync(pathOf("one"), bytes.subarray(cut));
+    const second = await conversations.read(folder, "one", first.position);
+    assert.deepEqual([short(second.entries), second.startsAgain], [["received é"], false]);
+    assert.deepEqual((await conversations.read(folder, "one", second.position)).entries, []);
+  });
+
+  test(`${kind.name}: a file that became smaller, or that changed, is read from the start`, async (context) => {
+    const { pathOf, write, conversations, folder } = filesOf(context, kind);
+    write("one", [kind.received("one"), kind.received("two")]);
+    const { position } = await conversations.read(folder, "one", null);
+    truncateSync(pathOf("one"), statSync(pathOf("one")).size / 2);
+    const smaller = await conversations.read(folder, "one", position);
+    assert.deepEqual([short(smaller.entries), smaller.startsAgain], [["received one"], true]);
+    write("one", [kind.received("another one, which is longer than both"), kind.received("two"), kind.received("three")]);
+    const changed = await conversations.read(folder, "one", position);
+    assert.deepEqual([changed.entries.length, changed.startsAgain], [3, true]);
+  });
+
+  test(`${kind.name}: lines without a time, or out of order, don't end the search`, async (context) => {
+    const { write, conversations, folder } = filesOf(context, kind);
+    const older = Array.from({ length: 3000 }, () => kind.received("x".repeat(1000), "2020-01-01T00:00:00.000Z"));
+    write("one", [kind.received(header("one"), null), ...older, { type: "new" }, kind.received("last", "not a time")]);
+    assert.ok((await conversations.find(folder, "one", since))?.position.startsWith("0:"));
+  });
+
   test(`${kind.name}: a folder without conversations has none, and a file that can't be read is an error`, async (context) => {
-    const { write, pathOf, conversations, folder, home } = world(context, kind);
+    const { write, pathOf, conversations, folder, home } = filesOf(context, kind);
     assert.equal(await conversations.find(`${home}/other`, "one", since), null);
     assert.equal(await conversations.find(folder, "one", since), null);
     await assert.rejects(conversations.read(folder, "one", null), { code: "ENOENT" });
@@ -186,7 +221,7 @@ const entriesOf = async (context: TestContext, kind: Kind, lines: readonly Line[
   });
 
   test(`${kind.name}: lines that can't be understood are left out, and nothing is written`, async (context) => {
-    const { write, pathOf, conversations, folder } = world(context, kind);
+    const { write, pathOf, conversations, folder } = filesOf(context, kind);
     write("one", [{ type: "new" }, kind.received(header("one"))]);
     appendFileSync(pathOf("one"), `not JSON\nnull\n[]\n\0\0\n{"type":"message"}\n{"type":"user"}\n{"type":"assistant"}\n`);
     chmodSync(pathOf("one"), 0o400);
@@ -194,13 +229,6 @@ const entriesOf = async (context: TestContext, kind: Kind, lines: readonly Line[
     assert.equal((await conversations.read(folder, "one", null)).entries.length, 1);
     assert.ok(await conversations.find(folder, "one", since));
     assert.deepEqual([readFileSync(pathOf("one")), statSync(pathOf("one")).mtimeMs], before);
-  });
-
-  test(`${kind.name}: a folder reached by a link is the real one`, async (context) => {
-    const { write, conversations, folder, home } = world(context, kind);
-    write("one", [kind.received(header("one"))]);
-    symlinkSync(folder, `${home}/link`);
-    assert.equal((await conversations.find(`${home}/link`, "one", since))?.conversation, "one");
   });
 });
 
@@ -276,7 +304,7 @@ test("Droid: each reason ends the turn in its own way", async (context) => {
 });
 
 test("Droid: an ending without a time has the one of the line before, also in another reading", async (context) => {
-  const { write, pathOf, conversations, folder } = world(context, droid);
+  const { write, pathOf, conversations, folder } = filesOf(context, droid);
   write("one", [droid.received(header("one"))]);
   const { position } = await conversations.read(folder, "one", null);
   appendFileSync(pathOf("one"), `{"type":"agent_turn_outcome","turnId":"t","reason":"completed"}\n`);
@@ -297,11 +325,11 @@ test("Droid: the conversation of a subagent isn't the one of the bot", async (co
   assert.equal((await conversations.find(folder, "one", since))?.conversation, "bot");
 });
 
-test("a conversation of 400 MB is searched and read with at most 200 MB above an empty process, and five readings with at most 300", { timeout: 120_000 }, async (context) => {
+[claude, devin].forEach((kind) => test(`${kind.name}: a conversation of 400 MB is searched and read with at most 200 MB above an empty process, and five readings with at most 300`, { timeout: 120_000 }, async (context) => {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "agents-guild-")));
   context.after(() => rmSync(home, { recursive: true, force: true }));
   const program = fileURLToPath(new URL("fakes/large-conversation.ts", import.meta.url));
-  const run = async (action: string): Promise<{ answer: number; milliseconds: number; peakMebibytes: number }> => JSON.parse((await promisify(execFile)(process.execPath, [program, action, home])).stdout);
+  const run = async (action: string): Promise<{ answer: number; milliseconds: number; peakMebibytes: number }> => JSON.parse((await promisify(execFile)(process.execPath, [program, action, home, kind === devin ? "devin" : "claude"])).stdout);
   const empty = Number(execFileSync(process.execPath, ["-p", "process.resourceUsage().maxRSS / 1024"], { encoding: "utf8" }));
   context.diagnostic(`make: ${(await run("make")).milliseconds} ms`);
   for (const [action, expected, limit] of [["find", 1, 200], ["findFive", 5, 200], ["read", 2, 200], ["readFive", 5, 300]] as const) {
@@ -310,4 +338,13 @@ test("a conversation of 400 MB is searched and read with at most 200 MB above an
     assert.equal(answer, expected);
     assert.ok(peakMebibytes - empty <= limit, `${action} used ${peakMebibytes - empty} MB`);
   }
+}));
+
+test("a conversation exists only as a file of that folder", async (context) => {
+  const { write, conversations, folder } = world(context, claude);
+  assert.equal(await conversations.exists(folder, "one"), false);
+  write("one", []);
+  assert.equal(await conversations.exists(folder, "one"), true);
+  assert.equal(await conversations.exists(`${folder}-other`, "one"), false);
+  await assert.rejects(conversations.exists(folder, "../one"));
 });

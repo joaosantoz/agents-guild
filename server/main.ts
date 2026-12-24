@@ -116,7 +116,7 @@ async function start(path: string): Promise<void> {
     (await openCommandSocket({
       folder: configuration.team.folder,
       client: fileURLToPath(new URL("command/team.ts", import.meta.url)),
-      command: createTeamCommand({ store: team.store, terminals, processes: createProcesses(), now: Date.now }),
+      command: createTeamCommand({ store: team.store, sessions: team.sessions, terminals, processes: createProcesses(), now: Date.now }),
       log: writeLog,
     }).catch((error: unknown) => {
       throw startErrorOf(error);

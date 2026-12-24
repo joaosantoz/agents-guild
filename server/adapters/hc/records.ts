@@ -1,8 +1,14 @@
 import { parseAddress } from "../../core/ports/address.ts";
-import type { Known, MachineLink, ReportedStatus, Terminal } from "../../core/ports/terminals.ts";
+import type { Known, MachineLink, ReportedStatus, Terminal, TerminalEnd } from "../../core/ports/terminals.ts";
 import { fieldsOf, listOf, numberOf, textOf } from "./fields.ts";
 
 const states = ["working", "blocked", "error", "done", "idle"] as const;
+const endings = new Map<unknown, TerminalEnd["reason"]>([
+  ["exited", "exited"],
+  ["killed", "killed"],
+  ["server_stop", "serverStopped"],
+  ["stopped_by_restart", "serverDied"],
+]);
 const links = new Map<unknown, MachineLink["state"]>([
   ["connected", "connected"],
   ["connecting", "connecting"],
@@ -37,6 +43,15 @@ export function foregroundOf(value: unknown): string | null {
   return textOf(fieldsOf(value).name);
 }
 
+export function foregroundDirectoryOf(value: unknown): string | null {
+  return textOf(fieldsOf(value).cwd);
+}
+
+export function endOf(value: unknown): TerminalEnd {
+  const { reason, exit_code: exitCode } = fieldsOf(value);
+  return { reason: endings.get(reason) ?? "unknown", exitCode: numberOf(exitCode) };
+}
+
 export function terminalOf(value: unknown): Terminal | null {
   const record = fieldsOf(value);
   const address = parseAddress(textOf(record.address) ?? "");
@@ -45,6 +60,7 @@ export function terminalOf(value: unknown): Terminal | null {
   return {
     session: { address, createdAtMilliseconds },
     isLive: record.state === "live",
+    end: record.state === "finished" ? endOf(record) : null,
     endsWithProgram: endsWithProgramOf(record.keep),
     isProgramRunning: isProgramRunningOf(record.pid),
     processId: numberOf(record.pid),
@@ -53,6 +69,7 @@ export function terminalOf(value: unknown): Terminal | null {
     directory: textOf(record.cwd) ?? "",
     command: listOf(record.argv).flatMap((item) => textOf(item) ?? []),
     foregroundProgram: foregroundOf(record.foreground),
+    foregroundDirectory: foregroundDirectoryOf(record.foreground),
     labels: labelsOf(record.labels),
     hasReportedStatus: knownOf(record.reported),
     status: statusOf(record.status),

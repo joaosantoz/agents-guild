@@ -28,12 +28,6 @@ export type NewBot = {
 
 export const longestDescription = 300;
 
-export type OpenSession = {
-  readonly id: number;
-  readonly address: string;
-  readonly terminalCreatedAtMilliseconds: number;
-};
-
 export type NewMessage = {
   readonly session: number;
   readonly to: readonly string[];
@@ -68,11 +62,10 @@ export interface Store {
   createBot(
     bot: NewBot,
     nowMilliseconds: number,
-  ): { readonly kind: "created"; readonly id: number } | { readonly kind: "projectNotFound" | "invalidName" | "nameTaken" | "descriptionTooLong" | "folderNotFound" | "folderTaken" | "folderOfRemovedBot" };
+  ): { readonly kind: "created"; readonly id: number } | { readonly kind: "projectNotFound" | "invalidName" | "nameTaken" | "descriptionTooLong" | "folderNotFound" | "folderOfTeam" | "folderTaken" | "folderOverlapsBot" | "folderOfRemovedBot" };
   renameBot(id: number, name: string): "renamed" | "invalidName" | "nameTaken" | "notFound";
   describeBot(id: number, description: string): "described" | "descriptionTooLong" | "notFound";
   removeBot(id: number, nowMilliseconds: number): "removed" | "sending" | "notFound";
-  openSessions(): readonly OpenSession[];
   saveMessage(message: NewMessage, nowMilliseconds: number): SavedMessage;
   messagesOf(session: number, limit: number): readonly BotMessage[];
   cancelMessage(session: number, message: number, nowMilliseconds: number): { readonly kind: "cancelled"; readonly bots: readonly string[] } | { readonly kind: "notFound" };

@@ -5,7 +5,7 @@ import { inTransaction } from "./rows.ts";
 
 type Author = { readonly bot: number; readonly project: number };
 
-export function createMessages(database: DatabaseSync): Pick<Store, "openSessions" | "saveMessage" | "messagesOf" | "cancelMessage"> {
+export function createMessages(database: DatabaseSync): Pick<Store, "saveMessage" | "messagesOf" | "cancelMessage"> {
   function authorOf(session: number): Author | null {
     const row = database.prepare("select bot.id, bot.project from session join bot on bot.id = session.bot where session.id = ? and session.ended_ms is null and bot.removed_ms is null").get(session);
     return row ? { bot: Number(row["id"]), project: Number(row["project"]) } : null;
@@ -18,13 +18,6 @@ export function createMessages(database: DatabaseSync): Pick<Store, "openSession
       .map((row) => ({ bot: String(row["name"]), state: String(row["state"]), reason: row["reason"] === null ? null : String(row["reason"]) }));
 
   return {
-    openSessions: () =>
-      database.prepare("select id, address, terminal_created_ms from session where ended_ms is null and address is not null order by id").all().map((row) => ({
-        id: Number(row["id"]),
-        address: String(row["address"]),
-        terminalCreatedAtMilliseconds: Number(row["terminal_created_ms"]),
-      })),
-
     saveMessage: ({ session, to, text }, nowMilliseconds) =>
       inTransaction(database, () => {
         const author = authorOf(session);

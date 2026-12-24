@@ -39,6 +39,17 @@ test("a bot is saved in its project, with a name and a folder of its own", async
   assert.deepEqual(store.createBot(bot({ project: 2, folder: join(folder, "Bia") }), 8), { kind: "created", id: 2 });
 });
 
+test("a folder that is the one of another bot or of the team, or is nested with one of them, is refused", async (context) => {
+  const { store, folder, bot } = await place(context);
+  ["Ana/inside/more", "Ana-other", "team/inside"].forEach((name) => mkdirSync(join(folder, name), { recursive: true }));
+  store.createBot(bot({ folder: join(folder, "Ana/inside") }), 1);
+  const kindOf = (name: string) => store.createBot(bot({ name: "bia", folder: join(folder, name) }), 1).kind;
+  symlinkSync(join(folder, "team/inside"), join(folder, "link"));
+  assert.deepEqual(["Ana", "Ana/inside/more"].map(kindOf), ["folderOverlapsBot", "folderOverlapsBot"]);
+  assert.deepEqual(["team", "team/inside", "link", ""].map(kindOf), ["folderOfTeam", "folderOfTeam", "folderOfTeam", "folderOfTeam"]);
+  assert.equal(kindOf("Ana-other"), "created");
+});
+
 test("a bot keeps its id when its name changes", async (context) => {
   const { store, folder, bot } = await place(context);
   store.createBot(bot(), 1);

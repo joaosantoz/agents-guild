@@ -9,8 +9,8 @@ const record = {
 };
 const address = { machine: "example", terminal: "t4" };
 const terminal = {
-  session: { address, createdAtMilliseconds: 1000 }, isLive: true, endsWithProgram: true, isProgramRunning: true, processId: 7, name: "example", title: "Example", directory: "/home/me/example", command: ["droid", "Example task"],
-  foregroundProgram: "droid", labels: { where: "example / 1" }, hasReportedStatus: true, status: { state: "blocked", program: "droid", blockedKind: "permission", message: "Example" }, statusChangedAtMilliseconds: 2000, turn: 3,
+  session: { address, createdAtMilliseconds: 1000 }, isLive: true, end: null, endsWithProgram: true, isProgramRunning: true, processId: 7, name: "example", title: "Example", directory: "/home/me/example", command: ["droid", "Example task"],
+  foregroundProgram: "droid", foregroundDirectory: "/", labels: { where: "example / 1" }, hasReportedStatus: true, status: { state: "blocked", program: "droid", blockedKind: "permission", message: "Example" }, statusChangedAtMilliseconds: 2000, turn: 3,
 };
 const event = (type: string, data: unknown, seq = 2) => ({ jsonrpc: "2.0", method: "event", params: { seq, type, terminal: "example/t4", data } });
 const changeOf = (type: string, data: unknown) => createEventReader()(event(type, data));
@@ -73,7 +73,7 @@ test("each small event changes only its own field", () => {
   assert.deepEqual(fieldsOf("title", { title: "Other" }), { title: "Other" });
   assert.deepEqual(fieldsOf("labels", { labels: { a: "b" } }), { labels: { a: "b" } });
   assert.deepEqual(changeOf("labels", { labels: {}, record }), { kind: "replaced", terminal });
-  assert.deepEqual(fieldsOf("foreground", { argv: ["vim"], cwd: "/", name: "vim", pid: 9 }), { foregroundProgram: "vim" });
+  assert.deepEqual(fieldsOf("foreground", { argv: ["vim"], cwd: "/", name: "vim", pid: 9 }), { foregroundProgram: "vim", foregroundDirectory: "/" });
 });
 
 test("keep says if the terminal ends with its program", () => {
@@ -84,8 +84,13 @@ test("keep says if the terminal ends with its program", () => {
 
 test("lost says that no program runs, although hc sends no pid, and finished ends the terminal", () => {
   const data = { exit_code: null, finished_ms: null, reason: "signaled", signal: 9 };
-  assert.deepEqual(fieldsOf("lost", data), { isProgramRunning: false, processId: null, foregroundProgram: null });
-  assert.deepEqual(fieldsOf("finished", data), { isLive: false, isProgramRunning: false, processId: null, foregroundProgram: null });
+  assert.deepEqual(fieldsOf("lost", data), { isProgramRunning: false, processId: null, foregroundProgram: null, foregroundDirectory: null });
+  assert.deepEqual(fieldsOf("finished", data), { isLive: false, end: { reason: "unknown", exitCode: null }, isProgramRunning: false, processId: null, foregroundProgram: null, foregroundDirectory: null });
+  const reasons = { exited: "exited", killed: "killed", server_stop: "serverStopped", stopped_by_restart: "serverDied", other: "unknown" };
+  Object.entries(reasons).forEach(([reason, name]) => {
+    assert.deepEqual(fieldsOf("finished", { exit_code: 129, reason }).end, { reason: name, exitCode: 129 });
+    assert.deepEqual(terminalOf({ ...record, state: "finished", exit_code: 129, reason })?.end, { reason: name, exitCode: 129 });
+  });
 });
 
 test("what isn't a change of a terminal is ignored", () => {

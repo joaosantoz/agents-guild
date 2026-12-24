@@ -14,9 +14,15 @@ export type ReportedStatus = {
 
 export type Known = boolean | "unknown";
 
+export type TerminalEnd = {
+  readonly reason: "exited" | "killed" | "serverStopped" | "serverDied" | "unknown";
+  readonly exitCode: number | null;
+};
+
 export type Terminal = {
   readonly session: Session;
   readonly isLive: boolean;
+  readonly end: TerminalEnd | null;
   readonly endsWithProgram: Known;
   readonly isProgramRunning: Known;
   readonly processId: number | null;
@@ -25,6 +31,7 @@ export type Terminal = {
   readonly directory: string;
   readonly command: readonly string[];
   readonly foregroundProgram: string | null;
+  readonly foregroundDirectory: string | null;
   readonly labels: Readonly<Record<string, string>>;
   readonly hasReportedStatus: Known;
   readonly status: ReportedStatus | null;
@@ -106,8 +113,10 @@ export class TerminalsError extends Error {
 export interface Terminals {
   follow(onChange: (change: TerminalChange) => void): Following;
   read(address: Address): Promise<Terminal | null>;
+  list(): Promise<readonly Terminal[]>;
   machines(): Promise<readonly MachineLink[]>;
   open(terminal: NewTerminal): Promise<Address>;
+  close(address: Address): Promise<void>;
   attach(address: Address, options: AttachOptions): Attachment;
   send(address: Address, text: string, options: { readonly onlyIfIdle: boolean }): Promise<SendReport>;
   interrupt(address: Address): Promise<void>;

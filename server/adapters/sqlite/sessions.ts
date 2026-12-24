@@ -1,0 +1,87 @@
+import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
+import { formatAddress, parseAddress } from "../../core/ports/address.ts";
+import type { BotSession, OffReason, SessionStore } from "../../core/ports/sessions.ts";
+import type { Session } from "../../core/ports/terminals.ts";
+import { inTransaction } from "./rows.ts";
+
+type Row = Readonly<Record<string, SQLOutputValue>>;
+
+const offReasons: readonly OffReason[] = ["terminal closed", "opened too often"];
+const numberOrNull = (value: SQLOutputValue | undefined) => (typeof value === "number" ? value : null);
+
+function terminalOf(row: Row): Session | null {
+  const createdAtMilliseconds = numberOrNull(row["terminal_created_ms"]);
+  if (createdAtMilliseconds === null) return null;
+  const address = parseAddress(String(row["address"]));
+  if (address === null) throw new Error(`The session ${String(row["id"])} has an address that isn't valid`);
+  return { address, createdAtMilliseconds };
+}
+
+function sessionOf(row: Row): BotSession {
+  const conversation = row["conversation"];
+  return { id: Number(row["id"]), openedAtMilliseconds: Number(row["opened_ms"]), terminal: terminalOf(row), conversation: typeof conversation === "string" ? conversation : null };
+}
+
+export function createSessionStore(database: DatabaseSync): SessionStore {
+  const one = (sql: string, ...values: readonly (string | number)[]) => database.prepare(sql).get(...values);
+  const change = (sql: string, ...values: readonly (string | number | null)[]) => Number(database.prepare(sql).run(...values).changes);
+
+  return {
+    bots: () => database.prepare("select id from bot where removed_ms is null order by id").all().map(({ id }) => Number(id)),
+
+    bot: (id) => {
+      const row = one("select * from bot where id = ? and removed_ms is null", id);
+      if (!row) return null;
+      const session = one("select * from session where bot = ? and ended_ms is null", id);
+      return {
+        id,
+        name: String(row["name"]),
+        agent: String(row["agent"]),
+        folder: String(row["folder"]),
+        isOn: row["is_on"] === 1,
+        offReason: offReasons.find((reason) => reason === row["off_reason"]) ?? null,
+        removingSinceMilliseconds: numberOrNull(row["removing_ms"]),
+        session: session ? sessionOf(session) : null,
+      };
+    },
+
+    isOpen: (session) => one("select 1 from session where id = ? and ended_ms is null", session) !== undefined,
+
+    openedSince: (bot, milliseconds) => Number(one("select count(*) as count from session where bot = ? and opened_ms > ?", bot, milliseconds)?.["count"]),
+
+    lastConversation: (bot) => {
+      const conversation = one("select conversation from session where bot = ? and conversation is not null order by id desc limit 1", bot)?.["conversation"];
+      return typeof conversation === "string" ? conversation : null;
+    },
+
+    begin: (bot, conversation, nowMilliseconds) =>
+      inTransaction(database, () => {
+        const changes = change("update bot set is_on = 1, off_reason = null where id = ? and removed_ms is null and removing_ms is null", bot);
+        if (!changes) throw new Error(`The bot ${bot} can't open, because it is being removed`);
+        return Number(database.prepare("insert into session (bot, opened_ms, conversation) values (?, ?, ?)").run(bot, nowMilliseconds, conversation).lastInsertRowid);
+      }),
+
+    locate: (session, { address, createdAtMilliseconds }) => void change("update session set address = ?, terminal_created_ms = ? where id = ? and ended_ms is null", formatAddress(address), createdAtMilliseconds, session),
+
+    end: (session, nowMilliseconds, offReason) =>
+      inTransaction(database, () => {
+        change("update session set ended_ms = ? where id = ? and ended_ms is null", nowMilliseconds, session);
+        if (offReason) change("update bot set is_on = 0, off_reason = ? where id = (select bot from session where id = ?)", offReason, session);
+      }),
+
+    turnOff: (bot, reason) => void change("update bot set is_on = 0, off_reason = ? where id = ?", reason, bot),
+
+    startRemoval: (bot, nowMilliseconds) => void change("update bot set is_on = 0, off_reason = null, removing_ms = ? where id = ? and removed_ms is null and removing_ms is null", nowMilliseconds, bot),
+
+    isSending: (bot) => one("select 1 from delivery where bot = ? and state = 'sending'", bot) !== undefined,
+
+    doubtSending: (bot) => void change("update delivery set state = 'unconfirmed' where bot = ? and state = 'sending'", bot),
+
+    saveConversation: (session, conversation) =>
+      inTransaction(database, () => {
+        const isOfAnother = one("select 1 from session where conversation = ? and bot <> (select bot from session where id = ?)", conversation, session) !== undefined;
+        if (isOfAnother) return "ofAnotherBot";
+        return change("update session set conversation = ? where id = ? and ended_ms is null", conversation, session) ? "saved" : "ended";
+      }),
+  };
+}

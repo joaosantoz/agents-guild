@@ -8,3 +8,9 @@ export interface Agent {
   recognizes(terminal: Terminal): boolean;
   titleOf(terminal: Terminal): string | null;
 }
+
+export interface TeamAgent extends Agent {
+  readonly instructionFiles: readonly { readonly name: string; readonly text: string }[];
+  beginCommand(conversation: string): readonly string[];
+  resumeCommand(conversation: string): readonly string[];
+}

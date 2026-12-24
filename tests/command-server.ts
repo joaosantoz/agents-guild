@@ -9,7 +9,7 @@ import { createTeamCommand } from "../server/core/team/command.ts";
 import { openCommandSocket } from "../server/http/command.ts";
 
 const [folder = "", terminalsPath = "", dies = ""] = process.argv.slice(2);
-const { store } = await openTeam({ folder, now: Date.now });
+const { store, sessions } = await openTeam({ folder, now: Date.now });
 const die = () => process.kill(process.pid, "SIGKILL");
 
 const saveMessage: Store["saveMessage"] = (message, now) => {
@@ -23,7 +23,7 @@ const read = async (address: Terminal["session"]["address"]) => JSON.parse(readF
 await openCommandSocket({
   folder,
   client: fileURLToPath(new URL("../server/command/team.ts", import.meta.url)),
-  command: createTeamCommand({ store: { ...store, saveMessage }, terminals: { read }, processes: createProcesses(), now: Date.now }),
+  command: createTeamCommand({ store: { ...store, saveMessage }, sessions, terminals: { read }, processes: createProcesses(), now: Date.now }),
   log: () => undefined,
 });
 console.log("ready");
