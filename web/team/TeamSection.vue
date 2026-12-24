@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from "vue";
 import type { OpenDelivery } from "../../contract/queue.ts";
 import type { RestoredLineView } from "../../contract/restores.ts";
+import type { RoomView } from "../../contract/rooms.ts";
 import type { BotView, LeftOverTerminal, TeamState, TeamView } from "../../contract/team.ts";
 import type { AgentRow } from "../agents/rows.ts";
 import type { Ask } from "../connection.ts";
@@ -22,7 +23,7 @@ import { botWarning, interruptionText } from "./text.ts";
 type DeliveryQuestion = "cancel" | "sendAgain" | "giveUp";
 type Question = { readonly kind: "turnOff" | "remove"; readonly bot: BotView } | { readonly kind: "close"; readonly terminal: LeftOverTerminal } | { readonly kind: DeliveryQuestion; readonly bot: BotView; readonly delivery: OpenDelivery } | { readonly kind: "sendRestored"; readonly line: RestoredLineView };
 
-const { team, rows, areAgentsLive, now, ask } = defineProps<{ readonly team: NonNullable<TeamState>; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly now: number; readonly ask: Ask }>();
+const { team, rooms, rows, areAgentsLive, now, ask } = defineProps<{ readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[]; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly now: number; readonly ask: Ask }>();
 const emit = defineEmits<{ open: [row: AgentRow] }>();
 
 const deliveryQuestions = {
@@ -50,6 +51,7 @@ const keyOf = (asked: Question) => {
 const refusalOf = (key: string) => (refused.value?.key === key ? refused.value.refusal : null);
 const rowAt = (address: string | null) => rows.find((row) => row.address === address) ?? null;
 const queueOf = (bot: number) => known.value?.queue.bots.find((queue) => queue.bot === bot) ?? null;
+const projects = computed(() => (known.value?.projects ?? []).map((project) => ({ ...project, rooms: rooms.filter((room) => room.project === project.id) })));
 const botsOf = (project: number) => known.value?.bots.filter((bot) => bot.project === project) ?? [];
 
 const asked = computed(() => {
@@ -153,7 +155,7 @@ function closeBotForm(next: string | null): void {
       <ProjectForm v-if="form === 'project'" :ask="ask" @close="form = null" />
       <BotForm v-if="form === 'bot'" :projects="known.projects" :agents="known.agents" :ask="ask" @close="closeBotForm" />
       <p v-if="!known.projects.length" class="empty">Create a project, and then its bots.</p>
-      <section v-for="project in known.projects" :key="project.id" class="project">
+      <section v-for="project in projects" :key="project.id" class="project">
         <h3>{{ project.name }}</h3>
         <ul v-if="botsOf(project.id).length" class="list">
           <BotRow
@@ -170,7 +172,7 @@ function closeBotForm(next: string | null): void {
             @edit="edited = bot"
             @remove="show({ kind: 'remove', bot })"
           >
-            <LetterForm v-if="letters.has(bot.id)" :key="known.id" :team="known.id" :bot="bot" :ask="ask" :is-open="letters.get(bot.id) === true" @close="showLetter(bot.id, false)" />
+            <LetterForm v-if="letters.has(bot.id)" :key="known.id" :team="known.id" :bot="bot" :project="project" :ask="ask" :is-open="letters.get(bot.id) === true" @close="showLetter(bot.id, false)" />
             <BotQueue
               v-if="queueOf(bot.id)"
               :queue="queueOf(bot.id)!"

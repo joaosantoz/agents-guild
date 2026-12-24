@@ -9,6 +9,7 @@ import type { Ask } from "../connection.ts";
 import { followEnd } from "../following.ts";
 import { holdPlace } from "../holding.ts";
 import { quotedOf } from "../quote.ts";
+import type { SuggestedProject } from "../suggestions/model.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import { createRoomModel, type Finding } from "./model.ts";
 import type { RoomRequests, Sent } from "./requests.ts";
@@ -16,7 +17,7 @@ import RoomComposer from "./RoomComposer.vue";
 import { moveAfter } from "./scroll.ts";
 import { alreadyCalledText, authorName, callLine, notFoundText, removeText, roomNotice, turnLine } from "./text.ts";
 
-const { team, room, bots, requests, wanted, prefixes, mark: boardMark, ask } = defineProps<{ readonly team: string; readonly room: RoomView; readonly wanted: { readonly message: number } | null; readonly bots: readonly BotView[]; readonly requests: RoomRequests; readonly prefixes: readonly string[]; readonly mark: string | null; readonly ask: Ask }>();
+const { team, room, bots, requests, wanted, prefixes, mark: boardMark, project, ask } = defineProps<{ readonly team: string; readonly room: RoomView; readonly wanted: { readonly message: number } | null; readonly bots: readonly BotView[]; readonly requests: RoomRequests; readonly prefixes: readonly string[]; readonly mark: string | null; readonly project: SuggestedProject; readonly ask: Ask }>();
 const emit = defineEmits<{ openCard: [label: CardLabel] }>();
 
 const nearTheStart = 200;
@@ -26,7 +27,7 @@ const model = createRoomModel(requests.messages, shallowRef);
 const history = computed(() => model.history.value);
 const messages = computed(() => history.value?.messages ?? []);
 const labels = useCardLabels(ask, () => messages.value.map(({ text }) => text), () => prefixes, () => boardMark);
-const projectBots = computed(() => bots.filter(({ project }) => project === room.project));
+const projectBots = computed(() => bots.filter((bot) => bot.project === room.project));
 const nameOf = (bot: number) => bots.find(({ id }) => id === bot)?.name ?? "A removed bot";
 const isOff = (bot: number) => bots.find(({ id }) => id === bot)?.state.kind === "off";
 const members = computed(() => room.members.map((bot) => `${bot} ${nameOf(bot)} ${isOff(bot)}`).join());
@@ -176,7 +177,7 @@ watch(
     <button v-if="history?.hasNewer" type="button" @click="model.showNewest()">Show the newest messages</button>
     <button v-else-if="hasNewBelow" type="button" @click="toEnd">New text below</button>
     <p v-for="turn in room.turns" :key="`${turn.bot} ${turn.message}`" class="details">{{ turnLine(turn, nameOf) }}</p>
-    <RoomComposer ref="composer" :team="team" :room="room.id" :members="members" :name-of="nameOf" :is-off="isOff" :requests="requests" @sent="history?.hasNewer ? model.showNewest() : model.refresh(room.openCalls)" />
+    <RoomComposer ref="composer" :team="team" :room="room.id" :project="project" :ask="ask" :members="members" :name-of="nameOf" :is-off="isOff" :requests="requests" @sent="history?.hasNewer ? model.showNewest() : model.refresh(room.openCalls)" />
     <ConfirmDialog v-if="isRemoving" :title="`Remove ${room.name}?`" :warning="removeText(room)" text="The bots of the room stay in the team." action="Remove" back="Keep it" :refusal="null" :is-sending="false" @confirm="remove" @close="isRemoving = false" />
   </div>
 </template>
