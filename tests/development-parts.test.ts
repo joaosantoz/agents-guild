@@ -10,8 +10,8 @@ import { until } from "./sessions.ts";
 import { temporaryFolder } from "./team-folders.ts";
 
 function follow(context: TestContext, onStop: string, longestStop = 10_000) {
-  let end = async () => {};
-  context.after(() => end());
+  const ends: (() => Promise<void>)[] = [];
+  context.after(() => Promise.all(ends.map((end) => end())));
   const folder = temporaryFolder(context);
   const file = join(folder, "child.mjs");
   const log = join(folder, "log");
@@ -25,12 +25,12 @@ process.once("disconnect", () => process.exit(0));
 process.once("message", (token) => { say("open " + token + " " + process.argv.slice(2).join()); process.send(4321); });`);
   const told: string[] = [];
   const child = followChild({ file, configuration: "config.json", environment: { PATH: process.env["PATH"] }, token: "secret", longestStop, tell: (text) => void told.push(text) });
-  end = async () => {
+  ends.push(async () => {
     const stopped = child.stop();
     await Promise.race([stopped, wait(2000, undefined, { ref: false })]);
     await endLeftovers(readFileSync(pids, "utf8").split("\n").filter(Boolean).map(Number), 0);
     await stopped;
-  };
+  });
   return { child, file, told, lines: () => readFileSync(log, "utf8").split("\n").filter(Boolean) };
 }
 
