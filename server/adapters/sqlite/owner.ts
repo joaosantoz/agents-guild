@@ -7,7 +7,7 @@ export function becomeOwner(path: string): DatabaseSync {
   preparePrivateFile(path);
   const owner = new DatabaseSync(path, { timeout: 0 });
   try {
-    owner.exec("begin exclusive");
+    owner.exec("begin immediate");
     return owner;
   } catch (error) {
     owner.close();

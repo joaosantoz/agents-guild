@@ -71,13 +71,13 @@ sqlite_check() {
     const own = `
       const { DatabaseSync } = require("node:sqlite");
       try {
-        new DatabaseSync(process.argv[1], { timeout: 0 }).exec("pragma journal_mode = delete; begin exclusive");
+        new DatabaseSync(process.argv[1], { timeout: 0 }).exec("pragma journal_mode = delete; begin immediate");
       } catch (error) {
         process.exit(error.errcode === 5 ? 3 : 1);
       }
     `;
     const file = process.argv[1];
-    new DatabaseSync(file, { timeout: 0 }).exec("pragma journal_mode = delete; begin exclusive");
+    new DatabaseSync(file, { timeout: 0 }).exec("pragma journal_mode = delete; begin immediate");
     const second = spawnSync(process.execPath, ["-e", own, file], { timeout: 5000 });
     process.exit(second.status === 3 ? 0 : 1);
   ' "$scratch/owner.db"
