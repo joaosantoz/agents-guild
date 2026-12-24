@@ -87,8 +87,7 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules): RoomQ
     followArrival: (before, { delivery, arrivedLate }, room) => {
       const row = one("select bot, read_from, read_to from delivery where id = ?", delivery.id);
       const bot = Number(row?.["bot"]);
-      const hasArrived = arrivedLate || (delivery.state === "arrived" && before.state !== "arrived");
-      if (hasArrived) {
+      if (arrivedLate || delivery.state === "arrived") {
         write("update member set seen = max(seen, ?) where room = ? and bot = ?", Number(row?.["read_to"]), room, bot);
         callThoseLeft(room, bot);
       }

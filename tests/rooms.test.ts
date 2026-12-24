@@ -51,12 +51,16 @@ async function room(context: TestContext, members: readonly number[] = [1, 2, 3]
 }
 
 test("a room has the bots of its project, in order, and a name of its own", async (context) => {
-  const { rooms, rows } = await room(context, [3, 1, 3]);
+  const { rooms, rows, store, path } = await room(context, [3, 1, 3]);
   assert.deepEqual(rooms.rooms(1), [{ id: 1, project: 1, name: "plans", members: [{ bot: 3, name: "cid" }, { bot: 1, name: "ana" }] }]);
   assert.deepEqual(rooms.rooms(2), []);
   const create = (changes: Partial<Parameters<typeof rooms.createRoom>[0]>) => rooms.createRoom({ project: 1, name: "new", members: [], ...changes }, 1).kind;
   assert.deepEqual([create({ project: 9 }), create({ name: "plans" }), create({ members: [1, 4] }), create({ members: [9] })], ["projectNotFound", "nameTaken", "botNotFound", "botNotFound"]);
   ["", " a", "a ", "a\nb", "a\u200bb", "a".repeat(51)].forEach((name) => assert.equal(create({ name }), "invalidName", JSON.stringify(name)));
+  writeIn(path, "update bot set removing_ms = 1 where id = 2");
+  assert.equal(create({ members: [2] }), "botNotFound");
+  store.removeBot(3, 1);
+  assert.equal(create({ members: [3] }), "botNotFound");
   assert.equal(rows("select * from room").length, 1);
   assert.deepEqual([create({ name: "New plans" }), create({ project: 2, name: "plans" })], ["created", "created"]);
   assert.deepEqual([rooms.renameRoom(1, "New plans"), rooms.renameRoom(1, " "), rooms.renameRoom(9, "x"), rooms.renameRoom(1, "plans"), rooms.renameRoom(1, "jose\u0301")], ["nameTaken", "invalidName", "notFound", "renamed", "renamed"]);
@@ -83,6 +87,7 @@ test("a message without a name calls the last bot that wrote, and says if it lef
   writeAs(bot(1), "a");
   writeAs(bot(2), "b");
   assert.deepEqual(calls(), [[2], null]);
+  rooms.createRoom({ project: 1, name: "other", members: [2] }, 1);
   rooms.removeMember(1, 2, 3);
   assert.deepEqual(calls(), [[], { bot: 2, because: "left" }]);
   store.removeBot(2, 3);
@@ -117,12 +122,15 @@ test("what was seen moves only with the arrival, and a doubt brings the same mes
 });
 
 test("a mark that appears after the user cancelled also moves what was seen, and it never goes back", async (context) => {
-  const { write, claim, change, arrive, queue, receive, seen } = await room(context);
+  const { path, write, claim, change, arrive, queue, receive, seen } = await room(context);
   write("@ana one");
   claim("m");
   change(1, { kind: "sendDoubted" });
   change(1, { kind: "cancelled", by: "user" });
   assert.deepEqual(seen(), [0]);
+  arrive(1, "m");
+  assert.deepEqual(seen(), [1]);
+  writeIn(path, "update member set seen = 0; update mark set arrived_ms = null");
   write("@ana two");
   queue.emptyBox(1);
   assert.match(receive(2, "n"), /@ana one[\s\S]*@ana two/);
@@ -144,6 +152,53 @@ test("a call that arrives during a turn makes one new delivery, with only what i
 });
 
 const long = (name: string) => `@ana ${name} ${"x".repeat(60_000)}`;
+
+test("an arrival makes a new delivery only for a call to this bot that none has brought", async (context) => {
+  const start = async (text: string) => {
+    const opened = await room(context);
+    opened.write("@ana one");
+    opened.write("@ana two");
+    opened.claim("m");
+    opened.writeAs(bot(3), text);
+    return opened;
+  };
+  const named = await start("@@ana");
+  const other = await start("@bia");
+  const cancelled = await start("@ana three");
+  cancelled.change(2, { kind: "cancelled", by: "user" });
+  [named, other, cancelled].forEach(({ arrive }) => arrive(1, "m"));
+  assert.deepEqual([named, other, cancelled].map(({ rows }) => rows("select bot, state from delivery")), [[[1, "arrived"]], [[1, "arrived"], [2, "waiting"]], [[1, "arrived"], [1, "cancelled"]]]);
+});
+
+test("the calls from before a bot joined again make no delivery when an older one arrives", async (context) => {
+  const { write, claim, arrive, rooms, rows, seen } = await room(context);
+  write("@ana one");
+  claim("m");
+  write("@ana two");
+  write("@ana three");
+  rooms.removeMember(1, 1, 3);
+  rooms.addMember(1, 1);
+  arrive(1, "m");
+  assert.deepEqual([rows("select message, state from delivery"), seen()], [[[1, "arrived"], [2, "cancelled"]], [1]]);
+});
+
+test("a doubt goes back only to what was seen before that delivery, and not for another try", async (context) => {
+  const { write, writeAs, receive, change, claim, seen } = await room(context);
+  write("@ana one");
+  receive(1, "m");
+  change(1, { kind: "terminalEnded", mark: "m", turn: { kind: "failed", reason: null, isTemporary: true } });
+  writeAs(bot(1), "my own words");
+  write("@ana two");
+  assert.doesNotMatch(receive(2, "n"), /my own words/);
+  assert.deepEqual(seen(), [3]);
+  change(2, { kind: "turnRead", mark: "n", turn: { kind: "failed", reason: null, isTemporary: true } });
+  claim("o", 1, 100_000_000);
+  change(2, { kind: "sendDoubted" });
+  assert.deepEqual(seen(), [3]);
+  change(2, { kind: "markFound", mark: "o" });
+  change(2, { kind: "markMissing", mark: "o" });
+  assert.deepEqual(seen(), [1]);
+});
 
 test("the calls that didn't fit make the next delivery when the first arrives", async (context) => {
   const { write, claim, arrive, fail, receive, rows, seen } = await room(context);
@@ -374,6 +429,15 @@ test("a bot that wrote in a room gets no direct notice about its calls", async (
   assert.equal(rows("select * from notice").length, 1);
 });
 
+test("the list of messages of a bot has only the direct ones, and it can't cancel a call in a room", async (context) => {
+  const { writeAs, store, rows } = await room(context);
+  writeAs(bot(2), "@ana");
+  store.saveMessage({ session: 2, to: ["ana"], text: "x" }, 1);
+  assert.deepEqual(store.messagesOf(2, 9).map(({ id }) => id), [2]);
+  assert.deepEqual(store.cancelMessage(2, 1, 3), { kind: "notFound" });
+  assert.deepEqual(rows("select state from delivery"), [["waiting"], ["waiting"]]);
+});
+
 test("a message of the user in a room releases the pairs of the bots that it calls", async (context) => {
   const { write, path, rows } = await room(context);
   writeIn(path, "insert into pair_hold (first_bot, second_bot, held_ms) values (1, 2, 1), (2, 3, 1)");
@@ -396,6 +460,8 @@ test("the database refuses a second delivery of a direct message that failed, an
   end(2, "failed");
   again(2);
   assert.throws(() => again(2), /UNIQUE/);
+  write("no name");
+  assert.throws(() => writeIn(path, "insert into delivery (message, project, bot, room) values (3, 1, 2, 1)"), /UNIQUE/);
   assert.equal(rows("select * from delivery").length, 3);
 });
 

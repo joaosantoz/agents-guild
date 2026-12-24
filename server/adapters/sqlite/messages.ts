@@ -39,7 +39,7 @@ export function createMessages(database: DatabaseSync, { changeAll }: Deliveries
     messagesOf: (session, limit) => {
       const author = authorOf(session);
       if (!author) return [];
-      return database.prepare("select id, text, created_ms from message where author_bot = ? and exists (select 1 from delivery where delivery.message = message.id) order by id desc limit ?").all(author.bot, limit).map((row) => ({
+      return database.prepare("select id, text, created_ms from message where author_bot = ? and room is null and exists (select 1 from delivery where delivery.message = message.id) order by id desc limit ?").all(author.bot, limit).map((row) => ({
         id: Number(row["id"]),
         text: String(row["text"]),
         createdAtMilliseconds: Number(row["created_ms"]),
@@ -50,7 +50,7 @@ export function createMessages(database: DatabaseSync, { changeAll }: Deliveries
     cancelMessage: (session, message, nowMilliseconds) =>
       inTransaction(database, () => {
         const author = authorOf(session);
-        const isTheirs = author && database.prepare("select 1 from message where id = ? and author_bot = ? and exists (select 1 from delivery where delivery.message = message.id)").get(message, author.bot);
+        const isTheirs = author && database.prepare("select 1 from message where id = ? and author_bot = ? and room is null and exists (select 1 from delivery where delivery.message = message.id)").get(message, author.bot);
         if (!isTheirs) return { kind: "notFound" };
         const waiting = database.prepare("select bot.name from delivery join bot on bot.id = delivery.bot where delivery.message = ? and delivery.state = 'waiting' order by delivery.id").all(message);
         changeAll("delivery.message = ?", message, rules.cancelledByAuthor, nowMilliseconds);
