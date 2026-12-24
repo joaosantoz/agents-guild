@@ -22,6 +22,7 @@ async function liveTeam(context: TestContext) {
     store: team.store,
     sessionStore: team.sessions,
     sessions,
+    background: { viewOf: () => ({ kind: "notKnown" }) },
     create: () => assert.fail("nothing is created"),
     terminals: () => place.terminals.live(),
     onChange: () => void (changes += 1),

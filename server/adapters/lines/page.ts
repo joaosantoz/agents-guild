@@ -15,9 +15,9 @@ export function timeIn(line: Fields): number | null {
   return Number.isNaN(time) ? null : time;
 }
 
-const textFor = ({ offset, proof }: Point) => `${offset}:${proof}`;
+export const textFor = ({ offset, proof }: Point) => `${offset}:${proof}`;
 
-function pointIn(text: string | null): Point | null {
+export function pointIn(text: string | null): Point | null {
   const [, offset, proof] = /^(\d{1,15}):([\w-]{16})$/.exec(text ?? "") ?? [];
   return offset === undefined || proof === undefined ? null : { offset: Number(offset), proof };
 }

@@ -1,0 +1,448 @@
+import assert from "node:assert/strict";
+import { appendFileSync, mkdirSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import test, { type TestContext } from "node:test";
+import { afterLine, createClaudeBackground } from "../server/adapters/claude/background.ts";
+import { inTurn } from "../server/adapters/lines/turns.ts";
+import { openTeam } from "../server/adapters/sqlite/team.ts";
+import type { Background, BackgroundReading } from "../server/core/ports/background.ts";
+import { type BackgroundView, followBackground } from "../server/core/team/background.ts";
+import { deliveryRules } from "../server/core/team/queue.ts";
+import { type Line, time } from "./conversation-kinds.ts";
+import { rowsIn, temporaryFolder } from "./team-folders.ts";
+
+const at = (second: number) => Date.parse(time(second));
+const call = (id: string, description?: string): Line => ({ type: "assistant", timestamp: time(1), message: { content: [{ type: "tool_use", id, name: "Bash", input: { command: "SECRET", ...(description !== undefined && { description }) } }] } });
+const result = (id: string, toolUseResult: object, second = 2): Line => ({ type: "user", timestamp: time(second), message: { content: [{ type: "tool_result", tool_use_id: id, content: "SECRET" }] }, toolUseResult });
+const command = (key: string, second = 2, description = `work ${key}`): readonly Line[] => [call(`call-${key}`, description), result(`call-${key}`, { backgroundTaskId: key, stdout: "" }, second)];
+const agent = (key: string, second = 2) => result("agent", { status: "async_launched", agentId: key, description: `agent ${key}` }, second);
+const resumed = (key: string, second: number) => result("send", { success: true, message: "x", resumedAgentId: key }, second);
+const notice = (keys: readonly string[], status: string | null, summary = "x"): Line => ({ type: "queue-operation", operation: "enqueue", timestamp: time(9), content: `<task-notification>\n${keys.map((key) => `<task-id>${key}</task-id>\n`).join("")}${status === null ? "" : `<status>${status}</status>\n`}<summary>${summary}</summary>\n</task-notification>` });
+const stopped = (key: string) => result("stop", { message: "Stopped", task_id: key, task_type: "local_bash", command: "SECRET" });
+const textOf = (lines: readonly Line[]) => lines.map((line) => `${JSON.stringify(line)}\n`).join("");
+type Found = Pick<BackgroundReading, "calls" | "works">;
+const fold = (lines: readonly Line[], from: Found = { calls: [], works: [] }) => lines.reduce<Found>((found, line) => afterLine(found, line), from);
+const keysAfter = (...lines: readonly Line[]) => fold(lines).works.map(({ key }) => key);
+
+test("a command and a subagent begin with their kind, their name and their time", () => {
+  assert.deepEqual(fold([...command("a", 3), agent("b", 4), resumed("c", 5)]).works, [
+    { key: "a", kind: "command", name: "work a", startedAtMilliseconds: at(3) },
+    { key: "b", kind: "subagent", name: "agent b", startedAtMilliseconds: at(4) },
+    { key: "c", kind: "subagent", name: null, startedAtMilliseconds: at(5) },
+  ]);
+});
+
+test("a name has one line and up to 200 characters, and a command without a name never shows its text", () => {
+  const nameOf = (description: string) => fold(command("a", 2, description)).works[0]?.name;
+  assert.equal(nameOf("  two\n\tlines\u001b \u0000here "), "two lines here");
+  assert.equal(nameOf("é😀".repeat(150)), "é😀".repeat(100));
+  assert.equal(nameOf(" \n "), null);
+  assert.equal(fold([call("one"), result("one", { backgroundTaskId: "a" })]).works[0]?.name, null);
+});
+
+test("each end that Claude Code writes takes the work away", () => {
+  for (const status of ["completed", "failed", "killed", "stopped"]) assert.deepEqual(keysAfter(...command("a"), agent("b"), notice(["a"], status)), ["b"], status);
+  assert.deepEqual(keysAfter(...command("a"), agent("b"), notice(["a", "b"], "stopped")), []);
+  assert.deepEqual(keysAfter(...command("a"), agent("b"), stopped("a")), ["b"]);
+  assert.deepEqual(keysAfter(agent("b"), { type: "attachment", attachment: { type: "task_status", taskId: "b", status: "completed" } }), []);
+});
+
+test("what isn't the end of an open work changes nothing", () => {
+  const running: Line = { type: "attachment", attachment: { type: "task_status", taskId: "a", status: "running" } };
+  const quoted = notice(["b"], "completed", "<task-id>a</task-id><status>failed</status>");
+  const written: Line = { type: "user", timestamp: time(9), message: { content: String(notice(["a"], "completed").content) } };
+  const removed = { ...notice(["a"], "completed"), operation: "remove" };
+  const answer = result("other", { task_id: "a", stdout: "" });
+  assert.deepEqual(keysAfter(...command("a"), running, quoted, written, removed, answer, notice(["a"], null), notice(["z"], "completed"), notice(["z"], "new")), ["a"]);
+  assert.deepEqual(keysAfter(notice(["a"], "completed"), ...command("a")), ["a"]);
+  assert.deepEqual(keysAfter({ ...agent("b"), isSidechain: true }), []);
+});
+
+test("a subagent that ended begins again when the bot writes to it", () => {
+  assert.deepEqual(fold([agent("b", 2), notice(["b"], "completed"), resumed("b", 7)]).works, [{ key: "b", kind: "subagent", name: null, startedAtMilliseconds: at(7) }]);
+});
+
+test("the same piece read twice gives the same list, and a work that ended doesn't return", () => {
+  const piece = [...command("a"), ...command("c"), agent("b"), notice(["a"], "completed"), stopped("c"), call("open", "still open")];
+  const once = fold(piece);
+  assert.deepEqual(once.works.map(({ key }) => key), ["b"]);
+  assert.deepEqual(fold(piece, once), once);
+});
+
+test("of a call without a result only its id and its description are kept, up to 50, until the result", () => {
+  assert.deepEqual(fold([call("one", "first"), call("two")]).calls, [{ id: "one", name: "first" }]);
+  assert.deepEqual(fold([call("one", "first"), result("one", { stdout: "SECRET" })]).calls, []);
+  const many = fold(Array.from({ length: 60 }, (_, index) => call(`c${index}`, "x"))).calls;
+  assert.deepEqual([many.length, many[0]?.id, many.at(-1)?.id], [50, "c10", "c59"]);
+});
+
+type Bot = { readonly folder: string; readonly place: string };
+
+async function world(context: TestContext, change: (files: Background) => Background = (files) => files) {
+  const root = temporaryFolder(context);
+  const place = join(root, ".claude", "projects");
+  const clock = { now: Date.now() + 60_000 };
+  const team = await openTeam({ rules: deliveryRules, folder: join(root, "team"), now: () => clock.now });
+  context.after(team.close);
+  team.store.createProject({ name: "one", cardPrefix: "ONE" });
+  const addBot = (name: string, kind: string): Bot => {
+    const folder = join(root, name);
+    mkdirSync(folder);
+    assert.equal(team.store.createBot({ project: 1, name, agent: kind, folder, description: "", reusesFolder: false }, clock.now).kind, "created");
+    const files = join(place, folder.replace(/[^a-zA-Z0-9]/g, "-"));
+    mkdirSync(files, { recursive: true });
+    return { folder, place: files };
+  };
+  const bot = addBot("maple", "claude");
+  const pathOf = (conversation: string) => join(bot.place, `${conversation}.jsonl`);
+  const saves = context.mock.method(team.background, "save");
+  const errors: unknown[] = [];
+  const files = change(createClaudeBackground(root));
+  const start = () => {
+    let next: (() => void) | null = null;
+    let changes = 0;
+    const waits: number[] = [];
+    let looked = Promise.withResolvers<void>();
+    const follower = followBackground({
+      store: team.background,
+      programs: new Map([["claude", { background: files }], ["other", {}]]),
+      now: () => clock.now,
+      after: (milliseconds, run) => {
+        waits.push(milliseconds);
+        next = run;
+        looked.resolve();
+        return () => void (next = null);
+      },
+      onChange: () => void (changes += 1),
+      onError: (_bot, error) => void errors.push(error),
+    });
+    const look = async () => {
+      looked = Promise.withResolvers();
+      const run = next ?? follower.start;
+      next = null;
+      run();
+      await looked.promise;
+    };
+    const view = (id = 1): BackgroundView => follower.viewOf(id, team.sessions.bot(id)?.session?.id ?? null);
+    const names = () => {
+      const seen = view();
+      return seen.kind === "known" ? seen.works.map(({ name }) => name) : "not known";
+    };
+    return { follower, look, view, names, waits, changes: () => changes, isWaiting: () => next !== null };
+  };
+  const open = async (follower: ReturnType<typeof start>["follower"], conversation: string, id = 1) => {
+    const known = team.sessions.bot(id) ?? assert.fail();
+    const follow = await follower.prepare(known, conversation);
+    const session = team.sessions.begin(id, conversation, clock.now);
+    follow(session);
+    return session;
+  };
+  const add = (conversation: string, ...lines: readonly Line[]) => appendFileSync(pathOf(conversation), textOf(lines));
+  const arrives = (session: number, conversation: string) => {
+    clock.now = Date.now() + 120_000;
+    team.sessions.saveConversation(session, conversation, clock.now);
+  };
+  return { root, team, clock, addBot, pathOf, saves, errors, start, open, add, arrives };
+}
+
+// The files are created now, so a session that begins in the past is older than each new file, as in a real one.
+const past = (clock: { now: number }) => void (clock.now = Date.now() - 1000);
+
+test("a work appears until it ends, and the time that passes changes nothing", async (context) => {
+  const { clock, start, open, add, saves } = await world(context);
+  past(clock);
+  const { follower, look, view, changes, waits } = start();
+  await open(follower, "one");
+  await look();
+  assert.deepEqual([view(), changes()], [{ kind: "known", total: 0, works: [] }, 1]);
+  add("one", ...command("a", 3));
+  await look();
+  assert.deepEqual([view(), changes()], [{ kind: "known", total: 1, works: [{ kind: "command", name: "work a", startedAtMilliseconds: at(3) }] }, 2]);
+  const written = saves.mock.callCount();
+  clock.now += 600_000;
+  await look();
+  await look();
+  assert.deepEqual([changes(), saves.mock.callCount(), new Set(waits)], [2, written, new Set([5000])]);
+  add("one", notice(["a"], "completed"));
+  await look();
+  assert.deepEqual([view(), changes()], [{ kind: "known", total: 0, works: [] }, 3]);
+});
+
+test("the page receives the 20 oldest works and how many there are", async (context) => {
+  const { clock, start, open, add } = await world(context);
+  past(clock);
+  const { follower, look, view } = start();
+  await open(follower, "one");
+  add("one", ...Array.from({ length: 25 }, (_, index) => command(`k${index}`, 30 - index)).flat());
+  await look();
+  const seen = view();
+  assert.ok(seen.kind === "known");
+  assert.deepEqual([seen.total, seen.works.length, seen.works[0]?.name, seen.works.at(-1)?.name], [25, 20, "work k24", "work k5"]);
+  assert.deepEqual(Object.keys(seen.works[0] ?? {}).toSorted(), ["kind", "name", "startedAtMilliseconds"]);
+});
+
+test("a conversation that returns shows nothing of before, also when its last line was cut", async (context) => {
+  const { clock, start, open, add, pathOf } = await world(context);
+  add("one", ...command("old"));
+  appendFileSync(pathOf("one"), JSON.stringify(notice(["old"], "completed")).slice(0, 40));
+  const { follower, look, names } = start();
+  await open(follower, "one");
+  await look();
+  assert.deepEqual(names(), []);
+  appendFileSync(pathOf("one"), "\n");
+  add("one", notice(["old"], "stopped"), ...command("new"));
+  await look();
+  assert.deepEqual(names(), ["work new"]);
+  assert.ok(clock.now > 0);
+});
+
+test("a line that was being written when the session opened is read whole", async (context) => {
+  const { start, open, pathOf } = await world(context);
+  const [made = "", began = ""] = textOf(command("a")).split(/(?<=\n)/);
+  writeFileSync(pathOf("one"), made + began.slice(0, 30));
+  const { follower, look, view } = start();
+  await open(follower, "one");
+  await look();
+  appendFileSync(pathOf("one"), began.slice(30));
+  await look();
+  const seen = view();
+  assert.deepEqual(seen.kind === "known" && seen.works.map(({ name }) => name), [null]);
+});
+
+test("after a restart the server goes on from where it was, with the same list", async (context) => {
+  const { clock, start, open, add, pathOf } = await world(context);
+  past(clock);
+  const first = start();
+  await open(first.follower, "one");
+  add("one", ...command("a"), ...command("b"));
+  await first.look();
+  add("one", call("late", "named before"));
+  await first.look();
+  first.follower.stop();
+  assert.equal(first.isWaiting(), false);
+  const before = first.view();
+  add("one", notice(["a"], "completed"), result("late", { backgroundTaskId: "c" }, 9));
+  const second = start();
+  assert.equal(second.names(), "not known");
+  await second.look();
+  assert.deepEqual([before.kind === "known" && before.total, second.names()], [2, ["work b", "named before"]]);
+  assert.ok(statSync(pathOf("one")).size > 0);
+});
+
+test("the position is saved at most every 30 seconds, and a list that changed at once", async (context) => {
+  const { root, clock, start, open, add, saves } = await world(context);
+  past(clock);
+  const { follower, look } = start();
+  await open(follower, "one");
+  add("one", { type: "user", message: { content: "SECRET" } });
+  await look();
+  const before = saves.mock.callCount();
+  for (let turn = 0; turn < 5; turn += 1) {
+    clock.now += 5000;
+    add("one", call(`c${turn}`, "x"));
+    await look();
+  }
+  assert.equal(saves.mock.callCount(), before);
+  clock.now += 5000;
+  await look();
+  assert.equal(saves.mock.callCount(), before + 1);
+  add("one", ...command("a"));
+  await look();
+  assert.equal(saves.mock.callCount(), before + 2);
+  assert.ok(!JSON.stringify(rowsIn(join(root, "team", "team.db"), "select * from background")).includes("SECRET"));
+});
+
+test("a new conversation in the folder makes it not known, until a message shows which one is right", async (context) => {
+  const { clock, start, open, add, arrives } = await world(context);
+  past(clock);
+  const { follower, look, names } = start();
+  const session = await open(follower, "one");
+  add("one", ...command("a"));
+  await look();
+  assert.deepEqual(names(), ["work a"]);
+  add("other", { type: "user" });
+  await look();
+  assert.equal(names(), "not known");
+  arrives(session, "one");
+  await look();
+  assert.deepEqual(names(), ["work a"]);
+  add("other", ...command("of the user"));
+  add("one", ...command("b"));
+  await look();
+  assert.deepEqual(names(), ["work a", "work b"]);
+});
+
+test("after /clear the open works go on in the new conversation", async (context) => {
+  const { clock, start, open, add, arrives } = await world(context);
+  past(clock);
+  const { follower, look, names } = start();
+  const session = await open(follower, "one");
+  add("one", ...command("a"));
+  await look();
+  add("one", ...command("b"));
+  add("two", ...command("c"));
+  arrives(session, "two");
+  await look();
+  assert.deepEqual(names(), ["work a", "work b", "work c"]);
+  add("two", notice(["a"], "completed"), stopped("b"));
+  await look();
+  assert.deepEqual(names(), ["work c"]);
+});
+
+test("a conversation that can't be followed is not known until the bot opens again", async (context) => {
+  const ways: Readonly<Record<string, (place: Awaited<ReturnType<typeof world>>, session: number) => void>> = {
+    "an older conversation": ({ arrives }, session) => arrives(session, "older"),
+    "another conversation between the two": ({ add, arrives }, session) => {
+      add("two", ...command("lost"));
+      add("three", { type: "user" });
+      arrives(session, "three");
+    },
+    "a file that shrank": ({ pathOf }) => truncateSync(pathOf("one"), 10),
+    "a file with other content": ({ pathOf }) => writeFileSync(pathOf("one"), textOf([...command("x"), ...command("y"), ...command("z")])),
+    "a start without its id": ({ add }) => add("one", result("x", { backgroundTaskId: 5 })),
+    "a subagent without its id": ({ add }) => add("one", result("x", { status: "async_launched" })),
+    "a start without its time": ({ add }) => add("one", { ...result("x", { backgroundTaskId: "q" }), timestamp: "soon" }),
+    "an end that isn't known": ({ add }) => add("one", notice(["a"], "paused")),
+  };
+  for (const [way, happens] of Object.entries(ways)) {
+    await context.test(way, async (inside) => {
+      const place = await world(inside);
+      place.add("older", { type: "user" });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      place.clock.now = Date.now();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const { follower, look, names } = place.start();
+      const session = await place.open(follower, "one");
+      place.add("one", ...command("a"));
+      await look();
+      assert.deepEqual(names(), ["work a"]);
+      happens(place, session);
+      await look();
+      assert.equal(names(), "not known");
+      place.arrives(session, "one");
+      await look();
+      const again = place.start();
+      await again.look();
+      assert.equal(again.names(), "not known");
+    });
+  }
+});
+
+test("a reading that fails is not known, says it once, and returns by itself", async (context) => {
+  let fails = false;
+  const { clock, start, open, add, errors } = await world(context, (files) => ({ ...files, read: (...asked) => (fails ? Promise.reject(new Error("no")) : files.read(...asked)) }));
+  past(clock);
+  const { follower, look, names } = start();
+  await open(follower, "one");
+  add("one", ...command("a"));
+  await look();
+  fails = true;
+  await look();
+  await look();
+  assert.deepEqual([names(), errors.length], ["not known", 1]);
+  fails = false;
+  await look();
+  assert.deepEqual(names(), ["work a"]);
+});
+
+test("a save that fails is tried again", async (context) => {
+  const { clock, start, open, add, saves, team } = await world(context);
+  past(clock);
+  const { follower, look, names } = start();
+  const session = await open(follower, "one");
+  await look();
+  add("one", ...command("a"));
+  saves.mock.mockImplementationOnce(() => assert.fail("disk"));
+  await look();
+  assert.deepEqual(team.background.saved(session)?.works, []);
+  await look();
+  assert.deepEqual([names(), team.background.saved(session)?.works.length], [["work a"], 1]);
+});
+
+test("the end of the session clears its list, also in the database", async (context) => {
+  const { root, team, clock, start, open, add } = await world(context);
+  past(clock);
+  const { follower, look, view } = start();
+  const session = await open(follower, "one");
+  add("one", ...command("a"), call("late", "x"));
+  await look();
+  team.sessions.end(session, clock.now, null);
+  assert.deepEqual(view(), { kind: "known", total: 0, works: [] });
+  assert.deepEqual(rowsIn(join(root, "team", "team.db"), "select calls, works, conversation from background"), [["[]", "[]", null]]);
+  team.background.save(session, { conversation: "one", position: null, provenAtMilliseconds: 1, calls: [], works: [] });
+  assert.equal(team.background.saved(session), null);
+  await open(follower, "one");
+  assert.deepEqual(view(), { kind: "known", total: 0, works: [] });
+});
+
+test("not known: a session of before this change, and an agent that doesn't tell it", async (context) => {
+  const { team, clock, addBot, start, open, add } = await world(context);
+  const other = addBot("pebble", "other");
+  past(clock);
+  const { follower, look, view } = start();
+  team.sessions.begin(1, "one", clock.now);
+  add("one", ...command("a"));
+  await open(follower, "one", 2);
+  await look();
+  assert.deepEqual([view(1), view(2)], [{ kind: "notKnown" }, { kind: "notKnown" }]);
+  assert.ok(other.folder);
+});
+
+test("when nothing grew no file is opened, and a bot that is off isn't looked at", async (context) => {
+  const asked: string[] = [];
+  const { team, clock, start, open, add } = await world(context, (files) => ({ ...files, read: (folder, from) => (asked.push("read"), files.read(folder, from)) }));
+  past(clock);
+  const { follower, look } = start();
+  const session = await open(follower, "one");
+  add("one", ...command("a"));
+  await look();
+  const files = (await import("node:fs/promises")).default;
+  const { syncBuiltinESMExports } = await import("node:module");
+  const { mock } = context.mock.method(files, "open");
+  syncBuiltinESMExports();
+  context.after(() => (mock.restore(), syncBuiltinESMExports()));
+  await look();
+  assert.equal(mock.callCount(), 0);
+  team.sessions.end(session, clock.now, null);
+  asked.length = 0;
+  await look();
+  assert.deepEqual(asked, []);
+});
+
+test("a long growth is read in steps, and the queue and the page go first", async (context) => {
+  const { root, clock, start, open, add, pathOf } = await world(context);
+  past(clock);
+  const { follower, look, names } = start();
+  await open(follower, "one");
+  const filler: Line = { type: "user", message: { content: "x".repeat(1000) } };
+  add("one", ...command("a"), ...Array.from({ length: 1500 }, () => filler), ...command("b"), notice(["a"], "completed"));
+  const order: string[] = [];
+  const reading = look().then(() => order.push("background"));
+  const busy = inTurn("queue", async () => void order.push("queue"));
+  const page = inTurn("page", async () => void order.push("page"));
+  await Promise.all([reading, busy, page]);
+  assert.deepEqual([order.at(-1), names()], ["background", ["work b"]]);
+  const step = await createClaudeBackground(root).read(join(root, "maple"), { conversation: "one", position: null, provenAtMilliseconds: 0, calls: [], works: [] });
+  assert.ok(step.kind === "read" && step.hasMore && Number(step.reading.position?.split(":")[0]) <= 256 * 1024);
+  assert.ok(statSync(pathOf("one")).size > 1024 * 1024);
+});
+
+test("the background waits for every other reading", async () => {
+  const order: string[] = [];
+  const say = (kind: "queue" | "page" | "background") => inTurn(kind, async () => void order.push(kind));
+  const first = Promise.withResolvers<void>();
+  const busy = inTurn("page", () => first.promise);
+  const all = [say("background"), say("page"), say("queue")];
+  first.resolve();
+  await Promise.all([busy, ...all]);
+  assert.deepEqual(order, ["queue", "page", "background"]);
+});
+
+test("a folder without conversations has nothing new, and an empty name isn't a file", async (context) => {
+  const root = temporaryFolder(context);
+  const files = createClaudeBackground(root);
+  assert.deepEqual(await files.createdAfter(join(root, "none"), 0), []);
+  assert.equal(await files.endOf(join(root, "none"), "one"), null);
+  await assert.rejects(files.endOf(root, "../one"));
+  rmSync(join(root, "none"), { recursive: true, force: true });
+});

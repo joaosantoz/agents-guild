@@ -11,7 +11,7 @@ const nothing: SavedTroubles = { ended: [], off: [], pairs: [], longWaits: [] };
 type OpenDelivery = BotQueue["deliveries"][number];
 type Given = Parameters<typeof linesOf>[0];
 
-const bot = (id: number, name = `bot${id}`, kind: "ready" | "asking" = "ready"): TeamSeen["bots"][number] => ({ id, project: 1, name, agent: "claude", folder: "/t", description: "", state: { kind }, address: `t${id}` });
+const bot = (id: number, name = `bot${id}`, kind: "ready" | "asking" = "ready"): TeamSeen["bots"][number] => ({ id, project: 1, name, agent: "claude", folder: "/t", description: "", state: { kind }, address: `t${id}`, background: { kind: "notKnown" } });
 const open = (id: number, changes: Partial<OpenDelivery>): OpenDelivery => ({ id, state: "waiting", createdAtMilliseconds: id, waitsBecause: null, ...changes }) as OpenDelivery;
 const queueOf = (changes: Partial<BotQueue>): BotQueue => ({ bot: 1, waiting: 0, deliveries: [], box: null, stoppedByFailures: null, ...changes });
 const box: BotQueue["box"] = { because: "typed text", address: "t1", createdAtMilliseconds: 1, seen: "x" };
