@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, cpSync, existsSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { once } from "node:events";
 import test, { type TestContext } from "node:test";
@@ -145,6 +145,30 @@ test("a problem at the start says what to do, and nothing is created", async (co
   context.after(() => used.close());
   await once(used, "listening");
   assert.match(failure(session, configure(session, { port: (used.address() as AddressInfo).port })), /^port: \d+ is in use/);
+});
+
+test("the server of a team owns its database, makes the copy of the day and closes it at the end", async (context) => {
+  const session = fakeSession(context);
+  const folder = `${session.folder}/team`;
+  const { stop, states } = await run(context, session, { team: { folder } });
+  await until(() => states.at(-1)?.terminals === "connected" && readdirSync(`${folder}/copies`).some((name) => /^team-[\d-]+\.db$/.test(name)));
+  assert.equal(failure(session, configure(session, { port: await freePort(), team: { folder } })), "team.folder: Another server already runs this team\n");
+  assert.equal(await stop("SIGTERM"), 0);
+  assert.deepEqual(readdirSync(folder).toSorted(), ["copies", "owner.db", "team.db"]);
+});
+
+test("a folder of the team that others can open stops the start", async (context) => {
+  const session = fakeSession(context);
+  mkdirSync(`${session.folder}/open`);
+  chmodSync(`${session.folder}/open`, 0o755);
+  assert.match(failure(session, configure(session, { port: await freePort(), team: { folder: `${session.folder}/open` } })), /^team\.folder: Other users can open .*chmod 700/);
+});
+
+test("without the team section no database is created", async (context) => {
+  const session = fakeSession(context);
+  const { states } = await run(context, session);
+  await until(() => states.at(-1)?.terminals === "connected");
+  assert.deepEqual(readdirSync(session.folder, { recursive: true }).filter((name) => /\.db|copies/.test(String(name))), []);
 });
 
 test("without the built page, the error says to build it", (context) => {

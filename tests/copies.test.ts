@@ -7,7 +7,7 @@ import { setImmediate, setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { tableWithFewerRows } from "../server/adapters/sqlite/rows.ts";
 import { openTeam, type OpenTeam } from "../server/adapters/sqlite/team.ts";
-import { afterCopy, dayOf, firstCopyState, needsCopy, retryAfterMilliseconds, type CopyOutcome } from "../server/core/team/daily-copy.ts";
+import { afterCopy, dayOf, firstCopyState, followDailyCopy, needsCopy, retryAfterMilliseconds, type CopyOutcome } from "../server/core/team/daily-copy.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 
 type Place = OpenTeam & { readonly folder: string; readonly copies: string; readonly path: string };
@@ -186,7 +186,7 @@ test("a copy is made once a day, and one that failed is tried again after 30 min
   const made = afterCopy(firstCopyState, { kind: "made", keptOldCopiesBecause: null }, morning).state;
   assert.ok(!needsCopy(made, new Date(2026, 11, 24, 23, 59).getTime()));
   assert.ok(needsCopy(made, new Date(2026, 11, 25).getTime()));
-  const failed = afterCopy(made, { kind: "failed" }, new Date(2026, 11, 25).getTime()).state;
+  const failed = afterCopy(made, { kind: "failed", reason: "x" }, new Date(2026, 11, 25).getTime()).state;
   assert.ok(!needsCopy(failed, new Date(2026, 11, 25).getTime() + retryAfterMilliseconds - 1));
   assert.ok(needsCopy(failed, new Date(2026, 11, 25).getTime() + retryAfterMilliseconds));
 });
@@ -194,7 +194,7 @@ test("a copy is made once a day, and one that failed is tried again after 30 min
 test("each problem is told once, and again only after it was solved", () => {
   const problem = { kind: "unreadable", file: "team-2026-12-01.db" } as const;
   const kept: CopyOutcome = { kind: "made", keptOldCopiesBecause: problem };
-  const outcomes: readonly CopyOutcome[] = [{ kind: "failed" }, { kind: "failed" }, kept, kept, { kind: "alreadyMade" }, kept, { kind: "made", keptOldCopiesBecause: null }, kept];
+  const outcomes: readonly CopyOutcome[] = [{ kind: "failed", reason: "one" }, { kind: "failed", reason: "two" }, kept, kept, { kind: "alreadyMade" }, kept, { kind: "made", keptOldCopiesBecause: null }, kept];
   let state = firstCopyState;
   const notices = outcomes.map((outcome) => {
     const next = afterCopy(state, outcome, 1);
@@ -202,4 +202,40 @@ test("each problem is told once, and again only after it was solved", () => {
     return next.notice?.kind ?? null;
   });
   assert.deepEqual(notices, ["copyFailed", null, "oldCopiesKept", null, null, null, null, "oldCopiesKept"]);
+});
+
+test("the server checks every minute, tells a failure once, and stops", async () => {
+  let time = new Date(2026, 11, 24, 23, 50).getTime();
+  let canceled = 0;
+  const checks: (() => void)[] = [];
+  const asked: string[] = [];
+  const told: string[] = [];
+  const copy = async (day: string) => {
+    asked.push(day);
+    if (asked.length < 3) throw new Error(`failure ${asked.length}`);
+    return { kind: "made", keptOldCopiesBecause: null } as const;
+  };
+  const after = (milliseconds: number, run: () => void) => {
+    assert.equal(milliseconds, 60_000);
+    checks.push(run);
+    return () => void (canceled += 1);
+  };
+  const following = followDailyCopy({ copy, now: () => time, after, tell: (notice) => void told.push(JSON.stringify(notice)) });
+  await setImmediate();
+  for (let minute = 0; minute < 90; minute += 1) {
+    time += 60_000;
+    checks.at(-1)?.();
+    await setImmediate();
+  }
+  assert.deepEqual(asked, ["2026-12-24", "2026-12-25", "2026-12-25"]);
+  assert.deepEqual(told, ['{"kind":"copyFailed","reason":"failure 1"}']);
+  assert.equal(checks.length, 91);
+  following.stop();
+  assert.equal(canceled, 1);
+});
+
+test("a server that stops in the middle of a copy doesn't check again", async () => {
+  const following = followDailyCopy({ copy: async () => ({ kind: "alreadyMade" }), now: () => 1, after: () => assert.fail("it waits for another check"), tell: () => assert.fail("it tells") });
+  following.stop();
+  await setImmediate();
 });
