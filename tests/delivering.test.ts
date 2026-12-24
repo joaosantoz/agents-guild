@@ -1,0 +1,302 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { type SendReport, TerminalsError } from "../server/core/ports/terminals.ts";
+import { complete, deliveringWorld, failed, interrupted } from "./delivering-world.ts";
+
+const minute = 60_000;
+
+test("a message goes out, arrives, and ends when the conversation is quiet for 2 s, and then the next one goes", async (context) => {
+  const world = await deliveringWorld(context);
+  world.fromUser("one", 1);
+  world.fromUser("two", 1);
+  await world.look(1);
+  assert.deepEqual(world.terminals.sent, [{ to: "t1", text: `<guild id="m1" from="user">\none\n</guild>`, onlyIfIdle: true }]);
+  assert.deepEqual(world.states(), ["sending", "waiting"]);
+  world.receives(1);
+  await world.look(1);
+  assert.deepEqual(world.states(), ["arrived", "waiting"]);
+  world.tell(1, { kind: "reply", text: "Hello" }, complete);
+  await world.look(1);
+  assert.equal(world.timers.size, 0);
+  world.status(1, "done");
+  await world.look(1);
+  await world.advance(1000);
+  assert.deepEqual(world.states(), ["arrived", "waiting"]);
+  await world.advance(2000);
+  assert.deepEqual(world.states(), ["finished", "sending"]);
+  assert.deepEqual(world.terminals.sent.map(({ onlyIfIdle }) => onlyIfIdle), [true, false]);
+  assert.deepEqual(world.rows("select author, author_bot, text from message where id = (select answer from delivery where id = 1)"), [["bot", 1, "Hello"]]);
+  assert.deepEqual(world.errors, []);
+});
+
+test("the last line that comes after the status is still part of the turn", async (context) => {
+  const world = await deliveringWorld(context);
+  world.fromUser("one", 1);
+  await world.look(1);
+  world.receives(1);
+  await world.look(1);
+  world.status(1, "done");
+  await world.look(1);
+  await world.advance(3000);
+  assert.deepEqual(world.states(), ["arrived"]);
+  world.tell(1, { kind: "reply", text: "late" }, complete);
+  await world.advance(5000);
+  assert.deepEqual(world.states(), ["finished"]);
+});
+
+test("without its mark, a send is in doubt after 20 s, nothing else goes out, and a late mark solves it", async (context) => {
+  const world = await deliveringWorld(context);
+  world.terminals.onSend = async () => ({ kind: "unconfirmed" });
+  world.fromUser("one", 1);
+  world.fromUser("two", 1);
+  await world.look(1);
+  await world.advance(19_000);
+  assert.deepEqual(world.states(), ["sending", "waiting"]);
+  await world.advance(2000);
+  assert.deepEqual([world.states(), world.reasons()[0]], [["unconfirmed", "waiting"], "no proof that it arrived"]);
+  assert.equal(world.timers.size, 0);
+  await world.look(1);
+  assert.equal(world.terminals.sent.length, 1);
+  world.receives(1);
+  await world.look(1);
+  assert.equal(world.states()[0], "arrived");
+});
+
+test("each safe refusal returns the message to the queue, which tries again after 5 s, and any other error looks for the mark", async (context) => {
+  for (const reason of ["blocked", "finished", "terminalNotFound", "machineNotFound", "notIdle"] as const) {
+    const world = await deliveringWorld(context, ["ana"]);
+    world.terminals.onSend = async () => ({ kind: "refused", reason });
+    world.fromUser("one", 1);
+    await world.look(1);
+    assert.deepEqual(world.states(), ["waiting"], reason);
+    world.terminals.onSend = async () => ({ kind: "started" });
+    await world.advance(4000);
+    assert.equal(world.terminals.sent.length, 1);
+    await world.advance(2000);
+    assert.deepEqual([world.states(), world.terminals.sent.length], [["sending"], 2]);
+  }
+  const world = await deliveringWorld(context, ["ana"]);
+  world.terminals.onSend = () => Promise.reject(new TerminalsError("timeout", false));
+  world.fromUser("one", 1);
+  await world.look(1);
+  assert.deepEqual(world.states(), ["sending"]);
+});
+
+test("nothing is typed when the terminal has text, is another one, asks, works, or the bot is paused, off or held", async (context) => {
+  const cases: Readonly<Record<string, (world: Awaited<ReturnType<typeof deliveringWorld>>) => void>> = {
+    text: (world) => world.typed.add("t1"),
+    created: (world) => world.write("update session set terminal_created_ms = 5 where id = 1"),
+    labels: (world) => world.terminals.change("t1", { labels: {} }),
+    program: (world) => world.terminals.change("t1", { isProgramRunning: false }),
+    working: (world) => world.status(1, "working"),
+    blocked: (world) => world.status(1, "blocked"),
+    unknown: (world) => world.status(1, "unknown"),
+    paused: (world) => world.team().queue.pause(1),
+    off: (world) => world.team().sessions.turnOff(1, null),
+    held: (world) => world.write("update session set held = 'stopped' where id = 1"),
+  };
+  for (const [name, change] of Object.entries(cases)) {
+    const world = await deliveringWorld(context, ["ana"]);
+    world.fromUser("one", 1);
+    change(world);
+    await world.look(1);
+    await world.advance(minute);
+    assert.deepEqual([world.terminals.sent, world.states(), world.errors], [[], ["waiting"], []], name);
+    assert.ok(world.terminals.reads <= 1, `${name} asked hc ${world.terminals.reads} times`);
+  }
+});
+
+test("text typed while the terminal is read stops the send", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  const read = world.terminals.read.bind(world.terminals);
+  world.terminals.read = async (address) => {
+    const terminal = await read(address);
+    world.typed.add("t1");
+    return terminal;
+  };
+  world.fromUser("one", 1);
+  await world.look(1);
+  assert.deepEqual([world.terminals.sent, world.states()], [[], ["waiting"]]);
+});
+
+test("an agent in done that began a turn by itself still receives the message, once, and the delivery ends right", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  world.status(1, "done");
+  world.fromUser("one", 1);
+  world.terminals.onSend = async () => {
+    world.status(1, "working");
+    return { kind: "started" };
+  };
+  await world.look(1);
+  world.tell(1, { kind: "reply", text: "of the other turn" });
+  world.receives(1);
+  await world.look(1);
+  world.tell(1, { kind: "reply", text: "right" }, complete);
+  world.status(1, "done");
+  await world.look(1);
+  await world.advance(5000);
+  assert.deepEqual([world.states(), world.terminals.sent.length], [["finished"], 1]);
+  assert.deepEqual(world.rows("select text from message where author = 'bot'"), [["right"]]);
+});
+
+test("a stopped turn, and one without an end for 20 s, hold the session, and the next message waits for the user", async (context) => {
+  for (const [entries, wait] of [[[interrupted], 3000], [[], 19_000]] as const) {
+    const world = await deliveringWorld(context, ["ana"]);
+    world.fromUser("one", 1);
+    world.fromUser("two", 1);
+    await world.look(1);
+    world.receives(1);
+    await world.look(1);
+    world.tell(1, ...entries);
+    world.status(1, "idle");
+    await world.look(1);
+    await world.advance(wait - 1500);
+    assert.deepEqual(world.states(), ["arrived", "waiting"]);
+    await world.advance(4000);
+    assert.deepEqual([world.states(), world.held(1), world.terminals.sent.length], [["interrupted", "waiting"], "stopped", 1]);
+    world.team().queue.emptyBox(1);
+    await world.look(1);
+    assert.deepEqual(world.states(), ["interrupted", "sending"]);
+  }
+});
+
+test("a terminal that ended ends its delivery with what the conversation says", async (context) => {
+  for (const [entries, state] of [[[complete], "finished"], [[failed(true)], "failed"], [[], "interrupted"], [[interrupted], "interrupted"]] as const) {
+    const world = await deliveringWorld(context, ["ana"]);
+    world.fromUser("one", 1);
+    await world.look(1);
+    world.receives(1);
+    await world.look(1);
+    world.tell(1, ...entries);
+    world.terminals.finish("t1", { reason: "exited", exitCode: 143 });
+    await world.look(1);
+    assert.deepEqual([world.states(), world.held(1)], [[state], null]);
+  }
+});
+
+test("a delivery of an ended session is solved, and the new session delivers the next message", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  world.fromUser("one", 1);
+  world.fromUser("two", 1);
+  await world.look(1);
+  world.terminals.finish("t1", { reason: "serverDied", exitCode: null });
+  world.team().sessions.end(1, world.clock.now, null);
+  world.openBot(1);
+  await world.look(1);
+  await world.advance(2000);
+  assert.deepEqual([world.states(), world.terminals.sent.map(({ to }) => to)], [["unconfirmed", "sending"], ["t1", "t2"]]);
+});
+
+test("an error of the model tries again after 1, 5 and 15 minutes with the text of the app, also after a restart", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  world.fromUser("one", 1);
+  world.fromUser("two", 1);
+  const turn = async (...entries: Parameters<typeof world.tell> extends [number, ...infer Rest] ? Rest : never) => {
+    world.receives(1);
+    await world.look(1);
+    world.tell(1, ...entries);
+    world.status(1, "error");
+    await world.look(1);
+    await world.advance(4000);
+  };
+  await world.look(1);
+  await turn(failed(true));
+  assert.deepEqual([world.states(), world.terminals.sent.length], [["arrived", "waiting"], 1]);
+  await world.advance(minute);
+  assert.match(world.terminals.sent.at(-1)?.text ?? "", /^<guild id="m\d+" from="app">\nGo on\.\n<\/guild>$/);
+  await turn(failed(true));
+  await world.stop();
+  await world.start();
+  await world.lookAtAll();
+  await world.advance(4 * minute);
+  assert.equal(world.terminals.sent.length, 2);
+  await world.advance(minute);
+  assert.equal(world.terminals.sent.length, 3);
+  await turn({ kind: "reply", text: "Done" }, complete);
+  assert.deepEqual([world.states(), world.terminals.sent.length], [["finished", "sending"], 4]);
+  assert.deepEqual(world.rows("select kind from mark where delivery = 1 order by place").flat(), ["message", "go on", "go on"]);
+});
+
+test("a server that returns never types again what it was sending, and finds the mark or stays in doubt", async (context) => {
+  for (const hasArrived of [true, false]) {
+    const world = await deliveringWorld(context, ["ana"]);
+    world.fromUser("one", 1);
+    await world.look(1);
+    if (hasArrived) world.receives(1);
+    await world.stop();
+    await world.start();
+    world.clock.now += minute;
+    await world.lookAtAll();
+    await world.advance(minute);
+    assert.deepEqual([world.states(), world.terminals.sent.length], [[hasArrived ? "arrived" : "unconfirmed"], 1]);
+  }
+});
+
+test("an arrived message that the conversation lost is in doubt, and one that can't be read stays as it is", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  world.fromUser("one", 1);
+  await world.look(1);
+  world.receives(1);
+  await world.look(1);
+  world.status(1, "idle");
+  world.broken.conversations = true;
+  await world.look(1);
+  await world.advance(minute);
+  assert.deepEqual([world.states(), new Set(world.errors).size], [["arrived"], 1]);
+  world.broken.conversations = false;
+  world.talk(1).length = 0;
+  await world.advance(minute);
+  assert.deepEqual([world.states(), world.reasons()], [["unconfirmed"], ["the conversation lost it"]]);
+});
+
+test("a bot whose send takes long, and one with an error, don't stop the others", async (context) => {
+  const world = await deliveringWorld(context);
+  world.terminals.onSend = ({ to }) => (to === "t1" ? new Promise((resolve) => setTimeout(resolve, 50, { kind: "started" })) : Promise.resolve({ kind: "started" }));
+  world.write("update session set address = 'not an address' where bot = 2");
+  world.fromUser("one", 1, 2, 3);
+  await world.look(1, 2, 3);
+  assert.deepEqual(world.terminals.sent.map(({ to }) => to), ["t1", "t3"]);
+  assert.deepEqual(world.states(), ["sending", "waiting", "sending"]);
+});
+
+test("the answer to a room, which can't be saved yet, stops neither its bot nor the others", async (context) => {
+  const world = await deliveringWorld(context);
+  assert.equal(world.team().rooms.createRoom({ project: 1, name: "plans", members: [1, 2] }, 1).kind, "created");
+  world.team().rooms.saveMessage({ room: 1, text: "@ana hello" }, world.clock.now);
+  await world.look(1);
+  assert.match(world.terminals.sent[0]?.text ?? "", /^<guild id="m1" room="plans">\nYou are ana/);
+  world.receives(1);
+  await world.look(1);
+  world.tell(1, { kind: "reply", text: "Hello" }, complete);
+  world.status(1, "idle");
+  await world.look(1);
+  await world.advance(minute);
+  assert.equal(world.states()[0], "arrived");
+  assert.deepEqual([...new Set(world.errors)], ["1 The answer of the delivery 1 belongs to a room, and rooms don't receive answers yet"]);
+  world.fromUser("one", 2);
+  await world.look(2);
+  assert.equal(world.states()[1], "sending");
+  world.terminals.finish("t1", { reason: "exited", exitCode: 143 });
+  world.team().sessions.end(1, world.clock.now, null);
+  world.openBot(1);
+  world.fromUser("two", 1);
+  await world.look(1);
+  assert.equal(world.states()[2], "sending");
+});
+
+test("two looks at the same bot never run together, and a stop waits for the send that began", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  const answer = Promise.withResolvers<SendReport>();
+  world.terminals.onSend = () => answer.promise;
+  world.fromUser("one", 1);
+  await world.look(1, 1, 1);
+  await world.look(1);
+  assert.equal(world.terminals.sent.length, 1);
+  const order: string[] = [];
+  const stopping = world.loop().stop().then(() => order.push("stopped"));
+  await world.settle();
+  order.push("answered");
+  answer.resolve({ kind: "refused", reason: "notIdle" });
+  await stopping;
+  assert.deepEqual([order, world.states(), world.timers.size], [["answered", "stopped"], ["waiting"], 0]);
+});

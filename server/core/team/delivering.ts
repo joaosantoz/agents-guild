@@ -108,9 +108,10 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     };
   }
 
-  async function type(terminal: Terminal, { delivery, text, from }: Letter): Promise<void> {
+  async function type(terminal: Terminal, { delivery, room, text, from }: Letter): Promise<void> {
     const { text: mark = "", kind = "message" } = delivery.marks.at(-1) ?? {};
-    const letter = kind === "goOn" ? textToSend(goOnText, { mark, from: "app" }) : textToSend(text, { mark, from });
+    const message = room === null ? textToSend(text, { mark, from }) : text;
+    const letter = kind === "goOn" ? textToSend(goOnText, { mark, from: "app" }) : message;
     const report = await terminals.send(terminal.session.address, letter, { onlyIfIdle: terminal.status?.state === "idle" }).catch((): SendReport => ({ kind: "unconfirmed" }));
     tell(delivery, { kind: "sendAnswered", mark, report });
   }
@@ -136,9 +137,15 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     if (!bot || !program) return null;
     const session = bot.session?.terminal;
     const place = { bot, program, terminal: session ? await terminals.read(session.address) : null };
+    const errors: unknown[] = [];
     const times: (number | null)[] = [];
-    for (const delivery of queue.openOf(id)) times.push(await follow(place, delivery));
-    return earliest([...times, times.some((time) => time !== null) ? null : await send(place)].filter((time) => time !== null));
+    for (const delivery of queue.openOf(id)) times.push(await follow(place, delivery).catch((error: unknown) => {
+      errors.push(error);
+      return null;
+    }));
+    const next = times.some((time) => time !== null) ? null : await send(place);
+    if (errors.length) throw errors[0];
+    return earliest([...times, next].filter((time) => time !== null));
   }
 
   async function run(id: number, work: Work): Promise<void> {
