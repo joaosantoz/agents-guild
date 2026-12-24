@@ -49,6 +49,7 @@ onUnmounted(() => (document.title = pageTitle(0)));
       <InboxLine v-for="line in lines" :key="line.key" :line="line" :refusal="refused?.line === line.key && !question ? refused.message : null" :is-sending="sending" :can-open="line.place !== null && canOpen(line.place)" @act="(action) => start(line.key, action)" @open="(place) => emit('open', place)" />
     </ul>
     <p v-else-if="known" class="empty">Nothing waits for you.</p>
+    <p v-if="known" class="empty">A question in the answer to something you typed in a terminal isn't listed here.</p>
     <ConfirmDialog
       v-if="question?.action.question"
       :key="question.action.label"
