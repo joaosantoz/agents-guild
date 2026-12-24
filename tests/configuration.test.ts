@@ -17,7 +17,7 @@ const refuses = (changes: object, field: string) => {
 };
 
 test("the smallest configuration receives the default values", () => {
-  assert.deepEqual(parseConfiguration(smallest), { port: 4317, allowedOrigins: ["http://127.0.0.1:4317"], hc: "hc", coder: null, agents: { droid: ["droid"] }, repositories: [] });
+  assert.deepEqual(parseConfiguration(smallest), { port: 4317, allowedOrigins: ["http://127.0.0.1:4317"], hc: "hc", coder: null, agents: { droid: ["droid"] }, repositories: [], team: null });
   assert.deepEqual(parseConfiguration({ ...smallest, port: 5000 }).allowedOrigins, ["http://127.0.0.1:5000"]);
 });
 
@@ -30,7 +30,7 @@ test("the example of the README is valid, and every value is kept", () => {
 test("an invalid value is refused with the name of the field", () => {
   [0, 65536, 1.5, "4317"].forEach((port) => refuses({ port }, "port"));
   refuses({ hc: "" }, "hc");
-  ["port", "allowedOrigins", "hc", "coder", "agents", "repositories"].forEach((field) => refuses({ [field]: null }, field));
+  ["port", "allowedOrigins", "hc", "coder", "agents", "repositories", "team"].forEach((field) => refuses({ [field]: null }, field));
   refuses({ allowedOrigins: [] }, "allowedOrigins");
   refuses({ allowedOrigins: "http://127.0.0.1:4317" }, "allowedOrigins");
   ["https://example.com/", "https://example.com/page", "ftp://example.com", "example.com", "*"].forEach((origin) => refuses({ allowedOrigins: ["http://127.0.0.1:4317", origin] }, "allowedOrigins[1]"));
@@ -43,6 +43,9 @@ test("an invalid value is refused with the name of the field", () => {
   refuses({ agents: { droid: [] } }, "agents.droid");
   refuses({ agents: { devin: ["devin", 1] } }, "agents.devin[1]");
   refuses({ repositories: {} }, "repositories");
+  refuses({ team: {} }, "team.folder");
+  refuses({ team: { folder: "team" } }, "team.folder");
+  refuses({ team: { folder: "/home/me/team", name: "one" } }, "team.name");
   refuses({ repositories: [repository, "example"] }, "repositories[1]");
   refuses({ repositories: [{ ...repository, name: " " }] }, "repositories[0].name");
   refuses({ repositories: [{ ...repository, path: "~/example" }] }, "repositories[0].path");
