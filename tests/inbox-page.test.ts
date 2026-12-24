@@ -4,7 +4,7 @@ import type { InboxLineView } from "../contract/inbox.ts";
 import type { BotQueue, OpenDelivery } from "../contract/queue.ts";
 import type { RoomView } from "../contract/rooms.ts";
 import type { BotView } from "../contract/team.ts";
-import { inboxNotices, type Known, mostItems, pageTitle, type ShownLine, shownLines } from "../web/inbox/lines.ts";
+import { inboxNotices, type Known, mostItems, pageTitle, type ShownLine, shownLines, textsBelow } from "../web/inbox/lines.ts";
 import { closeMessages } from "../web/inbox/requests.ts";
 
 const now = new Date(2026, 0, 5, 14, 0).getTime();
@@ -135,4 +135,9 @@ test("the page says when questions may be missing and when a bot has the name of
 
 test("the title of the tab has the number of lines, and none when nothing waits", () => {
   assert.deepEqual([pageTitle(0), pageTitle(3)], ["agents-guild", "(3) agents-guild"]);
+});
+
+test("the Inbox always says which questions it doesn't see, also when nothing waits", () => {
+  const unseen = "A question in the answer to something you typed in a terminal isn't listed here.";
+  assert.deepEqual([textsBelow(0), textsBelow(1)], [["Nothing waits for you.", unseen], [unseen]]);
 });

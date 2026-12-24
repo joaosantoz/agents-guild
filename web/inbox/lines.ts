@@ -203,3 +203,8 @@ export function inboxNotices({ areQuestionsKnown, botsWithNameOfUser }: InboxVie
 }
 
 export const pageTitle = (count: number): string => (count ? `(${count}) agents-guild` : "agents-guild");
+
+export function textsBelow(count: number): readonly string[] {
+  const unseen = "A question in the answer to something you typed in a terminal isn't listed here.";
+  return count ? [unseen] : ["Nothing waits for you.", unseen];
+}
