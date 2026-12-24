@@ -103,7 +103,7 @@ async function readStep(path: string, from: BackgroundReading): Promise<Backgrou
     const end = part && (await pointInSameFile(path, point, part.end));
     const found = part && foundIn(part.lines.map(({ text }) => text), { calls: from.calls, works: from.works });
     if (!part || !end || !found) return { kind: "notKnown" };
-    return { kind: "read", reading: part.lines.length ? { ...from, ...found, position: textFor(end) } : from, hasMore: part.hasMore };
+    return { kind: "read", reading: end.offset === point.offset ? from : { ...from, ...found, position: textFor(end) }, hasMore: part.hasMore };
   });
 }
 

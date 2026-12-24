@@ -67,6 +67,7 @@ export function followBackground({ store, programs, now, after, onChange, onErro
 
   function keep(bot: number, next: Followed): void {
     const before = followed.get(bot);
+    if (before && before.session > next.session) return;
     followed.set(bot, next);
     if (!isSame(before?.view ?? notKnown, next.view)) onChange();
   }

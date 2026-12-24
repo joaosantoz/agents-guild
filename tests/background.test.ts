@@ -543,3 +543,59 @@ test("a file created right after the folder was listed is found, and a quiet fol
   add("three", { type: "user" });
   assert.deepEqual((await created()).toSorted(), ["one", "three", "two"]);
 });
+
+const blob = (length: number) => ({ type: "api-request-blob", data: "x".repeat(length) });
+const longLines: Readonly<Record<string, readonly Line[]>> = {
+  "one line longer than a step": [blob(300_000)],
+  "a step with only long lines": Array.from({ length: 5 }, () => blob(100_000)),
+};
+Object.entries(longLines).forEach(([name, lines]) => {
+  test(`a reading passes lines that aren't used and finds the start after them: ${name}`, async (context) => {
+    let steps = 0;
+    const { clock, start, open, add } = await world(context, (files) => ({
+      ...files,
+      read: (folder, from) => {
+        steps += 1;
+        return steps > 20 ? assert.fail("the reading never ends") : files.read(folder, from);
+      },
+    }));
+    past(clock);
+    const { follower, look, names } = start();
+    await open(follower, "one");
+    add("one", ...lines, ...command("a"));
+    await look();
+    assert.deepEqual(names(), ["work a"]);
+  });
+});
+
+test("the position passes a growth without used lines, and stays before a line that is still cut", async (context) => {
+  const { root, add, pathOf } = await world(context);
+  const files = createClaudeBackground(root);
+  const read = async (position: string | null) => {
+    const step = await files.read(join(root, "maple"), { conversation: "one", position, provenAtMilliseconds: 0, calls: [], works: [] });
+    return step.kind === "read" ? { position: step.reading.position, hasMore: step.hasMore } : assert.fail("not known");
+  };
+  add("one", blob(100_000));
+  const { size } = statSync(pathOf("one"));
+  const first = await read(null);
+  assert.deepEqual([Number(first.position?.split(":")[0]), first.hasMore], [size, false]);
+  appendFileSync(pathOf("one"), JSON.stringify(blob(300_000)).slice(0, -5));
+  assert.deepEqual(await read(first.position), first);
+});
+
+test("a look of the session before that ends late doesn't take the place of the new one", async (context) => {
+  const late = Promise.withResolvers<void>();
+  let waits = false;
+  const { team, clock, start, open } = await world(context, (files) => ({ ...files, read: async (folder, from) => (waits && (await late.promise), files.read(folder, from)) }));
+  past(clock);
+  const { follower, look, view } = start();
+  const session = await open(follower, "one");
+  await look();
+  waits = true;
+  const looking = look();
+  team.sessions.end(session, clock.now, null);
+  await open(follower, "one");
+  late.resolve();
+  await looking;
+  assert.deepEqual(view(), { kind: "known", total: 0, works: [] });
+});
