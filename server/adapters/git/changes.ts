@@ -82,10 +82,14 @@ export function changesReader(terminals: Pick<Terminals, "run">) {
     const base = await run(["env", ...variables, "git", "cat-file", "-e", `${baseCommit}^{commit}`]);
     if (base.exitCode !== 0) return { kind: "unknownBase" };
 
-    const configured = await run(["git", "config", "--null", "--name-only", "--get-regexp", "^filter\\."]);
+    // A filter and a hook of the configuration are programs too, so each one is turned off by its name.
+    const configured = await run(["git", "config", "--null", "--name-only", "--get-regexp", "^(filter|hook)\\."]);
     if (configured.exitCode > 1) throw new TerminalsError("git config failed", true);
-    const filters = [...new Set(recordsOf(configured.output).map((key) => key.slice("filter.".length, key.lastIndexOf("."))))];
-    const off = filters.flatMap((name): typeof settings => [[`filter.${name}.clean`, ""], [`filter.${name}.smudge`, ""], [`filter.${name}.process`, ""], [`filter.${name}.required`, "false"]]);
+    const keys = recordsOf(configured.output);
+    const namesIn = (section: string) => [...new Set(keys.filter((key) => key.startsWith(`${section}.`) && key.lastIndexOf(".") > section.length).map((key) => key.slice(section.length + 1, key.lastIndexOf("."))))];
+    const filters = namesIn("filter");
+    const filtersOff = filters.flatMap((name): typeof settings => [[`filter.${name}.clean`, ""], [`filter.${name}.smudge`, ""], [`filter.${name}.process`, ""], [`filter.${name}.required`, "false"]]);
+    const off = [...filtersOff, ...namesIn("hook").map((name) => [`hook.${name}.enabled`, "false"] as const)];
     const entries = [...settings, ...off];
     const environment = ["env", ...variables, `GIT_CONFIG_COUNT=${entries.length}`, ...entries.flatMap(([key, value], index) => [`GIT_CONFIG_KEY_${index}=${key}`, `GIT_CONFIG_VALUE_${index}=${value}`])];
 

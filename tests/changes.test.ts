@@ -150,6 +150,10 @@ test("no program of the repository runs, and the lines of a filtered file aren't
   git("config", "diff.external", program);
   git("config", "diff.text.textconv", program);
   git("config", "core.fsmonitor", program);
+  for (const name of ["indexed", "a.b=c"]) {
+    git("config", `hook.${name}.command`, program);
+    git("config", `hook.${name}.event`, "post-index-change");
+  }
   writeFileSync(`${path}/.git/hooks/post-index-change`, readFileSync(program));
   chmodSync(`${path}/.git/hooks/post-index-change`, 0o700);
   writeFileSync(`${path}/.git/info/attributes`, "kept filter=large diff=text\nstored filter=a=b\nmoved diff=text\n");
