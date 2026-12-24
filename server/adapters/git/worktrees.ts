@@ -1,0 +1,82 @@
+import { TerminalsError, type CommandResult, type Terminals } from "../../core/ports/terminals.ts";
+import type { BranchUse, Creation, NewWorktree, RepositoryPlace, Worktrees } from "../../core/ports/worktrees.ts";
+
+const checkSeconds = 30;
+const creationSeconds = 600;
+const longestExplanation = 500;
+
+const branchReference = (branch: string) => `refs/heads/${branch}`;
+const withoutLastBreak = (text: string) => text.replace(/\n$/, "");
+
+function failed(command: string): never {
+  throw new Error(`${command} failed`);
+}
+
+function creationWithoutAnswer(error: unknown): Creation {
+  if (!(error instanceof TerminalsError) || !error.nothingHappened) return { kind: "unconfirmed" };
+  return { kind: "failed", explanation: "Git didn't start.", leftBranch: false, leftFolder: false };
+}
+
+function worktreeOf(branch: string, list: string): string | null {
+  const block = list.split("\n\n").find((text) => text.split("\n").includes(`branch ${branchReference(branch)}`));
+  return block?.split("\n").find((line) => line.startsWith("worktree "))?.slice("worktree ".length) ?? null;
+}
+
+export function createWorktrees(terminals: Pick<Terminals, "run">): Worktrees {
+  const check = (machine: string | null, ...command: readonly string[]) => terminals.run({ machine, directory: "/", command, timeoutSeconds: checkSeconds });
+  const git = ({ machine, path }: RepositoryPlace, ...options: readonly string[]) => terminals.run({ machine, directory: path, command: ["git", ...options], timeoutSeconds: checkSeconds });
+
+  async function isBranch(repository: RepositoryPlace, branch: string): Promise<boolean> {
+    const { exitCode } = await git(repository, "show-ref", "--verify", "--quiet", "--", branchReference(branch));
+    return exitCode < 2 ? exitCode === 0 : failed("git show-ref");
+  }
+
+  async function exists(machine: string | null, path: string): Promise<boolean> {
+    const [target, link] = await Promise.all([check(machine, "test", "-e", path), check(machine, "test", "-L", path)]);
+    if (target.exitCode > 1 || link.exitCode > 1) failed("test");
+    return target.exitCode === 0 || link.exitCode === 0;
+  }
+
+  async function realRoot(machine: string | null, root: string): Promise<string> {
+    const { exitCode, output } = await check(machine, "realpath", root);
+    if (exitCode === 0) return withoutLastBreak(output);
+    return (await exists(machine, root)) ? failed("realpath") : root;
+  }
+
+  async function checkBranch(repository: RepositoryPlace, branch: string): Promise<BranchUse> {
+    const { exitCode } = await git(repository, "check-ref-format", "--branch", branch);
+    if (exitCode !== 0) return { kind: "invalid" };
+    if (!(await isBranch(repository, branch))) return { kind: "free" };
+    const list = await git(repository, "worktree", "list", "--porcelain");
+    return { kind: "taken", worktreePath: list.exitCode === 0 ? worktreeOf(branch, list.output) : failed("git worktree list") };
+  }
+
+  async function whatWasLeft({ repository, branch, path }: NewWorktree, { errorOutput }: CommandResult): Promise<Creation> {
+    const [leftBranch, leftFolder] = await Promise.all([isBranch(repository, branch), exists(repository.machine, path)]);
+    return { kind: "failed", explanation: errorOutput.trim().slice(-longestExplanation), leftBranch, leftFolder };
+  }
+
+  return {
+    findBase: async (repository, reference) => {
+      const found = await git(repository, "rev-parse", "--verify", "--quiet", "--end-of-options", `${reference}^{commit}`);
+      if (found.exitCode === 1) return null;
+      const commit = withoutLastBreak(found.output);
+      if (found.exitCode !== 0 || !/^[0-9a-f]{40,64}$/.test(commit)) return failed("git rev-parse");
+      const shown = await git(repository, "show", "--no-patch", "--no-show-signature", "--format=%ct", commit);
+      const seconds = Number(shown.output.trim() || Number.NaN);
+      return shown.exitCode === 0 && Number.isInteger(seconds) ? { commit, committedAtMilliseconds: seconds * 1000 } : failed("git show");
+    },
+    checkBranch,
+    findFolder: async (machine, root, name) => {
+      const path = `${(await realRoot(machine, root)).replace(/\/$/, "")}/${name}`;
+      return { path, isTaken: await exists(machine, path) };
+    },
+    create: async (worktree) => {
+      const { repository, branch, baseCommit, path } = worktree;
+      const command = ["git", "worktree", "add", "-b", branch, "--", path, baseCommit];
+      const result = await terminals.run({ machine: repository.machine, directory: repository.path, command, timeoutSeconds: creationSeconds }).catch(creationWithoutAnswer);
+      if ("kind" in result) return result;
+      return result.exitCode === 0 ? { kind: "created" } : whatWasLeft(worktree, result).catch((): Creation => ({ kind: "unconfirmed" }));
+    },
+  };
+}
