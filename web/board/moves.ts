@@ -1,0 +1,49 @@
+import { type CardLineView, type CardPlace, cardPlaces } from "../../contract/board.ts";
+
+export type Move = { readonly place: CardPlace; readonly before: number | null };
+export type Direction = "up" | "down" | "left" | "right";
+
+type Lines = readonly CardLineView[];
+
+const columnOf = (lines: Lines, place: CardPlace): Lines => lines.filter((line) => line.place === place);
+const besideOf = (place: CardPlace, direction: "left" | "right") => cardPlaces[cardPlaces.indexOf(place) + (direction === "left" ? -1 : 1)];
+
+export function dropped(all: Lines, number: number, place: CardPlace, before: number | null): Move | null {
+  const card = all.find((line) => line.number === number);
+  if (!card || before === number) return null;
+  if (place === "done") return card.place === "done" ? null : { place, before: null };
+  if (card.place !== place) return { place, before };
+  const column = columnOf(all, place);
+  const following = column[column.indexOf(card) + 1]?.number ?? null;
+  return following === before ? null : { place, before };
+}
+
+export function stepped(all: Lines, shown: Lines, number: number, direction: Direction): Move | null {
+  const card = shown.find((line) => line.number === number);
+  if (!card) return null;
+  if (direction === "left" || direction === "right") {
+    const place = besideOf(card.place, direction);
+    return place ? { place, before: null } : null;
+  }
+  const column = columnOf(shown, card.place);
+  const passed = column[column.indexOf(card) + (direction === "up" ? -1 : 1)];
+  if (!passed || card.place === "done") return null;
+  if (direction === "up") return { place: card.place, before: passed.number };
+  const others = columnOf(all, card.place).filter((line) => line.number !== number);
+  const next = others[others.findIndex((line) => line.number === passed.number) + 1];
+  return { place: card.place, before: next?.number ?? null };
+}
+
+export function neighbour(shown: Lines, number: number, direction: Direction): number | null {
+  const card = shown.find((line) => line.number === number);
+  if (!card) return null;
+  const column = columnOf(shown, card.place);
+  const index = column.indexOf(card);
+  if (direction === "up" || direction === "down") return column[index + (direction === "up" ? -1 : 1)]?.number ?? null;
+  for (let place = besideOf(card.place, direction); place; place = besideOf(place, direction)) {
+    const next = columnOf(shown, place);
+    const found = next[Math.min(index, next.length - 1)];
+    if (found) return found.number;
+  }
+  return null;
+}
