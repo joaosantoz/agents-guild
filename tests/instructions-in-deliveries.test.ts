@@ -145,6 +145,17 @@ test("a file that returns to its first content is told, when the bot may have re
   }
 });
 
+test("a refused send doesn't change what the bot knows", async (context) => {
+  const { file, turn, send, change, claim } = await openedWith(context, "one");
+  file.digest = "two";
+  assert.ok(turn("a").includes(start));
+  file.digest = "three";
+  const { id } = send("b").delivery;
+  change(id, { kind: "sendAnswered", mark: "b", report: { kind: "refused", reason: "notIdle" } });
+  file.digest = "two";
+  assert.equal(claim("c").text, directText("c", "hello"));
+});
+
 test("without space the notice waits, and it enters before the notes", async (context) => {
   const { file, turn, note, parts, place } = await openedWith(context, "one");
   file.digest = "two";

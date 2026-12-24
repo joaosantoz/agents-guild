@@ -66,12 +66,12 @@ async function serve(root, program, point) {
   const second = () => team.queue.openOf(1).some(({ id }) => id === 2);
   const queue = {
     ...team.queue,
-    claim: (bot, choose, now) =>
+    claim: (bot, choose, now, instructions) =>
       team.queue.claim(bot, (line) => {
         const choice = choose(line);
         if (point === "before-claim" && choice.claimed?.delivery.id === 2) crash();
         return choice;
-      }, now),
+      }, now, instructions),
     change: (delivery, decide, now) => {
       if (point === "after-arrival" && delivery === 2 && decide(team.queue.openOf(1)[0], now)?.delivery.state === "arrived") crash();
       if (point === "after-answer" && delivery === 2 && decide(team.queue.openOf(1)[0], now)?.delivery.state === "finished") crash();
