@@ -14,20 +14,22 @@ flowchart TD
   G1 --> U["Some days of real use"]
   D3 --> U
   D4 --> U
-  G2 --> T1
-  G0{{"G0: what the workspace has"}} --> T1
-  U --> T1["Team 1: server and queue in the workspace"]
+  D1 --> T1["Team 1: server and queue, tried on the Mac"]
   T1 --> T2["Team 2: rooms, with two or three bots"]
-  T2 --> T3["Team 3: board"]
+  T1 --> T3["Team 3: board"]
+  T1 --> W["A team in the workspace, with Droid and Devin"]
+  G2 --> W
+  G0{{"G0: what the workspace has"}} --> W
+  U --> W
 ```
 
-A gate is a test that can change the plan. The stage after it doesn't begin before its result is written in this file.
+A gate is a test that can change the plan. What comes after it in the diagram doesn't begin before its result is written in this file.
 
 ## Gates
 
 ### G0: what the workspace has
 
-`scripts/check-workspace` runs there before Team 1, the first stage with the server in the workspace. The server of version 1 runs on the Mac, and needs only `hc` and the agents there. The script is one `sh` file without dependencies, it changes nothing, and it prints one line for each check, with only `passed` or `failed`. It never prints a path, a version, a name or the output of another program, so its result can be shared.
+`scripts/check-workspace` runs there before a team does, because that is the first time that the server runs in the workspace. The server of version 1 runs on the Mac, and needs only `hc` and the agents there. The script is one `sh` file without dependencies, it changes nothing, and it prints one line for each check, with only `passed` or `failed`. It never prints a path, a version, a name or the output of another program, so its result can be shared.
 
 | Check | Passes if |
 | --- | --- |
@@ -59,9 +61,16 @@ The gate measures the time between a key and its letter, 50 times in each place.
 
 ### G2: messages survive a stop of the workspace
 
-The prototype in [probes/queue-after-a-crash.mjs](probes/queue-after-a-crash.mjs) passed with a stand-in for the agent. The gate repeats it with one Droid and one Devin, numbered messages, and a workspace that really stops before saving `sending`, between saving and sending, between sending and confirming, and after the answer. Then only the server stops, in the same moments, with the agents in the middle of a turn.
+The prototype in [probes/queue-after-a-crash.mjs](probes/queue-after-a-crash.mjs) passed with a stand-in for the agent. The gate repeats it with one Droid and one Devin, messages with a mark, and a workspace that really stops before saving `sending`, between saving and sending, between sending and confirming, and after the answer. Then only the server stops, in the same moments, with the agents in the middle of a turn.
 
-Passes if no message is repeated, none disappears without being marked as "not confirmed", and none reaches a shell. The same session answers three questions: how each agent goes back to its conversation, if Devin stops with one Esc, and if a stopped message returns to the text box.
+Passes if no message is repeated, none disappears without being marked as "not confirmed", and none reaches a shell. The same session answers these questions:
+
+- how each agent goes back to its conversation, and if the server can choose the id of a new one
+- if Devin stops with one Esc
+- if a stopped message returns to the text box
+- if a command such as `/clear` starts another conversation
+- how long the last line of a turn comes after the status
+- what an error of the model leaves in the conversation and in the box
 
 If it fails because the conversation file doesn't show the message in time, the queue has to wait for the status of the agent as its only proof, and the design goes back to review.
 
@@ -91,15 +100,15 @@ After 1, pull requests 2 and 3 can be written at the same time. After 4, so can 
 
 ## Team
 
-These stages get their own pull requests after G2 and the days of real use, because both can change them.
+The stages are built and tried on the Mac, with a stand-in for the agent and with Claude Code and a made-up API. The gates and the days of real use come before a team works in the workspace, and before a Droid or a Devin enters one. They can still change what was built: until then, everything about Droid and Devin in these stages is not tested. Team 2 and Team 3 can be built at the same time.
 
 | Stage | Content |
 | --- | --- |
-| Team 1 | store with migrations and a daily copy, one queue, reading of the conversations of Droid and Devin, bots with folder and instructions, the `team` command |
+| Team 1 | store with migrations and a daily copy, one queue, reading of the conversations of Claude Code, Droid and Devin, bots with folder and instructions, the `team` command |
 | Team 2 | rooms, calls by `@name`, limit of calls shown on the screen, team notes |
 | Team 3 | board: cards, conditions, waits between cards |
 
-Team 1 needs the repository that receives the daily copy. It begins with two or three bots, because all of them share the processor and the memory of one workspace.
+A team in the workspace needs the repository that receives the daily copy. It begins with two or three bots, because all of them share the processor and the memory of one workspace.
 
 ## Tests
 
