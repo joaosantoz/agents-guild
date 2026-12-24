@@ -1,26 +1,62 @@
-import type { ConversationEntry } from "../../contract/conversation.ts";
+import type { ConversationAuthor, ConversationEntry, SentState } from "../../contract/conversation.ts";
 import type { Conversation } from "./model.ts";
 
-export type Shown = { readonly id: string; readonly from: string; readonly text: string; readonly cut: string | null; readonly atMilliseconds: number; readonly isReply: boolean };
+export type Said = { readonly kind: "said"; readonly id: string; readonly from: string; readonly state: string | null; readonly text: string; readonly cut: string | null; readonly atMilliseconds: number; readonly isReply: boolean };
+export type Steps = { readonly kind: "steps"; readonly id: string; readonly titles: readonly { readonly id: string; readonly title: string }[] };
+export type Shown = Said | Steps;
 
 const endings = { interrupted: "The turn was interrupted.", failed: "The turn failed." } as const;
 
-function fromOf(kind: "message" | "room" | "typed" | "reply", botName: string): string {
-  if (kind === "reply") return botName;
-  if (kind === "typed") return "Typed in the terminal";
-  return kind === "room" ? "From a room" : "Sent through the app";
+const stateNames: Readonly<Record<SentState, string | null>> = {
+  waiting: "Waiting to be sent",
+  sending: "Being sent",
+  arrived: "Arrived",
+  unconfirmed: "Not confirmed",
+  finished: null,
+  failed: "Failed",
+  interrupted: "Interrupted",
+  cancelled: "Cancelled",
+};
+
+function authorName(author: ConversationAuthor): string {
+  if (author.kind === "bot") return author.name;
+  return author.kind === "user" ? "You" : "The app";
 }
 
-export function shownOf(entry: ConversationEntry, botName: string): Shown | null {
+type Spoken = Exclude<ConversationEntry, { readonly kind: "step" | "ended" }>;
+
+function fromOf(entry: Spoken, botName: string): string {
+  if (entry.kind === "room") return `Room ${entry.roomName}`;
+  if (entry.kind === "message") return authorName(entry.author);
+  return entry.kind === "reply" ? botName : "Typed in the terminal";
+}
+
+function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" }>, botName: string): Said | null {
   const { id, atMilliseconds } = entry;
-  if (entry.kind === "step") return null;
+  const common = { kind: "said", id, atMilliseconds, state: null, cut: null, isReply: false } as const;
   if (entry.kind === "ended") {
     if (entry.how === "complete") return null;
-    const text = entry.reason ? `${endings[entry.how]} ${entry.reason}` : endings[entry.how];
-    return { id, atMilliseconds, from: "", text, cut: null, isReply: false };
+    return { ...common, from: "", text: entry.reason ? `${endings[entry.how]} ${entry.reason}` : endings[entry.how] };
   }
   const cut = entry.cutFrom === null ? null : `Only the start is shown: the whole text has ${entry.cutFrom.toLocaleString("en")} characters.`;
-  return { id, atMilliseconds, from: fromOf(entry.kind, botName), text: entry.text, cut, isReply: entry.kind === "reply" };
+  const state = "state" in entry ? stateNames[entry.state] : null;
+  return { ...common, from: fromOf(entry, botName), state, text: entry.text, cut, isReply: entry.kind === "reply" };
+}
+
+export function shownOf(entries: readonly ConversationEntry[], botName: string): readonly Shown[] {
+  const shown: Shown[] = [];
+  for (const entry of entries) {
+    if (entry.kind !== "step") {
+      const said = saidOf(entry, botName);
+      if (said) shown.push(said);
+      continue;
+    }
+    const step = { id: entry.id, title: entry.title };
+    const last = shown.at(-1);
+    if (last?.kind === "steps") shown[shown.length - 1] = { ...last, titles: [...last.titles, step] };
+    else shown.push({ kind: "steps", id: entry.id, titles: [step] });
+  }
+  return shown;
 }
 
 export function emptyText({ isLoaded, entries, newer, older, problem }: Conversation): string | null {

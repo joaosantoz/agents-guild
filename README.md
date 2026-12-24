@@ -75,9 +75,9 @@ In a server with a team, the `Conversation` button of a bot shows what was said 
 
 New text appears within a few seconds. If you are reading above the end, the page doesn't move and shows a `New text below` button.
 
-Each text says where it came from: typed in the terminal, sent through the app, from a room, or written by the bot. The page shows it as plain text, so HTML and links in it do nothing. It shows only the start of a text over 64 KB and says how long the whole text is.
+Each text says where it came from: typed in the terminal, sent by you, by the app or by another bot, from a room, or written by the bot itself. A message that didn't finish also says its state, such as `Not confirmed` or `Failed`. The steps of a turn are closed in one line that you can open. The page shows it as plain text, so HTML and links in it do nothing. It shows only the start of a text over 64 KB and says how long the whole text is.
 
-The page doesn't show the steps of a turn, who sent a message or whether it arrived. It doesn't read work that the bot does in the background, so it can't say if there is any.
+The page doesn't read work that the bot does in the background, so it can't say if there is any.
 
 ## Board
 
