@@ -121,9 +121,18 @@ test("the labels say the title and the column of the keys that exist, of any pro
   await send("board/2/cards", proposal({ title: "other" }));
   await send("board/1/cards", proposal({ title: "gone" }));
   await send("board/1/cards/2/remove", { version: 1 });
-  const answer = (await send("board/labels?keys=ONE-1,TWO-1,ONE-2,ONE-9,NOT-1,x")).body as unknown as { labels: object[] };
+  const answer = (await send("board/labels?key=ONE-1&key=TWO-1&key=ONE-2&key=ONE-9&key=NOT-1&key=x")).body as unknown as { labels: object[] };
   assert.deepEqual(answer.labels, [
     { key: "ONE-1", project: 1, number: 1, title: "first", place: "backlog" },
     { key: "TWO-1", project: 2, number: 1, title: "other", place: "backlog" },
   ]);
+});
+
+test("the labels take each key whole, commas and spaces included, and at most 100", async (context) => {
+  const { send } = await boardServer(context);
+  await send("team/projects", { name: "three", cardPrefix: "A,B C" });
+  await send("board/3/cards", proposal({ title: "third" }));
+  const asked = async (keys: readonly string[]) => ((await send(`board/labels?${new URLSearchParams(keys.map((key) => ["key", key]))}`)).body as unknown as { labels: { key: string }[] }).labels.map(({ key }) => key);
+  const unknown = Array.from({ length: 100 }, (_, index) => `ONE-${index + 1}`);
+  assert.deepEqual([await asked(["A,B C-1"]), await asked([...unknown.slice(1), "A,B C-1"]), await asked([...unknown, "A,B C-1"])], [["A,B C-1"], ["A,B C-1"], []]);
 });

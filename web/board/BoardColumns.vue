@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef } from "vue";
+import { computed, nextTick, onUnmounted, ref, useTemplateRef } from "vue";
 import { type BoardListAnswer, type CardPlace, cardPlaces, cardPriorities } from "../../contract/board.ts";
-import { everything, type Filter, filtered, isFiltering } from "./filter.ts";
+import ColumnCards from "./ColumnCards.vue";
+import { everything, type Filter, filtered, isFiltering, typedText } from "./filter.ts";
 import type { BoardModel } from "./model.ts";
 import { type Direction, dropped, type Move, neighbour, stepped } from "./moves.ts";
-import { authorName, type Names, placeNames } from "./text.ts";
+import { type Names, placeNames } from "./text.ts";
 
 const { model, list, prefix, bots, botName } = defineProps<{ readonly model: BoardModel; readonly list: BoardListAnswer; readonly prefix: string; readonly bots: readonly { readonly id: number; readonly name: string }[]; readonly botName: Names }>();
 
@@ -12,6 +13,9 @@ const directions: Readonly<Record<string, Direction>> = { ArrowUp: "up", ArrowDo
 
 const area = useTemplateRef("area");
 const filter = ref<Filter>(everything);
+const search = useTemplateRef("search");
+const typed = typedText((text) => narrow({ text }));
+onUnmounted(typed.drop);
 let dragged: number | null = null;
 
 const shown = computed(() => filtered(list.lines, filter.value, prefix));
@@ -30,7 +34,12 @@ function narrow(changes: Partial<Filter>): void {
   filter.value = { ...filter.value, ...changes };
 }
 
-const namesOf = ({ bot, approval }: BoardListAnswer["lines"][number]) => `${bot === null ? "" : botName(bot)} ${approval ? authorName(approval.author, botName) : ""}`;
+function clear(): void {
+  typed.drop();
+  if (search.value) search.value.value = "";
+  filter.value = everything;
+}
+
 const cardOf = (number: number) => area.value?.querySelector<HTMLButtonElement>(`[data-card="${number}"]`);
 const valueIn = (event: Event) => (event.target as HTMLInputElement | HTMLSelectElement).value;
 const botIn = (value: string) => (value === "any" || value === "none" ? value : Number(value));
@@ -71,7 +80,7 @@ function drop(event: DragEvent, place: CardPlace, before: number | null): void {
 <template>
   <div ref="area">
     <div class="filters" role="search">
-      <input type="search" :value="filter.text" aria-label="Filter by title or key" placeholder="Title or key" @input="narrow({ text: valueIn($event) })" />
+      <input ref="search" type="search" aria-label="Filter by title or key" placeholder="Title or key" @input="typed.write(valueIn($event))" @keydown.enter="typed.flush()" />
       <select :value="filter.bot" aria-label="Filter by bot" @change="narrow({ bot: botIn(valueIn($event)) })">
         <option value="any">Any bot</option>
         <option value="none">No bot</option>
@@ -81,23 +90,14 @@ function drop(event: DragEvent, place: CardPlace, before: number | null): void {
         <option value="any">Any priority</option>
         <option v-for="priority in cardPriorities" :key="priority">{{ priority }}</option>
       </select>
-      <button v-if="isFiltering(filter)" type="button" class="link" @click="filter = everything">Clear</button>
+      <button v-if="isFiltering(filter)" type="button" class="link" @click="clear">Clear</button>
     </div>
     <p v-if="isFiltering(filter) && doneLeft > 0" class="details">The filter doesn't look at the older cards of Done that aren't loaded.</p>
     <div class="columns">
       <section v-for="{ place, all, lines, count } in columns" :key="place" :aria-label="placeNames[place]" class="column" @dragover="hover" @drop="drop($event, place, null)">
         <h3>{{ placeNames[place] }} ({{ count }})</h3>
         <p v-if="!lines.length" class="empty">No cards.</p>
-        <ul>
-          <li v-for="line in all" v-show="visible.has(line.number)" :key="line.number" v-memo="[line.version, line.approval?.hasChangedSince, namesOf(line), prefix, visible.has(line.number)]" draggable="true" @dragstart="drag($event, line.number)" @dragend="dragged = null" @drop.stop="drop($event, place, line.number)">
-            <button type="button" class="card" :data-card="line.number" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight" @click="model.open(line.number)" @keydown="press($event, line.number)">
-              <span class="details">{{ prefix }}-{{ line.number }}</span>
-              <span class="name">{{ line.title }}</span>
-              <span class="details">{{ line.bot === null ? "No bot" : botName(line.bot) }}<template v-if="line.priority">, {{ line.priority }}</template><template v-if="line.isFixed">, fixed</template></span>
-              <span v-if="line.approval" :class="['details', { review: line.approval.hasChangedSince }]">Approved by {{ authorName(line.approval.author, botName) }}<template v-if="line.approval.hasChangedSince">, changed after that</template></span>
-            </button>
-          </li>
-        </ul>
+        <ColumnCards :lines="all" :visible="visible" :prefix="prefix" :bot-name="botName" @open="model.open" @press="press" @drag="drag" @drag-end="dragged = null" @drop-on="(event, before) => drop(event, place, before)" />
         <button v-if="place === 'done' && doneLeft > 0" type="button" class="link" @click="model.showMoreDone()">Show more ({{ doneLeft }} older)</button>
       </section>
     </div>

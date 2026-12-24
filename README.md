@@ -77,9 +77,9 @@ Open a card to read, edit, comment on, move, approve or remove it, or to fix it 
 
 Drag a card to another column, or onto a card to put it above that one. With the keyboard, the arrows go from card to card and Alt with an arrow moves the card. An open card has the `Column` list and the `Move up` and `Move down` buttons. Done has no order of its own, because it shows the newest first.
 
-The filters above the columns narrow the cards by title or key, bot and priority. They don't look at the older cards of Done that you haven't loaded.
+The filters above the columns narrow the cards by title or key, bot and priority. The text filters when you stop typing, or as soon as you press Enter. The filters don't look at older cards of Done that you haven't loaded.
 
-A card key in the texts of a card, such as `WEB-12`, shows with the title and column of that card, and a click opens it. In comments and reasons the label takes the place of the key. For the title, details and "done when", the labels show below the fields. A key in code or in a link stays as text, and so does a key of no card.
+When a text of a card names another card by its key, such as `WEB-12`, the page shows that card's title and column, and a click opens it. In comments and reasons this label replaces the key. For the title, details and "done when", it shows below the fields. A key inside code or a link stays as text, and so does a key that no card has.
 
 A change that a bot makes appears without a reload. A field that you are editing keeps your text, and the page shows below it what is on the card now.
 

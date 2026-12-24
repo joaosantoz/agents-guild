@@ -23,13 +23,14 @@ const lines = computed(() => model.list.value?.lines ?? []);
 const up = computed(() => stepped(lines.value, lines.value, card.number, "up"));
 const down = computed(() => stepped(lines.value, lines.value, card.number, "down"));
 const inTexts = computed(() => mentioned([card.card.title, card.card.details, card.card.doneWhen], prefixes));
-const allMentioned = computed(() => mentioned([...inTexts.value, ...card.history.flatMap(({ value, reason }) => [value ?? "", reason ?? ""])], prefixes).join(" "));
+const allMentioned = computed(() => mentioned([...inTexts.value, ...card.history.flatMap(({ value, reason }) => [value ?? "", reason ?? ""])], prefixes));
+const askedFor = computed(() => JSON.stringify(allMentioned.value));
 
 function follow(label: CardLabel): void {
   void model.follow(label.project, label.number);
 }
 
-watch(() => [allMentioned.value, model.list.value] as const, ([keys]) => void model.readLabels(keys ? keys.split(" ") : []), { immediate: true });
+watch(() => [askedFor.value, model.list.value] as const, () => void model.readLabels(allMentioned.value), { immediate: true });
 
 const theirs = (name: Field) => ({ title: card.card.title, details: card.card.details, doneWhen: card.card.doneWhen, priority: card.card.priority, cardKind: card.card.kind })[name] || "(empty)";
 const valueIn = (event: Event) => (event.target as HTMLInputElement | HTMLSelectElement).value;
@@ -103,7 +104,7 @@ onMounted(() => dialog.value?.showModal());
         </label>
       </fieldset>
       <p v-if="inTexts.some((mention) => labels.has(mention))" class="mentions">
-        Cards mentioned: <MentionText :text="inTexts.join(' ')" :prefixes="prefixes" :labels="labels" @open="follow" />
+        Cards mentioned: <template v-for="mention in inTexts" :key="mention"> <MentionText :text="mention" :prefixes="prefixes" :labels="labels" @open="follow" /></template>
       </p>
       <div v-for="name in card.draft.changedUnder" :key="name" class="theirs">
         <p>{{ fieldNames[name] }} changed while you were writing. Now on the card:</p>

@@ -1,6 +1,6 @@
 export type Segment = { readonly text: string; readonly key: string | null };
 
-const codeAndLinks = /(```[\s\S]*?(?:```|$)|`[^`\n]*`|\[[^\]\n]*\]\([^)\n]*\)|\b[a-z][a-z0-9+.-]*:\/\/\S+|\bwww\.\S+)/i;
+const codeAndLinks = /(```[\s\S]*?(?:```|$)|`[^`\n]*`|\[[^\]\n]{0,300}\]\([^)\n]{0,1000}\)|\b[a-z][a-z0-9+.-]{0,30}:\/\/\S+|\bwww\.\S+)/i;
 const symbols = /[.*+?^${}()|[\]\\]/g;
 
 export function segments(text: string, prefixes: readonly string[]): readonly Segment[] {

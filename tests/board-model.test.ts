@@ -326,3 +326,41 @@ test("a label of another project opens the card there", async () => {
   await last("card").answer(done<CardAnswer>({ card: card(5, { project: 2 }), history: [] }));
   assert.equal(model.opened.value?.number, 5);
 });
+
+async function listed() {
+  const world = board();
+  void world.model.show(1);
+  await world.last("list").answer(done({ ...lines, lines: [line] }));
+  return world;
+}
+
+test("after a move the list is read again, and only then another card moves", async () => {
+  const { model, last, sent } = await listed();
+  void model.move(1, { place: "todo", before: null });
+  await last("act").answer(done({ card: null }));
+  assert.equal(sent("list").length, 2);
+  void model.move(1, { place: "doing", before: null });
+  assert.equal(sent("act").length, 1);
+  await last("list").answer(done({ ...lines, lines: [line] }));
+  void model.move(1, { place: "doing", before: null });
+  assert.equal(sent("act").length, 2);
+});
+
+test("a move answered after the project changed shows nothing there", async () => {
+  const { model, last, sent } = await listed();
+  void model.move(1, { place: "todo", before: null });
+  void model.show(2);
+  await last("act").answer({ kind: "noAnswer" });
+  assert.deepEqual([model.moveProblem.value, sent("list").length], ["", 2]);
+});
+
+test("the labels leave with the keys, and stay when they can't be read", async () => {
+  const { model, last } = await listed();
+  void model.readLabels(["A-1"]);
+  await last("labels").answer(label("one"));
+  void model.readLabels(["A-1"]);
+  await last("labels").answer({ kind: "noAnswer" });
+  assert.equal(model.labels.value.size, 1);
+  void model.readLabels([]);
+  assert.equal(model.labels.value.size, 0);
+});

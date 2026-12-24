@@ -26,7 +26,7 @@ export type BoardRequests = ReturnType<typeof boardRequests>;
 export function boardRequests(ask: Ask) {
   return {
     list: (project: number, doneShown: number) => request<BoardListAnswer>(ask, `${project}?done=${doneShown}`),
-    labels: (keys: readonly string[]) => request<CardLabelsAnswer>(ask, `labels?keys=${encodeURIComponent(keys.slice(0, 100).join(","))}`),
+    labels: (keys: readonly string[]) => request<CardLabelsAnswer>(ask, `labels?${new URLSearchParams(keys.slice(0, 100).map((key): [string, string] => ["key", key]))}`),
     card: (project: number, number: number) => request<CardAnswer>(ask, `${project}/cards/${number}`),
     create: (project: number, body: object) => request<{ readonly card: CardDetailsView }>(ask, `${project}/cards`, body),
     act: (project: number, number: number, action: string, body: object) => request<{ readonly card: CardDetailsView | null }>(ask, `${project}/cards/${number}/${action}`, body),

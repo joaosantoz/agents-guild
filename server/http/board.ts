@@ -122,7 +122,7 @@ export function boardRoutes(page: BoardPage): readonly Route[] {
     {
       method: "GET",
       pattern: "/api/board/labels",
-      answer: ({ query }) => ({ status: 200, body: { labels: page.labels((query.get("keys") ?? "").split(",").slice(0, mostLabels)) } satisfies CardLabelsAnswer }),
+      answer: ({ query }) => ({ status: 200, body: { labels: page.labels(query.getAll("key").slice(0, mostLabels)) } satisfies CardLabelsAnswer }),
     },
     {
       method: "GET",

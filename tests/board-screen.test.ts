@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { CardLineView } from "../contract/board.ts";
-import { everything, filtered, isFiltering } from "../web/board/filter.ts";
+import { everything, filtered, isFiltering, typedText } from "../web/board/filter.ts";
 import { mentioned, segments } from "../web/board/mentions.ts";
 import { dropped, neighbour, stepped } from "../web/board/moves.ts";
 
@@ -43,4 +43,34 @@ test("a key of a project is found in a text, and not in code or links", () => {
   assert.deepEqual(keys("```\nWEB-1"), []);
   const text = "a WEB-1 `WEB-2` b";
   assert.equal(segments(text, ["WEB"]).map((segment) => segment.text).join(""), text);
+});
+
+test("the typed text filters after a pause, and at once with Enter or when emptied", (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const applied: string[] = [];
+  const typed = typedText((text) => applied.push(text));
+  typed.write("o");
+  context.mock.timers.tick(99);
+  typed.write("or");
+  context.mock.timers.tick(99);
+  assert.deepEqual(applied, []);
+  context.mock.timers.tick(1);
+  typed.write("ord");
+  typed.flush();
+  typed.write("orde");
+  typed.write("");
+  typed.write("x");
+  typed.drop();
+  context.mock.timers.tick(500);
+  assert.deepEqual(applied, ["or", "ord", ""]);
+});
+
+test("with a filter, a card goes right below the next card that is shown, not to the end", () => {
+  const column = [1, 2, 3, 4].map((number) => line(number, "todo"));
+  assert.deepEqual(stepped(column, column.slice(0, 2), 1, "down"), columnTodo(3));
+});
+
+test("a prefix with a space or a comma is found, and a link text over its limit isn't a link", () => {
+  assert.deepEqual(mentioned(["see MY APP-1 and A,B-2"], ["MY APP", "A,B"]), ["MY APP-1", "A,B-2"]);
+  assert.deepEqual([mentioned([`[${"x".repeat(100)} WEB-1](u)`], ["WEB"]), mentioned([`[${"x".repeat(400)} WEB-1](u)`], ["WEB"])], [[], ["WEB-1"]]);
 });

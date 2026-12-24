@@ -17,3 +17,25 @@ export function filtered(lines: readonly CardLineView[], { text, bot, priority }
     (line) => `${prefix}-${line.number} ${line.title}`.toLowerCase().includes(wanted) && (bot === "any" || line.bot === wantedBot) && (priority === "any" || line.priority === priority),
   );
 }
+
+const pauseBeforeFiltering = 100;
+
+export function typedText(apply: (text: string) => void) {
+  let text = "";
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const drop = (): void => clearTimeout(timer);
+  const flush = (): void => {
+    drop();
+    apply(text);
+  };
+  return {
+    write: (next: string): void => {
+      text = next;
+      drop();
+      if (next === "") return flush();
+      timer = setTimeout(flush, pauseBeforeFiltering);
+    },
+    flush,
+    drop,
+  };
+}
