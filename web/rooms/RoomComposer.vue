@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, shallowRef, watch } from "vue";
 import type { RoomCallsAnswer } from "../../contract/rooms.ts";
+import type { Ask } from "../connection.ts";
 import { keptDraft, notKeptText } from "../drafts.ts";
+import type { SuggestedProject } from "../suggestions/model.ts";
+import SuggestingField from "../suggestions/SuggestingField.vue";
 import { createRoomDraft, type Draft } from "./draft.ts";
 import type { RoomRequests } from "./requests.ts";
 import { callsText, type NameOf } from "./text.ts";
 
-const { team, room, members, nameOf, isOff, requests } = defineProps<{ readonly team: string; readonly room: number; readonly members: string; readonly nameOf: NameOf; readonly isOff: (bot: number) => boolean; readonly requests: RoomRequests }>();
+const { team, room, project, ask, members, nameOf, isOff, requests } = defineProps<{ readonly team: string; readonly room: number; readonly project: SuggestedProject; readonly ask: Ask; readonly members: string; readonly nameOf: NameOf; readonly isOff: (bot: number) => boolean; readonly requests: RoomRequests }>();
 const emit = defineEmits<{ sent: [] }>();
 
 const millisecondsAfterAKey = 150;
@@ -73,7 +76,7 @@ onUnmounted(() => {
 
 <template>
   <form class="roomComposer" @submit.prevent="send">
-    <textarea :value="draft.text" aria-label="Message to the room" rows="3" maxlength="20000" @input="write(($event.target as HTMLTextAreaElement).value)" @keydown.meta.enter="send" @keydown.ctrl.enter="send"></textarea>
+    <SuggestingField :value="draft.text" :project="project" :ask="ask" aria-label="Message to the room" rows="3" maxlength="20000" @input="write(($event.target as HTMLTextAreaElement).value)" @keydown.meta.enter="send" @keydown.ctrl.enter="send" />
     <p v-if="!isKept" class="details" role="status">{{ notKeptText }}</p>
     <p v-if="preview" class="details" role="status">{{ preview }}</p>
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>

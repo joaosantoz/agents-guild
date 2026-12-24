@@ -316,8 +316,28 @@ dialog .actions {
   flex-basis: 100%;
 }
 
-.letter textarea {
+.suggesting textarea {
   width: 100%;
+}
+
+.suggesting ul {
+  margin: 4px 0 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  list-style: none;
+}
+
+.suggesting li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.suggesting li[aria-selected="true"] {
+  background: var(--line);
 }
 
 .letter .actions {

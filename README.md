@@ -121,6 +121,8 @@ The filters above the columns narrow the cards by title or key, bot and priority
 
 When a text of a card names another card by its key, such as `WEB-12`, the page shows that card's title and column, and a click opens it. In comments and reasons this label replaces the key. For the title, details and "done when", it shows below the fields. A key inside code or a link stays as text, and so does a key that no card has.
 
+When you write to a bot or to a room, type `#` to choose a card or a room of the project. Go on with part of the title, the key or the name of the room, choose with the arrows, and press Enter. The field gets the key of the card, such as `WEB-12`, or the name of the room, such as `#design`. Esc closes the list and keeps what you typed. The list has the open cards and the 50 done cards that the board shows first.
+
 A change that a bot makes appears without a reload. A field that you are editing keeps your text, and the page shows below it what is on the card now.
 
 To approve a card you have to see the text that you are approving. Save or drop your own changes first. If the title, details or "done when" change while the card is open, press `I read it` before you approve.

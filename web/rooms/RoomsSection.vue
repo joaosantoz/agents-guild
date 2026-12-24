@@ -26,6 +26,7 @@ const look = () => (isVisible.value = document.visibilityState === "visible");
 
 const newRooms = computed(() => new Set(seenTimes.value >= 0 ? (list.value ?? []).filter((one) => isNew(one, localStorage)).map(({ id }) => id) : []));
 const groups = computed(() => (known.value?.projects ?? []).map((project) => ({ ...project, rooms: (list.value ?? []).filter((one) => one.project === project.id) })));
+const project = computed(() => groups.value.find(({ id }) => id === room.value?.project));
 
 function choose(id: number): void {
   chosen.value = id;
@@ -78,7 +79,7 @@ onUnmounted(() => document.removeEventListener("visibilitychange", look));
         </ul>
         <p v-else class="empty">No rooms in this project.</p>
       </template>
-      <RoomPanel v-if="room" ref="panel" :key="`${known.id} ${room.id}`" :team="known.id" :room="room" :bots="known.bots" :requests="requests" />
+      <RoomPanel v-if="room && project" ref="panel" :key="`${known.id} ${room.id}`" :team="known.id" :room="room" :bots="known.bots" :requests="requests" :project="project" :ask="ask" />
     </template>
   </section>
 </template>

@@ -175,7 +175,7 @@ onUnmounted(() => {
       <BoardSection v-if="board !== 'closed' && state.team" v-show="board === 'shown'" :team="state.team" :mark="state.board" :is-shown="board === 'shown'" :wanted="wantedCard" :ask="ask" />
       <NotesSection v-if="notes !== 'closed' && state.team" v-show="notes === 'shown'" :team="state.team" :mark="state.notes" :is-shown="notes === 'shown'" :now="now" :ask="ask" />
       <ConversationSection v-if="state.team && chosenBot !== null" :team="state.team" :ask="ask" />
-      <TeamSection v-if="state.team" :team="state.team" :rows="rows" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :now="now" :ask="ask" @open="open" />
+      <TeamSection v-if="state.team" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :now="now" :ask="ask" @open="open" />
       <section>
         <h2>Agents in workspaces</h2>
         <AgentList v-if="remote.length" :rows="remote" :ask="ask" @open="open" />

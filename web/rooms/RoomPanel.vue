@@ -2,7 +2,9 @@
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from "vue";
 import type { RoomCallView, RoomMessageView, RoomView } from "../../contract/rooms.ts";
 import type { BotView } from "../../contract/team.ts";
+import type { Ask } from "../connection.ts";
 import { followEnd } from "../following.ts";
+import type { SuggestedProject } from "../suggestions/model.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import { createRoomModel } from "./model.ts";
 import type { RoomRequests, Sent } from "./requests.ts";
@@ -10,14 +12,14 @@ import RoomComposer from "./RoomComposer.vue";
 import { moveAfter } from "./scroll.ts";
 import { alreadyCalledText, authorName, callLine, removeText, roomNotice, turnLine } from "./text.ts";
 
-const { team, room, bots, requests } = defineProps<{ readonly team: string; readonly room: RoomView; readonly bots: readonly BotView[]; readonly requests: RoomRequests }>();
+const { team, room, bots, requests, project, ask } = defineProps<{ readonly team: string; readonly room: RoomView; readonly bots: readonly BotView[]; readonly requests: RoomRequests; readonly project: SuggestedProject; readonly ask: Ask }>();
 
 const nearTheStart = 200;
 
 const model = createRoomModel(requests.messages, shallowRef);
 const history = computed(() => model.history.value);
 const messages = computed(() => history.value?.messages ?? []);
-const projectBots = computed(() => bots.filter(({ project }) => project === room.project));
+const projectBots = computed(() => bots.filter((bot) => bot.project === room.project));
 const nameOf = (bot: number) => bots.find(({ id }) => id === bot)?.name ?? "A removed bot";
 const isOff = (bot: number) => bots.find(({ id }) => id === bot)?.state.kind === "off";
 const members = computed(() => room.members.map((bot) => `${bot} ${nameOf(bot)} ${isOff(bot)}`).join());
@@ -131,7 +133,7 @@ watch(
     </div>
     <button v-if="hasNewBelow" type="button" @click="toEnd">New text below</button>
     <p v-for="turn in room.turns" :key="`${turn.bot} ${turn.message}`" class="details">{{ turnLine(turn, nameOf) }}</p>
-    <RoomComposer :team="team" :room="room.id" :members="members" :name-of="nameOf" :is-off="isOff" :requests="requests" @sent="model.refresh(room.openCalls)" />
+    <RoomComposer :team="team" :room="room.id" :project="project" :ask="ask" :members="members" :name-of="nameOf" :is-off="isOff" :requests="requests" @sent="model.refresh(room.openCalls)" />
     <ConfirmDialog v-if="isRemoving" :title="`Remove ${room.name}?`" :warning="removeText(room)" text="The bots of the room stay in the team." action="Remove" back="Keep it" :refusal="null" :is-sending="false" @confirm="remove" @close="isRemoving = false" />
   </div>
 </template>
