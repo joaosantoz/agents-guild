@@ -36,7 +36,7 @@ A gate is a test that can change the plan. What comes after it in the diagram do
 | `system` | Linux, on x64 or arm64 |
 | `node` | the version is 24.24 or newer |
 | `sqlite` | `node:sqlite` opens a database in a temporary folder, and a second process can't become its owner |
-| `glibc` | it is 2.35 or newer. `node-pty` is compiled in `ubuntu:22.04`, which has 2.35 |
+| `glibc` | it is 2.28 or newer, the oldest that [Node 24 accepts](https://github.com/nodejs/node/blob/v24.x/BUILDING.md). `node-pty` is compiled in `almalinux:8`, which has 2.28, with its `gcc-toolset-12` |
 | `compiler` | `gcc`, `make` and `python3` exist |
 | `herdr` | `hc --version` says 0.1.23. No other command of `hc` runs, so that none starts its server |
 | `agents` | `droid` and `devin` are on the `PATH` |

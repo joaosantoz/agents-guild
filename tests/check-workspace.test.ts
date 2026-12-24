@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -15,7 +15,7 @@ const nodeAnswering = (version: string, sqlite = "exit 0") => `if [ "$1" = --ver
 const good: Readonly<Record<string, string>> = {
   uname: unameAnswering("Linux", "x86_64"),
   node: nodeAnswering("v24.24.0"),
-  getconf: "echo glibc 2.35",
+  getconf: "echo glibc 2.28",
   gcc: "exit 0",
   make: "exit 0",
   python3: "exit 0",
@@ -46,12 +46,14 @@ const run = (context: TestContext, { programs = {}, personalize = true, seconds 
       chmodSync(join(bin, name), 0o755);
     });
   if (personalize) writeFileSync(join(home, "personalize"), "");
-  const { status, stdout, stderr } = spawnSync("/bin/sh", [script], {
-    encoding: "utf8",
+  // With a pipe, each run would also wait for the guard of the last program.
+  const [output, errors] = ["output", "errors"].map((name) => join(root, name)) as [string, string];
+  const { status } = spawnSync("/bin/sh", [script], {
+    stdio: ["ignore", openSync(output, "w"), openSync(errors, "w")],
     timeout: 15_000,
     env: { PATH: bin, HOME: home, TMPDIR: temporary, CHECK_WORKSPACE_SECONDS: String(seconds) },
   });
-  return { status, stdout, stderr, left: readdirSync(temporary) };
+  return { status, stdout: readFileSync(output, "utf8"), stderr: readFileSync(errors, "utf8"), left: readdirSync(temporary) };
 };
 
 const linesWith = (failed: readonly Name[]) => names.map((name) => `${name}: ${failed.includes(name) ? "failed" : "passed"}\n`).join("");
@@ -74,7 +76,7 @@ const cases: readonly (readonly [string, Machine, readonly Name[]])[] = [
   ["a second owner of the database", { programs: { node: nodeAnswering("v24.24.0", "exit 1") } }, ["sqlite"]],
   ["no Node", { programs: { node: null } }, ["node", "sqlite"]],
   ["a newer glibc", { programs: { getconf: "echo glibc 3.0" } }, []],
-  ["an older glibc", { programs: { getconf: "echo glibc 2.34" } }, ["glibc"]],
+  ["an older glibc", { programs: { getconf: "echo glibc 2.27" } }, ["glibc"]],
   ["no glibc", { programs: { getconf: "exit 1" } }, ["glibc"]],
   ["no gcc", { programs: { gcc: null } }, ["compiler"]],
   ["no make", { programs: { make: null } }, ["compiler"]],
