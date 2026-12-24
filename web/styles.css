@@ -498,6 +498,10 @@ body:has(.board:not([style*="display: none"])) {
   font-size: inherit;
 }
 
+.mentions .mention {
+  margin-left: 6px;
+}
+
 .column ul,
 .history {
   margin: 8px 0;

@@ -15,7 +15,7 @@ const area = useTemplateRef("area");
 const filter = ref<Filter>(everything);
 const search = useTemplateRef("search");
 const typed = typedText((text) => narrow({ text }));
-onUnmounted(typed.drop);
+onUnmounted(typed.reset);
 let dragged: number | null = null;
 
 const shown = computed(() => filtered(list.lines, filter.value, prefix));
@@ -35,7 +35,7 @@ function narrow(changes: Partial<Filter>): void {
 }
 
 function clear(): void {
-  typed.drop();
+  typed.reset();
   if (search.value) search.value.value = "";
   filter.value = everything;
 }

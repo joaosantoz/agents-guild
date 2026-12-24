@@ -23,19 +23,22 @@ const pauseBeforeFiltering = 100;
 export function typedText(apply: (text: string) => void) {
   let text = "";
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const drop = (): void => clearTimeout(timer);
+  const stopWaiting = (): void => clearTimeout(timer);
   const flush = (): void => {
-    drop();
+    stopWaiting();
     apply(text);
   };
   return {
     write: (next: string): void => {
       text = next;
-      drop();
+      stopWaiting();
       if (next === "") return flush();
       timer = setTimeout(flush, pauseBeforeFiltering);
     },
     flush,
-    drop,
+    reset: (): void => {
+      stopWaiting();
+      text = "";
+    },
   };
 }

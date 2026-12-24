@@ -60,7 +60,7 @@ test("the typed text filters after a pause, and at once with Enter or when empti
   typed.write("orde");
   typed.write("");
   typed.write("x");
-  typed.drop();
+  typed.reset();
   context.mock.timers.tick(500);
   assert.deepEqual(applied, ["or", "ord", ""]);
 });
@@ -73,4 +73,18 @@ test("with a filter, a card goes right below the next card that is shown, not to
 test("a prefix with a space or a comma is found, and a link text over its limit isn't a link", () => {
   assert.deepEqual(mentioned(["see MY APP-1 and A,B-2"], ["MY APP", "A,B"]), ["MY APP-1", "A,B-2"]);
   assert.deepEqual([mentioned([`[${"x".repeat(100)} WEB-1](u)`], ["WEB"]), mentioned([`[${"x".repeat(400)} WEB-1](u)`], ["WEB"])], [[], ["WEB-1"]]);
+});
+
+test("Enter after the box was cleared doesn't bring the old text back", (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const applied: string[] = [];
+  const typed = typedText((text) => applied.push(text));
+  typed.write("five");
+  context.mock.timers.tick(100);
+  typed.reset();
+  typed.flush();
+  typed.write("six");
+  typed.reset();
+  context.mock.timers.tick(500);
+  assert.deepEqual(applied, ["five", ""]);
 });
