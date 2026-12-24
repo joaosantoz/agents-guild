@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { pause } from "./session.mjs";
 import { emptyBox, openWorld, screenOf, startServer, terminalOf, until } from "./team-with-claude-code.mjs";
 
-const names = ["ana", "bia", "cid"];
+const names = ["ant", "bay", "cod"];
 const mostAnswers = 40;
 
 async function attempt(hc, signal) {
@@ -43,17 +43,17 @@ async function attempt(hc, signal) {
     await server.postTo("rooms", { project: 1, name: "plans", members: [1, 2, 3] });
 
     let from = part();
-    willSay({ ana: ["first of ana"], bia: ["PASS"], cid: ["last of cid"] });
+    willSay({ ant: ["first of ant"], bay: ["PASS"], cod: ["last of cod"] });
     await write("@everyone go", 1, 2, 3);
     await until("three answers", () => calls().length === from.calls + 3 && isQuiet(), 60_000);
     say(`three bots: ${shown(from.messages)}; ${callsFrom(from.calls)}`);
     check("one at a time", overlaps().length === 0);
-    check("cid read ana", received("cid").at(-1).includes("first of ana"));
+    check("cod read ant", received("cod").at(-1).includes("first of ant"));
     check("PASS isn't in the room", !messages().some(({ text }) => text === "PASS"));
 
     from = part();
-    willSay({ ana: ["@bia one", "@bia three", "@bia five"], bia: ["@ana two", "@ana four"] });
-    await write("@ana chain", 1);
+    willSay({ ant: ["@bay one", "@bay three", "@bay five"], bay: ["@ant two", "@ant four"] });
+    await write("@ant chain", 1);
     await until("the end of the chain", () => messages().length >= from.messages + 4 && isQuiet(), 60_000);
     await pause(3000);
     say(`chain: ${shown(from.messages)}; ${callsFrom(from.calls)}`);
@@ -61,10 +61,10 @@ async function attempt(hc, signal) {
     names.forEach((name) => answers.get(name).splice(0));
 
     from = part();
-    willSay({ ana: ["before the direct one", "after the direct one"] });
-    await write("@ana one", 1);
+    willSay({ ant: ["before the direct one", "after the direct one"] });
+    await write("@ant one", 1);
     await server.write(1, "a direct message");
-    await write("@ana two", 1);
+    await write("@ant two", 1);
     await until("the direct message and the calls", isQuiet, 60_000);
     const hand = await server.openTerminal(terminalOf(world, 1));
     await hand.type(..."typed-by-hand", "\r");
@@ -75,13 +75,13 @@ async function attempt(hc, signal) {
 
     from = part();
     api.held.add("slow-room");
-    willSay({ ana: ["never in the room"], bia: ["after the stop"] });
-    await write("@ana @bia slow-room", 1, 2);
-    await until("the turn of ana", () => api.seen.some((text) => text.includes("slow-room")) && calls().some(({ name, state }) => name === "ana" && state === "arrived"));
+    willSay({ ant: ["never in the room"], bay: ["after the stop"] });
+    await write("@ant @bay slow-room", 1, 2);
+    await until("the turn of ant", () => api.seen.some((text) => text.includes("slow-room")) && calls().some(({ name, state }) => name === "ant" && state === "arrived"));
     await hand.type("\u001b");
     await pause(1000);
     api.held.clear();
-    await until("the stopped turn, and bia", () => isQuiet(), 60_000);
+    await until("the stopped turn, and bay", () => isQuiet(), 60_000);
     names.forEach((name) => answers.get(name).splice(0));
     say(`stopped by the user: ${shown(from.messages)}; ${callsFrom(from.calls)}`);
     check("a stop posts nothing", !messages().some(({ text }) => text === "never in the room"));
@@ -92,9 +92,9 @@ async function attempt(hc, signal) {
 
     from = part();
     api.held.add("slow-server");
-    willSay({ cid: ["answer without the server"], bia: ["after the server"] });
-    await write("@cid @bia slow-server", 3, 2);
-    await until("the turn of cid", () => calls().some(({ name, state }) => name === "cid" && state === "arrived"));
+    willSay({ cod: ["answer without the server"], bay: ["after the server"] });
+    await write("@cod @bay slow-server", 3, 2);
+    await until("the turn of cod", () => calls().some(({ name, state }) => name === "cod" && state === "arrived"));
     server.child.kill(signal);
     await server.died;
     api.held.clear();
@@ -106,14 +106,14 @@ async function attempt(hc, signal) {
 
     from = part();
     await server.post("bots/1/stop");
-    await until("ana off", () => server.team()?.bots.find(({ id }) => id === 1)?.state.kind !== "ready");
-    willSay({ ana: ["late answer of ana"], bia: ["in the place of ana"] });
-    await write("@ana @bia one is off", 1, 2);
-    await until("the answer of bia", () => messages().some(({ text }) => text === "in the place of ana"));
+    await until("ant off", () => server.team()?.bots.find(({ id }) => id === 1)?.state.kind !== "ready");
+    willSay({ ant: ["late answer of ant"], bay: ["in the place of ant"] });
+    await write("@ant @bay one is off", 1, 2);
+    await until("the answer of bay", () => messages().some(({ text }) => text === "in the place of ant"));
     await server.post("bots/1/start");
     await until("the late answer", isQuiet, 60_000);
     say(`a bot that was off: ${shown(from.messages)}; ${callsFrom(from.calls)}`);
-    check("the late answer comes after", messages().at(-1).text === "late answer of ana");
+    check("the late answer comes after", messages().at(-1).text === "late answer of ant");
     say(`turns together: ${overlaps().join("; ") || "none"}`);
     check("only a stopped turn has another one beside it", overlaps().every((text) => text.includes("interrupted, which lost the turn")));
   } catch (error) {

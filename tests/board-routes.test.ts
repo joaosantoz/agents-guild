@@ -18,7 +18,7 @@ const numbersOf = (answer: BoardListAnswer) => [answer.lines.map(({ number }) =>
 async function boardServer(context: TestContext) {
   const session = fakeSession(context);
   const { folder } = session;
-  ["ana", "bia", "home"].forEach((name) => mkdirSync(`${folder}/${name}`));
+  ["ant", "bay", "home"].forEach((name) => mkdirSync(`${folder}/${name}`));
   const environment = { ...session.options.environment, HOME: `${folder}/home` };
   const server = await run(context, { ...session, options: { ...session.options, environment } }, { team: { folder: `${folder}/team` }, agents: { droid: [`${folder}/droid`], claude: ["claude"] } });
   const headers = { Authorization: `Bearer ${server.token}`, Origin: server.origin, "Content-Type": "application/json" };
@@ -33,7 +33,7 @@ async function boardServer(context: TestContext) {
   };
   await send("team/projects", { name: "one", cardPrefix: "ONE" });
   await send("team/projects", { name: "two", cardPrefix: "TWO" });
-  for (const [name, project] of [["ana", 1], ["bia", 2]] as const) await send("team/bots", { project, name, agent: "claude", folder: `${folder}/${name}`, description: "", reusesFolder: false });
+  for (const [name, project] of [["ant", 1], ["bay", 2]] as const) await send("team/bots", { project, name, agent: "claude", folder: `${folder}/${name}`, description: "", reusesFolder: false });
   const list = async (project = 1, query = "") => (await send(`board/${project}${query}`)).body as unknown as BoardListAnswer;
   const open = async (number: number) => (await send(`board/1/cards/${number}`)).body as unknown as CardAnswer;
   return { ...server, send, statusOf, list, open };
