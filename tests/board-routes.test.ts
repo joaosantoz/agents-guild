@@ -12,6 +12,7 @@ type Answered = Partial<ErrorAnswer> & { readonly card?: CardDetailsView | null 
 
 const proposal = (changes: object = {}) => ({ id: crypto.randomUUID(), title: "Example", details: "", doneWhen: "", priority: null, cardKind: null, bot: null, ...changes });
 
+const written = () => "answer";
 const numbersOf = (answer: BoardAnswer) => [answer.lines.map(({ number }) => number), answer.doneCount];
 
 async function boardServer(context: TestContext) {
@@ -107,8 +108,7 @@ test("the mark of the board changes with every write, and a request that isn't r
 
 test("every write of the store, from the page or from a command, says that the board changed, and a read doesn't", () => {
   let told = 0;
-  const answer = () => "answer";
-  const store = announced({ create: answer, change: answer, comment: answer, setManager: answer, cards: answer } as unknown as BoardStore, () => (told += 1));
+  const store = announced({ create: written, change: written, comment: written, setManager: written, cards: written } as unknown as BoardStore, () => (told += 1));
   const writes = [store.create, store.change, store.comment, store.setManager] as unknown as readonly (() => string)[];
   assert.deepEqual([writes.map((write) => write()), told], [["answer", "answer", "answer", "answer"], 4]);
   store.cards(1, {});
