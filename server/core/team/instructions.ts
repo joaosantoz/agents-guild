@@ -1,0 +1,20 @@
+export function commandInstructions(name: string, command: string): string {
+  const team = `'${command.replaceAll("'", String.raw`'\''`)}'`;
+  return `## Talking to the other bots
+
+You are ${name}. Use this command in your terminal:
+
+\`\`\`sh
+${team} bots                          # who is in your project
+${team} message NAME "TEXT"           # write to a bot, or to several: NAME,NAME
+${team} message NAME < FILE           # a long text, or one with quotes or backticks
+${team} message list                  # your last messages and what happened to them
+${team} message cancel MESSAGE        # take back a message that still waits
+\`\`\`
+
+- A message from another bot arrives inside \`<guild id="..." from="NAME">\`. To answer it, run \`message NAME\`. What you write at the end of a turn isn't sent to anybody.
+- After you ask something, finish your turn. The answer arrives as a new message.
+- Don't answer only to thank.
+- If the command ends with code 3, it doesn't know if the message was saved. Run \`message list\` before you write it again.
+`;
+}

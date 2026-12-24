@@ -159,7 +159,7 @@ test("the server of a team owns its database, makes the copy of the day and clos
   await until(() => states.at(-1)?.terminals === "connected" && readdirSync(`${folder}/copies`).some((name) => /^team-[\d-]+\.db$/.test(name)));
   assert.equal(failure(session, configure(session, { port: await freePort(), team: { folder } })), "team.folder: Another server already runs this team\n");
   assert.equal(await stop("SIGTERM"), 0);
-  assert.deepEqual(readdirSync(folder).toSorted(), ["copies", "owner.db", "team.db"]);
+  assert.deepEqual(readdirSync(folder).toSorted(), ["bin", "copies", "owner.db", "team.db"]);
 });
 
 test("a folder of the team that others can open stops the start", async (context) => {
@@ -167,6 +167,13 @@ test("a folder of the team that others can open stops the start", async (context
   mkdirSync(`${session.folder}/open`);
   chmodSync(`${session.folder}/open`, 0o755);
   assert.match(failure(session, configure(session, { port: await freePort(), team: { folder: `${session.folder}/open` } })), /^team\.folder: Other users can open .*chmod 700/);
+});
+
+test("a folder that is too long for the socket stops the start, and nothing is created", async (context) => {
+  const session = fakeSession(context);
+  const folder = `${session.folder}/${"x".repeat(100)}`;
+  assert.match(failure(session, configure(session, { port: await freePort(), team: { folder } })), /^team\.folder: .* bytes too long for the socket/);
+  assert.equal(existsSync(folder), false);
 });
 
 test("without the team section no database is created", async (context) => {

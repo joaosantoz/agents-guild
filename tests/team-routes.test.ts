@@ -64,6 +64,22 @@ starts.forEach(({ name, skip, start }) => {
   });
 });
 
+test("real hc: a new bot has the command of the team in its AGENTS.md, and the command answers in its terminal", { skip: hc === null && "hc isn't installed" }, async (context) => {
+  const session = privateSession(context, hc ?? "");
+  const { folder, post, bot, log } = await teamServer(context, session);
+  const result = `${folder}/ana/result`;
+  writeFileSync(`${folder}/bin/claude`, `#!/bin/sh\nwhile [ ! -e go ]; do sleep 0.05; done\nsed -n 's/ bots  *#.*/ bots/p' AGENTS.md > command.sh\nsh command.sh > answer 2>&1\necho $? >> answer\nmv answer result\nexec sleep 60\n`);
+  await post("bots", bot("ana"));
+  await post("bots", bot("bia", { description: "reads the code" }));
+  const instructions = readFileSync(`${folder}/ana/AGENTS.md`, "utf8");
+  assert.ok(instructions.startsWith("# ana\n") && instructions.includes(`'${folder}/team/bin/team' message NAME`));
+  assert.equal((await post("bots/1/start")).status, 202);
+  writeFileSync(`${folder}/ana/go`, "");
+  await until(() => existsSync(result));
+  const answer = readFileSync(result, "utf8");
+  assert.match(answer, /bia[\s\S]*reads the code[\s\S]*\n0\n$/, `${answer}${log()}`);
+});
+
 test("each refusal has its own code, and the one of a folder in use says where the other agent is", async (context) => {
   const { session, folder, post, bot, team } = await teamServer(context, fakeSession(context));
   mkdirSync(`${folder}/ana/inside`);
@@ -73,13 +89,13 @@ test("each refusal has its own code, and the one of a folder in use says where t
     return `${status} ${code}`;
   };
   assert.deepEqual(await Promise.all([{ name: "one", cardPrefix: "TWO" }, { name: "two", cardPrefix: "ONE" }, { name: "" }].map((body) => refusal("projects", body))), ["409 project_name_taken", "409 card_prefix_taken", "400 invalid_body"]);
-  const creations = [{ name: "ana" }, { folder: `${folder}/ana` }, { folder: `${folder}/ana/inside` }, { folder: `${folder}/team` }, { folder: "bia" }, { agent: "droid" }, { project: 9 }, { description: "x".repeat(301) }, { project: "1" }, { name: " " }];
+  const creations = [{ name: "ana" }, { folder: `${folder}/ana` }, { folder: `${folder}/ana/inside` }, { folder: `${folder}/team` }, { folder: "bia" }, { agent: "droid" }, { project: 9 }, { description: "x".repeat(301) }, { project: "1" }, { name: " " }, { name: "a b" }, { name: "list" }];
   assert.deepEqual(await Promise.all(creations.map((changes) => refusal("bots", bot("bia", changes)))), [
-    "409 name_taken", "409 folder_taken", "409 folder_overlaps_bot", "409 folder_of_team", "400 folder_not_found", "400 agent_not_supported", "404 project_not_found", "400 description_too_long", "400 invalid_body", "400 invalid_body",
+    "409 name_taken", "409 folder_taken", "409 folder_overlaps_bot", "409 folder_of_team", "400 folder_not_found", "400 agent_not_supported", "404 project_not_found", "400 description_too_long", "400 invalid_body", "400 invalid_body", "400 invalid_name", "400 invalid_name",
   ]);
   assert.equal(existsSync(`${folder}/bia/AGENTS.md`), false);
   await post("bots", bot("bia"));
-  assert.deepEqual([await refusal("bots/1/rename", { name: "bia" }), await refusal("bots/1/rename"), await refusal("bots/9/rename", { name: "x" }), await refusal("bots/1/describe"), await refusal("bots/1/describe", { description: "x".repeat(301) })], ["409 name_taken", "400 invalid_body", "404 bot_not_found", "400 invalid_body", "400 description_too_long"]);
+  assert.deepEqual([await refusal("bots/1/rename", { name: "bia" }), await refusal("bots/1/rename", { name: "a;b" }), await refusal("bots/1/rename"), await refusal("bots/9/rename", { name: "x" }), await refusal("bots/1/describe"), await refusal("bots/1/describe", { description: "x".repeat(301) })], ["409 name_taken", "400 invalid_name", "400 invalid_body", "404 bot_not_found", "400 invalid_body", "400 description_too_long"]);
   assert.deepEqual([(await post("bots/1/rename", { name: "cid" })).status, (await post("bots/1/describe", { description: "writes" })).status], [204, 204]);
   assert.deepEqual((await team()).bots.map(({ name, description }) => [name, description]), [["cid", "writes"], ["bia", ""]]);
   assert.deepEqual([await refusal("bots/x/start"), await refusal("bots/9/start"), await refusal("bots/9/stop"), await refusal("bots/9/remove"), await refusal("bots/01/stop")], Array.from({ length: 5 }, () => "404 bot_not_found"));
