@@ -14,6 +14,9 @@ import { createTurnReader, type ReadTurn } from "./turn-reader.ts";
 
 const soon = 1000;
 const afterError = 5000;
+const longestCall = 12_000;
+const longestReading = 30_000;
+const freshFor = 1000;
 
 export type DeliveringOptions = {
   readonly team: string;
@@ -60,14 +63,23 @@ export function createDelivering(options: DeliveringOptions): Delivering {
   const works = new Map<number, Work>();
   let isStopped = false;
 
+  async function inTime<Value>(milliseconds: number, what: string, work: Promise<Value>): Promise<Value> {
+    const limit = Promise.withResolvers<never>();
+    const cancel = after(milliseconds, () => limit.reject(new Error(`${what} didn't answer in ${milliseconds / 1000} s`)));
+    return Promise.race([work, limit.promise]).finally(cancel);
+  }
+
+  const readTerminal = async (session: Session | null): Promise<Terminal | null> => session && inTime(longestCall, "hc get", terminals.read(session.address));
+
   const tell = (delivery: Delivery, event: DeliveryEvent) => queue.change(delivery.id, (saved, time) => afterEvent(saved, event, time), now());
 
   function readTurn({ bot, program }: Place, delivery: Delivery): Promise<ReadTurn | null> {
     const { text: mark = "", sendingAtMilliseconds = 0 } = delivery.marks.at(-1) ?? {};
     const conversations: Conversations = program.conversations;
     const isPresent = delivery.session === bot.session?.id;
-    const find = () => (isPresent ? live.followConversation(bot.id, mark, sendingAtMilliseconds) : conversations.find(bot.folder, mark, sendingAtMilliseconds));
-    return reader.read({ bot: bot.id, mark, folder: bot.folder, conversations, find });
+    const find = () => inTime(longestReading, "the conversation", isPresent ? live.followConversation(bot.id, mark, sendingAtMilliseconds) : conversations.find(bot.folder, mark, sendingAtMilliseconds));
+    const read: Conversations["read"] = (...asked) => inTime(longestReading, "the conversation", conversations.read(...asked));
+    return reader.read({ bot: bot.id, delivery: delivery.id, mark, folder: bot.folder, conversations: { read }, find });
   }
 
   async function follow(place: Place, delivery: Delivery): Promise<number | null> {
@@ -79,7 +91,6 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     const read = await readTurn(place, delivery);
     if (hasEnded) {
       tell(delivery, { kind: "terminalEnded", mark, turn: read?.turn ?? { kind: "absent" } });
-      reader.forget(bot.id);
       return null;
     }
     if (!read) {
@@ -109,7 +120,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
 
   async function findLate({ bot, program }: Place, delivery: Delivery): Promise<void> {
     for (const { text: mark, sendingAtMilliseconds } of delivery.marks.filter(({ arrivedAtMilliseconds }) => arrivedAtMilliseconds === null)) {
-      if (await program.conversations.find(bot.folder, mark, sendingAtMilliseconds)) tell(delivery, { kind: "markFound", mark });
+      if (await inTime(longestReading, "the conversation", program.conversations.find(bot.folder, mark, sendingAtMilliseconds))) tell(delivery, { kind: "markFound", mark });
     }
   }
 
@@ -117,7 +128,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     const { text: mark = "", kind = "message" } = delivery.marks.at(-1) ?? {};
     const message = room === null ? textToSend(text, { mark, from }) : text;
     const letter = kind === "goOn" ? textToSend(goOnText, { mark, from: "app" }) : message;
-    const report = await terminals.send(terminal.session.address, letter, { onlyIfIdle: terminal.status?.state === "idle" });
+    const report = await inTime(longestCall, "hc send", terminals.send(terminal.session.address, letter, { onlyIfIdle: terminal.status?.state === "idle" }));
     tell(delivery, { kind: "sendAnswered", mark, report });
   }
 
@@ -141,11 +152,16 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     const bot = sessions.bot(id);
     const program = programs.get(bot?.agent ?? "");
     if (!bot || !program) return null;
-    const session = bot.session?.terminal;
+    const session = bot.session?.terminal ?? null;
     const [open, late] = [queue.openOf(id), queue.cancelledInDoubt(id)];
+    reader.keepOnly(id, open.map((delivery) => delivery.id));
     if (!open.length && !late.length && !queue.hasWaiting(id)) return null;
-    const uses = session && boxOf(session).uses;
-    const place = { bot, program, terminal: session ? await terminals.read(session.address) : null, wasUsed: () => session !== null && session !== undefined && boxOf(session).uses !== uses };
+    const readPlace = async (): Promise<Place> => {
+      const uses = session && boxOf(session).uses;
+      return { bot, program, terminal: await readTerminal(session), wasUsed: () => session !== null && boxOf(session).uses !== uses };
+    };
+    const place = await readPlace();
+    const readAtMilliseconds = now();
     const errors: unknown[] = [];
     const keep = (error: unknown) => {
       errors.push(error);
@@ -154,7 +170,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     const times: (number | null)[] = [];
     for (const delivery of open) times.push(await follow(place, delivery).catch(keep));
     for (const delivery of late) await findLate(place, delivery).catch(keep);
-    const next = times.some((time) => time !== null) ? null : await send(place);
+    const next = times.some((time) => time !== null) ? null : await send(now() - readAtMilliseconds > freshFor ? await readPlace() : place);
     if (errors.length) throw errors[0];
     return earliest([...times, next].filter((time) => time !== null));
   }

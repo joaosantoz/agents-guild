@@ -140,7 +140,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   const status = (bot: number, state: State) => terminals.change(terminalOf(bot), { status: { state, program: "claude", blockedKind: null, message: null }, statusChangedAtMilliseconds: clock.now });
 
   return {
-    clock, terminals, errors, typed, uses, broken, during, timers, start, stop, settle, look, tell, status, openBot, terminalOf, path,
+    clock, terminals, conversations, errors, typed, uses, broken, during, timers, start, stop, settle, look, tell, status, openBot, terminalOf, path,
     team: opened, loop, talk: (bot: number) => talk(placeOf(bot)),
     lookAtAll: async () => {
       loop().lookAtAll();

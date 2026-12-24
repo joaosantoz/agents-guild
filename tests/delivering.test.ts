@@ -409,7 +409,7 @@ test("each change of the conversation starts the 2 s of silence again", async (c
   world.tell(1, complete);
   await world.look(1);
   await world.advance(1500);
-  world.tell(1, { kind: "reply", text: "more" }, complete);
+  world.tell(1, ...Array.from({ length: 20 }, () => ({ kind: "reply" as const, text: "more" })), complete);
   await world.look(1);
   await world.advance(1500);
   assert.deepEqual(world.states(), ["arrived"]);
@@ -459,4 +459,78 @@ test("a stopped loop looks at nothing more", async (context) => {
   const { reads } = world.terminals;
   await world.look(1);
   assert.equal(world.terminals.reads, reads);
+});
+
+test("a call to hc or a reading that never answers has a limit, and then the loop looks again", async (context) => {
+  const never = new Promise<never>(() => {});
+  const world = await deliveringWorld(context);
+  const read = world.terminals.read.bind(world.terminals);
+  world.terminals.read = (address) => (address.terminal === "t1" ? never : read(address));
+  world.fromUser("one", 1, 2);
+  await world.look(1, 2);
+  assert.deepEqual([world.states(), world.errors], [["waiting", "sending"], []]);
+  await world.advance(12_000);
+  assert.deepEqual(world.errors, ["1 hc get didn't answer in 12 s"]);
+  world.terminals.read = read;
+  await world.advance(5000);
+  assert.equal(world.states()[0], "sending");
+
+  const find = world.conversations.find;
+  world.conversations.find = () => never;
+  world.receives(1);
+  await world.look(1);
+  await world.advance(31_000);
+  assert.equal(world.states()[0], "sending");
+  assert.ok(world.errors.includes("1 the conversation didn't answer in 30 s"));
+  world.conversations.find = find;
+  await world.advance(6000);
+  assert.equal(world.states()[0], "arrived");
+});
+
+test("a send that never answers is never repeated: the loop looks for its mark", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  world.terminals.onSend = () => new Promise(() => {});
+  world.fromUser("one", 1);
+  world.fromUser("two", 1);
+  await world.look(1);
+  await world.advance(40_000);
+  assert.deepEqual([world.states(), world.terminals.sent.length], [["unconfirmed", "waiting"], 1]);
+  world.receives(1);
+  await world.look(1);
+  assert.equal(world.states()[0], "arrived");
+});
+
+test("a message goes out only after a new reading of the terminal, when the conversation took long", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  world.fromUser("one", 1);
+  world.fromUser("two", 1);
+  await world.look(1);
+  world.terminals.finish("t1", { reason: "serverDied", exitCode: null });
+  world.team().sessions.end(1, world.clock.now, null);
+  world.openBot(1);
+  world.conversations.find = async () => {
+    world.clock.now += 5000;
+    world.status(1, "working");
+    return null;
+  };
+  await world.look(1);
+  assert.deepEqual([world.states(), world.terminals.sent.length], [["unconfirmed", "waiting"], 1]);
+});
+
+test("a delivery in doubt of an ended session doesn't disturb the turn of the new one", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  world.fromUser("one", 1);
+  world.fromUser("two", 1);
+  await world.look(1);
+  world.terminals.finish("t1", { reason: "serverDied", exitCode: null });
+  world.team().sessions.end(1, world.clock.now, null);
+  world.openBot(1);
+  await world.look(1);
+  world.receives(1);
+  await world.look(1);
+  world.tell(1, { kind: "reply", text: "Hello" }, complete);
+  world.status(1, "done");
+  await world.look(1);
+  await world.advance(4000);
+  assert.deepEqual(world.states(), ["unconfirmed", "finished"]);
 });

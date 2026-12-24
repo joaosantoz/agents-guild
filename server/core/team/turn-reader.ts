@@ -2,6 +2,7 @@ import type { Conversations, Entry, Found } from "../ports/conversations.ts";
 import { type Turn, turnOf } from "./turn.ts";
 
 type Followed = {
+  readonly bot: number;
   readonly mark: string;
   readonly folder: string;
   readonly conversation: string;
@@ -11,6 +12,7 @@ type Followed = {
 };
 
 export type Asked = {
+  readonly delivery: number;
   readonly bot: number;
   readonly mark: string;
   readonly folder: string;
@@ -22,7 +24,7 @@ export type ReadTurn = { readonly turn: Turn; readonly changedAtMilliseconds: nu
 
 export type TurnReader = {
   readonly read: (asked: Asked) => Promise<ReadTurn | null>;
-  readonly forget: (bot: number) => void;
+  readonly keepOnly: (bot: number, deliveries: readonly number[]) => void;
 };
 
 const withoutOlderReplies = (entries: readonly Entry[]): readonly Entry[] => entries.filter(({ kind }, index) => kind !== "step" && !(kind === "reply" && entries[index + 1]?.kind === "reply"));
@@ -30,9 +32,9 @@ const withoutOlderReplies = (entries: readonly Entry[]): readonly Entry[] => ent
 export function createTurnReader(now: () => number): TurnReader {
   const followed = new Map<number, Followed>();
 
-  async function begin({ mark, folder, find }: Asked): Promise<Followed | null> {
+  async function begin({ bot, mark, folder, find }: Asked): Promise<Followed | null> {
     const found = await find();
-    return found && { mark, folder, conversation: found.conversation, position: found.position, entries: [], changedAtMilliseconds: now() };
+    return found && { bot, mark, folder, conversation: found.conversation, position: found.position, entries: [], changedAtMilliseconds: now() };
   }
 
   async function goOn(from: Followed, conversations: Asked["conversations"]): Promise<Followed | null> {
@@ -44,16 +46,20 @@ export function createTurnReader(now: () => number): TurnReader {
   }
 
   async function read(asked: Asked): Promise<ReadTurn | null> {
-    const { bot, mark } = asked;
-    const known = followed.get(bot);
+    const { delivery, mark } = asked;
+    const known = followed.get(delivery);
     const continued = known?.mark === mark ? await goOn(known, asked.conversations) : null;
     const start = continued ? null : await begin(asked);
     const reached = continued ?? (start && (await goOn(start, asked.conversations)));
-    followed.delete(bot);
+    followed.delete(delivery);
     if (!reached) return null;
-    followed.set(bot, reached);
+    followed.set(delivery, reached);
     return { turn: turnOf(reached.entries, mark), changedAtMilliseconds: reached.changedAtMilliseconds };
   }
 
-  return { read, forget: (bot) => void followed.delete(bot) };
+  function keepOnly(bot: number, deliveries: readonly number[]): void {
+    [...followed].filter(([delivery, known]) => known.bot === bot && !deliveries.includes(delivery)).forEach(([delivery]) => followed.delete(delivery));
+  }
+
+  return { read, keepOnly };
 }

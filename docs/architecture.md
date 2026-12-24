@@ -363,8 +363,12 @@ sequenceDiagram
 - **The mark is searched in all conversations of the bot, and only in what the agent received.** In Claude Code, `/clear` starts another file. The mark in the output of a tool or in an answer proves nothing.
 - **`unconfirmed` holds the queue of that bot.** If its text is still in the box, the next message would go out together with it. The queue goes on with proof, or in a new terminal. When the user cancels the message, the session stays held until the user says that the box is empty.
 - **Sending again makes a new delivery.** Only the user does it, and only after one more search for the mark. The old delivery becomes `cancelled` and keeps its mark. If that mark appears later, the screen says that the message arrived late, or twice.
-- **An interrupted turn also holds its session, whoever stopped it.** The queue sees it without knowing about the Stop: the message is in the conversation, the agent stopped, and the turn has no end. The reasons to hold a terminal are saved in its session, so they survive a restart.
+- **An interrupted turn also holds its session, whoever stopped it.** The queue sees it without knowing about the Stop: the message is in the conversation, the agent stopped, and the turn has no end. The reasons to hold a terminal are saved in its session, so they survive a restart. Text typed in our own terminal is saved there too, once when it begins and once at Enter, and not at each key.
 - **`arrived` can go back to `unconfirmed`.** When the machine stops, the conversation may not be on disk yet, and the mark that proved the arrival goes with it. Lines of messages that had already finished can go too, so a bot may come back without remembering them. Their answers stay in the database.
+- **Each bot is looked at alone.** An error or a slow send in one bot doesn't stop the others. The queue looks when something changes, and by itself only when time can change the answer: while it waits for a mark, for the end of a turn or for the next try.
+- **Every call to `hc` has a limit of 12 s in the queue, and every reading of a conversation 30 s.** After it, the queue looks again in 5 s. A send that passes the limit is never repeated: the queue looks for its mark.
+- **An agent in `done` or `error` can begin a turn by itself just before the text arrives.** `hc` only has a condition for `idle`. The text then waits in the agent or enters that turn, and the delivery ends with the turn that has its mark.
+- **When the server turns a bot off by itself, each bot with a message waiting for it gets one message of the app with the reason.** The messages stay in the queue.
 - **A `failed` turn holds nothing.** The errors 400 and 429 of the API left the box of Claude Code empty. With a hold, a limit of use reached at night would stop the bot until the user came back.
 - **The queue types only in terminals that this server opened for the bot,** and only if they [can receive messages](#which-terminals-receive-messages). It compares `address` and `created_ms` with the session saved in the database.
 - **`sending` is on disk before the text leaves.** The database uses `synchronous = full`, and also `fullfsync` and `checkpoint_fullfsync`: without them, macOS can leave the data in the memory of the disk, and a power cut would lose it. They change nothing on Linux.
@@ -474,6 +478,8 @@ A prototype of this queue ran with a stand-in for the agent. It stopped while me
 | After the answer | finished | finished |
 
 The same stops with the real Claude Code and the made-up API gave the same states, with one exception. When the whole machine stopped right after `hc send`, message 2 was `unconfirmed`, because the agent died before it wrote the message. That run isn't in the probes.
+
+The queue of the server, in [probes/queue-of-the-server.mjs](probes/queue-of-the-server.mjs), gave the same states as the prototype in all ten stops, with the stand-in and a real `hc`.
 
 No message had more than one copy in the conversation. "Unconfirmed" had none, and every other result had one. This doesn't replace the test with the real Droid and Devin and a workspace that stops, which is [gate G2](plan.md#g2-messages-survive-a-stop-of-the-workspace).
 
@@ -734,6 +740,7 @@ node typed-text.mjs
 node names-and-loss.mjs
 node kept-terminal.mjs
 node queue-after-a-crash.mjs
+node queue-of-the-server.mjs
 node claude-code.mjs
 node claude-conversations.mjs
 node refusals.mjs
