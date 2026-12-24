@@ -345,13 +345,16 @@ test("real hc: a menu opened with Enter holds the message box, and a turn that b
     const response = await fetch(`${origin}/api/agents/${address}/messages`, { method: "POST", headers: { Origin: origin, Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ id: `${id}`.padStart(36, "0"), createdAtMilliseconds, text: "example" }) });
     return JSON.parse(await response.text());
   };
+  const hasWorked = (since: number) => states.slice(since).some(({ agents }) => agents.some((each) => each.address === address && each.status === "working"));
   type("look\r");
-  await until(() => lines() === "look\n" && agent()?.status === "idle" && agent()?.heldBecause === null);
+  await until(() => hasWorked(0) && lines() === "look\n" && agent()?.status === "idle" && agent()?.heldBecause === null);
   type("/model\r");
   await until(() => lines() === "look\n/model\n" && agent()?.heldBecause === "typedText");
   assert.deepEqual(await send(1), { kind: "refused", reason: "The terminal may have typed text or an open menu. Nothing was typed." });
+  await new Promise((resolve) => setTimeout(resolve, 2100));
+  const since = states.length;
   type("look again\r");
-  await until(() => lines().endsWith("look again\n") && agent()?.status === "idle" && agent()?.heldBecause === null);
+  await until(() => hasWorked(since) && lines().endsWith("look again\n") && agent()?.status === "idle" && agent()?.heldBecause === null);
   assert.equal((await send(2)).kind, "sent");
   await until(() => lines().endsWith("example\n"));
   assert.equal(lines(), "look\n/model\nlook again\nexample\n");

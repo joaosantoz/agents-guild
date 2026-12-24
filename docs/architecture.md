@@ -299,7 +299,7 @@ An Enter doesn't always send the text of the box: after `/model` it opens a menu
 
 | The agent, in the list of `hc`, at the Enter | What releases the text |
 | --- | --- |
-| stopped: `idle`, `done` or `error` | a turn that the server sees begin within 2 s. If something was typed after the Enter, that turn releases nothing |
+| stopped: `idle`, `done` or `error` | a turn that the server sees begin within 2 s. If something was typed after the Enter, that turn releases nothing, not even a second text sent within those 2 s |
 | `working` | the Enter itself, but only for common text. The turn that comes next proves nothing, because it may belong to a message that was already waiting in the agent |
 | `blocked`, with a question open | the Enter releases only the text typed during the question. A draft from before it stays held |
 | unknown, or the workspace or the list isn't connected | nothing |
