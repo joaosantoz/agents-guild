@@ -132,7 +132,7 @@ test("the labels take each key whole, commas and spaces included, and at most 10
   const { send } = await boardServer(context);
   await send("team/projects", { name: "three", cardPrefix: "A,B C" });
   await send("board/3/cards", proposal({ title: "third" }));
-  const asked = async (keys: readonly string[]) => ((await send(`board/labels?${new URLSearchParams(keys.map((key) => ["key", key]))}`)).body as unknown as { labels: { key: string }[] }).labels.map(({ key }) => key);
+  const asked = async (keys: readonly string[]) => ((await send(`board/labels?${new URLSearchParams(keys.map((key): [string, string] => ["key", key]))}`)).body as unknown as { labels: { key: string }[] }).labels.map(({ key }) => key);
   const unknown = Array.from({ length: 100 }, (_, index) => `ONE-${index + 1}`);
   assert.deepEqual([await asked(["A,B C-1"]), await asked([...unknown.slice(1), "A,B C-1"]), await asked([...unknown, "A,B C-1"])], [["A,B C-1"], ["A,B C-1"], []]);
 });
