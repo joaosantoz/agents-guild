@@ -237,6 +237,30 @@ test("at most four parts are read in a row", async () => {
   assert.equal(calls.length, 5);
 });
 
+const answered = (...entries: readonly ConversationEntry[]): Read => ({ kind: "done", answer: { entries, older: null, newer: "c/n1", hasNewer: false, startsAgain: false } });
+
+test("a state read again changes only the messages that weren't finished", async () => {
+  const { model, last, shown } = world();
+  void model.show(1);
+  await last().answer(answered(reply("a"), { ...message, state: "arrived" }));
+  void model.poll();
+  await last().answer(answered({ ...reply("a"), kind: "reply", text: "other" }, { ...message, state: "finished" }));
+  assert.deepEqual(shown().entries, [reply("a"), { ...message, state: "finished" }]);
+});
+
+test("a late state of one bot never shows under another, and nothing more is read for it", async () => {
+  const { model, calls, last, shown } = world();
+  void model.show(1);
+  await last().answer(answered({ ...message, state: "arrived" }));
+  void model.poll();
+  const late = last();
+  void model.show(2);
+  await last().answer(answered({ ...message, state: "sending" }));
+  const before = calls.length;
+  await late.answer(answered({ ...message, state: "finished" }));
+  assert.deepEqual([shown().entries, calls.length], [[{ ...message, state: "sending" }], before]);
+});
+
 test("the position goes in the address, and an answer is read by its kind", async () => {
   const paths: string[] = [];
   const read = conversationRequests(async (path) => {
