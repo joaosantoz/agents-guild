@@ -8,7 +8,7 @@ import { useCardLabels } from "../board/useCardLabels.ts";
 import type { Ask } from "../connection.ts";
 import { followEnd } from "../following.ts";
 import { holdPlace } from "../holding.ts";
-import { quotedOf } from "../quote.ts";
+import { quotedOf, shownQuoteText } from "../quote.ts";
 import type { SuggestedProject } from "../suggestions/model.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import { createRoomModel, type Finding } from "./model.ts";
@@ -166,6 +166,7 @@ watch(
       <p v-else-if="!messages.length" class="empty">No messages in this room.</p>
       <article v-for="message in messages" :key="message.id" :class="['entry', { reply: message.author.kind === 'bot', found: message.id === found }]">
         <p class="details">{{ authorName(message) }} · {{ new Date(message.atMilliseconds).toLocaleString() }}</p>
+        <p v-if="message.quote" class="details quoteLine">{{ shownQuoteText(message.quote) }}</p>
         <p class="text"><MentionText :text="message.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></p>
         <button type="button" class="link" :aria-label="`Reply to ${authorName(message)}`" @click="composer?.reply(quotedOf({ message: message.id, from: authorName(message), text: message.text }))">Reply</button>
         <p v-for="called in message.calls" :key="`${called.bot} ${called.delivery}`" class="details">

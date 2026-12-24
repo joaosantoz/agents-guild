@@ -6,7 +6,7 @@ import { createNoteStore } from "./notes.ts";
 import { createRoomQueue, type RoomQueue, type Written } from "./room-queue.ts";
 import type { RoomTurnsStore } from "../../core/ports/room-turns.ts";
 import { createRoomTurnsStore } from "./room-turns.ts";
-import { createQuotes, type Quotes } from "./quotes.ts";
+import { createQuotes, type Quotes, shownQuotes } from "./quotes.ts";
 import { inTransaction } from "./rows.ts";
 import { createUserCalls, type UserCalls } from "./user-calls.ts";
 
@@ -323,6 +323,8 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       answersOf: (bot, { from, to }) =>
         all("select message.id, message.text, delivery.sending_ms, message.created_ms from delivery join message on message.id = delivery.answer where delivery.bot = ? and delivery.room is null and delivery.ended_ms >= ? and delivery.sending_ms <= ? order by delivery.id", bot, from, to)
           .map((row) => ({ message: Number(row["id"]), text: String(row["text"]), sentAtMilliseconds: Number(row["sending_ms"]), savedAtMilliseconds: Number(row["created_ms"]) })),
+
+      quotesOf: (messages) => shownQuotes(database, messages),
 
       openOf,
 
