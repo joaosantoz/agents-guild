@@ -4,7 +4,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import type { Entry } from "../server/core/ports/conversations.ts";
-import { createConversation } from "../server/core/team/conversation.ts";
+import { type ConversationOptions, createConversation } from "../server/core/team/conversation.ts";
 import { afterEvent, type DeliveryEvent } from "../server/core/team/delivery.ts";
 import { chooseDelivery, deliveryRules } from "../server/core/team/queue.ts";
 import { longestQuote, problemWithReply, quotePartOf } from "../server/core/team/quote-text.ts";
@@ -230,6 +230,40 @@ test("a message sent again after a restored copy carries the same quote", async 
   assert.equal(claim("c").text, direct("c", `${quoteOf('bot="maple"', "The answer.")}why?`));
 });
 
+function pageOf(stores: Pick<ConversationOptions, "sessions" | "queue">, entries: readonly Entry[]) {
+  const page = { entries, older: null, newer: "n", hasNewer: false, startsAgain: false };
+  const conversations = { exists: async () => true, readPage: async () => page, find: assert.fail, read: assert.fail };
+  return createConversation({ ...stores, programs: new Map([["claude", { conversations }]]) })(1, null, "back");
+}
+
+test("the page gets the author of now and the start of each quote in one reading, in a conversation and in a room", async (context) => {
+  const { turn, write, claim, end, queue, sessions, rooms, opened, writeInRoom, sql } = await team(context);
+  const long = "\u{1F600}".repeat(201);
+  turn("a", "exact".repeat(40), long);
+  const sent = [2, 1, null].map((quoted, index) => {
+    write(`text ${index}`, quoted);
+    const { delivery, text } = claim(`m${index}`);
+    end(delivery.id, `m${index}`);
+    return { kind: "received", id: `${index}`, atMilliseconds: index, text } as const;
+  });
+  rooms.createRoom({ project: 1, name: "plans", members: [1] }, 1);
+  writeInRoom(1, "@maple one");
+  end(claim("r").delivery.id, "r", "In the room.");
+  sql("update bot set name = 'willow' where id = 1");
+  const readings: (readonly number[])[] = [];
+  const counted = { ...queue, quotesOf: (messages: readonly number[]) => (readings.push(messages), queue.quotesOf(messages)) };
+  const part = await pageOf({ sessions, queue: counted }, sent);
+  const start = { author: { kind: "bot", name: "willow" }, start: `${"\u{1F600}".repeat(200)}…` };
+  const ofUser = { author: { kind: "user", name: null }, start: "exact".repeat(40) };
+  assert.deepEqual(typeof part === "string" ? part : part.entries.map((entry) => entry.kind === "message" && entry.quote), [start, ofUser, null]);
+  assert.deepEqual(readings, [[3, 5, 7]]);
+  writeInRoom(1, "two", 9);
+  writeInRoom(1, "three", 10);
+  sql("update bot set removed_ms = 1 where id = 1");
+  const inRoom = opened.roomsPage.lines(1, { kind: "newest" }, 9)?.map(({ quote }) => quote);
+  assert.deepEqual(inRoom, [{ author: { kind: "bot", name: "willow" }, start: "In the room." }, { author: { kind: "user", name: null }, start: "@maple one" }, null, null]);
+});
+
 test("the page gets the number of a reply only when it is the saved answer of a delivery of that conversation", async (context) => {
   const { turn, queue, sessions, rooms, writeInRoom, claim, end, now } = await team(context);
   const first = turn("a", "x", "Done.");
@@ -242,12 +276,7 @@ test("the page gets the number of a reply only when it is the saved answer of a 
     ["Done.", first.sentAt - 1], ["Done.", first.sentAt], ["Done.", first.savedAt], ["Done.", first.savedAt + 1], ["Working.", first.savedAt],
     ["Done.", second.savedAt], ["Only of biscuit.", other.savedAt], ["In the room.", now()],
   ] as const;
-  const read = (entries: readonly Entry[]) => {
-    const page = { entries, older: null, newer: "n", hasNewer: false, startsAgain: false };
-    const conversations = { exists: async () => true, readPage: async () => page, find: assert.fail, read: assert.fail };
-    return createConversation({ sessions, queue, programs: new Map([["claude", { conversations }]]) })(1, null, "back");
-  };
-  const part = await read(replies.map(([text, atMilliseconds], index) => ({ kind: "reply", id: `${index}`, atMilliseconds, text })));
+  const part = await pageOf({ sessions, queue }, replies.map(([text, atMilliseconds], index) => ({ kind: "reply", id: `${index}`, atMilliseconds, text })));
   assert.deepEqual(typeof part === "string" ? part : part.entries.map((entry) => entry.kind === "reply" && entry.message), [null, 2, 2, null, null, 4, null, null]);
 });
 

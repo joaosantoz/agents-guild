@@ -1,5 +1,6 @@
 import type { Direction, Entry } from "../ports/conversations.ts";
 import type { QueueStore, SavedAnswer, Sent } from "../ports/deliveries.ts";
+import type { ShownQuote } from "../ports/quotes.ts";
 import type { SessionStore } from "../ports/sessions.ts";
 import { receivedIn } from "./received.ts";
 import type { TeamProgram } from "./sessions.ts";
@@ -9,7 +10,7 @@ type Common = { readonly id: string; readonly atMilliseconds: number };
 type Written = Common & { readonly text: string; readonly cutFrom: number | null };
 
 export type PageEntry =
-  | (Written & { readonly kind: "message"; readonly author: Sent["author"]; readonly delivery: number; readonly message: number | null; readonly state: Sent["state"] })
+  | (Written & { readonly kind: "message"; readonly author: Sent["author"]; readonly delivery: number; readonly message: number | null; readonly quote: ShownQuote | null; readonly state: Sent["state"] })
   | (Written & { readonly kind: "room"; readonly room: number; readonly roomName: string; readonly delivery: number; readonly state: Sent["state"] })
   | (Written & { readonly kind: "typed" })
   | (Written & { readonly kind: "reply"; readonly message: number | null })
@@ -26,7 +27,7 @@ export type ConversationPart = {
 
 export type ConversationOptions = {
   readonly sessions: Pick<SessionStore, "bot" | "lastConversation">;
-  readonly queue: Pick<QueueStore, "sentWith" | "answersOf">;
+  readonly queue: Pick<QueueStore, "sentWith" | "answersOf" | "quotesOf">;
   readonly programs: ReadonlyMap<string, Pick<TeamProgram, "conversations">>;
 };
 
@@ -72,9 +73,15 @@ export function createConversation({ sessions, queue, programs }: ConversationOp
       if (!sent) return { kind: "typed", ...common };
       const { author, delivery, message, room, state } = sent;
       if (room && sent.kind === "message") return { kind: "room", ...common, room: room.id, roomName: room.name, delivery, state };
-      if (sent.kind === "goOn") return { kind: "message", ...common, author: { kind: "app" }, delivery, message: null, state };
-      return { kind: "message", ...common, author, delivery, message, state };
+      if (sent.kind === "goOn") return { kind: "message", ...common, author: { kind: "app" }, delivery, message: null, quote: null, state };
+      return { kind: "message", ...common, author, delivery, message, quote: null, state };
     });
+  }
+
+  function withQuotes(entries: readonly PageEntry[]): readonly PageEntry[] {
+    const numbers = entries.flatMap((entry) => (entry.kind === "message" && entry.message !== null ? [entry.message] : []));
+    const quotes = queue.quotesOf(numbers);
+    return entries.map((entry) => (entry.kind === "message" && entry.message !== null ? { ...entry, quote: quotes.get(entry.message) ?? null } : entry));
   }
 
   return async (id, position, direction) => {
@@ -90,7 +97,7 @@ export function createConversation({ sessions, queue, programs }: ConversationOp
     const { entries, older, newer, hasNewer, startsAgain } = await conversations.readPage(bot.folder, conversation, known, direction);
     const answers = answersIn(entries, id);
     return {
-      entries: withinLimit(entries.flatMap((entry) => viewOf(entry, id, answers))),
+      entries: withinLimit(withQuotes(entries.flatMap((entry) => viewOf(entry, id, answers)))),
       older: older && `${conversation}/${older}`,
       newer: `${conversation}/${newer}`,
       hasNewer,
