@@ -35,13 +35,15 @@ export function createDeliveries(database: DatabaseSync, rules: DeliveryRules): 
   const insert = (sql: string, ...values: readonly SQLInputValue[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
   const write = (sql: string, ...values: readonly SQLInputValue[]) => void database.prepare(sql).run(...values);
 
-  const marksOf = ({ id }: Row): readonly Mark[] =>
-    all("select * from mark where delivery = ? and refused_ms is null order by place", Number(id)).map((row) => ({
+  function marksOf({ id, mark }: Row): readonly Mark[] {
+    if (mark === null) return [];
+    return all("select * from mark where delivery = ? and refused_ms is null order by place", Number(id)).map((row) => ({
       text: String(row["text"]),
       kind: row["kind"] === "message" ? "message" : "goOn",
       sendingAtMilliseconds: Number(row["sending_ms"]),
       arrivedAtMilliseconds: numberOrNull(row["arrived_ms"]),
     }));
+  }
 
   function deliveryOf(row: Row): Delivery {
     const state = known(states, row["state"]);
