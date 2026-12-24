@@ -7,10 +7,10 @@ import type { Ask } from "../connection.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import InboxLine from "./InboxLine.vue";
 import { createNotices, type Notice } from "./new-items.ts";
-import { inboxNotices, pageTitle, shownLines, textsBelow, type Action, type Place } from "./lines.ts";
+import { inboxNotices, pageTitle, shownLines, textsBelow, keyOf, type Action, type Place } from "./lines.ts";
 
 const { inbox, team, rooms, now, ask } = defineProps<{ readonly inbox: InboxView | null; readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[]; readonly now: number; readonly ask: Ask; readonly canOpen: (place: Place) => boolean }>();
-const emit = defineEmits<{ open: [place: Place] }>();
+const emit = defineEmits<{ open: [place: Place]; look: [bot: number] }>();
 
 const sending = ref(false);
 const question = shallowRef<{ readonly line: string; readonly action: Action } | null>(null);
@@ -46,6 +46,8 @@ async function askPermission(): Promise<void> {
 
 function goTo(line: string | null): void {
   window.focus();
+  const bot = inbox?.lines.find((one) => keyOf(one) === line)?.bot;
+  if (bot !== undefined) emit("look", bot);
   const row = [...(section.value?.querySelectorAll<HTMLElement>("[data-line]") ?? [])].find((one) => one.dataset["line"] === line) ?? section.value;
   row?.scrollIntoView({ block: "center" });
   row?.focus({ preventScroll: true });

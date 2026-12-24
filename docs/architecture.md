@@ -121,6 +121,8 @@ Dotted lines are the team, which comes after version 1. `development` runs only 
 - `main` builds the core with the adapters and gives it to `http`, which receives everything from the core and never imports a port.
 - The rules are pure functions without Node: how an event changes the state, why a terminal has no message box, and the next state of a delivery. They take the time as an argument.
 - **One rule lives in the page.** What the screen says of an agent, such as "Working" or "Finished, review", depends on the last turn that this browser saw, so it is a pure function in `web/agents`. It takes that turn and the time as arguments.
+- **The page shows one project at a time,** and `web/projects` keeps which one. Everything that opens something of another project, such as a line of the Inbox, a result of the search or the label of a card, first changes the project through the same function. The browser keeps the choice only to open the page, so two tabs can show different projects.
+- **A room or a conversation left open in another project stays alive outside the page,** so a text or a request in progress isn't lost. Until the user comes back, it asks the server for nothing new and marks no message as seen.
 - Each port has one set of tests. For terminals, it runs against the false `hc` and against the real one in a private session, so the two can't drift apart unnoticed.
 - Without a `coder` section in the configuration, `main` doesn't load that adapter, and the app has no buttons to turn a workspace on or off.
 - A test reads the imports and fails when one goes against the arrows, such as the core importing an adapter.
@@ -144,7 +146,7 @@ server/
 development/ the command npm run dev
 web/
   agents/  terminals/  tasks/  workspaces/
-  team/  board/  conversation/  notes/  inbox/  rooms/  search/  (after version 1)
+  team/  board/  conversation/  notes/  inbox/  rooms/  search/  projects/  (after version 1)
 tests/
   fakes/  fixtures/
 ```

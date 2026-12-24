@@ -23,8 +23,8 @@ import { botWarning, interruptionText } from "./text.ts";
 type DeliveryQuestion = "cancel" | "sendAgain" | "giveUp";
 type Question = { readonly kind: "turnOff" | "remove"; readonly bot: BotView } | { readonly kind: "close"; readonly terminal: LeftOverTerminal } | { readonly kind: DeliveryQuestion; readonly bot: BotView; readonly delivery: OpenDelivery } | { readonly kind: "sendRestored"; readonly line: RestoredLineView };
 
-const { team, rooms, rows, areAgentsLive, now, ask } = defineProps<{ readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[]; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly now: number; readonly ask: Ask }>();
-const emit = defineEmits<{ open: [row: AgentRow] }>();
+const { team, project: chosenProject, rooms, rows, areAgentsLive, now, ask } = defineProps<{ readonly team: NonNullable<TeamState>; readonly project: number | null; readonly rooms: readonly RoomView[]; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly now: number; readonly ask: Ask }>();
+const emit = defineEmits<{ open: [row: AgentRow]; created: [project: number] }>();
 
 const deliveryQuestions = {
   cancel: { title: (name: string) => `Cancel this message to ${name}?`, warning: cancelText, action: "Cancel message", request: cancelDelivery },
@@ -33,8 +33,12 @@ const deliveryQuestions = {
 } as const;
 
 const known = computed<TeamView | null>((previous) => (team.kind === "ready" ? team : (previous ?? null)));
-const form = ref<"project" | "bot" | null>(null);
-const notice = ref<string | null>(null);
+const isCreatingProject = ref(false);
+const botForms = shallowRef<ReadonlySet<number>>(new Set());
+const notices = shallowRef<ReadonlyMap<number, string>>(new Map());
+const notice = computed(() => notices.value.get(chosenProject ?? 0));
+const newBot = useTemplateRef("newBot");
+const createdProject = ref<number | null>(null);
 const edited = shallowRef<BotView | null>(null);
 const question = shallowRef<Question | null>(null);
 const letters = shallowRef<ReadonlyMap<number, boolean>>(new Map());
@@ -120,10 +124,31 @@ async function goToRestore(id: number): Promise<void> {
   copies.value?.scrollIntoView();
 }
 
-function closeBotForm(next: string | null): void {
-  form.value = null;
-  notice.value = next;
+function openBotForm(project: number): void {
+  isCreatingProject.value = false;
+  botForms.value = new Set([...botForms.value, project]);
 }
+
+function closeBotForm(project: number, next: string | null): void {
+  botForms.value = new Set([...botForms.value].filter((id) => id !== project));
+  showNotice(project, next);
+}
+
+function showNotice(project: number, next: string | null): void {
+  notices.value = new Map([...[...notices.value].filter(([id]) => id !== project), ...(next === null ? [] : [[project, next] as const])]);
+}
+
+function created(project: number): void {
+  isCreatingProject.value = false;
+  createdProject.value = project;
+  emit("created", project);
+}
+
+watch([createdProject, () => chosenProject], ([next, chosen]) => {
+  if (next === null || next !== chosen) return;
+  createdProject.value = null;
+  newBot.value?.focus();
+}, { flush: "post" });
 </script>
 
 <template>
@@ -132,12 +157,12 @@ function closeBotForm(next: string | null): void {
       <h2>Team</h2>
       <div v-if="known" class="tools">
         <button v-if="!known.queue.pause && known.bots.length" type="button" :disabled="sending !== null" @click="send('pause', () => changePause(ask, 'pause'))">Pause messages</button>
-        <button v-if="form !== 'project'" type="button" @click="form = 'project'">New project</button>
-        <button v-if="form !== 'bot' && known.projects.length" type="button" @click="form = 'bot'">New bot</button>
+        <button v-if="!isCreatingProject" type="button" @click="isCreatingProject = true">New project</button>
+        <button v-if="chosenProject !== null && (isCreatingProject || !botForms.has(chosenProject))" ref="newBot" type="button" @click="openBotForm(chosenProject)">New bot</button>
       </div>
     </header>
     <p v-if="team.kind === 'unavailable'" class="problem" role="alert">The app can't read the team now. {{ known ? "Below is the last known state." : "The rest of the page still works." }}</p>
-    <p v-if="notice" class="notice" role="status">{{ notice }} <button type="button" class="link" @click="notice = null">Close</button></p>
+    <p v-if="notice" class="notice" role="status">{{ notice }} <button type="button" class="link" @click="showNotice(chosenProject ?? 0, null)">Close</button></p>
     <template v-if="known">
       <div v-if="known.queue.pause" class="notice pause">
         <p role="status">{{ pauseText(known.queue.pause, now) }}</p>
@@ -152,10 +177,10 @@ function closeBotForm(next: string | null): void {
         </div>
         <p v-if="refusalOf(`restore ${restore.id}`)" class="problem" role="alert">{{ refusalOf(`restore ${restore.id}`)?.message }}</p>
       </div>
-      <ProjectForm v-if="form === 'project'" :ask="ask" @close="form = null" />
-      <BotForm v-if="form === 'bot'" :projects="known.projects" :agents="known.agents" :ask="ask" @close="closeBotForm" />
+      <ProjectForm v-if="isCreatingProject" :ask="ask" @created="created" @close="isCreatingProject = false" />
+      <BotForm v-for="one in known.projects.filter(({ id }) => botForms.has(id))" v-show="one.id === chosenProject && !isCreatingProject" :key="one.id" :project="one" :agents="known.agents" :ask="ask" @close="(next) => closeBotForm(one.id, next)" />
       <p v-if="!known.projects.length" class="empty">Create a project, and then its bots.</p>
-      <section v-for="project in projects" :key="project.id" class="project">
+      <section v-for="project in projects" v-show="project.id === chosenProject" :key="project.id" class="project">
         <h3>{{ project.name }}</h3>
         <ul v-if="botsOf(project.id).length" class="list">
           <BotRow

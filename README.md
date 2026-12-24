@@ -98,9 +98,17 @@ The browser keeps what you write under a terminal, as plain text, until the serv
 
 What you write to a bot of the team with `Write`, or to a room, is kept in the same way until the server says that the message was saved. If the answer was lost, you can send it again, also after a reload, and the message is saved only once. When the page is open in two tabs, each one keeps its own text and a reload shows the last one written. Removing the bot or the room deletes its text. A text of another team, or of a team before a copy was restored, is deleted after 30 days without a change. If the browser refuses to keep a text, the page says so.
 
+## Projects
+
+In a server with a team, a list beside the name of the app chooses the project, when there are two or more. The bots, the rooms, `Board` and `Notes` then show only that project, and new bots and rooms are created in it. The bots of the other projects go on working.
+
+Beside the list, the page says how many lines of the Inbox wait for you in the other projects, and if a room there has a message that you haven't seen. The open list says it for each project. The tabs count only the project that you see, except for the agents that need attention.
+
+A form, a conversation, a room or a card that you leave open goes away with its project and is there when you come back, with the text that you didn't send. The terminals don't change with the project. A reload opens the last project that you chose in this browser. Two tabs can show different projects.
+
 ## Inbox
 
-In a server with a team, the top of the page lists what waits for you, and the title of the tab shows how many lines there are. Each line has the bot, since when it waits and the buttons that solve it. The tabs `Chats` and `Rooms` show how many of these lines come from each one, until the line leaves the list. A bot with messages that failed in both counts in both.
+In a server with a team, the top of the page lists what waits for you in every project, and the title of the tab shows how many lines there are. Each line has the bot, since when it waits and the buttons that solve it. The tabs `Chats` and `Rooms` show how many of these lines come from each one, until the line leaves the list. A bot with messages that failed in both counts in both.
 
 A bot gets a line when it:
 
@@ -110,11 +118,11 @@ A bot gets a line when it:
 - was turned off by the app, or was held with another bot because the two wrote too much to each other
 - has messages that can't go out for more than 15 minutes
 
-`Conversation` opens the conversation at the question, with the answer outlined. If the question is far back, the page looks through the last ten parts of the conversation and then says that it didn't find it. A question on a card opens the card. One in a room opens the room at the question, also when it is far back, and if the message isn't in the room anymore, the page says so and shows the newest ones.
+`Conversation` opens the conversation at the question, with the answer outlined. If the question is far back, the page looks through the last ten parts of the conversation and then says that it didn't find it. A question on a card opens the card. One in a room opens the room at the question, also when it is far back, and if the message isn't in the room anymore, the page says so and shows the newest ones. If the question belongs to another [project](#projects), the page changes to that project first.
 
 A question leaves the list when you answer in the same place, or when you press `Done`. The app doesn't see what you type in a terminal, so press `Done` after you answer there. For the same reason, a question that a bot asks in the answer to something you typed in its terminal isn't listed. `Send again` on a message that failed or was interrupted asks you first, because the bot may have done part of the work and may do it twice.
 
-Press `Notify me of new items` to get a notice of the system when something new reaches the Inbox. The browser asks for permission only then, and the Inbox works the same without it. The notice says which bot needs you and why, never the text of a message, and a click on it takes you to the line in the Inbox. Items that arrive within three seconds share one notice with their number, and two open tabs still show only one. Nothing appears while you are using the page, or for what was already in the Inbox when it opened. You turn the notices off in the settings of the browser.
+Press `Notify me of new items` to get a notice of the system when something new reaches the Inbox. The browser asks for permission only then, and the Inbox works the same without it. The notice says which bot needs you and why, never the text of a message, and a click on it takes you to the line in the Inbox and to the project of that bot. Items that arrive within three seconds share one notice with their number, and two open tabs still show only one. Nothing appears while you are using the page, or for what was already in the Inbox when it opened. You turn the notices off in the settings of the browser.
 
 ## Conversation
 
@@ -130,7 +138,7 @@ The page doesn't read work that the bot does in the background, so it can't say 
 
 ## Rooms
 
-The `Rooms` tab has the rooms of each project. Create a room with its bots, write to it and read what they answer. You can rename it and change its bots later, and removing it asks you to confirm.
+The `Rooms` tab has the rooms of the [project](#projects) that you chose. Create a room with its bots, write to it and read what they answer. You can rename it and change its bots later, and removing it asks you to confirm.
 
 Before you send, the page says which bots will answer. Each one spends a turn. If you press `Send` before that, nothing is sent yet, so read who will answer and press it again. Under the messages it says which bot is answering, which is next and which was passed over, with the reason.
 
@@ -142,7 +150,7 @@ The tab shows `new` when a room has a message that you haven't seen. The page re
 
 ## Board
 
-In a server with a team, the `Board` button shows the cards of the project you choose, in four columns: Backlog, To do, Doing and Done. Each card shows its title, bot and priority. An approved card also shows who approved it, and says so if it changed after that. Done shows the 20 cards that got there last, and `Show more` loads older ones.
+In a server with a team, the `Board` button shows the cards of the [project](#projects) that you chose, in four columns: Backlog, To do, Doing and Done. Each card shows its title, bot and priority. An approved card also shows who approved it, and says so if it changed after that. Done shows the 20 cards that got there last, and `Show more` loads older ones.
 
 Open a card to read, edit, comment on, move, approve or remove it, or to fix it in its place. Its history says who did what. Below the columns you choose which bots have `manage the board`. Only you can give it, and the page asks you to confirm first.
 
@@ -164,7 +172,7 @@ What you type and don't save stays while the page is open. A reload loses it.
 
 ## Search
 
-In a server with a team, the `Search` button opens a popup that searches the bots, rooms, messages, cards and comments of one project. On a Mac, `⌘K` opens it too, also from a terminal. On other systems it is `Ctrl+K`, except in a terminal, where the key goes to the program. The shortcut does nothing while another dialog is open.
+In a server with a team, the `Search` button opens a popup that searches the bots, rooms, messages, cards and comments of one project. It starts with the project that you see, and a result of another project changes the page to that one. On a Mac, `⌘K` opens it too, also from a terminal. On other systems it is `Ctrl+K`, except in a terminal, where the key goes to the program. The shortcut does nothing while another dialog is open.
 
 Accents and capitals don't matter, every word has to be in the text, and the last one can be incomplete. The arrows choose a result, Enter opens it, and Esc goes back to where you were typing, with your text as it was.
 
@@ -174,7 +182,7 @@ What you type in a terminal, and its answer, isn't searched. While the server is
 
 ## Notes
 
-In a server with a team, the `Notes` button shows the notes of the project you choose. A note is one line of up to 300 characters, written by you or by a bot. Decisions come first, then the newest notes, and `Show more` loads the rest.
+In a server with a team, the `Notes` button shows the notes of the [project](#projects) that you chose. A note is one line of up to 300 characters, written by you or by a bot. Decisions come first, then the newest notes, and `Show more` loads the rest.
 
 Only you can make a decision. Check `This is a decision` when you write the note, or press `Make it a decision` on one that exists. The note then becomes yours, also when a bot wrote it.
 

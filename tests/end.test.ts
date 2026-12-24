@@ -47,3 +47,18 @@ test("a list within 40 pixels of its end is at the end, and that takes the notic
   measure();
   assert.deepEqual([isAtEnd(), hasNewBelow.value], [true, false]);
 });
+
+test("a list that left the page comes back where it was read, and not at the top", () => {
+  const { area, isAtEnd, measure, resized } = areaOf(100);
+  measure();
+  Object.assign(area, { clientHeight: 0, scrollTop: 0 });
+  resized();
+  Object.assign(area, { clientHeight: 400 });
+  measure();
+  resized();
+  assert.deepEqual([isAtEnd(), area.scrollTop], [false, 100]);
+  area.scrollTop = 200;
+  measure();
+  resized();
+  assert.equal(area.scrollTop, 200);
+});

@@ -663,6 +663,50 @@ dialog.opened {
   margin-top: 10px;
 }
 
+.place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-width: 0;
+}
+
+.place select {
+  max-width: 240px;
+  text-overflow: ellipsis;
+}
+
+.place .attention {
+  margin-left: 0;
+}
+
+.withProjects {
+  flex-wrap: wrap;
+  gap: 10px 20px;
+}
+
+.withProjects .headerActions {
+  flex-wrap: wrap;
+}
+
+.withProjects ~ .tabs {
+  margin-top: 14px;
+}
+
+/* On a wide window the text about the other projects breaks beside the choice, so a new mark doesn't move the page. */
+@media (min-width: 1000px) {
+  .withProjects,
+  .withProjects .place {
+    flex-wrap: nowrap;
+  }
+
+  .withProjects h1,
+  .withProjects select,
+  .withProjects .headerActions {
+    flex-shrink: 0;
+  }
+}
+
 .headerActions {
   display: flex;
   gap: 10px;

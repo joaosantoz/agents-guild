@@ -364,3 +364,38 @@ test("the labels leave with the keys, and stay when they can't be read", async (
   void model.readLabels([]);
   assert.equal(model.labels.value.size, 0);
 });
+
+test("a card left open comes back with its project and its text, and an answer for the other project changes nothing", async () => {
+  const { model, last, sent, shown, calls } = await opened();
+  model.writeComment("not sent");
+  void model.show(2);
+  assert.equal(model.opened.value, null);
+  await last("list").answer(done(lines));
+  assert.equal(sent("card").length, 1);
+  void model.show(1);
+  const ofFirst = last("card");
+  assert.deepEqual(ofFirst.given, [1, 1]);
+  void model.show(2);
+  await ofFirst.answer(done<CardAnswer>({ card: card(1), history: [] }));
+  await calls.filter(({ name }) => name === "list").at(-2)?.answer(done({ ...lines, doneCount: 9 }));
+  assert.deepEqual([model.opened.value, model.list.value], [null, null]);
+  void model.show(1);
+  await last("card").answer(done<CardAnswer>({ card: card(1), history: [] }));
+  assert.deepEqual([shown().number, shown().comment], [1, "not sent"]);
+  model.close();
+  void model.show(2);
+  void model.show(1);
+  assert.equal(model.opened.value, null);
+  assert.deepEqual(last("list").given[0], 1);
+  assert.equal(sent("card").length, 3);
+});
+
+test("a card opened by its label takes the place of the one left open in its project", async () => {
+  const { model, last, sent, shown } = await opened();
+  void model.follow(2, 5);
+  await last("card").answer(done<CardAnswer>({ card: card(5, { project: 2 }), history: [] }));
+  assert.equal(shown().number, 5);
+  void model.follow(1, 3);
+  await last("card").answer(done<CardAnswer>({ card: card(3), history: [] }));
+  assert.deepEqual([shown().number, sent("card")], [3, [[1, 1], [2, 5], [1, 3]]]);
+});

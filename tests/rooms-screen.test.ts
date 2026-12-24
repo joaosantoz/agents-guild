@@ -6,7 +6,7 @@ import { createRoomDraft, type Draft } from "../web/rooms/draft.ts";
 import { createRoomModel, type Place, type Read, readFrom } from "../web/rooms/model.ts";
 import { roomRequests } from "../web/rooms/requests.ts";
 import { moveAfter } from "../web/rooms/scroll.ts";
-import { isNew, saveTab, see, storedTab } from "../web/rooms/seen.ts";
+import { isNew, saveTab, see, seeShown, storedTab } from "../web/rooms/seen.ts";
 import { alreadyCalledText, authorName, callLine, callsText, notFoundText, removeText, roomNotice, turnLine } from "../web/rooms/text.ts";
 import { memory } from "./memory-storage.ts";
 
@@ -348,4 +348,14 @@ test("a message found, or left for another one, has no notice", async () => {
   await asked[3]?.answer(part([message(30)]));
   assert.equal(await second, "shown");
   assert.deepEqual([notFoundText("replaced"), notFoundText("shown"), notFoundText(null)], [null, null, null]);
+});
+
+test("a room that isn't in view keeps its new messages as new", () => {
+  const storage = memory();
+  const room = { id: 1, lastMessage: 4 };
+  const inView = { isActive: true, isShown: true, isVisible: true };
+  for (const hidden of [{ isActive: false }, { isShown: false }, { isVisible: false }]) {
+    assert.deepEqual([seeShown(room, { ...inView, ...hidden }, storage), isNew(room, storage)], [false, true]);
+  }
+  assert.deepEqual([seeShown(null, inView, storage), seeShown(room, inView, storage), isNew(room, storage)], [false, true, false]);
 });

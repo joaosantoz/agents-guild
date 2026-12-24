@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, ref, shallowRef, watch } from "vue";
+import type { CardLabel } from "../../contract/board.ts";
 import type { TeamState, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
@@ -9,7 +10,8 @@ import NewCardDialog from "./NewCardDialog.vue";
 import OpenedCard from "./OpenedCard.vue";
 import { boardRequests } from "./requests.ts";
 
-const { team, mark, ask, isShown, wanted } = defineProps<{ readonly team: NonNullable<TeamState>; readonly mark: string | null; readonly ask: Ask; readonly isShown: boolean; readonly wanted: { readonly project: number; readonly number: number; readonly comment?: number | null } | null }>();
+const { team, project: chosenProject, mark, ask, isShown, wanted } = defineProps<{ readonly team: NonNullable<TeamState>; readonly project: number | null; readonly mark: string | null; readonly ask: Ask; readonly isShown: boolean; readonly wanted: { readonly project: number; readonly number: number; readonly comment?: number | null } | null }>();
+const emit = defineEmits<{ openCard: [label: CardLabel] }>();
 
 const model = createBoardModel(boardRequests(ask), () => crypto.randomUUID(), shallowRef);
 const project = computed(() => model.project.value);
@@ -25,10 +27,6 @@ const candidate = shallowRef<{ readonly id: number; readonly name: string } | nu
 const bots = computed(() => (known.value?.bots ?? []).filter((bot) => bot.project === project.value));
 const prefix = computed(() => projects.value.find(({ id }) => id === project.value)?.cardPrefix ?? "");
 const botName = (id: number) => known.value?.bots.find((bot) => bot.id === id)?.name ?? "a removed bot";
-function choose(next: number): void {
-  isCreating.value = false;
-  void model.show(next);
-}
 
 function manage(bot: { readonly id: number; readonly name: string }, event: Event): void {
   const box = event.target as HTMLInputElement;
@@ -50,19 +48,13 @@ async function openWanted(card: { readonly project: number; readonly number: num
   document.getElementById(`card-change-${card.comment}`)?.scrollIntoView({ block: "center" });
 }
 
-onMounted(() => {
-  const [first] = projects.value;
-  if (first && project.value === null) choose(first.id);
-});
-watch(() => projects.value[0]?.id, (first) => {
-  if (first !== undefined && project.value === null) choose(first);
-});
+// A hidden board waits. Coming back to a project opens the card that was left open there, and an open dialog blocks the page also when nobody sees it.
+watch(() => [chosenProject, isShown, mark] as const, () => {
+  if (isShown && chosenProject !== null) void model.show(chosenProject);
+}, { immediate: true });
 watch(() => wanted, (card) => {
   if (card) void openWanted(card);
 }, { immediate: true });
-watch(() => [mark, isShown] as const, () => {
-  if (isShown) void model.refresh();
-});
 </script>
 
 <template>
@@ -70,9 +62,6 @@ watch(() => [mark, isShown] as const, () => {
     <header>
       <h2 id="board-title">Board</h2>
       <div v-if="project !== null" class="tools">
-        <select :value="project" aria-label="Project" @change="choose(Number(($event.target as HTMLSelectElement).value))">
-          <option v-for="{ id, name } in projects" :key="id" :value="id">{{ name }}</option>
-        </select>
         <button type="button" @click="isCreating = true">New card</button>
       </div>
     </header>
@@ -91,7 +80,7 @@ watch(() => [mark, isShown] as const, () => {
         </label>
       </fieldset>
     </template>
-    <OpenedCard :model="model" :prefix="prefix" :prefixes="prefixes" :bots="bots" :bot-name="botName" />
+    <OpenedCard :model="model" :prefix="prefix" :prefixes="prefixes" :bots="bots" :bot-name="botName" @open-card="(label) => emit('openCard', label)" />
     <NewCardDialog v-if="isCreating" :model="model" :bots="bots" @close="isCreating = false" />
     <ConfirmDialog
       v-if="candidate"
