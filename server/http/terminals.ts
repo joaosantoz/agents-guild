@@ -128,6 +128,7 @@ export function createTerminalSockets(viewOf: ReturnType<typeof viewsOf>, { now,
       if (input.type === "ping" || input.type === "input") {
         if (input.type === "input") type(input.data, input.beat);
         else beat();
+        if (input.type === "input" && !isKey(input.data)) return;
         typedAt = now();
         return keepBeating();
       }

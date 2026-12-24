@@ -208,7 +208,7 @@ Two parts can freeze without anybody noticing: the SSH between the two `hc`, and
 - **Nobody typing means no requests,** so that the app never looks like activity that would keep a workspace on. The answers that xterm.js gives by itself, the mouse wheel and the movement of the mouse aren't keys.
 - **A refused key is told.** The page shows the keys that weren't sent, and the server refuses all of that connection until the page has shown them.
 
-The time doesn't reach zero: a key typed in the 2 s after a freeze begins can still arrive late, and the page says that the last ones may. A round trip above 2 s would refuse keys without a freeze.
+The time doesn't reach zero: a key typed in the 2 s after a freeze begins can still arrive late, and the page says that the last ones may. A round trip above 2 s would refuse keys without a freeze. So would a beat that takes about 3 s to reach the page, as behind a flood of output on a slow proxy: `Ctrl+C` is refused too, and the page says so.
 
 The terminal takes the size of the page that typed or got the focus last, so two pages of different sizes change it back and forth. The answers that xterm.js gives by itself about colors and the kind of terminal don't reach the program and don't change the size. A program that asked to know about the focus is told, as in any terminal. `Ctrl+\` detaches, and the page offers to connect again.
 

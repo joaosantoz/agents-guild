@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readableKeys } from "../web/terminals/keys.ts";
-import { followTerminal, type LinkOptions, type LinkStatus } from "../web/terminals/link.ts";
+import { isKey } from "../server/core/messages/keys.ts";
+import { automatic, followTerminal, type LinkOptions, type LinkStatus } from "../web/terminals/link.ts";
 import { layoutFor, opened } from "../web/terminals/open.ts";
 import { documentWithStyleNonce } from "../web/terminals/styled.ts";
 
@@ -213,4 +214,21 @@ test("what the server refused is shown and answered as seen, and an answer of xt
 
 test("keys that weren't sent are read as words", () => {
   assert.equal(readableKeys("ls -la\r\u001b\u0003\u001b[A"), "ls -la Enter Esc Ctrl+C [key]");
+});
+
+test("what was refused takes with it what the page still held", () => {
+  const remote = page();
+  remote.connect();
+  remote.clock.time = 2000;
+  remote.link.type("\r");
+  remote.connection().listeners.onNotice(JSON.stringify({ type: "notSent", keys: "rm x" }));
+  remote.beat(2);
+  assert.deepEqual([remote.typed(), remote.lost], [[], ["rm x\r"]]);
+});
+
+test("the page and the server agree on what is a key", () => {
+  const escape = String.fromCodePoint(27);
+  const bell = String.fromCodePoint(7);
+  const samples = ["a", "\r", `${escape}P`, `${escape}]`, `${escape}[A`, `${escape}[I`, `${escape}[?1;2c`, `${escape}[24;80R`, `${escape}[<0;1;1M`, `${escape}[<31;1;1M`, `${escape}[<32;1;1M`, `${escape}[<64;1;1M`, `${escape}]10;rgb:ff/ff/ff${bell}`, `${escape}]11;rgb:00/00/00${escape}\\`, `${escape}P1$r0m${escape}\\`];
+  assert.deepEqual(samples.map((keys) => !automatic.test(keys)), samples.map(isKey));
 });

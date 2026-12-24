@@ -33,7 +33,18 @@ export type Link = {
   readonly stop: () => void;
 };
 
-const automatic = new RegExp(`^(?:${String.fromCodePoint(27)}(?:\\[[IO]|\\[<(?:[3-9]\\d|\\d{3});\\d+;\\d+[Mm]|\\[[?>]?[\\d;]*c|\\[\\??[\\d;]*(?:[nR]|\\$y)|\\[[468];\\d+;\\d+t|[\\]P][\\s\\S]*))+$`);
+const escape = String.fromCodePoint(27);
+const bell = String.fromCodePoint(7);
+const automaticSequences = [
+  String.raw`\[[IO]`,
+  String.raw`\[<(?:3[2-9]|[4-9]\d|\d{3});\d+;\d+[Mm]`,
+  String.raw`\[[?>]?[\d;]*c`,
+  String.raw`\[\??[\d;]*(?:[nR]|\$y)`,
+  String.raw`\[[468];\d+;\d+t`,
+  String.raw`\]\d+;[ -~]*(?:${bell}|${escape}\\)`,
+  String.raw`P[ -~]*${escape}\\`,
+];
+export const automatic = new RegExp(`^(?:${escape}(?:${automaticSequences.join("|")}))+$`);
 
 function piecesOf(data: string): readonly string[] {
   if (data.length <= longestInput) return [data];
@@ -116,7 +127,10 @@ export function followTerminal({ open, sessionStatus, after, now, onNotSent, siz
         if (!isCurrent()) return;
         const notice = JSON.parse(text) as TerminalNotice;
         if (notice.type === "closed") reason = notice.reason;
-        if (notice.type === "notSent") lose(notice.keys);
+        if (notice.type === "notSent") {
+          lose(`${notice.keys}${held.join("")}`);
+          held = [];
+        }
         if (notice.type !== "beat") return;
         beat = { number: notice.number, at: now(), fresh: notice.freshMilliseconds };
         const waiting = held;

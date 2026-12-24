@@ -286,3 +286,10 @@ test("a key that the workspace didn't take is told to the page, and nothing that
   key("x", 1);
   assert.deepEqual([asked.length, lost()], [1, ["\r", "x"]]);
 });
+
+test("what xterm.js sends by itself doesn't start the beats", async () => {
+  const { browser, timers, written } = await typing();
+  browser.says({ type: "input", data: "\u001b[24;80R", beat: 0 });
+  browser.says({ type: "input", data: "\u001b[<64;1;1M", beat: 0 });
+  assert.deepEqual([written().length, timers.length, notices(browser)], [2, 0, []]);
+});
