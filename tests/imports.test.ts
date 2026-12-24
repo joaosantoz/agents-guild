@@ -21,11 +21,14 @@ const arrows = [
   "adapters/claude -> adapters/lines",
   "adapters/droid -> adapters/lines",
   "adapters/lines -> core/ports",
+  "development -> main",
+  "development -> http",
+  "development -> security",
   "main -> http",
   "main -> core",
   ...adapters.map((adapter) => `main -> ${adapter}`),
 ];
-const fileOf = (module: string) => ({ main: "server/main.ts", web: "web/file.ts", contract: "contract/file.ts" })[module] ?? `server/${module}/file.ts`;
+const fileOf = (module: string) => ({ main: "server/main.ts", web: "web/file.ts", contract: "contract/file.ts", development: "development/file.ts" })[module] ?? `server/${module}/file.ts`;
 const problems = (path: string, text: string) => problemsIn(new Map([[path, text]]), rules);
 const importBetween = (from: string, to: string) => {
   const target = posix.relative(posix.dirname(fileOf(from)), fileOf(to));
@@ -33,7 +36,7 @@ const importBetween = (from: string, to: string) => {
 };
 
 test("the code follows the arrows of the architecture", () => {
-  const paths = ["contract", "server", "web"].flatMap((folder) => filesIn(folder).map(({ parentPath, name }) => posix.relative(fileURLToPath(root), posix.join(parentPath, name))));
+  const paths = ["contract", "development", "server", "web"].flatMap((folder) => filesIn(folder).map(({ parentPath, name }) => posix.relative(fileURLToPath(root), posix.join(parentPath, name))));
   assert.ok(paths.includes("server/configuration.ts") && paths.includes("web/App.vue"));
   assert.deepEqual(problemsIn(new Map(paths.map((path) => [path, read(path)])), rules), []);
 });
@@ -45,7 +48,7 @@ test("the diagram has the arrows that this test knows", () => {
 test("a module imports another one only where there is an arrow", () => {
   const pairs = [...rules.modules].flatMap((from) => [...rules.modules].filter((to) => to !== from).map((to) => ({ from, to })));
   const accepted = pairs.filter(({ from, to }) => importBetween(from, to).length === 0).map(({ from, to }) => `${from} -> ${to}`);
-  assert.equal(rules.modules.size, 18);
+  assert.equal(rules.modules.size, 19);
   assert.deepEqual(accepted.toSorted(), arrows.toSorted());
 });
 

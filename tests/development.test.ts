@@ -1,0 +1,196 @@
+import assert from "node:assert/strict";
+import { execFileSync, fork, spawn } from "node:child_process";
+import { once } from "node:events";
+import { chmodSync, cpSync, existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer, request } from "node:http";
+import type { AddressInfo } from "node:net";
+import test, { type TestContext } from "node:test";
+import { WebSocket } from "ws";
+import { configure, freePort, isAlive, root } from "./running.ts";
+import { fakeSession, type Session, until } from "./sessions.ts";
+
+function copyOf(session: Session): string {
+  const app = `${session.folder}/app`;
+  ["server", "contract", "development", "web", "package.json", "package-lock.json", "tsconfig.json"].forEach((name) => cpSync(`${root}${name}`, `${app}/${name}`, { recursive: true }));
+  writeFileSync(`${app}/vite.config.ts`, readFileSync(`${root}vite.config.ts`, "utf8").replace('root: "web",', 'root: "web",\n  cacheDir: "../cache",'));
+  symlinkSync(`${root}node_modules`, `${app}/node_modules`);
+  return app;
+}
+
+const childrenOf = (pid: number | undefined) => execFileSync("ps", ["-A", "-o", "pid=,ppid=,args="], { encoding: "utf8" }).split("\n").map((line) => line.trim().split(/\s+/)).filter(([, parent]) => parent === String(pid)).map(([id, , ...command]) => ({ pid: Number(id), command: command.join(" ") }));
+
+async function develop(context: TestContext) {
+  const session = fakeSession(context);
+  const app = copyOf(session);
+  const wrapper = `${session.folder}/hc-seen`;
+  writeFileSync(wrapper, `#!/bin/bash\nenv > "${session.folder}/environment.$$"\nfor fd in 3 4 5 6 7 8 9; do [ -S /dev/fd/$fd ] && echo "socket $fd" >> "${session.folder}/sockets"; done\nexec "${session.options.command}" "$@"\n`);
+  chmodSync(wrapper, 0o755);
+  const port = await freePort();
+  const origin = `http://127.0.0.1:${port}`;
+  const path = configure(session, { port, allowedOrigins: [origin], hc: wrapper });
+  const parent = spawn(process.execPath, [`${app}/development/main.ts`, path], { env: session.options.environment, stdio: ["ignore", "pipe", "pipe"] });
+  const exited = once(parent, "exit");
+  let output = "";
+  let log = "";
+  parent.stdout.on("data", (data) => void (output += data));
+  parent.stderr.on("data", (data) => void (log += data));
+  const server = () => childrenOf(parent.pid).find(({ command }) => command.includes("development/server.ts"))?.pid;
+  const end = async () => {
+    if (parent.exitCode === null && parent.signalCode === null) parent.kill("SIGTERM");
+    await exited;
+  };
+  session.servers.push(end);
+  context.after(end);
+  await until(() => output.includes("Open "), () => log);
+  const token = /#token=(\S+)/.exec(output)?.[1] ?? assert.fail(output);
+  const status = (address: string, headers: Record<string, string> = {}, method = "GET") =>
+    new Promise<number>((resolve, reject) => {
+      const asked = request({ host: "127.0.0.1", port, path: address, method, headers, agent: false }, (answer) => {
+        answer.resume();
+        resolve(answer.statusCode ?? 0);
+      });
+      asked.on("error", reject).end();
+    });
+  const bearer = { Authorization: `Bearer ${token}` };
+  const isUp = async () => (await status("/api/session", bearer)) === 204;
+  const edit = (name: string, change: (text: string) => string) => writeFileSync(`${app}/${name}`, change(readFileSync(`${app}/${name}`, "utf8")));
+  const untilUp = async () => {
+    for (let tries = 0; !(await isUp()); tries += 1) {
+      assert.ok(tries < 150, log);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  };
+  await untilUp();
+  return { session, app, port, origin, token, path, parent, exited, server, status, bearer, edit, isUp, untilUp, output: () => output, log: () => log };
+}
+
+const opened = (socket: WebSocket) => new Promise<number>((resolve) => socket.on("open", () => resolve(101)).on("unexpected-response", (_request, { statusCode }) => resolve(statusCode ?? 0)).on("error", () => undefined));
+
+test("only the page and its code are served without the token, and only to the right Host and Origin", async (context) => {
+  const { app, origin, port, token, path, status, bearer, session } = await develop(context);
+  const page = await fetch(origin);
+  const policy = page.headers.get("content-security-policy") ?? "";
+  const nonce = /'nonce-([^']+)'/.exec(policy)?.[1] ?? assert.fail(policy);
+  assert.match(policy, /script-src 'self'; style-src 'self' 'nonce-[^']+'; style-src-attr/);
+  const html = await page.text();
+  assert.ok(html.includes("/@vite/client") && html.includes(nonce) && !html.includes("{style-nonce}") && !html.includes(token));
+  assert.ok(!(await (await fetch(origin)).text()).includes(nonce));
+
+  for (const address of ["/main.ts", "/@vite/client", "/App.vue", `/@fs${app}/contract/state.ts`]) {
+    assert.equal(await status(address), 200, address);
+    assert.equal(await status(address, { Host: "example.com" }), 403, address);
+    assert.equal(await status(address, { Origin: "https://example.com" }), 403, address);
+  }
+  const hidden = [`${app}/server/main.ts`, `${app}/package.json`, path].flatMap((file) => ["", "?raw", "?import&raw", "?url", "?inline"].map((end) => `/@fs${file}${end}`));
+  for (const address of [...hidden, "/__open-in-editor?file=main.ts", "/nothing"]) assert.ok([403, 404].includes(await status(address)), address);
+  assert.equal(await status("/", { Origin: origin }, "POST"), 405);
+
+  assert.equal(await status("/api/session"), 401);
+  assert.equal(await status("/api/session", { ...bearer, Host: "example.com" }), 403);
+  assert.equal(await status("/api/tasks", { ...bearer, Origin: "https://example.com" }, "POST"), 403);
+  assert.equal(await status("/api/tasks", bearer, "POST"), 403);
+
+  const socketAt = (address: string, protocols: string[], from: string) => {
+    const socket = new WebSocket(`ws://127.0.0.1:${port}${address}`, protocols, { origin: from });
+    context.after(() => socket.terminate());
+    return opened(socket);
+  };
+  const client = await (await fetch(`${origin}/@vite/client`)).text();
+  const viteToken = /wsToken = "([^"]+)"/.exec(client)?.[1] ?? assert.fail("no token of Vite");
+  assert.equal(await socketAt("/api/state", ["agents-guild", `token.${token}`], origin), 101);
+  assert.equal(await socketAt("/api/state", ["agents-guild", "token.other"], origin), 401);
+  assert.equal(await socketAt("/api/state", ["agents-guild", `token.${token}`], "https://example.com"), 403);
+  assert.equal(await socketAt(`/?token=${viteToken}`, ["vite-hmr"], origin), 101);
+  assert.equal(await socketAt(`/?token=${viteToken}`, ["vite-hmr"], "https://example.com"), 403);
+
+  const seen = execFileSync("sh", ["-c", `cat "${session.folder}"/environment.*`], { encoding: "utf8" });
+  assert.ok(seen.includes("FAKE_HC_FOLDER="));
+  assert.ok(!seen.includes(token) && !seen.includes("NODE_CHANNEL") && !seen.includes("NODE_ENV"));
+  assert.equal(existsSync(`${session.folder}/sockets`), false);
+});
+
+test("the page changes without a reload, the server starts again with the same address, and Ctrl+C ends everything", async (context) => {
+  const { origin, port, token, parent, exited, server, status, bearer, edit, untilUp, output, log } = await develop(context);
+  await (await fetch(`${origin}/App.vue`)).text();
+  const client = await (await fetch(`${origin}/@vite/client`)).text();
+  const updates: string[] = [];
+  const live = new WebSocket(`ws://127.0.0.1:${port}/?token=${/wsToken = "([^"]+)"/.exec(client)?.[1]}`, ["vite-hmr"], { origin });
+  context.after(() => live.terminate());
+  live.on("message", (data) => void updates.push(String(data)));
+  await opened(live);
+  const first = server() ?? assert.fail("no server");
+  edit("web/App.vue", (text) => text.replace("<template>", "<template><!-- changed -->"));
+  await until(() => updates.some((update) => update.includes('"type":"update"') && update.includes("/App.vue")), () => updates.join("\n"));
+  assert.equal(server(), first);
+
+  const state = new WebSocket(`ws://127.0.0.1:${port}/api/state`, ["agents-guild", `token.${token}`], { origin });
+  await opened(state);
+  edit("server/main.ts", (text) => `${text}\n`);
+  edit("contract/state.ts", (text) => `${text}\n`);
+  await once(state, "close");
+  await until(() => ![undefined, first].includes(server()));
+  await untilUp();
+  assert.equal(isAlive(first), false);
+
+  const good = "export const lineOfTheTest = 1;\n";
+  edit("server/start.ts", (text) => `${text}const = broken;\n`);
+  await until(() => log().includes("SyntaxError") && log().includes("The server stopped."));
+  assert.equal(await status("/api/session", bearer), 502);
+  assert.equal(await status("/"), 200);
+  edit("server/start.ts", (text) => text.replace("const = broken;\n", good));
+  await untilUp();
+  assert.equal(output().split("#token=").length, 2);
+  assert.ok(!log().includes(token));
+
+  const last = server() ?? assert.fail("no server");
+  await until(() => childrenOf(last).length > 0);
+  const events = childrenOf(last).map(({ pid }) => pid);
+  parent.kill("SIGINT");
+  assert.deepEqual(await exited, [0, null]);
+  assert.equal(isAlive(last), false);
+  await until(() => !events.some(isAlive));
+});
+
+test("the server ends when the command is killed", async (context) => {
+  const { parent, server } = await develop(context);
+  const pid = server() ?? assert.fail("no server");
+  parent.kill("SIGKILL");
+  await until(() => !isAlive(pid));
+});
+
+test("a port in use stops the command, and no server starts", async (context) => {
+  const session = fakeSession(context);
+  const other = createServer().listen(0, "127.0.0.1");
+  context.after(() => other.close());
+  await once(other, "listening");
+  const { port } = other.address() as AddressInfo;
+  const path = configure(session, { port, allowedOrigins: [`http://127.0.0.1:${port}`] });
+  const child = spawn(process.execPath, [`${root}development/main.ts`, path], { env: session.options.environment, stdio: ["ignore", "ignore", "pipe"] });
+  let log = "";
+  child.stderr.on("data", (data) => void (log += data));
+  assert.deepEqual(await once(child, "close"), [1, null]);
+  assert.equal(log, `port: ${port} is in use by another program.\n`);
+  assert.equal(existsSync(`${session.folder}/arguments`), false);
+});
+
+test("npm start makes its own token, whatever it receives", async (context) => {
+  const session = fakeSession(context);
+  const given = "x".repeat(43);
+  const port = await freePort();
+  const origin = `http://127.0.0.1:${port}`;
+  const path = configure(session, { port, allowedOrigins: [origin] });
+  const child = fork(`${root}server/main.ts`, [path, given, `--token=${given}`], { env: { ...session.options.environment, TOKEN: given, AGENTS_GUILD_TOKEN: given }, stdio: ["ignore", "pipe", "pipe", "ipc"] });
+  const exited = once(child, "exit");
+  const end = async () => {
+    child.kill("SIGTERM");
+    await exited;
+  };
+  session.servers.push(end);
+  context.after(end);
+  child.send(given);
+  child.send({ token: given });
+  const [output] = await once(child.stdout ?? assert.fail(), "data");
+  assert.match(String(output), /^Open \S+#token=[\w-]{43}\n$/);
+  assert.ok(!String(output).includes(given));
+  assert.equal((await fetch(`${origin}/api/session`, { headers: { Authorization: `Bearer ${given}` } })).status, 401);
+});

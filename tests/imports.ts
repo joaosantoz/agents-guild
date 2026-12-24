@@ -11,7 +11,7 @@ export type Rules = {
 
 const onlyScripts = /\.(?:ts|vue)$/;
 const anyScript = /\.(?:vue|[cm]?[jt]sx?)$/;
-const outsideServer = ["web", "contract"];
+const outsideServer = ["web", "contract", "development"];
 const withoutBuiltins = ["contract", "web", "core", "core/ports"];
 
 export function rulesFrom(architecture: string): Rules {
@@ -27,7 +27,7 @@ export function rulesFrom(architecture: string): Rules {
 const placeOf = (module: string) => (outsideServer.includes(module) ? `${module}/` : `server/${module}/`);
 
 export function moduleOf(path: string, { modules }: Rules): string | null {
-  if (path === "server/main.ts" || path === "server/configuration.ts") return "main";
+  if (path === "server/main.ts" || path === "server/start.ts" || path === "server/configuration.ts") return "main";
   const name = [...modules].filter((module) => path.startsWith(placeOf(module))).toSorted((first, second) => second.length - first.length)[0];
   return name ?? null;
 }

@@ -84,6 +84,9 @@ flowchart TD
   ps["adapters/ps"] -.->|implements| ports
   command["command: what a bot runs in its terminal"] -.-> contract
   files["adapters/files"] -.->|implements| ports
+  development["development: the page and the server while the code changes"] --> main
+  development --> http
+  development --> security
   main --> http
   main --> core
   main --> hc
@@ -97,7 +100,7 @@ flowchart TD
   main -.-> files
 ```
 
-Dotted lines are the team, which comes after version 1.
+Dotted lines are the team, which comes after version 1. `development` runs only with [`npm run dev`](#while-the-code-changes).
 
 | Port | What the core asks of it | Adapter |
 | --- | --- | --- |
@@ -127,7 +130,7 @@ The ports are drawn from what `hc`, Coder, Droid and Devin do today. Another pro
 ```text
 contract/    types shared by server and web
 server/
-  main.ts  configuration.ts
+  main.ts  start.ts  configuration.ts
   http/  security/
   command/                              (after version 1)
   core/
@@ -138,6 +141,7 @@ server/
     hc/  coder/  droid/  devin/  git/
     claude/  lines/  sqlite/            (after version 1)
     files/  ps/                         (after version 1)
+development/ the command npm run dev
 web/
   agents/  terminals/  tasks/  workspaces/
   team/  board/  conversation/  notes/  (after version 1)
@@ -157,9 +161,35 @@ The app has five packages at run time. The rest comes with Node or is written he
 | `ws` | `server/http` | Node has no WebSocket server, and an error in one is a security problem |
 | `node-pty` | `server/adapters/hc` | Node can't open a PTY, and `hc attach` needs one |
 
-There is no state library, router or set of components for Vue, and no framework on the server. TypeScript, Vite and the linter are used only in development. Versions are exact, and a new package needs its reason in this table.
+There is no state library, router or set of components for Vue, and no framework on the server. TypeScript, Vite and the linter are used only in development. Versions are exact, and a new package needs its reason in this table. One package of development is also imported by the code:
+
+| Package | Used only in | Why |
+| --- | --- | --- |
+| `vite` | `development` | it already builds the page, and it also changes an open one |
 
 The server is TypeScript that Node runs without a build: Node 26.15 ran a file with types and refused one with an `enum`. The code uses only types that can be erased, and the check of types runs apart. Vite builds the page.
+
+## While the code changes
+
+`npm run dev` shows each change of the code in the page that is already open. It runs two processes:
+
+```mermaid
+flowchart LR
+  browser["browser"] -->|port of the configuration| parent["parent: Host and Origin, Vite"]
+  parent -->|/api, on another port| child["child: the server, with every check"]
+```
+
+The parent listens on `127.0.0.1` and stays up until Ctrl+C, so the address never changes. It runs Vite for the page and sends `/api/` to the child, with the headers as they came. The child is the whole server on a port of `127.0.0.1` that the system chooses, and it checks `Host`, `Origin` and the token again.
+
+- **The parent makes the token** and gives it to the child through the channel that Node opens between the two. The environment would reach `hc` and `coder`, which receive the one of the server. The channel also brings the port of the child back. No program that the child opens inherits it, and `npm start` never reads it.
+- **Without the token, a program of this computer can read only the code of the page** and the paths of its files. Vite serves `web/`, `contract/` and `node_modules/`, and refuses the rest of the repository. The parent refuses another `Host` or `Origin` before Vite sees the request, and never opens the addresses of Vite that begin with `/__`, because one of them starts an editor.
+- **The policy of the page is the one of `npm start`.** Vite puts the number of each load in the styles that it adds.
+- **A change in `server/` or `contract/` starts the child again.** The parent waits for 300 ms without another change, so a `git pull` makes one restart, and does nothing if the content is the same. The child has 10 seconds to stop, in which it waits for the message that it is sending. After that the parent ends it, and the message can be left as `unconfirmed`.
+- While the child is away, `/api/` answers 502 and the page tries again. If the new code has an error, the terminal shows it, and the next change starts the child again.
+- A change in `package-lock.json` ends the restarts, and the terminal asks for `npm ci`.
+- If the parent dies, the channel closes and the child stops.
+
+The command doesn't read or write `dist/`.
 
 ## Live state
 
