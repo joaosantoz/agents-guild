@@ -1,10 +1,8 @@
 import type { RawData, WebSocket } from "ws";
 import type { TerminalInput, TerminalNotice } from "../../contract/terminal.ts";
-import { parseAddress, type Address } from "../core/ports/address.ts";
-import type { Attachment, Terminals, TerminalSize } from "../core/ports/terminals.ts";
+import type { Attachment, TerminalSize, View, viewsOf } from "../core/terminals/views.ts";
 import type { SocketRoute } from "./routes.ts";
 
-const historyLines = 1000;
 const mostWaitingBytes = 4 * 1024 * 1024;
 const mostCells = 1000;
 
@@ -27,10 +25,10 @@ function inputOf(data: RawData, isBinary: boolean): TerminalInput | null {
   }
 }
 
-export function createTerminalSockets({ read, attach }: Pick<Terminals, "read" | "attach">): TerminalSockets {
+export function createTerminalSockets(viewOf: ReturnType<typeof viewsOf>): TerminalSockets {
   const attachments = new Set<Attachment>();
 
-  function serve(socket: WebSocket, address: Address, createdAtMilliseconds: number): void {
+  function serve(socket: WebSocket, view: View): void {
     let size: TerminalSize | null = null;
     let attachment: Attachment | null = null;
     let hasOutput = false;
@@ -54,10 +52,10 @@ export function createTerminalSockets({ read, attach }: Pick<Terminals, "read" |
     };
 
     const start = async () => {
-      const terminal = await read(address);
+      const attach = await view();
       if (socket.readyState !== socket.OPEN || size === null) return;
-      if (!terminal?.isLive || terminal.session.createdAtMilliseconds !== createdAtMilliseconds) return finish("finished");
-      const opened = attach(address, { size, historyLines, onOutput: forward });
+      if (attach === null) return finish("finished");
+      const opened = attach(size, forward);
       attachment = opened;
       attachments.add(opened);
       void opened.ended.then((reason) => {
@@ -82,10 +80,9 @@ export function createTerminalSockets({ read, attach }: Pick<Terminals, "read" |
     route: {
       pattern: "/api/terminals/:address/:createdAt",
       accept: (socket, { address = "", createdAt = "" }) => {
-        const parsed = parseAddress(address);
-        const createdAtMilliseconds = Number(createdAt);
-        if (parsed === null || !Number.isSafeInteger(createdAtMilliseconds)) return socket.close(1008);
-        serve(socket, parsed, createdAtMilliseconds);
+        const view = viewOf(address, createdAt);
+        if (view === null) return socket.close(1008);
+        serve(socket, view);
       },
     },
     closeAll: () => attachments.forEach((attachment) => attachment.close()),

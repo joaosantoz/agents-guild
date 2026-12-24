@@ -34,6 +34,71 @@ h2 {
   font-size: 15px;
 }
 
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+button,
+input,
+select,
+textarea {
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: inherit;
+  background: var(--panel);
+  font: inherit;
+  font-weight: 400;
+}
+
+button {
+  cursor: pointer;
+}
+
+:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 14px 20px;
+  margin: 10px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-weight: 600;
+}
+
+label .details {
+  font-weight: 400;
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+textarea {
+  resize: vertical;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
 section,
 details {
   margin-top: 28px;
@@ -156,6 +221,57 @@ summary h2 {
   font-size: 13px;
 }
 
+.state .actions {
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+button.danger {
+  border-color: var(--alert);
+  color: var(--alert);
+}
+
+.problem {
+  color: var(--alert);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.deletion {
+  color: var(--review);
+  font-weight: 600;
+}
+
+dialog {
+  box-sizing: border-box;
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+dialog h2 {
+  overflow-wrap: anywhere;
+}
+
+dialog > p,
+dialog > ul {
+  margin-top: 10px;
+}
+
+dialog .actions {
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+
 @media (max-width: 560px) {
   .row {
     flex-direction: column;
@@ -165,6 +281,10 @@ summary h2 {
   .state {
     max-width: none;
     text-align: left;
+  }
+
+  .state .actions {
+    justify-content: flex-start;
   }
 }
 

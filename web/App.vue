@@ -4,8 +4,9 @@ import type { ApplicationState } from "../contract/state.ts";
 import AgentList from "./agents/AgentList.vue";
 import { attentionText, receivedTimes, rowsOf, type AgentRow, type ReceivedTimes } from "./agents/rows.ts";
 import { saveSeenTurns, storedTurns, type SeenTurns } from "./agents/seen.ts";
-import { followServer, serverAt, type Connection } from "./connection.ts";
+import { askServer, followServer, serverAt, type Connection } from "./connection.ts";
 import { noticesOf } from "./notices.ts";
+import TaskForm from "./tasks/TaskForm.vue";
 import { layoutFor, opened, type Layout, type OpenTerminal } from "./terminals/open.ts";
 import WorkspaceList from "./workspaces/WorkspaceList.vue";
 
@@ -20,6 +21,8 @@ const now = ref(Date.now());
 const seen = shallowRef<SeenTurns>(new Map());
 const terminals = shallowRef<readonly OpenTerminal[]>([]);
 const layout = ref<Layout>(1);
+const isTaskOpen = ref(false);
+const ask = (path: string, body?: unknown) => askServer(path, token ?? "", body);
 
 const rows = computed(() => rowsOf(state.value?.agents ?? [], received.value, now.value, seen.value));
 const remote = computed(() => rows.value.filter(({ isRemote }) => isRemote));
@@ -69,15 +72,17 @@ onUnmounted(() => {
 <template>
   <header>
     <h1>agents-guild</h1>
+    <button v-if="state && !isTaskOpen" type="button" @click="isTaskOpen = true">New task</button>
   </header>
   <div role="status" class="notices">
     <p v-for="notice in notices" :key="notice" class="notice">{{ notice }}</p>
   </div>
   <TerminalGrid v-if="token !== null && terminals.length" :terminals="terminals" :layout="layout" :token="token" @close="close" @layout="arrange" />
   <main v-if="state">
+    <TaskForm v-if="isTaskOpen" :ask="ask" :workspaces="state.workspaces" :now="now" @close="isTaskOpen = false" />
     <section v-if="state.coder.kind !== 'off'">
       <h2>Workspaces</h2>
-      <WorkspaceList v-if="state.workspaces.length" :workspaces="state.workspaces" />
+      <WorkspaceList v-if="state.workspaces.length" :workspaces="state.workspaces" :agents="state.agents" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :ask="ask" />
       <p v-else-if="state.coder.kind === 'checking'" class="empty">Asking Coder…</p>
       <p v-else-if="state.coder.kind === 'ready'" class="empty">No workspaces.</p>
       <p v-else class="empty">Unknown while Coder doesn't answer.</p>

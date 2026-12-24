@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { AgentView, ApplicationState } from "../contract/state.ts";
+import type { AgentView, ApplicationState, WorkspaceView } from "../contract/state.ts";
 import { attentionText, elapsedText, receivedTimes, rowsOf } from "../web/agents/rows.ts";
 import { keyOf, saveSeenTurns, storedTurns } from "../web/agents/seen.ts";
 import { followServer, type Connection, type ServerOptions } from "../web/connection.ts";
 import { noticesOf } from "../web/notices.ts";
 import { takeToken } from "../web/token.ts";
+import { turnOff, turnOn } from "../web/workspaces/requests.ts";
+import { agentsToShow, agentText, canTurnOff, canTurnOn, deletionText, problemText } from "../web/workspaces/text.ts";
 
 const now = 100_000_000;
 const minute = 60_000;
@@ -131,4 +133,41 @@ test("a finished turn counts as seen only after its terminal was visible at rest
   saveSeenTurns([{ ...agent, turn: 0 }], new Set([key]), storage);
   assert.equal(situation(), "stopped");
   assert.equal(rowsOf([{ ...agent, createdAtMilliseconds: 1 }], new Map(), now, storedTurns([agent], storage))[0]?.situation, "finished");
+});
+
+const workspace: WorkspaceView = { name: "example", machine: "coder.example", template: "base", state: "running", acceptsTasks: true, deletionAtMilliseconds: null, problem: null, mayBeWorking: [] };
+
+const buttonsIn = (situation: WorkspaceView["state"]) => [canTurnOn({ ...workspace, state: situation }), canTurnOff({ ...workspace, state: situation })];
+
+test("each state of a workspace has its buttons", () => {
+  assert.deepEqual([buttonsIn("stopped"), buttonsIn("running"), buttonsIn("failed")], [[true, false], [false, true], [true, true]]);
+  (["starting", "stopping", "deleting", "unknown"] as const).forEach((situation) => assert.deepEqual(buttonsIn(situation), [false, false]));
+});
+
+test("the question shows the agents that the server names, with what each one does", () => {
+  const { address, createdAtMilliseconds } = agent;
+  const agents = [agent, { ...agent, address: "t2" }, { ...agent, createdAtMilliseconds: 1 }];
+  assert.deepEqual(agentsToShow({ ...workspace, mayBeWorking: [{ address, createdAtMilliseconds }] }, agents), [agent]);
+  assert.deepEqual((["working", "blocked", "unknown", null] as const).map((status) => agentText({ ...agent, status })), ["Working", "Needs you", "May be working", "May be working"]);
+});
+
+test("a workspace says what failed, how to see why, and when Coder deletes it", () => {
+  assert.equal(problemText(workspace), null);
+  assert.match(problemText({ ...workspace, problem: { action: "turnOn", reason: "failed" } }) ?? "", /^Turning on: .*failed.*coder start example$/);
+  assert.match(problemText({ ...workspace, problem: { action: "turnOff", reason: "unconfirmed" } }) ?? "", /^Turning off: .*may still happen.*coder stop example$/);
+  assert.equal(deletionText(workspace, now), null);
+  assert.match(deletionText({ ...workspace, deletionAtMilliseconds: Date.UTC(2030, 5, 15, 12) }, now) ?? "", /^Coder deletes it on Jun 15, 2030/);
+  assert.match(deletionText({ ...workspace, deletionAtMilliseconds: now }, now) ?? "", /any moment/);
+});
+
+test("the page sends the name and the agents, and says why the server refused", async () => {
+  const sent: unknown[] = [];
+  const answers = (answer: () => Promise<Response>) => (path: string, body?: unknown) => (sent.push([path, body]), answer());
+  const accepts = answers(async () => new Response(null, { status: 202 }));
+  const seen = [{ address: "t1", createdAtMilliseconds: 1 }];
+  assert.deepEqual([await turnOn(accepts, "a/b"), await turnOff(accepts, "example", seen)], [null, null]);
+  assert.deepEqual(sent, [["/api/workspaces/a%2Fb/start", {}], ["/api/workspaces/example/stop", { agentsSeen: seen }]]);
+  const error = { code: "new_agents", message: "Example" };
+  assert.deepEqual(await turnOn(answers(async () => Response.json({ error }, { status: 409 })), "example"), error);
+  assert.equal((await turnOn(answers(() => Promise.reject(new Error("example"))), "example"))?.code, "no_answer");
 });

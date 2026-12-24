@@ -127,7 +127,7 @@ test("only the files of the page are served", async () => {
 test("every answer has the headers of security and none of CORS", async () => {
   const upgraded = await upgrade("/api/echo/t4", "Host: 127.0.0.1:4317");
   for (const response of [await request("/"), await request("/api/session"), await request("/nothing"), upgraded]) {
-    assert.equal(policyOf(response), "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    assert.equal(policyOf(response)?.replace(/ .nonce-[^']+'/, ""), "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
     assert.match(response, /Cache-Control: no-store/);
     assert.match(response, /Referrer-Policy: no-referrer/);
     assert.match(response, /X-Content-Type-Options: nosniff/);

@@ -14,7 +14,7 @@ export const securityHeaders: Readonly<Record<string, string>> = {
   "X-Content-Type-Options": "nosniff",
 };
 
-const failure = (status: number, code: string, message: string): Answer => ({ status, body: { error: { code, message } } satisfies ErrorAnswer });
+export const failure = (status: number, code: string, message: string): Answer => ({ status, body: { error: { code, message } } satisfies ErrorAnswer });
 
 export const refusals: Readonly<Record<Refusal, Answer>> = {
   host: failure(403, "host_refused", "This address isn't allowed."),

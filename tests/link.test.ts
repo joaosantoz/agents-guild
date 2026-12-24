@@ -126,8 +126,9 @@ test("a large paste goes in pieces under the limit of the server, without cuttin
   assert.ok(terminal.connection().sent.every((text) => Buffer.byteLength(text) <= 64 * 1024));
 });
 
+const terminal = (key: string) => ({ key, address: key, createdAtMilliseconds: 1, title: key });
+
 test("the grid keeps as many terminals as it shows, without repeating one", () => {
-  const terminal = (key: string) => ({ key, address: key, createdAtMilliseconds: 1, title: key });
   const two = [terminal("a"), terminal("b")];
   assert.equal(opened(two, terminal("a"), 2), two);
   assert.deepEqual(opened(two, terminal("c"), 2).map(({ key }) => key), ["b", "c"]);
@@ -136,7 +137,7 @@ test("the grid keeps as many terminals as it shows, without repeating one", () =
 
 test("the styles that xterm.js adds carry the nonce of the page, and nothing else does", () => {
   const made: Record<string, unknown>[] = [];
-  const page = {
+  const original = {
     querySelector: () => ({ content: "abc" }),
     createElement: (name: string) => {
       made.push({ name });
@@ -147,7 +148,7 @@ test("the styles that xterm.js adds carry the nonce of the page, and nothing els
       return this.title;
     },
   };
-  const styled = documentWithStyleNonce(page);
+  const styled = documentWithStyleNonce(original);
   styled.createElement("style");
   styled.createElement("div");
   assert.deepEqual(made, [{ name: "style", nonce: "abc" }, { name: "div" }]);

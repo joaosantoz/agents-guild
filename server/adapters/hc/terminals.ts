@@ -1,14 +1,15 @@
 import { spawn } from "node:child_process";
 import { formatAddress, parseAddress, type Address } from "../../core/ports/address.ts";
-import type { Following, NewTerminal, Terminal, TerminalChange, Terminals } from "../../core/ports/terminals.ts";
+import type { CommandResult, Following, NewTerminal, RemoteCommand, Terminal, TerminalChange, Terminals } from "../../core/ports/terminals.ts";
 import { attachTerminal } from "./attach.ts";
 import { HcError, type HcOptions, jsonOf, runHc } from "./command.ts";
 import { createEventReader } from "./events.ts";
-import { fieldsOf, textOf } from "./fields.ts";
+import { fieldsOf, numberOf, textOf } from "./fields.ts";
 import { machinesOf, terminalOf } from "./records.ts";
 
 const readTimeout = 10_000;
 const openTimeout = 30_000;
+const answerDelay = 15_000;
 
 function follow({ command, environment }: HcOptions, onChange: (change: TerminalChange) => void): Following {
   const child = spawn(command, ["events", "--json"], { env: environment, stdio: ["ignore", "pipe", "ignore"] });
@@ -40,8 +41,19 @@ function openOptions({ machine, name, directory, labels, command }: NewTerminal)
   return ["run", "--bg", "--json", "--no-parent", ...place, `--cwd=${directory}`, `--name=${name}`, ...marks, "--", ...command];
 }
 
-async function readTerminal(options: HcOptions, address: Address): Promise<Terminal | null> {
-  const answer = await runHc(options, ["get", "--json", formatAddress(address)], readTimeout).catch((error: unknown) => {
+const decoded = (value: unknown) => Buffer.from(textOf(value) ?? "", "base64").toString("utf8");
+
+async function run(options: HcOptions, { machine, directory, command, timeoutSeconds }: RemoteCommand): Promise<CommandResult> {
+  const place = machine === null ? [] : [`--on=${machine}`];
+  const answer = fieldsOf(await runHc(options, ["exec", "--json", ...place, `--cwd=${directory}`, `--timeout=${timeoutSeconds}`, "--", ...command], timeoutSeconds * 1000 + answerDelay));
+  const exitCode = numberOf(answer.code);
+  if (answer.timed_out === true) throw new HcError("timeout");
+  if (exitCode === null) throw new HcError("unknown");
+  return { exitCode, output: decoded(answer.stdout), errorOutput: decoded(answer.stderr) };
+}
+
+async function readTerminal(options: HcOptions, address: Address, signal?: AbortSignal): Promise<Terminal | null> {
+  const answer = await runHc(options, ["get", "--json", formatAddress(address)], readTimeout, signal).catch((error: unknown) => {
     if (error instanceof HcError && error.kind === "not_found") return null;
     throw error;
   });
@@ -51,16 +63,19 @@ async function readTerminal(options: HcOptions, address: Address): Promise<Termi
   return terminal;
 }
 
-export function createTerminals(options: HcOptions): Pick<Terminals, "follow" | "read" | "machines" | "open" | "attach"> {
+export function createTerminals(options: HcOptions): Pick<Terminals, "follow" | "read" | "machines" | "open" | "run" | "stopReading" | "attach"> {
+  const reading = new AbortController();
   return {
     follow: (onChange) => follow(options, onChange),
-    read: (address) => readTerminal(options, address),
-    attach: (address, attachment) => attachTerminal(options, async () => (await readTerminal(options, address))?.isLive ?? false, address, attachment),
+    read: (address) => readTerminal(options, address, reading.signal),
+    attach: (address, attachment) => attachTerminal(options, async () => (await readTerminal(options, address, reading.signal))?.isLive ?? false, address, attachment),
     machines: async () => {
-      const answer = await runHc(options, ["machine", "ls", "--json"], readTimeout);
+      const answer = await runHc(options, ["machine", "ls", "--json"], readTimeout, reading.signal);
       if (!Array.isArray(fieldsOf(answer).machines)) throw new HcError("unknown");
       return machinesOf(answer);
     },
+    run: (command) => run(options, command),
+    stopReading: () => reading.abort(),
     open: async (terminal) => {
       if (terminal.command.length < 2) throw new HcError("invalid_params");
       const answer = await runHc(options, openOptions(terminal), openTimeout);

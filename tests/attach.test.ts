@@ -41,7 +41,7 @@ test("real hc: keys reach the program, the answers of xterm.js don't, and closin
     await until(() => view.text.includes("ready"));
     attachment.write(`key${connection}`);
     await until(() => view.text.includes(`got "key${connection}"`));
-    assert.deepEqual(view.text.match(/got [^\r\n\u001b]+/g)?.filter((line) => !line.includes("key")) ?? [], []);
+    assert.deepEqual(view.text.match(/got "[^"]*"/g)?.filter((line) => !line.includes("key")) ?? [], []);
     attachment.close();
     await until(() => view.ended === "detached");
     assert.equal(record(session).state, "live");

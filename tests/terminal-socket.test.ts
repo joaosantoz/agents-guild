@@ -4,6 +4,7 @@ import test from "node:test";
 import type { WebSocket } from "ws";
 import type { Address } from "../server/core/ports/address.ts";
 import type { AttachOptions, Attachment, Terminal } from "../server/core/ports/terminals.ts";
+import { viewsOf } from "../server/core/terminals/views.ts";
 import { createTerminalSockets } from "../server/http/terminals.ts";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -36,28 +37,28 @@ class Browser extends EventEmitter {
 
 function attachmentFor(address: Address, options: AttachOptions) {
   const calls: unknown[] = [];
-  let end: (reason: "detached" | "finished" | "lost") => void = () => {};
+  const { promise: ended, resolve: end } = Promise.withResolvers<"detached" | "finished" | "lost">();
   const attachment: Attachment = {
     write: (text) => void calls.push(["write", text]),
     resize: (size) => void calls.push(["resize", size]),
     pause: () => void calls.push("pause"),
     resume: () => void calls.push("resume"),
     close: () => void calls.push("close"),
-    ended: new Promise((resolve) => (end = resolve)),
+    ended,
   };
-  return { address, options, calls, attachment, end: (reason: Parameters<typeof end>[0]) => end(reason) };
+  return { address, options, calls, attachment, end };
 }
 
 function served(read: () => Promise<Terminal | null> = () => Promise.resolve(running), createdAt = "5000") {
   const attached: ReturnType<typeof attachmentFor>[] = [];
-  const sockets = createTerminalSockets({
+  const sockets = createTerminalSockets(viewsOf({
     read,
     attach: (address, options) => {
       const opened = attachmentFor(address, options);
       attached.push(opened);
       return opened.attachment;
     },
-  });
+  }));
   const connect = async (parameters = { address: "vm/t1", createdAt }) => {
     const browser = new Browser();
     await sockets.route.accept(browser as unknown as WebSocket, parameters);

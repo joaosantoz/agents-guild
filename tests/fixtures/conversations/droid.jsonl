@@ -1,0 +1,11 @@
+{"type":"session_start","id":"example","title":"Example","version":2,"cwd":"/work/example"}
+{"type":"message","id":"m0","cloudSyncOff":true,"timestamp":"2026-01-01T00:00:01.000Z","message":{"role":"user","systemNotice":true,"content":[{"type":"text","text":"Made-up notice"}],"visibility":"user_only"},"seq":0}
+{"type":"message","id":"m1","cloudSyncOff":true,"timestamp":"2026-01-01T00:00:02.000Z","message":{"role":"user","content":[{"type":"text","text":"Made-up text for the model"}],"visibility":"llm_only"},"seq":1}
+{"type":"message","id":"m2","cloudSyncOff":true,"timestamp":"2026-01-01T00:00:03.000Z","message":{"role":"user","content":[{"type":"text","text":"<guild id=\"one\" from=\"user\">\nhello\n</guild>"}],"interactionMode":"auto"},"seq":2}
+{"type":"message","id":"m3","cloudSyncOff":true,"timestamp":"2026-01-01T00:00:04.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Execute","input":{"command":"touch example","summary":"Create a test file"}}]},"seq":3}
+{"type":"message","id":"m4","cloudSyncOff":true,"timestamp":"2026-01-01T00:00:05.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","is_error":false,"content":""}]},"seq":4}
+{"type":"message","id":"m5","cloudSyncOff":true,"timestamp":"2026-01-01T00:00:06.000Z","message":{"role":"assistant","content":[{"type":"text","text":"Hello"}]},"seq":5}
+{"type":"agent_turn_outcome","turnId":"m2","reason":"completed","answerMessageId":"m5","resultKind":"text"}
+{"type":"agent_turn_figures","turnId":"m2","figures":{}}
+{"type":"message","id":"m6","cloudSyncOff":true,"timestamp":"2026-01-01T00:00:07.000Z","message":{"role":"user","content":[{"type":"text","text":"<guild id=\"two\" from=\"user\">\nhello\n</guild>"}],"interactionMode":"auto"},"seq":6}
+{"type":"agent_turn_outcome","turnId":"m6","reason":"cancelled"}

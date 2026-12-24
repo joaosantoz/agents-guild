@@ -1,21 +1,31 @@
+import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createMachines } from "./adapters/coder/machines.ts";
 import { createDevin } from "./adapters/devin/agent.ts";
 import { createDroid } from "./adapters/droid/agent.ts";
+import { createWorktrees } from "./adapters/git/worktrees.ts";
 import { createTerminals } from "./adapters/hc/terminals.ts";
+import { TeamDatabaseError } from "./adapters/sqlite/files.ts";
+import { openTeam, type OpenTeam } from "./adapters/sqlite/team.ts";
 import { ConfigurationError, readConfiguration, type Configuration } from "./configuration.ts";
 import { followAgents } from "./core/agents/live.ts";
-import { followWorkspaces } from "./core/workspaces/live.ts";
+import { createTasks } from "./core/tasks/tasks.ts";
+import { viewsOf } from "./core/terminals/views.ts";
+import { followDailyCopy, type CopyNotice } from "./core/team/daily-copy.ts";
+import { acceptsTasksAt, followWorkspaces } from "./core/workspaces/live.ts";
 import { readPage, type Page } from "./http/page.ts";
+import { workspaceRoutes } from "./http/workspaces.ts";
 import { createAccess, startServer } from "./http/server.ts";
 import { applicationStateOf, createStateSource } from "./http/state.ts";
+import { taskRoutes } from "./http/tasks.ts";
 import { createTerminalSockets } from "./http/terminals.ts";
 
 type Agent = ReturnType<typeof createDroid>;
 
 const coderTimeout = 20_000;
+const turnTimeout = 10 * 60_000;
 const adapters = new Map<string, (command: readonly string[]) => Agent>([
   ["droid", createDroid],
   ["devin", createDevin],
@@ -55,19 +65,47 @@ function agentsOf(commands: Configuration["agents"]): readonly Agent[] {
   });
 }
 
+async function teamOf(team: Configuration["team"]): Promise<OpenTeam | null> {
+  if (!team) return null;
+  return openTeam({ folder: team.folder, now: Date.now }).catch((error: unknown) => {
+    if (error instanceof TeamDatabaseError) throw new StartError(`team.folder: ${error.message}`);
+    throw error;
+  });
+}
+
+function textOf(notice: CopyNotice): string {
+  if (notice.kind === "copyFailed") return `The daily copy of the team failed, and the server tries again every 30 minutes: ${notice.reason}`;
+  const { problem } = notice;
+  const problems = { fewerRows: "has more rows than the copy of today", dateAfterToday: "has a date after today", unreadable: "can't be read" };
+  return `No old copy of the team was deleted, because ${problem.file} ${problems[problem.kind]}.`;
+}
+
 async function start(path: string): Promise<void> {
   const configuration = await configurationAt(path);
   const agents = agentsOf(configuration.agents);
   const page = await builtPage();
+  const team = await teamOf(configuration.team);
   const access = createAccess(configuration.allowedOrigins);
   const source = createStateSource({ read: () => applicationStateOf(liveAgents, liveWorkspaces), after });
   const terminals = createTerminals({ command: configuration.hc, environment: process.env });
-  const attached = createTerminalSockets(terminals);
+  const attached = createTerminalSockets(viewsOf(terminals));
+  const { repositories } = configuration;
+  const tasks = createTasks({
+    repositories,
+    agents,
+    terminals,
+    worktrees: createWorktrees(terminals),
+    acceptsTasks: (machine) => acceptsTasksAt(machine, liveWorkspaces?.known() ?? null, liveAgents.machineState),
+    isListed: (address) => liveAgents.agents().some((agent) => agent.address === address),
+    now: Date.now,
+    newName: () => `task-${randomBytes(4).toString("hex")}`,
+  });
+  const options = { runsOnThisComputer: configuration.coder === null, repositories: repositories.map(({ name, defaultBase }) => ({ name, defaultBase })), agents: agents.map(({ name }) => name) };
   const server = await startServer({
     port: configuration.port,
     access,
     page,
-    routes: [],
+    routes: [...taskRoutes(tasks, options), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : [])],
     sockets: [source.route, attached.route],
     log: ({ method, route, status }) => console.error(`${new Date().toISOString()} ${method} ${route} ${status}`),
   }).catch((error: unknown) => {
@@ -75,13 +113,23 @@ async function start(path: string): Promise<void> {
     throw error;
   });
   const liveAgents = followAgents({ terminals, agents, after, onChange: source.changed });
-  const liveWorkspaces = configuration.coder && followWorkspaces({ machines: createMachines({ ...configuration.coder, environment: process.env, timeoutMilliseconds: coderTimeout }), after, onChange: source.changed });
+  const liveWorkspaces = configuration.coder && followWorkspaces({
+    machines: createMachines({ ...configuration.coder, environment: process.env, timeoutMilliseconds: coderTimeout, turnTimeoutMilliseconds: turnTimeout }),
+    agents: liveAgents.agents,
+    isCreatingTask: tasks.isCreatingTask,
+    after,
+    onChange: source.changed,
+  });
+  const dailyCopy = team && followDailyCopy({ copy: team.store.copyDaily, now: Date.now, after, tell: (notice) => console.error(textOf(notice)) });
 
   const stop = async () => {
     liveAgents.stop();
+    terminals.stopReading();
     liveWorkspaces?.stop();
     attached.closeAll();
+    dailyCopy?.stop();
     await server.close();
+    await team?.close();
     process.exit(0);
   };
   (["SIGINT", "SIGTERM", "SIGHUP"] as const).forEach((signal) => process.once(signal, () => void stop()));

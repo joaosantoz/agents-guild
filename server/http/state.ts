@@ -1,6 +1,7 @@
 import type { WebSocket } from "ws";
 import type { ApplicationState } from "../../contract/state.ts";
 import type { LiveAgents } from "../core/agents/live.ts";
+import { mayBeWorkingIn } from "../core/workspaces/agents.ts";
 import { acceptsTasks, type KnownWorkspaces, type LiveWorkspaces } from "../core/workspaces/live.ts";
 import type { SocketRoute } from "./routes.ts";
 
@@ -30,13 +31,14 @@ function coderOf(known: KnownWorkspaces | null): ApplicationState["coder"] {
 }
 
 export function applicationStateOf(agents: Omit<LiveAgents, "stop">, workspaces: Pick<LiveWorkspaces, "known"> | null): ApplicationState {
+  const list = agents.agents();
   const known = workspaces?.known() ?? null;
   const listed = known?.kind === "listed" ? known.workspaces : [];
   return {
     terminals: agents.connection(),
     coder: coderOf(known),
-    agents: agents.agents(),
-    workspaces: listed.map((workspace) => ({ ...workspace, acceptsTasks: acceptsTasks(workspace, agents.machineState(workspace.machine)) })),
+    agents: list,
+    workspaces: listed.map((workspace) => ({ ...workspace, acceptsTasks: acceptsTasks(workspace, agents.machineState(workspace.machine)), mayBeWorking: mayBeWorkingIn(list, workspace.machine) })),
   };
 }
 

@@ -63,6 +63,9 @@ flowchart TD
   droid["adapters/droid"] -->|implements| ports
   devin["adapters/devin"] -->|implements| ports
   claude["adapters/claude"] -.->|implements| ports
+  claude -.-> lines["adapters/lines: reads conversations kept as lines"]
+  droid -.-> lines
+  lines -.-> ports
   git["adapters/git"] -->|implements| ports
   sqlite["adapters/sqlite"] -.->|implements| ports
   main --> http
@@ -82,13 +85,14 @@ Dotted lines are the team, which comes after version 1.
 | --- | --- | --- |
 | Terminals | the live list and its changes, which machines are reachable, [if a terminal can receive a message](#which-terminals-receive-messages), open, attach, type a message, interrupt, run a command on a machine | `hc` |
 | Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to resume it | `droid`, `devin`, and `claude` for the team |
-| Conversations | which conversation received a message, and what was written in it since the last reading | `claude`, `droid`, `devin` |
+| Conversations | which conversation received a message and where in it, and what was written since a position, in parts | `claude`, `droid`, `devin` |
 | Machines | the list, turn on, turn off, the date of deletion | `coder` |
 | Worktrees | check the base and the branch, create the worktree | `git`, which runs through the port of terminals |
 | Store | the queue, the rooms and the board of the team | `node:sqlite` |
 
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
 - **An adapter may answer `unknown`.** Agents don't all show the same things, and the screen never turns `unknown` into "nothing".
+- **`adapters/lines` fulfils no port by itself.** Claude Code and Droid write one JSON text on each line of a file. This module has what the two readers share, and only they import it. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory.
 - `main` builds the core with the adapters and gives it to `http`, which receives everything from the core and never imports a port.
 - The rules are pure functions without Node: how an event changes the state, why a terminal has no message box, and the next state of a delivery. They take the time as an argument.
 - **One rule lives in the page.** What the screen says of an agent, such as "Working" or "Finished, review", depends on the last turn that this browser saw, so it is a pure function in `web/agents`. It takes that turn and the time as arguments.
@@ -109,7 +113,7 @@ server/
     team/                               (after version 1)
   adapters/
     hc/  coder/  droid/  devin/  git/
-    claude/  sqlite/                    (after version 1)
+    claude/  lines/  sqlite/            (after version 1)
 web/
   agents/  terminals/  tasks/  workspaces/
 tests/
@@ -183,7 +187,25 @@ sequenceDiagram
 
 Each terminal has its own WebSocket. Letters never wait for a change of state to be converted or sent.
 
+Each connection reads the terminal again and attaches only if it is still the one the page saw, by `address` and `created_ms`. A key typed while the page has no connection, or before the screen arrives, is dropped, so that a late Enter can't answer a question that nobody saw. A connection that died without the browser noticing is the exception: what was typed into it can still arrive if it comes back. That wasn't tested, and it needs a proxy between the two, as in the workspace.
+
+The terminal takes the size of the page that typed or got the focus last, so two pages of different sizes change it back and forth. The answers that xterm.js gives by itself about colors and the kind of terminal don't reach the program and don't change the size. A program that asked to know about the focus is told, as in any terminal. `Ctrl+\` detaches, and the page offers to connect again.
+
 When the browser is slow and 4 MiB wait to go out, the server stops reading the PTY until they leave.
+
+A real browser test measured 200 letters in each case, on a Mac with a Chrome without a window at 60 Hz, `hc` on the same machine, keys 30 to 120 ms apart. The time goes from the key until the screen of the page has the letter. The flood was 4.4 MB a second in one of the four terminals.
+
+| Case | 95% of the letters | Longest | 95% without the wait for frames |
+| --- | --- | --- | --- |
+| 1 terminal | 30.2 ms | 38.7 ms | 2.9 ms |
+| 4 terminals | 27.1 ms | 34.0 ms | 3.4 ms |
+| 4 terminals, one flooding | 34.6 ms | 37.3 ms | 2.0 ms |
+
+`hc attach` without a browser gave 0.7 ms for 95% of the letters, so the browser adds less than 3 ms, and the whole time stays under 50 ms. The wait for frames is measured by turning off the frame limit of Chrome. A common terminal also waits for the screen, which wasn't measured.
+
+At 60 Hz, a key often costs two frames instead of one. After a key, Chrome holds the next messages of the page until it has drawn a frame (`DeferRendererTasksAfterInput`), and the echo is one of them. With that feature off, the bytes reached the page in 0.5 ms for 95% of the letters instead of 20 ms, and 95% of the letters were on the screen in 21 ms instead of 37. It shows with keys 30 ms apart and didn't with 50 ms apart, which falls in step with the frames. Reading the WebSocket in a Worker didn't avoid it, and a page can't turn it off.
+
+Scrolling the 1000 lines changes the screen of the page in under 1 ms, and the next frame shows it. Other browsers, a Chrome with a window and the distance to the workspace weren't tested.
 
 The PTY itself costs little: a letter came back in 0.6 ms on the Mac and 0.8 ms on Linux (medians, `hc` on the same machine, without a browser). The distance to the workspace should weigh more, and [gate G1](plan.md#g1-time-from-key-to-letter) measures it. For that reason the terminals come with a message box that sends only the finished text.
 
@@ -312,7 +334,7 @@ sequenceDiagram
 - **`arrived` can go back to `unconfirmed`.** When the machine stops, the conversation may not be on disk yet, and the mark that proved the arrival goes with it. Lines of messages that had already finished can go too, so a bot may come back without remembering them. Their answers stay in the database.
 - **A `failed` turn holds nothing.** The errors 400 and 429 of the API left the box of Claude Code empty. With a hold, a limit of use reached at night would stop the bot until the user came back.
 - **The queue types only in terminals that this server opened for the bot,** and only if they [can receive messages](#which-terminals-receive-messages). It compares `address` and `created_ms` with the session saved in the database.
-- **`sending` is on disk before the text leaves.** The database uses `synchronous = full`.
+- **`sending` is on disk before the text leaves.** The database uses `synchronous = full`, and also `fullfsync` and `checkpoint_fullfsync`: without them, macOS can leave the data in the memory of the disk, and a power cut would lose it. They change nothing on Linux.
 - **In doubt, the app never sends it again.** No message is promised to arrive exactly once. The promise is that none is repeated by the app and none disappears without a notice.
 - A bot waits for its current turn to end before it receives the next message, also from the user. To interrupt, the user types in the terminal or presses Stop.
 - The app says that a bot stopped only after its status leaves `working`.
@@ -421,6 +443,7 @@ erDiagram
   MESSAGE ||--o{ DELIVERY : "goes out as"
   BOT ||--o{ DELIVERY : receives
   SESSION |o--o{ DELIVERY : "gets it in"
+  DELIVERY ||--o{ MARK : "keeps every"
   DELIVERY |o--o| MESSAGE : "is answered by"
   BOT |o--o{ CARD : "works on"
   PROJECT {
@@ -434,6 +457,7 @@ erDiagram
     text name
     text agent
     text folder
+    text description "how the other bots see it"
     int removed_ms
   }
   SESSION {
@@ -460,10 +484,17 @@ erDiagram
     int message FK
     int bot FK
     int session FK
-    text mark "new at each send"
+    text mark FK "the last one, new at each send"
     text state
     text reason "why it waits or ended"
     int answer FK
+  }
+  MARK {
+    text text PK
+    int delivery FK
+    text kind "message or go on"
+    int sending_ms
+    int arrived_ms
   }
   CARD {
     int id PK
@@ -477,6 +508,19 @@ erDiagram
 The database refuses these errors itself: a message without an author, a message that goes from one project to another, two open turns in one session, and a delivery in a session of another bot. A new bot with the name of a removed one gets another id, so it inherits no message. The folder of a removed bot is refused for a new one, unless the user chooses to reuse it.
 
 Instructions and memory stay as files (`AGENTS.md`, `MEMORY.md`) in the folder of each bot, because the agents read them there. A workspace can be deleted with its disk after some time without use, so a daily copy of the database and of those folders goes to a repository outside it.
+
+The database and its daily copies are in the folder that `team.folder` names. Only the user can open it:
+
+| File | Content |
+| --- | --- |
+| `owner.db` | the lock of the server that runs the team |
+| `team.db` | the data |
+| `copies/team-YYYY-MM-DD.db` | the daily copies, the last 7 |
+| `copies/before-N.db` | the copy made before the migrations of a start, where N is the first one. If it already exists with other content, the new one has the time in its name |
+
+After a good copy of today, the server deletes the daily copies of the same team that are older than the last 7. It deletes none if one of them has more rows than today's in any table, has a date after today or can't be read, because the database may have lost data. Lost rows aren't noticed when as many new ones were written before the next copy. The copies made before a migration are never deleted, so the user removes them by hand.
+
+To go back to a copy, stop the server, move `team.db`, `team.db-wal` and `team.db-shm` out of the folder, and put the copy there with the name `team.db`. For a copy made before a migration, start the older version of the app. What was written after the copy isn't in it.
 
 **When a copy is put back,** what was waiting in it may have gone out already, and the next ids repeat. Every copy has a mark. A server that opens one gives the team a new id, ends the sessions and cancels what was waiting, with the reason. The user sees that list and sends again what is still needed.
 
@@ -499,6 +543,8 @@ A proxy can write the subprotocols in its log, and the token with them. No proxy
 
 Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP allows no outside scripts, processes receive a list of arguments and never a shell line, and logs have no token, prompt or terminal text. Titles, status and output come from agents and are shown only as text.
 
+**The terminal needs inline style attributes.** xterm.js sets the colors of the text in `style` attributes and adds `<style>` elements as it runs. The policy allows the attributes (`style-src-attr 'unsafe-inline'`), and allows only the elements that carry a number that the server makes for each load of the page. xterm.js creates one more element, for the colors of its scrollbar, without that number: the browser blocks it and logs an error, and the page has those colors in its own stylesheet. The risk is that text that became HTML by mistake could change how the page looks. It couldn't run a script or load anything from outside, because `script-src` stays `'self'` and images, fonts and connections stay on the server.
+
 **The token doesn't protect the app from the bots.** In the workspace they can have the same access as the user, and then they can read its file and the database. Bots talk to the team through a command on a Unix socket, and everything that comes from there is signed as a bot. That prevents mistakes. A bot that goes looking for the token can still speak as the user, and only another user or another machine would change that.
 
 ## When something fails
@@ -509,10 +555,11 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 | `hc events` ends | last state, "reconnecting" | starts it again |
 | Workspace not connected | its agents as "unreachable" | no tasks and no messages for them |
 | `coder` fails or points to another URL | notice with `coder login <url>` | the list of agents goes on |
+| Turning a workspace on or off fails, or takes more than 10 minutes | the reason and the command to run, on the workspace | doesn't try again by itself |
 | Agent asks for a permission | "Needs you" | leads to the terminal, never answers |
 | Agent without a status for 90 s | "Didn't start, open the terminal" | nothing |
 | Agent doesn't start after the worktree was made | the path of the worktree | keeps the worktree |
-| Server stops | the page reconnects | ends its own `attach` and `events`, never an agent. When it returns, it follows the turns that were open |
+| Server stops | the page reconnects | ends its own `attach`, `events` and `coder`, and the commands of `hc` that only read. It never ends an agent, or a command that is creating a worktree or starting an agent. Coder goes on with a start or stop that it already accepted. When it returns, it follows the turns that were open |
 | Workspace stops | bots return in new terminals, with interrupted work marked | the recovery above |
 
 ## Decisions
@@ -546,7 +593,7 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 
 ## Repeating the tests
 
-The files are in [probes](probes/). Each one starts a private `hc` in a temporary folder and stops it at the end. The ones that use `hc` ran on macOS with `hc` 0.1.23 and Node 26.15. `claude-code.mjs` needs Claude Code, and uses no account: it has its own home folder and a made-up API on the same computer. The terminal also ran on Debian with Node 24.24, with an earlier version of the same file.
+The files are in [probes](probes/). Each one starts a private `hc` in a temporary folder and stops it at the end. The ones that use `hc` ran on macOS with `hc` 0.1.23 and Node 26.15. `claude-code.mjs` and `claude-conversations.mjs` need Claude Code, and use no account: they have their own home folder and a made-up API on the same computer. The terminal also ran on Debian with Node 24.24, with an earlier version of the same file.
 
 ```sh
 cd docs/probes
@@ -557,6 +604,7 @@ node names-and-loss.mjs
 node kept-terminal.mjs
 node queue-after-a-crash.mjs
 node claude-code.mjs
+node claude-conversations.mjs
 node refusals.mjs
 node one-owner.mjs
 ```
