@@ -8,7 +8,10 @@ export const keepingFailed = (delivery: string): string => `carried_by = case wh
 
 export type SavedAnswer = { readonly message: number | null; readonly because: Reason | null; readonly told: { readonly bots: readonly number[]; readonly text: string } | null };
 
+export type SentRestoredCall = { readonly kind: "called"; readonly delivery: number } | { readonly kind: "notInRoom" | "anotherCallOpen" | "calledAgain" };
+
 export type RoomQueue = {
+  readonly sendRestored: (delivery: number, room: number, nowMilliseconds: number) => SentRestoredCall;
   readonly membersOf: (room: number) => readonly Member[];
   readonly callsOf: (message: NewPost) => RoomCalls;
   readonly post: (message: NewPost, nowMilliseconds: number) => PostedMessage;
@@ -154,6 +157,20 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules): RoomQ
     },
 
     waitAgain,
+
+    sendRestored: (delivery, room, nowMilliseconds) => {
+      const row = one("select delivery.bot, delivery.message from delivery join room on room.id = delivery.room join member on member.room = delivery.room and member.bot = delivery.bot where delivery.id = ? and room.removed_ms is null", delivery);
+      if (!row) return { kind: "notInRoom" };
+      const [bot, message] = [Number(row["bot"]), Number(row["message"])];
+      if (one("select 1 from delivery where room = ? and bot = ? and ended_ms is null", room, bot)) return { kind: "anotherCallOpen" };
+      write(
+        `update mention set waits = 1, made_ms = ?1, passed_ms = null where waits = 0 and kind = 'call' and bot = ?2
+          and (carried_by = ?3 or (message = ?4 and exists (select 1 from delivery where delivery.id = mention.carried_by and delivery.state in ('failed', 'interrupted'))))`,
+        nowMilliseconds, bot, delivery, message,
+      );
+      if (firstCallWaiting(room, bot) === undefined) return { kind: "calledAgain" };
+      return { kind: "called", delivery: deliver(room, bot).delivery };
+    },
 
     sendAgain: (delivery, room) => {
       const row = one("select delivery.bot from delivery join member on member.room = delivery.room and member.bot = delivery.bot where delivery.id = ?", delivery);

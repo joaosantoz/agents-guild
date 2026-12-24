@@ -17,7 +17,7 @@ const kinds = (texts: readonly string[]) => texts.map((text) => answerOf(text)).
 
 async function room(context: TestContext) {
   const place = temporaryFolder(context);
-  const { store, sessions, queue, rooms, roomsPage, close } = await openTeam({ rules: deliveryRules, folder: join(place, "team"), now: () => 1 });
+  const { store, sessions, queue, rooms, roomTurns, close } = await openTeam({ rules: deliveryRules, folder: join(place, "team"), now: () => 1 });
   context.after(close);
   store.createProject({ name: "one", cardPrefix: "ONE" });
   ["ana", "bia", "cid"].forEach((name, index) => {
@@ -30,7 +30,7 @@ async function room(context: TestContext) {
   const clock = { now: start };
   let marks = 0;
   const change = (delivery: number, event: DeliveryEvent) => queue.change(delivery, (saved, now) => afterEvent(saved, event, now), clock.now);
-  const claim = (bot: number, deliversRooms = true) => queue.claim(bot, (line) => chooseDelivery(line, { session: bot, deliversRooms, isReady: true, hasTypedText: false, terminal: null, status: "idle" }, `m${(marks += 1)}`, clock.now), clock.now);
+  const claim = (bot: number) => queue.claim(bot, (line) => chooseDelivery(line, { session: bot, isReady: true, hasTypedText: false, terminal: null, status: "idle" }, `m${(marks += 1)}`, clock.now), clock.now);
   const receive = (bot: number) => {
     const letter = claim(bot) ?? assert.fail(`Nothing was claimed for ${bot}`);
     const { id, marks: sent } = letter.delivery;
@@ -41,7 +41,7 @@ async function room(context: TestContext) {
   const end = ({ id, mark }: { readonly id: number; readonly mark: string }, turn: Turn) => change(id, { kind: "turnRead", mark, turn });
   const rows = (sql: string) => rowsIn(path, sql) as readonly (readonly unknown[])[];
   return {
-    path, store, sessions, queue, rooms, roomsPage, clock, claim, change, receive, end, rows,
+    path, store, sessions, queue, rooms, roomTurns, clock, claim, change, receive, end, rows,
     answer: (bot: number, text: string) => {
       const received = receive(bot);
       end(received, { kind: "finished", answer: text });
@@ -148,7 +148,7 @@ test("the turn lost by a bot is saved, also without a message to send, and its l
 test("a bot that loses the turn and goes in the same moment still answers alone", async (context) => {
   const { write, receive, end, claim, clock, rows, queue } = await room(context);
   write("@ana");
-  queue.claim(1, (line) => chooseDelivery(line, { session: 1, deliversRooms: true, isReady: false, hasTypedText: false, terminal: null, status: "idle" }, "none", clock.now), clock.now);
+  queue.claim(1, (line) => chooseDelivery(line, { session: 1, isReady: false, hasTypedText: false, terminal: null, status: "idle" }, "none", clock.now), clock.now);
   clock.now += turnMilliseconds;
   const late = receive(1);
   assert.deepEqual(rows("select passed_ms from mention"), [[clock.now]]);
@@ -165,7 +165,6 @@ test("the time of a turn begins at the first use, doesn't run in a pause and beg
   write("@ana @bia");
   queue.pause(clock.now);
   queue.endPause(clock.now);
-  assert.equal(claim(2, false), null);
   assert.equal(since(), null);
   clock.now += 9 * turnMilliseconds;
   assert.equal(claim(2), null);
@@ -255,8 +254,8 @@ test("a bot that waits for its turn in a room still gets its direct messages", a
 });
 
 test("only a sent delivery ends a turn, and one lost while answering doesn't end another", async (context) => {
-  const { write, receive, end, claim, change, roomsPage, clock } = await room(context);
-  const line = () => roomsPage.roomLines()[0] ?? assert.fail();
+  const { write, receive, end, claim, change, roomTurns, clock } = await room(context);
+  const line = () => roomTurns.roomLines()[0] ?? assert.fail();
   write("@ana @bia @cid");
   change(2, { kind: "cancelled", by: "user" });
   assert.equal(line().lastEndAtMilliseconds, null);

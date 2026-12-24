@@ -6,7 +6,7 @@ export type RestoredLine = Omit<RestoredMessage, "bot" | "room" | "isInLaterCopy
   readonly bot: string;
   readonly room: string | null;
   readonly botId: number;
-  readonly cannotSendBecause: "alreadySent" | "inLaterCopy" | "inDoubt" | "botRemoved" | "roomRemoved" | "leftRoom" | "roomsWithoutAnswers" | null;
+  readonly cannotSendBecause: "alreadySent" | "inLaterCopy" | "inDoubt" | "botRemoved" | "roomRemoved" | "leftRoom" | null;
 };
 
 export type TeamRestores = {
@@ -23,9 +23,8 @@ function obstacleOf({ outcome, isSentAgain, isInLaterCopy, bot, room }: Restored
   if (isSentAgain) return "alreadySent";
   if (outcome === "inDoubt") return "inDoubt";
   if (bot.isRemoved) return "botRemoved";
-  if (!room) return null;
-  if (room.isRemoved) return "roomRemoved";
-  return room.hasBot ? "roomsWithoutAnswers" : "leftRoom";
+  if (room?.isRemoved) return "roomRemoved";
+  return room && !room.hasBot ? "leftRoom" : null;
 }
 
 const lineOf = ({ isInLaterCopy, ...message }: RestoredMessage): RestoredLine => ({
@@ -45,7 +44,7 @@ export function createTeamRestores({ store, onChange, now }: RestoresOptions): T
       return isClosed;
     },
     send: (delivery) => {
-      const { kind } = store.sendRestored(delivery);
+      const { kind } = store.sendRestored(delivery, now());
       if (kind === "sent") onChange();
       return kind;
     },

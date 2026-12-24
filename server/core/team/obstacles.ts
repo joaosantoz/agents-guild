@@ -17,11 +17,10 @@ export type Situation = {
   readonly terminal: NoMessageBox | "anotherTerminal" | null;
   readonly status: ReportedStatus["state"] | null;
   readonly failedTurnsInRow: number;
-  readonly deliversRooms: boolean;
 };
 
 export type Obstacle =
-  | { readonly kind: "paused" | "botOff" | "botStarting" | "inAnotherTurn" | "working" | "questionOpen" | "unknownStatus" | "twoFailedTurns" | "roomsWithoutAnswers" }
+  | { readonly kind: "paused" | "botOff" | "botStarting" | "inAnotherTurn" | "working" | "questionOpen" | "unknownStatus" | "twoFailedTurns" }
   | { readonly kind: "boxMayHaveText"; readonly because: NonNullable<Situation["held"]> }
   | { readonly kind: "terminal"; readonly because: NonNullable<Situation["terminal"]> }
   | { readonly kind: "tooEarly"; readonly untilMilliseconds: number }
@@ -47,7 +46,6 @@ function obstacleOfPair(limit: PairLimit): Obstacle | null {
 }
 
 export function obstacleOf(delivery: Delivery, situation: Situation, limit: PairLimit, now: number, turn: TurnWait | null = null): Obstacle | null {
-  if (delivery.room !== null && !situation.deliversRooms) return { kind: "roomsWithoutAnswers" };
   const ofBot = obstacleOfBot(situation, delivery);
   if (ofBot) return ofBot;
   const { nextAtMilliseconds: next } = delivery.retries;
@@ -58,7 +56,7 @@ export function obstacleOf(delivery: Delivery, situation: Situation, limit: Pair
   return turn ? { kind: "waitsTurn", ...turn } : obstacleOfPair(limit);
 }
 
-const letsOthersPass: readonly Obstacle["kind"][] = ["limitOfPair", "pairHeld", "roomsWithoutAnswers", "waitsTurn"];
+const letsOthersPass: readonly Obstacle["kind"][] = ["limitOfPair", "pairHeld", "waitsTurn"];
 const isFromUser = ({ author }: Delivery): number => Number(author.kind === "user");
 
 export function firstInLine(waiting: readonly Delivery[], obstacleFor: (delivery: Delivery) => Obstacle | null): { readonly delivery: Delivery; readonly obstacle: Obstacle | null } | null {
