@@ -33,7 +33,7 @@ export function createRoomLoop({ store, isPaused, bot, terminals, isConnected, n
   let sentToLook: ReadonlySet<number> = new Set();
   let isAsked = false;
   let isStopped = false;
-  const timer: { cancel: (() => void) | null } = { cancel: null };
+  let cancel: (() => void) | null = null;
 
   const isLate = () => lastLook !== null && now() - lastLook.atMilliseconds > longestGap;
   const isCounting = () => isConnected() && lastLook?.wasConnected === true && !isLate();
@@ -66,7 +66,13 @@ export function createRoomLoop({ store, isPaused, bot, terminals, isConnected, n
     return Math.min(beat, ...times);
   }
 
+  function plan(milliseconds: number, run: () => void): void {
+    cancel?.();
+    cancel = after(milliseconds, run);
+  }
+
   function lookAtRooms(): void {
+    cancel?.();
     const wasCounting = isCounting();
     const lines = store.roomLines();
     const begins = hadGap() || (lines.length > 0 && isConnected() && !isPaused() && store.countingSince() === null);
@@ -77,21 +83,18 @@ export function createRoomLoop({ store, isPaused, bot, terminals, isConnected, n
     const rooms = lines.map((line) => turnsIn(line, current, now()));
     const passes = rooms.flatMap((room) => room.passes);
     if (passes.length) store.savePasses(passes, now());
-    if (lines.length) timer.cancel = after(nextLook(rooms), ask);
-    if (begins || passes.length || wasCounting !== isCounting()) onChange();
+    if (lines.length) plan(nextLook(rooms), ask);
+    if (begins || passes.length || (lines.length > 0 && wasCounting !== isCounting())) onChange();
     wakeFreed(rooms, lines);
   }
 
   function look(): void {
     isAsked = false;
     if (isStopped) return;
-    timer.cancel?.();
-    timer.cancel = null;
     try {
       lookAtRooms();
     } catch (error) {
-      timer.cancel?.();
-      timer.cancel = after(beat, ask);
+      plan(beat, ask);
       onError(error);
     }
   }
@@ -106,7 +109,7 @@ export function createRoomLoop({ store, isPaused, bot, terminals, isConnected, n
     ask, clock, sight,
     stop: () => {
       isStopped = true;
-      timer.cancel?.();
+      cancel?.();
     },
   };
 }

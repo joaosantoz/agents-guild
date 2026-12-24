@@ -113,9 +113,9 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     const agent = createClaude(["claude"]);
     const programs = new Map([["claude", { agent, conversations }]]);
     const live = createSessions({ team: id, store, sessions, terminals, folders: createFolders(), agents: [agent], programs, now: () => clock.now, newConversation: () => assert.fail() });
-    const loop = createRoomLoop({ store: team.roomTurns, isPaused: () => queue.paused() !== null, bot: sessions.bot, terminals: () => terminals.live(), isConnected: () => link.isConnected, now: () => clock.now, after, wake: (bot) => delivering?.look(bot), onChange: () => void (changes += 1), onError: (error) => void errors.push(String(error)) });
-    roomLoop = loop;
-    const sight = { team: id, live, programs, rooms: loop.sight, boxOf: (session: Session) => boxes.of(session) };
+    const rooms = createRoomLoop({ store: team.roomTurns, isPaused: () => queue.paused() !== null, bot: sessions.bot, terminals: () => terminals.live(), isConnected: () => link.isConnected, now: () => clock.now, after, wake: (bot) => delivering?.look(bot), onChange: () => void (changes += 1), onError: (error) => void errors.push(String(error)) });
+    roomLoop = rooms;
+    const sight = { team: id, live, programs, rooms: rooms.sight, boxOf: (session: Session) => boxes.of(session) };
     delivering = createDelivering({
       ...sight, live, sessions, queue, terminals,
       now: () => clock.now,

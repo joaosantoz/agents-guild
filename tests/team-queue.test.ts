@@ -87,12 +87,12 @@ test("a call that waits for its turn in a room says so, isn't claimed, and lets 
   world.team().rooms.createRoom({ project: 1, name: "plans", members: [1, 2] }, 1);
   writeInRoom(world.team().rooms, 1, "@bia @ana", world.clock.now);
   await world.look(1);
-  const [call] = viewOf(world).deliveries;
-  assert.deepEqual([world.states(), call?.waitsBecause?.kind, call?.roomName], [["waiting", "waiting"], "waitsTurn", "plans"]);
+  const call = viewOf(world, 1).deliveries[0];
+  assert.deepEqual([world.states(), call?.waitsBecause?.kind, call?.roomName], [["sending", "waiting"], "waitsTurn", "plans"]);
   write(world, "direct", 1);
   await world.settle();
-  assert.deepEqual(world.states(), ["waiting", "waiting", "sending"]);
-  assert.match(world.terminals.sent[0]?.text ?? "", /direct/);
+  assert.deepEqual(world.states(), ["sending", "waiting", "sending"]);
+  assert.match(world.terminals.sent[1]?.text ?? "", /direct/);
 });
 
 test("the same request saves one message, and another content or receiver is refused", async (context) => {
@@ -456,7 +456,7 @@ test("a message of the user in a room frees the pair of the bot that it calls, a
   const rooms = createRoomMessages(announcedRooms(world.team().rooms, world.queue().changed), () => 1);
   assert.equal(rooms.save({ room: 1, text: "@ana hello", request: "00000000-0000-4000-8000-000000000001", expected: [1] }).kind, "saved");
   await world.settle();
-  assert.deepEqual([world.terminals.sent.map(({ to }) => to), reasonsOf(world)], [["t2", "t1"], [null]]);
+  assert.deepEqual([world.terminals.sent.map(({ to }) => to), reasonsOf(world)], [["t1", "t2"], [null]]);
 });
 
 test("a hold saved before a restart is released only by a turn that begins with an Enter, and never a Stop", async (context) => {

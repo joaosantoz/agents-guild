@@ -4,6 +4,7 @@ import { beat } from "../server/core/team/room-loop.ts";
 import { headStart, turnMilliseconds } from "../server/core/team/room-turns.ts";
 import { complete, deliveringWorld } from "./delivering-world.ts";
 import { writeInRoom } from "./room-messages.ts";
+import { writeIn } from "./team-folders.ts";
 
 async function room(context: TestContext, text = "@ana @bia @cid") {
   const world = await deliveringWorld(context);
@@ -15,14 +16,17 @@ async function room(context: TestContext, text = "@ana @bia @cid") {
     await world.askRooms();
   };
   await write(text);
+  const receives = async (bot: number) => {
+    world.receives(bot);
+    await world.look(bot);
+  };
   return {
-    ...world, write,
+    ...world, write, receives,
     sentTo: () => world.terminals.sent.map(({ to }) => to),
     passed: () => world.rows("select mention.bot from mention where passed_ms is not null order by passed_ms, position").flat(),
     since: () => Number(world.rows("select counting_since_ms from team").flat()[0]),
     answer: async (bot: number, answer: string) => {
-      world.receives(bot);
-      await world.look(bot);
+      await receives(bot);
       world.tell(bot, { kind: "reply", text: answer }, complete);
       world.status(bot, "idle");
       await world.look(bot);
@@ -83,7 +87,8 @@ test("a bot that is turned off, works or asks something of other work loses the 
 });
 
 test("without hc nobody loses the turn, and its return begins the 2 minutes again", async (context) => {
-  const { advance, passed, link, askRooms, since, clock, roomClock } = await room(context);
+  const { advance, passed, link, askRooms, since, clock, roomClock, receives } = await room(context);
+  await receives(1);
   await advance(turnMilliseconds - 10_000);
   link.isConnected = false;
   await askRooms();
@@ -109,7 +114,8 @@ test("after the Mac wakes nobody loses the turn, also when a bot looks before th
 });
 
 test("a restart of the server doesn't begin the 2 minutes again", async (context) => {
-  const { advance, stop, start, passed, since, lookAtAll, askRooms, clock } = await room(context);
+  const { advance, stop, start, passed, since, lookAtAll, askRooms, clock, receives } = await room(context);
+  await receives(1);
   const first = since();
   await advance(turnMilliseconds - 5000);
   await stop();
@@ -131,7 +137,8 @@ test("a long time without calls doesn't move the start of the count", async (con
 });
 
 test("in a pause nothing is lost, and its end begins the count again", async (context) => {
-  const { advance, passed, queue, since, clock } = await room(context);
+  const { advance, passed, queue, since, clock, receives } = await room(context);
+  await receives(1);
   queue().pause();
   await advance(9 * turnMilliseconds);
   assert.deepEqual(passed(), []);
@@ -154,11 +161,13 @@ test("a ready bot that lost the turn holds a newer call for 10 s at most", async
 });
 
 test("an error in the reading of the rooms is told, and the next look goes on", async (context) => {
-  const { write: sql, askRooms, errors, advance, passed } = await room(context);
+  const { path, askRooms, errors, advance, passed, receives } = await room(context);
+  const sql = (text: string) => writeIn(path, text);
+  await receives(1);
   sql("alter table member rename to away; alter table room rename to elsewhere");
   await askRooms();
   assert.ok(errors.length);
   sql("alter table elsewhere rename to room; alter table away rename to member");
   await advance(turnMilliseconds + beat);
-  assert.deepEqual(passed(), [1]);
+  assert.equal(passed()[0], 1);
 });

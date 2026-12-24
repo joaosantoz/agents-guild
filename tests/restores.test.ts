@@ -156,7 +156,7 @@ test("a call of a room that can't go again says why, and saves nothing", async (
 });
 
 test("a call that a failed turn carried before the copy goes again, unless the user made it again in the room", async (context) => {
-  const failed = "insert into session (bot, opened_ms) values (1, 1); insert into mark (text, delivery, kind, sending_ms) values ('old', 1, 'message', 1); update delivery set state = 'failed', session = (select max(id) from session), mark = 'old', sending_ms = 1, ended_ms = 2; update mention set carried_by = 1; insert into delivery (message, project, bot, room) values (1, 1, 1, 1);";
+  const failed = "insert into mark (text, delivery, kind, sending_ms) values ('old', 1, 'message', 1); update delivery set state = 'failed', session = 1, mark = 'old', sending_ms = 1, ended_ms = 2; update mention set carried_by = 1; insert into delivery (message, project, bot, room) values (1, 1, 1, 1);";
   for (const isAgain of [false, true]) {
     const { path, open } = await teamWith(context, `${inRoom}${failed}${asCopy}`);
     const { restored } = await open();
