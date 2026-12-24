@@ -1,12 +1,16 @@
 import type { Choice, Delivery, Line } from "../ports/deliveries.ts";
 import type { TeamRules } from "../ports/rooms.ts";
 import { afterEvent, isWaitingToTryAgain } from "./delivery.ts";
+import { commandFileOf } from "./command-file.ts";
 import { textOfNotice, textOfOff } from "./notices.ts";
+import { mostNotes, notesPartOf, withNotes } from "./notes-text.ts";
+import { goOnText, textToSend } from "./text.ts";
 import { firstInLine, nextDelivery, type Obstacle, obstacleOf, type Situation } from "./obstacles.ts";
 import { limitOfAll, type PairLimit, pairLimitOf, pairWindowMilliseconds } from "./pairs.ts";
 import { callsOf, refusalOfCallAgain } from "./room-calls.ts";
 import { answerOf, refusedAnswerText } from "./room-answers.ts";
 import { roomTextOf } from "./room-text.ts";
+import { longestWait } from "./wait-text.ts";
 import { withoutUser } from "./user-calls.ts";
 import { type OtherWork, type RoomTurns, turnsIn, type TurnWait } from "./room-turns.ts";
 
@@ -19,7 +23,11 @@ export const deliveryRules: TeamRules = {
   waitEnded: (delivery, now) => afterEvent(delivery, { kind: "waitEnded" }, now),
   textOfNotice,
   textOfOff,
+  textToSend,
+  textToGoOn: (mark) => textToSend(goOnText, { mark, from: "app" }),
+  notes: { mostRead: mostNotes, partOf: (notes, total, folder) => notesPartOf(notes, total, commandFileOf(folder)), withNotes },
   pairWindowMilliseconds,
+  longestWaitMilliseconds: longestWait,
   user: withoutUser,
   rooms: {
     callsOf,

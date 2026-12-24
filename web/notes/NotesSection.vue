@@ -3,7 +3,7 @@ import { computed, reactive, ref } from "vue";
 import type { TeamState, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import ProjectNotes from "./ProjectNotes.vue";
-import { authorsKey, notReceivedText } from "./text.ts";
+import { authorsKey, receivedText } from "./text.ts";
 
 const { team, mark, isShown, ask } = defineProps<{ readonly team: NonNullable<TeamState>; readonly mark: string | null; readonly isShown: boolean; readonly now: number; readonly ask: Ask }>();
 
@@ -31,7 +31,7 @@ function draftOf(id: number) {
     <p v-if="!known" class="problem" role="alert">The app can't read the team now.</p>
     <p v-else-if="project === null" class="empty">Create a project in Team, and then its notes.</p>
     <template v-else>
-      <p class="empty">{{ notReceivedText }}</p>
+      <p class="empty">{{ receivedText }}</p>
       <ProjectNotes :key="project" :project="project" :draft="draftOf(project)" :version="version" :is-shown="isShown" :now="now" :ask="ask" />
     </template>
   </section>

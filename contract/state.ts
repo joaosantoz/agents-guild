@@ -1,3 +1,4 @@
+import type { InboxView } from "./inbox.ts";
 import type { RoomView } from "./rooms.ts";
 import type { TeamState } from "./team.ts";
 
@@ -43,5 +44,6 @@ export type ApplicationState = {
   readonly team: TeamState;
   readonly board: string | null;
   readonly notes: string | null;
+  readonly inbox: InboxView | null;
   readonly rooms: readonly RoomView[] | null;
 };

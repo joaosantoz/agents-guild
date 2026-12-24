@@ -9,6 +9,7 @@ import { openTeam } from "../server/adapters/sqlite/team.ts";
 import type { Author } from "../server/core/ports/deliveries.ts";
 import { afterEvent, type DeliveryEvent } from "../server/core/team/delivery.ts";
 import { chooseDelivery, deliveryRules } from "../server/core/team/queue.ts";
+import { goOnText, textToSend } from "../server/core/team/text.ts";
 import { writeInRoom } from "./room-messages.ts";
 import { rowsIn, temporaryFolder, withDatabase, writeIn } from "./team-folders.ts";
 
@@ -109,7 +110,7 @@ test("the claim saves what is read and the depth with the sending, and the text 
   store.renameBot(1, "ana2");
   store.renameBot(2, "bia2");
   const letter = claim("m") ?? assert.fail();
-  assert.equal(letter.room, 1);
+  assert.equal(letter.delivery.room, 1);
   assert.match(letter.text, /^<guild id="m" room="plans">\nYou are ana2,[\s\S]*- ana2 \(you\): The ana\n- bia2: The bia\n[\s\S]*from="bia2">\nbefore\n[\s\S]*from="user" calls-you="yes">\n@ana look\n/);
   assert.deepEqual(rows("select state, read_from, read_to, answer_depth from delivery"), [["sending", 0, 2, 1]]);
   assert.deepEqual(seen(), [0]);
@@ -208,7 +209,7 @@ test("a send that hc refuses after the bot left or the room was removed is cance
     queue.saveUserMessage({ project: 1, to: [1], text: "direct" }, 4);
     change(1, refusedBy("m"));
     assert.deepEqual(rows("select state, reason, ended_ms from delivery where id = 1"), [["cancelled", reason, 5]]);
-    assert.equal(claim("n")?.text, "direct");
+    assert.equal(claim("n")?.text, textToSend("direct", { mark: "n", from: "user" }));
   }
 });
 
@@ -219,10 +220,10 @@ test("a waiting delivery that has no text for its bot is cancelled, and never st
   write("@bia");
   queue.saveUserMessage({ project: 1, to: [1], text: "direct" }, 1);
   writeIn(path, "insert into delivery (message, project, bot, room) values (1, 1, 1, 1), (2, 1, 1, 2)");
-  assert.equal(claim("m")?.text, "direct");
+  assert.equal(claim("m")?.text, textToSend("direct", { mark: "m", from: "user" }));
   assert.deepEqual(rows("select state, reason from delivery where room is not null and bot = 1"), [["cancelled", "its message isn't in the room"], ["cancelled", "its message isn't in the room"]]);
   writeIn(path, "insert into delivery (message, project, bot, room) values (2, 1, 1, 1); insert into mention (message, bot, position, kind, waits) values (2, 1, 1, 'call', 1); delete from member; update delivery set state = 'waiting', session = null, mark = null, sending_ms = null where id = 2");
-  assert.equal(claim("n")?.text, "direct");
+  assert.equal(claim("n")?.text, textToSend("direct", { mark: "n", from: "user" }));
   assert.deepEqual(rows("select state, reason from delivery where id = 5"), [["cancelled", "the bot left the room"]]);
 });
 
@@ -471,7 +472,7 @@ test("another try after an error of the model doesn't change what was read, and 
   change(1, { kind: "turnRead", mark: "m", turn: { kind: "failed", reason: null, isTemporary: true } });
   write("two");
   const letter = claim("n", 1, 100_000_000);
-  assert.deepEqual([letter?.text, letter?.room], ["@ana one", 1]);
+  assert.deepEqual([letter?.text, letter?.delivery.room], [textToSend(goOnText, { mark: "n", from: "app" }), 1]);
   assert.deepEqual([rows("select state, read_to from delivery"), seen()], [[["sending", 1]], [1]]);
 });
 
@@ -525,7 +526,7 @@ test("send again to a bot that left the room sends nothing, and says so", async 
 test("send again of a direct message makes a new one outside any room", async (context) => {
   const { queue, claim, change, rows } = await room(context);
   queue.saveUserMessage({ project: 1, to: [1], text: "x" }, 1);
-  assert.equal(claim("m")?.room, null);
+  assert.equal(claim("m")?.delivery.room, null);
   change(1, { kind: "sendDoubted" });
   assert.deepEqual(change(1, { kind: "sentAgain" })?.resent, { kind: "called", delivery: 2 });
   assert.deepEqual(rows("select room, state from delivery"), [[null, "cancelled"], [null, "waiting"]]);

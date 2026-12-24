@@ -12,7 +12,8 @@ import { type Address, formatAddress } from "../server/core/ports/address.ts";
 import type { Terminal, Terminals } from "../server/core/ports/terminals.ts";
 import { createTeamCommand } from "../server/core/team/command.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
-import { type CommandSocket, commandFileOf, openCommandSocket } from "../server/http/command.ts";
+import { type CommandSocket, openCommandSocket } from "../server/http/command.ts";
+import { commandFileOf } from "../server/core/team/command-file.ts";
 import { temporaryFolder } from "./team-folders.ts";
 
 export type Program = Pick<Terminal, "isLive" | "processId"> & { readonly created: number };
