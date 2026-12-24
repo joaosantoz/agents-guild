@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { afterLine, createClaudeBackground } from "../server/adapters/claude/background.ts";
@@ -308,9 +308,9 @@ test("a conversation that can't be followed is not known until the bot opens aga
     await context.test(way, async (inside) => {
       const place = await world(inside);
       place.add("older", { type: "user" });
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await later();
       place.clock.now = Date.now();
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await later();
       const { follower, look, names } = place.start();
       const session = await place.open(follower, "one");
       place.add("one", ...command("a"));
@@ -445,4 +445,86 @@ test("a folder without conversations has nothing new, and an empty name isn't a 
   assert.equal(await files.endOf(join(root, "none"), "one"), null);
   await assert.rejects(files.endOf(root, "../one"));
   rmSync(join(root, "none"), { recursive: true, force: true });
+});
+
+const later = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+test("a file of the user from before the last message doesn't get in the way of a later /clear", async (context) => {
+  const { team, clock, start, open, add } = await world(context);
+  past(clock);
+  const { follower, look, names } = start();
+  const session = await open(follower, "one");
+  const arrivesNow = async (conversation: string) => {
+    await later();
+    team.sessions.saveConversation(session, conversation, Date.now());
+    await later();
+    await look();
+  };
+  add("one", ...command("a"));
+  add("other", { type: "user" });
+  await arrivesNow("one");
+  add("two", ...command("b"));
+  await arrivesNow("two");
+  assert.deepEqual(names(), ["work a", "work b"]);
+});
+
+test("a session that wasn't followed from its start never shows the work of the one before", async (context) => {
+  const { team, clock, start, open, add } = await world(context);
+  past(clock);
+  const { follower, look, view, names } = start();
+  const session = await open(follower, "one");
+  add("one", ...command("a"));
+  await look();
+  assert.deepEqual(names(), ["work a"]);
+  team.sessions.end(session, clock.now, null);
+  team.sessions.begin(1, "one", clock.now);
+  assert.deepEqual(view(), { kind: "notKnown" });
+  await look();
+  assert.deepEqual(view(), { kind: "notKnown" });
+});
+
+test("nothing is looked at after a stop in the middle of a look", async (context) => {
+  const { clock, start, open } = await world(context);
+  past(clock);
+  const { follower, waits } = start();
+  await open(follower, "one");
+  follower.start();
+  follower.stop();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.deepEqual(waits, []);
+});
+
+test("a reading of the background gives way to a page that was asked after it", async (context) => {
+  const { root, add } = await world(context);
+  add("one", ...command("a"));
+  const order: string[] = [];
+  const first = Promise.withResolvers<void>();
+  const busy = inTurn("queue", () => first.promise);
+  const reading = createClaudeBackground(root).read(join(root, "maple"), { conversation: "one", position: null, provenAtMilliseconds: 0, calls: [], works: [] }).then(() => order.push("background"));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const page = inTurn("page", async () => void order.push("page"));
+  first.resolve();
+  await Promise.all([busy, reading, page]);
+  assert.deepEqual(order, ["page", "background"]);
+});
+
+test("a file created right after the folder was listed is found, and a quiet folder isn't listed again", async (context) => {
+  const { root, pathOf, add } = await world(context);
+  const files = createClaudeBackground(root);
+  const place = join(pathOf("one"), "..");
+  const created = async () => (await files.createdAfter(join(root, "maple"), 0)).map(({ conversation }) => conversation);
+  const changedAt = (milliseconds: number) => utimesSync(place, new Date(milliseconds), new Date(milliseconds));
+  const recent = Math.floor(Date.now());
+  changedAt(recent);
+  assert.deepEqual(await created(), []);
+  add("one", { type: "user" });
+  changedAt(recent);
+  assert.deepEqual(await created(), ["one"]);
+  changedAt(recent - 60_000);
+  assert.deepEqual(await created(), ["one"]);
+  add("two", { type: "user" });
+  changedAt(recent - 60_000);
+  assert.deepEqual(await created(), ["one"]);
+  add("three", { type: "user" });
+  assert.deepEqual((await created()).toSorted(), ["one", "three", "two"]);
 });

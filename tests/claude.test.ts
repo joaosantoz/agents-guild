@@ -82,18 +82,18 @@ async function claudeTeam(context: TestContext) {
     const now = await terminal();
     return now && sessions.stateOf(1, now)?.kind === "ready" && now.status?.state !== "working" ? now : null;
   });
-  const type = async (text: string) => {
-    const { session: { address } } = await ready();
-    session.run("send", "--json", "--", address.terminal, text);
-  };
-  const send = async (mark: string, words = "hello") => {
-    await type(`<guild id="${mark}" from="user">\n${words}\n</guild>`);
+  const typeIn = ({ session: { address } }: Terminal, text: string) => void session.run("send", "--json", "--", address.terminal, text);
+  const type = async (text: string) => typeIn(await ready(), text);
+  // With a command in the background, hc shows the agent as working until the command ends.
+  const typeWhileItWorks = async (text: string) => typeIn((await terminal()) ?? assert.fail("no terminal"), text);
+  const send = async (mark: string, words = "hello", write = type) => {
+    await write(`<guild id="${mark}" from="user">\n${words}\n</guild>`);
     return eventually(`the message ${mark}`, () => sessions.followConversation(1, mark, 0));
   };
   const written = () => readdirSync(`${home}/.claude/projects/${folder.replace(/[^a-zA-Z0-9]/g, "-")}`).filter((name) => name.endsWith(".jsonl"));
   const textOf = (conversation: string) => readFileSync(`${home}/.claude/projects/${folder.replace(/[^a-zA-Z0-9]/g, "-")}/${conversation}.jsonl`, "utf8");
   const pidOf = ({ session: { address } }: Terminal) => Number(JSON.parse(session.run("get", "--json", address.terminal)).pid);
-  return { sessions, team, terminals, terminal, ready, type, send, written, textOf, pidOf, background, works };
+  return { sessions, team, terminals, terminal, ready, type, typeWhileItWorks, send, written, textOf, pidOf, background, works };
 }
 
 test("real Claude Code: a bot receives /clear, is killed and returns in its last conversation", { skip, timeout: 90_000 }, async (context) => {
@@ -134,7 +134,7 @@ test("real Claude Code: a bot receives /clear, is killed and returns in its last
 });
 
 test("real Claude Code: a command in the background appears until it ends, passes a /clear and doesn't return after a kill", { skip, timeout: 90_000 }, async (context) => {
-  const { sessions, terminal, ready, type, send, pidOf, background, works } = await claudeTeam(context);
+  const { sessions, terminal, ready, typeWhileItWorks, send, pidOf, background, works } = await claudeTeam(context);
   const shows = (expected: readonly string[]) => eventually(`the works ${expected.join()}, and not ${JSON.stringify(works())}`, async () => (JSON.stringify(works()) === JSON.stringify(expected) ? true : null));
   assert.deepEqual(await sessions.turnOn(1), { kind: "turnedOn" });
   background.start();
@@ -144,12 +144,14 @@ test("real Claude Code: a command in the background appears until it ends, passe
 
   const first = await send("two", "in the background: sleep 25");
   await shows(["Made-up sleep 25"]);
-  await type("/clear");
+  await eventually("hc to show the command", async () => ((await terminal())?.status?.state === "working" ? true : null));
+  await pause(1500);
+  await typeWhileItWorks("/clear");
   await eventually("the new conversation", async () => (works() === "notKnown" ? true : null));
-  assert.notEqual((await send("three")).conversation, first.conversation);
+  assert.notEqual((await send("three", "hello", typeWhileItWorks)).conversation, first.conversation);
   await shows(["Made-up sleep 25"]);
 
-  const before = await ready();
+  const before = (await terminal()) ?? assert.fail("no terminal");
   process.kill(pidOf(before), "SIGKILL");
   await eventually("another terminal", async () => {
     await sessions.look(1);
