@@ -10,7 +10,7 @@ import { changeText } from "../web/board/text.ts";
 const card = (number: number, changes: Partial<CardDetailsView> = {}): CardDetailsView => ({ project: 1, number, title: `card ${number}`, details: "", doneWhen: "", place: "backlog", isFixed: false, priority: null, kind: null, bot: null, createdBy: null, ideaOf: null, version: 1, approval: null, ...changes });
 const lines: BoardListAnswer = { lines: [], doneCount: 0, managers: [] };
 const done = <Answer>(answer: Answer): Sent<Answer> => ({ kind: "done", answer });
-const botName = () => "ana";
+const botName = () => "ant";
 const answer = (status: number, body: object | null) => boardRequests(async () => new Response(body && JSON.stringify(body), { status })).act(1, 1, "move", {});
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -143,8 +143,8 @@ test("an answer of the server is read by its kind", async () => {
 
 test("the history says who did what, with the names of the bots", () => {
   const change = { id: 1, reason: null, createdAtMilliseconds: 0 };
-  assert.equal(changeText({ ...change, author: { kind: "bot", bot: 1 }, field: "approval", previous: null, value: "yes" }, botName), "ana approved it");
-  assert.equal(changeText({ ...change, author: { kind: "app" }, field: "bot", previous: "1", value: null }, botName), "The app changed the bot from ana to nobody");
+  assert.equal(changeText({ ...change, author: { kind: "bot", bot: 1 }, field: "approval", previous: null, value: "yes" }, botName), "ant approved it");
+  assert.equal(changeText({ ...change, author: { kind: "app" }, field: "bot", previous: "1", value: null }, botName), "The app changed the bot from ant to nobody");
   assert.equal(changeText({ ...change, author: { kind: "user" }, field: "place", previous: "todo", value: "done" }, botName), "You moved it from To do to Done");
 });
 

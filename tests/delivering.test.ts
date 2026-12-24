@@ -70,7 +70,7 @@ test("without its mark, a send is in doubt after 20 s, nothing else goes out, an
 
 test("each safe refusal returns the message to the queue, which tries again after 5 s, and any other error looks for the mark", async (context) => {
   for (const reason of ["blocked", "finished", "terminalNotFound", "machineNotFound", "notIdle"] as const) {
-    const world = await deliveringWorld(context, ["ana"]);
+    const world = await deliveringWorld(context, ["ant"]);
     world.terminals.onSend = async () => ({ kind: "refused", reason });
     world.fromUser("one", 1);
     await world.look(1);
@@ -81,7 +81,7 @@ test("each safe refusal returns the message to the queue, which tries again afte
     await world.advance(2000);
     assert.deepEqual([world.states(), world.terminals.sent.length], [["sending"], 2]);
   }
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   world.terminals.onSend = () => Promise.reject(new TerminalsError("timeout", false));
   world.fromUser("one", 1);
   await world.look(1);
@@ -102,7 +102,7 @@ test("nothing is typed when the terminal has text, is another one, asks, works, 
     held: (world) => world.write("update session set held = 'stopped' where id = 1"),
   };
   for (const [name, change] of Object.entries(cases)) {
-    const world = await deliveringWorld(context, ["ana"]);
+    const world = await deliveringWorld(context, ["ant"]);
     world.fromUser("one", 1);
     change(world);
     await world.look(1);
@@ -113,7 +113,7 @@ test("nothing is typed when the terminal has text, is another one, asks, works, 
 });
 
 test("text typed while the terminal is read stops the send", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   const read = world.terminals.read.bind(world.terminals);
   world.terminals.read = async (address) => {
     const terminal = await read(address);
@@ -126,7 +126,7 @@ test("text typed while the terminal is read stops the send", async (context) => 
 });
 
 test("an agent in done that began a turn by itself still receives the message, once, and the delivery ends right", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   world.status(1, "done");
   world.fromUser("one", 1);
   world.terminals.onSend = async () => {
@@ -147,7 +147,7 @@ test("an agent in done that began a turn by itself still receives the message, o
 
 test("a stopped turn, and one without an end for 20 s, hold the session, and the next message waits for the user", async (context) => {
   for (const [entries, wait] of [[[interrupted], 3000], [[], 19_000]] as const) {
-    const world = await deliveringWorld(context, ["ana"]);
+    const world = await deliveringWorld(context, ["ant"]);
     world.fromUser("one", 1);
     world.fromUser("two", 1);
     await world.look(1);
@@ -168,7 +168,7 @@ test("a stopped turn, and one without an end for 20 s, hold the session, and the
 
 test("a terminal that ended ends its delivery with what the conversation says", async (context) => {
   for (const [entries, state] of [[[complete], "finished"], [[failed(true)], "failed"], [[], "interrupted"], [[interrupted], "interrupted"]] as const) {
-    const world = await deliveringWorld(context, ["ana"]);
+    const world = await deliveringWorld(context, ["ant"]);
     world.fromUser("one", 1);
     await world.look(1);
     world.receives(1);
@@ -181,7 +181,7 @@ test("a terminal that ended ends its delivery with what the conversation says", 
 });
 
 test("a delivery of an ended session is solved, and the new session delivers the next message", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   world.fromUser("one", 1);
   world.fromUser("two", 1);
   await world.look(1);
@@ -194,7 +194,7 @@ test("a delivery of an ended session is solved, and the new session delivers the
 });
 
 test("an error of the model tries again after 1, 5 and 15 minutes with the text of the app, also after a restart", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   world.fromUser("one", 1);
   world.fromUser("two", 1);
   const turn = async (...entries: Parameters<typeof world.tell> extends [number, ...infer Rest] ? Rest : never) => {
@@ -225,7 +225,7 @@ test("an error of the model tries again after 1, 5 and 15 minutes with the text 
 
 test("a server that returns never types again what it was sending, and finds the mark or stays in doubt", async (context) => {
   for (const hasArrived of [true, false]) {
-    const world = await deliveringWorld(context, ["ana"]);
+    const world = await deliveringWorld(context, ["ant"]);
     world.fromUser("one", 1);
     await world.look(1);
     if (hasArrived) world.receives(1);
@@ -239,7 +239,7 @@ test("a server that returns never types again what it was sending, and finds the
 });
 
 test("an arrived message that the conversation lost is in doubt, and one that can't be read stays as it is", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   world.fromUser("one", 1);
   await world.look(1);
   world.receives(1);
@@ -268,10 +268,10 @@ test("a bot whose send takes long, and one with an error, don't stop the others"
 test("the answer to a room is posted once, and the next bot has its turn", async (context) => {
   const world = await deliveringWorld(context);
   assert.equal(world.team().rooms.createRoom({ project: 1, name: "plans", members: [1, 2] }, 1).kind, "created");
-  writeInRoom(world.team().rooms, 1, "@ana @bia hello", world.clock.now);
+  writeInRoom(world.team().rooms, 1, "@ant @bay hello", world.clock.now);
   await world.look(1, 2);
   assert.equal(world.terminals.sent.length, 1);
-  assert.match(world.terminals.sent[0]?.text ?? "", /^<guild id="m1" room="plans">\nYou are ana/);
+  assert.match(world.terminals.sent[0]?.text ?? "", /^<guild id="m1" room="plans">\nYou are ant/);
   world.receives(1);
   await world.look(1);
   world.tell(1, { kind: "reply", text: "Hello" }, complete, { kind: "received", text: "and this?" }, { kind: "reply", text: "Private" }, complete);
@@ -281,11 +281,11 @@ test("the answer to a room is posted once, and the next bot has its turn", async
   const posted = world.rows("select text from message where author = 'bot'");
   assert.deepEqual([world.states()[0], posted, world.errors], ["finished", [["Hello"]], []]);
   await world.look(2);
-  assert.match(world.terminals.sent[1]?.text ?? "", /<guild-message from="ana">\nHello/);
+  assert.match(world.terminals.sent[1]?.text ?? "", /<guild-message from="ant">\nHello/);
 });
 
 test("two looks at the same bot never run together, and a stop waits for the send that began", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   const answer = Promise.withResolvers<SendReport>();
   world.terminals.onSend = () => answer.promise;
   world.fromUser("one", 1);
@@ -308,7 +308,7 @@ test("a bot with nothing to send or to follow never asks hc", async (context) =>
 });
 
 test("a terminal that was used while it was read is read again before the send", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   const read = world.terminals.read.bind(world.terminals);
   world.terminals.read = async (address) => {
     const terminal = await read(address);
@@ -345,7 +345,7 @@ test("the mark of a cancelled delivery that appears later tells its sender once 
 const listedIn = ({ terminals }: Awaited<ReturnType<typeof deliveringWorld>>, session: Session) => terminals.live().find((terminal) => isSameTerminal(terminal, session)) ?? null;
 
 test("text typed in a terminal is saved in its session only when the state changes, and a stop wins over it", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   const [address, createdAtMilliseconds] = world.rows("select address, terminal_created_ms from session").flat();
   const session = { address: parseAddress(String(address)) ?? assert.fail(), createdAtMilliseconds: Number(createdAtMilliseconds) };
   const saved: (string | null)[] = [];
@@ -405,7 +405,7 @@ test("when the server turns a bot off, each bot with a message waiting is told o
     turnOff();
     const told = world.rows("select delivery.bot, message.text from delivery join message on message.id = delivery.message where message.author = 'app'");
     assert.deepEqual(told.flat().filter((value) => typeof value === "number"), [2]);
-    assert.match(String(told.flat()[1]), reason === "terminal closed" ? /^The app turned ana off, because somebody closed/ : /^The app turned ana off, because its terminal opened 3 times/);
+    assert.match(String(told.flat()[1]), reason === "terminal closed" ? /^The app turned ant off, because somebody closed/ : /^The app turned ant off, because its terminal opened 3 times/);
     assert.deepEqual(world.states().slice(0, 3), ["waiting", "waiting", "waiting"]);
   }
   const world = await deliveringWorld(context);
@@ -415,7 +415,7 @@ test("when the server turns a bot off, each bot with a message waiting is told o
 });
 
 test("each change of the conversation starts the 2 s of silence again", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   world.fromUser("one", 1);
   await world.look(1);
   world.receives(1);
@@ -433,7 +433,7 @@ test("each change of the conversation starts the 2 s of silence again", async (c
 });
 
 test("a change that comes in the middle of a look causes another one", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   world.status(1, "working");
   const read = world.terminals.read.bind(world.terminals);
   world.terminals.read = async (address) => {
@@ -450,7 +450,7 @@ test("a change that comes in the middle of a look causes another one", async (co
 });
 
 test("the terminal is read again between the end of a turn and the next message", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   world.fromUser("one", 1);
   world.fromUser("two", 1);
   await world.look(1);
@@ -465,7 +465,7 @@ test("the terminal is read again between the end of a turn and the next message"
 });
 
 test("a stopped loop looks at nothing more", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   world.fromUser("one", 1);
   await world.look(1);
   assert.equal(world.timers.size, 1);
@@ -503,7 +503,7 @@ test("a call to hc or a reading that never answers has a limit, and then the loo
 });
 
 test("a send that never answers is never repeated: the loop looks for its mark", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   world.terminals.onSend = () => new Promise(() => {});
   world.fromUser("one", 1);
   world.fromUser("two", 1);
@@ -516,7 +516,7 @@ test("a send that never answers is never repeated: the loop looks for its mark",
 });
 
 test("a message goes out only after a new reading of the terminal, when the conversation took long", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   world.fromUser("one", 1);
   world.fromUser("two", 1);
   await world.look(1);
@@ -533,7 +533,7 @@ test("a message goes out only after a new reading of the terminal, when the conv
 });
 
 test("a delivery in doubt of an ended session doesn't disturb the turn of the new one", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   world.fromUser("one", 1);
   world.fromUser("two", 1);
   await world.look(1);
@@ -552,7 +552,7 @@ test("a delivery in doubt of an ended session doesn't disturb the turn of the ne
 
 test("a terminal that ends before the mark is found ends its delivery without another change", async (context) => {
   for (const [entries, state] of [[[complete], "finished"], [[], "interrupted"]] as const) {
-    const world = await deliveringWorld(context, ["ana"]);
+    const world = await deliveringWorld(context, ["ant"]);
     world.fromUser("one", 1);
     await world.look(1);
     world.receives(1);
@@ -566,7 +566,7 @@ test("a terminal that ends before the mark is found ends its delivery without an
 });
 
 test("an old doubt is searched again at a change, and not at each second of another turn", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   world.fromUser("one", 1);
   world.fromUser("two", 1);
   await world.look(1);
@@ -588,7 +588,7 @@ test("an old doubt is searched again at a change, and not at each second of anot
 });
 
 test("a loop that stops in the middle of a look types nothing and doesn't look again", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   const read = world.terminals.read.bind(world.terminals);
   const answer = Promise.withResolvers<void>();
   world.terminals.read = async (address) => {
@@ -605,7 +605,7 @@ test("a loop that stops in the middle of a look types nothing and doesn't look a
 });
 
 test("a turn that can't be read gets no new try, and a reading that never ends has a limit", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   world.fromUser("one", 1);
   await world.look(1);
   world.receives(1);
@@ -628,7 +628,7 @@ test("a turn that can't be read gets no new try, and a reading that never ends h
 });
 
 test("the search of a cancelled mark has a limit, and the next message still goes", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   world.fromUser("one", 1);
   await world.look(1);
   await world.advance(21_000);
@@ -662,7 +662,7 @@ test("the search of a cancelled mark has a limit, and the next message still goe
 });
 
 test("a paused team has no timer, even when a refused message had a time for its next try", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
+  const world = await deliveringWorld(context, ["ant"]);
   world.terminals.onSend = async () => ({ kind: "refused", reason: "notIdle" });
   world.fromUser("one", 1);
   await world.look(1);
@@ -674,7 +674,7 @@ test("a paused team has no timer, even when a refused message had a time for its
 for (const isSaved of [true, false]) {
   test(`after "the box is empty", a second Stop or a new text holds the terminal again, ${isSaved ? "in the database" : "even when it couldn't be saved"}`, async (context) => {
     for (const [key, held] of [["\x1b", "stopped"], ["a", "typed text"]] as const) {
-      const world = await deliveringWorld(context, ["ana"]);
+      const world = await deliveringWorld(context, ["ant"]);
       const [address, createdAtMilliseconds] = world.rows("select address, terminal_created_ms from session").flat();
       const session = { address: parseAddress(String(address)) ?? assert.fail(), createdAtMilliseconds: Number(createdAtMilliseconds) };
       const messages = createMessages({
@@ -712,7 +712,7 @@ test("a look that fails is made again as it was, so a message in doubt that arri
     },
   };
   for (const [name, fail] of Object.entries(failures)) {
-    const world = await deliveringWorld(context, ["ana"]);
+    const world = await deliveringWorld(context, ["ant"]);
     world.fromUser("one", 1);
     world.fromUser("two", 1);
     await world.look(1);
@@ -748,7 +748,7 @@ test("the search of a cancelled mark that fails is made again", async (context) 
 
 test("a draft typed after the box was emptied holds the terminal after a restart too", async (context) => {
   for (const [key, held] of [["\x1b", "stopped"], ["draft", "typed text"]] as const) {
-    const world = await deliveringWorld(context, ["ana"]);
+    const world = await deliveringWorld(context, ["ant"]);
     const [address, createdAtMilliseconds] = world.rows("select address, terminal_created_ms from session").flat();
     const session = { address: parseAddress(String(address)) ?? assert.fail(), createdAtMilliseconds: Number(createdAtMilliseconds) };
     const messages = createMessages({ terminals: world.terminals as never, agents: [], isReachable: () => true, answers: async () => true, onChange: () => undefined, listed: (asked) => listedIn(world, asked), now: () => world.clock.now, onBox: world.team().sessions.saveBox });

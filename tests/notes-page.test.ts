@@ -14,7 +14,7 @@ import { fakeSession, until } from "./sessions.ts";
 import { rowsIn, writeIn } from "./team-folders.ts";
 
 const manyNotes = "insert into note (project, text, same_as, author, is_decision, created_ms) with recursive n (i) as (select 1 union all select i + 1 from n where i < 120) select 1, 'x' || i, 'x' || i, 'user', i <= 60, 1 from n";
-const note: CommandNote = { id: 4, text: "x", author: { kind: "bot", name: "ana", isRemoved: false }, isDecision: false, createdAtMilliseconds: new Date(2026, 0, 5, 14, 0).getTime() };
+const note: CommandNote = { id: 4, text: "x", author: { kind: "bot", name: "ant", isRemoved: false }, isDecision: false, createdAtMilliseconds: new Date(2026, 0, 5, 14, 0).getTime() };
 
 const broken = () => {
   throw new Error("closed");
@@ -139,12 +139,12 @@ test("a list that can't be read keeps what it had, and an empty one is known onl
 test("the page says who wrote a note and what a decision changes", () => {
   const now = note.createdAtMilliseconds;
   const byUser: CommandNote = { ...note, author: { kind: "user" } };
-  assert.deepEqual([note, { ...note, author: { kind: "bot", name: "ana", isRemoved: true } } as const, byUser].map((given) => plain(noteTitle(given, now))), ["ana · 2:00 PM", "ana (removed) · 2:00 PM", "You · 2:00 PM"]);
-  assert.match(decisionText(note), /becomes a note of yours.*ana can't remove it/);
+  assert.deepEqual([note, { ...note, author: { kind: "bot", name: "ant", isRemoved: true } } as const, byUser].map((given) => plain(noteTitle(given, now))), ["ant · 2:00 PM", "ant (removed) · 2:00 PM", "You · 2:00 PM"]);
+  assert.match(decisionText(note), /becomes a note of yours.*ant can't remove it/);
   assert.doesNotMatch(decisionText(byUser), /yours/);
   assert.deepEqual([savedText({ kind: "saved", note: 1 }), savedText({ kind: "alreadyThere", note: 1 })], ["Note 1 is saved.", "Note 1 already says this, so nothing was saved."]);
-  const bot = { id: 1, project: 1, name: "ana" } as BotView;
-  assert.notEqual(authorsKey([bot], 1), authorsKey([{ ...bot, name: "bia" }], 1));
+  const bot = { id: 1, project: 1, name: "ant" } as BotView;
+  assert.notEqual(authorsKey([bot], 1), authorsKey([{ ...bot, name: "bay" }], 1));
   assert.equal(authorsKey([bot], 1), authorsKey([bot, { ...bot, id: 2, project: 2 }], 1));
 });
 

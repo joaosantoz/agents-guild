@@ -49,7 +49,7 @@ async function send(): Promise<void> {
       </label>
       <label class="wide">
         Folder
-        <input v-model.trim="fields.folder" required placeholder="/home/me/bots/ana" spellcheck="false" autocapitalize="off" />
+        <input v-model.trim="fields.folder" required placeholder="/home/me/bots/ant" spellcheck="false" autocapitalize="off" />
         <span class="details">A folder that exists, only for this bot. Its instructions go there.</span>
       </label>
       <label class="wide">

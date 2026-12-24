@@ -22,7 +22,7 @@ function withHome(session: Session): Session {
 async function teamServer(context: TestContext, started: Session) {
   const session = withHome(started);
   const { folder } = session;
-  ["ana", "bia", "bin"].forEach((name) => mkdirSync(`${folder}/${name}`));
+  ["ant", "bay", "bin"].forEach((name) => mkdirSync(`${folder}/${name}`));
   writeFileSync(`${folder}/bin/claude`, `#!/bin/sh\nprintf '\\033]7501;state=idle:app=claude-code\\033\\\\'\nexec sleep 60\n`);
   chmodSync(`${folder}/bin/claude`, 0o700);
   const server = await run(context, session, { team: { folder: `${folder}/team`, user: "zoe" }, agents: { droid: [`${folder}/droid`], "claude-small": [`${folder}/bin/claude`, "--model", "small"] } });
@@ -47,14 +47,14 @@ async function teamServer(context: TestContext, started: Session) {
 starts.forEach(({ name, skip, start }) => {
   test(`${name}: a bot is created, turned on, turned off and removed`, { skip }, async (context) => {
     const { session, folder, post, team, bot, log } = await teamServer(context, start(context));
-    assert.deepEqual((await post("bots", bot("ana", { description: "SECRET" }))).answer, { id: 1, instructions: "written" });
-    assert.match(readFileSync(`${folder}/ana/AGENTS.md`, "utf8"), /ana/);
+    assert.deepEqual((await post("bots", bot("ant", { description: "SECRET" }))).answer, { id: 1, instructions: "written" });
+    assert.match(readFileSync(`${folder}/ant/AGENTS.md`, "utf8"), /ant/);
     assert.equal((await post("bots/1/start")).status, 202);
     const { address } = JSON.parse(session.run("get", "--json", "t1"));
     const listed = () => team().bots[0];
     await until(() => listed()?.address === address);
     const { state, ...view } = listed() ?? assert.fail();
-    assert.deepEqual(view, { id: 1, project: 1, name: "ana", agent: "claude-small", folder: `${folder}/ana`, description: "SECRET", address: "t1" });
+    assert.deepEqual(view, { id: 1, project: 1, name: "ant", agent: "claude-small", folder: `${folder}/ant`, description: "SECRET", address: "t1" });
     assert.ok(["starting", "ready"].includes(state.kind));
     assert.deepEqual(JSON.parse(session.run("get", "--json", "t1")).argv.slice(0, 4), [`${folder}/bin/claude`, "--model", "small", "--session-id"]);
     assert.equal((await post("bots/1/start")).status, 204);
@@ -73,27 +73,27 @@ starts.forEach(({ name, skip, start }) => {
 test("real hc: a new bot has the command of the team in its AGENTS.md, and the command answers in its terminal", { skip: hc === null && "hc isn't installed" }, async (context) => {
   const session = privateSession(context, hc ?? "");
   const { folder, post, bot, log } = await teamServer(context, session);
-  const result = `${folder}/ana/result`;
+  const result = `${folder}/ant/result`;
   writeFileSync(`${folder}/bin/claude`, `#!/bin/sh\nwhile [ ! -e go ]; do sleep 0.05; done\nsed -n 's/ bots  *#.*/ bots/p' AGENTS.md > command.sh\nsh command.sh > answer 2>&1\necho $? >> answer\nmv answer result\nexec sleep 60\n`);
-  await post("bots", bot("ana"));
-  await post("bots", bot("bia", { description: "reads the code" }));
-  const instructions = readFileSync(`${folder}/ana/AGENTS.md`, "utf8");
-  assert.ok(instructions.startsWith("# ana\n") && instructions.includes(`'${folder}/team/bin/team' message NAME`));
+  await post("bots", bot("ant"));
+  await post("bots", bot("bay", { description: "reads the code" }));
+  const instructions = readFileSync(`${folder}/ant/AGENTS.md`, "utf8");
+  assert.ok(instructions.startsWith("# ant\n") && instructions.includes(`'${folder}/team/bin/team' message NAME`));
   assert.equal((await post("bots/1/start")).status, 202);
-  writeFileSync(`${folder}/ana/go`, "");
+  writeFileSync(`${folder}/ant/go`, "");
   await until(() => existsSync(result));
   const answer = readFileSync(result, "utf8");
-  assert.match(answer, /bia[\s\S]*reads the code[\s\S]*\n0\n$/, `${answer}${log()}`);
+  assert.match(answer, /bay[\s\S]*reads the code[\s\S]*\n0\n$/, `${answer}${log()}`);
 });
 
 test("the conversation of a bot comes from its file, by the number of the bot, and stays out of the log", async (context) => {
   const { session, folder, get, post, bot, log } = await teamServer(context, fakeSession(context));
-  await post("bots", bot("ana"));
+  await post("bots", bot("ant"));
   assert.deepEqual(await get("/api/team/bots/1/conversation"), { entries: [], older: null, newer: null, hasNewer: false, startsAgain: false });
   await post("bots/1/start");
   const { argv } = JSON.parse(session.run("get", "--json", "t1"));
   const conversation = argv[argv.indexOf("--session-id") + 1];
-  const place = `${folder}/home/.claude/projects/${`${folder}/ana`.replace(/[^a-zA-Z0-9]/g, "-")}`;
+  const place = `${folder}/home/.claude/projects/${`${folder}/ant`.replace(/[^a-zA-Z0-9]/g, "-")}`;
   mkdirSync(place, { recursive: true });
   writeFileSync(`${place}/${conversation}.jsonl`, line("a", "SECRET"));
   const first = (await get("/api/team/bots/1/conversation")) as ConversationAnswer;
@@ -106,26 +106,26 @@ test("the conversation of a bot comes from its file, by the number of the bot, a
 
 test("each refusal has its own code, and the one of a folder in use says where the other agent is", async (context) => {
   const { session, folder, post, bot, team } = await teamServer(context, fakeSession(context));
-  mkdirSync(`${folder}/ana/inside`);
-  await post("bots", bot("ana"));
+  mkdirSync(`${folder}/ant/inside`);
+  await post("bots", bot("ant"));
   const refusal = async (path: string, body: object = {}) => {
     const { status, code } = await post(path, body);
     return `${status} ${code}`;
   };
   assert.deepEqual(await Promise.all([{ name: "one", cardPrefix: "TWO" }, { name: "two", cardPrefix: "ONE" }, { name: "" }].map((body) => refusal("projects", body))), ["409 project_name_taken", "409 card_prefix_taken", "400 invalid_body"]);
-  const creations = [{ name: "ana" }, { folder: `${folder}/ana` }, { folder: `${folder}/ana/inside` }, { folder: `${folder}/team` }, { folder: "bia" }, { agent: "droid" }, { project: 9 }, { description: "x".repeat(301) }, { project: "1" }, { name: " " }, { name: "a b" }, { name: "list" }];
-  assert.deepEqual(await Promise.all(creations.map((changes) => refusal("bots", bot("bia", changes)))), [
+  const creations = [{ name: "ant" }, { folder: `${folder}/ant` }, { folder: `${folder}/ant/inside` }, { folder: `${folder}/team` }, { folder: "bay" }, { agent: "droid" }, { project: 9 }, { description: "x".repeat(301) }, { project: "1" }, { name: " " }, { name: "a b" }, { name: "list" }];
+  assert.deepEqual(await Promise.all(creations.map((changes) => refusal("bots", bot("bay", changes)))), [
     "409 name_taken", "409 folder_taken", "409 folder_overlaps_bot", "409 folder_of_team", "400 folder_not_found", "400 agent_not_supported", "404 project_not_found", "400 description_too_long", "400 invalid_body", "400 invalid_body", "400 invalid_name", "400 invalid_name",
   ]);
-  assert.equal(existsSync(`${folder}/bia/AGENTS.md`), false);
-  await post("bots", bot("bia"));
-  assert.deepEqual([await refusal("bots/1/rename", { name: "bia" }), await refusal("bots/1/rename", { name: "a;b" }), await refusal("bots/1/rename"), await refusal("bots/9/rename", { name: "x" }), await refusal("bots/1/describe"), await refusal("bots/1/describe", { description: "x".repeat(301) })], ["409 name_taken", "400 invalid_name", "400 invalid_body", "404 bot_not_found", "400 invalid_body", "400 description_too_long"]);
-  assert.deepEqual([(await post("bots/1/rename", { name: "cid" })).status, (await post("bots/1/describe", { description: "writes" })).status], [204, 204]);
+  assert.equal(existsSync(`${folder}/bay/AGENTS.md`), false);
+  await post("bots", bot("bay"));
+  assert.deepEqual([await refusal("bots/1/rename", { name: "bay" }), await refusal("bots/1/rename", { name: "a;b" }), await refusal("bots/1/rename"), await refusal("bots/9/rename", { name: "x" }), await refusal("bots/1/describe"), await refusal("bots/1/describe", { description: "x".repeat(301) })], ["409 name_taken", "400 invalid_name", "400 invalid_body", "404 bot_not_found", "400 invalid_body", "400 description_too_long"]);
+  assert.deepEqual([(await post("bots/1/rename", { name: "cod" })).status, (await post("bots/1/describe", { description: "writes" })).status], [204, 204]);
   await until(() => team().bots[0]?.description === "writes" && team().bots.length === 2);
-  assert.deepEqual(team().bots.map(({ name, description }) => [name, description]), [["cid", "writes"], ["bia", ""]]);
+  assert.deepEqual(team().bots.map(({ name, description }) => [name, description]), [["cod", "writes"], ["bay", ""]]);
   assert.deepEqual([await refusal("bots/x/start"), await refusal("bots/9/start"), await refusal("bots/9/stop"), await refusal("bots/9/remove"), await refusal("bots/01/stop")], Array.from({ length: 5 }, () => "404 bot_not_found"));
 
-  session.run("run", "--name=other", `--cwd=${folder}/ana/inside`, "--", `${folder}/droid`, "x");
+  session.run("run", "--name=other", `--cwd=${folder}/ant/inside`, "--", `${folder}/droid`, "x");
   const busy = await post("bots/1/start");
   assert.deepEqual([busy.status, busy.code, busy.address], [409, "agent_in_folder", "t1"]);
   assert.deepEqual([await refusal("left-over/close", { address: "t1", createdAtMilliseconds: 1 }), await refusal("left-over/close", { address: "--all", createdAtMilliseconds: 1 }), await refusal("left-over/close", { address: "t1" }), await refusal("left-over/close")], ["409 not_left_over", "409 not_left_over", "400 invalid_body", "400 invalid_body"]);
@@ -146,9 +146,9 @@ test("Claude Code isn't offered for a new task, and a server without a team has 
 test("the server keeps the name of the user from the bots, and has the routes of the questions", async (context) => {
   const { post, bot, states } = await teamServer(context, fakeSession(context));
   assert.deepEqual(states.at(-1)?.inbox, { lines: [], areQuestionsKnown: true, botsWithNameOfUser: [] });
-  const taken = await post("bots", bot("ana", { name: "Zoe" }));
+  const taken = await post("bots", bot("ant", { name: "Zoe" }));
   assert.deepEqual([taken.status, taken.code], [409, "name_of_user"]);
-  assert.equal((await post("bots", bot("ana"))).status, 201);
+  assert.equal((await post("bots", bot("ant"))).status, 201);
   assert.equal((await post("bots/1/rename", { name: "zoe" })).code, "name_of_user");
   assert.equal((await post("inbox/calls/1/done")).code, "call_not_found");
 });

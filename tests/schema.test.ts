@@ -13,7 +13,7 @@ function team(): DatabaseSync {
   migrations.forEach((migration) => migrate(database, migration));
   database.exec(`
     insert into project (name, card_prefix) values ('one', 'ONE'), ('two', 'TWO');
-    insert into bot (project, name, agent, folder, created_ms) values (1, 'ana', 'droid', '/a', 1), (1, 'bia', 'droid', '/b', 1), (2, 'ana', 'droid', '/c', 1);
+    insert into bot (project, name, agent, folder, created_ms) values (1, 'ant', 'droid', '/a', 1), (1, 'bay', 'droid', '/b', 1), (2, 'ant', 'droid', '/c', 1);
     insert into session (bot, opened_ms, address, terminal_created_ms) values (1, 1, 't1', 10), (2, 1, 't2', 11);
     insert into message (project, author, text, created_ms) values (1, 'user', 'x', 1), (1, 'user', 'y', 2);`);
   return database;
@@ -67,9 +67,9 @@ test("a delivery has what its state needs", () => {
 
 test("a name and a folder belong to one bot at a time, and an id is never used again", () => {
   const database = team();
-  refuses(database, "insert into bot (project, name, agent, folder, created_ms) values (1, 'ana', 'droid', '/d', 1)", /UNIQUE/);
-  refuses(database, "insert into bot (project, name, agent, folder, created_ms) values (2, 'cid', 'droid', '/a', 1)", /UNIQUE/);
-  database.exec("delete from bot where id = 3; insert into bot (project, name, agent, folder, created_ms) values (2, 'ana', 'droid', '/c', 1)");
+  refuses(database, "insert into bot (project, name, agent, folder, created_ms) values (1, 'ant', 'droid', '/d', 1)", /UNIQUE/);
+  refuses(database, "insert into bot (project, name, agent, folder, created_ms) values (2, 'cod', 'droid', '/a', 1)", /UNIQUE/);
+  database.exec("delete from bot where id = 3; insert into bot (project, name, agent, folder, created_ms) values (2, 'ant', 'droid', '/c', 1)");
   assert.equal(database.prepare("select max(id) as id from bot").get()?.["id"], 4);
 });
 

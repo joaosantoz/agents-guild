@@ -13,20 +13,20 @@ import { FakeTerminals } from "./team-world.ts";
 
 async function place(context: TestContext) {
   const folder = temporaryFolder(context);
-  const work = join(folder, "ana");
+  const work = join(folder, "ant");
   mkdirSync(work);
   const { store, sessions, close } = await openTeam({ rules: deliveryRules, folder: join(folder, "team"), now: () => 1 });
   context.after(close);
   store.createProject({ name: "one", cardPrefix: "ONE" });
   const conversations = { exists: () => assert.fail(), find: () => assert.fail(), read: () => assert.fail(), readPage: () => assert.fail() };
   const create = createBotCreation({ store, sessions, folders: createFolders(), programs: new Map([["claude", { agent: createClaude(["claude"]), conversations }]]), instructionsOf: (name) => `# ${name}\n`, now: () => 1 });
-  return { store, work, create, bot: { project: 1, name: "ana", agent: "claude", folder: work, description: "", reusesFolder: false } };
+  return { store, work, create, bot: { project: 1, name: "ant", agent: "claude", folder: work, description: "", reusesFolder: false } };
 }
 
 test("a new bot is off and receives its instructions", async (context) => {
   const { store, work, create, bot } = await place(context);
   assert.deepEqual(await create(bot), { kind: "created", id: 1, instructions: "written" });
-  assert.deepEqual([readFileSync(join(work, "AGENTS.md"), "utf8"), readFileSync(join(work, "CLAUDE.md"), "utf8")], ["# ana\n", "@AGENTS.md\n"]);
+  assert.deepEqual([readFileSync(join(work, "AGENTS.md"), "utf8"), readFileSync(join(work, "CLAUDE.md"), "utf8")], ["# ant\n", "@AGENTS.md\n"]);
   assert.equal(store.bots(1)[0]?.isOn, false);
 });
 

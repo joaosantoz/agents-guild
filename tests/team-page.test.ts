@@ -11,7 +11,7 @@ const agent: AgentView = {
   address: "t1", createdAtMilliseconds: now, machine: null, isReachable: true, agent: "claude", title: "Example", hasReportedStatus: true, status: "working", blockedKind: null, statusMessage: null,
   statusChangedAtMilliseconds: now, noMessageBoxBecause: null, heldBecause: null, turn: 1, turnSeenInHerdr: 1, location: null, repository: null, branch: null,
 };
-const bot = (state: BotState): BotView => ({ id: 1, project: 1, name: "ana", agent: "claude", folder: "/work/ana", description: "", state, address: "t1" });
+const bot = (state: BotState): BotView => ({ id: 1, project: 1, name: "ant", agent: "claude", folder: "/work/ant", description: "", state, address: "t1" });
 const rowOf = (changes: Partial<AgentView>) => rowsOf([{ ...agent, ...changes }], new Map(), now + 10_000)[0] ?? assert.fail();
 const shown = (state: BotState, row: ReturnType<typeof rowOf> | null = null) => {
   const { text, reason, address } = botText(bot(state), row);
@@ -77,9 +77,9 @@ test("the confirmation says if an agent will be interrupted, or that the app doe
 });
 
 test("the page says when the instructions of a new bot weren't written", () => {
-  assert.equal(instructionsText("ana", "written"), null);
-  assert.match(String(instructionsText("ana", "kept")), /^ana was created\. .*didn't change them/);
-  assert.match(String(instructionsText("ana", "failed")), /^ana was created\. .*couldn't write/);
+  assert.equal(instructionsText("ant", "written"), null);
+  assert.match(String(instructionsText("ant", "kept")), /^ant was created\. .*didn't change them/);
+  assert.match(String(instructionsText("ant", "failed")), /^ant was created\. .*couldn't write/);
 });
 
 function server(...answers: readonly (Response | Error)[]) {
@@ -103,18 +103,18 @@ test("a request says what the server refused, and a lost answer asks to look fir
   assert.match(lost.kind === "refused" ? lost.refusal.message : "", /Look at the team before/);
   assert.deepEqual(await closeLeftOver(ask, { address: "t2", createdAtMilliseconds: 5 }), { kind: "done", answer: null });
   assert.deepEqual(asked, [["/api/team/bots/1/start", {}], ["/api/team/bots/1/stop", {}], ["/api/team/left-over/close", { address: "t2", createdAtMilliseconds: 5 }]]);
-  const request = { project: 1, name: "ana", agent: "claude", folder: "/work/ana", description: "", reusesFolder: false };
+  const request = { project: 1, name: "ant", agent: "claude", folder: "/work/ant", description: "", reusesFolder: false };
   assert.deepEqual(await createBot(ask, request), { kind: "done", answer: { id: 3, instructions: "kept" } });
 });
 
 test("only what changed in the details is sent, and a refused name leaves the description", async () => {
-  const before = { name: "ana", description: "" };
+  const before = { name: "ant", description: "" };
   const cases = [
     { after: before, answers: [], paths: [] },
-    { after: { name: "bia", description: "" }, answers: [empty()], paths: ["/api/team/bots/1/rename"] },
-    { after: { name: "ana", description: "writes" }, answers: [empty()], paths: ["/api/team/bots/1/describe"] },
-    { after: { name: "bia", description: "writes" }, answers: [empty(), empty()], paths: ["/api/team/bots/1/rename", "/api/team/bots/1/describe"] },
-    { after: { name: "bia", description: "writes" }, answers: [refusal("name_taken")], paths: ["/api/team/bots/1/rename"] },
+    { after: { name: "bay", description: "" }, answers: [empty()], paths: ["/api/team/bots/1/rename"] },
+    { after: { name: "ant", description: "writes" }, answers: [empty()], paths: ["/api/team/bots/1/describe"] },
+    { after: { name: "bay", description: "writes" }, answers: [empty(), empty()], paths: ["/api/team/bots/1/rename", "/api/team/bots/1/describe"] },
+    { after: { name: "bay", description: "writes" }, answers: [refusal("name_taken")], paths: ["/api/team/bots/1/rename"] },
   ];
   for (const { after, answers, paths } of cases) {
     const { ask, asked } = server(...answers);
