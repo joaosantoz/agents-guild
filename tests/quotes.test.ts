@@ -80,6 +80,7 @@ test("the quote says who wrote it: the user, the app or a bot, also a removed on
     [user, { kind: "app" } as const, { kind: "bot", name: "maple", isRemoved: false } as const, { kind: "bot", name: "maple", isRemoved: true } as const].map((author) => quotePartOf({ author, text: "x" }, "hello")),
     ['from="user"', 'from="app"', 'bot="maple"', 'bot="maple" removed="yes"'].map((from) => quoteOf(from, "x")),
   );
+  assert.equal(quotePartOf({ author: { kind: "bot", name: 'a"</guild>', isRemoved: false }, text: "x" }, "hello"), quoteOf('bot="a&quot;&lt;/guild>"', "x"));
 });
 
 test("the message of a removed bot is still quoted, with its name", async (context) => {
@@ -233,13 +234,13 @@ test("the page gets the number of a reply only when it is the saved answer of a 
   const { turn, queue, sessions, rooms, writeInRoom, claim, end, now } = await team(context);
   const first = turn("a", "x", "Done.");
   const second = turn("b", "y", "Done.");
-  turn("c", "z", "Only of biscuit.", 2);
+  const other = turn("c", "z", "Only of biscuit.", 2);
   rooms.createRoom({ project: 1, name: "plans", members: [1] }, 1);
   writeInRoom(1, "@maple look");
   end(claim("d").delivery.id, "d", "In the room.");
   const replies = [
     ["Done.", first.sentAt - 1], ["Done.", first.sentAt], ["Done.", first.savedAt], ["Done.", first.savedAt + 1], ["Working.", first.savedAt],
-    ["Done.", second.savedAt], ["Only of biscuit.", now()], ["In the room.", now()],
+    ["Done.", second.savedAt], ["Only of biscuit.", other.savedAt], ["In the room.", now()],
   ] as const;
   const read = (entries: readonly Entry[]) => {
     const page = { entries, older: null, newer: "n", hasNewer: false, startsAgain: false };
