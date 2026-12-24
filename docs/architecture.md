@@ -144,7 +144,7 @@ server/
 development/ the command npm run dev
 web/
   agents/  terminals/  tasks/  workspaces/
-  team/  board/  conversation/  notes/  (after version 1)
+  team/  board/  conversation/  notes/  inbox/  (after version 1)
 tests/
   fakes/  fixtures/
 ```
@@ -651,6 +651,7 @@ Droid and Devin: not tested. [Gate G2](plan.md#g2-messages-survive-a-stop-of-the
 - **The text of a room isn't checked.** The server puts it together when it sends it and doesn't keep it, so there is nothing to compare. When the mark is of a room delivery to this bot, the page gets the room and the state of the delivery, with the text exactly as the agent received it, header included. That entry has no author, because its words could be of someone who copied the header.
 - **One entry can hold several messages,** because a stopped message may go out together with the next one. Each message keeps its own author and state, and the text between them is shown as typed.
 - **The page asks for new text every 2 seconds** while a conversation is open and the tab is visible. No event tells it that the file grew.
+- **To open at a message, the page reads back until the entry of that delivery appears,** up to ten parts. A question of a bot is at the last answer before the next text that the bot received. The search covers only the last conversation, so it finds nothing from before a `/clear`.
 - **A position has a digest of the 4 KB before it.** If the file was cut or replaced, the digest is different: the server sends the last part again and says that it started again. After `/clear`, the position belongs to another conversation, and the same happens. For Devin the position has the number and the time of a message.
 - **A part ends at about 150,000 characters of text, or after 8 MB of the conversation.** One message can be longer than that, so the server also cuts each text at 64 KB and all the texts of an answer at 512 KB, and gives the whole size beside a text that was cut.
 - **The parts read back are the entries that the queue reads forward.** A test compares them for each agent, also while the conversation grows.
@@ -780,7 +781,7 @@ A bot runs `team board` in its terminal. The request takes [the same way as a me
 
 ## Calls to the user
 
-A bot calls the user by writing `@` and the name in `team.user`, in an answer or in a comment on a card. The server saves the last paragraph with that name as a question, up to 2,000 characters around the name. The page doesn't show these questions yet.
+A bot calls the user by writing `@` and the name in `team.user`, in an answer or in a comment on a card. The server saves the last paragraph with that name as a question, up to 2,000 characters around the name.
 
 The name follows the same rules as in a room, so code, quotes, links and `@@name` call nobody. What one bot sends to another with `team message` isn't read for calls, but the answer to such a message is. An answer that didn't enter its room, such as `PASS`, calls nobody either.
 
@@ -801,7 +802,7 @@ A message that failed or was interrupted is closed with "Done" as well, which se
 
 ### Lines of the Inbox
 
-The page's state has an `inbox` with one line per problem, which can cover several messages. The server works the lines out from what it already saves and sees each time it reads the state for an open page. The page doesn't show them yet.
+The page's state has an `inbox` with one line per problem, which can cover several messages. The server works the lines out from what it already saves and sees each time it reads the state for an open page.
 
 | Line | Appears when | Leaves when |
 | --- | --- | --- |

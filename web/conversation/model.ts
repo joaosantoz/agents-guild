@@ -1,5 +1,7 @@
 import type { ConversationAnswer, ConversationEntry } from "../../contract/conversation.ts";
 
+import { hasTarget, type Target } from "./target.ts";
+
 export type Position = { readonly before: string } | { readonly after: string } | null;
 export type Read =
   | { readonly kind: "done"; readonly answer: ConversationAnswer }
@@ -21,6 +23,7 @@ export type Conversation = {
 export type Box<Value> = { value: Value };
 
 const partsInARow = 4;
+export const mostPartsBack = 10;
 const unsettled: readonly string[] = ["waiting", "sending", "arrived", "unconfirmed"];
 const noAnswer = "The server didn't answer. What is below can be old.";
 
@@ -38,8 +41,8 @@ export type ConversationModel = ReturnType<typeof createConversationModel>;
 export function createConversationModel(read: ReadPart, box: <Value>(value: Value) => Box<Value>) {
   const conversation = box<Conversation | null>(null);
   let shown = 0;
-  let isReadingNewer = false;
-  let isReadingOlder = false;
+  let newerReading: Promise<void> | null = null;
+  let olderReading: Promise<void> | null = null;
 
   function change(changes: Partial<Conversation>): void {
     if (conversation.value) conversation.value = { ...conversation.value, ...changes };
@@ -79,13 +82,35 @@ export function createConversationModel(read: ReadPart, box: <Value>(value: Valu
     change({ entries: now.entries.map((entry) => (isUnsettled(entry) ? (fresh.get(entry.id) ?? entry) : entry)) });
   }
 
-  async function poll(): Promise<void> {
-    if (isReadingNewer) return;
+  async function pollOnce(): Promise<void> {
     const current = shown;
-    isReadingNewer = true;
     if (conversation.value?.entries.some(isUnsettled)) await readStates();
     if (current === shown) await readNewer();
-    if (current === shown) isReadingNewer = false;
+    if (current === shown) newerReading = null;
+  }
+
+  function poll(): Promise<void> {
+    newerReading ??= pollOnce();
+    return newerReading;
+  }
+
+  async function readBefore(before: Conversation, position: string): Promise<void> {
+    const current = shown;
+    const sent = await read(before.bot, { before: position });
+    const now = conversation.value;
+    if (current !== shown || !now) return;
+    olderReading = null;
+    if (now.older !== position) return;
+    if (sent.kind !== "done") return change({ problem: sent.kind === "refused" ? sent.message : noAnswer });
+    if (sent.answer.startsAgain) return replaced(sent.answer);
+    change({ entries: joined(sent.answer.entries, now.entries), older: sent.answer.older, problem: "" });
+  }
+
+  function readOlder(): Promise<void> {
+    const before = conversation.value;
+    if (!before || before.older === null) return Promise.resolve();
+    olderReading ??= readBefore(before, before.older);
+    return olderReading;
   }
 
   return {
@@ -95,25 +120,25 @@ export function createConversationModel(read: ReadPart, box: <Value>(value: Valu
     show: (bot: number | null): Promise<void> => {
       if (conversation.value?.bot === bot) return Promise.resolve();
       shown += 1;
-      isReadingNewer = false;
-      isReadingOlder = false;
+      newerReading = null;
+      olderReading = null;
       conversation.value = bot === null ? null : empty(bot);
       return poll();
     },
 
-    readOlder: async (): Promise<void> => {
-      const before = conversation.value;
-      if (!before || before.older === null || isReadingOlder) return;
+    readOlder,
+
+    find: async (target: Target): Promise<boolean> => {
       const current = shown;
-      isReadingOlder = true;
-      const sent = await read(before.bot, { before: before.older });
-      const now = conversation.value;
-      if (current !== shown || !now) return;
-      isReadingOlder = false;
-      if (now.older !== before.older) return;
-      if (sent.kind !== "done") return change({ problem: sent.kind === "refused" ? sent.message : noAnswer });
-      if (sent.answer.startsAgain) return replaced(sent.answer);
-      change({ entries: joined(sent.answer.entries, now.entries), older: sent.answer.older, problem: "" });
+      await poll();
+      for (let part = 0; part < mostPartsBack; part += 1) {
+        const before = conversation.value;
+        if (current !== shown || !before) return false;
+        if (hasTarget(before.entries, target)) return true;
+        await readOlder();
+        if (current !== shown || conversation.value?.older === before.older) return false;
+      }
+      return hasTarget(conversation.value?.entries ?? [], target);
     },
   };
 }

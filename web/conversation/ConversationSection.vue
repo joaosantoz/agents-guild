@@ -1,18 +1,20 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 import type { TeamState, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import { followEnd } from "../following.ts";
-import { chosenBot } from "./chosen.ts";
+import { chosenBot, chosenTarget, showConversationOf } from "./chosen.ts";
 import { createConversationModel } from "./model.ts";
 import { conversationRequests } from "./requests.ts";
 import { moveAfter } from "./scroll.ts";
+import { entryOf, type Target } from "./target.ts";
 import { emptyText, shownOf } from "./text.ts";
 
 const { team, ask } = defineProps<{ readonly team: NonNullable<TeamState>; readonly ask: Ask }>();
 
 const millisecondsBetweenReads = 2000;
 const nearTheStart = 200;
+const aboveFound = 12;
 
 const model = createConversationModel(conversationRequests(ask), shallowRef);
 const conversation = computed(() => model.conversation.value);
@@ -23,6 +25,8 @@ const entries = computed(() => shownOf(conversation.value?.entries ?? [], botNam
 const empty = computed(() => conversation.value && emptyText(conversation.value));
 const area = useTemplateRef("area");
 const { hasNewBelow, isAtEnd, toEnd, measure } = followEnd(area);
+const found = ref<string | null>(null);
+const isMissing = ref(false);
 
 async function scrolled(): Promise<void> {
   measure();
@@ -42,11 +46,28 @@ watch(
   },
 );
 
+async function goTo(target: Target): Promise<void> {
+  const isThere = await model.find(target);
+  if (chosenTarget.value !== target) return;
+  isMissing.value = !isThere;
+  found.value = entryOf(conversation.value?.entries ?? [], target);
+  await nextTick();
+  const element = area.value;
+  const entry = element?.querySelector<HTMLElement>(".entry.found");
+  if (!element || !entry) return;
+  element.scrollTop += entry.getBoundingClientRect().top - element.getBoundingClientRect().top - aboveFound;
+  measure();
+}
+
 const section = useTemplateRef("section");
 watch(
   chosenBot,
   async (bot) => {
+    const target = chosenTarget.value;
+    found.value = null;
+    isMissing.value = false;
     void model.show(bot);
+    if (target) void goTo(target);
     await nextTick();
     section.value?.scrollIntoView({ block: "start" });
   },
@@ -63,7 +84,7 @@ onUnmounted(() => clearInterval(timer));
     <header>
       <h2 id="conversation-title">Conversation</h2>
       <div class="tools">
-        <select :value="conversation.bot" aria-label="Bot" @change="chosenBot = Number(($event.target as HTMLSelectElement).value)">
+        <select :value="conversation.bot" aria-label="Bot" @change="showConversationOf(Number(($event.target as HTMLSelectElement).value))">
           <option v-for="{ id, name } in bots" :key="id" :value="id">{{ name }}</option>
         </select>
         <button type="button" @click="chosenBot = null">Close</button>
@@ -71,6 +92,7 @@ onUnmounted(() => clearInterval(timer));
     </header>
     <p v-if="conversation.problem" class="problem" role="alert">{{ conversation.problem }}</p>
     <p v-if="conversation.startedAgain" class="notice">The conversation was replaced or cut. This is what it has now.</p>
+    <p v-if="isMissing" class="notice" role="status">This message isn't in the recent part of the conversation. Scroll up to look for it.</p>
     <div ref="area" class="entries" tabindex="0" :aria-label="`Conversation of ${botName}`" @scroll.passive="scrolled" @toggle.capture="measure">
       <button v-if="conversation.older !== null" type="button" class="link" @click="model.readOlder()">Show what came before</button>
       <p v-if="empty" class="empty">{{ empty }}</p>
@@ -81,7 +103,7 @@ onUnmounted(() => clearInterval(timer));
             <li v-for="step in entry.titles" :key="step.id" class="text">{{ step.title }}</li>
           </ul>
         </details>
-        <article v-else :class="['entry', { reply: entry.isReply }]">
+        <article v-else :class="['entry', { reply: entry.isReply, found: entry.id === found }]">
           <p v-if="entry.from" class="details">{{ entry.from }} · {{ new Date(entry.atMilliseconds).toLocaleString() }}<template v-if="entry.state"> · {{ entry.state }}</template></p>
           <p class="text">{{ entry.text }}</p>
           <p v-if="entry.cut" class="details">{{ entry.cut }}</p>
