@@ -1,0 +1,27 @@
+export type SearchAuthor = { readonly kind: "user" } | { readonly kind: "bot"; readonly bot: number; readonly name: string; readonly isRemoved: boolean };
+
+export type SearchPlace =
+  | { readonly kind: "room"; readonly room: number; readonly name: string }
+  | { readonly kind: "conversation"; readonly bot: number; readonly name: string }
+  | { readonly kind: "card"; readonly number: number; readonly key: string; readonly title: string };
+
+export type SearchResult = {
+  readonly kind: "bot" | "room" | "message" | "card" | "comment";
+  readonly id: number;
+  readonly place: SearchPlace;
+  readonly author: SearchAuthor | null;
+  readonly atMilliseconds: number;
+  readonly piece: {
+    readonly text: string;
+    readonly matches: readonly (readonly [start: number, end: number])[];
+    readonly isCutBefore: boolean;
+    readonly isCutAfter: boolean;
+  };
+};
+
+export type SearchAnswer = {
+  readonly text: string;
+  readonly results: readonly SearchResult[];
+  readonly hasMore: boolean;
+  readonly isComplete: boolean;
+};
