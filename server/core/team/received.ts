@@ -20,7 +20,7 @@ export function receivedIn(received: string, sentWith: (marks: readonly string[]
   for (const { index, 0: opening, 1: mark = "" } of text.matchAll(header)) {
     const sent = unused.get(mark);
     const end = text.indexOf(ending, index);
-    if (!sent || index < from || end === -1 || !isSame(text.slice(index + opening.length, end), sent)) continue;
+    if (!sent || end === -1 || !isSame(text.slice(index + opening.length, end), sent)) continue;
     unused.delete(mark);
     parts.push(...typed(text.slice(from, index)), { text: sent.kind === "goOn" ? goOnText : sent.text, sent });
     from = end + ending.length;

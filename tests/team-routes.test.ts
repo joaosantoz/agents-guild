@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
+import type { ConversationAnswer } from "../contract/conversation.ts";
 import type { TeamAnswer } from "../contract/team.ts";
 import type { ErrorAnswer } from "../contract/requests.ts";
 import { run } from "./running.ts";
@@ -78,6 +79,25 @@ test("real hc: a new bot has the command of the team in its AGENTS.md, and the c
   await until(() => existsSync(result));
   const answer = readFileSync(result, "utf8");
   assert.match(answer, /bia[\s\S]*reads the code[\s\S]*\n0\n$/, `${answer}${log()}`);
+});
+
+test("the conversation of a bot comes from its file, by the number of the bot, and stays out of the log", async (context) => {
+  const { session, folder, get, post, bot, log } = await teamServer(context, fakeSession(context));
+  await post("bots", bot("ana"));
+  assert.deepEqual(await get("/api/team/bots/1/conversation"), { entries: [], older: null, newer: null, hasNewer: false, startsAgain: false });
+  await post("bots/1/start");
+  const { argv } = JSON.parse(session.run("get", "--json", "t1"));
+  const conversation = argv[argv.indexOf("--session-id") + 1];
+  const place = `${folder}/home/.claude/projects/${`${folder}/ana`.replace(/[^a-zA-Z0-9]/g, "-")}`;
+  const line = (uuid: string, content: string) => `${JSON.stringify({ type: "user", uuid, timestamp: "2026-01-01T00:00:00.000Z", message: { role: "user", content } })}\n`;
+  mkdirSync(place, { recursive: true });
+  writeFileSync(`${place}/${conversation}.jsonl`, line("a", "SECRET"));
+  const first = (await get("/api/team/bots/1/conversation")) as ConversationAnswer;
+  assert.deepEqual(first.entries, [{ kind: "typed", id: "a", atMilliseconds: Date.parse("2026-01-01"), text: "SECRET", cutFrom: null }]);
+  appendFileSync(`${place}/${conversation}.jsonl`, line("b", "more"));
+  const next = (await get(`/api/team/bots/1/conversation?after=${encodeURIComponent(first.newer ?? "")}`)) as ConversationAnswer;
+  assert.deepEqual([next.entries.map(({ id }) => id), next.startsAgain], [["b"], false]);
+  assert.ok(!log().includes("SECRET") && !log().includes(conversation));
 });
 
 test("each refusal has its own code, and the one of a folder in use says where the other agent is", async (context) => {

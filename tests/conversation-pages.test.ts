@@ -62,10 +62,10 @@ async function readOn(conversations: Conversations, folder: string, from: string
 
   test(`${kind.name}: the older parts and the new entries are still right when the agent writes between them`, async (context) => {
     const { write, conversations, folder } = world(context, kind);
-    write("one", turns(kind, 0, 60));
+    write("one", turns(kind, 0, 30, 20_000));
     const before = await readForward(conversations, folder);
     const { newer } = await conversations.readPage(folder, "one", null, "back");
-    const { entries } = await readBack(conversations, folder, null, (count) => count < 4 && write("one", turns(kind, 0, 60 + count * 20)));
+    const { entries } = await readBack(conversations, folder, null, (count) => count < 3 && write("one", turns(kind, 0, 30 + count * 5, 20_000)));
     assert.deepEqual(entries, before);
     const news = await readOn(conversations, folder, newer);
     assert.deepEqual([...before, ...news.entries], await readForward(conversations, folder));
@@ -115,8 +115,20 @@ async function readOn(conversations: Conversations, folder: string, from: string
     const { entries, count } = await readBack(conversations, folder, null);
     assert.deepEqual(short(entries), ["received first", "received last"]);
     assert.ok(count > 2 && count < 7, `${count} parts`);
-    const start = await conversations.readPage(folder, "one", null, "back");
-    assert.equal(start.newer, last.newer);
+    const { newer } = await conversations.readPage(folder, "one", last.older, "back");
+    assert.equal(newer, last.older);
+  });
+});
+
+[claude, droid, devin].forEach((kind) => {
+  test(`${kind.name}: a reading of what is new looks at 8 MB at most too`, async (context) => {
+    const { write, conversations, folder } = world(context, kind);
+    write("one", []);
+    const { newer } = await conversations.readPage(folder, "one", null, "back");
+    write("one", [...Array.from({ length: 12 }, () => kind.toolResult("x".repeat(1024 * 1024))), kind.received("last")]);
+    const part = await conversations.readPage(folder, "one", newer, "on");
+    assert.deepEqual([part.entries, part.hasNewer], [[], true]);
+    assert.deepEqual(short((await readOn(conversations, folder, newer)).entries), ["received last"]);
   });
 });
 
