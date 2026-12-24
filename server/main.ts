@@ -1,10 +1,13 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createClaude } from "./adapters/claude/agent.ts";
+import { createClaudeConversations } from "./adapters/claude/conversations.ts";
 import { createMachines } from "./adapters/coder/machines.ts";
 import { createDevin } from "./adapters/devin/agent.ts";
 import { createDroid } from "./adapters/droid/agent.ts";
+import { createFolders } from "./adapters/files/folders.ts";
 import { createWorktrees } from "./adapters/git/worktrees.ts";
 import { createTerminals } from "./adapters/hc/terminals.ts";
 import { TeamDatabaseError } from "./adapters/sqlite/files.ts";
@@ -12,21 +15,37 @@ import { openTeam, type OpenTeam } from "./adapters/sqlite/team.ts";
 import { ConfigurationError, readConfiguration, type Configuration } from "./configuration.ts";
 import { followAgents } from "./core/agents/live.ts";
 import { createTasks } from "./core/tasks/tasks.ts";
+import { createBotCreation } from "./core/team/bots.ts";
 import { followDailyCopy, type CopyNotice } from "./core/team/daily-copy.ts";
+import { createLiveTeam, type LiveTeam } from "./core/team/live.ts";
+import { createSessions } from "./core/team/sessions.ts";
 import { acceptsTasksAt, followWorkspaces } from "./core/workspaces/live.ts";
 import { readPage, type Page } from "./http/page.ts";
 import { workspaceRoutes } from "./http/workspaces.ts";
 import { createAccess, startServer } from "./http/server.ts";
 import { applicationStateOf, createStateSource } from "./http/state.ts";
 import { taskRoutes } from "./http/tasks.ts";
+import { teamRoutes } from "./http/team.ts";
 
 type Agent = ReturnType<typeof createDroid>;
+type ConfiguredAgent = { readonly entry: string; readonly command: readonly string[]; readonly kind: string; readonly agent: Agent };
 
 const coderTimeout = 20_000;
 const turnTimeout = 10 * 60_000;
+type Programs = Parameters<typeof createSessions>[0]["programs"];
+type TeamParts = {
+  readonly team: OpenTeam;
+  readonly terminals: ReturnType<typeof createTerminals>;
+  readonly agents: readonly Agent[];
+  readonly programs: Programs;
+  readonly live: Parameters<typeof createLiveTeam>[0]["terminals"];
+};
+
+const teamKind = "claude";
 const adapters = new Map<string, (command: readonly string[]) => Agent>([
   ["droid", createDroid],
   ["devin", createDevin],
+  [teamKind, createClaude],
 ]);
 
 class StartError extends Error {}
@@ -55,11 +74,12 @@ async function builtPage(): Promise<Page> {
   return page;
 }
 
-function agentsOf(commands: Configuration["agents"]): readonly Agent[] {
-  return Object.entries(commands).map(([name, command]) => {
-    const create = adapters.get(name);
-    if (!create) throw new StartError(`agents.${name}: isn't an agent that this app knows. It knows ${[...adapters.keys()].join(" and ")}.`);
-    return create(command);
+function agentsOf(commands: Configuration["agents"]): readonly ConfiguredAgent[] {
+  return Object.entries(commands).map(([entry, command]) => {
+    const kind = [entry, basename(command[0] ?? "")].find((name) => adapters.has(name)) ?? "";
+    const create = adapters.get(kind);
+    if (!create) throw new StartError(`agents.${entry}: isn't an agent that this app knows. Name the entry droid, devin or claude, or begin its command with one of these programs.`);
+    return { entry, command, kind, agent: create(command) };
   });
 }
 
@@ -78,9 +98,23 @@ function textOf(notice: CopyNotice): string {
   return `No old copy of the team was deleted, because ${problem.file} ${problems[problem.kind]}.`;
 }
 
+function programsOf(configured: readonly ConfiguredAgent[]): Programs {
+  const conversations = createClaudeConversations(homedir());
+  return new Map(configured.filter(({ kind }) => kind === teamKind).map(({ entry, command }) => [entry, { agent: createClaude(command), conversations }]));
+}
+
+function createTeam({ team, terminals, agents, programs, live }: TeamParts): LiveTeam {
+  const folders = createFolders();
+  const sessions = createSessions({ team: team.id, store: team.store, sessions: team.sessions, terminals, folders, agents, programs, now: Date.now, newConversation: randomUUID });
+  const create = createBotCreation({ store: team.store, sessions: team.sessions, folders, programs, instructionsOf: (name) => `# ${name}\n`, now: Date.now });
+  return createLiveTeam({ store: team.store, sessionStore: team.sessions, sessions, create, terminals: live, after });
+}
+
 async function start(path: string): Promise<void> {
   const configuration = await configurationAt(path);
-  const agents = agentsOf(configuration.agents);
+  const configured = agentsOf(configuration.agents);
+  const agents = configured.map(({ agent }) => agent);
+  const taskAgents = configured.filter(({ kind }) => kind !== teamKind).map(({ entry, agent }) => ({ ...agent, name: entry }));
   const page = await builtPage();
   const team = await teamOf(configuration.team);
   const access = createAccess(configuration.allowedOrigins);
@@ -89,7 +123,7 @@ async function start(path: string): Promise<void> {
   const { repositories } = configuration;
   const tasks = createTasks({
     repositories,
-    agents,
+    agents: taskAgents,
     terminals,
     worktrees: createWorktrees(terminals),
     acceptsTasks: (machine) => acceptsTasksAt(machine, liveWorkspaces?.known() ?? null, liveAgents.machineState),
@@ -97,12 +131,14 @@ async function start(path: string): Promise<void> {
     now: Date.now,
     newName: () => `task-${randomBytes(4).toString("hex")}`,
   });
-  const options = { runsOnThisComputer: configuration.coder === null, repositories: repositories.map(({ name, defaultBase }) => ({ name, defaultBase })), agents: agents.map(({ name }) => name) };
+  const options = { runsOnThisComputer: configuration.coder === null, repositories: repositories.map(({ name, defaultBase }) => ({ name, defaultBase })), agents: taskAgents.map(({ name }) => name) };
+  const programs = programsOf(configured);
+  const liveTeam = team && createTeam({ team, terminals, agents, programs, live: () => liveAgents.terminals() });
   const server = await startServer({
     port: configuration.port,
     access,
     page,
-    routes: [...taskRoutes(tasks, options), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : [])],
+    routes: [...taskRoutes(tasks, options), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(liveTeam ? teamRoutes(liveTeam, [...programs.keys()]) : [])],
     sockets: [source.route],
     log: ({ method, route, status }) => console.error(`${new Date().toISOString()} ${method} ${route} ${status}`),
   }).catch((error: unknown) => {
@@ -117,9 +153,11 @@ async function start(path: string): Promise<void> {
     after,
     onChange: source.changed,
   });
+  liveTeam?.start();
   const dailyCopy = team && followDailyCopy({ copy: team.store.copyDaily, now: Date.now, after, tell: (notice) => console.error(textOf(notice)) });
 
   const stop = async () => {
+    liveTeam?.stop();
     liveAgents.stop();
     terminals.stopReading();
     liveWorkspaces?.stop();

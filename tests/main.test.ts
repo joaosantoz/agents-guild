@@ -144,7 +144,7 @@ test("a problem at the start says what to do, and nothing is created", async (co
   assert.equal(failure(session, missing), `There is no configuration in ${missing}. The README has an example.\n`);
   assert.equal(existsSync(missing), false);
   assert.match(failure(session, configure(session, { port: "x" })), /config\.json: port: must be/);
-  assert.match(failure(session, configure(session, { agents: { other: ["other"] } })), /agents\.other: isn't an agent.*droid and devin/);
+  assert.match(failure(session, configure(session, { agents: { other: ["other"] } })), /agents\.other: isn't an agent.*droid, devin or claude/);
   const used = createServer().listen(0, "127.0.0.1");
   context.after(() => used.close());
   await once(used, "listening");

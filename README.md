@@ -83,7 +83,7 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
 | `allowedOrigins` | addresses from which the page may be opened, without a path | `http://127.0.0.1:` and the port |
 | `hc` | command or path of `hc` | `hc` |
 | `coder` | address of Coder and command of its CLI | the app doesn't use Coder |
-| `agents` | command that starts each agent, `droid` or `devin`. The prompt goes in as its last argument | required, with at least one |
+| `agents` | command that starts each agent. The app knows Droid, Devin and Claude Code, by the name `droid`, `devin` or `claude`, or by the program of the command. So `"claude-small": ["claude", "--model", "sonnet"]` works too. For a new task, the prompt goes in as the last argument. Claude Code works only in a team, not in "New task" | required, with at least one |
 | `repositories` | where each repository is in the workspace, the folder for its worktrees and the branch where a task starts | no repositories |
 | `team` | folder of the database of the team. The server creates it and makes one copy a day in it. It refuses a folder that other users can open. The page doesn't show the team yet | the server has no database |
 

@@ -1,6 +1,6 @@
 import { realpath } from "node:fs/promises";
 import { join } from "node:path";
-import { type Conversations, type Entry, marksIn, type Reading } from "../../core/ports/conversations.ts";
+import { type Conversations, type Entry, type Found, marksIn, type Reading } from "../../core/ports/conversations.ts";
 import { type Message, type Node, readDatabase, type Session, type Snapshot } from "./database.ts";
 
 type Call = { readonly id: string; readonly name: string };
@@ -80,12 +80,12 @@ async function readFrom(snapshot: Snapshot, session: Session, position: string |
   return { entries: parts.flatMap((part) => entriesOf(part, titles)), position: reached ? `after:${reached.id}` : start, startsAgain: last !== null && index < 0, hasMore: read.length < nodes.length };
 }
 
-async function positionOf(snapshot: Snapshot, session: Session, mark: string): Promise<string | null> {
+async function arrivalOf(snapshot: Snapshot, session: Session, mark: string): Promise<Omit<Found, "conversation"> | null> {
   const chain = await snapshot.chain(session);
   for (let index = chain.length - 1; index >= 0; index -= 1) {
     const node = chain[index];
     const message = node && snapshot.mentions(node, mark) ? snapshot.message(node) : null;
-    if (node && message && marksIn(receivedIn({ node, message }) ?? "").includes(mark)) return index ? `after:${chain[index - 1]?.id}` : start;
+    if (node && message && marksIn(receivedIn({ node, message }) ?? "").includes(mark)) return { position: index ? `after:${chain[index - 1]?.id}` : start, arrivedAtMilliseconds: node.atMilliseconds };
     await snapshot.pause();
   }
   return null;
@@ -107,8 +107,8 @@ export function createDevinConversations(home: string): Conversations {
       return readDatabase(path, async (snapshot) => {
         const since = Math.floor(sinceMilliseconds / 1000) * 1000;
         for (const session of snapshot.sessions(folders).filter(({ changedAtMilliseconds }) => changedAtMilliseconds >= since)) {
-          const position = await positionOf(snapshot, session, mark);
-          if (position) return { conversation: session.id, position };
+          const arrival = await arrivalOf(snapshot, session, mark);
+          if (arrival) return { conversation: session.id, ...arrival };
         }
         return null;
       }).catch((error: unknown) => {
