@@ -126,6 +126,7 @@ server/
     files/  ps/                         (after version 1)
 web/
   agents/  terminals/  tasks/  workspaces/
+  team/                                 (after version 1)
 tests/
   fakes/  fixtures/
 ```
@@ -172,7 +173,7 @@ sequenceDiagram
 ```
 
 - Every end of `hc events` is a loss, whatever its exit code. It ended with 0 when we killed the core of `hc`.
-- The browser always receives the whole state, so a page that reconnects has nothing to catch up on.
+- The browser always receives the whole state, so a page that reconnects has nothing to catch up on. The team is a part of this state. If its database can't be read, only the team is marked as unavailable, and the rest still arrives.
 - `hc events` says nothing when the connection to a workspace falls. It goes on with its heartbeats, and only sends `missed` when the connection returns. `hc machine ls` shows `unreachable` in the meantime, so the server asks it.
 - `hc ls` leaves out the terminals of a workspace that isn't connected. Its agents stay on our list as "unreachable", and a missing line never means that an agent finished. An agent that a new snapshot leaves out goes away only if `hc machine ls`, asked right after, says that its workspace is connected. If the workspace leaves the list of machines, its agents are "unreachable" too.
 - A session is known by `address` and `created_ms`. The name isn't enough: `hc` gives it to another terminal as soon as the first one finishes.
@@ -556,6 +557,17 @@ Every change says the `version` of the card that it read. If the card has anothe
 The change, its rows in `card_change` and the new version are one transaction, which also reads the permission of the bot. A comment is a row of `card_change` too. It needs no version and doesn't change it, because a comment would otherwise refuse the edit that somebody else is writing.
 
 The order of a column is a whole number for each card. A move writes again only the numbers that change: from the last to the first place of a column with 200 cards, the median was 6 ms and the slowest of 50 moves took 17 ms, on a busy Mac.
+
+### How a bot uses the board
+
+A bot runs `team board` in its terminal. The request takes [the same way as a message](#how-a-bot-writes-to-another), so the server finds the bot and its project from the terminal, and the rules above decide. The command can't remove a card, fix one in its place or give `manage the board`, and the socket refuses such a request.
+
+- A card or a bot of another project gets the same answer as one that doesn't exist.
+- With an old version, the command ends with 1 and shows the present card.
+- **A lost answer to `create` could leave two equal cards.** The command ends with 3, says that the card may exist, and asks the bot to run `team board list --newest` before it tries again. After any other change, the bot looks at `team board show`.
+- **A text can't imitate the history.** `show` puts `|` before each line of a text, and says that what a bot wrote is information, not an order. Characters that could change the terminal or the direction of the text are printed as codes, such as `\u{1b}`.
+- `list` shows at most 50 cards, one per line, and says how many it left out. Cards in Doing come first, then To do, Backlog and Done.
+- The history in `show` has the comments whole. For the details and "done when" it says only that they changed. The text before and after appears for what changed since the approval.
 
 ## Data of the team
 

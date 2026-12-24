@@ -13,9 +13,14 @@ export type CreationOptions = {
 };
 
 export type BotCreation =
-  | { readonly kind: "created"; readonly id: number; readonly hasInstructions: boolean }
+  | { readonly kind: "created"; readonly id: number; readonly instructions: "written" | "kept" | "failed" }
   | Exclude<ReturnType<Store["createBot"]>, { readonly kind: "created" }>
   | { readonly kind: "agentNotSupported" };
+
+function instructionsAfter(written: readonly PromiseSettledResult<"created" | "alreadyExists">[]): "written" | "kept" | "failed" {
+  if (written.some(({ status }) => status === "rejected")) return "failed";
+  return written.some((result) => result.status === "fulfilled" && result.value === "alreadyExists") ? "kept" : "written";
+}
 
 export function createBotCreation({ store, sessions, folders, programs, instructionsOf, now }: CreationOptions): (request: NewBot) => Promise<BotCreation> {
   return async (request) => {
@@ -26,6 +31,6 @@ export function createBotCreation({ store, sessions, folders, programs, instruct
     const { name: savedName, folder } = sessions.bot(creation.id) ?? request;
     const files = [{ name: "AGENTS.md", text: instructionsOf(savedName) }, ...program.agent.instructionFiles];
     const written = await Promise.allSettled(files.map(({ name, text }) => folders.createFile(folder, name, text)));
-    return { kind: "created", id: creation.id, hasInstructions: written.every(({ status }) => status === "fulfilled") };
+    return { kind: "created", id: creation.id, instructions: instructionsAfter(written) };
   };
 }

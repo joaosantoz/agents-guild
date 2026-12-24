@@ -3,21 +3,28 @@ import test, { type TestContext } from "node:test";
 import { type Address, formatAddress } from "../server/core/ports/address.ts";
 import { TerminalsError } from "../server/core/ports/terminals.ts";
 import { createLiveTeam } from "../server/core/team/live.ts";
+import { createTeamReader } from "../server/http/team.ts";
 import { world } from "./team-world.ts";
 
-const settled = () => new Promise((resolve) => setTimeout(resolve, 30));
+const pause = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 async function liveTeam(context: TestContext) {
   const place = await world(context);
   const { team, sessions } = await place.open();
   const looks = context.mock.method(sessions, "look");
+  const settled = async () => {
+    await Promise.race([Promise.allSettled(looks.mock.calls.map(({ result }) => result)), pause(1000)]);
+    await pause(0);
+  };
   const timers = new Map<() => void, number>();
+  let changes = 0;
   const live = createLiveTeam({
     store: team.store,
     sessionStore: team.sessions,
     sessions,
     create: () => assert.fail("nothing is created"),
     terminals: () => place.terminals.live(),
+    onChange: () => void (changes += 1),
     after: (milliseconds, run) => {
       timers.set(run, milliseconds);
       return () => void timers.delete(run);
@@ -30,11 +37,11 @@ async function liveTeam(context: TestContext) {
     run();
     await settled();
   };
-  return { ...place, live, looksAt: (id: number) => looks.mock.calls.filter(({ arguments: [bot] }) => bot === id).length, timers, tick, state: (id: number) => live.bots().find((bot) => bot.id === id)?.state };
+  return { ...place, team, settled, live, changes: () => changes, looksAt: (id: number) => looks.mock.calls.filter(({ arguments: [bot] }) => bot === id).length, timers, tick, state: (id: number) => live.bots().find((bot) => bot.id === id)?.state };
 }
 
 test("a team that is quiet asks nothing of hc", async (context) => {
-  const { live, terminals, tick } = await liveTeam(context);
+  const { live, terminals, tick, settled } = await liveTeam(context);
   await live.turnOn(1);
   live.start();
   await settled();
@@ -87,4 +94,40 @@ test("a bot that couldn't be turned off or removed goes on at the next look", as
   await tick();
   assert.deepEqual([state(1), state(2)], [{ kind: "off", reason: null }, undefined]);
   assert.equal(terminals.live().length, 0);
+});
+
+test("each action and each look tells the page, also when the action is refused or fails", async (context) => {
+  const { live, terminals, changes, tick, settled } = await liveTeam(context);
+  const tells = async (action: () => unknown) => {
+    const before = changes();
+    await Promise.resolve(action()).catch(() => undefined);
+    return changes() > before;
+  };
+  const actions = [
+    () => live.createProject({ name: "two", cardPrefix: "TWO" }), () => live.rename(1, "cid"), () => live.describe(1, "writes"), () => live.turnOn(1), () => live.turnOn(9), () => live.turnOff(1), () => live.remove(2),
+    () => live.closeLeftOver({ address: "t9", createdAtMilliseconds: 1 }),
+    () => ((terminals.failsRead = new TerminalsError("timeout", false)), live.closeLeftOver({ address: "t9", createdAtMilliseconds: 1 })),
+  ];
+  for (const [index, action] of actions.entries()) assert.ok(await tells(action), `action ${index}`);
+  terminals.failsRead = null;
+  live.start();
+  await settled();
+  assert.ok(await tells(tick));
+});
+
+test("a database that can't be read shows only the team as unavailable, and the looks go on", async (context) => {
+  const { live, team, tick, timers } = await liveTeam(context);
+  const logged: string[] = [];
+  const read = createTeamReader(live, ["claude"], (text) => void logged.push(text));
+  const state = read();
+  assert.deepEqual([state?.kind, state?.kind === "ready" && [state.projects.length, state.bots.length, state.agents]], ["ready", [1, 2, ["claude"]]]);
+  const failing = [context.mock.method(team.store, "projects"), context.mock.method(team.sessions, "bots")];
+  failing.forEach(({ mock }) => mock.mockImplementation(() => assert.fail("disk I/O error")));
+  live.start();
+  await tick();
+  assert.equal(timers.size, 1);
+  assert.deepEqual([read(), read()], [{ kind: "unavailable" }, { kind: "unavailable" }]);
+  assert.deepEqual(logged, ["The team can't be read: disk I/O error"]);
+  failing.forEach(({ mock }) => mock.restore());
+  assert.equal(read()?.kind, "ready");
 });

@@ -1,10 +1,10 @@
-import { type Address, formatAddress } from "../ports/address.ts";
+import { formatAddress } from "../ports/address.ts";
 import type { Agent, TeamAgent } from "../ports/agent.ts";
 import type { Conversations, Found } from "../ports/conversations.ts";
 import type { Folders } from "../ports/folders.ts";
 import type { BotSession, SessionBot, SessionStore } from "../ports/sessions.ts";
 import type { Store } from "../ports/store.ts";
-import { type Terminal, TerminalsError, type Terminals } from "../ports/terminals.ts";
+import { type Session, type Terminal, TerminalsError, type Terminals } from "../ports/terminals.ts";
 import { labels } from "../agents/view.ts";
 import { agentIn, type BotState, botStateOf, countedMilliseconds, foldersOf, hasLabelsOf, isHere, isSameTerminal, labelsOf, mostOpenings, type Obstacle, type Problem, terminalName, wasClosedOnPurpose } from "./rules.ts";
 
@@ -36,7 +36,7 @@ export type Sessions = {
   readonly stateOf: (bot: number, terminal: Terminal | null) => BotState | null;
   readonly followConversation: (bot: number, mark: string, sinceMilliseconds: number) => Promise<Found | null>;
   readonly isLeftOver: (terminal: Terminal) => boolean;
-  readonly closeLeftOver: (address: Address) => Promise<"closed" | "notLeftOver">;
+  readonly closeLeftOver: (session: Session) => Promise<"closed" | "notLeftOver">;
 };
 
 export function createSessions({ team, store, sessions, terminals, folders, agents, programs, now, newConversation }: SessionsOptions): Sessions {
@@ -229,9 +229,10 @@ export function createSessions({ team, store, sessions, terminals, folders, agen
       return sessions.saveConversation(bot.session.id, found.conversation, found.arrivedAtMilliseconds) === "ofAnotherBot" ? null : found;
     },
     isLeftOver,
-    closeLeftOver: async (address) => {
+    closeLeftOver: async (session) => {
+      const { address } = session;
       const terminal = await terminals.read(address);
-      if (!terminal || !isLeftOver(terminal)) return "notLeftOver";
+      if (!isSameTerminal(terminal, session) || !isLeftOver(terminal)) return "notLeftOver";
       await terminals.close(address);
       return "closed";
     },

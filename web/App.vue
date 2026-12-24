@@ -7,6 +7,7 @@ import { saveSeenTurns, storedTurns, type SeenTurns } from "./agents/seen.ts";
 import { askServer, followServer, serverAt, type Connection } from "./connection.ts";
 import { noticesOf } from "./notices.ts";
 import TaskForm from "./tasks/TaskForm.vue";
+import TeamSection from "./team/TeamSection.vue";
 import { layoutFor, opened, type Layout, type OpenTerminal } from "./terminals/open.ts";
 import WorkspaceList from "./workspaces/WorkspaceList.vue";
 
@@ -87,6 +88,7 @@ onUnmounted(() => {
       <p v-else-if="state.coder.kind === 'ready'" class="empty">No workspaces.</p>
       <p v-else class="empty">Unknown while Coder doesn't answer.</p>
     </section>
+    <TeamSection v-if="state.team" :team="state.team" :rows="rows" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :ask="ask" @open="open" />
     <section>
       <h2>Agents in workspaces</h2>
       <AgentList v-if="remote.length" :rows="remote" @open="open" />

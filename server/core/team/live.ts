@@ -14,25 +14,28 @@ export type LiveTeamOptions = {
   readonly sessions: Sessions;
   readonly create: ReturnType<typeof createBotCreation>;
   readonly terminals: () => readonly Terminal[];
+  readonly onChange: () => void;
   readonly after: (milliseconds: number, run: () => void) => () => void;
 };
 
 export type LiveBot = Pick<Bot, "id" | "project" | "name" | "agent" | "folder" | "description"> & { readonly state: BotState; readonly address: string | null };
 
+export type LeftOver = { readonly address: string; readonly createdAtMilliseconds: number };
+
 export type LiveTeam = Pick<Sessions, "turnOn" | "turnOff" | "remove"> & {
   readonly projects: () => readonly Project[];
   readonly bots: () => readonly LiveBot[];
-  readonly leftOver: () => readonly string[];
+  readonly leftOver: () => readonly LeftOver[];
   readonly createProject: Store["createProject"];
   readonly create: LiveTeamOptions["create"];
   readonly rename: Store["renameBot"];
   readonly describe: Store["describeBot"];
-  readonly closeLeftOver: (address: string) => Promise<"closed" | "notLeftOver">;
+  readonly closeLeftOver: (terminal: LeftOver) => Promise<"closed" | "notLeftOver">;
   readonly start: () => void;
   readonly stop: () => void;
 };
 
-export function createLiveTeam({ store, sessionStore, sessions, create, terminals, after }: LiveTeamOptions): LiveTeam {
+export function createLiveTeam({ store, sessionStore, sessions, create, terminals, onChange, after }: LiveTeamOptions): LiveTeam {
   const looking = new Set<number>();
   let cancel: (() => void) | null = null;
 
@@ -41,16 +44,35 @@ export function createLiveTeam({ store, sessionStore, sessions, create, terminal
     return (session && terminals().find((terminal) => isSameTerminal(terminal, session))) ?? null;
   }
 
+  function botsToLookAt(): readonly number[] {
+    try {
+      return sessionStore.bots().filter((id) => !looking.has(id) && sessions.needsLook(id, terminalOf(id)));
+    } catch {
+      return [];
+    }
+  }
+
   function look(id: number): void {
-    if (looking.has(id) || !sessions.needsLook(id, terminalOf(id))) return;
     looking.add(id);
-    void sessions.look(id).catch(() => undefined).then(() => looking.delete(id));
+    void sessions.look(id).catch(() => undefined).then(() => {
+      looking.delete(id);
+      onChange();
+    });
   }
 
   function lookAtAll(): void {
-    sessionStore.bots().forEach(look);
     cancel = after(lookInterval, lookAtAll);
+    botsToLookAt().forEach(look);
+    onChange();
   }
+
+  const telling = <Given extends readonly unknown[], Value>(action: (...given: Given) => Value) => (...given: Given): Value => {
+    const result = action(...given);
+    onChange();
+    return result;
+  };
+
+  const tellingLater = <Given extends readonly unknown[], Value>(action: (...given: Given) => Promise<Value>) => (...given: Given): Promise<Value> => action(...given).finally(onChange);
 
   function viewOf({ id, project, name, agent, folder, description }: Bot): readonly LiveBot[] {
     const terminal = terminalOf(id);
@@ -61,18 +83,18 @@ export function createLiveTeam({ store, sessionStore, sessions, create, terminal
   return {
     projects: store.projects,
     bots: () => store.projects().flatMap(({ id }) => store.bots(id)).flatMap(viewOf),
-    leftOver: () => terminals().filter(sessions.isLeftOver).map(({ session }) => formatAddress(session.address)),
-    createProject: store.createProject,
-    create,
-    rename: store.renameBot,
-    describe: store.describeBot,
-    turnOn: sessions.turnOn,
-    turnOff: sessions.turnOff,
-    remove: sessions.remove,
-    closeLeftOver: async (text) => {
+    leftOver: () => terminals().filter(sessions.isLeftOver).map(({ session: { address, createdAtMilliseconds } }) => ({ address: formatAddress(address), createdAtMilliseconds })),
+    createProject: telling(store.createProject),
+    create: tellingLater(create),
+    rename: telling(store.renameBot),
+    describe: telling(store.describeBot),
+    turnOn: tellingLater(sessions.turnOn),
+    turnOff: tellingLater(sessions.turnOff),
+    remove: tellingLater(sessions.remove),
+    closeLeftOver: tellingLater(async ({ address: text, createdAtMilliseconds }) => {
       const address = parseAddress(text);
-      return address ? sessions.closeLeftOver(address) : "notLeftOver";
-    },
+      return address ? sessions.closeLeftOver({ address, createdAtMilliseconds }) : "notLeftOver";
+    }),
     start: lookAtAll,
     stop: () => cancel?.(),
   };

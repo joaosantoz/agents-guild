@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
 import type { ConversationAnswer } from "../contract/conversation.ts";
-import type { TeamAnswer } from "../contract/team.ts";
+import type { NewBotAnswer, TeamView } from "../contract/team.ts";
 import type { ErrorAnswer } from "../contract/requests.ts";
 import { run } from "./running.ts";
 import { fakeSession, privateSession, realHc, type Session, until } from "./sessions.ts";
@@ -31,10 +31,13 @@ async function teamServer(context: TestContext, started: Session) {
   const post = async (path: string, body: object = {}) => {
     const response = await fetch(`${server.origin}/api/team/${path}`, { method: "POST", headers, body: JSON.stringify(body) });
     const text = await response.text();
-    const answer: Partial<ErrorAnswer> & { readonly id?: number; readonly hasInstructions?: boolean; readonly isRemoved?: boolean } = text ? JSON.parse(text) : {};
+    const answer: Partial<ErrorAnswer> & { readonly id?: number; readonly instructions?: NewBotAnswer["instructions"]; readonly isRemoved?: boolean } = text ? JSON.parse(text) : {};
     return { status: response.status, code: answer.error?.code, address: answer.error?.address, answer };
   };
-  const team = async (): Promise<TeamAnswer> => (await get("/api/team")) as TeamAnswer;
+  const team = (): TeamView => {
+    const state = server.states.at(-1)?.team;
+    return state?.kind === "ready" ? state : assert.fail("the page has no team");
+  };
   const bot = (name: string, changes: object = {}) => ({ project: 1, name, agent: "claude-small", folder: `${folder}/${name}`, description: "", reusesFolder: false, ...changes });
   await until(() => server.states.at(-1)?.terminals === "connected");
   assert.deepEqual((await post("projects", { name: "one", cardPrefix: "ONE" })).answer, { id: 1 });
@@ -44,13 +47,13 @@ async function teamServer(context: TestContext, started: Session) {
 starts.forEach(({ name, skip, start }) => {
   test(`${name}: a bot is created, turned on, turned off and removed`, { skip }, async (context) => {
     const { session, folder, post, team, bot, log } = await teamServer(context, start(context));
-    assert.deepEqual((await post("bots", bot("ana", { description: "SECRET" }))).answer, { id: 1, hasInstructions: true });
+    assert.deepEqual((await post("bots", bot("ana", { description: "SECRET" }))).answer, { id: 1, instructions: "written" });
     assert.match(readFileSync(`${folder}/ana/AGENTS.md`, "utf8"), /ana/);
     assert.equal((await post("bots/1/start")).status, 202);
     const { address } = JSON.parse(session.run("get", "--json", "t1"));
-    const listed = async () => (await team()).bots[0];
-    for (const limit = Date.now() + 5000; (await listed())?.address !== address && Date.now() < limit; ) await new Promise((resolve) => setTimeout(resolve, 50));
-    const { state, ...view } = (await listed()) ?? assert.fail();
+    const listed = () => team().bots[0];
+    await until(() => listed()?.address === address);
+    const { state, ...view } = listed() ?? assert.fail();
     assert.deepEqual(view, { id: 1, project: 1, name: "ana", agent: "claude-small", folder: `${folder}/ana`, description: "SECRET", address: "t1" });
     assert.ok(["starting", "ready"].includes(state.kind));
     assert.deepEqual(JSON.parse(session.run("get", "--json", "t1")).argv.slice(0, 4), [`${folder}/bin/claude`, "--model", "small", "--session-id"]);
@@ -58,9 +61,10 @@ starts.forEach(({ name, skip, start }) => {
 
     assert.equal((await post("bots/1/stop")).status, 202);
     assert.equal(JSON.parse(session.run("get", "--json", "t1")).state, "finished");
-    assert.deepEqual((await listed())?.state, { kind: "off", reason: null });
+    await until(() => listed()?.state.kind === "off");
+    assert.deepEqual(listed()?.state, { kind: "off", reason: null });
     assert.deepEqual((await post("bots/1/remove")).answer, { isRemoved: true });
-    assert.deepEqual((await team()).bots, []);
+    await until(() => team().bots.length === 0);
     assert.deepEqual(await post("bots/1/start").then(({ status, code }) => [status, code]), [404, "bot_not_found"]);
     assert.ok(!log().includes("SECRET") && !log().includes(folder));
   });
@@ -117,21 +121,24 @@ test("each refusal has its own code, and the one of a folder in use says where t
   await post("bots", bot("bia"));
   assert.deepEqual([await refusal("bots/1/rename", { name: "bia" }), await refusal("bots/1/rename", { name: "a;b" }), await refusal("bots/1/rename"), await refusal("bots/9/rename", { name: "x" }), await refusal("bots/1/describe"), await refusal("bots/1/describe", { description: "x".repeat(301) })], ["409 name_taken", "400 invalid_name", "400 invalid_body", "404 bot_not_found", "400 invalid_body", "400 description_too_long"]);
   assert.deepEqual([(await post("bots/1/rename", { name: "cid" })).status, (await post("bots/1/describe", { description: "writes" })).status], [204, 204]);
-  assert.deepEqual((await team()).bots.map(({ name, description }) => [name, description]), [["cid", "writes"], ["bia", ""]]);
+  await until(() => team().bots[0]?.description === "writes" && team().bots.length === 2);
+  assert.deepEqual(team().bots.map(({ name, description }) => [name, description]), [["cid", "writes"], ["bia", ""]]);
   assert.deepEqual([await refusal("bots/x/start"), await refusal("bots/9/start"), await refusal("bots/9/stop"), await refusal("bots/9/remove"), await refusal("bots/01/stop")], Array.from({ length: 5 }, () => "404 bot_not_found"));
 
   session.run("run", "--name=other", `--cwd=${folder}/ana/inside`, "--", `${folder}/droid`, "x");
   const busy = await post("bots/1/start");
   assert.deepEqual([busy.status, busy.code, busy.address], [409, "agent_in_folder", "t1"]);
-  assert.deepEqual([await refusal("left-over/close", { address: "t1" }), await refusal("left-over/close", { address: "--all" }), await refusal("left-over/close")], ["409 not_left_over", "409 not_left_over", "400 invalid_body"]);
+  assert.deepEqual([await refusal("left-over/close", { address: "t1", createdAtMilliseconds: 1 }), await refusal("left-over/close", { address: "--all", createdAtMilliseconds: 1 }), await refusal("left-over/close", { address: "t1" }), await refusal("left-over/close")], ["409 not_left_over", "409 not_left_over", "400 invalid_body", "400 invalid_body"]);
   assert.equal(JSON.parse(session.run("get", "--json", "t1")).state, "live");
 });
 
 test("Claude Code isn't offered for a new task, and a server without a team has no route of it", async (context) => {
   const { get, team } = await teamServer(context, fakeSession(context));
   assert.deepEqual(((await get("/api/tasks/options")) as { agents: unknown }).agents, ["droid"]);
-  assert.deepEqual((await team()).agents, ["claude-small"]);
+  assert.deepEqual(team().agents, ["claude-small"]);
   const other = await run(context, withHome(fakeSession(context)));
-  const response = await fetch(`${other.origin}/api/team`, { headers: { Authorization: `Bearer ${other.token}` } });
+  await until(() => other.states.length > 0);
+  assert.equal(other.states.at(-1)?.team, null);
+  const response = await fetch(`${other.origin}/api/team/projects`, { method: "POST", headers: { Authorization: `Bearer ${other.token}`, Origin: other.origin, "Content-Type": "application/json" }, body: "{}" });
   assert.equal(response.status, 404);
 });

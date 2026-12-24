@@ -91,10 +91,13 @@ test("a terminal that appears after its session ended is left over, blocks a sec
   const address = appear();
   assert.deepEqual(await sessions.turnOn(1), { kind: "nameInUse", address: "t1" });
   assert.deepEqual(terminals.live().filter(sessions.isLeftOver).map(({ session }) => session.address), [address]);
-  assert.equal(await sessions.closeLeftOver(address), "closed");
+  const { createdAtMilliseconds } = terminals.live()[0]?.session ?? assert.fail();
+  assert.equal(await sessions.closeLeftOver({ address, createdAtMilliseconds: createdAtMilliseconds + 1 }), "notLeftOver");
+  assert.equal(terminals.live().length, 1);
+  assert.equal(await sessions.closeLeftOver({ address, createdAtMilliseconds }), "closed");
   assert.deepEqual(await sessions.turnOn(1), { kind: "turnedOn" });
   assert.deepEqual(terminals.live().filter(sessions.isLeftOver), []);
-  assert.equal(await sessions.closeLeftOver({ machine: null, terminal: "t2" }), "notLeftOver");
+  assert.equal(await sessions.closeLeftOver(terminals.live()[0]?.session ?? assert.fail()), "notLeftOver");
   assert.equal(terminals.live().length, 1);
 });
 
