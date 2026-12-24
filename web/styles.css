@@ -92,6 +92,7 @@ textarea {
   resize: vertical;
 }
 
+.tools,
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -102,6 +103,31 @@ textarea {
 section,
 details {
   margin-top: 28px;
+}
+
+h3 {
+  margin: 0;
+  font-size: 13px;
+  color: var(--quiet);
+}
+
+.project {
+  margin-top: 16px;
+}
+
+.check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  color: var(--active);
+  background: none;
+  text-decoration: underline;
 }
 
 .notices {
@@ -202,6 +228,7 @@ details {
 }
 
 .situation.stopped,
+.situation.off,
 .withoutStatus,
 .deleting,
 .unknown {

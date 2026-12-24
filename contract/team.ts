@@ -18,12 +18,17 @@ export type BotView = {
   readonly address: string | null;
 };
 
-export type TeamAnswer = {
+export type LeftOverTerminal = { readonly address: string; readonly createdAtMilliseconds: number };
+
+export type TeamView = {
+  readonly kind: "ready";
   readonly projects: readonly { readonly id: number; readonly name: string; readonly cardPrefix: string }[];
   readonly agents: readonly string[];
   readonly bots: readonly BotView[];
-  readonly leftOver: readonly string[];
+  readonly leftOver: readonly LeftOverTerminal[];
 };
+
+export type TeamState = TeamView | { readonly kind: "unavailable" } | null;
 
 export type NewProjectRequest = { readonly name: string; readonly cardPrefix: string };
 
@@ -38,6 +43,6 @@ export type NewBotRequest = {
 
 export type CreatedAnswer = { readonly id: number };
 
-export type NewBotAnswer = CreatedAnswer & { readonly hasInstructions: boolean };
+export type NewBotAnswer = CreatedAnswer & { readonly instructions: "written" | "kept" | "failed" };
 
 export type RemovalAnswer = { readonly isRemoved: boolean };
