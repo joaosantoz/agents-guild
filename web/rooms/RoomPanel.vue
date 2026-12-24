@@ -8,6 +8,7 @@ import { useCardLabels } from "../board/useCardLabels.ts";
 import type { Ask } from "../connection.ts";
 import { followEnd } from "../following.ts";
 import { holdPlace } from "../holding.ts";
+import { quotedOf } from "../quote.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import { createRoomModel } from "./model.ts";
 import type { RoomRequests, Sent } from "./requests.ts";
@@ -37,6 +38,7 @@ const answer = computed(() => alreadyCalled.value && alreadyCalledText(messages.
 const problem = ref("");
 const name = ref<string | null>(null);
 const isRemoving = ref(false);
+const composer = useTemplateRef("composer");
 const found = ref<number | null>(null);
 const isMissing = ref(false);
 const area = useTemplateRef("area");
@@ -163,6 +165,7 @@ watch(
       <article v-for="message in messages" :key="message.id" :class="['entry', { reply: message.author.kind === 'bot', found: message.id === found }]">
         <p class="details">{{ authorName(message) }} · {{ new Date(message.atMilliseconds).toLocaleString() }}</p>
         <p class="text"><MentionText :text="message.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></p>
+        <button type="button" class="link" :aria-label="`Reply to ${authorName(message)}`" @click="composer?.reply(quotedOf({ message: message.id, from: authorName(message), text: message.text }))">Reply</button>
         <p v-for="called in message.calls" :key="`${called.bot} ${called.delivery}`" class="details">
           {{ callLine(called).text }}
           <button v-if="callLine(called).action" type="button" class="link" @click="call(message, called)">{{ callLine(called).action === "call" ? `Call ${called.name}` : "Call again" }}</button>
@@ -172,7 +175,7 @@ watch(
     <button v-if="history?.hasNewer" type="button" @click="model.showNewest()">Show the newest messages</button>
     <button v-else-if="hasNewBelow" type="button" @click="toEnd">New text below</button>
     <p v-for="turn in room.turns" :key="`${turn.bot} ${turn.message}`" class="details">{{ turnLine(turn, nameOf) }}</p>
-    <RoomComposer :team="team" :room="room.id" :members="members" :name-of="nameOf" :is-off="isOff" :requests="requests" @sent="history?.hasNewer ? model.showNewest() : model.refresh(room.openCalls)" />
+    <RoomComposer ref="composer" :team="team" :room="room.id" :members="members" :name-of="nameOf" :is-off="isOff" :requests="requests" @sent="history?.hasNewer ? model.showNewest() : model.refresh(room.openCalls)" />
     <ConfirmDialog v-if="isRemoving" :title="`Remove ${room.name}?`" :warning="removeText(room)" text="The bots of the room stay in the team." action="Remove" back="Keep it" :refusal="null" :is-sending="false" @confirm="remove" @close="isRemoving = false" />
   </div>
 </template>

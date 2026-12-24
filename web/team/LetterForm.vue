@@ -3,6 +3,9 @@ import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplat
 import type { BotView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import { keptDraft, notKeptText } from "../drafts.ts";
+import type { Quoted } from "../quote.ts";
+import QuoteLine from "../QuoteLine.vue";
+import { wantedReply } from "../reply.ts";
 import { createLetter, type Letter, letterText } from "./letter.ts";
 
 const { team, bot, ask, isOpen } = defineProps<{ readonly team: string; readonly bot: BotView; readonly ask: Ask; readonly isOpen: boolean }>();
@@ -14,7 +17,9 @@ const draft = ref(kept.first.text);
 const actions = createLetter(ask, bot, kept, () => crypto.randomUUID(), (next) => {
   letter.value = next;
   if (next.kind === "saved") draft.value = "";
+  quote.value = actions.quoted();
 });
+const quote = shallowRef<Quoted | null>(actions.quoted());
 const letter = shallowRef<Letter>(actions.first);
 const isFixed = computed(() => letter.value.kind === "sending" || letter.value.kind === "unknown");
 const field = useTemplateRef("field");
@@ -23,10 +28,30 @@ onMounted(focus);
 window.addEventListener("storage", kept.followOtherTab);
 onUnmounted(() => window.removeEventListener("storage", kept.followOtherTab));
 watch(() => isOpen, () => nextTick(focus));
+
+function reply(next: Quoted | null): void {
+  actions.reply(draft.value, next);
+  quote.value = actions.quoted();
+  focus();
+}
+
+watch(
+  wantedReply,
+  async (wanted) => {
+    if (wanted?.bot !== bot.id) return;
+    wantedReply.value = null;
+    reply(wanted.quote);
+    await nextTick();
+    field.value?.scrollIntoView({ block: "center" });
+    focus();
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
   <form v-show="isOpen" class="letter" :aria-label="`Message to ${bot.name}`" @submit.prevent="actions.send(draft)">
+    <QuoteLine v-if="quote" :quote="quote" :is-fixed="isFixed" @remove="reply(null)" />
     <textarea ref="field" v-model="draft" rows="3" :aria-label="`Message to ${bot.name}`" :readonly="isFixed" @input="actions.write(draft)" @keydown.meta.enter.prevent="actions.send(draft)" @keydown.ctrl.enter.prevent="actions.send(draft)"></textarea>
     <p role="status" :class="letter.kind === 'refused' || letter.kind === 'unknown' ? 'problem' : 'details'">{{ letterText(letter) }}</p>
     <p v-if="!isKept" role="status" class="details">{{ notKeptText }}</p>

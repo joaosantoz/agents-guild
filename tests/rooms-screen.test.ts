@@ -139,7 +139,7 @@ test("another room goes to the end, older messages keep the line, and new ones f
   assert.deepEqual([moveAfter(before, history(), false), moveAfter(before, history(), true), moveAfter(history(), history(), false)], ["offer", "end", "stay"]);
 });
 
-test("a message keeps its identifier until it is saved, also after a reload, and a new text has a new one", () => {
+test("a message keeps its identifier until it is saved, also after a reload, and a new text or quote has a new one", () => {
   const storage = memory();
   let count = 0;
   const opened = (id: number) => {
@@ -160,6 +160,15 @@ test("a message keeps its identifier until it is saved, also after a reload, and
   room.saved(sent);
   assert.deepEqual([room.last().text, opened(1).first.text], ["", ""]);
   assert.notEqual(room.last().id, sent.id);
+  const quote = { message: 7, from: "maple", text: "Which one?" };
+  room.write("this one");
+  const plain = room.last();
+  room.reply(quote);
+  assert.deepEqual([room.last().id === plain.id, room.last().quote, opened(1).first], [false, quote, room.last()]);
+  room.write("that one");
+  assert.deepEqual([room.last().text, room.last().quote], ["that one", quote]);
+  room.saved(room.last());
+  assert.deepEqual([room.last().quote, opened(1).first.quote], [null, null]);
 });
 
 test("a room is new until it is seen, and the open tab stays", () => {

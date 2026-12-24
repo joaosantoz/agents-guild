@@ -7,6 +7,7 @@ import { useCardLabels } from "../board/useCardLabels.ts";
 import type { Ask } from "../connection.ts";
 import { followEnd } from "../following.ts";
 import { holdPlace } from "../holding.ts";
+import { replyInConversation } from "../reply.ts";
 import { chosenBot, chosenSaved, chosenTarget, showConversationOf } from "./chosen.ts";
 import { createConversationModel } from "./model.ts";
 import { conversationRequests } from "./requests.ts";
@@ -26,6 +27,7 @@ const conversation = computed(() => model.conversation.value);
 const known = computed<TeamView | null>((previous) => (team.kind === "ready" ? team : (previous ?? null)));
 const bots = computed(() => known.value?.bots ?? []);
 const botName = computed(() => bots.value.find(({ id }) => id === conversation.value?.bot)?.name ?? "A removed bot");
+const canWrite = computed(() => bots.value.some(({ id }) => id === conversation.value?.bot));
 const entries = computed(() => shownOf(conversation.value?.entries ?? [], botName.value));
 const prefixes = computed(() => (known.value?.projects ?? []).map(({ cardPrefix }) => cardPrefix));
 const labels = useCardLabels(ask, () => entries.value.flatMap((entry) => (entry.kind === "steps" ? [] : [entry.text])), () => prefixes.value, () => mark);
@@ -125,6 +127,7 @@ onUnmounted(() => clearInterval(timer));
           <p v-if="entry.from" class="details">{{ entry.from }} · {{ new Date(entry.atMilliseconds).toLocaleString() }}<template v-if="entry.state"> · {{ entry.state }}</template></p>
           <p class="text"><MentionText :text="entry.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></p>
           <p v-if="entry.cut" class="details">{{ entry.cut }}</p>
+          <button v-if="canWrite && entry.message !== null" type="button" class="link" :aria-label="`Reply to ${entry.from}`" @click="replyInConversation(conversation.bot, { message: entry.message, from: entry.from, text: entry.text })">Reply</button>
         </article>
       </template>
     </div>
