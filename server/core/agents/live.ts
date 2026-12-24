@@ -1,7 +1,7 @@
 import type { Agent } from "../ports/agent.ts";
-import type { Following, MachineLink, Terminal, Terminals } from "../ports/terminals.ts";
+import type { Following, MachineLink, Session, Terminal, Terminals } from "../ports/terminals.ts";
 import { applyChange, applyMachines, nothingKnown } from "./state.ts";
-import { agentsIn, type LiveAgent } from "./view.ts";
+import { agentsIn, type HeldBecause, type LiveAgent } from "./view.ts";
 
 const retryDelays = [1000, 2000, 5000];
 const longestRetryDelay = 10_000;
@@ -14,6 +14,8 @@ export type LiveAgentsOptions = {
   readonly agents: readonly Agent[];
   readonly after: (milliseconds: number, run: () => void) => () => void;
   readonly onChange: () => void;
+  readonly heldBecause: HeldBecause;
+  readonly onCreated: (session: Session) => void;
 };
 
 export type LiveAgents = {
@@ -24,7 +26,7 @@ export type LiveAgents = {
   readonly stop: () => void;
 };
 
-export function followAgents({ terminals, agents, after, onChange }: LiveAgentsOptions): LiveAgents {
+export function followAgents({ terminals, agents, after, onChange, heldBecause, onCreated }: LiveAgentsOptions): LiveAgents {
   let state = nothingKnown;
   let connection: Connection = "reconnecting";
   let isStopped = false;
@@ -65,6 +67,7 @@ export function followAgents({ terminals, agents, after, onChange }: LiveAgentsO
         snapshots += 1;
         void readMachines();
       }
+      if (change.kind === "replaced" && change.isNew) onCreated(change.terminal.session);
       update(applyChange(state, change));
     });
     void following.ended.then(() => {
@@ -80,7 +83,7 @@ export function followAgents({ terminals, agents, after, onChange }: LiveAgentsO
   void readMachines();
   return {
     connection: () => connection,
-    agents: () => agentsIn(state, agents),
+    agents: () => agentsIn(state, agents, heldBecause),
     terminals: () => (connection === "connected" ? [...state.terminals.values()].map(({ terminal }) => terminal) : []),
     machineState: (machine) => state.machines?.get(machine) ?? null,
     stop: () => {
