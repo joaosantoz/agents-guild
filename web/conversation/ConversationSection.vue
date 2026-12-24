@@ -125,6 +125,7 @@ onUnmounted(() => clearInterval(timer));
         </details>
         <article v-else :class="['entry', { reply: entry.isReply, found: entry.id === found }]">
           <p v-if="entry.from" class="details">{{ entry.from }} · {{ new Date(entry.atMilliseconds).toLocaleString() }}<template v-if="entry.state"> · {{ entry.state }}</template></p>
+          <p v-if="entry.quote" class="details quoteLine">{{ entry.quote }}</p>
           <p class="text"><MentionText :text="entry.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></p>
           <p v-if="entry.cut" class="details">{{ entry.cut }}</p>
           <button v-if="canWrite && entry.message !== null" type="button" class="link" :aria-label="`Reply to ${entry.from}`" @click="replyInConversation(conversation.bot, { message: entry.message, from: entry.from, text: entry.text })">Reply</button>

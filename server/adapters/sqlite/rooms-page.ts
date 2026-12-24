@@ -1,6 +1,7 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import type { DeliveryState } from "../../core/ports/deliveries.ts";
 import type { RoomCallState, RoomPlace, RoomsPageStore, SavedRoomLine } from "../../core/ports/rooms-page.ts";
+import { shownQuotes } from "./quotes.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
 
@@ -62,7 +63,7 @@ export function createRoomsPageStore(database: DatabaseSync): RoomsPageStore {
 
     lines: (room, place, limit) => {
       if (!all("select 1 from room where id = ? and removed_ms is null", room).length) return null;
-      const rows = all(`select message.id, message.created_ms, message.author, message.author_bot, message.text, bot.name from message left join bot on bot.id = message.author_bot where message.room = ?1 and ${ranges[place.kind]} limit ?3`, room, place.kind === "newest" ? 0 : place.message, limit);
+      const rows = all(`select message.id, message.created_ms, message.author, message.author_bot, message.text, message.quoted, bot.name from message left join bot on bot.id = message.author_bot where message.room = ?1 and ${ranges[place.kind]} limit ?3`, room, place.kind === "newest" ? 0 : place.message, limit);
       const calls = all(
         `select called.*, delivery.state, delivery.reason, delivery.reason_detail from (
           select mention.message, mention.bot, mention.position, mention.kind, bot.name, ${deliveryOfCall} as delivery
@@ -71,8 +72,9 @@ export function createRoomsPageStore(database: DatabaseSync): RoomsPageStore {
         ) as called left join delivery on delivery.id = called.delivery order by called.message, called.position`,
         JSON.stringify(rows.map(({ id }) => id)),
       );
+      const quotes = shownQuotes(database, rows.filter(({ quoted }) => quoted !== null).map(({ id }) => Number(id)));
       const byMessage = Map.groupBy(calls, ({ message }) => Number(message));
-      return rows.map((row) => ({ id: Number(row["id"]), atMilliseconds: Number(row["created_ms"]), author: authorOf(row), text: String(row["text"]), calls: (byMessage.get(Number(row["id"])) ?? []).map(callOf) }));
+      return rows.map((row) => ({ id: Number(row["id"]), atMilliseconds: Number(row["created_ms"]), author: authorOf(row), text: String(row["text"]), quote: quotes.get(Number(row["id"])) ?? null, calls: (byMessage.get(Number(row["id"])) ?? []).map(callOf) }));
     },
   };
 }

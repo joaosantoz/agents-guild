@@ -1,3 +1,5 @@
+import type { ShownQuote } from "./quotes.ts";
+
 export type RoomCallsRequest = { readonly text: string };
 
 export type RoomCallsAnswer = {
@@ -53,6 +55,7 @@ export type RoomMessageView = {
   readonly atMilliseconds: number;
   readonly author: { readonly kind: "user" | "app"; readonly name: null } | { readonly kind: "bot"; readonly bot: number; readonly name: string };
   readonly text: string;
+  readonly quote: ShownQuote | null;
   readonly calls: readonly RoomCallView[];
 };
 

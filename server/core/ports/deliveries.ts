@@ -1,5 +1,5 @@
 import type { Note } from "./notes.ts";
-import type { QuoteRules } from "./quotes.ts";
+import type { QuoteRules, ShownQuote } from "./quotes.ts";
 import type { OffReason } from "./sessions.ts";
 import type { RoomLine } from "./room-turns.ts";
 import type { SendReport } from "./terminals.ts";
@@ -182,6 +182,7 @@ export type LongWaitChanges = {
 export interface QueueStore {
   sentWith(bot: number, marks: readonly string[]): readonly Sent[];
   answersOf(bot: number, between: { readonly from: number; readonly to: number }): readonly SavedAnswer[];
+  quotesOf(messages: readonly number[]): ReadonlyMap<number, ShownQuote>;
   openOf(bot: number): readonly Delivery[];
   cancelledInDoubt(bot: number): readonly Delivery[];
   hasWaiting(bot: number): boolean;

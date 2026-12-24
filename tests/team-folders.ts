@@ -17,7 +17,7 @@ export function temporaryFolder(context: TestContext): string {
 }
 
 export function withDatabase<Result>(path: string, use: (database: DatabaseSync) => Result): Result {
-  const database = new DatabaseSync(path);
+  const database = new DatabaseSync(path, { timeout: 5000 });
   try {
     return use(database);
   } finally {

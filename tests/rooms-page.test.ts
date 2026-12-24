@@ -182,7 +182,7 @@ test("every change of a room tells the open pages", async (context) => {
 test("a call over the limit has no delivery, and the author keeps its name after it is removed", async (context) => {
   const { sql, part, store, rooms, calls, write, change } = await page(context);
   sql("insert into message (project, author, author_bot, text, created_ms, room, depth) values (1, 'bot', 2, '@ant', 1, 1, 3); insert into mention (message, bot, position, kind) values (1, 1, 0, 'over the limit')");
-  assert.deepEqual(part().messages[0], { id: 1, atMilliseconds: 1, author: { kind: "bot", bot: 2, name: "bay" }, text: "@ant", calls: [{ bot: 1, name: "ant", kind: "over the limit", delivery: null, state: null, reason: null, detail: null }] });
+  assert.deepEqual(part().messages[0], { id: 1, atMilliseconds: 1, author: { kind: "bot", bot: 2, name: "bay" }, text: "@ant", quote: null, calls: [{ bot: 1, name: "ant", kind: "over the limit", delivery: null, state: null, reason: null, detail: null }] });
   write("@ant");
   change(1, { kind: "cancelled", by: "user" });
   assert.deepEqual(calls()[0], [[1, null, null, null]]);
