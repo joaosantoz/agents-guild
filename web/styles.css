@@ -659,3 +659,7 @@ dialog.opened {
   padding-left: 12px;
   border-left: 2px solid var(--line);
 }
+
+.steps {
+  color: var(--quiet);
+}

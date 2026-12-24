@@ -21,7 +21,10 @@ export type Conversation = {
 export type Box<Value> = { value: Value };
 
 const partsInARow = 4;
+const unsettled: readonly string[] = ["waiting", "sending", "arrived", "unconfirmed"];
 const noAnswer = "The server didn't answer. What is below can be old.";
+
+const isUnsettled = (entry: ConversationEntry) => "state" in entry && unsettled.includes(entry.state);
 
 const empty = (bot: number): Conversation => ({ bot, entries: [], older: null, newer: null, isLoaded: false, startedAgain: false, replacements: 0, problem: "" });
 
@@ -65,11 +68,23 @@ export function createConversationModel(read: ReadPart, box: <Value>(value: Valu
     }
   }
 
+  async function readStates(): Promise<void> {
+    const current = shown;
+    const before = conversation.value;
+    if (!before) return;
+    const sent = await read(before.bot, null);
+    const now = conversation.value;
+    if (current !== shown || !now || sent.kind !== "done") return;
+    const fresh = new Map(sent.answer.entries.map((entry) => [entry.id, entry]));
+    change({ entries: now.entries.map((entry) => (isUnsettled(entry) ? (fresh.get(entry.id) ?? entry) : entry)) });
+  }
+
   async function poll(): Promise<void> {
     if (isReadingNewer) return;
     const current = shown;
     isReadingNewer = true;
-    await readNewer();
+    if (conversation.value?.entries.some(isUnsettled)) await readStates();
+    if (current === shown) await readNewer();
     if (current === shown) isReadingNewer = false;
   }
 
