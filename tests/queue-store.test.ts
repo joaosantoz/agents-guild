@@ -342,14 +342,17 @@ test("the migration of the queue changes no delivery that exists, and the queue 
   assert.ok(saved.every(({ retries }) => retries.tries === 0 && retries.permanentFailures === 0));
 });
 
-const dump = (path: string) => withDatabase(path, (database) => ["bot", "session", "message", "delivery", "mark", "notice", "pair_hold"].map((table) => database.prepare(`select * from ${table}`).all()));
+const dump = (path: string) => withDatabase(path, (database) => ["bot", "session", "message", "delivery", "mark", "notice", "pair_hold", "room", "member", "mention"].map((table) => database.prepare(`select * from ${table}`).all()));
 const run = (...values: readonly string[]) => promisify(execFile)(process.execPath, [program, ...values]).then(({ stdout }) => stdout.trim(), (error: { signal?: string }) => error.signal ?? assert.fail(String(error)));
 
 const waiting = "insert into message (project, author, author_bot, text, created_ms) values (1, 'bot', 2, 'x', 1); insert into delivery (message, project, bot) values (1, 1, 1);";
 const sent = (state: string) => `${waiting} insert into mark (text, delivery, kind, sending_ms) values ('one', 1, 'message', 1); update delivery set state = '${state}', session = 1, mark = 'one', sending_ms = 1;`;
 const held = "insert into pair_hold (first_bot, second_bot, held_ms) values (1, 2, 1)";
+const inRoom = `insert into room (project, name, created_ms) values (1, 'plans', 1); insert into member (room, project, bot, position, joined_after, seen) values (1, 1, 1, 1, 0, 0), (1, 1, 2, 2, 0, 0);
+  insert into message (project, author, text, created_ms, room) values (1, 'user', 'a', 1, 1), (1, 'user', 'b', 1, 1); insert into mention (message, bot, position, kind, waits) values (1, 1, 0, 'call', 1), (2, 1, 0, 'call', 1); insert into delivery (message, project, bot, room) values (1, 1, 1, 1);`;
+const sendingInRoom = `${inRoom} insert into mark (text, delivery, kind, sending_ms) values ('one', 1, 'message', 1); update delivery set state = 'sending', session = 1, mark = 'one', sending_ms = 1, read_from = 0, read_to = 1, answer_depth = 1; update mention set waits = 0, carried_by = 1 where message = 1;`;
 
-([["claim", waiting], ["fail", sent("arrived")], ["finish", sent("arrived")], ["sendAgain", sent("unconfirmed")], ["remove", sent("arrived")], ["write", held]] as const).forEach(([action, sql]) => test(`${action}: a process killed at any write leaves all of it or nothing`, { timeout: 60_000 }, async (context) => {
+([["claim", waiting], ["claim", inRoom], ["arrive", sendingInRoom], ["refuseInRoom", `${sendingInRoom} insert into delivery (message, project, bot, room) values (2, 1, 1, 1);`], ["writeInRoom", inRoom], ["removeRoom", inRoom], ["fail", sent("arrived")], ["finish", sent("arrived")], ["sendAgain", sent("unconfirmed")], ["remove", sent("arrived")], ["write", held]] as const).forEach(([action, sql]) => test(`${action}${sql.includes("into room") ? " in a room" : ""}: a process killed at any write leaves all of it or nothing`, { timeout: 60_000 }, async (context) => {
   const { path, folder, close } = await team(context);
   writeIn(path, sql);
   await close();

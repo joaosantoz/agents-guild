@@ -1,0 +1,109 @@
+import type { DatabaseSync, SQLInputValue } from "node:sqlite";
+import type { DeliveryState } from "../../core/ports/deliveries.ts";
+import { isValidRoomName, normalName } from "../../core/ports/names.ts";
+import type { RoomRules, RoomStore } from "../../core/ports/rooms.ts";
+import type { Deliveries } from "./deliveries.ts";
+import { inTransaction } from "./rows.ts";
+
+export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf, rooms: queue }: Deliveries, rules: RoomRules): RoomStore {
+  const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
+  const exists = (sql: string, ...values: readonly SQLInputValue[]) => one(sql, ...values) !== undefined;
+  const write = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).run(...values);
+  const roomOf = (id: number) => one("select id, project from room where id = ? and removed_ms is null", id);
+  const isNameTaken = (project: number, name: string, except: number) => exists("select 1 from room where project = ? and name = ? and id <> ? and removed_ms is null", project, name, except);
+  const isBotOf = (project: number, bot: number) => exists("select 1 from bot where id = ? and project = ? and removed_ms is null and removing_ms is null", bot, project);
+
+  function join(room: number, bot: number): void {
+    write(
+      `insert into member (room, project, bot, position, joined_after, seen)
+        select id, project, ?1, (select coalesce(max(position), 0) + 1 from member where room = ?2), (select coalesce(max(id), 0) from message where room = ?2), 0 from room where id = ?2`,
+      bot, room,
+    );
+  }
+
+  return {
+    rooms: (project) =>
+      database.prepare("select id, name from room where project = ? and removed_ms is null order by id").all(project).map((row) => ({ id: Number(row["id"]), project, name: String(row["name"]), members: queue.membersOf(Number(row["id"])) })),
+
+    createRoom: ({ project, name: givenName, members }, nowMilliseconds) =>
+      inTransaction(database, () => {
+        const name = normalName(givenName);
+        if (!exists("select 1 from project where id = ?", project)) return { kind: "projectNotFound" };
+        if (!isValidRoomName(name)) return { kind: "invalidName" };
+        if (isNameTaken(project, name, 0)) return { kind: "nameTaken" };
+        if (!members.every((bot) => isBotOf(project, bot))) return { kind: "botNotFound" };
+        const id = Number(write("insert into room (project, name, created_ms) values (?, ?, ?)", project, name, nowMilliseconds).lastInsertRowid);
+        new Set(members).forEach((bot) => join(id, bot));
+        return { kind: "created", id };
+      }),
+
+    renameRoom: (id, givenName) =>
+      inTransaction(database, () => {
+        const name = normalName(givenName);
+        const room = roomOf(id);
+        if (!room) return "notFound";
+        if (!isValidRoomName(name)) return "invalidName";
+        if (isNameTaken(Number(room["project"]), name, id)) return "nameTaken";
+        write("update room set name = ? where id = ?", name, id);
+        return "renamed";
+      }),
+
+    removeRoom: (id, nowMilliseconds) =>
+      inTransaction(database, () => {
+        if (!roomOf(id)) return "notFound";
+        changeAll("delivery.room = ? and delivery.state = 'waiting'", id, rules.closed("roomRemoved"), nowMilliseconds);
+        write("delete from member where room = ?", id);
+        write("update room set removed_ms = ? where id = ?", nowMilliseconds, id);
+        return "removed";
+      }),
+
+    addMember: (id, bot) =>
+      inTransaction(database, () => {
+        const room = roomOf(id);
+        if (!room) return "roomNotFound";
+        if (!isBotOf(Number(room["project"]), bot)) return "botNotFound";
+        if (exists("select 1 from member where room = ? and bot = ?", id, bot)) return "alreadyMember";
+        join(id, bot);
+        return "added";
+      }),
+
+    removeMember: (room, bot, nowMilliseconds) =>
+      inTransaction(database, () => {
+        if (!write("delete from member where room = ? and bot = ?", room, bot).changes) return "notFound";
+        const waiting = one("select id from delivery where room = ? and bot = ? and state = 'waiting'", room, bot);
+        if (waiting) changeAll("delivery.id = ?", Number(waiting["id"]), rules.closed("leftRoom"), nowMilliseconds);
+        return "removed";
+      }),
+
+    saveMessage: ({ room, text }, nowMilliseconds) =>
+      inTransaction(database, () => {
+        if (!roomOf(room)) return { kind: "roomNotFound" };
+        const saved = queue.post({ room, author: { kind: "user" }, text, depth: 0 }, nowMilliseconds);
+        saved.mentions.filter(({ kind }) => kind === "call").forEach(({ bot }) => releasePairsOf(bot, nowMilliseconds));
+        return saved;
+      }),
+
+    callAgain: (delivery) =>
+      inTransaction(database, () => {
+        const row = one("select delivery.*, member.bot as member from delivery left join member on member.room = delivery.room and member.bot = delivery.bot where delivery.id = ? and delivery.room is not null", delivery);
+        if (!row) return { kind: "notFound" };
+        if (row["member"] === null) return { kind: "notMember" };
+        const [room, bot] = [Number(row["room"]), Number(row["bot"])];
+        const refusal = rules.refusalOfCallAgain(row["state"] as DeliveryState, exists("select 1 from delivery where room = ? and bot = ? and ended_ms is null", room, bot));
+        if (refusal) return { kind: refusal };
+        if (!exists("select 1 from mention where carried_by = ?", delivery)) return { kind: "alreadyCalledAgain" };
+        queue.waitAgain(delivery);
+        return queue.deliver(room, bot);
+      }),
+
+    callOverLimit: (message, bot) =>
+      inTransaction(database, () => {
+        const row = one("select mention.kind, message.room, member.bot as member from mention join message on message.id = mention.message left join member on member.room = message.room and member.bot = mention.bot where mention.message = ? and mention.bot = ?", message, bot);
+        if (!row || row["kind"] === "name") return { kind: "notFound" };
+        if (row["kind"] === "call") return { kind: "alreadyCalled" };
+        if (row["member"] === null) return { kind: "notMember" };
+        write("update mention set kind = 'call', waits = 1 where message = ? and bot = ?", message, bot);
+        return queue.deliver(Number(row["room"]), bot);
+      }),
+  };
+}

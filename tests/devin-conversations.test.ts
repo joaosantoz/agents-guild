@@ -176,13 +176,16 @@ test("Devin: a reading sees one moment of the database, and doesn't hold it afte
   assert.deepEqual({ ...devin.database.prepare("pragma wal_checkpoint(truncate)").get() }, { busy: 0, log: 0, checkpointed: 0 });
 });
 
-test("Devin: a reading stops after 64 MB of outputs of tools, and the next one goes on", async (context) => {
-  const output = { role: "tool", content: "x".repeat(40 * 1024 * 1024) };
-  const { read } = world(context, nodesOf(output, output, user("last")));
+test("Devin: a reading stops at 64 MB of outputs of tools, also after one that is longer, and the next one goes on", async (context) => {
+  const limit = 64 * 1024 * 1024;
+  const { devin, read } = world(context, nodesOf(...[limit / 2, limit / 2, limit + 1].map((size) => ({ role: "tool", bytes: size })), user("last")));
+  devin.fillOnRead();
   const first = await read();
-  assert.deepEqual([first.entries, first.position, first.hasMore], [[], "after:1", true]);
+  assert.deepEqual([first.entries, first.position, first.hasMore], [[], "after:2", true]);
   const next = await read(first.position);
-  assert.deepEqual([short(next.entries), next.hasMore], [["received last"], false]);
+  assert.deepEqual([next.entries, next.position, next.hasMore], [[], "after:3", true]);
+  const last = await read(next.position);
+  assert.deepEqual([short(last.entries), last.hasMore], [["received last"], false]);
 });
 
 test("Devin: without an index, a long conversation is read in the same time", async (context) => {

@@ -25,9 +25,11 @@ import { viewsOf } from "./core/terminals/views.ts";
 import { followDailyCopy, type CopyNotice } from "./core/team/daily-copy.ts";
 import { commandInstructions } from "./core/team/instructions.ts";
 import { createLiveTeam, type LiveTeam } from "./core/team/live.ts";
+import { createConversation } from "./core/team/conversation.ts";
 import { createSessions } from "./core/team/sessions.ts";
 import { acceptsTasksAt, followWorkspaces } from "./core/workspaces/live.ts";
 import { CommandSocketError, commandFileOf, openCommandSocket, socketPathOf } from "./http/command.ts";
+import { conversationRoute } from "./http/conversation.ts";
 import { messageRoutes } from "./http/messages.ts";
 import { readPage, type Page } from "./http/page.ts";
 import { workspaceRoutes } from "./http/workspaces.ts";
@@ -172,7 +174,7 @@ async function start(path: string): Promise<void> {
     port: configuration.port,
     access,
     page,
-    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(liveTeam ? teamRoutes(liveTeam, [...programs.keys()]) : [])],
+    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(liveTeam ? teamRoutes(liveTeam, [...programs.keys()]) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : [])],
     sockets: [source.route, attached.route],
     log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
   }).catch((error: unknown) => {
