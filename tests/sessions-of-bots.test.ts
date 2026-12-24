@@ -90,10 +90,10 @@ test("a terminal that appears after its session ended is left over, blocks a sec
   await sessions.look(1);
   const address = appear();
   assert.deepEqual(await sessions.turnOn(1), { kind: "nameInUse", address: "t1" });
-  assert.deepEqual((await sessions.leftOver()).map(({ session }) => session.address), [address]);
+  assert.deepEqual(terminals.live().filter(sessions.isLeftOver).map(({ session }) => session.address), [address]);
   assert.equal(await sessions.closeLeftOver(address), "closed");
   assert.deepEqual(await sessions.turnOn(1), { kind: "turnedOn" });
-  assert.deepEqual(await sessions.leftOver(), []);
+  assert.deepEqual(terminals.live().filter(sessions.isLeftOver), []);
   assert.equal(await sessions.closeLeftOver({ machine: null, terminal: "t2" }), "notLeftOver");
   assert.equal(terminals.live().length, 1);
 });
@@ -262,7 +262,8 @@ test("an hc that doesn't answer ends no session and opens nothing", async (conte
   sessions = await start();
   clock.now += 60 * minute;
   await assert.rejects(sessions.look(1));
-  await sessions.lookAtAll();
+  await assert.rejects(sessions.look(2));
+  assert.deepEqual(sessions.stateOf(1, null), { kind: "stuck", problem: { kind: "terminalsUnavailable" } });
   assert.deepEqual(rows("select id, ended_ms from session"), [[1, null], [2, null]]);
   assert.equal(terminals.opened.length, 2);
 });
@@ -355,7 +356,7 @@ Object.entries(removals).forEach(([state, ending]) => {
 });
 
 test("a bot goes back only to a conversation of its own that has a file", async (context) => {
-  const { start, terminals, files, found, folder } = await world(context);
+  const { start, terminals, files, found, folder, clock } = await world(context);
   const sessions = await start();
   const reopened = async () => {
     const last = terminals.live().find(({ directory }) => directory === join(folder, "ana"));
@@ -368,9 +369,32 @@ test("a bot goes back only to a conversation of its own that has a file", async 
   assert.deepEqual(await reopened(), ["--session-id", "conversation-2"]);
   files.add(`${join(folder, "ana")} conversation-2`);
   files.add(`${join(folder, "ana")} after-clear`);
-  found.conversation = "after-clear";
+  Object.assign(found, { conversation: "after-clear", arrivedAtMilliseconds: clock.now + 1 });
   assert.equal((await sessions.followConversation(1, "mark", 0))?.conversation, "after-clear");
   assert.deepEqual(await reopened(), ["--resume", "after-clear"]);
+});
+
+test("an old mark proves that its message arrived, and only a newer message changes the conversation, also after a restart", async (context) => {
+  const { start, terminals, files, found, folder, clock, rows } = await world(context);
+  let sessions = await start();
+  await sessions.turnOn(1);
+  const see = async (conversation: string, arrivedAtMilliseconds: number) => {
+    files.add(`${join(folder, "ana")} ${conversation}`);
+    Object.assign(found, { conversation, arrivedAtMilliseconds });
+    assert.equal((await sessions.followConversation(1, "mark", 0))?.conversation, conversation);
+    return rows("select conversation from session where ended_ms is null");
+  };
+  assert.deepEqual(await see("before-the-session", clock.now - 1), [["conversation-1"]]);
+  assert.deepEqual(await see("first", clock.now + 1), [["first"]]);
+  assert.deepEqual(await see("after-clear", clock.now + 3), [["after-clear"]]);
+  assert.deepEqual(await see("first", clock.now + 1), [["after-clear"]]);
+  assert.deepEqual(await see("after-clear", clock.now + 2), [["after-clear"]]);
+  terminals.finish("t1", crash);
+  sessions = await start();
+  await sessions.look(1);
+  assert.deepEqual(terminals.opened.at(-1)?.command.slice(1), ["--resume", "after-clear"]);
+  assert.deepEqual(await see("first", clock.now + 2), [["after-clear"]]);
+  assert.deepEqual(await see("later", clock.now + 4), [["later"]]);
 });
 
 test("the conversation of another bot is never saved", async (context) => {
@@ -402,6 +426,47 @@ test("the state of a bot comes from its session and its terminal", async (contex
   assert.equal(state(), "ready");
   assert.equal(sessions.stateOf(1, null)?.kind, "opening");
   assert.equal(sessions.stateOf(9, null), null);
+});
+
+test("a conversation that can't be read opens nothing, and the state says why, without its text", async (context) => {
+  const { start, terminals, unreadable, folder } = await world(context);
+  const sessions = await start();
+  await sessions.turnOn(1);
+  terminals.finish("t1", crash);
+  unreadable.add(join(folder, "ana"));
+  await sessions.look(1);
+  assert.deepEqual(sessions.stateOf(1, null), { kind: "stuck", problem: { kind: "conversationUnreadable" } });
+  await sessions.turnOff(1);
+  assert.deepEqual(await sessions.turnOn(1), { kind: "conversationUnreadable" });
+  assert.deepEqual(sessions.stateOf(1, null), { kind: "off", reason: null });
+  unreadable.clear();
+  assert.deepEqual(await sessions.turnOn(1), { kind: "turnedOn" });
+  assert.equal(terminals.opened.length, 2);
+});
+
+test("a failure that isn't known is shown until a look succeeds", async (context) => {
+  const { start, terminals } = await world(context);
+  const sessions = await start();
+  await sessions.turnOn(1);
+  Object.assign(terminals, { failsRead: new Error("SECRET") });
+  await assert.rejects(sessions.look(1));
+  assert.deepEqual(sessions.stateOf(1, terminals.live()[0] ?? null), { kind: "stuck", problem: { kind: "unexpected" } });
+  terminals.failsRead = null;
+  await sessions.look(1);
+  assert.deepEqual(sessions.stateOf(1, terminals.live()[0] ?? null), { kind: "starting" });
+});
+
+test("hc that answers again takes the failure away, also while the terminal is still looked for", async (context) => {
+  const { start, terminals } = await world(context);
+  terminals.onOpen = () => Promise.reject(doubt());
+  const sessions = await start();
+  await sessions.turnOn(1);
+  terminals.isReachable = false;
+  await assert.rejects(sessions.look(1));
+  assert.equal(sessions.stateOf(1, null)?.kind, "stuck");
+  terminals.isReachable = true;
+  await sessions.look(1);
+  assert.deepEqual(sessions.stateOf(1, null), { kind: "opening" });
 });
 
 test("each bot has its own turn, so a slow one doesn't stop the other", async (context) => {

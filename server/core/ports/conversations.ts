@@ -13,6 +13,7 @@ export type Reading = {
 
 export type Found = {
   readonly conversation: string;
+  readonly arrivedAtMilliseconds: number;
   readonly position: string;
 };
 

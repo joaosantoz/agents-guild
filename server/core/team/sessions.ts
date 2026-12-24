@@ -32,10 +32,10 @@ export type Sessions = {
   readonly turnOff: (bot: number) => Promise<"turnedOff" | "notFound" | "beingRemoved">;
   readonly remove: (bot: number) => Promise<"removed" | "removing" | "notFound">;
   readonly look: (bot: number) => Promise<void>;
-  readonly lookAtAll: () => Promise<void>;
+  readonly needsLook: (bot: number, terminal: Terminal | null) => boolean;
   readonly stateOf: (bot: number, terminal: Terminal | null) => BotState | null;
   readonly followConversation: (bot: number, mark: string, sinceMilliseconds: number) => Promise<Found | null>;
-  readonly leftOver: () => Promise<readonly Terminal[]>;
+  readonly isLeftOver: (terminal: Terminal) => boolean;
   readonly closeLeftOver: (address: Address) => Promise<"closed" | "notLeftOver">;
 };
 
@@ -64,17 +64,29 @@ export function createSessions({ team, store, sessions, terminals, folders, agen
     return other && { kind: "agentInFolder", address: formatAddress(other.session.address) };
   }
 
-  async function open(bot: SessionBot, { agent, conversations }: TeamProgram): Promise<void> {
-    const last = sessions.lastConversation(bot.id);
-    const resumes = last !== null && (await conversations.exists(bot.folder, last));
-    const conversation = resumes ? last : newConversation();
+  async function conversationToResume({ id, folder }: SessionBot, { conversations }: TeamProgram): Promise<string | null> {
+    const last = sessions.lastConversation(id);
+    return last !== null && (await conversations.exists(folder, last)) ? last : null;
+  }
+
+  async function open(bot: SessionBot, program: TeamProgram): Promise<Obstacle | null> {
+    const obstacle = await obstacleOf(bot);
+    if (obstacle) return obstacle;
+    const resumed = await conversationToResume(bot, program).catch(() => undefined);
+    if (resumed === undefined) return { kind: "conversationUnreadable" };
+    await openTerminal(bot, program.agent, resumed);
+    return null;
+  }
+
+  async function openTerminal(bot: SessionBot, agent: TeamAgent, resumed: string | null): Promise<void> {
+    const conversation = resumed ?? newConversation();
     const session = sessions.begin(bot.id, conversation, now());
     const opening = await terminals.open({
       machine: null,
       name: terminalName(team, bot.id),
       directory: bot.folder,
       labels: labelsOf(team, session),
-      command: resumes ? agent.resumeCommand(conversation) : agent.beginCommand(conversation),
+      command: resumed === null ? agent.beginCommand(conversation) : agent.resumeCommand(resumed),
     }).catch((error: unknown) => (error instanceof TerminalsError && error.nothingHappened ? "nothingOpened" : "unconfirmed"));
     if (opening === "nothingOpened") {
       sessions.end(session, now(), null);
@@ -136,13 +148,21 @@ export function createSessions({ team, store, sessions, terminals, folders, agen
       return sessions.turnOff(bot.id, "opened too often");
     }
     const program = programs.get(bot.agent);
-    const obstacle: Problem | null = program ? await obstacleOf(bot) : { kind: "notOpened" };
-    if (obstacle) return void problems.set(bot.id, obstacle);
     problems.delete(bot.id);
-    if (program) await open(bot, program);
+    const problem: Problem | null = program ? await open(bot, program) : { kind: "agentNotConfigured" };
+    if (problem) problems.set(bot.id, problem);
   }
 
   async function settle(id: number): Promise<void> {
+    const before = problems.get(id);
+    await followBot(id).catch((error: unknown) => {
+      problems.set(id, { kind: error instanceof TerminalsError ? "terminalsUnavailable" : "unexpected" });
+      throw error;
+    });
+    if (before && problems.get(id) === before) problems.delete(id);
+  }
+
+  async function followBot(id: number): Promise<void> {
     const bot = sessions.bot(id);
     if (!bot || waitsForSend(bot)) return;
     if (bot.session && (await followSession(bot, bot.session)) === "open") return;
@@ -161,10 +181,7 @@ export function createSessions({ team, store, sessions, terminals, folders, agen
     if (bot.session) return { kind: "stillClosing" };
     const program = programs.get(bot.agent);
     if (!program) return { kind: "agentNotConfigured" };
-    const obstacle = await obstacleOf(bot);
-    if (obstacle) return obstacle;
-    await open(bot, program);
-    return { kind: "turnedOn" };
+    return (await open(bot, program)) ?? { kind: "turnedOn" };
   }
 
   async function turnOff(id: number): Promise<"turnedOff" | "notFound" | "beingRemoved"> {
@@ -195,7 +212,12 @@ export function createSessions({ team, store, sessions, terminals, folders, agen
     turnOff: (id) => inTurn(id, () => turnOff(id)),
     remove: (id) => inTurn(id, () => remove(id)),
     look,
-    lookAtAll: async () => void (await Promise.allSettled(sessions.bots().map(look))),
+    needsLook: (id, terminal) => {
+      const bot = sessions.bot(id);
+      if (!bot) return false;
+      if (problems.has(id) || bot.removingSinceMilliseconds !== null) return true;
+      return bot.isOn ? !bot.session?.terminal || !isSameTerminal(terminal, bot.session.terminal) : bot.session !== null;
+    },
     stateOf: (id, terminal) => {
       const bot = sessions.bot(id);
       return bot && botStateOf(bot, terminal, problems.get(id) ?? null, now());
@@ -204,9 +226,9 @@ export function createSessions({ team, store, sessions, terminals, folders, agen
       const bot = sessions.bot(id);
       const found = (await programs.get(bot?.agent ?? "")?.conversations.find(bot?.folder ?? "", mark, sinceMilliseconds)) ?? null;
       if (!found || !bot?.session) return null;
-      return sessions.saveConversation(bot.session.id, found.conversation) === "saved" ? found : null;
+      return sessions.saveConversation(bot.session.id, found.conversation, found.arrivedAtMilliseconds) === "ofAnotherBot" ? null : found;
     },
-    leftOver: async () => (await terminals.list()).filter(isLeftOver),
+    isLeftOver,
     closeLeftOver: async (address) => {
       const terminal = await terminals.read(address);
       if (!terminal || !isLeftOver(terminal)) return "notLeftOver";
