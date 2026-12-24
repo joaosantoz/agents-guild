@@ -64,6 +64,22 @@ test("a key is typed at once only if the last answer was asked less than 2 s ago
   assert.deepEqual(typed, ["a", "b"]);
 });
 
+test("a key typed when the last answer is more than 1 s old goes at once and asks again", async () => {
+  const { type, typed, asked, clock, answer } = link();
+  type("a");
+  await answer();
+  clock.time += 999;
+  type("b");
+  assert.equal(asked.length, 1);
+  clock.time += 1;
+  type("c");
+  assert.deepEqual([asked.length, typed], [2, ["a", "b", "c"]]);
+  await answer();
+  clock.time += 1999;
+  type("d");
+  assert.deepEqual(typed, ["a", "b", "c", "d"]);
+});
+
 test("the workspace is asked each second only while someone types, for 10 s", async () => {
   const { type, asked, timers, answer, later, links } = link();
   assert.equal(timers.length, 0);

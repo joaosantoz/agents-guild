@@ -72,7 +72,11 @@ export function createLinks({ terminals, now, after }: LinksOptions): Links {
       const link = linkOf(address, address.machine);
       link.typedAt = now();
       keepAsking(link);
-      if (link.held.length === 0 && now() - link.askedAt < freshLinkMilliseconds) return send();
+      const age = now() - link.askedAt;
+      if (link.held.length === 0 && age < freshLinkMilliseconds) {
+        if (age >= checkEvery) void ask(link);
+        return send();
+      }
       link.held.push({ since: now(), send, lose });
       void ask(link);
     },
