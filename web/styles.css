@@ -469,3 +469,86 @@ body:has(.terminals) {
   color: var(--quiet);
   text-align: right;
 }
+
+body:has(.board:not([style*="display: none"])) {
+  max-width: none;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(200px, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+  overflow-x: auto;
+}
+
+.column {
+  margin-top: 0;
+}
+
+.column ul,
+.history {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.column li + li {
+  margin-top: 6px;
+}
+
+button.card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  content-visibility: auto;
+  contain-intrinsic-height: 90px;
+}
+
+.card .name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.review {
+  color: var(--review);
+}
+
+.managers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+dialog.opened {
+  width: min(760px, calc(100vw - 32px));
+}
+
+.opened section {
+  margin-top: 20px;
+}
+
+.text,
+.theirs p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.theirs {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--review);
+  border-radius: 8px;
+}
+
+.history li + li {
+  margin-top: 10px;
+}
+
+.headerActions {
+  display: flex;
+  gap: 10px;
+}

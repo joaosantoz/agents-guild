@@ -1,0 +1,35 @@
+import type { BoardListAnswer, CardAnswer, CardDetailsView } from "../../contract/board.ts";
+import type { ErrorAnswer } from "../../contract/requests.ts";
+import type { Ask } from "../connection.ts";
+
+export type Sent<Answer> =
+  | { readonly kind: "done"; readonly answer: Answer }
+  | { readonly kind: "stale"; readonly card: CardDetailsView }
+  | { readonly kind: "refused"; readonly code: string; readonly message: string }
+  | { readonly kind: "noAnswer" };
+
+async function request<Answer>(ask: Ask, path: string, body?: object): Promise<Sent<Answer>> {
+  try {
+    const response = await ask(`/api/board/${path}`, body);
+    const text = await response.text();
+    const answer: unknown = text ? JSON.parse(text) : null;
+    if (response.ok) return { kind: "done", answer: answer as Answer };
+    const { error, card } = answer as ErrorAnswer & { readonly card?: CardDetailsView };
+    return error.code === "stale" && card ? { kind: "stale", card } : { kind: "refused", code: error.code, message: error.message };
+  } catch {
+    return { kind: "noAnswer" };
+  }
+}
+
+export type BoardRequests = ReturnType<typeof boardRequests>;
+
+export function boardRequests(ask: Ask) {
+  return {
+    list: (project: number, doneShown: number) => request<BoardListAnswer>(ask, `${project}?done=${doneShown}`),
+    card: (project: number, number: number) => request<CardAnswer>(ask, `${project}/cards/${number}`),
+    create: (project: number, body: object) => request<{ readonly card: CardDetailsView }>(ask, `${project}/cards`, body),
+    act: (project: number, number: number, action: string, body: object) => request<{ readonly card: CardDetailsView | null }>(ask, `${project}/cards/${number}/${action}`, body),
+    comment: (project: number, number: number, body: object) => request<null>(ask, `${project}/cards/${number}/comment`, body),
+    setManager: (project: number, bot: number, isManager: boolean) => request<null>(ask, `bots/${bot}/manager`, { project, isManager }),
+  };
+}
