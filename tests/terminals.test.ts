@@ -194,3 +194,30 @@ test("a stop ends hc events, and the lines that had already arrived are left out
   await following.ended;
   assert.equal(count, 1);
 });
+
+test("a message is typed with the condition asked, and only the five errors are a refusal", async (context) => {
+  const session = fakeSession(context);
+  const terminals = createTerminals(session.options);
+  const address = { machine: "vm", terminal: "t1" };
+  const report = (answer: Parameters<typeof answers>[1], onlyIfIdle = false) => {
+    answers(session, answer);
+    return terminals.send(address, "-x\ny", { onlyIfIdle });
+  };
+  const passed = () => JSON.parse(readFileSync(`${session.folder}/arguments`, "utf8"));
+  assert.deepEqual(await report({ output: '{"started":true}' }, true), { kind: "started" });
+  assert.deepEqual(passed(), ["send", "--json", "--if=idle", "--", "vm/t1", "-x\ny"]);
+  assert.deepEqual(await report({ output: '{"started":false}' }), { kind: "unconfirmed" });
+  assert.deepEqual(passed(), ["send", "--json", "--", "vm/t1", "-x\ny"]);
+  assert.deepEqual(await report({ output: '{"started":null}' }), { kind: "unconfirmed" });
+  const refusals = { blocked: "blocked", finished: "finished", not_found: "terminalNotFound", machine_unknown: "machineNotFound", status_mismatch: "notIdle" };
+  for (const [kind, reason] of Object.entries(refusals)) assert.deepEqual(await report({ errorOutput: JSON.stringify({ error: { kind } }), code: 1 }), { kind: "refused", reason });
+  for (const kind of ["unavailable", "config", "invalid_params", "something_new"]) assert.deepEqual(await report({ errorOutput: JSON.stringify({ error: { kind } }), code: 1 }), { kind: "unconfirmed" });
+});
+
+test("a send that takes 10 s is ended and not confirmed", async (context) => {
+  const session = fakeSession(context);
+  answers(session, { waits: true });
+  const started = Date.now();
+  assert.deepEqual(await createTerminals(session.options).send({ machine: null, terminal: "t1" }, "Example", { onlyIfIdle: false }), { kind: "unconfirmed" });
+  assert.ok(Date.now() - started >= 9000);
+});

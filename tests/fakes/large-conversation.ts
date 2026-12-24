@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { createDevinConversations } from "../../server/adapters/devin/conversations.ts";
 import { createClaudeConversations } from "../../server/adapters/claude/conversations.ts";
+import type { Page } from "../../server/core/ports/conversations.ts";
 import { openDevin } from "./devin-database.ts";
 
 const [action = "", home = "", agent = ""] = process.argv.slice(2);
@@ -54,8 +55,20 @@ async function read(): Promise<number> {
 }
 
 const find = async (times: number) => (await Promise.all(Array.from({ length: times }, () => create(home).find(folder, "first", 0)))).filter((found) => ["start", "0:0"].includes(found?.position.replace(/^0:.*/, "0:0") ?? "")).length;
+async function readBack(parts: number): Promise<number> {
+  let count = 0;
+  let next: string | null = null;
+  for (let part = 0; part < parts; part += 1) {
+    const page: Page = await create(home).readPage(folder, "large", next, "back");
+    count += page.entries.length;
+    if (page.older === null) return count;
+    next = page.older;
+  }
+  return count;
+}
+
 const readFive = async () => (await Promise.all(Array.from({ length: 5 }, read))).filter((count) => count === 2).length;
-const actions: Readonly<Record<string, () => Promise<unknown>>> = { make: agent === "devin" ? async () => makeDevin() : make, read, find: () => find(1), findFive: () => find(5), readFive };
+const actions: Readonly<Record<string, () => Promise<unknown>>> = { make: agent === "devin" ? async () => makeDevin() : make, read, find: () => find(1), findFive: () => find(5), readFive, lastTwoParts: () => readBack(2), readBack: () => readBack(Infinity) };
 const started = Date.now();
 const answer = await actions[action]?.();
 console.log(JSON.stringify({ answer, milliseconds: Date.now() - started, peakMebibytes: Math.round(process.resourceUsage().maxRSS / 1024) }));

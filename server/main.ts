@@ -18,6 +18,7 @@ import { followAgents } from "./core/agents/live.ts";
 import { createTasks } from "./core/tasks/tasks.ts";
 import { createBotCreation } from "./core/team/bots.ts";
 import { createTeamCommand } from "./core/team/command.ts";
+import { createMessages } from "./core/messages/messages.ts";
 import { deliveryRules } from "./core/team/queue.ts";
 import { viewsOf } from "./core/terminals/views.ts";
 import { followDailyCopy, type CopyNotice } from "./core/team/daily-copy.ts";
@@ -28,6 +29,7 @@ import { createSessions } from "./core/team/sessions.ts";
 import { acceptsTasksAt, followWorkspaces } from "./core/workspaces/live.ts";
 import { CommandSocketError, commandFileOf, openCommandSocket, socketPathOf } from "./http/command.ts";
 import { conversationRoute } from "./http/conversation.ts";
+import { messageRoutes } from "./http/messages.ts";
 import { readPage, type Page } from "./http/page.ts";
 import { workspaceRoutes } from "./http/workspaces.ts";
 import { createAccess, startServer } from "./http/server.ts";
@@ -139,7 +141,8 @@ async function start(path: string): Promise<void> {
   const access = createAccess(configuration.allowedOrigins);
   const source = createStateSource({ read: () => applicationStateOf(liveAgents, liveWorkspaces), after });
   const terminals = createTerminals({ command: configuration.hc, environment: process.env });
-  const attached = createTerminalSockets(viewsOf(terminals));
+  const messages = createMessages({ terminals, agents, isReachable: (machine) => machine === null || liveAgents.machineState(machine) === "connected", onChange: source.changed });
+  const attached = createTerminalSockets(viewsOf(terminals, messages.typed));
   const { repositories } = configuration;
   const tasks = createTasks({
     repositories,
@@ -169,14 +172,14 @@ async function start(path: string): Promise<void> {
     port: configuration.port,
     access,
     page,
-    routes: [...taskRoutes(tasks, options), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(liveTeam ? teamRoutes(liveTeam, [...programs.keys()]) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : [])],
+    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(liveTeam ? teamRoutes(liveTeam, [...programs.keys()]) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : [])],
     sockets: [source.route, attached.route],
     log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
   }).catch((error: unknown) => {
     if (codeOf(error) === "EADDRINUSE") throw new StartError(`port: ${configuration.port} is in use by another program.`);
     throw error;
   });
-  const liveAgents = followAgents({ terminals, agents, after, onChange: source.changed });
+  const liveAgents = followAgents({ terminals, agents, after, onChange: source.changed, heldBecause: messages.heldBecause, onCreated: messages.created });
   const liveWorkspaces = configuration.coder && followWorkspaces({
     machines: createMachines({ ...configuration.coder, environment: process.env, timeoutMilliseconds: coderTimeout, turnTimeoutMilliseconds: turnTimeout }),
     agents: liveAgents.agents,

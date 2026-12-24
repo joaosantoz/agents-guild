@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { formatAddress, parseAddress, type Address } from "../../core/ports/address.ts";
-import type { CommandResult, Following, NewTerminal, RemoteCommand, Terminal, TerminalChange, Terminals } from "../../core/ports/terminals.ts";
+import type { CommandResult, Following, NewTerminal, RemoteCommand, SendReport, Terminal, TerminalChange, Terminals } from "../../core/ports/terminals.ts";
 import { attachTerminal } from "./attach.ts";
 import { HcError, type HcOptions, jsonOf, runHc } from "./command.ts";
 import { createEventReader } from "./events.ts";
@@ -11,6 +11,16 @@ const readTimeout = 10_000;
 const openTimeout = 30_000;
 const closeTimeout = 15_000;
 const answerDelay = 15_000;
+const sendTimeout = 10_000;
+const interruptTimeout = 15_000;
+
+const refusals = new Map<string, Extract<SendReport, { kind: "refused" }>["reason"]>([
+  ["blocked", "blocked"],
+  ["finished", "finished"],
+  ["not_found", "terminalNotFound"],
+  ["machine_unknown", "machineNotFound"],
+  ["status_mismatch", "notIdle"],
+]);
 
 function follow({ command, environment }: HcOptions, onChange: (change: TerminalChange) => void): Following {
   const child = spawn(command, ["events", "--json"], { env: environment, stdio: ["ignore", "pipe", "ignore"] });
@@ -80,7 +90,18 @@ async function readTerminal(options: HcOptions, address: Address, signal: AbortS
   return terminal;
 }
 
-export function createTerminals(options: HcOptions): Pick<Terminals, "follow" | "read" | "list" | "machines" | "open" | "close" | "run" | "stopReading" | "attach"> {
+async function send(options: HcOptions, address: Address, text: string, onlyIfIdle: boolean): Promise<SendReport> {
+  const condition = onlyIfIdle ? ["--if=idle"] : [];
+  try {
+    const answer = await runHc(options, ["send", "--json", ...condition, "--", formatAddress(address), text], sendTimeout);
+    return { kind: fieldsOf(answer).started === true ? "started" : "unconfirmed" };
+  } catch (error) {
+    const reason = error instanceof HcError ? refusals.get(error.kind) : undefined;
+    return reason ? { kind: "refused", reason } : { kind: "unconfirmed" };
+  }
+}
+
+export function createTerminals(options: HcOptions): Terminals {
   const reading = new AbortController();
   return {
     follow: (onChange) => follow(options, onChange),
@@ -97,6 +118,10 @@ export function createTerminals(options: HcOptions): Pick<Terminals, "follow" | 
     },
     run: (command) => run(options, command),
     stopReading: () => reading.abort(),
+    send: (address, text, { onlyIfIdle }) => send(options, address, text, onlyIfIdle),
+    interrupt: async (address) => {
+      await runHc(options, ["interrupt", "--json", "--timeout=1", "--", formatAddress(address)], interruptTimeout);
+    },
     open: async (terminal) => {
       if (terminal.command.length < 2) throw new HcError("invalid_params");
       const answer = await runHc(options, openOptions(terminal), openTimeout);

@@ -293,7 +293,7 @@ test("Claude Code: a long copy of a request isn't parsed", async (context) => {
   const run = async (action: string): Promise<{ answer: number; milliseconds: number; peakMebibytes: number }> => JSON.parse((await promisify(execFile)(process.execPath, [program, action, home, kind === devin ? "devin" : "claude"])).stdout);
   const empty = Number(execFileSync(process.execPath, ["-p", "process.resourceUsage().maxRSS / 1024"], { encoding: "utf8" }));
   context.diagnostic(`make: ${(await run("make")).milliseconds} ms`);
-  for (const [action, expected, limit] of [["find", 1, 200], ["findFive", 5, 200], ["read", 2, 200], ["readFive", 5, 300]] as const) {
+  for (const [action, expected, limit] of [["find", 1, 200], ["findFive", 5, 200], ["read", 2, 200], ["readFive", 5, 300], ["lastTwoParts", 1, 200]] as const) {
     const { answer, milliseconds, peakMebibytes } = await run(action);
     context.diagnostic(`${action}: ${milliseconds} ms, ${Math.round(peakMebibytes - empty)} MB above an empty process`);
     assert.equal(answer, expected);
