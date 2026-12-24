@@ -8,7 +8,7 @@ import { openTeam, type OpenTeam } from "../server/adapters/sqlite/team.ts";
 import { type Address, formatAddress } from "../server/core/ports/address.ts";
 import { type Conversations, type Entry, marksIn } from "../server/core/ports/conversations.ts";
 import type { ReportedStatus, SendReport, Terminal } from "../server/core/ports/terminals.ts";
-import { createDelivering, type Delivering } from "../server/core/team/delivering.ts";
+import { createDelivering, type Delivering, type DeliveringOptions } from "../server/core/team/delivering.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { labelsOf } from "../server/core/team/rules.ts";
 import { createSessions } from "../server/core/team/sessions.ts";
@@ -52,6 +52,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   const errors: string[] = [];
   const typed = new Set<string>();
   const uses = new Map<string, number>();
+  const boxes: { of: DeliveringOptions["boxOf"] } = { of: ({ address }) => ({ wasStopped: false, hasTypedText: typed.has(formatAddress(address)), uses: uses.get(formatAddress(address)) ?? 0 }) };
   const broken = { conversations: false };
   const during = { read: (): unknown => null };
   const timers = new Set<{ readonly at: number; readonly run: () => void }>();
@@ -94,7 +95,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     const live = createSessions({ team: id, store, sessions, terminals, folders: createFolders(), agents: [agent], programs, now: () => clock.now, newConversation: () => assert.fail() });
     delivering = createDelivering({
       team: id, sessions, queue, live, terminals, programs,
-      boxOf: ({ address }) => ({ hasTypedText: typed.has(formatAddress(address)), uses: uses.get(formatAddress(address)) ?? 0 }),
+      boxOf: (session) => boxes.of(session),
       now: () => clock.now,
       after: (milliseconds, run) => {
         const timer = { at: clock.now + milliseconds, run };
@@ -140,7 +141,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   const status = (bot: number, state: State) => terminals.change(terminalOf(bot), { status: { state, program: "claude", blockedKind: null, message: null }, statusChangedAtMilliseconds: clock.now });
 
   return {
-    clock, terminals, conversations, errors, typed, uses, broken, during, timers, start, stop, settle, look, tell, status, openBot, terminalOf, path,
+    clock, terminals, conversations, errors, typed, uses, boxes, broken, during, timers, start, stop, settle, look, tell, status, openBot, terminalOf, path,
     team: opened, loop, talk: (bot: number) => talk(placeOf(bot)),
     lookAtAll: async () => {
       loop().lookAtAll();

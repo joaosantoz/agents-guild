@@ -84,7 +84,7 @@ async function serve(root, program, point) {
   };
   const delivering = createDelivering({
     team: team.id, sessions: team.sessions, queue, live: sessions, terminals: { read: terminals.read, send }, programs,
-    boxOf: () => ({ hasTypedText: false, uses: 0 }),
+    boxOf: () => ({ wasStopped: false, hasTypedText: false, uses: 0 }),
     now: Date.now,
     after: (milliseconds, run) => {
       const timer = setTimeout(run, milliseconds);

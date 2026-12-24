@@ -7,7 +7,7 @@ import { type PairLimit, pairLimitOf, pairWindowMilliseconds } from "./pairs.ts"
 import { callsOf, refusalOfCallAgain } from "./room-calls.ts";
 import { roomTextOf } from "./room-text.ts";
 
-export type Seen = Pick<Situation, "hasTypedText" | "terminal" | "status"> & { readonly session: number; readonly isReady: boolean };
+export type Seen = Pick<Situation, "hasTypedText" | "terminal" | "status"> & { readonly session: number; readonly isReady: boolean; readonly wasStopped?: boolean };
 
 export const deliveryRules: TeamRules = {
   cancelledByAuthor: (delivery, now) => afterEvent(delivery, { kind: "cancelled", by: "author" }, now),
@@ -42,7 +42,7 @@ export function chooseDelivery(line: Line, seen: Seen, mark: string, now: number
     isPaused: line.isPaused,
     bot: line.isBotOn && seen.isReady ? "ready" : "off",
     openDelivery: line.open?.id ?? null,
-    held: line.session.held,
+    held: line.session.held ?? (seen.wasStopped ? "stopped" : null),
     hasTypedText: seen.hasTypedText,
     terminal: seen.terminal,
     status: seen.status,

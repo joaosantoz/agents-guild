@@ -26,7 +26,7 @@ export type Messages = {
   readonly typed: (session: Session, keys: string) => void;
   readonly created: (session: Session) => void;
   readonly heldBecause: (session: Session) => Held | null;
-  readonly boxOf: (session: Session) => { readonly hasTypedText: boolean; readonly uses: number };
+  readonly boxOf: (session: Session) => { readonly wasStopped: boolean; readonly hasTypedText: boolean; readonly uses: number };
 };
 
 export type MessagesOptions = {
@@ -201,7 +201,11 @@ export function createMessages({ terminals, agents, isReachable, answers, onChan
         stopping.delete(key);
       }
     },
-    release: (address, createdAtMilliseconds) => change(`${address} ${createdAtMilliseconds}`, () => ({ ...untouched, isUnconfirmed: false, isKnownBox: true })),
+    release: (address, createdAtMilliseconds) => {
+      const key = `${address} ${createdAtMilliseconds}`;
+      savedHelds.delete(key);
+      change(key, () => ({ ...untouched, isUnconfirmed: false, isKnownBox: true }));
+    },
     typed: (session, keys) => {
       if (!isReply(keys)) changeBox(session, (state) => ({ ...afterKeys(state, keys), uses: state.uses + 1 }));
     },

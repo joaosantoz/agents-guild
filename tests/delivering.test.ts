@@ -652,3 +652,33 @@ test("a paused team has no timer, even when a refused message had a time for its
   await world.look(1);
   assert.equal(world.timers.size, 0);
 });
+
+for (const isSaved of [true, false]) {
+  test(`after "the box is empty", a second Stop or a new text holds the terminal again, ${isSaved ? "in the database" : "even when it couldn't be saved"}`, async (context) => {
+    for (const [key, held] of [["\x1b", "stopped"], ["a", "typed text"]] as const) {
+      const world = await deliveringWorld(context, ["ana"]);
+      const [address, createdAtMilliseconds] = world.rows("select address, terminal_created_ms from session").flat();
+      const session = { address: parseAddress(String(address)) ?? assert.fail(), createdAtMilliseconds: Number(createdAtMilliseconds) };
+      const messages = createMessages({
+        terminals: world.terminals as never, agents: [], isReachable: () => true, answers: async () => true, onChange: () => undefined,
+        ...(isSaved && { onBox: world.team().sessions.saveBox }),
+      });
+      world.boxes.of = isSaved ? () => ({ wasStopped: false, hasTypedText: false, uses: 0 }) : messages.boxOf;
+      const emptyBox = () => {
+        world.team().queue.emptyBox(1);
+        messages.release(String(address), session.createdAtMilliseconds);
+      };
+      messages.typed(session, key);
+      emptyBox();
+      messages.typed(session, key);
+      assert.equal(world.held(1), isSaved ? held : null);
+      world.fromUser("one", 1);
+      await world.look(1);
+      await world.advance(minute);
+      assert.deepEqual([world.terminals.sent.length, world.states()], [0, ["waiting"]]);
+      emptyBox();
+      await world.look(1);
+      assert.equal(world.terminals.sent.length, 1);
+    }
+  });
+}

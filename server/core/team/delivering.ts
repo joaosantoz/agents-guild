@@ -26,7 +26,7 @@ export type DeliveringOptions = {
   readonly live: Pick<Sessions, "stateOf" | "followConversation">;
   readonly terminals: Pick<Terminals, "read" | "send">;
   readonly programs: ReadonlyMap<string, TeamProgram>;
-  readonly boxOf: (session: Session) => { readonly hasTypedText: boolean; readonly uses: number };
+  readonly boxOf: (session: Session) => { readonly wasStopped: boolean; readonly hasTypedText: boolean; readonly uses: number };
   readonly now: () => number;
   readonly after: (milliseconds: number, run: () => void) => () => void;
   readonly newMark: () => string;
@@ -110,11 +110,13 @@ export function createDelivering(options: DeliveringOptions): Delivering {
 
   function seenIn({ bot, program, terminal }: Place, session: BotSession): Seen | null {
     if (!terminal || !session.terminal || !isSameTerminal(terminal, session.terminal)) return null;
+    const box = boxOf(terminal.session);
     const isOurs = hasLabelsOf(terminal, team, session.id);
     return {
       session: session.id,
       isReady: live.stateOf(bot.id, terminal)?.kind === "ready",
-      hasTypedText: boxOf(terminal.session).hasTypedText,
+      wasStopped: box.wasStopped,
+      hasTypedText: box.hasTypedText,
       terminal: isOurs ? whyNoMessageBox({ ...terminal, labels: {} }, true, [program.agent]) : "anotherTerminal",
       status: terminal.status?.state ?? null,
     };
@@ -141,7 +143,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     if (place.wasUsed()) return now() + soon;
     let next: number | null = null;
     const letter = queue.claim(bot.id, (line) => {
-      const canSendLater = !line.isPaused && line.isBotOn && seen.isReady && !line.session?.held && !seen.hasTypedText && !seen.terminal && hasStopped(seen.status);
+      const canSendLater = !line.isPaused && line.isBotOn && seen.isReady && !line.session?.held && !seen.wasStopped && !seen.hasTypedText && !seen.terminal && hasStopped(seen.status);
       next = canSendLater ? timeOfNextTry(line, now()) : null;
       return chooseDelivery(line, seen, newMark(), now());
     }, now());
