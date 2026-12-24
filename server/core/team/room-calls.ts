@@ -27,7 +27,7 @@ export function callsOf({ author, text, depth, members, lastWriter }: NewRoomMes
   return { mentions: [...called.map((bot) => ({ bot, kind: callKind }) as const), ...others.map((bot) => ({ bot, kind: "name" }) as const)], absent: null };
 }
 
-export const depthOfAnswer = (depthsOfCalls: readonly number[]): number => Math.min(...depthsOfCalls) + 1;
+export const depthOfAnswer = (depthsOfCalls: readonly number[]): number => Math.max(...depthsOfCalls) + 1;
 
 export function refusalOfCallAgain({ state, hasCallsToBring, hasOpenCall }: { readonly state: DeliveryState; readonly hasCallsToBring: boolean; readonly hasOpenCall: boolean }): CallAgainRefusal | null {
   if (state !== "failed" && state !== "interrupted") return "turnNotFailed";

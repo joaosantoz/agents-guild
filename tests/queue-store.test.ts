@@ -82,7 +82,7 @@ test("nothing leaves if the session changed, is held or is closed, or if the tea
   assert.equal(claim("m", 1, { status: "working" }), null);
   queue.pause(1);
   assert.equal(claim("m"), null);
-  queue.pause(null);
+  queue.endPause(1);
   writeIn(path, "update session set held = 'stopped' where id = 1");
   assert.equal(claim("m"), null);
   queue.emptyBox(1);
@@ -352,10 +352,11 @@ const held = "insert into pair_hold (first_bot, second_bot, held_ms) values (1, 
 const inRoom = `insert into room (project, name, created_ms) values (1, 'plans', 1); insert into member (room, project, bot, position, joined_after, seen) values (1, 1, 1, 1, 0, 0), (1, 1, 2, 2, 0, 0);
   insert into message (project, author, text, created_ms, room) values (1, 'user', 'a', 1, 1), (1, 'user', 'b', 1, 1); insert into mention (message, bot, position, kind, waits) values (1, 1, 0, 'call', 1), (2, 1, 0, 'call', 1); insert into delivery (message, project, bot, room) values (1, 1, 1, 1);`;
 const sendingInRoom = `${inRoom} insert into mark (text, delivery, kind, sending_ms) values ('one', 1, 'message', 1); update delivery set state = 'sending', session = 1, mark = 'one', sending_ms = 1, read_from = 0, read_to = 1, answer_depth = 1; update mention set waits = 0, carried_by = 1 where message = 1;`;
+const arrivedInRoom = `${sendingInRoom} update delivery set state = 'arrived', arrived_ms = 1; update message set author = 'bot', author_bot = 2 where id = 1; insert into mention (message, bot, position, kind, waits) values (2, 2, 1, 'call', 1); insert into delivery (message, project, bot, room) values (2, 1, 2, 1); update team set counting_since_ms = 1;`;
 const failedInRoom = `${sendingInRoom} update delivery set state = 'failed', ended_ms = 1; update mention set waits = 0;`;
 const overLimit = `${inRoom} delete from delivery; update mention set kind = 'over the limit', waits = 0;`;
 
-([["claim", waiting], ["claim", inRoom], ["arrive", sendingInRoom], ["refuseInRoom", `${sendingInRoom} insert into delivery (message, project, bot, room) values (2, 1, 1, 1);`], ["writeInRoom", inRoom], ["callAgain", failedInRoom], ["callOverLimit", overLimit], ["removeRoom", inRoom], ["fail", sent("arrived")], ["finish", sent("arrived")], ["sendAgain", sent("unconfirmed")], ["remove", sent("arrived")], ["write", held]] as const).forEach(([action, sql]) => test(`${action}${sql.includes("into room") ? " in a room" : ""}: a process killed at any write leaves all of it or nothing`, { timeout: 60_000 }, async (context) => {
+([["claim", waiting], ["claim", inRoom], ["arrive", sendingInRoom], ["answerInRoom", arrivedInRoom], ["refusedInRoom", arrivedInRoom], ["passTurn", arrivedInRoom], ["refuseInRoom", `${sendingInRoom} insert into delivery (message, project, bot, room) values (2, 1, 1, 1);`], ["writeInRoom", inRoom], ["callAgain", failedInRoom], ["callOverLimit", overLimit], ["removeRoom", inRoom], ["fail", sent("arrived")], ["finish", sent("arrived")], ["sendAgain", sent("unconfirmed")], ["remove", sent("arrived")], ["write", held]] as const).forEach(([action, sql]) => test(`${action}${sql.includes("into room") ? " in a room" : ""}: a process killed at any write leaves all of it or nothing`, { timeout: 60_000 }, async (context) => {
   const { path, folder, close } = await team(context);
   writeIn(path, sql);
   await close();

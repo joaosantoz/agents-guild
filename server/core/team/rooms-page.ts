@@ -1,12 +1,12 @@
 import type { RoomPlace, RoomsPageStore, RoomSummary, SavedRoomLine } from "../ports/rooms-page.ts";
 import type { RoomTurnsStore } from "../ports/room-turns.ts";
 import type { RoomStore } from "../ports/rooms.ts";
-import { type RoomTurn, turnsOf } from "./room-turns.ts";
+import { type RoomClock, type RoomTurn, turnsIn } from "./room-turns.ts";
 import { roomsWithoutAnswers } from "./wait-text.ts";
 
 export const mostLines = 50;
 const mostCharacters = 512 * 1024;
-const notCountingYet = null;
+const notCountingYet: RoomClock = { countingSinceMilliseconds: null, isPaused: false, isConnected: true, workOf: () => null };
 
 type Rooms = Pick<RoomStore, "createRoom" | "renameRoom" | "removeRoom" | "addMember" | "removeMember">;
 
@@ -57,12 +57,11 @@ export function createRoomsPage(rooms: Rooms, store: RoomsPageStore & RoomTurnsS
   return {
     summaries: () => {
       try {
-        const messages = Map.groupBy(store.turnMessages(), ({ room }) => room);
-        return store.summaries().map((room) => ({
-          ...room,
-          openCalls: room.openCalls.map(explained),
-          turns: (messages.get(room.id) ?? []).flatMap((message) => turnsOf(message, notCountingYet, now())),
-        }));
+        const lines = new Map(store.roomLines().map((line) => [line.room, line]));
+        return store.summaries().map((room) => {
+          const line = lines.get(room.id);
+          return { ...room, openCalls: room.openCalls.map(explained), turns: line ? turnsIn(line, notCountingYet, now()).turns : [] };
+        });
       } catch {
         return null;
       }

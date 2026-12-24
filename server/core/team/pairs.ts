@@ -10,6 +10,15 @@ export type PairLimit =
   | { readonly kind: "limited"; readonly untilMilliseconds: number }
   | { readonly kind: "held"; readonly sinceMilliseconds: number };
 
+export function limitOfAll(limits: readonly PairLimit[]): PairLimit {
+  const [first = { kind: "free" } as const, ...others] = limits;
+  return others.reduce((loosest, limit) => {
+    if (loosest.kind === "free" || limit.kind === "held") return loosest;
+    if (loosest.kind === "held" || limit.kind === "free") return limit;
+    return limit.untilMilliseconds < loosest.untilMilliseconds ? limit : loosest;
+  }, first);
+}
+
 export function pairLimitOf(sentAtMilliseconds: readonly number[], hold: PairHold | null, now: number): PairLimit {
   if (hold && hold.releasedAtMilliseconds === null) return { kind: "held", sinceMilliseconds: hold.heldAtMilliseconds };
   const released = hold?.releasedAtMilliseconds ?? -Infinity;

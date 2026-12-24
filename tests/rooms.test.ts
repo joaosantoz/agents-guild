@@ -165,6 +165,7 @@ test("what another bot or another room received isn't a repetition", async (cont
   rooms.createRoom({ project: 1, name: "other", members: [1] }, 1);
   write("@bia one");
   receive(1, "m", 2);
+  fail(1, "m");
   writeInRoom(rooms, 2, "@ana");
   receive(2, "n");
   fail(2, "n");
@@ -188,7 +189,7 @@ test("call again that hc refuses goes with the call that waits, although its mes
   const { write, failed, rooms, claim, change, rows } = await room(context);
   write("@ana one");
   failed(1, "m");
-  rooms.callAgain(1);
+  rooms.callAgain(1, 5);
   claim("n");
   write("@ana two");
   change(2, refusedBy("n"));
@@ -410,7 +411,7 @@ test("call again brings every call of the failed turn", async (context) => {
   write("@ana one");
   write("@ana two");
   failed(1, "m");
-  assert.deepEqual(rooms.callAgain(1), { kind: "called", delivery: 2 });
+  assert.deepEqual(rooms.callAgain(1, 5), { kind: "called", delivery: 2 });
   assert.match(claim("n")?.text ?? assert.fail(), /calls-you="yes" maybe-repeated="yes">\n@ana one[\s\S]*calls-you="yes" maybe-repeated="yes">\n@ana two/);
 });
 
@@ -419,11 +420,11 @@ test("a turn that failed again is called again by the last delivery that carried
   write("@ana one");
   write("@ana two");
   failed(1, "m");
-  rooms.callAgain(1);
+  rooms.callAgain(1, 5);
   failed(2, "n");
-  assert.deepEqual(rooms.callAgain(1), { kind: "alreadyCalledAgain" });
+  assert.deepEqual(rooms.callAgain(1, 5), { kind: "alreadyCalledAgain" });
   assert.equal(rows("select * from delivery").length, 2);
-  assert.deepEqual(rooms.callAgain(2), { kind: "called", delivery: 3 });
+  assert.deepEqual(rooms.callAgain(2, 5), { kind: "called", delivery: 3 });
   assert.match(claim("o")?.text ?? assert.fail(), /calls-you="yes" maybe-repeated="yes">\n@ana one[\s\S]*calls-you="yes" maybe-repeated="yes">\n@ana two/);
 });
 
@@ -448,7 +449,7 @@ test("a call over the limit from before the bot joined again calls it", async (c
   rooms.removeMember(1, 1, 3);
   rooms.addMember(1, 1);
   write("@ana new");
-  assert.deepEqual(rooms.callOverLimit(1, 1), { kind: "joinedWaitingCall", delivery: 1 });
+  assert.deepEqual(rooms.callOverLimit(1, 1, 5), { kind: "joinedWaitingCall", delivery: 1 });
   assert.match(claim("m")?.text ?? assert.fail(), /calls-you="yes">\n@ana old[\s\S]*calls-you="yes">\n@ana new/);
 });
 
@@ -502,7 +503,7 @@ test("send again of an older call puts it in the call that waits", async (contex
   const { write, failed, rooms, claim, change, receive, queue } = await room(context);
   write("@ana one");
   failed(1, "m");
-  rooms.callAgain(1);
+  rooms.callAgain(1, 5);
   claim("n");
   change(2, { kind: "sendDoubted" });
   write("@ana two");
@@ -533,14 +534,14 @@ test("send again of a direct message makes a new one outside any room", async (c
 test("call again after a failed turn makes one delivery for two clicks, with the message that called", async (context) => {
   const { write, failed, rooms, receive, change, rows } = await room(context);
   write("@ana one");
-  assert.deepEqual(rooms.callAgain(1), { kind: "turnNotFailed" });
+  assert.deepEqual(rooms.callAgain(1, 5), { kind: "turnNotFailed" });
   failed(1, "m");
   write("two");
-  assert.deepEqual([rooms.callAgain(1), rooms.callAgain(1), rooms.callAgain(9)], [{ kind: "called", delivery: 2 }, { kind: "alreadyCalledAgain" }, { kind: "notFound" }]);
+  assert.deepEqual([rooms.callAgain(1, 5), rooms.callAgain(1, 5), rooms.callAgain(9, 5)], [{ kind: "called", delivery: 2 }, { kind: "alreadyCalledAgain" }, { kind: "notFound" }]);
   assert.match(receive(2, "n"), /calls-you="yes" maybe-repeated="yes">\n@ana one[\s\S]*from="user">\ntwo/);
-  assert.deepEqual(rooms.callAgain(1), { kind: "alreadyCalledAgain" });
+  assert.deepEqual(rooms.callAgain(1, 5), { kind: "alreadyCalledAgain" });
   change(2, { kind: "turnRead", mark: "n", turn: { kind: "stopped" } });
-  assert.deepEqual(rooms.callAgain(2), { kind: "called", delivery: 3 });
+  assert.deepEqual(rooms.callAgain(2, 5), { kind: "called", delivery: 3 });
   assert.deepEqual(rows("select message, answer_depth from delivery where id < 3"), [[1, 1], [1, 1]]);
 });
 
@@ -548,14 +549,14 @@ test("call again is refused when the message was answered later, or when the bot
   const { write, failed, rooms, path, queue, claim } = await room(context);
   write("@ana one");
   failed(1, "m");
-  rooms.callAgain(1);
+  rooms.callAgain(1, 5);
   claim("n");
   writeIn(path, "update delivery set state = 'finished', ended_ms = 1 where id = 2");
-  assert.deepEqual(rooms.callAgain(1), { kind: "alreadyCalledAgain" });
+  assert.deepEqual(rooms.callAgain(1, 5), { kind: "alreadyCalledAgain" });
   rooms.removeMember(1, 1, 3);
-  assert.deepEqual(rooms.callAgain(1), { kind: "notMember" });
+  assert.deepEqual(rooms.callAgain(1, 5), { kind: "notMember" });
   queue.saveUserMessage({ project: 1, to: [1], text: "x" }, 1);
-  assert.deepEqual(rooms.callAgain(3), { kind: "notFound" });
+  assert.deepEqual(rooms.callAgain(3, 5), { kind: "notFound" });
 });
 
 test("call again waits for another call of the bot in the room, which would bring the same messages", async (context) => {
@@ -565,7 +566,7 @@ test("call again waits for another call of the bot in the room, which would brin
   arrive(1, "m");
   write("@ana two");
   fail(1, "m");
-  assert.deepEqual(rooms.callAgain(1), { kind: "anotherCallOpen" });
+  assert.deepEqual(rooms.callAgain(1, 5), { kind: "anotherCallOpen" });
 });
 
 test("a repeated request saves one message, with the same answer, also after the room is removed and the app starts again", async (context) => {
@@ -606,8 +607,8 @@ test("a call over the limit is saved, and the user can make it once", async (con
   const { writeAs, rooms, receive, rows } = await room(context);
   writeAs(bot(2), "@ana and @@cid", 3);
   assert.deepEqual([rows("select bot, kind from mention"), rows("select * from delivery")], [[[1, "over the limit"], [3, "name"]], []]);
-  assert.deepEqual([rooms.callOverLimit(1, 3), rooms.callOverLimit(9, 1)], [{ kind: "notFound" }, { kind: "notFound" }]);
-  assert.deepEqual([rooms.callOverLimit(1, 1), rooms.callOverLimit(1, 1)], [{ kind: "called", delivery: 1 }, { kind: "alreadyCalled" }]);
+  assert.deepEqual([rooms.callOverLimit(1, 3, 5), rooms.callOverLimit(9, 1, 5)], [{ kind: "notFound" }, { kind: "notFound" }]);
+  assert.deepEqual([rooms.callOverLimit(1, 1, 5), rooms.callOverLimit(1, 1, 5)], [{ kind: "called", delivery: 1 }, { kind: "alreadyCalled" }]);
   assert.match(receive(1, "m"), /calls-you="yes">\n@ana and/);
   assert.deepEqual(rows("select answer_depth from delivery"), [[4]]);
 });
@@ -616,17 +617,17 @@ test("a call over the limit joins the one that waits, also after its message was
   const { write, writeAs, rooms, claim, arrive, fail } = await room(context);
   writeAs(bot(2), "@ana old", 3);
   write("@ana one");
-  assert.deepEqual(rooms.callOverLimit(1, 1), { kind: "joinedWaitingCall", delivery: 1 });
+  assert.deepEqual(rooms.callOverLimit(1, 1, 5), { kind: "joinedWaitingCall", delivery: 1 });
   writeAs(bot(2), "@ana seen", 3);
   claim("m");
-  assert.deepEqual(rooms.callOverLimit(3, 1), { kind: "called", delivery: 2 });
+  assert.deepEqual(rooms.callOverLimit(3, 1, 5), { kind: "called", delivery: 2 });
   arrive(1, "m");
   write("@ana two");
   fail(1, "m");
   assert.match(claim("n")?.text ?? assert.fail(), /calls-you="yes" maybe-repeated="yes">\n@ana seen[\s\S]*calls-you="yes">\n@ana two/);
   writeAs(bot(2), "@ana last", 3);
   rooms.removeMember(1, 1, 3);
-  assert.deepEqual(rooms.callOverLimit(5, 1), { kind: "notMember" });
+  assert.deepEqual(rooms.callOverLimit(5, 1, 5), { kind: "notMember" });
 });
 
 test("a room that is removed, a bot that leaves and a removed bot cancel the calls that wait, with the reason", async (context) => {
@@ -678,14 +679,6 @@ test("a second call after joining doesn't say again that the bot has just joined
   change(1, { kind: "terminalEnded", mark: "m", turn: { kind: "failed", reason: null, isTemporary: true } });
   write("@ana two");
   assert.doesNotMatch(receive(2, "n"), /just joined/);
-});
-
-test("an answer of a room is refused until rooms receive answers, and nothing changes", async (context) => {
-  const { write, receive, change, rows } = await room(context);
-  write("@ana one");
-  receive(1, "m");
-  assert.throws(() => change(1, { kind: "turnRead", mark: "m", turn: { kind: "finished", answer: "Hello" } }), /belongs to a room/);
-  assert.deepEqual([rows("select state from delivery"), rows("select count(*) from message")], [[["arrived"]], [[1]]]);
 });
 
 test("a bot that wrote in a room gets no direct notice about its calls", async (context) => {
