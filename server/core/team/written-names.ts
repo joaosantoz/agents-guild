@@ -7,7 +7,8 @@ const linksAndAddresses = /\[[^[\]\n]*\](?:\([^()\n]*\)|\[[^[\]\n]*\]|:)|<[^<>\s
 const startOfName = /(?<![\p{L}\p{N}\p{M}_./\\-])@@?(?=[^\s@])/gu;
 const restOfWord = /^(?:[\p{L}\p{N}\p{M}_@]|[-/]+[\p{L}\p{N}_])/u;
 
-const hidden = (text: string): string => text.replaceAll(/[^\n]/g, " ");
+const hiddenBreak = "\v";
+const hidden = (text: string): string => text.replaceAll(/[^\n\v]/g, " ").replaceAll("\n", hiddenBreak);
 
 function withoutBlocks(text: string): string {
   let fence: string | null = null;
@@ -58,17 +59,24 @@ function nameAt(text: string, names: readonly string[]): string | null {
 }
 
 export function placesOfNames(text: string, names: readonly string[]): readonly PlacedName[] {
-  const shown = readable(normalName(text));
+  const shown = readable(normalName(text).replaceAll(hiddenBreak, " "));
   const longest = Math.max(0, ...names.map((name) => name.length));
+  const breaks = /[\n\v]/g;
+  const breakAfter = (start: number): number => {
+    breaks.lastIndex = start;
+    return breaks.exec(shown)?.index ?? Infinity;
+  };
   let line = 0;
   let lineStart = 0;
+  let nextBreak = breakAfter(0);
   return [...shown.matchAll(startOfName)].flatMap(({ 0: signs, index }) => {
     const start = index + signs.length;
     const name = nameAt(shown.slice(start, start + longest + 10), names);
     if (name === null) return [];
-    for (let end = shown.indexOf("\n", lineStart); end !== -1 && end < index; end = shown.indexOf("\n", lineStart)) {
+    while (nextBreak < index) {
       line += 1;
-      lineStart = end + 1;
+      lineStart = nextBreak + 1;
+      nextBreak = breakAfter(lineStart);
     }
     return [{ name, calls: signs === "@", line, column: index - lineStart }];
   });

@@ -82,16 +82,23 @@ test("the call is the last paragraph that names the user, whole", () => {
   assert.equal(callIn("Done.\n\n@zoe one?\n\nSome more\ntext, @Zoe: which\none?\n \nThe end"), "Some more\ntext, @Zoe: which\none?");
   assert.equal(callIn("Nothing to ask"), null);
   assert.equal(callIn("`a\nb`\n@zoe after code of two lines"), "`a\nb`\n@zoe after code of two lines");
+  assert.equal(callIn("a\vb\n@zoe after another sign"), "a\vb\n@zoe after another sign");
   assert.equal(callIn("```\ncode\n\n```\n\n@zoe here"), "@zoe here");
 });
 
 test("a name in code, in a quote, in a link or as @@name is no call", () => {
-  ["`@zoe`", "```\n@zoe\n```", "> @zoe", "@@zoe", "https://example.com/@zoe", "me@zoe", "@zoey", "zoe"].forEach((text) => assert.equal(callIn(text), null, text));
+  ["`@zoe`", "```\n@zoe\n```", "> @zoe", "@@zoe", "https://example.com/@zoe", "me@zoe", "@zoey", "zoe", "[see `a\nb`](@zoe)"].forEach((text) => assert.equal(callIn(text), null, text));
 });
 
 test("the name of a bot that begins with the one of the user calls only the bot", () => {
   assert.equal(callIn("@zoe.b look", ["zoe.b"]), null);
   assert.equal(callIn("@zoe look", ["zoe.b"]), "@zoe look");
+});
+
+test("the names of a very long line are found in time", () => {
+  const start = performance.now();
+  assert.equal(callIn(`${"@ana ".repeat(80_000)}${"x".repeat(400_000)}`), null);
+  assert.ok(performance.now() - start < 5000);
 });
 
 test("a very long paragraph is cut around the name", () => {
