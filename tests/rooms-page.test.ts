@@ -32,7 +32,7 @@ async function page(context: TestContext) {
     write: (text: string) => writeInRoom(rooms, 1, text, (now += 1)),
     sql: (text: string) => writeIn(path, text),
     rows: (text: string) => rowsIn(path, text),
-    claim: (mark: string, session = 1) => queue.claim(session, (line) => chooseDelivery(line, { session, isReady: true, hasTypedText: false, terminal: null, status: "idle" }, mark, now), (now += 10_000)),
+    claim: (mark: string, session = 1) => queue.claim(session, (line) => chooseDelivery(line, { session, deliversRooms: true, isReady: true, hasTypedText: false, terminal: null, status: "idle" }, mark, now), (now += 10_000)),
     part: (where: RoomPlace = { kind: "newest" }) => shown.part(1, where) ?? assert.fail(),
     calls: () => (shown.part(1, { kind: "newest" }) ?? assert.fail()).messages.map(({ calls }) => calls.map(({ bot, delivery, state, reason }) => [bot, delivery, state, reason])),
   };
