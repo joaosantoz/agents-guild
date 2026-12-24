@@ -25,6 +25,7 @@ export type Terminal = {
   readonly end: TerminalEnd | null;
   readonly endsWithProgram: Known;
   readonly isProgramRunning: Known;
+  readonly processId: number | null;
   readonly name: string | null;
   readonly title: string;
   readonly directory: string;

@@ -35,9 +35,9 @@ sessions.forEach(({ name, skip, start }) => {
 
     const address = await terminals.open(newTerminal);
     const terminal = await terminals.read(address);
-    assert.ok(terminal);
+    assert.ok(terminal?.processId);
     assert.deepEqual({ ...terminal, session: null, foregroundProgram: null, foregroundDirectory: null }, {
-      session: null, isLive: true, end: null, endsWithProgram: true, isProgramRunning: true, name: "example", title: "", directory: "/", command: newTerminal.command,
+      session: null, isLive: true, end: null, endsWithProgram: true, isProgramRunning: true, processId: terminal.processId, name: "example", title: "", directory: "/", command: newTerminal.command,
       foregroundProgram: null, foregroundDirectory: null, labels: newTerminal.labels, hasReportedStatus: false, status: null, statusChangedAtMilliseconds: null, turn: 0,
     });
     await until(() => changes.some((change) => change.kind === "replaced" && change.terminal.session.createdAtMilliseconds === terminal.session.createdAtMilliseconds));
