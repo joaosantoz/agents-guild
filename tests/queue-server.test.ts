@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
 import type { ConversationAnswer } from "../contract/conversation.ts";
 import type { QueueView } from "../contract/queue.ts";
-import { run } from "./running.ts";
+import { configure, freePort, root, run } from "./running.ts";
 import { privateSession, realHc, type Session, until } from "./sessions.ts";
 import { rowsIn, writeIn } from "./team-folders.ts";
 
@@ -173,3 +174,39 @@ test("real hc: a box that may have text holds the message until the user says th
   await until(() => states(path)[0] === "finished");
   assert.equal(received("ant", "one"), 1);
 });
+
+for (const [name, command] of [["npm start", ["start"]], ["npm run dev", ["run", "dev"]]] as const) {
+  test(`real hc: Ctrl+C sent to the whole group of ${name} lets a send finish, and the message isn't sent again`, { skip }, async (context) => {
+    const { session, folder, server, received, path } = await teamOf(context, ["ant"]);
+    assert.equal(await server.stop("SIGTERM"), 0);
+    const slowHc = `${folder}/slow-hc`;
+    writeFileSync(slowHc, `#!/bin/sh\nif [ "$1" != send ]; then exec '${session.options.command}' "$@"; fi\ntouch '${folder}/began'\nsleep 1\n'${session.options.command}' "$@"\ncode=$?\ntouch '${folder}/sent'\nexit $code\n`);
+    chmodSync(slowHc, 0o700);
+    const port = await freePort();
+    const origin = `http://127.0.0.1:${port}`;
+    const configuration = configure(session, { hc: slowHc, port, allowedOrigins: [origin], team: { folder: `${folder}/team` }, agents: { claude: [`${folder}/bin/claude`, folder] } });
+    const npm = spawn("npm", [...command, "--silent", "--", configuration], { cwd: root, env: session.options.environment, stdio: ["ignore", "pipe", "ignore"], detached: true });
+    const group = npm.pid ?? assert.fail("npm didn't start");
+    const members = () => execFileSync("ps", ["-A", "-o", "pid=,pgid="], { encoding: "utf8" }).split("\n").map((line) => line.trim().split(/\s+/).map(Number)).filter(([, id]) => id === group).map(([pid = 0]) => pid);
+    const end = async () => members().forEach((pid) => process.kill(pid, "SIGKILL"));
+    session.servers.push(end);
+    context.after(end);
+    let output = "";
+    npm.stdout.on("data", (data) => void (output += data));
+    await until(() => output.includes("#token="));
+    const headers = { Authorization: `Bearer ${/#token=(\S+)/.exec(output)?.[1]}`, Origin: origin, "Content-Type": "application/json" };
+    for (let tries = 0; (await fetch(`${origin}/api/session`, { headers })).status !== 204; tries += 1) {
+      assert.ok(tries < 100);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const response = await fetch(`${origin}/api/team/messages`, { method: "POST", headers, body: JSON.stringify({ request: request(1), project: 1, to: [1], text: "in the middle" }) });
+    assert.equal(response.status, 201);
+    await until(() => existsSync(`${folder}/began`));
+    process.kill(-group, "SIGINT");
+    await until(() => members().length === 0);
+    assert.ok(existsSync(`${folder}/sent`), "the server ended before the send");
+    await serve(context, session);
+    await until(() => states(path)[0] === "finished", () => String(states(path)));
+    assert.deepEqual([states(path), received("ant", "in the middle")], [["finished"], 1]);
+  });
+}
