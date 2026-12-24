@@ -1,12 +1,13 @@
 import { normalName } from "../ports/names.ts";
 
 export type WrittenName = { readonly name: string; readonly calls: boolean };
+export type PlacedName = WrittenName & { readonly line: number; readonly column: number };
 
 const linksAndAddresses = /\[[^[\]\n]*\](?:\([^()\n]*\)|\[[^[\]\n]*\]|:)|<[^<>\s]+>|\b(?:[a-z][a-z+.-]{0,20}:\/\/|www\.)\S+/gi;
 const startOfName = /(?<![\p{L}\p{N}\p{M}_./\\-])@@?(?=[^\s@])/gu;
 const restOfWord = /^(?:[\p{L}\p{N}\p{M}_@]|[-/]+[\p{L}\p{N}_])/u;
 
-const hidden = (text: string): string => " ".repeat(text.length);
+const hidden = (text: string): string => text.replaceAll(/[^\n]/g, " ");
 
 function withoutBlocks(text: string): string {
   let fence: string | null = null;
@@ -56,12 +57,21 @@ function nameAt(text: string, names: readonly string[]): string | null {
   return found !== undefined && another === undefined ? found : null;
 }
 
-export function namesIn(text: string, names: readonly string[]): readonly WrittenName[] {
+export function placesOfNames(text: string, names: readonly string[]): readonly PlacedName[] {
   const shown = readable(normalName(text));
   const longest = Math.max(0, ...names.map((name) => name.length));
+  let line = 0;
+  let lineStart = 0;
   return [...shown.matchAll(startOfName)].flatMap(({ 0: signs, index }) => {
     const start = index + signs.length;
     const name = nameAt(shown.slice(start, start + longest + 10), names);
-    return name === null ? [] : [{ name, calls: signs === "@" }];
+    if (name === null) return [];
+    for (let end = shown.indexOf("\n", lineStart); end !== -1 && end < index; end = shown.indexOf("\n", lineStart)) {
+      line += 1;
+      lineStart = end + 1;
+    }
+    return [{ name, calls: signs === "@", line, column: index - lineStart }];
   });
 }
+
+export const namesIn = (text: string, names: readonly string[]): readonly WrittenName[] => placesOfNames(text, names).map(({ name, calls }) => ({ name, calls }));

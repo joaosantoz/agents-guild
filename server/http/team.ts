@@ -19,6 +19,7 @@ const done: Answer = { status: 204 };
 const botNotFound = failure(404, "bot_not_found", "This bot doesn't exist anymore.");
 const nameTaken = failure(409, "name_taken", "Another bot of this project has this name.");
 const invalidName = failure(400, "invalid_name", "This name can't be used. It can have up to 50 characters, without spaces or signs that a command would read, and it can't be user, app, list or cancel.");
+const nameOfUser = failure(409, "name_of_user", "This is the name that calls you, so a bot can't have it. The name is team.user in the configuration.");
 const descriptionTooLong = failure(400, "description_too_long", "The description has more than 300 characters.");
 const beingRemoved = failure(409, "being_removed", "This bot is being removed.");
 const terminalsUnavailable = failure(503, "terminals_unavailable", "The terminals didn't answer. Look at the state of the bot before you try again.");
@@ -39,6 +40,7 @@ const creationRefusals: Refusals<CreationRefusal> = {
   projectNotFound: failure(404, "project_not_found", "This project doesn't exist."),
   nameTaken,
   invalidName,
+  nameOfUser,
   descriptionTooLong,
   folderNotFound: failure(400, "folder_not_found", "This folder doesn't exist. Give its whole path."),
   folderOfTeam: failure(409, "folder_of_team", "The folder of the team keeps its database. Choose one outside it that doesn't contain it."),
@@ -170,7 +172,7 @@ export function teamRoutes(team: LiveTeam, queue: TeamQueue): readonly Route[] {
     },
     botRoute("rename", (id, body) => {
       const name = nameOf(fieldsOf(body).name);
-      return name ? { renamed: done, nameTaken, invalidName, notFound: botNotFound }[team.rename(id, name)] : failures.invalidBody;
+      return name ? { renamed: done, nameTaken, invalidName, nameOfUser, notFound: botNotFound }[team.rename(id, name)] : failures.invalidBody;
     }),
     botRoute("describe", (id, body) => {
       const { description } = fieldsOf(body);
