@@ -1,6 +1,13 @@
 import fcntl, json, os, pty, shlex, struct, subprocess, sys, tempfile, termios, threading, time
 
 via, cut, start = sys.argv[1:4]
+CREATED = ".config/herdr-core/config.toml agent.sh received"
+if os.environ.get("MAY_STOP_AND_OVERWRITE") != "yes":
+    sys.exit("This test stops the machine that it reaches and writes its hc configuration. Run it against a throwaway VM, with MAY_STOP_AND_OVERWRITE=yes.")
+look = f'for file in {CREATED}; do [ -e "$file" ] && echo "$file"; done; echo checked'
+found = subprocess.run([*shlex.split(via), look], capture_output=True, text=True, timeout=30).stdout.split()
+if found != ["checked"]:
+    sys.exit(f"Nothing was changed. The machine has files that this test would overwrite, or it can't be reached: {found}")
 AGENT = "printf '\\033]7501;state=working:app=x\\033\\\\'; sleep 1; printf '\\033]7501;state=idle:app=x\\033\\\\'; exec cat >> \"$1\"\n"
 root = tempfile.mkdtemp(prefix="hc-probe.", dir="/tmp")
 for name in ("home", "state", "run"):
@@ -79,7 +86,7 @@ def wait_for(send):
 
 
 say(hc("machine", "add", "--via", via, "--name", "vm", "--session", "probe", "--install", "--json"))
-remote("mkdir -p ~/.config/herdr-core; echo 'draft_wait = 30' > ~/.config/herdr-core/config.toml; cat > agent.sh; rm -f received", AGENT)
+remote("mkdir -p ~/.config/herdr-core; echo 'draft_wait = 30' > ~/.config/herdr-core/config.toml; cat > agent.sh", AGENT)
 time.sleep(3)
 opened = json.loads(hc("run", "--bg", "--json", "--no-parent", "--on", "vm", "--", "/bin/sh", "agent.sh", "received"))
 address = opened["address"]
@@ -105,7 +112,8 @@ say(f"a send to the old address after: {hc('send', '--json', '--', address, 'AFT
 time.sleep(3)
 say(f"the agent received {remote('cat received 2>/dev/null')!r}")
 events.kill()
+remote(f"rm -f {CREATED}")
 hc("machine", "rm", "vm")
 hc("server", "stop")
-print(f"private folder {root}")
+print(f"private folder {root}", flush=True)
 os._exit(0)

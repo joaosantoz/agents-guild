@@ -277,6 +277,7 @@ stateDiagram-v2
   arrived --> finished: the turn is complete in the conversation
   arrived --> failed: the agent ended the turn with an error
   arrived --> interrupted: stopped, or the terminal died before the end
+  arrived --> unconfirmed: the machine stopped, and the mark is gone
   finished --> [*]
   failed --> [*]
   interrupted --> [*]
@@ -308,6 +309,7 @@ sequenceDiagram
 - **`unconfirmed` holds the queue of that bot.** If its text is still in the box, the next message would go out together with it. The queue goes on with proof, or in a new terminal. When the user cancels the message, the session stays held until the user says that the box is empty.
 - **Sending again makes a new delivery.** Only the user does it, and only after one more search for the mark. The old delivery becomes `cancelled` and keeps its mark. If that mark appears later, the screen says that the message arrived late, or twice.
 - **An interrupted turn also holds its session, whoever stopped it.** The queue sees it without knowing about the Stop: the message is in the conversation, the agent stopped, and the turn has no end. The reasons to hold a terminal are saved in its session, so they survive a restart.
+- **`arrived` can go back to `unconfirmed`.** When the machine stops, the conversation may not be on disk yet, and the mark that proved the arrival goes with it. Lines of messages that had already finished can go too, so a bot may come back without remembering them. Their answers stay in the database.
 - **A `failed` turn holds nothing.** The errors 400 and 429 of the API left the box of Claude Code empty. With a hold, a limit of use reached at night would stop the bot until the user came back.
 - **The queue types only in terminals that this server opened for the bot,** and only if they [can receive messages](#which-terminals-receive-messages). It compares `address` and `created_ms` with the session saved in the database.
 - **`sending` is on disk before the text leaves.** The database uses `synchronous = full`.
@@ -372,6 +374,36 @@ A prototype of this queue ran with a stand-in for the agent. It stopped while me
 The same stops with the real Claude Code and the made-up API gave the same states, with one exception. When the whole machine stopped right after `hc send`, message 2 was `unconfirmed`, because the agent died before it wrote the message. That run isn't in the probes.
 
 No message had more than one copy in the conversation. "Unconfirmed" had none, and every other result had one. This doesn't replace the test with the real Droid and Devin and a workspace that stops, which is [gate G2](plan.md#g2-messages-survive-a-stop-of-the-workspace).
+
+#### With the power cut
+
+Killing processes keeps whatever they had already written, synced or not. So the stops were repeated in a Linux VM that was powered off, with the database and the conversation on [LazyFS](https://github.com/dsrhaslab/lazyfs), which forgets what was not synced to disk. It ran on Debian 13 arm64 with Node 24.24.0 and `hc` 0.1.23, with `synchronous = full`. The table shows where message 2 ended up, with a stand-in that syncs its conversation and with one that doesn't.
+
+| When the power was cut | Conversation synced | Conversation not synced |
+| --- | --- | --- |
+| Before `sending` was saved | finished | finished |
+| Between saving and sending | unconfirmed | unconfirmed |
+| Right after `hc send` | interrupted | unconfirmed |
+| After the agent wrote it | interrupted | unconfirmed |
+| After the answer, saved as `arrived` | finished | unconfirmed |
+
+No message was sent twice or typed outside the agent, and `sending` was on disk after each cut that came after it was saved. Without the sync, the conversation also lost the lines of message 1, which had finished. Whether Droid and Devin sync their conversations is not known.
+
+With `synchronous = normal`, the last writes of the database are lost and saved messages go back to `waiting`. In 14 of 15 cuts a message went out twice, and in the other one the database came back malformed, which was not investigated.
+
+#### What `hc` shows over SSH
+
+The VM was stopped while a send waited for typed text, once by force and once with a clean stop.
+
+| Moment | What `hc` said |
+| --- | --- |
+| The VM stops | the send ended with `unavailable`, exit code 5 |
+| While it is stopped | `hc machine ls` showed `unreachable`, after a few seconds of `connecting` in the forced stop. `hc ls` left its terminals out. `get` and `send` gave `unavailable` |
+| After it starts | the machine was `connected` again, between 1 and 39 s later in three runs, with a `missed` event. The terminal was `finished`, and a send to it was refused with `finished` |
+
+The agent received nothing.
+
+These tests have limits. The VM shares its kernel with the host, so only the files on LazyFS lose what was not synced, and the state of `hc` did not go through a real loss of power. LazyFS imitates the disk. The stand-in looks for the number of the message, not for a random mark. The send was cut while it waited, not while it typed. Droid, Devin and Coder were not tested.
 
 ## Data of the team
 
@@ -542,10 +574,10 @@ MAY_POWER_OFF=yes node queue-after-a-machine-stop.mjs before after-send sync ful
 MAY_POWER_OFF=yes node queue-after-a-machine-stop.mjs after after-send sync full
 ```
 
-The second runs outside the VM and reaches it over SSH. It takes the SSH command, the command that stops the VM and the one that starts it.
+The second runs outside the VM and reaches it over SSH. It takes the SSH command, the command that stops the VM and the one that starts it. It writes `~/.config/herdr-core/config.toml`, `agent.sh` and `received` on the VM, refuses to start if one of them exists, and removes them at the end.
 
 ```sh
-python3 remote/stop.py "ssh -F <config> <host>" "<stop>" "<start>"
+MAY_STOP_AND_OVERWRITE=yes python3 remote/stop.py "ssh -F <config> <host>" "<stop>" "<start>"
 ```
 
 On Linux, `node-pty` 1.1.0 compiled without a download, with the headers that come with Node (`npm_config_nodedir=/usr/local`), and the result ran on a system without a compiler. It has to be compiled on a system with the same `glibc` as the workspace, or an older one.
