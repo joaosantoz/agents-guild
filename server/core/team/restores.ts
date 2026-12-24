@@ -2,11 +2,11 @@ import type { RestoredMessage, RestoreStore, SavedRestore, SentRestored } from "
 
 const mostMessages = 50;
 
-export type RestoredLine = Omit<RestoredMessage, "bot" | "room"> & {
+export type RestoredLine = Omit<RestoredMessage, "bot" | "room" | "isInLaterCopy"> & {
   readonly bot: string;
   readonly room: string | null;
-  readonly isBotOn: boolean;
-  readonly cannotSendBecause: "alreadySent" | "inDoubt" | "botRemoved" | "roomRemoved" | "leftRoom" | "roomsWithoutAnswers" | null;
+  readonly botId: number;
+  readonly cannotSendBecause: "alreadySent" | "inLaterCopy" | "inDoubt" | "botRemoved" | "roomRemoved" | "leftRoom" | "roomsWithoutAnswers" | null;
 };
 
 export type TeamRestores = {
@@ -18,17 +18,18 @@ export type TeamRestores = {
 
 export type RestoresOptions = { readonly store: RestoreStore; readonly onChange: () => void; readonly now: () => number };
 
-function obstacleOf({ outcome, isSentAgain, bot, room }: RestoredMessage): RestoredLine["cannotSendBecause"] {
-  if (outcome === "inDoubt") return "inDoubt";
+function obstacleOf({ outcome, isSentAgain, isInLaterCopy, bot, room }: RestoredMessage): RestoredLine["cannotSendBecause"] {
+  if (isInLaterCopy) return "inLaterCopy";
   if (isSentAgain) return "alreadySent";
+  if (outcome === "inDoubt") return "inDoubt";
   if (bot.isRemoved) return "botRemoved";
   if (!room) return null;
   if (room.isRemoved) return "roomRemoved";
   return room.hasBot ? "roomsWithoutAnswers" : "leftRoom";
 }
 
-const lineOf = (message: RestoredMessage): RestoredLine => ({
-  ...message, bot: message.bot.name, room: message.room?.name ?? null, isBotOn: message.bot.isOn, cannotSendBecause: obstacleOf(message),
+const lineOf = ({ isInLaterCopy, ...message }: RestoredMessage): RestoredLine => ({
+  ...message, bot: message.bot.name, room: message.room?.name ?? null, botId: message.bot.id, cannotSendBecause: obstacleOf({ ...message, isInLaterCopy }),
 });
 
 export function createTeamRestores({ store, onChange, now }: RestoresOptions): TeamRestores {

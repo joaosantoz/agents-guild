@@ -1,6 +1,7 @@
 import type { RestoredLineView, RestoredMessagesAnswer, RestoreView } from "../../contract/restores.ts";
-import type { QueueView } from "../../contract/queue.ts";
+import type { BotView, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
+import { canTurnOff } from "./text.ts";
 import { messagesText, states, timeText } from "./queue-text.ts";
 
 type Part = { readonly before: number | null; readonly messages: readonly RestoredLineView[]; readonly hasMore: boolean };
@@ -50,7 +51,7 @@ export function createRestoredList(ask: Ask, restore: number, onList: (list: Res
   };
 }
 
-export const queueKey = ({ bots }: QueueView): string => JSON.stringify(bots.map(({ bot, waiting, deliveries }) => [bot, waiting, deliveries.map(({ id, state }) => [id, state])]));
+export const teamKey = ({ queue, bots }: Pick<TeamView, "queue" | "bots">): string => JSON.stringify([bots.map(({ id, name, state }) => [id, name, state.kind]), queue.bots.map(({ bot, waiting, deliveries }) => [bot, waiting, deliveries.map(({ id, state }) => [id, state])])]);
 
 function countsText({ cancelled, inDoubt }: RestoreView): string {
   return [cancelled ? `${messagesText(cancelled)} cancelled` : "", inDoubt ? `${messagesText(inDoubt)} in doubt` : ""].filter(Boolean).join(", ");
@@ -69,6 +70,7 @@ const ended = {
 
 const obstacles: Readonly<Record<NonNullable<RestoredLineView["cannotSendBecause"]>, string | null>> = {
   alreadySent: "You sent it again.",
+  inLaterCopy: "You sent it again, and a later copy changed it. Look at the list of that copy.",
   inDoubt: null,
   botRemoved: "This bot was removed.",
   roomRemoved: "This room was removed.",
@@ -89,13 +91,14 @@ export function restoredText(line: RestoredLineView, now: number) {
     notes: [
       line.cannotSendBecause && obstacles[line.cannotSendBecause],
       line.outcome === "inDoubt" && state === "unconfirmed" ? "It is in the list of the bot, where you can send it again or cancel it." : null,
-      line.isSentAgain && endedBadly.has(state) ? "Write to the bot if it still needs this message." : null,
+      line.cannotSendBecause === "alreadySent" && endedBadly.has(state) ? "Write to the bot if it still needs this message." : null,
       (line.isSentAgain || line.outcome === "inDoubt") && reason ? `Reason: ${reason}` : null,
     ].filter((note) => note !== null),
   };
 }
 
-export function sendRestoredText({ bot, isBotOn }: RestoredLineView): string {
+export function sendRestoredText(bot: BotView | null): string {
+  if (!bot) return "This bot was removed, so the message can't be sent again.";
   const twice = "The bot may have received this message after the copy was made. If it did, it receives it twice.";
-  return isBotOn ? twice : `${twice} ${bot} is off, so the message waits until you turn it on.`;
+  return canTurnOff(bot) ? twice : `${twice} ${bot.name} is off, so the message waits until you turn it on.`;
 }

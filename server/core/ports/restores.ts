@@ -13,12 +13,13 @@ export type RestoredMessage = {
   readonly outcome: "cancelled" | "inDoubt";
   readonly author: Author["kind"];
   readonly authorName: string | null;
-  readonly bot: { readonly id: number; readonly name: string; readonly isOn: boolean; readonly isRemoved: boolean };
+  readonly bot: { readonly id: number; readonly name: string; readonly isRemoved: boolean };
   readonly room: { readonly name: string; readonly isRemoved: boolean; readonly hasBot: boolean } | null;
   readonly text: string;
   readonly createdAtMilliseconds: number;
   readonly now: { readonly state: DeliveryState; readonly reason: string | null };
   readonly isSentAgain: boolean;
+  readonly isInLaterCopy: boolean;
 };
 
 export type SentRestored = { readonly kind: "sent"; readonly delivery: number } | { readonly kind: "notFound" | "botRemoved" | "fromRoom" };

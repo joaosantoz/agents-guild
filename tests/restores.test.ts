@@ -3,12 +3,14 @@ import { copyFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { RestoredLineView, RestoreView } from "../contract/restores.ts";
+import type { BotView } from "../contract/team.ts";
 import { readMigrations } from "../server/adapters/sqlite/migrations.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
+import { afterEvent } from "../server/core/team/delivery.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { createTeamRestores } from "../server/core/team/restores.ts";
 import { closeRestore, sendRestored } from "../web/team/requests.ts";
-import { createRestoredList, noticeText, queueKey, type RestoredList, restoredText, restoreTitle, sendRestoredText } from "../web/team/restored.ts";
+import { createRestoredList, noticeText, type RestoredList, restoredText, restoreTitle, sendRestoredText, teamKey } from "../web/team/restored.ts";
 import { run } from "./running.ts";
 import { fakeSession, until } from "./sessions.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
@@ -91,6 +93,18 @@ test("two presses make one new delivery, and the list shows what happened to it,
   assert.deepEqual(rowsIn(path, "select count(*) from delivery"), [[6]]);
 });
 
+test("a message sent again from the list of the bot is followed to its last delivery", async (context) => {
+  const { path, open } = await teamWith(context, `${people}${messages}${asCopy}`);
+  const { restored, queue } = await open();
+  restored.send(1);
+  writeIn(path, "insert into session (bot, opened_ms) values (1, 9); insert into mark (text, delivery, kind, sending_ms) values ('m6', 6, 'message', 9); update delivery set state = 'unconfirmed', session = 3, mark = 'm6', sending_ms = 9 where id = 6");
+  const sendAgain = (delivery: number) => queue.change(delivery, (saved, time) => afterEvent(saved, { kind: "sentAgain" }, time), 10);
+  [6, 3].forEach(sendAgain);
+  const shown = () => restored.part(1, null)?.messages.map((line) => [line.delivery, line.now.state, line.cannotSendBecause, restoredText(line, now).notes]);
+  const sent = ["waiting", "alreadySent", ["You sent it again."]];
+  assert.deepEqual(shown(), [[3, ...sent], [2, "cancelled", null, []], [1, ...sent]]);
+});
+
 test("a failure while a message is sent again saves nothing", async (context) => {
   const { path, open } = await teamWith(context, `${people}${messages}${asCopy}; create trigger broken before update of sent_again on restored_delivery begin select raise(abort, 'stopped'); end;`);
   const { restored } = await open();
@@ -102,7 +116,6 @@ test("what is in doubt, a message that the copy didn't cancel and a removed bot 
   const { path, open } = await teamWith(context, `${people}${messages}${asCopy}`);
   const { restored } = await open();
   assert.deepEqual([3, 4, 5, 99].map(restored.send), ["notFound", "notFound", "notFound", "notFound"]);
-  assert.equal(restored.part(1, null)?.messages[1]?.isBotOn, false);
   for (const column of ["removing_ms", "removed_ms"]) {
     writeIn(path, `update bot set removing_ms = null; update bot set ${column} = 9 where id = 1`);
     assert.deepEqual([restored.send(1), restored.part(1, null)?.messages[1]?.cannotSendBecause], ["botRemoved", "botRemoved"]);
@@ -138,6 +151,11 @@ test("each restore has its notice, and closing one keeps the other and both list
   assert.deepEqual(restored.list().map(({ id, isSeen }) => [id, isSeen]), [[2, false], [1, true]]);
   assert.equal(restored.part(1, null)?.messages.length, 3);
   assert.deepEqual(restored.part(2, null)?.messages.map(({ delivery, cannotSendBecause }) => [delivery, cannotSendBecause]), [[6, null]]);
+  const inFirst = () => restored.part(1, null)?.messages.at(-1);
+  assert.deepEqual([inFirst()?.cannotSendBecause, restored.send(1)], ["inLaterCopy", "sent"]);
+  restored.send(6);
+  assert.deepEqual([inFirst()?.cannotSendBecause, inFirst()?.now.state], ["alreadySent", "waiting"]);
+  assert.deepEqual(rowsIn(path, "select count(*) from delivery"), [[7]]);
 });
 
 test("a copy made before a message was sent again offers it once more", async (context) => {
@@ -188,7 +206,7 @@ test("a list that can't be read keeps what it had and can be tried again", async
 
 const now = new Date(2026, 0, 5, 14, 0).getTime();
 const restore: RestoreView = { id: 1, restoredAtMilliseconds: now, cancelled: 2, inDoubt: 1, isSeen: false };
-const line: RestoredLineView = { delivery: 1, outcome: "cancelled", author: "user", authorName: null, bot: "ana", isBotOn: true, room: null, text: "x", createdAtMilliseconds: now, now: { state: "cancelled", reason: "restored from a copy, may have been sent" }, isSentAgain: false, cannotSendBecause: null };
+const line: RestoredLineView = { delivery: 1, outcome: "cancelled", author: "user", authorName: null, bot: "ana", botId: 1, room: null, text: "x", createdAtMilliseconds: now, now: { state: "cancelled", reason: "restored from a copy, may have been sent" }, isSentAgain: false, cannotSendBecause: null };
 const plain = (text: string) => text.replaceAll("\u202f", " ");
 
 test("the notice says how many were cancelled and how many are in doubt", () => {
@@ -207,16 +225,21 @@ test("each message of a restored copy says its state and what the user can do", 
   assert.deepEqual(notes({ isSentAgain: true, cannotSendBecause: "alreadySent", now: { state: "failed", reason: "example" } }), ["You sent it again.", "Write to the bot if it still needs this message.", "Reason: example"]);
 });
 
-test("sending a restored message again warns that it can arrive twice, and that a bot that is off waits", () => {
-  assert.match(sendRestoredText(line), /receives it twice\.$/);
-  assert.match(sendRestoredText({ ...line, isBotOn: false }), /twice\. ana is off, so the message waits until you turn it on\.$/);
+const ana: BotView = { id: 1, project: 1, name: "ana", agent: "claude", folder: "/a", description: "", state: { kind: "ready" }, address: "t1" };
+const off: BotView = { ...ana, state: { kind: "off", reason: null }, address: null };
+
+test("sending a restored message again warns that it can arrive twice, and follows what happens to the bot", () => {
+  assert.match(sendRestoredText(ana), /receives it twice\.$/);
+  assert.match(sendRestoredText(off), /twice\. ana is off, so the message waits until you turn it on\.$/);
+  assert.match(sendRestoredText(null), /^This bot was removed/);
 });
 
-const keyOf = (state: "waiting" | "sending", tries: number) => queueKey({ pause: null, bots: [{ bot: 1, waiting: 1, box: null, stoppedByFailures: null, deliveries: [{ id: 1, message: 1, author: { kind: "user" }, roomName: null, text: "x", createdAtMilliseconds: 1, state, waitsBecause: null, reason: null, tries, nextTryAtMilliseconds: null, waysOut: [] }] }] });
+const keyOf = (state: "waiting" | "sending", tries: number, bot = ana) => teamKey({ bots: [bot], queue: { pause: null, bots: [{ bot: 1, waiting: 1, box: null, stoppedByFailures: null, deliveries: [{ id: 1, message: 1, author: { kind: "user" }, roomName: null, text: "x", createdAtMilliseconds: 1, state, waitsBecause: null, reason: null, tries, nextTryAtMilliseconds: null, waysOut: [] }] }] } });
 
-test("the list is read again only when a delivery changes", () => {
+test("the list is read again only when a delivery or a bot changes", () => {
   assert.equal(keyOf("waiting", 0), keyOf("waiting", 1));
   assert.notEqual(keyOf("waiting", 0), keyOf("sending", 0));
+  assert.notEqual(keyOf("waiting", 0), keyOf("waiting", 0, off));
 });
 
 test("false hc: the server shows a restored copy with 2 cancelled and 1 in doubt, and sends one again only after the warning", async (context) => {

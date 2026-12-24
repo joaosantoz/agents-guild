@@ -15,7 +15,7 @@ import ProjectForm from "./ProjectForm.vue";
 import RestoredList from "./RestoredList.vue";
 import { cancelText, deliveryText, giveUpText, goOnText, pauseText, sendAgainText } from "./queue-text.ts";
 import { cancelDelivery, changeBot, changePause, changeTry, closeLeftOver, closeRestore, goOnAfterFailures, releasePair, sayBoxIsEmpty, sendAgainAfterWarning, sendRestored, type Refusal, type Sent } from "./requests.ts";
-import { noticeText, queueKey, restoreTitle, sendRestoredText } from "./restored.ts";
+import { noticeText, restoreTitle, sendRestoredText, teamKey } from "./restored.ts";
 import { botWarning, interruptionText } from "./text.ts";
 
 type DeliveryQuestion = "cancel" | "sendAgain" | "giveUp";
@@ -60,7 +60,7 @@ const asked = computed(() => {
   }
   if (current.kind === "sendRestored") {
     const { line } = current;
-    return { title: `Send this message to ${line.bot} again?`, warning: sendRestoredText(line), text: line.text, action: "Send again", back: "Keep it" };
+    return { title: `Send this message to ${line.bot} again?`, warning: sendRestoredText(known.value?.bots.find(({ id }) => id === line.botId) ?? null), text: line.text, action: "Send again", back: "Keep it" };
   }
   const { id, name } = current.bot;
   if ("delivery" in current) {
@@ -199,7 +199,7 @@ function closeBotForm(next: string | null): void {
         <h3>Restored copies</h3>
         <details v-for="restore in known.restores" :key="restore.id" :open="openRestores.has(restore.id)" @toggle="({ currentTarget }) => showRestore(restore.id, (currentTarget as HTMLDetailsElement).open)">
           <summary>{{ restoreTitle(restore, now) }}</summary>
-          <RestoredList v-if="openRestores.has(restore.id)" :restore="restore" :now="now" :ask="ask" :queue-state="queueKey(known.queue)" @send="(line) => show({ kind: 'sendRestored', line })" />
+          <RestoredList v-if="openRestores.has(restore.id)" :restore="restore" :now="now" :ask="ask" :team-state="teamKey(known)" @send="(line) => show({ kind: 'sendRestored', line })" />
         </details>
       </section>
     </template>

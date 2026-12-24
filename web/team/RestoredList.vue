@@ -4,13 +4,13 @@ import type { RestoredLineView, RestoreView } from "../../contract/restores.ts";
 import type { Ask } from "../connection.ts";
 import { createRestoredList, emptyList, restoredText, type RestoredList } from "./restored.ts";
 
-const { restore, ask, queueState } = defineProps<{ readonly restore: RestoreView; readonly now: number; readonly ask: Ask; readonly queueState: string }>();
+const { restore, ask, teamState } = defineProps<{ readonly restore: RestoreView; readonly now: number; readonly ask: Ask; readonly teamState: string }>();
 const emit = defineEmits<{ send: [line: RestoredLineView] }>();
 
 const list = shallowRef<RestoredList>(emptyList);
 const actions = createRestoredList(ask, restore.id, (next) => (list.value = next));
 onMounted(actions.more);
-watch(() => queueState, actions.refresh);
+watch(() => teamState, actions.refresh);
 </script>
 
 <template>

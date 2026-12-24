@@ -898,7 +898,7 @@ The same transaction saves the restore: its time, the deliveries that it cancell
 The page shows one notice for each restore that cancelled something or left it in doubt, until the user closes it. The notice has the time and the two counts, and the list stays in "Restored copies" after that. The state of the page has only the counts. The list comes from the server in parts of 50.
 
 - **A cancelled message can be sent again, one at a time.** It may have gone out after the copy was made, so the page warns that it can arrive twice, and the server refuses a request without that warning. The number of the new delivery is saved with the old one, in the same transaction, so a second press gets the same delivery.
-- **After that, the list shows the state of the new delivery.** If it fails or is cancelled, the list doesn't send it a second time. The user writes to the bot.
+- **After that, the list shows the state of the new delivery.** It follows the message also when the user sends it again from the list of the bot. If the last one fails or is cancelled, this list doesn't send it a second time, and the user writes to the bot. If a later copy cancelled it, it is in the list of that copy.
 - **A message in doubt stays in the list of its bot,** where the user can send it again or cancel it.
 - **A removed bot has no button.** For a bot that is off, the message is saved and waits until the bot is on.
 - **A call of a room counts, but can't be sent again yet,** because bots don't answer in rooms. The list says when the bot left the room or the room was removed.

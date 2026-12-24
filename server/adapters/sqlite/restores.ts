@@ -22,12 +22,13 @@ const messageOf = (row: Row): RestoredMessage => ({
   outcome: row["outcome"] === "cancelled" ? "cancelled" : "inDoubt",
   author: authorOf(row["author"]),
   authorName: textOrNull(row["author_name"]),
-  bot: { id: Number(row["bot"]), name: String(row["bot_name"]), isOn: row["is_on"] === 1, isRemoved: row["is_removed"] === 1 },
+  bot: { id: Number(row["bot"]), name: String(row["bot_name"]), isRemoved: row["is_removed"] === 1 },
   room: row["room_name"] === null ? null : { name: String(row["room_name"]), isRemoved: row["is_room_removed"] === 1, hasBot: row["is_member"] === 1 },
   text: String(row["text"]),
   createdAtMilliseconds: Number(row["created_ms"]),
   now: { state: String(row["state"]) as DeliveryState, reason: [textOrNull(row["reason"]), textOrNull(row["reason_detail"])].filter(Boolean).join(": ") || null },
-  isSentAgain: row["sent_again"] !== null,
+  isSentAgain: row["is_sent_again"] === 1,
+  isInLaterCopy: row["is_in_later_copy"] === 1,
 });
 
 export function createRestoreStore(database: DatabaseSync): RestoreStore {
@@ -45,13 +46,14 @@ export function createRestoreStore(database: DatabaseSync): RestoreStore {
     restoredMessages: (restore, before, most) => {
       if (!one("select 1 from restore where id = ?", restore)) return null;
       return all(
-        `select restored_delivery.delivery, restored_delivery.outcome, restored_delivery.sent_again, delivery.bot,
+        `select restored_delivery.delivery, restored_delivery.outcome, latest.id <> delivery.id as is_sent_again, delivery.bot,
+            latest.id <> delivery.id and exists (select 1 from restored_delivery as other where other.delivery = latest.id) as is_in_later_copy,
             message.author, author.name as author_name, substr(message.text, 1, ${longestListed}) as text, message.created_ms,
-            bot.name as bot_name, bot.is_on, bot.removed_ms is not null or bot.removing_ms is not null as is_removed,
+            bot.name as bot_name, bot.removed_ms is not null or bot.removing_ms is not null as is_removed,
             room.name as room_name, room.removed_ms is not null as is_room_removed, member.bot is not null as is_member,
             latest.state, latest.reason, latest.reason_detail
           from restored_delivery join delivery on delivery.id = restored_delivery.delivery
-          join delivery as latest on latest.id = coalesce(restored_delivery.sent_again, restored_delivery.delivery)
+          join delivery as latest on latest.id = case when delivery.room is null then (select max(id) from delivery as later where later.message = delivery.message and later.bot = delivery.bot) else delivery.id end
           join message on message.id = delivery.message join bot on bot.id = delivery.bot
           left join bot as author on author.id = message.author_bot left join room on room.id = delivery.room
           left join member on member.room = delivery.room and member.bot = delivery.bot
