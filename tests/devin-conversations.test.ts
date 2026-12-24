@@ -178,7 +178,7 @@ test("Devin: a reading sees one moment of the database, and doesn't hold it afte
 
 test("Devin: a reading stops at 64 MB of outputs of tools, also after one that is longer, and the next one goes on", async (context) => {
   const limit = 64 * 1024 * 1024;
-  const { devin, read } = world(context, nodesOf(...[limit / 2, limit / 2, limit + 1].map((bytes) => ({ role: "tool", content: "output", bytes })), user("last")));
+  const { devin, read } = world(context, nodesOf(...[limit / 2, limit / 2, limit + 1].map((size) => ({ role: "tool", content: "output", bytes: size })), user("last")));
   devin.fillOnRead();
   const first = await read();
   assert.deepEqual([first.entries, first.position, first.hasMore], [[], "after:2", true]);
