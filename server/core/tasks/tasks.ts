@@ -48,6 +48,8 @@ export type Tasks = {
 
 type Creating = { readonly machine: string | null; readonly answered: { readonly address: string | null; readonly atMilliseconds: number } | null };
 
+type Worktree = { readonly path: string; readonly baseCommit: string };
+
 type Plan = { readonly request: TaskRequest; readonly repository: TaskRepository; readonly place: RepositoryPlace; readonly agent: Agent };
 
 const referencePattern = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/;
@@ -110,7 +112,7 @@ export function createTasks({ repositories, agents, worktrees, terminals, accept
     return problem ? failure("invalid", problem) : { request, repository, agent, place: { machine: request.machine, path: repository.path } };
   }
 
-  async function createWorktree({ request, repository, place }: Plan): Promise<string | TaskFailure> {
+  async function createWorktree({ request, repository, place }: Plan): Promise<Worktree | TaskFailure> {
     const { machine, baseReference, branch } = request;
     if (!acceptsTasks(machine)) return placeRefused;
     const base = await worktrees.findBase(place, baseReference);
@@ -122,16 +124,16 @@ export function createTasks({ repositories, agents, worktrees, terminals, accept
     const { path, isTaken } = await worktrees.findFolder(machine, repository.worktreeRoot, branch.replaceAll("/", "-"));
     if (isTaken) return failure("conflict", `The folder of this branch already exists: ${path}. Names that differ only in / and - use the same folder. Use another name.`);
     const creation = await worktrees.create({ repository: place, branch, baseCommit: base.commit, path });
-    return creation.kind === "created" ? path : creationFailure(creation, branch, path);
+    return creation.kind === "created" ? { path, baseCommit: base.commit } : creationFailure(creation, branch, path);
   }
 
-  async function startAgent({ request, repository, agent }: Plan, worktreePath: string): Promise<TaskResult> {
+  async function startAgent({ request, repository, agent }: Plan, { path: worktreePath, baseCommit }: Worktree): Promise<TaskResult> {
     try {
       const address = await terminals.open({
         machine: request.machine,
         name: newName(),
         directory: worktreePath,
-        labels: { [labels.repository]: repository.name, [labels.branch]: request.branch },
+        labels: { [labels.repository]: repository.name, [labels.branch]: request.branch, [labels.base]: baseCommit },
         command: agent.startCommand(request.prompt),
       });
       return { kind: "started", address: formatAddress(address), worktreePath };
@@ -145,7 +147,7 @@ export function createTasks({ repositories, agents, worktrees, terminals, accept
     const plan = planOf(request);
     if ("kind" in plan) return plan;
     const worktree = await inTurn(request.machine, () => createWorktree(plan)).catch(() => checkFailed);
-    return typeof worktree === "string" ? startAgent(plan, worktree) : worktree;
+    return "kind" in worktree ? worktree : startAgent(plan, worktree);
   }
 
   return {
