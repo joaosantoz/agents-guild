@@ -1,0 +1,17 @@
+export type Workspace = {
+  readonly name: string;
+  readonly machine: string;
+  readonly template: string;
+  readonly state: "starting" | "running" | "stopping" | "stopped" | "failed" | "deleting" | "unknown";
+  readonly deletionAtMilliseconds: number | null;
+};
+
+export type WorkspaceList =
+  | { readonly kind: "listed"; readonly workspaces: readonly Workspace[] }
+  | { readonly kind: "unavailable"; readonly instruction: string };
+
+export interface Machines {
+  list(): Promise<WorkspaceList>;
+  turnOn(workspace: string): Promise<void>;
+  turnOff(workspace: string): Promise<void>;
+}

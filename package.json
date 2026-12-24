@@ -1,0 +1,25 @@
+{
+  "name": "agents-guild",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24.24.0" },
+  "scripts": {
+    "build": "vite build",
+    "check": "npm run types && npm run lint && npm test && npm run build",
+    "lint": "oxlint --deny-warnings",
+    "test": "node --test \"tests/**/*.test.ts\"",
+    "types": "tsc --project tsconfig.json && vue-tsc --project web/tsconfig.json"
+  },
+  "dependencies": {
+    "vue": "3.5.48"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@vitejs/plugin-vue": "6.1.2",
+    "oxlint": "1.99.0",
+    "typescript": "6.0.3",
+    "vite": "8.4.6",
+    "vue-tsc": "3.4.4"
+  }
+}
