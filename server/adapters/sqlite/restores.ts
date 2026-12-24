@@ -1,6 +1,7 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import type { DeliveryState } from "../../core/ports/deliveries.ts";
 import type { RestoredMessage, RestoreStore } from "../../core/ports/restores.ts";
+import type { RoomQueue } from "./room-queue.ts";
 import { inTransaction } from "./rows.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
@@ -31,7 +32,7 @@ const messageOf = (row: Row): RestoredMessage => ({
   isInLaterCopy: row["is_in_later_copy"] === 1,
 });
 
-export function createRestoreStore(database: DatabaseSync): RestoreStore {
+export function createRestoreStore(database: DatabaseSync, rooms: Pick<RoomQueue, "sendRestored">): RestoreStore {
   const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
   const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
   const run = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).run(...values);
@@ -53,7 +54,7 @@ export function createRestoreStore(database: DatabaseSync): RestoreStore {
             room.name as room_name, room.removed_ms is not null as is_room_removed, member.bot is not null as is_member,
             latest.state, latest.reason, latest.reason_detail
           from restored_delivery join delivery on delivery.id = restored_delivery.delivery
-          join delivery as latest on latest.id = case when delivery.room is null then (select max(id) from delivery as later where later.message = delivery.message and later.bot = delivery.bot) else delivery.id end
+          join delivery as latest on latest.id = case when delivery.room is null then (select max(id) from delivery as later where later.message = delivery.message and later.bot = delivery.bot) else coalesce(restored_delivery.sent_again, delivery.id) end
           join message on message.id = delivery.message join bot on bot.id = delivery.bot
           left join bot as author on author.id = message.author_bot left join room on room.id = delivery.room
           left join member on member.room = delivery.room and member.bot = delivery.bot
@@ -64,7 +65,7 @@ export function createRestoreStore(database: DatabaseSync): RestoreStore {
 
     closeNotice: (restore, nowMilliseconds) => run("update restore set seen_ms = coalesce(seen_ms, ?) where id = ?", nowMilliseconds, restore).changes > 0,
 
-    sendRestored: (delivery) =>
+    sendRestored: (delivery, nowMilliseconds) =>
       inTransaction(database, () => {
         const saved = one(
           `select restored_delivery.sent_again, delivery.room, bot.removed_ms is not null or bot.removing_ms is not null as is_removed
@@ -74,9 +75,10 @@ export function createRestoreStore(database: DatabaseSync): RestoreStore {
         );
         if (!saved) return { kind: "notFound" };
         if (typeof saved["sent_again"] === "number") return { kind: "sent", delivery: saved["sent_again"] };
-        if (saved["room"] !== null) return { kind: "fromRoom" };
         if (saved["is_removed"] === 1) return { kind: "botRemoved" };
-        const added = Number(run("insert into delivery (message, project, bot) select message, project, bot from delivery where id = ?", delivery).lastInsertRowid);
+        const called = saved["room"] === null ? null : rooms.sendRestored(delivery, Number(saved["room"]), nowMilliseconds);
+        if (called && called.kind !== "called") return called;
+        const added = called?.delivery ?? Number(run("insert into delivery (message, project, bot) select message, project, bot from delivery where id = ?", delivery).lastInsertRowid);
         run("update restored_delivery set sent_again = ? where delivery = ?", added, delivery);
         return { kind: "sent", delivery: added };
       }),

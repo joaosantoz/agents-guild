@@ -10,7 +10,7 @@ import { roomTextOf } from "./room-text.ts";
 import { withoutUser } from "./user-calls.ts";
 import { type OtherWork, type RoomTurns, turnsIn, type TurnWait } from "./room-turns.ts";
 
-export type Seen = Pick<Situation, "hasTypedText" | "terminal" | "status"> & { readonly session: number; readonly isReady: boolean; readonly wasStopped?: boolean; readonly deliversRooms?: boolean; readonly isConnected?: boolean; readonly workOf?: (bot: number) => OtherWork };
+export type Seen = Pick<Situation, "hasTypedText" | "terminal" | "status"> & { readonly session: number; readonly isReady: boolean; readonly wasStopped?: boolean; readonly isConnected?: boolean; readonly workOf?: (bot: number) => OtherWork };
 
 export const deliveryRules: TeamRules = {
   cancelledByAuthor: (delivery, now) => afterEvent(delivery, { kind: "cancelled", by: "author" }, now),
@@ -50,8 +50,7 @@ function limitsOf({ pairs }: Line, now: number): ReadonlyMap<number, PairLimit> 
   return new Map([...pairs].map(([bot, { sentAtMilliseconds, hold }]) => [bot, pairLimitOf(sentAtMilliseconds, hold, now)]));
 }
 
-function turnsOfRooms(line: Line, { deliversRooms = false, isConnected = true, workOf = () => null }: Omit<Seen, "session">, now: number): readonly RoomTurns[] {
-  if (!deliversRooms) return [];
+function turnsOfRooms(line: Line, { isConnected = true, workOf = () => null }: Omit<Seen, "session">, now: number): readonly RoomTurns[] {
   const clock = { countingSinceMilliseconds: line.countingSinceMilliseconds ?? now, isPaused: line.isPaused, isConnected, workOf };
   return line.rooms.map((room) => turnsIn(room, clock, now));
 }
@@ -72,7 +71,6 @@ function obstacleIn(line: Line, seen: Omit<Seen, "session">, limits: ReadonlyMap
     terminal: seen.terminal,
     status: seen.status,
     failedTurnsInRow: failedTurnsInRow(line),
-    deliversRooms: seen.deliversRooms ?? false,
   };
   const waits = new Map<number, TurnWait>(turnsOfRooms(line, seen, now).flatMap((turns) => [...turns.waits]));
   return (delivery) => obstacleOf(delivery, situation, pairLimitIn(line, limits, delivery), now, waits.get(delivery.id) ?? null);
@@ -100,6 +98,6 @@ export function chooseDelivery(line: Line, seen: Seen, mark: string, now: number
     claimed: next && afterEvent(next, { kind: "claimed", session: seen.session, mark }, now),
     holdsPairsWith: [...limits].filter(([bot, { kind }]) => kind === "held" && line.pairs.get(bot)?.hold?.releasedAtMilliseconds !== null).map(([bot]) => bot),
     passes: turnsOfRooms(line, seen, now).flatMap(({ passes }) => passes),
-    startsCount: seen.deliversRooms === true && !line.isPaused && line.rooms.length > 0 && line.countingSinceMilliseconds === null,
+    startsCount: !line.isPaused && line.rooms.length > 0 && line.countingSinceMilliseconds === null,
   };
 }
