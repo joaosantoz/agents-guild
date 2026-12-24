@@ -35,4 +35,5 @@ await openCommandSocket({
   command: createTeamCommand({ store: { ...store, saveMessage }, sessions, terminals: { read }, processes: createProcesses(), board: { ...board, create }, now: Date.now }),
   log: () => undefined,
 });
+process.stdin.on("end", () => process.exit()).resume();
 console.log("ready");
