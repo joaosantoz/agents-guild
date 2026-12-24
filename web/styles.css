@@ -693,7 +693,8 @@ dialog.opened {
   margin-top: 14px;
 }
 
-/* On a wide window the text about the other projects breaks beside the choice, so a new mark doesn't move the page. */
+/* On a wide window the text about the other projects has two lines that never break, so a new mark doesn't move the page.
+   The marks give its width, and a longer name of a project is cut. */
 @media (min-width: 1000px) {
   .withProjects,
   .withProjects .place {
@@ -701,9 +702,34 @@ dialog.opened {
   }
 
   .withProjects h1,
-  .withProjects select,
+  .withProjects .elsewhere,
   .withProjects .headerActions {
     flex-shrink: 0;
+  }
+
+  .withProjects select {
+    min-width: 0;
+  }
+
+  .withProjects .place,
+  .withProjects .elsewhere {
+    flex-grow: 1;
+  }
+
+  .elsewhere span {
+    white-space: nowrap;
+  }
+
+  .elsewhere .where,
+  .elsewhere .marks {
+    display: block;
+  }
+
+  .elsewhere .where {
+    width: 0;
+    min-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 

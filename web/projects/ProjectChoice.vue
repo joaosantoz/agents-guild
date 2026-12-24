@@ -14,5 +14,9 @@ const elsewhere = computed(() => elsewhereOf(projects.filter(({ id }) => id !== 
   <select :value="chosen" aria-label="Project" :aria-describedby="elsewhere ? 'elsewhere' : undefined" @change="emit('choose', Number(($event.target as HTMLSelectElement).value))">
     <option v-for="project in projects" :key="project.id" :value="project.id">{{ project.id === chosen ? project.name : optionText(project.name, project) }}</option>
   </select>
-  <p v-if="elsewhere" id="elsewhere" class="details">{{ elsewhere.where }}: <span v-if="elsewhere.waits" class="needsYou">{{ elsewhere.waits }}</span><template v-if="elsewhere.waits && elsewhere.hasNew">, </template><span v-if="elsewhere.hasNew" class="attention">new</span></p>
+  <p v-if="elsewhere" id="elsewhere" class="details elsewhere">
+    <span class="where">{{ elsewhere.where }}:</span>
+    {{ " " }}
+    <span class="marks"><span v-if="elsewhere.waits" class="needsYou">{{ elsewhere.waits }}</span><template v-if="elsewhere.waits && elsewhere.hasNew">, </template><span v-if="elsewhere.hasNew" class="attention">new</span></span>
+  </p>
 </template>
