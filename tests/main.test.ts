@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, cpSync, existsSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, cpSync, existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { once } from "node:events";
 import test, { type TestContext } from "node:test";
@@ -81,6 +81,25 @@ test("a failure of coder leaves the agents on the page, and the log has no token
   assert.match(await page.text(), /<div id="app">/);
   await until(() => log().includes("page 200"));
   assert.ok(log().includes("/api/state 101") && !log().includes(token) && !log().includes("coder.example.com"));
+});
+
+test("a workspace is turned off only with the agents that were seen, and the end of the server ends its commands of coder", async (context) => {
+  const session = fakeSession(context);
+  const answer = (command: string, value: object) => writeFileSync(`${session.folder}/coder-${command}`, JSON.stringify(value));
+  answer("whoami", { output: JSON.stringify([{ url: coder.url }]) });
+  answer("list", { output: JSON.stringify([{ name: "example", latest_build: { status: "running" } }]) });
+  answer("stop", { waits: true });
+  const { origin, token, states, stop } = await run(context, session, { coder });
+  await until(() => states.at(-1)?.workspaces.length === 1);
+  const post = async (action: string, body: object) => (await fetch(`${origin}/api/workspaces/${action}`, { method: "POST", headers: { Origin: origin, Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) })).status;
+  const statuses = [await post("example/stop", {}), await post("example/stop", { agentsSeen: [{}] }), await post("other/stop", { agentsSeen: [] }), await post("example/start", {})];
+  assert.deepEqual(statuses, [400, 400, 404, 409]);
+  assert.equal(await post("example/stop", { agentsSeen: [] }), 202);
+  await until(() => states.at(-1)?.workspaces[0]?.state === "stopping" && readFileSync(`${session.folder}/coder-arguments`, "utf8").includes(`["stop","example","--yes"]`));
+  const pids = readFileSync(`${session.folder}/coder-pids`, "utf8").trim().split("\n").map(Number);
+  assert.ok(pids.some(isAlive));
+  assert.equal(await stop("SIGTERM"), 0);
+  await until(() => !pids.some(isAlive));
 });
 
 test("Coder isn't called without its section in the configuration", async (context) => {

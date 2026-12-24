@@ -15,7 +15,7 @@ After that, a team of bots runs inside the workspace, with rooms, a board, messa
 
 A small Node server runs the `hc` command of Herdr, which keeps the terminals of the agents alive and says what each one is doing. The page is made with Vue and receives the state live. When the page or the server closes, the agents go on.
 
-So far the page shows the agents and the workspaces, live. Terminals, messages, new tasks and turning workspaces on and off come next. The design is written:
+So far the page shows the agents and the workspaces, live, and turns workspaces on and off. Before it turns one off, it lists the agents that may be working there. Terminals, messages and new tasks come next. The design is written:
 
 - [Architecture](docs/architecture.md): the parts of the app, how they talk, what happens when something fails, and the decisions with their costs.
 - [Technical plan](docs/plan.md): the order of the pull requests, the tests, and the checks that can change the design.

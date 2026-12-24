@@ -1,3 +1,5 @@
+import type { AgentReference } from "./state.ts";
+
 export type NewTaskRequest = {
   readonly machine: string | null;
   readonly repository: string;
@@ -27,6 +29,10 @@ export type MessageAnswer =
   | { readonly kind: "waiting" }
   | { readonly kind: "refused"; readonly reason: string }
   | { readonly kind: "unconfirmed" };
+
+export type TurnOffRequest = {
+  readonly agentsSeen: readonly AgentReference[];
+};
 
 export type ErrorAnswer = {
   readonly error: {

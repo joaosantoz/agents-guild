@@ -156,6 +156,74 @@ summary h2 {
   font-size: 13px;
 }
 
+button {
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--page);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.danger {
+  border-color: var(--alert);
+  color: var(--alert);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.problem {
+  color: var(--alert);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.deletion {
+  color: var(--review);
+  font-weight: 600;
+}
+
+dialog {
+  box-sizing: border-box;
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+dialog h2 {
+  overflow-wrap: anywhere;
+}
+
+dialog > p,
+dialog > ul {
+  margin-top: 10px;
+}
+
+dialog .actions {
+  margin-top: 18px;
+}
+
 @media (max-width: 560px) {
   .row {
     flex-direction: column;
@@ -165,5 +233,9 @@ summary h2 {
   .state {
     max-width: none;
     text-align: left;
+  }
+
+  .state .actions {
+    justify-content: flex-start;
   }
 }

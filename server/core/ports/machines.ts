@@ -10,8 +10,11 @@ export type WorkspaceList =
   | { readonly kind: "listed"; readonly workspaces: readonly Workspace[] }
   | { readonly kind: "unavailable"; readonly instruction: string };
 
+export type TurnReport = "accepted" | "notStarted" | "failed" | "unconfirmed";
+
 export interface Machines {
   list(): Promise<WorkspaceList>;
-  turnOn(workspace: string): Promise<void>;
-  turnOff(workspace: string): Promise<void>;
+  turnOn(workspace: string): Promise<TurnReport>;
+  turnOff(workspace: string): Promise<TurnReport>;
+  stop(): void;
 }
