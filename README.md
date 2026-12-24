@@ -69,6 +69,16 @@ If a workspace or the connection stops answering, the app doesn't send what you 
 
 `Stop` appears while the agent works or asks. It presses the stop key of Herdr, which is Esc for an agent that reports its status. Check that the agent stopped. This wasn't tested with Droid or Devin.
 
+## Conversation
+
+In a server with a team, the `Conversation` button of a bot shows what was said in its last conversation, also when the bot is off. It opens at the end. Scroll up and the older parts load, and the line you are reading stays where it is.
+
+New text appears within a few seconds. If you are reading above the end, the page doesn't move and shows a `New text below` button.
+
+Each text says where it came from: typed in the terminal, sent through the app, from a room, or written by the bot. The page shows it as plain text, so HTML and links in it do nothing. It shows only the start of a text over 64 KB and says how long the whole text is.
+
+The page doesn't show the steps of a turn, who sent a message or whether it arrived. It doesn't read work that the bot does in the background, so it can't say if there is any.
+
 ## Board
 
 In a server with a team, the `Board` button shows the cards of the project you choose, in four columns: Backlog, To do, Doing and Done. Each card shows its title, bot and priority. An approved card also shows who approved it, and says so if it changed after that. Done shows the 20 cards that got there last, and `Show more` loads older ones.

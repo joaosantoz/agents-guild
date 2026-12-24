@@ -5,6 +5,7 @@ import AgentList from "./agents/AgentList.vue";
 import { attentionText, receivedTimes, rowsOf, type AgentRow, type ReceivedTimes } from "./agents/rows.ts";
 import { saveSeenTurns, storedTurns, type SeenTurns } from "./agents/seen.ts";
 import { askServer, followServer, serverAt, type Connection } from "./connection.ts";
+import { chosenBot } from "./conversation/chosen.ts";
 import { noticesOf } from "./notices.ts";
 import TaskForm from "./tasks/TaskForm.vue";
 import TeamSection from "./team/TeamSection.vue";
@@ -95,7 +96,7 @@ onUnmounted(() => {
       <p v-else class="empty">Unknown while Coder doesn't answer.</p>
     </section>
     <BoardSection v-if="board !== 'closed' && state.team" v-show="board === 'shown'" :team="state.team" :mark="state.board" :is-shown="board === 'shown'" :ask="ask" />
-    <ConversationSection v-if="state.team" :team="state.team" :ask="ask" />
+    <ConversationSection v-if="state.team && chosenBot !== null" :team="state.team" :ask="ask" />
     <TeamSection v-if="state.team" :team="state.team" :rows="rows" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :now="now" :ask="ask" @open="open" />
     <section>
       <h2>Agents in workspaces</h2>
