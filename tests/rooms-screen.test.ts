@@ -1,0 +1,210 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { RoomCallView, RoomMessagesAnswer, RoomMessageView, RoomTurnView } from "../contract/rooms.ts";
+import { saved, storedDraft, written } from "../web/rooms/draft.ts";
+import { createRoomModel, type Place, type Read, readFrom } from "../web/rooms/model.ts";
+import { roomRequests } from "../web/rooms/requests.ts";
+import { moveAfter } from "../web/rooms/scroll.ts";
+import { isNew, saveTab, see, storedTab } from "../web/rooms/seen.ts";
+import { authorName, callLine, callsText, removeText, roomNotice, turnLine } from "../web/rooms/text.ts";
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const call = (state: RoomCallView["state"], changes: Partial<RoomCallView> = {}): RoomCallView => ({ bot: 1, name: "ana", kind: "call", delivery: 7, state, reason: null, detail: null, ...changes });
+const message = (id: number, ...calls: readonly RoomCallView[]): RoomMessageView => ({ id, atMilliseconds: 0, author: { kind: "user", name: null }, text: `m${id}`, calls });
+const part = (messages: readonly RoomMessageView[], hasMore = false): Read => ({ kind: "done", answer: { messages, hasMore } });
+
+type Asked = { readonly room: number; readonly place: Place; readonly answer: (read: Read) => Promise<unknown> };
+
+function world() {
+  const asked: Asked[] = [];
+  const model = createRoomModel(
+    (room, place) =>
+      new Promise((resolve) => {
+        asked.push({ room, place, answer: (read) => (resolve(read), settle()) });
+      }),
+    (value) => ({ value }),
+  );
+  const last = () => asked.at(-1) ?? assert.fail("nothing was read");
+  const history = () => model.history.value ?? assert.fail("no room");
+  const ids = () => history().messages.map(({ id }) => id);
+  const opened = async (messages: readonly RoomMessageView[] = [message(5), message(6)], hasMore = true, room = 1) => {
+    void model.show(room);
+    await last().answer(part(messages, hasMore));
+  };
+  return { model, asked, last, history, ids, opened };
+}
+
+test("the newest part comes first, then what came after it, and what came before", async () => {
+  const { model, asked, last, ids, history, opened } = world();
+  await opened();
+  assert.deepEqual([asked.map(({ place }) => place), ids()], [[null], [5, 6]]);
+  void model.refresh([]);
+  assert.deepEqual(last().place, { after: 6 });
+  await last().answer(part([message(7)], true));
+  assert.deepEqual(last().place, { after: 7 });
+  await last().answer(part([message(8)]));
+  void model.readOlder();
+  void model.readOlder();
+  assert.deepEqual(last().place, { before: 5 });
+  await last().answer(part([message(3), message(4)]));
+  assert.deepEqual([ids(), history().hasOlder], [[3, 4, 5, 6, 7, 8], false]);
+  void model.readOlder();
+  assert.equal(asked.length, 4);
+});
+
+test("messages whose calls can still change are read again", async () => {
+  const messages = [message(2, call("finished")), message(5, call("arrived")), message(6)];
+  assert.equal(readFrom(messages, []), 4);
+  assert.equal(readFrom(messages, [{ message: 2 }]), 1);
+  assert.equal(readFrom([message(2, call("failed")), message(6)], []), 6);
+  assert.equal(readFrom([], []), 0);
+  const { model, last, history, opened } = world();
+  await opened([message(5, call("waiting")), message(6)]);
+  void model.refresh([]);
+  await last().answer(part([message(5, call("finished")), message(6)]));
+  assert.deepEqual(history().messages.map(({ calls }) => calls.map(({ state }) => state)), [["finished"], []]);
+});
+
+test("a change that arrives during a read is read after it", async () => {
+  const { model, asked, last, ids, opened } = world();
+  await opened();
+  void model.refresh([]);
+  void model.refresh([]);
+  void model.refresh([]);
+  assert.equal(asked.length, 2);
+  await last().answer(part([message(7)]));
+  assert.deepEqual(last().place, { after: 7 });
+  await last().answer(part([]));
+  assert.deepEqual([asked.length, ids()], [3, [5, 6, 7]]);
+});
+
+test("a late answer of one room never shows under another", async () => {
+  const { model, last, ids, history, opened } = world();
+  await opened();
+  void model.refresh([]);
+  const newer = last();
+  void model.readOlder();
+  const older = last();
+  await opened([message(20)], false, 2);
+  await newer.answer(part([message(7)]));
+  await older.answer(part([message(1)]));
+  assert.deepEqual([history().room, ids()], [2, [20]]);
+  void model.refresh([]);
+  assert.deepEqual([last().room, last().place], [2, { after: 20 }]);
+});
+
+test("a failed read is said, keeps the text and goes away with the next one", async () => {
+  const { model, last, ids, history, opened } = world();
+  await opened();
+  void model.refresh([]);
+  await last().answer({ kind: "refused", message: "no" });
+  assert.deepEqual([history().problem, ids()], ["no", [5, 6]]);
+  void model.refresh([]);
+  await last().answer(part([]));
+  assert.equal(history().problem, "");
+});
+
+test("another room goes to the end, older messages keep the line, and new ones follow only at the end", async () => {
+  const { model, last, history, opened } = world();
+  await opened();
+  const first = history();
+  assert.equal(moveAfter(null, first, false), "end");
+  void model.readOlder();
+  await last().answer(part([message(4)]));
+  assert.equal(moveAfter(first, history(), false), "keepLine");
+  const before = history();
+  void model.refresh([]);
+  await last().answer(part([message(7)]));
+  assert.deepEqual([moveAfter(before, history(), false), moveAfter(before, history(), true), moveAfter(history(), history(), false)], ["offer", "end", "stay"]);
+});
+
+function memory(): Storage {
+  const values = new Map<string, string>();
+  return { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => void values.set(key, value), removeItem: (key: string) => void values.delete(key) } as Storage;
+}
+
+test("a message keeps its identifier until it is saved, also after a reload, and a new text has a new one", () => {
+  const storage = memory();
+  let count = 0;
+  const newId = () => `id${(count += 1)}`;
+  const empty = storedDraft(1, storage, newId);
+  const typed = written(1, empty, "hello", storage, newId);
+  assert.equal(written(1, typed, "hello", storage, newId), typed);
+  assert.deepEqual(storedDraft(1, storage, newId), typed);
+  assert.notEqual(written(1, typed, "hello!", storage, newId).id, typed.id);
+  assert.equal(storedDraft(2, storage, newId).text, "");
+  storage.setItem("agents-guild.room-draft.1", JSON.stringify(typed));
+  assert.equal(saved(1, typed, typed, storage, newId).text, "");
+  assert.equal(storedDraft(1, storage, newId).text, "");
+  const later = written(1, typed, "more", storage, newId);
+  assert.equal(saved(1, later, typed, storage, newId), later);
+  assert.equal(storedDraft(1, storage, newId).text, "more");
+});
+
+test("a room is new until it is seen, and the open tab stays", () => {
+  const storage = memory();
+  const room = { id: 1, lastMessage: 4 };
+  assert.equal(isNew(room, storage), true);
+  see(room, storage);
+  assert.deepEqual([isNew(room, storage), isNew({ id: 1, lastMessage: 5 }, storage), isNew({ id: 1, lastMessage: 0 }, storage)], [false, true, false]);
+  assert.equal(storedTab(storage), "chats");
+  saveTab("rooms", storage);
+  assert.equal(storedTab(storage), "rooms");
+});
+
+test("each call says its state and reason, and offers what can be done", () => {
+  assert.deepEqual(callLine(call("arrived")), { text: "ana: answering.", action: null });
+  assert.deepEqual(callLine(call("failed", { reason: "error of the model", detail: "overloaded" })), { text: "ana: failed (error of the model: overloaded).", action: "callAgain" });
+  assert.deepEqual(callLine(call("finished", { reason: "the bot passed" })), { text: "ana: answered (the bot passed).", action: null });
+  assert.deepEqual(callLine(call(null, { kind: "over the limit", delivery: null })), { text: "ana wasn't called: the bots called each other too many times in a row.", action: "call" });
+  assert.equal(callLine(call("waiting", { kind: "over the limit" })).action, null);
+  const states = (["waiting", "sending", "unconfirmed", "interrupted", "cancelled"] as const).map((state) => callLine(call(state)).text);
+  assert.deepEqual(states, ["ana: waiting.", "ana: being sent.", "ana: not confirmed.", "ana: interrupted.", "ana: not answered."]);
+});
+
+const nameOf = (bot: number) => ["ana", "bia"][bot - 1] ?? "?";
+const isOff = (bot: number) => bot === 2;
+
+test("each turn says who answers, who is next, who waits and who was passed over", () => {
+  const lines = ([
+    { kind: "answering", untilMilliseconds: null },
+    { kind: "next", untilMilliseconds: 1 },
+    { kind: "waits", for: 2, untilMilliseconds: null },
+    { kind: "waits", for: null, untilMilliseconds: null },
+    ...(["botOff", "botHeld", "inAnotherTurn", "questionOpen", "noAnswer"] as const).map((because) => ({ kind: "passed", because }) as const),
+  ] as const).map((turn) => turnLine({ ...turn, bot: 1, message: 1 } as RoomTurnView, nameOf));
+  assert.deepEqual(lines, ["ana is answering.", "ana is next.", "ana waits for bia.", "ana waits.", "ana was passed over: it is off.", "ana was passed over: a message to it is held.", "ana was passed over: it is busy with something else.", "ana was passed over: it has a question open.", "ana was passed over: it took too long."]);
+});
+
+test("before the send the page says who answers, also when off, left or removed", () => {
+  assert.equal(callsText({ bots: [1], absent: null }, nameOf, isOff), "Will answer: ana.");
+  assert.equal(callsText({ bots: [2, 1], absent: null }, nameOf, isOff), "Will answer: bia (off), ana. This calls 2 bots, and each one spends a turn.");
+  assert.equal(callsText({ bots: [], absent: { name: "caio", because: "left" } }, nameOf, isOff), "No bot will answer. caio left the room.");
+  assert.equal(callsText({ bots: [], absent: { name: "caio", because: "removed" } }, nameOf, isOff), "No bot will answer. caio was removed.");
+});
+
+test("rooms without bots that can answer say so, and removing one says the calls that wait", () => {
+  assert.deepEqual([roomNotice([], () => true), roomNotice([1, 2], () => true), roomNotice([1, 2], (bot) => bot === 1)], ["This room has no bots.", "Every bot of this room is off.", null]);
+  const open = { bot: 1, delivery: 1, message: 1, state: "waiting", reason: null, detail: null, waitingMessages: 1 } as const;
+  assert.deepEqual([[], [open], [open, open]].map((openCalls) => removeText({ openCalls })), ["The room and its messages can't be read again.", "The room and its messages can't be read again. 1 call hasn't ended.", "The room and its messages can't be read again. 2 calls haven't ended."]);
+  assert.deepEqual([authorName(message(1)), authorName({ author: { kind: "app", name: null } }), authorName({ author: { kind: "bot", bot: 1, name: "ana" } })], ["You", "The app", "ana"]);
+});
+
+test("each request goes to its route, and a refusal keeps the new calls", async () => {
+  const asked: unknown[] = [];
+  const requests = roomRequests(async (path, body) => {
+    asked.push([path, body]);
+    if (path.endsWith("/messages") && body) return Response.json({ error: { code: "calls_changed", message: "changed" }, calls: { bots: [2], absent: null } }, { status: 409 });
+    if (path.endsWith("/remove")) return new Response(null, { status: 204 });
+    return Response.json({ messages: [], hasMore: false } satisfies RoomMessagesAnswer);
+  });
+  await requests.messages(1, null);
+  await requests.messages(1, { before: 3 });
+  await requests.messages(1, { after: 0 });
+  assert.deepEqual(await requests.send(1, { id: "i", text: "t", bots: [] }), { kind: "refused", message: "changed", calls: { bots: [2], absent: null } });
+  assert.deepEqual(await requests.removeMember(1, 2), { kind: "done", answer: null });
+  await requests.callAgain(4);
+  await requests.callOverLimit(5, 2);
+  assert.deepEqual(asked, [["/api/rooms/1/messages", undefined], ["/api/rooms/1/messages?before=3", undefined], ["/api/rooms/1/messages?after=0", undefined], ["/api/rooms/1/messages", { id: "i", text: "t", bots: [] }], ["/api/rooms/1/members/2/remove", {}], ["/api/rooms/deliveries/4/call-again", {}], ["/api/rooms/messages/5/call-over-limit", { bot: 2 }]]);
+  assert.equal((await roomRequests(async () => Promise.reject(new Error("off"))).remove(1)).kind, "refused");
+});
