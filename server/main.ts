@@ -22,7 +22,8 @@ import { createBotCreation } from "./core/team/bots.ts";
 import { createTeamCommand } from "./core/team/command.ts";
 import { createMessages } from "./core/messages/messages.ts";
 import { deliveryRules } from "./core/team/queue.ts";
-import type { Terminal } from "./core/ports/terminals.ts";
+import type { Session, Terminal } from "./core/ports/terminals.ts";
+import { isSameTerminal } from "./core/team/rules.ts";
 import { createLinks } from "./core/terminals/links.ts";
 import { viewsOf } from "./core/terminals/views.ts";
 import { followDailyCopy, type CopyNotice } from "./core/team/daily-copy.ts";
@@ -182,7 +183,8 @@ async function start(path: string): Promise<void> {
   const links = createLinks({ terminals, now: () => performance.now(), after });
   let listedTerminals = noTerminals;
   let teamMessageSaved = nothing;
-  const messages = createMessages({ terminals, agents, onBox: (session, held) => logged("The state of a message box wasn't saved", () => runningTeam?.queue.boxChanged(session, held)), answers: links.answers, isReachable: (machine) => machine === null || liveAgents.machineState(machine) === "connected", onChange: source.changed });
+  const isAsking = (session: Session) => listedTerminals().some((terminal) => isSameTerminal(terminal, session) && terminal.status?.state === "blocked");
+  const messages = createMessages({ terminals, agents, isAsking, onBox: (session, held) => logged("The state of a message box wasn't saved", () => runningTeam?.queue.boxChanged(session, held)), answers: links.answers, isReachable: (machine) => machine === null || liveAgents.machineState(machine) === "connected", onChange: source.changed });
   const typed: typeof messages.typed = (session, keys) => {
     messages.typed(session, keys);
     runningTeam?.queue.typed(session);

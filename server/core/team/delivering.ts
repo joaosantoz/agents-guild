@@ -18,10 +18,11 @@ const longestAfterError = 60_000;
 const longestCall = 12_000;
 const longestReading = 30_000;
 const freshFor = 1000;
+const quietAfterKeys = 2000;
 
 export type DeliveringOptions = SightOptions & {
   readonly sessions: Pick<SessionStore, "bots" | "bot">;
-  readonly queue: Pick<QueueStore, "openOf" | "cancelledInDoubt" | "hasWaiting" | "waitingAfter" | "claim" | "change">;
+  readonly queue: Pick<QueueStore, "openOf" | "cancelledInDoubt" | "hasWaiting" | "waitingAfter" | "busy" | "claim" | "change">;
   readonly live: Pick<Sessions, "stateOf" | "followConversation">;
   readonly terminals: Pick<Terminals, "read" | "send">;
   readonly now: () => number;
@@ -63,6 +64,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
   const reader = createTurnReader(now);
   const works = new Map<number, Work>();
   const readings = new Set<(error: Error) => void>();
+  const lastUses = new Map<number, { readonly uses: number; readonly sinceMilliseconds: number }>();
   let lastDelivery = 0;
   let isStopped = false;
 
@@ -136,11 +138,19 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     save(delivery, { kind: "sendAnswered", mark, report });
   }
 
+  function wasJustUsed(session: number, terminal: Session): boolean {
+    const { uses } = boxOf(terminal);
+    const known = lastUses.get(session) ?? { uses: 0, sinceMilliseconds: -Infinity };
+    const last = known.uses === uses ? known : { uses, sinceMilliseconds: now() };
+    lastUses.set(session, last);
+    return now() - last.sinceMilliseconds < quietAfterKeys;
+  }
+
   async function send(place: Place): Promise<number | null> {
     const { bot, terminal } = place;
     const seen = seenIn(options, bot, terminal);
     if (!terminal || !seen || isStopped) return null;
-    if (place.wasUsed()) return now() + soon;
+    if (place.wasUsed() || wasJustUsed(seen.session, terminal.session)) return now() + soon;
     let next: number | null = null;
     const letter = queue.claim(bot.id, (line) => {
       const canSendLater = !line.isPaused && line.isBotOn && seen.isReady && !line.session?.held && !seen.wasStopped && !seen.hasTypedText && !seen.terminal && hasStopped(seen.status);
@@ -224,19 +234,20 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     work.running ??= run(id, work);
   }
 
-  function newDeliveries(): ReturnType<QueueStore["waitingAfter"]> {
+  function newDeliveries(): { readonly added: ReturnType<QueueStore["waitingAfter"]>; readonly freed: readonly number[] } {
     try {
-      return queue.waitingAfter(lastDelivery);
+      const added = queue.waitingAfter(lastDelivery);
+      return { added, freed: added.some(({ isFromUser }) => isFromUser) ? queue.busy() : [] };
     } catch {
-      return [];
+      return { added: [], freed: [] };
     }
   }
 
   function lookAtNewExcept(id: number | null): void {
     if (isStopped) return;
-    const added = newDeliveries();
+    const { added, freed } = newDeliveries();
     lastDelivery = added.at(-1)?.delivery ?? lastDelivery;
-    new Set(added.map(({ bot }) => bot).filter((bot) => bot !== id)).forEach(look);
+    new Set([...added.map(({ bot }) => bot), ...freed].filter((bot) => bot !== id)).forEach(look);
   }
 
   const lookAtNew = () => lookAtNewExcept(null);

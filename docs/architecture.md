@@ -283,7 +283,7 @@ The app sends nothing to a terminal whose box may have text that it doesn't know
 | --- | --- |
 | a message is "not confirmed" | proof that it arrived, the user, or a new terminal |
 | the agent was stopped, with the Stop button or with Esc or Ctrl+C typed in our terminal. The agent may put the stopped message back in the box | the user, or a new terminal |
-| our terminal has typed text without Enter | Enter, the user, or a new terminal |
+| our terminal has typed text without Enter | Enter, if the agent has no question open, the user, or a new terminal |
 
 The user releases it with one button, "The box is empty", after looking at the terminal. The same button covers text that was typed and erased, which the app can't tell from text that is still there.
 
@@ -408,6 +408,7 @@ The state of the team that the page receives has the pause and, for each bot wit
 - **A pause stops the next claim.** A send that began ends, and its turn is followed. No message begins after it, not even another try that already had its time. "Continue" shows how many messages of bots that are on will go out.
 - **The first start of a version that delivers by itself pauses the team if direct messages wait,** because they may be old. It also holds every open terminal once, because the versions before didn't save what was typed there.
 - **"The box is empty" carries what the page saw:** the terminal, the reason and the number of keys. If a key was typed after that, or the server restarted, it is refused and the page receives the new state. Keys reach the page together, twice a second at most.
+- **After a key, the queue waits 2 s before it types.** An Enter of the user begins a turn, and `hc` may still say `idle` when the queue reads it.
 - **A message in doubt says how to leave it:** cancel it and look at the box, or open a new terminal.
 - **The calls of rooms wait,** because the answer of a turn can't be posted in the room yet. They let the direct messages behind them pass.
 - **When the server stops, no new message begins.** Readings are left at once. A send that began has up to 12 s to answer, and only then the database closes.

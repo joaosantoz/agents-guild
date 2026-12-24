@@ -233,7 +233,9 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
 
       botOf: (delivery) => numberOrNull(one("select bot from delivery where id = ?", delivery)?.["bot"]),
 
-      waitingAfter: (delivery) => all("select id, bot from delivery where id > ? and ended_ms is null order by id", delivery).map((row) => ({ delivery: Number(row["id"]), bot: Number(row["bot"]) })),
+      waitingAfter: (delivery) =>
+        all("select delivery.id, delivery.bot, message.author from delivery join message on message.id = delivery.message where delivery.id > ? and delivery.ended_ms is null order by delivery.id", delivery)
+          .map((row) => ({ delivery: Number(row["id"]), bot: Number(row["bot"]), isFromUser: row["author"] === "user" })),
 
       line: lineOf,
 
@@ -260,10 +262,10 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
         inTransaction(database, () => {
           const bots = [...new Set(to)];
           const text = given.toWellFormed();
-          const earlier = request === undefined ? undefined : one("select id, project, room, text from message where request = ?", request);
+          const earlier = request === undefined ? undefined : one("select id, room, text from message where request = ?", request);
           if (earlier) {
             const receivers = all("select distinct bot from delivery where message = ?", Number(earlier["id"])).map((row) => Number(row["bot"]));
-            const isSame = earlier["room"] === null && earlier["project"] === project && earlier["text"] === text && receivers.length === bots.length && bots.every((bot) => receivers.includes(bot));
+            const isSame = earlier["room"] === null && earlier["text"] === text && receivers.length === bots.length && bots.every((bot) => receivers.includes(bot));
             return isSame ? { kind: "saved", message: Number(earlier["id"]) } : { kind: "requestReused" };
           }
           const isHere = (bot: number) => one("select 1 from bot where id = ? and project = ? and removed_ms is null and removing_ms is null", bot, project) !== undefined;

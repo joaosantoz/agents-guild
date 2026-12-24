@@ -35,6 +35,7 @@ export type MessagesOptions = {
   readonly isReachable: (machine: string | null) => boolean;
   readonly answers: (address: Address) => Promise<boolean>;
   readonly onChange: () => void;
+  readonly isAsking?: (session: Session) => boolean;
   readonly onBox?: (session: Session, held: SavedHeld | null) => void;
 };
 
@@ -87,7 +88,7 @@ function summaryOf(text: string): string {
 
 const keyOf = ({ address, createdAtMilliseconds }: Session) => `${formatAddress(address)} ${createdAtMilliseconds}`;
 
-export function createMessages({ terminals, agents, isReachable, answers, onChange, onBox }: MessagesOptions): Messages {
+export function createMessages({ terminals, agents, isReachable, answers, onChange, isAsking = () => false, onBox }: MessagesOptions): Messages {
   const states = new Map<string, State>();
   const sending = new Set<string>();
   const stopping = new Set<string>();
@@ -207,7 +208,9 @@ export function createMessages({ terminals, agents, isReachable, answers, onChan
       change(key, () => ({ ...untouched, isUnconfirmed: false, isKnownBox: true }));
     },
     typed: (session, keys) => {
-      if (!isReply(keys)) changeBox(session, (state) => ({ ...afterKeys(state, keys), uses: state.uses + 1 }));
+      if (isReply(keys)) return;
+      if (keys === "\r" && isAsking(session)) return change(keyOf(session), ({ uses }) => ({ uses: uses + 1 }));
+      changeBox(session, (state) => ({ ...afterKeys(state, keys), uses: state.uses + 1 }));
     },
     created: (session) => change(keyOf(session), () => ({ isKnownBox: true })),
     heldBecause: (session) => heldAt(keyOf(session)),

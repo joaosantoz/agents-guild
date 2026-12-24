@@ -323,8 +323,10 @@ test("a terminal that was used while it was read is read again before the send",
   world.fromUser("one", 1);
   await world.look(1);
   assert.deepEqual([world.terminals.sent.length, world.states()], [0, ["waiting"]]);
+  await world.advance(2000);
+  assert.deepEqual([world.terminals.sent.length, world.states()], [0, ["waiting"]]);
   await world.advance(1000);
-  assert.deepEqual([world.terminals.sent.length, world.terminals.reads], [1, 2]);
+  assert.deepEqual([world.terminals.sent.length, world.terminals.reads], [1, 4]);
 });
 
 test("the mark of a cancelled delivery that appears later tells its sender once and changes no state", async (context) => {

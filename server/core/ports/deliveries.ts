@@ -149,7 +149,7 @@ export interface QueueStore {
   change(delivery: number, decide: Decide, nowMilliseconds: number): SavedChange | null;
   busy(): readonly number[];
   botOf(delivery: number): number | null;
-  waitingAfter(delivery: number): readonly { readonly delivery: number; readonly bot: number }[];
+  waitingAfter(delivery: number): readonly { readonly delivery: number; readonly bot: number; readonly isFromUser: boolean }[];
   line(bot: number, nowMilliseconds: number): Line;
   listed(bot: number, most: number): readonly Listed[];
   waitingOf(message: number): readonly { readonly delivery: number; readonly bot: number; readonly name: string }[];

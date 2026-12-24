@@ -3,6 +3,7 @@ import test from "node:test";
 import { createMessages } from "../server/core/messages/messages.ts";
 import { parseAddress } from "../server/core/ports/address.ts";
 import { whyEachWaits } from "../server/core/team/queue.ts";
+import { createTeamCommand } from "../server/core/team/command.ts";
 import { waitText } from "../server/core/team/wait-text.ts";
 import { complete, deliveringWorld } from "./delivering-world.ts";
 
@@ -188,7 +189,7 @@ test("a pause says who made it and how many messages will go out, without the on
 function withMessages(world: World) {
   const [address, createdAtMilliseconds] = world.rows("select address, terminal_created_ms from session where bot = 1").flat();
   const session = { address: parseAddress(String(address)) ?? assert.fail(), createdAtMilliseconds: Number(createdAtMilliseconds) };
-  const messages = createMessages({ terminals: world.terminals as never, agents: [], isReachable: () => true, answers: async () => true, onChange: () => undefined, onBox: (changed, held) => world.queue().boxChanged(changed, held) });
+  const messages = createMessages({ terminals: world.terminals as never, agents: [], isReachable: () => true, answers: async () => true, onChange: () => undefined, onBox: (changed, held) => world.queue().boxChanged(changed, held), isAsking: () => world.terminals.live()[0]?.status?.state === "blocked" });
   world.boxes.of = messages.boxOf;
   return (keys: string) => messages.typed(session, keys);
 }
@@ -202,7 +203,10 @@ test("text that is typed holds the queue with its reason, and Enter lets the mes
   assert.deepEqual([reasonsOf(world), boxOf(world).because, world.held(1)], [["boxMayHaveText"], "typed text", "typed text"]);
   type("\r");
   await world.settle();
-  assert.deepEqual([world.held(1), world.terminals.sent.length], [null, 1]);
+  await world.advance(second);
+  assert.deepEqual([world.held(1), world.terminals.sent.length], [null, 0]);
+  await world.advance(2 * second);
+  assert.equal(world.terminals.sent.length, 1);
 });
 
 test("the box is empty only as the page saw it: a newer key, another terminal, an old request or a restart is refused", async (context) => {
@@ -284,7 +288,7 @@ test("the stop leaves a reading that doesn't answer, and what it brings later is
   const errors = world.errors.length;
   late.resolve();
   await world.settle();
-  assert.deepEqual([saved.mock.callCount(), changed.mock.callCount(), world.errors.length - errors], [0, 0, 0]);
+  assert.deepEqual([saved.mock.callCount(), changed.mock.callCount(), world.errors.length - errors, world.errors], [0, 0, 0, []]);
 });
 
 test("the stop waits for a send that began, saves its answer, and claims nothing after it", async (context) => {
@@ -337,4 +341,94 @@ test("a database that fails after a step doesn't end the loop, and the new messa
   world.loop().lookAtNew();
   await world.settle();
   assert.equal(world.terminals.sent.length, 1);
+});
+
+test("an Enter that answers a question leaves the draft of the box held", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  const type = withMessages(world);
+  type("draft");
+  world.status(1, "blocked");
+  write(world, "one", 1);
+  const shown = boxOf(world);
+  type("\r");
+  assert.equal(world.queue().emptyBox(1, shown), "changed");
+  world.status(1, "idle");
+  world.queue().terminalsChanged();
+  await world.settle();
+  await world.advance(minute);
+  assert.deepEqual([world.held(1), world.terminals.sent.length], ["typed text", 0]);
+});
+
+test("a message of the user to one bot of a held pair lets the other one go on at once", async (context) => {
+  const world = await deliveringWorld(context, ["ana", "bia"]);
+  world.write("insert into pair_hold (first_bot, second_bot, held_ms) values (1, 2, 1)");
+  world.fromBot(1, 2, "waiting for the pair");
+  await world.look(2);
+  assert.deepEqual([reasonsOf(world, 2), world.terminals.sent.length], [["pairHeld"], 0]);
+  write(world, "hello", 1);
+  await world.settle();
+  assert.deepEqual(world.terminals.sent.map(({ to }) => to).toSorted(), ["t1", "t2"]);
+});
+
+test("a message lost with its terminal tells its sender at once", async (context) => {
+  const world = await deliveringWorld(context, ["ana", "bia"]);
+  world.fromBot(1, 2, "do it");
+  await world.look(2);
+  world.terminals.finish("t2", { reason: "exited", exitCode: null });
+  await world.look(2);
+  assert.deepEqual([world.states()[0], world.terminals.sent.map(({ to }) => to)], ["unconfirmed", ["t2", "t1"]]);
+});
+
+test("the cancel of a message that waits for its next try lets the one behind it go out at once", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  world.terminals.onSend = async () => ({ kind: "refused", reason: "notIdle" });
+  write(world, "one", 1);
+  write(world, "two", 1);
+  await world.settle();
+  world.terminals.onSend = async () => ({ kind: "started" });
+  assert.deepEqual([world.terminals.sent.length, world.queue().cancel(1)], [1, true]);
+  await world.settle();
+  assert.match(world.terminals.sent[1]?.text ?? "", /two/);
+});
+
+test("a stop at any moment of a look claims nothing and saves nothing after it", async (context) => {
+  let sawChange = false;
+  for (const moment of [2, 8, 10, 12, 14, 20, 29, 33, 35, 37, 39, 45]) {
+    const world = await deliveringWorld(context, ["ana"]);
+    world.team().queue.saveUserMessage({ project: 1, to: [1], text: "one" }, 1);
+    if (moment % 2) {
+      await world.look(1);
+      world.receives(1);
+      world.tell(1, complete);
+      world.status(1, "idle");
+    }
+    const before = world.terminals.sent.length;
+    const claimed = context.mock.method(world.team().queue, "claim");
+    const changed = context.mock.method(world.team().queue, "change");
+    world.loop().look(1);
+    for (let tick = 0; tick < moment; tick += 1) await Promise.resolve();
+    const calls = () => claimed.mock.calls.filter(({ result }) => result).length + changed.mock.callCount();
+    sawChange ||= changed.mock.callCount() > 0;
+    const [atStop, sentAtStop] = [calls(), world.terminals.sent.length];
+    const stopped = world.loop().stop();
+    await stopped;
+    await world.settle();
+    assert.ok(calls() - atStop <= sentAtStop - before, `moment ${moment}`);
+    assert.equal(world.terminals.sent.length, sentAtStop, `moment ${moment}`);
+  }
+  assert.ok(sawChange);
+});
+
+test("the command says why a message waits, and the loop looks after it saves or cancels", async (context) => {
+  const world = await deliveringWorld(context, ["ana", "bia"]);
+  world.status(2, "working");
+  world.terminals.change("t1", { processId: process.pid });
+  let changes = 0;
+  const { store, sessions, board } = world.team();
+  const command = createTeamCommand({ store, sessions, board, terminals: world.terminals, processes: { parents: async (id) => [id] }, now: () => 1, queue: { whyWaits: world.queue().whyWaits, changed: () => void (changes += 1) } });
+  const deliveries = [{ bot: "bia", state: "waiting", reason: "it is working" }];
+  assert.deepEqual([await command(process.pid, { kind: "message", to: ["bia"], text: "hello" }), changes], [{ kind: "saved", message: 1, deliveries }, 1]);
+  const list = await command(process.pid, { kind: "list" });
+  assert.deepEqual(list.kind === "messages" && list.messages[0]?.deliveries, deliveries);
+  assert.deepEqual([await command(process.pid, { kind: "cancel", message: 1 }), changes], [{ kind: "cancelled", bots: ["bia"] }, 2]);
 });
