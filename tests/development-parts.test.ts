@@ -49,6 +49,7 @@ test("a restart waits for the server to stop, and the ones asked in the meantime
   assert.deepEqual(lines(), ["open secret config.json", "asked", "ended", "open secret config.json"]);
   await child.stop();
   await child.restart();
+  await wait(500);
   assert.equal(child.port(), null);
   assert.equal(lines().filter((line) => line.startsWith("open")).length, 2);
   assert.deepEqual(told, []);
