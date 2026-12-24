@@ -105,7 +105,7 @@ Only you can make a decision. Check `This is a decision` when you write the note
 
 You can remove any note, and the page asks you to confirm first. After that, no bot of the project can add the same text again, but you can. A note can't be edited: remove it and write another.
 
-The bots don't receive the notes in their messages yet. A bot sees them only when it runs `team note list`.
+A bot receives the notes of its project with its next message, and again when they change. The part with the notes has up to 4,000 characters: decisions go in first, then the newest notes, and it says how many were left out. The notes wait for the message after that when they don't fit beside a long one. A bot can read all of them with `team note list`.
 
 ## Configuration
 

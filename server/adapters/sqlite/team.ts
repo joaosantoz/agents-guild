@@ -169,7 +169,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       lastCopy = copy.catch(() => undefined);
       return copy;
     };
-    const deliveries = createDeliveries(database, rules);
+    const deliveries = createDeliveries(database, rules, folder);
     const search = createSearchStore(database, folder);
     return {
       id: textOf(database, "select id from team"),

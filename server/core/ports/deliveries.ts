@@ -1,3 +1,4 @@
+import type { Note } from "./notes.ts";
 import type { OffReason } from "./sessions.ts";
 import type { RoomLine } from "./room-turns.ts";
 import type { SendReport } from "./terminals.ts";
@@ -110,9 +111,15 @@ export type Line = {
 
 export type Choice = { readonly claimed: Change | null; readonly holdsPairsWith: readonly number[]; readonly passes: readonly number[]; readonly startsCount: boolean };
 
-export type Letter = { readonly delivery: Delivery; readonly message: number; readonly text: string; readonly from: string; readonly room: number | null };
+export type Letter = { readonly delivery: Delivery; readonly message: number; readonly text: string };
 
 export type Decide = (delivery: Delivery, nowMilliseconds: number) => Change | null;
+
+export type NotesRules = {
+  readonly mostRead: number;
+  readonly partOf: (notes: readonly Note[], total: number, folder: string) => string;
+  readonly withNotes: (text: string, part: string) => string | null;
+};
 
 export type DeliveryRules = {
   readonly cancelledByAuthor: Decide;
@@ -121,6 +128,9 @@ export type DeliveryRules = {
   readonly waitEnded: Decide;
   readonly textOfNotice: (notice: Notice, message: number, to: string) => string;
   readonly textOfOff: (name: string, reason: OffReason) => string;
+  readonly textToSend: (text: string, header: { readonly mark: string; readonly from: string }) => string;
+  readonly textToGoOn: (mark: string) => string;
+  readonly notes: NotesRules;
   readonly pairWindowMilliseconds: number;
   readonly longestWaitMilliseconds: number;
 };
@@ -134,6 +144,7 @@ export type Sent = {
   readonly message: number;
   readonly room: { readonly id: number; readonly name: string } | null;
   readonly state: DeliveryState;
+  readonly notes: string | null;
 };
 
 export type UserMessage = { readonly request?: string; readonly project: number; readonly to: readonly number[]; readonly text: string };

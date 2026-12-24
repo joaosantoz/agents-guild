@@ -55,6 +55,7 @@ async function serve(root, program, point) {
     mkdirSync(`${root}/bot`);
     team.store.createProject({ name: "one", cardPrefix: "ONE" });
     team.store.createBot({ project: 1, name: "ana", agent: "claude", folder: `${root}/bot`, description: "", reusesFolder: false }, Date.now());
+    team.notes.add({ kind: "user", project: 1 }, { text: "Example", sameAs: "Example", isDecision: true }, 50, Date.now());
     [1, 2, 3].forEach((number) => team.queue.saveUserMessage({ project: 1, to: [1], text: `message ${number}` }, Date.now()));
   }
   const terminals = createTerminals({ command: program, environment: process.env });
@@ -122,7 +123,8 @@ async function describe({ root }) {
   const rows = database.prepare("select delivery.id, delivery.state, message.text from delivery join message on message.id = delivery.message where message.author = 'user' order by delivery.id").all();
   database.close();
   const received = entriesIn(`${root}/conversation`).filter(({ kind }) => kind === "received");
-  return rows.map(({ id, state, text }) => `${id} ${state} (${received.filter((entry) => entry.text.includes(`\n${text}\n`)).length})`).join(", ");
+  const copiesOf = (text) => received.filter((entry) => entry.text.includes(`\n${text}\n`));
+  return rows.map(({ id, state, text }) => `${id} ${state} (${copiesOf(text).length}${copiesOf(text).some((entry) => entry.text.includes("<guild-team-notes>")) ? ", with notes" : ""})`).join(", ");
 }
 
 async function until(server, isReached) {
@@ -155,7 +157,7 @@ async function attempt(program, crash) {
 
 async function compare(program) {
   const crashes = ["none", ...points.flatMap((point) => [`server ${point}`, `machine ${point}`])];
-  console.log("state of each message, and its copies in the conversation");
+  console.log("state of each message, its copies in the conversation, and if it carried the notes");
   await Promise.all(crashes.map(async (crash) => console.log(await attempt(program, crash))));
 }
 
