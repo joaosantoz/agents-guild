@@ -265,30 +265,23 @@ test("a bot whose send takes long, and one with an error, don't stop the others"
   assert.deepEqual(world.states(), ["sending", "waiting", "sending"]);
 });
 
-test("the answer to a room, which can't be saved yet, keeps its bot waiting and doesn't stop the others", async (context) => {
+test("the answer to a room is posted once, and the next bot has its turn", async (context) => {
   const world = await deliveringWorld(context);
   assert.equal(world.team().rooms.createRoom({ project: 1, name: "plans", members: [1, 2] }, 1).kind, "created");
-  writeInRoom(world.team().rooms, 1, "@ana hello", world.clock.now);
-  await world.look(1);
+  writeInRoom(world.team().rooms, 1, "@ana @bia hello", world.clock.now);
+  await world.look(1, 2);
+  assert.equal(world.terminals.sent.length, 1);
   assert.match(world.terminals.sent[0]?.text ?? "", /^<guild id="m1" room="plans">\nYou are ana/);
   world.receives(1);
   await world.look(1);
-  world.tell(1, { kind: "reply", text: "Hello" }, complete);
+  world.tell(1, { kind: "reply", text: "Hello" }, complete, { kind: "received", text: "and this?" }, { kind: "reply", text: "Private" }, complete);
   world.status(1, "idle");
   await world.look(1);
-  await world.advance(60 * minute);
-  assert.equal(world.states()[0], "arrived");
-  assert.ok(world.errors.length < 70, `${world.errors.length} errors in one hour`);
-  assert.deepEqual([...new Set(world.errors)], ["1 The answer of the delivery 1 belongs to a room, and rooms don't receive answers yet"]);
-  world.fromUser("one", 2);
+  await world.advance(minute);
+  const posted = world.rows("select text from message where author = 'bot'");
+  assert.deepEqual([world.states()[0], posted, world.errors], ["finished", [["Hello"]], []]);
   await world.look(2);
-  assert.equal(world.states()[1], "sending");
-  world.terminals.finish("t1", { reason: "exited", exitCode: 143 });
-  world.team().sessions.end(1, world.clock.now, null);
-  world.openBot(1);
-  world.fromUser("two", 1);
-  await world.look(1);
-  assert.equal(world.states()[2], "sending");
+  assert.match(world.terminals.sent[1]?.text ?? "", /<guild-message from="ana">\nHello/);
 });
 
 test("two looks at the same bot never run together, and a stop waits for the send that began", async (context) => {

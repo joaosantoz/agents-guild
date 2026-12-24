@@ -40,3 +40,11 @@ test("the last ending decides between stopped, failed and finished", () => {
   assert.deepEqual(turnOf([received("one"), ended("failed", "example")], "one"), { kind: "failed", reason: "example", isTemporary: true });
   assert.deepEqual(turnOf([received("one"), ended("failed", "max_tokens"), reply("rest"), ended("complete")], "one"), { kind: "finished", answer: "rest" });
 });
+
+test("in a room, text typed after the end of the turn is another turn", () => {
+  const typed = { ...base, kind: "received", text: "and this?" } as const;
+  assert.deepEqual(turnOf([received("one"), reply("answer"), ended("complete"), typed, reply("private"), ended("complete")], "one", true), { kind: "finished", answer: "answer" });
+  assert.deepEqual(turnOf([received("one"), ended("interrupted"), typed, reply("private"), ended("complete")], "one", true), { kind: "stopped" });
+  assert.deepEqual(turnOf([received("one"), typed, reply("answer"), ended("complete")], "one", true), { kind: "finished", answer: "answer" });
+  assert.deepEqual(turnOf([received("one"), ended("complete"), received("one"), reply("answer"), ended("complete")], "one", true), { kind: "finished", answer: "answer" });
+});

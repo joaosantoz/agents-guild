@@ -13,7 +13,7 @@ export const lookEvery = 60 * 1000;
 type Seen = ReturnType<typeof sightNow>;
 type Stuck = { readonly why: string };
 
-const normal: readonly Obstacle["kind"][] = ["paused", "botOff", "working", "limitOfPair", "roomsWithoutAnswers"];
+const normal: readonly Obstacle["kind"][] = ["paused", "botOff", "working", "limitOfPair", "roomsWithoutAnswers", "waitsTurn"];
 
 function whyStuckInTurn(open: Delivery | null, status: Seen["status"]): Stuck | null {
   if (open?.state === "unconfirmed") return { why: "it has a message in doubt, and the user has to look at it" };

@@ -3,6 +3,7 @@ import type { Delivery, Held } from "../ports/deliveries.ts";
 import type { ReportedStatus } from "../ports/terminals.ts";
 import { isWaitingToTryAgain } from "./delivery.ts";
 import type { PairLimit } from "./pairs.ts";
+import type { TurnWait } from "./room-turns.ts";
 import { hasStopped } from "./turn-end.ts";
 
 export const mostFailuresInRow = 2;
@@ -25,7 +26,8 @@ export type Obstacle =
   | { readonly kind: "terminal"; readonly because: NonNullable<Situation["terminal"]> }
   | { readonly kind: "tooEarly"; readonly untilMilliseconds: number }
   | { readonly kind: "limitOfPair"; readonly untilMilliseconds: number }
-  | { readonly kind: "pairHeld"; readonly sinceMilliseconds: number };
+  | { readonly kind: "pairHeld"; readonly sinceMilliseconds: number }
+  | ({ readonly kind: "waitsTurn" } & TurnWait);
 
 function obstacleOfBot({ isPaused, bot, openDelivery, held, hasTypedText, terminal, status }: Situation, delivery: Delivery): Obstacle | null {
   if (isPaused) return { kind: "paused" };
@@ -39,12 +41,12 @@ function obstacleOfBot({ isPaused, bot, openDelivery, held, hasTypedText, termin
   return hasStopped(status) ? null : { kind: "unknownStatus" };
 }
 
-function obstacleOfPair(delivery: Delivery, limit: PairLimit): Obstacle | null {
-  if (delivery.author.kind !== "bot" || limit.kind === "free") return null;
+function obstacleOfPair(limit: PairLimit): Obstacle | null {
+  if (limit.kind === "free") return null;
   return limit.kind === "held" ? { kind: "pairHeld", sinceMilliseconds: limit.sinceMilliseconds } : { kind: "limitOfPair", untilMilliseconds: limit.untilMilliseconds };
 }
 
-export function obstacleOf(delivery: Delivery, situation: Situation, limit: PairLimit, now: number): Obstacle | null {
+export function obstacleOf(delivery: Delivery, situation: Situation, limit: PairLimit, now: number, turn: TurnWait | null = null): Obstacle | null {
   if (delivery.room !== null && !situation.deliversRooms) return { kind: "roomsWithoutAnswers" };
   const ofBot = obstacleOfBot(situation, delivery);
   if (ofBot) return ofBot;
@@ -52,10 +54,11 @@ export function obstacleOf(delivery: Delivery, situation: Situation, limit: Pair
   const isTry = isWaitingToTryAgain(delivery);
   if (!isTry && delivery.author.kind !== "user" && situation.failedTurnsInRow >= mostFailuresInRow) return { kind: "twoFailedTurns" };
   if (next !== null && now < next) return { kind: "tooEarly", untilMilliseconds: next };
-  return isTry ? null : obstacleOfPair(delivery, limit);
+  if (isTry) return null;
+  return turn ? { kind: "waitsTurn", ...turn } : obstacleOfPair(limit);
 }
 
-const letsOthersPass: readonly Obstacle["kind"][] = ["limitOfPair", "pairHeld", "roomsWithoutAnswers"];
+const letsOthersPass: readonly Obstacle["kind"][] = ["limitOfPair", "pairHeld", "roomsWithoutAnswers", "waitsTurn"];
 const isFromUser = ({ author }: Delivery): number => Number(author.kind === "user");
 
 export function firstInLine(waiting: readonly Delivery[], obstacleFor: (delivery: Delivery) => Obstacle | null): { readonly delivery: Delivery; readonly obstacle: Obstacle | null } | null {
