@@ -21,6 +21,7 @@ import { createBotCreation } from "./core/team/bots.ts";
 import { createTeamCommand } from "./core/team/command.ts";
 import { createMessages } from "./core/messages/messages.ts";
 import { deliveryRules } from "./core/team/queue.ts";
+import { createLinks } from "./core/terminals/links.ts";
 import { viewsOf } from "./core/terminals/views.ts";
 import { followDailyCopy, type CopyNotice } from "./core/team/daily-copy.ts";
 import { commandInstructions } from "./core/team/instructions.ts";
@@ -143,8 +144,9 @@ async function start(path: string): Promise<void> {
   const access = createAccess(configuration.allowedOrigins);
   const source = createStateSource({ read: () => applicationStateOf(liveAgents, liveWorkspaces), after });
   const terminals = createTerminals({ command: configuration.hc, environment: process.env });
-  const messages = createMessages({ terminals, agents, isReachable: (machine) => machine === null || liveAgents.machineState(machine) === "connected", onChange: source.changed });
-  const attached = createTerminalSockets(viewsOf(terminals, messages.typed));
+  const links = createLinks({ terminals, now: () => performance.now(), after });
+  const messages = createMessages({ terminals, agents, answers: links.answers, isReachable: (machine) => machine === null || liveAgents.machineState(machine) === "connected", onChange: source.changed });
+  const attached = createTerminalSockets(viewsOf(terminals, messages.typed, links));
   const { repositories } = configuration;
   const tasks = createTasks({
     repositories,
@@ -198,6 +200,7 @@ async function start(path: string): Promise<void> {
     terminals.stopReading();
     liveWorkspaces?.stop();
     attached.closeAll();
+    links.stop();
     dailyCopy?.stop();
     await server.close();
     await commandSocket?.close();

@@ -197,13 +197,33 @@ sequenceDiagram
 
 Each terminal has its own WebSocket. Letters never wait for a change of state to be converted or sent.
 
-Each connection reads the terminal again and attaches only if it is still the one the page saw, by `address` and `created_ms`. A key typed while the page has no connection, or before the screen arrives, is dropped, so that a late Enter can't answer a question that nobody saw. A connection that died without anybody noticing is the exception: what was typed into it can still arrive when it comes back. In version 1, the part that can freeze is the SSH between the two `hc`. In a test with a VM, a key typed while it was frozen arrived when it came back, unless `hc` had given up the connection first, which took 25 to 37 s. It arrived after 5 s, after 30 s in one of two runs, and not after 120 s. Closing the `attach` didn't discard it. With the server in the workspace, the part between the browser and the server, through the proxy of Coder, can freeze too, and it wasn't tested.
+Each connection reads the terminal again and attaches only if it is still the one the page saw, by `address` and `created_ms`. A key typed while the page has no connection, or before the screen arrives, is dropped, so that a late Enter can't answer a question that nobody saw.
+
+### Keys that would arrive late
+
+A connection can freeze without either side noticing, and what was typed into it can arrive when it comes back. That can happen to the SSH between the two `hc` and, with the server in the workspace, to the proxy between the browser and the server. In a test with a VM, a key typed while the SSH was frozen arrived when it came back, unless `hc` had given up the connection first, which took 25 to 37 s. Closing the `attach` didn't discard it.
+
+Between the two `hc`, the server types a key only if the workspace answered an `hc get` that was asked less than 2 s before. It asks once a second for each workspace while someone types, and for 10 s after the last key. After a pause, the first key waits for the answer and the next ones wait behind it. If no answer comes in 2 s, none of them is typed. A message and `Stop` also ask before they begin.
+
+Between the browser and the server, the server sends a numbered beat once a second while keys arrive and for 10 s after. Each key carries the last number, and the server refuses a key whose beat left more than 3 s before. After a pause, the page asks for a beat and holds the keys until it comes. Without one in 2 s, it drops them and connects again.
+
+With nobody typing there are no beats and no `hc get`, so that the app doesn't look like activity that keeps a workspace on. A click of the mouse counts as a key. The wheel, the movement of the mouse and the answers that xterm.js gives by itself don't.
+
+The page shows the keys that weren't sent. After the first refused key, the server refuses every key of that connection until the page has shown it.
+
+Some keys still arrive late, are refused without a freeze or are lost without a word:
+
+- A key typed in the 2 s after a freeze begins can still arrive late. The page says that the last ones may.
+- A round trip above 2 s refuses keys.
+- A beat that takes about 3 s to reach the page, as it could behind a lot of output on a slow proxy, has the keys refused, `Ctrl+C` too. The page says so.
+- Keys that are waiting in the server for the workspace are dropped if the connection of the page closes, and the page doesn't say so.
+- A large paste goes in several pieces. A refusal in the middle leaves the program with the first part and without the end of the paste.
 
 The terminal takes the size of the page that typed or got the focus last, so two pages of different sizes change it back and forth. The answers that xterm.js gives by itself about colors and the kind of terminal don't reach the program and don't change the size. A program that asked to know about the focus is told, as in any terminal. `Ctrl+\` detaches, and the page offers to connect again.
 
 On Linux, `node-pty` lets the other programs that the server starts inherit the PTYs, so a server that dies without closing them would leave its `attach` alive. There each `attach` starts through `setpriv --pdeathsig HUP`, which ends it with the server. On the Mac `node-pty` closes them.
 
-When the browser is slow and 4 MiB wait to go out, the server stops reading the PTY until they leave. Keys typed during that time are dropped, `Ctrl+C` too, because the screen they answer is behind. The page doesn't say so.
+When the browser is slow and 4 MiB wait to go out, the server stops reading the PTY until they leave. Keys typed during that time are dropped, `Ctrl+C` too, because the screen they answer is behind. The page says which ones once it has caught up.
 
 A real browser test measured 200 letters in each case, on a Mac with a Chrome without a window at 60 Hz, `hc` on the same machine, keys 30 to 120 ms apart. The time goes from the key until the screen of the page has the letter. The flood was 4.4 MB a second in one of the four terminals.
 

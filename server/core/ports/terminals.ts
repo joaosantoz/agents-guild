@@ -110,10 +110,13 @@ export class TerminalsError extends Error {
   }
 }
 
+export const freshLinkMilliseconds = 2000;
+
 export interface Terminals {
   follow(onChange: (change: TerminalChange) => void): Following;
   read(address: Address): Promise<Terminal | null>;
   list(): Promise<readonly Terminal[]>;
+  answers(address: Address, timeoutMilliseconds: number): Promise<boolean>;
   machines(): Promise<readonly MachineLink[]>;
   open(terminal: NewTerminal): Promise<Address>;
   close(address: Address): Promise<void>;
