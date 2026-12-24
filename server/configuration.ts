@@ -154,7 +154,7 @@ export const defaultConfigurationPath = (): string => join(homedir(), ".config",
 
 export async function configurationAt(path: string): Promise<Configuration> {
   return readConfiguration(path).catch((error: unknown) => {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") throw new StartError(`There is no configuration in ${path}. The README has an example.`);
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") throw new StartError(`There is no configuration in ${path}. The README has an example. To use another file: npm start -- /path/to/config.json`);
     if (error instanceof ConfigurationError) throw new StartError(`${path}: ${error.message}`);
     throw error;
   });

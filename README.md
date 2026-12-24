@@ -39,6 +39,31 @@ The page puts the agents that need you at the top. Agents that run on the same c
 
 Ctrl+C stops the server and leaves the agents running. A message that is being sent goes out first. If the server is still there after 10 seconds, press Ctrl+C again to end it. The terminal also shows one line for each request, with the method, the route and the result.
 
+## Trying a team with Claude Code
+
+To try a team on your computer you need only `hc` and [Claude Code](https://claude.com/claude-code). Run `npm ci` and `npm run build` as in [Running the app](#running-the-app). Then, in the folder of the repository:
+
+```sh
+mkdir -p ~/guild-trial/maple ~/guild-trial/biscuit
+cat > ~/guild-trial/config.json <<EOF
+{
+  "agents": { "claude": ["claude"] },
+  "team": { "folder": "$HOME/guild-trial/team" }
+}
+EOF
+npm start -- ~/guild-trial/config.json
+```
+
+The server creates the folder of the team. Use a folder of its own, never the folder of another app. Open the address that the terminal shows, and then:
+
+1. Press `New project`, give it a name and a prefix for its cards, such as `TRY`, and press `Create project`.
+2. Press `New bot`. Choose the agent `claude`, name the bot `maple` and give the whole path of its folder, which `echo ~/guild-trial/maple` prints. Press `Create bot`.
+3. Do the same for `biscuit`, with its own folder.
+4. Press `Turn on`. This starts a real Claude Code, which spends your plan. In a new folder, Claude Code may first ask if you trust it: press `Open` and answer in the terminal.
+5. Press `Write` and send a message to the bot.
+
+The page also shows the other agents of the same `hc`. `Stop` and the message box act on them for real.
+
 ## Starting a task
 
 "New task" asks for a repository of the [configuration](#configuration), a base, the name of a new branch, an agent and a prompt. The app creates the branch and a worktree for it, then starts the agent there. The task runs in a workspace that accepts tasks, or on the same computer as the server if the configuration has no `coder` section. It needs `git`, `realpath` and `test` there. A task doesn't start yet on a computer that is only reached over SSH.
