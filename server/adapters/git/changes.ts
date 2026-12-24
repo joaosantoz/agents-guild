@@ -8,7 +8,7 @@ const readSeconds = 30;
 
 // Git runs no program of the repository and writes nothing: no lock of the index, no download and no file watcher.
 const variables = ["GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1"];
-const settings: readonly (readonly [string, string])[] = [["core.fsmonitor", "false"], ["core.hooksPath", "/dev/null"], ["core.splitIndex", "false"]];
+const settings: readonly (readonly [string, string])[] = [["core.fsmonitor", "false"], ["core.hooksPath", "/dev/null"], ["core.splitIndex", "false"], ["core.ignoreStat", "false"]];
 
 // The output is cut where it is made, and the status is still the one of the program.
 const cutOutput = `limit=$1; shift; exec 4>&1; status=$({ { "$@" 4>&-; echo $? >&3; } | head -c "$limit" >&4; } 3>&1); exit "$status"`;
