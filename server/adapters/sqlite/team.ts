@@ -20,6 +20,7 @@ export type OpenTeam = {
   readonly close: () => Promise<void>;
 };
 
+const copyLimitAtTheEnd = 10_000;
 const formatByte = 18;
 const rollbackFormat = 1;
 
@@ -111,6 +112,13 @@ async function openOwned(folder: string, now: () => number, migrations: readonly
   }
 }
 
+export async function waitAtMost(milliseconds: number, work: Promise<unknown>): Promise<void> {
+  const limit = Promise.withResolvers<void>();
+  const timer = setTimeout(limit.resolve, milliseconds);
+  await Promise.race([work, limit.promise]);
+  clearTimeout(timer);
+}
+
 export async function openTeam({ folder: givenFolder, now, migrations = readMigrations() }: TeamOptions): Promise<OpenTeam> {
   const folder = resolve(givenFolder);
   preparePrivateFolder(folder);
@@ -126,7 +134,7 @@ export async function openTeam({ folder: givenFolder, now, migrations = readMigr
     return {
       store: createStore(database, copyInTurn),
       close: async () => {
-        await lastCopy;
+        await waitAtMost(copyLimitAtTheEnd, lastCopy);
         database.close();
         owner.close();
       },

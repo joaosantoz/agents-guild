@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import test, { type TestContext } from "node:test";
 import { setImmediate, setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { copyDaily } from "../server/adapters/sqlite/copies.ts";
 import { tableWithFewerRows } from "../server/adapters/sqlite/rows.ts";
-import { openTeam, type OpenTeam } from "../server/adapters/sqlite/team.ts";
+import { openTeam, waitAtMost, type OpenTeam } from "../server/adapters/sqlite/team.ts";
 import { afterCopy, dayOf, firstCopyState, followDailyCopy, needsCopy, retryAfterMilliseconds, type CopyOutcome } from "../server/core/team/daily-copy.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 
@@ -32,6 +34,7 @@ test("a copy is one private file with every row, also when it is made in the mid
     writes += 1;
     store.createProject({ name: `late ${writes}`, cardPrefix: `L${writes}` });
   }, 1);
+  context.after(() => clearInterval(writing));
   await setTimeout(20);
   const before = writes;
   assert.deepEqual(await store.copyDaily("2026-12-24"), { kind: "made", keptOldCopiesBecause: null });
@@ -118,15 +121,14 @@ test("only the tables that both databases have are compared", () => {
   assert.equal(tableWithFewerRows(counts, new Map([["bot", 2], ["message", 6]])), "message");
 });
 
-test("a copy with fewer rows than the database had is refused, and deletes nothing", async (context) => {
+test("a copy with fewer rows than the database is refused, and deletes nothing", async (context) => {
   const { store, copies, path } = await place(context);
   for (const day of days(1, 7)) await store.copyDaily(day);
-  writeIn(path, messages(8000));
   const before = readdirSync(copies);
-  const copy = store.copyDaily("2026-12-08");
-  await setImmediate();
-  writeIn(path, "delete from message where id = 1");
-  await assert.rejects(copy, { kind: "copy", message: /fewer rows in message/ });
+  const database = new DatabaseSync(path);
+  context.after(() => database.close());
+  database.exec("begin; insert into project (name, card_prefix) values ('not saved', 'NOT')");
+  await assert.rejects(copyDaily(database, copies, "2026-12-08"), { kind: "copy", message: /fewer rows in project/ });
   assert.deepEqual(readdirSync(copies), before);
 });
 
@@ -177,6 +179,13 @@ test("the end of the team waits for the copy", async (context) => {
   await close();
   assert.deepEqual(readdirSync(copies), [nameOf("2026-12-24")]);
   assert.equal((await copy).kind, "made");
+});
+
+test("a copy that never ends doesn't hold the end of the team", { timeout: 2000 }, async () => {
+  await waitAtMost(10, new Promise(() => {}));
+  const start = performance.now();
+  await waitAtMost(60_000, Promise.resolve());
+  assert.ok(performance.now() - start < 1000);
 });
 
 test("a copy is made once a day, and one that failed is tried again after 30 minutes", () => {

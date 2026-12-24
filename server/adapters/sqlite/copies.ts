@@ -52,12 +52,25 @@ function hasSameBytes(path: string, other: string): boolean {
   return statSync(path).size === statSync(other).size && readFileSync(path).equals(readFileSync(other));
 }
 
+const allPages = 2 ** 31 - 1;
+
+async function copyWithItsOwnConnection(database: DatabaseSync, target: string): Promise<void> {
+  const path = database.location();
+  if (path === null) throw new TeamDatabaseError("copy", "A database in memory has no copy");
+  const reader = new DatabaseSync(path, { readOnly: true });
+  try {
+    await backup(reader, target, { rate: allPages });
+  } finally {
+    reader.close();
+  }
+}
+
 async function copyTo(database: DatabaseSync, folder: string, name: string, equals: readonly string[] = []): Promise<Content> {
   const unfinished = join(folder, `copying-${randomUUID()}.part`);
   closeSync(openSync(unfinished, "wx", 0o600));
   try {
     const before = countsOf(database);
-    await backup(database, unfinished);
+    await copyWithItsOwnConnection(database, unfinished);
     markAsCopy(unfinished);
     const content = contentOf(unfinished);
     const table = tableWithFewerRows(content.counts, before);
