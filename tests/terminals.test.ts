@@ -1,0 +1,171 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import test, { type TestContext } from "node:test";
+import { createTerminals } from "../server/adapters/hc/terminals.ts";
+import { formatAddress } from "../server/core/ports/address.ts";
+import type { NewTerminal, TerminalChange } from "../server/core/ports/terminals.ts";
+import { answers, fakeSession, privateSession, realHc, type Session } from "./sessions.ts";
+
+const hc = realHc();
+const difficult = ["it's \"quoted\"", "$(touch executed) `id` $HOME", "two\nlines", "", "--keep", "é ⛬"];
+const newTerminal: NewTerminal = { machine: null, name: "example", directory: "/", labels: { "guild.branch": "a=b c" }, command: ["/bin/sleep", "60"] };
+
+async function until(isTrue: () => boolean): Promise<void> {
+  const limit = Date.now() + 8000;
+  while (!isTrue()) {
+    assert.ok(Date.now() < limit, "waited too long");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+function followed(context: TestContext, session: Session) {
+  const changes: TerminalChange[] = [];
+  const following = createTerminals(session.options).follow((change) => void changes.push(change));
+  context.after(() => following.stop());
+  const updated = (field: string, value: unknown) => changes.some((change) => change.kind === "updated" && Object.entries(change.fields).some(([name, content]) => name === field && content === value));
+  return { changes, following, updated };
+}
+
+const sessions: readonly { readonly name: string; readonly skip: string | false; readonly start: (context: TestContext) => Session }[] = [
+  { name: "false hc", skip: false, start: fakeSession },
+  { name: "real hc", skip: hc === null && "hc isn't installed", start: (context) => privateSession(context, hc ?? "") },
+];
+
+sessions.forEach(({ name, skip, start }) => {
+  test(`${name}: a terminal is opened, read and followed until it is removed`, { skip }, async (context) => {
+    const session = start(context);
+    const terminals = createTerminals(session.options);
+    const first = await terminals.open({ ...newTerminal, name: "first" });
+    const { changes, updated } = followed(context, session);
+    await until(() => changes.length > 0);
+    assert.ok(changes[0]?.kind === "everything");
+    assert.deepEqual(changes[0].terminals.map(({ session: { address } }) => address), [first]);
+
+    const address = await terminals.open(newTerminal);
+    const terminal = await terminals.read(address);
+    assert.ok(terminal);
+    assert.deepEqual({ ...terminal, session: null, foregroundProgram: null }, {
+      session: null, isLive: true, endsWithProgram: true, isProgramRunning: true, name: "example", title: "", directory: "/", command: newTerminal.command,
+      foregroundProgram: null, labels: newTerminal.labels, hasReportedStatus: false, status: null, statusChangedAtMilliseconds: null, turn: 0,
+    });
+    await until(() => changes.some((change) => change.kind === "replaced" && change.terminal.session.createdAtMilliseconds === terminal.session.createdAtMilliseconds));
+
+    session.run("label", formatAddress(address), "where=here");
+    await until(() => changes.some((change) => change.kind === "updated" && change.fields.labels?.where === "here"));
+    session.run("kill", formatAddress(address));
+    await until(() => updated("isLive", false));
+    assert.equal((await terminals.read(address))?.isLive, false);
+    session.run("rm", formatAddress(address));
+    await until(() => changes.some(({ kind }) => kind === "removed"));
+    assert.equal(await terminals.read(address), null);
+  });
+
+  test(`${name}: every argument arrives whole`, { skip }, async (context) => {
+    const session = start(context);
+    const terminals = createTerminals(session.options);
+    const address = await terminals.open({ ...newTerminal, directory: session.folder, command: ["/bin/sh", "-c", "printf '%s\\0' \"$@\" > received; exec sleep 60", "sh", ...difficult] });
+    assert.deepEqual((await terminals.read(address))?.command.slice(4), difficult);
+    if (name === "false hc") return;
+    const received = `${session.folder}/received`;
+    await until(() => existsSync(received) && readFileSync(received, "utf8").split("\0").length > difficult.length);
+    assert.deepEqual(readFileSync(received, "utf8").split("\0").slice(0, -1), difficult);
+    assert.equal(existsSync(`${session.folder}/executed`), false);
+  });
+
+  test(`${name}: a name in use, an unknown machine and a missing terminal are told apart`, { skip }, async (context) => {
+    const terminals = createTerminals(start(context).options);
+    await terminals.open(newTerminal);
+    await assert.rejects(terminals.open(newTerminal), { kind: "name_taken" });
+    await assert.rejects(terminals.open({ ...newTerminal, name: "other", machine: "nowhere" }), { kind: "machine_unknown" });
+    await assert.rejects(terminals.read({ machine: "nowhere", terminal: "t1" }), { kind: "machine_unknown" });
+    assert.equal(await terminals.read({ machine: null, terminal: "t99" }), null);
+    assert.deepEqual(await terminals.machines(), []);
+  });
+});
+
+test("real hc: a kept terminal that loses its program is seen without one, and then without its protection", { skip: sessions[1]?.skip ?? false }, async (context) => {
+  const session = privateSession(context, hc ?? "");
+  const terminals = createTerminals(session.options);
+  const { address: text } = JSON.parse(session.run("run", "--bg", "--json", "--no-parent", "--keep", "--", "/bin/sleep", "60"));
+  const { changes, updated } = followed(context, session);
+  await until(() => changes.length > 0);
+  const address = { machine: null, terminal: text };
+  assert.equal((await terminals.read(address))?.endsWithProgram, false);
+  process.kill(JSON.parse(session.run("get", "--json", text)).pid, "SIGKILL");
+  await until(() => updated("isProgramRunning", false));
+  session.run("keep", text, "--off");
+  await until(() => updated("endsWithProgram", true));
+});
+
+test("the arguments of hc are a list, with the options before the program", async (context) => {
+  const session = fakeSession(context);
+  answers(session, { output: `{"address":"example/t3"}` });
+  const address = await createTerminals(session.options).open({ ...newTerminal, machine: "example", directory: "/a b", command: ["droid", "--force $(id)"] });
+  assert.deepEqual(address, { machine: "example", terminal: "t3" });
+  assert.deepEqual(JSON.parse(readFileSync(`${session.folder}/arguments`, "utf8")), ["run", "--bg", "--json", "--no-parent", "--on=example", "--cwd=/a b", "--name=example", "--label=guild.branch=a=b c", "--", "droid", "--force $(id)"]);
+});
+
+test("a command of one item is refused, because hc could read it as a line of shell", async (context) => {
+  const session = fakeSession(context);
+  await assert.rejects(createTerminals(session.options).open({ ...newTerminal, command: ["droid; id"] }), { kind: "invalid_params" });
+  assert.equal(existsSync(`${session.folder}/arguments`), false);
+});
+
+test("each kind of error keeps its name, and any other is unknown", async (context) => {
+  const session = fakeSession(context);
+  const terminals = createTerminals(session.options);
+  for (const kind of ["blocked", "config", "finished", "invalid_params", "machine_unknown", "name_taken", "not_found", "spawn_failed", "status_mismatch", "unavailable"]) {
+    answers(session, { errorOutput: JSON.stringify({ error: { kind } }), code: 1 });
+    await assert.rejects(terminals.machines(), { name: "HcError", kind });
+  }
+  for (const errorOutput of [`{"error":{"kind":"new_kind"}}`, `{"error":null}`, "not JSON", ""]) {
+    answers(session, { errorOutput, code: 1 });
+    await assert.rejects(terminals.machines(), { kind: "unknown" });
+  }
+  await assert.rejects(createTerminals({ ...session.options, command: `${session.folder}/missing` }).machines(), { kind: "not_started" });
+});
+
+test("an answer that can't be understood is an error, never an empty one", async (context) => {
+  const session = fakeSession(context);
+  const terminals = createTerminals(session.options);
+  answers(session, { output: "{}" });
+  await assert.rejects(terminals.machines(), { kind: "unknown" });
+  await assert.rejects(terminals.read({ machine: null, terminal: "t1" }), { kind: "unknown" });
+  await assert.rejects(terminals.open(newTerminal), { kind: "unknown" });
+});
+
+test("a command that takes too long is ended, and no error shows the prompt", async (context) => {
+  const session = fakeSession(context);
+  answers(session, { waits: true });
+  const { runHc } = await import("../server/adapters/hc/command.ts");
+  await assert.rejects(runHc(session.options, ["run", "SECRET"], 500), (error: Error & { kind?: string }) => error.kind === "timeout" && !`${error.stack} ${JSON.stringify(error)}`.includes("SECRET"));
+});
+
+test("the end of hc events is seen, also when hc doesn't exist", async (context) => {
+  const session = fakeSession(context);
+  const terminal = `{"address":"t1","created_ms":1,"state":"live","title":"two\u2028parts"}`;
+  answers(session, { output: `{"seq":1,"terminals":[${terminal}]}\nnot JSON\n{"method":"heartbeat"}\n` });
+  const { changes, following } = followed(context, session);
+  await following.ended;
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0]?.kind === "everything" && changes[0].terminals[0]?.title, "two\u2028parts");
+  await createTerminals({ ...session.options, command: `${session.folder}/missing` }).follow(() => assert.fail()).ended;
+});
+
+test("a stop ends hc events, and the lines that had already arrived are left out", { timeout: 10_000 }, async (context) => {
+  const session = fakeSession(context);
+  await createTerminals(session.options).open(newTerminal);
+  const live = followed(context, session);
+  await until(() => live.changes.length > 0);
+  live.following.stop();
+  await live.following.ended;
+
+  answers(session, { output: `{"seq":1,"terminals":[]}\n{"method":"missed","params":{"seq":2,"terminals":[]}}\n` });
+  let count = 0;
+  const following = createTerminals(session.options).follow(() => {
+    count += 1;
+    following.stop();
+  });
+  await following.ended;
+  assert.equal(count, 1);
+});
