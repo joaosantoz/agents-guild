@@ -7,8 +7,8 @@ import { moveAfter } from "../web/conversation/scroll.ts";
 import { emptyText, shownOf } from "../web/conversation/text.ts";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
-const reply = (id: string): ConversationEntry => ({ kind: "reply", id, atMilliseconds: 0, text: id, cutFrom: null });
-const part = (ids: readonly string[], changes: Partial<ConversationAnswer> = {}): Read => ({ kind: "done", answer: { entries: ids.map(reply), older: "c/o1", newer: "c/n1", hasNewer: false, startsAgain: false, ...changes } });
+const reply = (id: string, text = id): ConversationEntry => ({ kind: "reply", id, atMilliseconds: 0, text, cutFrom: null });
+const part = (ids: readonly string[], changes: Partial<ConversationAnswer> = {}): Read => ({ kind: "done", answer: { entries: ids.map((id) => reply(id)), older: "c/o1", newer: "c/n1", hasNewer: false, startsAgain: false, ...changes } });
 
 type Call = { readonly bot: number; readonly position: Position; readonly answer: (read: Read) => Promise<unknown> };
 
@@ -244,7 +244,7 @@ test("a state read again changes only the messages that weren't finished", async
   void model.show(1);
   await last().answer(answered(reply("a"), { ...message, state: "arrived" }));
   void model.poll();
-  await last().answer(answered({ ...reply("a"), kind: "reply", text: "other" }, { ...message, state: "finished" }));
+  await last().answer(answered(reply("a", "other"), { ...message, state: "finished" }));
   assert.deepEqual(shown().entries, [reply("a"), { ...message, state: "finished" }]);
 });
 
