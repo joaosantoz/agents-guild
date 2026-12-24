@@ -3,20 +3,24 @@ import type { ErrorAnswer } from "../../contract/requests.ts";
 import type { Ask } from "../connection.ts";
 
 export type Letter =
-  | { readonly kind: "writing" | "sending" | "saved" | "unknown" }
+  | { readonly kind: "writing" | "sending" | "saved" }
+  | { readonly kind: "unknown"; readonly reason: string | null }
   | { readonly kind: "refused"; readonly reason: string };
 
 type Receiver = { readonly id: number; readonly project: number };
 
-async function answerTo(ask: Ask, request: NewMessageRequest): Promise<Letter> {
+const unknown = { kind: "unknown", reason: null } as const;
+const provesNothingSaved = (code: string): boolean => code === "bot_not_found" || code === "invalid_text";
+
+async function answerTo(ask: Ask, request: NewMessageRequest, isInDoubt: boolean): Promise<Letter> {
   try {
     const response = await ask("/api/team/messages", request);
     if (response.ok) return { kind: "saved" };
-    if (response.status >= 500) return { kind: "unknown" };
+    if (response.status >= 500) return unknown;
     const { error } = (await response.json()) as ErrorAnswer;
-    return { kind: "refused", reason: error.message };
+    return { kind: isInDoubt && !provesNothingSaved(error.code) ? "unknown" : "refused", reason: error.message };
   } catch {
-    return { kind: "unknown" };
+    return unknown;
   }
 }
 
@@ -32,9 +36,10 @@ export function createLetter(ask: Ask, { id, project }: Receiver, newId: () => s
   return {
     send: async (text: string): Promise<void> => {
       if (letter.kind === "sending" || !text.trim()) return;
-      request = letter.kind === "unknown" && request ? request : { request: newId(), project, to: [id], text };
+      const isInDoubt = letter.kind === "unknown";
+      request = isInDoubt && request ? request : { request: newId(), project, to: [id], text };
       show({ kind: "sending" });
-      show(await answerTo(ask, request));
+      show(await answerTo(ask, request, isInDoubt));
     },
     writeAnother: (): void => {
       if (letter.kind === "unknown") show({ kind: "writing" });
@@ -42,11 +47,15 @@ export function createLetter(ask: Ask, { id, project }: Receiver, newId: () => s
   };
 }
 
-const texts: Readonly<Record<Exclude<Letter["kind"], "refused">, string>> = {
+const texts: Readonly<Record<Exclude<Letter["kind"], "refused" | "unknown">, string>> = {
   writing: "",
   sending: "Saving…",
   saved: "Saved. The app sends it when the bot can receive it.",
-  unknown: "The server didn't confirm it, so the page doesn't know if the message was saved. Try again: this message is saved only once.",
 };
 
-export const letterText = (letter: Letter): string => (letter.kind === "refused" ? `${letter.reason} Nothing was saved.` : texts[letter.kind]);
+export function letterText(letter: Letter): string {
+  if (letter.kind === "refused") return `${letter.reason} Nothing was saved.`;
+  if (letter.kind !== "unknown") return texts[letter.kind];
+  if (letter.reason === null) return "The server didn't confirm it, so the page doesn't know if the message was saved. Try again: this message is saved only once.";
+  return `${letter.reason} The page still doesn't know if the message was saved. Look at the messages of the bot before you write it again.`;
+}
