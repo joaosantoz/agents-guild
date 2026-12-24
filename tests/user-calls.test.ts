@@ -248,19 +248,19 @@ test("Done closes the calls of that bot in that place that the page showed, and 
     team().store.saveMessage({ session: 2, to: ["ana"], text: "hello" }, 100);
     receive(1).end(finished(answer));
   };
+  ask(2, "@zoe bia");
   ["@zoe 1", "@zoe 2", "@zoe 3"].forEach(askedByBot);
   askInRoom("@zoe room");
-  ask(2, "@zoe bia");
   card();
   card();
   [1, 2].forEach((number) => board().comment(ana, { project: 1, number }, `@zoe card ${number}`));
   clock.now = 200;
-  assert.equal(inbox().closeCall(2), "closed");
-  assert.deepEqual(calls(), ["@zoe 3", "@zoe room", "@zoe bia", "@zoe card 1", "@zoe card 2"]);
+  assert.equal(inbox().closeCall(3), "closed");
+  assert.deepEqual(calls(), ["@zoe bia", "@zoe 3", "@zoe room", "@zoe card 1", "@zoe card 2"]);
   clock.now = 300;
-  assert.deepEqual([inbox().closeCall(2), inbox().closeCall(4), inbox().closeCall(6), inbox().closeCall(99)], ["closed", "closed", "closed", "notFound"]);
-  assert.deepEqual(calls(), ["@zoe 3", "@zoe bia", "@zoe card 2"]);
-  assert.deepEqual(rows("select id, done_ms from user_call where done_ms is not null order by id"), [[1, 200], [2, 200], [4, 300], [6, 300]]);
+  assert.deepEqual([inbox().closeCall(3), inbox().closeCall(5), inbox().closeCall(6), inbox().closeCall(99)], ["closed", "closed", "closed", "notFound"]);
+  assert.deepEqual(calls(), ["@zoe bia", "@zoe 3", "@zoe card 2"]);
+  assert.deepEqual(rows("select id, done_ms from user_call where done_ms is not null order by id"), [[2, 200], [3, 200], [5, 300], [6, 300]]);
   assert.equal(changes(), 5);
 });
 
