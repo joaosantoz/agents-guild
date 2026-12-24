@@ -130,8 +130,13 @@ function openPlace(place: Place): void {
     return;
   }
   if (place.kind === "conversation") return showConversationOf(place.bot, place.target);
+  openCard(place);
+}
+
+function openCard({ project, number }: { readonly project: number; readonly number: number }): void {
+  choose("chats");
   board.value = "shown";
-  wantedCard.value = { project: place.project, number: place.number };
+  wantedCard.value = { project, number };
 }
 
 function close(key: string): void {
@@ -203,7 +208,7 @@ onUnmounted(() => {
   </nav>
   <main v-if="state">
     <InboxSection v-if="state.team" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" />
-    <RoomsSection v-if="hasOpenedRooms && state.team" v-show="tab === 'rooms'" :team="state.team" :rooms="state.rooms" :is-shown="tab === 'rooms'" :wanted="wantedRoom" :ask="ask" @seen="seenRooms += 1" />
+    <RoomsSection v-if="hasOpenedRooms && state.team" v-show="tab === 'rooms'" :team="state.team" :rooms="state.rooms" :mark="state.board" :is-shown="tab === 'rooms'" :wanted="wantedRoom" :ask="ask" @seen="seenRooms += 1" @open-card="openCard" />
     <div v-show="tab === 'chats' || !state.team" class="chats">
       <TaskForm v-if="isTaskOpen" :ask="ask" :workspaces="state.workspaces" :now="now" @close="isTaskOpen = false" />
       <section v-if="state.coder.kind !== 'off'">
@@ -215,7 +220,7 @@ onUnmounted(() => {
       </section>
       <BoardSection v-if="board !== 'closed' && state.team" v-show="board === 'shown'" :team="state.team" :mark="state.board" :is-shown="board === 'shown'" :wanted="wantedCard" :ask="ask" />
       <NotesSection v-if="notes !== 'closed' && state.team" v-show="notes === 'shown'" :team="state.team" :mark="state.notes" :is-shown="notes === 'shown'" :now="now" :ask="ask" />
-      <ConversationSection v-if="state.team && chosenBot !== null" :team="state.team" :ask="ask" />
+      <ConversationSection v-if="state.team && chosenBot !== null" :team="state.team" :mark="state.board" :ask="ask" @open-card="openCard" />
       <TeamSection v-if="state.team" :team="state.team" :rows="rows" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :now="now" :ask="ask" @open="open" />
       <section>
         <h2>Agents in workspaces</h2>

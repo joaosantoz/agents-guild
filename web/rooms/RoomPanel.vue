@@ -1,8 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from "vue";
+import type { CardLabel } from "../../contract/board.ts";
 import type { RoomCallView, RoomMessageView, RoomView } from "../../contract/rooms.ts";
 import type { BotView } from "../../contract/team.ts";
+import MentionText from "../board/MentionText.vue";
+import { useCardLabels } from "../board/useCardLabels.ts";
+import type { Ask } from "../connection.ts";
 import { followEnd } from "../following.ts";
+import { holdPlace } from "../holding.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import { createRoomModel } from "./model.ts";
 import type { RoomRequests, Sent } from "./requests.ts";
@@ -10,7 +15,8 @@ import RoomComposer from "./RoomComposer.vue";
 import { moveAfter } from "./scroll.ts";
 import { alreadyCalledText, authorName, callLine, removeText, roomNotice, turnLine } from "./text.ts";
 
-const { team, room, bots, requests, wanted } = defineProps<{ readonly team: string; readonly room: RoomView; readonly wanted: { readonly message: number } | null; readonly bots: readonly BotView[]; readonly requests: RoomRequests }>();
+const { team, room, bots, requests, wanted, prefixes, mark: boardMark, ask } = defineProps<{ readonly team: string; readonly room: RoomView; readonly wanted: { readonly message: number } | null; readonly bots: readonly BotView[]; readonly requests: RoomRequests; readonly prefixes: readonly string[]; readonly mark: string | null; readonly ask: Ask }>();
+const emit = defineEmits<{ openCard: [label: CardLabel] }>();
 
 const nearTheStart = 200;
 const nearTheEnd = 200;
@@ -18,6 +24,7 @@ const nearTheEnd = 200;
 const model = createRoomModel(requests.messages, shallowRef);
 const history = computed(() => model.history.value);
 const messages = computed(() => history.value?.messages ?? []);
+const labels = useCardLabels(ask, () => messages.value.map(({ text }) => text), () => prefixes, () => boardMark);
 const projectBots = computed(() => bots.filter(({ project }) => project === room.project));
 const nameOf = (bot: number) => bots.find(({ id }) => id === bot)?.name ?? "A removed bot";
 const isOff = (bot: number) => bots.find(({ id }) => id === bot)?.state.kind === "off";
@@ -97,6 +104,11 @@ watch(
   },
 );
 
+// A label is longer than its key, so the entries grow when the labels arrive.
+watch(labels, async () => {
+  if (area.value) await holdPlace(area.value, isAtEnd(), toEnd, () => nextTick());
+});
+
 async function goTo(target: { readonly message: number }): Promise<void> {
   isMissing.value = false;
   found.value = null;
@@ -150,7 +162,7 @@ watch(
       <p v-else-if="!messages.length" class="empty">No messages in this room.</p>
       <article v-for="message in messages" :key="message.id" :class="['entry', { reply: message.author.kind === 'bot', found: message.id === found }]">
         <p class="details">{{ authorName(message) }} · {{ new Date(message.atMilliseconds).toLocaleString() }}</p>
-        <p class="text">{{ message.text }}</p>
+        <p class="text"><MentionText :text="message.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></p>
         <p v-for="called in message.calls" :key="`${called.bot} ${called.delivery}`" class="details">
           {{ callLine(called).text }}
           <button v-if="callLine(called).action" type="button" class="link" @click="call(message, called)">{{ callLine(called).action === "call" ? `Call ${called.name}` : "Call again" }}</button>
