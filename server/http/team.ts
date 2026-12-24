@@ -1,0 +1,131 @@
+import type { CreatedAnswer, NewBotAnswer, NewBotRequest, NewProjectRequest, RemovalAnswer, TeamAnswer } from "../../contract/team.ts";
+import type { LiveTeam } from "../core/team/live.ts";
+import { failure, failures } from "./answers.ts";
+import type { Answer, Route } from "./routes.ts";
+
+type Fields = Readonly<Record<string, unknown>>;
+type Refusals<Kind extends string> = Readonly<Record<Kind, Answer>>;
+type CreationRefusal = Exclude<Awaited<ReturnType<LiveTeam["create"]>>["kind"], "created">;
+type OpeningRefusal = Exclude<Awaited<ReturnType<LiveTeam["turnOn"]>>["kind"], "turnedOn">;
+
+const longestName = 100;
+const done: Answer = { status: 204 };
+const botNotFound = failure(404, "bot_not_found", "This bot doesn't exist anymore.");
+const nameTaken = failure(409, "name_taken", "Another bot of this project has this name.");
+const invalidName = failure(400, "invalid_name", "This name can't be used. It can have up to 50 characters, without spaces or signs that a command would read, and it can't be user, app, list or cancel.");
+const descriptionTooLong = failure(400, "description_too_long", "The description has more than 300 characters.");
+const beingRemoved = failure(409, "being_removed", "This bot is being removed.");
+const terminalsUnavailable = failure(503, "terminals_unavailable", "The terminals didn't answer. Look at the state of the bot before you try again.");
+
+const creationRefusals: Refusals<CreationRefusal> = {
+  projectNotFound: failure(404, "project_not_found", "This project doesn't exist."),
+  nameTaken,
+  invalidName,
+  descriptionTooLong,
+  folderNotFound: failure(400, "folder_not_found", "This folder doesn't exist. Give its whole path."),
+  folderOfTeam: failure(409, "folder_of_team", "The folder of the team keeps its database. Choose one outside it that doesn't contain it."),
+  folderTaken: failure(409, "folder_taken", "Another bot has this folder."),
+  folderOverlapsBot: failure(409, "folder_overlaps_bot", "This folder is inside the folder of another bot, or contains it."),
+  folderOfRemovedBot: failure(409, "folder_of_removed_bot", "This was the folder of a removed bot, whose files are still there. Choose to reuse it, or another folder."),
+  agentNotSupported: failure(400, "agent_not_supported", "This agent can't be in a team. For now, only Claude Code can."),
+};
+
+const openingRefusals: Refusals<OpeningRefusal> = {
+  notFound: botNotFound,
+  alreadyOn: done,
+  beingRemoved,
+  stillClosing: failure(409, "still_closing", "The last terminal of this bot is still closing. Try again in a moment."),
+  agentNotConfigured: failure(409, "agent_not_configured", "The agent of this bot isn't in the configuration."),
+  folderMissing: failure(409, "folder_missing", "The folder of this bot isn't there anymore, or became a link."),
+  conversationUnreadable: failure(409, "conversation_unreadable", "The last conversation of this bot can't be read, so it wasn't opened."),
+  agentInFolder: failure(409, "agent_in_folder", "Another agent is open in the folder of this bot, inside it or in one that contains it."),
+  nameInUse: failure(409, "name_in_use", "A terminal that isn't of this bot's session has its name."),
+};
+
+const fieldsOf = (body: unknown): Fields => (typeof body === "object" && body !== null ? { ...body } : {});
+const nameOf = (value: unknown): string | null => (typeof value === "string" && value.trim() && value.length <= longestName ? value : null);
+
+function projectOf(body: unknown): NewProjectRequest | null {
+  const fields = fieldsOf(body);
+  const [name, cardPrefix] = [nameOf(fields.name), nameOf(fields.cardPrefix)];
+  return name && cardPrefix ? { name, cardPrefix } : null;
+}
+
+function botOf(body: unknown): NewBotRequest | null {
+  const { project, name: givenName, agent, folder, description, reusesFolder } = fieldsOf(body);
+  const name = nameOf(givenName);
+  if (!name || !Number.isSafeInteger(project) || typeof agent !== "string" || typeof folder !== "string" || typeof description !== "string" || typeof reusesFolder !== "boolean") return null;
+  return { project: Number(project), name, agent, folder, description, reusesFolder };
+}
+
+function withAddress(answer: Answer, address: string): Answer {
+  const { error } = fieldsOf(answer.body);
+  return { ...answer, body: { error: { ...fieldsOf(error), address } } };
+}
+
+function botRoute(action: string, answer: (id: number, body: unknown) => Answer | Promise<Answer>): Route {
+  return {
+    method: "POST",
+    pattern: `/api/team/bots/:id/${action}`,
+    answer: ({ parameters: { id = "" }, body }) => (/^[1-9]\d{0,14}$/.test(id) ? answer(Number(id), body) : botNotFound),
+  };
+}
+
+async function turnOn(team: LiveTeam, id: number): Promise<Answer> {
+  const result = await team.turnOn(id).catch(() => null);
+  if (!result) return terminalsUnavailable;
+  if (result.kind === "turnedOn") return { status: 202 };
+  return "address" in result ? withAddress(openingRefusals[result.kind], result.address) : openingRefusals[result.kind];
+}
+
+export function teamRoutes(team: LiveTeam, agents: readonly string[]): readonly Route[] {
+  return [
+    { method: "GET", pattern: "/api/team", answer: () => ({ status: 200, body: { projects: team.projects(), agents, bots: team.bots(), leftOver: team.leftOver() } satisfies TeamAnswer }) },
+    {
+      method: "POST",
+      pattern: "/api/team/projects",
+      answer: ({ body }) => {
+        const project = projectOf(body);
+        if (!project) return failures.invalidBody;
+        const result = team.createProject(project);
+        if (result.kind === "created") return { status: 201, body: { id: result.id } satisfies CreatedAnswer };
+        return result.kind === "nameTaken" ? failure(409, "project_name_taken", "Another project has this name.") : failure(409, "card_prefix_taken", "Another project has this prefix.");
+      },
+    },
+    {
+      method: "POST",
+      pattern: "/api/team/bots",
+      answer: async ({ body }) => {
+        const bot = botOf(body);
+        if (!bot) return failures.invalidBody;
+        const result = await team.create(bot);
+        return result.kind === "created" ? { status: 201, body: { id: result.id, hasInstructions: result.hasInstructions } satisfies NewBotAnswer } : creationRefusals[result.kind];
+      },
+    },
+    botRoute("rename", (id, body) => {
+      const name = nameOf(fieldsOf(body).name);
+      return name ? { renamed: done, nameTaken, invalidName, notFound: botNotFound }[team.rename(id, name)] : failures.invalidBody;
+    }),
+    botRoute("describe", (id, body) => {
+      const { description } = fieldsOf(body);
+      return typeof description === "string" ? { described: done, descriptionTooLong, notFound: botNotFound }[team.describe(id, description)] : failures.invalidBody;
+    }),
+    botRoute("start", (id) => turnOn(team, id)),
+    botRoute("stop", async (id) => ({ turnedOff: { status: 202 }, notFound: botNotFound, beingRemoved })[await team.turnOff(id)]),
+    botRoute("remove", async (id) => {
+      const result = await team.remove(id);
+      return result === "notFound" ? botNotFound : { status: 202, body: { isRemoved: result === "removed" } satisfies RemovalAnswer };
+    }),
+    {
+      method: "POST",
+      pattern: "/api/team/left-over/close",
+      answer: async ({ body }) => {
+        const { address } = fieldsOf(body);
+        if (typeof address !== "string") return failures.invalidBody;
+        const result = await team.closeLeftOver(address).catch(() => null);
+        if (!result) return terminalsUnavailable;
+        return result === "closed" ? done : failure(409, "not_left_over", "This terminal isn't left over from this team.");
+      },
+    },
+  ];
+}

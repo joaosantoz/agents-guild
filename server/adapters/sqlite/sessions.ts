@@ -60,7 +60,7 @@ export function createSessionStore(database: DatabaseSync, { changeAll }: Delive
       inTransaction(database, () => {
         const changes = change("update bot set is_on = 1, off_reason = null where id = ? and removed_ms is null and removing_ms is null", bot);
         if (!changes) throw new Error(`The bot ${bot} can't open, because it is being removed`);
-        return Number(database.prepare("insert into session (bot, opened_ms, conversation) values (?, ?, ?)").run(bot, nowMilliseconds, conversation).lastInsertRowid);
+        return Number(database.prepare("insert into session (bot, opened_ms, conversation, conversation_ms) values (?1, ?2, ?3, coalesce((select max(conversation_ms) from session where bot = ?1 and conversation = ?3), ?2))").run(bot, nowMilliseconds, conversation).lastInsertRowid);
       }),
 
     locate: (session, { address, createdAtMilliseconds }) => void change("update session set address = ?, terminal_created_ms = ? where id = ? and ended_ms is null", formatAddress(address), createdAtMilliseconds, session),
@@ -79,11 +79,11 @@ export function createSessionStore(database: DatabaseSync, { changeAll }: Delive
 
     doubtSending: (bot, nowMilliseconds) => void inTransaction(database, () => changeAll("delivery.bot = ? and delivery.state = 'sending'", bot, rules.sendDoubted, nowMilliseconds)),
 
-    saveConversation: (session, conversation) =>
+    saveConversation: (session, conversation, arrivedAtMilliseconds) =>
       inTransaction(database, () => {
         const isOfAnother = one("select 1 from session where conversation = ? and bot <> (select bot from session where id = ?)", conversation, session) !== undefined;
         if (isOfAnother) return "ofAnotherBot";
-        return change("update session set conversation = ? where id = ? and ended_ms is null", conversation, session) ? "saved" : "ended";
+        return change("update session set conversation = ?1, conversation_ms = ?2 where id = ?3 and ended_ms is null and coalesce(conversation_ms, opened_ms) < ?2", conversation, arrivedAtMilliseconds, session) ? "saved" : "older";
       }),
   };
 }

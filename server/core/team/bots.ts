@@ -23,8 +23,8 @@ export function createBotCreation({ store, sessions, folders, programs, instruct
     if (!program) return { kind: "agentNotSupported" };
     const creation = store.createBot(request, now());
     if (creation.kind !== "created") return creation;
-    const folder = sessions.bot(creation.id)?.folder ?? request.folder;
-    const files = [{ name: "AGENTS.md", text: instructionsOf(request.name) }, ...program.agent.instructionFiles];
+    const { name: savedName, folder } = sessions.bot(creation.id) ?? request;
+    const files = [{ name: "AGENTS.md", text: instructionsOf(savedName) }, ...program.agent.instructionFiles];
     const written = await Promise.allSettled(files.map(({ name, text }) => folders.createFile(folder, name, text)));
     return { kind: "created", id: creation.id, hasInstructions: written.every(({ status }) => status === "fulfilled") };
   };
