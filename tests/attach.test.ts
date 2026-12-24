@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import { attachCommand } from "../server/adapters/hc/attach.ts";
 import { createTerminals } from "../server/adapters/hc/terminals.ts";
 import { parseAddress, type Address } from "../server/core/ports/address.ts";
 import type { Attachment } from "../server/core/ports/terminals.ts";
@@ -103,4 +104,11 @@ test("real hc: a size that changes while the attach is closing its PTY is ignore
     }
     assert.equal(view.ended, "detached");
   }
+});
+
+test("on Linux the attach starts in a way that ends it with the server", () => {
+  const address = { machine: "vm", terminal: "t1" };
+  const attach = ["attach", "--history=1000", "--", "vm/t1"];
+  assert.deepEqual(attachCommand("linux", "/bin/hc", address, 1000), ["setpriv", ["--pdeathsig", "HUP", "--", "/bin/hc", ...attach]]);
+  assert.deepEqual(attachCommand("darwin", "/bin/hc", address, 1000), ["/bin/hc", attach]);
 });

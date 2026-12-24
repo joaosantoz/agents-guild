@@ -5,8 +5,14 @@ import type { HcOptions } from "./command.ts";
 
 const refusedExitCodes = [3, 11];
 
+export function attachCommand(platform: NodeJS.Platform, command: string, address: Address, historyLines: number): readonly [string, readonly string[]] {
+  const options = ["attach", `--history=${historyLines}`, "--", formatAddress(address)];
+  return platform === "linux" ? ["setpriv", ["--pdeathsig", "HUP", "--", command, ...options]] : [command, options];
+}
+
 export function attachTerminal({ command, environment }: HcOptions, isLive: () => Promise<boolean>, address: Address, { size, historyLines, onOutput }: AttachOptions): Attachment {
-  const terminal = spawn(command, ["attach", `--history=${historyLines}`, "--", formatAddress(address)], {
+  const [program, options] = attachCommand(process.platform, command, address, historyLines);
+  const terminal = spawn(program, [...options], {
     name: "xterm-256color",
     cols: size.columns,
     rows: size.rows,
