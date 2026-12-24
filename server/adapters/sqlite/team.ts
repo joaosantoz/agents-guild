@@ -2,9 +2,11 @@ import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import type { BoardStore } from "../../core/ports/board.ts";
 import type { DeliveryRules, QueueStore } from "../../core/ports/deliveries.ts";
 import type { SessionStore } from "../../core/ports/sessions.ts";
 import type { Store } from "../../core/ports/store.ts";
+import { createBoardStore } from "./board.ts";
 import { copyBeforeMigration, copyDaily, hasCopies, removeUnfinishedCopies } from "./copies.ts";
 import { createDeliveries } from "./deliveries.ts";
 import { byteAt, entryAt, messageOf, preparePrivateFile, preparePrivateFolder, TeamDatabaseError } from "./files.ts";
@@ -26,6 +28,7 @@ export type OpenTeam = {
   readonly store: Store;
   readonly sessions: SessionStore;
   readonly queue: QueueStore;
+  readonly board: BoardStore;
   readonly close: () => Promise<void>;
 };
 
@@ -146,6 +149,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       store: createStore(database, realpathSync.native(folder), copyInTurn, deliveries, rules),
       sessions: createSessionStore(database, deliveries, rules),
       queue: deliveries.queue,
+      board: createBoardStore(database),
       close: async () => {
         await waitAtMost(copyLimitAtTheEnd, lastCopy);
         database.close();

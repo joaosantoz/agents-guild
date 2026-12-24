@@ -7,7 +7,9 @@ export type HeaderOfText = {
 
 const controls = /(?![\t\n])\p{Cc}/gu;
 
-const withPlainLines = (text: string): string => text.replaceAll("\r\n", "\n");
+export const withPlainLines = (text: string): string => text.replaceAll("\r\n", "\n");
+
+export const hasControls = (text: string): boolean => withPlainLines(text).search(controls) !== -1;
 
 export const escaped = (text: string): string => text.replaceAll(/<(?=\/?guild)/gi, "&lt;");
 
@@ -22,7 +24,7 @@ export function bytesOf(text: string): number {
 
 export function problemWithText(text: string): string | null {
   if (text.trim() === "") return "The message is empty.";
-  if (withPlainLines(text).search(controls) !== -1) return "The message has a control character, which a terminal could take for a key. Remove it, or send the path of a file.";
+  if (hasControls(text)) return "The message has a control character, which a terminal could take for a key. Remove it, or send the path of a file.";
   const bytes = bytesOf(escaped(text));
   return bytes > longestText ? `The message has ${bytes} bytes, and the limit is ${longestText}. Write the content in a file and send its path.` : null;
 }
