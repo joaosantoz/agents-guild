@@ -7,15 +7,15 @@ The design is in [architecture.md](architecture.md).
 ```mermaid
 flowchart TD
   D1["Delivery 1: live state, on the Mac"] --> G2{{"G2: messages survive a stop of the workspace"}}
-  D1 --> G1{{"G1: time from key to letter"}}
-  G0{{"G0: what the workspace has"}} --> D2
-  G1 --> D2["Delivery 2: terminals and message box"]
+  D1 --> D2["Delivery 2: terminals and message box"]
   D1 --> D3["Delivery 3: new task"]
   D1 --> D4["Delivery 4: turn workspaces on and off"]
-  D2 --> U["Some days of real use"]
+  D2 --> G1{{"G1: time from key to letter"}}
+  G1 --> U["Some days of real use"]
   D3 --> U
   D4 --> U
   G2 --> T1
+  G0{{"G0: what the workspace has"}} --> T1
   U --> T1["Team 1: server and queue in the workspace"]
   T1 --> T2["Team 2: rooms, with two or three bots"]
   T2 --> T3["Team 3: board"]
@@ -27,7 +27,7 @@ A gate is a test that can change the plan. The stage after it doesn't begin befo
 
 ### G0: what the workspace has
 
-`scripts/check-workspace` runs there before the first pull request that has native code or a database. It is one `sh` file without dependencies, it changes nothing, and it prints one line for each check, with only `passed` or `failed`. It never prints a path, a version, a name or the output of another program, so its result can be shared.
+`scripts/check-workspace` runs there before Team 1, the first stage with the server in the workspace. The server of version 1 runs on the Mac, and needs only `hc` and the agents there. The script is one `sh` file without dependencies, it changes nothing, and it prints one line for each check, with only `passed` or `failed`. It never prints a path, a version, a name or the output of another program, so its result can be shared.
 
 | Check | Passes if |
 | --- | --- |
@@ -52,9 +52,10 @@ It ends with code 0 if everything passed, except `compiler` and `start`, which o
 
 ### G1: time from key to letter
 
-In the workspace, through `hc attach` in a common terminal, measure the time between a key and its letter 50 times. Then measure it again in the browser, in the first version of delivery 2.
+The gate measures the time between a key and its letter, 50 times in each place.
 
-Passes if the browser adds at most 10 ms to 95% of the letters. If the common terminal is already slow, the message box becomes the main way to write, and the terminal stays for permissions and menus.
+- **On the Mac, in pull request 5:** through `hc attach` in a common terminal, and then in the browser. Passes if the browser adds at most 10 ms to 95% of the letters.
+- **With the distance to the workspace, before the days of real use:** through `hc attach` in a common terminal, with an agent of the workspace. If it is already slow, the message box becomes the main way to write, and the terminal stays for permissions and menus.
 
 ### G2: messages survive a stop of the workspace
 
@@ -74,7 +75,7 @@ Each pull request ends with a part that works, so that the pieces are tried toge
 | 2 | Live state: `adapters/hc` with commands, errors and the stream of events, `core/agents`, and `adapters/droid` and `adapters/devin` with the start command, the recognition of the terminal and the title | 1 | each kind of error and each event has a test, and so has each state that the screen can show, with a fixed clock. The arguments arrive whole, with quotes, `$()` and line breaks. The tests of the port pass on the false and on the real `hc`. A shell is never recognised as an agent |
 | 3 | `http` and `security` | 1 | wrong or missing `Host`, `Origin` and token are refused, in HTTP and in WebSocket |
 | 4 | Page with agents and workspaces: `web`, `adapters/coder` only reading (login, URL and list of workspaces), and start and stop of the server | 2, 3 | acceptance of delivery 1. A failure of `coder` leaves the agents on the screen, and a third agent, made up in a test, works without a change in the core |
-| 5 | Terminals: `hc attach` in a PTY with its limits and its end, and the grid of 1, 2 or 4 terminals with reconnection | 4, G0 | two agents side by side accept keys, the end of the server ends every `attach` and no agent, and G1 passes in the browser |
+| 5 | Terminals: `hc attach` in a PTY with its limits and its end, and the grid of 1, 2 or 4 terminals with reconnection | 4 | two agents side by side accept keys, the end of the server ends every `attach` and no agent, and the part of G1 on the Mac passes |
 | 6 | Messages and Stop: `core/messages` with the message box, the wait for a working agent, the three answers and the held terminal, and what a Stop does in Droid and Devin | 5 | acceptance of delivery 2. A message to an agent that the core knows to be working, or whose state is `unknown`, is never "sent". The box waits and sends once when the agent stops, and a double click sends once. A program that is a shell gets no message, only the five safe errors count as a refusal, and a held terminal gets nothing until it is released |
 | 7 | New task: `core/tasks`, `adapters/git` and the form, with checks, worktree and start | 4 | acceptance of delivery 3. A failure at the start keeps the worktree and says its path |
 | 8 | Workspaces on and off: `core/workspaces`, their buttons, and the parts of `adapters/coder` that turn a workspace on and off and read its date of deletion | 4 | acceptance of delivery 4 |
