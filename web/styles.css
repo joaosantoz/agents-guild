@@ -276,6 +276,7 @@ dialog .actions {
 @media (max-width: 560px) {
   .row {
     flex-direction: column;
+    flex-wrap: nowrap;
     gap: 4px;
   }
 
