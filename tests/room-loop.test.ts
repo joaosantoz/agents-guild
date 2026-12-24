@@ -199,7 +199,7 @@ test("the loop begins the count by itself, and wakes a free bot only once", asyn
     beginCount: (now: number) => void begun.push(now),
     savePasses: () => assert.fail(),
   };
-  const loop = createRoomLoop({ store, isPaused: () => false, bot: () => null, terminals: () => [], isConnected: () => true, now: () => 10, after: () => () => undefined, wake: (bot) => void woken.push(bot), onChange: () => undefined, onError: assert.fail });
+  const loop = createRoomLoop({ store, isPaused: () => false, bot: () => null, terminals: () => [], isConnected: () => true, now: () => 10, after: () => () => undefined, wake: (bot) => void woken.push(bot), onChange: () => undefined, onError: (error) => assert.fail(String(error)) });
   for (const expected of [[7], [7]]) {
     loop.ask();
     await new Promise((resolve) => setImmediate(resolve));
