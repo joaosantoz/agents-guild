@@ -757,7 +757,7 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 
 `asks` lines come first. After them come the ones that stop a bot, and each group starts with the oldest. A paragraph has up to 300 characters around the name.
 
-- **A stop asked by the user has a line only if another message waits.** Stop on the page and Esc in the terminal count the same.
+- **A stop asked by the user has a line only while another message waits for the message box that it holds.** Saying that the box is empty closes it for good. Stop on the page and Esc in the terminal count the same.
 - **An interrupted message between two bots has no line**, because its author gets a notice from the app. Nobody gets that notice in a room, so a call interrupted there does have one.
 - **Messages that the user gave up on, or whose bot was removed, have no line.**
 - **Without `hc`, open questions can't be checked.** The ones seen before stay, with `isKnown: false`. After a restart without `hc` there are none to keep, and `areQuestionsKnown: false` says that the list may lack some.

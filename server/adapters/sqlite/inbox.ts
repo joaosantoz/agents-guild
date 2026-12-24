@@ -23,8 +23,8 @@ export function createInboxStore(database: DatabaseSync, longestWaitMilliseconds
     troubles: (nowMilliseconds) => ({
       ended: all(
         `select delivery.id, delivery.bot, delivery.room, delivery.state, delivery.reason, delivery.reason_detail, delivery.ended_ms from delivery join message on message.id = delivery.message join bot on bot.id = delivery.bot
-          where delivery.state in ('failed', 'interrupted') and delivery.inbox_done_ms is null and bot.removed_ms is null and coalesce(delivery.reason, '') not in (?, ?) and (delivery.state = 'failed' or delivery.room is not null or message.author <> 'bot') order by delivery.bot, delivery.id`,
-        reasonTexts.gaveUp, reasonTexts.botRemoved,
+          where delivery.state in ('failed', 'interrupted') and delivery.inbox_done_ms is null and bot.removed_ms is null and coalesce(delivery.reason, '') not in (?, ?) and (coalesce(delivery.reason, '') <> ? or exists (select 1 from session where session.id = delivery.session and session.ended_ms is null)) and (delivery.state = 'failed' or delivery.room is not null or message.author <> 'bot') order by delivery.bot, delivery.id`,
+        reasonTexts.gaveUp, reasonTexts.botRemoved, reasonTexts.stopped,
       ).map((row) => ({
         bot: Number(row["bot"]),
         delivery: Number(row["id"]),
