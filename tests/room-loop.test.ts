@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { beat } from "../server/core/team/room-loop.ts";
+import { beat, createRoomLoop } from "../server/core/team/room-loop.ts";
 import { headStart, turnMilliseconds } from "../server/core/team/room-turns.ts";
 import { complete, deliveringWorld } from "./delivering-world.ts";
 import { writeInRoom } from "./room-messages.ts";
@@ -188,11 +188,22 @@ test("a look that finds nothing new wakes no bot, and the page hears of a turn l
   assert.deepEqual([passed(), changes()], [[1], told + 1]);
 });
 
-test("the count begins although no bot called can receive a message", async (context) => {
-  const world = await deliveringWorld(context, ["ana"]);
-  world.team().rooms.createRoom({ project: 1, name: "plans", members: [1] }, 1);
-  world.team().sessions.turnOff(1, null, world.clock.now);
-  writeInRoom(world.team().rooms, 1, "@ana", world.clock.now);
-  await world.askRooms();
-  assert.deepEqual(world.rows("select counting_since_ms from team"), [[world.clock.now]]);
+test("the loop begins the count by itself, and wakes a free bot only once", async () => {
+  const call = { message: 1, author: { kind: "user" }, calledAtMilliseconds: 1, position: 0, passedAtMilliseconds: null } as const;
+  const called = { delivery: 5, bot: 7, state: "waiting", calls: [call], sendingAtMilliseconds: null, isBotOn: true, isBotHeld: false, isInAnotherTurn: false } as const;
+  const begun: number[] = [];
+  const woken: number[] = [];
+  const store = {
+    roomLines: () => [{ room: 1, called: [called], lastEndAtMilliseconds: null, lastPassAtMilliseconds: null, lastLateTurn: null }],
+    countingSince: () => begun.at(-1) ?? null,
+    beginCount: (now: number) => void begun.push(now),
+    savePasses: () => assert.fail(),
+  };
+  const loop = createRoomLoop({ store, isPaused: () => false, bot: () => null, terminals: () => [], isConnected: () => true, now: () => 10, after: () => () => undefined, wake: (bot) => void woken.push(bot), onChange: () => undefined, onError: assert.fail });
+  for (const expected of [[7], [7]]) {
+    loop.ask();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual([begun, woken], [[10], expected]);
+  }
+  loop.stop();
 });
