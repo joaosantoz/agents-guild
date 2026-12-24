@@ -7,6 +7,6 @@ export function moveAfter(previous: History | null | undefined, next: History | 
   const addedBelow = next?.messages.at(-1)?.id !== previous?.messages.at(-1)?.id;
   const addedAbove = previous?.messages.length && next?.messages[0]?.id !== previous.messages[0]?.id;
   if (addedAbove && !addedBelow) return "keepLine";
-  if (isAtEnd) return "end";
-  return addedBelow ? "offer" : "stay";
+  if (!addedBelow) return "stay";
+  return isAtEnd ? "end" : "offer";
 }

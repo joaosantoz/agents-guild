@@ -93,6 +93,25 @@ test("a late answer of one room never shows under another", async () => {
   assert.deepEqual([last().room, last().place], [2, { after: 20 }]);
 });
 
+test("the first read of a room that arrives late is dropped, and a call that isn't confirmed is read again", async () => {
+  const { model, last, ids } = world();
+  void model.show(1);
+  const late = last();
+  void model.show(2);
+  await late.answer(part([message(1)]));
+  assert.deepEqual(ids(), []);
+  assert.equal(readFrom([message(3, call("unconfirmed")), message(4)], []), 2);
+});
+
+test("a read that brought nothing moves nothing, also at the end", async () => {
+  const { model, last, history, opened } = world();
+  await opened();
+  const before = history();
+  void model.refresh([]);
+  await last().answer(part([]));
+  assert.equal(moveAfter(before, history(), true), "stay");
+});
+
 test("a failed read is said, keeps the text and goes away with the next one", async () => {
   const { model, last, ids, history, opened } = world();
   await opened();
