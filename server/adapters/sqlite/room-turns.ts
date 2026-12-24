@@ -4,7 +4,7 @@ import type { RoomCall, RoomCalled, RoomLine, RoomTurnsStore } from "../../core/
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
 
-export type RoomTurnsReader = RoomTurnsStore & { readonly roomLine: (room: number) => RoomLine };
+export type RoomTurnsReader = Pick<RoomTurnsStore, "roomLines" | "countingSince"> & { readonly roomLine: (room: number) => RoomLine };
 
 const mostEnded = 20;
 const numberOrNull = (value: SQLOutputValue | undefined) => (typeof value === "number" ? value : null);

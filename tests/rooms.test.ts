@@ -33,7 +33,7 @@ async function room(context: TestContext, members: readonly number[] = [1, 2, 3]
   assert.deepEqual(rooms.createRoom({ project: 1, name: "plans", members }, 1), { kind: "created", id: 1 });
   const path = join(place, "team", "team.db");
   const change = (delivery: number, event: DeliveryEvent) => queue.change(delivery, (saved, now) => afterEvent(saved, event, now), 5);
-  const claim = (mark: string, id = 1, now = 5) => queue.claim(id, (line) => chooseDelivery(line, { session: id, deliversRooms: true, isReady: true, hasTypedText: false, terminal: null, status: "idle" }, mark, now), now);
+  const claim = (mark: string, id = 1, now = 5) => queue.claim(id, (line) => chooseDelivery(line, { session: id, isReady: true, hasTypedText: false, terminal: null, status: "idle" }, mark, now), now);
   const arrive = (delivery: number, mark: string) => change(delivery, { kind: "markFound", mark });
   const fail = (delivery: number, mark: string) => change(delivery, { kind: "terminalEnded", mark, turn: { kind: "failed", reason: "Example", isTemporary: true } });
   return {
