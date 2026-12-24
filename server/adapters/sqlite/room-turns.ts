@@ -1,42 +1,71 @@
-import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
-import type { DeliveryState } from "../../core/ports/deliveries.ts";
-import type { RoomTurnsStore, TurnCall } from "../../core/ports/room-turns.ts";
+import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
+import type { Author, DeliveryState } from "../../core/ports/deliveries.ts";
+import type { RoomCall, RoomCalled, RoomLine, RoomTurnsStore } from "../../core/ports/room-turns.ts";
 
-const oldestCalls = `select delivery.id as delivery, delivery.bot, case delivery.state when 'waiting' then (
-    select min(mention.message) from mention join message on message.id = mention.message where mention.bot = delivery.bot and mention.waits = 1 and message.room = delivery.room
-  ) else (select min(message) from mention where carried_by = delivery.id and waits = 0) end as message
-  from delivery indexed by delivery_open where delivery.ended_ms is null and delivery.room is not null`;
+type Row = Readonly<Record<string, SQLOutputValue>>;
 
-const turnCallOf = (row: Readonly<Record<string, SQLOutputValue>>): TurnCall => ({
-  bot: Number(row["bot"]),
-  state: typeof row["state"] === "string" ? (row["state"] as DeliveryState) : null,
-  endedAtMilliseconds: typeof row["ended_ms"] === "number" ? row["ended_ms"] : null,
-  isOldestOfDelivery: row["is_oldest"] === 1,
-  isBotOn: row["is_on"] === 1,
-  isBotHeld: row["held"] !== null,
-  isInAnotherTurn: row["is_in_another"] === 1,
+export type RoomTurnsReader = RoomTurnsStore & { readonly roomLine: (room: number) => RoomLine };
+
+const mostEnded = 20;
+const numberOrNull = (value: SQLOutputValue | undefined) => (typeof value === "number" ? value : null);
+const callColumns = "mention.message, mention.position, mention.passed_ms, coalesce(mention.made_ms, message.created_ms) as called_ms, message.author, message.author_bot from mention join message on message.id = mention.message";
+
+function authorOf(row: Row): Author {
+  if (row["author"] === "bot") return { kind: "bot", bot: Number(row["author_bot"]) };
+  return { kind: row["author"] === "user" ? "user" : "app" };
+}
+
+const callOf = (row: Row): RoomCall => ({
+  message: Number(row["message"]),
+  author: authorOf(row),
+  calledAtMilliseconds: Number(row["called_ms"]),
+  position: Number(row["position"]),
+  passedAtMilliseconds: numberOrNull(row["passed_ms"]),
 });
 
-export function createRoomTurnsStore(database: DatabaseSync): RoomTurnsStore {
+export function createRoomTurnsStore(database: DatabaseSync): RoomTurnsReader {
+  const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
+
+  const callsOf = ({ id, bot, room, state }: Row) =>
+    state === "waiting" ? all(`select ${callColumns} where mention.bot = ? and mention.waits = 1 and message.room = ?`, Number(bot), Number(room)) : all(`select ${callColumns} where mention.carried_by = ? and mention.waits = 0`, Number(id));
+
+  const calledOf = (row: Row): RoomCalled => ({
+    delivery: Number(row["id"]),
+    bot: Number(row["bot"]),
+    state: row["state"] as DeliveryState,
+    calls: callsOf(row).map(callOf),
+    sendingAtMilliseconds: numberOrNull(row["first_ms"]),
+    isBotOn: row["is_on"] === 1,
+    isBotHeld: row["held"] !== null,
+    isInAnotherTurn: row["is_in_another"] === 1,
+  });
+
+  function roomLine(room: number): RoomLine {
+    const called = all(
+      `select delivery.id, delivery.bot, delivery.room, delivery.state, bot.is_on, session.held,
+        (select min(sending_ms) from mark where delivery = delivery.id and refused_ms is null) as first_ms,
+        exists (select 1 from delivery as other where other.bot = delivery.bot and other.id <> delivery.id and other.ended_ms is null and other.state <> 'waiting') as is_in_another
+        from delivery join bot on bot.id = delivery.bot left join session on session.bot = bot.id and session.ended_ms is null
+        where delivery.room = ? and delivery.ended_ms is null order by delivery.id`,
+      room,
+    ).map(calledOf);
+    const ended = all(
+      `select ended_ms, (select min(sending_ms) from mark where delivery = delivery.id and refused_ms is null) as first_ms, (select min(passed_ms) from mention where carried_by = delivery.id) as passed_ms
+        from delivery where room = ? and ended_ms is not null and session is not null order by ended_ms desc limit ${mostEnded}`,
+      room,
+    ).map((row) => ({ endedAtMilliseconds: Number(row["ended_ms"]), sendingAtMilliseconds: Number(row["first_ms"]), passedAtMilliseconds: numberOrNull(row["passed_ms"]) }));
+    return {
+      room,
+      called,
+      lastEndAtMilliseconds: ended.find(({ passedAtMilliseconds }) => passedAtMilliseconds === null)?.endedAtMilliseconds ?? null,
+      lastPassAtMilliseconds: numberOrNull(all("select last_pass_ms from room where id = ?", room)[0]?.["last_pass_ms"]),
+      lastLateTurn: ended.find(({ passedAtMilliseconds, sendingAtMilliseconds }) => passedAtMilliseconds !== null && passedAtMilliseconds <= sendingAtMilliseconds) ?? null,
+    };
+  }
+
   return {
-    turnMessages: () => {
-      const rows = database.prepare(
-        `with oldest as materialized (${oldestCalls})
-          select message.id, message.room, message.created_ms, mention.bot, bot.is_on, session.held, carrier.ended_ms,
-          case mention.waits when 1 then 'waiting' else carrier.state end as state,
-          exists (select 1 from oldest where oldest.message = message.id and oldest.bot = mention.bot) as is_oldest,
-          exists (select 1 from delivery as other where other.bot = mention.bot and other.ended_ms is null and other.state <> 'waiting' and other.id is not carrier.id) as is_in_another
-          from (select distinct message from oldest) as turn join message on message.id = turn.message join mention on mention.message = message.id
-          join bot on bot.id = mention.bot left join session on session.bot = bot.id and session.ended_ms is null
-          left join delivery as carrier on carrier.id = mention.carried_by
-          order by message.id, mention.position`,
-      ).all();
-      return [...Map.groupBy(rows, ({ id }) => Number(id))].map(([message, calls]) => ({
-        room: Number(calls[0]?.["room"]),
-        message,
-        writtenAtMilliseconds: Number(calls[0]?.["created_ms"]),
-        calls: calls.map(turnCallOf),
-      }));
-    },
+    roomLine,
+    roomLines: () => all("select distinct room from delivery indexed by delivery_open where ended_ms is null and room is not null order by room").map((row) => roomLine(Number(row["room"]))),
+    countingSince: () => numberOrNull(database.prepare("select counting_since_ms from team").get()?.["counting_since_ms"]),
   };
 }

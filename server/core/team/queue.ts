@@ -3,11 +3,13 @@ import type { TeamRules } from "../ports/rooms.ts";
 import { afterEvent, isWaitingToTryAgain } from "./delivery.ts";
 import { textOfNotice, textOfOff } from "./notices.ts";
 import { firstInLine, nextDelivery, type Obstacle, obstacleOf, type Situation } from "./obstacles.ts";
-import { type PairLimit, pairLimitOf, pairWindowMilliseconds } from "./pairs.ts";
+import { limitOfAll, type PairLimit, pairLimitOf, pairWindowMilliseconds } from "./pairs.ts";
 import { callsOf, refusalOfCallAgain } from "./room-calls.ts";
+import { answerOf, refusedAnswerText } from "./room-answers.ts";
 import { roomTextOf } from "./room-text.ts";
+import { type OtherWork, type RoomTurns, turnsIn, type TurnWait } from "./room-turns.ts";
 
-export type Seen = Pick<Situation, "hasTypedText" | "terminal" | "status"> & { readonly session: number; readonly isReady: boolean; readonly wasStopped?: boolean; readonly deliversRooms?: boolean };
+export type Seen = Pick<Situation, "hasTypedText" | "terminal" | "status"> & { readonly session: number; readonly isReady: boolean; readonly wasStopped?: boolean; readonly deliversRooms?: boolean; readonly isConnected?: boolean; readonly workOf?: (bot: number) => OtherWork };
 
 export const deliveryRules: TeamRules = {
   cancelledByAuthor: (delivery, now) => afterEvent(delivery, { kind: "cancelled", by: "author" }, now),
@@ -21,6 +23,8 @@ export const deliveryRules: TeamRules = {
     callsOf,
     roomTextOf,
     refusalOfCallAgain,
+    answerOf,
+    refusedAnswerText,
     closed: (because) => (delivery, now) => afterEvent(delivery, { kind: "roomClosed", because }, now),
   },
 };
@@ -44,6 +48,18 @@ function limitsOf({ pairs }: Line, now: number): ReadonlyMap<number, PairLimit> 
   return new Map([...pairs].map(([bot, { sentAtMilliseconds, hold }]) => [bot, pairLimitOf(sentAtMilliseconds, hold, now)]));
 }
 
+function turnsOfRooms(line: Line, { deliversRooms = false, isConnected = true, workOf = () => null }: Omit<Seen, "session">, now: number): readonly RoomTurns[] {
+  if (!deliversRooms) return [];
+  const clock = { countingSinceMilliseconds: line.countingSinceMilliseconds ?? now, isPaused: line.isPaused, isConnected, workOf };
+  return line.rooms.map((room) => turnsIn(room, clock, now));
+}
+
+function pairLimitIn({ rooms }: Line, limits: ReadonlyMap<number, PairLimit>, delivery: Delivery): PairLimit {
+  const calls = rooms.flatMap(({ called }) => called).find((one) => one.delivery === delivery.id)?.calls ?? [];
+  const authors = calls.length ? calls.map(({ author }) => author) : [delivery.author];
+  return limitOfAll(authors.map((author) => (author.kind === "bot" ? limits.get(author.bot) : null) ?? { kind: "free" }));
+}
+
 function obstacleIn(line: Line, seen: Omit<Seen, "session">, limits: ReadonlyMap<number, PairLimit>, now: number): (delivery: Delivery) => Obstacle | null {
   const situation: Situation = {
     isPaused: line.isPaused,
@@ -56,7 +72,8 @@ function obstacleIn(line: Line, seen: Omit<Seen, "session">, limits: ReadonlyMap
     failedTurnsInRow: failedTurnsInRow(line),
     deliversRooms: seen.deliversRooms ?? false,
   };
-  return (delivery) => obstacleOf(delivery, situation, (delivery.author.kind === "bot" ? limits.get(delivery.author.bot) : null) ?? { kind: "free" }, now);
+  const waits = new Map<number, TurnWait>(turnsOfRooms(line, seen, now).flatMap((turns) => [...turns.waits]));
+  return (delivery) => obstacleOf(delivery, situation, pairLimitIn(line, limits, delivery), now, waits.get(delivery.id) ?? null);
 }
 
 export type WaitReason = Obstacle | { readonly kind: "inLine" };
@@ -74,11 +91,13 @@ export function whatHolds(line: Line, seen: Omit<Seen, "session">, now: number):
 }
 
 export function chooseDelivery(line: Line, seen: Seen, mark: string, now: number): Choice {
-  if (line.session?.id !== seen.session) return { claimed: null, holdsPairsWith: [] };
+  if (line.session?.id !== seen.session) return { claimed: null, holdsPairsWith: [], passes: [], startsCount: false };
   const limits = limitsOf(line, now);
   const next = nextDelivery(candidatesOf(line), obstacleIn(line, seen, limits, now));
   return {
     claimed: next && afterEvent(next, { kind: "claimed", session: seen.session, mark }, now),
     holdsPairsWith: [...limits].filter(([bot, { kind }]) => kind === "held" && line.pairs.get(bot)?.hold?.releasedAtMilliseconds !== null).map(([bot]) => bot),
+    passes: turnsOfRooms(line, seen, now).flatMap(({ passes }) => passes),
+    startsCount: seen.deliversRooms === true && !line.isPaused && line.rooms.length > 0 && line.countingSinceMilliseconds === null,
   };
 }

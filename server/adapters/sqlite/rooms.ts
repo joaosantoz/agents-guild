@@ -109,7 +109,7 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
         return { kind: "saved", message, bots: calls.bots };
       }),
 
-    callAgain: (delivery) =>
+    callAgain: (delivery, nowMilliseconds) =>
       inTransaction(database, () => {
         const row = one("select delivery.*, member.bot as member from delivery left join member on member.room = delivery.room and member.bot = delivery.bot where delivery.id = ? and delivery.room is not null", delivery);
         if (!row) return { kind: "notFound" };
@@ -121,17 +121,18 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
           hasOpenCall: exists("select 1 from delivery where room = ? and bot = ? and ended_ms is null", room, bot),
         });
         if (refusal) return { kind: refusal };
+        write("update mention set made_ms = ?, passed_ms = null where carried_by = ? and waits = 0", nowMilliseconds, delivery);
         queue.waitAgain(delivery);
         return queue.deliver(room, bot);
       }),
 
-    callOverLimit: (message, bot) =>
+    callOverLimit: (message, bot, nowMilliseconds) =>
       inTransaction(database, () => {
         const row = one("select mention.kind, message.room, member.bot as member from mention join message on message.id = mention.message left join member on member.room = message.room and member.bot = mention.bot where mention.message = ? and mention.bot = ?", message, bot);
         if (!row || row["kind"] === "name") return { kind: "notFound" };
         if (row["kind"] === "call") return { kind: "alreadyCalled" };
         if (row["member"] === null) return { kind: "notMember" };
-        write("update mention set kind = 'call', waits = 1 where message = ? and bot = ?", message, bot);
+        write("update mention set kind = 'call', waits = 1, made_ms = ? where message = ? and bot = ?", nowMilliseconds, message, bot);
         return queue.deliver(Number(row["room"]), bot);
       }),
   };

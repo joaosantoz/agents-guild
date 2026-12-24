@@ -59,11 +59,10 @@ test("a try waits for its time and for the terminal, and not for the limit of th
   assert.deepEqual(obstacleOf(retrying, { ...situation, status: "blocked" }, limit, minute), { kind: "questionOpen" });
 });
 
-test("the limit of a pair stops only the messages of bots", () => {
+test("the limit of a pair stops a message, and no limit stops none", () => {
   assert.deepEqual(obstacleOf(fromBot, ready, { kind: "limited", untilMilliseconds: 9 }, 0), { kind: "limitOfPair", untilMilliseconds: 9 });
   assert.deepEqual(obstacleOf(fromBot, ready, { kind: "held", sinceMilliseconds: 3 }, 0), { kind: "pairHeld", sinceMilliseconds: 3 });
-  assert.equal(obstacleOf(newDelivery(1, user), ready, { kind: "held", sinceMilliseconds: 3 }, 0), null);
-  assert.equal(obstacleOf(newDelivery(1, { kind: "app" }), ready, { kind: "held", sinceMilliseconds: 3 }, 0), null);
+  assert.equal(obstacleOf(fromBot, ready, { kind: "free" }, 0), null);
 });
 
 const choose = (deliveries: readonly Delivery[], obstacles: Readonly<Record<number, Obstacle>> = {}) => nextDelivery(deliveries, ({ id }) => obstacles[id] ?? null)?.id ?? null;
