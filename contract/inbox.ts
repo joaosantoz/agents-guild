@@ -9,7 +9,7 @@ type EndedMessage = { readonly delivery: number; readonly room: number | null; r
 type LineOfBot = { readonly bot: number; readonly sinceMilliseconds: number };
 
 export type InboxLineView =
-  | (LineOfBot & { readonly kind: "asks"; readonly call: number; readonly calls: number; readonly paragraph: string; readonly place: { readonly kind: "chat"; readonly delivery: number } | { readonly kind: "room"; readonly room: number; readonly delivery: number } | { readonly kind: "card"; readonly number: number } })
+  | (LineOfBot & { readonly kind: "asks"; readonly call: number; readonly calls: number; readonly paragraph: string; readonly place: { readonly kind: "chat"; readonly delivery: number } | { readonly kind: "room"; readonly room: number; readonly delivery: number; readonly message: number } | { readonly kind: "card"; readonly number: number } })
   | (LineOfBot & { readonly kind: "question"; readonly address: string; readonly isKnown: boolean })
   | (LineOfBot & { readonly kind: "off"; readonly reason: "terminal closed" | "opened too often" })
   | (LineOfBot & { readonly kind: "stopped"; readonly inDoubt: readonly number[]; readonly interrupted: readonly EndedMessage[]; readonly box: HeldBox | null; readonly waiting: number })
