@@ -2,11 +2,9 @@ import type { RoomPlace, RoomsPageStore, RoomSummary, SavedRoomLine } from "../p
 import type { RoomTurnsStore } from "../ports/room-turns.ts";
 import type { RoomStore } from "../ports/rooms.ts";
 import { type RoomClock, type RoomTurn, turnsIn } from "./room-turns.ts";
-import { roomsWithoutAnswers } from "./wait-text.ts";
 
 export const mostLines = 50;
 const mostCharacters = 512 * 1024;
-const notCountingYet: RoomClock = { countingSinceMilliseconds: null, isPaused: false, isConnected: true, workOf: () => null };
 
 type Rooms = Pick<RoomStore, "createRoom" | "renameRoom" | "removeRoom" | "addMember" | "removeMember">;
 
@@ -42,8 +40,6 @@ export function announcedRooms(store: RoomStore, onChange: () => void): RoomStor
   };
 }
 
-const explained = <Call extends { readonly state: string | null; readonly reason: string | null }>(call: Call): Call => (call.state === "waiting" && call.reason === null ? { ...call, reason: roomsWithoutAnswers } : call);
-
 function linesThatFit(lines: readonly SavedRoomLine[]): readonly SavedRoomLine[] {
   let characters = 0;
   const firstOver = lines.findIndex(({ text }, index) => {
@@ -53,14 +49,15 @@ function linesThatFit(lines: readonly SavedRoomLine[]): readonly SavedRoomLine[]
   return firstOver === -1 ? lines : lines.slice(0, firstOver);
 }
 
-export function createRoomsPage(rooms: Rooms, store: RoomsPageStore & RoomTurnsStore, now: () => number): RoomsPage {
+export function createRoomsPage(rooms: Rooms, store: RoomsPageStore & Pick<RoomTurnsStore, "roomLines">, clock: () => RoomClock, now: () => number): RoomsPage {
   return {
     summaries: () => {
       try {
+        const current = clock();
         const lines = new Map(store.roomLines().map((line) => [line.room, line]));
         return store.summaries().map((room) => {
           const line = lines.get(room.id);
-          return { ...room, openCalls: room.openCalls.map(explained), turns: line ? turnsIn(line, notCountingYet, now()).turns : [] };
+          return { ...room, turns: line ? turnsIn(line, current, now()).turns : [] };
         });
       } catch {
         return null;
@@ -71,8 +68,7 @@ export function createRoomsPage(rooms: Rooms, store: RoomsPageStore & RoomTurnsS
       const lines = store.lines(room, place, mostLines + 1);
       if (!lines) return null;
       const shown = linesThatFit(lines.slice(0, mostLines));
-      const messages = shown.map((line) => ({ ...line, calls: line.calls.map(explained) }));
-      return { messages: place.kind === "after" ? messages : messages.toReversed(), hasMore: shown.length < lines.length };
+      return { messages: place.kind === "after" ? shown : shown.toReversed(), hasMore: shown.length < lines.length };
     },
 
     create: (room) => rooms.createRoom(room, now()),

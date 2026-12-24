@@ -22,11 +22,11 @@ export type RestoredMessage = {
   readonly isInLaterCopy: boolean;
 };
 
-export type SentRestored = { readonly kind: "sent"; readonly delivery: number } | { readonly kind: "notFound" | "botRemoved" | "fromRoom" };
+export type SentRestored = { readonly kind: "sent"; readonly delivery: number } | { readonly kind: "notFound" | "botRemoved" | "notInRoom" | "anotherCallOpen" | "calledAgain" };
 
 export interface RestoreStore {
   restores(): readonly SavedRestore[];
   restoredMessages(restore: number, before: number | null, most: number): readonly RestoredMessage[] | null;
   closeNotice(restore: number, nowMilliseconds: number): boolean;
-  sendRestored(delivery: number): SentRestored;
+  sendRestored(delivery: number, nowMilliseconds: number): SentRestored;
 }

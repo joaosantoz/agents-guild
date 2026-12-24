@@ -25,7 +25,6 @@ import { becomeOwner } from "./owner.ts";
 import { keepingFailed } from "./room-queue.ts";
 import { createRooms } from "./rooms.ts";
 import { createRoomsPageStore } from "./rooms-page.ts";
-import { createRoomTurnsStore } from "./room-turns.ts";
 import { createRestoreStore, saveRestore } from "./restores.ts";
 import { inTransaction, numberOf, requireIntact, tablesOf, textOf } from "./rows.ts";
 import { createSessionStore } from "./sessions.ts";
@@ -46,7 +45,8 @@ export type OpenTeam = {
   readonly board: BoardStore;
   readonly boardPage: BoardPageStore;
   readonly rooms: RoomStore;
-  readonly roomsPage: RoomsPageStore & RoomTurnsStore;
+  readonly roomsPage: RoomsPageStore;
+  readonly roomTurns: RoomTurnsStore;
   readonly restores: RestoreStore;
   readonly notes: NoteStore;
   readonly inbox: InboxStore;
@@ -175,8 +175,9 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       board: createBoardStore(database, deliveries.userCalls),
       boardPage: createBoardPageStore(database),
       rooms: createRooms(database, deliveries, rules.rooms),
-      roomsPage: { ...createRoomsPageStore(database), ...createRoomTurnsStore(database) },
-      restores: createRestoreStore(database),
+      roomsPage: createRoomsPageStore(database),
+      roomTurns: deliveries.roomTurns,
+      restores: createRestoreStore(database, deliveries.rooms),
       notes: createNoteStore(database),
       inbox: createInboxStore(database, rules.longestWaitMilliseconds),
       close: async () => {
