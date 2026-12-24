@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { type Entry, marksIn } from "../server/core/ports/conversations.ts";
+import { turnOf } from "../server/core/team/turn.ts";
+
+const base = { id: "id", atMilliseconds: 1 };
+const received = (...marks: readonly string[]): Entry => ({ ...base, kind: "received", text: marks.map((mark) => `<guild id="${mark}" from="user">\ntext\n</guild>`).join("\n") });
+const reply = (text: string): Entry => ({ ...base, kind: "reply", text });
+const step: Entry = { ...base, kind: "step", title: "Read a file" };
+const ended = (how: "complete" | "interrupted" | "failed", reason: string | null = null): Entry => ({ ...base, kind: "ended", how, reason, isTemporary: how === "failed" });
+
+test("a mark is only the header of a message", () => {
+  assert.deepEqual(marksIn(`before\n<guild id="one" from="user">text</guild> <guild id="two">`), ["one", "two"]);
+  ["one", "id=\"one\"", "&lt;guild id=\"one\"", "\\<guild from=\"user\" id=\"one\""].forEach((text) => assert.deepEqual(marksIn(text), [], text));
+});
+
+test("a turn is absent until the agent receives its mark", () => {
+  assert.deepEqual(turnOf([received("two"), reply(`<guild id="one"`), ended("complete")], "one"), { kind: "absent" });
+});
+
+test("a turn without an ending is open, also when the next one ended", () => {
+  assert.deepEqual(turnOf([received("one"), reply("part"), step], "one"), { kind: "open" });
+  assert.deepEqual(turnOf([received("one"), received("two"), reply("second"), ended("complete")], "one"), { kind: "open" });
+  assert.deepEqual(turnOf([received("one"), received("one", "two"), ended("complete")], "one"), { kind: "open" });
+});
+
+test("a finished turn has the last reply before its last ending", () => {
+  assert.deepEqual(turnOf([reply("older"), received("one"), reply("first"), step, reply("last"), ended("complete"), received("two"), reply("other"), ended("complete")], "one"), { kind: "finished", answer: "last" });
+  assert.deepEqual(turnOf([received("one"), ended("complete"), reply("answer"), ended("complete")], "one"), { kind: "finished", answer: "answer" });
+  assert.deepEqual(turnOf([received("one"), received("one"), reply("answer"), ended("complete")], "one"), { kind: "finished", answer: "answer" });
+  assert.deepEqual(turnOf([received("one"), step, ended("complete")], "one"), { kind: "finished", answer: "" });
+});
+
+test("text that the user types without a mark belongs to the same turn", () => {
+  assert.deepEqual(turnOf([received("one"), ended("interrupted"), { ...base, kind: "received", text: "go on" }, reply("answer"), ended("complete")], "one"), { kind: "finished", answer: "answer" });
+});
+
+test("the last ending decides between stopped, failed and finished", () => {
+  assert.deepEqual(turnOf([received("one"), ended("complete"), ended("interrupted")], "one"), { kind: "stopped" });
+  assert.deepEqual(turnOf([received("one"), ended("failed", "example")], "one"), { kind: "failed", reason: "example", isTemporary: true });
+  assert.deepEqual(turnOf([received("one"), ended("failed", "max_tokens"), reply("rest"), ended("complete")], "one"), { kind: "finished", answer: "rest" });
+});

@@ -63,6 +63,9 @@ flowchart TD
   droid["adapters/droid"] -->|implements| ports
   devin["adapters/devin"] -->|implements| ports
   claude["adapters/claude"] -.->|implements| ports
+  claude -.-> lines["adapters/lines: reads conversations kept as lines"]
+  droid -.-> lines
+  lines -.-> ports
   git["adapters/git"] -->|implements| ports
   sqlite["adapters/sqlite"] -.->|implements| ports
   main --> http
@@ -82,13 +85,14 @@ Dotted lines are the team, which comes after version 1.
 | --- | --- | --- |
 | Terminals | the live list and its changes, which machines are reachable, [if a terminal can receive a message](#which-terminals-receive-messages), open, attach, type a message, interrupt, run a command on a machine | `hc` |
 | Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to resume it | `droid`, `devin`, and `claude` for the team |
-| Conversations | which conversation received a message, and what was written in it since the last reading | `claude`, `droid`, `devin` |
+| Conversations | which conversation received a message and where in it, and what was written since a position, in parts | `claude`, `droid`, `devin` |
 | Machines | the list, turn on, turn off, the date of deletion | `coder` |
 | Worktrees | check the base and the branch, create the worktree | `git`, which runs through the port of terminals |
 | Store | the queue, the rooms and the board of the team | `node:sqlite` |
 
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
 - **An adapter may answer `unknown`.** Agents don't all show the same things, and the screen never turns `unknown` into "nothing".
+- **`adapters/lines` fulfils no port by itself.** Claude Code and Droid write one JSON text on each line of a file. This module has what the two readers share, and only they import it. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory.
 - `main` builds the core with the adapters and gives it to `http`, which receives everything from the core and never imports a port.
 - The rules are pure functions without Node: how an event changes the state, why a terminal has no message box, and the next state of a delivery. They take the time as an argument.
 - **One rule lives in the page.** What the screen says of an agent, such as "Working" or "Finished, review", depends on the last turn that this browser saw, so it is a pure function in `web/agents`. It takes that turn and the time as arguments.
@@ -109,7 +113,7 @@ server/
     team/                               (after version 1)
   adapters/
     hc/  coder/  droid/  devin/  git/
-    claude/  sqlite/                    (after version 1)
+    claude/  lines/  sqlite/            (after version 1)
 web/
   agents/  terminals/  tasks/  workspaces/
 tests/
@@ -546,7 +550,7 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 
 ## Repeating the tests
 
-The files are in [probes](probes/). Each one starts a private `hc` in a temporary folder and stops it at the end. The ones that use `hc` ran on macOS with `hc` 0.1.23 and Node 26.15. `claude-code.mjs` needs Claude Code, and uses no account: it has its own home folder and a made-up API on the same computer. The terminal also ran on Debian with Node 24.24, with an earlier version of the same file.
+The files are in [probes](probes/). Each one starts a private `hc` in a temporary folder and stops it at the end. The ones that use `hc` ran on macOS with `hc` 0.1.23 and Node 26.15. `claude-code.mjs` and `claude-conversations.mjs` need Claude Code, and use no account: they have their own home folder and a made-up API on the same computer. The terminal also ran on Debian with Node 24.24, with an earlier version of the same file.
 
 ```sh
 cd docs/probes
@@ -557,6 +561,7 @@ node names-and-loss.mjs
 node kept-terminal.mjs
 node queue-after-a-crash.mjs
 node claude-code.mjs
+node claude-conversations.mjs
 node refusals.mjs
 node one-owner.mjs
 ```
