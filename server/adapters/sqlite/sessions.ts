@@ -24,9 +24,15 @@ function sessionOf(row: Row): BotSession {
   return { id: Number(row["id"]), openedAtMilliseconds: Number(row["opened_ms"]), terminal: terminalOf(row), conversation: typeof conversation === "string" ? conversation : null };
 }
 
-export function createSessionStore(database: DatabaseSync, { changeAll }: Deliveries, rules: DeliveryRules): SessionStore {
+export function createSessionStore(database: DatabaseSync, { changeAll, tellOff }: Deliveries, rules: DeliveryRules): SessionStore {
   const one = (sql: string, ...values: readonly (string | number)[]) => database.prepare(sql).get(...values);
   const change = (sql: string, ...values: readonly (string | number | null)[]) => Number(database.prepare(sql).run(...values).changes);
+
+  function turnOff(bot: number, reason: OffReason | null, nowMilliseconds: number): void {
+    const wasOn = one("select 1 from bot where id = ? and is_on = 1", bot) !== undefined;
+    change("update bot set is_on = 0, off_reason = ? where id = ?", reason, bot);
+    if (reason && wasOn) tellOff(bot, reason, nowMilliseconds);
+  }
 
   return {
     bots: () => database.prepare("select id from bot where removed_ms is null order by id").all().map(({ id }) => Number(id)),
@@ -67,11 +73,14 @@ export function createSessionStore(database: DatabaseSync, { changeAll }: Delive
 
     end: (session, nowMilliseconds, offReason) =>
       inTransaction(database, () => {
+        const bot = one("select bot from session where id = ?", session)?.["bot"];
         change("update session set ended_ms = ? where id = ? and ended_ms is null", nowMilliseconds, session);
-        if (offReason) change("update bot set is_on = 0, off_reason = ? where id = (select bot from session where id = ?)", offReason, session);
+        if (offReason && bot !== undefined) turnOff(Number(bot), offReason, nowMilliseconds);
       }),
 
-    turnOff: (bot, reason) => void change("update bot set is_on = 0, off_reason = ? where id = ?", reason, bot),
+    turnOff: (bot, reason, nowMilliseconds) => inTransaction(database, () => turnOff(bot, reason, nowMilliseconds)),
+
+    saveBox: ({ address, createdAtMilliseconds }, held) => void change("update session set held = ? where address = ? and terminal_created_ms = ? and ended_ms is null and (held is null or held = 'typed text')", held, formatAddress(address), createdAtMilliseconds),
 
     startRemoval: (bot, nowMilliseconds) => void change("update bot set is_on = 0, off_reason = null, removing_ms = ? where id = ? and removed_ms is null and removing_ms is null", nowMilliseconds, bot),
 
