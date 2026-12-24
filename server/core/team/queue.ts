@@ -2,7 +2,7 @@ import type { Choice, Delivery, Line } from "../ports/deliveries.ts";
 import type { TeamRules } from "../ports/rooms.ts";
 import { afterEvent, isWaitingToTryAgain } from "./delivery.ts";
 import { textOfNotice, textOfOff } from "./notices.ts";
-import { nextDelivery, type Obstacle, obstacleOf, type Situation } from "./obstacles.ts";
+import { firstInLine, nextDelivery, type Obstacle, obstacleOf, type Situation } from "./obstacles.ts";
 import { type PairLimit, pairLimitOf, pairWindowMilliseconds } from "./pairs.ts";
 import { callsOf, refusalOfCallAgain } from "./room-calls.ts";
 import { roomTextOf } from "./room-text.ts";
@@ -13,6 +13,7 @@ export const deliveryRules: TeamRules = {
   cancelledByAuthor: (delivery, now) => afterEvent(delivery, { kind: "cancelled", by: "author" }, now),
   botRemoved: (delivery, now) => afterEvent(delivery, { kind: "botRemoved" }, now),
   sendDoubted: (delivery, now) => afterEvent(delivery, { kind: "sendDoubted" }, now),
+  waitEnded: (delivery, now) => afterEvent(delivery, { kind: "waitEnded" }, now),
   textOfNotice,
   textOfOff,
   pairWindowMilliseconds,
@@ -64,6 +65,12 @@ export function whyEachWaits(line: Line, seen: Omit<Seen, "session">, now: numbe
   const obstacleFor = obstacleIn(line, seen, limitsOf(line, now), now);
   const next = nextDelivery(line.waiting, obstacleFor);
   return (delivery) => (delivery.state === "waiting" ? (obstacleFor(delivery) ?? (delivery.id === next?.id ? null : { kind: "inLine" })) : null);
+}
+
+export function whatHolds(line: Line, seen: Omit<Seen, "session">, now: number): (delivery: Delivery) => Obstacle | null {
+  const obstacleFor = obstacleIn(line, seen, limitsOf(line, now), now);
+  const first = firstInLine(line.waiting, obstacleFor);
+  return (delivery) => obstacleFor(delivery) ?? first?.obstacle ?? null;
 }
 
 export function chooseDelivery(line: Line, seen: Seen, mark: string, now: number): Choice {

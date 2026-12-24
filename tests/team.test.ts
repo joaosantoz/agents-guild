@@ -279,6 +279,7 @@ test("a team of version 6 gets the requests of the messages, and its copy still 
     const restored = join(teamFolder(context), "team");
     mkdirSync(restored, { mode: 0o700, recursive: true });
     copyFileSync(join(folder, "copies", "before-7.db"), join(restored, "team.db"));
+    if (migrations === before) writeIn(join(restored, "team.db"), "update team set is_copy = 0");
     await (await open(context, restored, migrations)).close();
     assert.deepEqual(rowsIn(join(restored, "team.db"), `select ${columns} from message`), messages);
     assert.deepEqual(rowsIn(join(restored, "team.db"), "pragma user_version"), [[migrations.length]]);

@@ -31,8 +31,10 @@ import { createLiveTeam, type LiveTeam } from "./core/team/live.ts";
 import { createConversation } from "./core/team/conversation.ts";
 import { createRoomMessages } from "./core/team/room-messages.ts";
 import { announcedRooms, createRoomsPage } from "./core/team/rooms-page.ts";
+import { createTeamRestores } from "./core/team/restores.ts";
 import { createSessions } from "./core/team/sessions.ts";
 import { createDelivering, type Delivering } from "./core/team/delivering.ts";
+import { followLongWaits } from "./core/team/long-waits.ts";
 import { createTeamQueue, type TeamQueue } from "./core/team/team-queue.ts";
 import { acceptsTasksAt, followWorkspaces } from "./core/workspaces/live.ts";
 import { CommandSocketError, commandFileOf, openCommandSocket, socketPathOf } from "./http/command.ts";
@@ -42,6 +44,7 @@ import { readPage, type Page } from "./http/page.ts";
 import { workspaceRoutes } from "./http/workspaces.ts";
 import { createAccess, startServer } from "./http/server.ts";
 import { applicationStateOf, createStateSource } from "./http/state.ts";
+import { restoreRoutes } from "./http/restores.ts";
 import { boardRoutes } from "./http/board.ts";
 import { changesRoutes } from "./http/changes.ts";
 import { taskRoutes } from "./http/tasks.ts";
@@ -65,7 +68,7 @@ type TeamParts = {
   readonly messages: ReturnType<typeof createMessages>;
   readonly onChange: () => void;
 };
-type RunningTeam = { readonly live: LiveTeam; readonly delivering: Delivering; readonly queue: TeamQueue };
+type RunningTeam = { readonly live: LiveTeam; readonly delivering: Delivering; readonly queue: TeamQueue; readonly followLongWaits: (isConnected: () => boolean) => { readonly stop: () => void } };
 
 const teamKind = "claude";
 const adapters = new Map<string, (command: readonly string[]) => Agent>([
@@ -170,7 +173,10 @@ function createTeam({ folder, team, terminals, agents, programs, live, messages,
     onChange,
   });
   const queue = createTeamQueue({ sight, sessions: team.sessions, queue: team.queue, delivering, terminals: live, release: messages.release, onChange, now: Date.now, newRun: () => randomBytes(4).toString("hex"), after });
-  return { live: createLiveTeam({ store: team.store, sessionStore: team.sessions, sessions, create, terminals: live, onChange, onBot: delivering.look, after }), delivering, queue };
+  return {
+    live: createLiveTeam({ store: team.store, sessionStore: team.sessions, sessions, create, terminals: live, onChange, onBot: delivering.look, after }), delivering, queue,
+    followLongWaits: (isConnected) => followLongWaits({ sight, sessions: team.sessions, queue: team.queue, terminals: live, isConnected, now: Date.now, after, onTold: queue.changed, onError: (error) => writeLog(`The long waits of the queue weren't looked at: ${problemOf(error)}`) }),
+  };
 }
 
 async function start(path: string): Promise<void> {
@@ -206,7 +212,8 @@ async function start(path: string): Promise<void> {
   const options = { runsOnThisComputer: configuration.coder === null, repositories: repositories.map(({ name, defaultBase }) => ({ name, defaultBase })), agents: taskAgents.map(({ name }) => name) };
   const programs = programsOf(configured);
   const runningTeam = configuration.team && team && createTeam({ folder: configuration.team.folder, team, terminals, agents, programs, live: () => listedTerminals(), messages, onChange: source.changed });
-  const readTeam = runningTeam && createTeamReader(runningTeam.live, runningTeam.queue, [...programs.keys()], writeLog);
+  const restores = team && runningTeam && createTeamRestores({ store: team.restores, onChange: runningTeam.queue.changed, now: Date.now });
+  const readTeam = runningTeam && restores && createTeamReader(runningTeam.live, runningTeam.queue, restores, [...programs.keys()], writeLog);
   const board = team && announced(team.board, source.changed);
   const boardPage = team && board && createBoardPage({ store: board, pageStore: team.boardPage, projects: team.store.projects, botsOf: team.store.bots, now: Date.now });
   const rooms = team && announcedRooms(team.rooms, runningTeam ? runningTeam.queue.changed : source.changed);
@@ -227,7 +234,7 @@ async function start(path: string): Promise<void> {
     port: configuration.port,
     access,
     page,
-    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? teamRoutes(runningTeam.live, runningTeam.queue) : []), ...(boardPage ? boardRoutes(boardPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
+    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? teamRoutes(runningTeam.live, runningTeam.queue) : []), ...(restores ? restoreRoutes(restores) : []), ...(boardPage ? boardRoutes(boardPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
     sockets: [source.route, attached.route],
     log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
   }).catch((error: unknown) => {
@@ -253,9 +260,11 @@ async function start(path: string): Promise<void> {
     runningTeam.live.start();
     runningTeam.delivering.lookAtAll();
   }
+  const longWaits = runningTeam?.followLongWaits(() => liveAgents.connection() === "connected");
   const dailyCopy = team && followDailyCopy({ copy: team.store.copyDaily, now: Date.now, after, tell: (notice) => console.error(textOf(notice)) });
 
   const stop = async () => {
+    longWaits?.stop();
     runningTeam?.live.stop();
     const delivered = runningTeam?.delivering.stop();
     liveAgents.stop();

@@ -311,6 +311,18 @@ dialog .actions {
   list-style: none;
 }
 
+.letter {
+  flex-basis: 100%;
+}
+
+.letter textarea {
+  width: 100%;
+}
+
+.letter .actions {
+  margin-top: 6px;
+}
+
 .held,
 .pause {
   display: flex;
@@ -536,6 +548,22 @@ body:has(.board:not([style*="display: none"])) {
 
 .column {
   margin-top: 0;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.mention {
+  padding: 0 6px;
+  font-size: inherit;
+}
+
+.mentions .mention {
+  margin-left: 6px;
 }
 
 .column ul,

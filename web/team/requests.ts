@@ -1,4 +1,4 @@
-import type { EmptyBoxRequest } from "../../contract/queue.ts";
+import type { EmptyBoxRequest, ReleasePairRequest, SendAgainRequest } from "../../contract/queue.ts";
 import type { ErrorAnswer } from "../../contract/requests.ts";
 import type { LeftOverTerminal, NewBotAnswer, NewBotRequest, NewProjectRequest } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
@@ -29,6 +29,18 @@ export const changeBot = (ask: Ask, id: number, action: "start" | "stop" | "remo
 export const closeLeftOver = (ask: Ask, { address, createdAtMilliseconds }: LeftOverTerminal): Promise<Sent<null>> => post(ask, "left-over/close", { address, createdAtMilliseconds }, nothing);
 
 export const cancelDelivery = (ask: Ask, delivery: number): Promise<Sent<null>> => post(ask, `deliveries/${delivery}/cancel`, {}, nothing);
+
+export const changeTry = (ask: Ask, delivery: number, action: "try-now" | "give-up"): Promise<Sent<null>> => post(ask, `deliveries/${delivery}/${action}`, {}, nothing);
+
+export const sendAgainAfterWarning = (ask: Ask, delivery: number): Promise<Sent<null>> => post(ask, `deliveries/${delivery}/send-again`, { mayArriveTwice: true } satisfies SendAgainRequest, nothing);
+
+export const goOnAfterFailures = (ask: Ask, bot: number, lastFailureAtMilliseconds: number): Promise<Sent<null>> => post(ask, `bots/${bot}/go-on`, { lastFailureAtMilliseconds }, nothing);
+
+export const releasePair = (ask: Ask, bot: number, pair: ReleasePairRequest): Promise<Sent<null>> => post(ask, `bots/${bot}/release-pair`, pair, nothing);
+
+export const sendRestored = (ask: Ask, delivery: number): Promise<Sent<null>> => post(ask, `restored-messages/${delivery}/send-again`, { mayArriveTwice: true } satisfies SendAgainRequest, nothing);
+
+export const closeRestore = (ask: Ask, restore: number): Promise<Sent<null>> => post(ask, `restores/${restore}/close`, {}, nothing);
 
 export const changePause = (ask: Ask, action: "pause" | "go-on"): Promise<Sent<null>> => post(ask, action, {}, nothing);
 

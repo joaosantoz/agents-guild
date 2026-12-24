@@ -376,7 +376,7 @@ Direct messages, answers in rooms and cards use one table and one set of states.
 stateDiagram-v2
   [*] --> waiting
   waiting --> sending: claimed in the database
-  waiting --> cancelled: by the user, by the bot that wrote it, or because the bot left the room
+  waiting --> cancelled: by the user, by the bot that wrote it, because the bot left the room, or because what a notice told is over
   sending --> waiting: one of the five errors that prove nothing was typed
   sending --> arrived: the same errors, in another try after an error of the model
   sending --> arrived: its mark is in the conversation
@@ -432,6 +432,30 @@ sequenceDiagram
 - **In doubt, the app never sends it again.** No message is promised to arrive exactly once. The promise is that none is repeated by the app and none disappears without a notice. The exception is a team restored from a copy: its waiting messages are cancelled with the reason saved, and the bots that wrote them get no notice.
 - A bot waits for its current turn to end before it receives the next message, also from the user. To interrupt, the user types in the terminal or presses Stop.
 - The app says that a bot stopped only after its status leaves `working`.
+
+### When a message waits too long
+
+A bot that wrote to another bot gets a notice of the app when its message is stopped for 15 minutes by something that doesn't end by itself. The notice has the reason and the time since when, and asks the bot to leave the message in the queue and go on with something else if it can. The 15 minutes are a guess.
+
+| The message waits because | Notice |
+| --- | --- |
+| the team is paused, or the bot is off | no |
+| the bot is working, or waits for another try after an error of the model | no |
+| the two bots reached their limit of messages for the hour | no, because it ends by itself |
+| it is a call of a room | no |
+| the box may have text, a question is open, or an earlier message is in doubt | yes |
+| the terminal can't receive messages, keeps refusing them, or its state isn't known | yes |
+| the bot doesn't finish opening, or its last two turns failed | yes |
+| the pair is held | yes |
+| the earlier turn stopped, but the queue doesn't see its end | yes |
+| the server sees nothing that holds it | yes: the loop of that bot may have stopped |
+
+- A message behind another one has the reason of the first.
+- **A clock of its own looks once a minute, outside the loop of each bot.** It reads the database and the list of terminals that the server already has, and calls neither `hc` nor the conversations. It never sends, frees or cancels the message that waits. If the whole server freezes, this clock stops with it.
+- `stuck_ms` has the time when the wait stopped being normal. A change from one of the reasons with a notice to another keeps it, and a normal wait clears it, so an hour of a long turn doesn't count.
+- All messages of one author to the same bot make one notice. While one of them still waits, its later messages to that bot make none. `stuck_notice` is saved together with the notice, so a restart doesn't repeat it.
+- When every message of a notice has left the queue, a notice that still waits is cancelled. It would cost its bot a turn for something already solved.
+- The clock doesn't count while `hc` is disconnected. After that, after a restart or after the computer sleeps, its first look tells nobody, and the queue has a minute to send what it can.
 
 ### How the page uses the queue
 
@@ -718,6 +742,8 @@ erDiagram
   DELIVERY ||--o{ MARK : "keeps every"
   DELIVERY ||--o{ NOTICE : "is told in"
   NOTICE ||--|| MESSAGE : is
+  RESTORE ||--o{ RESTORED_DELIVERY : changed
+  RESTORED_DELIVERY |o--|| DELIVERY : "is about"
   BOT ||--o{ PAIR_HOLD : "is held with another in"
   DELIVERY |o--o| MESSAGE : "is answered by"
   BOT |o--o{ CARD : "works on"
@@ -793,11 +819,24 @@ erDiagram
     int read_from "seen by the bot at the claim"
     int read_to FK
     int answer_depth
+    int stuck_ms "since when the wait is not normal"
+    int stuck_notice FK
   }
   NOTICE {
     int delivery PK
     text kind PK "one for each delivery and kind"
     int message FK
+  }
+  RESTORE {
+    int id PK
+    int restored_ms
+    int seen_ms "when the user closed the notice"
+  }
+  RESTORED_DELIVERY {
+    int delivery PK
+    int restore FK
+    text outcome "cancelled or in doubt"
+    int sent_again FK "the new delivery"
   }
   PAIR_HOLD {
     int id PK
@@ -866,7 +905,19 @@ After a good copy of today, the server deletes the daily copies of the same team
 
 To go back to a copy, stop the server, move `team.db`, `team.db-wal` and `team.db-shm` out of the folder, and put the copy there with the name `team.db`. For a copy made before a migration, start the older version of the app. What was written after the copy isn't in it.
 
-**When a copy is put back,** what was waiting in it may have gone out already, and the next ids repeat. Every copy has a mark. A server that opens one gives the team a new id, ends the sessions and cancels what was waiting, with the reason. The user sees that list and sends again what is still needed.
+**When a copy is put back,** what was waiting in it may have gone out already, and the next ids repeat. Every copy has a mark. A server that opens one gives the team a new id, ends the sessions and cancels what was waiting, with the reason. What was being sent becomes unconfirmed.
+
+The same transaction saves the restore: its time, the deliveries that it cancelled and the ones that it left in doubt. A delivery that was already in doubt when the copy was made isn't part of it. The migrations run before, so a copy of an older version is saved the same way, and if the server stops between the two, the next start does it. Restores made before this list existed aren't in it.
+
+The page shows one notice for each restore that cancelled something or left it in doubt, until the user closes it. The notice has the time and the two counts, and the list stays in "Restored copies" after that. The state of the page has only the counts. The list comes from the server in parts of 50.
+
+- **A cancelled message can be sent again, one at a time.** It may have gone out after the copy was made, so the page warns that it can arrive twice, and the server refuses a request without that warning. The number of the new delivery is saved with the old one, in the same transaction, so a second press gets the same delivery.
+- **After that, the list shows the state of the new delivery.** It follows the message also when the user sends it again from the list of the bot. If the last one fails or is cancelled, this list doesn't send it a second time, and the user writes to the bot. If a later copy cancelled it, it is in the list of that copy.
+- **A message in doubt stays in the list of its bot,** where the user can send it again or cancel it.
+- **A removed bot has no button.** For a bot that is off, the message is saved and waits until the bot is on.
+- **A call of a room counts, but can't be sent again yet,** because bots don't answer in rooms. The list says when the bot left the room or the room was removed.
+
+A copy made before a "Send again" doesn't know about it, so the button comes back when that copy is restored. That is why the page always warns.
 
 ## Security
 

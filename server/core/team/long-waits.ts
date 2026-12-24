@@ -1,0 +1,120 @@
+import type { Delivery, Line, LongWait, LongWaitChanges, QueueStore } from "../ports/deliveries.ts";
+import type { SessionStore } from "../ports/sessions.ts";
+import type { Terminal } from "../ports/terminals.ts";
+import { isWaitingToTryAgain } from "./delivery.ts";
+import type { Obstacle } from "./obstacles.ts";
+import { whatHolds } from "./queue.ts";
+import { sightNow, type SightOptions } from "./seen.ts";
+import { waitText } from "./wait-text.ts";
+
+export const longestWait = 15 * 60 * 1000;
+export const lookEvery = 60 * 1000;
+
+type Seen = ReturnType<typeof sightNow>;
+type Stuck = { readonly why: string };
+
+const normal: readonly Obstacle["kind"][] = ["paused", "botOff", "working", "limitOfPair", "roomsWithoutAnswers"];
+
+function whyStuckInTurn(open: Delivery | null, status: Seen["status"]): Stuck | null {
+  if (open?.state === "unconfirmed") return { why: "it has a message in doubt, and the user has to look at it" };
+  if (status === "working" || (open && isWaitingToTryAgain(open))) return null;
+  return { why: waitText({ kind: status === "blocked" ? "questionOpen" : "inAnotherTurn" }) };
+}
+
+export function whyStuck(obstacle: Obstacle | null, { open }: Pick<Line, "open">, { status }: Pick<Seen, "status">): Stuck | null {
+  if (!obstacle) return { why: "the app sees nothing that holds it" };
+  if (normal.includes(obstacle.kind)) return null;
+  if (obstacle.kind === "inAnotherTurn") return whyStuckInTurn(open, status);
+  if (obstacle.kind === "tooEarly") return { why: "its terminal refuses the message, and the app goes on trying" };
+  return { why: waitText(obstacle) };
+}
+
+function timeOf(milliseconds: number): string {
+  const date = new Date(milliseconds);
+  const [month, day, hour, minute] = [date.getMonth() + 1, date.getDate(), date.getHours(), date.getMinutes()].map((part) => String(part).padStart(2, "0"));
+  return `${date.getFullYear()}-${month}-${day} ${hour}:${minute}`;
+}
+
+export function textOfLongWait({ messages, to, why, sinceMilliseconds }: { readonly messages: readonly number[]; readonly to: string; readonly why: string; readonly sinceMilliseconds: number }): string {
+  const [first, ...others] = messages;
+  const what = others.length ? `Your message ${first} to ${to} and ${others.length} more are` : `Your message ${first} to ${to} is`;
+  const it = others.length ? "them" : "it";
+  return `${what} still in the queue, stopped since ${timeOf(sinceMilliseconds)}. Reason: ${why}. The app sends ${it} by itself when it can, so don't write ${it} again. If you can, go on with something else.`;
+}
+
+type Look = { readonly to: string; readonly line: Line; readonly seen: Seen; readonly known: readonly LongWait[]; readonly canTell: boolean; readonly now: number };
+
+export function afterLook({ to, line, seen, known, canTell, now }: Look): LongWaitChanges {
+  const holds = whatHolds(line, seen, now);
+  const waits = line.waiting.flatMap((delivery) => {
+    const saved = known.find((wait) => wait.delivery === delivery.id);
+    const stuck = whyStuck(holds(delivery), line, seen);
+    return saved ? [{ delivery, saved, stuck, sinceMilliseconds: stuck && (saved.sinceMilliseconds ?? now) }] : [];
+  });
+  const wasTold = new Set(known.filter(({ isTold }) => isTold).map(({ author }) => author));
+  const late = waits.flatMap(({ delivery: { id, author }, saved: { message, isTold }, stuck, sinceMilliseconds }) =>
+    canTell && stuck && sinceMilliseconds !== null && now - sinceMilliseconds >= longestWait && author.kind === "bot" && !isTold && !wasTold.has(author.bot) ? [{ delivery: id, message, author: author.bot, why: stuck.why, sinceMilliseconds }] : []);
+  return {
+    since: waits.filter(({ saved, sinceMilliseconds }) => saved.sinceMilliseconds !== sinceMilliseconds).map(({ delivery: { id }, sinceMilliseconds }) => ({ delivery: id, sinceMilliseconds })),
+    notices: [...Map.groupBy(late, ({ author }) => author)].flatMap(([bot, [first, ...others]]) => {
+      if (!first) return [];
+      const all = [first, ...others];
+      const sinceMilliseconds = Math.min(...all.map((wait) => wait.sinceMilliseconds));
+      return [{ bot, deliveries: all.map(({ delivery }) => delivery), text: textOfLongWait({ messages: all.map(({ message }) => message), to, why: first.why, sinceMilliseconds }) }];
+    }),
+  };
+}
+
+export type LongWaitsOptions = {
+  readonly sight: SightOptions;
+  readonly sessions: Pick<SessionStore, "bot">;
+  readonly queue: Pick<QueueStore, "busy" | "line" | "longWaits" | "saveLongWaits">;
+  readonly terminals: () => readonly Terminal[];
+  readonly isConnected: () => boolean;
+  readonly now: () => number;
+  readonly after: (milliseconds: number, run: () => void) => () => void;
+  readonly onTold: () => void;
+  readonly onError: (error: unknown) => void;
+};
+
+export function followLongWaits({ sight, sessions, queue, terminals, isConnected, now, after, onTold, onError }: LongWaitsOptions): { readonly stop: () => void } {
+  let lastLook = -Infinity;
+  let cancel: (() => void) | null = null;
+
+  function lookAt(id: number, canTell: boolean): boolean {
+    const bot = sessions.bot(id);
+    const known = queue.longWaits(id);
+    if (!bot || !known.length) return false;
+    const changes = afterLook({ to: bot.name, line: queue.line(id, now()), seen: sightNow(sight, bot, terminals()), known, canTell, now: now() });
+    if (changes.since.length || changes.notices.length) queue.saveLongWaits(changes, now());
+    return changes.notices.length > 0;
+  }
+
+  function tryLookAt(id: number, canTell: boolean): boolean {
+    try {
+      return lookAt(id, canTell);
+    } catch (error) {
+      onError(error);
+      return false;
+    }
+  }
+
+  function lookAtAll(): void {
+    if (!isConnected()) return;
+    const canTell = now() - lastLook < 2 * lookEvery;
+    lastLook = now();
+    if (queue.busy().map((bot) => tryLookAt(bot, canTell)).includes(true)) onTold();
+  }
+
+  function look(): void {
+    cancel = after(lookEvery, look);
+    try {
+      lookAtAll();
+    } catch (error) {
+      onError(error);
+    }
+  }
+
+  cancel = after(lookEvery, look);
+  return { stop: () => cancel?.() };
+}

@@ -120,3 +120,13 @@ export type CardActionRequest = { readonly version: number } & (
 );
 
 export type ManagerRequest = { readonly project: number; readonly isManager: boolean };
+
+export type CardLabel = {
+  readonly key: string;
+  readonly project: number;
+  readonly number: number;
+  readonly title: string;
+  readonly place: CardPlace;
+};
+
+export type CardLabelsAnswer = { readonly labels: readonly CardLabel[] };
