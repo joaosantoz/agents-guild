@@ -483,6 +483,21 @@ test("a session that wasn't followed from its start never shows the work of the 
   assert.deepEqual(view(), { kind: "notKnown" });
 });
 
+test("a session that another run of the server prepared is followed from its own position", async (context) => {
+  const { root, team, clock, start, open, add } = await world(context);
+  past(clock);
+  const { follower, look, names } = start();
+  const session = await open(follower, "one");
+  add("one", ...command("a"));
+  await look();
+  team.sessions.end(session, clock.now, null);
+  const position = await createClaudeBackground(root).endOf(join(root, "maple"), "one");
+  team.background.save(team.sessions.begin(1, "one", clock.now), { conversation: "one", position, provenAtMilliseconds: clock.now, calls: [], works: [] });
+  add("one", ...command("b"));
+  await look();
+  assert.deepEqual(names(), ["work b"]);
+});
+
 test("nothing is looked at after a stop in the middle of a look", async (context) => {
   const { clock, start, open } = await world(context);
   past(clock);
