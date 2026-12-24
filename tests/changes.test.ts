@@ -122,8 +122,25 @@ test("a change that keeps the size, made in the same second as the index, is see
   assert.deepEqual(byPath(await read()), { kept: change("modified", counted(1, 1)) });
 });
 
+// An hc that only runs programs, in sh: the false hc starts a Node for each one, most of the time of a reading with a filter.
+function shellHc(session: Session) {
+  const command = `${session.folder}/shell-hc`;
+  writeFileSync(command, `#!/bin/sh
+while [ "$1" != -- ]; do
+  case "$1" in --cwd=*) cd "\${1#--cwd=}" || exit 1 ;; esac
+  shift
+done
+shift
+"$@" > ${session.folder}/out.$$ 2> ${session.folder}/err.$$
+printf '{"code":%s,"timed_out":false,"stdout":"%s","stderr":"%s"}\\n' "$?" "$(base64 < ${session.folder}/out.$$ | tr -d '\\n')" "$(base64 < ${session.folder}/err.$$ | tr -d '\\n')"
+`);
+  chmodSync(command, 0o700);
+  return createWorktrees(createTerminals({ ...session.options, command }));
+}
+
 test("a git-lfs file that didn't change isn't listed, in a new worktree or after it was touched", async (context) => {
-  const { session, path, git, tree, write, worktrees, inTree } = fixture(context);
+  const { session, path, git, tree, write, inTree } = fixture(context);
+  const worktrees = shellHc(session);
   const clean = `${session.folder}/clean`;
   writeFileSync(clean, `#!/bin/sh
 cat > ${session.folder}/content

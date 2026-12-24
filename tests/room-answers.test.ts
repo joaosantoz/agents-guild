@@ -250,7 +250,7 @@ test("a bot that waits for its turn in a room still gets its direct messages", a
   write("@bia @ana");
   assert.equal(claim(1), null);
   store.saveMessage({ session: 2, to: ["ana"], text: "direct" }, clock.now);
-  assert.equal(claim(1)?.room, null);
+  assert.equal(claim(1)?.delivery.room, null);
 });
 
 test("only a sent delivery ends a turn, and one lost while answering doesn't end another", async (context) => {

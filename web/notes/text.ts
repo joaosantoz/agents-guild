@@ -2,7 +2,7 @@ import type { CommandNote, SavedNoteAnswer } from "../../contract/notes.ts";
 import type { BotView } from "../../contract/team.ts";
 import { timeText } from "../team/queue-text.ts";
 
-export const notReceivedText = "The bots don't receive these notes in their messages yet. A bot sees them only when it runs team note list.";
+export const receivedText = "Each bot receives these notes with its next message, and again when they change.";
 
 export function noteTitle({ author, createdAtMilliseconds }: CommandNote, now: number): string {
   const name = author.kind === "user" ? "You" : `${author.name}${author.isRemoved ? " (removed)" : ""}`;

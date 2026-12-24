@@ -8,7 +8,6 @@ import { chooseDelivery } from "./queue.ts";
 import { isSameTerminal } from "./rules.ts";
 import { seenIn, type SightOptions } from "./seen.ts";
 import type { Sessions, TeamProgram } from "./sessions.ts";
-import { goOnText, textToSend } from "./text.ts";
 import { hasStopped, isTurnOver } from "./turn-end.ts";
 import { createTurnReader, type ReadTurn } from "./turn-reader.ts";
 
@@ -128,11 +127,9 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     }
   }
 
-  async function type(terminal: Terminal, { delivery, room, text, from }: Letter): Promise<void> {
-    const { text: mark = "", kind = "message" } = delivery.marks.at(-1) ?? {};
-    const message = room === null ? textToSend(text, { mark, from }) : text;
-    const letter = kind === "goOn" ? textToSend(goOnText, { mark, from: "app" }) : message;
-    const report = await inTime(longestCall, "hc send", terminals.send(terminal.session.address, letter, { onlyIfIdle: terminal.status?.state === "idle" }));
+  async function type(terminal: Terminal, { delivery, text }: Letter): Promise<void> {
+    const mark = delivery.marks.at(-1)?.text ?? "";
+    const report = await inTime(longestCall, "hc send", terminals.send(terminal.session.address, text, { onlyIfIdle: terminal.status?.state === "idle" }));
     save(delivery, { kind: "sendAnswered", mark, report });
   }
 

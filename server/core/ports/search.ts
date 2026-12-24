@@ -1,0 +1,42 @@
+export type SearchAuthor = { readonly kind: "user" } | { readonly kind: "bot"; readonly bot: number; readonly name: string; readonly isRemoved: boolean };
+
+export type SearchPlace =
+  | { readonly kind: "room"; readonly room: number; readonly name: string }
+  | { readonly kind: "conversation"; readonly bot: number; readonly name: string }
+  | { readonly kind: "card"; readonly number: number; readonly key: string; readonly title: string };
+
+export type FoundText = {
+  readonly kind: "message" | "card" | "comment";
+  readonly id: number;
+  readonly place: SearchPlace;
+  readonly author: SearchAuthor;
+  readonly atMilliseconds: number;
+  readonly texts: readonly string[];
+};
+
+export type SearchName = {
+  readonly kind: "bot" | "room";
+  readonly id: number;
+  readonly name: string;
+  readonly atMilliseconds: number;
+};
+
+export type SearchProblem = "damaged" | "otherTeam" | "noSpace" | "noPermission" | "notAFile" | "other";
+
+export class SearchError extends Error {
+  readonly problem: SearchProblem;
+
+  constructor(problem: SearchProblem, message: string) {
+    super(message);
+    this.name = "SearchError";
+    this.problem = problem;
+  }
+}
+
+export interface SearchStore {
+  hasProject(project: number): boolean;
+  names(project: number): readonly SearchName[];
+  update(milliseconds: number): boolean;
+  find(project: number, words: readonly string[], most: number): readonly FoundText[];
+  remake(): void;
+}

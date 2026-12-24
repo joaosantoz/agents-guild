@@ -2,6 +2,7 @@ import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import { type Author, type Change, type Choice, type Decide, type Delivery, type DeliveryState, type Held, type Letter, type Line, type LongWaitChanges, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent } from "../../core/ports/deliveries.ts";
 import type { OffReason } from "../../core/ports/sessions.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
+import { createNoteStore } from "./notes.ts";
 import { createRoomQueue, type RoomQueue } from "./room-queue.ts";
 import type { RoomTurnsStore } from "../../core/ports/room-turns.ts";
 import { createRoomTurnsStore } from "./room-turns.ts";
@@ -55,12 +56,14 @@ function sentOf(row: Row): Sent {
     message: Number(row["message"]),
     room: row["room"] === null ? null : { id: Number(row["room"]), name: String(row["room_name"]) },
     state,
+    notes: textOrNull(row["notes_text"]),
   };
 }
 
-export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deliveries {
+export function createDeliveries(database: DatabaseSync, rules: TeamRules, folder: string): Deliveries {
   const rooms = createRoomQueue(database, rules.rooms);
   const turns = createRoomTurnsStore(database);
+  const notes = createNoteStore(database);
   const userCalls = createUserCalls(database, rules.user);
   const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
   const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
@@ -150,6 +153,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
       state, session, mark?.text ?? null, mark?.sendingAtMilliseconds ?? null, reason && reasonTexts[reason.kind], reason?.detail ?? null, arrivedAtMilliseconds, endedAtMilliseconds, retries.tries, retries.nextAtMilliseconds, retries.permanentFailures, retries.unknownSinceMilliseconds, id,
     );
     before.marks.filter(({ text }) => !marks.some((other) => other.text === text)).forEach(({ text }) => write("update mark set refused_ms = ? where text = ?", nowMilliseconds, text));
+    if (before.state === "arrived" && state === "unconfirmed") write("update mark set notes = null where delivery = ?", id);
     if (inRoom) write("update delivery set answer = ? where id = ?", inRoom.message, id);
     inRoom?.told?.bots.forEach((bot) => writeAsApp(projectOf(bot), bot, inRoom.told?.text ?? "", nowMilliseconds));
     if (answer !== null && room === null) write("update delivery set answer = ? where id = ?", insert("insert into message (project, author, author_bot, text, created_ms) select project, 'bot', bot, ?, ? from delivery where id = ?", answer, nowMilliseconds, id), id);
@@ -217,12 +221,35 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
     };
   }
 
+  function changedNotes(session: number): { readonly number: number; readonly part: string } | null {
+    const row = one("select count(*) + count(removed_ms) as number, count(*) - count(removed_ms) as active from note where project = (select bot.project from session join bot on bot.id = session.bot where session.id = ?)", session);
+    const sentIn = (where: string) => {
+      const sent = one(`select count(*) as count, max(case when mark.arrived_ms is not null then mark.notes end) as received from mark join delivery on delivery.id = mark.delivery where delivery.session in (select id from session where ${where}) and mark.notes_text is not null and mark.refused_ms is null`, session);
+      return { isAny: Number(sent?.["count"]) > 0, received: numberOrNull(sent?.["received"]) };
+    };
+    const [number, active] = [Number(row?.["number"]), Number(row?.["active"])];
+    if (sentIn("id = ?").received === number) return null;
+    const inConversation = sentIn("(bot, conversation) = (select bot, conversation from session where id = ?)");
+    if (active === 0 && (!inConversation.isAny || inConversation.received === number)) return null;
+    const listed = notes.list({ kind: "session", session }, null, rules.notes.mostRead);
+    return listed.kind === "notes" ? { number, part: rules.notes.partOf(listed.notes, active, folder) } : null;
+  }
+
+  function withNotes(text: string, mark: string, session: number): string {
+    const changed = changedNotes(session);
+    const whole = changed && rules.notes.withNotes(text, changed.part);
+    if (!whole) return text;
+    write("update mark set notes = ?, notes_text = ? where text = ?", changed.number, changed.part, mark);
+    return whole;
+  }
+
   function letterOf(delivery: Delivery): Letter {
     const row = one("select message.id, message.text, message.author, bot.name from delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot where delivery.id = ?", delivery.id);
+    const { text: mark = "", kind = "message" } = delivery.marks.at(-1) ?? {};
     const room = roomOf(delivery.id);
-    const mark = delivery.marks.at(-1);
-    const text = room !== null && mark?.kind === "message" ? rooms.textFor(delivery.id, room, mark.text) : String(row?.["text"]);
-    return { delivery, room, message: Number(row?.["id"]), text, from: String(row?.["name"] ?? row?.["author"]) };
+    const textOfMessage = () => (room === null ? rules.textToSend(String(row?.["text"]), { mark, from: String(row?.["name"] ?? row?.["author"]) }) : rooms.textFor(delivery.id, room, mark));
+    const text = kind === "goOn" ? rules.textToGoOn(mark) : withNotes(textOfMessage(), mark, Number(delivery.session));
+    return { delivery, message: Number(row?.["id"]), text };
   }
 
   function claim(bot: number, { claimed, holdsPairsWith, passes, startsCount }: Choice, line: Line, nowMilliseconds: number): Letter | null {
@@ -251,7 +278,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
     queue: {
       sentWith: (bot, marks) =>
         all(
-          "select mark.text as mark, mark.kind, delivery.id as delivery, delivery.state, message.id as message, message.text, message.author, message.author_bot, bot.name, delivery.room, room.name as room_name from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot left join room on room.id = delivery.room where delivery.bot = ? and mark.text in (select value from json_each(?))",
+          "select mark.text as mark, mark.kind, mark.notes_text, delivery.id as delivery, delivery.state, message.id as message, message.text, message.author, message.author_bot, bot.name, delivery.room, room.name as room_name from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot left join room on room.id = delivery.room where delivery.bot = ? and mark.text in (select value from json_each(?))",
           bot, JSON.stringify(marks),
         ).map(sentOf),
 
