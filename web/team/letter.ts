@@ -1,6 +1,7 @@
 import type { NewMessageRequest } from "../../contract/queue.ts";
 import type { ErrorAnswer } from "../../contract/requests.ts";
 import type { Ask } from "../connection.ts";
+import type { KeptDraft } from "../drafts.ts";
 
 export type Letter =
   | { readonly kind: "writing" | "sending" | "saved" }
@@ -24,25 +25,36 @@ async function answerTo(ask: Ask, request: NewMessageRequest, isInDoubt: boolean
   }
 }
 
-export function createLetter(ask: Ask, { id, project }: Receiver, newId: () => string, onLetter: (letter: Letter) => void) {
-  let letter: Letter = { kind: "writing" };
-  let request: NewMessageRequest | null = null;
+export function createLetter(ask: Ask, { id, project }: Receiver, draft: KeptDraft, newId: () => string, onLetter: (letter: Letter) => void) {
+  const { first } = draft;
+  let request: NewMessageRequest | null = first.request === null ? null : { request: first.request, project, to: [id], text: first.text };
+  let letter: Letter = request ? unknown : { kind: "writing" };
 
   const show = (next: Letter) => {
     letter = next;
     onLetter(next);
   };
 
+  const keepAsNew = (text: string) => draft.keep({ text, request: null });
+
   return {
+    first: letter,
+    write: keepAsNew,
     send: async (text: string): Promise<void> => {
       if (letter.kind === "sending" || !text.trim()) return;
       const isInDoubt = letter.kind === "unknown";
       request = isInDoubt && request ? request : { request: newId(), project, to: [id], text };
       show({ kind: "sending" });
-      show(await answerTo(ask, request, isInDoubt));
+      draft.keep({ text: request.text, request: request.request });
+      const answer = await answerTo(ask, request, isInDoubt);
+      if (answer.kind === "saved") draft.drop();
+      if (answer.kind === "refused") keepAsNew(request.text);
+      show(answer);
     },
     writeAnother: (): void => {
-      if (letter.kind === "unknown") show({ kind: "writing" });
+      if (letter.kind !== "unknown") return;
+      if (request) keepAsNew(request.text);
+      show({ kind: "writing" });
     },
   };
 }

@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import test from "node:test";
 import type { OpenDelivery, QueueView, WaitReason } from "../contract/queue.ts";
+import { keptDraft } from "../web/drafts.ts";
 import { createLetter, type Letter, letterText } from "../web/team/letter.ts";
 import { boxText, cancelText, deliveryText, emptyText, giveUpText, goOnText, heldPairOf, hiddenText, pauseText, sendAgainText, timeText, waitText } from "../web/team/queue-text.ts";
 import { cancelDelivery, changePause, changeTry, goOnAfterFailures, releasePair, sayBoxIsEmpty, sendAgainAfterWarning } from "../web/team/requests.ts";
+import { memory } from "./memory-storage.ts";
 import { run } from "./running.ts";
 import { fakeSession, until } from "./sessions.ts";
 
@@ -128,6 +130,8 @@ test("only a message of a held pair can release it, with the time that the page 
   assert.equal(heldPairOf({ ...held, author: { kind: "user" } }), null);
 });
 
+const draftIn = (storage: Storage) => keptDraft({ team: "team", kind: "bot", id: 1 }, () => storage, () => 1, () => {});
+
 function letterTo(...answers: readonly (Response | Error)[]) {
   const asked: { readonly request: string; readonly text: string }[] = [];
   const letters: Letter[] = [];
@@ -139,7 +143,7 @@ function letterTo(...answers: readonly (Response | Error)[]) {
     if (!answer || answer instanceof Error) throw answer;
     return answer;
   };
-  const letter = createLetter(ask, { id: 1, project: 1 }, () => `id ${(ids += 1)}`, (next) => letters.push(next));
+  const letter = createLetter(ask, { id: 1, project: 1 }, draftIn(memory()), () => `id ${(ids += 1)}`, (next) => letters.push(next));
   return { letter, asked, last: () => letters.at(-1) };
 }
 const saved = () => Response.json({ message: 1 }, { status: 201 });
@@ -231,7 +235,7 @@ test("false hc: the page pauses, cancels, continues and says that a box is empty
   const refusals = await Promise.all([changeTry(ask, 2, "try-now"), changeTry(ask, 2, "give-up"), sendAgainAfterWarning(ask, 2), goOnAfterFailures(ask, 1, 5), releasePair(ask, 1, { other: 2, heldAtMilliseconds: 5 })]);
   assert.deepEqual(refusals.map((sent) => sent.kind === "refused" && sent.refusal.code), ["not_trying", "not_trying", "not_in_doubt", "bot_changed", "pair_not_held"]);
   const shownLetters: Letter[] = [];
-  const letter = createLetter(ask, { id: 1, project: 1 }, () => crypto.randomUUID(), (next) => shownLetters.push(next));
+  const letter = createLetter(ask, { id: 1, project: 1 }, draftIn(memory()), () => crypto.randomUUID(), (next) => shownLetters.push(next));
   await letter.send("from the page");
   await letter.send("a\u001bb");
   assert.deepEqual(shownLetters.map(({ kind }) => kind), ["sending", "saved", "sending", "refused"]);

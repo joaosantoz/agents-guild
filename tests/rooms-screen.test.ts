@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { RoomCallView, RoomMessagesAnswer, RoomMessageView, RoomTurnView } from "../contract/rooms.ts";
-import { saved, storedDraft, written } from "../web/rooms/draft.ts";
+import { keptDraft } from "../web/drafts.ts";
+import { createRoomDraft, type Draft } from "../web/rooms/draft.ts";
 import { createRoomModel, type Place, type Read, readFrom } from "../web/rooms/model.ts";
 import { roomRequests } from "../web/rooms/requests.ts";
 import { moveAfter } from "../web/rooms/scroll.ts";
 import { isNew, saveTab, see, storedTab } from "../web/rooms/seen.ts";
 import { alreadyCalledText, authorName, callLine, callsText, removeText, roomNotice, turnLine } from "../web/rooms/text.ts";
+import { memory } from "./memory-storage.ts";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const call = (state: RoomCallView["state"], changes: Partial<RoomCallView> = {}): RoomCallView => ({ bot: 1, name: "maple", kind: "call", delivery: 7, state, reason: null, detail: null, ...changes });
@@ -137,27 +139,27 @@ test("another room goes to the end, older messages keep the line, and new ones f
   assert.deepEqual([moveAfter(before, history(), false), moveAfter(before, history(), true), moveAfter(history(), history(), false)], ["offer", "end", "stay"]);
 });
 
-function memory(): Storage {
-  const values = new Map<string, string>();
-  return { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => void values.set(key, value), removeItem: (key: string) => void values.delete(key) } as Storage;
-}
-
 test("a message keeps its identifier until it is saved, also after a reload, and a new text has a new one", () => {
   const storage = memory();
   let count = 0;
-  const newId = () => `id${(count += 1)}`;
-  const empty = storedDraft(1, storage, newId);
-  const typed = written(1, empty, "hello", storage, newId);
-  assert.equal(written(1, typed, "hello", storage, newId), typed);
-  assert.deepEqual(storedDraft(1, storage, newId), typed);
-  assert.notEqual(written(1, typed, "hello!", storage, newId).id, typed.id);
-  assert.equal(storedDraft(2, storage, newId).text, "");
-  storage.setItem("agents-guild.room-draft.1", JSON.stringify(typed));
-  assert.equal(saved(1, typed, typed, storage, newId).text, "");
-  assert.equal(storedDraft(1, storage, newId).text, "");
-  const later = written(1, typed, "more", storage, newId);
-  assert.equal(saved(1, later, typed, storage, newId), later);
-  assert.equal(storedDraft(1, storage, newId).text, "more");
+  const opened = (id: number) => {
+    const shown: Draft[] = [];
+    const draft = createRoomDraft(keptDraft({ team: "team", kind: "room", id }, () => storage, () => 1, () => {}), () => `id${(count += 1)}`, (next) => shown.push(next));
+    return { ...draft, last: () => shown.at(-1) ?? draft.first };
+  };
+  const room = opened(1);
+  room.write("hello");
+  const typed = room.last();
+  room.write("hello");
+  assert.deepEqual([room.last(), opened(1).first, opened(2).first.text], [typed, typed, ""]);
+  room.write("hello!");
+  assert.notEqual(room.last().id, typed.id);
+  room.saved(typed);
+  assert.deepEqual([room.last().text, opened(1).first.text], ["hello!", "hello!"]);
+  const sent = room.last();
+  room.saved(sent);
+  assert.deepEqual([room.last().text, opened(1).first.text], ["", ""]);
+  assert.notEqual(room.last().id, sent.id);
 });
 
 test("a room is new until it is seen, and the open tab stays", () => {

@@ -165,7 +165,7 @@ function closeBotForm(next: string | null): void {
             @edit="edited = bot"
             @remove="show({ kind: 'remove', bot })"
           >
-            <LetterForm v-if="letters.has(bot.id)" :bot="bot" :ask="ask" :is-open="letters.get(bot.id) === true" @close="showLetter(bot.id, false)" />
+            <LetterForm v-if="letters.has(bot.id)" :key="known.id" :team="known.id" :bot="bot" :ask="ask" :is-open="letters.get(bot.id) === true" @close="showLetter(bot.id, false)" />
             <BotQueue
               v-if="queueOf(bot.id)"
               :queue="queueOf(bot.id)!"
