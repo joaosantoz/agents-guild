@@ -188,23 +188,26 @@ export function createDelivering(options: DeliveringOptions): Delivering {
   const isAskedAgain = ({ asked }: Work) => asked !== null && !isStopped;
   const look = (id: number) => ask(id, "change");
 
+  async function tryStep(id: number, work: Work, cause: Cause): Promise<{ readonly at: number | null; readonly cause: Cause }> {
+    try {
+      const at = await step(id, cause);
+      work.errorsInRow = 0;
+      return { at, cause: "time" };
+    } catch (error) {
+      const wait = Math.min(afterError * 2 ** work.errorsInRow, longestAfterError);
+      work.errorsInRow += 1;
+      onError(id, error);
+      return { at: now() + wait, cause };
+    }
+  }
+
   async function run(id: number, work: Work): Promise<void> {
-    let next: number | null = null;
-    do {
-      const cause = work.asked ?? "time";
-      work.asked = null;
-      next = await step(id, cause).then((time) => {
-        work.errorsInRow = 0;
-        return time;
-      }, (error: unknown) => {
-        const wait = Math.min(afterError * 2 ** work.errorsInRow, longestAfterError);
-        work.errorsInRow += 1;
-        onError(id, error);
-        return now() + wait;
-      });
-    } while (isAskedAgain(work));
+    const cause = work.asked ?? "time";
+    work.asked = null;
+    const next = await tryStep(id, work, cause);
+    if (isAskedAgain(work)) return run(id, work);
     work.running = null;
-    if (next !== null && !isStopped) work.cancel = after(Math.max(0, next - now()), () => ask(id, "time"));
+    if (next.at !== null && !isStopped) work.cancel = after(Math.max(0, next.at - now()), () => ask(id, next.cause));
   }
 
   function ask(id: number, cause: Cause): void {

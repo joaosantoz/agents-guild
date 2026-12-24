@@ -48,10 +48,10 @@ export function createTurnReader(now: () => number): TurnReader {
   async function read(asked: Asked): Promise<ReadTurn | null> {
     const { delivery, mark } = asked;
     const known = followed.get(delivery);
+    followed.delete(delivery);
     const continued = known?.mark === mark ? await goOn(known, asked.conversations) : null;
     const start = continued ? null : await begin(asked);
     const reached = continued ?? (start && (await goOn(start, asked.conversations)));
-    followed.delete(delivery);
     if (!reached) return null;
     followed.set(delivery, reached);
     return { turn: turnOf(reached.entries, mark), changedAtMilliseconds: reached.changedAtMilliseconds };

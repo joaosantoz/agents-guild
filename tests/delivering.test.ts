@@ -7,6 +7,7 @@ import { afterEvent } from "../server/core/team/delivery.ts";
 import { complete, deliveringWorld, failed, interrupted } from "./delivering-world.ts";
 
 const minute = 60_000;
+type World = Awaited<ReturnType<typeof deliveringWorld>>;
 
 test("a message goes out, arrives, and ends when the conversation is quiet for 2 s, and then the next one goes", async (context) => {
   const world = await deliveringWorld(context);
@@ -86,7 +87,7 @@ test("each safe refusal returns the message to the queue, which tries again afte
 });
 
 test("nothing is typed when the terminal has text, is another one, asks, works, or the bot is paused, off or held", async (context) => {
-  const cases: Readonly<Record<string, (world: Awaited<ReturnType<typeof deliveringWorld>>) => void>> = {
+  const cases: Readonly<Record<string, (world: World) => void>> = {
     text: (world) => world.typed.add("t1"),
     created: (world) => world.write("update session set terminal_created_ms = 5 where id = 1"),
     labels: (world) => world.terminals.change("t1", { labels: {} }),
@@ -637,10 +638,20 @@ test("the search of a cancelled mark has a limit, and the next message still goe
   await world.look(1);
   await world.advance(31_000);
   assert.deepEqual(world.states(), ["cancelled", "sending"]);
+  world.conversations.find = (folder, mark, since) => {
+    searched.push(mark);
+    return find(folder, mark, since);
+  };
   await world.advance(3 * minute);
-  assert.deepEqual([searched.filter((mark) => mark === old).length, searched.length > 2], [1, true]);
-  world.conversations.find = find;
-  await world.advance(minute);
+  const searchesOfOld = () => searched.filter((mark) => mark === old).length;
+  const before = searchesOfOld();
+  assert.ok(before >= 2, "the failed search wasn't made again");
+  world.receives(1);
+  world.status(1, "idle");
+  await world.look(1);
+  const { reads } = world.terminals;
+  await world.advance(10_000);
+  assert.deepEqual([searchesOfOld(), world.terminals.reads - reads >= 5], [before + 1, true]);
 });
 
 test("a paused team has no timer, even when a refused message had a time for its next try", async (context) => {
@@ -682,3 +693,67 @@ for (const isSaved of [true, false]) {
     }
   });
 }
+
+test("a look that fails is made again as it was, so a message in doubt that arrived is found", async (context) => {
+  const failures = {
+    "hc get": (world: World) => void (world.terminals.isReachable = false),
+    conversation: (world: World) => void (world.broken.conversations = true),
+    "first reading after a restart": async (world: World) => {
+      await world.stop();
+      await world.start();
+      world.broken.conversations = true;
+    },
+  };
+  for (const [name, fail] of Object.entries(failures)) {
+    const world = await deliveringWorld(context, ["ana"]);
+    world.fromUser("one", 1);
+    world.fromUser("two", 1);
+    await world.look(1);
+    await world.advance(25_000);
+    assert.deepEqual(world.states(), ["unconfirmed", "waiting"], name);
+    world.receives(1);
+    world.tell(1, complete);
+    world.status(1, "idle");
+    await fail(world);
+    await world.lookAtAll();
+    assert.equal(world.errors.length, 1, name);
+    world.terminals.isReachable = true;
+    world.broken.conversations = false;
+    await world.advance(minute);
+    assert.equal(world.states()[0], "finished", name);
+    assert.equal(world.terminals.sent.length, 2, name);
+  }
+});
+
+test("the search of a cancelled mark that fails is made again", async (context) => {
+  const world = await deliveringWorld(context);
+  world.fromBot(2, 1);
+  await world.look(1);
+  await world.advance(21_000);
+  world.team().queue.change(1, (delivery, now) => afterEvent(delivery, { kind: "cancelled", by: "user" }, now), world.clock.now);
+  world.receives(1);
+  world.broken.conversations = true;
+  await world.look(1);
+  world.broken.conversations = false;
+  await world.advance(minute);
+  assert.deepEqual(world.rows("select count(*) from notice where kind = 'arrivedLate'"), [[1]]);
+});
+
+test("a draft typed after the box was emptied holds the terminal after a restart too", async (context) => {
+  for (const [key, held] of [["\x1b", "stopped"], ["draft", "typed text"]] as const) {
+    const world = await deliveringWorld(context, ["ana"]);
+    const [address, createdAtMilliseconds] = world.rows("select address, terminal_created_ms from session").flat();
+    const session = { address: parseAddress(String(address)) ?? assert.fail(), createdAtMilliseconds: Number(createdAtMilliseconds) };
+    const messages = createMessages({ terminals: world.terminals as never, agents: [], isReachable: () => true, answers: async () => true, onChange: () => undefined, onBox: world.team().sessions.saveBox });
+    messages.typed(session, "a");
+    messages.release(String(address), session.createdAtMilliseconds);
+    world.team().queue.emptyBox(1);
+    messages.typed(session, key);
+    await world.stop();
+    await world.start();
+    world.fromUser("one", 1);
+    await world.lookAtAll();
+    await world.advance(minute);
+    assert.deepEqual([world.held(1), world.terminals.sent.length, world.states()], [held, 0, ["waiting"]]);
+  }
+});

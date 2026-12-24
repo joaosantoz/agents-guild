@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
+import { createConversations } from "../server/adapters/lines/conversations.ts";
 import { inTurn } from "../server/adapters/lines/turns.ts";
 import { createTurnReader } from "../server/core/team/turn-reader.ts";
+import { temporaryFolder } from "./team-folders.ts";
 
 test("a reading that never ends gives its place to the next one after its limit", async () => {
   const stuck = inTurn("queue", () => new Promise(() => {}), 30);
@@ -31,4 +35,32 @@ test("the reader forgets the deliveries that aren't open any more, and only of t
   reader.keepOnly(1, [2]);
   await readAll();
   assert.deepEqual(searched, [1, 2, 3, 1]);
+});
+
+test("a conversation whose file is gone is searched again, and an error of a moment proves nothing", async (context) => {
+  const root = temporaryFolder(context);
+  const file = join(root, "place", "one.jsonl");
+  mkdirSync(join(root, "place"));
+  const write = () => writeFileSync(file, `${JSON.stringify({ text: '<guild id="m" from="user">\nx\n</guild>' })}\n`);
+  write();
+  const conversations = createConversations({
+    root, folderName: () => "place", uselessWhenLong: [], isSubagent: () => false,
+    entriesOf: (line, atMilliseconds) => [{ kind: "received", id: "1", atMilliseconds, text: String(line["text"]) }],
+  });
+  const isBroken = { now: false };
+  const reader = createTurnReader(() => 1);
+  const read = () =>
+    reader.read({
+      bot: 1, delivery: 1, mark: "m", folder: root,
+      conversations: { read: (...asked) => (isBroken.now ? Promise.reject(new Error("a moment")) : conversations.read(...asked)) },
+      find: () => conversations.find(root, "m", 0),
+    });
+  assert.equal((await read())?.turn.kind, "open");
+  isBroken.now = true;
+  await assert.rejects(read, /a moment/);
+  isBroken.now = false;
+  assert.equal((await read())?.turn.kind, "open");
+  rmSync(file);
+  await assert.rejects(read);
+  assert.equal(await read(), null);
 });
