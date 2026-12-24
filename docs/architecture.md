@@ -44,7 +44,7 @@ flowchart LR
 
 The server that runs the team owns its database. Without the `team` section, a server opens no database. A server on the Mac and one in the workspace can run together, each with its own team or without one, because a queue types only in the terminals that its own server opened, and [their label](#which-terminals-receive-messages) tells the other server to leave them alone.
 
-The server of a team opens a small file beside the database, `owner.db`, with `begin exclusive`, and keeps that transaction open while it lives. A second server gets `database is locked`, says so and ends before it reads the queue. The system releases the lock when the process dies, also with `kill -9`, so nothing is left to clean. Four servers started at the same moment gave one owner, on macOS and on Linux. The database itself stays free for reading, which the daily copy needs.
+The server of a team opens a small file beside the database, `owner.db`, with `begin immediate`, and keeps that transaction open while it lives. A second server gets `database is locked`, says so and ends before it reads the queue. The system releases the lock when the process dies, also with `kill -9`, so nothing is left to clean. Only one connection can hold this lock, and a server that gives up never takes it, so of several that start together one always wins. `begin exclusive` doesn't promise that: it also needs that nobody reads the file, and a server that gives up still does for a moment. The database itself stays free for reading, which the daily copy needs.
 
 ## Modules
 
