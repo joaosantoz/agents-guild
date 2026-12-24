@@ -1,0 +1,19 @@
+import type { CardLineView, CardPriority } from "../../contract/board.ts";
+
+export type Filter = {
+  readonly text: string;
+  readonly bot: number | "any" | "none";
+  readonly priority: CardPriority | "any";
+};
+
+export const everything: Filter = { text: "", bot: "any", priority: "any" };
+
+export const isFiltering = ({ text, bot, priority }: Filter): boolean => text.trim() !== "" || bot !== "any" || priority !== "any";
+
+export function filtered(lines: readonly CardLineView[], { text, bot, priority }: Filter, prefix: string): readonly CardLineView[] {
+  const wanted = text.trim().toLowerCase();
+  const wantedBot = bot === "none" ? null : bot;
+  return lines.filter(
+    (line) => `${prefix}-${line.number} ${line.title}`.toLowerCase().includes(wanted) && (bot === "any" || line.bot === wantedBot) && (priority === "any" || line.priority === priority),
+  );
+}

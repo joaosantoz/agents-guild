@@ -114,3 +114,16 @@ test("every write of the store, from the page or from a command, says that the b
   store.cards(1, {});
   assert.equal(told, 4);
 });
+
+test("the labels say the title and the column of the keys that exist, of any project", async (context) => {
+  const { send } = await boardServer(context);
+  await send("board/1/cards", proposal({ title: "first" }));
+  await send("board/2/cards", proposal({ title: "other" }));
+  await send("board/1/cards", proposal({ title: "gone" }));
+  await send("board/1/cards/2/remove", { version: 1 });
+  const answer = (await send("board/labels?keys=ONE-1,TWO-1,ONE-2,ONE-9,NOT-1,x")).body as unknown as { labels: object[] };
+  assert.deepEqual(answer.labels, [
+    { key: "ONE-1", project: 1, number: 1, title: "first", place: "backlog" },
+    { key: "TWO-1", project: 2, number: 1, title: "other", place: "backlog" },
+  ]);
+});

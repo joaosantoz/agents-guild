@@ -19,7 +19,7 @@ type Call = { readonly name: keyof BoardRequests; readonly given: readonly unkno
 function board() {
   const calls: Call[] = [];
   const requests = Object.fromEntries(
-    (["list", "card", "create", "act", "comment", "setManager"] as const).map((name) => [
+    (["list", "card", "labels", "create", "act", "comment", "setManager"] as const).map((name) => [
       name,
       (...given: unknown[]) =>
         new Promise((resolve) => {
@@ -289,4 +289,40 @@ test("what was written on card 1 of a project doesn't show on card 1 of another"
   void model.show(2);
   await open(1, { project: 2 });
   assert.equal(shown().draft.values.title, "card 1");
+});
+
+const label = (title: string) => done({ labels: [{ key: "A-1", project: 1, number: 1, title, place: "todo" }] });
+const line = { project: 1, number: 1, title: "card 1", place: "backlog", isFixed: false, priority: null, kind: null, bot: null, createdBy: null, ideaOf: null, version: 4, approval: null } as const;
+
+test("a card moves once at a time, with the version of its line, and a refusal is shown", async () => {
+  const { model, last, sent } = board();
+  void model.show(1);
+  await last("list").answer(done({ ...lines, lines: [line] }));
+  void model.move(1, { place: "todo", before: null });
+  void model.move(1, { place: "doing", before: null });
+  assert.deepEqual(sent("act"), [[1, 1, "move", { version: 4, place: "todo", before: null }]]);
+  await last("act").answer({ kind: "noAnswer" });
+  await last("list").answer(done(lines));
+  assert.match(model.moveProblem.value, /doesn't know if it was saved/);
+  void model.show(2);
+  assert.equal(model.moveProblem.value, "");
+});
+
+test("an older read of the labels is ignored", async () => {
+  const { model, last } = board();
+  void model.readLabels(["A-1"]);
+  const old = last("labels");
+  void model.readLabels(["A-1"]);
+  await last("labels").answer(label("new"));
+  await old.answer(label("old"));
+  assert.equal(model.labels.value.get("A-1")?.title, "new");
+});
+
+test("a label of another project opens the card there", async () => {
+  const { model, last, open } = await opened();
+  await open(1);
+  void model.follow(2, 5);
+  assert.equal(model.project.value, 2);
+  await last("card").answer(done<CardAnswer>({ card: card(5, { project: 2 }), history: [] }));
+  assert.equal(model.opened.value?.number, 5);
 });

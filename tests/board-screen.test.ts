@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { CardLineView } from "../contract/board.ts";
+import { everything, filtered, isFiltering } from "../web/board/filter.ts";
+import { mentioned, segments } from "../web/board/mentions.ts";
+import { dropped, neighbour, stepped } from "../web/board/moves.ts";
+
+const line = (number: number, place: CardLineView["place"], changes: Partial<CardLineView> = {}): CardLineView => ({ project: 1, number, title: `card ${number}`, place, isFixed: false, priority: null, kind: null, bot: null, createdBy: null, ideaOf: null, version: 1, approval: null, ...changes });
+const lines = [line(1, "todo"), line(2, "todo"), line(3, "todo", { bot: 7, priority: "high", title: "Fix Login" }), line(4, "doing"), line(5, "done"), line(6, "done")];
+const columnTodo = (before: number | null) => ({ place: "todo", before });
+const step = (number: number, direction: "up" | "down" | "left" | "right") => stepped(lines, lines, number, direction);
+const found = (changes: object) => filtered(lines, { ...everything, ...changes }, "WEB").map(({ number }) => number);
+const keys = (text: string) => mentioned([text], ["WEB", "A.B"]);
+
+test("a card goes up, down and to the next column", () => {
+  assert.deepEqual([step(2, "up"), step(1, "down"), step(2, "down")], [columnTodo(1), columnTodo(3), columnTodo(null)]);
+  assert.deepEqual([step(1, "up"), step(3, "down"), step(6, "up"), step(5, "down")], [null, null, null, null]);
+  assert.deepEqual([step(1, "right"), step(1, "left"), step(5, "right")], [{ place: "doing", before: null }, { place: "backlog", before: null }, null]);
+});
+
+test("with a filter, a card passes the next card that is shown, with the hidden ones above it", () => {
+  const shown = [lines[0], lines[2]] as CardLineView[];
+  assert.deepEqual([stepped(lines, shown, 1, "down"), stepped(lines, shown, 3, "up")], [columnTodo(null), columnTodo(1)]);
+});
+
+test("a drop that changes nothing asks for nothing, and Done has no order", () => {
+  assert.deepEqual([dropped(lines, 3, "todo", 1), dropped(lines, 1, "doing", 4), dropped(lines, 1, "done", 5)], [columnTodo(1), { place: "doing", before: 4 }, { place: "done", before: null }]);
+  assert.deepEqual([dropped(lines, 2, "todo", 2), dropped(lines, 2, "todo", 3), dropped(lines, 3, "todo", null), dropped(lines, 6, "done", 5), dropped(lines, 9, "todo", null)], [null, null, null, null, null]);
+});
+
+test("the arrows go to the card beside, over an empty column", () => {
+  assert.deepEqual([neighbour(lines, 1, "down"), neighbour(lines, 1, "up"), neighbour(lines, 3, "right"), neighbour(lines, 4, "right"), neighbour(lines, 4, "left"), neighbour(lines, 1, "left")], [2, null, 4, 5, 1, null]);
+});
+
+test("the filter looks at the title or key, the bot and the priority", () => {
+  assert.deepEqual([found({ text: " login " }), found({ text: "web-4" }), found({ bot: 7 }), found({ priority: "high" })], [[3], [4], [3], [3]]);
+  assert.deepEqual([found({ bot: "none" }), found({}), isFiltering(everything), isFiltering({ ...everything, bot: "none" })], [[1, 2, 4, 5, 6], [1, 2, 3, 4, 5, 6], false, true]);
+});
+
+test("a key of a project is found in a text, and not in code or links", () => {
+  assert.deepEqual(keys("see WEB-1, (WEB-2) and A.B-3."), ["WEB-1", "WEB-2", "A.B-3"]);
+  assert.deepEqual(keys("`WEB-1` ```\nWEB-2\n``` https://x.test/WEB-3 [WEB-4](u) www.x.test/?WEB-5 XWEB-6 WEB-7a WEB-0 web-8 AXB-9 src/WEB-10"), []);
+  assert.deepEqual(keys("```\nWEB-1"), []);
+  const text = "a WEB-1 `WEB-2` b";
+  assert.equal(segments(text, ["WEB"]).map((segment) => segment.text).join(""), text);
+});

@@ -1,5 +1,6 @@
-import type { BoardListAnswer, CardAnswer, CardDetailsView } from "../../contract/board.ts";
+import type { BoardListAnswer, CardAnswer, CardDetailsView, CardLabel } from "../../contract/board.ts";
 import { changesOf, type Draft, draftOf, type Field, type Fields, followed, seen, taken, touched, written } from "./draft.ts";
+import type { Move } from "./moves.ts";
 import type { BoardRequests, Sent } from "./requests.ts";
 
 const doneShownFirst = 20;
@@ -50,6 +51,10 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
   const newCard = box<NewCard>(emptyCard);
   const newProblem = box("");
   const isCreating = box(false);
+  const moveProblem = box("");
+  const labels = box<ReadonlyMap<string, CardLabel>>(new Map());
+  let isMoving = false;
+  let labelRead = 0;
   const kept = new Map<string, CardNotes>();
   const newCards = new Map<number, NewCard>();
   let doneShown = doneShownFirst;
@@ -124,6 +129,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     if (project.value !== null) newCards.set(project.value, newCard.value);
     project.value = next;
     list.value = null;
+    moveProblem.value = "";
     doneShown = doneShownFirst;
     newCard.value = newCards.get(next) ?? emptyCard;
     newProblem.value = "";
@@ -136,6 +142,29 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     close();
     openingNumber.value = number;
     return readCard(ofProject, number);
+  }
+
+  async function move(number: number, target: Move): Promise<void> {
+    const ofProject = project.value;
+    const line = list.value?.lines.find((other) => other.number === number);
+    if (ofProject === null || !line || isMoving) return;
+    isMoving = true;
+    moveProblem.value = "";
+    const sent = await requests.act(ofProject, number, "move", { version: line.version, ...target });
+    if (project.value === ofProject) {
+      moveProblem.value = problemOf(sent, changedSince);
+      await refresh();
+    }
+    isMoving = false;
+  }
+
+  async function readLabels(keys: readonly string[]): Promise<void> {
+    labelRead += 1;
+    const current = labelRead;
+    const sent = keys.length ? await requests.labels(keys) : null;
+    if (current !== labelRead) return;
+    if (!sent) labels.value = new Map();
+    else if (sent.kind === "done") labels.value = new Map(sent.answer.labels.map((label) => [label.key, label]));
   }
 
   async function send<Answer>(request: (ofProject: number, card: Opened) => Promise<Sent<Answer>>, after: (sent: Sent<Answer>, notes: CardNotes, card: CardDetailsView) => Partial<CardNotes>, takesAway = false): Promise<void> {
@@ -156,6 +185,15 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     newCard,
     newProblem,
     isCreating,
+    moveProblem,
+    labels,
+    move,
+    readLabels,
+
+    follow: async (ofProject: number, number: number): Promise<void> => {
+      if (project.value !== ofProject) void show(ofProject);
+      await open(number);
+    },
     needsReading: (): boolean => Boolean(opened.value && textsOf(opened.value.card) !== opened.value.read),
     hasChanges: (): boolean => Boolean(opened.value && touched(opened.value.draft).length),
     hasUnsavedText: (): boolean => Boolean(opened.value && hasTextChanges(opened.value.draft)),
