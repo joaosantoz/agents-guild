@@ -13,7 +13,7 @@ const room: RoomView = { id: 7, project: 1, name: "plans", members: [1, 2], last
 const knownWith = (changes: Partial<Known["team"]> = {}): Known => ({
   now,
   rooms: [room],
-  team: { kind: "ready", projects: [{ id: 1, name: "one", cardPrefix: "ONE" }], agents: [], bots: [bot(1, "ana"), bot(2, "bia")], leftOver: [], queue: { pause: null, bots: [] }, restores: [], ...changes },
+  team: { kind: "ready", projects: [{ id: 1, name: "one", cardPrefix: "ONE" }], agents: [], bots: [bot(1, "maple"), bot(2, "pebble")], leftOver: [], queue: { pause: null, bots: [] }, restores: [], ...changes },
 });
 const view = (...lines: readonly InboxLineView[]) => ({ lines, areQuestionsKnown: true, botsWithNameOfUser: [] });
 const show = (line: InboxLineView, known = knownWith()): ShownLine => shownLines(view(line), known)[0] ?? assert.fail("the line isn't shown");
@@ -40,7 +40,7 @@ async function press(actions: ShownLine["actions"], text: string) {
 
 test("a call says the bot, the place and since when, and Done closes the one that is shown", async () => {
   const line = show({ ...asks, calls: 3 });
-  assert.deepEqual([line.bot, line.state, line.text, line.place, line.notes], ["ana", "Asks you", "@zoe look", { kind: "conversation", bot: 1 }, ["The last of 3 questions here."]]);
+  assert.deepEqual([line.bot, line.state, line.text, line.place, line.notes], ["maple", "Asks you", "@zoe look", { kind: "conversation", bot: 1 }, ["The last of 3 questions here."]]);
   assert.match(line.details, /^one · since 2:00/);
   assert.deepEqual(await press(line.actions, "Done"), { path: "/api/team/inbox/calls/4/done", body: {}, warning: null });
 });
@@ -67,7 +67,7 @@ test("an open question opens the terminal, has no Done, and says when it isn't k
 });
 
 test("a bot that the app turned off says why, and Turn on starts it", async () => {
-  const line = show({ ...base, kind: "off", reason: "terminal closed" }, knownWith({ bots: [bot(1, "ana", { state: { kind: "off", reason: "terminal closed" } })] }));
+  const line = show({ ...base, kind: "off", reason: "terminal closed" }, knownWith({ bots: [bot(1, "maple", { state: { kind: "off", reason: "terminal closed" } })] }));
   assert.deepEqual(line.notes, ["Its terminal was closed."]);
   assert.equal((await press(line.actions, "Turn on")).path, "/api/team/bots/1/start");
 });
@@ -115,7 +115,7 @@ test("Done with all stops at the first refusal and tells it", async () => {
 
 test("a held pair names both bots, and Release frees the pair that is shown", async () => {
   const line = show({ ...base, kind: "pair", other: 2 });
-  assert.match(line.notes[0] ?? "", /^ana and bia wrote/);
+  assert.match(line.notes[0] ?? "", /^maple and pebble wrote/);
   assert.deepEqual(await press(line.actions, "Release"), { path: "/api/team/bots/1/release-pair", body: { other: 2, heldAtMilliseconds: now }, warning: null });
 });
 
@@ -130,7 +130,7 @@ test("a line of a bot that left the page's list isn't shown", () => {
 test("the page says when questions may be missing and when a bot has the name of the user", () => {
   assert.deepEqual(inboxNotices(view(), knownWith()), []);
   const notices = inboxNotices({ lines: [], areQuestionsKnown: false, botsWithNameOfUser: [2] }, knownWith());
-  assert.deepEqual([notices.length, notices[0]?.includes("may be missing"), notices[1]?.includes("The bot bia has your name")], [2, true, true]);
+  assert.deepEqual([notices.length, notices[0]?.includes("may be missing"), notices[1]?.includes("The bot pebble has your name")], [2, true, true]);
 });
 
 test("the title of the tab has the number of lines, and none when nothing waits", () => {
