@@ -171,6 +171,84 @@ test("without a program of SHA-256, a git-lfs file is unverified and never taken
   assert.deepEqual(changes.kind === "changes" && byPath(changes), { "one.bin": change("unverified", "notCounted") });
 });
 
+// Wrappers in front of the PATH, which write down each program that starts. "before" runs in the one of Git.
+function watched(session: Session, before = "") {
+  const bin = `${session.folder}/bin`;
+  mkdirSync(bin);
+  for (const name of ["cat", "cut", "env", "find", "git", "head", "mktemp", "rm", "sh", "tr", "wc", "xargs"]) {
+    writeFileSync(`${bin}/${name}`, `#!/bin/sh\necho ${name} >> ${session.folder}/started\n${name === "git" ? before : ""}\nexec ${programAt(name)} "$@"\n`);
+    chmodSync(`${bin}/${name}`, 0o700);
+  }
+  const environment = { ...session.options.environment, PATH: `${bin}:${process.env.PATH}` };
+  const worktrees = createWorktrees(createTerminals({ command: session.options.command, environment }));
+  const started = () => readFileSync(`${session.folder}/started`, "utf8").split("\n").length;
+  return { worktrees, started };
+}
+
+const longestName = (index: number) => `${"l".repeat(251)}-${String(index).padStart(3, "0")}`;
+
+test("the programs that start don't grow with the number of new files, also with the longest names", async (context) => {
+  const { session, tree, base, write } = fixture(context);
+  const { worktrees, started } = watched(session);
+  const startedFor = async (files: number) => {
+    Array.from({ length: files }, (_, index) => write(longestName(index), "x\n"));
+    rmSync(`${session.folder}/started`, { force: true });
+    const changes = await worktrees.changesSince(null, tree, base);
+    assert.ok(changes.kind === "changes" && changes.files.length === files);
+    assert.deepEqual(new Set(changes.files.map(({ lines }) => JSON.stringify(lines))), new Set([JSON.stringify(counted(1, 0))]));
+    return started();
+  };
+  const few = await startedFor(10);
+  assert.ok((await startedFor(200)) - few <= 2);
+});
+
+test("each new file has its own answer: empty, without a last break, at the limit of size and with names of every kind", async (context) => {
+  const { path, tree, write, read } = fixture(context);
+  writeFileSync(`${path}/.git/info/attributes`, "*.blob binary\n");
+  const limit = "x\n".repeat(512 * 1024);
+  const contents = { empty: "", "empty.blob": "", "text.blob": "x\n", nobreak: "a\nb", exact: limit, over: `${limit}x`, 'q"u': "x\n", "back\\slash": "x\n", ":(glob)*": "x\n", "-dash": "x\n", "git~1": "x\n", ".git.": "x\n" };
+  Object.entries(contents).forEach(([name, content]) => write(name, content));
+  write("unreadable", "x\n");
+  chmodSync(`${tree}/unreadable`, 0);
+  const one = change("added", counted(1, 0));
+  assert.deepEqual(byPath(await read()), {
+    empty: change("added", counted(0, 0)),
+    "empty.blob": change("added", "binary"),
+    "text.blob": change("added", "binary"),
+    nobreak: change("added", counted(2, 0)),
+    exact: change("added", counted(512 * 1024, 0)),
+    over: change("added", "notCounted"),
+    'q"u': one,
+    "back\\slash": one,
+    ":(glob)*": one,
+    "-dash": one,
+    "git~1": one,
+    ".git.": one,
+    unreadable: change("added", "notCounted"),
+  });
+});
+
+test("a new file that goes away during the count is the only one left without lines", async (context) => {
+  const { session, tree, base, write } = fixture(context);
+  write("stays", "1\n2\n");
+  write("goes", "1\n");
+  write("empty", "");
+  const { worktrees } = watched(session, `case " $* " in *" --index-info "*) rm -f ${tree}/goes ;; esac`);
+  const changes = await worktrees.changesSince(null, tree, base);
+  assert.deepEqual(changes.kind === "changes" && byPath(changes), { stays: change("added", counted(2, 0)), goes: change("added", "notCounted"), empty: change("added", counted(0, 0)) });
+});
+
+test("when Git can't count them all at once it counts one by one, and only the file that failed has no lines", async (context) => {
+  const { session, tree, base, write } = fixture(context);
+  write("stays", "1\n2\n");
+  write("fails", "1\n");
+  write("empty", "");
+  write("image", new Uint8Array([0, 1]));
+  const { worktrees } = watched(session, `case " $* " in *" diff-files -z --numstat --diff-filter=M "*) chmod 000 ${tree}/fails; exit 128 ;; esac`);
+  const changes = await worktrees.changesSince(null, tree, base);
+  assert.deepEqual(changes.kind === "changes" && byPath(changes), { stays: change("added", counted(2, 0)), fails: change("added", "notCounted"), empty: change("added", counted(0, 0)), image: change("added", "binary") });
+});
+
 test("a tab in a name doesn't mix the lines of two files", async (context) => {
   const { write, read, inTree } = fixture(context);
   write("a", "1\n");
@@ -278,16 +356,22 @@ test("with more files than the limit, the answer says how many were left out", a
   assert.deepEqual([files.length, leftOut], [fileLimit, 21]);
 });
 
-test("a list of names longer than the limit of bytes is cut, and still counted", async (context) => {
+const longNames = Array.from({ length: 450 }, (_, index) => `${"n".repeat(240)}-${index}`);
+
+test("a list of new names longer than the limit of bytes is cut, and still counted", async (context) => {
+  const { write, read } = fixture(context);
+  longNames.forEach((name) => write(name, "x\n"));
+  const { files, leftOut } = await read();
+  assert.deepEqual([files.length, leftOut], [fileLimit, longNames.length - fileLimit]);
+});
+
+test("a list of tracked names longer than the limit of bytes is cut, and still counted", async (context) => {
   const { write, read, inTree, tree } = fixture(context);
-  const names = Array.from({ length: 450 }, (_, index) => `${"n".repeat(240)}-${index}`);
-  names.forEach((name) => write(name, "x\n"));
-  const untracked = await read();
-  assert.deepEqual([untracked.files.length, untracked.leftOut], [fileLimit, names.length - fileLimit]);
+  longNames.forEach((name) => write(name, "x\n"));
   inTree("add", ".");
   renameSync(`${tree}/kept`, `${tree}/kept again`);
-  const tracked = await read();
-  assert.deepEqual([tracked.files.length, tracked.files.length + tracked.leftOut], [fileLimit, names.length + 2]);
+  const { files, leftOut } = await read();
+  assert.deepEqual([files.length, files.length + leftOut], [fileLimit, longNames.length + 2]);
 });
 
 const terminalOf = (labels: Record<string, string>) => ({ session: { address: { machine: "coder.example", terminal: "t3" }, createdAtMilliseconds: 7 }, directory: "/trees/a", labels }) as unknown as Terminal;
