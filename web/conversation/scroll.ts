@@ -11,6 +11,7 @@ export function moveAfter(previous: Conversation | null | undefined, next: Conve
   const addedBelow = lastShown(next) !== lastShown(previous);
   const addedAbove = previous?.entries.length && next?.entries[0]?.id !== previous.entries[0]?.id;
   if (addedAbove && !addedBelow) return "keepLine";
+  if (next?.entries.at(-1)?.id === previous?.entries.at(-1)?.id) return "stay";
   if (isAtEnd) return "end";
   return addedBelow ? "offer" : "stay";
 }

@@ -32,12 +32,16 @@ function toEnd(): void {
   hasNewBelow.value = false;
 }
 
-async function scrolled(): Promise<void> {
+function measure(): void {
   const element = area.value;
   if (!element) return;
   isAtEnd = element.scrollHeight - element.scrollTop - element.clientHeight < nearTheEnd;
   if (isAtEnd) hasNewBelow.value = false;
-  if (element.scrollTop < nearTheStart) await model.readOlder();
+}
+
+async function scrolled(): Promise<void> {
+  measure();
+  if (area.value && area.value.scrollTop < nearTheStart) await model.readOlder();
 }
 
 watch(
@@ -82,7 +86,7 @@ onUnmounted(() => clearInterval(timer));
     </header>
     <p v-if="conversation.problem" class="problem" role="alert">{{ conversation.problem }}</p>
     <p v-if="conversation.startedAgain" class="notice">The conversation was replaced or cut. This is what it has now.</p>
-    <div ref="area" class="entries" tabindex="0" :aria-label="`Conversation of ${botName}`" @scroll.passive="scrolled">
+    <div ref="area" class="entries" tabindex="0" :aria-label="`Conversation of ${botName}`" @scroll.passive="scrolled" @toggle.capture="measure">
       <button v-if="conversation.older !== null" type="button" class="link" @click="model.readOlder()">Show what came before</button>
       <p v-if="empty" class="empty">{{ empty }}</p>
       <template v-for="entry in entries" :key="entry.id">

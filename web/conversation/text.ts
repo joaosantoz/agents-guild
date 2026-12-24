@@ -2,7 +2,7 @@ import type { ConversationAuthor, ConversationEntry, SentState } from "../../con
 import type { Conversation } from "./model.ts";
 
 export type Said = { readonly kind: "said"; readonly id: string; readonly from: string; readonly state: string | null; readonly text: string; readonly cut: string | null; readonly atMilliseconds: number; readonly isReply: boolean };
-export type Steps = { readonly kind: "steps"; readonly id: string; readonly titles: readonly { readonly id: string; readonly title: string }[] };
+export type Steps = { readonly kind: "steps"; readonly id: string; readonly titles: { readonly id: string; readonly title: string }[] };
 export type Shown = Said | Steps;
 
 const endings = { interrupted: "The turn was interrupted.", failed: "The turn failed." } as const;
@@ -53,7 +53,7 @@ export function shownOf(entries: readonly ConversationEntry[], botName: string):
     }
     const step = { id: entry.id, title: entry.title };
     const last = shown.at(-1);
-    if (last?.kind === "steps") shown[shown.length - 1] = { ...last, titles: [...last.titles, step] };
+    if (last?.kind === "steps") last.titles.push(step);
     else shown.push({ kind: "steps", id: entry.id, titles: [step] });
   }
   return shown;

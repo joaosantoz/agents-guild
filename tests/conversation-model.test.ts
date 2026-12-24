@@ -184,6 +184,16 @@ test("another bot or a replaced file goes to the end, only in the answer that br
   assert.equal(moveAfter(again, shown(), false), "end");
 });
 
+test("a read that brought nothing moves nothing, also at the end", async () => {
+  const { model, last, shown, opened } = world();
+  await opened();
+  const before = shown();
+  void model.poll();
+  await last().answer(part([]));
+  assert.notEqual(shown(), before);
+  assert.equal(moveAfter(before, shown(), true), "stay");
+});
+
 test("new text is offered above the end and followed at the end, and a hidden entry is no new text", async () => {
   const { model, last, shown, opened } = world();
   await opened();
