@@ -18,6 +18,9 @@ function fixture(context: TestContext, start: (context: TestContext) => Session 
   const session = start(context);
   const repository = createRepository(session.folder);
   const { git } = repository;
+  // A commit can start a maintenance in the background, which writes under .git while the test reads it.
+  git("config", "maintenance.auto", "false");
+  git("config", "gc.auto", "0");
   writeFileSync(`${repository.path}/kept`, "one\ntwo\nthree\n");
   writeFileSync(`${repository.path}/moved`, "a\nb\nc\nd\ne\n");
   writeFileSync(`${repository.path}/removed`, "gone\n");
