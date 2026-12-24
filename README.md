@@ -117,7 +117,7 @@ Drag a card to another column, or onto a card to put it above that one. With the
 
 The filters above the columns narrow the cards by title or key, bot and priority. The text filters when you stop typing, or as soon as you press Enter. The filters don't look at older cards of Done that you haven't loaded.
 
-When a text of a card names another card by its key, such as `WEB-12`, the page shows that card's title and column, and a click opens it. In comments and reasons this label replaces the key. For the title, details and "done when", it shows below the fields. A key inside code or a link stays as text, and so does a key that no card has.
+When a text of a card names another card by its key, such as `WEB-12`, the page shows that card's title and column, and a click opens it. In comments and reasons this label replaces the key. For the title, details and "done when", it shows below the fields. In the conversation of a bot and in the messages of a room, the label replaces the key too. A key inside code or a link stays as text, and so does a key that no card has.
 
 A change that a bot makes appears without a reload. A field that you are editing keeps your text, and the page shows below it what is on the card now.
 

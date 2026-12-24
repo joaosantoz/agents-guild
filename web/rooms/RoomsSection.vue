@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from "vue";
+import type { CardLabel } from "../../contract/board.ts";
 import type { RoomView } from "../../contract/rooms.ts";
 import type { TeamState, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
@@ -8,8 +9,8 @@ import RoomForm from "./RoomForm.vue";
 import RoomPanel from "./RoomPanel.vue";
 import { isNew, see } from "./seen.ts";
 
-const { team, rooms, isShown, ask } = defineProps<{ readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[] | null; readonly isShown: boolean; readonly ask: Ask }>();
-const emit = defineEmits<{ seen: [] }>();
+const { team, rooms, mark, isShown, ask } = defineProps<{ readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[] | null; readonly mark: string | null; readonly isShown: boolean; readonly ask: Ask }>();
+const emit = defineEmits<{ seen: []; openCard: [label: CardLabel] }>();
 
 const roomKey = "agents-guild.room";
 const requests = roomRequests(ask);
@@ -17,6 +18,7 @@ const requests = roomRequests(ask);
 const known = computed<TeamView | null>((previous) => (team.kind === "ready" ? team : (previous ?? null)));
 const list = computed<readonly RoomView[] | null>((previous) => rooms ?? previous ?? null);
 const chosen = ref(Number(localStorage.getItem(roomKey)) || null);
+const prefixes = computed(() => (known.value?.projects ?? []).map(({ cardPrefix }) => cardPrefix));
 const room = computed(() => list.value?.find(({ id }) => id === chosen.value) ?? null);
 const isCreating = ref(false);
 const seenTimes = ref(0);
@@ -65,7 +67,7 @@ onUnmounted(() => document.removeEventListener("visibilitychange", look));
         </ul>
         <p v-else class="empty">No rooms in this project.</p>
       </template>
-      <RoomPanel v-if="room" :key="room.id" :room="room" :bots="known.bots" :requests="requests" />
+      <RoomPanel v-if="room" :key="room.id" :room="room" :bots="known.bots" :requests="requests" :prefixes="prefixes" :mark="mark" :ask="ask" @open-card="(label) => emit('openCard', label)" />
     </template>
   </section>
 </template>

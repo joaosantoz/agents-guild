@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from "vue";
+import type { CardLabel } from "../../contract/board.ts";
 import type { TeamState, TeamView } from "../../contract/team.ts";
+import MentionText from "../board/MentionText.vue";
+import { useCardLabels } from "../board/useCardLabels.ts";
 import type { Ask } from "../connection.ts";
 import { followEnd } from "../following.ts";
 import { chosenBot, chosenTarget, showConversationOf } from "./chosen.ts";
@@ -10,7 +13,8 @@ import { moveAfter } from "./scroll.ts";
 import { entryOf, type Target } from "./target.ts";
 import { emptyText, shownOf } from "./text.ts";
 
-const { team, ask } = defineProps<{ readonly team: NonNullable<TeamState>; readonly ask: Ask }>();
+const { team, mark, ask } = defineProps<{ readonly team: NonNullable<TeamState>; readonly mark: string | null; readonly ask: Ask }>();
+const emit = defineEmits<{ openCard: [label: CardLabel] }>();
 
 const millisecondsBetweenReads = 2000;
 const nearTheStart = 200;
@@ -22,6 +26,8 @@ const known = computed<TeamView | null>((previous) => (team.kind === "ready" ? t
 const bots = computed(() => known.value?.bots ?? []);
 const botName = computed(() => bots.value.find(({ id }) => id === conversation.value?.bot)?.name ?? "A removed bot");
 const entries = computed(() => shownOf(conversation.value?.entries ?? [], botName.value));
+const prefixes = computed(() => (known.value?.projects ?? []).map(({ cardPrefix }) => cardPrefix));
+const labels = useCardLabels(ask, () => entries.value.flatMap((entry) => (entry.kind === "steps" ? [] : [entry.text])), () => prefixes.value, () => mark);
 const empty = computed(() => conversation.value && emptyText(conversation.value));
 const area = useTemplateRef("area");
 const { hasNewBelow, isAtEnd, toEnd, measure } = followEnd(area);
@@ -45,6 +51,13 @@ watch(
     else if (move === "offer") hasNewBelow.value = true;
   },
 );
+
+// A label is longer than its key, so whoever was at the end stays there.
+watch(labels, async () => {
+  const wasAtEnd = isAtEnd();
+  await nextTick();
+  if (wasAtEnd) toEnd();
+});
 
 async function goTo(target: Target): Promise<void> {
   const isThere = await model.find(target);
@@ -105,7 +118,7 @@ onUnmounted(() => clearInterval(timer));
         </details>
         <article v-else :class="['entry', { reply: entry.isReply, found: entry.id === found }]">
           <p v-if="entry.from" class="details">{{ entry.from }} · {{ new Date(entry.atMilliseconds).toLocaleString() }}<template v-if="entry.state"> · {{ entry.state }}</template></p>
-          <p class="text">{{ entry.text }}</p>
+          <p class="text"><MentionText :text="entry.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></p>
           <p v-if="entry.cut" class="details">{{ entry.cut }}</p>
         </article>
       </template>
