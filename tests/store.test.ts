@@ -64,7 +64,7 @@ test("a bot keeps its id when its name changes", async (context) => {
 
 test("a name that can't be written in the command or in the header is refused", async (context) => {
   const { store, bot } = await place(context);
-  const refused = ["", " ", "a b", " a", "a ", "a,b", "a<b", "a>b", 'a"b', "a'b", "a`b", "a\nb", "a\tb", "a\0b", "a\u001bb", "a\u00a0b", "a\u200bb", "a\u202eb", "a\u2028b", "-a", "@a", "user", "App", "list", "cancel", "a".repeat(51), "ana\u034f", "ana\u3164", "ana\u115f", "\u2800", "user\ufe0f", ...[..."\\;|&$()*?[]{}!#~"].map((letter) => `a${letter}b`)];
+  const refused = ["", " ", "a b", " a", "a ", "a,b", "a<b", "a>b", 'a"b', "a'b", "a`b", "a\nb", "a\tb", "a\0b", "a\u001bb", "a\u00a0b", "a\u200bb", "a\u202eb", "a\u2028b", "-a", "@a", "user", "App", "list", "cancel", "Everyone", "a".repeat(51), "ana\u034f", "ana\u3164", "ana\u115f", "\u2800", "user\ufe0f", ...[..."\\;|&$()*?[]{}!#~"].map((letter) => `a${letter}b`)];
   refused.forEach((name) => assert.deepEqual(store.createBot(bot({ name }), 1), { kind: "invalidName" }, JSON.stringify(name)));
   assert.equal(store.createBot(bot({ name: "jose\u0301-1.b@c" }), 1).kind, "created");
   assert.equal(store.bots(1)[0]?.name, "jos\u00e9-1.b@c");
