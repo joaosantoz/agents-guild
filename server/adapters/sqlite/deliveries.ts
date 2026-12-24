@@ -270,7 +270,8 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     const changed = changedNotes(session);
     const listed = fitting(changed?.part ?? null, `${notice ?? ""}${cards ?? ""}`);
     if (changed && listed !== null) write("update mark set notes = ?, notes_text = ? where text = ?", changed.number, listed, mark);
-    return rules.withPart(text, `${notice ?? ""}${listed ?? ""}${cards ?? ""}`) ?? text;
+    const parts = `${notice ?? ""}${listed ?? ""}${cards ?? ""}`;
+    return (parts && rules.withPart(text, parts)) || text;
   }
 
   function letterOf(delivery: Delivery, instructions: string | null): Letter {

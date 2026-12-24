@@ -13,7 +13,7 @@ export function cardsNamedIn(texts: readonly string[], cardPrefix: string): read
   const keys = new RegExp(String.raw`(?<![\p{L}\p{N}\p{M}_./-])${prefix}-([1-9]\d{0,14})(?![\p{L}\p{N}\p{M}_-])`, "gu");
   const found = new Set<number>();
   for (const text of texts) {
-    if (text.search(keys) === -1) continue;
+    if (!text.includes(`${cardPrefix}-`)) continue;
     for (const [, number] of withoutCodeAndLinks(text).matchAll(keys)) {
       found.add(Number(number));
       if (found.size === mostCards) return [...found];
