@@ -1,8 +1,11 @@
 import type { AgentView } from "../../contract/state.ts";
+import { keyOf, type SeenTurns } from "./seen.ts";
 import { situationOf, situationsByAttention, type Situation } from "./situation.ts";
 
 export type AgentRow = {
   readonly key: string;
+  readonly address: string;
+  readonly createdAtMilliseconds: number;
   readonly title: string;
   readonly details: readonly string[];
   readonly situation: Situation;
@@ -33,7 +36,6 @@ const texts: Readonly<Record<Situation, string>> = {
 const withAttention: readonly Situation[] = ["needsYou", "error", "didNotStart", "finished"];
 const beforeStatus: readonly Situation[] = ["didNotStart", "starting"];
 
-const keyOf = ({ address, createdAtMilliseconds }: AgentView) => `${address} ${createdAtMilliseconds}`;
 const statusKeyOf = (agent: AgentView) => `${keyOf(agent)} ${agent.statusChangedAtMilliseconds}`;
 
 export function receivedTimes(previous: ReceivedTimes, agents: readonly AgentView[], now: number): ReceivedTimes {
@@ -47,13 +49,15 @@ export function elapsedText(milliseconds: number): string {
   return `${Math.floor(milliseconds / day)} d`;
 }
 
-function rowOf(agent: AgentView, received: ReceivedTimes, now: number): AgentRow {
+function rowOf(agent: AgentView, received: ReceivedTimes, now: number, seen: SeenTurns): AgentRow {
   const { statusChangedAtMilliseconds: reportedAt, blockedKind } = agent;
   const changedAt = reportedAt === null ? null : Math.min(reportedAt, received.get(statusKeyOf(agent)) ?? now);
-  const situation = situationOf({ ...agent, statusChangedAtMilliseconds: changedAt }, 0, now);
+  const situation = situationOf({ ...agent, statusChangedAtMilliseconds: changedAt }, seen.get(keyOf(agent)) ?? 0, now);
   const since = beforeStatus.includes(situation) ? agent.createdAtMilliseconds : changedAt;
   return {
     key: keyOf(agent),
+    address: agent.address,
+    createdAtMilliseconds: agent.createdAtMilliseconds,
     title: agent.title,
     details: [agent.agent, agent.machine, agent.location, agent.repository, agent.branch].filter((detail) => detail !== null),
     situation,
@@ -65,9 +69,9 @@ function rowOf(agent: AgentView, received: ReceivedTimes, now: number): AgentRow
   };
 }
 
-export function rowsOf(agents: readonly AgentView[], received: ReceivedTimes, now: number): readonly AgentRow[] {
+export function rowsOf(agents: readonly AgentView[], received: ReceivedTimes, now: number, seen: SeenTurns = new Map()): readonly AgentRow[] {
   const newestFirst = agents.toSorted((first, second) => second.createdAtMilliseconds - first.createdAtMilliseconds);
-  const rows = newestFirst.map((agent) => rowOf(agent, received, now));
+  const rows = newestFirst.map((agent) => rowOf(agent, received, now, seen));
   return situationsByAttention.flatMap((situation) => rows.filter((row) => row.situation === situation));
 }
 

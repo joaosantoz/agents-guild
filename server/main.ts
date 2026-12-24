@@ -19,6 +19,7 @@ import { createTasks } from "./core/tasks/tasks.ts";
 import { createBotCreation } from "./core/team/bots.ts";
 import { createTeamCommand } from "./core/team/command.ts";
 import { deliveryRules } from "./core/team/queue.ts";
+import { viewsOf } from "./core/terminals/views.ts";
 import { followDailyCopy, type CopyNotice } from "./core/team/daily-copy.ts";
 import { commandInstructions } from "./core/team/instructions.ts";
 import { createLiveTeam, type LiveTeam } from "./core/team/live.ts";
@@ -31,6 +32,7 @@ import { createAccess, startServer } from "./http/server.ts";
 import { applicationStateOf, createStateSource } from "./http/state.ts";
 import { taskRoutes } from "./http/tasks.ts";
 import { teamRoutes } from "./http/team.ts";
+import { createTerminalSockets } from "./http/terminals.ts";
 
 type Agent = ReturnType<typeof createDroid>;
 type ConfiguredAgent = { readonly entry: string; readonly command: readonly string[]; readonly kind: string; readonly agent: Agent };
@@ -135,6 +137,7 @@ async function start(path: string): Promise<void> {
   const access = createAccess(configuration.allowedOrigins);
   const source = createStateSource({ read: () => applicationStateOf(liveAgents, liveWorkspaces), after });
   const terminals = createTerminals({ command: configuration.hc, environment: process.env });
+  const attached = createTerminalSockets(viewsOf(terminals));
   const { repositories } = configuration;
   const tasks = createTasks({
     repositories,
@@ -165,7 +168,7 @@ async function start(path: string): Promise<void> {
     access,
     page,
     routes: [...taskRoutes(tasks, options), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(liveTeam ? teamRoutes(liveTeam, [...programs.keys()]) : [])],
-    sockets: [source.route],
+    sockets: [source.route, attached.route],
     log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
   }).catch((error: unknown) => {
     if (codeOf(error) === "EADDRINUSE") throw new StartError(`port: ${configuration.port} is in use by another program.`);
@@ -187,6 +190,7 @@ async function start(path: string): Promise<void> {
     liveAgents.stop();
     terminals.stopReading();
     liveWorkspaces?.stop();
+    attached.closeAll();
     dailyCopy?.stop();
     await server.close();
     await commandSocket?.close();
