@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { Socket } from "node:net";
 import { dirname, join } from "node:path";
 import { type CommandAction, type CommandAnswer, commandPath, type CommandRequest } from "../../contract/command.ts";
+import { boardActionOf } from "./board-command.ts";
 import type { TeamCommand } from "../core/team/command.ts";
 
 export class CommandSocketError extends Error {}
@@ -71,10 +72,12 @@ const fieldsOf = (value: unknown): Readonly<Record<string, unknown>> => (typeof 
 const isId = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) > 0;
 
 function actionOf(value: unknown): CommandAction | null {
-  const { kind, to, text, message } = fieldsOf(value);
+  const fields = fieldsOf(value);
+  const { kind, to, text, message } = fields;
   if (kind === "bots" || kind === "list") return { kind };
   if (kind === "cancel") return isId(message) ? { kind, message } : null;
-  const isMessage = kind === "message" && typeof text === "string" && Array.isArray(to) && to.length > 0 && to.every((name) => typeof name === "string");
+  if (kind !== "message") return boardActionOf(fields);
+  const isMessage = typeof text === "string" && Array.isArray(to) && to.length > 0 && to.every((name) => typeof name === "string");
   return isMessage ? { kind, to, text } : null;
 }
 
@@ -97,7 +100,7 @@ export async function openCommandSocket({ folder, client, command, log }: Comman
   async function answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
     if (request.method !== "POST" || request.url !== commandPath) return write(response, 404);
     const body = await bodyOf(request);
-    if (body === null) return write(response, 200, { kind: "refused", reason: "The message is too long. Write the content in a file and send its path." });
+    if (body === null) return write(response, 200, { kind: "refused", reason: "The text is too long. Write the content in a file and send its path." });
     const asked = requestOf(body);
     if (!asked) return write(response, 400);
     const given = await command(asked.process, asked.action);

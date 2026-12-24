@@ -77,7 +77,15 @@ export type DecideCard<Refusal extends Refused> = (view: CardView) => CardWrite 
 
 export type MissingCard = { readonly kind: "callerNotFound" | "cardNotFound" };
 
+export type BoardPlace = {
+  readonly bot: number;
+  readonly project: number;
+  readonly cardPrefix: string;
+  readonly bots: readonly { readonly id: number; readonly name: string; readonly isRemoved: boolean }[];
+};
+
 export interface BoardStore {
+  placeOf(session: number): BoardPlace | null;
   cards(project: number, filter: CardFilter): readonly CardLine[];
   card(key: CardKey): Card | null;
   history(key: CardKey): readonly CardChange[];

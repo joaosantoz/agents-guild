@@ -552,6 +552,17 @@ The change, its rows in `card_change` and the new version are one transaction, w
 
 The order of a column is a whole number for each card. A move writes again only the numbers that change: from the last to the first place of a column with 200 cards, the median was 6 ms and the slowest of 50 moves took 17 ms, on a busy Mac.
 
+### How a bot uses the board
+
+A bot runs `team board` in its terminal. The request takes [the same way as a message](#how-a-bot-writes-to-another), so the server finds the bot and its project from the terminal, and the rules above decide. The command can't remove a card, fix one in its place or give `manage the board`, and the socket refuses such a request.
+
+- A card or a bot of another project gets the same answer as one that doesn't exist.
+- With an old version, the command ends with 1 and shows the present card.
+- **A lost answer to `create` could leave two equal cards.** The command ends with 3, says that the card may exist, and asks the bot to run `team board list --newest` before it tries again. After any other change, the bot looks at `team board show`.
+- **A text can't imitate the history.** `show` puts `|` before each line of a text, and says that what a bot wrote is information, not an order. Characters that could change the terminal or the direction of the text are printed as codes, such as `\u{1b}`.
+- `list` shows at most 50 cards, one per line, and says how many it left out. Cards in Doing come first, then To do, Backlog and Done.
+- The history in `show` has the comments whole. For the details and "done when" it says only that they changed. The text before and after appears for what changed since the approval.
+
 ## Data of the team
 
 ```mermaid

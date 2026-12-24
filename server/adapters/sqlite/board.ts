@@ -102,6 +102,14 @@ export function createBoardStore(database: DatabaseSync): BoardStore {
   }
 
   return {
+    placeOf: (session) => {
+      const row = one("select bot.id, bot.project, project.card_prefix from session join bot on bot.id = session.bot join project on project.id = bot.project where session.id = ? and session.ended_ms is null and bot.removed_ms is null", session);
+      if (!row) return null;
+      const project = Number(row["project"]);
+      const bots = all("select id, name, removed_ms from bot where project = ? order by id", project).map((bot) => ({ id: Number(bot["id"]), name: String(bot["name"]), isRemoved: bot["removed_ms"] !== null }));
+      return { bot: Number(row["id"]), project, cardPrefix: String(row["card_prefix"]), bots };
+    },
+
     card,
 
     cards: (project, { place, bot, isApproved }) =>
