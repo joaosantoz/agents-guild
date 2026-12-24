@@ -201,14 +201,23 @@ Each connection reads the terminal again and attaches only if it is still the on
 
 ### Keys that would arrive late
 
-Two parts can freeze without anybody noticing: the SSH between the two `hc`, and, with the server in the workspace, the proxy between the browser and the server. In a test with a VM, a key typed while the SSH was frozen arrived when it came back, unless `hc` had given up the connection first, which took 25 to 37 s. Closing the `attach` didn't discard it.
+A connection can freeze without either side noticing, and what was typed into it can arrive when it comes back. That can happen to the SSH between the two `hc` and, with the server in the workspace, to the proxy between the browser and the server. In a test with a VM, a key typed while the SSH was frozen arrived when it came back, unless `hc` had given up the connection first, which took 25 to 37 s. Closing the `attach` didn't discard it.
 
-- **Between the two `hc`,** the server types a key only if the workspace answered an `hc get` asked less than 2 s before. While someone types, and for 10 s after the last key, it asks once a second for each workspace. After a pause, the first key waits for the answer, with the next ones behind it. Without an answer in 2 s, none of them is typed. A message and `Stop` ask once before they begin.
-- **Between the browser and the server,** the server sends a numbered beat, once a second while keys arrive and for 10 s after. Each key carries the last number, and the server refuses one whose beat left more than 3 s before. After a pause, the page asks for a beat and holds the keys for up to 2 s.
-- **Nobody typing means no requests,** so that the app never looks like activity that would keep a workspace on. The answers that xterm.js gives by itself, the mouse wheel and the movement of the mouse aren't keys.
-- **A refused key is told.** The page shows the keys that weren't sent, and the server refuses all of that connection until the page has shown them.
+Between the two `hc`, the server types a key only if the workspace answered an `hc get` that was asked less than 2 s before. It asks once a second for each workspace while someone types, and for 10 s after the last key. After a pause, the first key waits for the answer and the next ones wait behind it. If no answer comes in 2 s, none of them is typed. A message and `Stop` also ask before they begin.
 
-The time doesn't reach zero: a key typed in the 2 s after a freeze begins can still arrive late, and the page says that the last ones may. A round trip above 2 s would refuse keys without a freeze. So would a beat that takes about 3 s to reach the page, as behind a flood of output on a slow proxy: `Ctrl+C` is refused too, and the page says so.
+Between the browser and the server, the server sends a numbered beat once a second while keys arrive and for 10 s after. Each key carries the last number, and the server refuses a key whose beat left more than 3 s before. After a pause, the page asks for a beat and holds the keys until it comes. Without one in 2 s, it drops them and connects again.
+
+With nobody typing there are no beats and no `hc get`, so that the app doesn't look like activity that keeps a workspace on. A click of the mouse counts as a key. The wheel, the movement of the mouse and the answers that xterm.js gives by itself don't.
+
+The page shows the keys that weren't sent. After the first refused key, the server refuses every key of that connection until the page has shown it.
+
+Some keys still arrive late, are refused without a freeze or are lost without a word:
+
+- A key typed in the 2 s after a freeze begins can still arrive late. The page says that the last ones may.
+- A round trip above 2 s refuses keys.
+- A beat that takes about 3 s to reach the page, as it could behind a lot of output on a slow proxy, has the keys refused, `Ctrl+C` too. The page says so.
+- Keys that are waiting in the server for the workspace are dropped if the connection of the page closes, and the page doesn't say so.
+- A large paste goes in several pieces. A refusal in the middle leaves the program with the first part and without the end of the paste.
 
 The terminal takes the size of the page that typed or got the focus last, so two pages of different sizes change it back and forth. The answers that xterm.js gives by itself about colors and the kind of terminal don't reach the program and don't change the size. A program that asked to know about the focus is told, as in any terminal. `Ctrl+\` detaches, and the page offers to connect again.
 

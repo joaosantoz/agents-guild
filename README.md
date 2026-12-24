@@ -65,7 +65,7 @@ The app holds a terminal when its box may have text that it doesn't know about: 
 
 A terminal has a message box only if it started as a configured agent, ends when the agent ends and has no label of another server. Otherwise the page says which of these is missing.
 
-When a workspace or the connection stops answering, the keys typed in a terminal aren't sent, and the page says which. Keys typed in the two seconds before that may still arrive. Nothing is asked of a workspace while nobody types.
+If a workspace or the connection stops answering, the app doesn't send what you type in a terminal, and the page shows which keys were left out. Keys typed in the two seconds before it noticed may still arrive. To find out, the app checks a workspace only around typing, a message or `Stop`.
 
 `Stop` appears while the agent works or asks. It presses the stop key of Herdr, which is Esc for an agent that reports its status. Check that the agent stopped. This wasn't tested with Droid or Devin.
 
