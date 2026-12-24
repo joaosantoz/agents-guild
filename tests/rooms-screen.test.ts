@@ -7,7 +7,7 @@ import { createRoomModel, type Place, type Read, readFrom } from "../web/rooms/m
 import { roomRequests } from "../web/rooms/requests.ts";
 import { moveAfter } from "../web/rooms/scroll.ts";
 import { isNew, saveTab, see, storedTab } from "../web/rooms/seen.ts";
-import { alreadyCalledText, authorName, callLine, callsText, removeText, roomNotice, turnLine } from "../web/rooms/text.ts";
+import { alreadyCalledText, authorName, callLine, callsText, notFoundText, removeText, roomNotice, turnLine } from "../web/rooms/text.ts";
 import { memory } from "./memory-storage.ts";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -250,14 +250,14 @@ test("a room opens at a message far from the end, and reads on in both direction
   await before?.answer(part([message(18), message(19)], true));
   await after?.answer(part([message(20), message(21)], true));
   assert.deepEqual([ids(), history().hasOlder, history().hasNewer], [[18, 19, 20, 21], true, true]);
-  assert.equal(await finding, true);
+  assert.equal(await finding, "shown");
   void model.readNewer();
   void model.readNewer();
   assert.deepEqual([last().place, asked.length], [{ after: 21 }, 4]);
   await last().answer(part([message(22)]));
   assert.deepEqual([ids(), history().hasNewer], [[18, 19, 20, 21, 22], false]);
   const count = asked.length;
-  assert.equal(await model.find(1, 19), true);
+  assert.equal(await model.find(1, 19), "shown");
   void model.readNewer();
   assert.equal(asked.length, count);
 });
@@ -281,14 +281,15 @@ test("while the newest messages aren't shown, a change never leaves a hole in th
 });
 
 test("a message that can't be read opens the room at the end and says so", async () => {
-  for (const around of [part([message(21)]), part([]), { kind: "refused", message: "x" } as const]) {
+  for (const [around, finds, notice] of [[part([message(21)]), "gone", /isn't in the room anymore/], [part([]), "gone", /isn't in the room anymore/], [{ kind: "refused", message: "x" }, "notRead", /didn't give this message now/]] as const) {
     const { model, asked, last, ids } = world();
     const finding = model.find(1, 20);
     await asked[0]?.answer(part([]));
     await asked[1]?.answer(around);
     assert.equal(last().place, null);
     await last().answer(part([message(90)]));
-    assert.deepEqual([await finding, ids()], [false, [90]]);
+    assert.deepEqual([await finding, ids()], [finds, [90]]);
+    assert.match(notFoundText(finds) ?? "", notice);
   }
 });
 
@@ -324,5 +325,18 @@ test("a message that arrives while the room opens in the middle is read after it
   await asked[1]?.answer(part([message(20)]));
   assert.deepEqual([last().place, asked.length], [{ after: 20 }, 3]);
   await last().answer(part([message(21)]));
-  assert.deepEqual([await finding, ids()], [true, [20, 21]]);
+  assert.deepEqual([await finding, ids()], ["shown", [20, 21]]);
+});
+
+test("a message found, or left for another one, has no notice", async () => {
+  const { model, asked, ids } = world();
+  const first = model.find(1, 20);
+  const second = model.find(1, 30);
+  await asked[0]?.answer(part([]));
+  await asked[1]?.answer(part([message(20)]));
+  assert.deepEqual([await first, ids()], ["replaced", []]);
+  await asked[2]?.answer(part([]));
+  await asked[3]?.answer(part([message(30)]));
+  assert.equal(await second, "shown");
+  assert.deepEqual([notFoundText("replaced"), notFoundText("shown"), notFoundText(null)], [null, null, null]);
 });

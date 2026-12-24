@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { SearchAnswer, SearchResult } from "../contract/search.ts";
+import { keptCaret } from "../web/search/caret.ts";
 import { createSearchModel, longestWaitMilliseconds } from "../web/search/model.ts";
 import { searchRequests, type Sent } from "../web/search/requests.ts";
 import { opensSearch, type Pressed, shortcutText } from "../web/search/shortcut.ts";
@@ -148,4 +149,20 @@ test("the saved text of a message says when it isn't whole", () => {
   assert.match(saved(70_000).note, /70,000 characters/);
   const refused = savedText({ kind: "refused", message: "Why." }, piece);
   assert.deepEqual([refused.text, refused.note], ["…a river", "Only the piece from the search is shown. Why."]);
+});
+
+test("the caret goes back to its place only in the field that has the focus again", () => {
+  const places: unknown[] = [];
+  const field = { selectionStart: 9, selectionEnd: 13, selectionDirection: "backward", setSelectionRange: (...place: readonly unknown[]) => void places.push(place) };
+  let focused: object | null = field;
+  const restore = keptCaret(() => focused);
+  Object.assign(field, { selectionStart: 0, selectionEnd: 0 });
+  focused = {};
+  restore();
+  assert.deepEqual(places, []);
+  focused = field;
+  restore();
+  assert.deepEqual(places, [[9, 13, "backward"]]);
+  for (const other of [null, {}, { ...field, selectionStart: null }]) keptCaret(() => other)();
+  assert.equal(places.length, 1);
 });

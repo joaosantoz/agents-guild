@@ -85,7 +85,7 @@ A bot gets a line when it:
 - was turned off by the app, or was held with another bot because the two wrote too much to each other
 - has messages that can't go out for more than 15 minutes
 
-`Conversation` opens the conversation at the question, with the answer outlined. If the question is far back, the page looks through the last ten parts of the conversation and then says that it didn't find it. A question on a card opens the card, and one in a room opens the room.
+`Conversation` opens the conversation at the question, with the answer outlined. If the question is far back, the page looks through the last ten parts of the conversation and then says that it didn't find it. A question on a card opens the card. One in a room opens the room at the question, also when it is far back, and if the message isn't in the room anymore, the page says so and shows the newest ones.
 
 A question leaves the list when you answer in the same place, or when you press `Done`. The app doesn't see what you type in a terminal, so press `Done` after you answer there. For the same reason, a question that a bot asks in the answer to something you typed in its terminal isn't listed. `Send again` on a message that failed or was interrupted asks you first, because the bot may have done part of the work and may do it twice.
 

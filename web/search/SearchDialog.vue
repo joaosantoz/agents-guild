@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, shallowRef, useTemplateRef } from "vue";
 import type { SearchResult } from "../../contract/search.ts";
 import type { Ask } from "../connection.ts";
+import { keptCaret } from "./caret.ts";
 import { createSearchModel } from "./model.ts";
 import { searchRequests } from "./requests.ts";
 import { segmentsOf, statusText, whereText } from "./text.ts";
@@ -47,6 +48,13 @@ function press(event: KeyboardEvent): void {
   else void move(key === "ArrowDown" ? 1 : -1);
 }
 
+const restoreCaret = keptCaret(() => document.activeElement);
+
+function closed(): void {
+  restoreCaret();
+  emit("close");
+}
+
 onMounted(() => {
   const chosen = projects.find(({ id }) => id === project.value) ?? projects[0];
   if (chosen) choose(chosen.id);
@@ -55,7 +63,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <dialog ref="dialog" class="search" aria-label="Search" @close="emit('close')">
+  <dialog ref="dialog" class="search" aria-label="Search" @close="closed">
     <div class="searchField">
       <input
         :value="finding.text"
