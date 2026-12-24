@@ -46,7 +46,8 @@ export function runHc({ command, environment }: HcOptions, options: readonly str
     const { stdout, stderr } = child;
     const timer = setTimeout(() => end("timeout"), timeoutMilliseconds);
     let endedFor: "timeout" | "unknown" | null = null;
-    let readErrors = () => "";
+    const output: string[] = [];
+    const errors: string[] = [];
     const close = () => {
       clearTimeout(timer);
       stdout?.destroy();
@@ -59,26 +60,24 @@ export function runHc({ command, environment }: HcOptions, options: readonly str
     };
     child.on("error", () => {
       close();
-      reject(new HcError(child.pid === undefined ? "not_started" : reportedKind(readErrors())));
+      reject(new HcError(child.pid === undefined ? "not_started" : reportedKind(errors.join(""))));
     });
     // Without a free descriptor, Node gives a child without its streams.
     if (!stdout || !stderr) return;
-    const textOfStream = (stream: Readable) => {
-      const parts: string[] = [];
+    const read = (stream: Readable, parts: string[]) => {
       let size = 0;
       stream.setEncoding("utf8").on("data", (part: string) => {
         size += Buffer.byteLength(part);
         if (size > mostOutput) return end("unknown");
         return parts.push(part);
       });
-      return () => parts.join("");
     };
-    const readOutput = textOfStream(stdout);
-    readErrors = textOfStream(stderr);
+    read(stdout, output);
+    read(stderr, errors);
     child.on("close", (code) => {
       clearTimeout(timer);
-      if (code === 0 && endedFor !== "unknown") return resolve(jsonOf(readOutput()));
-      return reject(new HcError(endedFor ?? reportedKind(readErrors())));
+      if (code === 0 && endedFor !== "unknown") return resolve(jsonOf(output.join("")));
+      return reject(new HcError(endedFor ?? reportedKind(errors.join(""))));
     });
   });
 }
