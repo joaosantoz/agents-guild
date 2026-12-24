@@ -171,7 +171,7 @@ onMounted(() => dialog.value?.showModal());
     <section aria-label="History">
       <h3>History and comments</h3>
       <ol class="history">
-        <li v-for="change in card.history" :key="change.id">
+        <li v-for="change in card.history" :id="`card-change-${change.id}`" :key="change.id">
           <p>{{ changeText(change, botName) }} <span class="details">{{ new Date(change.createdAtMilliseconds).toLocaleString() }}</span></p>
           <p v-if="change.field === 'comment'" class="text"><MentionText :text="change.value ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></p>
           <p v-if="change.reason" class="text">Reason: <MentionText :text="change.reason" :prefixes="prefixes" :labels="labels" @open="follow" /></p>
