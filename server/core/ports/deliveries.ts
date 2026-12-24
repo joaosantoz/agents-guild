@@ -122,6 +122,7 @@ export type DeliveryRules = {
   readonly textOfNotice: (notice: Notice, message: number, to: string) => string;
   readonly textOfOff: (name: string, reason: OffReason) => string;
   readonly pairWindowMilliseconds: number;
+  readonly longestWaitMilliseconds: number;
 };
 
 export type Sent = {

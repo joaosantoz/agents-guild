@@ -1,3 +1,24 @@
+import type { HeldBox } from "./queue.ts";
+
 export type RepeatMessageRequest = { readonly mayRepeatWork: true };
 
 export type RepeatMessageAnswer = { readonly message: number };
+
+type EndedMessage = { readonly delivery: number; readonly room: number | null; readonly reason: string };
+
+type LineOfBot = { readonly bot: number; readonly sinceMilliseconds: number };
+
+export type InboxLineView =
+  | (LineOfBot & { readonly kind: "asks"; readonly call: number; readonly calls: number; readonly paragraph: string; readonly place: { readonly kind: "chat"; readonly delivery: number } | { readonly kind: "room"; readonly room: number; readonly delivery: number } | { readonly kind: "card"; readonly number: number } })
+  | (LineOfBot & { readonly kind: "question"; readonly address: string; readonly isKnown: boolean })
+  | (LineOfBot & { readonly kind: "off"; readonly reason: "terminal closed" | "opened too often" })
+  | (LineOfBot & { readonly kind: "stopped"; readonly inDoubt: readonly number[]; readonly interrupted: readonly EndedMessage[]; readonly box: HeldBox | null; readonly waiting: number })
+  | (LineOfBot & { readonly kind: "failed"; readonly failures: readonly EndedMessage[]; readonly lastFailureAtMilliseconds: number | null })
+  | (LineOfBot & { readonly kind: "pair"; readonly other: number })
+  | (LineOfBot & { readonly kind: "waits"; readonly messages: number; readonly why: string });
+
+export type InboxView = {
+  readonly lines: readonly InboxLineView[];
+  readonly areQuestionsKnown: boolean;
+  readonly botsWithNameOfUser: readonly number[];
+};

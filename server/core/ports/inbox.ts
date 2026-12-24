@@ -1,3 +1,5 @@
+import type { OffReason } from "./sessions.ts";
+
 export type UserRules = {
   readonly isUserName: (name: string) => boolean;
   readonly callIn: (text: string, bots: readonly string[]) => string | null;
@@ -12,10 +14,28 @@ export type UserCall = {
   readonly createdAtMilliseconds: number;
 };
 
+export type EndedBadly = {
+  readonly bot: number;
+  readonly delivery: number;
+  readonly room: number | null;
+  readonly state: "failed" | "interrupted";
+  readonly wasStopped: boolean;
+  readonly reason: string;
+  readonly endedAtMilliseconds: number;
+};
+
+export type SavedTroubles = {
+  readonly ended: readonly EndedBadly[];
+  readonly off: readonly { readonly bot: number; readonly reason: OffReason; readonly sinceMilliseconds: number }[];
+  readonly pairs: readonly { readonly bot: number; readonly other: number; readonly sinceMilliseconds: number }[];
+  readonly longWaits: readonly { readonly bot: number; readonly delivery: number; readonly sinceMilliseconds: number }[];
+};
+
 export type Repeated = { readonly kind: "sent"; readonly message: number } | { readonly kind: "notFound" | "notEnded" | "inRoom" | "botRemoved" };
 
 export interface InboxStore {
   calls(): readonly UserCall[];
+  troubles(nowMilliseconds: number): SavedTroubles;
   closeCall(call: number, nowMilliseconds: number): "closed" | "notFound";
   closeDelivery(delivery: number, nowMilliseconds: number): "closed" | "notFound" | "notEnded";
   repeat(delivery: number, nowMilliseconds: number): Repeated;

@@ -1,4 +1,5 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
+import { reasonTexts } from "../../core/ports/deliveries.ts";
 import type { InboxStore, UserCall } from "../../core/ports/inbox.ts";
 import { inTransaction } from "./rows.ts";
 
@@ -12,11 +13,35 @@ function placeOf(row: Row): UserCall["place"] {
 
 const hasFailed = (row: Row): boolean => row["state"] === "failed" || row["state"] === "interrupted";
 
-export function createInboxStore(database: DatabaseSync): InboxStore {
+export function createInboxStore(database: DatabaseSync, longestWaitMilliseconds: number): InboxStore {
   const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
   const run = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).run(...values);
 
+  const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
+
   return {
+    troubles: (nowMilliseconds) => ({
+      ended: all(
+        `select delivery.id, delivery.bot, delivery.room, delivery.state, delivery.reason, delivery.reason_detail, delivery.ended_ms from delivery join message on message.id = delivery.message join bot on bot.id = delivery.bot
+          where delivery.state in ('failed', 'interrupted') and delivery.inbox_done_ms is null and bot.removed_ms is null and coalesce(delivery.reason, '') not in (?, ?) and (coalesce(delivery.reason, '') <> ? or exists (select 1 from session where session.id = delivery.session and session.ended_ms is null)) and (delivery.state = 'failed' or delivery.room is not null or message.author <> 'bot') order by delivery.bot, delivery.id`,
+        reasonTexts.gaveUp, reasonTexts.botRemoved, reasonTexts.stopped,
+      ).map((row) => ({
+        bot: Number(row["bot"]),
+        delivery: Number(row["id"]),
+        room: row["room"] === null ? null : Number(row["room"]),
+        state: row["state"] === "failed" ? "failed" : "interrupted",
+        wasStopped: row["reason"] === reasonTexts.stopped,
+        reason: [row["reason"], row["reason_detail"]].filter((part) => part !== null).join(": "),
+        endedAtMilliseconds: Number(row["ended_ms"]),
+      })),
+      off: all("select id, off_reason, coalesce((select max(ended_ms) from session where session.bot = bot.id), created_ms) as since from bot where off_reason is not null and is_on = 0 and removed_ms is null and removing_ms is null order by id")
+        .map((row) => ({ bot: Number(row["id"]), reason: row["off_reason"] === "terminal closed" ? "terminal closed" : "opened too often", sinceMilliseconds: Number(row["since"]) })),
+      pairs: all("select first_bot, second_bot, held_ms from pair_hold join bot as first on first.id = first_bot join bot as second on second.id = second_bot where released_ms is null and first.removed_ms is null and second.removed_ms is null order by pair_hold.id")
+        .map((row) => ({ bot: Number(row["first_bot"]), other: Number(row["second_bot"]), sinceMilliseconds: Number(row["held_ms"]) })),
+      longWaits: all("select id, bot, stuck_ms from delivery where ended_ms is null and state in ('waiting', 'sending') and stuck_ms <= ? order by bot, id", nowMilliseconds - longestWaitMilliseconds)
+        .map((row) => ({ bot: Number(row["bot"]), delivery: Number(row["id"]), sinceMilliseconds: Number(row["stuck_ms"]) })),
+    }),
+
     calls: () =>
       database
         .prepare("select user_call.*, delivery.room, card.number as card from user_call left join delivery on delivery.id = user_call.delivery left join card_change on card_change.id = user_call.card_change left join card on card.id = card_change.card where user_call.done_ms is null order by user_call.id")

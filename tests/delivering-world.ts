@@ -69,6 +69,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   const released: string[] = [];
   let changes = 0;
   let runs = 0;
+  let lates = 0;
 
   const talk = (place: string) => talks.get(place) ?? talks.set(place, []).get(place) ?? assert.fail();
   const requireReadable = () => assert.ok(!broken.conversations, "the conversation can't be read");
@@ -137,7 +138,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
       after,
     });
     const { changed: queueChanged } = actions;
-    followWaits = () => followLongWaits({ sight, sessions, queue, terminals: () => terminals.live(), isConnected: () => link.isConnected, now: () => clock.now, after, onTold: queueChanged, onError: (error) => void errors.push(String(error)) });
+    followWaits = () => followLongWaits({ sight, sessions, queue, terminals: () => terminals.live(), isConnected: () => link.isConnected, now: () => clock.now, after, onTold: queueChanged, onLate: () => void (lates += 1), onError: (error) => void errors.push(String(error)) });
   }
 
   async function stop(): Promise<void> {
@@ -181,7 +182,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
       await settle();
     },
     roomClock: () => (roomLoop ?? assert.fail()).clock(),
-    link, followWaits: () => (followWaits ?? assert.fail())(), team: opened, loop, released, changes: () => changes, queue: () => actions ?? assert.fail(), talk: (bot: number) => talk(placeOf(bot)),
+    link, followWaits: () => (followWaits ?? assert.fail())(), team: opened, loop, released, changes: () => changes, lates: () => lates, queue: () => actions ?? assert.fail(), talk: (bot: number) => talk(placeOf(bot)),
     lookAtAll: async () => {
       loop().lookAtAll();
       await settle();

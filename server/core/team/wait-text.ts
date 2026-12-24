@@ -1,5 +1,7 @@
 import type { WaitReason } from "./queue.ts";
 
+export const longestWait = 15 * 60 * 1000;
+
 const texts: Readonly<Record<Exclude<WaitReason["kind"], "terminal" | "boxMayHaveText">, string>> = {
   paused: "the user paused the team",
   botOff: "it is off",

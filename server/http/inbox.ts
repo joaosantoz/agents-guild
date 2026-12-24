@@ -1,4 +1,5 @@
-import type { RepeatMessageAnswer, RepeatMessageRequest } from "../../contract/inbox.ts";
+import type { InboxView, RepeatMessageAnswer, RepeatMessageRequest } from "../../contract/inbox.ts";
+import type { TeamSeen } from "../core/team/inbox-lines.ts";
 import type { Inbox } from "../core/team/inbox.ts";
 import { failure } from "./answers.ts";
 import type { Answer, Route } from "./routes.ts";
@@ -14,6 +15,21 @@ const repeatRefusals = {
   inRoom: failure(409, "in_room", "This message is of a room. Call the bot again there."),
   botRemoved: failure(409, "bot_removed", "This bot was removed, so the message can't be sent again."),
 };
+
+export function createInboxReader(read: (team: TeamSeen) => InboxView, log: (text: string) => void): (team: TeamSeen | null) => InboxView | null {
+  let isFailing = false;
+  return (team) => {
+    try {
+      const view = team && read(team);
+      isFailing = false;
+      return view;
+    } catch (error) {
+      if (!isFailing) log(`The Inbox can't be read: ${error instanceof Error ? error.message : "unknown error"}`);
+      isFailing = true;
+      return null;
+    }
+  };
+}
 
 const isWarned = (body: unknown): body is RepeatMessageRequest => typeof body === "object" && body !== null && "mayRepeatWork" in body && body.mayRepeatWork === true;
 
