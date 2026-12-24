@@ -33,12 +33,12 @@ function makeDevin(): void {
   const { database, session, node } = openDevin(home, { isIndexed: false });
   mkdirSync(folder);
   session({ id: "large", folder, changedAt: 1 });
-  database.exec("begin");
+  database.exec("pragma journal_mode = off; begin");
   const count = 20_000;
   node("large", { id: 1, parent: null, message: typed("first"), at: 1 });
   for (let id = 2; id < count; id += 1) node("large", { id, parent: id - 1, message: { role: "tool", content: "x".repeat(id % 1000 ? 8_000 : 5 * mebibyte) }, at: 1 });
   node("large", { id: count, parent: count - 1, message: typed("last"), at: 1 });
-  database.exec("commit");
+  database.exec("commit; pragma journal_mode = wal");
   database.close();
 }
 
