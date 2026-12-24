@@ -1,19 +1,23 @@
+import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createMachines } from "./adapters/coder/machines.ts";
 import { createDevin } from "./adapters/devin/agent.ts";
 import { createDroid } from "./adapters/droid/agent.ts";
+import { createWorktrees } from "./adapters/git/worktrees.ts";
 import { createTerminals } from "./adapters/hc/terminals.ts";
 import { TeamDatabaseError } from "./adapters/sqlite/files.ts";
 import { openTeam, type OpenTeam } from "./adapters/sqlite/team.ts";
 import { ConfigurationError, readConfiguration, type Configuration } from "./configuration.ts";
 import { followAgents } from "./core/agents/live.ts";
+import { createTasks } from "./core/tasks/tasks.ts";
 import { followDailyCopy, type CopyNotice } from "./core/team/daily-copy.ts";
-import { followWorkspaces } from "./core/workspaces/live.ts";
+import { acceptsTasksAt, followWorkspaces } from "./core/workspaces/live.ts";
 import { readPage, type Page } from "./http/page.ts";
 import { createAccess, startServer } from "./http/server.ts";
 import { applicationStateOf, createStateSource } from "./http/state.ts";
+import { taskRoutes } from "./http/tasks.ts";
 
 type Agent = ReturnType<typeof createDroid>;
 
@@ -79,18 +83,30 @@ async function start(path: string): Promise<void> {
   const team = await teamOf(configuration.team);
   const access = createAccess(configuration.allowedOrigins);
   const source = createStateSource({ read: () => applicationStateOf(liveAgents, liveWorkspaces), after });
+  const terminals = createTerminals({ command: configuration.hc, environment: process.env });
+  const { repositories } = configuration;
+  const tasks = createTasks({
+    repositories,
+    agents,
+    terminals,
+    worktrees: createWorktrees(terminals),
+    acceptsTasks: (machine) => acceptsTasksAt(machine, liveWorkspaces?.known() ?? null, liveAgents.machineState),
+    isListed: (address) => liveAgents.agents().some((agent) => agent.address === address),
+    now: Date.now,
+    newName: () => `task-${randomBytes(4).toString("hex")}`,
+  });
+  const options = { runsOnThisComputer: configuration.coder === null, repositories: repositories.map(({ name, defaultBase }) => ({ name, defaultBase })), agents: agents.map(({ name }) => name) };
   const server = await startServer({
     port: configuration.port,
     access,
     page,
-    routes: [],
+    routes: taskRoutes(tasks, options),
     sockets: [source.route],
     log: ({ method, route, status }) => console.error(`${new Date().toISOString()} ${method} ${route} ${status}`),
   }).catch((error: unknown) => {
     if (codeOf(error) === "EADDRINUSE") throw new StartError(`port: ${configuration.port} is in use by another program.`);
     throw error;
   });
-  const terminals = createTerminals({ command: configuration.hc, environment: process.env });
   const liveAgents = followAgents({ terminals, agents, after, onChange: source.changed });
   const liveWorkspaces = configuration.coder && followWorkspaces({ machines: createMachines({ ...configuration.coder, environment: process.env, timeoutMilliseconds: coderTimeout }), after, onChange: source.changed });
   const dailyCopy = team && followDailyCopy({ copy: team.store.copyDaily, now: Date.now, after, tell: (notice) => console.error(textOf(notice)) });

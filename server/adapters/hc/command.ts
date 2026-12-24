@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { TerminalsError } from "../../core/ports/terminals.ts";
 import { fieldsOf, textOf } from "./fields.ts";
 
 export type HcOptions = {
@@ -10,11 +11,13 @@ const kinds = ["blocked", "config", "finished", "invalid_params", "machine_unkno
 
 export type HcErrorKind = (typeof kinds)[number] | "not_started" | "timeout" | "unknown";
 
-export class HcError extends Error {
+const kindsThatStartNothing: readonly HcErrorKind[] = ["invalid_params", "machine_unknown", "name_taken", "not_started", "spawn_failed"];
+
+export class HcError extends TerminalsError {
   readonly kind: HcErrorKind;
 
   constructor(kind: HcErrorKind) {
-    super(`hc failed: ${kind}`);
+    super(`hc failed: ${kind}`, kindsThatStartNothing.includes(kind));
     this.name = "HcError";
     this.kind = kind;
   }

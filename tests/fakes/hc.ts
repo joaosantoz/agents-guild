@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
@@ -55,6 +56,14 @@ const commands: Readonly<Record<string, () => void>> = {
     const data = { argv: rest.slice(end + 1), created_ms: Date.now(), cwd: values.cwd, keep: false, labels: labelsOf(values.label ?? []), name: values.name, pid: 100, reported: false, status: null, status_ms: null, title: "", turn: 0 };
     add({ type: "created", terminal: address, data: { address, state: "live", ...data } });
     print({ address, state: "live" });
+  },
+  exec: () => {
+    if (rest.some((option) => option.startsWith("--on="))) fail("machine_unknown", 4);
+    const [program = "", ...options] = rest.slice(rest.indexOf("--") + 1);
+    const directory = rest.find((option) => option.startsWith("--cwd="))?.slice("--cwd=".length);
+    const { error, status, stdout, stderr } = spawnSync(program, options, { cwd: directory });
+    if (error) fail("spawn_failed", 1);
+    print({ code: status, timed_out: false, stdout: stdout.toString("base64"), stderr: stderr.toString("base64") });
   },
   get: () => print(find(rest.at(-1))),
   machine: () => print({ machines: [] }),

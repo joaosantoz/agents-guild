@@ -93,6 +93,15 @@ export type CommandResult = {
   readonly errorOutput: string;
 };
 
+export class TerminalsError extends Error {
+  readonly nothingHappened: boolean;
+
+  constructor(message: string, nothingHappened: boolean) {
+    super(message);
+    this.nothingHappened = nothingHappened;
+  }
+}
+
 export interface Terminals {
   follow(onChange: (change: TerminalChange) => void): Following;
   read(address: Address): Promise<Terminal | null>;
