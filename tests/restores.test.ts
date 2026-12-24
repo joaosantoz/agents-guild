@@ -122,7 +122,7 @@ test("a call of a room keeps its own state when the same message calls the bot a
     insert into delivery (message, project, bot, room) values (1, 1, 1, 1);${asCopy}`);
   const { restored } = await open();
   writeIn(path, "insert into delivery (message, project, bot, room) values (1, 1, 1, 1)");
-  assert.deepEqual(restored.part(1, null)?.messages.map(({ now: { state }, cannotSendBecause }) => [state, cannotSendBecause]), [["cancelled", "roomsWithoutAnswers"]]);
+  assert.deepEqual(restored.part(1, null)?.messages.map(({ now: { state }, cannotSendBecause }) => [state, cannotSendBecause]), [["cancelled", null]]);
 });
 
 test("a failure while a message is sent again saves nothing", async (context) => {
@@ -143,20 +143,46 @@ test("what is in doubt, a message that the copy didn't cancel and a removed bot 
   assert.deepEqual(rowsIn(path, "select count(*) from delivery"), [[5]]);
 });
 
-test("a call of a room counts and says why it can't be sent again", async (context) => {
-  const { path, open } = await teamWith(context, `${people}
-    insert into room (project, name, created_ms) values (1, 'plans', 1);
-    insert into member (room, project, bot, position, joined_after, seen) values (1, 1, 1, 0, 0, 0);
-    insert into message (project, author, text, created_ms, room) values (1, 'user', '@ana x', 1, 1);
-    insert into delivery (message, project, bot, room) values (1, 1, 1, 1);
-    insert into mention (message, bot, position, kind, waits) values (1, 1, 0, 'call', 1);${asCopy}`);
+const inRoom = `${people}
+  insert into room (project, name, created_ms) values (1, 'plans', 1);
+  insert into member (room, project, bot, position, joined_after, seen) values (1, 1, 1, 0, 0, 0);
+  insert into message (project, author, text, created_ms, room) values (1, 'user', '@ana x', 1, 1);
+  insert into delivery (message, project, bot, room) values (1, 1, 1, 1);
+  insert into mention (message, bot, position, kind, waits, passed_ms) values (1, 1, 0, 'call', 1, 5);`;
+
+test("a call of a room goes again once, with a place at the end of the line, and the list follows it", async (context) => {
+  const { path, open } = await teamWith(context, `${inRoom}${asCopy}`);
   const { restored } = await open();
-  const why = () => restored.part(1, null)?.messages.map(({ room, cannotSendBecause }) => [room, cannotSendBecause]);
-  assert.deepEqual([restored.list()[0]?.cancelled, why(), restored.send(1)], [1, [["plans", "roomsWithoutAnswers"]], "fromRoom"]);
-  writeIn(path, "delete from member");
-  assert.deepEqual(why(), [["plans", "leftRoom"]]);
-  writeIn(path, "update room set removed_ms = 9");
-  assert.deepEqual(why(), [["plans", "roomRemoved"]]);
+  const shown = () => restored.part(1, null)?.messages.map(({ room, now, cannotSendBecause }) => [room, now.state, cannotSendBecause]);
+  assert.deepEqual([restored.list()[0]?.cancelled, shown()], [1, [["plans", "cancelled", null]]]);
+  assert.deepEqual([restored.send(1), restored.send(1)], ["sent", "sent"]);
+  assert.deepEqual(shown(), [["plans", "waiting", "alreadySent"]]);
+  assert.deepEqual(rowsIn(path, "select state, message, room from delivery"), [["cancelled", 1, 1], ["waiting", 1, 1]]);
+  const [[waits, made, passed] = []] = rowsIn(path, "select waits, made_ms, passed_ms from mention") as readonly (readonly unknown[])[];
+  assert.deepEqual([waits, typeof made, passed], [1, "number", null]);
+});
+
+test("a call of a room that can't go again says why, and saves nothing", async (context) => {
+  const { path, open } = await teamWith(context, `${inRoom}${asCopy}`);
+  const { restored } = await open();
+  const why = () => restored.part(1, null)?.messages[0]?.cannotSendBecause;
+  writeIn(path, "insert into message (project, author, text, created_ms, room) values (1, 'user', '@ana y', 1, 1); insert into delivery (message, project, bot, room) values (2, 1, 1, 1); insert into mention (message, bot, position, kind, waits) values (2, 1, 0, 'call', 1)");
+  assert.equal(restored.send(1), "anotherCallOpen");
+  writeIn(path, "delete from mention where message = 2; delete from delivery where id = 2; delete from member");
+  assert.deepEqual([restored.send(1), why()], ["notInRoom", "leftRoom"]);
+  writeIn(path, "insert into member (room, project, bot, position, joined_after, seen) values (1, 1, 1, 0, 0, 0); update room set removed_ms = 9");
+  assert.deepEqual([restored.send(1), why()], ["notInRoom", "roomRemoved"]);
+  assert.deepEqual(rowsIn(path, "select waits from mention"), [[0]]);
+});
+
+test("a call that a failed turn carried before the copy goes again, unless the user made it again in the room", async (context) => {
+  const failed = "insert into mark (text, delivery, kind, sending_ms) values ('old', 1, 'message', 1); update delivery set state = 'failed', session = 1, mark = 'old', sending_ms = 1, ended_ms = 2; update mention set carried_by = 1; insert into delivery (message, project, bot, room) values (1, 1, 1, 1);";
+  for (const isAgain of [false, true]) {
+    const { path, open } = await teamWith(context, `${inRoom}${failed}${asCopy}`);
+    const { restored } = await open();
+    if (isAgain) writeIn(path, "update delivery set state = 'finished' where id = 1");
+    assert.equal(restored.send(2), isAgain ? "calledAgain" : "sent");
+  }
 });
 
 test("each restore has its notice, and closing one keeps the other and both lists", async (context) => {

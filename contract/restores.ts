@@ -20,7 +20,7 @@ export type RestoredLineView = {
   readonly createdAtMilliseconds: number;
   readonly now: { readonly state: OpenDelivery["state"] | "finished" | "interrupted" | "failed" | "cancelled"; readonly reason: string | null };
   readonly isSentAgain: boolean;
-  readonly cannotSendBecause: "alreadySent" | "inLaterCopy" | "inDoubt" | "botRemoved" | "roomRemoved" | "leftRoom" | "roomsWithoutAnswers" | null;
+  readonly cannotSendBecause: "alreadySent" | "inLaterCopy" | "inDoubt" | "botRemoved" | "roomRemoved" | "leftRoom" | null;
 };
 
 export type RestoredMessagesAnswer = { readonly messages: readonly RestoredLineView[]; readonly hasMore: boolean };

@@ -10,7 +10,9 @@ const sendAnswers: Readonly<Record<ReturnType<TeamRestores["send"]>, Answer>> = 
   sent: { status: 204 },
   notFound: failure(404, "message_not_found", "This message wasn't cancelled by a restored copy."),
   botRemoved: failure(409, "bot_removed", "This bot was removed, so the message can't be sent again."),
-  fromRoom: failure(409, "rooms_without_answers", "Bots don't answer in rooms yet, so this call can't be sent again."),
+  notInRoom: failure(409, "not_in_room", "The bot isn't in this room anymore, or the room was removed."),
+  anotherCallOpen: failure(409, "another_call_open", "Another call to this bot is open in the room. Try again when it ends."),
+  calledAgain: failure(409, "called_again", "This call was already made again in the room."),
 };
 
 const idIn = (text: string | null | undefined): number | null => (/^[1-9]\d{0,14}$/.test(text ?? "") ? Number(text) : null);

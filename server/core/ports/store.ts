@@ -62,8 +62,8 @@ export interface Store {
   createBot(
     bot: NewBot,
     nowMilliseconds: number,
-  ): { readonly kind: "created"; readonly id: number } | { readonly kind: "projectNotFound" | "invalidName" | "nameTaken" | "descriptionTooLong" | "folderNotFound" | "folderOfTeam" | "folderTaken" | "folderOverlapsBot" | "folderOfRemovedBot" };
-  renameBot(id: number, name: string): "renamed" | "invalidName" | "nameTaken" | "notFound";
+  ): { readonly kind: "created"; readonly id: number } | { readonly kind: "projectNotFound" | "invalidName" | "nameOfUser" | "nameTaken" | "descriptionTooLong" | "folderNotFound" | "folderOfTeam" | "folderTaken" | "folderOverlapsBot" | "folderOfRemovedBot" };
+  renameBot(id: number, name: string): "renamed" | "invalidName" | "nameOfUser" | "nameTaken" | "notFound";
   describeBot(id: number, description: string): "described" | "descriptionTooLong" | "notFound";
   removeBot(id: number, nowMilliseconds: number): "removed" | "sending" | "notFound";
   saveMessage(message: NewMessage, nowMilliseconds: number): SavedMessage;

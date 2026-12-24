@@ -30,7 +30,7 @@ test("only a wait that doesn't end by itself is stuck", () => {
   const arrived = delivery({ state: "arrived" });
   const retrying = delivery({ state: "arrived", retries: { tries: 1, nextAtMilliseconds: 5, permanentFailures: 0, unknownSinceMilliseconds: null } });
   const isStuck = (obstacle: Obstacle | null, open: Delivery | null = null, seen: Parameters<typeof whyStuck>[2] = done) => whyStuck(obstacle, { open }, seen) !== null;
-  const normal: readonly Obstacle[] = [{ kind: "paused" }, { kind: "botOff" }, { kind: "working" }, { kind: "limitOfPair", untilMilliseconds: 1 }, { kind: "roomsWithoutAnswers" }];
+  const normal: readonly Obstacle[] = [{ kind: "paused" }, { kind: "botOff" }, { kind: "working" }, { kind: "limitOfPair", untilMilliseconds: 1 }, { kind: "waitsTurn", for: 1, untilMilliseconds: null }];
   const others: readonly Obstacle[] = [{ kind: "botStarting" }, { kind: "questionOpen" }, { kind: "unknownStatus" }, { kind: "twoFailedTurns" }, { kind: "boxMayHaveText", because: "stopped" }, { kind: "terminal", because: "programNotRunning" }, { kind: "tooEarly", untilMilliseconds: 1 }, { kind: "pairHeld", sinceMilliseconds: 1 }];
   assert.deepEqual(normal.filter((obstacle) => isStuck(obstacle)), []);
   assert.deepEqual(others.filter((obstacle) => !isStuck(obstacle)), []);

@@ -1,5 +1,5 @@
 export type WaitReason =
-  | { readonly kind: "paused" | "botOff" | "botStarting" | "inAnotherTurn" | "working" | "questionOpen" | "unknownStatus" | "twoFailedTurns" | "inLine" | "roomsWithoutAnswers" }
+  | { readonly kind: "paused" | "botOff" | "botStarting" | "inAnotherTurn" | "working" | "questionOpen" | "unknownStatus" | "twoFailedTurns" | "inLine" }
   | { readonly kind: "boxMayHaveText"; readonly because: BoxHeld }
   | { readonly kind: "terminal"; readonly because: "unreachable" | "notStartedAsAgent" | "ownedByAnotherServer" | "outlivesItsProgram" | "programNotRunning" | "unknown" | "anotherTerminal" }
   | { readonly kind: "tooEarly" | "limitOfPair"; readonly untilMilliseconds: number }

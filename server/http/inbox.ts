@@ -1,0 +1,35 @@
+import type { RepeatMessageAnswer, RepeatMessageRequest } from "../../contract/inbox.ts";
+import type { Inbox } from "../core/team/inbox.ts";
+import { failure } from "./answers.ts";
+import type { Answer, Route } from "./routes.ts";
+
+const done: Answer = { status: 204 };
+const callNotFound = failure(404, "call_not_found", "This call doesn't exist.");
+const deliveryNotFound = failure(404, "delivery_not_found", "This message doesn't exist.");
+const notEnded = failure(409, "not_ended", "This message didn't fail and wasn't interrupted.");
+const warningNotShown = failure(400, "warning_not_shown", "The bot may have done part of the work. The page must warn the user before it sends the message again.");
+const repeatRefusals = {
+  notFound: deliveryNotFound,
+  notEnded,
+  inRoom: failure(409, "in_room", "This message is of a room. Call the bot again there."),
+  botRemoved: failure(409, "bot_removed", "This bot was removed, so the message can't be sent again."),
+};
+
+const isWarned = (body: unknown): body is RepeatMessageRequest => typeof body === "object" && body !== null && "mayRepeatWork" in body && body.mayRepeatWork === true;
+
+function repeat(inbox: Inbox, delivery: number): Answer {
+  const result = inbox.repeat(delivery);
+  return result.kind === "sent" ? { status: 200, body: { message: result.message } satisfies RepeatMessageAnswer } : repeatRefusals[result.kind];
+}
+
+const route = (path: string, notFound: Answer, answer: (id: number, body: unknown) => Answer): Route => ({
+  method: "POST",
+  pattern: `/api/team/inbox/${path}`,
+  answer: ({ parameters: { id = "" }, body }) => (/^[1-9]\d{0,14}$/.test(id) ? answer(Number(id), body) : notFound),
+});
+
+export const inboxRoutes = (inbox: Inbox): readonly Route[] => [
+  route("calls/:id/done", callNotFound, (id) => ({ closed: done, notFound: callNotFound })[inbox.closeCall(id)]),
+  route("deliveries/:id/done", deliveryNotFound, (id) => ({ closed: done, notFound: deliveryNotFound, notEnded })[inbox.closeDelivery(id)]),
+  route("deliveries/:id/send-again", deliveryNotFound, (id, body) => (isWarned(body) ? repeat(inbox, id) : warningNotShown)),
+];

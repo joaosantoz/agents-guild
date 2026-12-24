@@ -30,4 +30,6 @@ export type RoomLine = {
 export interface RoomTurnsStore {
   roomLines(): readonly RoomLine[];
   countingSince(): number | null;
+  beginCount(nowMilliseconds: number): void;
+  savePasses(deliveries: readonly number[], nowMilliseconds: number): void;
 }

@@ -52,11 +52,8 @@ function endedIn({ session }: SessionBot, terminal: Terminal | null, delivery: D
 }
 
 function timeOfNextTry({ waiting, open, pairs }: Line, now: number): number | null {
-  const times = (open ? [open] : waiting).flatMap(({ author, retries }) => {
-    const pair = author.kind === "bot" ? pairs.get(author.bot) : undefined;
-    const limit = pair && pairLimitOf(pair.sentAtMilliseconds, pair.hold, now);
-    return [retries.nextAtMilliseconds, limit?.kind === "limited" ? limit.untilMilliseconds : null];
-  });
+  const limits = open ? [] : [...pairs.values()].map(({ sentAtMilliseconds, hold }) => pairLimitOf(sentAtMilliseconds, hold, now));
+  const times = [...(open ? [open] : waiting).map(({ retries }) => retries.nextAtMilliseconds), ...limits.map((limit) => (limit.kind === "limited" ? limit.untilMilliseconds : null))];
   return earliest(times.filter((time) => time !== null && time > now));
 }
 

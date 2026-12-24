@@ -1,3 +1,4 @@
+import type { UserRules } from "./inbox.ts";
 import type { Author, Decide, DeliveryRules, DeliveryState, Reason } from "./deliveries.ts";
 
 export type Member = { readonly bot: number; readonly name: string };
@@ -61,7 +62,7 @@ export type RoomRules = {
   readonly refusedAnswerText: (refused: { readonly bot: string; readonly room: string; readonly problem: string }) => string;
 };
 
-export type TeamRules = DeliveryRules & { readonly rooms: RoomRules };
+export type TeamRules = DeliveryRules & { readonly rooms: RoomRules; readonly user: UserRules };
 
 export type Room = { readonly id: number; readonly project: number; readonly name: string; readonly members: readonly Member[] };
 
