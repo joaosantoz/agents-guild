@@ -1,0 +1,455 @@
+# Architecture
+
+Status: proposed. The app has no code yet.
+
+The app shows coding agents (Droid and Devin) that run in Coder workspaces, opens their terminals and starts tasks. That is version 1. Later, a team of bots runs in the workspace and keeps working while the Mac sleeps, with rooms, a board, messages and memory.
+
+In this document, an **agent** is a program such as Droid. A **bot** is an agent with a name, a folder of instructions and memory, and a place in the team. A **session** is one run of an agent in one terminal. `hc` is the command of Herdr that keeps terminals alive, on the Mac and in the workspaces.
+
+## Two places, one program
+
+The same server runs on the Mac or in the workspace. Version 1 runs on the Mac. The team runs in the workspace, because a queue on the Mac stops when the Mac sleeps.
+
+```mermaid
+flowchart LR
+  subgraph one["Version 1: server on the Mac"]
+    direction LR
+    b1["Browser"] -->|"HTTP and WebSocket, 127.0.0.1"| s1["Server"]
+    s1 -->|"child processes"| h1["hc on the Mac"]
+    s1 -->|"child processes"| c1["coder CLI"]
+    h1 -->|"SSH"| h2["hc in the workspace"]
+    h2 --> a1["Droid, Devin"]
+  end
+```
+
+```mermaid
+flowchart LR
+  subgraph two["Team: server in the workspace"]
+    direction LR
+    b2["Browser"] -->|"Open Ports of Coder, HTTPS"| s2["Server"]
+    s2 --> d2[("SQLite")]
+    s2 -->|"child processes"| h3["hc"]
+    h3 --> a2["Bots: Droid, Devin"]
+    a2 -->|"team command, Unix socket"| s2
+    s2 -->|"reads"| f2["Conversations of the agents"]
+  end
+```
+
+| | On the Mac | In the workspace |
+| --- | --- | --- |
+| Address of an agent | `coder.example/t4` | `t4` |
+| Turns the workspace on and off | yes, with `coder` | no: a server in there can't turn on its own machine |
+| Queue, rooms, board | no | yes |
+| Works with the Mac asleep | the agents do, the app doesn't | yes, until the workspace stops |
+
+Only one server owns a queue. The one on the Mac never has a database, so the two can run together.
+
+In the workspace, the server opens a small file beside the database, `owner.db`, with `begin exclusive`, and keeps that transaction open while it lives. A second server gets `database is locked`, says so and ends before it reads the queue. The system releases the lock when the process dies, also with `kill -9`, so nothing is left to clean. Four servers started at the same moment gave one owner, on macOS and on Linux. The database itself stays free for reading, which the daily copy needs.
+
+## Modules
+
+The core holds the rules of the app and knows no outside program. It says what it needs in its own words, as **ports**, and each outside program has an **adapter** that fulfils one of them. Adding an agent means writing one adapter, and a new version of `hc` changes one folder.
+
+```mermaid
+flowchart TD
+  main["main: reads the configuration and connects the parts"]
+  web["web: Vue, xterm.js"] --> contract["contract: types of the API"]
+  http["http: routes and WebSockets"] --> contract
+  http --> security["security: Host, Origin, token"]
+  http --> core["core: agents, tasks, messages, workspaces"]
+  core --> ports["core/ports: what the core needs"]
+  hc["adapters/hc"] -->|implements| ports
+  coder["adapters/coder"] -->|implements| ports
+  droid["adapters/droid"] -->|implements| ports
+  devin["adapters/devin"] -->|implements| ports
+  git["adapters/git"] -->|implements| ports
+  sqlite["adapters/sqlite"] -.->|implements| ports
+  main --> http
+  main --> hc
+  main --> coder
+  main --> droid
+  main --> devin
+  main --> git
+  main -.-> sqlite
+```
+
+Dotted lines are the team, which comes after version 1.
+
+| Port | What the core asks of it | Adapter |
+| --- | --- | --- |
+| Terminals | the live list and its changes, which machines are reachable, open, attach, type a message, interrupt, run a command on a machine | `hc` |
+| Agent | the command that starts it with a prompt, how to recognise its terminal, its title, what a Stop does to it. For the team, also how to resume and read its conversation | `droid`, `devin` |
+| Machines | the list, turn on, turn off, the date of deletion | `coder` |
+| Worktrees | check the base and the branch, create the worktree | `git`, which runs through the port of terminals |
+| Store | the queue, the rooms and the board of the team | `node:sqlite` |
+
+- **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
+- **An adapter may answer `unknown`.** Agents don't all show the same things, and the screen never turns `unknown` into "nothing".
+- The rules are pure functions without Node: how an event changes the state, what the screen says of an agent, and the next state of a delivery. They take the time as an argument.
+- Each port has one set of tests. For terminals, it runs against the false `hc` and against the real one in a private session, so the two can't drift apart unnoticed.
+- Without a `coder` section in the configuration, `main` doesn't load that adapter, and the app has no buttons to turn a workspace on or off.
+- A test reads the imports and fails when one goes against the arrows, such as the core importing an adapter.
+
+The ports are drawn from what `hc`, Coder, Droid and Devin do today. Another program in the place of `hc` would still need an adapter of its own, and could lack something that the port asks for.
+
+```text
+contract/    types shared by server and web
+server/
+  main.ts  configuration.ts
+  http/  security/
+  core/
+    ports/
+    agents/  tasks/  messages/  workspaces/
+    team/                               (after version 1)
+  adapters/
+    hc/  coder/  droid/  devin/  git/
+    sqlite/                             (after version 1)
+web/
+  agents/  terminals/  tasks/  workspaces/
+tests/
+  fakes/  fixtures/
+```
+
+## Libraries
+
+The app has five packages at run time. The rest comes with Node or is written here: the HTTP server, the state, the queue, the screens and the checks of security.
+
+| Package | Used only in | Why it isn't written here |
+| --- | --- | --- |
+| `vue` | `web` | the screens change with every event |
+| `@xterm/xterm` | `web/terminals` | a terminal in the browser is a project of its own |
+| `@xterm/addon-fit` | `web/terminals` | small, and it follows the internals of xterm.js |
+| `ws` | `server/http` | Node has no WebSocket server, and an error in one is a security problem |
+| `node-pty` | `server/adapters/hc` | Node can't open a PTY, and `hc attach` needs one |
+
+There is no state library, router or set of components for Vue, and no framework on the server. TypeScript, Vite and the linter are used only in development. Versions are exact, and a new package needs its reason in this table.
+
+The server is TypeScript that Node runs without a build: Node 26.15 ran a file with types and refused one with an `enum`. The code uses only types that can be erased, and the check of types runs apart. Vite builds the page.
+
+## Live state
+
+```mermaid
+sequenceDiagram
+  participant H as hc events
+  participant R as server
+  participant W as Browser
+  H->>R: snapshot with every terminal
+  R->>W: whole state
+  loop while it runs
+    H->>R: one change
+    R->>R: next state, pure function
+    R->>W: whole state, at most every 100 ms
+  end
+  H->>R: "missed", with every terminal
+  R->>R: replaces everything, like a snapshot
+  loop every 5 s
+    R->>H: hc machine ls: is each workspace connected?
+  end
+  Note over H: the core of hc stops and hc events ends with code 0
+  R->>W: last state, marked "reconnecting"
+  R->>H: starts it again after 1, 2, 5, then 10 s
+  H->>R: new snapshot, replaces everything
+```
+
+- Every end of `hc events` is a loss, whatever its exit code. It ended with 0 when we killed the core of `hc`.
+- The browser always receives the whole state, so a page that reconnects has nothing to catch up on.
+- `hc events` says nothing when the connection to a workspace falls. It goes on with its heartbeats, and only sends `missed` when the connection returns. `hc machine ls` shows `unreachable` in the meantime, so the server asks it.
+- `hc ls` leaves out the terminals of a workspace that isn't connected. Its agents stay on our list as "unreachable", and a missing line never means that an agent finished.
+- A session is known by `address` and `created_ms`. The name isn't enough: `hc` gives it to another terminal as soon as the first one finishes.
+
+## Terminal
+
+```mermaid
+sequenceDiagram
+  participant X as xterm.js
+  participant T as server
+  participant P as hc attach in a PTY
+  participant A as Agent
+  X->>T: WebSocket of this terminal only
+  T->>P: starts it, with 1000 lines of history
+  A-->>X: screen, raw bytes
+  X->>P: keys
+  P->>A: keys
+  X--xT: page closes
+  T->>P: ends the attach
+  Note over A: goes on
+```
+
+Each terminal has its own WebSocket. Letters never wait for a change of state to be converted or sent.
+
+When the browser is slow and 4 MiB wait to go out, the server stops reading the PTY until they leave.
+
+The PTY itself costs little: a letter came back in 0.6 ms on the Mac and 0.8 ms on Linux (medians, `hc` on the same machine, without a browser). The distance to the workspace should weigh more, and [gate G1](plan.md#g1-time-from-key-to-letter) measures it. For that reason the terminals come with a message box that sends only the finished text.
+
+## Sending a message
+
+`hc send` pastes text into a terminal and presses Enter. It can't say that the agent read it. These facts, tested with `hc` 0.1.23, define the rules:
+
+| What happens | Rule |
+| --- | --- |
+| After a crash, a terminal with `--keep` came back as a shell at the same address, and the shell ran the message as a command. In some runs the first send failed with `unavailable` and the next one reached the shell | Never use `--keep`. Never send again by itself |
+| A terminal whose program is the agent ends with it, and `hc send` refuses it | Send only to terminals where `argv[0]` is a configured agent |
+| With text typed and forgotten in the box, `hc send` waits `draft_wait` seconds, then sends both texts together | Hold the message while our own terminal has text without Enter. End a send after 10 s, before `draft_wait` |
+| A send that is killed while it waits types nothing, on the same machine and over SSH. **If the connection is frozen at that moment, the workspace doesn't hear of it, and types the message later, together with the text in the box** | A send that we ended counts as "not confirmed" and holds the terminal |
+| `started: false` came back after the text had been typed | It isn't a refusal. It counts as "not confirmed" |
+
+`hc` proves that nothing was typed with five errors: `blocked`, `finished`, `not_found`, `machine_unknown` and `status_mismatch`. Only these become `refused`. Everything else is "not confirmed", also `unavailable`, a time limit, a lost connection and any error that a new version of `hc` brings.
+
+### When a terminal is held
+
+The app sends nothing to a terminal whose box may have text that it doesn't know about. The terminal is then held, and the screen says why.
+
+| Held because | Released by |
+| --- | --- |
+| a message is "not confirmed" | proof that it arrived, the user, or a new terminal |
+| the agent was stopped, with the Stop button or with Esc or Ctrl+C typed in our terminal. The agent may put the stopped message back in the box | the user, or a new terminal |
+| our terminal has typed text without Enter | Enter, the user, or a new terminal |
+
+The user releases it with one button, "The box is empty", after looking at the terminal. The same button covers text that was typed and erased, which the app can't tell from text that is still there.
+
+The app doesn't see text typed, or a Stop made, in Herdr or in another window. For typed text there is still the wait of `draft_wait`. A Stop made there has no protection.
+
+Version 1 keeps this in memory. After the server starts, it doesn't know what happened to the terminals that already existed, so it asks about the box once for each one, before its first message.
+
+The second rule has a cost for the user: an agent opened by hand inside a shell, as Herdr does, can be watched and typed into, but has no message box. If that agent ends, its shell stays at the same address and would run the message.
+
+### Who says that a message was sent
+
+The adapter of `hc` reports what `hc` answered, and only the core says "sent" to the user.
+
+| The adapter reports | When | The core says |
+| --- | --- | --- |
+| `started` | `hc` typed the text and answered `started: true` | "sent" if the agent wasn't working in the last reading before the send, "not confirmed" if it was |
+| `refused` | one of the five errors | "refused, nothing was typed". After `status_mismatch`, the box waits again |
+| `unconfirmed` | everything else | "not confirmed" |
+
+`hc` also answers `started: true` for an agent that was already working, so `started` alone never becomes "sent". In version 1 there is no other proof, because the server doesn't read the conversations. The user checks a message that is "not confirmed" in the terminal beside the box.
+
+### When the agent is working
+
+The message box waits. It keeps the text, says that it waits for the agent, and asks the server to send it when the agent is `idle` or `done`. The user can edit or cancel the text meanwhile. To interrupt the agent, the user presses Stop or types in the terminal. Version 1 has no queue: the text lives only in the page, and closing the page sends nothing.
+
+The agent can start to work between the change of state and the send, so the core reads the state again right before it calls the adapter:
+
+- **`working`:** it types nothing, and the box waits again.
+- **`idle`:** it sends with `--if idle`. If the agent began to work, `hc` refuses with `status_mismatch` without typing, and the box waits again.
+- **`done`:** `hc` has no option for this state, and `--if idle` refuses it. An agent that starts to work by itself between this reading and the send still gets the message in the middle of a turn. The core can't tell this from an agent that started because of the message, so the user sees "sent". The queue of the team doesn't have this gap, because it looks for the number of the message in the conversation.
+
+## Queue of the team
+
+Direct messages, answers in rooms and cards use one table and one set of states. With a queue for each kind, every delivery would have to look at the states of the other two before it begins.
+
+```mermaid
+stateDiagram-v2
+  [*] --> waiting
+  waiting --> sending: claimed in the database
+  waiting --> cancelled: by the user
+  sending --> waiting: one of the five errors that prove nothing was typed
+  sending --> arrived: its number is in the conversation
+  sending --> unconfirmed: no proof in time
+  unconfirmed --> arrived: proof found later
+  unconfirmed --> waiting: only the user sends again
+  unconfirmed --> cancelled: by the user
+  arrived --> finished: the answer is complete in the conversation
+  arrived --> interrupted: stopped, or the terminal died without a complete answer
+  finished --> [*]
+  interrupted --> [*]
+  cancelled --> [*]
+```
+
+```mermaid
+sequenceDiagram
+  participant Q as server
+  participant D as SQLite
+  participant H as hc
+  participant A as Bot
+  participant C as Conversation of the bot
+  Q->>D: waiting to sending, saved on disk
+  Q->>H: is the agent still there?
+  Q->>H: send, with the number of the message
+  H->>A: text and Enter
+  A->>C: writes what it received
+  Q->>C: looks for the number
+  Q->>D: arrived
+  A->>H: status done
+  Q->>C: reads the answer of this turn
+  Q->>D: finished, with the answer
+```
+
+- **One turn at a time.** A bot has one live session, and a unique index allows one row in `sending`, `arrived` or `unconfirmed` for each session. No lock lives in memory, so none can stay held after a crash. It also keeps a message out of the middle of a room turn, where the answer to the message could be taken for the answer to the room.
+- **`unconfirmed` holds the queue of that bot.** If its text is still in the box, the next message would go out together with it. The queue goes on with proof, with the decision of the user or in a new terminal. The other reasons to hold a terminal are saved in its session, so they survive a restart.
+- **`sending` is on disk before the text leaves.** The database uses `synchronous = full`.
+- **In doubt, the app never sends it again.** No message is promised to arrive exactly once. The promise is that none is repeated by the app and none disappears without a notice.
+- A bot waits for its current turn to end before it receives the next message, also from the user. To interrupt, the user types in the terminal or presses Stop.
+- The app says that a bot stopped only after its status leaves `working`.
+
+### When the server or the machine stops
+
+A server that restarts usually finds its bots alive, in the middle of a turn. After the machine dies they are gone. The server tells the two apart by looking for the `address` and `created_ms` of each session.
+
+```mermaid
+flowchart TD
+  start["The server starts"] --> open["Become the only owner of the database"]
+  open --> alive{"For each bot: is its terminal live, with the same address and created_ms?"}
+  alive -->|yes| number1{"Number of the open delivery in the conversation?"}
+  number1 -->|yes| follow["arrived: follow the turn until its answer"]
+  number1 -->|"no, after a few seconds"| hold["unconfirmed: this bot is held"]
+  follow --> go["The queue of the bot goes on"]
+  hold -->|"proof, or the user"| go
+  alive -->|no| number2{"Number of the open delivery in the conversation?"}
+  number2 -->|"yes, with a complete answer"| finished["finished"]
+  number2 -->|"yes, without it"| cut["interrupted: the user decides if it goes on"]
+  number2 -->|no| doubt["unconfirmed: the user decides"]
+  finished --> bots["Start the bot in a new terminal"]
+  cut --> bots
+  doubt --> bots
+  bots --> go
+```
+
+A server that dies can leave its `hc send` alive, waiting to type. That message is `unconfirmed` in the new server, so nothing else goes to that terminal.
+
+A prototype of this queue ran with a stand-in for the agent. It stopped while message 2 of 3 was on its way, in five moments, once with only the server stopping and once with `hc` and the agent dying too.
+
+| When it stopped | Only the server | The whole machine |
+| --- | --- | --- |
+| Before `sending` was saved | finished | finished |
+| Between saving and sending | unconfirmed, and message 3 waited until the user cancelled message 2 | unconfirmed. Message 3 went to the new terminal |
+| Right after `hc send` | finished | interrupted |
+| After the agent wrote it | finished | interrupted |
+| After the answer | finished | finished |
+
+No message had more than one copy in the conversation. "Unconfirmed" had none, and every other result had one. This doesn't replace the test with the real Droid and Devin and a workspace that stops, which is [gate G2](plan.md#g2-messages-survive-a-stop-of-the-workspace).
+
+## Data of the team
+
+```mermaid
+erDiagram
+  BOT ||--o{ SESSION : "runs in"
+  BOT ||--o{ MEMBER : is
+  ROOM ||--o{ MEMBER : has
+  ROOM |o--o{ MESSAGE : holds
+  CARD |o--o{ MESSAGE : holds
+  MESSAGE ||--o{ DELIVERY : "goes out as"
+  BOT ||--o{ DELIVERY : receives
+  SESSION |o--o{ DELIVERY : "gets it in"
+  DELIVERY |o--o| MESSAGE : "is answered by"
+  BOT |o--o{ CARD : "works on"
+  BOT {
+    text name PK
+    text agent
+    text folder
+  }
+  SESSION {
+    int id PK
+    text bot FK
+    text address
+    int created_ms
+    text agent_session
+    text held "why its box can't be trusted"
+    int ended
+  }
+  MESSAGE {
+    int id PK
+    text author "empty for the user"
+    text room FK
+    int card FK
+    text text
+    int depth "calls since the user wrote"
+  }
+  DELIVERY {
+    int id PK
+    int message FK
+    text bot FK
+    int session FK
+    text state
+    text reason "why it waits"
+    int answer FK
+  }
+  CARD {
+    int id PK
+    text title
+    text state
+    text bot FK
+  }
+```
+
+Instructions and memory stay as files (`AGENTS.md`, `MEMORY.md`) in the folder of each bot, because the agents read them there. A workspace can be deleted with its disk after some time without use, so a daily copy of the database and of those folders goes to a repository outside it.
+
+## Security
+
+Whoever reaches the API can run commands as the user, on the Mac and in the workspaces.
+
+| Control | On the Mac | In the workspace |
+| --- | --- | --- |
+| Listens on | `127.0.0.1` | `127.0.0.1`: Coder connects from inside |
+| `Host` and `Origin` accepted | `127.0.0.1:<port>` | exact list in the configuration, with the address of Open Ports |
+| Who gets to the port | programs of the Mac | the owner, by the login of Coder. The port is never shared |
+| Token | 32 random bytes, new at each start, in the fragment of the URL | the same size, kept in a file that only the user reads, so that a restart doesn't end the page |
+
+Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP allows no outside scripts, processes receive a list of arguments and never a shell line, and logs have no token, prompt or terminal text. Titles, status and output come from agents and are shown only as text.
+
+**The token doesn't protect the app from the bots.** In the workspace they can have the same access as the user, and then they can read its file and the database. Bots talk to the team through a command on a Unix socket, and everything that comes from there is signed as a bot. That prevents mistakes. A bot that goes looking for the token can still speak as the user, and only another user or another machine would change that.
+
+## When something fails
+
+| Failure | What the user sees | What the app does |
+| --- | --- | --- |
+| Connection to the workspace frozen | the old state, until `hc` notices. The options of its SSH allow four checks of 15 s without an answer | a message sent then becomes "not confirmed" and holds the terminal |
+| `hc events` ends | last state, "reconnecting" | starts it again |
+| Workspace not connected | its agents as "unreachable" | no tasks and no messages for them |
+| `coder` fails or points to another URL | notice with `coder login <url>` | the list of agents goes on |
+| Agent asks for a permission | "Needs you" | leads to the terminal, never answers |
+| Agent without a status for 90 s | "Didn't start, open the terminal" | nothing |
+| Agent doesn't start after the worktree was made | the path of the worktree | keeps the worktree |
+| Server stops | the page reconnects | ends its own `attach` and `events`, never an agent. When it returns, it follows the turns that were open |
+| Workspace stops | bots return in new terminals, with interrupted work marked | the recovery above |
+
+## Decisions
+
+| | Decision | Lost | Cost |
+| --- | --- | --- | --- |
+| 1 | One server for both places | A server for each place: twice the code to correct | Everything has to run on macOS and Linux from the first pull request |
+| 2 | The core defines ports, and each outside program is an adapter | Modules that call `hc` and Coder directly: fewer files, and each change of those programs reaches the rules | One more layer to read. The ports exist before a second program for terminals does |
+| 3 | Call the `hc` command | Its socket or `hc connect`: a binary protocol to follow | One process for each action and each open terminal |
+| 4 | `node-pty` for `hc attach` | `hc connect`, for the same reason | Native code. It has no ready file for Linux, so it is compiled for the workspace |
+| 5 | Vue, without other libraries for the screens | React: two packages in place of one | Lists, forms and dialogs are written here |
+| 6 | Server in TypeScript without a framework or a build | Plain JavaScript: nothing to erase, but only a run shows that an adapter doesn't fulfil its port | No `enum` or other syntax that needs a build |
+| 7 | No database in version 1 | SQLite from the start | "Seen" lives in each browser |
+| 8 | `node:sqlite` for the team | `better-sqlite3`: a second native package | Needs a Node that has it. Tested in 24.24 and 26.15 |
+| 9 | One queue for every kind of delivery | One queue for messages, one for rooms and one for cards: simpler tables, and three sets of states to compare | One table has to fit the three kinds |
+| 10 | Whole state to the browser | Only the changes: smaller, and easy to get out of step | More bytes. To review if the state passes 100 KB |
+| 11 | Hold the terminal in doubt | Send the next message anyway | The user has to look at the terminal and press a button. A bot can wait for that all night |
+| 12 | Prove arrival in the conversation file | Trust `hc send` | Depends on the format of the conversations of Droid and Devin |
+
+## Not known yet
+
+| Question | Changes | How it gets answered |
+| --- | --- | --- |
+| Version of Node, processor, `glibc` and compiler in the workspace | decisions 4 and 8 | [gate G0](plan.md#g0-what-the-workspace-has) |
+| How a program starts by itself when the workspace starts | recovery without the user | gate G0 looks for `~/personalize` |
+| How Droid and Devin go back to an earlier conversation from the command line | recovery of a bot with its context | gate G2. Droid lists `--resume` in its help |
+| If Droid asks for trust in each new worktree | start of a task | a test before delivery 3 |
+| If Devin stops with one Esc | Stop | gate G2 |
+
+## Repeating the tests
+
+The files are in [probes](probes/). Each one starts a private `hc` in a temporary folder and stops it at the end. The ones that use `hc` ran on macOS with `hc` 0.1.23 and Node 26.15. The terminal also ran on Debian with Node 24.24, with an earlier version of the same file.
+
+```sh
+cd docs/probes
+npm install --no-save node-pty@1.1.0
+node terminal.mjs
+node typed-text.mjs
+node names-and-loss.mjs
+node queue-after-a-crash.mjs
+node refusals.mjs
+node one-owner.mjs
+```
+
+The tests over SSH use Docker and two sessions of `hc` in one container. They need a copy of `hc` for Linux in `remote/hc`, which git ignores:
+
+```sh
+./remote/run.sh
+```
+
+On Linux, `node-pty` 1.1.0 compiled without a download, with the headers that come with Node (`npm_config_nodedir=/usr/local`), and the result ran on a system without a compiler. It has to be compiled on a system with the same `glibc` as the workspace, or an older one.
