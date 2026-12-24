@@ -51,15 +51,38 @@ for name do
 done`;
 const countRecords = `"$@" | tr -cd '\\000' | wc -c`;
 // The names are arguments, never text of the command. A link, a folder and a large file aren't read.
-const countNewLines = `for name do
+// Git counts all the files at once, from an index of its own in a temporary folder, where each name has the same
+// content that no file has. So an empty file is listed too, and a file that went away isn't taken for an empty one.
+// If Git can't count them all at once, it counts one by one, and only the file that failed is left without lines.
+const countNewLines = `folder=$(mktemp -d) || exit 1
+trap 'rm -rf "$folder"' EXIT
+trap 'exit 1' HUP INT TERM
+mkdir "$folder/objects" || exit 1
+given=$#
+for name do
   file="./$name"
-  if [ -L "$file" ] || [ ! -f "$file" ] || [ ! -r "$file" ] || [ "$(wc -c < "$file")" -gt ${newFileLimit} ]; then
-    echo
-    continue
-  fi
+  [ ! -L "$file" ] && [ -f "$file" ] && [ -r "$file" ] && set -- "$@" "$file"
+done
+shift "$given"
+[ $# -gt 0 ] || exit 0
+together() (
+  export GIT_INDEX_FILE="$folder/index" GIT_OBJECT_DIRECTORY="$folder/objects"
+  other=$(printf '%s' "$folder" | git hash-object -w --stdin) || exit 1
+  find "$@" -prune -type f -size -${newFileLimit + 1}c -print0 |
+    xargs -0 sh -c 'for file do printf "100644 %s\\\\t%s\\\\0" "$0" "\${file#./}"; done' "$other" |
+    git update-index -z --add --index-info &&
+    git diff-files -z --numstat --diff-filter=M --no-renames --no-ext-diff --no-textconv >"$folder/counted"
+)
+if together "$@"; then
+  cat "$folder/counted"
+  exit
+fi
+for file do
+  [ -f "$file" ] && [ -r "$file" ] && [ "$(wc -c < "$file")" -le ${newFileLimit} ] || continue
   numbers=$(git diff --no-index --numstat --no-ext-diff --no-textconv -- /dev/null "$file")
-  [ $? -gt 1 ] && echo && continue
-  printf '%s\\n' "\${numbers:-0	0}" | head -n 1 | cut -f 1,2
+  [ $? -gt 1 ] && continue
+  added=\${numbers:-0}
+  printf '%s\\t0\\t%s\\0' "\${added%%\t*}" "\${file#./}"
 done`;
 
 const kinds: Readonly<Record<string, FileChange["kind"]>> = { A: "added", D: "removed", M: "modified", R: "renamed", T: "typeChanged", U: "modified" };
@@ -97,6 +120,11 @@ function trackedLines(output: string): ReadonlyMap<string, FileChange["lines"]> 
     if (name !== undefined) lines.set(name, linesOf(`${added}\t${removed}`));
   }
   return lines;
+}
+
+// What Git says it removed is the content that the names had in the temporary index.
+function addedLines(output: string): ReadonlyMap<string, FileChange["lines"]> {
+  return new Map([...trackedLines(output)].map(([path, lines]) => [path, typeof lines === "string" ? lines : { added: lines.added, removed: 0 }]));
 }
 
 export function changesReader(terminals: Pick<Terminals, "run">) {
@@ -155,7 +183,7 @@ export function changesReader(terminals: Pick<Terminals, "run">) {
     const filtered = new Map(paths.map((_, index) => [attributes[index * 3] ?? "", attributes[index * 3 + 2] ?? ""] as const).filter(([, name]) => filters.includes(name)));
     // Without a program of SHA-256, a pointer of git-lfs can't be compared either.
     const provable = [...filtered.values()].includes("lfs") && (await run(["sh", "-c", "command -v sha256sum || command -v shasum"])).exitCode === 0;
-    const newLines = added.length === 0 ? [] : (await succeeded(["sh", "-c", countNewLines, "sh", ...added])).split("\n");
+    const newLines = addedLines(added.length === 0 ? "" : await succeeded(["sh", "-c", countNewLines, "sh", ...added]));
     const counted = trackedLines(numbers.output);
     // Only git-lfs says in the repository what the content is. With another filter, a change can't be told from none.
     const fileOf = ({ path, previousPath, kind }: Omit<FileChange, "lines">, lines: FileChange["lines"]): FileChange => {
@@ -166,7 +194,7 @@ export function changesReader(terminals: Pick<Terminals, "run">) {
 
     const files = [
       ...shown.map((file) => fileOf(file, counted.get(file.path) ?? "notCounted")),
-      ...added.map((path, index) => fileOf({ path, previousPath: null, kind: "added" }, linesOf(newLines[index] ?? ""))),
+      ...added.map((path) => fileOf({ path, previousPath: null, kind: "added" }, newLines.get(path) ?? "notCounted")),
     ];
     const all = (await total(difference("--name-only"), raw.isCut, tracked.length)) + (await total(newFiles, others.isCut, untracked.length));
     return { kind: "changes", files, leftOut: all - files.length };
