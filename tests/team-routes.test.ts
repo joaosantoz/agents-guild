@@ -5,6 +5,7 @@ import type { ConversationAnswer } from "../contract/conversation.ts";
 import type { NewBotAnswer, TeamView } from "../contract/team.ts";
 import type { ErrorAnswer } from "../contract/requests.ts";
 import { run } from "./running.ts";
+import { writeIn } from "./team-folders.ts";
 import { fakeSession, privateSession, realHc, type Session, until } from "./sessions.ts";
 
 const hc = realHc();
@@ -151,4 +152,42 @@ test("the server keeps the name of the user from the bots, and has the routes of
   assert.equal((await post("bots", bot("ant"))).status, 201);
   assert.equal((await post("bots/1/rename", { name: "zoe" })).code, "name_of_user");
   assert.equal((await post("inbox/calls/1/done")).code, "call_not_found");
+});
+
+test("the server sends the lines of the inbox with its own data, and each one leaves with its button", async (context) => {
+  const { folder, post, bot, states } = await teamServer(context, fakeSession(context));
+  const path = `${folder}/team/team.db`;
+  const inbox = () => states.at(-1)?.inbox?.lines ?? [];
+  const seen = async (...kinds: readonly string[]) => {
+    await post("bots/1/describe", { description: `sees ${kinds.join(" and ")}` });
+    await until(() => inbox().map(({ kind }) => kind).join() === kinds.join(), () => `, with ${JSON.stringify(inbox())}`);
+  };
+  ["maple", "pebble"].forEach((name) => mkdirSync(`${folder}/${name}`));
+  await post("bots", bot("maple"));
+  await post("bots", bot("pebble"));
+  await post("pause");
+  assert.equal((await post("bots/1/start")).status, 202);
+  const write = async (number: number, to: number) => post("messages", { request: `00000000-0000-4000-8000-00000000000${number}`, project: 1, to: [to], text: `message ${number}` });
+  assert.deepEqual([(await write(1, 1)).status, (await write(2, 1)).status, (await write(3, 2)).status], [201, 201, 201]);
+  const now = Date.now();
+  writeIn(path, "insert into mark (text, delivery, kind, sending_ms) values ('a', 1, 'message', 1)");
+  writeIn(path, `update delivery set state = 'finished', session = 1, mark = 'a', sending_ms = 1, ended_ms = ${now} where id = 1`);
+  writeIn(path, `insert into user_call (project, bot, delivery, paragraph, created_ms) values (1, 1, 1, '@zoe may I?', ${now})`);
+  writeIn(path, "insert into mark (text, delivery, kind, sending_ms) values ('b', 2, 'message', 1)");
+  writeIn(path, `update delivery set state = 'failed', reason = 'error of the model', session = 1, mark = 'b', sending_ms = 1, ended_ms = ${now} where id = 2`);
+  writeIn(path, "update bot set off_reason = 'terminal closed' where id = 2");
+  writeIn(path, `insert into pair_hold (first_bot, second_bot, held_ms) values (1, 2, ${now + 1})`);
+  writeIn(path, `update delivery set stuck_ms = ${now - 20 * 60_000} where id = 3`);
+  await seen("asks", "off", "waits", "failed", "pair");
+  const [asks, off, , failed] = inbox();
+  assert.deepEqual(asks, { kind: "asks", bot: 1, sinceMilliseconds: now, call: 1, calls: 1, place: { kind: "chat", delivery: 1 }, paragraph: "@zoe may I?" });
+  assert.equal(off?.kind === "off" && off.reason, "terminal closed");
+  assert.deepEqual(failed?.kind === "failed" && failed.failures, [{ delivery: 2, room: null, reason: "error of the model", text: "message 2" }]);
+
+  assert.equal((await post("inbox/calls/1/done")).status, 204);
+  await seen("off", "waits", "failed", "pair");
+  assert.equal((await post("inbox/deliveries/2/done")).status, 204);
+  await seen("off", "waits", "pair");
+  assert.equal((await post("bots/1/release-pair", { other: 2, heldAtMilliseconds: now + 1 })).status, 204);
+  await seen("off", "waits");
 });

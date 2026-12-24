@@ -5,7 +5,10 @@ import AgentList from "./agents/AgentList.vue";
 import { attentionText, receivedTimes, rowsOf, type AgentRow, type ReceivedTimes } from "./agents/rows.ts";
 import { saveSeenTurns, storedTurns, type SeenTurns } from "./agents/seen.ts";
 import { askServer, followServer, serverAt, type Connection } from "./connection.ts";
-import { chosenBot } from "./conversation/chosen.ts";
+import { chosenBot, showConversationOf } from "./conversation/chosen.ts";
+import { dropOldDrafts, type LiveOwners } from "./drafts.ts";
+import InboxSection from "./inbox/InboxSection.vue";
+import type { Place } from "./inbox/lines.ts";
 import { noticesOf } from "./notices.ts";
 import { isNew, saveTab, storedTab, type Tab } from "./rooms/seen.ts";
 import TaskForm from "./tasks/TaskForm.vue";
@@ -30,6 +33,7 @@ const terminals = shallowRef<readonly OpenTerminal[]>([]);
 const layout = ref<Layout>(1);
 const isTaskOpen = ref(false);
 const board = ref<"closed" | "shown" | "hidden">("closed");
+const wantedCard = shallowRef<{ readonly project: number; readonly number: number } | null>(null);
 const notes = ref<"closed" | "shown" | "hidden">("closed");
 const tab = ref<Tab>(storedTab(localStorage));
 const hasOpenedRooms = ref(tab.value === "rooms");
@@ -43,6 +47,13 @@ const local = computed(() => rows.value.filter(({ isRemote }) => !isRemote));
 const localAttention = computed(() => attentionText(local.value));
 const attention = computed(() => attentionText(rows.value));
 const notices = computed(() => noticesOf(connection.value, state.value));
+
+const draftOwners = computed(() => {
+  const team = state.value?.team;
+  if (team?.kind !== "ready") return null;
+  return JSON.stringify({ team: team.id, bots: team.bots.map(({ id }) => id), rooms: state.value?.rooms?.map(({ id }) => id) ?? null } satisfies LiveOwners);
+});
+watch(draftOwners, (owners) => owners && dropOldDrafts(JSON.parse(owners), () => localStorage, Date.now()));
 
 function show(next: ApplicationState): void {
   now.value = Date.now();
@@ -85,6 +96,21 @@ function open({ key, address, createdAtMilliseconds, title }: AgentRow): void {
   see();
 }
 
+const rowAt = (address: string) => rows.value.find((row) => row.address === address);
+
+const canOpen = (place: Place): boolean => place.kind !== "terminal" || rowAt(place.address) !== undefined;
+
+function openPlace(place: Place): void {
+  if (place.kind === "terminal") {
+    const row = rowAt(place.address);
+    return row && open(row);
+  }
+  choose("chats");
+  if (place.kind === "conversation") return showConversationOf(place.bot, place.target);
+  board.value = "shown";
+  wantedCard.value = { project: place.project, number: place.number };
+}
+
 function close(key: string): void {
   terminals.value = terminals.value.filter((terminal) => terminal.key !== key);
 }
@@ -122,6 +148,7 @@ onUnmounted(() => {
     <button type="button" :aria-pressed="tab === 'rooms'" @click="choose('rooms')">Rooms<span v-if="hasNewInRooms" class="attention"> new</span></button>
   </nav>
   <main v-if="state">
+    <InboxSection v-if="state.team" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" />
     <RoomsSection v-if="hasOpenedRooms && state.team" v-show="tab === 'rooms'" :team="state.team" :rooms="state.rooms" :is-shown="tab === 'rooms'" :ask="ask" @seen="seenRooms += 1" />
     <div v-show="tab === 'chats' || !state.team" class="chats">
       <TaskForm v-if="isTaskOpen" :ask="ask" :workspaces="state.workspaces" :now="now" @close="isTaskOpen = false" />
@@ -132,7 +159,7 @@ onUnmounted(() => {
         <p v-else-if="state.coder.kind === 'ready'" class="empty">No workspaces.</p>
         <p v-else class="empty">Unknown while Coder doesn't answer.</p>
       </section>
-      <BoardSection v-if="board !== 'closed' && state.team" v-show="board === 'shown'" :team="state.team" :mark="state.board" :is-shown="board === 'shown'" :ask="ask" />
+      <BoardSection v-if="board !== 'closed' && state.team" v-show="board === 'shown'" :team="state.team" :mark="state.board" :is-shown="board === 'shown'" :wanted="wantedCard" :ask="ask" />
       <NotesSection v-if="notes !== 'closed' && state.team" v-show="notes === 'shown'" :team="state.team" :mark="state.notes" :is-shown="notes === 'shown'" :now="now" :ask="ask" />
       <ConversationSection v-if="state.team && chosenBot !== null" :team="state.team" :ask="ask" />
       <TeamSection v-if="state.team" :team="state.team" :rows="rows" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :now="now" :ask="ask" @open="open" />

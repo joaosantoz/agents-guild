@@ -10,7 +10,7 @@ import RoomComposer from "./RoomComposer.vue";
 import { moveAfter } from "./scroll.ts";
 import { alreadyCalledText, authorName, callLine, removeText, roomNotice, turnLine } from "./text.ts";
 
-const { room, bots, requests } = defineProps<{ readonly room: RoomView; readonly bots: readonly BotView[]; readonly requests: RoomRequests }>();
+const { team, room, bots, requests } = defineProps<{ readonly team: string; readonly room: RoomView; readonly bots: readonly BotView[]; readonly requests: RoomRequests }>();
 
 const nearTheStart = 200;
 
@@ -131,7 +131,7 @@ watch(
     </div>
     <button v-if="hasNewBelow" type="button" @click="toEnd">New text below</button>
     <p v-for="turn in room.turns" :key="`${turn.bot} ${turn.message}`" class="details">{{ turnLine(turn, nameOf) }}</p>
-    <RoomComposer :room="room.id" :members="members" :name-of="nameOf" :is-off="isOff" :requests="requests" @sent="model.refresh(room.openCalls)" />
+    <RoomComposer :team="team" :room="room.id" :members="members" :name-of="nameOf" :is-off="isOff" :requests="requests" @sent="model.refresh(room.openCalls)" />
     <ConfirmDialog v-if="isRemoving" :title="`Remove ${room.name}?`" :warning="removeText(room)" text="The bots of the room stay in the team." action="Remove" back="Keep it" :refusal="null" :is-sending="false" @confirm="remove" @close="isRemoving = false" />
   </div>
 </template>

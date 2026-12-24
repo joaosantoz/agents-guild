@@ -21,6 +21,7 @@ export type EndedBadly = {
   readonly state: "failed" | "interrupted";
   readonly wasStopped: boolean;
   readonly reason: string;
+  readonly text: string;
   readonly endedAtMilliseconds: number;
 };
 

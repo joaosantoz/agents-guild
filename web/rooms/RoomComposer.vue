@@ -1,17 +1,20 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, shallowRef, watch } from "vue";
 import type { RoomCallsAnswer } from "../../contract/rooms.ts";
-import { saved, storedDraft, written } from "./draft.ts";
+import { keptDraft, notKeptText } from "../drafts.ts";
+import { createRoomDraft, type Draft } from "./draft.ts";
 import type { RoomRequests } from "./requests.ts";
 import { callsText, type NameOf } from "./text.ts";
 
-const { room, members, nameOf, isOff, requests } = defineProps<{ readonly room: number; readonly members: string; readonly nameOf: NameOf; readonly isOff: (bot: number) => boolean; readonly requests: RoomRequests }>();
+const { team, room, members, nameOf, isOff, requests } = defineProps<{ readonly team: string; readonly room: number; readonly members: string; readonly nameOf: NameOf; readonly isOff: (bot: number) => boolean; readonly requests: RoomRequests }>();
 const emit = defineEmits<{ sent: [] }>();
 
 const millisecondsAfterAKey = 150;
-const newId = () => crypto.randomUUID();
 
-const draft = shallowRef(storedDraft(room, localStorage, newId));
+const isKept = ref(true);
+const kept = keptDraft({ team, kind: "room", id: room }, () => localStorage, Date.now, (next) => (isKept.value = next));
+const actions = createRoomDraft(kept, () => crypto.randomUUID(), (next) => (draft.value = next));
+const draft = shallowRef<Draft>(actions.first);
 const calls = shallowRef<{ readonly text: string; readonly answer: RoomCallsAnswer } | null>(null);
 const problem = ref("");
 const isSending = ref(false);
@@ -36,7 +39,7 @@ async function askWhoAnswers(): Promise<void> {
 }
 
 function write(text: string): void {
-  draft.value = written(room, draft.value, text, localStorage, newId);
+  actions.write(text);
   problem.value = "";
   clearTimeout(timer);
   timer = setTimeout(askWhoAnswers, millisecondsAfterAKey);
@@ -52,7 +55,7 @@ async function send(): Promise<void> {
   const sent = await requests.send(room, { id: message.id, text: message.text, bots: expected.answer.bots });
   isSending.value = false;
   if (sent.kind === "done") {
-    draft.value = saved(room, draft.value, message, localStorage, newId);
+    actions.saved(message);
     emit("sent");
     return askWhoAnswers();
   }
@@ -61,12 +64,17 @@ async function send(): Promise<void> {
 }
 
 watch(() => members, askWhoAnswers, { immediate: true });
-onUnmounted(() => clearTimeout(timer));
+window.addEventListener("storage", kept.followOtherTab);
+onUnmounted(() => {
+  clearTimeout(timer);
+  window.removeEventListener("storage", kept.followOtherTab);
+});
 </script>
 
 <template>
   <form class="roomComposer" @submit.prevent="send">
     <textarea :value="draft.text" aria-label="Message to the room" rows="3" maxlength="20000" @input="write(($event.target as HTMLTextAreaElement).value)" @keydown.meta.enter="send" @keydown.ctrl.enter="send"></textarea>
+    <p v-if="!isKept" class="details" role="status">{{ notKeptText }}</p>
     <p v-if="preview" class="details" role="status">{{ preview }}</p>
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
     <button type="submit" :disabled="!canSend">Send</button>
