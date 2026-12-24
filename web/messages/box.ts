@@ -1,6 +1,7 @@
 import type { MessageAnswer, StopAnswer } from "../../contract/requests.ts";
 import type { AgentView } from "../../contract/state.ts";
 import type { Ask } from "../connection.ts";
+import type { KeptDraft } from "../drafts.ts";
 
 export type Box =
   | { readonly kind: "writing" | "sending" | "waiting" | "sent" }
@@ -32,9 +33,10 @@ const isReady = ({ status, heldBecause }: AgentView) => (status === "idle" || st
 
 const pathOf = ({ address }: Target, action: string) => `/api/agents/${encodeURIComponent(address)}/${action}`;
 
-export function createBox(ask: Ask, target: Target, newId: () => string, onBox: (box: Box) => void) {
-  let box: Box = { kind: "writing" };
-  let pending = { id: "", text: "" };
+export function createBox(ask: Ask, target: Target, draft: KeptDraft, newId: () => string, onBox: (box: Box) => void) {
+  const { first } = draft;
+  let box: Box = { kind: first.request === null ? "writing" : "unconfirmed" };
+  let pending = { id: first.request ?? "", text: first.text };
   let isAsking = false;
 
   const show = (next: Box) => {
@@ -42,15 +44,24 @@ export function createBox(ask: Ask, target: Target, newId: () => string, onBox: 
     onBox(next);
   };
 
+  const keepAsNew = () => draft.keep({ text: pending.text, request: null });
+
+  const showAnswer = (answer: Box) => {
+    if (answer.kind === "sent") draft.drop();
+    if (answer.kind === "waiting" || answer.kind === "refused") keepAsNew();
+    show(answer);
+  };
+
   async function deliver(): Promise<void> {
     isAsking = true;
+    draft.keep({ text: pending.text, request: pending.id });
     const request = { ...pending, createdAtMilliseconds: target.createdAtMilliseconds };
     const response = await ask(pathOf(target, "messages"), request).catch(() => null);
     const answer = (response?.ok ? await response.json().catch(() => null) : null) as MessageAnswer | null;
     isAsking = false;
-    if (answer) return show(answer);
+    if (answer) return showAnswer(answer);
     const isRefused = response !== null && response.status >= 400 && response.status < 500;
-    show(isRefused ? { kind: "refused", reason: "The server refused the request. Nothing was typed." } : { kind: "unconfirmed" });
+    showAnswer(isRefused ? { kind: "refused", reason: "The server refused the request. Nothing was typed." } : { kind: "unconfirmed" });
   }
 
   const post = async (action: string) => {
@@ -59,6 +70,11 @@ export function createBox(ask: Ask, target: Target, newId: () => string, onBox: 
   };
 
   return {
+    first: box,
+    write: (text: string): void => {
+      if (box.kind === "unconfirmed") pending = { ...pending, text };
+      draft.keep({ text, request: box.kind === "unconfirmed" ? pending.id : null });
+    },
     send: async (text: string): Promise<void> => {
       if (isAsking || box.kind === "waiting" || box.kind === "unconfirmed") return;
       pending = { id: newId(), text };
@@ -74,7 +90,9 @@ export function createBox(ask: Ask, target: Target, newId: () => string, onBox: 
       if (box.kind === "waiting" && !isAsking) show({ kind: "writing" });
     },
     release: async (): Promise<void> => {
-      if ((await post("release")) && box.kind === "unconfirmed") show({ kind: "writing" });
+      if (!(await post("release")) || box.kind !== "unconfirmed") return;
+      keepAsNew();
+      show({ kind: "writing" });
     },
     stop: async (): Promise<string> => {
       const response = await post("stop");

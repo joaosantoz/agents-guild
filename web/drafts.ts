@@ -1,5 +1,7 @@
 export type Draft = { readonly text: string; readonly request: string | null };
-export type DraftOwner = { readonly team: string; readonly kind: "bot" | "room"; readonly id: number };
+type TeamOwner = { readonly team: string; readonly kind: "bot" | "room"; readonly id: number };
+type TerminalOwner = { readonly kind: "terminal"; readonly address: string; readonly createdAtMilliseconds: number };
+export type DraftOwner = TeamOwner | TerminalOwner;
 export type LiveOwners = { readonly team: string; readonly bots: readonly number[]; readonly rooms: readonly number[] | null };
 type KeyChange = { readonly key: string | null; readonly oldValue: string | null; readonly newValue: string | null };
 export type KeptDraft = ReturnType<typeof keptDraft>;
@@ -8,10 +10,10 @@ export const notKeptText = "The browser didn't keep this text. It is lost if the
 
 const prefix = "agents-guild.draft.";
 const oldRoomPrefix = "agents-guild.room-draft.";
-const otherTeamsKeptForMilliseconds = 30 * 24 * 60 * 60 * 1000;
+const othersKeptForMilliseconds = 30 * 24 * 60 * 60 * 1000;
 const empty: Draft = { text: "", request: null };
 
-const keyOf = ({ team, kind, id }: DraftOwner) => `${prefix}${team}.${kind}.${id}`;
+const keyOf = (owner: DraftOwner) => prefix + (owner.kind === "terminal" ? `terminal.${owner.address} ${owner.createdAtMilliseconds}` : `${owner.team}.${owner.kind}.${owner.id}`);
 
 function parsed(raw: string | null): (Draft & { readonly changedAtMilliseconds: number }) | null {
   try {
@@ -71,12 +73,12 @@ export function keptDraft(owner: DraftOwner, storage: () => Storage, now: () => 
   };
 }
 
-export function dropOldDrafts({ team, bots, rooms }: LiveOwners, storage: () => Storage, nowMilliseconds: number): void {
-  const own = `${prefix}${team}.`;
-  const live = new Set([...bots.map((id) => keyOf({ team, kind: "bot", id })), ...(rooms ?? []).map((id) => keyOf({ team, kind: "room", id }))]);
+export function dropOldDrafts(owners: LiveOwners | null, storage: () => Storage, nowMilliseconds: number): void {
+  const own = owners && `${prefix}${owners.team}.`;
+  const live = new Set(owners && [...owners.bots.map((id) => keyOf({ team: owners.team, kind: "bot", id })), ...(owners.rooms ?? []).map((id) => keyOf({ team: owners.team, kind: "room", id }))]);
   const isOld = (key: string, raw: string | null): boolean => {
-    if (!key.startsWith(own)) return nowMilliseconds - (parsed(raw)?.changedAtMilliseconds ?? 0) > otherTeamsKeptForMilliseconds;
-    return !live.has(key) && (rooms !== null || !key.startsWith(`${own}room.`));
+    if (own === null || !key.startsWith(own)) return nowMilliseconds - (parsed(raw)?.changedAtMilliseconds ?? 0) > othersKeptForMilliseconds;
+    return !live.has(key) && (owners?.rooms !== null || !key.startsWith(`${own}room.`));
   };
   attempt(() => {
     const kept = storage();
