@@ -69,3 +69,8 @@ export function interruptionText(row: AgentRow | null, areAgentsLive: boolean): 
   if (row?.situation === "needsYou") return "Its agent is waiting for your answer, and will be interrupted.";
   return row?.situation === "withoutStatus" ? "The app doesn't know if its agent is working now." : null;
 }
+
+export function botWarning({ state, address }: BotView, rows: readonly AgentRow[], areAgentsLive: boolean): string | null {
+  if (state.kind === "off") return null;
+  return interruptionText(rows.find((row) => row.address === address) ?? null, areAgentsLive);
+}

@@ -4,7 +4,7 @@ import type { AgentView } from "../contract/state.ts";
 import type { BotProblem, BotState, BotView } from "../contract/team.ts";
 import { rowsOf } from "../web/agents/rows.ts";
 import { changeBot, closeLeftOver, createBot, saveDetails } from "../web/team/requests.ts";
-import { botText, canRemove, canTurnOff, canTurnOn, instructionsText, interruptionText } from "../web/team/text.ts";
+import { botText, botWarning, canRemove, canTurnOff, canTurnOn, instructionsText, interruptionText } from "../web/team/text.ts";
 
 const now = 100_000_000;
 const agent: AgentView = {
@@ -121,4 +121,12 @@ test("only what changed in the details is sent, and a refused name leaves the de
     await saveDetails(ask, 1, before, after);
     assert.deepEqual(asked.map((item) => (item as readonly unknown[])[0]), paths);
   }
+});
+
+test("without the connection to hc, a bot that may have a terminal says that nobody knows if it works", () => {
+  const unseen: BotView = { ...bot({ kind: "opening" }), address: null };
+  assert.match(String(botWarning(unseen, [], false)), /doesn't know/);
+  assert.equal(botWarning({ ...unseen, state: { kind: "off", reason: null } }, [], false), null);
+  assert.equal(botWarning(unseen, [], true), null);
+  assert.match(String(botWarning(bot({ kind: "ready" }), [rowOf({})], true)), /will be interrupted/);
 });

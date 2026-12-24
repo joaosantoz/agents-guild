@@ -9,7 +9,7 @@ import ConfirmDialog from "./ConfirmDialog.vue";
 import DetailsDialog from "./DetailsDialog.vue";
 import ProjectForm from "./ProjectForm.vue";
 import { changeBot, closeLeftOver, type Refusal, type Sent } from "./requests.ts";
-import { interruptionText } from "./text.ts";
+import { botWarning, interruptionText } from "./text.ts";
 
 type Question = { readonly kind: "turnOff" | "remove"; readonly bot: BotView } | { readonly kind: "close"; readonly terminal: LeftOverTerminal };
 
@@ -37,8 +37,7 @@ const asked = computed(() => {
     return { title: `Close the terminal ${address}?`, warning: interruptionText(rowAt(address), areAgentsLive), text: "This terminal belonged to a bot of the team, and no bot uses it now. The program in it ends.", action: "Close terminal" };
   }
   const { id, name } = current.bot;
-  const address = known.value?.bots.find((bot) => bot.id === id)?.address ?? null;
-  const warning = address === null ? null : interruptionText(rowAt(address), areAgentsLive);
+  const warning = botWarning(known.value?.bots.find((bot) => bot.id === id) ?? current.bot, rows, areAgentsLive);
   if (current.kind === "turnOff") return { title: `Turn off ${name}?`, warning, text: "Its terminal closes. The next time, it goes on with the same conversation.", action: "Turn off" };
   return { title: `Remove ${name}?`, warning, text: "It leaves the team and its terminal closes. Its folder and the files in it stay.", action: "Remove" };
 });
