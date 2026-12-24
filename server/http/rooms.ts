@@ -1,5 +1,6 @@
-import type { CallsChangedAnswer, RoomCallAnswer, RoomCallsAnswer, RoomMessageAnswer } from "../../contract/rooms.ts";
+import type { CallsChangedAnswer, NewRoomAnswer, RoomCallAnswer, RoomCallsAnswer, RoomMessageAnswer, RoomMessagesAnswer } from "../../contract/rooms.ts";
 import type { RoomMessages } from "../core/team/room-messages.ts";
+import type { RoomsPage } from "../core/team/rooms-page.ts";
 import { failure, failures } from "./answers.ts";
 import type { Answer, Route } from "./routes.ts";
 
@@ -9,6 +10,11 @@ type CallResult = ReturnType<RoomMessages["callAgain"]> | ReturnType<RoomMessage
 const roomNotFound = failure(404, "room_not_found", "This room doesn't exist anymore.");
 const callNotFound = failure(404, "call_not_found", "This call doesn't exist.");
 const requestReused = failure(409, "request_reused", "This identifier was already used for another message.");
+const done: Answer = { status: 204 };
+const botNotFound = failure(404, "bot_not_found", "This bot isn't in the project.");
+const nameTaken = failure(409, "name_taken", "Another room of this project has this name.");
+const invalidName = failure(400, "invalid_name", "This name can't be used. It can have up to 50 characters, without spaces at the ends or characters that don't show.");
+const twoPlaces = failure(400, "two_places", "Ask for what comes before a message or after one, not both.");
 const alreadyCalled: Answer = { status: 200, body: { kind: "alreadyCalled" } satisfies RoomCallAnswer };
 
 const callAnswers: Readonly<Record<CallResult["kind"], Answer>> = {
@@ -40,8 +46,49 @@ function save(rooms: RoomMessages, room: number, body: unknown): Answer {
   return { status: 409, body: { error, calls: result.calls } satisfies CallsChangedAnswer };
 }
 
-export function roomRoutes(rooms: RoomMessages): readonly Route[] {
+function roomRoute(method: Route["method"], end: string, answer: (room: number, asked: { readonly fields: Fields; readonly query: URLSearchParams; readonly bot: number | null }) => Answer): Route {
+  return {
+    method,
+    pattern: `/api/rooms/:room${end}`,
+    answer: ({ parameters, query, body }) => {
+      const room = numberIn(parameters["room"]);
+      return room ? answer(room, { fields: fieldsOf(body), query, bot: numberIn(parameters["bot"]) }) : roomNotFound;
+    },
+  };
+}
+
+function read(page: RoomsPage, room: number, query: URLSearchParams): Answer {
+  const [before, after] = [query.get("before"), query.get("after")];
+  if (before !== null && after !== null) return twoPlaces;
+  const given = before ?? after;
+  const message = given === "0" ? 0 : numberIn(given ?? "");
+  if (given !== null && message === null) return failure(400, "invalid_place", "This isn't the number of a message.");
+  const kind = before === null ? "after" : "before";
+  const part = page.part(room, message === null ? { kind: "newest" } : { kind, message });
+  return part ? { status: 200, body: part satisfies RoomMessagesAnswer } : roomNotFound;
+}
+
+function create(page: RoomsPage, { project, name, members }: Fields): Answer {
+  if (!isId(project) || typeof name !== "string" || !areBots(members)) return failures.invalidBody;
+  const result = page.create({ project, name, members });
+  if (result.kind === "created") return { status: 201, body: { id: result.id } satisfies NewRoomAnswer };
+  return { projectNotFound: failure(404, "project_not_found", "This project doesn't exist."), invalidName, nameTaken, botNotFound }[result.kind];
+}
+
+function roomPageRoutes(page: RoomsPage): readonly Route[] {
   return [
+    { method: "POST", pattern: "/api/rooms", answer: ({ body }) => create(page, fieldsOf(body)) },
+    roomRoute("GET", "/messages", (room, { query }) => read(page, room, query)),
+    roomRoute("POST", "/rename", (room, { fields: { name } }) => (typeof name === "string" ? { renamed: done, invalidName, nameTaken, notFound: roomNotFound }[page.rename(room, name)] : failures.invalidBody)),
+    roomRoute("POST", "/remove", (room) => ({ removed: done, notFound: roomNotFound })[page.remove(room)]),
+    roomRoute("POST", "/members", (room, { fields: { bot } }) => (isId(bot) ? { added: done, alreadyMember: done, roomNotFound, botNotFound }[page.addMember(room, bot)] : failures.invalidBody)),
+    roomRoute("POST", "/members/:bot/remove", (room, { bot }) => (bot ? { removed: done, notFound: callAnswers.notMember }[page.removeMember(room, bot)] : callAnswers.notMember)),
+  ];
+}
+
+export function roomRoutes(rooms: RoomMessages, page: RoomsPage): readonly Route[] {
+  return [
+    ...roomPageRoutes(page),
     {
       method: "POST",
       pattern: "/api/rooms/:room/calls",
