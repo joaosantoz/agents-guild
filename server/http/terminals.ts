@@ -67,7 +67,7 @@ export function createTerminalSockets(viewOf: ReturnType<typeof viewsOf>): Termi
     socket.on("message", (data, isBinary) => {
       const input = inputOf(data, isBinary);
       if (input === null) return socket.close(1008);
-      if (input.type === "input") return void (hasOutput && attachment?.write(input.data));
+      if (input.type === "input") return void (hasOutput && !isPaused && attachment?.write(input.data));
       const isFirst = size === null;
       size = { columns: input.columns, rows: input.rows };
       if (isFirst) return void start().catch(() => finish("lost"));

@@ -192,7 +192,7 @@ Each connection reads the terminal again and attaches only if it is still the on
 
 The terminal takes the size of the page that typed or got the focus last, so two pages of different sizes change it back and forth. The answers that xterm.js gives by itself about colors and the kind of terminal don't reach the program and don't change the size. A program that asked to know about the focus is told, as in any terminal. `Ctrl+\` detaches, and the page offers to connect again.
 
-When the browser is slow and 4 MiB wait to go out, the server stops reading the PTY until they leave.
+When the browser is slow and 4 MiB wait to go out, the server stops reading the PTY until they leave. Keys typed during that time are dropped, `Ctrl+C` too, because the screen they answer is behind. The page doesn't say so.
 
 A real browser test measured 200 letters in each case, on a Mac with a Chrome without a window at 60 Hz, `hc` on the same machine, keys 30 to 120 ms apart. The time goes from the key until the screen of the page has the letter. The flood was 4.4 MB a second in one of the four terminals.
 

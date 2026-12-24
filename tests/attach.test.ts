@@ -89,3 +89,18 @@ test("real hc: an attach says why it ended", { skip }, async (context) => {
   const late = attached(context, session, address);
   await until(() => late.view.ended === "finished");
 });
+
+test("real hc: a size that changes while the attach is closing its PTY is ignored", { skip }, async (context) => {
+  const { session, address } = started(context, ["/bin/cat"]);
+  for (let round = 0; round < 5; round += 1) {
+    const { view, attachment } = attached(context, session, address);
+    await until(() => view.text.includes("\u001b[2J"));
+    attachment.write("\u001c");
+    const limit = Date.now() + 8000;
+    while (!view.ended && Date.now() < limit) {
+      attachment.resize({ columns: 80 + (Date.now() % 2), rows: 24 });
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.equal(view.ended, "detached");
+  }
+});

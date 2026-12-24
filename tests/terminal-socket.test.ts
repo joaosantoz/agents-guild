@@ -184,7 +184,7 @@ test("the end of the attach tells the page why", async () => {
   assert.deepEqual([browser.sent, browser.closedWith], [[closed("detached")], 1000]);
 });
 
-test("the PTY stops while 4 MiB wait to go out, only for that page", async () => {
+test("while 4 MiB wait to go out the PTY stops and keys are dropped, only for that page", async () => {
   const { attached, connect } = served();
   const [slow, fast] = [await connect(), await connect()];
   slow.says(size);
@@ -200,8 +200,11 @@ test("the PTY stops while 4 MiB wait to go out, only for that page", async () =>
   second.options.onOutput(Uint8Array.of(4));
   slow.flushes[0]?.();
   assert.deepEqual([first.calls, second.calls], [["pause"], []]);
+  slow.says({ type: "input", data: "\r" });
+  assert.deepEqual(first.calls, ["pause"]);
   slow.bufferedAmount = 0;
   slow.flushes[1]?.();
   slow.flushes[2]?.();
-  assert.deepEqual(first.calls, ["pause", "resume"]);
+  slow.says({ type: "input", data: "y" });
+  assert.deepEqual(first.calls, ["pause", "resume", ["write", "y"]]);
 });

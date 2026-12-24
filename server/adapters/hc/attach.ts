@@ -32,7 +32,14 @@ export function attachTerminal({ command, environment }: HcOptions, isLive: () =
   };
   return {
     write: (text) => whileRunning(() => terminal.write(text)),
-    resize: ({ columns, rows }) => whileRunning(() => terminal.resize(columns, rows)),
+    resize: ({ columns, rows }) =>
+      whileRunning(() => {
+        try {
+          terminal.resize(columns, rows);
+        } catch (error) {
+          if (!(error instanceof Error && error.message.includes("EBADF"))) throw error;
+        }
+      }),
     pause: () => whileRunning(() => terminal.pause()),
     resume: () => whileRunning(() => terminal.resume()),
     close: () =>
