@@ -7,7 +7,7 @@ type Call = { readonly id: string; readonly name: string };
 type Part = { readonly node: Node; readonly message: Message };
 
 const longestText = 1024 * 1024;
-const longestScan = 64 * longestText;
+export const longestScan = 64 * longestText;
 const start = "start";
 
 const isMissing = (error: unknown) => error instanceof Error && "code" in error && error.code === "ENOENT";
@@ -50,13 +50,13 @@ function entriesOf(part: Part, titles: ReadonlyMap<string, string>): readonly En
   return [...reply, ...steps, ...ending];
 }
 
-async function partsFrom(snapshot: Snapshot, nodes: readonly Node[]): Promise<readonly (Part | null)[]> {
+async function partsFrom(snapshot: Snapshot, nodes: readonly Node[], scanLimit: number): Promise<readonly (Part | null)[]> {
   const parts: (Part | null)[] = [];
   let scanned = 0;
   let length = 0;
   for (const node of nodes) {
     scanned += node.bytes;
-    if (parts.length && scanned > longestScan) break;
+    if (parts.length && scanned > scanLimit) break;
     const message = snapshot.message(node);
     const size = message?.text.length ?? 0;
     if (size && length && length + size > longestText) break;
@@ -67,12 +67,12 @@ async function partsFrom(snapshot: Snapshot, nodes: readonly Node[]): Promise<re
   return parts;
 }
 
-async function readFrom(snapshot: Snapshot, session: Session, position: string | null): Promise<Reading> {
+async function readFrom(snapshot: Snapshot, session: Session, position: string | null, scanLimit: number): Promise<Reading> {
   const last = nodeAt(position);
   const chain = await snapshot.chain(session);
   const index = chain.findIndex(({ id }) => id === last);
   const nodes = chain.slice(index + 1);
-  const read = await partsFrom(snapshot, nodes);
+  const read = await partsFrom(snapshot, nodes, scanLimit);
   const parts = read.filter((part) => part !== null);
   const calls = parts.flatMap(({ message }) => callsOf(message.calls).map(({ id }) => id));
   const titles = calls.length ? snapshot.titles(session, calls) : new Map<string, string>();
@@ -91,7 +91,7 @@ async function arrivalOf(snapshot: Snapshot, session: Session, mark: string): Pr
   return null;
 }
 
-export function createDevinConversations(home: string): Conversations {
+export function createDevinConversations(home: string, scanLimit = longestScan): Conversations {
   const path = join(home, ".local", "share", "devin", "cli", "sessions.db");
 
   return {
@@ -121,7 +121,7 @@ export function createDevinConversations(home: string): Conversations {
       return readDatabase(path, async (snapshot) => {
         const session = snapshot.sessions(folders).find(({ id }) => id === conversation);
         if (!session) throw new Error("The conversation isn't in the database of Devin");
-        return readFrom(snapshot, session, position);
+        return readFrom(snapshot, session, position, scanLimit);
       });
     },
   };

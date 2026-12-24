@@ -3,7 +3,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, re
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { createDevinConversations } from "../server/adapters/devin/conversations.ts";
+import { createDevinConversations, longestScan } from "../server/adapters/devin/conversations.ts";
 import { readDatabase } from "../server/adapters/devin/database.ts";
 import type { Entry } from "../server/core/ports/conversations.ts";
 import { turnOf } from "../server/core/team/turn.ts";
@@ -176,9 +176,11 @@ test("Devin: a reading sees one moment of the database, and doesn't hold it afte
   assert.deepEqual({ ...devin.database.prepare("pragma wal_checkpoint(truncate)").get() }, { busy: 0, log: 0, checkpointed: 0 });
 });
 
-test("Devin: a reading stops after 64 MB of outputs of tools, and the next one goes on", async (context) => {
-  const output = { role: "tool", content: "x".repeat(40 * 1024 * 1024) };
-  const { read } = world(context, nodesOf(output, output, user("last")));
+test("Devin: a reading stops after a limit of outputs of tools, which is 64 MB, and the next one goes on", async (context) => {
+  assert.equal(longestScan, 64 * 1024 * 1024);
+  const output = { role: "tool", content: "x".repeat(4000) };
+  const { home, folder } = world(context, nodesOf(output, output, user("last")));
+  const read = (position: string | null = null) => createDevinConversations(home, 6400).read(folder, "one", position);
   const first = await read();
   assert.deepEqual([first.entries, first.position, first.hasMore], [[], "after:1", true]);
   const next = await read(first.position);

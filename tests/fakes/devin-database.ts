@@ -24,6 +24,7 @@ export function openDevin(home: string, { isIndexed = true } = {}) {
       create table message_nodes (session_id text, node_id integer, parent_node_id integer, chat_message text, created_at integer, metadata text${isIndexed ? ", unique (session_id, node_id)" : ""});
       create table tool_call_state (session_id text, tool_call_id text, tool_call_json text, tool_call_update_json text);`);
   }
+  database.exec("pragma synchronous = off");
   const insert = database.prepare("insert into message_nodes values (?, ?, ?, ?, ?, ?)");
   return {
     database,
