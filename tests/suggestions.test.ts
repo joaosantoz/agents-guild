@@ -149,6 +149,7 @@ test("the list opens below the field, and above it when it doesn't fit and there
   assert.deepEqual(placeOf(field(600), 800, 300, false), { isAbove: true, height: 276 });
   assert.deepEqual(placeOf(field(600), 800, 100, false), { isAbove: false, height: 112 });
   assert.deepEqual([placeOf(field(100), 300, 300, false), placeOf(field(150), 300, 300, false)], [{ isAbove: false, height: 112 }, { isAbove: true, height: 142 }]);
+  assert.deepEqual(placeOf(field(632), 1000, 300, false), { isAbove: false, height: 276 });
   assert.equal(placeOf(field(-90), 5, 300, false).height, 7);
   assert.equal(placeOf(field(0), 80, 300, false).height, 0);
 });
