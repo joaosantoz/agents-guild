@@ -329,6 +329,11 @@ test("a search ends at the start of the conversation, at a problem, and after te
   for (let index = 1; index <= mostPartsBack; index += 1) await long.last().answer(withEntries([reply(`p${index}`)], `c/o${index}`));
   assert.equal(await tooLong, false);
   assert.equal(long.calls.length, 1 + mostPartsBack);
+  const tenth = world();
+  const inTheLast = search(tenth, "c/o0");
+  await settle();
+  for (let index = 1; index <= mostPartsBack; index += 1) await tenth.last().answer(withEntries([index === mostPartsBack ? received("a", 7) : reply(`p${index}`)], `c/o${index}`));
+  assert.equal(await inTheLast, true);
 });
 
 test("a search that another bot replaced finds nothing", async () => {
@@ -337,8 +342,10 @@ test("a search that another bot replaced finds nothing", async () => {
   const found = model.find(target);
   const first = last();
   void model.show(2);
+  await last().answer(withEntries([reply("b")], "c/o1"));
   await first.answer(withEntries([received("a", 7)], null));
   assert.equal(await found, false);
+  assert.deepEqual(last().position, null);
 });
 
 test("what came before can be asked for again after the start was reached", async () => {

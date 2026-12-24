@@ -14,6 +14,7 @@ const { team, ask } = defineProps<{ readonly team: NonNullable<TeamState>; reado
 const millisecondsBetweenReads = 2000;
 const nearTheEnd = 40;
 const nearTheStart = 200;
+const aboveFound = 12;
 
 const model = createConversationModel(conversationRequests(ask), shallowRef);
 const conversation = computed(() => model.conversation.value);
@@ -69,7 +70,7 @@ async function goTo(target: Target): Promise<void> {
   const element = area.value;
   const entry = element?.querySelector<HTMLElement>(".entry.found");
   if (!element || !entry) return;
-  element.scrollTop += entry.getBoundingClientRect().top - element.getBoundingClientRect().top;
+  element.scrollTop += entry.getBoundingClientRect().top - element.getBoundingClientRect().top - aboveFound;
   measure();
 }
 
