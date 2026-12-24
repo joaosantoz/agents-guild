@@ -1,5 +1,5 @@
 import { everyone, normalName } from "../ports/names.ts";
-import type { Author, DeliveryState } from "./delivery.ts";
+import type { Author, DeliveryState } from "../ports/deliveries.ts";
 import { namesIn, type WrittenName } from "./written-names.ts";
 
 export const deepestAnswer = 3;

@@ -1,15 +1,10 @@
+import type { Retries } from "../ports/deliveries.ts";
+
 const minute = 60 * 1000;
 const delays = [minute, 5 * minute];
 const longestDelay = 15 * minute;
 const mostPermanentFailures = 3;
 const longestDoubt = 6 * 60 * minute;
-
-export type Retries = {
-  readonly tries: number;
-  readonly nextAtMilliseconds: number | null;
-  readonly permanentFailures: number;
-  readonly unknownSinceMilliseconds: number | null;
-};
 
 export const noRetries: Retries = { tries: 0, nextAtMilliseconds: null, permanentFailures: 0, unknownSinceMilliseconds: null };
 

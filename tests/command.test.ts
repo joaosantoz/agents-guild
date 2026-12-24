@@ -17,6 +17,7 @@ import { commandInstructions } from "../server/core/team/instructions.ts";
 import { bytesOf, escaped, longestText, problemWithText, textToSend } from "../server/core/team/text.ts";
 import { longestName } from "../server/core/ports/names.ts";
 import { type CommandSocket, commandFileOf, openCommandSocket, socketPathOf } from "../server/http/command.ts";
+import { deliveryRules } from "../server/core/team/queue.ts";
 import { privateSession, realHc, type Session, until } from "./sessions.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 
@@ -42,7 +43,7 @@ const sessions = "insert into session (bot, opened_ms, address, terminal_created
 
 async function teamIn(context: TestContext, place = temporaryFolder(context), terminals?: Pick<Terminals, "read">): Promise<Team> {
   const folder = join(place, "team");
-  const team = await openTeam({ folder, now: () => 1 });
+  const team = await openTeam({ rules: deliveryRules, folder, now: () => 1 });
   const path = join(folder, "team.db");
   const programs = new Map<string, Program>();
   const log: string[] = [];
@@ -271,7 +272,7 @@ for (const moment of ["before", "after"]) {
     const place = temporaryFolder(context);
     const folder = join(place, "team");
     const terminals = join(place, "terminals.json");
-    const prepared = await openTeam({ folder, now: () => 1 });
+    const prepared = await openTeam({ rules: deliveryRules, folder, now: () => 1 });
     addBots(prepared.store, place);
     await prepared.close();
     writeIn(join(folder, "team.db"), sessions);
