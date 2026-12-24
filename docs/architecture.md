@@ -462,6 +462,25 @@ Each message has its calls, with the state and the reason of the delivery that h
 
 A room that was removed isn't in the state, and its messages can't be read by the page. Until bots answer in rooms, a call that waits says so in its reason.
 
+### Whose turn it is in a room
+
+Bots called by the same message answer one at a time, in the order of the call, so that each one reads the answers before its own. `turnsOf`, in `core/team/room-turns.ts`, decides it from the calls of a message, the time when the count began and the time now. The state of the page has the result for each room in `turns`:
+
+| Turn | When |
+| --- | --- |
+| `answering` | the message is being sent to the bot, or the bot has it and hasn't ended its turn |
+| `next` | the bot is the first of those that still have to answer |
+| `waits` | another bot called before it has the turn, or the count hasn't begun |
+| `passed` | the bot can't answer now, or had its 2 minutes, and the reason says which |
+
+- **A bot that is off, held or in another turn is passed over at once.** It takes no time from the next one, and answers when it can.
+- **Every other bot has 2 minutes.** They count from the end of the turn before it, or for the first bot from the message or the start of the count, the later one. Then the next bot goes too, even if this one is still answering.
+- **Only the oldest call of a delivery has a turn.** When one delivery carries calls of several messages, the later ones don't appear in `turns`, but the bots called after them still wait for that bot.
+
+Until bots answer in rooms, the count never begins. The page has the order and who was passed over, and no bot is `next`. The queue will ask the same function before it sends a call.
+
+A bot with a question open isn't passed over at once yet: it takes its 2 minutes.
+
 ### When a turn ends
 
 The queue reads the end of a turn after the agent stops, which in `hc` is `idle`, `done` or `error`. Claude Code reported `done` up to 239 ms before the last line of its conversation. So the queue waits until the conversation hasn't changed for 2 s. A turn without an end becomes `interrupted` only after 20 s. Both times are choices with a margin.

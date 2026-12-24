@@ -112,6 +112,7 @@ test("rooms and members change by the routes, an open page sees it at once, and 
   const waits = "bots don't answer in rooms yet";
   await until(() => shown()?.[1]?.[2] === 1);
   assert.deepEqual(shown(), [["plans", [1, 2], 0, []], ["new ideas", [1], 1, [[1, "waiting", waits]]]]);
+  assert.deepEqual(states.at(-1)?.rooms?.map(({ turns }) => turns), [[], [{ bot: 1, message: 1, kind: "passed", because: "botOff" }]]);
   const { messages, hasMore } = await get("2/messages");
   assert.deepEqual([messages, hasMore], [[{ id: 1, atMilliseconds: messages[0]?.atMilliseconds, author: { kind: "user", name: null }, text: "@ana", calls: [{ bot: 1, name: "ana", kind: "call", delivery: 1, state: "waiting", reason: waits, detail: null }] }], false]);
   assert.deepEqual([(await get("2/messages?after=1")).messages, (await get("2/messages?before=1")).messages, (await get("2/messages?before=2")).messages.length], [[], [], 1]);

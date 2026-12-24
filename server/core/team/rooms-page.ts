@@ -1,16 +1,21 @@
 import type { RoomPlace, RoomsPageStore, RoomSummary, SavedRoomLine } from "../ports/rooms-page.ts";
+import type { RoomTurnsStore } from "../ports/room-turns.ts";
 import type { RoomStore } from "../ports/rooms.ts";
+import { type RoomTurn, turnsOf } from "./room-turns.ts";
 
 export const mostLines = 50;
 const mostCharacters = 512 * 1024;
 const notBuiltYet = "bots don't answer in rooms yet";
+const notCountingYet = null;
 
 type Rooms = Pick<RoomStore, "createRoom" | "renameRoom" | "removeRoom" | "addMember" | "removeMember">;
 
 export type RoomPart = { readonly messages: readonly SavedRoomLine[]; readonly hasMore: boolean };
 
+export type RoomInState = RoomSummary & { readonly turns: readonly RoomTurn[] };
+
 export type RoomsPage = {
-  readonly summaries: () => readonly RoomSummary[] | null;
+  readonly summaries: () => readonly RoomInState[] | null;
   readonly part: (room: number, place: RoomPlace) => RoomPart | null;
   readonly create: (room: Parameters<Rooms["createRoom"]>[0]) => ReturnType<Rooms["createRoom"]>;
   readonly rename: Rooms["renameRoom"];
@@ -48,11 +53,16 @@ function linesThatFit(lines: readonly SavedRoomLine[]): readonly SavedRoomLine[]
   return firstOver === -1 ? lines : lines.slice(0, firstOver);
 }
 
-export function createRoomsPage(rooms: Rooms, store: RoomsPageStore, now: () => number): RoomsPage {
+export function createRoomsPage(rooms: Rooms, store: RoomsPageStore & RoomTurnsStore, now: () => number): RoomsPage {
   return {
     summaries: () => {
       try {
-        return store.summaries().map((room) => ({ ...room, openCalls: room.openCalls.map(explained) }));
+        const messages = Map.groupBy(store.turnMessages(), ({ room }) => room);
+        return store.summaries().map((room) => ({
+          ...room,
+          openCalls: room.openCalls.map(explained),
+          turns: (messages.get(room.id) ?? []).flatMap((message) => turnsOf(message, notCountingYet, now())),
+        }));
       } catch {
         return null;
       }
