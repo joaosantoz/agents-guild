@@ -25,6 +25,7 @@ export const reasonTexts = {
   leftRoom: "the bot left the room",
   joinedCall: "its message goes with another call of the room",
   notInRoom: "its message isn't in the room",
+  waitEnded: "the message that it told about left the queue",
   restored: "restored from a copy, may have been sent",
   restoredInDoubt: "restored from a copy",
 } as const satisfies Record<Extract<SendReport, { readonly kind: "refused" }>["reason"], string> & Readonly<Record<string, string>>;
@@ -111,6 +112,7 @@ export type DeliveryRules = {
   readonly cancelledByAuthor: Decide;
   readonly botRemoved: Decide;
   readonly sendDoubted: Decide;
+  readonly waitEnded: Decide;
   readonly textOfNotice: (notice: Notice, message: number, to: string) => string;
   readonly textOfOff: (name: string, reason: OffReason) => string;
   readonly pairWindowMilliseconds: number;
@@ -140,6 +142,13 @@ export type Listed = {
 
 export type Paused = { readonly sinceMilliseconds: number; readonly because: "user" | "firstStart"; readonly willGoOut: number };
 
+export type LongWait = { readonly delivery: number; readonly message: number; readonly author: number | null; readonly sinceMilliseconds: number | null; readonly isTold: boolean };
+
+export type LongWaitChanges = {
+  readonly since: readonly { readonly delivery: number; readonly sinceMilliseconds: number | null }[];
+  readonly notices: readonly { readonly bot: number; readonly deliveries: readonly number[]; readonly text: string }[];
+};
+
 export interface QueueStore {
   sentWith(bot: number, marks: readonly string[]): readonly Sent[];
   openOf(bot: number): readonly Delivery[];
@@ -151,6 +160,8 @@ export interface QueueStore {
   botOf(delivery: number): number | null;
   waitingAfter(delivery: number): readonly { readonly delivery: number; readonly bot: number; readonly isFromUser: boolean }[];
   line(bot: number, nowMilliseconds: number): Line;
+  longWaits(bot: number): readonly LongWait[];
+  saveLongWaits(changes: LongWaitChanges, nowMilliseconds: number): void;
   listed(bot: number, most: number): readonly Listed[];
   waitingOf(message: number): readonly { readonly delivery: number; readonly bot: number; readonly name: string }[];
   saveUserMessage(message: UserMessage, nowMilliseconds: number): { readonly kind: "saved"; readonly message: number } | { readonly kind: "botNotFound" | "requestReused" };

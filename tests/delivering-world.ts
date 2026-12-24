@@ -11,6 +11,7 @@ import type { ReportedStatus, SendReport, Session, Terminal } from "../server/co
 import { createDelivering, type Delivering, type DeliveringOptions } from "../server/core/team/delivering.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { labelsOf } from "../server/core/team/rules.ts";
+import { followLongWaits } from "../server/core/team/long-waits.ts";
 import { createSessions } from "../server/core/team/sessions.ts";
 import { createTeamQueue, type TeamQueue } from "../server/core/team/team-queue.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
@@ -61,6 +62,8 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   let team: OpenTeam | null = null;
   let delivering: Delivering | null = null;
   let actions: TeamQueue | null = null;
+  let followWaits: (() => { readonly stop: () => void }) | null = null;
+  const link = { isConnected: true };
   const released: string[] = [];
   let changes = 0;
   let runs = 0;
@@ -124,6 +127,8 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
       newRun: () => `run${(runs += 1)}`,
       after,
     });
+    const { changed } = actions;
+    followWaits = () => followLongWaits({ sight, sessions, queue, terminals: () => terminals.live(), isConnected: () => link.isConnected, now: () => clock.now, after, onTold: changed, onError: (error) => void errors.push(String(error)) });
   }
 
   async function stop(): Promise<void> {
@@ -161,7 +166,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
 
   return {
     clock, terminals, conversations, errors, typed, uses, boxes, broken, during, timers, start, stop, settle, look, tell, status, openBot, terminalOf, path,
-    team: opened, loop, released, changes: () => changes, queue: () => actions ?? assert.fail(), talk: (bot: number) => talk(placeOf(bot)),
+    link, followWaits: () => (followWaits ?? assert.fail())(), team: opened, loop, released, changes: () => changes, queue: () => actions ?? assert.fail(), talk: (bot: number) => talk(placeOf(bot)),
     lookAtAll: async () => {
       loop().lookAtAll();
       await settle();
