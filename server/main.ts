@@ -17,6 +17,7 @@ import { ConfigurationError, readConfiguration, type Configuration } from "./con
 import { followAgents } from "./core/agents/live.ts";
 import { createChanges } from "./core/tasks/changes.ts";
 import { createTasks } from "./core/tasks/tasks.ts";
+import { announced, createBoardPage } from "./core/team/board-page.ts";
 import { createBotCreation } from "./core/team/bots.ts";
 import { createTeamCommand } from "./core/team/command.ts";
 import { createMessages } from "./core/messages/messages.ts";
@@ -37,6 +38,7 @@ import { readPage, type Page } from "./http/page.ts";
 import { workspaceRoutes } from "./http/workspaces.ts";
 import { createAccess, startServer } from "./http/server.ts";
 import { applicationStateOf, createStateSource } from "./http/state.ts";
+import { boardRoutes } from "./http/board.ts";
 import { changesRoutes } from "./http/changes.ts";
 import { taskRoutes } from "./http/tasks.ts";
 import { roomRoutes } from "./http/rooms.ts";
@@ -145,7 +147,7 @@ async function start(path: string): Promise<void> {
   const page = await builtPage();
   const team = await teamOf(configuration.team);
   const access = createAccess(configuration.allowedOrigins);
-  const source = createStateSource({ read: () => applicationStateOf(liveAgents, liveWorkspaces, readTeam?.()), after });
+  const source = createStateSource({ read: () => applicationStateOf(liveAgents, liveWorkspaces, readTeam?.(), boardPage?.revision()), after });
   const terminals = createTerminals({ command: configuration.hc, environment: process.env });
   const links = createLinks({ terminals, now: () => performance.now(), after });
   const messages = createMessages({ terminals, agents, answers: links.answers, isReachable: (machine) => machine === null || liveAgents.machineState(machine) === "connected", onChange: source.changed });
@@ -165,13 +167,16 @@ async function start(path: string): Promise<void> {
   const programs = programsOf(configured);
   const liveTeam = configuration.team && team && createTeam({ folder: configuration.team.folder, team, terminals, agents, programs, live: () => liveAgents.terminals(), onChange: source.changed });
   const readTeam = liveTeam && createTeamReader(liveTeam, [...programs.keys()], writeLog);
+  const board = team && announced(team.board, source.changed);
+  const boardPage = team && board && createBoardPage({ store: board, pageStore: team.boardPage, projects: team.store.projects, botsOf: team.store.bots, now: Date.now });
   const commandSocket =
     configuration.team &&
     team &&
+    board &&
     (await openCommandSocket({
       folder: configuration.team.folder,
       client: fileURLToPath(new URL("command/team.ts", import.meta.url)),
-      command: createTeamCommand({ store: team.store, sessions: team.sessions, terminals, processes: createProcesses(), board: team.board, now: Date.now }),
+      command: createTeamCommand({ store: team.store, sessions: team.sessions, terminals, processes: createProcesses(), board, now: Date.now }),
       log: writeLog,
     }).catch((error: unknown) => {
       throw startErrorOf(error);
@@ -180,7 +185,7 @@ async function start(path: string): Promise<void> {
     port: configuration.port,
     access,
     page,
-    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(liveTeam ? teamRoutes(liveTeam) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs })), ...roomRoutes(createRoomMessages(team.rooms, Date.now))] : [])],
+    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(liveTeam ? teamRoutes(liveTeam) : []), ...(boardPage ? boardRoutes(boardPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs })), ...roomRoutes(createRoomMessages(team.rooms, Date.now))] : [])],
     sockets: [source.route, attached.route],
     log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
   }).catch((error: unknown) => {
