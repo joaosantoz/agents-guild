@@ -339,3 +339,12 @@ test("Droid: the conversation of a subagent isn't the one of the bot", async (co
     assert.ok(peakMebibytes - empty <= limit, `${action} used ${peakMebibytes - empty} MB`);
   }
 }));
+
+test("a conversation exists only as a file of that folder", async (context) => {
+  const { write, conversations, folder } = world(context, claude);
+  assert.equal(await conversations.exists(folder, "one"), false);
+  write("one", []);
+  assert.equal(await conversations.exists(folder, "one"), true);
+  assert.equal(await conversations.exists(`${folder}-other`, "one"), false);
+  await assert.rejects(conversations.exists(folder, "../one"));
+});

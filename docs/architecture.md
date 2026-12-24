@@ -68,6 +68,7 @@ flowchart TD
   lines -.-> ports
   git["adapters/git"] -->|implements| ports
   sqlite["adapters/sqlite"] -.->|implements| ports
+  files["adapters/files"] -.->|implements| ports
   main --> http
   main --> core
   main --> hc
@@ -77,18 +78,20 @@ flowchart TD
   main --> git
   main -.-> claude
   main -.-> sqlite
+  main -.-> files
 ```
 
 Dotted lines are the team, which comes after version 1.
 
 | Port | What the core asks of it | Adapter |
 | --- | --- | --- |
-| Terminals | the live list and its changes, which machines are reachable, [if a terminal can receive a message](#which-terminals-receive-messages), open, attach, type a message, interrupt, run a command on a machine | `hc` |
-| Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to resume it | `droid`, `devin`, and `claude` for the team |
-| Conversations | which conversation received a message and where in it, and what was written since a position, in parts | `claude`, `droid`, `devin` |
+| Terminals | the live list and its changes, which machines are reachable, [if a terminal can receive a message](#which-terminals-receive-messages), open, close, how a terminal ended, attach, type a message, interrupt, run a command on a machine | `hc` |
+| Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to begin a conversation with a chosen id and how to resume it | `droid`, `devin`, and `claude` for the team |
+| Conversations | which conversation received a message and where in it, what was written since a position, in parts, and if a conversation exists | `claude`, `droid`, `devin` |
 | Machines | the list, turn on, turn off, the date of deletion | `coder` |
 | Worktrees | check the base and the branch, create the worktree | `git`, which runs through the port of terminals |
 | Store | the queue, the rooms and the board of the team | `node:sqlite` |
+| Folders | the real path of the folder of a bot, and a new file in it that never replaces one that exists | `files` |
 
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
 - **An adapter may answer `unknown`.** Agents don't all show the same things, and the screen never turns `unknown` into "nothing".
@@ -114,7 +117,7 @@ server/
     team/                               (after version 1)
   adapters/
     hc/  coder/  droid/  devin/  git/
-    claude/  lines/  sqlite/            (after version 1)
+    claude/  lines/  sqlite/  files/    (after version 1)
 web/
   agents/  terminals/  tasks/  workspaces/
 tests/
@@ -282,6 +285,19 @@ The agent can start to work between the change of state and the send, so the cor
 - **`working`:** it types nothing, and the box waits again.
 - **`idle`:** it sends with `--if idle`. If the agent began to work, `hc` refuses with `status_mismatch` without typing, and the box waits again.
 - **`done`:** `hc` has no option for this state, and `--if idle` refuses it. An agent that starts to work by itself between this reading and the send still gets the message in the middle of a turn. The core can't tell this from an agent that started because of the message, so the user sees "sent". The queue of the team doesn't have this gap, because it looks for the mark of the delivery in the conversation.
+
+## Terminal of a bot
+
+A bot has at most one live terminal, because two agents in one folder would write the same memory.
+
+- **The name of the terminal is fixed**: `bot-`, the first 8 characters of the id of the team, and the id of the bot. `hc` refuses a second live terminal with the same name. When 8 requests for one name arrived together, `hc` opened one and refused the other 7, in each of 5 rounds. So a terminal that opens late, after its answer was lost, can't live beside a new one of the same bot.
+- **The session is saved before the terminal opens**, and its id goes in the label `guild.session`. A server that died between the two finds the terminal by that label. It looks for 10 s before it ends the session.
+- **Another agent in the folder stops the opening**, also in a folder inside it or in one that contains it. The comparison uses real paths, without links. A shell without an agent doesn't count. An agent outside `hc` isn't seen.
+- **The server closes only its own terminals.** Before that, it reads the terminal again and compares `address`, `created_ms` and both labels with the session. `hc kill` takes no condition, so a change between the reading and the `kill` isn't seen.
+- **Only a proof ends a session**: `hc` says that the terminal finished or doesn't exist, or the address has another `created_ms`. An `hc` that doesn't answer proves nothing.
+- **A bot goes back only to its own conversation**, the one saved in its last session, and only if the file exists. The server never takes the newest conversation of the folder.
+
+Until [gate G2](plan.md#g2-messages-survive-a-stop-of-the-workspace), only Claude Code can be a bot.
 
 ## Queue of the team
 

@@ -42,7 +42,7 @@ export interface Store {
   createBot(
     bot: NewBot,
     nowMilliseconds: number,
-  ): { readonly kind: "created"; readonly id: number } | { readonly kind: "projectNotFound" | "nameTaken" | "descriptionTooLong" | "folderNotFound" | "folderTaken" | "folderOfRemovedBot" };
+  ): { readonly kind: "created"; readonly id: number } | { readonly kind: "projectNotFound" | "nameTaken" | "descriptionTooLong" | "folderNotFound" | "folderOfTeam" | "folderTaken" | "folderOverlapsBot" | "folderOfRemovedBot" };
   renameBot(id: number, name: string): "renamed" | "nameTaken" | "notFound";
   describeBot(id: number, description: string): "described" | "descriptionTooLong" | "notFound";
   removeBot(id: number, nowMilliseconds: number): "removed" | "sending" | "notFound";

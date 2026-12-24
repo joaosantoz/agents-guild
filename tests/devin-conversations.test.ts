@@ -126,11 +126,13 @@ test("Devin: without a database there are no conversations, and one that can't b
   devin.database.close();
   const other = createDevinConversations(`${home}/other`);
   assert.equal(await other.find(folder, "one", since), null);
+  assert.deepEqual([await other.exists(folder, "one"), await conversations.exists(folder, "one"), await conversations.exists(folder, "two"), await conversations.exists(home, "one")], [false, true, false, false]);
   await assert.rejects(other.read(folder, "one", null), { code: "ENOENT" });
   assert.equal(existsSync(`${home}/other`), false);
   if (process.getuid?.() === 0) return;
   chmodSync(devinPath(home), 0);
   await assert.rejects(conversations.find(folder, "one", since), { code: "EACCES" });
+  await assert.rejects(conversations.exists(folder, "one"), { code: "EACCES" });
 });
 
 test("Devin: a busy database is an error after a short wait", async (context) => {
