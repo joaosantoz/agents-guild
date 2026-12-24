@@ -105,6 +105,26 @@ test("a message sent again from the list of the bot is followed to its last deli
   assert.deepEqual(shown(), [[3, ...sent], [2, "cancelled", null, []], [1, ...sent]]);
 });
 
+test("a message for two bots, sent again to one of them, can still be sent to the other", async (context) => {
+  const { open } = await teamWith(context, `${people}
+    insert into message (project, author, text, created_ms) values (1, 'user', 'for both', 1);
+    insert into delivery (message, project, bot) values (1, 1, 1), (1, 1, 2);${asCopy}`);
+  const { restored } = await open();
+  restored.send(1);
+  assert.deepEqual(restored.part(1, null)?.messages.map(({ bot, now: { state }, cannotSendBecause }) => [bot, state, cannotSendBecause]), [["bia", "cancelled", null], ["ana", "waiting", "alreadySent"]]);
+});
+
+test("a call of a room keeps its own state when the same message calls the bot again", async (context) => {
+  const { path, open } = await teamWith(context, `${people}
+    insert into room (project, name, created_ms) values (1, 'plans', 1);
+    insert into member (room, project, bot, position, joined_after, seen) values (1, 1, 1, 0, 0, 0);
+    insert into message (project, author, text, created_ms, room) values (1, 'user', '@ana x', 1, 1);
+    insert into delivery (message, project, bot, room) values (1, 1, 1, 1);${asCopy}`);
+  const { restored } = await open();
+  writeIn(path, "insert into delivery (message, project, bot, room) values (1, 1, 1, 1)");
+  assert.deepEqual(restored.part(1, null)?.messages.map(({ now: { state }, cannotSendBecause }) => [state, cannotSendBecause]), [["cancelled", "roomsWithoutAnswers"]]);
+});
+
 test("a failure while a message is sent again saves nothing", async (context) => {
   const { path, open } = await teamWith(context, `${people}${messages}${asCopy}; create trigger broken before update of sent_again on restored_delivery begin select raise(abort, 'stopped'); end;`);
   const { restored } = await open();

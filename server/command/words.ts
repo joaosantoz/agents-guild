@@ -1,4 +1,5 @@
 import { type AskedOnBoard, boardActionOf, boardText, visible } from "./board-words.ts";
+import { noteActionOf, noteText } from "./note-words.ts";
 import type { CommandAction, CommandAnswer, CommandDelivery, CommandMessage } from "../../contract/command.ts";
 
 export const usage = `Usage:
@@ -7,6 +8,9 @@ export const usage = `Usage:
   team message BOT[,BOT...] < FILE
   team message list
   team message cancel MESSAGE
+  team note list [--after NOTE]
+  team note add "TEXT"
+  team note remove NOTE
   team board             (shows how to use the board)
 `;
 
@@ -20,6 +24,7 @@ export function actionOf(words: readonly string[]): Asked | null {
     const asked = boardActionOf(words.slice(1));
     return asked && { kind: "board", ...asked };
   }
+  if (command === "note") return noteActionOf(words.slice(1));
   if (others.length) return null;
   if (command === "bots") return first === undefined ? { kind: "bots" } : null;
   if (command !== "message" || first === undefined) return null;
@@ -44,6 +49,7 @@ export function textOf(answer: CommandAnswer): string {
   if (answer.kind === "saved") return `Message ${answer.message} is saved. ${answer.deliveries.map(deliveryText).join(", ")}`;
   if (answer.kind === "cancelled") return `Cancelled for ${answer.bots.join(", ")}.`;
   if (answer.kind === "messages") return answer.messages.map(messageText).join("\n") || "You sent no message.";
+  if (answer.kind === "notes" || "note" in answer) return visible(noteText(answer));
   if (answer.kind !== "bots") return boardText(answer);
   return answer.bots.map(({ name, agent, description, isOn }) => `${name}  ${agent}  ${isOn ? "on" : "off"}${description && `  ${description}`}`).join("\n") || "There is no other bot in this project.";
 }

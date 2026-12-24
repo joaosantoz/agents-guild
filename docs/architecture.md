@@ -720,6 +720,24 @@ A bot runs `team board` in its terminal. The request takes [the same way as a me
 - `list` shows at most 50 cards, one per line, and says how many it left out. Cards in Doing come first, then To do, Backlog and Done.
 - The history in `show` has the comments whole. For the details and "done when" it says only that they changed. The text before and after appears for what changed since the approval.
 
+## Team notes
+
+A note is one line of up to 300 characters that every bot of a project can read, such as a decision or a fact about the work. Bots use `team note list`, `team note add` and `team note remove`. The request takes [the same way as a message](#how-a-bot-writes-to-another), so the server finds the bot and its project from the terminal.
+
+- **Only the user makes a decision.** A note of a bot always has that bot as its author, and the command has no option for a decision. The database refuses a decision written by a bot.
+- **A bot removes only its own notes.** The user can remove any of them. A removed note stays in the database, with who removed it and when. To correct a note, the bot removes it and adds another.
+- **What the user removed doesn't come back.** No bot of the project can add the same text again. The user can.
+- **Two notes with the same text can't be active.** The command answers with the number of the one that exists, so it is safe to repeat after a lost answer.
+- Two texts are the same when they differ only in spaces, capital letters, invisible characters or the way that Unicode writes a letter.
+- **A bot has at most 50 active notes.** Over that, the command says how many it has and how to remove one. The project has no limit, because a bot in a loop would then stop the others, which can't remove its notes.
+- **The notes of a removed bot stay active,** and the list shows its name with "(removed)". Only the user can remove them. A new bot with the same name is another bot.
+- A note or a bot of another project gets the same answer as one that doesn't exist.
+- A line break, a control character or one that changes the direction of the text is refused. Any other text is saved as it was written.
+
+The list has the decisions first and then the newest notes, 50 at a time. `team note list --after NOTE` shows what comes after that note, also when it was removed in the meantime.
+
+The notes aren't part of a delivery yet, and the page doesn't show them.
+
 ## Data of the team
 
 ```mermaid
@@ -727,6 +745,8 @@ erDiagram
   PROJECT ||--o{ BOT : has
   PROJECT ||--o{ ROOM : has
   PROJECT ||--o{ CARD : has
+  PROJECT ||--o{ NOTE : has
+  BOT |o--o{ NOTE : "writes or removes"
   BOT ||--o{ SESSION : "runs in"
   BOT ||--o{ MEMBER : is
   BOT |o--o{ MESSAGE : writes
@@ -858,6 +878,19 @@ erDiagram
     int sending_ms
     int arrived_ms
     int refused_ms "hc typed nothing"
+  }
+  NOTE {
+    int id PK
+    int project FK
+    text text
+    text same_as "the text as it is compared"
+    text author "user or bot"
+    int author_bot FK
+    int is_decision "only of the user"
+    int created_ms
+    int removed_ms
+    text removed_by "user or bot"
+    int removed_by_bot FK
   }
   CARD {
     int id PK
