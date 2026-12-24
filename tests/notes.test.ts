@@ -120,6 +120,16 @@ test("the notes of a removed bot stay, and a new bot with its name can't remove 
   assert.deepEqual(notes.remove(user, 1, 8), { kind: "removed" });
 });
 
+test("a session that ended meanwhile reads, saves and removes nothing", async (context) => {
+  const { notes, path, rows } = await place(context);
+  const ofAna = { kind: "session", session: 1 } as const;
+  notes.add(ofAna, newNote("Example"), mostNotesOfBot, 5);
+  writeIn(path, "update session set ended_ms = 6 where id = 1");
+  const before = rows();
+  assert.deepEqual([notes.list(ofAna, null, 50), notes.add(ofAna, newNote("x"), mostNotesOfBot, 7), notes.remove(ofAna, 1, 7)], [{ kind: "notACaller" }, { kind: "notACaller" }, { kind: "notACaller" }]);
+  assert.deepEqual(rows(), before);
+});
+
 test("no bot makes a decision, neither by the rules nor in the database", async (context) => {
   const { notes, path, rows, folder } = await place(context);
   assert.deepEqual(notes.add({ kind: "session", session: 1 }, newNote("x", true), mostNotesOfBot, 5), { kind: "onlyUserDecides" });
