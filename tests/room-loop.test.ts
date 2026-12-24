@@ -91,6 +91,7 @@ test("without hc nobody loses the turn, and its return begins the 2 minutes agai
   await receives(1);
   await advance(turnMilliseconds - 10_000);
   link.isConnected = false;
+  assert.equal(roomClock().isConnected, false);
   await askRooms();
   await advance(9 * turnMilliseconds);
   assert.deepEqual([passed(), roomClock().isConnected], [[], false]);
@@ -114,12 +115,15 @@ test("after the Mac wakes nobody loses the turn, also when a bot looks before th
 });
 
 test("a restart of the server doesn't begin the 2 minutes again", async (context) => {
-  const { advance, stop, start, passed, since, lookAtAll, askRooms, clock, receives } = await room(context);
+  const { advance, stop, start, passed, since, lookAtAll, askRooms, clock, receives, link } = await room(context);
   await receives(1);
   const first = since();
   await advance(turnMilliseconds - 5000);
   await stop();
+  link.isConnected = false;
   await start();
+  await askRooms();
+  link.isConnected = true;
   await lookAtAll();
   await askRooms();
   assert.equal(since(), first);
@@ -170,4 +174,25 @@ test("an error in the reading of the rooms is told, and the next look goes on", 
   sql("alter table elsewhere rename to room; alter table away rename to member");
   await advance(turnMilliseconds + beat);
   assert.equal(passed()[0], 1);
+});
+
+test("a look that finds nothing new wakes no bot, and the page hears of a turn lost while nobody can go", async (context) => {
+  const { askRooms, terminals, changes, advance, receives, status, passed } = await room(context);
+  await receives(1);
+  [2, 3].forEach((bot) => status(bot, "unknown"));
+  await advance(turnMilliseconds - 1);
+  const [reads, told] = [terminals.reads, changes()];
+  await askRooms();
+  assert.deepEqual([terminals.reads, changes()], [reads, told]);
+  await advance(1);
+  assert.deepEqual([passed(), changes()], [[1], told + 1]);
+});
+
+test("the count begins although no bot called can receive a message", async (context) => {
+  const world = await deliveringWorld(context, ["ana"]);
+  world.team().rooms.createRoom({ project: 1, name: "plans", members: [1] }, 1);
+  world.team().sessions.turnOff(1, null, world.clock.now);
+  writeInRoom(world.team().rooms, 1, "@ana", world.clock.now);
+  await world.askRooms();
+  assert.deepEqual(world.rows("select counting_since_ms from team"), [[world.clock.now]]);
 });
