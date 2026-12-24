@@ -22,6 +22,13 @@ export type RoomCallState = "waiting" | "sending" | "arrived" | "unconfirmed" | 
 
 type CallReason = { readonly reason: string | null; readonly detail: string | null };
 
+export type RoomTurnView = { readonly bot: number; readonly message: number } & (
+  | { readonly kind: "answering"; readonly untilMilliseconds: number | null }
+  | { readonly kind: "next"; readonly untilMilliseconds: number }
+  | { readonly kind: "waits"; readonly for: number | null; readonly untilMilliseconds: number | null }
+  | { readonly kind: "passed"; readonly because: "botOff" | "botHeld" | "inAnotherTurn" | "noAnswer" }
+);
+
 export type RoomView = {
   readonly id: number;
   readonly project: number;
@@ -30,6 +37,7 @@ export type RoomView = {
   readonly lastMessage: number;
   readonly lastCall: number;
   readonly openCalls: readonly (CallReason & { readonly bot: number; readonly delivery: number; readonly message: number; readonly state: RoomCallState; readonly waitingMessages: number })[];
+  readonly turns: readonly RoomTurnView[];
 };
 
 export type RoomCallView = CallReason & {
