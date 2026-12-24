@@ -177,7 +177,7 @@ test("a pause between the reading of the terminal and the claim stops the messag
   assert.deepEqual([world.terminals.sent.length, world.states()], [0, ["waiting"]]);
 });
 
-test("a pause says who made it and how many messages will go out, without the ones of rooms and of bots that are off", async (context) => {
+test("a pause says who made it and how many messages will go out, with the calls of rooms and without the ones of bots that are off", async (context) => {
   const world = await deliveringWorld(context, ["ana", "bia"]);
   world.write(inRoom);
   world.write("update bot set is_on = 0 where id = 2");
@@ -187,7 +187,7 @@ test("a pause says who made it and how many messages will go out, without the on
   world.queue().pause();
   write(world, "one", 1, 2);
   write(world, "two", 1);
-  assert.deepEqual(world.queue().view().pause, { sinceMilliseconds: now, because: "user", willGoOut: 2 });
+  assert.deepEqual(world.queue().view().pause, { sinceMilliseconds: now, because: "user", willGoOut: 3 });
   world.write("update team set paused_because = 'firstStart'");
   assert.equal(world.queue().view().pause?.because, "firstStart");
 });

@@ -324,7 +324,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules): Deli
         }),
 
       paused: () => {
-        const row = one("select paused_ms, paused_because, (select count(*) from delivery join bot on bot.id = delivery.bot where delivery.ended_ms is null and delivery.state = 'waiting' and delivery.room is null and bot.is_on = 1 and bot.removing_ms is null) as waiting from team where paused_ms is not null");
+        const row = one("select paused_ms, paused_because, (select count(*) from delivery join bot on bot.id = delivery.bot where delivery.ended_ms is null and delivery.state = 'waiting' and bot.is_on = 1 and bot.removing_ms is null) as waiting from team where paused_ms is not null");
         return row ? { sinceMilliseconds: Number(row["paused_ms"]), because: row["paused_because"] === "firstStart" ? "firstStart" : "user", willGoOut: Number(row["waiting"]) } : null;
       },
       pause: (nowMilliseconds) => write("update team set paused_ms = ?, paused_because = 'user'", nowMilliseconds),

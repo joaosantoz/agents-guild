@@ -472,7 +472,7 @@ The state of the team that the page receives has the pause and, for each bot wit
 - **A message that waits for another try can be tried now or given up.** "Try now" removes only the time, so a pause or a held terminal still stops it. "Give up" ends the message as failed.
 - **After two failed turns in a row, "Go on" lets the messages of bots reach that bot again.** It carries the time of the failure that the page showed, so a newer failure refuses it.
 - **"Release" lets the two bots of a held pair write again.** It carries the time of the hold, for the same reason.
-- **The calls of rooms wait,** because the answer of a turn can't be posted in the room yet. They let the direct messages behind them pass.
+- **A call that waits for its [turn in a room](#whose-turn-it-is-in-a-room)** lets the direct messages behind it pass.
 - **When the server stops, no new message begins.** Readings are left at once. A send that began has up to 12 s to answer, and only then the database closes.
 
 ### How a bot writes to another
@@ -515,8 +515,6 @@ The answer enters the room in the transaction that ends the delivery, so a stop 
 - **Text that the user types in the terminal after the turn ended begins another turn,** and its answer stays out of the room. Text typed while the bot still answers the room enters the same turn, so the last answer of that turn is posted even if it is about that text.
 - A delivery counts in the pair of each bot that called. It is held only when all its calls come from held pairs.
 
-The queue of the server still holds the calls of rooms, with a reason that the page shows.
-
 ### How the page writes in a room
 
 Before the send, `POST /api/rooms/ROOM/calls` answers which bots a text calls, by the same rule that saves the message. If the text has no name and the last bot that wrote left or was removed, the answer has its name and the reason. Bots that are off are in the list too, because their calls wait in the queue.
@@ -544,11 +542,11 @@ Each message has its calls, with the state and the reason of the delivery that h
 - A call that was cancelled while it waited has the delivery that was cancelled, with the reason. If the call was made again after a failed turn, it shows that turn as failed, and the user can make it again.
 - A call over the limit has no delivery until the user makes it.
 
-A room that was removed isn't in the state, and its messages can't be read by the page. Until bots answer in rooms, a call that waits says so in its reason.
+A room that was removed isn't in the state, and its messages can't be read by the page.
 
 ### Whose turn it is in a room
 
-The bots called in a room answer one at a time, in the order of the calls of all its messages, so that each one reads the answers before its own. A delivery has the place of its oldest call. `turnsIn`, in `core/team/room-turns.ts`, decides it inside the claim. The state of the page has the result for each room in `turns`:
+The bots called in a room answer one at a time, in the order of the calls of all its messages, so that each one reads the answers before its own. A delivery has the place of its oldest call. `turnsIn`, in `core/team/room-turns.ts`, decides it inside the claim, and `room-loop.ts` looks at it when something changes. The state of the page has the result for each room in `turns`:
 
 | Turn | When |
 | --- | --- |
@@ -560,11 +558,26 @@ The bots called in a room answer one at a time, in the order of the calls of all
 - **A bot loses the turn at once if it is off, held, in another turn or with a question open from other work.** A question inside its answer to the room doesn't count.
 - **Every other bot has 2 minutes.** They count from the latest of these: its call, the end of the turn before it, the last turn lost in the room, and the start of the count. Then the next bot goes too, even if this one is still answering. An answer that comes later enters the room when it arrives.
 - **A lost turn is saved in `mention.passed_ms`,** and the bot doesn't get it back when it is turned on or released. A new call that joins the same delivery doesn't reserve another turn.
-- **Bots that lost the turn go when nobody has it,** one at a time, in the order in which they lost it. Calls made before the loss go first. Calls made after it wait up to 10 s for each of these bots that is ready, so a busy room can't leave them behind forever. While one of them answers, the others wait 2 minutes at most.
+- **Bots that lost the turn go when nobody has it,** one at a time, in the order in which they lost it. Calls made before the loss go first. Calls made after it wait up to 10 s for each of these bots that is ready, so a busy room can't leave them behind forever. Each bot that lost the turn, ready or not, also adds 10 s to the 2 minutes of the calls made after its loss, so their limit doesn't move when one of them goes out or stops being ready. While one of them answers, the others wait 2 minutes at most.
 - **"Call again" and a call over the limit take a place at the end,** by the time when the user made them, in `mention.made_ms`.
-- **The start of the count is saved in `team.counting_since_ms`.** The first use saves it and the end of a pause moves it. A restart of the server doesn't, so restarts in a row can't delay the next bot. While the team is paused or `hc` is disconnected, no bot loses the turn.
+- **The start of the count is saved in `team.counting_since_ms`.** The first use saves it. The end of a pause moves it, and so does the return of `hc` or of a Mac that slept. A restart of the server doesn't, so restarts in a row can't delay the next bot. While the team is paused or `hc` is disconnected, no bot loses the turn.
 
-The turn holds only the messages of that room. Direct messages and other rooms go on. In the state of the page, the count never begins until the queue sends the calls of rooms, so no bot is `next` there.
+The turn holds only the messages of that room. Direct messages and other rooms go on.
+
+`room-loop.ts` has one timer for all rooms. While a room has an open call, it looks at the next time when a turn can change, or after 30 s, the earlier one. Each look saves the turns that were lost and wakes the bots that can go now, so a room goes on even when none of its bots is ready. If two looks are more than 60 s apart, the Mac slept. Until the next look, no claim takes a turn from a bot, and that look begins the count again.
+
+[probes/rooms-with-claude-code.mjs](probes/rooms-with-claude-code.mjs) runs the whole server with three bots in the real Claude Code 2.1.358 and a made-up API. The last version ran once with `SIGTERM` and once with `SIGKILL`, with the same result:
+
+| Case | Result |
+| --- | --- |
+| The user calls three bots, and the second answers `PASS` | the third reads the answer of the first. `PASS` isn't in the room |
+| Two bots call each other in every answer | three answers, and the third calls nobody |
+| A direct message between two calls, and text typed in the terminal | neither answer is in the room |
+| The user stops a turn with Esc | nothing is posted. The next bot went 17 and 18 ms after the turn was lost, and the stopped delivery became `interrupted` about 20 s later |
+| The server stops during a turn, and the turn ends without it | the answer is in the room once, and the next bot goes after it |
+| The first of two bots is off | the second answers. The first answers when it is turned on |
+
+The probe stops everything after 40 answers of the API, so a chain without an end can't go on. It doesn't wait for the 2 minutes of a silent bot, which only the tests cover.
 
 ### When a turn ends
 
@@ -920,7 +933,7 @@ The page shows one notice for each restore that cancelled something or left it i
 - **After that, the list shows the state of the new delivery.** It follows the message also when the user sends it again from the list of the bot. If the last one fails or is cancelled, this list doesn't send it a second time, and the user writes to the bot. If a later copy cancelled it, it is in the list of that copy.
 - **A message in doubt stays in the list of its bot,** where the user can send it again or cancel it.
 - **A removed bot has no button.** For a bot that is off, the message is saved and waits until the bot is on.
-- **A call of a room counts, but can't be sent again yet,** because bots don't answer in rooms. The list says when the bot left the room or the room was removed.
+- **A call of a room goes again as a new call,** with a place at the end of the line. It is refused while another call of that bot is open in the room, or if the user already made it again there. The list says when the bot left the room or the room was removed.
 
 A copy made before a "Send again" doesn't know about it, so the button comes back when that copy is restored. That is why the page always warns.
 
@@ -993,7 +1006,7 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 
 ## Repeating the tests
 
-The files are in [probes](probes/). Each one starts a private `hc` in a temporary folder and stops it at the end. The ones that use `hc` ran on macOS with `hc` 0.1.23 and Node 26.15. `claude-code.mjs`, `claude-conversations.mjs` and `queue-with-claude-code.mjs` need Claude Code, and use no account: they have their own home folder and a made-up API on the same computer. The terminal also ran on Debian with Node 24.24, with an earlier version of the same file.
+The files are in [probes](probes/). Each one starts a private `hc` in a temporary folder and stops it at the end. The ones that use `hc` ran on macOS with `hc` 0.1.23 and Node 26.15. `claude-code.mjs`, `claude-conversations.mjs`, `queue-with-claude-code.mjs` and `rooms-with-claude-code.mjs` need Claude Code, and use no account: they have their own home folder and a made-up API on the same computer. The terminal also ran on Debian with Node 24.24, with an earlier version of the same file.
 
 ```sh
 cd docs/probes
@@ -1007,6 +1020,7 @@ node queue-of-the-server.mjs
 node claude-code.mjs
 node claude-conversations.mjs
 node queue-with-claude-code.mjs
+node rooms-with-claude-code.mjs
 node refusals.mjs
 node one-owner.mjs
 ```
