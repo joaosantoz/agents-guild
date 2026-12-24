@@ -27,6 +27,7 @@ export type BaseAnswer = {
 };
 
 export type MessageRequest = {
+  readonly id: string;
   readonly createdAtMilliseconds: number;
   readonly text: string;
 };
@@ -36,6 +37,12 @@ export type MessageAnswer =
   | { readonly kind: "waiting" }
   | { readonly kind: "refused"; readonly reason: string }
   | { readonly kind: "unconfirmed" };
+
+export type TerminalRequest = {
+  readonly createdAtMilliseconds: number;
+};
+
+export type StopAnswer = { readonly kind: "pressed" } | { readonly kind: "unconfirmed" } | { readonly kind: "refused"; readonly reason: string };
 
 export type TurnOffRequest = {
   readonly agentsSeen: readonly AgentReference[];

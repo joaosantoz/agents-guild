@@ -230,3 +230,37 @@ test("without the built page, the error says to build it", (context) => {
     assert.doesNotMatch(log(), /private/);
   });
 });
+
+test("real hc: a message goes once to an agent that this server saw start, waits while it works, and Stop presses Esc", { skip: hc === null && "hc isn't installed" }, async (context) => {
+  const session = privateSession(context, hc ?? "");
+  const stand = `${session.folder}/droid`;
+  const takesOneMessage = `dd bs=1 count=14 of="$1" 2>/dev/null\n${statusCommand("working")}\nexec dd bs=1 >> "$1" 2>/dev/null`;
+  writeFileSync(stand, `#!/bin/sh\nstty raw -echo\n${statusCommand("idle")}\n${takesOneMessage}\n`);
+  chmodSync(stand, 0o755);
+  const start = (name: string) => String(JSON.parse(session.run("run", "--bg", "--json", "--no-parent", `--name=${name}`, "--", stand, `${session.folder}/${name}`)).address);
+  const received = (name: string) => (existsSync(`${session.folder}/${name}`) ? readFileSync(`${session.folder}/${name}`, "utf8") : "");
+  const earlier = start("earlier");
+  const { origin, token, states } = await run(context, session, { agents: { droid: [stand] } });
+  await until(() => states.at(-1)?.agents.length === 1);
+  const later = start("later");
+  const agentAt = (address: string) => states.at(-1)?.agents.find((agent) => agent.address === address);
+  await until(() => agentAt(later)?.status === "idle" && agentAt(earlier)?.status === "idle");
+  assert.deepEqual([agentAt(earlier)?.heldBecause, agentAt(later)?.heldBecause], ["serverStarted", null]);
+  const post = async (address: string, action: string, body: object = {}) => {
+    const createdAtMilliseconds = agentAt(address)?.createdAtMilliseconds;
+    const response = await fetch(`${origin}/api/agents/${address}/${action}`, { method: "POST", headers: { Origin: origin, Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ createdAtMilliseconds, ...body }) });
+    return response.status === 204 ? null : JSON.parse(await response.text()).kind;
+  };
+  const message = { id: "00000000-0000-4000-8000-000000000001", text: "example words" };
+  assert.equal(await post(earlier, "messages", message), "refused");
+  assert.equal(await post(later, "messages", { ...message, text: "a\u001b[201~b" }), "refused");
+  assert.deepEqual(await Promise.all([post(later, "messages", message), post(later, "messages", message)]), ["sent", "sent"]);
+  await until(() => received("later").includes("\r"));
+  assert.equal(received("later").split("example words").length, 2);
+  assert.equal(received("earlier"), "");
+  await until(() => agentAt(later)?.status === "working");
+  assert.equal(await post(later, "messages", { ...message, id: "00000000-0000-4000-8000-000000000002" }), "waiting");
+  assert.equal(await post(later, "stop"), "pressed");
+  await until(() => agentAt(later)?.heldBecause === "stopped" && received("later").endsWith("\u001b"));
+  assert.equal(received("later").split("example words").length, 2);
+});

@@ -1,5 +1,5 @@
 import { parseAddress } from "../ports/address.ts";
-import type { AttachOptions, Attachment, Terminals, TerminalSize } from "../ports/terminals.ts";
+import type { AttachOptions, Attachment, Session, Terminals, TerminalSize } from "../ports/terminals.ts";
 
 export type { Attachment, TerminalSize };
 
@@ -9,7 +9,7 @@ export type Attach = (size: TerminalSize, onOutput: AttachOptions["onOutput"]) =
 
 export type View = () => Promise<Attach | null>;
 
-export function viewsOf({ read, attach }: Pick<Terminals, "read" | "attach">): (address: string, createdAt: string) => View | null {
+export function viewsOf({ read, attach }: Pick<Terminals, "read" | "attach">, onKeys: (session: Session, keys: string) => void): (address: string, createdAt: string) => View | null {
   return (address, createdAt) => {
     const parsed = parseAddress(address);
     const createdAtMilliseconds = Number(createdAt);
@@ -17,7 +17,14 @@ export function viewsOf({ read, attach }: Pick<Terminals, "read" | "attach">): (
     return async () => {
       const terminal = await read(parsed);
       if (!terminal?.isLive || terminal.session.createdAtMilliseconds !== createdAtMilliseconds) return null;
-      return (size, onOutput) => attach(parsed, { size, historyLines, onOutput });
+      return (size, onOutput) => {
+        const attachment = attach(parsed, { size, historyLines, onOutput });
+        const write = (keys: string) => {
+          onKeys(terminal.session, keys);
+          attachment.write(keys);
+        };
+        return { ...attachment, write };
+      };
     };
   };
 }
