@@ -365,7 +365,7 @@ A prototype of this queue ran with a stand-in for the agent. It stopped while me
 | After the agent wrote it | finished | interrupted |
 | After the answer | finished | finished |
 
-The same stops with the real Claude Code and the made-up API gave the same states. That run isn't in the probes.
+The same stops with the real Claude Code and the made-up API gave the same states, with one exception. When the whole machine stopped right after `hc send`, message 2 was `unconfirmed`, because the agent died before it wrote the message. That run isn't in the probes.
 
 No message had more than one copy in the conversation. "Unconfirmed" had none, and every other result had one. This doesn't replace the test with the real Droid and Devin and a workspace that stops, which is [gate G2](plan.md#g2-messages-survive-a-stop-of-the-workspace).
 
