@@ -1,0 +1,171 @@
+import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
+import { type BoardCaller, type BoardStore, type BotPresence, type Caller, type Card, cardFields, type CardChange, type CardCreation, type CardKey, cardKinds, type CardLine, type CardView, type CardWrite, places, priorities } from "../../core/ports/board.ts";
+import type { Author } from "../../core/ports/deliveries.ts";
+import { inTransaction } from "./rows.ts";
+
+type Row = Readonly<Record<string, SQLOutputValue>>;
+type Value = string | number | null;
+
+const manageBoard = "manage the board";
+const numberOrNull = (value: SQLOutputValue | undefined) => (typeof value === "number" ? value : null);
+const textOrNull = (value: SQLOutputValue | undefined) => (typeof value === "string" ? value : null);
+const oneOf = <Known extends string>(known: readonly Known[], value: SQLOutputValue | undefined): Known | null => known.find((item) => item === value) ?? null;
+
+function required<Known>(value: Known | null, name: string): Known {
+  if (value === null) throw new Error(`The board has a value that isn't known in ${name}`);
+  return value;
+}
+
+function authorOf(kind: SQLOutputValue | undefined, bot: SQLOutputValue | undefined): Author {
+  if (kind === "bot") return { kind, bot: Number(bot) };
+  return { kind: kind === "user" ? "user" : "app" };
+}
+
+const changeOf = (row: Row): CardChange => ({
+  id: Number(row["id"]),
+  author: authorOf(row["author"], row["author_bot"]),
+  field: required(oneOf(cardFields, row["field"]), "field"),
+  previous: textOrNull(row["previous"]),
+  value: textOrNull(row["value"]),
+  reason: textOrNull(row["reason"]),
+  createdAtMilliseconds: Number(row["created_ms"]),
+});
+
+const sharedOf = (row: Row): Omit<CardLine, "approval"> => ({
+  project: Number(row["project"]),
+  number: Number(row["number"]),
+  title: String(row["title"]),
+  place: required(oneOf(places, row["place"]), "place"),
+  isFixed: row["is_fixed"] === 1,
+  priority: oneOf(priorities, row["priority"]),
+  kind: oneOf(cardKinds, row["kind"]),
+  bot: numberOrNull(row["bot"]),
+  createdBy: numberOrNull(row["created_by"]),
+  ideaOf: numberOrNull(row["idea_of"]),
+  version: Number(row["version"]),
+});
+
+const isCreation = (decision: { readonly kind: string }): decision is CardCreation => decision.kind === "create";
+const isWrite = (decision: { readonly kind: string }): decision is CardWrite => decision.kind === "write";
+
+const changedSince = "card_change.card = card.id and card_change.id > card.approval and card_change.field in ('title', 'details', 'done_when')";
+
+export function createBoardStore(database: DatabaseSync): BoardStore {
+  const one = (sql: string, ...values: readonly Value[]) => database.prepare(sql).get(...values);
+  const all = (sql: string, ...values: readonly Value[]) => database.prepare(sql).all(...values);
+  const run = (sql: string, ...values: readonly Value[]) => database.prepare(sql).run(...values);
+  const rowOf = ({ project, number }: CardKey) => one("select * from card where project = ? and number = ? and removed_ms is null", project, number);
+
+  function approvalOf(row: Row): Card["approval"] {
+    const given = one("select * from card_change where id = ?", numberOrNull(row["approval"]));
+    if (!given) return null;
+    const { author, createdAtMilliseconds } = changeOf(given);
+    return { author, createdAtMilliseconds, changedSince: all(`select card_change.* from card join card_change on ${changedSince} where card.id = ? order by card_change.id`, Number(row["id"])).map(changeOf) };
+  }
+
+  const cardOf = (row: Row): Card => ({ ...sharedOf(row), details: String(row["details"]), doneWhen: String(row["done_when"]), approval: approvalOf(row) });
+
+  function card(key: CardKey): Card | null {
+    const row = rowOf(key);
+    return row ? cardOf(row) : null;
+  }
+
+  function callerIn(project: number, caller: Caller): BoardCaller | null {
+    if (caller.kind === "user") return caller;
+    if (!one("select 1 from bot where id = ? and project = ? and removed_ms is null", caller.bot, project)) return null;
+    return { ...caller, managesBoard: one("select 1 from permission where bot = ? and name = ?", caller.bot, manageBoard) !== undefined };
+  }
+
+  const presenceIn = (project: number) => (bot: number): BotPresence => {
+    const row = one("select removing_ms from bot where id = ? and project = ? and removed_ms is null", bot, project);
+    if (!row) return "missing";
+    return row["removing_ms"] === null ? "present" : "beingRemoved";
+  };
+
+  const columnOf = (project: number): CardView["column"] => (place) =>
+    all("select number, is_fixed from card where project = ? and place = ? and removed_ms is null order by position, id", project, place).map((row) => ({ number: Number(row["number"]), isFixed: row["is_fixed"] === 1 }));
+
+  function addChange(id: number, project: number, caller: Caller, { field, previous, value, reason }: CardWrite["changes"][number], nowMilliseconds: number): number {
+    const bot = caller.kind === "bot" ? caller.bot : null;
+    return Number(run("insert into card_change (card, project, author, author_bot, field, previous, value, reason, created_ms) values (?, ?, ?, ?, ?, ?, ?, ?, ?)", id, project, caller.kind, bot, field, previous, value, reason ?? null, nowMilliseconds).lastInsertRowid);
+  }
+
+  function write(id: number, project: number, caller: Caller, { card: next, approval, isRemoved, order, changes }: CardWrite, nowMilliseconds: number): void {
+    const last = changes.map((change) => addChange(id, project, caller, change, nowMilliseconds)).at(-1) ?? null;
+    run(
+      "update card set title = ?, details = ?, done_when = ?, place = ?, is_fixed = ?, priority = ?, kind = ?, bot = ?, version = version + 1, removed_ms = ? where id = ?",
+      next.title, next.details, next.doneWhen, next.place, Number(next.isFixed), next.priority, next.kind, next.bot, isRemoved ? nowMilliseconds : null, id,
+    );
+    if (approval !== "kept") run("update card set approval = ? where id = ?", approval === "given" ? last : null, id);
+    const place = database.prepare("update card set position = ?1 where project = ?2 and number = ?3 and position <> ?1");
+    order?.forEach((number, index) => place.run(index + 1, project, number));
+  }
+
+  return {
+    card,
+
+    cards: (project, { place, bot, isApproved }) =>
+      all(
+        `select card.*, given.author, given.author_bot, exists (select 1 from card_change where ${changedSince}) as has_changed
+        from card left join card_change as given on given.id = card.approval
+        where card.project = ?1 and card.removed_ms is null and (?2 is null or card.place = ?2) and (?3 is null or card.bot = ?3) and (?4 is null or (card.approval is not null) = ?4)
+        order by case card.place when 'backlog' then 1 when 'todo' then 2 when 'doing' then 3 else 4 end, card.position, card.id`,
+        project, place ?? null, bot ?? null, isApproved === undefined ? null : Number(isApproved),
+      ).map((row) => ({ ...sharedOf(row), approval: row["approval"] === null ? null : { author: authorOf(row["author"], row["author_bot"]), hasChangedSince: row["has_changed"] === 1 } })),
+
+    history: ({ project, number }) => all("select card_change.* from card join card_change on card_change.card = card.id where card.project = ? and card.number = ? and card.removed_ms is null order by card_change.id", project, number).map(changeOf),
+
+    create: (project, given, decide, nowMilliseconds) =>
+      inTransaction(database, () => {
+        if (!one("select 1 from project where id = ?", project)) return { kind: "projectNotFound" };
+        const caller = callerIn(project, given);
+        if (!caller) return { kind: "callerNotFound" };
+        const decision = decide({ caller, presenceOf: presenceIn(project) });
+        if (!isCreation(decision)) return decision;
+        const { title, details, doneWhen, priority, kind, bot, createdBy, ideaOf } = decision.card;
+        const number = Number(one("update project set last_card = last_card + 1 where id = ? returning last_card", project)?.["last_card"]);
+        const { lastInsertRowid } = run(
+          "insert into card (project, number, title, details, done_when, priority, kind, bot, created_by, idea_of, position) values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, (select coalesce(max(position), 0) + 1 from card where project = ?1 and place = 'backlog'))",
+          project, number, title, details, doneWhen, priority, kind, bot, createdBy, ideaOf,
+        );
+        addChange(Number(lastInsertRowid), project, given, { field: "created", previous: null, value: null }, nowMilliseconds);
+        return { kind: "created", card: required(card({ project, number }), "card") };
+      }),
+
+    change: (key, given, decide, nowMilliseconds) =>
+      inTransaction(database, () => {
+        const caller = callerIn(key.project, given);
+        if (!caller) return { kind: "callerNotFound" };
+        const row = rowOf(key);
+        if (!row) return { kind: "cardNotFound" };
+        const decision = decide({ card: cardOf(row), caller, presenceOf: presenceIn(key.project), column: columnOf(key.project) });
+        if (!isWrite(decision)) return decision;
+        write(Number(row["id"]), key.project, given, decision, nowMilliseconds);
+        return { kind: "changed", card: card(key) };
+      }),
+
+    comment: (key, given, text, nowMilliseconds) =>
+      inTransaction(database, () => {
+        if (!callerIn(key.project, given)) return { kind: "callerNotFound" };
+        const row = rowOf(key);
+        if (!row) return { kind: "cardNotFound" };
+        addChange(Number(row["id"]), key.project, given, { field: "comment", previous: null, value: text }, nowMilliseconds);
+        return { kind: "commented" };
+      }),
+
+    managers: (project) => all("select bot.id from permission join bot on bot.id = permission.bot where bot.project = ? and bot.removed_ms is null and permission.name = ? order by bot.id", project, manageBoard).map(({ id }) => Number(id)),
+
+    setManager: (bot, isManager, nowMilliseconds) =>
+      inTransaction(database, () => {
+        if (!one("select 1 from bot where id = ? and removed_ms is null", bot)) return "notFound";
+        if (isManager) run("insert into permission (bot, name, given_ms) values (?, ?, ?) on conflict do nothing", bot, manageBoard, nowMilliseconds);
+        if (!isManager) run("delete from permission where bot = ? and name = ?", bot, manageBoard);
+        return "changed";
+      }),
+  };
+}
+
+export function leaveCards(database: DatabaseSync, bot: number, nowMilliseconds: number): void {
+  database.prepare("insert into card_change (card, project, author, field, previous, reason, created_ms) select id, project, 'app', 'bot', bot, 'bot removed', ? from card where bot = ? and removed_ms is null order by id").run(nowMilliseconds, bot);
+  database.prepare("update card set bot = null, version = version + 1 where bot = ? and removed_ms is null").run(bot);
+}
