@@ -36,9 +36,9 @@ function reportedKind(errorOutput: string): HcErrorKind {
   return kinds.find((known) => known === kind) ?? "unknown";
 }
 
-export function runHc({ command, environment }: HcOptions, options: readonly string[], timeoutMilliseconds: number): Promise<unknown> {
+export function runHc({ command, environment }: HcOptions, options: readonly string[], timeoutMilliseconds: number, signal?: AbortSignal): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    const child = execFile(command, options, { env: environment, timeout: timeoutMilliseconds, killSignal: "SIGKILL", maxBuffer: 64 * 1024 * 1024 }, (error, output, errorOutput) => {
+    const child = execFile(command, options, { env: environment, timeout: timeoutMilliseconds, killSignal: "SIGKILL", ...(signal && { signal }), maxBuffer: 64 * 1024 * 1024 }, (error, output, errorOutput) => {
       if (!error) return resolve(jsonOf(output));
       if (child.pid === undefined) return reject(new HcError("not_started"));
       return reject(new HcError(error.killed ? "timeout" : reportedKind(errorOutput)));

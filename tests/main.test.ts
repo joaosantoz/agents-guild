@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { once } from "node:events";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import type { ApplicationState } from "../contract/state.ts";
 import { rowsOf } from "../web/agents/rows.ts";
 import { configure, freePort, isAlive, root, run } from "./running.ts";
-import { fakeSession, privateSession, realHc, type Session, until } from "./sessions.ts";
+import { commandsOf, fakeSession, privateSession, realHc, type Session, until } from "./sessions.ts";
 
 const coder = { url: "https://coder.example.com", command: `${root}tests/fakes/coder.ts` };
 const hc = realHc();
@@ -28,6 +28,50 @@ test("a failure of coder leaves the agents on the page, and the log has no token
   assert.ok(log().includes("/api/state 101") && !log().includes(token) && !log().includes("coder.example.com"));
 });
 
+async function runWithWorkspace(context: TestContext, session: Session, stopping: object, configuration: object = {}) {
+  const answer = (command: string, value: object) => writeFileSync(`${session.folder}/coder-${command}`, JSON.stringify(value));
+  answer("whoami", { output: JSON.stringify([{ url: coder.url }]) });
+  answer("list", { output: JSON.stringify([{ name: "example", latest_build: { status: "running" } }]) });
+  answer("stop", stopping);
+  writeFileSync(`${session.folder}/machines`, `${JSON.stringify({ name: "coder.example", state: "connected" })}\n`);
+  const server = await run(context, session, { coder: { ...coder, command: `${session.folder}/coder` }, ...configuration });
+  const post = async (path: string, body: object) => {
+    const response = await fetch(`${server.origin}${path}`, { method: "POST", headers: { Origin: server.origin, Authorization: `Bearer ${server.token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const text = await response.text();
+    return { status: response.status, code: text && JSON.parse(text).error?.code };
+  };
+  const commands = () => readFileSync(`${session.folder}/coder-arguments`, "utf8");
+  await until(() => server.states.at(-1)?.workspaces[0]?.acceptsTasks === true);
+  return { ...server, post, commands };
+}
+
+test("a workspace is turned off only with the agents that were seen, and the end of the server ends its commands of coder", async (context) => {
+  const session = fakeSession(context);
+  const { states, stop, post, commands } = await runWithWorkspace(context, session, { waits: true });
+  const refused = [await post("/api/workspaces/example/stop", {}), await post("/api/workspaces/example/stop", { agentsSeen: [{}] }), await post("/api/workspaces/other/stop", { agentsSeen: [] }), await post("/api/workspaces/example/start", {})];
+  assert.deepEqual(refused.map(({ status }) => status), [400, 400, 404, 409]);
+  assert.equal((await post("/api/workspaces/example/stop", { agentsSeen: [] })).status, 202);
+  await until(() => states.at(-1)?.workspaces[0]?.state === "stopping" && commands().includes(`["stop","example","--yes"]`));
+  await until(() => commandsOf(session).includes("coder stop example --yes"));
+  assert.equal(await stop("SIGTERM"), 0);
+});
+
+test("a workspace isn't turned off while a task is being created in it, and a workspace that stops accepts no task", async (context) => {
+  const session = fakeSession(context);
+  const repositories = [{ name: "example", path: "/example", worktreeRoot: "/trees", defaultBase: "main" }];
+  const { post, commands } = await runWithWorkspace(context, session, { waits: true }, { repositories });
+  const task = (id: number) => post("/api/tasks", { id: `${id}`.padStart(36, "0"), machine: "coder.example", repository: "example", baseReference: "main", branch: "fix", agent: "droid", prompt: "Example" });
+  writeFileSync(`${session.folder}/hold-exec`, "hold\n");
+  const creating = task(1);
+  await until(() => readFileSync(`${session.folder}/arguments`, "utf8").includes(`"exec"`));
+  assert.deepEqual(await post("/api/workspaces/example/stop", { agentsSeen: [] }), { status: 409, code: "creating_task" });
+  assert.equal(commands().includes(`["stop"`), false);
+  rmSync(`${session.folder}/hold-exec`);
+  assert.equal((await creating).code, "task_failed");
+  assert.equal((await post("/api/workspaces/example/stop", { agentsSeen: [] })).status, 202);
+  assert.equal((await task(2)).status, 409);
+});
+
 test("Coder isn't called without its section in the configuration", async (context) => {
   const session = fakeSession(context);
   const { states } = await run(context, session);
@@ -42,6 +86,21 @@ test("Coder isn't called without its section in the configuration", async (conte
     await until(() => states.at(-1)?.terminals === "connected");
     assert.equal(await stop(signal), 0);
   });
+});
+
+test("the end of the server ends the commands of hc that read, and lets one that creates something go on", async (context) => {
+  const session = fakeSession(context);
+  const repositories = [{ name: "example", path: "/example", worktreeRoot: "/trees", defaultBase: "main" }];
+  const { post, stop } = await runWithWorkspace(context, session, {}, { repositories });
+  ["exec", "machine"].forEach((command) => writeFileSync(`${session.folder}/hold-${command}`, "hold\n"));
+  const lost = assert.rejects(post("/api/tasks", { id: "0".repeat(36), machine: "coder.example", repository: "example", baseReference: "main", branch: "fix", agent: "droid", prompt: "Example" }));
+  const running = () => commandsOf(session).map((line) => line.split(" ")[1]).toSorted();
+  await until(() => ["exec", "machine"].every((command) => running().includes(command)));
+  assert.equal(await stop("SIGTERM", () => running().every((command) => command === "exec")), 0);
+  assert.deepEqual(running(), ["exec"]);
+  await lost;
+  rmSync(`${session.folder}/hold-exec`);
+  await until(() => running().length === 0);
 });
 
 test("hc events ends by itself when the server is killed", async (context) => {

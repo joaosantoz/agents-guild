@@ -112,6 +112,18 @@ test("an answer that was lost is found by its label, without a second terminal",
   assert.equal(terminals.opened.length, 1);
 });
 
+test("a terminal that opened and couldn't be read keeps its session, whatever the error says", async (context) => {
+  const { start, terminals, rows } = await world(context);
+  const sessions = await start();
+  terminals.failsRead = new TerminalsError("not_started", true);
+  await sessions.turnOn(1);
+  assert.deepEqual(rows("select address, ended_ms from session"), [[null, null]]);
+  terminals.failsRead = null;
+  await sessions.look(1);
+  assert.deepEqual(rows("select address, ended_ms from session"), [["t1", null]]);
+  assert.equal(terminals.opened.length, 1);
+});
+
 test("a terminal of someone else with the name of the bot is neither used nor closed", async (context) => {
   const { start, terminals, rows } = await world(context);
   const sessions = await start();

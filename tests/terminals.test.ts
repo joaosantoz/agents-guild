@@ -4,7 +4,7 @@ import test, { type TestContext } from "node:test";
 import { createTerminals } from "../server/adapters/hc/terminals.ts";
 import { formatAddress } from "../server/core/ports/address.ts";
 import type { NewTerminal, TerminalChange } from "../server/core/ports/terminals.ts";
-import { answers, fakeSession, privateSession, realHc, type Session, until } from "./sessions.ts";
+import { answers, commandsOf, fakeSession, privateSession, realHc, type Session, until } from "./sessions.ts";
 
 const hc = realHc();
 const difficult = ["it's \"quoted\"", "$(touch executed) `id` $HOME", "two\nlines", "", "--keep", "é ⛬"];
@@ -98,6 +98,17 @@ test("a list that hc doesn't answer is an error, never an empty one", async (con
     answers(session, answer);
     await assert.rejects(createTerminals(session.options).list(), { kind: "unavailable" });
   }
+});
+
+test("a list that is on its way ends with the reading of the server, and leaves no command", async (context) => {
+  const session = fakeSession(context);
+  answers(session, { waits: true });
+  const terminals = createTerminals(session.options);
+  const listing = assert.rejects(terminals.list(), { kind: "unavailable" });
+  await until(() => existsSync(`${session.folder}/arguments`));
+  terminals.stopReading();
+  await listing;
+  await until(() => commandsOf(session).length === 0);
 });
 
 test("the arguments of hc are a list, with the options before the program", async (context) => {

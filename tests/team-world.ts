@@ -24,6 +24,7 @@ export class FakeTerminals implements Ports {
   onOpen: (open: () => Address) => Promise<Address> = async (open) => open();
   onList: () => void = () => undefined;
   ignoresClose = false;
+  failsRead: TerminalsError | null = null;
 
   private require(): void {
     if (!this.isReachable) throw new TerminalsError("unavailable", false);
@@ -59,6 +60,7 @@ export class FakeTerminals implements Ports {
 
   async read(address: Address): Promise<Terminal | null> {
     this.require();
+    if (this.failsRead) throw this.failsRead;
     return this.records.find(({ session }) => formatAddress(session.address) === formatAddress(address)) ?? null;
   }
 

@@ -35,6 +35,7 @@ const find = (address = "") => {
 };
 
 writeFileSync(`${folder}/arguments`, JSON.stringify(process.argv.slice(2)));
+while (read(`hold-${command}`).length) await new Promise((resolve) => setTimeout(resolve, 20));
 const answer = read("answer")[0];
 if (answer !== undefined) {
   const { output = "", errorOutput = "", code = 0, waits = false } = JSON.parse(answer);
@@ -66,7 +67,7 @@ const commands: Readonly<Record<string, () => void>> = {
     print({ code: status, timed_out: false, stdout: stdout.toString("base64"), stderr: stderr.toString("base64") });
   },
   get: () => print(find(rest.at(-1))),
-  machine: () => print({ machines: [] }),
+  machine: () => print({ machines: read("machines").map((line) => JSON.parse(line)) }),
   label: () => {
     const { address, labels } = find(rest[0]);
     add({ type: "labels", terminal: address, data: { labels: { ...Object(labels), ...labelsOf(rest.slice(1)) } } });

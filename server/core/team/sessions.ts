@@ -69,23 +69,20 @@ export function createSessions({ team, store, sessions, terminals, folders, agen
     const resumes = last !== null && (await conversations.exists(bot.folder, last));
     const conversation = resumes ? last : newConversation();
     const session = sessions.begin(bot.id, conversation, now());
-    try {
-      const address = await terminals.open({
-        machine: null,
-        name: terminalName(team, bot.id),
-        directory: bot.folder,
-        labels: labelsOf(team, session),
-        command: resumes ? agent.resumeCommand(conversation) : agent.beginCommand(conversation),
-      });
-      const terminal = await terminals.read(address);
-      if (terminal && hasLabelsOf(terminal, team, session)) return sessions.locate(session, terminal.session);
-    } catch (error) {
-      if (error instanceof TerminalsError && error.nothingHappened) {
-        sessions.end(session, now(), null);
-        problems.set(bot.id, { kind: "notOpened" });
-        return;
-      }
+    const opening = await terminals.open({
+      machine: null,
+      name: terminalName(team, bot.id),
+      directory: bot.folder,
+      labels: labelsOf(team, session),
+      command: resumes ? agent.resumeCommand(conversation) : agent.beginCommand(conversation),
+    }).catch((error: unknown) => (error instanceof TerminalsError && error.nothingHappened ? "nothingOpened" : "unconfirmed"));
+    if (opening === "nothingOpened") {
+      sessions.end(session, now(), null);
+      problems.set(bot.id, { kind: "notOpened" });
+      return;
     }
+    const terminal = opening === "unconfirmed" ? null : await terminals.read(opening).catch(() => null);
+    if (terminal && hasLabelsOf(terminal, team, session)) return sessions.locate(session, terminal.session);
     doubts.set(session, now());
   }
 
