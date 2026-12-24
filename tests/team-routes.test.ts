@@ -144,7 +144,8 @@ test("Claude Code isn't offered for a new task, and a server without a team has 
 });
 
 test("the server keeps the name of the user from the bots, and has the routes of the questions", async (context) => {
-  const { post, bot } = await teamServer(context, fakeSession(context));
+  const { post, bot, states } = await teamServer(context, fakeSession(context));
+  assert.deepEqual(states.at(-1)?.inbox, { lines: [], areQuestionsKnown: true, botsWithNameOfUser: [] });
   const taken = await post("bots", bot("ana", { name: "Zoe" }));
   assert.deepEqual([taken.status, taken.code], [409, "name_of_user"]);
   assert.equal((await post("bots", bot("ana"))).status, 201);

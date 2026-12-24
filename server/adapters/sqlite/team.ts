@@ -179,7 +179,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       roomTurns: deliveries.roomTurns,
       restores: createRestoreStore(database, deliveries.rooms),
       notes: createNoteStore(database),
-      inbox: createInboxStore(database),
+      inbox: createInboxStore(database, rules.longestWaitMilliseconds),
       close: async () => {
         await waitAtMost(copyLimitAtTheEnd, lastCopy);
         database.close();

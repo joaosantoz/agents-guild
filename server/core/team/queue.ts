@@ -10,6 +10,7 @@ import { limitOfAll, type PairLimit, pairLimitOf, pairWindowMilliseconds } from 
 import { callsOf, refusalOfCallAgain } from "./room-calls.ts";
 import { answerOf, refusedAnswerText } from "./room-answers.ts";
 import { roomTextOf } from "./room-text.ts";
+import { longestWait } from "./wait-text.ts";
 import { withoutUser } from "./user-calls.ts";
 import { type OtherWork, type RoomTurns, turnsIn, type TurnWait } from "./room-turns.ts";
 
@@ -26,6 +27,7 @@ export const deliveryRules: TeamRules = {
   textToGoOn: (mark) => textToSend(goOnText, { mark, from: "app" }),
   notes: { mostRead: mostNotes, partOf: (notes, total, folder) => notesPartOf(notes, total, commandFileOf(folder)), withNotes },
   pairWindowMilliseconds,
+  longestWaitMilliseconds: longestWait,
   user: withoutUser,
   rooms: {
     callsOf,

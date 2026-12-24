@@ -37,6 +37,7 @@ import { createTeamRestores } from "./core/team/restores.ts";
 import { createSessions } from "./core/team/sessions.ts";
 import { createDelivering, type Delivering } from "./core/team/delivering.ts";
 import { followLongWaits } from "./core/team/long-waits.ts";
+import { createInboxLines } from "./core/team/inbox-lines.ts";
 import { createInbox } from "./core/team/inbox.ts";
 import { userRules } from "./core/team/user-calls.ts";
 import { createTeamQueue, type TeamQueue } from "./core/team/team-queue.ts";
@@ -54,7 +55,7 @@ import { restoreRoutes } from "./http/restores.ts";
 import { boardRoutes } from "./http/board.ts";
 import { changesRoutes } from "./http/changes.ts";
 import { taskRoutes } from "./http/tasks.ts";
-import { inboxRoutes } from "./http/inbox.ts";
+import { createInboxReader, inboxRoutes } from "./http/inbox.ts";
 import { roomRoutes } from "./http/rooms.ts";
 import { createTeamReader, teamRoutes } from "./http/team.ts";
 import { createTerminalSockets } from "./http/terminals.ts";
@@ -195,7 +196,7 @@ function createTeam({ folder, team, terminals, agents, programs, live, messages,
   return {
     rooms,
     live: createLiveTeam({ store: team.store, sessionStore: team.sessions, sessions, create, terminals: live, onChange, onBot: delivering.look, after }), delivering, queue,
-    followLongWaits: () => followLongWaits({ sight, sessions: team.sessions, queue: team.queue, terminals: live, isConnected, now: Date.now, after, onTold: queue.changed, onError: (error) => writeLog(`The long waits of the queue weren't looked at: ${problemOf(error)}`) }),
+    followLongWaits: () => followLongWaits({ sight, sessions: team.sessions, queue: team.queue, terminals: live, isConnected, now: Date.now, after, onTold: queue.changed, onLate: onChange, onError: (error) => writeLog(`The long waits of the queue weren't looked at: ${problemOf(error)}`) }),
   };
 }
 
@@ -207,7 +208,11 @@ async function start(path: string): Promise<void> {
   const page = await builtPage();
   const team = await teamOf(configuration.team);
   const access = createAccess(configuration.allowedOrigins);
-  const source = createStateSource({ read: () => applicationStateOf(liveAgents, liveWorkspaces, readTeam?.(), boardPage?.revision(), roomsPage?.summaries(), notesPage?.revision()), after });
+  const readState = () => {
+    const seen = readTeam?.() ?? null;
+    return applicationStateOf(liveAgents, liveWorkspaces, seen, boardPage?.revision(), roomsPage?.summaries(), notesPage?.revision(), readInbox?.(seen?.kind === "ready" ? seen : null));
+  };
+  const source = createStateSource({ read: readState, after });
   const terminals = createTerminals({ command: configuration.hc, environment: process.env });
   const links = createLinks({ terminals, now: () => performance.now(), after });
   let listedTerminals = noTerminals;
@@ -235,6 +240,8 @@ async function start(path: string): Promise<void> {
   const runningTeam = configuration.team && team && createTeam({ folder: configuration.team.folder, team, terminals, agents, programs, live: () => listedTerminals(), messages, isConnected: () => isConnected(), onChange: source.changed });
   const restores = team && runningTeam && createTeamRestores({ store: team.restores, onChange: runningTeam.queue.changed, now: Date.now });
   const inbox = team && runningTeam && createInbox({ store: team.inbox, onChange: runningTeam.queue.changed, now: Date.now });
+  const user = configuration.team?.user ?? null;
+  const readInbox = team && createInboxReader(createInboxLines({ store: team.inbox, user: user === null ? null : { name: user, isUserName: userRules(user).isUserName }, isConnected: () => liveAgents.connection() === "connected", agents: () => liveAgents.agents(), now: Date.now }), writeLog);
   const readTeam = runningTeam && restores && createTeamReader(runningTeam.live, runningTeam.queue, restores, [...programs.keys()], writeLog);
   const board = team && announced(team.board, source.changed);
   const boardPage = team && board && createBoardPage({ store: board, pageStore: team.boardPage, projects: team.store.projects, botsOf: team.store.bots, now: Date.now });

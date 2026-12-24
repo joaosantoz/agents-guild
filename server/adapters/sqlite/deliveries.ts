@@ -364,7 +364,11 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       pause: (nowMilliseconds) => write("update team set paused_ms = ?, paused_because = 'user'", nowMilliseconds),
       endPause: (nowMilliseconds) => write("update team set paused_ms = null, paused_because = null, counting_since_ms = case when counting_since_ms is null then null else ? end where paused_ms is not null", nowMilliseconds),
       goOn: (bot, lastFailureAtMilliseconds) => write("update bot set went_on_ms = max(coalesce(went_on_ms, 0), ?) where id = ?", lastFailureAtMilliseconds, bot),
-      emptyBox: (session) => write("update session set held = null where id = ?", session),
+      emptyBox: (session) =>
+        inTransaction(database, () => {
+          write("update session set held = null where id = ?", session);
+          write("update delivery set inbox_done_ms = ended_ms where session = ? and state = 'interrupted' and reason = ? and inbox_done_ms is null", session, reasonTexts.stopped);
+        }),
       releasePair: (bot, other, heldAtMilliseconds, nowMilliseconds) => Number(database.prepare("update pair_hold set released_ms = ? where first_bot = ? and second_bot = ? and held_ms = ? and released_ms is null").run(nowMilliseconds, ...pairOf(bot, other), heldAtMilliseconds).changes) > 0,
     },
   };

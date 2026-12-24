@@ -1,12 +1,14 @@
 # Architecture
 
-Status: accepted. Version 1 is being built, in the order of the [technical plan](plan.md#pull-requests-of-version-1). The team has no code yet.
+Status: accepted. Version 1 is being built, in the order of the [technical plan](plan.md#pull-requests-of-version-1).
 
-The app shows coding agents (Droid and Devin) that run in Coder workspaces, opens their terminals and starts tasks. That is version 1. Later, a team of bots talks and works in the app, with rooms, a board, messages and memory. In the workspace, it keeps working while the Mac sleeps.
+The app shows coding agents (Droid and Devin) on the computers that `hc` reaches, opens their terminals and starts tasks. That is version 1. Coder is one optional way to turn those computers on and off. Later, a team of bots talks and works in the app, with rooms, a board, messages and memory. It runs on the computer of the server, and keeps working while the Mac sleeps when that computer isn't the Mac.
 
 In this document, an **agent** is a program such as Droid. A **bot** is an agent with a name, a folder of instructions and memory, and a place in the team. A **session** is one run of an agent in one terminal. `hc` is the command of Herdr that keeps terminals alive, on the Mac and in the workspaces.
 
 ## Two places, one program
+
+The diagrams and the table below use a Coder workspace. A server or a virtual machine that `hc` reaches over SSH takes the same place, except that the app can't turn it on or off, and a task doesn't start there yet.
 
 The same server runs on the Mac or in the workspace. Version 1 runs on the Mac. The team runs where its bots are. The workspace is the place for daily work, because a queue on the Mac stops when the Mac sleeps. On the Mac, a team of Claude Code bots allows the queue to be tried without a workspace.
 
@@ -45,6 +47,17 @@ flowchart LR
 The server that runs the team owns its database. Without the `team` section, a server opens no database. A server on the Mac and one in the workspace can run together, each with its own team or without one, because a queue types only in the terminals that its own server opened, and [their label](#which-terminals-receive-messages) tells the other server to leave them alone.
 
 The server of a team opens a small file beside the database, `owner.db`, with `begin immediate`, and keeps that transaction open while it lives. A second server gets `database is locked`, says so and ends before it reads the queue. The system releases the lock when the process dies, also with `kill -9`, so nothing is left to clean. Only one connection can hold this lock, and a server gives up only because another one has it, so of several that start together one always wins. `begin exclusive` doesn't promise that: it also needs that nobody reads the file, and a server that gives up still does for a moment. The database itself stays free for reading, which the daily copy needs.
+
+## What the app needs from `hc`
+
+- A terminal goes on when the page or the server closes.
+- `hc` says what the agent in each terminal is doing, and sends each change as it happens.
+- One command lists the terminals of this computer and of the connected ones that it reaches over SSH. Another says which of those computers are connected.
+- `hc send` has errors that prove that nothing was typed, such as for a terminal whose agent waits for an answer or has finished. [Sending a message](#sending-a-message) lists them.
+
+`tmux` over SSH would also keep the terminals alive. It doesn't know what an agent is doing, so the app would lose the state of each agent and the proof that a message wasn't typed, and it would have to join the lists of the computers itself.
+
+The team of bots runs on the computer of the server. The bots call it through a Unix socket, and the server reads their conversations from files on its own disk.
 
 ## Modules
 
@@ -754,6 +767,29 @@ A message that was already in the queue when the bot asked answers nothing. "Don
 - **Text typed in the terminal has no delivery.** A call in the answer to it isn't seen, and neither is an answer that the user types there. "Done" closes the question in that case.
 
 A message that failed or was interrupted is closed with "Done" as well, which sends nothing and frees nothing. "Send again" writes a new message with the same author and text, because the database refuses a second delivery of the old one. The bot may have done part of the work, so the server refuses a request without that warning. The number of the new message is saved with the old delivery, and a second press gets the same message. In a room, the bot is called again instead.
+
+### Lines of the Inbox
+
+The page's state has an `inbox` with one line per problem, which can cover several messages. The server works the lines out from what it already saves and sees each time it reads the state for an open page. The page doesn't show them yet.
+
+| Line | Appears when | Leaves when |
+| --- | --- | --- |
+| `asks` | a bot called the user by name. Several calls of one bot in one place are one line, with the last paragraph | the question closes |
+| `question` | the terminal of a bot has a question open | it is answered |
+| `off` | the server turned the bot off | the bot is turned on or removed |
+| `stopped` | a message is in doubt or was interrupted, or a message waits because the box may have text | the doubt is solved, the box is released, or the user presses "Done" on the interrupted message |
+| `failed` | messages to a bot failed | the user presses "Done" or "Send again" |
+| `pair` | two bots wrote too many messages to each other | the user lets them go on |
+| `waits` | a message has been stuck for 15 minutes, and no other line of that bot gives the reason | the wait ends |
+
+`asks` lines come first. After them come the ones that stop a bot, and each group starts with the oldest. A paragraph has up to 300 characters around the name.
+
+- **A stop asked by the user has a line only while another message waits for the message box that it holds.** Saying that the box is empty closes it for good. Stop on the page and Esc in the terminal count the same.
+- **An interrupted message between two bots has no line**, because its author gets a notice from the app. Nobody gets that notice in a room, so a call interrupted there does have one.
+- **Messages that the user gave up on, or whose bot was removed, have no line.**
+- **Without `hc`, open questions can't be checked.** The ones seen before stay, with `isKnown: false`. After a restart without `hc` there are none to keep, and `areQuestionsKnown: false` says that the list may lack some.
+
+The 15 minutes come from the same clock that tells the author of a long wait, which looks once a minute and leaves rooms out. A wait can therefore take up to two minutes more to appear.
 
 ## Team notes
 

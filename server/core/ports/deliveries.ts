@@ -132,6 +132,7 @@ export type DeliveryRules = {
   readonly textToGoOn: (mark: string) => string;
   readonly notes: NotesRules;
   readonly pairWindowMilliseconds: number;
+  readonly longestWaitMilliseconds: number;
 };
 
 export type Sent = {
