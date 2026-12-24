@@ -284,3 +284,25 @@ test("a team of version 6 gets the requests of the messages, and its copy still 
     assert.deepEqual(rowsIn(join(restored, "team.db"), "pragma user_version"), [[migrations.length]]);
   }
 });
+
+for (const [what, sql, isPaused] of [
+  ["a direct message waits", "insert into message (project, author, text, created_ms) values (1, 'user', 'x', 1); insert into delivery (message, project, bot) values (1, 1, 1)", true],
+  ["nothing waits", "insert into message (project, author, text, created_ms) values (1, 'user', 'x', 1); insert into delivery (message, project, bot, state, ended_ms) values (1, 1, 1, 'cancelled', 1)", false],
+  ["only a call of a room waits", "insert into room (project, name, created_ms) values (1, 'plans', 1); insert into message (project, author, text, created_ms, room) values (1, 'user', 'x', 1, 1); insert into delivery (message, project, bot, room) values (1, 1, 1, 1)", false],
+] as const) {
+  test(`the first start with the queue on holds the open terminals, and ${isPaused ? "pauses" : "doesn't pause"} the team when ${what}`, async (context) => {
+    const folder = teamFolder(context);
+    const path = join(folder, "team.db");
+    const old = await open(context, folder, known.slice(0, 7));
+    writeIn(path, `insert into project (name, card_prefix) values ('one', 'ONE'); insert into bot (project, name, agent, folder, created_ms) values (1, 'ana', 'claude', '/a', 1), (1, 'bia', 'claude', '/b', 1);
+      insert into session (bot, opened_ms, ended_ms, held) values (1, 1, 2, null), (1, 3, null, null), (2, 3, null, 'stopped'); ${sql}`);
+    await old.close();
+    for (const time of ["first", "second"]) {
+      await (await open(context, folder)).close();
+      assert.deepEqual(rowsIn(path, "select held from session order by id").flat(), time === "first" ? [null, "typed text", "stopped"] : [null, null, null]);
+      const [pausedAt, because] = rowsIn(path, "select paused_ms, paused_because from team").flat();
+      assert.deepEqual([typeof pausedAt === "number", because], time === "first" && isPaused ? [true, "firstStart"] : [false, null]);
+      writeIn(path, "update session set held = null; update team set paused_ms = null, paused_because = null");
+    }
+  });
+}

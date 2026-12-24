@@ -11,7 +11,7 @@ const hour = 60 * minute;
 const user: Author = { kind: "user" };
 const bot: Author = { kind: "bot", bot: 7 };
 const free = { kind: "free" } as const;
-const ready: Situation = { isPaused: false, bot: "ready", openDelivery: null, held: null, hasTypedText: false, terminal: null, status: "idle", failedTurnsInRow: 0 };
+const ready: Situation = { isPaused: false, bot: "ready", openDelivery: null, held: null, hasTypedText: false, terminal: null, status: "idle", failedTurnsInRow: 0, deliversRooms: false };
 const fromBot = newDelivery(5, bot);
 
 function retryingFrom(delivery: Delivery): Delivery {

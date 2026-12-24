@@ -22,6 +22,7 @@ import { createBotCreation } from "./core/team/bots.ts";
 import { createTeamCommand } from "./core/team/command.ts";
 import { createMessages } from "./core/messages/messages.ts";
 import { deliveryRules } from "./core/team/queue.ts";
+import { isSameTerminal } from "./core/team/rules.ts";
 import { createLinks } from "./core/terminals/links.ts";
 import { viewsOf } from "./core/terminals/views.ts";
 import { followDailyCopy, type CopyNotice } from "./core/team/daily-copy.ts";
@@ -31,6 +32,8 @@ import { createConversation } from "./core/team/conversation.ts";
 import { createRoomMessages } from "./core/team/room-messages.ts";
 import { announcedRooms, createRoomsPage } from "./core/team/rooms-page.ts";
 import { createSessions } from "./core/team/sessions.ts";
+import { createDelivering, type Delivering } from "./core/team/delivering.ts";
+import { createTeamQueue, type TeamQueue } from "./core/team/team-queue.ts";
 import { acceptsTasksAt, followWorkspaces } from "./core/workspaces/live.ts";
 import { CommandSocketError, commandFileOf, openCommandSocket, socketPathOf } from "./http/command.ts";
 import { conversationRoute } from "./http/conversation.ts";
@@ -59,8 +62,10 @@ type TeamParts = {
   readonly agents: readonly Agent[];
   readonly programs: Programs;
   readonly live: Parameters<typeof createLiveTeam>[0]["terminals"];
+  readonly messages: ReturnType<typeof createMessages>;
   readonly onChange: () => void;
 };
+type RunningTeam = { readonly live: LiveTeam; readonly delivering: Delivering; readonly queue: TeamQueue };
 
 const teamKind = "claude";
 const adapters = new Map<string, (command: readonly string[]) => Agent>([
@@ -71,9 +76,23 @@ const adapters = new Map<string, (command: readonly string[]) => Agent>([
 
 class StartError extends Error {}
 
+const noTerminals: TeamParts["live"] = () => [];
+const nothing = (): void => undefined;
+
 const codeOf = (error: unknown) => (error instanceof Error && "code" in error ? error.code : null);
 
+const problemOf = (error: unknown) => String(codeOf(error) ?? (error instanceof Error ? error.message : "unknown error"));
+
 const writeLog = (text: string) => console.error(`${new Date().toISOString()} ${text}`);
+
+function logged<Value>(what: string, run: () => Value, otherwise: Value): Value {
+  try {
+    return run();
+  } catch (error) {
+    writeLog(`${what}: ${problemOf(error)}`);
+    return otherwise;
+  }
+}
 
 function after(milliseconds: number, run: () => void): () => void {
   const timer = setTimeout(run, milliseconds);
@@ -133,11 +152,25 @@ function programsOf(configured: readonly ConfiguredAgent[]): Programs {
   return new Map(configured.filter(({ kind }) => kind === teamKind).map(({ entry, command }) => [entry, { agent: createClaude(command), conversations }]));
 }
 
-function createTeam({ folder, team, terminals, agents, programs, live, onChange }: TeamParts): LiveTeam {
+function createTeam({ folder, team, terminals, agents, programs, live, messages, onChange }: TeamParts): RunningTeam {
   const folders = createFolders();
   const sessions = createSessions({ team: team.id, store: team.store, sessions: team.sessions, terminals, folders, agents, programs, now: Date.now, newConversation: randomUUID });
   const create = createBotCreation({ store: team.store, sessions: team.sessions, folders, programs, instructionsOf: (name) => `# ${name}\n\n${commandInstructions(name, commandFileOf(folder))}`, now: Date.now });
-  return createLiveTeam({ store: team.store, sessionStore: team.sessions, sessions, create, terminals: live, onChange, after });
+  const sight = { team: team.id, live: sessions, programs, boxOf: messages.boxOf };
+  const delivering = createDelivering({
+    ...sight,
+    live: sessions,
+    sessions: team.sessions,
+    queue: team.queue,
+    terminals,
+    now: Date.now,
+    after,
+    newMark: () => randomBytes(6).toString("hex"),
+    onError: (bot, error) => writeLog(`The queue of the bot ${bot} tries again: ${problemOf(error)}`),
+    onChange,
+  });
+  const queue = createTeamQueue({ sight, sessions: team.sessions, queue: team.queue, delivering, terminals: live, release: messages.release, onChange, now: Date.now, newRun: () => randomBytes(4).toString("hex"), after });
+  return { live: createLiveTeam({ store: team.store, sessionStore: team.sessions, sessions, create, terminals: live, onChange, onBot: delivering.look, after }), delivering, queue };
 }
 
 async function start(path: string): Promise<void> {
@@ -151,8 +184,14 @@ async function start(path: string): Promise<void> {
   const source = createStateSource({ read: () => applicationStateOf(liveAgents, liveWorkspaces, readTeam?.(), boardPage?.revision(), roomsPage?.summaries()), after });
   const terminals = createTerminals({ command: configuration.hc, environment: process.env });
   const links = createLinks({ terminals, now: () => performance.now(), after });
-  const messages = createMessages({ terminals, agents, answers: links.answers, isReachable: (machine) => machine === null || liveAgents.machineState(machine) === "connected", onChange: source.changed });
-  const attached = createTerminalSockets(viewsOf(terminals, messages.typed, links));
+  let listedTerminals = noTerminals;
+  let teamMessageSaved = nothing;
+  const messages = createMessages({ terminals, agents, listed: (session) => listedTerminals().find((terminal) => isSameTerminal(terminal, session)) ?? null, now: () => performance.now(), onBox: (session, held) => logged("The state of a message box wasn't saved", () => runningTeam?.queue.boxChanged(session, held), undefined), savedHeld: (session) => logged("The state of a message box couldn't be read", () => runningTeam?.queue.savedHeld(session) ?? null, "typed text"), answers: links.answers, isReachable: (machine) => machine === null || liveAgents.machineState(machine) === "connected", onChange: source.changed });
+  const typed: typeof messages.typed = (session, keys) => {
+    messages.typed(session, keys);
+    runningTeam?.queue.typed(session);
+  };
+  const attached = createTerminalSockets(viewsOf(terminals, typed, links));
   const { repositories } = configuration;
   const tasks = createTasks({
     repositories,
@@ -166,11 +205,11 @@ async function start(path: string): Promise<void> {
   });
   const options = { runsOnThisComputer: configuration.coder === null, repositories: repositories.map(({ name, defaultBase }) => ({ name, defaultBase })), agents: taskAgents.map(({ name }) => name) };
   const programs = programsOf(configured);
-  const liveTeam = configuration.team && team && createTeam({ folder: configuration.team.folder, team, terminals, agents, programs, live: () => liveAgents.terminals(), onChange: source.changed });
-  const readTeam = liveTeam && createTeamReader(liveTeam, [...programs.keys()], writeLog);
+  const runningTeam = configuration.team && team && createTeam({ folder: configuration.team.folder, team, terminals, agents, programs, live: () => listedTerminals(), messages, onChange: source.changed });
+  const readTeam = runningTeam && createTeamReader(runningTeam.live, runningTeam.queue, [...programs.keys()], writeLog);
   const board = team && announced(team.board, source.changed);
   const boardPage = team && board && createBoardPage({ store: board, pageStore: team.boardPage, projects: team.store.projects, botsOf: team.store.bots, now: Date.now });
-  const rooms = team && announcedRooms(team.rooms, source.changed);
+  const rooms = team && announcedRooms(team.rooms, runningTeam ? runningTeam.queue.changed : source.changed);
   const roomsPage = team && rooms && createRoomsPage(rooms, team.roomsPage, Date.now);
   const commandSocket =
     configuration.team &&
@@ -179,7 +218,7 @@ async function start(path: string): Promise<void> {
     (await openCommandSocket({
       folder: configuration.team.folder,
       client: fileURLToPath(new URL("command/team.ts", import.meta.url)),
-      command: createTeamCommand({ store: team.store, sessions: team.sessions, terminals, processes: createProcesses(), board, now: Date.now }),
+      command: createTeamCommand({ store: team.store, sessions: team.sessions, terminals, processes: createProcesses(), board, now: Date.now, ...(runningTeam && { queue: { whyWaits: runningTeam.queue.whyWaits, changed: () => teamMessageSaved() } }) }),
       log: writeLog,
     }).catch((error: unknown) => {
       throw startErrorOf(error);
@@ -188,14 +227,19 @@ async function start(path: string): Promise<void> {
     port: configuration.port,
     access,
     page,
-    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(liveTeam ? teamRoutes(liveTeam) : []), ...(boardPage ? boardRoutes(boardPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
+    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? teamRoutes(runningTeam.live, runningTeam.queue) : []), ...(boardPage ? boardRoutes(boardPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
     sockets: [source.route, attached.route],
     log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
   }).catch((error: unknown) => {
     if (codeOf(error) === "EADDRINUSE") throw new StartError(`port: ${configuration.port} is in use by another program.`);
     throw error;
   });
-  const liveAgents = followAgents({ terminals, agents, after, onChange: source.changed, heldBecause: messages.heldBecause, onCreated: messages.created });
+  const terminalsChanged = () => {
+    messages.terminalsChanged();
+    source.changed();
+    logged("The queue couldn't look at the terminals", () => runningTeam?.queue.terminalsChanged(), undefined);
+  };
+  const liveAgents = followAgents({ terminals, agents, after, onChange: terminalsChanged, heldBecause: messages.heldBecause, onCreated: messages.created });
   const liveWorkspaces = configuration.coder && followWorkspaces({
     machines: createMachines({ ...configuration.coder, environment: process.env, timeoutMilliseconds: coderTimeout, turnTimeoutMilliseconds: turnTimeout }),
     agents: liveAgents.agents,
@@ -203,11 +247,17 @@ async function start(path: string): Promise<void> {
     after,
     onChange: source.changed,
   });
-  liveTeam?.start();
+  listedTerminals = liveAgents.terminals;
+  if (runningTeam) {
+    teamMessageSaved = runningTeam.delivering.lookAtNew;
+    runningTeam.live.start();
+    runningTeam.delivering.lookAtAll();
+  }
   const dailyCopy = team && followDailyCopy({ copy: team.store.copyDaily, now: Date.now, after, tell: (notice) => console.error(textOf(notice)) });
 
   const stop = async () => {
-    liveTeam?.stop();
+    runningTeam?.live.stop();
+    const delivered = runningTeam?.delivering.stop();
     liveAgents.stop();
     terminals.stopReading();
     liveWorkspaces?.stop();
@@ -216,6 +266,7 @@ async function start(path: string): Promise<void> {
     dailyCopy?.stop();
     await server.close();
     await commandSocket?.close();
+    await delivered;
     await team?.close();
     process.exit(0);
   };

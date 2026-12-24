@@ -34,7 +34,7 @@ export type Sessions = {
   readonly look: (bot: number) => Promise<void>;
   readonly needsLook: (bot: number, terminal: Terminal | null) => boolean;
   readonly stateOf: (bot: number, terminal: Terminal | null) => BotState | null;
-  readonly followConversation: (bot: number, mark: string, sinceMilliseconds: number) => Promise<Found | null>;
+  readonly followConversation: (bot: number, mark: string, sinceMilliseconds: number, isWanted?: () => boolean) => Promise<Found | null>;
   readonly isLeftOver: (terminal: Terminal) => boolean;
   readonly closeLeftOver: (session: Session) => Promise<"closed" | "notLeftOver">;
 };
@@ -222,10 +222,10 @@ export function createSessions({ team, store, sessions, terminals, folders, agen
       const bot = sessions.bot(id);
       return bot && botStateOf(bot, terminal, problems.get(id) ?? null, now());
     },
-    followConversation: async (id, mark, sinceMilliseconds) => {
+    followConversation: async (id, mark, sinceMilliseconds, isWanted = () => true) => {
       const bot = sessions.bot(id);
       const found = (await programs.get(bot?.agent ?? "")?.conversations.find(bot?.folder ?? "", mark, sinceMilliseconds)) ?? null;
-      if (!found || !bot?.session) return null;
+      if (!found || !bot?.session || !isWanted()) return null;
       return sessions.saveConversation(bot.session.id, found.conversation, found.arrivedAtMilliseconds) === "ofAnotherBot" ? null : found;
     },
     isLeftOver,
