@@ -143,18 +143,36 @@ function letterTo(...answers: readonly (Response | Error)[]) {
   return { letter, asked, last: () => letters.at(-1) };
 }
 const saved = () => Response.json({ message: 1 }, { status: 201 });
-const failed = (status: number) => Response.json({ error: { code: "example", message: "Example." } }, { status });
+const failed = (status: number, code = "example") => Response.json({ error: { code, message: "Example." } }, { status });
 
 test("a message without an answer keeps its identifier and its text when it is tried again", async () => {
   for (const lost of [new Error("lost"), failed(500)]) {
     const { letter, asked, last } = letterTo(lost, new Error("lost"), saved(), saved());
     await letter.send("one");
-    assert.deepEqual(last(), { kind: "unknown" });
+    assert.deepEqual(last(), { kind: "unknown", reason: null });
     await letter.send("changed");
     await letter.send("one");
     assert.deepEqual(last(), { kind: "saved" });
     await letter.send("two");
     assert.deepEqual(asked.map(({ request, text }) => [request, text]), [["id 1", "one"], ["id 1", "one"], ["id 1", "one"], ["id 2", "two"]]);
+  }
+});
+
+test("after a doubt, only an answer about the message itself proves that nothing was saved", async () => {
+  for (const status of [401, 403, 404]) {
+    const { letter, asked, last } = letterTo(new Error("lost"), failed(status), saved());
+    await letter.send("one");
+    await letter.send("one");
+    assert.deepEqual(last(), { kind: "unknown", reason: "Example." });
+    assert.match(letterText(last() ?? assert.fail()), /^Example\. The page still doesn't know if the message was saved\. Look at the messages of the bot/);
+    await letter.send("one");
+    assert.deepEqual([last(), new Set(asked.map(({ request }) => request)).size], [{ kind: "saved" }, 1]);
+  }
+  for (const code of ["bot_not_found", "invalid_text"]) {
+    const { letter, last } = letterTo(new Error("lost"), failed(400, code));
+    await letter.send("one");
+    await letter.send("one");
+    assert.deepEqual(last(), { kind: "refused", reason: "Example." });
   }
 });
 
@@ -177,7 +195,7 @@ test("a second press while a message is saved, and an empty text, send nothing",
 });
 
 test("each answer to a message has its words", () => {
-  assert.match(letterText({ kind: "unknown" }), /doesn't know if the message was saved\. Try again/);
+  assert.match(letterText({ kind: "unknown", reason: null }), /doesn't know if the message was saved\. Try again/);
   assert.match(letterText({ kind: "saved" }), /^Saved\./);
   assert.equal(letterText({ kind: "refused", reason: "Example." }), "Example. Nothing was saved.");
 });
