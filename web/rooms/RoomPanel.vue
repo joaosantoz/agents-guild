@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from "vue";
 import type { RoomCallView, RoomMessageView, RoomView } from "../../contract/rooms.ts";
 import type { BotView } from "../../contract/team.ts";
+import { followEnd } from "../following.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import { createRoomModel } from "./model.ts";
 import type { RoomRequests, Sent } from "./requests.ts";
@@ -11,7 +12,6 @@ import { alreadyCalledText, authorName, callLine, removeText, roomNotice, turnLi
 
 const { room, bots, requests } = defineProps<{ readonly room: RoomView; readonly bots: readonly BotView[]; readonly requests: RoomRequests }>();
 
-const nearTheEnd = 40;
 const nearTheStart = 200;
 
 const model = createRoomModel(requests.messages, shallowRef);
@@ -30,22 +30,11 @@ const problem = ref("");
 const name = ref<string | null>(null);
 const isRemoving = ref(false);
 const area = useTemplateRef("area");
-const hasNewBelow = ref(false);
-let isAtEnd = true;
-
-function toEnd(): void {
-  const element = area.value;
-  if (element) element.scrollTop = element.scrollHeight;
-  isAtEnd = true;
-  hasNewBelow.value = false;
-}
+const { hasNewBelow, isAtEnd, toEnd, measure } = followEnd(area);
 
 async function scrolled(): Promise<void> {
-  const element = area.value;
-  if (!element) return;
-  isAtEnd = element.scrollHeight - element.scrollTop - element.clientHeight < nearTheEnd;
-  if (isAtEnd) hasNewBelow.value = false;
-  if (element.scrollTop < nearTheStart) await model.readOlder();
+  measure();
+  if (area.value?.clientHeight && area.value.scrollTop < nearTheStart) await model.readOlder();
 }
 
 async function done<Answer>(request: Promise<Sent<Answer>>): Promise<Answer | null> {
@@ -92,7 +81,7 @@ watch(
 watch(
   () => model.history.value,
   async (next, previous) => {
-    const move = moveAfter(previous, next, isAtEnd);
+    const move = moveAfter(previous, next, isAtEnd());
     const element = area.value;
     const fromTheEnd = element ? element.scrollHeight - element.scrollTop : 0;
     await nextTick();

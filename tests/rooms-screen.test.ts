@@ -166,6 +166,8 @@ test("a room is new until it is seen, and the open tab stays", () => {
   assert.equal(isNew(room, storage), true);
   see(room, storage);
   assert.deepEqual([isNew(room, storage), isNew({ id: 1, lastMessage: 5 }, storage), isNew({ id: 1, lastMessage: 0 }, storage)], [false, true, false]);
+  see({ id: 1, lastMessage: 3 }, storage);
+  assert.equal(isNew(room, storage), false);
   assert.equal(storedTab(storage), "chats");
   saveTab("rooms", storage);
   assert.equal(storedTab(storage), "rooms");

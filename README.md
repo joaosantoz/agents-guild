@@ -83,7 +83,7 @@ The page doesn't read work that the bot does in the background, so it can't say 
 
 The `Rooms` tab has the rooms of each project. Create a room with its bots, write to it and read what they answer. You can rename it and change its bots later, and removing it asks you to confirm.
 
-Before you send, the page says which bots will answer. Each one spends a turn. Under the messages it says which bot is answering, which is next and which was passed over, with the reason.
+Before you send, the page says which bots will answer. Each one spends a turn. If you press `Send` before it says so, nothing is sent: read who will answer and press it again. Under the messages it says which bot is answering, which is next and which was passed over, with the reason.
 
 Each message shows the calls it made. A turn that failed has a `Call again` button. When bots call each other too many times in a row, the next call isn't made, and its line has a button to make it.
 
