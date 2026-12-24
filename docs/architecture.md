@@ -808,6 +808,8 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 | `pair` | two bots wrote too many messages to each other | the user lets them go on |
 | `waits` | a message has been stuck for 15 minutes, and no other line of that bot gives the reason | the wait ends |
 
+The page makes the notices of the system with the `Notification` of the browser, so they need an open tab and no push service. It compares each state with the one before and looks for new calls, messages and problems of a bot, because a line that was already there can get a new one. The tabs share in `localStorage` which items were told. If two tabs show the same items at the same moment, the notices have the same tag and the browser keeps one.
+
 `asks` lines come first. After them come the ones that stop a bot, and each group starts with the oldest. A paragraph has up to 300 characters around the name.
 
 - **A stop asked by the user has a line only while another message waits for the message box that it holds.** Saying that the box is empty closes it for good. Stop on the page and Esc in the terminal count the same.
