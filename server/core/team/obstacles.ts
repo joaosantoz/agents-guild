@@ -5,7 +5,7 @@ import { isWaitingToTryAgain } from "./delivery.ts";
 import type { PairLimit } from "./pairs.ts";
 import { hasStopped } from "./turn-end.ts";
 
-const mostFailuresInRow = 2;
+export const mostFailuresInRow = 2;
 
 export type Situation = {
   readonly isPaused: boolean;
