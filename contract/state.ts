@@ -1,0 +1,35 @@
+export type AgentView = {
+  readonly address: string;
+  readonly createdAtMilliseconds: number;
+  readonly machine: string | null;
+  readonly isReachable: boolean;
+  readonly agent: string;
+  readonly title: string;
+  readonly status: "working" | "blocked" | "error" | "done" | "idle" | "unknown" | null;
+  readonly blockedKind: string | null;
+  readonly statusMessage: string | null;
+  readonly statusChangedAtMilliseconds: number | null;
+  readonly hasMessageBox: boolean;
+  readonly heldBecause: "unconfirmedMessage" | "stopped" | "typedText" | "serverStarted" | null;
+  readonly turn: number;
+  readonly turnSeenInHerdr: number;
+  readonly location: string | null;
+  readonly repository: string | null;
+  readonly branch: string | null;
+};
+
+export type WorkspaceView = {
+  readonly name: string;
+  readonly machine: string;
+  readonly template: string;
+  readonly state: "starting" | "running" | "stopping" | "stopped" | "failed" | "deleting" | "unknown";
+  readonly acceptsTasks: boolean;
+  readonly deletionAtMilliseconds: number | null;
+};
+
+export type ApplicationState = {
+  readonly terminals: "connected" | "reconnecting";
+  readonly coder: { readonly kind: "off" } | { readonly kind: "ready" } | { readonly kind: "unavailable"; readonly instruction: string };
+  readonly agents: readonly AgentView[];
+  readonly workspaces: readonly WorkspaceView[];
+};
