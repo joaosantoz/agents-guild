@@ -30,6 +30,17 @@ function withDescendants(pid: number): readonly number[] {
   return [pid, ...rows.filter(([, parent]) => parent === pid).flatMap(([child = 0]) => withDescendants(child))];
 }
 
+// A process of the list can end by itself before its turn.
+function killListed(pid: number) {
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") {
+      throw error;
+    }
+  }
+}
+
 for (const signal of signals) {
   test(`real hc: tests stopped with ${signal} leave no process`, { skip }, async () => {
     const { child, exited, folders, pids, isLeft } = await leave("never ends");
@@ -42,7 +53,7 @@ for (const signal of signals) {
 
 test("real hc: tests stopped together with every process under them leave no process", { skip }, async () => {
   const { child, exited, isLeft } = await leave("never ends");
-  withDescendants(child.pid ?? assert.fail("the tests didn't start")).forEach((pid) => process.kill(pid, "SIGKILL"));
+  withDescendants(child.pid ?? assert.fail("the tests didn't start")).forEach(killListed);
   await exited;
   await until(() => !isLeft());
 });
