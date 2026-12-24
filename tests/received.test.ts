@@ -94,7 +94,7 @@ test("the start of a text fits in its bytes as JSON, and doesn't cut a letter", 
   assert.equal(startOf("abc", 2), "ab");
 });
 
-const notes = '<guild-team-notes>\nNotes\n<guild-team-note number="1" bot="bia">Example</guild-team-note>\n</guild-team-notes>\n';
+const notes = '<guild-team-notes>\nNotes\n<guild-team-note number="1" bot="biscuit">Example</guild-team-note>\n</guild-team-notes>\n';
 const withPart = (text: string, part = notes) => text.replace(/^(<guild [^\n]*\n)/, (opening) => `${opening}${part}`);
 
 test("a text that carried notes is recognized by the notes saved with it, and is shown without them", () => {
@@ -113,7 +113,7 @@ test("a message that has the text of the notes is a message, with or without rea
 });
 
 test("a text of a room is shown without the notes that it carried", () => {
-  const text = '<guild id="plan" room="plans">\nYou are ana\n<guild-message from="user" calls-you="yes">\n@ana hello\n</guild-message>\n</guild>';
-  const room = sent("plan", "@ana hello", { room: { id: 1, name: "plans" }, notes });
+  const text = '<guild id="plan" room="plans">\nYou are maple\n<guild-message from="user" calls-you="yes">\n@maple hello\n</guild-message>\n</guild>';
+  const room = sent("plan", "@maple hello", { room: { id: 1, name: "plans" }, notes });
   assert.deepEqual(receivedIn(withPart(text), from([room])), [{ text, sent: room }]);
 });
