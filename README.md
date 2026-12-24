@@ -158,4 +158,4 @@ npm run check
 
 To see whether a workspace has what the app needs, run `sh scripts/check-workspace` there. It changes nothing and prints only `passed` or `failed` for each check of [gate G0](docs/plan.md#g0-what-the-workspace-has), so you can share the result.
 
-GitHub runs the same checks on Linux and macOS for each pull request, and again after the merge. It has no `hc`, so it skips the tests that need it. Before you open a pull request, run those on a Mac with `hc`: `node --test --test-name-pattern='^real ' 'tests/*.test.ts'`.
+GitHub runs the same checks on Linux and macOS for each pull request, and again after the merge. It has no `hc`, so it skips the tests that need it. Before you open a pull request, run those on a Mac with `hc`: `node --test --test-name-pattern='^real ' $(grep -lE 'real (hc|Claude Code)' tests/*.test.ts)`.
