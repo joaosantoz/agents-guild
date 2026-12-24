@@ -78,10 +78,11 @@ test("two bots that call each other after a message of the user stop at the thir
 test("an answer is one deeper than the lowest depth among its calls", () => assert.equal(depthOfAnswer([2, 0, 1]), 1));
 
 test("call again needs a turn that failed or was interrupted, and no other call open", () => {
-  const refusals = (["waiting", "sending", "arrived", "unconfirmed", "finished", "cancelled"] as const).map((state) => refusalOfCallAgain(state, false));
+  const refusals = (["waiting", "sending", "arrived", "unconfirmed", "finished", "cancelled"] as const).map((state) => refusalOfCallAgain({ state, hasCallsToBring: true, hasOpenCall: false }));
   assert.deepEqual([...new Set(refusals)], ["turnNotFailed"]);
-  assert.deepEqual([refusalOfCallAgain("failed", false), refusalOfCallAgain("interrupted", false)], [null, null]);
-  assert.equal(refusalOfCallAgain("failed", true), "anotherCallOpen");
+  assert.deepEqual((["failed", "interrupted"] as const).map((state) => refusalOfCallAgain({ state, hasCallsToBring: true, hasOpenCall: false })), [null, null]);
+  assert.equal(refusalOfCallAgain({ state: "failed", hasCallsToBring: true, hasOpenCall: true }), "anotherCallOpen");
+  assert.equal(refusalOfCallAgain({ state: "failed", hasCallsToBring: false, hasOpenCall: true }), "alreadyCalledAgain");
 });
 
 test("a long text with many marks is read in time", () => {
