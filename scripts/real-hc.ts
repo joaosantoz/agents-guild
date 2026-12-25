@@ -15,7 +15,8 @@ async function testsIn(files: readonly string[], isShown: boolean): Promise<read
   const tests: Test[] = [];
   const stream = run({ cwd: root, files: files.map((file) => `${root}${file}`), concurrency: true, testNamePatterns: /^real hc/ });
   const keep = (result: Test["result"]) => ({ name, file = "", skip }: { readonly name: string; readonly file?: string | undefined; readonly skip?: string | boolean | undefined }) => {
-    if (name.startsWith("real hc")) tests.push({ file: relative(root, file), name, result: skip === undefined || skip === false ? result : "skipped" });
+    // The failure of a whole file has the path as its name.
+    if (result === "failed" || name.startsWith("real hc")) tests.push({ file: relative(root, file), name, result: skip === undefined || skip === false ? result : "skipped" });
   };
   stream.on("test:pass", keep("passed"));
   stream.on("test:fail", keep("failed"));
@@ -28,11 +29,12 @@ async function runAll(): Promise<number> {
   const files = globSync("tests/*.test.ts", { cwd: root }).filter((file) => readFileSync(`${root}${file}`, "utf8").includes("real hc")).toSorted();
   // Without hc each of them is skipped, so this only gives their names.
   process.env.AGENTS_GUILD_WITHOUT_REAL = "1";
-  const inTheCode = await testsIn(files, false);
+  const listed = await testsIn(files, false);
   delete process.env.AGENTS_GUILD_WITHOUT_REAL;
-  const ran = await testsIn([...new Set(inTheCode.map(({ file }) => file))], true);
-  const problems = problemsOf(inTheCode, ran);
-  console.log([...problems, `${ran.filter(({ result }) => result === "passed").length} of ${inTheCode.length} tests with the real hc passed`].join("\n"));
+  const ran = await testsIn([...new Set(listed.map(({ file }) => file))], true);
+  const problems = problemsOf(listed, ran);
+  const countOf = (tests: readonly Test[], wanted: Test["result"]) => tests.filter(({ result }) => result === wanted).length;
+  console.log([...problems, `${countOf(ran, "passed")} of ${listed.length - countOf(listed, "failed")} tests with the real hc passed`].join("\n"));
   return problems.length > 0 ? 1 : 0;
 }
 

@@ -22,6 +22,7 @@ test("the run is right only if every test of the code ran and passed", () => {
   assert.deepEqual(problemsOf([one, two], [one, { ...two, result: "skipped" }]), ["skipped: tests/b.test.ts: real one"]);
   assert.deepEqual(problemsOf([one, two], [one, { ...two, result: "failed" }]), ["failed: tests/b.test.ts: real one"]);
   assert.deepEqual(problemsOf([one], [one, two]), ["2 tests passed, and the code has 1"]);
+  assert.deepEqual(problemsOf([one, { ...two, result: "failed" }], [one]), ["failed: tests/b.test.ts: real one"], "a failure while they are listed");
   assert.deepEqual(problemsOf([], []), ["No test with the real hc was found"]);
 });
 
