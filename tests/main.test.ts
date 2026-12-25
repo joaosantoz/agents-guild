@@ -89,6 +89,43 @@ test("Coder isn't called without its section in the configuration", async (conte
   });
 });
 
+function appThatStops(session: Session, how: string, longestStop = "10_000"): string {
+  const app = `${session.folder}/app`;
+  ["server", "contract", "package.json"].forEach((name) => cpSync(`${root}${name}`, `${app}/${name}`, { recursive: true }));
+  ["node_modules", "dist"].forEach((name) => symlinkSync(`${root}${name}`, `${app}/${name}`));
+  const text = readFileSync(`${app}/server/main.ts`, "utf8");
+  const changed = text.replace("longestStop = 10_000", `longestStop = ${longestStop}`).replace("    longWaits?.stop();\n", `    longWaits?.stop();\n    console.error("stopping");\n    ${how}\n`);
+  assert.ok(changed.includes(how) && changed.includes(`longestStop = ${longestStop};`));
+  writeFileSync(`${app}/server/main.ts`, changed);
+  return `${app}/server/main.ts`;
+}
+
+const waitFor = (milliseconds: number) => `await new Promise((resolve) => setTimeout(resolve, ${milliseconds}));`;
+
+test("several signals in a row make one stop, which ends as it should", async (context) => {
+  const session = fakeSession(context);
+  const { child, stop, log } = await run(context, session, {}, appThatStops(session, waitFor(700)));
+  const stopped = stop("SIGINT");
+  await until(() => log().includes("stopping"));
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP", "SIGINT"] as const) child.kill(signal);
+  assert.equal(await stopped, 0);
+  assert.equal(log().split("stopping").length, 2);
+  assert.ok(!log().includes("didn't stop"));
+});
+
+test("a stop that hangs ends with a signal that comes after the limit, and says so", async (context) => {
+  const session = fakeSession(context);
+  const { child, stop, log } = await run(context, session, {}, appThatStops(session, waitFor(60_000), "500"));
+  const stopped = stop("SIGINT");
+  await until(() => log().includes("stopping"));
+  child.kill("SIGINT");
+  await new Promise((resolve) => setTimeout(resolve, 700));
+  assert.equal(child.exitCode, null);
+  child.kill("SIGINT");
+  assert.equal(await stopped, 1);
+  assert.match(log(), /The server didn't stop in 0.5 seconds and was ended\. A message .* not confirmed\./);
+});
+
 test("the end of the server ends the commands of hc that read, and lets one that creates something go on", async (context) => {
   const session = fakeSession(context);
   const repositories = [{ name: "example", path: "/example", worktreeRoot: "/trees", defaultBase: "main" }];
