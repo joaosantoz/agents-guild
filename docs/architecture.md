@@ -696,7 +696,7 @@ Two bots that call each other have to stop, so every message of a bot has a dept
 
 If the app ties a turn to the wrong open delivery, the message is still deeper than that delivery, so the calls still end.
 
-The same text of the same bot in the same room or in one of its threads, less than one hour later, isn't written again. The answer has the number of the first message, because a command whose answer was lost is usually repeated as it was. To write the text again on purpose, the bot gives that number with `--after`. If a newer equal message exists, the second one was already written, and nothing is saved.
+The same text of the same bot in the same room or in one of its threads, less than one hour later, isn't written again. The answer has the number of the first message, and says if it is in a thread, because a command whose answer was lost is usually repeated as it was. To write the text again on purpose, the bot gives that number with `--after`. If a newer equal message exists, the second one was already written, and nothing is saved.
 
 A bot that writes in the room where it is answering keeps its turn, and its message comes before its answer. The bots that it called wait for the end of that turn, or for the [2 minutes](#whose-turn-it-is-in-a-room), so they normally receive both in one delivery.
 
@@ -745,8 +745,12 @@ A column `thread` in `message` and `delivery` would also work, but then each que
 - "Call again", "Send again", a restored copy and the [later texts](#how-a-later-text-enters-the-room) use the place of the delivery, so they stay in the thread.
 - A bot that joins or leaves the room does it in all the threads, and removing the room removes them, each in one transaction. A new member receives a thread only when it is called there, under the limits of a room that it has just joined.
 - A quote in a thread is of its first message or of another one in it.
+- **`team room write` writes in the thread when the turn began there.** With `--in-room` it writes in the room. In any other turn, and in one that began in a thread of another room, it writes in the room that it names. It also writes in the room while the app isn't sure that the delivery of the thread arrived. The answer of the command says where the message is, and each delivery of a thread tells the bot about the option.
+- **An answer of the user in a thread closes the question that its first message asks,** with the ones asked in that thread. The other questions of the room stay in the Inbox, and reading a thread closes none.
 
-The page uses the number of the first message, also before the thread exists. `GET /api/rooms/messages/FIRST/thread/messages` gives that message and a part of the thread, `POST` to the same address writes in it, and `.../thread/calls` says who a text calls. They follow the rules of the same requests of a room. The routes of a room refuse the number of a thread, and the lists of rooms don't have it. What shows the name of a room takes it from `parent`. The name of the thread itself is a space and the number of the first message, which no room can have.
+The page uses the number of the first message, also before the thread exists. `GET /api/rooms/messages/FIRST/thread/messages` gives that message and a part of the thread, `POST` to the same address writes in it, and `.../thread/calls` says who a text calls. They follow the rules of the same requests of a room. The routes of a room refuse the number of a thread, and the lists of rooms don't have it. What shows the name or the number of a room takes it from `parent`. A line of the Inbox and a result of the search also have `thread`, the number of the first message, and a bot that asks in the room and in a thread has a line for each. The name of the thread itself is a space and the number of the first message, which no room can have.
+
+In the state, each room has `lastThreadMessage`, the newest message of all its threads, and `openThreads`, with the calls and the turns of the threads where a call is open. A message of the room that has a thread gives in `thread` how many messages it has, without the ones of the app, the time of the last of these, and the number of the newest message of any author. So the page reads the messages of the room again when `lastThreadMessage` changes, and doesn't need a list of all the threads.
 
 ### Whose turn it is in a room
 

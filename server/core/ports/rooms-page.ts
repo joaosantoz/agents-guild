@@ -13,6 +13,9 @@ export type RoomCallState = {
   readonly detail: string | null;
 };
 
+// `messages` leaves out the ones of the app. `lastMessage` has them too, as in a room.
+export type ThreadSummary = { readonly messages: number; readonly lastMessage: number; readonly lastAtMilliseconds: number };
+
 export type SavedRoomLine = {
   readonly id: number;
   readonly atMilliseconds: number;
@@ -23,6 +26,7 @@ export type SavedRoomLine = {
   readonly isLastContinuation: boolean;
   readonly calls: readonly RoomCallState[];
   readonly leftWork: readonly Work[];
+  readonly thread: ThreadSummary | null;
 };
 
 export type OpenRoomCall = {
@@ -40,6 +44,8 @@ export type RoomSummary = Pick<Room, "id" | "project" | "name"> & {
   readonly lastMessage: number;
   readonly lastCall: number;
   readonly openCalls: readonly OpenRoomCall[];
+  readonly lastThreadMessage: number;
+  readonly openThreads: readonly { readonly thread: number; readonly first: number; readonly openCalls: readonly OpenRoomCall[] }[];
 };
 
 export type RoomPlace = { readonly kind: "newest" } | { readonly kind: "before" | "after"; readonly message: number };
