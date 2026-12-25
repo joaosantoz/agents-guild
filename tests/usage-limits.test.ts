@@ -222,6 +222,47 @@ test("the hour that another bot gave still counts after it passed", async (conte
   assert.equal(sentTo(world, 1), 2);
 });
 
+test("an answer after the hour that another bot gave doesn't take the three minutes away", async (context) => {
+  const { world } = await atLimit(context, [1], null);
+  const until = world.clock.now + hour;
+  world.fromUser("two", 2);
+  await world.look(2);
+  await turn(world, 2, limited(until));
+  await advanceTo(world, until + minute);
+  world.tell(2, answer, complete);
+  world.status(2, "done");
+  await world.look(2);
+  await world.advance(minute);
+  assert.deepEqual([world.states(), sentTo(world, 1)], [["arrived", "finished"], 1]);
+  await advanceTo(world, until + 4 * minute);
+  assert.equal(sentTo(world, 1), 2);
+});
+
+test("a message written just after the hour waits for the three minutes too", async (context) => {
+  const { world, until } = await atLimit(context, [1], hour);
+  await advanceTo(world, until + minute);
+  world.fromUser("new", 2);
+  await world.look(2);
+  assert.equal(sentTo(world, 2), 0);
+  await advanceTo(world, until + 3 * minute + 30 * second);
+  assert.equal(sentTo(world, 2), 1);
+});
+
+test("a limit that comes after another one ended holds the bots again", async (context) => {
+  const { world } = await atLimit(context, [1], hour);
+  world.queue().tryNow(1);
+  await world.settle();
+  await turn(world, 1, answer, complete);
+  await world.advance(minute);
+  world.fromUser("again", 1);
+  await world.look(1);
+  await turn(world, 1, limited(world.clock.now + 5 * hour));
+  world.fromUser("new", 2);
+  await world.look(2);
+  await world.advance(10 * minute);
+  assert.equal(sentTo(world, 2), 0);
+});
+
 test("an old refusal that is read after the limit ended holds nobody", async (context) => {
   const world = await deliveringWorld(context);
   const until = world.clock.now + 5 * hour;

@@ -137,8 +137,7 @@ const rules: Rules = {
   waitEnded: (delivery, _event, now) => (delivery.state === "waiting" ? { delivery: ended(delivery, "cancelled", because("waitEnded"), now) } : null),
   limitEnded: (delivery, _event, now) => {
     const { limit, retries } = delivery;
-    // After the hour, the agent may be about to go on by itself, so its try keeps waiting for that.
-    if (!isWaitingToTryAgain(delivery) || limit?.of !== "account" || limit.next !== "hour" || (limit.untilMilliseconds !== null && now >= limit.untilMilliseconds)) return null;
+    if (!isWaitingToTryAgain(delivery) || limit?.of !== "account" || limit.next !== "hour") return null;
     return { delivery: { ...delivery, retries: { ...retries, nextAtMilliseconds: now }, limit: { ...limit, next: "ended" } } };
   },
   botRemoved: (delivery, _event, now) => {
