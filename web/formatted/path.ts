@@ -1,4 +1,4 @@
-import { turnsText } from "./address.ts";
+import { shownPath } from "../permissions/command-text.ts";
 
 // `line` is only for the page: the server receives the path without it.
 export type FilePath = { readonly path: string; readonly line: number | null };
@@ -6,8 +6,8 @@ export type FilePath = { readonly path: string; readonly line: number | null };
 const mostBytes = 4096;
 const withLine = /^(.*?):([1-9]\d{0,8})(?::\d+)?$/s;
 const scheme = /^[a-z][a-z\d+.-]*:/i;
-// A sign that ends or turns a line, a pattern of many files, and the bar of another system.
-const neverInPath = /[\p{Cc}\u2028\u2029*\\]/u;
+// A pattern of many files, and the bar of another system.
+const neverInPath = /[*\\]/;
 const ending = /[^/]\.([a-z\d]{1,8})$/i;
 const endingAfterFolder = /\.[a-z\d]{1,8}$/i;
 
@@ -28,8 +28,10 @@ function looksLikeFile(path: string, isCode: boolean): boolean {
 export function pathOf(written: string, isCode: boolean): FilePath | null {
   if (written.length > mostBytes + 24) return null;
   const [, path = written, line] = withLine.exec(written) ?? [];
-  if (scheme.test(path) || path.startsWith("//") || path.includes("://") || neverInPath.test(path) || path.search(turnsText) >= 0 || !path.isWellFormed()) return null;
+  if (scheme.test(path) || path.startsWith("//") || path.includes("://") || neverInPath.test(path)) return null;
   if (/\s/.test(path) && !(isCode && /^\.?\//.test(path))) return null;
   if (!looksLikeFile(path, isCode) || new TextEncoder().encode(path).length > mostBytes) return null;
+  // A character that can't be seen, or that turns the text, would show the path of another file.
+  if (shownPath(path).some(({ kind }) => kind === "hidden" || kind === "tab")) return null;
   return { path, line: line === undefined ? null : Number(line) };
 }

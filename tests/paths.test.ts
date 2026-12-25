@@ -49,6 +49,9 @@ test("an address, a control sign, a sign that turns the text and more than 4,096
   for (const text of ["file:///a/b.md", "javascript:a/b.js", "ftp://a.com/b.md", "//other.com/a.md", "xhttps://a.com/b.md", "a/https://b.com/c.md", "a/\u202Edm.exe", "a/\u0007b.md", "a/b\u2066.md", "a/\uD800.md"]) {
     assert.deepEqual([pathOf(text, false), pathOf(text, true)], [null, null], JSON.stringify(text));
   }
+  // A character that can't be seen would show the path of another file. An emoji and an accent are seen.
+  for (const hidden of ["\u200B", "\u00AD", "\uFEFF", "\u3164", "\u00A0", "\u2800", "\t"]) assert.equal(pathOf(`/a/b${hidden}c.md`, true), null, JSON.stringify(hidden));
+  for (const seen of ["a/\u{1F469}\u200D\u{1F4BB}.md", "a/a\u0303.md", "a/\u4F60.md", "a/\u0430.md"]) assert.equal(pathOf(seen, false)?.path, seen);
   // What a bot wrote isn't decoded.
   assert.deepEqual(pathOf("docs/a%20b.md", false), { path: "docs/a%20b.md", line: null });
   // Each of these letters has two bytes.
