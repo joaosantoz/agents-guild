@@ -44,6 +44,7 @@ import { createDelivering, type Delivering } from "./core/team/delivering.ts";
 import type { Follower } from "./core/team/follower.ts";
 import { followLaterTexts, type LaterTexts } from "./core/team/later-texts.ts";
 import { followReminders } from "./core/team/reminders.ts";
+import { createResults } from "./core/team/run-results.ts";
 import { followResults } from "./core/team/result-turns.ts";
 import { followLongWaits, type LongWaits } from "./core/team/long-waits.ts";
 import { createInboxLines } from "./core/team/inbox-lines.ts";
@@ -287,7 +288,7 @@ async function start(path: string, development: Development | null): Promise<voi
     (await openCommandSocket({
       folder: configuration.team.folder,
       client: fileURLToPath(new URL("command/team.ts", import.meta.url)),
-      command: createTeamCommand({ store: team.store, sessions: team.sessions, terminals, processes: createProcesses(), board, notes, now: Date.now, ...(runningTeam && { queue: { whyWaits: runningTeam.queue.whyWaits, changed: () => teamMessageSaved() } }) }),
+      command: createTeamCommand({ store: team.store, sessions: team.sessions, terminals, processes: createProcesses(), board, notes, results: createResults({ store: board, hasReceipts: (agent) => programs.get(agent)?.conversations?.findReceipt !== undefined, newReceipt: () => randomBytes(16).toString("hex"), now: Date.now }), now: Date.now, ...(runningTeam && { queue: { whyWaits: runningTeam.queue.whyWaits, changed: () => teamMessageSaved() } }) }),
       log: writeLog,
     }).catch((error: unknown) => {
       throw startErrorOf(error);

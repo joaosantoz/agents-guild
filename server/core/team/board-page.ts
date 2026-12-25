@@ -22,6 +22,7 @@ export function announced(store: BoardStore & ResultStore, onChange: () => void)
     putInEpic: (...given) => telling(store.putInEpic(...given)),
     startRun: (...given) => telling(store.startRun(...given)),
     cancelRun: (...given) => telling(store.cancelRun(...given)),
+    giveResult: (...given) => telling(store.giveResult(...given)),
     answerRun: (...given) => telling(store.answerRun(...given)),
     setManager: (...given) => telling(store.setManager(...given)),
   };

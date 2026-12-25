@@ -3,6 +3,7 @@ import { request } from "node:http";
 import { buffer, text } from "node:stream/consumers";
 import { type CommandAction, type CommandAnswer, commandPath, type CommandRequest } from "../../contract/command.ts";
 import { boardUsage } from "./board-words.ts";
+import { resultUsage } from "./result-words.ts";
 import { actionOf, type Asked, textOf, usage } from "./words.ts";
 
 const timeLimit = 60_000;
@@ -19,6 +20,9 @@ class Ending extends Error {
   }
 }
 
+const usages: Readonly<Record<string, string>> = { board: boardUsage, card: resultUsage };
+const usageOf = (command = ""): string => (Object.hasOwn(usages, command) ? (usages[command] ?? usage) : usage);
+
 async function textFromInput(help: string): Promise<string> {
   if (process.stdin.isTTY) throw new Ending(codes.wrongUse, help);
   try {
@@ -31,8 +35,8 @@ async function textFromInput(help: string): Promise<string> {
 async function complete(asked: Asked): Promise<CommandAction> {
   if (JSON.stringify(asked).includes("\ufffd")) throw new Ending(codes.wrongUse, notUtf8);
   if (asked.kind === "readText") return { kind: "message", to: asked.to, text: await textFromInput(usage) };
-  if (asked.kind !== "board") return asked;
-  return asked.fieldFromInput === null ? asked.action : { ...asked.action, [asked.fieldFromInput]: await textFromInput(boardUsage) };
+  if (asked.kind !== "board" && asked.kind !== "result") return asked;
+  return asked.fieldFromInput === null ? asked.action : { ...asked.action, [asked.fieldFromInput]: await textFromInput(usageOf(asked.kind === "board" ? "board" : "card")) };
 }
 
 const isNotListening = (error: unknown) => error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ECONNREFUSED");
@@ -61,6 +65,7 @@ const doubts: Readonly<Record<CommandAction["kind"], string>> = {
   renameEpic: epicDoubt,
   removeEpic: epicDoubt,
   putInEpic: cardDoubt,
+  giveResult: "The result may have been saved. It is safe to run the same command again.",
   listNotes: "Try again.",
   addNote: "The note may have been saved. It is safe to run the same command again.",
   removeNote: "The note may have been removed. It is safe to run the same command again.",
@@ -83,7 +88,7 @@ async function ask(socketPath: string, action: CommandAction): Promise<CommandAn
 
 async function run([socketPath = "", ...words]: readonly string[]): Promise<void> {
   const asked = actionOf(words);
-  if (!asked) throw new Ending(codes.wrongUse, words[0] === "board" ? boardUsage : usage);
+  if (!asked) throw new Ending(codes.wrongUse, usageOf(words[0]));
   const answer = await ask(socketPath, await complete(asked));
   if (answer.kind === "refused" || answer.kind === "stale") throw new Ending(codes.refused, textOf(answer));
   console.log(textOf(answer));
