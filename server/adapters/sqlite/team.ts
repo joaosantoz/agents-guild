@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { BackgroundStore } from "../../core/ports/background.ts";
 import type { ResultStore } from "../../core/ports/results.ts";
 import type { BoardStore } from "../../core/ports/board.ts";
+import type { CheckRunStore } from "../../core/ports/check-runs.ts";
 import type { CheckStore } from "../../core/ports/card-checks.ts";
 import type { InboxStore } from "../../core/ports/inbox.ts";
 import type { BoardPageStore } from "../../core/ports/board-page.ts";
@@ -57,7 +58,7 @@ export type OpenTeam = {
   readonly sessions: SessionStore;
   readonly background: BackgroundStore;
   readonly queue: QueueStore;
-  readonly board: BoardStore & ResultStore;
+  readonly board: BoardStore & ResultStore & CheckRunStore;
   readonly boardPage: BoardPageStore;
   readonly checks: CheckStore;
   readonly rooms: RoomStore;

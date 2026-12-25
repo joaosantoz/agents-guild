@@ -1,0 +1,61 @@
+import type { Card, CardKey, CardView, CardWrite } from "./board.ts";
+import type { SavedCheck } from "./card-checks.ts";
+import type { CheckProcess, CheckResult } from "./checks.ts";
+import type { RunEnd } from "./runs.ts";
+
+export const checkRunStates = ["waiting", "running", "passed", "failed", "cut", "stopped", "did not run"] as const;
+export const failedEndings = ["exit code", "signal", "time limit"] as const;
+export const notRunReasons = ["check removed", "check not confirmed", "folder not found", "folder changed", "command not found", "not started"] as const;
+
+export type NotRunReason = (typeof notRunReasons)[number];
+
+export type HowItEnded =
+  | { readonly state: "passed" | "cut" | "stopped" }
+  | { readonly state: "failed"; readonly ending: "exit code" | "signal"; readonly code: number }
+  | { readonly state: "failed"; readonly ending: "time limit" }
+  | { readonly state: "did not run"; readonly ending: NotRunReason };
+
+export type CheckInLine = { readonly id: number; readonly card: number; readonly folder: string };
+
+// A process of a Check that ended, and that nobody saw gone.
+export type OldProcess = CheckInLine & { readonly process: CheckProcess };
+
+export type BeginView = { readonly check: SavedCheck; readonly hasCheck: boolean; readonly botFolder: string };
+
+export type LastCheck = { readonly how: HowItEnded; readonly command: string; readonly output: string; readonly result: string; readonly bot: number };
+
+export type EndedCheckView = {
+  readonly key: string;
+  readonly run: number;
+  readonly card: CardView;
+  readonly command: string;
+  readonly folder: string;
+  readonly result: string;
+  readonly isByUser: boolean;
+  readonly earlierFailures: number;
+};
+
+export type CheckEffect = {
+  readonly how: HowItEnded;
+  readonly next:
+    | { readonly kind: "end"; readonly end: RunEnd; readonly write: CardWrite | null }
+    | { readonly kind: "return"; readonly text: string }
+    | { readonly kind: "ask" };
+};
+
+export type RunAgainView = Pick<CardView, "card" | "run"> & { readonly check: SavedCheck | null; readonly botFolder: string | null };
+
+type Refused = { readonly kind: string };
+
+export interface CheckRunStore {
+  waitingChecks(): readonly CheckInLine[];
+  runningChecks(): readonly number[];
+  oldProcesses(): readonly OldProcess[];
+  processGone(check: number): void;
+  beginCheck(check: number, decide: (view: BeginView) => NotRunReason | null, nowMilliseconds: number): SavedCheck | null;
+  // It throws when the Check was stopped before, so the command never begins.
+  saveProcess(check: number, process: CheckProcess): void;
+  endCheck(check: number, result: Pick<CheckResult, "output" | "left">, decide: (view: EndedCheckView) => CheckEffect, nowMilliseconds: number): void;
+  stopCheck(key: CardKey, run: number, nowMilliseconds: number): "stopped" | "cardNotFound" | "notRunning";
+  runCheckAgain<Refusal extends Refused>(key: CardKey, decide: (view: RunAgainView) => { readonly kind: "runAgain"; readonly check: number } | Refusal, nowMilliseconds: number): { readonly kind: "asked"; readonly card: Card | null } | { readonly kind: "cardNotFound" } | Refusal;
+}

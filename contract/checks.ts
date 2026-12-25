@@ -12,4 +12,10 @@ export type CheckAnswer = { readonly check: CheckView | null; readonly place: Ch
 
 export type SaveCheckRequest = { readonly command: string; readonly folderIdentity: string; readonly seen: number | null; readonly isTeamDataConfirmed: boolean };
 
+export const mostCheckFailures = 4;
+
+export type RunCheckRequest = { readonly version: number; readonly check: number };
+
+export type StopCheckRequest = { readonly run: number };
+
 export type RemoveCheckRequest = { readonly seen: number };

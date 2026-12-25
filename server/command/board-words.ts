@@ -193,6 +193,7 @@ function deedOf(change: CommandCardChange): string {
   if (field === "fixed") return value === "true" ? "fixed the card in its place" : "freed the place of the card";
   if (field === "order") return `changed the place in the column from ${previous} to ${value}`;
   if (field === "run") return isResult(change) ? `gave a result: ${value}` : `ended the run of ${previous}: ${value}`;
+  if (field === "check_run") return `ended the Check: ${value}`;
   if (field === "check") return value === null ? "removed the Check" : `saved the Check ${quoted(value)}`;
   if (field === "epic_removed") return `removed the epic ${quoted(previous)}, and the card left it`;
   if (field === "details" || field === "done_when") return `changed ${names[field] ?? field}`;

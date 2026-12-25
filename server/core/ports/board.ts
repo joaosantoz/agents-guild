@@ -1,12 +1,13 @@
 import type { Author } from "./deliveries.ts";
 import type { SavedCheck } from "./card-checks.ts";
+import type { LastCheck } from "./check-runs.ts";
 import type { OpenRun, RunEnd } from "./runs.ts";
 
 export const places = ["backlog", "todo", "doing", "done"] as const;
 export const priorities = ["urgent", "high", "medium", "low"] as const;
 export const cardKinds = ["bug", "feature", "improvement", "task", "discovery", "tech-debt"] as const;
-export const cardFields = ["created", "title", "details", "done_when", "place", "order", "fixed", "priority", "kind", "bot", "approval", "comment", "removed", "epic", "epic_removed", "run", "check"] as const;
-export const changeSources = ["change", "epic", "run", "check"] as const;
+export const cardFields = ["created", "title", "details", "done_when", "place", "order", "fixed", "priority", "kind", "bot", "approval", "comment", "removed", "epic", "epic_removed", "run", "check", "check_run"] as const;
+export const changeSources = ["change", "epic", "run", "check", "check_run"] as const;
 
 export type Place = (typeof places)[number];
 export type Priority = (typeof priorities)[number];
@@ -91,9 +92,12 @@ export type StartView = CardView & {
   readonly nameOf: (bot: number) => string;
   readonly cardPrefix: string;
   readonly nextRun: number;
+  readonly check: SavedCheck | null;
+  readonly botFolder: string | null;
+  readonly lastCheck: LastCheck | null;
 };
 
-export type RunStart = { readonly kind: "startRun"; readonly write: CardWrite; readonly bot: number; readonly text: string };
+export type RunStart = { readonly kind: "startRun"; readonly write: CardWrite; readonly bot: number; readonly check: number | null; readonly text: string };
 
 export type CancelView = CardView & { readonly left: { readonly place: Place; readonly before: number | null; readonly wasFixed: boolean } };
 

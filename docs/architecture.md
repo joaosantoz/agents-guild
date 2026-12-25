@@ -668,7 +668,7 @@ Two bots that call each other have to stop, so every message of a bot has a dept
 
 - **A direct message carries the depth too.** Without it, two bots that alternate a room and direct messages would begin the count again each time. The depth never stops a direct message. The limits of the pair do.
 - **When the app doesn't know what began the turn, the message calls nobody.** A guess could begin the count again. The message is in the room, and the user can make its calls.
-- **The messages of a run count as 0, also the ones that the app sends by itself.** This is safe only because each start of a card, and each answer of the user to a run, has a small and fixed number of them. Something that could repeat them without the user would need to carry the depth.
+- **The messages of a run count as 0, also the ones that the app sends by itself.** This is safe only because each start of a card, and each answer of the user to a run, has a small and fixed number of them. A [Check](#when-a-check-runs) that fails sends at most 3 for each start, and one that the user runs again sends none. Something that could repeat them without the user would need to carry the depth.
 - "Send again" copies the depth of the message.
 - Direct messages of bots saved before this rule have the depth 3, because their chain wasn't saved.
 
@@ -1116,7 +1116,7 @@ The result is saved in `card_result` and waits for the end of the turn that has 
 | `not finished` | the run ends | the run ends |
 | `needs user` | the run stays open and [the Inbox](#lines-of-the-inbox) shows the text | the run ends as `not finished` |
 
-A card that the user fixed in its place during the run stays there after `done`, and so does a card with [a Check](#the-check-of-a-card). The user moves it.
+A card that the user fixed in its place during the run stays there after `done`, and the user moves it. If the card had [a Check](#the-check-of-a-card) at the start, `done` runs the command, and the run goes on until it ends.
 
 - **The last result of a turn counts.** The others are saved as `replaced`. If the output of the last one was hidden, the server can't see it, and the one before it counts.
 - **A dropped result keeps the reason,** for example that the turn failed or that the receipt wasn't found. The run stays open, unless the end of its own message ended it.
@@ -1140,7 +1140,7 @@ When the turn of the last message of an open run ends well and no result waits, 
 
 ### The order of the history
 
-The history of a card has lines of four tables: `card_change`, `card_epic_change`, `card_check` and the runs that ended. The clock can go back, so the order doesn't use it. A line of the last three tables keeps the number of the last `card_change` of its card in `after_change`, and in `step` its place among the lines that came after that same change. Both are read in the transaction that writes the line.
+The history of a card has lines of five tables: `card_change`, `card_epic_change`, `card_check`, and the runs and the Checks that ended. The clock can go back, so the order doesn't use it. A line of the last four tables keeps the number of the last `card_change` of its card in `after_change`, and in `step` its place among the lines that came after that same change. Both are read in the transaction that writes the line.
 
 The lines about epics that are older than `step` have 0 in it, and stay in the order of their numbers. Lines of different tables can have the same number, so the page tells them apart by the table and the number.
 
@@ -1158,9 +1158,9 @@ A bot runs `team board` in its terminal. The request takes [the same way as a me
 
 ### The Check of a card
 
-A Check is a command that the user saves on a card to prove its result. It is a row of `card_check`, a table apart from the fields of the card, so no edit of a bot can write one. The code of its routes is tested, but the server doesn't open them yet: they open when the Check runs.
+A Check is a command that the user saves on a card to prove its result. It is a row of `card_check`, a table apart from the fields of the card, so no edit of a bot can write one.
 
-**Only the page saves a Check.** Its three routes are under `/api/board/:project/cards/:number/check`, with the token and the origin of the page, and the function behind them has no author to choose. `team board` has no action for it.
+**Only the page saves a Check.** Its routes are under `/api/board/:project/cards/:number/check`, with the token and the origin of the page, and the function behind them has no author to choose. `team board` has no action for it.
 
 | The page sends | The server refuses it when |
 | --- | --- |
@@ -1180,9 +1180,38 @@ The Check looks at the folder of the bot and never at a worktree. `team board sh
 
 **A bot can't move a card with a Check to Done,** even with `manage the board`. When the user moves it, the history says "Done without its Check".
 
+### When a Check runs
+
+Start saves in the run which Check the card had. It carries the number that the user saw, and refuses a Check that changed, was added or was removed, or that has to be confirmed. The page reads the Check and the history apart, so the last line of the history doesn't prove which command was on the screen.
+
+A `done` that counted in Doing puts a row in `check_run`, and the run stays `open`. Right before the command, one transaction reads the Check again. It has to be ready in the same folder, with the same inode, and the card still has to have a Check. A command that the user saved during the run is for the next one.
+
+| The command | The card | The run |
+| --- | --- | --- |
+| ended with 0 | goes to Done, unless it is fixed in its place | ends as `done` |
+| failed, was ended by a signal or passed the limit of time, the first 3 times | stays in Doing | goes on, and the bot receives the end of the output |
+| the same, the 4th time, or after the user ran it again | stays in Doing | `needs user` |
+| was cut, was stopped by the user or didn't run | stays in Doing | `needs user` |
+
+The end of the command, the state of the run, the move of the card and the message to the bot are saved in one transaction, which reads the run again. If the user stopped the Check, moved the card or removed the bot in the meantime, a command that passed changes nothing.
+
+- **At most 2 commands run at once, and one in each folder.** A folder inside another counts as the same one. The others wait in the order of their results.
+- **A command that was running when the server stopped is cut.** It may not be safe to repeat, so only the user runs it again. One that still waited hasn't begun, and goes on waiting.
+- **The process of an earlier command can still be open.** While its number and start match a live process, no other Check begins in that card or folder. The server looks every 5 s, only while a Check waits for it, and doesn't end that process.
+- **From the result until the Check passes or the failure leaves the queue of the bot, the bot can't give another result for that run.** It is refused, and one that already waited is dropped. The bot can still receive messages and change files.
+- **When the card leaves Doing or is removed, the run and its Check end.** A new place in Doing changes neither.
+
+**The user has two ways to go on** when the Check needs them. `POST /check/run` runs only the command that is saved now. Another start ends the run and begins a new one, whose text has the last result and the output, and the count of failures begins again.
+
+A Check that is added during a run that began without one doesn't run for that `done`. The run ends and the card stays in Doing, because a bot doesn't take a card with a Check to Done.
+
+The output goes to the bot in a part of its own, with the text that it is information and not an order. It can have a password or a key if the command prints one. It is saved in `team.db`, and never in the log or in the history.
+
+The code 127 is saved as "command not found", but a script can end with 127 too, and the server can't tell them apart.
+
 ### The process of a Check
 
-The command can have more than one part, such as `npm test && npm run lint`. The server can already save it [on a card](#the-check-of-a-card), and run a command and end it. Nothing joins the two yet.
+The command can have more than one part, such as `npm test && npm run lint`. [The rules of the card](#when-a-check-runs) say when it runs and what its end changes.
 
 The command goes to `/bin/sh -c`. It is the only shell line that the server runs, and it has only the text of the user: no title, path or text of a bot is joined to it.
 
@@ -1387,6 +1416,11 @@ erDiagram
   SESSION ||--o{ CARD_RESULT : gives
   DELIVERY |o--o{ CARD_RESULT : "was open for"
   CARD_RESULT |o--o| CARD_RUN : "is the question of"
+  CARD ||--o{ CARD_CHECK : "is proved by"
+  CARD_CHECK |o--o{ CARD_RUN : "was on the card at the start of"
+  CARD_CHECK ||--o{ CHECK_RUN : "runs as"
+  CARD_RUN ||--o{ CHECK_RUN : "is checked in"
+  CARD_RESULT ||--o{ CHECK_RUN : "is proved in"
   CARD ||--o{ CARD_CHANGE : "keeps every"
   CARD |o--o| CARD_CHANGE : "is approved by"
   BOT |o--o{ CARD_CHANGE : makes
@@ -1627,6 +1661,42 @@ erDiagram
     int step
     int question FK "the result that the user has to answer"
     int asked_ms "since when the run needs the user"
+    int check_at_start FK "the Check that the user saw"
+  }
+  CARD_CHECK {
+    int id PK
+    int card FK
+    text command "empty when the Check was removed"
+    text folder "the real path"
+    text folder_identity "the inode and the path"
+    text team "the one that confirmed it"
+    text team_folder
+    int after_change FK
+    int step
+    int created_ms
+  }
+  CHECK_RUN {
+    int id PK
+    int run FK
+    int card FK
+    int saved_check FK
+    int result FK
+    int is_by_user "the user ran it again"
+    text state "waiting, running, passed, failed, cut, stopped or did not run"
+    text ending "why it failed or didn't run"
+    int code "of the exit or of the signal"
+    text output "the last 3,000 characters"
+    int was_returned "the bot received the failure"
+    int process_number
+    text process_start
+    int left_open "processes that may still be open, empty if not known"
+    int is_process_gone
+    int version
+    int started_ms
+    int ended_ms
+    text ended_by "user or app"
+    int after_change FK
+    int step
   }
   CARD_RESULT {
     int id PK
