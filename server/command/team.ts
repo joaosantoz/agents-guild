@@ -90,7 +90,7 @@ async function ask(socketPath: string, action: CommandAction): Promise<CommandAn
   }
 }
 
-async function run([socketPath = "", ...words]: readonly string[]): Promise<void> {
+async function run([socketPath = "", _team, ...words]: readonly string[]): Promise<void> {
   const asked = actionOf(words);
   if (!asked) throw new Ending(codes.wrongUse, usageOf(words[0]));
   const answer = await ask(socketPath, await complete(asked));

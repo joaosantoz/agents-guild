@@ -1,5 +1,2 @@
-import { dirname } from "node:path";
-import { commandFileOf, inShell } from "../core/team/command-file.ts";
-
-// The first argument of this program is the socket of the team, which is in the same folder as the command.
-export const team = inShell(commandFileOf(dirname(process.argv[2] ?? "")));
+// The file of the command gives its own path, in quotes, after the socket. This program can't know it, and a bot needs it to run a line.
+export const team = process.argv[3] ?? "team";
