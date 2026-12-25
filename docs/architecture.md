@@ -149,6 +149,7 @@ server/
     claude/  lines/  sqlite/            (after version 1)
     files/  ps/  checks/                (after version 1)
 development/ the command npm run dev
+scripts/     the command npm run changed, and the check of a workspace
 web/
   agents/  terminals/  tasks/  workspaces/
   team/  board/  conversation/  notes/  inbox/  rooms/  search/  projects/  (after version 1)
