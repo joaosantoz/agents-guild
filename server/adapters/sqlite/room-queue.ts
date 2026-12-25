@@ -1,6 +1,6 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import type { Author, Change, Delivery, Reason, Resent } from "../../core/ports/deliveries.ts";
-import type { LastWriter, Member, NewCall, PostedMessage, RoomCalls, RoomClosing, RoomRules } from "../../core/ports/rooms.ts";
+import type { LastWriter, Member, NewCall, PostedMessage, RoomCalls, RoomClosing, RoomRules, TurnBeginning } from "../../core/ports/rooms.ts";
 import type { Quotes } from "./quotes.ts";
 
 type NewPost = { readonly room: number; readonly author: Author; readonly text: string; readonly depth: number; readonly quoted?: number | null };
@@ -17,10 +17,13 @@ export type SentRestoredCall = { readonly kind: "called"; readonly delivery: num
 // `asked` has the messages that the bot has to answer, as they were written.
 export type Written = { readonly text: string; readonly asked: readonly string[] };
 
+export type OpenTurn = TurnBeginning & { readonly delivery: number };
+
 export type RoomQueue = {
   readonly sendRestored: (delivery: number, room: number, nowMilliseconds: number) => SentRestoredCall;
   readonly membersOf: (room: number) => readonly Member[];
   readonly callsOf: (message: NewPost) => RoomCalls;
+  readonly turnOf: (session: number) => OpenTurn | null;
   readonly post: (message: NewPost, nowMilliseconds: number) => PostedMessage;
   readonly textFor: (delivery: number, room: number, mark: string) => Written;
   readonly settled: (before: Delivery, change: Change, room: number, nowMilliseconds: number) => Change;
@@ -94,8 +97,15 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules, quotes
     return { message: null, because: given.because, told: { bots: callers.map(({ id }) => Number(id)), text: notice } };
   }
 
+  function turnOf(session: number): OpenTurn | null {
+    const row = one("select delivery.id, message.author, message.run, message.depth, delivery.answer_depth from delivery join message on message.id = delivery.message where delivery.session = ? and delivery.state in ('sending', 'arrived', 'unconfirmed')", session);
+    if (!row) return null;
+    return { delivery: Number(row["id"]), author: row["author"] as Author["kind"], isOfRun: row["run"] !== null, depth: Number(row["depth"]), answerDepth: row["answer_depth"] === null ? null : Number(row["answer_depth"]) };
+  }
+
   return {
     membersOf,
+    turnOf,
     deliver,
     callsOf,
     post,

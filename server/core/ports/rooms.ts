@@ -56,7 +56,11 @@ export type RoomClosing = "roomRemoved" | "leftRoom" | "joinedCall" | "notInRoom
 
 export type RoomAnswer = { readonly kind: "posted"; readonly text: string } | { readonly kind: "notPosted"; readonly because: Reason };
 
+// The message that began the turn of a bot. `answerDepth` is null outside a room.
+export type TurnBeginning = { readonly author: Author["kind"]; readonly isOfRun: boolean; readonly depth: number; readonly answerDepth: number | null };
+
 export type RoomRules = {
+  readonly depthInTurn: (beginning: TurnBeginning | null) => number;
   readonly callsOf: (message: NewRoomMessage) => RoomCalls;
   readonly roomTextOf: (delivery: RoomDelivery) => RoomText | null;
   readonly refusalOfCallAgain: (turn: { readonly state: DeliveryState; readonly hasCallsToBring: boolean; readonly hasOpenCall: boolean }) => CallAgainRefusal | null;
@@ -93,6 +97,18 @@ export type SavedUserMessage =
   | { readonly kind: "quoteNotFound" }
   | { readonly kind: "roomNotFound" };
 
+export type NewBotWriting = {
+  readonly session: number;
+  readonly room: string;
+  readonly text: string;
+  readonly after: number | null;
+};
+
+export type SavedBotWriting =
+  | { readonly kind: "saved"; readonly message: number; readonly mentions: readonly Mention[]; readonly isTurnKnown: boolean }
+  | { readonly kind: "alreadyThere"; readonly message: number; readonly createdAtMilliseconds: number }
+  | { readonly kind: "sessionEnded" | "notMember" };
+
 export type NewCall = { readonly kind: "called" | "joinedWaitingCall"; readonly delivery: number };
 
 export interface RoomStore {
@@ -104,6 +120,7 @@ export interface RoomStore {
   removeMember(room: number, bot: number, nowMilliseconds: number): "removed" | "notFound";
   callsIn(room: number, text: string): CalledBots | null;
   saveMessage(message: NewUserMessage, nowMilliseconds: number): SavedUserMessage;
+  writeAsBot(writing: NewBotWriting, nowMilliseconds: number): SavedBotWriting;
   callAgain(delivery: number, nowMilliseconds: number): NewCall | { readonly kind: CallAgainRefusal | "notMember" | "notFound" };
   callOverLimit(message: number, bot: number, nowMilliseconds: number): NewCall | { readonly kind: "alreadyCalled" | "notMember" | "notFound" };
 }
