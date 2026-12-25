@@ -53,6 +53,7 @@ import { followLongWaits, type LongWaits } from "./core/team/long-waits.ts";
 import { createInboxLines } from "./core/team/inbox-lines.ts";
 import { createInbox } from "./core/team/inbox.ts";
 import { userRules } from "./core/team/user-calls.ts";
+import { createWake, type Wake } from "./core/team/wake.ts";
 import { createTeamQueue, type TeamQueue } from "./core/team/team-queue.ts";
 import { acceptsTasksAt, followWorkspaces } from "./core/workspaces/live.ts";
 import { commandFileOf, inShell } from "./core/team/command-file.ts";
@@ -105,7 +106,7 @@ type TeamParts = {
   readonly onChange: () => void;
 };
 export type Development = { readonly token: string; readonly onListening: (port: number) => void };
-type RunningTeam = { readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
+type RunningTeam = { readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
 
 const teamKind = "claude";
 const adapters = new Map<string, (command: readonly string[]) => Agent>([
@@ -209,7 +210,8 @@ function createTeam({ folder, team, teamCommand, checkRunner, terminals, agents,
     tellPage();
     rooms.ask();
   };
-  const sight = { team: team.id, live: sessions, programs, boxOf: messages.boxOf, isAtRest: background.isAtRest, rooms: rooms.sight };
+  const wake = createWake({ now: Date.now, after, onWake: () => delivering.lookAtAll() });
+  const sight = { team: team.id, live: sessions, programs, boxOf: messages.boxOf, isAtRest: background.isAtRest, rooms: rooms.sight, awakeSince: wake.since };
   const delivering: Delivering = createDelivering({
     ...sight,
     folders,
@@ -229,6 +231,7 @@ function createTeam({ folder, team, teamCommand, checkRunner, terminals, agents,
   const checkRuns = createCheckRuns({ store: team.board, runner: checkRunner, team: teamCommand, now: Date.now, after, onChange: () => queue.changed(), onError: (error) => writeLog(`A Check of a card had a problem: ${problemOf(error)}`) });
   return {
     rooms,
+    wake,
     checkRuns,
     background,
     models,
@@ -355,6 +358,7 @@ async function start(path: string, development: Development | null): Promise<voi
     runningTeam.results.start();
     runningTeam.checkRuns.look();
     runningTeam.reminders.start();
+    runningTeam.wake.start();
     runningTeam.delivering.lookAtAll();
     runningTeam.rooms.ask();
   }
@@ -368,6 +372,7 @@ async function start(path: string, development: Development | null): Promise<voi
     search?.stop();
     usageReader?.stop();
     runningTeam?.rooms.stop();
+    runningTeam?.wake.stop();
     runningTeam?.live.stop();
     runningTeam?.models.stop();
     runningTeam?.background.stop();

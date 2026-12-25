@@ -5,6 +5,7 @@ import { isWaitingToTryAgain } from "./delivery.ts";
 import type { PairLimit } from "./pairs.ts";
 import type { TurnWait } from "./room-turns.ts";
 import { hasStopped } from "./turn-end.ts";
+import type { LimitWait } from "./usage-limits.ts";
 
 export const mostFailuresInRow = 2;
 
@@ -24,6 +25,7 @@ export type Obstacle =
   | { readonly kind: "boxMayHaveText"; readonly because: NonNullable<Situation["held"]> }
   | { readonly kind: "terminal"; readonly because: NonNullable<Situation["terminal"]> }
   | { readonly kind: "tooEarly"; readonly untilMilliseconds: number }
+  | ({ readonly kind: "limit" } & LimitWait)
   | { readonly kind: "limitOfPair"; readonly untilMilliseconds: number }
   | { readonly kind: "pairHeld"; readonly sinceMilliseconds: number }
   | ({ readonly kind: "waitsTurn" } & TurnWait);
@@ -45,18 +47,19 @@ function obstacleOfPair(limit: PairLimit): Obstacle | null {
   return limit.kind === "held" ? { kind: "pairHeld", sinceMilliseconds: limit.sinceMilliseconds } : { kind: "limitOfPair", untilMilliseconds: limit.untilMilliseconds };
 }
 
-export function obstacleOf(delivery: Delivery, situation: Situation, limit: PairLimit, now: number, turn: TurnWait | null = null): Obstacle | null {
+export function obstacleOf(delivery: Delivery, situation: Situation, limit: PairLimit, now: number, turn: TurnWait | null = null, wait: LimitWait | null = null): Obstacle | null {
   const ofBot = obstacleOfBot(situation, delivery);
   if (ofBot) return ofBot;
   const { nextAtMilliseconds: next } = delivery.retries;
   const isTry = isWaitingToTryAgain(delivery);
   if (!isTry && delivery.author.kind !== "user" && situation.failedTurnsInRow >= mostFailuresInRow) return { kind: "twoFailedTurns" };
+  if (wait) return { kind: "limit", ...wait };
   if (next !== null && now < next) return { kind: "tooEarly", untilMilliseconds: next };
   if (isTry) return null;
   return turn ? { kind: "waitsTurn", ...turn } : obstacleOfPair(limit);
 }
 
-const letsOthersPass: readonly Obstacle["kind"][] = ["limitOfPair", "pairHeld", "waitsTurn"];
+const letsOthersPass: readonly Obstacle["kind"][] = ["limitOfPair", "pairHeld", "waitsTurn", "limit"];
 const isFromUser = ({ author }: Delivery): number => Number(author.kind === "user");
 
 export function firstInLine(waiting: readonly Delivery[], obstacleFor: (delivery: Delivery) => Obstacle | null): { readonly delivery: Delivery; readonly obstacle: Obstacle | null } | null {
