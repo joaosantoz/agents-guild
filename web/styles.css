@@ -266,6 +266,70 @@ button.danger {
   overflow-wrap: anywhere;
 }
 
+.background,
+.works,
+.underEntries {
+  font-size: 13px;
+}
+
+.background,
+.oldest {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.background strong,
+.underEntries h3 {
+  flex: none;
+  color: var(--active);
+  font-weight: 600;
+}
+
+.oldest .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.oldest .since,
+.works .since {
+  flex: none;
+  color: var(--quiet);
+  white-space: nowrap;
+}
+
+.works {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.works li {
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 2px 0;
+}
+
+.works .name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.underEntries {
+  margin-top: 10px;
+}
+
+.underEntries details,
+dialog > .moreWorks {
+  margin-top: 2px;
+}
+
+.underEntries summary {
+  color: var(--quiet);
+}
+
 .deletion {
   color: var(--review);
   font-weight: 600;
@@ -453,6 +517,11 @@ dialog .actions {
 }
 
 @media (max-width: 560px) {
+  .background {
+    flex-direction: column;
+    gap: 0;
+  }
+
   .row {
     flex-direction: column;
     flex-wrap: nowrap;

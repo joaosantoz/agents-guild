@@ -37,7 +37,7 @@ The terminal shows an address that ends with a token. Open it in the browser. Wh
 
 The page puts the agents that need you at the top. Agents that run on the same computer as the server are in a closed group below the others, with the number that need attention. If Coder doesn't answer, the page says what to do and keeps showing the agents.
 
-Ctrl+C stops the server and leaves the agents running. The terminal also shows one line for each request, with the method, the route and the result.
+Ctrl+C stops the server and leaves the agents running. A message that is being sent goes out first. If the server is still there after 10 seconds, press Ctrl+C again to end it. The terminal also shows one line for each request, with the method, the route and the result.
 
 ## Trying a team with Claude Code
 
@@ -134,7 +134,7 @@ Each text says where it came from: typed in the terminal, sent by you, by the ap
 
 `Reply` on a message opens the message field of the bot and quotes that message. The bot receives the quote, with its author, before your text, unless you press `Remove the quote`. A message sent with a quote shows its author and its first 200 characters, here and in the rooms. Press the quote to go to the original, which gets an outline. If it isn't in the part of the conversation that the page read, the page says so and shows its saved text. These texts have no `Reply` button: what the bot wrote in the middle of a turn, its answer to something typed in its terminal, and the request of the app to go on after an error.
 
-The page doesn't read work that the bot does in the background, so it can't say if there is any.
+Claude Code can end its answer and leave a command or a subagent running. While one runs, the row of the bot says `In the background`, with the name of the oldest one and for how long. The conversation lists them under the messages, and the question before `Turn off` or `Remove` lists them too, because this work may stop or go on without the bot. A work that ends only leaves the list. For Droid and Devin, and while the server can't tell, the page says that it isn't known.
 
 ## Rooms
 
