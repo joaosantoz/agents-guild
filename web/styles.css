@@ -24,6 +24,8 @@
   --bubble: light-dark(#eeeef0, #1b1b1d);
   --chosen: light-dark(#e3e3e6, #262629);
   --on-bot: #121214;
+  --shine: #ffffff;
+  --edge: light-dark(#0000001a, #ffffff1a);
   --bot-red: light-dark(#ec5b66, #f26d78);
   --bot-orange: light-dark(#ee7a3a, #f58a4e);
   --bot-yellow: light-dark(#e5a52c, #efb747);
@@ -2130,7 +2132,7 @@ button.listRow.last {
 }
 
 .lid > .shine {
-  fill: #ffffff;
+  fill: var(--shine);
   opacity: 0.82;
 }
 
@@ -2550,7 +2552,7 @@ button.cap {
 
 /* In light, this color is close to the one of the page. */
 .ofChalk :is(.said.user, .waitingOne.hasArrived) .bubble {
-  box-shadow: inset 0 0 0 1px light-dark(#0000001a, #ffffff1a);
+  box-shadow: inset 0 0 0 1px var(--edge);
 }
 
 .said.user .bubble :is(.details, .quoted),
@@ -3083,7 +3085,7 @@ button.cap {
   border-radius: 17px;
   color: var(--on-bot);
   background: var(--bot);
-  box-shadow: inset 0 0 0 1px light-dark(#0000001a, #ffffff1a);
+  box-shadow: inset 0 0 0 1px var(--edge);
 }
 
 .colors > label:has(:checked) {

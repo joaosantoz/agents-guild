@@ -6,7 +6,6 @@ import { paint, squaresInFile } from "./paint.ts";
 export type Part = "body" | "hat";
 export type Painted = Readonly<Record<Part, OffscreenCanvas>>;
 
-const files = import.meta.glob<string>("./drawings/*.webp", { eager: true, query: "?url", import: "default" });
 const used = new Map<string, { users: number; readonly painted: Promise<Painted> }>();
 let turn: Promise<unknown> = Promise.resolve();
 
@@ -14,7 +13,7 @@ const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve))
 
 async function paintPart(look: Look, theme: Theme, part: Part): Promise<OffscreenCanvas> {
   const image = new Image();
-  image.src = files[`./drawings/${look.class}-${part}.webp`] ?? "";
+  image.src = new URL(`./drawings/${look.class}-${part}.webp`, import.meta.url).href;
   await image.decode();
   const size = image.naturalHeight;
   const drawing = new OffscreenCanvas(size * squaresInFile, size).getContext("2d", { willReadFrequently: true });
