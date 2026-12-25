@@ -27,7 +27,7 @@ export function botPermissionRoutes(page: Pick<BoardPage, "permissions">): reado
   ];
 }
 
-// Closed: main.ts leaves it out until the page asks the user to confirm.
+// The page asks the user to confirm before it gives the permission.
 export function botStartRoutes(page: Pick<BoardPage, "setStarter">): readonly Route[] {
   return [
     {

@@ -138,6 +138,15 @@ Work in the background ends with the terminal. The page lists it before the chan
 
 `Undo` returns to the model and effort of before, by the same rules. It isn't there when the app doesn't know the earlier model or doesn't have it in its list. Droid and Devin don't tell their model, so the page can't change it.
 
+### What a bot can do on the board
+
+Every bot reads the [board](#board) of its project, creates cards and changes its own. In the profile of a bot, you can also allow two things. Only you can give them, and the page asks you to confirm first.
+
+- `Manage the board`: the bot approves the ideas of other bots and changes any card of the project.
+- `Start cards`: the bot starts approved cards by itself. Each start spends tokens and runs the Check that you confirmed. The bot can have 8 open cards that it started and make 20 starts in 24 hours, and the profile shows how many it used. After 3 failures in a row, only you can start that card.
+
+To take `Start cards` back, unmark it. The cards that this bot started and that still wait are cancelled, and the ones that run go on.
+
 ## Old conversations of a bot
 
 If you already used Claude Code in the folder of a bot, the bot can go on with one of those conversations. Before it turns on for the first time, its place in the middle of the page lists them, with the day, the hour and the beginning of the last message. Choose one, or `New conversation`. Until you choose, the bot stays off, and its messages wait.
@@ -228,7 +237,7 @@ The same happens after a direct message: the later text is in the conversation o
 
 In a server with a team, the `Board` button shows the cards of the [project](#projects) that you chose, in four columns: Backlog, To do, Doing and Done. Each card shows its title, bot and priority. An approved card also shows who approved it, and says so if it changed after that. Done shows the 20 cards that got there last, and `Show more` loads older ones.
 
-Open a card to read, edit, comment on, move, approve or remove it, or to fix it in its place. Its history says who did what. Below the columns you choose which bots have `manage the board`. Only you can give it, and the page asks you to confirm first. The history of a card says when it entered or left an epic.
+Open a card to read, edit, comment on, move, approve or remove it, or to fix it in its place. Its history says who did what. It also says which bot started a run, if you didn't. The history of a card says when it entered or left an epic.
 
 Drag a card to another column, or onto a card to put it above that one. With the keyboard, the arrows go from card to card and Alt with an arrow moves the card. An open card has the `Column` list and the `Move up` and `Move down` buttons. Done has no order of its own, because it shows the newest first.
 
@@ -418,7 +427,9 @@ To see your changes in the open page, run `npm run dev` in the place of `npm sta
 
 To see whether a workspace has what the app needs, run `sh scripts/check-workspace` there. It changes nothing and prints only `passed` or `failed` for each check of [gate G0](docs/plan.md#g0-what-the-workspace-has), so you can share the result.
 
-GitHub runs the same checks on Linux for each pull request, with the tests in 4 parts at the same time, and on Linux and macOS after the merge. The check `all` passes only if every other one of the pull request did. If you change how the app deals with processes, terminals or files, run the checks on macOS before the merge too, with the name of your branch: `gh workflow run macos.yml --ref BRANCH`. GitHub has no `hc`, so it skips the tests that need it. Before you open a pull request, run those on a Mac with `hc`: `node --test --test-name-pattern='^real ' $(grep -lE 'real (hc|Claude Code)' tests/*.test.ts)`.
+GitHub runs the same checks on Linux for each pull request, with the tests in 4 parts at the same time, and on Linux and macOS after the merge. The check `all` passes only if every other one of the pull request did. If you change how the app deals with processes, terminals or files, run the checks on macOS before the merge too, with the name of your branch: `gh workflow run macos.yml --ref BRANCH`. The check `all` has no `hc`, so it skips the tests that need it. Before you open a pull request, run those on a Mac with `hc`: `node --test --test-name-pattern='^real ' $(grep -lE 'real (hc|Claude Code)' tests/*.test.ts)`.
+
+GitHub also runs the tests with the real `hc`, on Linux for a pull request and on macOS after the merge, unless only the documents, the tools or `page-tests/` changed. These checks aren't required and don't replace the run on a Mac. If one is red, look for the cause.
 
 ### Proving a test on GitHub
 

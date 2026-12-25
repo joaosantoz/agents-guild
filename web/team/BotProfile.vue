@@ -12,13 +12,14 @@ import { useOldModels } from "../old/models.ts";
 import { needsChoice } from "../old/text.ts";
 import { useTeamActions } from "./actions.ts";
 import { shownWork } from "./background.ts";
+import BoardPermissions from "./BoardPermissions.vue";
 import DetailsDialog from "./DetailsDialog.vue";
 import ModelRow from "./model/ModelRow.vue";
 import { changeBot } from "./requests.ts";
 import { canRemove, canTurnOff, canTurnOn } from "./text.ts";
 import WorkList from "./WorkList.vue";
 
-const { bot, row, areAgentsLive, now, ask } = defineProps<{ readonly bot: BotView; readonly project: string; readonly row: BotRow; readonly agent: AgentRow | null; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly now: number; readonly ask: Ask }>();
+const { bot, row, areAgentsLive, now, ask } = defineProps<{ readonly bot: BotView; readonly project: string; readonly mark: string | null; readonly row: BotRow; readonly agent: AgentRow | null; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly now: number; readonly ask: Ask }>();
 
 const emit = defineEmits<{ choose: [] }>();
 
@@ -83,6 +84,7 @@ async function turnOn(): Promise<void> {
     <div><dt>Folder</dt><dd>{{ bot.folder }}</dd></div>
     <div><dt>Project</dt><dd>{{ project }}</dd></div>
   </dl>
+  <BoardPermissions :bot="bot" :project="project" :mark="mark" :is-connected="isConnected" :now="now" :ask="ask" />
   <!-- The styles of the profile never reach the dialog. -->
   <Teleport to="body">
     <DetailsDialog v-if="isEditing" :bot="bot" :ask="ask" @close="isEditing = false" />

@@ -58,11 +58,11 @@ test("the names of the models in the line are whole parts, and the text stays th
 
 test("a change that was done says its hour, if an answer confirmed it, and has Undo only with one before", () => {
   const withBefore = { before };
-  assert.deepEqual(lineOf(done("nextAnswer"), withBefore), { text: "Changed to moss-1, medium effort, at 10:42 AM. The next answer of maple confirms it.", tone: "quiet", actions: ["undo", "close"] });
-  assert.equal(lineOf(done("confirmed"), withBefore)?.text, "Changed from reed-2, high effort, at 10:42 AM.");
-  assert.deepEqual(lineOf(done("confirmed"), {}, null), { text: "Changed to moss-1, medium effort, at 10:42 AM.", tone: "quiet", actions: ["close"] });
+  assert.deepEqual(lineOf(done("nextAnswer"), withBefore), { text: "Changed to moss-1, medium effort, at 10:42. The next answer of maple confirms it.", tone: "quiet", actions: ["undo", "close"] });
+  assert.equal(lineOf(done("confirmed"), withBefore)?.text, "Changed from reed-2, high effort, at 10:42.");
+  assert.deepEqual(lineOf(done("confirmed"), {}, null), { text: "Changed to moss-1, medium effort, at 10:42.", tone: "quiet", actions: ["close"] });
   const tomorrow = changeLine(bot(), changed(done("confirmed")), now + 86_400_000);
-  assert.equal(tomorrow?.text, "Changed from reed-2, high effort, on Dec 25, 10:42 AM.");
+  assert.equal(tomorrow?.text, "Changed from reed-2, high effort, on Dec 25, 10:42.");
 });
 
 test("a change that wasn't done says why, with the words of the agent, and what the bot uses", () => {

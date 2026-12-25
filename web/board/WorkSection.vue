@@ -19,6 +19,7 @@ import CommandBox from "./CommandBox.vue";
 import { changeAnchor, type Names } from "./text.ts";
 import { nextStartTexts } from "./wait-list.ts";
 import { startsLaterText, waitText, withoutText } from "./wait-text.ts";
+import { startedByText } from "./permissions.ts";
 import WaitedCards from "./WaitedCards.vue";
 import { canCancel, changeBotText, isCheckPending, isCheckRunning, newCommentsText, nextCommand, obstacleOf, openWork, questionOf, startNotes, statusOfCard, stepOf } from "./work.ts";
 
@@ -53,6 +54,7 @@ const waitsBecause = computed(() => {
 const status = computed(() => statusOfCard(card.work, waitsBecause.value, now.value, limited.value));
 const check = computed(() => waitText({ ...card, nowMilliseconds: now.value }, prefix) ?? checkText(card.work, now.value));
 const main = computed(() => status.value ?? (check.value && { text: check.value.title, tone: check.value.tone, time: check.value.time }));
+const starter = computed(() => card.work && startedByText(card.work));
 const step = computed(() => stepOf(card.card, card.work));
 const obstacle = computed(() => (step.value ? obstacleOf(card.card, bot.value, card.work) : null));
 const saved = computed(() => nextCheck(card.check));
@@ -173,6 +175,7 @@ onUpdated(() => {
     </div>
     <WorkList v-if="status?.works.length" :lines="status.works" />
     <p v-for="note in status?.notes" :key="note" class="details">{{ note }}</p>
+    <p v-if="starter" class="details">{{ starter }}</p>
     <CheckResult v-if="check" :shown="check" :bot="card.work?.bot.name ?? ''" :has-title="status !== null" :prefixes="prefixes" :labels="labels" @open-card="(label) => emit('openCard', label)" />
 
     <template v-if="isWaiting">

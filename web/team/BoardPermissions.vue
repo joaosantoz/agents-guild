@@ -1,0 +1,131 @@
+<script setup lang="ts">
+import { computed, nextTick, onUnmounted, reactive, ref, shallowRef, useId, watch } from "vue";
+import type { BotPermissionsAnswer } from "../../contract/board.ts";
+import type { BotView } from "../../contract/team.ts";
+import { failuresText, lostText, starterPoints, startsLines, takenBackText, takenBackUnseenText } from "../board/permissions.ts";
+import { boardRequests, type Sent } from "../board/requests.ts";
+import type { Ask } from "../connection.ts";
+import ConfirmDialog from "./ConfirmDialog.vue";
+
+type Permission = "manager" | "starter";
+
+const { bot, project, mark, isConnected, now, ask } = defineProps<{ readonly bot: BotView; readonly project: string; readonly mark: string | null; readonly isConnected: boolean; readonly now: number; readonly ask: Ask }>();
+
+const shortestWait = 5000;
+const longestWait = 60 * 60_000;
+
+const id = useId();
+const requests = boardRequests(ask);
+const known = shallowRef<BotPermissionsAnswer | null>(null);
+const hasFailed = ref(false);
+const isSending = reactive({ manager: false, starter: false });
+const problems = reactive({ manager: "", starter: "" });
+const takenBack = ref("");
+const asked = ref<Permission | null>(null);
+const boxes: Record<Permission, HTMLInputElement | null> = { manager: null, starter: null };
+
+const isLocked = computed(() => !isConnected || !known.value || bot.state.kind === "removing");
+const lines = computed(() => (known.value?.isStarter ? startsLines(known.value.starts, now) : []));
+const question = computed(() => {
+  if (asked.value === "manager") return { title: `Let ${bot.name} manage the board?`, text: "It will be able to approve the ideas of other bots, and to change any card of the project.", points: [] };
+  if (!asked.value || !known.value) return null;
+  return { title: `Let ${bot.name} start cards?`, text: `It will be able to start approved cards of ${project} by itself. Each start spends tokens, and runs the Check that you confirmed.`, points: starterPoints(known.value.starts) };
+});
+
+const has = (permission: Permission): boolean => Boolean(permission === "manager" ? known.value?.isManager : known.value?.isStarter);
+
+// Only the newest reading counts, and who waits for an older one receives the newest.
+let newest: Promise<void> = Promise.resolve();
+let readings = 0;
+function read(): Promise<void> {
+  const reading = (readings += 1);
+  newest = requests.permissions(bot.id).then((sent) => {
+    if (reading !== readings) return newest;
+    known.value = sent.kind === "done" ? sent.answer : null;
+    hasFailed.value = sent.kind !== "done";
+    return undefined;
+  });
+  return newest;
+}
+
+function said(permission: Permission, isWanted: boolean, sent: Sent<unknown>): void {
+  if (!known.value) return;
+  if (sent.kind === "refused") problems[permission] = sent.message;
+  if (sent.kind !== "noAnswer") return;
+  if (has(permission) !== isWanted) problems[permission] = lostText;
+  else if (permission === "starter" && !isWanted) takenBack.value = takenBackUnseenText(known.value.starts);
+}
+
+async function change(permission: Permission, isWanted: boolean): Promise<void> {
+  if (isSending[permission]) return;
+  isSending[permission] = true;
+  problems[permission] = "";
+  if (permission === "starter") takenBack.value = "";
+  const sent = permission === "manager" ? await requests.setManager(bot.project, bot.id, isWanted) : await requests.setStarter(bot.project, bot.id, isWanted);
+  await read();
+  if (permission === "starter" && !isWanted && sent.kind === "done" && sent.answer) takenBack.value = takenBackText(sent.answer);
+  said(permission, isWanted, sent);
+  isSending[permission] = false;
+  await nextTick();
+  // A box that is disabled loses the focus.
+  if (!document.activeElement || document.activeElement === document.body) boxes[permission]?.focus();
+}
+
+// The box shows what the server said, never what was only pressed.
+function press(permission: Permission, event: Event): void {
+  const box = event.target as HTMLInputElement;
+  const isWanted = box.checked;
+  box.checked = !isWanted;
+  if (isWanted) asked.value = permission;
+  else void change(permission, false);
+}
+
+function give(): void {
+  const permission = asked.value;
+  asked.value = null;
+  if (permission) void change(permission, true);
+}
+
+watch(() => [mark, isConnected] as const, () => { if (isConnected) void read(); }, { immediate: true });
+
+let timer: ReturnType<typeof setTimeout> | undefined;
+watch(known, (value) => {
+  clearTimeout(timer);
+  const next = value?.isStarter ? value.starts.nextStartAtMilliseconds : null;
+  if (next !== null) timer = setTimeout(() => void read(), Math.min(longestWait, Math.max(shortestWait, next - Date.now())));
+});
+onUnmounted(() => clearTimeout(timer));
+</script>
+
+<template>
+  <h3 :id="`${id}-title`">On the board</h3>
+  <div class="part boardPermissions" role="group" :aria-labelledby="`${id}-title`">
+    <div>
+      <label class="check">
+        <input :ref="(element) => (boxes.manager = element as HTMLInputElement | null)" type="checkbox" :checked="has('manager')" :indeterminate="!known" :disabled="isLocked || isSending.manager" @change="press('manager', $event)" />
+        Manage the board
+      </label>
+      <p v-if="problems.manager" class="problem" role="alert">{{ problems.manager }}</p>
+    </div>
+    <div>
+      <label class="check">
+        <input :ref="(element) => (boxes.starter = element as HTMLInputElement | null)" type="checkbox" :checked="has('starter')" :indeterminate="!known" :disabled="isLocked || isSending.starter" :aria-describedby="known ? `${id}-starts` : undefined" @change="press('starter', $event)" />
+        Start cards
+      </label>
+      <div v-if="known" :id="`${id}-starts`">
+        <p v-if="!known.isStarter" class="details">It can't start a card by itself.</p>
+        <template v-else>
+          <p v-for="{ text, isFull } in lines" :key="text" :class="{ details: !isFull }">{{ text }}</p>
+          <p class="details">{{ failuresText }}</p>
+        </template>
+      </div>
+      <p v-if="problems.starter" class="problem" role="alert">{{ problems.starter }}</p>
+      <div role="status"><p v-if="takenBack && known && !known.isStarter">{{ takenBack }}</p></div>
+    </div>
+    <p v-if="hasFailed" class="problem" role="alert">It isn't known what {{ bot.name }} can do on the board. <button type="button" class="link" :disabled="!isConnected" @click="read">Try again</button></p>
+  </div>
+  <!-- The styles of the profile never reach the dialog. -->
+  <Teleport to="body">
+    <ConfirmDialog v-if="question" :key="asked ?? ''" :title="question.title" :warning="null" :text="question.text" :points="question.points" action="Give" :refusal="null" :is-sending="false" @confirm="give" @close="asked = null" />
+  </Teleport>
+</template>

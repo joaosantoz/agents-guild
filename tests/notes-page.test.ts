@@ -139,7 +139,7 @@ test("a list that can't be read keeps what it had, and an empty one is known onl
 test("the page says who wrote a note and what a decision changes", () => {
   const now = note.createdAtMilliseconds;
   const byUser: CommandNote = { ...note, author: { kind: "user" } };
-  assert.deepEqual([note, { ...note, author: { kind: "bot", name: "ant", isRemoved: true } } as const, byUser].map((given) => plain(noteTitle(given, now))), ["ant · 2:00 PM", "ant (removed) · 2:00 PM", "You · 2:00 PM"]);
+  assert.deepEqual([note, { ...note, author: { kind: "bot", name: "ant", isRemoved: true } } as const, byUser].map((given) => plain(noteTitle(given, now))), ["ant · 14:00", "ant (removed) · 14:00", "You · 14:00"]);
   assert.match(decisionText(note), /becomes a note of yours.*ant can't remove it/);
   assert.doesNotMatch(decisionText(byUser), /yours/);
   assert.deepEqual([savedText({ kind: "saved", note: 1 }), savedText({ kind: "alreadyThere", note: 1 })], ["Note 1 is saved.", "Note 1 already says this, so nothing was saved."]);

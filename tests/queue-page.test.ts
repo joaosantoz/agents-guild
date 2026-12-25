@@ -34,10 +34,10 @@ const reasons: readonly (readonly [WaitReason, string])[] = [
   [{ kind: "terminal", because: "programNotRunning" }, "Its agent isn't running."],
   [{ kind: "terminal", because: "unknown" }, "The app doesn't know enough about its terminal."],
   [{ kind: "terminal", because: "anotherTerminal" }, "Its terminal isn't the one that the app opened."],
-  [{ kind: "tooEarly", untilMilliseconds: later }, "The app tries again at 2:30 PM."],
-  [{ kind: "limit", untilMilliseconds: later, nextAtMilliseconds: later }, "Its agent reached its limit. It goes out at 2:30 PM."],
-  [{ kind: "limitOfPair", untilMilliseconds: later }, "These two bots wrote too many messages in the last hour. It can go out at 2:30 PM."],
-  [{ kind: "pairHeld", sinceMilliseconds: now }, 'These two bots wrote too many messages, so the app holds what they write to each other since 2:00 PM. Write to one of them or press "Release", and they go on.'],
+  [{ kind: "tooEarly", untilMilliseconds: later }, "The app tries again at 14:30."],
+  [{ kind: "limit", untilMilliseconds: later, nextAtMilliseconds: later }, "Its agent reached its limit. It goes out at 14:30."],
+  [{ kind: "limitOfPair", untilMilliseconds: later }, "These two bots wrote too many messages in the last hour. It can go out at 14:30."],
+  [{ kind: "pairHeld", sinceMilliseconds: now }, 'These two bots wrote too many messages, so the app holds what they write to each other since 14:00. Write to one of them or press "Release", and they go on.'],
 ];
 reasons.forEach(([reason, text]) => test(`a message that waits says why: ${reason.kind}${"because" in reason ? `, ${reason.because}` : ""}`, () => assert.equal(plain(waitText(reason, now)), text)));
 
@@ -62,20 +62,20 @@ test("each state of a message has its words", () => {
   assert.deepEqual(shown({}), ["Waiting", ["It goes out next."]]);
   assert.deepEqual(shown({ state: "sending", waysOut: [] }), ["Being sent", []]);
   assert.deepEqual(shown({ state: "arrived", waysOut: [] }), ["With the bot", []]);
-  assert.deepEqual(shown({ state: "arrived", nextTryAtMilliseconds: later, reason: "error of the model: busy", tries: 1 }), ["With the bot", ["The app tries again at 2:30 PM.", "Reason: error of the model: busy"]]);
+  assert.deepEqual(shown({ state: "arrived", nextTryAtMilliseconds: later, reason: "error of the model: busy", tries: 1 }), ["With the bot", ["The app tries again at 14:30.", "Reason: error of the model: busy"]]);
   assert.deepEqual(shown({ state: "unconfirmed", reason: "no proof that it arrived" }), ["Not confirmed", ["The bot may have received it. Look at its terminal.", "Reason: no proof that it arrived"]]);
   assert.match(String(shown({ state: "unconfirmed", waysOut: ["cancel", "newTerminal"] })[1]), /until you turn the bot off and on again/);
-  assert.deepEqual(shown({ waitsBecause: { kind: "tooEarly", untilMilliseconds: later }, nextTryAtMilliseconds: later, tries: 2, reason: "the agent wasn't idle" })[1], ["The app tries again at 2:30 PM.", "Tried 2 times. The last answer: the agent wasn't idle"]);
+  assert.deepEqual(shown({ waitsBecause: { kind: "tooEarly", untilMilliseconds: later }, nextTryAtMilliseconds: later, tries: 2, reason: "the agent wasn't idle" })[1], ["The app tries again at 14:30.", "Tried 2 times. The last answer: the agent wasn't idle"]);
   assert.match(String(shown({ tries: 1, reason: "the agent wasn't idle" })[1]), /Tried once\./);
 });
 
 test("a message says who wrote it, where and when, and a text that was cut says so", () => {
   const author = (changes: Partial<OpenDelivery>) => plain(deliveryText({ ...waiting, ...changes }, now).author);
-  assert.equal(author({}), "You · 2:00 PM");
-  assert.equal(author({ author: { kind: "app" } }), "The app · 2:00 PM");
-  assert.equal(author({ author: { kind: "bot", bot: 2, name: "bay" }, roomName: "plans" }), "bay in plans · 2:00 PM");
-  assert.equal(plain(timeText(new Date(2026, 0, 4, 15, 0).getTime(), now)), "Jan 4, 2026, 3:00 PM");
-  assert.equal(plain(timeText(new Date(2025, 11, 5, 14, 0).getTime(), now)), "Dec 5, 2025, 2:00 PM");
+  assert.equal(author({}), "You · 14:00");
+  assert.equal(author({ author: { kind: "app" } }), "The app · 14:00");
+  assert.equal(author({ author: { kind: "bot", bot: 2, name: "bay" }, roomName: "plans" }), "bay in plans · 14:00");
+  assert.equal(plain(timeText(new Date(2026, 0, 4, 15, 0).getTime(), now)), "Jan 4, 2026, 15:00");
+  assert.equal(plain(timeText(new Date(2025, 11, 5, 14, 0).getTime(), now)), "Dec 5, 2025, 14:00");
   assert.equal(deliveryText({ ...waiting, text: "x".repeat(299) }, now).text.length, 299);
   assert.equal(deliveryText({ ...waiting, text: "x".repeat(300) }, now).text.at(-1), "…");
 });
@@ -89,7 +89,7 @@ test("the page says how many messages wait outside the list", () => {
 
 test("the pause says why, since when, and how many messages go out", () => {
   const pause = { sinceMilliseconds: now, because: "user", willGoOut: 2 } as const;
-  assert.equal(plain(pauseText(pause, now)), "Paused since 2:00 PM. The bots end what they are doing, and nothing else goes out.");
+  assert.equal(plain(pauseText(pause, now)), "Paused since 14:00. The bots end what they are doing, and nothing else goes out.");
   assert.match(pauseText({ ...pause, because: "firstStart" }, now), /They may be old/);
   assert.deepEqual([0, 1, 2].map((willGoOut) => goOnText({ ...pause, willGoOut })), ["Continue", "Continue and send 1 message", "Continue and send 2 messages"]);
 });
