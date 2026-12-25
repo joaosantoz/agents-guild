@@ -1,23 +1,19 @@
-import { readdir, realpath, stat } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { type Conversations, type Entry, marksIn, type Reading } from "../../core/ports/conversations.ts";
 import { type Fields, parsed } from "./fields.ts";
 import { findLastLine, readFirstLine, readLines } from "./file.ts";
 import { createPages, timeIn } from "./page.ts";
+import { createPlaces, ending, type Placing, unlessMissing } from "./places.ts";
 import { inTurn } from "./turns.ts";
 
-export type Format = {
-  readonly root: string;
-  readonly folderName: (folder: string) => string;
+export type Format = Placing & {
   readonly uselessWhenLong: readonly string[];
   readonly isSubagent: (firstLine: Fields) => boolean;
   readonly entriesOf: (line: Fields, atMilliseconds: number) => readonly Entry[];
 };
 
 type Position = { readonly offset: number; readonly time: number };
-
-const ending = ".jsonl";
-const isMissing = (error: unknown) => error instanceof Error && "code" in error && error.code === "ENOENT";
 
 const timeOf = (line: Fields, previous: number): number => timeIn(line) ?? previous;
 
@@ -29,22 +25,13 @@ function positionOf(text: string | null): Position {
 }
 
 async function newestFirst(place: string, sinceMilliseconds: number) {
-  const names = await readdir(place).catch((error: unknown) => {
-    if (isMissing(error)) return [];
-    throw error;
-  });
+  const names = await unlessMissing(readdir(place), []);
   const files = await Promise.all(names.filter((name) => name.endsWith(ending)).map(async (name) => ({ path: join(place, name), changed: (await stat(join(place, name))).mtimeMs })));
   return files.filter(({ changed }) => changed >= Math.floor(sinceMilliseconds / 1000) * 1000).toSorted((one, other) => other.changed - one.changed);
 }
 
 export function createConversations({ root, folderName, uselessWhenLong, isSubagent, entriesOf }: Format): Conversations {
-  const placeOf = async (folder: string) => {
-    const real = await realpath(folder).catch((error: unknown) => {
-      if (isMissing(error)) return folder;
-      throw error;
-    });
-    return join(root, folderName(real));
-  };
+  const { placeOf, fileOf } = createPlaces({ root, folderName });
 
   const search = async (folder: string, mark: string, sinceMilliseconds: number) => {
     const isProof = (text: string) => entriesOf(parsed(text), 0).some((entry) => entry.kind === "received" && marksIn(entry.text).includes(mark));
@@ -58,16 +45,8 @@ export function createConversations({ root, folderName, uselessWhenLong, isSubag
     return null;
   };
 
-  const fileOf = async (folder: string, conversation: string) => {
-    if (basename(conversation) !== conversation) throw new Error("The name of the conversation isn't valid");
-    return join(await placeOf(folder), `${conversation}${ending}`);
-  };
-
   const exists = async (folder: string, conversation: string) => {
-    const file = await stat(await fileOf(folder, conversation)).catch((error: unknown) => {
-      if (isMissing(error)) return null;
-      throw error;
-    });
+    const file = await unlessMissing(stat(await fileOf(folder, conversation)), null);
     return file?.isFile() ?? false;
   };
 

@@ -4,11 +4,13 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
 import { createClaude } from "../server/adapters/claude/agent.ts";
+import { createClaudeBackground } from "../server/adapters/claude/background.ts";
 import { createClaudeConversations } from "../server/adapters/claude/conversations.ts";
 import { createFolders } from "../server/adapters/files/folders.ts";
 import { createTerminals } from "../server/adapters/hc/terminals.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import type { Terminal } from "../server/core/ports/terminals.ts";
+import { followBackground } from "../server/core/team/background.ts";
 import { createSessions } from "../server/core/team/sessions.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { madeUpApi, madeUpKey } from "./fakes/claude-api.ts";
@@ -56,7 +58,22 @@ async function claudeTeam(context: TestContext) {
   const terminals = createTerminals(session.options);
   const agent = createClaude([command]);
   const conversations = createClaudeConversations(home);
-  const sessions = createSessions({ team: team.id, store: team.store, sessions: team.sessions, terminals, folders: createFolders(), agents: [agent], programs: new Map([["claude", { agent, conversations }]]), now: Date.now, newConversation: randomUUID });
+  mkdirSync(`${home}/.claude`);
+  writeFileSync(`${home}/.claude/settings.json`, JSON.stringify({ permissions: { allow: ["Bash(sleep:*)"] } }));
+  const programs = new Map([["claude", { agent, conversations, background: createClaudeBackground(home) }]]);
+  const background = followBackground({
+    store: team.background, programs, now: Date.now, onChange: () => undefined, onError: (_bot, error) => assert.fail(String(error)),
+    after: (_milliseconds, run) => {
+      const timer = setTimeout(run, 200);
+      return () => clearTimeout(timer);
+    },
+  });
+  context.after(background.stop);
+  const works = () => {
+    const view = background.viewOf(1, team.sessions.bot(1)?.session?.id ?? null);
+    return view.kind === "known" ? view.works.map(({ name }) => name) : view.kind;
+  };
+  const sessions = createSessions({ background, team: team.id, store: team.store, sessions: team.sessions, terminals, folders: createFolders(), agents: [agent], programs, now: Date.now, newConversation: randomUUID });
   const terminal = async (): Promise<Terminal | null> => {
     const known = team.sessions.bot(1)?.session?.terminal;
     return known ? terminals.read(known.address) : null;
@@ -65,18 +82,18 @@ async function claudeTeam(context: TestContext) {
     const now = await terminal();
     return now && sessions.stateOf(1, now)?.kind === "ready" && now.status?.state !== "working" ? now : null;
   });
-  const type = async (text: string) => {
-    const { session: { address } } = await ready();
-    session.run("send", "--json", "--", address.terminal, text);
-  };
-  const send = async (mark: string) => {
-    await type(`<guild id="${mark}" from="user">\nhello\n</guild>`);
+  const typeIn = ({ session: { address } }: Terminal, text: string) => void session.run("send", "--json", "--", address.terminal, text);
+  const type = async (text: string) => typeIn(await ready(), text);
+  // With a command in the background, hc shows the agent as working until the command ends.
+  const typeWhileItWorks = async (text: string) => typeIn((await terminal()) ?? assert.fail("no terminal"), text);
+  const send = async (mark: string, words = "hello", write = type) => {
+    await write(`<guild id="${mark}" from="user">\n${words}\n</guild>`);
     return eventually(`the message ${mark}`, () => sessions.followConversation(1, mark, 0));
   };
   const written = () => readdirSync(`${home}/.claude/projects/${folder.replace(/[^a-zA-Z0-9]/g, "-")}`).filter((name) => name.endsWith(".jsonl"));
   const textOf = (conversation: string) => readFileSync(`${home}/.claude/projects/${folder.replace(/[^a-zA-Z0-9]/g, "-")}/${conversation}.jsonl`, "utf8");
   const pidOf = ({ session: { address } }: Terminal) => Number(JSON.parse(session.run("get", "--json", address.terminal)).pid);
-  return { sessions, team, terminals, terminal, ready, type, send, written, textOf, pidOf };
+  return { sessions, team, terminals, terminal, ready, type, typeWhileItWorks, send, written, textOf, pidOf, background, works };
 }
 
 test("real Claude Code: a bot receives /clear, is killed and returns in its last conversation", { skip, timeout: 90_000 }, async (context) => {
@@ -114,4 +131,36 @@ test("real Claude Code: a bot receives /clear, is killed and returns in its last
   assert.equal(await sessions.turnOff(1), "turnedOff");
   assert.equal((await terminals.list()).filter(({ isLive }) => isLive).length, 0);
   assert.deepEqual(sessions.stateOf(1, null), { kind: "off", reason: null });
+});
+
+test("real Claude Code: a command in the background appears until it ends, passes a /clear and doesn't return after a kill", { skip, timeout: 90_000 }, async (context) => {
+  const { sessions, terminal, ready, typeWhileItWorks, send, pidOf, background, works } = await claudeTeam(context);
+  const shows = (expected: readonly string[]) => eventually(`the works ${expected.join()}, and not ${JSON.stringify(works())}`, async () => (JSON.stringify(works()) === JSON.stringify(expected) ? true : null));
+  assert.deepEqual(await sessions.turnOn(1), { kind: "turnedOn" });
+  background.start();
+  await send("one", "in the background: sleep 4");
+  await shows(["Made-up sleep 4"]);
+  await shows([]);
+
+  const first = await send("two", "in the background: sleep 25");
+  await shows(["Made-up sleep 25"]);
+  await eventually("hc to show the command", async () => ((await terminal())?.status?.state === "working" ? true : null));
+  await pause(1500);
+  await typeWhileItWorks("/clear");
+  await eventually("the new conversation", async () => (works() === "notKnown" ? true : null));
+  assert.notEqual((await send("three", "hello", typeWhileItWorks)).conversation, first.conversation);
+  await shows(["Made-up sleep 25"]);
+
+  const before = (await terminal()) ?? assert.fail("no terminal");
+  process.kill(pidOf(before), "SIGKILL");
+  await eventually("another terminal", async () => {
+    await sessions.look(1);
+    const now = await terminal();
+    return now?.isLive && now.session.createdAtMilliseconds !== before.session.createdAtMilliseconds ? now : null;
+  });
+  await ready();
+  await shows([]);
+  await send("four");
+  await shows([]);
+  assert.equal(await sessions.turnOff(1), "turnedOff");
 });

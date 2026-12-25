@@ -1,5 +1,5 @@
-import { join } from "node:path";
 import type { Conversations, Entry } from "../../core/ports/conversations.ts";
+import { placingOf } from "./places.ts";
 import { createConversations } from "../lines/conversations.ts";
 import { type Block, blocksOf, type Fields, fieldsOf, textIn, textOf } from "../lines/fields.ts";
 
@@ -55,8 +55,7 @@ function partOf({ type, text, fields }: Block, id: string, atMilliseconds: numbe
 
 export function createClaudeConversations(home: string): Conversations {
   return createConversations({
-    root: join(home, ".claude", "projects"),
-    folderName: (folder) => folder.replace(/[^a-zA-Z0-9]/g, "-"),
+    ...placingOf(home),
     uselessWhenLong: [`"type":"tool_result"`, `"type":"api-request-blob"`],
     isSubagent: () => false,
     entriesOf,

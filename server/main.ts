@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createClaude } from "./adapters/claude/agent.ts";
+import { createClaudeBackground } from "./adapters/claude/background.ts";
 import { createClaudeConversations } from "./adapters/claude/conversations.ts";
 import { createMachines } from "./adapters/coder/machines.ts";
 import { createDevin } from "./adapters/devin/agent.ts";
@@ -17,6 +18,7 @@ import { configurationAt, defaultConfigurationPath, explainAndExit, StartError, 
 import { followAgents } from "./core/agents/live.ts";
 import { createChanges } from "./core/tasks/changes.ts";
 import { createTasks } from "./core/tasks/tasks.ts";
+import { type BackgroundFollower, followBackground } from "./core/team/background.ts";
 import { announced, createBoardPage } from "./core/team/board-page.ts";
 import { createBotCreation } from "./core/team/bots.ts";
 import { createTeamCommand } from "./core/team/command.ts";
@@ -80,7 +82,7 @@ type TeamParts = {
   readonly onChange: () => void;
 };
 export type Development = { readonly token: string; readonly onListening: (port: number) => void };
-type RunningTeam = { readonly rooms: RoomLoop; readonly live: LiveTeam; readonly delivering: Delivering; readonly queue: TeamQueue; readonly followLongWaits: () => { readonly stop: () => void } };
+type RunningTeam = { readonly rooms: RoomLoop; readonly live: LiveTeam; readonly background: BackgroundFollower; readonly delivering: Delivering; readonly queue: TeamQueue; readonly followLongWaits: () => { readonly stop: () => void } };
 
 const teamKind = "claude";
 const adapters = new Map<string, (command: readonly string[]) => Agent>([
@@ -155,12 +157,14 @@ function textOf(notice: CopyNotice): string {
 
 function programsOf(configured: readonly ConfiguredAgent[]): Programs {
   const conversations = createClaudeConversations(homedir());
-  return new Map(configured.filter(({ kind }) => kind === teamKind).map(({ entry, command }) => [entry, { agent: createClaude(command), conversations }]));
+  const background = createClaudeBackground(homedir());
+  return new Map(configured.filter(({ kind }) => kind === teamKind).map(({ entry, command }) => [entry, { agent: createClaude(command), conversations, background }]));
 }
 
 function createTeam({ folder, team, terminals, agents, programs, live, messages, isConnected, onChange: tellPage }: TeamParts): RunningTeam {
   const folders = createFolders();
-  const sessions = createSessions({ team: team.id, store: team.store, sessions: team.sessions, terminals, folders, agents, programs, now: Date.now, newConversation: randomUUID });
+  const background = followBackground({ store: team.background, programs, now: Date.now, after, onChange: tellPage, onError: (bot, error) => writeLog(`The work in the background of the bot ${bot} isn't known: ${problemOf(error)}`) });
+  const sessions = createSessions({ background, team: team.id, store: team.store, sessions: team.sessions, terminals, folders, agents, programs, now: Date.now, newConversation: randomUUID });
   const create = createBotCreation({ store: team.store, sessions: team.sessions, folders, programs, instructionsOf: (name) => `# ${name}\n\n${commandInstructions(name, commandFileOf(folder))}`, now: Date.now });
   const rooms: RoomLoop = createRoomLoop({
     store: team.roomTurns, isPaused: () => team.queue.paused() !== null, bot: team.sessions.bot, terminals: live, isConnected, now: Date.now, after,
@@ -189,7 +193,8 @@ function createTeam({ folder, team, terminals, agents, programs, live, messages,
   const queue = createTeamQueue({ sight, sessions: team.sessions, queue: team.queue, delivering, terminals: live, release: messages.release, onChange, now: Date.now, newRun: () => randomBytes(4).toString("hex"), after });
   return {
     rooms,
-    live: createLiveTeam({ store: team.store, sessionStore: team.sessions, sessions, create, terminals: live, onChange, onBot: delivering.look, after }), delivering, queue,
+    background,
+    live: createLiveTeam({ background, store: team.store, sessionStore: team.sessions, sessions, create, terminals: live, onChange, onBot: delivering.look, after }), delivering, queue,
     followLongWaits: () => followLongWaits({ sight, sessions: team.sessions, queue: team.queue, terminals: live, isConnected, now: Date.now, after, onTold: queue.changed, onLate: onChange, onError: (error) => writeLog(`The long waits of the queue weren't looked at: ${problemOf(error)}`) }),
   };
 }
@@ -287,6 +292,7 @@ async function start(path: string, development: Development | null): Promise<voi
   if (runningTeam) {
     teamMessageSaved = runningTeam.delivering.lookAtNew;
     runningTeam.live.start();
+    runningTeam.background.start();
     runningTeam.delivering.lookAtAll();
     runningTeam.rooms.ask();
   }
@@ -299,6 +305,7 @@ async function start(path: string, development: Development | null): Promise<voi
     search?.stop();
     runningTeam?.rooms.stop();
     runningTeam?.live.stop();
+    runningTeam?.background.stop();
     const delivered = runningTeam?.delivering.stop();
     liveAgents.stop();
     terminals.stopReading();

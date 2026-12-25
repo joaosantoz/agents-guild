@@ -6,14 +6,27 @@ import type { TestContext } from "node:test";
 
 export const madeUpKey = `sk-ant-api03-${"x".repeat(80)}`;
 
-function answer(response: ServerResponse, model: unknown): void {
+type Block = { readonly start: object; readonly delta: object; readonly reason: "end_turn" | "tool_use" };
+
+const plain: Block = { start: { type: "text", text: "" }, delta: { type: "text_delta", text: "made-up answer" }, reason: "end_turn" };
+
+// A message with "in the background: sleep 3" makes the agent start that command and go on.
+function blockFor(messages: readonly { readonly role: string; readonly content: unknown }[], hasTools: boolean): Block {
+  const last = JSON.stringify(messages.findLast(({ role }) => role === "user")?.content ?? "");
+  const [, command] = /in the background: (sleep \d+)/.exec(last) ?? [];
+  if (!hasTools || !command || last.includes('"tool_result"')) return plain;
+  const input = { command, description: `Made-up ${command}`, run_in_background: true };
+  return { start: { type: "tool_use", id: `toolu_${randomUUID().replaceAll("-", "")}`, name: "Bash", input: {} }, delta: { type: "input_json_delta", partial_json: JSON.stringify(input) }, reason: "tool_use" };
+}
+
+function answer(response: ServerResponse, model: unknown, { start, delta, reason }: Block): void {
   const message = { id: `msg_${randomUUID()}`, type: "message", role: "assistant", model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } };
   const events = [
     { type: "message_start", message },
-    { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
-    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "made-up answer" } },
+    { type: "content_block_start", index: 0, content_block: start },
+    { type: "content_block_delta", index: 0, delta },
     { type: "content_block_stop", index: 0 },
-    { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 1 } },
+    { type: "message_delta", delta: { stop_reason: reason, stop_sequence: null }, usage: { output_tokens: 1 } },
     { type: "message_stop" },
   ];
   response.writeHead(200, { "content-type": "text/event-stream" }).end(events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(""));
@@ -22,7 +35,7 @@ function answer(response: ServerResponse, model: unknown): void {
 export async function madeUpApi(context: TestContext): Promise<string> {
   const server = createServer(async (request, response) => {
     const body = JSON.parse(Buffer.concat(await request.toArray()).toString() || "{}");
-    if (body.messages && !request.url?.includes("count_tokens")) return answer(response, body.model);
+    if (body.messages && !request.url?.includes("count_tokens")) return answer(response, body.model, blockFor(body.messages, Boolean(body.tools?.length)));
     return response.writeHead(200, { "content-type": "application/json" }).end(`{"input_tokens":1}`);
   });
   await once(server.listen(0, "127.0.0.1"), "listening");

@@ -10,6 +10,10 @@ export type BotState =
   | { readonly kind: "removing" | "turningOff" | "waiting" | "opening" | "starting" | "notStarted" | "asking" | "ready" }
   | { readonly kind: "stuck"; readonly problem: BotProblem };
 
+export type BackgroundWorkView = { readonly kind: "command" | "subagent"; readonly name: string | null; readonly startedAtMilliseconds: number };
+
+export type BackgroundView = { readonly kind: "notKnown" } | { readonly kind: "known"; readonly total: number; readonly works: readonly BackgroundWorkView[] };
+
 export type BotView = {
   readonly id: number;
   readonly project: number;
@@ -19,6 +23,7 @@ export type BotView = {
   readonly description: string;
   readonly state: BotState;
   readonly address: string | null;
+  readonly background: BackgroundView;
 };
 
 export type LeftOverTerminal = { readonly address: string; readonly createdAtMilliseconds: number };

@@ -3,6 +3,7 @@ import type { SessionStore } from "../ports/sessions.ts";
 import type { Bot, Project, Store } from "../ports/store.ts";
 import type { Terminal } from "../ports/terminals.ts";
 import type { createBotCreation } from "./bots.ts";
+import type { BackgroundFollower, BackgroundView } from "./background.ts";
 import { type BotState, isSameTerminal } from "./rules.ts";
 import type { Sessions } from "./sessions.ts";
 
@@ -12,6 +13,7 @@ export type LiveTeamOptions = {
   readonly store: Pick<Store, "projects" | "bots" | "createProject" | "renameBot" | "describeBot">;
   readonly sessionStore: Pick<SessionStore, "bots" | "bot">;
   readonly sessions: Sessions;
+  readonly background: Pick<BackgroundFollower, "viewOf">;
   readonly create: ReturnType<typeof createBotCreation>;
   readonly terminals: () => readonly Terminal[];
   readonly onChange: () => void;
@@ -19,7 +21,7 @@ export type LiveTeamOptions = {
   readonly after: (milliseconds: number, run: () => void) => () => void;
 };
 
-export type LiveBot = Pick<Bot, "id" | "project" | "name" | "agent" | "folder" | "description"> & { readonly state: BotState; readonly address: string | null };
+export type LiveBot = Pick<Bot, "id" | "project" | "name" | "agent" | "folder" | "description"> & { readonly state: BotState; readonly address: string | null; readonly background: BackgroundView };
 
 export type LeftOver = { readonly address: string; readonly createdAtMilliseconds: number };
 
@@ -36,7 +38,7 @@ export type LiveTeam = Pick<Sessions, "turnOn" | "turnOff" | "remove"> & {
   readonly stop: () => void;
 };
 
-export function createLiveTeam({ store, sessionStore, sessions, create, terminals, onChange, onBot, after }: LiveTeamOptions): LiveTeam {
+export function createLiveTeam({ store, sessionStore, sessions, background, create, terminals, onChange, onBot, after }: LiveTeamOptions): LiveTeam {
   const looking = new Set<number>();
   let cancel: (() => void) | null = null;
 
@@ -81,7 +83,7 @@ export function createLiveTeam({ store, sessionStore, sessions, create, terminal
   function viewOf({ id, project, name, agent, folder, description }: Bot): readonly LiveBot[] {
     const terminal = terminalOf(id);
     const state = sessions.stateOf(id, terminal);
-    return state ? [{ id, project, name, agent, folder, description, state, address: terminal && formatAddress(terminal.session.address) }] : [];
+    return state ? [{ id, project, name, agent, folder, description, state, address: terminal && formatAddress(terminal.session.address), background: background.viewOf(id, sessionStore.bot(id)?.session?.id ?? null) }] : [];
   }
 
   return {

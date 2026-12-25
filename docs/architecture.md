@@ -107,6 +107,7 @@ Dotted lines are the team, which comes after version 1. `development` runs only 
 | Terminals | the live list and its changes, which machines are reachable, [if a terminal can receive a message](#which-terminals-receive-messages), open, close, how a terminal ended, attach, type a message, interrupt, run a command on a machine | `hc` |
 | Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to begin a conversation with a chosen id and how to resume it | `droid`, `devin`, and `claude` for the team |
 | Conversations | which conversation received a message and where in it, what was written since a position, in parts, the last part and the ones before it for the page, and if a conversation exists | `claude`, `droid`, `devin` |
+| Background | the end of a conversation before its session opens, which work began and ended since a position, and the conversations created after a time. It is optional: an agent without it is shown as not known | `claude` |
 | Machines | the list, turn on, turn off, the date of deletion | `coder` |
 | Worktrees | check the base and the branch, create the worktree, and read what a task changed, only when someone asks | `git`, which runs through the port of terminals |
 | Store | the queue, the rooms, the board and the notes of the team | `node:sqlite` |
@@ -116,7 +117,7 @@ Dotted lines are the team, which comes after version 1. `development` runs only 
 
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
 - **An adapter may answer `unknown`.** Agents don't all show the same things, and the screen never turns `unknown` into "nothing".
-- **`adapters/lines` fulfils no port by itself.** Claude Code and Droid write one JSON text on each line of a file. This module has what the two readers share, and only they import it. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory. The page reads 256 KB at a time and lets the queue of the team go first between two of these steps.
+- **`adapters/lines` fulfils no port by itself.** Claude Code and Droid write one JSON text on each line of a file. This module has what the two readers share, and only they import it. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory. The page reads 256 KB at a time and lets the queue of the team go first between two of these steps. The reading of the [work in the background](#work-in-the-background) goes after both.
 - **`adapters/devin` also uses `node:sqlite`,** because Devin keeps its conversations in a database. It opens the file only for reading, on each request, and closes it at the end.
 - `main` builds the core with the adapters and gives it to `http`, which receives everything from the core and never imports a port.
 - The rules are pure functions without Node: how an event changes the state, why a terminal has no message box, and the next state of a delivery. They take the time as an argument.
@@ -681,6 +682,33 @@ Droid and Devin: not tested. [Gate G2](plan.md#g2-messages-survive-a-stop-of-the
 - **A part ends at about 150,000 characters of text, or after 8 MB of the conversation.** One message can be longer than that, so the server also cuts each text at 64 KB and all the texts of an answer at 512 KB, and gives the whole size beside a text that was cut.
 - **The parts read back are the entries that the queue reads forward.** A test compares them for each agent, also while the conversation grows.
 
+### Work in the background
+
+Claude Code can end its turn and leave a command or a subagent running. The state of each bot says which of this work is open, with its kind, its name and when it began, or says that it isn't known. The page receives the 20 oldest and the total. It doesn't receive the time that passed, which would change the state every second. This list changes nothing in the queue.
+
+While a command runs in the background, `hc` shows Claude Code 2.1.358 as `working`, with the text "1 shell still running", and as `done` when the command ends. The page shows the bot as working during that time, and the queue doesn't take the turn as over.
+
+The server looks every 5 seconds at the conversation file of each open session and reads only what was added.
+
+| What happened | What Claude Code writes |
+| --- | --- |
+| A command began | `backgroundTaskId` in the result of the tool. The name is the description in the call |
+| A subagent began | the status `async_launched` and `agentId` |
+| A subagent that had ended began again | `resumedAgentId`, without a name |
+| A work ended | a `task-notification` in a line `queue-operation`, or an attachment `task_status` |
+| The bot stopped a command | only the result of `TaskStop`, with `task_id` |
+
+These names are internal to Claude Code and [can change between versions](https://code.claude.com/docs/en/sessions). If one of them disappears, the server doesn't notice and shows no work. A test with the real Claude Code covers a start and an end.
+
+- **Only work that began in the open session counts.** The server keeps the size of the file before it opens the terminal and reads from there. If the last line was cut, it goes back to the start of that line. When a conversation is resumed, Claude Code writes the end of the old work, and an end without a start is ignored.
+- **The end of the session clears the list.** A command can outlive a Claude Code that was killed, so an empty list doesn't mean that the command stopped.
+- **After a `/clear` the work goes on and its end is written in the new file.** The server learns the new conversation when one of its messages arrives there. Until then, a file created in the folder after the last message that arrived makes the work not known. That file can also be of a Claude Code that the user opened there: the next message in the same conversation shows it, and the work is known again.
+- **Some doubts last until the bot opens again:** a file that was cut or replaced, a start or an end in another format, a second new conversation between two messages, and a `/resume` of an older one. A reading that fails is tried again at the next look.
+- **A `/resume` typed in the terminal isn't noticed** before a message arrives, because it creates no file.
+- **The database keeps the position and the open work together,** so a server that starts again gives the same list. It saves when the list or the conversation changes, and otherwise at most every 30 seconds. Of a call without a result it keeps the id and the description, never the command, for the last 50 calls.
+
+Work of Droid and Devin isn't known. Their documentation doesn't say where it is written.
+
 ### When the server or the machine stops
 
 A server that restarts usually finds its bots alive, in the middle of a turn. After the machine dies they are gone. The server tells the two apart by looking for the `address` and `created_ms` of each session.
@@ -950,6 +978,7 @@ erDiagram
   PROJECT ||--o{ NOTE : has
   BOT |o--o{ NOTE : "writes or removes"
   BOT ||--o{ SESSION : "runs in"
+  SESSION ||--o| BACKGROUND : "has its work in"
   BOT ||--o{ MEMBER : is
   BOT |o--o{ MESSAGE : writes
   ROOM ||--o{ MEMBER : has
@@ -999,6 +1028,14 @@ erDiagram
     text held "why its box can't be trusted"
     text instructions_hash "AGENTS.md when the agent started"
     int ended_ms
+  }
+  BACKGROUND {
+    int session PK
+    text conversation "null when it isn't known"
+    text position "where the reading goes on"
+    int proven_ms "the last message that arrived there"
+    text calls "id and description, without a result yet"
+    text works "the open ones"
   }
   ROOM {
     int id PK
