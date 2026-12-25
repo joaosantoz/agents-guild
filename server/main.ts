@@ -61,6 +61,11 @@ import { applicationStateOf, createStateSource } from "./http/state.ts";
 import { noteRoutes } from "./http/notes.ts";
 import { restoreRoutes } from "./http/restores.ts";
 import { boardRoutes } from "./http/board.ts";
+import { usageRoute } from "./http/usage.ts";
+import { createClaudeLimits } from "./adapters/claude/limits.ts";
+import { createClaudeUsage } from "./adapters/claude/usage.ts";
+import { createUsageView } from "./core/team/usage.ts";
+import { createUsageReader } from "./core/team/usage-reading.ts";
 import { changesRoutes } from "./http/changes.ts";
 import { taskRoutes } from "./http/tasks.ts";
 import { createInboxReader, inboxRoutes } from "./http/inbox.ts";
@@ -168,6 +173,11 @@ function programsOf(configured: readonly ConfiguredAgent[]): Programs {
   return new Map(configured.filter(({ kind }) => kind === teamKind).map(({ entry, command }) => [entry, { agent: createClaude(command), conversations, background, rest }]));
 }
 
+function usageSourcesOf(configured: readonly ConfiguredAgent[]): Parameters<typeof createUsageReader>[0]["sources"] {
+  const source = { files: createClaudeUsage(homedir()), readLimits: createClaudeLimits(homedir()) };
+  return new Map(configured.filter(({ kind }) => kind === teamKind).map(({ entry }) => [entry, source]));
+}
+
 function createTeam({ folder, team, terminals, agents, programs, live, messages, isConnected, onChange: tellPage }: TeamParts): RunningTeam {
   const folders = createFolders();
   const background = followBackground({ store: team.background, programs, now: Date.now, after, onChange: tellPage, onRest: (bot) => {
@@ -223,7 +233,7 @@ async function start(path: string, development: Development | null): Promise<voi
   const access = createAccess(configuration.allowedOrigins, development?.token);
   const readState = () => {
     const seen = readTeam?.() ?? null;
-    return applicationStateOf(liveAgents, liveWorkspaces, seen, boardPage?.revision(), roomsPage?.summaries(), notesPage?.revision(), readInbox?.(seen?.kind === "ready" ? seen : null));
+    return applicationStateOf(liveAgents, liveWorkspaces, seen, boardPage?.revision(), roomsPage?.summaries(), notesPage?.revision(), readInbox?.(seen?.kind === "ready" ? seen : null), usage?.revision());
   };
   const source = createStateSource({ read: readState, after });
   const terminals = createTerminals({ command: configuration.hc, environment: process.env });
@@ -263,6 +273,9 @@ async function start(path: string, development: Development | null): Promise<voi
   const roomsPage = team && rooms && runningTeam && createRoomsPage(rooms, { ...team.roomsPage, ...team.roomTurns }, runningTeam.rooms.clock, Date.now);
   const notes = team && announcedNotes(team.notes, source.changed);
   const notesPage = notes && createNotesPage(notes, Date.now);
+  const usageSources = usageSourcesOf(configured);
+  const usageReader = team && createUsageReader({ store: team.usage, sources: usageSources, now: Date.now, after, onChange: source.changed, onError: (bot, error) => writeLog(`The tokens of ${bot ? `the bot ${bot}` : "the team"} couldn't be read: ${problemOf(error)}`) });
+  const usage = team && usageReader && createUsageView({ store: team.usage, reader: usageReader, tells: (agent) => usageSources.has(agent), now: Date.now });
   const search = team && createSearch({ store: team.search, now: Date.now, after, tell: ({ problem }) => writeLog(`The search stopped, and the rest goes on: ${problem}`) });
   const commandSocket =
     configuration.team &&
@@ -281,7 +294,7 @@ async function start(path: string, development: Development | null): Promise<voi
     port: development ? 0 : configuration.port,
     access,
     page,
-    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? teamRoutes(runningTeam.live, runningTeam.queue) : []), ...(restores ? restoreRoutes(restores) : []), ...(inbox ? inboxRoutes(inbox) : []), ...(boardPage ? boardRoutes(boardPage) : []), ...(notesPage ? noteRoutes(notesPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : []), ...(search ? searchRoutes(search) : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
+    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? teamRoutes(runningTeam.live, runningTeam.queue) : []), ...(restores ? restoreRoutes(restores) : []), ...(inbox ? inboxRoutes(inbox) : []), ...(boardPage ? boardRoutes(boardPage) : []), ...(notesPage ? noteRoutes(notesPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : []), ...(search ? searchRoutes(search) : []), ...(usage ? [usageRoute(usage)] : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
     sockets: [source.route, attached.route],
     log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
   }).catch((error: unknown) => {
@@ -314,12 +327,14 @@ async function start(path: string, development: Development | null): Promise<voi
     runningTeam.rooms.ask();
   }
   search?.start();
+  usageReader?.start();
   longWaits = runningTeam?.followLongWaits() ?? null;
   const dailyCopy = team && followDailyCopy({ copy: team.store.copyDaily, now: Date.now, after, tell: (notice) => console.error(textOf(notice)) });
 
   const stop = async () => {
     longWaits?.stop();
     search?.stop();
+    usageReader?.stop();
     runningTeam?.rooms.stop();
     runningTeam?.live.stop();
     runningTeam?.background.stop();
