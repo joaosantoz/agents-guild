@@ -44,7 +44,7 @@ const found = ref<number | null>(null);
 const finding = ref<Finding | null>(null);
 const notFound = computed(() => notFoundText(finding.value));
 const area = useTemplateRef("area");
-const { hasNewBelow, isAtEnd, toEnd, measure } = followEnd(area);
+const { hasNewBelow, isAtEnd, toEnd, measure, placed } = followEnd(area);
 
 async function scrolled(): Promise<void> {
   measure();
@@ -122,7 +122,9 @@ async function goTo(target: { readonly message: number }): Promise<void> {
   found.value = next === "shown" ? target.message : null;
   await nextTick();
   await nextTick();
-  area.value?.querySelector(".entry.found")?.scrollIntoView({ block: "center" });
+  const entry = area.value?.querySelector(".entry.found");
+  entry?.scrollIntoView({ block: "center" });
+  if (entry) placed();
   area.value?.focus({ preventScroll: true });
 }
 

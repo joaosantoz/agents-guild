@@ -1,17 +1,24 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onUnmounted, ref, shallowRef, watch } from "vue";
+import type { RoomView } from "../contract/rooms.ts";
 import type { SearchResult } from "../contract/search.ts";
 import type { ApplicationState } from "../contract/state.ts";
+import type { TeamView } from "../contract/team.ts";
 import AgentList from "./agents/AgentList.vue";
 import { attentionText, receivedTimes, rowsOf, type AgentRow, type ReceivedTimes } from "./agents/rows.ts";
 import { saveSeenTurns, storedTurns, type SeenTurns } from "./agents/seen.ts";
 import { askServer, followServer, serverAt, type Connection } from "./connection.ts";
-import { chosenBot, showConversationOf } from "./conversation/chosen.ts";
+import { openConversations, showConversationOf } from "./conversation/chosen.ts";
+import type { SavedText } from "./conversation/open.ts";
+import type { Target } from "./conversation/target.ts";
 import { dropOldDrafts, type LiveOwners } from "./drafts.ts";
 import InboxSection from "./inbox/InboxSection.vue";
 import type { Place } from "./inbox/lines.ts";
 import { waitingText } from "./inbox/tabs.ts";
 import { noticesOf } from "./notices.ts";
+import { createProjectChoice } from "./projects/choice.ts";
+import { inboxOf, marksOf, projectOfPlace } from "./projects/marks.ts";
+import ProjectChoice from "./projects/ProjectChoice.vue";
 import { isNew, saveTab, storedTab, type Tab } from "./rooms/seen.ts";
 import type { WantedRoom } from "./rooms/wanted.ts";
 import { searchRequests } from "./search/requests.ts";
@@ -28,6 +35,8 @@ const BoardSection = defineAsyncComponent(() => import("./board/BoardSection.vue
 const NotesSection = defineAsyncComponent(() => import("./notes/NotesSection.vue"));
 const RoomsSection = defineAsyncComponent(() => import("./rooms/RoomsSection.vue"));
 const ConversationSection = defineAsyncComponent(() => import("./conversation/ConversationSection.vue"));
+
+const mostKeptConversations = 10;
 
 const { token } = defineProps<{ readonly token: string | null }>();
 
@@ -51,7 +60,16 @@ const onApple = isApple(navigator);
 const projects = computed(() => (state.value?.team?.kind === "ready" ? state.value.team.projects : []));
 let openedResults = 0;
 const seenRooms = ref(0);
-const hasNewInRooms = computed(() => seenRooms.value >= 0 && (state.value?.rooms ?? []).some((room) => isNew(room, localStorage)));
+const known = computed<TeamView | null>((previous) => (state.value?.team?.kind === "ready" ? state.value.team : (previous ?? null)));
+const choice = createProjectChoice(() => localStorage);
+const project = ref<number | null>(null);
+const bots = computed(() => known.value?.bots ?? []);
+const rooms = computed<readonly RoomView[]>((previous) => state.value?.rooms ?? previous ?? []);
+const newRooms = computed(() => (seenRooms.value >= 0 ? rooms.value.filter((room) => isNew(room, localStorage)) : []));
+const hasNewInRooms = computed(() => newRooms.value.some((room) => room.project === project.value));
+const markedProjects = computed(() => (known.value?.projects ?? []).map((one) => ({ ...one, ...marksOf(one.id, state.value?.inbox ?? null, bots.value, newRooms.value) })));
+const conversation = computed(() => (project.value === null ? undefined : openConversations.value.get(project.value)));
+const wantedRoomHere = computed(() => (rooms.value.some((room) => room.id === wantedRoom.value?.room && room.project === project.value) ? wantedRoom.value : null));
 const ask = (path: string, body?: unknown) => askServer(path, token ?? "", body);
 
 const rows = computed(() => rowsOf(state.value?.agents ?? [], received.value, now.value, seen.value));
@@ -59,8 +77,9 @@ const remote = computed(() => rows.value.filter(({ isRemote }) => isRemote));
 const local = computed(() => rows.value.filter(({ isRemote }) => !isRemote));
 const localAttention = computed(() => attentionText(local.value));
 const attention = computed(() => attentionText(rows.value));
-const waitingInChats = computed(() => waitingText(state.value?.inbox ?? null, "chats"));
-const waitingInRooms = computed(() => waitingText(state.value?.inbox ?? null, "rooms"));
+const ownInbox = computed(() => inboxOf(state.value?.inbox ?? null, bots.value, project.value));
+const waitingInChats = computed(() => waitingText(ownInbox.value, "chats"));
+const waitingInRooms = computed(() => waitingText(ownInbox.value, "rooms"));
 const notices = computed(() => noticesOf(connection.value, state.value));
 
 const draftOwners = computed(() => {
@@ -95,9 +114,28 @@ function openTask(): void {
   isTaskOpen.value = true;
 }
 
-watch(chosenBot, (bot) => {
-  if (bot !== null) choose("chats");
-});
+function settleProject(): void {
+  if (known.value) project.value = choice.settle(known.value);
+}
+watch(known, settleProject);
+
+// Everything that changes the project comes here. A search result that is still being read is dropped.
+function enter(next: number | null): void {
+  openedResults += 1;
+  if (next === null) return;
+  choice.want(next);
+  settleProject();
+}
+
+// Behind an open dialog the project stays, because the dialog belongs to it.
+function lookAt(bot: number): void {
+  if (!document.querySelector("dialog[open]")) enter(bots.value.find(({ id }) => id === bot)?.project ?? null);
+}
+
+function openSearch(): void {
+  searchedProject.value = project.value;
+  isSearching.value = true;
+}
 
 function see(): void {
   const agents = state.value?.agents ?? [];
@@ -124,19 +162,26 @@ function openPlace(place: Place): void {
     const row = rowAt(place.address);
     return row && open(row);
   }
+  enter(projectOfPlace(place, bots.value, rooms.value));
   choose(place.kind === "room" ? "rooms" : "chats");
   if (place.kind === "room") {
     wantedRoom.value = { room: place.room, message: place.message };
     return;
   }
-  if (place.kind === "conversation") return showConversationOf(place.bot, place.target);
+  if (place.kind === "conversation") return showBot(place.bot, place.target);
   openCard(place);
 }
 
-function openCard({ project, number }: { readonly project: number; readonly number: number }): void {
+function showBot(id: number, target: Target | null = null, saved: SavedText | null = null): void {
+  const bot = bots.value.find((one) => one.id === id);
+  if (bot) showConversationOf(bot, target, saved);
+}
+
+function openCard(card: { readonly project: number; readonly number: number }): void {
+  enter(card.project);
   choose("chats");
   board.value = "shown";
-  wantedCard.value = { project, number };
+  wantedCard.value = { project: card.project, number: card.number };
 }
 
 function close(key: string): void {
@@ -148,23 +193,24 @@ function arrange(next: Layout): void {
   terminals.value = terminals.value.slice(-next);
 }
 
-async function openMessage(project: number, bot: number, { id, piece }: SearchResult): Promise<void> {
-  openedResults += 1;
+async function openMessage(ofProject: number, bot: number, { id, piece }: SearchResult): Promise<void> {
   const current = openedResults;
-  const sent = await searchRequests(ask).message(project, bot, id);
-  if (current === openedResults) showConversationOf(bot, sent.kind === "done" ? sent.answer.target : null, savedText(sent, piece));
+  const sent = await searchRequests(ask).message(ofProject, bot, id);
+  if (current !== openedResults) return;
+  choose("chats");
+  showBot(bot, sent.kind === "done" ? sent.answer.target : null, savedText(sent, piece));
 }
 
-function openResult(project: number, result: SearchResult): void {
+function openResult(ofProject: number, result: SearchResult): void {
   const { id, kind, place } = result;
+  enter(ofProject);
   choose(place.kind === "room" ? "rooms" : "chats");
-  openedResults += 1;
   if (place.kind === "room") wantedRoom.value = { room: place.room, message: kind === "message" ? id : null };
   else if (place.kind === "card") {
     board.value = "shown";
-    wantedCard.value = { project, number: place.number, comment: kind === "comment" ? id : null };
-  } else if (kind === "bot") showConversationOf(place.bot);
-  else void openMessage(project, place.bot, result);
+    wantedCard.value = { project: ofProject, number: place.number, comment: kind === "comment" ? id : null };
+  } else if (kind === "bot") showBot(place.bot);
+  else void openMessage(ofProject, place.bot, result);
 }
 
 function press(event: KeyboardEvent): void {
@@ -172,7 +218,7 @@ function press(event: KeyboardEvent): void {
   if (!opensSearch(event, { isApple: onApple, isInTerminal }) || !projects.value.length || document.querySelector("dialog[open]")) return;
   event.preventDefault();
   event.stopPropagation();
-  isSearching.value = true;
+  openSearch();
 }
 
 document.addEventListener("keydown", press, { capture: true });
@@ -188,10 +234,13 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <header>
-    <h1>agents-guild</h1>
+  <header :class="{ withProjects: markedProjects.length > 1 }">
+    <div class="place">
+      <h1>agents-guild</h1>
+      <ProjectChoice v-if="markedProjects.length > 1" :projects="markedProjects" :chosen="project" @choose="enter" />
+    </div>
     <div class="headerActions">
-      <button v-if="projects.length" type="button" :title="shortcutText(onApple)" @click="isSearching = true">Search <kbd>{{ shortcutName(onApple) }}</kbd></button>
+      <button v-if="projects.length" type="button" :title="shortcutText(onApple)" @click="openSearch">Search <kbd>{{ shortcutName(onApple) }}</kbd></button>
       <button v-if="state?.team" type="button" :aria-pressed="board === 'shown' && tab === 'chats'" @click="board = toggled(board)">Board</button>
       <button v-if="state?.team" type="button" :aria-pressed="notes === 'shown' && tab === 'chats'" @click="notes = toggled(notes)">Notes</button>
       <button v-if="state && (!isTaskOpen || (state.team && tab === 'rooms'))" type="button" @click="openTask">New task</button>
@@ -207,8 +256,12 @@ onUnmounted(() => {
     <button type="button" :aria-pressed="tab === 'rooms'" @click="choose('rooms')">Rooms<span v-if="waitingInRooms" class="waiting needsYou"> {{ waitingInRooms }}</span><span v-if="hasNewInRooms" class="attention"> new</span></button>
   </nav>
   <main v-if="state">
-    <InboxSection v-if="state.team" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" />
-    <RoomsSection v-if="hasOpenedRooms && state.team" v-show="tab === 'rooms'" :team="state.team" :rooms="state.rooms" :mark="state.board" :is-shown="tab === 'rooms'" :wanted="wantedRoom" :ask="ask" @seen="seenRooms += 1" @open-card="openCard" />
+    <InboxSection v-if="state.team" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAt" />
+    <div v-if="hasOpenedRooms && state.team" v-show="tab === 'rooms'">
+      <KeepAlive>
+        <RoomsSection :key="project ?? 0" :team="state.team" :project="project" :rooms="state.rooms" :mark="state.board" :is-shown="tab === 'rooms'" :wanted="wantedRoomHere" :ask="ask" @seen="seenRooms += 1" @open-card="openCard" />
+      </KeepAlive>
+    </div>
     <div v-show="tab === 'chats' || !state.team" class="chats">
       <TaskForm v-if="isTaskOpen" :ask="ask" :workspaces="state.workspaces" :now="now" @close="isTaskOpen = false" />
       <section v-if="state.coder.kind !== 'off'">
@@ -218,10 +271,12 @@ onUnmounted(() => {
         <p v-else-if="state.coder.kind === 'ready'" class="empty">No workspaces.</p>
         <p v-else class="empty">Unknown while Coder doesn't answer.</p>
       </section>
-      <BoardSection v-if="board !== 'closed' && state.team" v-show="board === 'shown'" :team="state.team" :mark="state.board" :is-shown="board === 'shown'" :wanted="wantedCard" :ask="ask" />
-      <NotesSection v-if="notes !== 'closed' && state.team" v-show="notes === 'shown'" :team="state.team" :mark="state.notes" :is-shown="notes === 'shown'" :now="now" :ask="ask" />
-      <ConversationSection v-if="state.team && chosenBot !== null" :team="state.team" :mark="state.board" :ask="ask" @open-card="openCard" />
-      <TeamSection v-if="state.team" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :now="now" :ask="ask" @open="open" />
+      <BoardSection v-if="board !== 'closed' && state.team" v-show="board === 'shown'" :team="state.team" :project="project" :mark="state.board" :is-shown="board === 'shown' && tab === 'chats'" :wanted="wantedCard" :ask="ask" @open-card="openCard" />
+      <NotesSection v-if="notes !== 'closed' && state.team" v-show="notes === 'shown'" :team="state.team" :project="project" :mark="state.notes" :is-shown="notes === 'shown'" :now="now" :ask="ask" />
+      <KeepAlive :max="mostKeptConversations">
+        <ConversationSection v-if="state.team && project !== null && conversation" :key="conversation.opening" :team="state.team" :project="project" :chosen="conversation" :mark="state.board" :ask="ask" @open-card="openCard" />
+      </KeepAlive>
+      <TeamSection v-if="state.team" :team="state.team" :project="project" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :now="now" :ask="ask" @open="open" @created="enter" />
       <section>
         <h2>Agents in workspaces</h2>
         <AgentList v-if="remote.length" :rows="remote" :ask="ask" @open="open" />

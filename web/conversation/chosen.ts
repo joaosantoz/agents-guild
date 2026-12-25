@@ -1,15 +1,15 @@
-import { shallowRef, triggerRef } from "vue";
+import { shallowRef } from "vue";
+import { type OpenConversations, type SavedText, withOpen, withoutOpen } from "./open.ts";
 import type { Target } from "./target.ts";
 
-export const chosenBot = shallowRef<number | null>(null);
-export type SavedText = { readonly text: string; readonly note: string };
+export const openConversations = shallowRef<OpenConversations>(new Map());
+let openings = 0;
 
-export const chosenSaved = shallowRef<SavedText | null>(null);
-export const chosenTarget = shallowRef<Target | null>(null);
+export function showConversationOf({ id, project }: { readonly id: number; readonly project: number }, target: Target | null = null, saved: SavedText | null = null): void {
+  openings += 1;
+  openConversations.value = withOpen(openConversations.value, project, { opening: openings, bot: id, target, saved });
+}
 
-export function showConversationOf(bot: number, target: Target | null = null, saved: SavedText | null = null): void {
-  chosenSaved.value = saved;
-  chosenTarget.value = target;
-  chosenBot.value = bot;
-  triggerRef(chosenBot);
+export function closeConversation(project: number): void {
+  openConversations.value = withoutOpen(openConversations.value, project);
 }

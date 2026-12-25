@@ -10,6 +10,7 @@ import { stepped } from "./moves.ts";
 import { authorName, changeText, fieldNames, type Names, placeNames } from "./text.ts";
 
 const { model, card, prefix, prefixes, bots, botName } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly prefix: string; readonly prefixes: readonly string[]; readonly bots: readonly { readonly id: number; readonly name: string }[]; readonly botName: Names }>();
+const emit = defineEmits<{ openCard: [label: CardLabel] }>();
 
 const needsReading = computed(() => model.needsReading());
 const hasChanges = computed(() => model.hasChanges());
@@ -27,7 +28,7 @@ const allMentioned = computed(() => mentioned([...inTexts.value, ...card.history
 const askedFor = computed(() => JSON.stringify(allMentioned.value));
 
 function follow(label: CardLabel): void {
-  void model.follow(label.project, label.number);
+  emit("openCard", label);
 }
 
 watch(() => [askedFor.value, model.list.value] as const, () => void model.readLabels(allMentioned.value), { immediate: true });

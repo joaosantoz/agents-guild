@@ -4,7 +4,7 @@ import type { Ask } from "../connection.ts";
 import { createProject } from "./requests.ts";
 
 const { ask } = defineProps<{ readonly ask: Ask }>();
-const emit = defineEmits<{ close: [] }>();
+const emit = defineEmits<{ created: [project: number]; close: [] }>();
 
 const fields = reactive({ name: "", cardPrefix: "" });
 const problem = ref("");
@@ -15,7 +15,7 @@ async function send(): Promise<void> {
   const sent = await createProject(ask, { ...fields });
   isSending.value = false;
   problem.value = sent.kind === "refused" ? sent.refusal.message : "";
-  if (sent.kind === "done") emit("close");
+  if (sent.kind === "done") emit("created", sent.answer.id);
 }
 </script>
 

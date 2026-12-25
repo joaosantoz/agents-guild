@@ -10,8 +10,12 @@ function tabsOf(line: InboxLineView): readonly Tab[] {
   return ["chats"];
 }
 
-export function waitingText(inbox: InboxView | null, tab: Tab): string | null {
-  const count = (inbox?.lines ?? []).filter((line) => tabsOf(line).includes(tab)).length;
+export function waitsText(count: number): string | null {
   if (count === 0) return null;
   return count === 1 ? "1 waits for you" : `${count} wait for you`;
+}
+
+export function waitingText(inbox: InboxView | null, tab: Tab): string | null {
+  const count = (inbox?.lines ?? []).filter((line) => tabsOf(line).includes(tab)).length;
+  return waitsText(count);
 }

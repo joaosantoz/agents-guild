@@ -57,6 +57,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
   let labelRead = 0;
   const kept = new Map<string, CardNotes>();
   const newCards = new Map<number, NewCard>();
+  const leftOpen = new Map<number, number>();
   let doneShown = doneShownFirst;
   let listRead = 0;
   let cardRead = 0;
@@ -123,8 +124,8 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     openingNumber.value = null;
   }
 
-  function show(next: number): Promise<void> {
-    if (project.value === next) return refresh();
+  function changeTo(next: number): void {
+    if (project.value !== null && openingNumber.value !== null) leftOpen.set(project.value, openingNumber.value);
     close();
     if (project.value !== null) newCards.set(project.value, newCard.value);
     project.value = next;
@@ -133,7 +134,14 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     doneShown = doneShownFirst;
     newCard.value = newCards.get(next) ?? emptyCard;
     newProblem.value = "";
-    return readList();
+  }
+
+  function show(next: number): Promise<void> {
+    if (project.value === next) return refresh();
+    changeTo(next);
+    openingNumber.value = leftOpen.get(next) ?? null;
+    leftOpen.delete(next);
+    return refresh();
   }
 
   function open(number: number): Promise<void> {
@@ -191,7 +199,11 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     readLabels,
 
     follow: async (ofProject: number, number: number): Promise<void> => {
-      if (project.value !== ofProject) void show(ofProject);
+      if (project.value !== ofProject) {
+        changeTo(ofProject);
+        leftOpen.delete(ofProject);
+        void readList();
+      }
       await open(number);
     },
     needsReading: (): boolean => Boolean(opened.value && textsOf(opened.value.card) !== opened.value.read),

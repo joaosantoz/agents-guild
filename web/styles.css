@@ -697,6 +697,76 @@ dialog.opened {
   margin-top: 10px;
 }
 
+.place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-width: 0;
+}
+
+.place select {
+  max-width: 240px;
+  text-overflow: ellipsis;
+}
+
+.place .attention {
+  margin-left: 0;
+}
+
+.withProjects {
+  flex-wrap: wrap;
+  gap: 10px 20px;
+}
+
+.withProjects .headerActions {
+  flex-wrap: wrap;
+}
+
+.withProjects ~ .tabs {
+  margin-top: 14px;
+}
+
+/* On a wide window the text about the other projects has two lines that never break, so a new mark doesn't move the page.
+   The marks give its width, and a longer name of a project is cut. */
+@media (min-width: 1000px) {
+  .withProjects,
+  .withProjects .place {
+    flex-wrap: nowrap;
+  }
+
+  .withProjects h1,
+  .withProjects .elsewhere,
+  .withProjects .headerActions {
+    flex-shrink: 0;
+  }
+
+  .withProjects select {
+    min-width: 0;
+  }
+
+  .withProjects .place,
+  .withProjects .elsewhere {
+    flex-grow: 1;
+  }
+
+  .elsewhere span {
+    white-space: nowrap;
+  }
+
+  .elsewhere .where,
+  .elsewhere .marks {
+    display: block;
+  }
+
+  .elsewhere .where {
+    width: 0;
+    min-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 .headerActions {
   display: flex;
   gap: 10px;
