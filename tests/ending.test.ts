@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
+import { EventEmitter } from "node:events";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -64,8 +65,10 @@ console.log("let go");
   assert.deepEqual([output, code], ["let go\n", 0]);
 });
 
-test("a command that already ended has nothing to end", async () => {
+test("a command that already ended has nothing to end, also when its end wasn't told", async () => {
   const child = spawn(process.execPath, ["-e", ""], { detached: true, stdio: ["ignore", "pipe", "pipe"] });
   await new Promise((resolve) => child.on("close", resolve));
   await endGroup(child);
+  const untold = Object.assign(new EventEmitter(), { pid: child.pid, stdout: null, stderr: null, exitCode: null, signalCode: null, unref: () => {} });
+  await endGroup(untold as unknown as ChildProcess);
 });
