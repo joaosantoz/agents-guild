@@ -187,7 +187,7 @@ test("a bot reads the Check and its folder, and its command to the board can't w
   };
   assert.ok(!show().includes("Check"));
   save();
-  assert.ok(show().includes(`Check of the user, a command that must end with 0:\n  | npm test && npm run lint\nIt looks only at this folder, and not at a worktree:\n  | ${folder}\n`));
+  assert.ok(show().includes(`Check 1 of the user, a command that must end with 0:\n  | npm test && npm run lint\nIt looks only at this folder, and not at a worktree:\n  | ${folder}\n`));
   assert.match(show(), /user saved the Check "npm test && npm run lint"$/);
   const texts = { title: "check", details: "rm x", doneWhen: "true" };
   const asked = { kind: "editCard", card: "1", version: 1, ...texts, check: "false", command: "false" } as const;

@@ -1,5 +1,6 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import { type Author, type Change, type Choice, type Decide, type Delivery, deliveryStates, type Held, isWaitingAtLimit, type Letter, type Line, type LongWaitChanges, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent } from "../../core/ports/deliveries.ts";
+import { runStartTakenBack } from "../../core/ports/runs.ts";
 import type { OffReason } from "../../core/ports/sessions.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
 import type { LaterTextStore } from "../../core/ports/later-texts.ts";
@@ -27,7 +28,7 @@ export type Deliveries = {
   readonly tellOff: (bot: number, reason: OffReason, nowMilliseconds: number) => void;
   readonly rooms: RoomQueue;
   readonly userCalls: UserCalls;
-  readonly queue: QueueStore;
+  readonly queue: Omit<QueueStore, "giveUpLostStarts">;
   readonly quotes: Quotes;
 };
 
@@ -214,7 +215,8 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
   function endRun(run: number, end: RunEnd, nowMilliseconds: number): void {
     endRuns(database, "run", run, end, nowMilliseconds);
-    changeAll("delivery.state = 'waiting' and message.run = ?", run, rules.cancelledByUser, nowMilliseconds);
+    const isTakenBack = end === runStartTakenBack;
+    changeAll("delivery.state = 'waiting' and message.run = ?", run, isTakenBack ? rules.startTakenBack : rules.cancelledByUser, nowMilliseconds);
   }
 
   function endLongWait(delivery: number, nowMilliseconds: number): void {
