@@ -1,4 +1,5 @@
 import type { BoxHeld, BotQueue, OpenDelivery, ReleasePairRequest, TeamPause, WaitReason } from "../../contract/queue.ts";
+import { hourText, longText } from "../list/time.ts";
 import type { Tone } from "./text.ts";
 
 type Simple = Exclude<WaitReason["kind"], "boxMayHaveText" | "terminal" | "tooEarly" | "limit" | "limitOfPair" | "pairHeld">;
@@ -46,7 +47,7 @@ export const states: Readonly<Record<OpenDelivery["state"], { readonly text: str
 
 export function timeText(milliseconds: number, now: number): string {
   const isNear = Math.abs(milliseconds - now) < day && new Date(milliseconds).getDate() === new Date(now).getDate();
-  return new Date(milliseconds).toLocaleString("en", isNear ? { timeStyle: "short" } : { dateStyle: "medium", timeStyle: "short" });
+  return isNear ? hourText(milliseconds) : longText(milliseconds);
 }
 
 export const boxText = (because: BoxHeld): string => boxes[because] ?? "Its message box may have text.";

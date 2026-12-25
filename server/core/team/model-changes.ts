@@ -322,7 +322,7 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
     running.add(id);
     try {
       // A choice that is refused says nothing about the model, which goes on waiting.
-      const refusal = choice && (await live.refusalOf(id, choice));
+      const refusal = choice || models.state(id)?.open ? await live.refusalOf(id, choice) : null;
       if (refusal) return refusal;
       await chooseBeforeStart(id);
       const result = await live.turnOn(id, choice);

@@ -172,7 +172,7 @@ async function world(context: TestContext) {
 test("a chosen conversation opens after the user confirmed, and nothing opens before", async (context) => {
   const { start: begin, terminals, commands, rows } = await world(context);
   const sessions = await begin();
-  assert.deepEqual(await sessions.offerConversations(1), { kind: "offered", list: { conversations: [one, two].map((id) => ({ id, lastMessage: null })), unreadable: 0, hasMore: false } });
+  assert.deepEqual(await sessions.offerConversations(1), { kind: "offered", present: null, list: { conversations: [one, two].map((id) => ({ id, lastMessage: null })), unreadable: 0, hasMore: false } });
   assert.deepEqual(await sessions.turnOn(1, { conversation: one, isConfirmed: false }), { kind: "confirmationNeeded" });
   assert.deepEqual([terminals.opened.length, rows("select count(*) from session")], [0, [[0]]]);
   assert.deepEqual(await sessions.turnOn(1, confirmed(one)), { kind: "turnedOn" });
@@ -224,20 +224,131 @@ test("a message is followed in the chosen conversation of a removed bot", async 
   assert.equal((await sessions.followConversation(1, "mark", 0))?.conversation, one);
 });
 
-test("a bot that was ready once can't choose anymore, on or off", async (context) => {
-  const { start: begin, terminals } = await world(context);
+// A message in a session of the bot, as the queue saves it.
+const deliveryIn = (session: number, state: "sending" | "finished" = "finished") => `begin; pragma defer_foreign_keys = on;
+  insert into message (id, project, author, text, created_ms) values (1, 1, 'user', 'hello', 1);
+  insert into delivery (id, message, project, bot, state, session, mark, sending_ms, ended_ms) values (1, 1, 1, 1, '${state}', ${session}, 'm1', 1, ${state === "finished" ? 2 : "null"});
+  insert into mark (text, delivery, kind, sending_ms) values ('m1', 1, 'message', 1); commit`;
+
+test("a bot that was ready chooses again until a message begins to go, and the one left behind stays in the list", async (context) => {
+  const { start: begin, terminals, commands, rows, write } = await world(context);
   const sessions = await begin();
   await sessions.turnOn(1, confirmed(one));
-  assert.deepEqual(await sessions.offerConversations(1), { kind: "conversationNotOffered" });
   terminals.change("t1", { status: idle });
-  const terminal = terminals.live()[0] ?? null;
-  assert.equal(sessions.needsLook(1, terminal), true);
   await sessions.look(1);
-  assert.equal(sessions.needsLook(1, terminal), false);
+  const offered = await sessions.offerConversations(1);
+  assert.deepEqual([offered.kind === "offered" && offered.present, sessions.canChoose(1)], [{ id: one, isNew: false }, true]);
   await sessions.turnOff(1);
-  assert.deepEqual(await sessions.offerConversations(1), { kind: "conversationNotOffered" });
-  assert.deepEqual(await sessions.turnOn(1, confirmed(two)), { kind: "conversationNotOffered" });
+  assert.deepEqual(await sessions.turnOn(1, confirmed(two)), { kind: "turnedOn" });
+  assert.deepEqual([commands(), rows("select conversation from session order by id")], [[["--resume", one], ["--resume", two]], [[one], [two]]]);
+  write(deliveryIn(2, "sending"));
+  assert.deepEqual([await sessions.offerConversations(1), sessions.canChoose(1)], [{ kind: "conversationNotOffered" }, false]);
+  for (const change of ["state = 'unconfirmed'", "state = 'failed', ended_ms = 2", "state = 'finished', ended_ms = 2"]) {
+    write(`update delivery set ${change}`);
+    assert.equal(sessions.canChoose(1), false);
+  }
+  await sessions.turnOff(1);
+  assert.deepEqual(await sessions.turnOn(1, confirmed(one)), { kind: "conversationNotOffered" });
   assert.deepEqual(await sessions.offerConversations(9), { kind: "notFound" });
+});
+
+test("a send that was refused lets the user choose again", async (context) => {
+  const { start: begin, write } = await world(context);
+  const sessions = await begin();
+  await sessions.turnOn(1, confirmed(one));
+  write(deliveryIn(1, "sending"));
+  assert.equal(sessions.canChoose(1), false);
+  write("update delivery set state = 'waiting', session = null, mark = null, sending_ms = null");
+  assert.equal(sessions.canChoose(1), true);
+});
+
+test("a message that begins to go while the choice is looked at, or just before the opening, wins", async (context) => {
+  for (const moment of [1, 2]) {
+    const { start: begin, old, write, terminals, rows } = await world(context);
+    const sessions = await begin();
+    await sessions.turnOn(1, confirmed(one));
+    await sessions.turnOff(1);
+    let looks = 0;
+    old.onHolder = () => void ((looks += 1) === moment && write(deliveryIn(1)));
+    assert.deepEqual(await sessions.turnOn(1, confirmed(two)), { kind: "conversationNotOffered" });
+    assert.deepEqual([looks, terminals.opened.length, rows("select count(*) from session"), rows("select is_on from bot where id = 1")], [2, 1, [[1]], [[0]]]);
+  }
+});
+
+test("a conversation that was ready before is looked for in other programs again when it is chosen again", async (context) => {
+  const { start: begin, old, terminals } = await world(context);
+  const sessions = await begin();
+  await sessions.turnOn(1, confirmed(one));
+  terminals.change("t1", { status: idle });
+  await sessions.look(1);
+  await sessions.turnOff(1);
+  let looks = 0;
+  old.onHolder = () => void ((looks += 1) === 1 && (old.holder = { process: 70, folder: "/w" }));
+  assert.deepEqual(await sessions.turnOn(1, confirmed(one)), { kind: "conversationOpen", process: 70, folder: "/w" });
+});
+
+test("a new conversation is the present one and not in the list, and is there after another choice", async (context) => {
+  const { start: begin, old, has } = await world(context);
+  const sessions = await begin();
+  await sessions.turnOn(1, confirmed(null));
+  old.ids = [one, two, "conversation-1"];
+  has("conversation-1");
+  const seen = async () => {
+    const offered = await sessions.offerConversations(1);
+    return offered.kind === "offered" && [offered.present, offered.list.conversations.map(({ id }) => id)];
+  };
+  assert.deepEqual(await seen(), [{ id: "conversation-1", isNew: true }, [one, two]]);
+  await sessions.turnOff(1);
+  await sessions.turnOn(1, confirmed(one));
+  assert.deepEqual(await seen(), [{ id: one, isNew: false }, [one, two, "conversation-1"]]);
+});
+
+test("a session without a conversation, from an import, is no use of the bot and no choice", async (context) => {
+  const { start: begin, write, terminals } = await world(context);
+  const sessions = await begin();
+  write("insert into session (bot, opened_ms, ended_ms) values (1, 1, 2)");
+  write(deliveryIn(1));
+  assert.equal(sessions.canChoose(1), true);
+  assert.deepEqual(await sessions.turnOn(1), { kind: "conversationNotChosen" });
+  assert.equal(terminals.opened.length, 0);
+  assert.deepEqual(await sessions.turnOn(1, confirmed(one)), { kind: "turnedOn" });
+});
+
+test("a bot with old conversations, or files that weren't read, isn't turned on without a choice", async (context) => {
+  const { start: begin, old, terminals, rows } = await world(context);
+  const sessions = await begin();
+  for (const list of [{ ids: [one] }, { ids: [], unreadable: 1 }, { unreadable: 0, hasMore: true }]) {
+    Object.assign(old, list);
+    assert.deepEqual([await sessions.turnOn(1), await sessions.refusalOf(1)], [{ kind: "conversationNotChosen" }, { kind: "conversationNotChosen" }]);
+  }
+  assert.deepEqual([terminals.opened.length, rows("select count(*) from session"), sessions.stateOf(1, null)], [0, [[0]], { kind: "off", reason: null }]);
+  Object.assign(old, { hasMore: false, lists: 0 });
+  assert.deepEqual([await sessions.turnOn(1), old.lists], [{ kind: "turnedOn" }, 1]);
+});
+
+test("a bot that is on without a session goes off with its reason, and stays so when the server starts again", async (context) => {
+  const place = await world(context);
+  const sessions = await place.start();
+  place.write("update bot set is_on = 1 where id = 1");
+  await sessions.look(1);
+  const seen = (now: typeof sessions) => [now.stateOf(1, null), now.canChoose(1), place.terminals.opened.length];
+  assert.deepEqual(seen(sessions), [{ kind: "off", reason: "conversation not chosen" }, true, 0]);
+  assert.deepEqual(place.rows("select off_reason, off_without_choice from bot where id = 1"), [["terminal closed", 1]]);
+  await place.stop();
+  const again = await place.start();
+  await again.look(1);
+  assert.deepEqual([...seen(again), place.old.lists], [{ kind: "off", reason: "conversation not chosen" }, true, 0, 1]);
+  assert.deepEqual(await again.turnOn(1, confirmed(two)), { kind: "turnedOn" });
+  assert.notEqual(again.stateOf(1, null)?.kind, "off");
+});
+
+test("a bot that already has a conversation here opens without a choice, and the list isn't read", async (context) => {
+  const { start: begin, old, commands } = await world(context);
+  const sessions = await begin();
+  await sessions.turnOn(1, confirmed(null));
+  await sessions.turnOff(1);
+  old.lists = 0;
+  assert.deepEqual([await sessions.turnOn(1), old.lists, commands().length], [{ kind: "turnedOn" }, 0, 2]);
 });
 
 test("a program that ends before the chosen conversation was ready leaves the bot off, and the user chooses again", async (context) => {
@@ -317,6 +428,22 @@ test("a chosen conversation whose file disappeared is never replaced alone, and 
   assert.deepEqual(commands()[1], ["--session-id", "conversation-1"]);
 });
 
+test("a bot that is off, whose chosen file disappeared after a message, says that the user can choose", async (context) => {
+  const { start: begin, files: kept, write } = await world(context);
+  const sessions = await begin();
+  await sessions.turnOn(1, confirmed(one));
+  write(deliveryIn(1));
+  await sessions.turnOff(1);
+  assert.equal(sessions.canChoose(1), false);
+  kept.clear();
+  for (const _ of ["first", "after another turn off"]) {
+    assert.deepEqual(await sessions.turnOn(1), { kind: "conversationMissing" });
+    assert.deepEqual([sessions.stateOf(1, null), sessions.canChoose(1), (await sessions.offerConversations(1)).kind], [{ kind: "off", reason: "conversation not opened" }, true, "offered"]);
+    await sessions.turnOff(1);
+  }
+  assert.deepEqual(await sessions.turnOn(1, confirmed(null)), { kind: "turnedOn" });
+});
+
 test("the server dies between saving the choice and opening it: the next one opens it once", async (context) => {
   const { start: begin, terminals, clock, commands } = await world(context);
   terminals.onOpen = () => new Promise<never>(() => undefined);
@@ -352,5 +479,6 @@ test("a folder that can't be read offers nothing and opens nothing", async (cont
   unreadable.add(join(folder, "ant"));
   assert.deepEqual(await sessions.offerConversations(1), { kind: "conversationUnreadable" });
   assert.deepEqual(await sessions.turnOn(1, confirmed(null)), { kind: "conversationUnreadable" });
+  assert.deepEqual(await sessions.turnOn(1), { kind: "conversationUnreadable" });
   assert.equal(terminals.opened.length, 0);
 });
