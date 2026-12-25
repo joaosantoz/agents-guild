@@ -1,9 +1,20 @@
-import type { OpenRun, RunEnd } from "../ports/runs.ts";
-
-export const endWithBot: RunEnd = { state: "interrupted", reason: "botRemoved", by: "app" };
-export const endWithRestore: RunEnd = { state: "cancelled", reason: "restored", by: "app" };
+import { type Delivery, reasonTexts } from "../ports/deliveries.ts";
+import { type OpenRun, type RunEnd, type RunRules, runCancelledByUser, runReasons } from "../ports/runs.ts";
 
 export function endWhenCardLeaves(run: OpenRun | null): RunEnd | null {
-  if (run?.needsUser) return { state: "cancelled", reason: "questionClosed", by: "user" };
-  return run?.isWaiting ? { state: "cancelled", reason: "cancelledByUser", by: "user" } : null;
+  if (run?.needsUser) return { state: "cancelled", reason: runReasons.questionClosed, by: "user" };
+  return run?.isWaiting ? runCancelledByUser : null;
 }
+
+function endAfter({ delivery: { state, reason } }: { readonly delivery: Delivery }): RunEnd | null {
+  if (reason?.kind === "botRemoved" || reason?.kind === "botRemovedInDoubt" || reason?.kind === "sentAgain") return null;
+  if (state === "cancelled") return runCancelledByUser;
+  if (state !== "failed" && state !== "interrupted") return null;
+  return { state, reason: reason ? [reasonTexts[reason.kind], reason.detail].filter(Boolean).join(": ") : state, by: "app" };
+}
+
+export const runRules: RunRules = {
+  endWithBot: { state: "interrupted", reason: runReasons.botRemoved, by: "app" },
+  endWithRestore: { state: "cancelled", reason: runReasons.restored, by: "app" },
+  endAfter,
+};

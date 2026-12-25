@@ -198,7 +198,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       sessions: createSessionStore(database, deliveries, rules),
       background: createBackgroundStore(database),
       queue: deliveries.queue,
-      board: createBoardStore(database, deliveries, rules),
+      board: createBoardStore(database, deliveries),
       boardPage: createBoardPageStore(database),
       checks: createCheckStore(database),
       rooms: createRooms(database, deliveries, rules.rooms),
