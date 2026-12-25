@@ -320,6 +320,10 @@ The PTY itself costs little: a letter came back in 0.6 ms on the Mac and 0.8 ms 
 
 `hc` proves that nothing was typed with five errors: `blocked`, `finished`, `not_found`, `machine_unknown` and `status_mismatch`. Only these become `refused`. Everything else is "not confirmed", also `unavailable`, a time limit, a lost connection and any error that a new version of `hc` brings.
 
+**A text that begins with `!` gets one space before it in Claude Code.** Without the space, Claude Code 2.1.358 ran the text as a shell command in manual mode, without asking for permission, and ran its other lines too. With a space, a tab or an empty line before the `!`, the text arrived as a message. The adapter of the agent has this rule, and the space is added only when the text is typed, so it appears in the conversation. The first text of a task doesn't need it: `!` arrived as text there.
+
+The app doesn't change the other characters. In Claude Code, a text with a command, such as `/cost`, runs the command, also with a space before it, and the send is "not confirmed" if no turn begins. A path that begins with `/` and a line that begins with `#` arrived as text. Droid and Devin weren't tested with any of the three, so their texts are typed as they are.
+
 ### Which terminals receive messages
 
 The core reads the terminal again right before each send, from the message box or from the queue of the team, and types only if all of these are true. If a field is missing or `unknown`, nothing is typed.
