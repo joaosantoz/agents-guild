@@ -15,6 +15,7 @@ import { followBackground } from "../server/core/team/background.ts";
 import { createDelivering } from "../server/core/team/delivering.ts";
 import { createSessions } from "../server/core/team/sessions.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
+import { marksIn } from "../server/core/ports/conversations.ts";
 import { turnOf } from "../server/core/team/turn.ts";
 import { madeUpApi, madeUpKey } from "./fakes/claude-api.ts";
 import { privateSession, realHc } from "./sessions.ts";
@@ -196,7 +197,8 @@ test("real Claude Code: the turn that the end of a command begins doesn't replac
   await ready();
   const entries = await entriesOf(conversation);
   assert.deepEqual(entries.flatMap((entry) => (entry.kind === "reply" ? [entry.text] : [])), ["made-up answer", "the command ended"]);
-  assert.deepEqual(turnOf(entries, "one"), { kind: "finished", answer: "made-up answer" });
+  const turn = turnOf(entries, "one");
+  assert.deepEqual([turn.kind === "finished" && turn.answer, turn.kind === "finished" && turn.works?.map(({ kind, name }) => [kind, name])], ["made-up answer", [["command", "Made-up sleep 3"]]]);
   await send("two", "line 1\nline 2");
   assert.deepEqual((await entriesOf(conversation)).flatMap((entry) => (entry.kind === "received" ? [entry.text] : [])).at(-1), '<guild id="two" from="user">\nline 1\nline 2\n</guild>');
   assert.equal(await sessions.turnOff(1), "turnedOff");
@@ -208,7 +210,7 @@ const leavesRunning: Readonly<Record<string, (index: number) => string>> = {
 };
 Object.entries(leavesRunning).forEach(([name, messageOf]) => {
   test(`real Claude Code: a message arrives and is answered while only ${name} run, six times`, { skip, timeout: 90_000 }, async (context) => {
-    const { sessions, ready, terminal, background, works, startQueue, answers } = await claudeTeam(context);
+    const { team, sessions, ready, terminal, background, works, startQueue, answers, entriesOf } = await claudeTeam(context);
     assert.deepEqual(await sessions.turnOn(1), { kind: "turnedOn" });
     background.start();
     await ready();
@@ -219,6 +221,11 @@ Object.entries(leavesRunning).forEach(([name, messageOf]) => {
       assert.deepEqual([works().length, (await terminal())?.status?.state], [index + 1, "working"]);
     }
     assert.deepEqual(new Set(answers()), new Set(["finished: made-up answer"]));
+    const entries = await entriesOf(team.sessions.bot(1)?.session?.conversation ?? "");
+    const marks = entries.flatMap((entry) => (entry.kind === "received" ? marksIn(entry.text) : []));
+    const left = marks.map((mark) => turnOf(entries, mark, true)).map((turn) => (turn.kind === "finished" ? turn.works?.map(({ kind }) => kind) : turn.kind));
+    assert.deepEqual(left, marks.map(() => [name === "commands" ? "command" : "subagent"]));
+    assert.equal(marks.length, 7);
     assert.equal(await sessions.turnOff(1), "turnedOff");
   });
 });

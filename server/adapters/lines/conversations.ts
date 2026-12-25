@@ -11,6 +11,7 @@ export type Format = Placing & {
   readonly uselessWhenLong: readonly string[];
   readonly isSubagent: (firstLine: Fields) => boolean;
   readonly entriesOf: (line: Fields, atMilliseconds: number) => readonly Entry[];
+  readonly worksOf?: (line: Fields, atMilliseconds: number) => readonly Entry[];
 };
 
 type Position = { readonly offset: number; readonly time: number };
@@ -30,7 +31,7 @@ async function newestFirst(place: string, sinceMilliseconds: number) {
   return files.filter(({ changed }) => changed >= Math.floor(sinceMilliseconds / 1000) * 1000).toSorted((one, other) => other.changed - one.changed);
 }
 
-export function createConversations({ root, folderName, uselessWhenLong, isSubagent, entriesOf }: Format): Conversations {
+export function createConversations({ root, folderName, uselessWhenLong, isSubagent, entriesOf, worksOf = () => [] }: Format): Conversations {
   const { placeOf, fileOf } = createPlaces({ root, folderName });
 
   const search = async (folder: string, mark: string, sinceMilliseconds: number) => {
@@ -59,7 +60,7 @@ export function createConversations({ root, folderName, uselessWhenLong, isSubag
     for (const text of lines) {
       const line = parsed(text);
       time = timeOf(line, time);
-      entries.push(...entriesOf(line, time));
+      entries.push(...worksOf(line, time), ...entriesOf(line, time));
     }
     return { entries, position: `${end}:${time}`, startsAgain, hasMore };
   };

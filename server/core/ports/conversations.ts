@@ -1,8 +1,11 @@
+import type { WorkChange } from "./background.ts";
+
 export type Entry =
   | { readonly kind: "received"; readonly id: string; readonly atMilliseconds: number; readonly text: string }
   | { readonly kind: "reply"; readonly id: string; readonly atMilliseconds: number; readonly text: string }
   | { readonly kind: "step"; readonly id: string; readonly atMilliseconds: number; readonly title: string }
   | { readonly kind: "began"; readonly id: string; readonly atMilliseconds: number }
+  | { readonly kind: "work"; readonly id: string; readonly atMilliseconds: number; readonly change: WorkChange }
   | { readonly kind: "ended"; readonly id: string; readonly atMilliseconds: number; readonly how: "complete" | "interrupted" | "failed"; readonly reason: string | null; readonly isTemporary: boolean | "unknown" };
 
 export type Reading = {

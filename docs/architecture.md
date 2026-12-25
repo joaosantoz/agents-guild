@@ -691,6 +691,7 @@ Droid and Devin: not tested. [Gate G2](plan.md#g2-messages-survive-a-stop-of-the
 ### Work in the background
 
 Claude Code can end its turn and leave a command or a subagent running. The state of each bot says which of this work is open, with its kind, its name and when it began, or says that it isn't known. The page receives the 20 oldest and the total. It doesn't receive the time that passed, which would change the state every second.
+
 While a command or a subagent runs in the background, `hc` shows Claude Code 2.1.358 as `working`, and as `done` when it ends. The page shows the same. The queue and the rooms can't wait for that, because a bot that leaves a server running would never receive another message. They treat the bot as stopped when all of this is true:
 
 - `hc` says `working`, and the list of open work is known and isn't empty.
@@ -720,6 +721,10 @@ These names are internal to Claude Code and [can change between versions](https:
 - **Some doubts last until the bot opens again:** a file that was cut or replaced, a start or an end in another format, a second new conversation between two messages, and a `/resume` of an older one. A reading that fails is tried again at the next look.
 - **A `/resume` typed in the terminal isn't noticed** before a message arrives, because it creates no file.
 - **The database keeps the position and the open work together,** so a server that starts again gives the same list. It saves when the list or the conversation changes, and otherwise at most every 30 seconds. Of a call without a result it keeps the id and the description, never the command, for the last 50 calls.
+
+An answer in a room is saved with the work that it left running, in the same transaction. The reading that finds the answer already goes from the mark of the message to the end of its turn, so it also collects the work that began there and hadn't ended yet. The identifier, the kind, the name and the start are saved, never the command. A work without a description has no name. If the format of one of them isn't known, the answer has none.
+
+The database doesn't say if a saved work still runs. The state of the bot has the identifiers of all its open work, not only of the 20 on the page, and the page compares them. When the identifier isn't there, because the work ended, the bot is off or its work isn't known, the page can only say where a result would be. The start is saved to show the time, and never ties a work to an answer.
 
 Work of Droid and Devin isn't known. Their documentation doesn't say where it is written.
 
