@@ -25,6 +25,11 @@ export interface Background {
   createdAfter(folder: string, milliseconds: number): Promise<readonly NewConversation[]>;
 }
 
+export interface Rest {
+  restingSince(folder: string, conversation: string): Promise<number | null>;
+  receivedAfter(folder: string, conversation: string, milliseconds: number): Promise<readonly string[]>;
+}
+
 export type OpenSession = {
   readonly id: number;
   readonly bot: number;

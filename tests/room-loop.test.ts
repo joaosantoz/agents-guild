@@ -73,6 +73,23 @@ test("the room keeps the answer to its message, and its calls, when the end of a
   }
 });
 
+test("the next bot of the room doesn't wait for work in the background, nor does a call to the bot that left it", async (context) => {
+  const { receives, tell, look, advance, resting, sentTo, passed, answer, write } = await room(context, "@ant @bay");
+  await receives(1);
+  tell(1, { kind: "reply", text: "Started" }, complete);
+  await look(1);
+  await advance(10_000);
+  assert.deepEqual(sentTo(), ["t1"]);
+  resting.cached.add(1);
+  await look(1);
+  await advance(3000);
+  assert.deepEqual(sentTo(), ["t1", "t2"]);
+  await answer(2, "PASS");
+  await write("@ant again");
+  await advance(3000);
+  assert.deepEqual([sentTo(), passed()], [["t1", "t2", "t1"], []]);
+});
+
 test("a silent bot loses the turn after 2 minutes, also when no bot of the room is ready", async (context) => {
   const { advance, passed, sentTo, status, write, askRooms, since, clock } = await room(context, "@ant nothing");
   await advance(turnMilliseconds + beat);

@@ -30,7 +30,7 @@ function receivedText(line: Fields): string {
   return blocks.some(({ type }) => type === "tool_result") ? "" : withoutPasteMarks(textIn(blocks));
 }
 
-function entriesOf(line: Fields, atMilliseconds: number): readonly Entry[] {
+export function entriesOf(line: Fields, atMilliseconds: number): readonly Entry[] {
   const id = textOf(line.uuid) ?? "";
   if (line.isSidechain === true) return [];
   if (line.type === "user" && line.interruptedMessageId !== undefined) return [{ kind: "ended", id, atMilliseconds, how: "interrupted", reason: null, isTemporary: false }];

@@ -4,6 +4,7 @@ import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createClaude } from "./adapters/claude/agent.ts";
 import { createClaudeBackground } from "./adapters/claude/background.ts";
+import { createClaudeRest } from "./adapters/claude/rest.ts";
 import { createClaudeConversations } from "./adapters/claude/conversations.ts";
 import { createMachines } from "./adapters/coder/machines.ts";
 import { createDevin } from "./adapters/devin/agent.ts";
@@ -38,6 +39,7 @@ import { announcedNotes, createNotesPage } from "./core/team/notes-page.ts";
 import { createSearch } from "./core/team/search.ts";
 import { createTeamRestores } from "./core/team/restores.ts";
 import { createSessions } from "./core/team/sessions.ts";
+import { createEnterProof, type EnterProof } from "./core/team/enter-proof.ts";
 import { createDelivering, type Delivering } from "./core/team/delivering.ts";
 import { followLongWaits } from "./core/team/long-waits.ts";
 import { createInboxLines } from "./core/team/inbox-lines.ts";
@@ -83,7 +85,7 @@ type TeamParts = {
   readonly onChange: () => void;
 };
 export type Development = { readonly token: string; readonly onListening: (port: number) => void };
-type RunningTeam = { readonly rooms: RoomLoop; readonly live: LiveTeam; readonly background: BackgroundFollower; readonly delivering: Delivering; readonly queue: TeamQueue; readonly followLongWaits: () => { readonly stop: () => void } };
+type RunningTeam = { readonly rooms: RoomLoop; readonly live: LiveTeam; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly followLongWaits: () => { readonly stop: () => void } };
 
 const teamKind = "claude";
 const adapters = new Map<string, (command: readonly string[]) => Agent>([
@@ -159,16 +161,20 @@ function textOf(notice: CopyNotice): string {
 function programsOf(configured: readonly ConfiguredAgent[]): Programs {
   const conversations = createClaudeConversations(homedir());
   const background = createClaudeBackground(homedir());
-  return new Map(configured.filter(({ kind }) => kind === teamKind).map(({ entry, command }) => [entry, { agent: createClaude(command), conversations, background }]));
+  const rest = createClaudeRest(homedir());
+  return new Map(configured.filter(({ kind }) => kind === teamKind).map(({ entry, command }) => [entry, { agent: createClaude(command), conversations, background, rest }]));
 }
 
 function createTeam({ folder, team, terminals, agents, programs, live, messages, isConnected, onChange: tellPage }: TeamParts): RunningTeam {
   const folders = createFolders();
-  const background = followBackground({ store: team.background, programs, now: Date.now, after, onChange: tellPage, onError: (bot, error) => writeLog(`The work in the background of the bot ${bot} isn't known: ${problemOf(error)}`) });
+  const background = followBackground({ store: team.background, programs, now: Date.now, after, onChange: tellPage, onRest: (bot) => {
+    delivering.look(bot);
+    onChange();
+  }, onError: (bot, error) => writeLog(`The work in the background of the bot ${bot} isn't known: ${problemOf(error)}`) });
   const sessions = createSessions({ background, team: team.id, oldTeams: team.oldTeams, store: team.store, sessions: team.sessions, terminals, folders, agents, programs, now: Date.now, newConversation: randomUUID });
   const create = createBotCreation({ store: team.store, sessions: team.sessions, folders, programs, instructionsOf: (name) => `# ${name}\n\n${commandInstructions(name, commandFileOf(folder))}`, now: Date.now });
   const rooms: RoomLoop = createRoomLoop({
-    store: team.roomTurns, isPaused: () => team.queue.paused() !== null, bot: team.sessions.bot, terminals: live, isConnected, now: Date.now, after,
+    store: team.roomTurns, isPaused: () => team.queue.paused() !== null, bot: team.sessions.bot, terminals: live, isConnected, isAtRest: background.isAtRest, now: Date.now, after,
     wake: (bot) => delivering.look(bot),
     onChange: tellPage,
     onError: (error) => writeLog(`The turns in the rooms weren't looked at: ${problemOf(error)}`),
@@ -177,10 +183,11 @@ function createTeam({ folder, team, terminals, agents, programs, live, messages,
     tellPage();
     rooms.ask();
   };
-  const sight = { team: team.id, live: sessions, programs, boxOf: messages.boxOf, rooms: rooms.sight };
+  const sight = { team: team.id, live: sessions, programs, boxOf: messages.boxOf, isAtRest: background.isAtRest, rooms: rooms.sight };
   const delivering: Delivering = createDelivering({
     ...sight,
     folders,
+    lookForRest: background.lookForRest,
     live: sessions,
     sessions: team.sessions,
     queue: team.queue,
@@ -195,6 +202,7 @@ function createTeam({ folder, team, terminals, agents, programs, live, messages,
   return {
     rooms,
     background,
+    enterProof: createEnterProof({ sessions: team.sessions, background, now: Date.now, after }),
     live: createLiveTeam({ background, store: team.store, sessionStore: team.sessions, sessions, create, terminals: live, onChange, onBot: delivering.look, after }), delivering, queue,
     followLongWaits: () => followLongWaits({ sight, sessions: team.sessions, queue: team.queue, terminals: live, isConnected, now: Date.now, after, onTold: queue.changed, onLate: onChange, onError: (error) => writeLog(`The long waits of the queue weren't looked at: ${problemOf(error)}`) }),
   };
@@ -218,7 +226,7 @@ async function start(path: string, development: Development | null): Promise<voi
   let listedTerminals = noTerminals;
   let teamMessageSaved = nothing;
   let isConnected = neverConnected;
-  const messages = createMessages({ terminals, agents, listed: (session) => listedTerminals().find((terminal) => isSameTerminal(terminal, session)) ?? null, now: () => performance.now(), onBox: (session, held) => logged("The state of a message box wasn't saved", () => runningTeam?.queue.boxChanged(session, held), undefined), savedHeld: (session) => logged("The state of a message box couldn't be read", () => runningTeam?.queue.savedHeld(session) ?? null, "typed text"), answers: links.answers, isReachable: (machine) => machine === null || liveAgents.machineState(machine) === "connected", onChange: source.changed });
+  const messages = createMessages({ terminals, agents, listed: (session) => listedTerminals().find((terminal) => isSameTerminal(terminal, session)) ?? null, now: () => performance.now(), onBox: (session, held) => logged("The state of a message box wasn't saved", () => runningTeam?.queue.boxChanged(session, held), undefined), savedHeld: (session) => logged("The state of a message box couldn't be read", () => runningTeam?.queue.savedHeld(session) ?? null, "typed text"), enterProof: (session) => logged("The work in the background couldn't be read", () => runningTeam?.enterProof(session) ?? null, null), answers: links.answers, isReachable: (machine) => machine === null || liveAgents.machineState(machine) === "connected", onChange: source.changed });
   const typed: typeof messages.typed = (session, keys) => {
     messages.typed(session, keys);
     runningTeam?.queue.typed(session);

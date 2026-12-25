@@ -334,7 +334,7 @@ The app sends nothing to a terminal whose box may have text that it doesn't know
 
 The user releases it with one button, "The box is empty", after looking at the terminal. The same button covers text that was typed and erased, which the app can't tell from text that is still there.
 
-The app doesn't see text typed, or a Stop made, in Herdr or in another window. For typed text there is still the wait of `draft_wait`. A Stop made there has no protection.
+The app doesn't see text typed, or a Stop made, in Herdr or in another window. For typed text there is still the wait of `draft_wait`. A Stop made there has no protection. A menu opened there isn't seen either, with the bot stopped or with only work in the background: a message sent then is lost.
 
 Version 1 keeps this in memory. After the server starts, it doesn't know what happened to the terminals that already existed, so it asks about the box once for each one, before its first message. A terminal is new only if the server saw Herdr create it, so one that was created while its workspace wasn't connected is asked about too. The clocks of the two machines aren't compared.
 
@@ -348,6 +348,7 @@ An Enter doesn't always send the text of the box: after `/model` it opens a menu
 | --- | --- |
 | stopped: `idle`, `done` or `error` | a turn that the server sees begin within 2 s. If something was typed after the Enter, that turn releases nothing, not even a second text sent within those 2 s |
 | `working` | the Enter itself, but only for common text. The turn that comes next proves nothing, because it may belong to a message that was already waiting in the agent |
+| `working`, with [only work in the background](#work-in-the-background) | a text of the user that the conversation receives after the Enter. The server looks for it each second, for 10 seconds. A turn that the end of the work begins proves nothing |
 | `blocked`, with a question open | the Enter releases only the text typed during the question. A draft from before it stays held |
 | unknown, or the workspace or the list isn't connected | nothing |
 
@@ -688,9 +689,17 @@ Droid and Devin: not tested. [Gate G2](plan.md#g2-messages-survive-a-stop-of-the
 
 ### Work in the background
 
-Claude Code can end its turn and leave a command or a subagent running. The state of each bot says which of this work is open, with its kind, its name and when it began, or says that it isn't known. The page receives the 20 oldest and the total. It doesn't receive the time that passed, which would change the state every second. This list changes nothing in the queue.
+Claude Code can end its turn and leave a command or a subagent running. The state of each bot says which of this work is open, with its kind, its name and when it began, or says that it isn't known. The page receives the 20 oldest and the total. It doesn't receive the time that passed, which would change the state every second.
+While a command or a subagent runs in the background, `hc` shows Claude Code 2.1.358 as `working`, and as `done` when it ends. The page shows the same. The queue and the rooms can't wait for that, because a bot that leaves a server running would never receive another message. They treat the bot as stopped when all of this is true:
 
-While a command runs in the background, `hc` shows Claude Code 2.1.358 as `working`, with the text "1 shell still running", and as `done` when the command ends. The page shows the bot as working during that time, and the queue doesn't take the turn as over.
+- `hc` says `working`, and the list of open work is known and isn't empty.
+- The last turn in the conversation ended at least 2 seconds ago, and nothing began after it. A text of the user, a notice of an end or a message that waits begins a turn. A command of the terminal, such as `/model`, doesn't. A line with only the thought of the model isn't the end, although Claude Code marks it as one.
+
+If one of them is missing, the message waits as before. The server looks every 5 seconds, so an answer is saved up to about 10 seconds after its turn ends. Right before it types, it reads the terminal, the list and the end of the conversation again. If that reading fails or takes too long, the message waits, and the next look tries again.
+
+A `Stop` hook of Claude Code runs after the end that the conversation shows. With work in the background and a hook that takes more than 2 seconds, the server may save the answer and send the next message before the hook ends. This case wasn't tested.
+
+The work can still end between that reading and the Enter, and Claude Code then begins a turn by itself. In 62 sends, 42 just before the end and 20 in the turn that it began, each message arrived once and got its own answer.
 
 The server looks every 5 seconds at the conversation file of each open session and reads only what was added.
 
