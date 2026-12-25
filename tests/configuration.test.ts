@@ -227,8 +227,9 @@ test("each link on the way to a file follows the same rule, also the link of a f
   symlinkSync("../end/x.json", join(middle, "x.json"));
   symlinkSync("../end", join(middle, "folder"));
   symlinkSync("../middle/folder/../end/x.json", join(start, "dots.json"));
+  symlinkSync("../middle", join(start, "folder"));
   const problem = `Other users of this computer can change ${middle}. Run: chmod go-w '${middle}'`;
-  for (const target of ["middle/x.json", "middle/folder/x.json", join(middle, "x.json"), "start/dots.json"]) {
+  for (const target of ["middle/x.json", "middle/folder/x.json", join(middle, "x.json"), "start/dots.json", "start/folder/x.json"]) {
     write(shared, smallest);
     symlinkSync(target, local);
     assert.equal((await configurationAt(shared)).configuration.port, 6000);
