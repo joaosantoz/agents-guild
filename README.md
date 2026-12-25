@@ -357,6 +357,8 @@ The limits belong to the account, so they are the same in all projects. Claude C
 
 `Input` is what the model read for the first time, with what it wrote to the cache. `Cached` is what it read again. The bot with the highest input plus output comes first. Press the name of a bot to see each model that it used. Its numbers include its subagents and the conversations that you open in its folder, and a removed bot stays in the periods in which it used tokens. Claude Code can count more tokens than this page shows.
 
+A bot reads the same numbers of its own project with `team usage` in its terminal. `team usage --from "2026-01-30 18:00" --to "2026-01-31 06:15"` gives the tokens of a period that ended, at quarters of an hour of the server's clock, and `--json` gives them to a program.
+
 `Not known` means that the app has no number, as with Droid and Devin, which don't tell theirs. When a reading fails, the last numbers stay on the page with their hour.
 
 ## Configuration

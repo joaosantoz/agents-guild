@@ -34,4 +34,14 @@ export type LimitsOfAgent = { readonly agent: string } & (
   | { readonly kind: "nothingSaved" | "neverRead" | "notTold" }
 );
 
+export type UsageAction = { readonly kind: "readUsage"; readonly period: { readonly from: string; readonly to: string } | null };
+
+// The last reading is there only when the numbers aren't known yet, so a period that ended is always the same.
+export type PeriodOfBot = { readonly use: UsageOfBot; readonly name: string; readonly isRemoved: boolean; readonly lastReadAtMilliseconds: number | null; readonly agentsThatDoNotTell: readonly string[] };
+
+// The hours of the period are of the server, in this time zone.
+export type UsageAnswer =
+  | ({ readonly kind: "usage"; readonly timeZone: string } & UsageView)
+  | { readonly kind: "usageOfPeriod"; readonly timeZone: string; readonly from: string; readonly to: string; readonly firstDay: string | null; readonly team: UsageTokens; readonly bots: readonly PeriodOfBot[] };
+
 export type UsageView = { readonly nowMilliseconds: number; readonly limits: readonly LimitsOfAgent[]; readonly usage: UsageOfTeam };

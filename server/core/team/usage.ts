@@ -1,5 +1,6 @@
 import type { SavedLimits, UsageStore, UsageSum, UsageTokens, UsedBot } from "../ports/usage.ts";
 import { dayBefore, dayOf } from "./usage-days.ts";
+import type { UsagePeriod } from "./usage-period.ts";
 import type { UsageReader } from "./usage-reading.ts";
 
 const daysBeforeToday = 6;
@@ -29,12 +30,16 @@ const isRemoved = ({ removedAtMilliseconds }: UsedBot): boolean => removedAtMill
 
 const wasRead = ({ readAtMilliseconds }: UsedBot): boolean => readAtMilliseconds !== null;
 
-function periodFrom(firstDay: string, bots: readonly UsedBot[], sums: readonly UsageSum[], isKnown: (bot: UsedBot) => boolean) {
-  const found = bots.map((bot): OfBot => {
+function usesOf(bots: readonly UsedBot[], sums: readonly UsageSum[], isKnown: (bot: UsedBot) => boolean): readonly OfBot[] {
+  return bots.map((bot) => {
     const ofBot = sums.filter((sum) => sum.bot === bot.id);
     if (!isKnown(bot)) return { kind: "notKnown", bot: bot.id };
     return { kind: "known", bot: bot.id, tokens: sumOf(ofBot.map(({ tokens }) => tokens)), models: highestFirst(ofBot.map(({ model, tokens }) => ({ model, tokens }))) };
   });
+}
+
+function periodFrom(firstDay: string, bots: readonly UsedBot[], sums: readonly UsageSum[], isKnown: (bot: UsedBot) => boolean) {
+  const found = usesOf(bots, sums, isKnown);
   const removed = new Set(bots.filter(isRemoved).map(({ id }) => id));
   const known = highestFirst(found.filter((bot) => bot.kind === "known")).filter(({ bot, models }) => models.length > 0 || !removed.has(bot));
   const notKnown = found.filter(({ kind, bot }) => kind === "notKnown" && !removed.has(bot));
@@ -86,8 +91,29 @@ export function createUsageView({ store, reader, tells, now }: UsageViewOptions)
     };
   }
 
+  // The numbers of a bot are final after a good reading that began when the period had already ended.
+  function usageBetween(project: number, { fromMilliseconds, toMilliseconds, days }: UsagePeriod) {
+    const [first, since] = [store.firstDay(project), store.quartersSince()];
+    if (first !== null && dayOf(toMilliseconds - 1) < first) return { kind: "beforeFirstAnswer", firstDay: first } as const;
+    const hasQuarters = since === null || fromMilliseconds >= since;
+    if (!hasQuarters && !days) return { kind: "onlyDays", sinceMilliseconds: since } as const;
+    const sums = days && !hasQuarters ? store.sums(project, days.from, days.before) : store.sumsBetween(project, fromMilliseconds, toMilliseconds);
+    const bots = store.bots().filter((bot) => bot.project === project && (!isRemoved(bot) || sums.some((sum) => sum.bot === bot.id)));
+    const uses = usesOf(bots, sums, ({ agent, readAtMilliseconds }) => readAtMilliseconds !== null && (!tells(agent) || readAtMilliseconds >= toMilliseconds));
+    const known = highestFirst(uses.filter((use) => use.kind === "known"));
+    const named = [...known, ...uses.filter(({ kind }) => kind === "notKnown")].flatMap((use) => {
+      const bot = bots.find(({ id }) => id === use.bot);
+      return bot ? [{ use, name: bot.name, isRemoved: isRemoved(bot), lastReadAtMilliseconds: use.kind === "known" ? null : bot.readAtMilliseconds, agentsThatDoNotTell: tells(bot.agent) ? [] : [bot.agent] }] : [];
+    });
+    return { kind: "known", firstDay: first, team: sumOf(known.map(({ tokens }) => tokens)), bots: named } as const;
+  }
+
   return {
     revision: reader.revision,
+    readPeriod: async (project: number, period: UsagePeriod) => {
+      reader.ask();
+      return usageBetween(project, period);
+    },
     read: async (project: number | null) => {
       if (project !== null && !store.hasProject(project)) return null;
       await reader.limitsRead();

@@ -1763,6 +1763,7 @@ erDiagram
   MODEL_CHANGE |o--o{ SESSION : "closes or opens"
   BOT ||--o{ USAGE_FILE : "spends tokens in"
   USAGE_FILE ||--o{ USAGE_DAY : "is summed in"
+  USAGE_FILE ||--o{ USAGE_QUARTER : "is also summed in"
   BOT ||--o| USAGE_READING : "was last read in"
   BOT ||--o{ MEMBER : is
   BOT |o--o{ MESSAGE : writes
@@ -2189,6 +2190,19 @@ erDiagram
     int cache_read
     int output
   }
+  USAGE_QUARTER {
+    int file PK
+    int start_ms PK "a quarter of an hour, in UTC"
+    text model PK
+    int input
+    int cache_written
+    int cache_read
+    int output
+  }
+  USAGE_QUARTER_START {
+    int id PK
+    int start_ms "before it only the days are known. Without a row, all is known"
+  }
   USAGE_ANSWER {
     int digest PK "of the id of an answer that was counted"
   }
@@ -2385,6 +2399,19 @@ These facts come from the names of the fields and the numbers of 455 files of Cl
 - **An agent that doesn't tell its tokens is "not known", never zero.** Nobody has looked at the files of Droid and Devin for this yet.
 
 The day is the one of this computer when the file is read, from the hour of the answer. A change of time zone doesn't move the days already saved, and the total stays the same.
+
+The same transaction also adds each answer to its quarter of an hour, in UTC, which is a quarter in every time zone. The page uses only the days. The quarters are for the periods that a bot asks for.
+
+### How a bot reads the tokens
+
+`team usage` gives a bot what the page shows for its own project, from the same function. The request goes [through `team.sock`](#how-a-bot-writes-to-another), the project is the one of the session that calls, and a request with a project or another unknown field is refused. It needs no permission, because it only reads. The answer has the names of the bots and of the models, and no path or text of a conversation. With `--json`, what isn't known is `null`.
+
+With `--from` and `--to`, it gives the tokens of a period, with the first moment included and the last one excluded:
+
+- **Both are in the time zone of the server,** and the answer says which one. Each is a day or a quarter of an hour. Another minute is refused with the two nearest quarters, and so is an hour that came twice or never, on a day when the clock changed.
+- **A bot is "not known" until a good reading that began after the end of the period.** From then on the same period gives the same answer. An end in the future is refused.
+- **Answers read before the quarters existed have only their day.** `usage_quarter_start` has the first quarter that is complete. A period that begins before it needs whole days, and any other is refused as not known.
+- A period that ends before the day of the first answer found is not known either, because the agent may have deleted older files.
 
 ### How the files are read
 

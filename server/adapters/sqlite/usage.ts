@@ -20,6 +20,18 @@ export function createUsageStore(database: DatabaseSync): UsageStore {
   const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
   const run = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).run(...values);
 
+  const adding = (table: "usage_day" | "usage_quarter", time: "day" | "start_ms") =>
+    database.prepare(`insert into ${table} (file, ${time}, model, input, cache_written, cache_read, output) values (?, ?, ?, ?, ?, ?, ?)
+      on conflict do update set input = input + excluded.input, cache_written = cache_written + excluded.cache_written, cache_read = cache_read + excluded.cache_read, output = output + excluded.output`);
+
+  const sumsIn = (table: "usage_day" | "usage_quarter", period: string, ...values: readonly SQLInputValue[]) =>
+    all(
+      `select usage_file.bot, ${table}.model, sum(input) as input, sum(cache_written) as cache_written, sum(cache_read) as cache_read, sum(output) as output
+        from ${table} join usage_file on usage_file.id = ${table}.file join bot on bot.id = usage_file.bot
+        where bot.project = ?1 and ${period} group by usage_file.bot, ${table}.model order by usage_file.bot, ${table}.model`,
+      ...values,
+    ).map((row) => ({ bot: Number(row["bot"]), model: String(row["model"]), tokens: tokensOf(row) }));
+
   return {
     bots: () =>
       all("select bot.*, usage_reading.read_ms from bot left join usage_reading on usage_reading.bot = bot.id order by bot.id").map((row) => ({
@@ -44,9 +56,11 @@ export function createUsageStore(database: DatabaseSync): UsageStore {
         run("insert into usage_file (path, bot, position) values (?1, ?2, ?3) on conflict (path) do update set position = ?3", path, bot, position);
         const file = Number(one("select id from usage_file where path = ?", path)?.["id"]);
         const isNew = database.prepare("insert into usage_answer (digest) values (?) on conflict do nothing");
-        const add = database.prepare(`insert into usage_day (file, day, model, input, cache_written, cache_read, output) values (?, ?, ?, ?, ?, ?, ?)
-          on conflict do update set input = input + excluded.input, cache_written = cache_written + excluded.cache_written, cache_read = cache_read + excluded.cache_read, output = output + excluded.output`);
-        answers.filter(({ id }) => isNew.run(digestOf(id)).changes).forEach(({ day, model, tokens }) => add.run(file, day, model, tokens.input, tokens.cacheWritten, tokens.cacheRead, tokens.output));
+        const [addToDay, addToQuarter] = [adding("usage_day", "day"), adding("usage_quarter", "start_ms")];
+        answers.filter(({ id }) => isNew.run(digestOf(id)).changes).forEach(({ day, quarterMilliseconds, model, tokens: { input, cacheWritten, cacheRead, output } }) => {
+          addToDay.run(file, day, model, input, cacheWritten, cacheRead, output);
+          addToQuarter.run(file, quarterMilliseconds, model, input, cacheWritten, cacheRead, output);
+        });
       }),
 
     saveReadings: (readings) =>
@@ -54,13 +68,13 @@ export function createUsageStore(database: DatabaseSync): UsageStore {
 
     firstDay: (project) => textOrNull(one("select min(day) as day from usage_day join usage_file on usage_file.id = usage_day.file join bot on bot.id = usage_file.bot where bot.project = ?", project)?.["day"]),
 
-    sums: (project, firstDay) =>
-      all(
-        `select usage_file.bot, usage_day.model, sum(input) as input, sum(cache_written) as cache_written, sum(cache_read) as cache_read, sum(output) as output
-          from usage_day join usage_file on usage_file.id = usage_day.file join bot on bot.id = usage_file.bot
-          where bot.project = ? and usage_day.day >= ? group by usage_file.bot, usage_day.model order by usage_file.bot, usage_day.model`,
-        project, firstDay,
-      ).map((row) => ({ bot: Number(row["bot"]), model: String(row["model"]), tokens: tokensOf(row) })),
+    sums: (project, firstDay, beforeDay) => sumsIn("usage_day", "day >= ?2 and (?3 is null or day < ?3)", project, firstDay, beforeDay ?? null),
+
+    sumsBetween: (project, fromMilliseconds, toMilliseconds) => sumsIn("usage_quarter", "start_ms >= ?2 and start_ms < ?3", project, fromMilliseconds, toMilliseconds),
+
+    quartersSince: () => numberOrNull(one("select start_ms from usage_quarter_start")?.["start_ms"]),
+
+    projectOf: (session) => numberOrNull(one("select bot.project from session join bot on bot.id = session.bot where session.id = ? and session.ended_ms is null and bot.removed_ms is null", session)?.["project"]),
 
     limits: (agent) => {
       const row = one("select read_ms, limits from usage_limits where agent = ? and limits is not null", agent);
