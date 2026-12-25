@@ -358,7 +358,7 @@ function openPlace(place: Place): void {
     return;
   }
   if (place.kind === "room") return showRoom(place.room, place.message, true);
-  if (place.kind === "conversation") return showBot(place.bot, place.target);
+  if (place.kind === "conversation") return showBot(place.bot, place.target, null, { isToWrite: true, isToAnswer: place.isToAnswer ?? false });
   enter(projectOfPlace(place, bots.value, rooms.value));
   openCard(place);
 }

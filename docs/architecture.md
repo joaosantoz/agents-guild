@@ -692,6 +692,8 @@ The request closes when `hc` leaves that question or shows another one, when a n
 
 Claude Code ends the hook after one hour, the time written in the settings. The request then stays on the page without an answer there until the terminal leaves the question.
 
+The page sends the answer once, with the number and the text that it shows. If the server doesn't answer in 10 seconds, or the sending fails, the page asks for the text of the request again. The server gives it only while the request still waits for an answer, and only then do the buttons come back. The page never sends again by itself, and a second press can't change an answer that the server has.
+
 Requests are only in memory. The command goes to the page in the answer of `GET /api/team/bots/:id/permission`, and never into the log, the database, the Inbox or the `permissions` of the bot in the state. The list of terminals in the state still has the words that `hc` reports, which can be the beginning of the command. `team.sock` has no action that lists, reads or answers a request.
 
 **A bot can still send a false request.** A command that it runs with `exec` is a direct child of Claude Code too. Alone, it never appears, because `hc` doesn't say `permission`. Beside a real request, it appears without buttons, or with the same words that the terminal shows. The answer goes only to the connection that asked, so it can't allow the real command. It does close the real request on the page, and the user answers that one in the terminal.
