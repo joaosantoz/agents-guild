@@ -30,6 +30,7 @@ const { board, take, cancel } = useCardDrag({
   area: around,
   outline,
   list: () => list,
+  shown: () => shown.value,
   canBegin: () => !model.isMoving(),
   send: (number, target, version) => move(number, target, version),
 });

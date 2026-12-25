@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { BoardListAnswer, CardLineView, CardPlace } from "../contract/board.ts";
 import { type ColumnBox, edgeOf, hasBegun, type Held, leanOf, roomFor, speedOf, spotOf, topOf } from "../web/board/drag.ts";
-import { movedIn } from "../web/board/moves.ts";
+import { dropped, movedIn } from "../web/board/moves.ts";
 import { createMover, inPlace } from "../web/motion/mover.ts";
 import { stepOf } from "../web/motion/spring.ts";
 
@@ -108,4 +108,29 @@ test("the board shows a card in its new place before the server answers", () => 
   const done = movedIn(list, 1, { place: "done", before: null });
   assert.deepEqual([orderOf(done, "done"), done.doneCount, movedIn(list, 4, { place: "todo", before: null }).doneCount], [[1, 4], 31, 29]);
   assert.equal(movedIn(list, 9, { place: "todo", before: null }), list);
+});
+
+test("with a filter, a card let go between the same visible cards doesn't move, and the last one doesn't go to the end", () => {
+  const shown = [line(1, "backlog"), line(4, "backlog")];
+  assert.deepEqual([dropped(shown, 1, "backlog", 4), dropped(shown, 4, "backlog", null)], [null, null]);
+  assert.deepEqual([dropped(shown, 4, "backlog", 1), dropped(shown, 1, "backlog", null), dropped(shown, 1, "todo", null)], [{ place: "backlog", before: 1 }, { place: "backlog", before: null }, { place: "todo", before: null }]);
+});
+
+test("with hidden cards before, between and after, a card moves only when its visible neighbours change, and the hidden ones keep their order", () => {
+  const all = [11, 1, 12, 2, 13, 3, 14].map((number) => line(number, "backlog"));
+  const board = { lines: [...all, line(21, "todo"), line(4, "todo"), line(22, "todo")], doneCount: 0 } as unknown as BoardListAnswer;
+  const shown = board.lines.filter(({ number }) => number < 10);
+  const seen = [column("backlog", 0, [1, 2, 3]), column("todo", 210, [4])];
+  const letGo = (number: number, from: CardPlace, x: number, y: number) => {
+    const spot = spotOf(seen, area, held(number, from), { x, y }) ?? assert.fail("no place");
+    const target = dropped(shown, number, spot.place, spot.before);
+    return target && [orderOf(movedIn(board, number, target), "backlog"), orderOf(movedIn(board, number, target), "todo")];
+  };
+  // A shake of 6 pixels, and the card that is alone in its column.
+  assert.deepEqual([letGo(1, "backlog", 106, 150), letGo(2, "backlog", 100, 264), letGo(3, "backlog", 94, 366), letGo(4, "todo", 316, 150), letGo(4, "todo", 310, 590)], [null, null, null, null, null]);
+  const todo = [21, 4, 22];
+  assert.deepEqual(letGo(3, "backlog", 100, 220), [[11, 1, 12, 3, 2, 13, 14], todo]);
+  assert.deepEqual(letGo(1, "backlog", 100, 300), [[11, 12, 2, 13, 1, 3, 14], todo]);
+  assert.deepEqual(letGo(1, "backlog", 100, 590), [[11, 12, 2, 13, 3, 14, 1], todo]);
+  assert.deepEqual(letGo(2, "backlog", 310, 110), [[11, 1, 12, 13, 3, 14], [21, 2, 4, 22]]);
 });

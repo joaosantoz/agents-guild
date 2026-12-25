@@ -189,3 +189,42 @@ test("with less movement the card follows the hand without size or lean, and eve
   expect(await titles(page, "Doing")).toEqual(["Draw"]);
   await expect(page.locator(".board [popover]")).toHaveCount(0, { timeout: 50 });
 });
+
+test("with a filter, only a card whose visible neighbours change sends a move, and the hidden ones keep their order", async ({ page, team }) => {
+  const { moves } = await openBoard(page, team, ["odd 1", "even 2", "odd 3", "even 4", "odd 5", "even 6", "odd 7"]);
+  await page.getByRole("searchbox", { name: "Filter by title or key" }).fill("even");
+  const visible = column(page, "Backlog").locator(".card:visible");
+  await expect(visible).toHaveCount(3);
+  const shake = async (name: string) => {
+    const { x, y } = await middleOf(card(page, name));
+    await dragTo(page, card(page, name), { x: x + 6, y });
+    await expect(outline(page)).toBeVisible();
+    await page.mouse.up();
+    await isAtRest(page);
+  };
+  const moveTo = async (name: string, to: { readonly x: number; readonly y: number }) => {
+    const count = moves.length;
+    await dragTo(page, card(page, name), to);
+    await page.mouse.up();
+    await expect.poll(() => moves.length).toBe(count + 1);
+    await isAtRest(page);
+    // The next drag begins only after the board was read again.
+    await page.waitForTimeout(400);
+  };
+  for (const name of ["even 2", "even 4", "even 6"]) await shake(name);
+  await page.waitForTimeout(300);
+  expect(moves).toEqual([]);
+  const second = await boxOf(card(page, "even 4"));
+  await moveTo("even 6", { x: second.x + second.width / 2, y: second.y + 10 });
+  expect(moves.at(-1)).toEqual(expect.objectContaining({ place: "backlog", before: 4 }));
+  expect(await titles(page, "Backlog")).toEqual(["odd 1", "even 2", "odd 3", "even 6", "even 4", "odd 5", "odd 7"]);
+  const last = await boxOf(card(page, "even 4"));
+  await moveTo("even 2", { x: last.x + last.width / 2, y: last.y - 10 });
+  expect(moves.at(-1)).toEqual(expect.objectContaining({ place: "backlog", before: 4 }));
+  expect(await titles(page, "Backlog")).toEqual(["odd 1", "odd 3", "even 6", "even 2", "even 4", "odd 5", "odd 7"]);
+  await moveTo("even 4", await insideOf(page, "Doing"));
+  expect(moves.at(-1)).toEqual(expect.objectContaining({ place: "doing", before: null }));
+  await shake("even 4");
+  await page.waitForTimeout(300);
+  expect(moves).toHaveLength(3);
+});

@@ -1,5 +1,5 @@
 import { computed, nextTick, onDeactivated, onUnmounted, type ShallowRef, shallowRef, watch } from "vue";
-import type { BoardListAnswer, CardPlace } from "../../contract/board.ts";
+import type { BoardListAnswer, CardLineView, CardPlace } from "../../contract/board.ts";
 import { inPlace, type Piece } from "../motion/mover.ts";
 import { mover, wayOf } from "../motion/page.ts";
 import { type Box, type ColumnBox, edgeOf, hasBegun, type Held, isIn, isSameSpot, leanOf, placeIn, type Point, roomFor, type Sample, speedOf, type Spot, spotOf, topOf } from "./drag.ts";
@@ -10,6 +10,8 @@ type Options = {
   readonly area: Readonly<ShallowRef<HTMLElement | null>>;
   readonly outline: Readonly<ShallowRef<HTMLElement | null>>;
   readonly list: () => BoardListAnswer;
+  // The cards that the filter shows.
+  readonly shown: () => readonly CardLineView[];
   readonly canBegin: () => boolean;
   // It draws the card in its new place at once, and ends after the server answered and the board was read again.
   readonly send: (number: number, target: Move, version: number) => Promise<void>;
@@ -75,7 +77,7 @@ function swallowClick(): void {
 const buttonIn = (line: Element) => line.querySelector<HTMLElement>("button.card");
 const numberOf = (line: Element) => Number(buttonIn(line)?.dataset["card"]);
 
-export function useCardDrag({ area, outline, list, canBegin, send }: Options) {
+export function useCardDrag({ area, outline, list, shown, canBegin, send }: Options) {
   // The board doesn't change under the hand. What arrives is drawn when the hand lets go.
   const frozen = shallowRef<BoardListAnswer | null>(null);
   const board = computed(() => frozen.value ?? list());
@@ -326,7 +328,7 @@ export function useCardDrag({ area, outline, list, canBegin, send }: Options) {
     around?.classList.remove("dragging");
     if (around?.hasPointerCapture(ended.pointer)) around.releasePointerCapture(ended.pointer);
     if (outline.value) outline.value.hidden = true;
-    const target = isDrop && ended.spot ? dropped(frozen.value?.lines ?? [], ended.held.number, ended.spot.place, ended.spot.before) : null;
+    const target = isDrop && ended.spot ? dropped(shown(), ended.held.number, ended.spot.place, ended.spot.before) : null;
     const speed = isDrop && ended.spot ? speedOf(ended.samples, now) : still;
     void settle(ended, isDrop && ended.spot !== null, speed, target);
   }

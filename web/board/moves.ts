@@ -8,12 +8,13 @@ type Lines = readonly CardLineView[];
 const columnOf = (lines: Lines, place: CardPlace): Lines => lines.filter((line) => line.place === place);
 const besideOf = (place: CardPlace, direction: "left" | "right") => cardPlaces[cardPlaces.indexOf(place) + (direction === "left" ? -1 : 1)];
 
-export function dropped(all: Lines, number: number, place: CardPlace, before: number | null): Move | null {
-  const card = all.find((line) => line.number === number);
+// "shown" are the cards that the filter shows. Let go between the same ones, a card didn't move, also when hidden cards are there.
+export function dropped(shown: Lines, number: number, place: CardPlace, before: number | null): Move | null {
+  const card = shown.find((line) => line.number === number);
   if (!card || before === number) return null;
   if (place === "done") return card.place === "done" ? null : { place, before: null };
   if (card.place !== place) return { place, before };
-  const column = columnOf(all, place);
+  const column = columnOf(shown, place);
   const following = column[column.indexOf(card) + 1]?.number ?? null;
   return following === before ? null : { place, before };
 }
