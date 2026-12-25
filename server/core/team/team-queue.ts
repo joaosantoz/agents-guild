@@ -1,6 +1,6 @@
 import { labels } from "../agents/view.ts";
 import { formatAddress } from "../ports/address.ts";
-import { type Delivery, type Held, type Line, type Listed, type Paused, type QueueStore, reasonTexts, type SavedChange, type UserMessage } from "../ports/deliveries.ts";
+import { type AgentLimit, type Delivery, type Held, type Line, type Listed, type Paused, type QueueStore, reasonTexts, type SavedChange, type SavedLimit, type UserMessage } from "../ports/deliveries.ts";
 import type { SessionBot, SessionStore } from "../ports/sessions.ts";
 import type { Session, Terminal } from "../ports/terminals.ts";
 import { afterEvent, type DeliveryEvent, isWaitingToTryAgain } from "./delivery.ts";
@@ -11,14 +11,16 @@ import { isSameTerminal } from "./rules.ts";
 import { sightNow, type SightOptions } from "./seen.ts";
 import { problemWithReply } from "./quote-text.ts";
 import { problemWithText } from "./text.ts";
+import { hourOf } from "./usage-limits.ts";
 
 const mostListed = 20;
 const keysTogether = 500;
+const longestRefusal = 30_000;
 
 export type TeamQueueOptions = {
   readonly sight: SightOptions;
   readonly sessions: Pick<SessionStore, "bots" | "bot" | "saveBox">;
-  readonly queue: Pick<QueueStore, "busy" | "botOf" | "line" | "listed" | "waitingOf" | "paused" | "pause" | "endPause" | "change" | "saveUserMessage" | "emptyBox" | "openOf" | "goOn" | "releasePair">;
+  readonly queue: Pick<QueueStore, "busy" | "limits" | "botOf" | "line" | "listed" | "waitingOf" | "paused" | "pause" | "endPause" | "change" | "saveUserMessage" | "emptyBox" | "openOf" | "goOn" | "releasePair">;
   readonly delivering: Delivering;
   readonly terminals: () => readonly Terminal[];
   readonly release: (address: string, createdAtMilliseconds: number) => void;
@@ -27,6 +29,17 @@ export type TeamQueueOptions = {
   readonly newRun: () => string;
   readonly after: (milliseconds: number, run: () => void) => () => void;
 };
+
+export type LimitOfDelivery = {
+  readonly of: "account" | "model";
+  readonly model: string | null;
+  readonly moment: "waits" | "soon" | "trying";
+  readonly untilMilliseconds: number | null;
+  readonly sinceMilliseconds: number;
+  readonly triedAtMilliseconds: number | null;
+};
+
+export type LimitOfAgent = { readonly agent: string; readonly sinceMilliseconds: number; readonly untilMilliseconds: number | null; readonly nextTryAtMilliseconds: number | null; readonly hasEnded: boolean; readonly bots: readonly number[] };
 
 export type OpenDelivery = {
   readonly id: number;
@@ -41,6 +54,7 @@ export type OpenDelivery = {
   readonly tries: number;
   readonly nextTryAtMilliseconds: number | null;
   readonly waysOut: readonly ("cancel" | "newTerminal" | "sendAgain" | "tryNow" | "giveUp")[];
+  readonly limit?: LimitOfDelivery;
 };
 
 export type HeldBox = { readonly because: Held; readonly address: string; readonly createdAtMilliseconds: number; readonly seen: string };
@@ -50,7 +64,7 @@ export type Written = ReturnType<QueueStore["saveUserMessage"]> | { readonly kin
 
 export type TeamQueue = {
   readonly changed: () => void;
-  readonly view: () => { readonly pause: Paused | null; readonly bots: readonly BotQueue[] };
+  readonly view: () => { readonly pause: Paused | null; readonly bots: readonly BotQueue[]; readonly limits: readonly LimitOfAgent[] };
   readonly write: (message: UserMessage) => Written;
   readonly cancel: (delivery: number) => boolean;
   readonly sendAgain: (delivery: number) => Promise<SentAgain>;
@@ -68,9 +82,9 @@ export type TeamQueue = {
   readonly terminalsChanged: () => void;
 };
 
-function waysOutOf(delivery: Delivery, line: Line): OpenDelivery["waysOut"] {
+function waysOutOf(delivery: Delivery, line: Line, waitsBecause: WaitReason | null): OpenDelivery["waysOut"] {
   const { state, session } = delivery;
-  if (state === "waiting") return ["cancel"];
+  if (state === "waiting") return waitsBecause?.kind === "limit" ? ["tryNow", "cancel"] : ["cancel"];
   if (isWaitingToTryAgain(delivery)) return ["tryNow", "giveUp"];
   if (state !== "unconfirmed") return [];
   return session === line.session?.id ? ["cancel", "sendAgain", "newTerminal"] : ["cancel", "sendAgain"];
@@ -90,18 +104,63 @@ function authorOf({ delivery: { author }, authorName }: Listed): OpenDelivery["a
   return author.kind === "bot" ? { kind: "bot", bot: author.bot, name: authorName ?? "" } : { kind: author.kind };
 }
 
-function openDeliveryOf(listed: Listed, line: Line, whyWaits: (delivery: Delivery) => WaitReason | null): OpenDelivery {
+function momentOf({ next }: SavedLimit, hour: number | null, now: number): LimitOfDelivery["moment"] {
+  if (next === "now") return "trying";
+  return next === "ended" || (hour !== null && now >= hour) ? "soon" : "waits";
+}
+
+function limitOf(delivery: Delivery, { limit: ofAgent }: Line, waitsBecause: WaitReason | null, isWorking: boolean, now: number): LimitOfDelivery | null {
+  const { limit, state, marks, retries } = delivery;
+  if (waitsBecause?.kind === "limit") {
+    const { untilMilliseconds } = waitsBecause;
+    return { of: "account", model: null, moment: untilMilliseconds === null ? "soon" : "waits", untilMilliseconds, sinceMilliseconds: ofAgent?.sinceMilliseconds ?? now, triedAtMilliseconds: null };
+  }
+  if (!limit || (state !== "sending" && state !== "arrived")) return null;
+  // The agent went on by itself.
+  if (isWorking && isWaitingToTryAgain(delivery)) return null;
+  const last = marks.at(-1);
+  // A try that the agent accepted is a turn as any other, and the refusal of a limit comes at once.
+  if (state === "arrived" && retries.nextAtMilliseconds === null && now - (last?.arrivedAtMilliseconds ?? now) > longestRefusal) return null;
+  const { of, model, sinceMilliseconds, refusedAtMilliseconds } = limit;
+  const hour = Math.max((limit.next === "ended" ? null : limit.untilMilliseconds) ?? 0, hourOf(ofAgent, now) ?? 0) || null;
+  const moment = momentOf(limit, hour, now);
+  return { of, model, moment, untilMilliseconds: hour, sinceMilliseconds, triedAtMilliseconds: last?.kind === "goOn" && moment !== "trying" ? refusedAtMilliseconds : null };
+}
+
+function openDeliveryOf(listed: Listed, line: Line, whyWaits: (delivery: Delivery) => WaitReason | null, isWorking: boolean, now: number): OpenDelivery {
   const { delivery, message, roomName, text, createdAtMilliseconds } = listed;
   const { id, state, reason, retries } = delivery;
+  const waitsBecause = whyWaits(delivery);
+  const limit = limitOf(delivery, line, waitsBecause, isWorking, now);
   return {
     id, message, author: authorOf(listed), roomName, text, createdAtMilliseconds,
     state: openStateOf(state),
-    waitsBecause: whyWaits(delivery),
+    waitsBecause,
     reason: reason && [reasonTexts[reason.kind], reason.detail].filter(Boolean).join(": "),
     tries: retries.tries,
     nextTryAtMilliseconds: retries.nextAtMilliseconds,
-    waysOut: waysOutOf(delivery, line),
+    waysOut: waysOutOf(delivery, line, waitsBecause),
+    ...(limit && { limit }),
   };
+}
+
+type Limited = { readonly bot: number; readonly nextTryAtMilliseconds: number | null; readonly limit: LimitOfDelivery };
+
+export function limitOfAgent(agent: string, saved: AgentLimit | null, waiting: readonly Limited[], now: number): readonly LimitOfAgent[] {
+  const hour = hourOf(saved, now);
+  if (hour === null && !waiting.length) return [];
+  const since = [...waiting.map(({ limit }) => limit.sinceMilliseconds), saved?.sinceMilliseconds ?? now];
+  const settled = waiting.filter(({ limit }) => limit.moment !== "trying");
+  const nexts = waiting.flatMap(({ nextTryAtMilliseconds: next }) => (next !== null && next > now ? [next] : []));
+  const until = waiting.map(({ limit }) => limit.untilMilliseconds).find((time) => time !== null) ?? null;
+  return [{
+    agent,
+    sinceMilliseconds: Math.min(...since),
+    untilMilliseconds: hour ?? until,
+    nextTryAtMilliseconds: hour === null && nexts.length ? Math.min(...nexts) : null,
+    hasEnded: hour === null && settled.length > 0 && settled.every(({ limit }) => limit.moment === "soon"),
+    bots: [...new Set(waiting.map(({ bot }) => bot))].toSorted((one, other) => one - other),
+  }];
 }
 
 const signatureOf = ({ session, isLive, status, statusChangedAtMilliseconds, turn, foregroundProgram, endsWithProgram }: Terminal) =>
@@ -121,14 +180,33 @@ export function createTeamQueue({ sight, sessions, queue, delivering, terminals,
     return because && { because, address: formatAddress(address), createdAtMilliseconds, seen: [run, session.id, uses, emptied.get(session.id) ?? 0, because].join(" ") };
   }
 
-  const reasonsIn = (bot: SessionBot, line: Line) => whyEachWaits(line, sightNow(sight, bot, terminals()), now());
+  const reasonsIn = (bot: SessionBot, line: Line, seen = sightNow(sight, bot, terminals())) => whyEachWaits(line, seen, now());
 
   function queueOf(id: number): readonly BotQueue[] {
     const bot = sessions.bot(id);
     if (!bot) return [];
     const line = queue.line(id, now());
-    const whyWaits = reasonsIn(bot, line);
-    return [{ bot: id, waiting: line.waiting.length, deliveries: queue.listed(id, mostListed).map((listed) => openDeliveryOf(listed, line, whyWaits)), box: boxOf(bot, line), stoppedByFailures: stopOf(line) }];
+    const seen = sightNow(sight, bot, terminals());
+    const whyWaits = reasonsIn(bot, line, seen);
+    return [{ bot: id, waiting: line.waiting.length, deliveries: queue.listed(id, mostListed).map((listed) => openDeliveryOf(listed, line, whyWaits, seen.status === "working", now())), box: boxOf(bot, line), stoppedByFailures: stopOf(line) }];
+  }
+
+  function limitsIn(bots: readonly BotQueue[]): readonly LimitOfAgent[] {
+    const waiting = Map.groupBy(
+      bots.flatMap(({ bot, deliveries }) => deliveries.flatMap(({ limit, nextTryAtMilliseconds }) => (limit?.of === "account" ? [{ bot, limit, nextTryAtMilliseconds }] : []))),
+      ({ bot }) => sessions.bot(bot)?.agent ?? "",
+    );
+    const saved = queue.limits();
+    return [...new Set([...saved.keys(), ...waiting.keys()])].toSorted().flatMap((agent) => limitOfAgent(agent, saved.get(agent) ?? null, waiting.get(agent) ?? [], now()));
+  }
+
+  function canTryNow(delivery: number): boolean {
+    const id = queue.botOf(delivery);
+    const bot = id === null ? null : sessions.bot(id);
+    if (!bot) return false;
+    const line = queue.line(bot.id, now());
+    const waiting = line.waiting.find((candidate) => candidate.id === delivery);
+    return !waiting || reasonsIn(bot, line)(waiting)?.kind === "limit";
   }
 
   const botWith = (isWanted: (session: NonNullable<SessionBot["session"]>) => boolean) => sessions.bots().find((id) => {
@@ -169,7 +247,10 @@ export function createTeamQueue({ sight, sessions, queue, delivering, terminals,
   return {
     changed,
 
-    view: () => ({ pause: queue.paused(), bots: queue.busy().flatMap(queueOf) }),
+    view: () => {
+      const bots = queue.busy().flatMap(queueOf);
+      return { pause: queue.paused(), bots, limits: limitsIn(bots) };
+    },
 
     write: telling((message) => {
       const problem = problemWithText(message.text) ?? (message.quoted ? problemWithReply(message.text) : null);
@@ -177,7 +258,7 @@ export function createTeamQueue({ sight, sessions, queue, delivering, terminals,
     }),
 
     cancel: telling((delivery) => apply(delivery, { kind: "cancelled", by: "user" }) !== null),
-    tryNow: telling((delivery) => apply(delivery, { kind: "triedNow" }) !== null),
+    tryNow: telling((delivery) => canTryNow(delivery) && apply(delivery, { kind: "triedNow" }) !== null),
     giveUp: telling((delivery) => apply(delivery, { kind: "gaveUp" }) !== null),
     sendAgain: (delivery) => sendAgain(delivery).finally(changed),
 

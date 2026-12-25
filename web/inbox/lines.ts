@@ -193,6 +193,12 @@ function showWaits({ messages, why }: Line<"waits">, bot: BotView): Shown {
   return { ...plain, state: "Waits too long", tone: "review", notes: [`${messagesText(messages)} to this bot can't go out: ${why}.`], ...at(bot.address) };
 }
 
+function showLimit({ agent, bots, nextTryAtMilliseconds: next }: Line<"limit">, { team, now }: Known): Shown {
+  const names = team.bots.filter(({ id }) => bots.includes(id)).map(({ name }) => name);
+  const when = next === null ? "" : ` Next: ${timeText(next, now)}.`;
+  return { ...plain, state: "At its limit", tone: "stopped", notes: [`${agent} didn't say when its limit ends. The app tries again by itself, at most every 15 minutes.${when}`, `${names.length === 1 ? "1 bot waits" : `${names.length} bots wait`}: ${names.join(", ")}.`] };
+}
+
 function shownOf(line: InboxLineView, bot: BotView, known: Known): Shown {
   switch (line.kind) {
     case "asks":
@@ -216,11 +222,14 @@ function shownOf(line: InboxLineView, bot: BotView, known: Known): Shown {
       return showPair(line, bot, known);
     case "waits":
       return showWaits(line, bot);
+    case "limit":
+      return showLimit(line, known);
   }
 }
 
 export function keyOf(line: InboxLineView): string {
   if (line.kind === "pair") return `pair ${line.bot} ${line.other}`;
+  if (line.kind === "limit") return `limit ${line.agent}`;
   if (line.kind === "needsUser") return `needsUser ${line.bot} ${line.number}`;
   if (line.kind === "checkFailed" || line.kind === "checkNeedsUser") return `check ${line.bot} ${line.card.number}`;
   if (line.kind !== "asks") return `${line.kind} ${line.bot}`;
@@ -236,7 +245,7 @@ export function shownLines({ lines }: InboxView, known: Known): readonly ShownLi
   return lines.flatMap((line) => {
     const bot = bots.get(line.bot);
     if (!bot) return [];
-    return [{ key: keyOf(line), bot: bot.name, details: `${projects.get(bot.project) ?? ""} · since ${timeText(line.sinceMilliseconds, known.now)}`, ...shownOf(line, bot, known) }];
+    return [{ key: keyOf(line), bot: line.kind === "limit" ? line.agent : bot.name, details: `${line.kind === "limit" ? "" : `${projects.get(bot.project) ?? ""} · `}since ${timeText(line.sinceMilliseconds, known.now)}`, ...shownOf(line, bot, known) }];
   });
 }
 

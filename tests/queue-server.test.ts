@@ -42,6 +42,10 @@ process.stdin.on("data", (keys) => {
   }
   const other = process.cwd().endsWith("/ant") ? "bay" : "ant";
   if (text.includes("call each other")) spawnSync(root + "/team/bin/team", ["room", "write", "plans", "@" + other + " call each other, " + process.pid + " " + count]);
+  if (text.includes("at the limit")) {
+    appendFileSync(folder + "/" + conversation + ".jsonl", JSON.stringify({ type: "assistant", uuid: "limit" + process.pid, timestamp: new Date().toISOString(), sessionId: conversation, cwd: process.cwd(), isApiErrorMessage: true, apiError: "usage_limit_reached", apiErrorStatus: 429, quotaLimits: { resetsAt: Math.round(Date.now() / 1000) + 3 * 3600, rateLimitType: "five_hour" }, message: { role: "assistant", content: [{ type: "text", text: "You've hit your limit" }], stop_reason: "stop_sequence" } }) + "\\n");
+    return setTimeout(() => say("error"), 200);
+  }
   const end = () => {
     if (text.includes("wait here") && !existsSync(root + "/finish")) return setTimeout(end, 50);
     write("assistant", { content: [{ type: "text", text: text.includes("call each other") ? "PASS" : "Done" }], stop_reason: "end_turn" });
@@ -103,6 +107,26 @@ test("real hc: the user writes to a bot, which writes to another, and each messa
   assert.match(readFileSync(`${folder}/answer`, "utf8"), /bay: waiting/);
   await until(() => server.queue().bots.length === 0);
   assert.ok(!server.log().includes("SECRET") && !server.log().includes(folder), server.log());
+});
+
+test("real hc: a bot at its limit waits also after a restart, and the first that works frees the other", { skip }, async (context) => {
+  const { session, server, received, path } = await teamOf(context, ["ant", "bay"]);
+  const write = (at: typeof server, number: number, to: number, text: string) => at.post("messages", { request: request(number), project: 1, to: [to], text });
+  await write(server, 1, 1, "work at the limit");
+  await until(() => server.queue().limits?.[0]?.bots.length === 1);
+  const [limit] = server.queue().limits ?? [];
+  assert.ok(limit && (limit.untilMilliseconds ?? 0) > Date.now() + 2 * 3_600_000 && !limit.hasEnded, JSON.stringify(limit));
+  await write(server, 2, 2, "new work");
+  await until(() => server.queue().limits?.[0]?.bots.length === 2);
+  assert.equal(await server.stop("SIGTERM"), 0);
+  const again = await serve(context, session);
+  await until(() => again.queue().limits?.[0]?.bots.length === 2);
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+  assert.deepEqual([states(path), received("ant", "from="), received("bay", "from=")], [["arrived", "waiting"], 1, 0]);
+  assert.equal((await again.post("deliveries/1/try-now")).status, 204);
+  await until(() => states(path)[0] === "finished");
+  assert.deepEqual([received("ant", "from="), received("ant", "The last turn ended"), received("bay", "from=")], [2, 1, 0]);
+  await until(() => again.queue().limits?.[0]?.hasEnded === true);
 });
 
 test("real hc: two bots that call each other with the room command stop at the limit, and the room says it", { skip }, async (context) => {

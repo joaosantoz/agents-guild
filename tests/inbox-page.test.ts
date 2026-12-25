@@ -13,7 +13,7 @@ import { nothingSaid, noModel } from "./models.ts";
 
 const now = new Date(2026, 0, 5, 14, 0).getTime();
 const bot = (id: number, name: string, changes: Partial<BotView> = {}): BotView => ({ id, project: 1, name, agent: "claude", folder: "/t", description: "", state: { kind: "ready" }, address: `t${id}`, background: { kind: "notKnown" }, model: noModel, ...nothingSaid, oldTerminal: null, ...changes });
-const room: RoomView = { id: 7, project: 1, name: "plans", members: [1, 2], lastMessage: 1, lastCall: 1, openCalls: [], turns: [], lastThreadMessage: 0, openThreads: [] };
+const room: RoomView = { id: 7, project: 1, name: "plans", members: [1, 2], lastMessage: 1, lastLine: null, lastCall: 1, openCalls: [], turns: [], lastThreadMessage: 0, openThreads: [] };
 const knownWith = (changes: Partial<Known["team"]> = {}): Known => ({
   now,
   rooms: [room],
@@ -198,6 +198,12 @@ test("a message that failed or was interrupted in a room opens the room at that 
   const expected = [none, [{ kind: "room", room: 7, message: 1 }, "Open plans"], none, none];
   assert.deepEqual(places(show({ ...base, kind: "failed", failures: messages, lastFailureAtMilliseconds: null })), expected);
   assert.deepEqual(places(show({ ...base, kind: "stopped", inDoubt: [], interrupted: messages, box: null, waiting: 0 })), expected);
+});
+
+test("an agent at its limit has its own name in the list, the bots that wait and the next try", () => {
+  const line = show({ ...base, kind: "limit", agent: "claude", bots: [1, 2], nextTryAtMilliseconds: now });
+  assert.deepEqual([line.bot, line.state, line.actions], ["claude", "At its limit", []]);
+  assert.deepEqual(line.notes.map((note) => note.replaceAll("\u202f", " ")), ["claude didn't say when its limit ends. The app tries again by itself, at most every 15 minutes. Next: 2:00 PM.", "2 bots wait: maple, pebble."]);
 });
 
 test("a Check that needs the user names its card, opens it and has no button of its own", () => {

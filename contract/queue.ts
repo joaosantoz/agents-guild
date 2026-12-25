@@ -3,12 +3,33 @@ export type WaitReason =
   | { readonly kind: "boxMayHaveText"; readonly because: BoxHeld }
   | { readonly kind: "terminal"; readonly because: "unreachable" | "notStartedAsAgent" | "ownedByAnotherServer" | "outlivesItsProgram" | "programNotRunning" | "unknown" | "anotherTerminal" }
   | { readonly kind: "tooEarly" | "limitOfPair"; readonly untilMilliseconds: number }
+  // The hour of the limit, or null when only the turn to go on is missing.
+  | { readonly kind: "limit"; readonly untilMilliseconds: number | null; readonly nextAtMilliseconds: number }
   | { readonly kind: "pairHeld"; readonly sinceMilliseconds: number }
   | { readonly kind: "waitsTurn"; readonly for: number; readonly untilMilliseconds: number | null };
 
 export type BoxHeld = "stopped" | "typed text" | "unconfirmed message";
 
 export type WayOut = "cancel" | "newTerminal" | "sendAgain" | "tryNow" | "giveUp";
+
+// A limit of the plan of the agent. `soon` is after its end, while the app lets the agent go on by itself first or the bots take turns.
+export type LimitOfDelivery = {
+  readonly of: "account" | "model";
+  readonly model: string | null;
+  readonly moment: "waits" | "soon" | "trying";
+  readonly untilMilliseconds: number | null;
+  readonly sinceMilliseconds: number;
+  readonly triedAtMilliseconds: number | null;
+};
+
+export type LimitOfAgent = {
+  readonly agent: string;
+  readonly sinceMilliseconds: number;
+  readonly untilMilliseconds: number | null;
+  readonly nextTryAtMilliseconds: number | null;
+  readonly hasEnded: boolean;
+  readonly bots: readonly number[];
+};
 
 export type OpenDelivery = {
   readonly id: number;
@@ -23,6 +44,7 @@ export type OpenDelivery = {
   readonly tries: number;
   readonly nextTryAtMilliseconds: number | null;
   readonly waysOut: readonly WayOut[];
+  readonly limit?: LimitOfDelivery;
 };
 
 export type HeldBox = {
@@ -48,7 +70,7 @@ export type TeamPause = {
   readonly willGoOut: number;
 };
 
-export type QueueView = { readonly pause: TeamPause | null; readonly bots: readonly BotQueue[] };
+export type QueueView = { readonly pause: TeamPause | null; readonly bots: readonly BotQueue[]; readonly limits?: readonly LimitOfAgent[] };
 
 export type NewMessageRequest = { readonly request: string; readonly project: number; readonly to: readonly number[]; readonly text: string; readonly quoted?: number | null };
 

@@ -19,7 +19,9 @@ export type InboxLineView =
   | (LineOfBot & { readonly kind: "stopped"; readonly inDoubt: readonly number[]; readonly interrupted: readonly EndedMessage[]; readonly box: HeldBox | null; readonly waiting: number })
   | (LineOfBot & { readonly kind: "failed"; readonly failures: readonly EndedMessage[]; readonly lastFailureAtMilliseconds: number | null })
   | (LineOfBot & { readonly kind: "pair"; readonly other: number })
-  | (LineOfBot & { readonly kind: "waits"; readonly messages: number; readonly why: string });
+  | (LineOfBot & { readonly kind: "waits"; readonly messages: number; readonly why: string })
+  // One for each agent, with the first of the bots that wait.
+  | (LineOfBot & { readonly kind: "limit"; readonly agent: string; readonly bots: readonly number[]; readonly nextTryAtMilliseconds: number | null });
 
 export type InboxView = {
   readonly lines: readonly InboxLineView[];
