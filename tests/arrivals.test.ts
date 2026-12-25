@@ -9,12 +9,13 @@ const now: Moment = { way: "moves", isAtEnd: true, isSettled: true, isReading: f
 const ofBot: Rise = { way: "moves", seconds: 0.45, fades: true };
 const stillRise: Rise = { way: "still", seconds: 0, fades: false };
 
-test("only what comes after everything that was there is new", () => {
-  const before = [item("b"), item("c")];
-  assert.deepEqual(newestOf(before, [item("a"), ...before]), []);
-  assert.deepEqual(newestOf(before, [item("a"), ...before, item("d")]), [item("d")]);
-  assert.deepEqual(newestOf([], [item("a")]), [item("a")]);
-  assert.deepEqual(newestOf(before, [item("b")]), []);
+test("only what comes after everything that was already seen is new", () => {
+  const seen = new Set(["b", "c"]);
+  assert.deepEqual(newestOf(seen, [item("a"), item("b"), item("c")]), []);
+  assert.deepEqual(newestOf(seen, [item("a"), item("b"), item("c"), item("d")]), [item("d")]);
+  assert.deepEqual(newestOf(new Set(), [item("a")]), [item("a")]);
+  assert.deepEqual(newestOf(seen, [item("b")]), []);
+  assert.deepEqual(newestOf(seen, [item("b"), item("d")]), [item("d")]);
 });
 
 test("one message of a bot moves with a fade, and one of the user only when the hand sent it", () => {

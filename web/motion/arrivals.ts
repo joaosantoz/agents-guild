@@ -14,10 +14,9 @@ const fadeOfBot = 0.4;
 const fadeAlone = 0.2;
 export const longestWay = 160;
 
-// What came after everything that was there. Older messages come before it.
-export function newestOf(before: readonly Item[], next: readonly Item[]): readonly Item[] {
-  const known = new Set(before.map(({ key }) => key));
-  return next.slice(next.findLastIndex(({ key }) => known.has(key)) + 1);
+// What came after everything that was already seen. Older messages come before it.
+export function newestOf(seen: ReadonlySet<string>, next: readonly Item[]): readonly Item[] {
+  return next.slice(next.findLastIndex(({ key }) => seen.has(key)) + 1);
 }
 
 export type Moment = {

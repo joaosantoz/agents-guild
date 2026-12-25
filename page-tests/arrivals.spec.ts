@@ -58,21 +58,30 @@ test("a message sent with the button comes from behind the field, and with Enter
 
 test("an answer moves also after Enter, and not while the user reads above", async ({ page, team }) => {
   await withMaple(page, team);
-  team.willAnswer("maple", "The button is blue.", "a long line of the answer\n\n".repeat(60), "The last one.");
+  // An answer that comes together with the message appears in its place, so each one waits for the message to be seen.
+  team.willAnswer("maple", { result: "done", text: "one", waitsFor: "first" }, "a long line of the answer\n\n".repeat(60), { result: "done", text: "three", waitsFor: "third" });
   const frames = await watchFrames(page);
   const send = async (text: string) => {
     await field(page).fill(text);
     await field(page).press("Enter");
   };
   await send("Paint the button");
-  await expect(conversationOf(page, "maple")).toContainText("The button is blue.");
+  await expect(conversationOf(page, "maple")).toContainText("Paint the button");
+  await page.waitForTimeout(300);
+  expect(isMoving(await frames())).toBe(false);
+  team.goOn("first");
+  await expect(conversationOf(page, "maple")).toContainText("I gave the result.");
   await expect.poll(async () => isMoving(await frames())).toBe(true);
   await send("Write a lot");
   await expect(conversationOf(page, "maple")).toContainText("a long line");
   await page.waitForTimeout(700);
   expect(Math.max(...(await frames()).map(({ down }) => down))).toBeLessThanOrEqual(160);
   await send("And now");
+  await expect(conversationOf(page, "maple")).toContainText("And now");
+  await ended(page);
+  await frames();
   await conversationOf(page, "maple").evaluate((area) => (area.scrollTop = 300));
+  team.goOn("third");
   await expect(page.getByRole("button", { name: "New text below" })).toBeVisible();
   await page.waitForTimeout(300);
   expect(isMoving(await frames())).toBe(false);
@@ -87,11 +96,15 @@ test("in a room the message of a bot moves, and with less movement it only fades
   await expect(page.getByText("No messages in this room.")).toBeVisible();
   await page.waitForTimeout(settling);
   const frames = await watchFrames(page);
-  for (const [reducedMotion, answer] of [["no-preference", "It is blue."], ["reduce", "It is red."]] as const) {
+  for (const [reducedMotion, answer] of [["no-preference", "blue"], ["reduce", "red"]] as const) {
     await page.emulateMedia({ reducedMotion });
-    team.willAnswer("maple", answer);
-    await team.writeInRoom(plans, "@maple which color?", [maple]);
-    await expect(messagesOf(page, "plans")).toContainText(answer);
+    team.willAnswer("maple", { result: "done", text: answer, waitsFor: answer });
+    await team.writeInRoom(plans, `@maple is it ${answer}?`, [maple]);
+    await expect(messagesOf(page, "plans")).toContainText(`is it ${answer}?`);
+    const before = await page.locator(".said").count();
+    await frames();
+    team.goOn(answer);
+    await expect(page.locator(".said")).toHaveCount(before + 1);
     await expect.poll(() => page.locator(".said").last().evaluate((last) => last.style.opacity)).toBe("");
     await ended(page);
     await page.waitForTimeout(100);

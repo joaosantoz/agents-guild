@@ -18,12 +18,14 @@ type Options = {
 const settling = 2500;
 const scrolling = 200;
 const news = ".said, .waitingOne, .asks";
+const keysOf = (all: readonly Item[]) => all.map(({ key }) => key);
 const isQuestion = (one: HTMLElement): boolean => one.matches(".asks");
 
 // What is new in a conversation or in a room comes out from behind the field. Called after the other watchers of the area, which take it to its end.
 export function useArrivals({ area, items, place, question = () => "", isConnected, isAtEnd, toEnd }: Options): void {
   const riser = createRiser(mover);
-  let known = { place: place(), items: items() };
+  // A message can leave the queue before the page reads it in the conversation. It isn't new when it comes back.
+  let known = { place: place(), seen: new Set(keysOf(items())) };
   let settledAt = performance.now() + settling;
   let scrolledAt = -scrolling;
 
@@ -59,11 +61,12 @@ export function useArrivals({ area, items, place, question = () => "", isConnect
     riser.finish();
   });
 
-  watch([() => items().map(({ key }) => key).join(" "), place, question], async () => {
+  watch([() => keysOf(items()).join(" "), place, question], async () => {
     const next = { place: place(), items: items() };
-    const added = next.place === known.place ? newestOf(known.items, next.items) : [];
-    const wasThere = known.place !== null && next.place === known.place;
-    known = next;
+    const isSame = next.place === known.place;
+    const added = isSame ? newestOf(known.seen, next.items) : [];
+    const wasThere = known.place !== null && isSame;
+    known = { place: next.place, seen: new Set([...(isSame ? known.seen : []), ...keysOf(next.items)]) };
     const [element, talk] = [area.value, area.value?.querySelector<HTMLElement>(".talk")];
     if (!element?.clientHeight || !talk) return;
     const before = new Set(element.querySelectorAll<HTMLElement>(news));
