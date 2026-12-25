@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
 import { createClaude } from "../server/adapters/claude/agent.ts";
 import { createClaudeBackground } from "../server/adapters/claude/background.ts";
@@ -56,7 +56,7 @@ async function eventually<Value>(what: string, look: () => Promise<Value | null>
 
 const refusedModel = "claude-haiku-5-5";
 
-async function claudeTeam(context: TestContext) {
+async function claudeTeam(context: TestContext, pathIn?: (home: string) => string) {
   const api = await madeUpApi(context, new Set([refusedModel]));
   const session = privateSession(context, hc ?? "");
   const home = `${session.folder}/home`;
@@ -64,6 +64,7 @@ async function claudeTeam(context: TestContext) {
   mkdirSync(folder);
   mkdirSync(`${session.folder}/bin`);
   const command = `${session.folder}/bin/claude`;
+  const path = pathIn?.(home);
   writeFileSync(`${home}/.claude.json`, JSON.stringify({ hasCompletedOnboarding: true, theme: "dark", customApiKeyResponses: { approved: [madeUpKey.slice(-20)], rejected: [] }, projects: { [folder]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }));
   writeFileSync(command, `#!/bin/sh\nexport ANTHROPIC_API_KEY=${madeUpKey} ANTHROPIC_BASE_URL=${api} CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 DISABLE_AUTOUPDATER=1\nexec ${quoted(program ?? "")} "$@"\n`, { mode: 0o755 });
 
@@ -75,7 +76,7 @@ async function claudeTeam(context: TestContext) {
   const agent = createClaude([command]);
   const conversations = createClaudeConversations(home);
   mkdirSync(`${home}/.claude`);
-  writeFileSync(`${home}/.claude/settings.json`, JSON.stringify({ permissions: { disableAutoMode: "disable", allow: ["Bash(sleep:*)", "Bash(* card result *)", "Agent"] } }));
+  writeFileSync(`${home}/.claude/settings.json`, JSON.stringify({ permissions: { disableAutoMode: "disable", allow: ["Bash(sleep:*)", "Bash(* card result *)", "Bash(* message biscuit *)", "Agent"] } }));
   const programs = new Map([["claude", { agent, conversations, background: createClaudeBackground(home), rest: createClaudeRest(home), models: createClaudeModels([command], { ...process.env, HOME: home }) }]]);
   const said = createSaid({ store: team.said, sentWith: team.queue.sentWith });
   const background = followBackground({
@@ -95,7 +96,7 @@ async function claudeTeam(context: TestContext) {
     const open = team.sessions.bot(1)?.session?.id ?? null;
     return turnOfBot(open !== null, await terminal(), background.stepOf(1, open));
   };
-  const sessions = createSessions({ background, team: team.id, store: team.store, sessions: team.sessions, models: team.models, terminals, folders: createFolders(), agents: [agent], programs, now: Date.now, newConversation: randomUUID });
+  const sessions = createSessions({ background, team: team.id, store: team.store, sessions: team.sessions, models: team.models, terminals, folders: createFolders(), ...(path !== undefined && { command: path }), agents: [agent], programs, now: Date.now, newConversation: randomUUID });
   const terminal = async (): Promise<Terminal | null> => {
     const known = team.sessions.bot(1)?.session?.terminal;
     return known ? terminals.read(known.address) : null;
@@ -294,6 +295,49 @@ test("real Claude Code: a bot runs the command of a result exactly as each text 
     await ready();
   }
   assert.deepEqual(ran(), [1, 2, 3, 4].map((run) => `card result ONE-1 --run ${run} done It works`));
+  assert.equal(await sessions.turnOff(1), "turnedOff");
+});
+
+test("real Claude Code: a bot with its own AGENTS.md writes with the command of the team, in a conversation from before, after a summary, a restart and in a new one", { skip, timeout: 120_000 }, async (context) => {
+  const { sessions, home, folder, send, type, ready, startQueue, written, answers } = await claudeTeam(context, (place) => `${place}/my team/bin/team`);
+  const path = `${home}/my team/bin/team`;
+  mkdirSync(`${home}/my team/bin`, { recursive: true });
+  writeFileSync(path, `#!/bin/sh\necho "$@" >> "$0.ran"\n`, { mode: 0o755 });
+  const [file, own] = [`${folder}/AGENTS.md`, "# ant\n\nMy own rules.\n"];
+  const ran = () => (existsSync(`${path}.ran`) ? readFileSync(`${path}.ran`, "utf8").trim().split("\n") : []);
+  const reopen = async () => {
+    assert.equal(await sessions.turnOff(1), "turnedOff");
+    assert.deepEqual(await sessions.turnOn(1), { kind: "turnedOn" });
+    await ready();
+  };
+  // With the path in its file, the bot opens as it did before the app gave the text.
+  writeFileSync(file, `${own}${path}`);
+  assert.deepEqual(await sessions.turnOn(1), { kind: "turnedOn" });
+  await send("before");
+  writeFileSync(file, own);
+  await reopen();
+  const { write: writeTo } = startQueue();
+  const says = async (where: string) => {
+    const [before, done] = [ran().length, answers().length];
+    writeTo("write to biscuit");
+    await eventually("the command", async () => (ran().length > before ? true : null));
+    await eventually("the end of the turn", async () => (String(answers()[done]).startsWith("finished") ? true : null));
+    assert.equal(ran().at(-1), `message biscuit ${where}`);
+    await ready();
+  };
+  await says("system 0, messages 1");
+  await says("system 0, messages 1");
+  await type("/compact");
+  await pause(1500);
+  await says("system 1, messages 0");
+  await reopen();
+  await says("system 1, messages 0");
+  assert.equal(await sessions.turnOff(1), "turnedOff");
+  written().forEach((name) => rmSync(`${home}/.claude/projects/${folder.replace(/[^a-zA-Z0-9]/g, "-")}/${name}`));
+  assert.deepEqual(await sessions.turnOn(1), { kind: "turnedOn" });
+  await says("system 1, messages 0");
+  await says("system 1, messages 0");
+  assert.equal(readFileSync(file, "utf8"), own);
   assert.equal(await sessions.turnOff(1), "turnedOff");
 });
 

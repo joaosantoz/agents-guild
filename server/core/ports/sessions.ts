@@ -3,6 +3,9 @@ import type { Session } from "./terminals.ts";
 
 export type OffReason = "terminal closed" | "opened too often" | "not opened after a limit";
 
+// What the app gave to the agent about the command "team" when it opened, beside its instructions.
+export type ToldCommand = { readonly kind: "given"; readonly text: string } | { readonly kind: "inInstructions" | "ownOption" };
+
 export type BotSession = {
   readonly id: number;
   readonly openedAtMilliseconds: number;
@@ -11,6 +14,8 @@ export type BotSession = {
   readonly hasReceived: boolean;
   // The last key that was typed in the page.
   readonly usedAtMilliseconds: number | null;
+  // Null in a session from before the app gave it.
+  readonly command: ToldCommand | null;
 };
 
 export type SessionBot = {
@@ -31,7 +36,7 @@ export interface SessionStore {
   isOpen(session: number): boolean;
   openedSince(bot: number, milliseconds: number): number;
   lastConversation(bot: number): string | null;
-  begin(bot: number, conversation: string, nowMilliseconds: number, instructions?: string): number;
+  begin(bot: number, conversation: string, nowMilliseconds: number, instructions?: string, opening?: { readonly command: ToldCommand | null; readonly isNew: boolean }): number;
   locate(session: number, terminal: Session): void;
   end(session: number, nowMilliseconds: number, offReason: OffReason | null): void;
   turnOff(bot: number, reason: OffReason | null, nowMilliseconds: number): void;

@@ -102,7 +102,7 @@ export type World = {
   readonly write: (sql: string) => void;
 };
 
-export async function world(context: TestContext, terminals = new FakeTerminals()): Promise<World> {
+export async function world(context: TestContext, terminals = new FakeTerminals(), command?: string, program: readonly string[] = ["claude"]): Promise<World> {
   const folder = temporaryFolder(context);
   ["ant", "bay"].forEach((name) => mkdirSync(join(folder, name, "inside"), { recursive: true }));
   const clock = { now: 1_000_000 };
@@ -128,8 +128,8 @@ export async function world(context: TestContext, terminals = new FakeTerminals(
       team.store.createProject({ name: "one", cardPrefix: "ONE" });
       ["ant", "bay"].forEach((name) => assert.equal(team.store.createBot({ project: 1, name, agent: "claude", folder: join(folder, name), description: "", reusesFolder: false }, clock.now).kind, "created"));
     }
-    const claude = createClaude(["claude"]);
-    const sessions = createSessions({ team: team.id, oldTeams: team.oldTeams, store: team.store, sessions: team.sessions, models: team.models, terminals, folders: createFolders(), agents: [claude, createDroid(["droid"])], programs: new Map([["claude", { agent: claude, conversations }]]), now: () => clock.now, newConversation: () => ids.next().value ?? assert.fail() });
+    const claude = createClaude(program);
+    const sessions = createSessions({ team: team.id, oldTeams: team.oldTeams, store: team.store, sessions: team.sessions, models: team.models, terminals, folders: createFolders(), ...(command !== undefined && { command }), agents: [claude, createDroid(["droid"])], programs: new Map([["claude", { agent: claude, conversations }]]), now: () => clock.now, newConversation: () => ids.next().value ?? assert.fail() });
     return { team, sessions };
   };
   const stop = async () => {

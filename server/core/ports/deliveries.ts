@@ -169,6 +169,7 @@ export type DeliveryRules = QuoteRules & {
   readonly notes: NotesRules;
   readonly cards: CardsRules;
   readonly instructionsPartOf: (folder: string) => string;
+  readonly commandPartOf: (text: string) => string;
   readonly withPart: (text: string, part: string) => string | null;
   readonly pairWindowMilliseconds: number;
   readonly longestWaitMilliseconds: number;

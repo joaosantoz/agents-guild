@@ -48,6 +48,10 @@ export type BotLook = { readonly version: number; readonly class: BotClass | nul
 export type BotLookRequest = { readonly version: number; readonly class?: BotClass; readonly color?: BotColor };
 export type BotLookAnswer = { readonly version: number };
 
+// How the bot learned the command "team" when its terminal opened. "given": the app gave it this text, beside its instructions and without a message of the user.
+// "inInstructions": its AGENTS.md has the command. "ownOption": the command of the configuration already gives a text to the agent, so the app added none and the bot may not know the command.
+export type BotCommand = { readonly kind: "given"; readonly text: string } | { readonly kind: "inInstructions" | "ownOption" };
+
 export type BotView = {
   readonly id: number;
   readonly project: number;
@@ -64,6 +68,8 @@ export type BotView = {
   readonly unseenAnswer: UnseenAnswer | null;
   readonly model: BotModel;
   readonly permissions: BotPermissions;
+  // Null when no terminal is open, or when it opened before the app gave this.
+  readonly command: BotCommand | null;
   readonly oldTerminal: OldTerminalView | null;
 };
 

@@ -4,6 +4,7 @@ import { mostLaterTexts, textOfLastLater } from "./later-texts.ts";
 import { afterEvent, isWaitingToTryAgain } from "./delivery.ts";
 import { cardsNamedIn, cardsPartOf } from "./cards-text.ts";
 import { commandFileOf } from "./command-file.ts";
+import { commandPartOf } from "./command-text.ts";
 import { textOfNotice, textOfOff } from "./notices.ts";
 import { instructionsPartOf } from "./instructions-file.ts";
 import { mostNotes, notesPartOf } from "./notes-text.ts";
@@ -39,6 +40,7 @@ export const deliveryRules: TeamRules = {
   notes: { mostRead: mostNotes, partOf: (notes, total, folder) => notesPartOf(notes, total, commandFileOf(folder)) },
   cards: { namedIn: cardsNamedIn, partOf: cardsPartOf },
   instructionsPartOf,
+  commandPartOf,
   withPart,
   pairWindowMilliseconds,
   longestWaitMilliseconds: longestWait,
