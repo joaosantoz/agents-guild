@@ -1,5 +1,5 @@
 import type { WorkChange } from "../../core/ports/background.ts";
-import type { Conversations, Entry } from "../../core/ports/conversations.ts";
+import { type Conversations, type Entry, receiptsIn, receiptStart } from "../../core/ports/conversations.ts";
 import { workChangesIn } from "./background.ts";
 import { withoutPasteMarks } from "./pasted.ts";
 import { placingOf } from "./places.ts";
@@ -64,12 +64,20 @@ function worksOf(line: Fields, atMilliseconds: number): readonly Entry[] {
   return workChangesIn(line).filter(isTelling).map((change): Entry => ({ kind: "work", id: `${textOf(line.uuid) ?? ""}/work`, atMilliseconds, change }));
 }
 
+// Of the output of a tool, only the receipts leave this file.
+function receiptsOf(line: Fields, atMilliseconds: number): readonly Entry[] {
+  if (line.type !== "user" || line.isSidechain === true) return [];
+  const outputs = blocksOf(fieldsOf(line.message).content).filter(({ type }) => type === "tool_result").map(({ fields }) => textIn(blocksOf(fields.content)));
+  return outputs.flatMap(receiptsIn).map((receipt): Entry => ({ kind: "receipt", id: `${textOf(line.uuid) ?? ""}/${receipt}`, atMilliseconds, receipt }));
+}
+
 export function createClaudeConversations(home: string): Conversations {
   return createConversations({
     ...placingOf(home),
-    uselessWhenLong: [`"type":"tool_result"`, `"type":"api-request-blob"`],
+    uselessWhenLong: [{ content: `"type":"tool_result"`, unless: receiptStart }, { content: `"type":"api-request-blob"` }],
     isSubagent: () => false,
     entriesOf,
     worksOf,
+    receiptsOf,
   });
 }

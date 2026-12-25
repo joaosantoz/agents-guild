@@ -674,6 +674,38 @@ What happened in the real Claude Code 2.1.358, with a made-up API in the place o
 
 Droid and Devin: not tested. [Gate G2](plan.md#g2-messages-survive-a-stop-of-the-workspace) asks the same questions of them.
 
+### How a result finds its turn
+
+A card that the app starts will get its result from a command that the bot runs. The result may count only if the turn in which the command ran ends well, and that turn can be one that the server didn't begin: a bot that leaves its tests running gives the result in the turn that the end of the tests begins. For about 2 seconds after a turn ends, its delivery is also still open while another turn may be running. So neither the open delivery nor the time says which turn it was.
+
+The command therefore prints a receipt, `guild-receipt-` and 32 random hexadecimal digits, and Claude Code writes the output of its tools in the conversation. The server looks for that receipt and reads on until the end of the turn. The command and the runs of cards don't exist yet: for now there is only the reading.
+
+- **Only the output of a tool counts,** in the exact form. The receipt is the only part of the output that leaves the reader, and the page doesn't receive it.
+- **The first one decides.** A bot can print the same receipt again later, in a turn that says nothing about the result.
+- **All the conversations of the bot are searched,** because after a `/clear` the receipt can be in a file that the server doesn't know yet. Only a result that waits for its receipt needs this search. It reads back from the end of each file changed since the receipt was given, and stops at a line that is more than a minute older.
+- **A message of the app that arrives before the end leaves the turn open.** The end that comes later may be of that message, in an agent that was opened again. The result then doesn't count.
+- A line of the conversation over 64 KB with the output of a tool isn't read, except when it has a receipt.
+
+[probes/receipts-with-claude-code.mjs](probes/receipts-with-claude-code.mjs) runs the reader on the real Claude Code 2.1.358 with a made-up API:
+
+| Where the command ran | Result |
+| --- | --- |
+| In the turn of the message | 10 of 10 found, in the right turn |
+| In the turn that the end of a work began | 10 of 10 |
+| In that turn, with the end of the work close to the end of the turn of the message | 18 of 18 |
+| After a work that ended in the middle of the turn | 5 of 5 |
+| Two commands in one turn | 6 of 6 receipts |
+| Before a `/clear`, after it, and after a `/compact` | 3 of 3 each |
+| Before a turn that fails, or that is interrupted | 5 of 5 seen as failed, 1 of 1 as interrupted |
+| Shown again in a later turn | 3 of 3, in the first turn |
+| After 26,000 characters of output in the same command | 3 of 3 |
+| After 31,000 characters | not found, 3 of 3 |
+| In a subagent, or with the output sent to `/dev/null` | not found, 6 of 6 and 3 of 3 |
+
+Claude Code keeps only the beginning of a long output, so a receipt after about 30,000 characters is lost. The bot has to run the command alone. Without a receipt, the result doesn't count.
+
+Not tested: a summary that Claude Code begins by itself. The reader finds no receipts of Droid and Devin, because nobody has seen yet how they write the output of a tool.
+
 ### How the page reads a conversation
 
 `GET /api/team/bots/ID/conversation` gives the last part of the last conversation of a bot, also when the bot is off. The answer has two positions. With `before`, the page asks for the part before one of them while the user scrolls up, and with `after` for what was written since. The page never names a file: the server finds the conversation in the last session of the bot.
@@ -1368,7 +1400,7 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 
 ## Repeating the tests
 
-The files are in [probes](probes/). Each one starts a private `hc` in a temporary folder and stops it at the end. The ones that use `hc` ran on macOS with `hc` 0.1.23 and Node 26.15. `claude-code.mjs`, `claude-conversations.mjs`, `queue-with-claude-code.mjs` and `rooms-with-claude-code.mjs` need Claude Code, and use no account: they have their own home folder and a made-up API on the same computer. The terminal also ran on Debian with Node 24.24, with an earlier version of the same file.
+The files are in [probes](probes/). Each one starts a private `hc` in a temporary folder and stops it at the end. The ones that use `hc` ran on macOS with `hc` 0.1.23 and Node 26.15. `claude-code.mjs`, `claude-conversations.mjs`, `queue-with-claude-code.mjs`, `rooms-with-claude-code.mjs` and `receipts-with-claude-code.mjs` need Claude Code, and use no account: they have their own home folder and a made-up API on the same computer. The terminal also ran on Debian with Node 24.24, with an earlier version of the same file.
 
 ```sh
 cd docs/probes
@@ -1383,6 +1415,7 @@ node claude-code.mjs
 node claude-conversations.mjs
 node queue-with-claude-code.mjs
 node rooms-with-claude-code.mjs
+node receipts-with-claude-code.mjs
 node refusals.mjs
 node one-owner.mjs
 ```

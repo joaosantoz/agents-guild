@@ -22,7 +22,19 @@ export function turnOf(entries: readonly Entry[], mark: string, endsBeforeTypedT
   const isTyped = (entry: Entry) => endsBeforeTypedText && entry.kind === "received" && !marksOf(entry).length;
   const beginsAnother = (entry: Entry, index: number) => firstEnd !== -1 && index > firstEnd && (entry.kind === "began" || isTyped(entry));
   const next = entries.findIndex((entry, index) => index > start && (beginsAnother(entry, index) || marksOf(entry).some((other) => other !== mark)));
-  const part = entries.slice(start, next === -1 ? undefined : next);
+  return outcomeOf(entries.slice(start, next === -1 ? undefined : next));
+}
+
+// Who began the turn doesn't matter, because the result names its run. A message of ours before the end leaves it open: the end that comes later can be of that message, in an agent that was opened again.
+export function turnOfReceipt(entries: readonly Entry[], receipt: string): Turn {
+  const start = entries.findIndex((entry) => entry.kind === "receipt" && entry.receipt === receipt);
+  if (start === -1) return { kind: "absent" };
+  const firstEnd = entries.findIndex(({ kind }, index) => index > start && kind === "ended");
+  const next = entries.findIndex((entry, index) => (index > start && marksOf(entry).length > 0) || (firstEnd !== -1 && index > firstEnd && (entry.kind === "began" || entry.kind === "received")));
+  return outcomeOf(entries.slice(start, next === -1 ? undefined : next));
+}
+
+function outcomeOf(part: readonly Entry[]): Turn {
   const end = part.findLastIndex(({ kind }) => kind === "ended");
   const ending = part[end];
   if (ending?.kind !== "ended") return { kind: "open" };

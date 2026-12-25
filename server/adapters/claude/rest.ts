@@ -7,7 +7,7 @@ import { inTurn } from "../lines/turns.ts";
 import { entriesOf } from "./conversations.ts";
 import { placingOf } from "./places.ts";
 
-const useless = [`"type":"api-request-blob"`];
+const useless = [{ content: `"type":"api-request-blob"` }];
 const mostRead = 4 * 1024 * 1024;
 const command = /^\s*<(?:command-|local-command-)/;
 

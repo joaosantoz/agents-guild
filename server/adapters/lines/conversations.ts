@@ -1,18 +1,22 @@
 import { readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { type Conversations, type Entry, marksIn, type Reading } from "../../core/ports/conversations.ts";
+import { type Conversations, type Entry, type Found, marksIn, type Reading } from "../../core/ports/conversations.ts";
 import { type Fields, parsed } from "./fields.ts";
-import { findLastLine, readFirstLine, readLines } from "./file.ts";
+import { findFirstLine, findLastLine, type Line, readFirstLine, readLines, type Useless } from "./file.ts";
 import { createPages, timeIn } from "./page.ts";
 import { createPlaces, ending, type Placing, unlessMissing } from "./places.ts";
 import { inTurn } from "./turns.ts";
 
 export type Format = Placing & {
-  readonly uselessWhenLong: readonly string[];
+  readonly uselessWhenLong: readonly Useless[];
   readonly isSubagent: (firstLine: Fields) => boolean;
   readonly entriesOf: (line: Fields, atMilliseconds: number) => readonly Entry[];
   readonly worksOf?: (line: Fields, atMilliseconds: number) => readonly Entry[];
+  readonly receiptsOf?: (line: Fields, atMilliseconds: number) => readonly Entry[];
 };
+
+// The lines of a conversation aren't in the exact order of their times.
+const disorderMilliseconds = 60_000;
 
 type Position = { readonly offset: number; readonly time: number };
 
@@ -31,19 +35,33 @@ async function newestFirst(place: string, sinceMilliseconds: number) {
   return files.filter(({ changed }) => changed >= Math.floor(sinceMilliseconds / 1000) * 1000).toSorted((one, other) => other.changed - one.changed);
 }
 
-export function createConversations({ root, folderName, uselessWhenLong, isSubagent, entriesOf, worksOf = () => [] }: Format): Conversations {
+function foundAt(path: string, { text, start }: Line): Found {
+  const arrivedAtMilliseconds = timeOf(parsed(text), 0);
+  return { conversation: basename(path, ending), position: `${start}:${arrivedAtMilliseconds}`, arrivedAtMilliseconds };
+}
+
+export function createConversations({ root, folderName, uselessWhenLong, isSubagent, entriesOf, worksOf = () => [], receiptsOf }: Format): Conversations {
   const { placeOf, fileOf } = createPlaces({ root, folderName });
 
   const search = async (folder: string, mark: string, sinceMilliseconds: number) => {
     const isProof = (text: string) => entriesOf(parsed(text), 0).some((entry) => entry.kind === "received" && marksIn(entry.text).includes(mark));
     for (const { path } of await newestFirst(await placeOf(folder), sinceMilliseconds)) {
       const line = await findLastLine(path, mark, isProof);
-      if (line && !isSubagent(parsed((await readFirstLine(path)) ?? ""))) {
-        const arrivedAtMilliseconds = timeOf(parsed(line.text), 0);
-        return { conversation: basename(path, ending), position: `${line.start}:${arrivedAtMilliseconds}`, arrivedAtMilliseconds };
-      }
+      if (line && !isSubagent(parsed((await readFirstLine(path)) ?? ""))) return foundAt(path, line);
     }
     return null;
+  };
+
+  // The agent can show a receipt again, so only the first one tells the turn that gave the result.
+  const searchReceipt = async (receiptsIn: NonNullable<Format["receiptsOf"]>, folder: string, receipt: string, givenAtMilliseconds: number) => {
+    const isProof = (text: string) => receiptsIn(parsed(text), 0).some((entry) => entry.kind === "receipt" && entry.receipt === receipt);
+    const isTooOld = (text: string) => (timeIn(parsed(text)) ?? Infinity) < givenAtMilliseconds - disorderMilliseconds;
+    const found: Found[] = [];
+    for (const { path } of await newestFirst(await placeOf(folder), givenAtMilliseconds)) {
+      const line = await findFirstLine(path, receipt, isProof, isTooOld);
+      if (line) found.push(foundAt(path, line));
+    }
+    return found.toSorted((one, other) => one.arrivedAtMilliseconds - other.arrivedAtMilliseconds)[0] ?? null;
   };
 
   const exists = async (folder: string, conversation: string) => {
@@ -60,7 +78,7 @@ export function createConversations({ root, folderName, uselessWhenLong, isSubag
     for (const text of lines) {
       const line = parsed(text);
       time = timeOf(line, time);
-      entries.push(...worksOf(line, time), ...entriesOf(line, time));
+      entries.push(...worksOf(line, time), ...(receiptsOf?.(line, time) ?? []), ...entriesOf(line, time));
     }
     return { entries, position: `${end}:${time}`, startsAgain, hasMore };
   };
@@ -69,6 +87,7 @@ export function createConversations({ root, folderName, uselessWhenLong, isSubag
 
   return {
     exists,
+    ...(receiptsOf && { findReceipt: (folder, receipt, givenAtMilliseconds) => inTurn("queue", () => searchReceipt(receiptsOf, folder, receipt, givenAtMilliseconds)) }),
     find: (folder, mark, sinceMilliseconds) => inTurn("queue", () => search(folder, mark, sinceMilliseconds)),
     read: (folder, conversation, position) => inTurn("queue", () => readFrom(folder, conversation, position)),
     readPage: async (folder, conversation, position, direction) => readPage(await fileOf(folder, conversation), position, direction),
