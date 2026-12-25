@@ -265,7 +265,7 @@ In a server with a team, the `Board` button shows the cards of the [project](#pr
 
 Open a card to read, edit, comment on, move, approve or remove it, or to fix it in its place. Its history says who did what. It also says which bot started a run, if you didn't. The history of a card says when it entered or left an epic.
 
-Drag a card to another column, or onto a card to put it above that one. With the keyboard, the arrows go from card to card and Alt with an arrow moves the card. An open card has the `Column` list and the `Move up` and `Move down` buttons. Done has no order of its own, because it shows the newest first.
+Drag a card with a mouse or a pen to another column, or to another place in its column. An outline shows where it will land. `Esc`, or letting go outside of the columns, leaves it where it was. Near an edge the columns or the page scroll. With the keyboard, the arrows go from card to card and Alt with an arrow moves the card. An open card has the `Column` list and the `Move up` and `Move down` buttons. Done has no order of its own, because it shows the newest first.
 
 The filters above the columns narrow the cards by title or key, bot, priority and epic. The text filters when you stop typing, or as soon as you press Enter. The filters don't look at older cards of Done that you haven't loaded.
 
