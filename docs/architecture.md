@@ -1241,9 +1241,9 @@ The last rule protects a team that still runs. If someone opens a copy in anothe
 
 The server never closes an old terminal by itself. `POST /api/team/bots/ID/close-old-terminal` has the address and the creation of the terminal that the user saw. The server reads that terminal again, repeats the rules above, and refuses with `not_old_terminal` if one of them fails. After the close, a bot that was on opens again, and one that was off stays off.
 
-The Inbox and the row of the bot have the button. Its question names the bot and the terminal, and says that a turn may still be running there.
+The Inbox and the row of the bot have a button for this request. Its question names the bot and the terminal, and says that a turn may still be running there.
 
-A refused "Turn on" points to the terminal in the way. The page removes the refusal when that terminal closes, if it had seen it open and knows the terminals at that moment. A terminal without an agent isn't in the list of the page, so its refusal stays until the next press.
+A refused "Turn on" points to the terminal in the way. The page removes the refusal when that terminal closes. For that, the page must have seen the terminal open, and its list of terminals must be up to date. A terminal without an agent isn't in the list of the page, so its refusal stays until the next press.
 
 These old terminals aren't known either:
 
