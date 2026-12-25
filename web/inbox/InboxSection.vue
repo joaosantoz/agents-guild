@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, shallowRef, useTemplateRef, watch, watchEffect } from "vue";
+import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch, watchEffect } from "vue";
 import type { InboxView } from "../../contract/inbox.ts";
 import type { RoomView } from "../../contract/rooms.ts";
 import type { TeamState } from "../../contract/team.ts";
@@ -10,11 +10,11 @@ import { openTerminals, stillRefused, type Refused } from "../team/refused.ts";
 import { interruptionText } from "../team/text.ts";
 import InboxLine from "./InboxLine.vue";
 import { createNotices, type Notice } from "./new-items.ts";
-import { inboxNotices, pageTitle, shownLines, textsBelow, keyOf, type Action, type Place } from "./lines.ts";
-import { asksUser } from "./tabs.ts";
+import { inboxNotices, pageTitle, shownLines, textsBelow, type Action, type Place } from "./lines.ts";
+import { asksUser } from "./waits.ts";
 
 const { inbox, team, rooms, rows, areAgentsLive, now, ask } = defineProps<{ readonly inbox: InboxView | null; readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[]; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly now: number; readonly ask: Ask; readonly canOpen: (place: Place) => boolean }>();
-const emit = defineEmits<{ open: [place: Place]; look: [bot: number] }>();
+const emit = defineEmits<{ open: [place: Place]; look: [] }>();
 
 const sending = ref(false);
 const question = shallowRef<{ readonly line: string; readonly action: Action } | null>(null);
@@ -59,10 +59,10 @@ async function askPermission(): Promise<void> {
   permission.value = await Notification.requestPermission();
 }
 
-function goTo(line: string | null): void {
+async function goTo(line: string | null): Promise<void> {
   window.focus();
-  const bot = inbox?.lines.find((one) => keyOf(one) === line)?.bot;
-  if (bot !== undefined) emit("look", bot);
+  emit("look");
+  await nextTick();
   const row = [...(section.value?.querySelectorAll<HTMLElement>("[data-line]") ?? [])].find((one) => one.dataset["line"] === line) ?? section.value;
   row?.scrollIntoView({ block: "center" });
   row?.focus({ preventScroll: true });
@@ -72,7 +72,7 @@ function show({ title, body, tag, line }: Notice): void {
   const notification = new Notification(title, { body, tag });
   notification.addEventListener("click", () => {
     notification.close();
-    goTo(line);
+    void goTo(line);
   });
 }
 

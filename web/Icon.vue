@@ -1,0 +1,27 @@
+<script setup lang="ts">
+const paths = {
+  board: "M5 5h3v14H5zM10.5 5h3v9h-3zM16 5h3v5h-3z",
+  check: "M5 13l4.5 4.5L19 7",
+  close: "M7 7l10 10M17 7L7 17",
+  down: "M6 9l6 6 6-6",
+  forward: "M9 5l7 7-7 7",
+  inbox: "M5 5h14v14H5zM5 14h4l1.5 2h3l1.5-2h4",
+  list: "M6 5h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M9.5 5v14",
+  notes: "M7 4h7l4 4v12H7zM10 12h5M10 16h5",
+  pause: "M9 6v12M15 6v12",
+  plus: "M12 5v14M5 12h14",
+  search: "M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M16 16l4 4",
+  send: "M12 19V5M6 11l6-6 6 6",
+  terminal: "M6 5h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M8 10l2.5 2L8 14M12.5 15H16",
+  thinking: "M6 12h.01M12 12h.01M18 12h.01",
+  usage: "M6 19v-6M12 19V5M18 19v-9",
+} as const;
+
+export type IconName = keyof typeof paths;
+
+defineProps<{ readonly name: IconName }>();
+</script>
+
+<template>
+  <svg class="icon" :class="`is-${name}`" viewBox="0 0 24 24" aria-hidden="true"><path :d="paths[name]" /></svg>
+</template>

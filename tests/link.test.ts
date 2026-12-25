@@ -3,7 +3,7 @@ import test from "node:test";
 import { readableKeys } from "../web/terminals/keys.ts";
 import { isKey } from "../server/core/messages/keys.ts";
 import { automatic, followTerminal, type LinkOptions, type LinkStatus } from "../web/terminals/link.ts";
-import { layoutFor, nextTerminalOf, opened, panelOf, replaced } from "../web/terminals/open.ts";
+import { nextTerminalOf, opened, panelOf, replaced } from "../web/terminals/open.ts";
 import { documentWithStyleNonce } from "../web/terminals/styled.ts";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -141,7 +141,7 @@ test("the grid keeps as many terminals as it shows, without repeating one", () =
   const two = [terminal("a"), terminal("b")];
   assert.equal(opened(two, terminal("a"), 2), two);
   assert.deepEqual(opened(two, terminal("c"), 2).map(({ key }) => key), ["b", "c"]);
-  assert.deepEqual([layoutFor(1, 1), layoutFor(1, 2), layoutFor(2, 3), layoutFor(4, 1), layoutFor(4, 5)], [1, 2, 4, 4, 4]);
+  assert.deepEqual(opened([terminal("a")], terminal("b"), 1).map(({ key }) => key), ["b"]);
 });
 
 const maple = (address: string | null) => [{ id: 7, name: "maple", address }];

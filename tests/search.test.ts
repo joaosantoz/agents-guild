@@ -50,7 +50,7 @@ async function world(context: TestContext) {
     place, folder, file, clock, told,
     team: () => team,
     search: () => search,
-    board: () => createBoardPage({ store: team.board, pageStore: team.boardPage, works: team.works, waits: createCardWaits({ board: team.board, store: team.waits, onChange: () => undefined, now: () => 1 }), viewOf: () => ({ kind: "notKnown" }), onMessage: () => undefined, identityOf: () => null, command: { path: "", limitMilliseconds: 1 }, projects: team.store.projects, botsOf: team.store.bots, now: () => clock.now }),
+    board: () => createBoardPage({ team: "/t/bin/team", store: team.board, pageStore: team.boardPage, works: team.works, waits: createCardWaits({ board: team.board, store: team.waits, onChange: () => undefined, now: () => 1 }), viewOf: () => ({ kind: "notKnown" }), onMessage: () => undefined, identityOf: () => null, command: { path: "", limitMilliseconds: 1 }, projects: team.store.projects, botsOf: team.store.bots, now: () => clock.now }),
     direct: (text: string, ...to: readonly number[]) => team.queue.saveUserMessage({ project: 1, to, text }, (clock.now += 1)),
     inRoom: (text: string) => writeInRoom(team.rooms, 1, text, (clock.now += 1)),
     sql: (text: string) => writeIn(file("team.db"), text),

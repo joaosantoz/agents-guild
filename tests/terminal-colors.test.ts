@@ -34,7 +34,7 @@ test("every text color of the dark theme can be read on the black panel", () => 
 });
 
 test("text can be read on every shade, and quiet text on all but the one of a pressed button", () => {
-  const shades = ["page", "panel", "float", "control", "hover", "on"];
+  const shades = ["page", "panel", "float", "control", "hover", "on", "side", "inside", "bubble", "chosen"];
   for (const theme of ["light", "dark"] as const) {
     const unreadable = (name: string) => shades.filter((shade) => contrast(shadeOf(name, theme), shadeOf(shade, theme)) < 4.5);
     assert.deepEqual(unreadable("text"), []);
@@ -42,10 +42,17 @@ test("text can be read on every shade, and quiet text on all but the one of a pr
   }
 });
 
-test("every shade is declared in one place and has no color of its own", () => {
+test("the dark text of a message can be read on the color of every bot, in both themes", () => {
+  const [, text = assert.fail()] = /--on-bot: (#\w{6});/.exec(styles) ?? [];
+  const bots = Array.from(styles.matchAll(/^ {2}--(bot-\d): light-dark/gm), ([, name]) => name ?? assert.fail());
+  assert.equal(bots.length, 7);
+  assert.deepEqual(bots.flatMap((name) => (["light", "dark"] as const).filter((theme) => contrast(text, shadeOf(name, theme)) < 4.5).map((theme) => `${name} ${theme}`)), []);
+});
+
+test("every shade is declared in one place, and only a bot has a color of its own", () => {
   const rest = styles.replace(/:root,\n\.terminal \{[^}]*\}/, "");
-  assert.deepEqual(rest.match(/#[0-9a-f]{3,8}\b|light-dark/g), ["#000"]);
-  for (const [color] of styles.matchAll(/#[0-9a-f]{6}/g)) {
+  assert.deepEqual(rest.match(/#[0-9a-f]{3,8}\b|light-dark/g), ["#000", "#000"]);
+  for (const [color] of styles.replaceAll(/^ {2}--bot-\d:.*$/gm, "").matchAll(/#[0-9a-f]{6}/g)) {
     const parts = [1, 3, 5].map((start) => Number.parseInt(color.slice(start, start + 2), 16));
     assert.ok(Math.max(...parts) - Math.min(...parts) <= 6, color);
   }
@@ -54,6 +61,7 @@ test("every shade is declared in one place and has no color of its own", () => {
 test("every shade that a rule uses is declared", () => {
   const declared = new Set(Array.from(styles.matchAll(/^ {2}--(\w+):/gm), ([, name]) => name));
   const used = new Set(Array.from(styles.matchAll(/var\(--(\w+)\)/g), ([, name]) => name));
-  assert.deepEqual([...used].filter((name) => !declared.has(name)), []);
+  // The page gives these two to an element: the color of its bot and the size of a picture.
+  assert.deepEqual([...used].filter((name) => !declared.has(name)).toSorted(), ["bot", "size"]);
   assert.deepEqual([...declared].filter((name) => !used.has(name)), []);
 });

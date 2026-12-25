@@ -29,7 +29,7 @@ export function problemWithNote(text: string): string | null {
 const refused = (reason: string): NoteAnswer => ({ kind: "refused", reason: `${reason} Nothing was saved.` });
 const noNote = (note: number | null): NoteAnswer => ({ kind: "refused", reason: `There is no note ${note} in this project.` });
 
-export function createNoteCommand(store: NoteStore, now: () => number): (session: number, action: NoteAction) => NoteAnswer | null {
+export function createNoteCommand(store: NoteStore, now: () => number, team: string): (session: number, action: NoteAction) => NoteAnswer | null {
   function add(caller: NoteCaller, given: string): NoteAnswer | null {
     const text = given.trim();
     const problem = problemWithNote(text);
@@ -38,7 +38,7 @@ export function createNoteCommand(store: NoteStore, now: () => number): (session
     if (added.kind === "added") return { kind: "noteAdded", note: added.note };
     if (added.kind === "alreadyThere") return { kind: "noteAlreadyThere", note: added.note };
     if (added.kind === "removedByUser") return refused("The user removed a note with this text, so a bot can't add it again.");
-    if (added.kind === "tooMany") return refused(`You have ${added.active} active notes, and the limit is ${mostNotesOfBot}. Find an old one of yours with "team note list", and remove it with "team note remove NOTE".`);
+    if (added.kind === "tooMany") return { kind: "refused", reason: `You have ${added.active} active notes, and the limit is ${mostNotesOfBot}. Nothing was saved.\nTo find an old one of yours, run: ${team} note list\nTo remove it, run: ${team} note remove NOTE` };
     return null;
   }
 

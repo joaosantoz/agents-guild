@@ -31,27 +31,28 @@ export function effectOf({ kind, text }: RunResult, view: CardView | null): Resu
   return { end, write: view.hasCheck ? null : movedToDone(view) };
 }
 
-export function decideAnswer({ run, question, hasNewResult, key, presenceOf }: AnswerView, { question: asked, text }: Pick<AnswerRequest, "question" | "text">): AnswerToSend | AnswerRefusal {
+export function decideAnswer({ run, question, hasNewResult, key, presenceOf }: AnswerView, { question: asked, text }: Pick<AnswerRequest, "question" | "text">, team: string): AnswerToSend | AnswerRefusal {
   if (!run.needsUser || question.number !== asked) return { kind: "questionClosed" };
   if (hasNewResult) return { kind: "resultWaits" };
   const problem = problemWithBot(run.bot, { presenceOf }) ?? problemWithLongText("answer", text);
-  return problem ?? { kind: "send", text: answerText({ key, run: run.id, question: question.text, answer: withPlainLines(text) }) };
+  return problem ?? { kind: "send", text: answerText({ team, key, run: run.id, question: question.text, answer: withPlainLines(text) }) };
 }
 
 export type ResultsOptions = {
   readonly store: Pick<ResultStore, "giveResult" | "answerRun">;
+  readonly team: string;
   readonly hasReceipts: (agent: string) => boolean;
   readonly newReceipt: () => string;
   readonly now: () => number;
 };
 
-export function createResults({ store, hasReceipts, newReceipt, now }: ResultsOptions) {
+export function createResults({ store, team, hasReceipts, newReceipt, now }: ResultsOptions) {
   return {
     give: (session: number, { card, run, kind, text }: ResultRequest) => {
       const receipt = newReceipt();
       const given = store.giveResult({ session, card, run, kind, text, receipt }, (view) => decideResult(view, { card, text }, hasReceipts(view.agent)), now());
       return given.kind === "saved" ? { ...given, receipt } : given;
     },
-    answer: (key: CardKey, run: number, { request, ...asked }: AnswerRequest) => store.answerRun(key, run, request, (view) => decideAnswer(view, asked), now()),
+    answer: (key: CardKey, run: number, { request, ...asked }: AnswerRequest) => store.answerRun(key, run, request, (view) => decideAnswer(view, asked, team), now()),
   };
 }

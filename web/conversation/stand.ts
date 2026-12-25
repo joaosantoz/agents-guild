@@ -1,0 +1,22 @@
+import type { BotView } from "../../contract/team.ts";
+import type { AgentRow } from "../agents/rows.ts";
+import type { BotRow } from "../list/bot-row.ts";
+import { oldestWork } from "../team/background.ts";
+
+export type Stand = { readonly text: string; readonly time: string | null; readonly isWork: boolean; readonly canTurnOn: boolean };
+
+const withName: Readonly<Record<string, (name: string) => string>> = {
+  "Needs you": (name) => `${name} needs you`,
+  "Has a problem": (name) => `${name} has a problem`,
+  "Didn't start": (name) => `${name} didn't start`,
+  Off: (name) => `${name} is off.`,
+  "Not known": (name) => `It isn't known what ${name} does now.`,
+};
+
+// The line above the field. The time is apart, because a screen reader hears only the state.
+export function standOf(bot: BotView, { state, elapsed }: BotRow, agent: AgentRow | null, now: number): Stand {
+  const plain = { text: withName[state]?.(bot.name) ?? state, time: elapsed, isWork: false, canTurnOn: bot.state.kind === "off" };
+  if (state === "In the background") return { ...plain, text: `In the background · ${oldestWork(bot, now)?.name ?? ""}`, isWork: true };
+  const isAtRest = state === "Stopped" || state === "New answer";
+  return isAtRest ? { ...plain, text: "Stopped", time: agent?.elapsed ? `${agent.elapsed} ago` : null } : plain;
+}

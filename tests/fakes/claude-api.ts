@@ -15,6 +15,7 @@ const tool = (name: string, input: object): Block => ({ start: { type: "tool_use
 
 // A message with "in the background: sleep 3" makes the agent start that command and go on. Its end has an answer of its own.
 // "in the turn: sleep 3" makes it wait for the command.
+// The text of a card makes it run the first command of the result, exactly as the text has it.
 // "take 3 s" makes the answer take that long. "with a subagent: 3" starts a subagent whose answer takes 3 s.
 function blockFor(messages: readonly { readonly role: string; readonly content: unknown }[], hasTools: boolean): Block {
   const last = JSON.stringify(messages.findLast(({ role }) => role === "user")?.content ?? "");
@@ -23,6 +24,8 @@ function blockFor(messages: readonly { readonly role: string; readonly content: 
   if (hasTools && seconds && !last.includes('"tool_result"')) return tool("Agent", { description: "Made-up subagent", prompt: `answer after ${seconds} s`, subagent_type: "general-purpose", run_in_background: true });
   const [, held] = /in the turn: (sleep \d+)/.exec(last) ?? [];
   if (hasTools && held && !last.includes('"tool_result"')) return tool("Bash", { command: held, description: `Made-up ${held}` });
+  const [, result] = /\\n('[^']+' card result \S+ --run \d+ done) /.exec(last) ?? [];
+  if (hasTools && result && !last.includes('"tool_result"')) return tool("Bash", { command: `${result} "It works"`, description: "Made-up result" });
   const [, command] = /in the background: (sleep \d+)/.exec(last) ?? [];
   if (!hasTools || !command || last.includes('"tool_result"')) return plain("made-up answer");
   return tool("Bash", { command, description: `Made-up ${command}`, run_in_background: true });

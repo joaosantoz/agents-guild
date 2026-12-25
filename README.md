@@ -59,8 +59,8 @@ The server creates the folder of the team. Use a folder of its own, never the fo
 1. Press `New project`, give it a name and a prefix for its cards, such as `TRY`, and press `Create project`.
 2. Press `New bot`. Choose the agent `claude`, name the bot `maple` and give the whole path of its folder, which `echo ~/guild-trial/maple` prints. Press `Create bot`.
 3. Do the same for `biscuit`, with its own folder.
-4. Press `Turn on`. This starts a real Claude Code, which spends your plan. In a new folder, Claude Code may first ask if you trust it: press `Open`, choose `Yes, I trust this folder` and press Enter. Don't press Enter alone, because the option already marked closes Claude Code. If that happens, the app opens another terminal with the same question, so press `Go to new terminal` in the panel of the one that ended. If the agent ends 3 times in 10 minutes, the app stops opening it and the bot shows as off: press `Turn on`.
-5. Press `Write` and send a message to the bot.
+4. Press `Turn on`. This starts a real Claude Code, which spends your plan. In a new folder, Claude Code may first ask if you trust it: open the bot in the list, press `Terminal`, choose `Yes, I trust this folder` and press Enter. Don't press Enter alone, because the option already marked closes Claude Code. If that happens, the app opens another terminal with the same question, so press `Go to new terminal` in the panel of the one that ended. If the agent ends 3 times in 10 minutes, the app stops opening it and the bot shows as off: press `Turn on`.
+5. Open the bot in the list and send it a message.
 
 The page also shows the other agents of the same `hc`. `Stop` and the message box act on them for real.
 
@@ -88,7 +88,7 @@ The answer is one of these:
 
 The app holds a terminal when its box may have text that it doesn't know about: after a message that isn't confirmed, after `Stop` or an Esc or Ctrl+C typed in the terminal of the page, while it may have typed text or an open menu, and for a terminal that the server didn't see start, such as one that was already there when the server started. Look at the terminal and press `The box is empty`.
 
-A terminal has a message box only if it started as a configured agent, ends when the agent ends and has no label of another server. Otherwise the page says which of these is missing. The terminal of a bot of the team has no box either: use `Write`.
+A terminal has a message box only if it started as a configured agent, ends when the agent ends and has no label of another server. Otherwise the page says which of these is missing. The terminal of a bot of the team has no box either: write to it in its conversation.
 
 If a workspace or the connection stops answering, the app doesn't send what you type in a terminal, and the page shows which keys were left out. Keys typed in the two seconds before it noticed may still arrive. To find out, the app checks a workspace only around typing, a message or `Stop`.
 
@@ -96,19 +96,39 @@ If a workspace or the connection stops answering, the app doesn't send what you 
 
 The browser keeps what you write under a terminal, as plain text, until the server says that it was sent. If no answer comes, the box warns that the text may have been sent already, also after a reload. A text that nobody changes for 30 days is deleted.
 
-What you write to a bot of the team with `Write`, or to a room, is kept in the same way until the server says that the message was saved. If the answer was lost, you can send it again, also after a reload, and the message is saved only once. When the page is open in two tabs, each one keeps its own text and a reload shows the last one written. Removing the bot or the room deletes its text. A text of another team, or of a team before a copy was restored, is deleted after 30 days without a change. If the browser refuses to keep a text, the page says so.
+What you write to a bot of the team or to a room is kept in the same way until the server says that the message was saved. If the answer was lost, you can send it again, also after a reload, and the message is saved only once. When the page is open in two tabs, each one keeps its own text and a reload shows the last one written. Removing the bot or the room deletes its text. A text of another team, or of a team before a copy was restored, is deleted after 30 days without a change. If the browser refuses to keep a text, the page says so.
+
+## List of bots and rooms
+
+In a server with a team, the list at the left has the rooms and the bots of every [project](#projects). Press one to open its conversation. The second line of a bot says what it does now, the question that it asks you, its problem or its last message, and at the right is for how long or since when. A room shows its last message. The order never changes by itself.
+
+| Mark on the picture | Meaning |
+| --- | --- |
+| `?` | the bot needs you |
+| `!` | it has a problem |
+| a check | there is an answer or a message that you haven't seen |
+
+An answer counts as seen when its conversation shows it, in any browser. A room counts as seen in this browser when you open it.
+
+Above the list are the search and `+`, which creates a bot, a room, a project or a task. `Inbox` is the first row. The last one, `Other terminals`, has the workspaces and the agents that don't belong to a bot of the team. Below the list are `Board`, `Notes`, `Usage` and the button that pauses all messages. A page of these takes the place of the conversation, and its `X` brings the conversation back. A form that you close with `X` keeps its text until the page is reloaded.
+
+The arrows, Home and End go through the list, and Enter opens the row. The button at the top left makes the list narrow, with only the pictures. A narrow window does this by itself.
+
+Press the name above a conversation to open the profile. It has the job of the bot, its folder and the work that it left in the background, with the buttons to edit it, turn it off and remove it. The profile of a room has its bots and the buttons to rename and remove it.
+
+`Terminal` opens the terminal of the bot beside the conversation. It stays there when you open another bot. With `2` or `4` terminals at once, they take the place of the conversation until you go back to `1`.
 
 ## Projects
 
-In a server with a team, a list beside the name of the app chooses the project, when there are two or more. The bots, the rooms, `Board` and `Notes` then show only that project, and new bots and rooms are created in it. The bots of the other projects go on working.
+With two or more projects, each one has a heading in the list, which you can fold. A folded heading says how many rows it has, how many lines of the Inbox wait for you there, and if something is new.
 
-Beside the list, the page says how many lines of the Inbox wait for you in the other projects, and if a room there has a message that you haven't seen. The open list says it for each project. The tabs count only the project that you see, except for the agents that need attention.
+`Board`, `Notes` and `Usage` show one project at a time, the one of the open conversation. To see another one, press the name of the project above the page. New bots and rooms are created in that same project.
 
-A form, a conversation, a room or a card that you leave open goes away with its project and is there when you come back, with the text that you didn't send. The terminals don't change with the project. A reload opens the last project that you chose in this browser. Two tabs can show different projects.
+A reload opens the last conversation that you opened in this browser. Two tabs can have different conversations open.
 
 ## Inbox
 
-In a server with a team, the top of the page lists what waits for you in every project, and the title of the tab shows how many lines there are. Each line has the bot, since when it waits and the buttons that solve it. The tabs `Chats` and `Rooms` show how many of these lines come from each one, until the line leaves the list. A bot with messages that failed in both counts in both.
+In a server with a team, `Inbox` lists what waits for you in every project. Its row and the title of the tab show how many lines there are. Each line has the bot, since when it waits and the buttons that solve it.
 
 A bot gets a line when it:
 
@@ -120,29 +140,31 @@ A bot gets a line when it:
 
 When Claude Code reaches a limit of your plan, its bots wait for the hour when the limit ends and go on by themselves a few minutes later, one at a time. The messages that you send meanwhile wait too. `Try now` makes one bot try before that, and if it works the others follow. When Claude Code doesn't say the hour, the app tries at most every 15 minutes, and the list has one line for the agent, which isn't counted because you have nothing to do. If Claude Code asks in its terminal what to do about the limit, answer there: the app types nothing over a question.
 
-`Conversation` opens the conversation at the question, with the answer outlined. If the question is far back, the page looks through the last ten parts of the conversation and then says that it didn't find it. A question on a card opens the card. One in a room opens the room at the question, also when it is far back, and if the message isn't in the room anymore, the page says so and shows the newest ones. If the question belongs to another [project](#projects), the page changes to that project first.
+`Conversation` opens the conversation at the question, with the answer outlined. If the question is far back, the page looks through the last ten parts of the conversation and then says that it didn't find it. A question on a card opens the card. One in a room opens the room at the question, also when it is far back, and if the message isn't in the room anymore, the page says so and shows the newest ones.
 
 A question leaves the list when you answer in the same place, or when you press `Done`. The app doesn't see what you type in a terminal, so press `Done` after you answer there. For the same reason, a question that a bot asks in the answer to something you typed in its terminal isn't listed. A message that failed or was interrupted in a room has a button with the name of the room, which opens it at that message. `Send again` on a message that failed or was interrupted asks you first, because the bot may have done part of the work and may do it twice.
 
-Press `Notify me of new items` to get a notice of the system when something new reaches the Inbox. The browser asks for permission only then, and the Inbox works the same without it. The notice says which bot needs you and why, never the text of a message, and a click on it takes you to the line in the Inbox and to the project of that bot. Items that arrive within three seconds share one notice with their number, and two open tabs still show only one. Nothing appears while you are using the page, or for what was already in the Inbox when it opened. You turn the notices off in the settings of the browser.
+Press `Notify me of new items` to get a notice of the system when something new reaches the Inbox. The browser asks for permission only then, and the Inbox works the same without it. The notice says which bot needs you and why, never the text of a message, and a click on it takes you to the line in the Inbox. Items that arrive within three seconds share one notice with their number, and two open tabs still show only one. Nothing appears while you are using the page, or for what was already in the Inbox when it opened. You turn the notices off in the settings of the browser.
 
 ## Conversation
 
-In a server with a team, the `Conversation` button of a bot shows what was said in its last conversation, also when the bot is off. It opens at the end. Scroll up and the older parts load, and the line you are reading stays where it is.
+In a server with a team, the conversation of a bot shows what was said in the last one it had, also when the bot is off. It opens at the end. Scroll up and the older parts load, and the line you are reading stays where it is.
 
 New text appears within a few seconds. If you are reading above the end, the page doesn't move and shows a `New text below` button.
 
 Each text says where it came from: typed in the terminal, sent by you, by the app or by another bot, from a room, or written by the bot itself. A message that didn't finish also says its state, such as `Not confirmed` or `Failed`. A message that left the last part of the conversation keeps the state it had when it was read. The steps of a turn are closed in one line that you can open. The page shows it as plain text, so HTML and links in it do nothing. It shows only the start of a text over 64 KB and says how long the whole text is.
 
-`Reply` on a message opens the message field of the bot and quotes that message. The bot receives the quote, with its author, before your text, unless you press `Remove the quote`. A message sent with a quote shows its author and its first 200 characters, here and in the rooms. Press the quote to go to the original, which gets an outline. If it isn't in the part of the conversation that the page read, the page says so and shows its saved text. These texts have no `Reply` button: what the bot wrote in the middle of a turn, its answer to something typed in its terminal, and the request of the app to go on after an error.
+Enter sends what you wrote and Shift+Enter makes a new line. On a phone or tablet, Enter makes a new line and the button sends. A message that waits for the bot stays below the conversation, with the reason and the buttons to change that. The line above the field says what the bot is doing.
 
-Claude Code can end its answer and leave a command or a subagent running. While one runs, the row of the bot says `In the background`, with the name of the oldest one and for how long. The conversation lists them under the messages, and the question before `Turn off` or `Remove` lists them too, because this work may stop or go on without the bot. A work that ends only leaves the list. For Droid and Devin, and while the server can't tell or the page isn't connected, the conversation says that it isn't known.
+`Reply` on a message quotes it in your next one. The bot receives the quote, with its author, before your text, unless you press `Remove the quote`. A message sent with a quote shows its author and its first 200 characters, here and in the rooms. Press the quote to go to the original, which gets an outline. If it isn't in the part of the conversation that the page read, the page says so and shows its saved text. These texts have no `Reply` button: what the bot wrote in the middle of a turn, its answer to something typed in its terminal, and the request of the app to go on after an error.
+
+Claude Code can end its answer and leave a command or a subagent running. While one runs, the line above the field says `In the background`, with the name of the oldest one and for how long. The profile of the bot lists them, and the question before `Turn off` or `Remove` lists them too, because this work may stop or go on without the bot. A work that ends only leaves the list. For Droid and Devin, and while the server can't tell or the page isn't connected, the profile says that it isn't known.
 
 ## Rooms
 
-The `Rooms` tab has the rooms of the [project](#projects) that you chose. Create a room with its bots, write to it and read what they answer. You can rename it and change its bots later, and removing it asks you to confirm.
+A room belongs to a [project](#projects) and has some of its bots. Write to it and read what they answer. In its profile you can rename it and change its bots, and removing it asks you to confirm.
 
-Before you send, the page says which bots will answer. Each one spends a turn. If you press `Send` before that, nothing is sent yet, so read who will answer and press it again. Under the messages it says which bot is answering, which is next and which was passed over, with the reason.
+Before you send, the page says which bots will answer. Each one spends a turn. If you send before that, the message goes as soon as the page knows who will answer. If you change the text in the meantime, nothing is sent and the page says so. Under the messages it says which bot is answering, which is next and which was passed over, with the reason.
 
 `Reply` on a message quotes it in your next one. A name inside the quote calls nobody, so write the name of the bot that should answer.
 
@@ -157,8 +179,6 @@ When a bot answers and leaves a command or a subagent running, its message says 
 When that work ends, Claude Code can go on by itself and write the result. This text enters the room as a new message, which says `Continues its earlier answer` and quotes the first one. It can call other bots and ask you something, like any answer. If you or anyone else wrote to the bot in the same turn, the text stays only in the conversation, because it may be about that message. One answer can have up to 10 of these texts. The next ones are only in the conversation, and `Conversation` under the 10th opens it.
 
 The same happens after a direct message: the later text is in the conversation of the bot, and its question to you goes to the Inbox.
-
-The tab shows `new` when a room has a message that you haven't seen. The page remembers the tab that was open.
 
 ## Board
 
@@ -359,4 +379,4 @@ To see how often a test fails, give its file, its name and how many times to run
 npm run proof -- repeat tests/state.test.ts "the whole name of the test" 20
 ```
 
-The command waits for the end, prints the answer and the address of the run, and ends with an error if anything failed or wasn't noticed. The list and the answer are public when the repository is. It runs on Linux, and it can't run the tests whose names start with `real`. The page is built before the rules are broken, so a change in `web/` doesn't reach a test that opens the built page.
+The command waits for the end, prints the answer and the address of the run, and ends with an error if anything failed or wasn't noticed. GitHub can take minutes to show a run that it started, so the command waits up to 15 minutes for it to appear. After that it answers `not known`, with the address of the run, and ends with the code 3: look at that address later, and don't ask again, because that starts another run. The list and the answer are public when the repository is. It runs on Linux, and it can't run the tests whose names start with `real`. The page is built before the rules are broken, so a change in `web/` doesn't reach a test that opens the built page.

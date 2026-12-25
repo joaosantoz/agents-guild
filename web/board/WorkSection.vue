@@ -109,7 +109,7 @@ function talk(): void {
   const { work } = card;
   if (typeof work?.delivery !== "number") return;
   model.close();
-  showConversationOf({ id: work.bot.id, project: card.card.project }, { delivery: work.delivery, what: "message" });
+  showConversationOf(work.bot.id, { target: { delivery: work.delivery, what: "message" } });
 }
 
 async function turnOn(): Promise<void> {

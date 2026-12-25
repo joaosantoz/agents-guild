@@ -1,6 +1,6 @@
 import type { InboxLineView, InboxView } from "../../contract/inbox.ts";
 import { keyOf } from "./lines.ts";
-import { asksUser } from "./tabs.ts";
+import { asksUser } from "./waits.ts";
 
 export type Notice = { readonly title: string; readonly body: string; readonly tag: string; readonly line: string | null };
 export type Seen = { readonly team: string; readonly inbox: InboxView; readonly nameOf: (bot: number) => string | null };

@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { suite, test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
+import { endGroup } from "./ending.ts";
 import { realHc } from "./sessions.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -13,7 +14,12 @@ const real = `test("real hc: biscuit", { skip: process.env.AGENTS_GUILD_WITHOUT_
 
 function repository(context: TestContext) {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), "agents-guild-changed-")));
-  context.after(() => rmSync(folder, { recursive: true }));
+  const started: ChildProcess[] = [];
+  // A test that reaches its limit still waits for its command, and that would keep this file open and stop the ones after it.
+  context.after(async () => {
+    await Promise.all(started.map(endGroup));
+    rmSync(folder, { recursive: true });
+  });
   const write = (path: string, text: string) => {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     writeFileSync(join(folder, path), text);
@@ -34,7 +40,8 @@ function repository(context: TestContext) {
   const stoppedAt = (text: string, ...files: readonly string[]) =>
     new Promise<{ code: number | null; answer: string }>((resolve) => {
       const { NODE_TEST_CONTEXT: _, ...environment } = process.env;
-      const child = spawn(process.execPath, [join(folder, "scripts/changed.ts"), ...files], { cwd: folder, env: environment, stdio: ["ignore", "pipe", "pipe"] });
+      const child = spawn(process.execPath, [join(folder, "scripts/changed.ts"), ...files], { cwd: folder, env: environment, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+      started.push(child);
       let answer = "";
       [child.stdout, child.stderr].forEach((stream) => stream.on("data", (data) => void (answer += data)));
       const look = setInterval(() => {
@@ -42,6 +49,7 @@ function repository(context: TestContext) {
         clearInterval(look);
         child.kill("SIGTERM");
       }, 20);
+      look.unref();
       child.on("close", (code) => {
         clearInterval(look);
         resolve({ code, answer });
