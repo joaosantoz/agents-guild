@@ -1,7 +1,7 @@
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { formatAddress, parseAddress } from "../../core/ports/address.ts";
 import type { DeliveryRules } from "../../core/ports/deliveries.ts";
-import type { BotStop, StoppedBy } from "../../core/ports/bot-orders.ts";
+import type { BotStop, KeptOff, StoppedBy } from "../../core/ports/bot-orders.ts";
 import type { AppOffReason, BotSession, OffReason, SessionStore, ToldCommand } from "../../core/ports/sessions.ts";
 import type { Session } from "../../core/ports/terminals.ts";
 import type { Deliveries } from "./deliveries.ts";
@@ -93,6 +93,15 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
     return session;
   };
 
+  function keepOff(bot: number, order: number): KeptOff {
+    const saved = one("select is_on, off_by, off_reason, removing_ms from bot where id = ? and removed_ms is null", bot);
+    if (!saved) return "notFound";
+    if (saved["removing_ms"] !== null) return "beingRemoved";
+    if (saved["is_on"] === 1 || !one("select 1 from bot_order where id = ? and bot = ? and kind = 'stop'", order, bot)) return "changed";
+    if (saved["off_by"] === null) return saved["off_reason"] === null ? "kept" : "changed";
+    return change("update bot set off_by = null where id = ? and off_by = ?", bot, order) ? "kept" : "changed";
+  }
+
   return {
     bots: () => database.prepare("select id from bot where removed_ms is null order by id").all().map(({ id }) => Number(id)),
 
@@ -155,6 +164,8 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
     turnOff: (bot, reason, nowMilliseconds) => inTransaction(database, () => turnOff(bot, reason, nowMilliseconds)),
 
     stopAsBot: (...stop) => inTransaction(database, () => stopAsBot(...stop)),
+
+    keepOff: (bot, order) => inTransaction(database, () => keepOff(bot, order)),
 
     ordersOf: (bot, count) => {
       if (!one("select 1 from bot where id = ? and removed_ms is null", bot)) return null;

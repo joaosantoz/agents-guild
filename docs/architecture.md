@@ -768,6 +768,9 @@ While [the model of the bot changes](#model-of-a-bot), a stop can't close the te
 - **The reason is required** and has up to 500 characters. Only the user reads it, as plain text. The bots with a message waiting for the stopped one are told once who stopped it, without the reason.
 - **`bot.off_by` has the stop that turned the bot off.** The state of the bot then brings who stopped it, when and why, and the Inbox has an `off` line. The column is cleared when the bot is turned on, when the user turns it off, also if it was already off, when the app turns it off and when its removal starts.
 - **`GET /api/team/bots/:id/orders` gives the last 5 stops of a bot.** They stay when one of the two bots is removed, with the last name that it had.
+- **`lastOrder`, in `GET /api/board/bots/:id/permissions`, is the last bot that this one turned off,** with its name of now, or null.
+- **`POST /api/team/bots/:id/keep-off` puts the choice of the user in the place of the stop.** Only the page sends it, with the number of the stop that it showed. One transaction reads that the bot is still off because of that stop. If the bot was turned on or stopped again, or the app turned it off, the answer is 409 and nothing changes. The second of two equal requests succeeds too.
+- **The `off` line of the Inbox says how many cards, messages and rooms wait for a bot that another stopped.** It counts the deliveries of its queue in the state `waiting`. Those of a card count as the card, and those of a room as the room. A message in doubt doesn't count.
 
 There is no limit on how many bots a bot can stop, because a stop may be an emergency. As for every command, a program of the same user can [speak as another bot](#how-a-bot-writes-to-another): the permission prevents mistakes, and doesn't hold a program that lies.
 

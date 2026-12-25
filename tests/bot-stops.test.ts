@@ -5,9 +5,13 @@ import test, { type TestContext } from "node:test";
 import type { BotOrdersAnswer } from "../contract/team.ts";
 import { readMigrations } from "../server/adapters/sqlite/migrations.ts";
 import { TerminalsError } from "../server/core/ports/terminals.ts";
+import { createBoard } from "../server/core/team/board.ts";
+import { createRuns } from "../server/core/team/run-start.ts";
+import { writeInRoom } from "./room-messages.ts";
 import { createStopCommand } from "../server/core/team/stop-command.ts";
 import { botOperatorRoutes } from "../server/http/bot-starts.ts";
 import type { Answer } from "../server/http/routes.ts";
+import { teamRoutes } from "../server/http/team.ts";
 import { place } from "./bot-start-world.ts";
 import { runAs, sessions as openSessions, teamIn } from "./command-team.ts";
 import { deliveringWorld } from "./delivering-world.ts";
@@ -182,7 +186,7 @@ test("the Inbox has a line since the stop, also when the terminal closed later, 
   clock.now += 5000;
   await sessions().look(biscuit);
   const off = () => team().inbox.troubles(clock.now).off;
-  assert.deepEqual([team().sessions.bot(biscuit)?.session, off()], [null, [{ bot: biscuit, reason: "stopped by a bot", sinceMilliseconds }]]);
+  assert.deepEqual([team().sessions.bot(biscuit)?.session, off()], [null, [{ bot: biscuit, reason: "stopped by a bot", waiting: { cards: 0, messages: 0, rooms: 0 }, sinceMilliseconds }]]);
   await sessions().turnOff(biscuit);
   assert.deepEqual(off(), []);
 });
@@ -200,6 +204,74 @@ test("the last 5 stops come newest first, with the name of now, also of a bot th
   assert.deepEqual(found.map(({ id }) => id), [6, 5, 4, 3, 2]);
   assert.deepEqual(found[0], { id: 6, kind: "stop", author: { bot: maple, name: "willow" }, reason, atMilliseconds: clock.now });
   assert.deepEqual([team().sessions.ordersOf(cedar, 5), team().sessions.ordersOf(maple, 5)], [[], null]);
+});
+
+test("Keep it off puts the mark of the user in the place of the stop that the page showed, also when it is asked twice", async (context) => {
+  const { stopBot, team, orders, state } = await stopping(context);
+  await stopBot(biscuit);
+  const keep = (order: number, bot = biscuit) => team().sessions.keepOff(bot, order);
+  assert.deepEqual([keep(9), keep(1, cedar), keep(1, 9)], ["changed", "changed", "notFound"]);
+  assert.equal(team().sessions.bot(biscuit)?.stoppedBy?.order, 1);
+  const route = teamRoutes({ keepOff: (bot: number, order: number) => team().sessions.keepOff(bot, order) } as never, {} as never).find(({ pattern }) => pattern === "/api/team/bots/:id/keep-off");
+  const ask = async (id: string, body: unknown) => ((await route?.answer({ parameters: { id }, body } as never)) as Answer | undefined)?.status;
+  assert.deepEqual([await ask("2", {}), await ask("2", { order: "1" }), await ask("2", { order: 9 }), await ask("9", { order: 1 })], [400, 400, 409, 404]);
+  assert.deepEqual([await ask("2", { order: 1 }), await ask("2", { order: 1 })], [204, 204]);
+  team().sessions.turnOff(cedar, null, 5);
+  assert.equal(keep(1, cedar), "changed");
+  assert.deepEqual([state(biscuit), orders().length], [{ kind: "off", reason: null }, 1]);
+});
+
+test("Keep it off is refused, and changes nothing, when the bot changed after the page showed it", async (context) => {
+  const later: readonly [string, (world: Awaited<ReturnType<typeof stopping>>) => unknown, string][] = [
+    ["it was turned on", ({ openBot }) => openBot(biscuit), "changed"],
+    ["it was turned on and stopped again", async ({ openBot, stopBot }) => (openBot(biscuit), stopBot(biscuit)), "changed"],
+    ["the app turned it off", ({ team }) => team().sessions.turnOff(biscuit, "conversation not opened", 5), "changed"],
+    ["its removal started", ({ team }) => team().sessions.startRemoval(biscuit, 5), "beingRemoved"],
+  ];
+  for (const [name, change, answer] of later) {
+    const world = await stopping(context);
+    await world.stopBot(biscuit);
+    await change(world);
+    const before = world.rows("select * from bot where id = 2");
+    assert.equal(world.team().sessions.keepOff(biscuit, 1), answer, name);
+    assert.deepEqual(world.rows("select * from bot where id = 2"), before, name);
+  }
+});
+
+test("the last bot that one turned off is told to its profile, with the name of now", async (context) => {
+  const { stopBot, team, clock } = await stopping(context);
+  const last = (bot: number) => team().board.permissions(bot)?.lastOrder;
+  assert.equal(last(maple), null);
+  await stopBot(biscuit);
+  clock.now += 1000;
+  await stopBot(cedar);
+  team().store.renameBot(cedar, "willow");
+  assert.deepEqual([last(maple), last(cedar)], [{ kind: "stop", on: { bot: cedar, name: "willow" }, atMilliseconds: clock.now }, null]);
+});
+
+test("the Inbox counts the cards, messages and rooms that wait for a bot that another stopped, and only for that one", async (context) => {
+  const { stopBot, team, clock, fromUser, fromBot, look, advance, states: saved, terminals } = await stopping(context);
+  const off = () => team().inbox.troubles(clock.now).off;
+  terminals.onSend = async () => ({ kind: "unconfirmed" });
+  fromUser("in doubt", biscuit);
+  await look(biscuit);
+  await advance(60_000);
+  await look(biscuit);
+  await stopBot(biscuit);
+  fromUser("one", biscuit);
+  fromBot(cedar, biscuit);
+  assert.equal(team().rooms.createRoom({ project: 1, name: "plans", members: [maple, biscuit] }, clock.now).kind, "created");
+  writeInRoom(team().rooms, 1, "@biscuit one", clock.now);
+  const created = createBoard(team().board, () => clock.now).create({ kind: "user" }, { project: 1, title: "Example", details: "", doneWhen: "", priority: null, cardKind: null, bot: biscuit, ideaOf: null });
+  assert.equal(created.kind, "created");
+  const key = { project: 1, number: 1 };
+  const last = team().board.history(key).at(-1) ?? assert.fail();
+  const start = { request: crypto.randomUUID(), version: team().board.card(key)?.version ?? 0, lastLine: { source: last.source, id: last.id }, check: null, missing: null };
+  assert.equal(createRuns(team().board, () => clock.now, () => null, "/t/bin/guild").start(key, start).kind, "started");
+  assert.deepEqual(off()[0]?.waiting, { cards: 1, messages: 2, rooms: 1 });
+  assert.deepEqual(saved(), ["unconfirmed", "waiting", "waiting", "waiting", "waiting"]);
+  team().sessions.turnOff(cedar, "terminal closed", clock.now);
+  assert.deepEqual(off().map(({ bot, waiting }) => [bot, waiting !== undefined]), [[biscuit, true], [cedar, false]]);
 });
 
 test("only the page gives the permission, which stays after a restart and leaves with the bot, and a restored copy opens without it", async (context) => {

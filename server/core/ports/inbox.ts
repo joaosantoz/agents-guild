@@ -1,3 +1,4 @@
+import type { WaitingFor } from "./bot-orders.ts";
 import type { OffReason } from "./sessions.ts";
 
 export type UserRules = {
@@ -34,7 +35,8 @@ export type EndedBadly = {
 
 export type SavedTroubles = {
   readonly ended: readonly EndedBadly[];
-  readonly off: readonly { readonly bot: number; readonly reason: OffReason; readonly sinceMilliseconds: number }[];
+  // `waiting` comes only with "stopped by a bot".
+  readonly off: readonly { readonly bot: number; readonly reason: OffReason; readonly waiting?: WaitingFor; readonly sinceMilliseconds: number }[];
   readonly pairs: readonly { readonly bot: number; readonly other: number; readonly sinceMilliseconds: number }[];
   readonly longWaits: readonly { readonly bot: number; readonly delivery: number; readonly sinceMilliseconds: number }[];
 };
