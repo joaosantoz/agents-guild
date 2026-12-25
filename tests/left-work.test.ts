@@ -42,6 +42,7 @@ test("an answer has the works that began in its turn and still ran at its end, t
     "a work of the turn that a notice began": [[mine, ...command("a"), ends, notice("a"), began, ...command("b"), ends], [["a", "command", "work a", 2]]],
     "a notice of an old work in the middle": [[claude.received(header("zero")), ...command("old"), ends, mine, notice("old"), ...command("a"), ends], [["a", "command", "work a", 2]]],
     "a command without a description": [[mine, ...command("a", 2, { command: "SECRET" }), ends], [["a", "command", null, 2]]],
+    "a subagent that began again": [[mine, calls("s", { description: "a message" }), answered("s", { success: true, resumedAgentId: "a" }, 2), ends], [["a", "subagent", null, 2]]],
     "a status that isn't known": [[mine, ...command("a"), notice("a", "other"), ends], []],
     "a format that isn't known": [[mine, ...command("a"), answered("z", { backgroundTaskId: 7 }, 3), ends], []],
   };
