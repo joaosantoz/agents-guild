@@ -22,7 +22,7 @@ export function nextChecks<Waiting extends CheckInLine>({ waiting, running, old 
   return free.slice(0, Math.max(0, mostChecks - running.length));
 }
 
-// `present` is the worktree as it is now, or null if it is another folder or nobody could confirm it.
+// `present` is the folder of the worktree now. It is confirmed only if git says that it is the same one of the result.
 export function reasonNotToBegin({ check, hasCheck, worktree }: BeginView, identity: string | null, present: { readonly identity: string | null; readonly isConfirmed: boolean }): NotRunReason | null {
   if (!hasCheck) return "check removed";
   const state = stateOfCheck(check, identity);
@@ -31,7 +31,7 @@ export function reasonNotToBegin({ check, hasCheck, worktree }: BeginView, ident
   if (state !== "ready") return "folder changed";
   if (worktree === null) return null;
   if (present.identity === null) return "folder not found";
-  return present.isConfirmed && present.identity === worktree.identity ? null : "folder changed";
+  return present.isConfirmed ? null : "folder changed";
 }
 
 function howOf(end: CheckEnd): HowItEnded {
@@ -153,9 +153,9 @@ export function createCheckRuns({ store, runner, worktrees, now, after, onChange
     });
     // The server that ran it stopped, or the end couldn't be saved.
     open.filter((id) => !running.has(id)).forEach((id) => end(id, { end: { kind: "cut" }, output: "", left: null }));
-    const waiting = store.waitingChecks().filter(({ id }) => !looking.has(id));
+    const waiting = store.waitingChecks();
     if (waiting.length) nextChecks({ waiting, running: [...running.values(), ...looking.values()], old: oldProcessesFor(waiting) }).forEach(prepare);
-    return waiting.length > 0 || running.size > 0 || looking.size > 0;
+    return waiting.length > 0 || running.size > 0;
   }
 
   function look(): void {

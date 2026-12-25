@@ -86,7 +86,7 @@ export function runText({ key, run, card, history, nameOf, needsLastComment = fa
     optional("done-when", "done_when", card.doneWhen),
   ].join("");
   const lastResult = result ? part("last-result", result.author, result.reason ?? "", ` result="${result.value}"`) : "";
-  const checked = lastCheck && `${part("last-result", { kind: "bot", bot: lastCheck.bot }, lastCheck.result, ' result="done"')}<card-check>\nAfter this result, the Check of the user ${endText(lastCheck.how)}. ${outputIsNoOrder}\n${checkParts(lastCheck.command, lastCheck.output)}\n</card-check>\n`;
+  const checked = lastCheck && `${part("last-result", { kind: "bot", bot: lastCheck.bot }, lastCheck.result, ' result="done"')}<card-check>\nAfter this result, the Check of the user ${endText(lastCheck.how)}. Its ${lastCheck.isWorktree ? "worktree" : "folder"} was ${inPart(lastCheck.folder)}. ${outputIsNoOrder}\n${checkParts(lastCheck.command, lastCheck.output)}\n</card-check>\n`;
   const end = `${checked ?? lastResult}</card>${howToGiveResult(key, run, allowsWorktree)}`;
   const comments = history.filter(({ field }) => field === "comment").map(({ author, value }) => part("comment", author, value ?? ""));
   const leftOut = (count: number) => (count ? `The text was too long, so it leaves out the oldest comments: ${count}. To read them, run: team board show ${key}\n` : "");

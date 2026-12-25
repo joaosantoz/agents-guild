@@ -26,7 +26,7 @@ export type OldProcess = CheckInLine & { readonly process: CheckProcess };
 
 export type BeginView = { readonly check: SavedCheck; readonly hasCheck: boolean; readonly botFolder: string; readonly worktree: WorktreePlace | null };
 
-export type LastCheck = { readonly how: HowItEnded; readonly command: string; readonly output: string; readonly result: string; readonly bot: number };
+export type LastCheck = { readonly how: HowItEnded; readonly command: string; readonly folder: string; readonly isWorktree: boolean; readonly output: string; readonly result: string; readonly bot: number };
 
 // The last Check of a run. `card` is the id of the card in the database, and `how` is null until the Check ends.
 export type SavedCheckRun = {

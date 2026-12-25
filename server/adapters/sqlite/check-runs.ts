@@ -112,11 +112,11 @@ function savedCheckRunOf(row: Row): SavedCheckRun {
 export function lastCheckOf(database: DatabaseSync, card: number): LastCheck | null {
   const row = database
     .prepare(
-      `select check_run.*, card_check.command, card_result.text, card_run.bot from check_run join card_run on card_run.id = check_run.run join card_check on card_check.id = check_run.saved_check join card_result on card_result.id = check_run.result
+      `select check_run.*, card_check.command, ${placed}, card_result.text, card_run.bot from check_run join card_run on card_run.id = check_run.run join card_check on card_check.id = check_run.saved_check join card_result on card_result.id = check_run.result
       where check_run.id = (select max(id) from check_run where run = (select max(id) from card_run where card = ?)) and check_run.ended_ms is not null and check_run.was_returned = 0 and check_run.state <> 'passed'`,
     )
     .get(card);
-  return row ? { how: howItEnded(row), command: String(row["command"]), output: String(row["output"]), result: String(row["text"]), bot: Number(row["bot"]) } : null;
+  return row ? { how: howItEnded(row), command: String(row["command"]), folder: String(row["folder"]), isWorktree: row["is_worktree"] === 1, output: String(row["output"]), result: String(row["text"]), bot: Number(row["bot"]) } : null;
 }
 
 const lineOf = (row: Row) => ({ id: Number(row["id"]), card: Number(row["card"]), folder: String(row["folder"]) });

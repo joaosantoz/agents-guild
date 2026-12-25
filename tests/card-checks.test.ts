@@ -235,13 +235,15 @@ test("the routes write a Check only with the token and the origin of the page, a
 });
 
 test("the user allows a worktree only in the top folder of a repository, and it belongs to that saved Check", async (context) => {
-  const { checks, folder, save, history, team } = await place(context);
+  const { checks, folder, save, history, team, board } = await place(context);
   assert.equal(save({ allowsWorktree: true }), "notARepository");
   mkdirSync(join(folder, ".git"));
   const { place: seen } = checks.open(key) ?? assert.fail();
   assert.ok(seen.kind === "folder" && seen.isRepository);
   assert.equal(save({ allowsWorktree: true }), "saved");
   assert.deepEqual([checks.open(key)?.check?.allowsWorktree, team.board.history(key).at(-1)?.reason], [true, "It may run in a worktree of the bot"]);
+  const shown = createBoardCommand(team.board, board)(1, { kind: "showCard", card: "1" });
+  assert.match(shown && shown.kind !== "refused" ? boardText(shown) : "", /or at the worktree that you say with --worktree/);
   assert.equal(save({ seen: 1, command: "b" }), "saved");
   assert.deepEqual([checks.open(key)?.check?.allowsWorktree, team.board.check(key)?.id, history().length], [false, 2, 3]);
 });

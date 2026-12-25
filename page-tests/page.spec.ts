@@ -620,6 +620,7 @@ test("a worktree is offered only for a repository, and the page says where the C
   await expect(check).toContainText("Work in a worktree isn't checked.");
   mkdirSync(`${team.folder}/maple/.git`);
   await page.reload();
+  await page.getByRole("button", { name: "Board" }).click();
   await page.getByRole("button", { name: /Paint the lighthouse/ }).click();
   await check.getByRole("button", { name: "Change…" }).click();
   const box = dialog.getByRole("checkbox", { name: "Also in a worktree of this repository" });

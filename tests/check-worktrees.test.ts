@@ -65,11 +65,16 @@ test("a folder that isn't a worktree of this repository is refused", async (cont
 });
 
 test("the link has to hold in both directions", async (context) => {
-  const { root, tree, find } = place(context);
+  const { root, git, repository, tree, find } = place(context);
   const link = readFileSync(join(tree, ".git"), "utf8");
   mkdirSync(join(root, "claims"));
   writeFileSync(join(root, "claims", ".git"), link);
   assert.equal(await find(join(root, "claims")), "notAWorktree", "git doesn't list it");
+  const inside = join(repository, "inside");
+  git("worktree", "add", "-q", "--detach", inside);
+  assert.equal(await find(inside), inside);
+  rmSync(join(inside, ".git"));
+  assert.equal(await find(inside), "notAWorktree", "without its link, git takes it for a folder of the repository");
   rmSync(join(tree, ".git"));
   assert.equal(await find(tree), "notAWorktree", "git lists it as prunable, and it doesn't point back");
   const other = repositoryIn(join(root, "two"));
@@ -182,6 +187,7 @@ test("a permission that the user takes out during the run counts only for the ne
   await world.done();
   assert.equal(world.last().request.folder, world.folders[0]);
   await world.last().end({ kind: "cut" });
+  assert.ok(world.team().board.check(cardKey())?.allowsWorktree === false);
   assert.equal(world.runAgain(), "worktreeNotAllowed");
   assert.equal(world.commands.length, 1);
   world.saveCheck("npm run lint", 1, 1, true);
@@ -195,7 +201,10 @@ test("two cards with two worktrees of the same repository are checked at the sam
   world.gives("done", "One", { run: 1, card: 1, worktree: world.treeOf(1) });
   await world.ends(complete);
   await world.receives();
-  await world.done(2);
+  world.gives("done", "Two", { run: 2, card: 2, worktree: world.treeOf(2) });
+  await world.ends(complete);
+  world.checks().look();
+  await world.settle();
   assert.deepEqual(world.commands.map(({ request }) => request.folder), world.folders);
   assert.deepEqual(world.checkStates(), ["running", "running"]);
 });
@@ -259,6 +268,15 @@ test("every message of a run shows how to say the worktree, only when the user a
   assert.match(texts(silent.rows).at(-1) ?? "", /You ended your turn without a result[^]*--worktree/);
   const without = await checking(context);
   texts(without.rows).forEach((text) => assert.doesNotMatch(text, /worktree/));
+});
+
+test("a new start says where the last Check ran", async (context) => {
+  const world = await inWorktree(context);
+  await world.done();
+  world.begins();
+  await world.last().end({ kind: "cut" });
+  world.startCard(1);
+  assert.match(texts(world.rows).at(-1) ?? "", new RegExp(`After this result, the Check of the user was interrupted.* Its worktree was ${world.folders[0]}\\.`));
 });
 
 test("the page says before the click where the Check runs again", async (context) => {

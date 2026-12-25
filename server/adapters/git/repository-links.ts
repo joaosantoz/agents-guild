@@ -2,7 +2,6 @@ import { execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { promisify } from "node:util";
 import type { RepositoryLinks } from "../../core/ports/check-worktrees.ts";
-import { environmentOf } from "../checks/runner.ts";
 
 const run = promisify(execFile);
 const longestCall = 10_000;
@@ -18,7 +17,7 @@ function realPath(path: string): string | null {
 }
 
 export function createRepositoryLinks({ environment, limitMilliseconds = longestCall }: { readonly environment: NodeJS.ProcessEnv; readonly limitMilliseconds?: number }): RepositoryLinks {
-  const env = environmentOf(environment);
+  const env = Object.fromEntries(Object.entries(environment).filter(([name]) => !name.startsWith("GIT_")));
 
   async function git(folder: string, ...words: readonly string[]): Promise<string> {
     const { stdout } = await run("git", ["-C", folder, ...quiet, ...words], { cwd: "/", env, timeout: limitMilliseconds, killSignal: "SIGKILL", maxBuffer: mostOutput });
@@ -31,11 +30,8 @@ export function createRepositoryLinks({ environment, limitMilliseconds = longest
   }
 
   async function isListed(repository: string, worktree: string): Promise<boolean> {
-    const blocks = (await git(repository, "worktree", "list", "--porcelain", "-z")).split("\0\0").map((block) => block.split("\0"));
-    return blocks.some((fields) => {
-      const path = fields.find((field) => field.startsWith("worktree "))?.slice("worktree ".length);
-      return path !== undefined && realPath(path) === worktree;
-    });
+    const lines = (await git(repository, "worktree", "list", "--porcelain")).split("\n").filter((line) => line.startsWith("worktree "));
+    return lines.some((line) => realPath(line.slice("worktree ".length)) === worktree);
   }
 
   return {

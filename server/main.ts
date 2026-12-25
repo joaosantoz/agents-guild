@@ -66,7 +66,7 @@ import { createAccess, startServer } from "./http/server.ts";
 import { applicationStateOf, createStateSource } from "./http/state.ts";
 import { noteRoutes } from "./http/notes.ts";
 import { restoreRoutes } from "./http/restores.ts";
-import { createCheckRunner } from "./adapters/checks/runner.ts";
+import { createCheckRunner, environmentOf } from "./adapters/checks/runner.ts";
 import { createRepositoryLinks } from "./adapters/git/repository-links.ts";
 import { createCardChecks } from "./core/team/card-checks.ts";
 import { type CheckWorktrees, createCheckWorktrees } from "./core/team/check-worktrees.ts";
@@ -290,7 +290,7 @@ async function start(path: string, development: Development | null): Promise<voi
   const programs = programsOf(configured);
   const checkRunner = createCheckRunner({ environment: process.env });
   const checkWorktrees = team && configuration.team && createCheckWorktrees({
-    links: createRepositoryLinks({ environment: process.env }),
+    links: createRepositoryLinks({ environment: environmentOf(process.env) }),
     runner: checkRunner,
     botFolders: () => team.store.projects().flatMap(({ id }) => team.store.bots(id).map(({ folder }) => folder)),
     teamFolder: configuration.team.folder,
