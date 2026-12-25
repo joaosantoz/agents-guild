@@ -1,16 +1,19 @@
-import type { BoardListAnswer, CardAnswer, CardChangeView, CardDetailsView, CardLabel } from "../../contract/board.ts";
+import type { BoardListAnswer, CardAnswer, CardChangeView, CardDetailsView, CardLabel, CardLineView, ChangeWaitRequest, ConfirmDoneRequest, WaitedCardView } from "../../contract/board.ts";
 import type { CheckAnswer, RemoveCheckRequest, RunCheckRequest, SaveCheckRequest, StopCheckRequest } from "../../contract/checks.ts";
 import type { AnswerRunRequest, CancelRunRequest, StartCardRequest } from "../../contract/work.ts";
 import { type CheckReading, nextCheck } from "./check-text.ts";
 import { changesOf, type Draft, draftOf, type Field, type Fields, followed, seen, taken, touched, written } from "./draft.ts";
 import type { Move } from "./moves.ts";
 import type { BoardRequests, Sent } from "./requests.ts";
+import { waitRefusal } from "./wait-list.ts";
 import { canCancel, questionOf, type Step } from "./work.ts";
 
 const doneShownFirst = 20;
 const doneShownMore = 50;
+const doneToWaitFor = 50;
 const noAnswer = "The server didn't answer, so the app doesn't know if it was saved. Look at the card before you try again.";
 const changedSince = "This card changed since you read it. Nothing was done. Look at it, and try again.";
+const otherChanged = "The other card changed since you read it. Nothing was confirmed. Look at it, and try again.";
 const changedWhileWriting = "This card changed since you read it. Nothing was saved. Look at the present text, and save again to write yours over it.";
 const checkChanged = "The Check changed. Read it and start again.";
 const notKnownIfStopped = "The server didn't answer, so the app doesn't know if the Check stopped. Look at the card before you try again.";
@@ -33,6 +36,8 @@ type CardNotes = {
   readonly answer: { readonly text: string; readonly question: string | null };
   readonly missing: string;
   readonly isSendingBack: boolean;
+  // The card that is being added to the ones that this card waits for.
+  readonly wait: { readonly text: string; readonly problem: string };
   readonly sentToBot: Written | null;
   readonly problem: string;
   readonly isSending: boolean;
@@ -40,7 +45,7 @@ type CardNotes = {
 
 export type Opened = CardAnswer & CardNotes & { readonly check: CheckReading; readonly number: number; readonly lastReadChange: number; readonly isGone: boolean; readonly readProblem: string };
 
-const nothingWritten = { comment: "", reason: "", sentComment: null, answer: { text: "", question: null }, missing: "", isSendingBack: false, sentToBot: null, problem: "", isSending: false } as const;
+const nothingWritten = { comment: "", reason: "", sentComment: null, answer: { text: "", question: null }, missing: "", isSendingBack: false, wait: { text: "", problem: "" }, sentToBot: null, problem: "", isSending: false } as const;
 
 const lastChangeOf = (history: readonly CardChangeView[]) => Math.max(0, ...history.filter(({ source }) => source === "change").map(({ id }) => id));
 const textsOf = ({ title, details, doneWhen }: CardDetailsView) => JSON.stringify([title, details, doneWhen]);
@@ -87,7 +92,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
   const sentCards = new Map<number, Written>();
 
   const isOpen = (ofProject: number, number: number) => project.value === ofProject && opened.value?.number === number;
-  const notesOf = ({ draft, read, comment, reason, sentComment, answer, missing, isSendingBack, sentToBot, problem, isSending }: Opened): CardNotes => ({ draft, read, comment, reason, sentComment, answer, missing, isSendingBack, sentToBot, problem, isSending });
+  const notesOf = ({ draft, read, comment, reason, sentComment, answer, missing, isSendingBack, wait, sentToBot, problem, isSending }: Opened): CardNotes => ({ draft, read, comment, reason, sentComment, answer, missing, isSendingBack, wait, sentToBot, problem, isSending });
 
   function keep(ofProject: number): void {
     if (opened.value) kept.set(keyOf(ofProject, opened.value.number), notesOf(opened.value));
@@ -320,14 +325,14 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
       );
     },
 
-    // The dialog of the Check shows what the server answered. Without an open card, nothing was sent.
-    saveCheck: async (body: SaveCheckRequest): Promise<Sent<CheckAnswer> | null> => {
+    // The dialog of the Check shows what the server answered, and the card shows a refusal when nobody looks at the dialog anymore. Without an open card, nothing was sent.
+    saveCheck: async (body: SaveCheckRequest, isSeen: () => boolean): Promise<Sent<CheckAnswer> | null> => {
       let answer: Sent<CheckAnswer> | null = null;
       await send(
         (ofProject, { number }) => requests.changeCheck(ofProject, number, "save", body),
         (sent) => {
           answer = sent;
-          return {};
+          return isSeen() ? {} : { problem: problemOf(sent, changedSince) };
         },
       );
       return answer;
@@ -352,6 +357,34 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
       send(
         (ofProject, { number }) => requests.act(ofProject, number, "check/stop", { run } satisfies StopCheckRequest),
         (sent) => ({ problem: sent.kind === "noAnswer" ? notKnownIfStopped : problemOf(sent, changedSince) }),
+      ),
+
+    cardsOfProject: async (): Promise<readonly CardLineView[] | null> => {
+      if (project.value === null) return null;
+      const sent = await requests.list(project.value, doneToWaitFor);
+      return sent.kind === "done" ? sent.answer.lines : null;
+    },
+
+    writeWait: (text: string): void => note({ wait: { text, problem: "" } }),
+    refuseWait: (problem: string): void => note({ wait: { text: opened.value?.wait.text ?? "", problem } }),
+
+    addWait: (waited: number, key: string): Promise<void> =>
+      send(
+        (ofProject, { number, card }) => requests.act(ofProject, number, "waits/add", { version: card.version, card: waited } satisfies ChangeWaitRequest),
+        (sent, { wait }) => ({ wait: sent.kind === "done" ? nothingWritten.wait : { ...wait, problem: (sent.kind === "refused" && waitRefusal(sent.code, key)) || problemOf(sent, changedSince) } }),
+      ),
+
+    removeWait: (waited: number): Promise<void> =>
+      send(
+        (ofProject, { number, card }) => requests.act(ofProject, number, "waits/remove", { version: card.version, card: waited } satisfies ChangeWaitRequest),
+        (sent) => ({ problem: problemOf(sent, changedSince) }),
+      ),
+
+    // It is an action of the other card, with the version that the user saw of it.
+    confirmDone: ({ number: waited, version }: Pick<WaitedCardView, "number" | "version">): Promise<void> =>
+      send(
+        (ofProject) => requests.act(ofProject, waited, "confirm-done", { version } satisfies ConfirmDoneRequest),
+        (sent) => ({ problem: problemOf(sent, otherChanged) }),
       ),
 
     cancelRun: (): Promise<void> => {

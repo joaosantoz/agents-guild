@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef } from "vue";
 import type { CheckAnswer } from "../../contract/checks.ts";
 import { mostMinutes } from "./check-text.ts";
 import CommandBox from "./CommandBox.vue";
@@ -13,6 +13,8 @@ const dialog = useTemplateRef("dialog");
 const field = useTemplateRef("field");
 const dataBox = useTemplateRef("dataBox");
 const seen = shallowRef(opened);
+let isSeen = true;
+onUnmounted(() => (isSeen = false));
 const command = ref(opened.check?.command ?? "");
 const isTeamDataConfirmed = ref(false);
 const problem = ref("");
@@ -25,8 +27,8 @@ async function save(): Promise<void> {
   if (!command.value.trim()) return field.value?.focus();
   if (place.kind === "folder" && place.touchesTeamData && !isTeamDataConfirmed.value) return dataBox.value?.focus();
   problem.value = "";
-  const sent = await model.saveCheck({ command: command.value, folderIdentity: place.kind === "folder" ? place.identity : "", seen: check?.id ?? null, isTeamDataConfirmed: isTeamDataConfirmed.value });
-  if (!sent) return;
+  const sent = await model.saveCheck({ command: command.value, folderIdentity: place.kind === "folder" ? place.identity : "", seen: check?.id ?? null, isTeamDataConfirmed: isTeamDataConfirmed.value }, () => isSeen);
+  if (!sent || !isSeen) return;
   if (sent.kind === "done") return dialog.value?.close();
   const reading = model.opened.value?.check;
   const next = afterRefusal(sent, seen.value, reading?.kind === "read" ? reading : null);

@@ -51,7 +51,8 @@ function give(): void {
 async function openWanted(card: { readonly project: number; readonly number: number; readonly comment?: number | null; readonly isToAnswer?: boolean; readonly isLast: () => boolean }): Promise<void> {
   await model.follow(card.project, card.number, card.isLast);
   await nextTick();
-  if (card.isToAnswer) (document.getElementById("work-answer") ?? document.getElementById("work-title"))?.focus();
+  const confirmation = model.opened.value?.work?.kind === "waitsForCards" ? document.querySelector<HTMLElement>(".work .confirmDone") : null;
+  if (card.isToAnswer) (document.getElementById("work-answer") ?? confirmation ?? document.getElementById("work-title"))?.focus();
   if (!card.comment) return;
   document.getElementById(changeAnchor("change", card.comment))?.scrollIntoView({ block: "center" });
 }
