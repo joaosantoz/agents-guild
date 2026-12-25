@@ -105,6 +105,22 @@ test("a click that never arrived gives the buttons back only after the server sa
   assert.deepEqual([kind(), model.canAnswer("one"), sent.length], ["mayAnswerAgain", true, 1]);
 });
 
+test("a click that fails at once doesn't turn the buttons off again when its ten seconds end", async () => {
+  const { model, sent, reads, show, pass, kind } = world();
+  await show("one");
+  void model.answer("one", "allow");
+  sent[0]?.reply(refused("no_answer"));
+  await settled();
+  assert.equal(kind(), "mayAnswerAgain");
+  const again: string[] = [];
+  reads.answer = async (request) => {
+    again.push(request);
+    return refused("no_answer");
+  };
+  await pass(longestAnswer + 1000);
+  assert.deepEqual([kind(), model.canAnswer("one"), again], ["mayAnswerAgain", true, []]);
+});
+
 test("a click whose answer was lost, and the opposite one after it, show the decision that counted", async () => {
   const { model, sent, show, pass, kind } = world();
   await show("one");

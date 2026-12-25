@@ -77,6 +77,7 @@ export function createPermissionModel({ requests, now, after, box }: Options) {
   }
 
   function lose(own: Attempt): void {
+    cancelWait();
     void askAgain(settle(own, "lost"));
   }
 
