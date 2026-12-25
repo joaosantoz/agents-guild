@@ -4,12 +4,15 @@ export type Choice = {
   readonly tests: readonly string[];
   readonly leftToGitHub: number;
   readonly unreached: readonly string[];
+  readonly hasNoTestToRun?: boolean;
 };
 
 const most = 15;
 const readsEveryModule = "tests/imports.test.ts";
 const inModules = /^(?:contract|development|server|web)\//;
 const code = /\.(?:ts|vue)$/;
+// Documents and the tests of the page have no test in tests/, unless one reads them.
+const needsNoTest = /^(?:docs|page-tests)\/|\.md$/;
 const quoted = /(["'`])((?:(?!\1)[^\n\\])+)\1/g;
 
 export const isTest = (path: string) => /^tests\/.+\.test\.ts$/.test(path);
@@ -45,9 +48,11 @@ export function choose(changed: readonly string[], texts: ReadonlyMap<string, st
   const all = new Set([...own, ...[...reached.values()].flat()]);
   const direct = new Set([...own, ...changed.flatMap((path) => testsIn(users.get(path) ?? []))]);
   const tests = all.size > most ? direct : all;
+  const hasNoTestToRun = tests.size === 0 && changed.length > 0 && changed.every((path) => needsNoTest.test(path));
   return {
+    ...(hasNoTestToRun && { hasNoTestToRun }),
     tests: [...tests].toSorted(),
     leftToGitHub: all.size - tests.size,
-    unreached: changed.filter((path) => code.test(path) && !isTest(path) && reached.get(path)?.length === 0),
+    unreached: hasNoTestToRun ? [] : changed.filter((path) => code.test(path) && !isTest(path) && reached.get(path)?.length === 0),
   };
 }
