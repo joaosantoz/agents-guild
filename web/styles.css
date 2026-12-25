@@ -5122,9 +5122,9 @@ button.cap {
   }
 
   /* The click at the very edge still counts. */
-  :is(.top, .dock, .atEnd, .top > .menuPlace) > button.round:active::after,
-  .isSmall :is(.top > .seek, .dock > .named):active::after,
-  .write .send:active::after {
+  :is(.top, .dock, .atEnd, .top > .menuPlace) > button.round:active:not(:disabled, :focus-visible)::after,
+  .isSmall :is(.top > .seek, .dock > .named):active:not(:disabled, :focus-visible)::after,
+  .write .send:active:not(:disabled, :focus-visible)::after {
     position: absolute;
     inset: -2px;
     border-radius: inherit;

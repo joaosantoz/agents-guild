@@ -197,6 +197,9 @@ test("closed in the middle, the conversation turns around from where it is seen"
   const before = lefts();
   change(false);
   assert.ok(lefts().every((left, index) => Math.abs(left - (before[index] ?? 0)) < 0.02));
+  // It keeps its speed, so it still goes on a little before it turns.
+  run(1, 4);
+  assert.ok(lefts().every((left, index) => left < (before[index] ?? 0) - 0.02));
   run(200);
   assert.deepEqual(lefts(), [170, 80]);
 });

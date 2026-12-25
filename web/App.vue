@@ -404,6 +404,7 @@ async function showProfile(isShowing: boolean): Promise<void> {
   if (way === "moves") conversationSlide.hold(partsOfConversation());
   side.value = isShowing ? "profile" : null;
   await nextTick();
+  profileWay = "still";
   conversationSlide.go(way, isShowing ? profileOpens : profileCloses);
 }
 

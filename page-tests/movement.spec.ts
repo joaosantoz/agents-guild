@@ -99,6 +99,16 @@ test("a round button goes back under the finger and keeps the area of its click"
   await page.mouse.up();
   await expect(page.getByRole("region", { name: "Usage" })).toBeVisible();
   await expect(usage).toHaveCSS("scale", "none");
+  // With the focus of the keyboard it keeps its size, and a press that ends outside is still not a click.
+  await page.getByRole("button", { name: "Notes", exact: true }).focus();
+  await page.keyboard.press("Tab");
+  await expect(usage).toBeFocused();
+  await page.mouse.down();
+  await expect(usage).toHaveCSS("scale", "none");
+  await page.mouse.move(x + 300, 300);
+  await page.mouse.up();
+  await expect(page.getByRole("region", { name: "Usage" })).toBeVisible();
+  await page.mouse.move(x + 0.5, y + height / 2);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.mouse.down();
   await expect(usage).toHaveCSS("scale", "none");
