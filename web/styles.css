@@ -2788,6 +2788,10 @@ button.cap {
     max-width: none;
   }
 
+  .terminal .layouts {
+    flex: none;
+  }
+
   .terminal .layouts > .cut {
     display: none;
   }
