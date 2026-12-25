@@ -173,6 +173,8 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     return { ...change, resent: sendsAgain ? sendAgain(id, room) : null };
   }
 
+  const isOfEndedRun = (delivery: number) => one("select 1 from delivery join message on message.id = delivery.message join card_run on card_run.id = message.run where delivery.id = ? and card_run.ended_ms is not null", delivery) !== undefined;
+
   function endRunOf(delivery: Delivery, nowMilliseconds: number): void {
     const end = rules.runs.endAfter({ delivery });
     const run = end && numberOrNull(one("select message.run from delivery join message on message.id = delivery.message where delivery.id = ?", delivery.id)?.["run"]);
@@ -201,7 +203,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
   function changeAll(where: string, value: number, decide: Decide, nowMilliseconds: number): readonly SavedChange[] {
     return deliveriesWhere(where, value).flatMap((delivery) => {
       const change = decide(delivery, nowMilliseconds);
-      return change ? [save(delivery, change, nowMilliseconds)] : [];
+      return change && !(change.sendsAgain && isOfEndedRun(delivery.id)) ? [save(delivery, change, nowMilliseconds)] : [];
     });
   }
 
@@ -291,14 +293,14 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
   }
 
   function letterOf(delivery: Delivery, instructions: string | null): Letter {
-    const row = one("select message.id, message.text, message.author, bot.name from delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot where delivery.id = ?", delivery.id);
+    const row = one("select message.id, message.text, message.author, message.run, bot.name from delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot where delivery.id = ?", delivery.id);
     const { text: mark = "", kind = "message" } = delivery.marks.at(-1) ?? {};
     const room = roomOf(delivery.id);
     const textOfDirect = (): Written => {
       const quote = quotes.partFor(Number(row?.["id"]));
       if (quote !== null) write("update mark set quote_text = ? where text = ?", quote, mark);
       const asked = String(row?.["text"]);
-      return { text: rules.textToSend(asked, { mark, from: String(row?.["name"] ?? row?.["author"]), quote }), asked: [asked] };
+      return { text: rules.textToSend(asked, { mark, from: String(row?.["name"] ?? row?.["author"]), quote }), asked: row?.["run"] === null ? [asked] : [] };
     };
     const textOfMessage = () => (room === null ? textOfDirect() : rooms.textFor(delivery.id, room, mark));
     const text = kind === "goOn" ? rules.textToGoOn(mark) : withParts(textOfMessage(), mark, Number(delivery.session), instructions);

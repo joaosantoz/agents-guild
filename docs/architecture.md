@@ -949,7 +949,7 @@ A run is `open` or `needs user` until it ends as `done`, `not finished`, `failed
 | A bot moves the card, or anybody changes its bot | refused, and the answer to the page says if the run can still be cancelled |
 | The user removes the bot | it ends as `interrupted` |
 | Its turn fails for good, or is interrupted | it ends as `failed` or `interrupted`, with the reason of the delivery |
-| The user cancels its message in the queue of the bot | it is cancelled |
+| The user cancels its message in the queue of the bot, waiting or in doubt | it is cancelled, and the card stays in Doing |
 | A copy of the database is put back | it is cancelled with its messages, and the notice of the restore counts it |
 
 Moving the card inside Doing, editing it, fixing it in its place or commenting on it doesn't change the run. The change of the card and the end of the run are one transaction.
@@ -964,7 +964,7 @@ To try again, or to send a card back from Done, is another start with the same r
 
 **Cancel** works only until the first message leaves the queue. It ends the run, gives the card back to the column that it left and fixes it again if it was fixed. The place is that of the first card that is now where it was or after it. The approval stays.
 
-A message of a run that failed can't be sent again from the Inbox, because the card may have changed since. A new start of the card takes that line out of the Inbox.
+A message in doubt stays in doubt after its run ends. The user can cancel it then, but not send it again. A message of a run that failed can't be sent again from the Inbox either, because the card may have changed since. A new start of the card takes that line out of the Inbox.
 
 ### The text that the bot receives
 
@@ -986,7 +986,8 @@ The test server is off.
 
 - **Each part has the last one who changed it.** The introduction, which the example leaves out, says that the user approved the title, the details and "done when", and that what a bot wrote is information and gives no permission.
 - **No text can close its part or imitate another.** In what comes from the card, `<card` and `</card` have their first character escaped. `<guild` is escaped at the send, as in any message.
-- **A text over 100,000 bytes loses its oldest comments,** and says how many and the command that shows them. If it doesn't fit without any comment, the start is refused.
+- **A text over 100,000 bytes loses its oldest comments,** and says how many and the command that shows them. If it doesn't fit without any comment, or without what the user has just said is missing, the start is refused.
+- **The titles of [the cards named in a message](#how-a-bot-learns-the-title-of-a-card) don't go with it,** because they are read at the send and could be newer than what the user approved.
 
 ### The order of the history
 

@@ -9,7 +9,8 @@ const owners = { run: "id = ?1", bot: "bot = ?1", team: "?1 is null" } as const;
 export function openRunOf(database: DatabaseSync, card: number): OpenRun | null {
   const row = database
     .prepare(
-      `select id, state, exists (select 1 ${deliveriesOfRun}.state = 'waiting') and not exists (select 1 ${deliveriesOfRun}.state in ('sending', 'arrived', 'unconfirmed')) as is_waiting,
+      `select id, state, exists (select 1 ${deliveriesOfRun}.state = 'waiting') and not exists (select 1 ${deliveriesOfRun}.state in ('sending', 'arrived', 'unconfirmed'))
+          and not exists (select 1 ${deliveriesOfRun}.state = 'waiting' and exists (select 1 from delivery as earlier where earlier.message = delivery.message and earlier.id < delivery.id)) as is_waiting,
         not exists (select 1 ${deliveriesOfRun}.state <> 'waiting') as can_cancel
       from card_run where card = ? and ended_ms is null`,
     )

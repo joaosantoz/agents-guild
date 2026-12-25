@@ -220,6 +220,53 @@ test("a failure that the app tries again, a doubt and a message sent again keep 
   assert.deepEqual(run(), [["cancelled", "cancelled by the user", "user"]]);
 });
 
+test("cancelling the message of a run in the queue of the bot ends the run, also in doubt, and the card stays in Doing", async (context) => {
+  for (const isInDoubt of [false, true]) {
+    const { create, started, send, happen, run, read } = await place(context);
+    create();
+    started(1);
+    if (isInDoubt) send(1);
+    if (isInDoubt) happen(1, { kind: "markMissing", mark: "m1" });
+    happen(1, { kind: "cancelled", by: "user" });
+    assert.deepEqual([run(), read(1).place], [[["cancelled", "cancelled by the user", "user"]], "doing"]);
+  }
+});
+
+test("a message in doubt stays in doubt when the card leaves and the run ends, and then it can be cancelled and not sent again", async (context) => {
+  const { create, ask, started, send, happen, run, saved, path } = await place(context);
+  create();
+  started(1);
+  send(1);
+  happen(1, { kind: "markMissing", mark: "m1" });
+  writeIn(path, "update card_run set state = 'needs user'");
+  ask(1, { kind: "move", place: "todo", before: null });
+  const before = saved();
+  assert.deepEqual([run(), rowsIn(path, "select state from delivery")], [[["cancelled", "question closed by the user", "user"]], [["unconfirmed"]]]);
+  assert.deepEqual([happen(1, { kind: "sentAgain" }), saved()], [null, before]);
+  assert.equal(happen(1, { kind: "cancelled", by: "user" })?.delivery.state, "cancelled");
+});
+
+test("a card that leaves Doing keeps the run while its message waits to go again, because the first one may have arrived", async (context) => {
+  const { create, ask, started, send, happen, run } = await place(context);
+  create();
+  started(1);
+  send(1);
+  happen(1, { kind: "markMissing", mark: "m1" });
+  happen(1, { kind: "sentAgain" });
+  ask(1, { kind: "move", place: "todo", before: null });
+  assert.deepEqual(run(), [["open", null, null]]);
+});
+
+test("the text goes as it was at the start, without the present title of the card", async (context) => {
+  const { team, create, ask, started, path } = await place(context);
+  create();
+  started(1);
+  ask(1, { kind: "edit", title: "Other" });
+  const claimed = (mark: string) => team.queue.claim(1, ({ waiting: [first] }) => ({ claimed: first ? afterEvent(first, { kind: "claimed", session: 1, mark }, 9) : null, holdsPairsWith: [], passes: [], startsCount: false }), 9)?.text ?? assert.fail("nothing claimed");
+  const [text] = rowsIn(path, "select text from message where run = 1").flat();
+  assert.equal(claimed("m"), textToSend(String(text), { mark: "m", from: "app" }));
+});
+
 test("the end of an ordinary message to the bot doesn't change the run", async (context) => {
   const { create, started, send, happen, run, path } = await place(context);
   create();
@@ -269,5 +316,6 @@ test("a text that is too long loses its oldest comments and says how many, and i
   assert.deepEqual([problemWithText(text), [...text.matchAll(/<card-comment from="user">\n(\d)/g)].map(([, id]) => id)], [null, ["3", "4", "5"]]);
   assert.match(text, /it leaves out the oldest comments: 2\. To read them, run: team board show ONE-1\n<card-comment/);
   const history = [line(1, "created", { kind: "user" })];
+  assert.equal(runText({ key: "ONE-1", card: { title: "Example", details: "<card".repeat(6000), doneWhen: "<card".repeat(6000) }, history: [...history, line(2, "comment", { kind: "user" }, "x".repeat(24_000))], nameOf: String, needsLastComment: true }), null);
   assert.equal(source(history, { title: "Example", details: "<guild".repeat(10_000), doneWhen: "<guild".repeat(10_000) }), null);
 });

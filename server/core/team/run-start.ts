@@ -28,7 +28,7 @@ export function decideStart(view: StartView, { version, lastLine, missing }: Omi
     ...(approval.kind === "write" ? approval.changes : []),
   ];
   const toRead = said.map((change) => ({ ...change, source: "change", id: 0, author: { kind: "user" }, reason: null, createdAtMilliseconds: 0 }) as const);
-  const text = runText({ key: `${cardPrefix}-${card.number}`, card, history: [...history, ...toRead], nameOf });
+  const text = runText({ key: `${cardPrefix}-${card.number}`, card, history: [...history, ...toRead], nameOf, needsLastComment: missing !== null });
   if (text === null) return { kind: "cardTooLong" };
   const write = written(card, changes, {
     card: { ...valuesOf(card), place: "doing", isFixed: false },
