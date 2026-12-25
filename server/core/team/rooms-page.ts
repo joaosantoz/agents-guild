@@ -12,7 +12,9 @@ export type RoomPart = { readonly messages: readonly SavedRoomLine[]; readonly h
 
 export type ThreadPart = RoomPart & { readonly first: SavedRoomLine };
 
-export type RoomInState = RoomSummary & { readonly turns: readonly RoomTurn[] };
+type Thread = Omit<RoomSummary["openThreads"][number], "thread">;
+
+export type RoomInState = Omit<RoomSummary, "openThreads"> & { readonly turns: readonly RoomTurn[]; readonly openThreads: readonly (Thread & { readonly turns: readonly RoomTurn[] })[] };
 
 export type RoomsPage = {
   readonly summaries: () => readonly RoomInState[] | null;
@@ -65,10 +67,11 @@ export function createRoomsPage(rooms: Rooms, store: RoomsPageStore & Pick<RoomT
       try {
         const current = clock();
         const lines = new Map(store.roomLines().map((line) => [line.room, line]));
-        return store.summaries().map((room) => {
-          const line = lines.get(room.id);
-          return { ...room, turns: line ? turnsIn(line, current, now()).turns : [] };
-        });
+        const turnsOf = (place: number): readonly RoomTurn[] => {
+          const line = lines.get(place);
+          return line ? turnsIn(line, current, now()).turns : [];
+        };
+        return store.summaries().map((room) => ({ ...room, turns: turnsOf(room.id), openThreads: room.openThreads.map(({ thread, ...shown }) => ({ ...shown, turns: turnsOf(thread) })) }));
       } catch {
         return null;
       }

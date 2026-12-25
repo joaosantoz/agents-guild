@@ -1,7 +1,8 @@
 export type SearchAuthor = { readonly kind: "user" } | { readonly kind: "bot"; readonly bot: number; readonly name: string; readonly isRemoved: boolean };
 
+// `thread` is the first message of the thread, and is absent outside a thread.
 export type SearchPlace =
-  | { readonly kind: "room"; readonly room: number; readonly name: string }
+  | { readonly kind: "room"; readonly room: number; readonly thread?: number; readonly name: string }
   | { readonly kind: "conversation"; readonly bot: number; readonly name: string }
   | { readonly kind: "card"; readonly number: number; readonly key: string; readonly title: string };
 

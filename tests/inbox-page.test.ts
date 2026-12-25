@@ -13,7 +13,7 @@ import { noModel } from "./models.ts";
 
 const now = new Date(2026, 0, 5, 14, 0).getTime();
 const bot = (id: number, name: string, changes: Partial<BotView> = {}): BotView => ({ id, project: 1, name, agent: "claude", folder: "/t", description: "", state: { kind: "ready" }, address: `t${id}`, background: { kind: "notKnown" }, model: noModel, oldTerminal: null, ...changes });
-const room: RoomView = { id: 7, project: 1, name: "plans", members: [1, 2], lastMessage: 1, lastCall: 1, openCalls: [], turns: [] };
+const room: RoomView = { id: 7, project: 1, name: "plans", members: [1, 2], lastMessage: 1, lastCall: 1, openCalls: [], turns: [], lastThreadMessage: 0, openThreads: [] };
 const knownWith = (changes: Partial<Known["team"]> = {}): Known => ({
   now,
   rooms: [room],
@@ -89,9 +89,9 @@ test("an old terminal says why the bot can't turn on, opens it, and closes the o
 });
 
 test("the calls of one bot in two places are two rows of the list", () => {
-  const places = [{ kind: "chat", delivery: 1 }, { kind: "room", room: 7, delivery: 2, message: 42 }, { kind: "room", room: 8, delivery: 3, message: 43 }, { kind: "card", number: 7 }] as const;
+  const places = [{ kind: "chat", delivery: 1 }, { kind: "room", room: 7, delivery: 2, message: 42 }, { kind: "room", room: 8, delivery: 3, message: 43 }, { kind: "room", room: 7, thread: 41, delivery: 4, message: 44 }, { kind: "room", room: 7, thread: 42, delivery: 5, message: 45 }, { kind: "card", number: 7 }] as const;
   const keys = shownLines(view(...places.map((place) => ({ ...asks, place })), { ...base, kind: "pair", other: 2 }, { ...base, kind: "pair", other: 3 }), knownWith()).map(({ key }) => key);
-  assert.equal(new Set(keys).size, 6);
+  assert.equal(new Set(keys).size, 8);
 });
 
 test("an open question opens the terminal, has no Done, and says when it isn't known now", () => {

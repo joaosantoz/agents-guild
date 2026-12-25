@@ -4,12 +4,13 @@ export type RepeatMessageRequest = { readonly mayRepeatWork: true };
 
 export type RepeatMessageAnswer = { readonly message: number };
 
-type EndedMessage = { readonly delivery: number; readonly room: number | null; readonly message: number | null; readonly reason: string; readonly text: string };
+// `thread` is the first message of the thread, and is absent outside a thread.
+type EndedMessage = { readonly delivery: number; readonly room: number | null; readonly thread?: number; readonly message: number | null; readonly reason: string; readonly text: string };
 
 type LineOfBot = { readonly bot: number; readonly sinceMilliseconds: number };
 
 export type InboxLineView =
-  | (LineOfBot & { readonly kind: "asks"; readonly call: number; readonly calls: number; readonly paragraph: string; readonly place: { readonly kind: "chat"; readonly delivery: number } | { readonly kind: "room"; readonly room: number; readonly delivery: number | null; readonly message: number } | { readonly kind: "card"; readonly number: number } })
+  | (LineOfBot & { readonly kind: "asks"; readonly call: number; readonly calls: number; readonly paragraph: string; readonly place: { readonly kind: "chat"; readonly delivery: number } | { readonly kind: "room"; readonly room: number; readonly thread?: number; readonly delivery: number | null; readonly message: number } | { readonly kind: "card"; readonly number: number } })
   | (LineOfBot & { readonly kind: "needsUser"; readonly number: number; readonly run: number; readonly question: number; readonly text: string | null })
   | (LineOfBot & { readonly kind: "checkFailed" | "checkNeedsUser"; readonly card: { readonly number: number; readonly title: string } })
   | (LineOfBot & { readonly kind: "question"; readonly address: string; readonly isKnown: boolean })

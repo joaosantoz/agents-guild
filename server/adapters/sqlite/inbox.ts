@@ -3,13 +3,14 @@ import { reasonTexts } from "../../core/ports/deliveries.ts";
 import type { InboxStore, UserCall } from "../../core/ports/inbox.ts";
 import { checkOfRun } from "./check-runs.ts";
 import { inTransaction } from "./rows.ts";
+import { shownRoom, threadOf } from "./threads.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
 
 function placeOf(row: Row): UserCall["place"] {
   if (row["card"] !== null) return { kind: "card", number: Number(row["card"]) };
   if (row["room"] === null) return { kind: "chat", delivery: Number(row["delivery"]) };
-  return { kind: "room", room: Number(row["room"]), delivery: row["delivery"] === null ? null : Number(row["delivery"]), message: Number(row["answer"]) };
+  return { kind: "room", room: Number(row["room"]), ...threadOf(row), delivery: row["delivery"] === null ? null : Number(row["delivery"]), message: Number(row["answer"]) };
 }
 
 const hasFailed = (row: Row): boolean => row["state"] === "failed" || row["state"] === "interrupted";
@@ -23,13 +24,14 @@ export function createInboxStore(database: DatabaseSync, longestWaitMilliseconds
   return {
     troubles: (nowMilliseconds) => ({
       ended: all(
-        `select delivery.id, delivery.bot, delivery.room, delivery.message, delivery.state, delivery.reason, delivery.reason_detail, delivery.ended_ms, substr(message.text, 1, 200) as text from delivery join message on message.id = delivery.message join bot on bot.id = delivery.bot
+        `select delivery.id, delivery.bot, ${shownRoom} as room, room.first_message as thread, delivery.message, delivery.state, delivery.reason, delivery.reason_detail, delivery.ended_ms, substr(message.text, 1, 200) as text from delivery join message on message.id = delivery.message join bot on bot.id = delivery.bot left join room on room.id = delivery.room
           where delivery.state in ('failed', 'interrupted') and delivery.inbox_done_ms is null and bot.removed_ms is null and coalesce(delivery.reason, '') not in (?, ?) and (coalesce(delivery.reason, '') <> ? or exists (select 1 from session where session.id = delivery.session and session.ended_ms is null)) and (delivery.state = 'failed' or delivery.room is not null or message.author <> 'bot') order by delivery.bot, delivery.id`,
         reasonTexts.gaveUp, reasonTexts.botRemoved, reasonTexts.stopped,
       ).map((row) => ({
         bot: Number(row["bot"]),
         delivery: Number(row["id"]),
         room: row["room"] === null ? null : Number(row["room"]),
+        ...threadOf(row),
         message: row["room"] === null ? null : Number(row["message"]),
         state: row["state"] === "failed" ? "failed" : "interrupted",
         wasStopped: row["reason"] === reasonTexts.stopped,
@@ -47,7 +49,7 @@ export function createInboxStore(database: DatabaseSync, longestWaitMilliseconds
 
     calls: () =>
       database
-        .prepare("select user_call.*, coalesce(delivery.room, message.room) as room, coalesce(user_call.message, later_answer.message, later_answer.continues, delivery.answer) as answer, card.number as card from user_call left join later_answer on later_answer.id = user_call.later left join delivery on delivery.id = user_call.delivery left join message on message.id = user_call.message left join card_change on card_change.id = user_call.card_change left join card on card.id = card_change.card where user_call.done_ms is null order by user_call.id")
+        .prepare(`select user_call.*, ${shownRoom} as room, room.first_message as thread, coalesce(user_call.message, later_answer.message, later_answer.continues, delivery.answer) as answer, card.number as card from user_call left join later_answer on later_answer.id = user_call.later left join delivery on delivery.id = user_call.delivery left join message on message.id = user_call.message left join card_change on card_change.id = user_call.card_change left join card on card.id = card_change.card left join room on room.id = coalesce(delivery.room, message.room) where user_call.done_ms is null order by user_call.id`)
         .all()
         .map((row) => ({ id: Number(row["id"]), project: Number(row["project"]), bot: Number(row["bot"]), place: placeOf(row), paragraph: String(row["paragraph"]), createdAtMilliseconds: Number(row["created_ms"]) })),
 
