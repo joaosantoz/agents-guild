@@ -179,3 +179,38 @@ test("a thread whose message left opens its room, and says so", async ({ page, t
   await expect(messagesOf(page, "Harvest")).toContainText("Message 2");
   await expect(page.getByText("This message isn't in the room anymore.")).toBeVisible();
 });
+
+test("a change that says nothing of the messages draws none of them again", async ({ page, team }) => {
+  const { maple, show } = await withThreads(page, team);
+  const at = Date.now() - 61_234;
+  // Drawing a message writes its time, so the times that are written count the drawings.
+  await page.addInitScript((time) => {
+    const counted = globalThis as unknown as { drawings: number; Date: DateConstructor };
+    counted.drawings = 0;
+    counted.Date = class extends Date {
+      override toISOString() {
+        if (this.getTime() === time) counted.drawings += 1;
+        return super.toISOString();
+      }
+    } as DateConstructor;
+  }, at);
+  const drawings = () => page.evaluate(() => (globalThis as unknown as { drawings: number }).drawings);
+  show({ messages: [{ ...withThread(1, 21), atMilliseconds: at }, messageOf(2)] });
+  await team.open();
+  await openRow(page, "Harvest");
+  await expect(lineOf(page, 1)).toContainText("2 replies, the last at");
+  // Going and coming back reads what was seen, which didn't change.
+  await openRow(page, "maple");
+  await expect(messagesOf(page, "Harvest")).toBeHidden();
+  const before = await drawings();
+  expect(before).toBeGreaterThan(0);
+  await openRow(page, "Harvest");
+  await expect(lineOf(page, 1)).toBeVisible();
+  const asks = (room: number, thread: number) => ({ kind: "asks", bot: maple, call: 1, calls: 1, paragraph: "Which lake?", place: { kind: "room", room, thread, delivery: null, message: 21 }, sinceMilliseconds: at });
+  show({ lines: (room) => [asks(room + 1, 1)] });
+  await expect(page.getByRole("button", { name: /^Inbox/ })).toContainText("1");
+  expect(await drawings()).toBe(before);
+  show({ lines: (room) => [asks(room, 1)] });
+  await expect(lineOf(page, 1)).toContainText("maple asks you");
+  expect(await drawings()).toBeGreaterThan(before);
+});

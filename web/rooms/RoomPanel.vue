@@ -12,11 +12,12 @@ import { hold, holdPlace } from "../holding.ts";
 import { lastChoice } from "../last-choice.ts";
 import { quotedOf } from "../quote.ts";
 import type { BotRow } from "../list/bot-row.ts";
+import { keepSame } from "../same.ts";
 import type { SuggestedProject } from "../suggestions/model.ts";
 import { createRoomModel, type Finding } from "./model.ts";
 import { busyIn, placeOfRoom, placeOfThread } from "./place.ts";
 import type { RoomRequests, Sent } from "./requests.ts";
-import { leftWorkOf } from "./left-work.ts";
+import { type LeftWork, leftWorkOf } from "./left-work.ts";
 import RoomComposer from "./RoomComposer.vue";
 import { moveAfter } from "./scroll.ts";
 import { roomLines } from "./lines.ts";
@@ -24,7 +25,7 @@ import RoomMessages from "./RoomMessages.vue";
 import RoomQueue from "./RoomQueue.vue";
 import { isThreadNew, seeThread } from "./seen.ts";
 import ThreadFirst from "./ThreadFirst.vue";
-import { threadLinks } from "./threads.ts";
+import { type ThreadLink, threadLinks } from "./threads.ts";
 import { alreadyCalledText, authorName, notFoundText, roomNotice } from "./text.ts";
 
 const { team, room, chosen, isConnected, bots, rows, noon, areAgentsLive, requests, prefixes, mark: boardMark, project, ask, isVisible, inbox } = defineProps<{ readonly team: string; readonly chosen: OpenedRoom; readonly isConnected: boolean; readonly room: RoomView; readonly bots: readonly BotView[]; readonly rows: ReadonlyMap<number, BotRow>; readonly noon: number; readonly areAgentsLive: boolean; readonly requests: RoomRequests; readonly prefixes: readonly string[]; readonly mark: string | null; readonly project: SuggestedProject; readonly ask: Ask; readonly isVisible: boolean; readonly inbox: readonly InboxLineView[] }>();
@@ -57,14 +58,16 @@ const shownLines = computed(() => (first.value ? lines.value.slice(1).map((line,
 const labels = useCardLabels(ask, () => everything.value.map(({ text }) => text), () => prefixes, () => boardMark);
 const nameOf = (bot: number) => bots.find(({ id }) => id === bot)?.name ?? "A removed bot";
 const isOff = (bot: number) => bots.find(({ id }) => id === bot)?.state.kind === "off";
-const leftWork = computed(() => new Map(everything.value.flatMap((message) => {
+// The state of the app comes whole, and each new value here draws every message again. These stay the same while they say the same.
+const leftWork = computed((before?: ReadonlyMap<number, LeftWork>): ReadonlyMap<number, LeftWork> => keepSame(before, new Map(everything.value.flatMap((message) => {
   const left = leftWorkOf(message, bots, areAgentsLive);
   return left ? [[message.id, left] as const] : [];
-})));
+}))));
+const shownPrefixes = computed((before?: readonly string[]) => keepSame(before, prefixes));
 const members = computed(() => room.members.map((bot) => `${bot} ${nameOf(bot)} ${isOff(bot)}`).join());
 const mark = computed(() => JSON.stringify([room.id, room.lastMessage, room.lastCall, room.openCalls, room.lastThreadMessage, thread === null ? null : busy.value.openCalls]));
 // Each thread keeps what was seen in the browser, which says nothing when it changes.
-const threads = computed(() => (thread === null && activations.value >= 0 ? threadLinks(messages.value, { room, lines: inbox, nameOf, now: noon, isNew: (one) => isThreadNew(one, localStorage) }) : null));
+const threads = computed((before?: ReadonlyMap<number, ThreadLink> | null) => (thread === null && activations.value >= 0 ? keepSame(before, threadLinks(messages.value, { room, lines: inbox, nameOf, now: noon, isNew: (one) => isThreadNew(one, localStorage) })) : null));
 const notice = computed(() => roomNotice(room.members, isOff));
 
 const alreadyCalled = shallowRef<{ readonly bot: number; readonly name: string } | null>(null);
@@ -209,14 +212,14 @@ watch(
     <div ref="area" class="entries" tabindex="0" :aria-label="thread === null ? `Messages of ${room.name}` : `Messages of a thread in ${room.name}`" @scroll.passive="scrolled">
       <div class="talk">
         <ThreadFirst v-if="first" v-slot="{ isCut, showAll }" @cut="holdNow" @whole="shownWhole">
-          <RoomMessages :lines="firstLines" :found="found" :left-work="leftWork" :prefixes="prefixes" :labels="labels" :threads="null" @open-card="(label) => emit('openCard', label)" @open-message="(message) => emit('openMessage', message)" @open-conversation="(bot) => emit('openConversation', bot)" @reply="reply" @call="call">
+          <RoomMessages :lines="firstLines" :found="found" :left-work="leftWork" :prefixes="shownPrefixes" :labels="labels" :threads="null" @open-card="(label) => emit('openCard', label)" @open-message="(message) => emit('openMessage', message)" @open-conversation="(bot) => emit('openConversation', bot)" @reply="reply" @call="call">
             <button v-if="isCut" type="button" class="link showAll" @click="showAll">Show all</button>
           </RoomMessages>
         </ThreadFirst>
         <button v-if="history?.hasOlder" type="button" class="link atStart" @click="model.readOlder()">Show what came before</button>
         <div v-if="!history?.isLoaded" class="bones"><p class="hidden" role="status">Reading the {{ place.kind }}…</p><span /><span /><span /></div>
         <p v-else-if="!messages.length" class="empty inRoom">{{ thread === null ? "No messages in this room." : "No replies yet." }}</p>
-        <RoomMessages :lines="shownLines" :found="found" :left-work="leftWork" :prefixes="prefixes" :labels="labels" :threads="threads" @open-thread="(message) => emit('openThread', message)" @open-card="(label) => emit('openCard', label)" @open-message="(message) => emit('openMessage', message)" @open-conversation="(bot) => emit('openConversation', bot)" @reply="reply" @call="call" />
+        <RoomMessages :lines="shownLines" :found="found" :left-work="leftWork" :prefixes="shownPrefixes" :labels="labels" :threads="threads" @open-thread="(message) => emit('openThread', message)" @open-card="(label) => emit('openCard', label)" @open-message="(message) => emit('openMessage', message)" @open-conversation="(bot) => emit('openConversation', bot)" @reply="reply" @call="call" />
       </div>
     </div>
     <div class="foot">
