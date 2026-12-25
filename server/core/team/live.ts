@@ -29,7 +29,7 @@ export type LiveTeamOptions = {
   readonly after: (milliseconds: number, run: () => void) => () => void;
 };
 
-export type LiveBot = Pick<Bot, "id" | "project" | "name" | "agent" | "folder" | "description" | "look"> & SaidView & { readonly turn: TurnView; readonly state: BotState; readonly address: string | null; readonly permissions: PermissionsView; readonly background: BackgroundView; readonly model: ModelView; readonly command: ToldCommand | null; readonly oldTerminal: (LeftOver & { readonly restoredAtMilliseconds: number }) | null };
+export type LiveBot = Pick<Bot, "id" | "project" | "name" | "agent" | "folder" | "description" | "look"> & SaidView & { readonly turn: TurnView; readonly state: BotState; readonly address: string | null; readonly canChooseConversation: boolean; readonly permissions: PermissionsView; readonly background: BackgroundView; readonly model: ModelView; readonly command: ToldCommand | null; readonly oldTerminal: (LeftOver & { readonly restoredAtMilliseconds: number }) | null };
 
 export type LeftOver = { readonly address: string; readonly createdAtMilliseconds: number };
 
@@ -110,7 +110,7 @@ export function createLiveTeam({ store, sessionStore, sessions, background, said
     const model = models.viewOf(id);
     const open = sessionStore.bot(id)?.session;
     const session = open?.id ?? null;
-    return state && model ? [{ id, project, name, agent, folder, description, look: savedLook, state, address: terminal && formatAddress(terminal.session.address), background: background.viewOf(id, session), turn: turnOfBot(session !== null, terminal, background.stepOf(id, session)), ...saidBy(id, names), model, permissions: permissions.viewOf(id, session, agent, terminal), command: open?.command ?? null, oldTerminal: oldTerminalOf(id) }] : [];
+    return state && model ? [{ id, project, name, agent, folder, description, look: savedLook, state, address: terminal && formatAddress(terminal.session.address), canChooseConversation: sessions.canChoose(id), background: background.viewOf(id, session), turn: turnOfBot(session !== null, terminal, background.stepOf(id, session)), ...saidBy(id, names), model, permissions: permissions.viewOf(id, session, agent, terminal), command: open?.command ?? null, oldTerminal: oldTerminalOf(id) }] : [];
   }
 
   return {

@@ -48,7 +48,7 @@ const queue = computed(() => team.queue.bots.find((one) => one.bot === bot.id) ?
 // The state arrives many times a second, and most of the times this queue is the same.
 const queueKey = computed(() => JSON.stringify(queue.value));
 const parted = computed(() => partedBy(conversation.value?.entries ?? [], queueKey.value ? queue.value : null));
-const entries = computed(() => shownOf(parted.value.entries, bot.name));
+const entries = computed(() => shownOf(parted.value.entries, bot.name, noon));
 const firstNew = ref<string | null>(null);
 const lines = computed(() => linesOf(entries.value, firstNew.value, noon));
 const prefixText = computed(() => team.projects.map(({ cardPrefix }) => cardPrefix).join("\n"));
@@ -191,10 +191,10 @@ const openCard = (label: CardLabel) => emit("openCard", label);
           <p v-if="chosen.saved.note" class="details">{{ chosen.saved.note }}</p>
         </div>
         <p v-else-if="isMissing" class="notice" role="status">This message isn't in the recent part of the conversation. Scroll up to look for it.</p>
-        <ProblemBox :bot="bot" :rows="rows" :are-agents-live="areAgentsLive" @open-terminal="(own) => emit('openTerminal', own)" />
+        <ProblemBox :bot="bot" :rows="rows" :are-agents-live="areAgentsLive && !row.limit" :about-limit="row.aboutLimit ?? null" @open-terminal="(own) => emit('openTerminal', own)" />
         <PermissionBox ref="permission" :bot="bot" :now="now" :last-message-at="lastMessageAt" :is-connected="isConnected" :has-terminal="ownRow !== null" :ask="ask" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
         <ModelLine :bot="bot" :model="bot.model" :row="agent" :now="now" :ask="ask" is-only-urgent @ended="afterModel" />
-        <WaitingMessages v-if="queue" :queue="queue" :waiting="parted.waiting" :bot="bot" :now="noon" :ask="ask" />
+        <WaitingMessages v-if="queue" :queue="queue" :waiting="parted.waiting" :bot="bot" :now="noon" :is-connected="isConnected" :is-paused="team.queue.pause !== null" :ask="ask" />
       </div>
     </div>
     <div class="foot">

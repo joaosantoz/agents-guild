@@ -2,7 +2,7 @@ import type { BotProblem, BotState, BotView, NewBotAnswer } from "../../contract
 import type { AgentRow } from "../agents/rows.ts";
 import type { Situation } from "../agents/situation.ts";
 
-export type Tone = Situation | "off" | "review" | "waits";
+export type Tone = Situation | "off" | "review" | "waits" | "limit";
 
 export type BotText = {
   readonly text: string;
@@ -27,6 +27,7 @@ const offReasons: Readonly<Record<NonNullable<Extract<BotState, { kind: "off" }>
   "terminal closed": "Its terminal was closed.",
   "not opened after a limit": "The app closed the question about the limit, and its terminal didn't open again. Turn it on, and it goes on.",
   "conversation not opened": "The conversation that you chose didn't open. Choose again, or begin a new one.",
+  "conversation not chosen": "Its folder has old conversations. Choose one, or begin a new one.",
   "opened too often": "Its agent ended 3 times in 10 minutes, so the app stopped opening it.",
 };
 

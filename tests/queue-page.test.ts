@@ -53,14 +53,7 @@ const shown = (changes: Partial<OpenDelivery>) => {
   return [state, notes.map(plain)];
 };
 
-test("a turn at a limit says of what, until when, and what comes after it", () => {
-  const at = { of: "account", model: null, moment: "waits", untilMilliseconds: later, sinceMilliseconds: now, triedAtMilliseconds: null } as const;
-  const notes = (limit: OpenDelivery["limit"]) => shown({ state: "arrived", nextTryAtMilliseconds: later, ...(limit && { limit }) })[1];
-  assert.deepEqual(notes(at), ["The bot reached the limit of its agent and goes on at 2:30 PM."]);
-  assert.deepEqual(notes({ ...at, of: "model", model: "Opus" }), ["The bot reached the limit of Opus and goes on at 2:30 PM."]);
-  assert.deepEqual(notes({ ...at, untilMilliseconds: null }), ["The bot reached the limit of its agent, which didn't say when it ends.", "The app tries again at 2:30 PM."]);
-  assert.deepEqual(notes({ ...at, moment: "soon" }), ["The limit ended. The bot goes on soon."]);
-  assert.deepEqual(notes({ ...at, moment: "trying" }), ["Trying again now."]);
+test("a message that waits for its turn after a limit says that the bots take turns", () => {
   assert.match(waitText({ kind: "limit", untilMilliseconds: null, nextAtMilliseconds: later }, now), /ended, and the bots go on one at a time/);
 });
 

@@ -535,7 +535,7 @@ test("text typed in a terminal is saved in its session only when the state chang
 });
 
 test("when the server turns a bot off, each bot with a message waiting is told once, also after a restart", async (context) => {
-  for (const reason of ["opened too often", "terminal closed"] as const) {
+  for (const reason of ["opened too often", "terminal closed", "conversation not chosen"] as const) {
     const world = await deliveringWorld(context);
     world.fromBot(2, 1);
     world.fromBot(2, 1);
@@ -547,7 +547,8 @@ test("when the server turns a bot off, each bot with a message waiting is told o
     turnOff();
     const told = world.rows("select delivery.bot, message.text from delivery join message on message.id = delivery.message where message.author = 'app'");
     assert.deepEqual(told.flat().filter((value) => typeof value === "number"), [2]);
-    assert.match(String(told.flat()[1]), reason === "terminal closed" ? /^The app turned ant off, because somebody closed/ : /^The app turned ant off, because its terminal opened 3 times/);
+    const because = { "opened too often": "its terminal opened 3 times", "terminal closed": "somebody closed", "conversation not chosen": "its folder has old conversations" }[reason];
+    assert.ok(String(told.flat()[1]).startsWith(`The app turned ant off, because ${because}`));
     assert.deepEqual(world.states().slice(0, 3), ["waiting", "waiting", "waiting"]);
   }
   const world = await deliveringWorld(context);

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
 import type { ConversationAnswer } from "../contract/conversation.ts";
+import type { OldConversationsAnswer } from "../contract/old-conversations.ts";
 import type { NewBotAnswer, TeamView } from "../contract/team.ts";
 import type { UsageView } from "../contract/usage.ts";
 import type { ErrorAnswer } from "../contract/requests.ts";
@@ -58,7 +59,7 @@ starts.forEach(({ name, skip, start }) => {
     const listed = () => team().bots[0];
     await until(() => listed()?.address === address);
     const { state, ...view } = listed() ?? assert.fail();
-    assert.deepEqual(view, { id: 1, project: 1, name: "ant", agent: "claude-small", folder: `${folder}/ant`, description: "SECRET", look: { version: 1, class: "druid", color: "chalk" }, address: "t1", background: { kind: "known", total: 0, works: [], keys: [] }, model: view.model, turn: view.turn, lastMessage: null, unseenAnswer: null, permissions: noPermissions, command: { kind: "inInstructions" }, oldTerminal: null });
+    assert.deepEqual(view, { id: 1, project: 1, name: "ant", agent: "claude-small", folder: `${folder}/ant`, description: "SECRET", look: { version: 1, class: "druid", color: "chalk" }, address: "t1", background: { kind: "known", total: 0, works: [], keys: [] }, model: view.model, turn: view.turn, lastMessage: null, unseenAnswer: null, permissions: noPermissions, canChooseConversation: true, command: { kind: "inInstructions" }, oldTerminal: null });
     assert.deepEqual({ ...view.model, case: noModel.case }, noModel);
     assert.ok(["starting", "ready"].includes(state.kind));
     assert.deepEqual(JSON.parse(session.run("get", "--json", "t1")).argv.slice(0, 4), [`${folder}/bin/claude`, "--model", "small", "--session-id"]);
@@ -290,9 +291,10 @@ test("the page gets the old conversations of a bot and starts it with one of the
   const id = "00000000-0000-4000-8000-000000000001";
   mkdirSync(place, { recursive: true });
   writeFileSync(`${place}/${id}.jsonl`, line("a", "<b>hello</b>").replace("{", `{"cwd":"${folder}/ant",`));
-  assert.deepEqual(await get("/api/team/bots/1/old-conversations"), { conversations: [{ id, lastMessage: { author: "user", atMilliseconds: Date.parse("2026-01-01T00:00:00.000Z"), text: "<b>hello</b>" } }], unreadable: 0, hasMore: false });
+  assert.deepEqual(await get("/api/team/bots/1/old-conversations"), { present: null, conversations: [{ id, lastMessage: { author: "user", atMilliseconds: Date.parse("2026-01-01T00:00:00.000Z"), text: "<b>hello</b>" } }], unreadable: 0, hasMore: false });
   assert.equal(((await get("/api/team/bots/9/old-conversations")) as ErrorAnswer).error.code, "bot_not_found");
 
+  assert.equal((await post("bots/1/start")).code, "conversation_not_chosen");
   for (const body of [{ conversation: "../x", isConfirmed: true }, { conversation: id }, { isConfirmed: true }]) assert.equal((await post("bots/1/start", body)).code, "invalid_body");
   assert.equal((await post("bots/1/start", { conversation: id.replace("1", "2"), isConfirmed: true })).code, "conversation_not_found");
   assert.equal((await post("bots/1/start", { conversation: id, isConfirmed: false })).code, "confirmation_needed");
@@ -305,5 +307,6 @@ test("the page gets the old conversations of a bot and starts it with one of the
   writeFileSync(mark, "{}");
   assert.equal((await post("bots/1/start", { conversation: id, isConfirmed: true })).status, 202);
   assert.deepEqual(JSON.parse(session.run("get", "--json", "t1")).argv.slice(-2), ["--resume", id]);
-  assert.equal(((await get("/api/team/bots/1/old-conversations")) as ErrorAnswer).error.code, "conversation_not_offered");
+  assert.deepEqual(((await get("/api/team/bots/1/old-conversations")) as OldConversationsAnswer).present, { id, isNew: false });
+  assert.equal((await post("bots/1/start", { conversation: id, isConfirmed: true })).code, "conversation_not_offered");
 });
