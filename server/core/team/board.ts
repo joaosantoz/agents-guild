@@ -7,6 +7,8 @@ export const longestTitle = 200;
 export const longestEpicName = 60;
 export const longestCardText = 30_000;
 
+export const doneWithoutCheck = "Done without its Check";
+
 const invisible = /[\p{C}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800]/u;
 const emojis = /\p{RGI_Emoji}/gv;
 
@@ -19,7 +21,7 @@ export type CardRefusal =
   | BotProblem
   | { readonly kind: "stale"; readonly card: Card }
   | { readonly kind: "unchanged"; readonly card: Card }
-  | { readonly kind: "notYourCard" | "onlyUser" | "onlyManager" | "ownIdea" | "approvedByUser" | "notApproved" | "cardFixed" }
+  | { readonly kind: "notYourCard" | "onlyUser" | "onlyManager" | "ownIdea" | "approvedByUser" | "notApproved" | "cardFixed" | "hasCheck" }
   | { readonly kind: "runOpen"; readonly canCancel: boolean }
   | { readonly kind: "overFixedCard" | "notInColumn"; readonly number: number };
 
@@ -110,9 +112,11 @@ function edited({ card }: CardView, { title = card.title, details = card.details
 }
 
 function moved(view: CardView, { place, before }: Request<"move">): CardWrite | CardRefusal {
-  const { card, caller, column, run } = view;
+  const { card, caller, column, run, hasCheck } = view;
+  const skipsCheck = hasCheck && place === "done" && card.place !== "done";
   if (caller.kind === "bot" && run) return runOpen(run);
   if (caller.kind === "bot" && card.isFixed) return { kind: "cardFixed" };
+  if (caller.kind === "bot" && skipsCheck) return { kind: "hasCheck" };
   const present = column(place);
   const others = present.filter(({ number }) => number !== card.number);
   const index = before === null ? others.length : others.findIndex(({ number }) => number === before);
@@ -121,7 +125,7 @@ function moved(view: CardView, { place, before }: Request<"move">): CardWrite | 
   const passed = others.slice(index, previous === -1 ? undefined : previous).find(({ isFixed }) => isFixed);
   if (caller.kind === "bot" && passed) return { kind: "overFixedCard", number: passed.number };
   const order = others.map(({ number }) => number).toSpliced(index, 0, card.number);
-  if (place !== card.place) return written(card, [{ field: "place", previous: card.place, value: place }], { card: { ...valuesOf(card), place }, order, run: place === "doing" ? null : leaving(view) });
+  if (place !== card.place) return written(card, [{ field: "place", previous: card.place, value: place, ...(skipsCheck && { reason: doneWithoutCheck }) }], { card: { ...valuesOf(card), place }, order, run: place === "doing" ? null : leaving(view) });
   return index === previous ? { kind: "unchanged", card } : written(card, [{ field: "order", previous: String(previous + 1), value: String(index + 1) }], { order });
 }
 

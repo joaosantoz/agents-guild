@@ -3,6 +3,7 @@ import { type BoardCaller, type BoardStore, type BotPresence, type Caller, type 
 import { runCancelledByUser } from "../../core/ports/runs.ts";
 import type { Author } from "../../core/ports/deliveries.ts";
 import type { Deliveries } from "./deliveries.ts";
+import { checkOf } from "./card-checks.ts";
 import { joinedHistory, placeInHistory } from "./history.ts";
 import { inTransaction } from "./rows.ts";
 import { openRunOf, saveRun, savedRun } from "./runs.ts";
@@ -157,7 +158,7 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: 
     order?.forEach((number, index) => place.run(index + 1, project, number));
   }
 
-  const viewOf = (row: Row, caller: BoardCaller): CardView => ({ card: cardOf(row), caller, presenceOf: presenceIn(Number(row["project"])), column: columnOf(Number(row["project"])), run: openRunOf(database, Number(row["id"])) });
+  const viewOf = (row: Row, caller: BoardCaller): CardView => ({ card: cardOf(row), caller, presenceOf: presenceIn(Number(row["project"])), column: columnOf(Number(row["project"])), run: openRunOf(database, Number(row["id"])), hasCheck: checkOf(database, Number(row["id"])) !== null });
 
   const historyOf = (row: Row): readonly CardChange[] => all(joinedHistory, Number(row["id"])).map(changeOf);
 
@@ -190,6 +191,11 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: 
     history: (key) => {
       const row = rowOf(key);
       return row ? historyOf(row) : [];
+    },
+
+    check: (key) => {
+      const row = rowOf(key);
+      return row ? checkOf(database, Number(row["id"])) : null;
     },
 
     epics: epicsOf,

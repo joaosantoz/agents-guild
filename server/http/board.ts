@@ -35,6 +35,7 @@ const refusals: Readonly<Record<Exclude<Refusal["kind"], "stale" | "unchanged" |
   onlyManager: failure(403, "only_manager", "Only who manages the board can do this."),
   ownIdea: failure(403, "own_idea", "A bot doesn't approve its own idea."),
   approvedByUser: failure(403, "approved_by_user", "The user approved this card."),
+  hasCheck: failure(403, "card_has_check", "Only the user moves a card with a Check to Done."),
   cardFixed: failure(409, "card_fixed", "This card is fixed in its place."),
   overFixedCard: failure(409, "over_fixed_card", "A card doesn't pass a fixed one."),
 };

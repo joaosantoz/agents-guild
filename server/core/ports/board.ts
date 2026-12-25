@@ -1,11 +1,12 @@
 import type { Author } from "./deliveries.ts";
+import type { SavedCheck } from "./card-checks.ts";
 import type { OpenRun, RunEnd } from "./runs.ts";
 
 export const places = ["backlog", "todo", "doing", "done"] as const;
 export const priorities = ["urgent", "high", "medium", "low"] as const;
 export const cardKinds = ["bug", "feature", "improvement", "task", "discovery", "tech-debt"] as const;
-export const cardFields = ["created", "title", "details", "done_when", "place", "order", "fixed", "priority", "kind", "bot", "approval", "comment", "removed", "epic", "epic_removed", "run"] as const;
-export const changeSources = ["change", "epic", "run"] as const;
+export const cardFields = ["created", "title", "details", "done_when", "place", "order", "fixed", "priority", "kind", "bot", "approval", "comment", "removed", "epic", "epic_removed", "run", "check"] as const;
+export const changeSources = ["change", "epic", "run", "check"] as const;
 
 export type Place = (typeof places)[number];
 export type Priority = (typeof priorities)[number];
@@ -66,6 +67,7 @@ export type CardView = BoardView & {
   readonly card: Card;
   readonly column: (place: Place) => readonly Pick<Card, "number" | "isFixed">[];
   readonly run: OpenRun | null;
+  readonly hasCheck: boolean;
 };
 
 export type NewCardChange = Pick<CardChange, "field" | "previous" | "value"> & { readonly reason?: string };
@@ -123,6 +125,7 @@ export interface BoardStore {
   cards(project: number, filter: CardFilter): readonly CardLine[];
   card(key: CardKey): Card | null;
   history(key: CardKey): readonly CardChange[];
+  check(key: CardKey): SavedCheck | null;
   create<Refusal extends Refused>(project: number, caller: Caller, decide: (view: NewCardView) => CardCreation | Refusal, nowMilliseconds: number): { readonly kind: "created"; readonly card: Card } | { readonly kind: "projectNotFound" | "callerNotFound" } | Refusal;
   change<Refusal extends Refused>(key: CardKey, caller: Caller, decide: DecideCard<Refusal>, nowMilliseconds: number): { readonly kind: "changed"; readonly card: Card | null } | MissingCard | Refusal;
   comment(key: CardKey, caller: Caller, text: string, nowMilliseconds: number): { readonly kind: "commented" } | MissingCard;
