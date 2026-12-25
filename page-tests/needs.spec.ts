@@ -27,9 +27,11 @@ async function withLines(page: Page, asking: number | null = null, held: number 
       push?.();
     });
   });
-  return (next: Lines) => {
+  // The title counts the same lines that the shortcut follows. A key before it changes would follow the old ones.
+  return async (next: Lines) => {
     lines = next;
     push?.();
+    await expect(page).toHaveTitle(next.length ? `(${next.length}) agents-guild` : "agents-guild");
   };
 }
 
@@ -54,12 +56,12 @@ test("one that waits is said by name, more are counted, and what the open conver
   await team.open();
   await openRow(page, "maple");
   await expect(page.locator(".needsLine")).toHaveCount(0);
-  show([asks(maple)]);
+  await show([asks(maple)]);
   await drawn(page);
   await expect(page.locator(".needsLine")).toHaveCount(0);
-  show([asks(maple), off(pebble)]);
+  await show([asks(maple), off(pebble)]);
   await expect(line(page, /^pebble: Turned off by the app/)).toBeVisible();
-  show([asks(maple), off(pebble), asks(walnut)]);
+  await show([asks(maple), off(pebble), asks(walnut)]);
   await expect(line(page, "2 more wait for you")).toBeVisible();
   await line(page, "walnut: Asks you").click();
   await expect(conversationOf(page, "walnut")).toBeVisible();
@@ -75,7 +77,7 @@ test("the list opens with the keyboard, keeps the focus when a line leaves, and 
   const show = await withLines(page);
   await team.open();
   await openRow(page, "maple");
-  show([asks(pebble), off(walnut), asks(clover)]);
+  await show([asks(pebble), off(walnut), asks(clover)]);
   const count = line(page, "3 wait for you");
   await count.press("ArrowDown");
   const [first, second, third] = [people(page).getByRole("button", { name: /^pebble/ }), people(page).getByRole("button", { name: /^walnut/ }), people(page).getByRole("button", { name: /^clover/ })];
@@ -85,18 +87,18 @@ test("the list opens with the keyboard, keeps the focus when a line leaves, and 
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await expect(second).toBeFocused();
-  show([asks(pebble), asks(clover)]);
+  await show([asks(pebble), asks(clover)]);
   await expect(third).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(people(page)).toBeHidden();
   await expect(line(page, "2 wait for you")).toBeFocused();
   await page.keyboard.press("Enter");
-  show([asks(pebble)]);
+  await show([asks(pebble)]);
   await expect(people(page)).toBeHidden();
   await expect(line(page, /^pebble: Asks you/)).toBeFocused();
-  show([]);
+  await show([]);
   await expect(page.getByRole("button", { name: "maple, profile" })).toBeFocused();
-  show([asks(pebble), off(walnut)]);
+  await show([asks(pebble), off(walnut)]);
   await line(page, "2 wait for you").click();
   await people(page).getByRole("button", { name: "Open the Inbox" }).click();
   await expect(inbox(page)).toBeVisible();
@@ -107,13 +109,13 @@ test("nothing new enters under the pointer, and what was solved leaves at once",
   const show = await withLines(page);
   await team.open();
   await openRow(page, "maple");
-  show([asks(pebble), off(walnut)]);
+  await show([asks(pebble), off(walnut)]);
   await line(page, "2 wait for you").hover();
-  show([asks(pebble), off(walnut), asks(clover)]);
+  await show([asks(pebble), off(walnut), asks(clover)]);
   await drawn(page);
   await expect(line(page, "2 wait for you")).toBeVisible();
-  show([asks(pebble), asks(clover)]);
-  await expect(line(page, /^pebble: Asks you/)).toBeVisible();
+  await show([asks(pebble), asks(clover)]);
+  await expect(line(page, "pebble: Asks you. May I delete the old page?")).toBeVisible();
   await page.mouse.move(640, 500);
   await expect(line(page, "2 wait for you")).toBeVisible();
 });
@@ -127,7 +129,7 @@ test("the shortcut goes from one to the next, keeps a draft, and ends at the but
   await page.keyboard.press("Control+j");
   await expect(letterTo(page, "maple")).toBeFocused();
   const stopped = { kind: "stopped", bot: walnut, inDoubt: [], interrupted: [], box: null, waiting: 1, sinceMilliseconds: since() };
-  show([asks(pebble), stopped, asks(clover)]);
+  await show([asks(pebble), stopped, asks(clover)]);
   await expect(line(page, "3 wait for you")).toBeVisible();
   for (const [bot, others] of [["pebble", "2 more wait for you"], ["walnut", "2 more wait for you"], ["clover", "2 more wait for you"], ["pebble", "2 more wait for you"]] as const) {
     await page.keyboard.press("Control+j");
@@ -135,7 +137,7 @@ test("the shortcut goes from one to the next, keeps a draft, and ends at the but
     await expect(letterTo(page, bot)).toBeFocused();
     await expect(line(page, others)).toBeVisible();
   }
-  show([stopped, asks(clover)]);
+  await show([stopped, asks(clover)]);
   await page.keyboard.press("Control+j");
   await expect(conversationOf(page, "walnut")).toBeVisible();
   await openRow(page, "maple");
@@ -147,7 +149,7 @@ test("a question in a terminal leads to the button that opens it, and never puts
   const show = await withLines(page, pebble);
   await team.open();
   await openRow(page, "maple");
-  show([{ kind: "question", bot: pebble, address: "own", isKnown: true, sinceMilliseconds: since() }]);
+  await show([{ kind: "question", bot: pebble, address: "own", isKnown: true, sinceMilliseconds: since() }]);
   await line(page, /^pebble: Question open/).click();
   await expect(conversationOf(page, "pebble")).toBeVisible();
   await expect(page.getByRole("button", { name: "Open the terminal", exact: true })).toBeFocused();
@@ -159,7 +161,7 @@ test("a line of a bot that is stopped never puts the focus on a button that says
   const show = await withLines(page, null, pebble);
   await team.open();
   await openRow(page, "maple");
-  show([{ kind: "stopped", bot: pebble, inDoubt: [], interrupted: [], box, waiting: 0, sinceMilliseconds: since() }]);
+  await show([{ kind: "stopped", bot: pebble, inDoubt: [], interrupted: [], box, waiting: 0, sinceMilliseconds: since() }]);
   await line(page, /^pebble: Stopped/).click();
   await expect(page.getByRole("button", { name: "The box of pebble is empty" })).toBeVisible();
   await expect(letterTo(page, "pebble")).toBeFocused();
@@ -170,7 +172,7 @@ test("Tab goes from the name to the pictures, the count and the terminal, and le
   const show = await withLines(page);
   await team.open();
   await openRow(page, "maple");
-  show([asks(pebble), off(walnut)]);
+  await show([asks(pebble), off(walnut)]);
   await expect(line(page, "2 wait for you")).toBeVisible();
   await page.getByRole("button", { name: "maple, profile" }).focus();
   for (const name of ["pebble: Asks you", "walnut: Turned off by the app", "2 wait for you", "Open the terminal of maple"]) {
@@ -195,7 +197,7 @@ test("with two terminals in the place of the conversation, the shortcut shows th
   await openRow(page, "pebble");
   await page.getByRole("button", { name: /^Open pebble/ }).click();
   await expect(page.locator(".screen")).toHaveCount(2);
-  show([asks(pebble)]);
+  await show([asks(pebble)]);
   await expect(page.locator(".needsLine")).toBeHidden();
   // In a terminal outside a Mac, the key belongs to the program.
   await page.keyboard.press("Control+j");
@@ -215,7 +217,7 @@ test("the shortcut closes a card as Esc does and goes on, does nothing over anot
   const show = await withLines(page);
   await team.open();
   await openRow(page, "maple");
-  show([onCard(maple, number), asks(pebble)]);
+  await show([onCard(maple, number), asks(pebble)]);
   const card = page.getByRole("dialog", { name: `Card WEB-${number}` });
   await page.keyboard.press("Control+j");
   await expect(card).toBeVisible();
@@ -246,9 +248,9 @@ test("a new item is read once, together with what arrives in the same three seco
   await openRow(page, "maple");
   await expect(row(page, "Inbox")).toBeVisible();
   const heard = page.getByRole("status").filter({ hasText: /Inbox|: / });
-  show([asks(pebble)]);
+  await show([asks(pebble)]);
   await expect(heard).toHaveText("pebble: Asks you", { timeout: 6000 });
-  show([asks(pebble), asks(walnut), off(clover)]);
+  await show([asks(pebble), asks(walnut), off(clover)]);
   await expect(heard).toHaveText("2 new items in the Inbox: walnut, clover", { timeout: 6000 });
   await page.reload();
   await expect(line(page, "3 wait for you")).toBeVisible();
@@ -262,7 +264,7 @@ test("the shortcut goes on from a card that was opened by hand, also when two li
   const show = await withLines(page);
   await team.open();
   await openRow(page, "maple");
-  show([onCard(maple, number), { ...asks(maple), place: { kind: "card", number } }, asks(pebble), asks(walnut)]);
+  await show([onCard(maple, number), { ...asks(maple), place: { kind: "card", number } }, asks(pebble), asks(walnut)]);
   const card = page.getByRole("dialog", { name: `Card WEB-${number}` });
   await openInbox(page);
   await inbox(page).getByRole("button", { name: `Open WEB-${number}: maple` }).first().click();
@@ -277,7 +279,7 @@ test("the shortcut goes on from a card that was opened by hand, also when two li
   await page.keyboard.press("Control+j");
   await expect(card).toBeHidden();
   await expect(letterTo(page, "pebble")).toBeFocused();
-  show([onCard(maple, number)]);
+  await show([onCard(maple, number)]);
   await page.keyboard.press("Control+j");
   await expect(card).toBeVisible();
   await page.keyboard.press("Control+j");
@@ -291,7 +293,7 @@ test("the name of a room that is being written stays when the shortcut leads to 
   const show = await withLines(page);
   await team.open();
   await openRow(page, "plans");
-  show([asks(pebble)]);
+  await show([asks(pebble)]);
   await page.getByRole("button", { name: "plans, profile" }).click();
   await page.getByRole("button", { name: "Rename", exact: true }).click();
   await page.getByLabel("Name of the room").fill("old plans");
