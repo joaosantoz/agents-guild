@@ -55,6 +55,15 @@ export type BoardPageOptions = {
   readonly now: () => number;
 };
 
+function botsIn(history: readonly CardChange[], waitsFor: ReturnType<CardWaits["open"]>["waitsFor"]): readonly number[] {
+  const ofHistory = history.flatMap(({ author, field, previous, value, runBot, startedBy }) => [
+    ...(author.kind === "bot" ? [author.bot] : []),
+    ...(field === "bot" ? [previous, value].flatMap((bot) => (bot === null ? [] : [Number(bot)])) : []),
+    ...[runBot, startedBy].flatMap((bot) => bot ?? []),
+  ]);
+  return [...new Set([...ofHistory, ...waitsFor.flatMap((card) => (card.state === "toConfirm" ? [card.doneBy] : []))])];
+}
+
 export type BoardPage = ReturnType<typeof createBoardPage>;
 
 export function createBoardPage({ store, team, works, waits, viewOf, onMessage, identityOf, command, pageStore, projects, botsOf, now }: BoardPageOptions) {
@@ -102,8 +111,11 @@ export function createBoardPage({ store, team, works, waits, viewOf, onMessage, 
 
     open: (key: CardKey) => {
       const card = store.card(key);
-      const [saved] = card ? works.works({ project: key.project, card: key.number }) : [];
-      return card && { card, history: store.history(key), work: saved ? workNow(saved) : null, ...waits.open(key), nowMilliseconds: now() };
+      if (!card) return null;
+      const [saved] = works.works({ project: key.project, card: key.number });
+      const [history, waiting] = [store.history(key), waits.open(key)];
+      const removedBots = pageStore.removedBots(botsIn(history, waiting.waitsFor));
+      return { card, history, work: saved ? workNow(saved) : null, ...waiting, nowMilliseconds: now(), ...(removedBots.length > 0 && { removedBots }) };
     },
 
     start: (key: CardKey, request: StartRequest) => toldQueue(runs.start(key, request)),

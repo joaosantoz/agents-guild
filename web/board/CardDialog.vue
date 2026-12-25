@@ -11,7 +11,7 @@ import { mentioned } from "./mentions.ts";
 import MentionText from "./MentionText.vue";
 import type { BoardModel, Opened } from "./model.ts";
 import { stepped } from "./moves.ts";
-import { authorName, changeAnchor, changeText, fieldNames, type Names, placeNames, reasonOf } from "./text.ts";
+import { authorName, changeAnchor, changeText, fieldNames, type Names, namesWith, placeNames, reasonOf } from "./text.ts";
 import { waitedByText } from "./wait-list.ts";
 import WaitsSection from "./WaitsSection.vue";
 import { changeBotText, removalText, textsOfBot } from "./work.ts";
@@ -20,6 +20,7 @@ import WorkSection from "./WorkSection.vue";
 const { model, card, prefix, prefixes, bots, queue, isConnected, ask, epics, botName } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly prefix: string; readonly prefixes: readonly string[]; readonly bots: readonly BotView[]; readonly queue: QueueView; readonly isConnected: boolean; readonly ask: Ask; readonly epics: readonly EpicView[]; readonly botName: Names }>();
 const emit = defineEmits<{ openCard: [label: CardLabel] }>();
 
+const nameIn = computed(() => namesWith(card.removedBots ?? [], botName));
 const needsReading = computed(() => model.needsReading());
 const hasChanges = computed(() => model.hasChanges());
 const hasUnsavedText = computed(() => model.hasUnsavedText());
@@ -92,7 +93,7 @@ onMounted(() => dialog.value?.showModal());
       <p v-if="card.problem" class="problem" role="alert">{{ card.problem }}</p>
       <p v-if="card.readProblem" class="problem" role="alert">{{ card.readProblem }}</p>
     </template>
-    <WorkSection :model="model" :card="card" :prefix="prefix" :bot-name="botName" :bots="bots" :queue="queue" :is-connected="isConnected" :ask="ask" :prefixes="prefixes" :labels="labels" @open-card="follow" @choose-bot="botSelect?.focus()" @show-check="checkSection?.focusFirst()" />
+    <WorkSection :model="model" :card="card" :prefix="prefix" :bot-name="nameIn" :bots="bots" :queue="queue" :is-connected="isConnected" :ask="ask" :prefixes="prefixes" :labels="labels" @open-card="follow" @choose-bot="botSelect?.focus()" @show-check="checkSection?.focusFirst()" />
     <form aria-label="Texts of the card" @submit.prevent="model.save()">
       <fieldset :disabled="isLocked">
         <label class="wide">
@@ -167,16 +168,16 @@ onMounted(() => dialog.value?.showModal());
       </label>
     </fieldset>
     <CheckSection ref="checkSection" :model="model" :card="card" :card-key="key" :bot-name="nameOfBot" />
-    <WaitsSection :model="model" :card="card" :project="model.project.value ?? 0" :prefix="prefix" :bot-name="botName" @open="follow" />
+    <WaitsSection :model="model" :card="card" :project="model.project.value ?? 0" :prefix="prefix" :bot-name="nameIn" @open="follow" />
     <section aria-label="Approval">
       <h3>Approval</h3>
       <p v-if="!card.card.approval">Not approved.</p>
       <template v-else>
-        <p>Approved by {{ authorName(card.card.approval.author, botName) }}.</p>
+        <p>Approved by {{ authorName(card.card.approval.author, nameIn) }}.</p>
         <details v-if="card.card.approval.changedSince.length">
           <summary>Changed after the approval</summary>
           <div v-for="change in card.card.approval.changedSince" :key="change.id">
-            <p>{{ changeText(change, botName) }}</p>
+            <p>{{ changeText(change, nameIn) }}</p>
             <p class="details">Before:</p>
             <p class="text">{{ change.previous || "(empty)" }}</p>
             <p class="details">After:</p>
@@ -201,7 +202,7 @@ onMounted(() => dialog.value?.showModal());
       <h3>History and comments</h3>
       <ol class="history">
         <li v-for="change in card.history" :id="changeAnchor(change.source, change.id)" :key="changeAnchor(change.source, change.id)" tabindex="-1">
-          <p>{{ changeText(change, botName) }} <span class="details">{{ new Date(change.createdAtMilliseconds).toLocaleString() }}</span></p>
+          <p>{{ changeText(change, nameIn) }} <span class="details">{{ new Date(change.createdAtMilliseconds).toLocaleString() }}</span></p>
           <p v-if="change.field === 'comment'" class="text"><MentionText :text="change.value ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></p>
           <p v-if="reasonOf(change)" class="text">{{ reasonOf(change)?.isOfBot ? "" : "Reason: " }}<MentionText :text="reasonOf(change)?.text ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></p>
         </li>
