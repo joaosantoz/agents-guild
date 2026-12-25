@@ -51,7 +51,7 @@ export function createInboxStore(database: DatabaseSync, longestWaitMilliseconds
         .map((row) => ({ id: Number(row["id"]), project: Number(row["project"]), bot: Number(row["bot"]), place: placeOf(row), paragraph: String(row["paragraph"]), createdAtMilliseconds: Number(row["created_ms"]) })),
 
     questions: () =>
-      all("select card.project, card.number, card_run.id, card_run.bot, card_result.id as question, card_result.text, card_result.settled_ms from card_run join card on card.id = card_run.card join card_result on card_result.id = card_run.question where card_run.state = 'needs user' order by card_result.id")
+      all("select card.project, card.number, card_run.id, card_run.bot, card_result.id as question, card_result.text, card_result.settled_ms from card_run join card on card.id = card_run.card join card_result on card_result.id = card_run.question order by card_result.id")
         .map((row) => ({ project: Number(row["project"]), number: Number(row["number"]), run: Number(row["id"]), question: Number(row["question"]), bot: Number(row["bot"]), text: String(row["text"]), sinceMilliseconds: Number(row["settled_ms"]) })),
 
     closeCall: (call, nowMilliseconds) => {

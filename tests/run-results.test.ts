@@ -5,7 +5,7 @@ import type { CardRequest } from "../server/core/team/board.ts";
 import { createBoard } from "../server/core/team/board.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { dropReasons, endingInTurn, endingWithDelivery } from "../server/core/team/result-turns.ts";
-import { createResults, type ResultRequest } from "../server/core/team/run-results.ts";
+import { createResults, effectOf, type ResultRequest } from "../server/core/team/run-results.ts";
 import { createRuns } from "../server/core/team/run-start.ts";
 import { problemWithText } from "../server/core/team/text.ts";
 import { userRules } from "../server/core/team/user-calls.ts";
@@ -289,6 +289,8 @@ test("an answer is refused for an older question, for another card, with a used 
 
 test("a result that arrives while the conversation is read replaces the one before it in the same turn", async (context) => {
   const world = await started(context);
+  await world.ends(complete);
+  world.goesOn(began);
   world.gives("done");
   await world.advance(6000);
   world.during.read = () => {
@@ -301,6 +303,16 @@ test("a result that arrives while the conversation is read replaces the one befo
   await world.look(1);
   await world.advance(9000);
   assert.deepEqual([world.outcomes(), world.run()], [["replaced", "counted"], [["not finished", "Second", "bot"]]]);
+});
+
+test("an older result never replaces a newer one that already counted", async (context) => {
+  const world = await started(context);
+  world.give("done");
+  world.give("needs user", "Which one?");
+  const settle = (result: number) => world.team().board.settleResult(result, { kind: "counted", answer: null }, effectOf, 9);
+  settle(2);
+  settle(1);
+  assert.deepEqual([world.outcomes(), world.state(), world.place()], [["replaced", "counted"], "needs user", "doing"]);
 });
 
 test("the user can't answer while a newer result waits for its turn, and can if that result is dropped", async (context) => {
