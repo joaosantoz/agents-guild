@@ -23,6 +23,9 @@ const texts: Readonly<Record<InboxLineView["kind"], string>> = {
   needsUser: "Asks you",
   checkFailed: "Has a Check that failed",
   checkNeedsUser: "Has a Check that needs you",
+  waitedCardRemoved: "Has a card that needs you",
+  confirmDone: "Has a card that waits for your confirmation",
+  waitEnded: "Has a card that didn't start",
   question: "Has a question open",
   off: "Was turned off by the app",
   oldTerminal: "Has an old terminal open",
@@ -36,7 +39,8 @@ const texts: Readonly<Record<InboxLineView["kind"], string>> = {
 function idsOf(line: InboxLineView): readonly string[] {
   if (line.kind === "asks") return [`call ${line.call}`];
   if (line.kind === "needsUser") return [`run ${line.run} question ${line.question}`];
-  if (line.kind === "checkFailed" || line.kind === "checkNeedsUser") return [`${keyOf(line)} ${line.sinceMilliseconds}`];
+  if (line.kind === "checkFailed" || line.kind === "checkNeedsUser" || line.kind === "waitEnded") return [`${keyOf(line)} ${line.sinceMilliseconds}`];
+  if (line.kind === "waitedCardRemoved" || line.kind === "confirmDone") return line.cards.map((card) => `${keyOf(line)} ${line.sinceMilliseconds} ${card}`);
   if (line.kind === "failed") return line.failures.map(({ delivery }) => `delivery ${delivery}`);
   if (line.kind === "stopped") return [...[...line.inDoubt, ...line.interrupted.map(({ delivery }) => delivery)].map((delivery) => `delivery ${delivery}`), ...(line.box ? [`box ${line.bot}`] : [])];
   return [keyOf(line)];
@@ -45,7 +49,7 @@ function idsOf(line: InboxLineView): readonly string[] {
 function itemsOf({ inbox, nameOf }: Seen): Items {
   return new Map(
     inbox.lines.filter(asksUser).flatMap((line) => {
-      const bot = nameOf(line.bot);
+      const bot = line.kind === "waitEnded" ? line.owner.name : nameOf(line.bot);
       return bot === null ? [] : idsOf(line).map((id) => [id, { line: keyOf(line), bot, what: texts[line.kind] }] as const);
     }),
   );

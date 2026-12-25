@@ -258,6 +258,31 @@ test("a Check that needs the user is in the Inbox, in the column and in the card
   await expect(page.getByRole("region", { name: "Doing", exact: true }).getByRole("button", { name: /Paint the button/ })).toContainText("Check failed");
 });
 
+test("a card that waits for another says it in the column and in the card, and needs the user when the other is removed", async ({ page, team }) => {
+  const project = await team.project("website", "WEB");
+  const maple = await team.bot(project, "maple");
+  const { removeFirst } = await team.waitingCard(project, maple, "Draw the lighthouse", "Paint the button");
+  await team.open();
+  await page.getByRole("button", { name: "Board" }).click();
+  const line = page.getByRole("region", { name: "Backlog", exact: true }).getByRole("button", { name: /Paint the button/ });
+  await expect(line).toContainText("Waits for WEB-1");
+  await line.click();
+  const card = page.getByRole("dialog", { name: "Card WEB-2" });
+  const work = card.getByRole("region", { name: "Work" });
+  await expect(work).toContainText("maple receives this card when all of them are done.");
+  await expect(work).toContainText("WEB-1 Draw the lighthouse: in Backlog");
+  await card.getByRole("button", { name: "Close" }).click();
+  await removeFirst();
+  await expect(line).toContainText("Needs you");
+  const waiting = inbox(page).getByRole("listitem").filter({ hasText: "WEB-2 needs you" });
+  await expect(waiting).toContainText("It waits for WEB-1, removed before the work was done.");
+  await waiting.getByRole("button", { name: "Open WEB-2: maple" }).click();
+  await expect(work).toContainText("This card needs you");
+  await work.getByRole("button", { name: "Cancel" }).click();
+  await expect(work).toContainText("maple receives this card when WEB-1 is done.");
+  await expect(work.getByRole("button", { name: "Start" })).toBeVisible();
+});
+
 test("cards are put in an epic, found by it, and stay on the board when it is removed", async ({ page, team }) => {
   const project = await team.project("website", "WEB");
   await team.card(project, "Paint the button");

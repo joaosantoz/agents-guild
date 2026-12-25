@@ -5,7 +5,7 @@ import { type CheckReading, nextCheck } from "./check-text.ts";
 import { changesOf, type Draft, draftOf, type Field, type Fields, followed, seen, taken, touched, written } from "./draft.ts";
 import type { Move } from "./moves.ts";
 import type { BoardRequests, Sent } from "./requests.ts";
-import { questionOf, type Step } from "./work.ts";
+import { canCancel, questionOf, type Step } from "./work.ts";
 
 const doneShownFirst = 20;
 const doneShownMore = 50;
@@ -356,7 +356,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
 
     cancelRun: (): Promise<void> => {
       const work = opened.value?.work;
-      if (work?.kind !== "waitsForBot") return Promise.resolve();
+      if (!work || !canCancel(work)) return Promise.resolve();
       return send(
         (ofProject, { number }) => requests.act(ofProject, number, "cancel", { run: work.run } satisfies CancelRunRequest),
         (sent) => ({ problem: sent.kind === "refused" && sent.code === "run_not_waiting" ? `${work.bot.name} already received this card.` : problemOf(sent, changedSince) }),

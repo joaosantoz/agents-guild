@@ -7,16 +7,20 @@ const { afterChange, step } = placeInHistory("card_run.card");
 const deliveriesOfRun = "from delivery join message on message.id = delivery.message where message.run = card_run.id and delivery";
 const owners = { run: "card_run.id = ?1", bot: "card_run.bot = ?1", team: "?1 is null" } as const;
 
+const waitsForCards = "exists (select 1 from run_wait where run = card_run.id and let_go_ms is null)";
+
 export function openRunOf(database: DatabaseSync, card: number): OpenRun | null {
   const row = database
     .prepare(
       `select id, state, check_at_start, ${checkOfRun} as check_state, exists (select 1 ${deliveriesOfRun}.state = 'waiting') and not exists (select 1 ${deliveriesOfRun}.state in ('sending', 'arrived', 'unconfirmed'))
           and not exists (select 1 ${deliveriesOfRun}.state = 'waiting' and exists (select 1 from delivery as earlier where earlier.message = delivery.message and earlier.id < delivery.id)) as is_waiting,
-        not exists (select 1 ${deliveriesOfRun}.state <> 'waiting') as can_cancel
+        not exists (select 1 ${deliveriesOfRun}.state <> 'waiting') as can_cancel, ${waitsForCards} as waits_for_cards
       from card_run where card = ? and ended_ms is null`,
     )
     .get(card);
-  return row ? { id: Number(row["id"]), needsUser: row["state"] === "needs user", isWaiting: row["is_waiting"] === 1, canCancel: row["is_waiting"] === 1 && row["can_cancel"] === 1, checkAtStart: row["check_at_start"] === null ? null : Number(row["check_at_start"]), check: checkStateOf(row["check_state"]) } : null;
+  if (!row) return null;
+  const waits = row["waits_for_cards"] === 1;
+  return { id: Number(row["id"]), needsUser: row["state"] === "needs user", isWaiting: waits || row["is_waiting"] === 1, canCancel: waits || (row["is_waiting"] === 1 && row["can_cancel"] === 1), waitsForCards: waits, checkAtStart: row["check_at_start"] === null ? null : Number(row["check_at_start"]), check: checkStateOf(row["check_state"]) };
 }
 
 export function endRuns(database: DatabaseSync, of: keyof typeof owners, id: number | null, end: RunEnd, nowMilliseconds: number): number {
@@ -44,15 +48,16 @@ export function saveRunMessage(database: DatabaseSync, { run, part, text, reques
   database.prepare("insert into delivery (message, project, bot) select message.id, message.project, card_run.bot from message join card_run on card_run.id = message.run where message.id = ?").run(lastInsertRowid);
 }
 
-export type NewRun = { readonly request: string; readonly bot: number; readonly check: number | null; readonly text: string; readonly left: { readonly place: string; readonly position: number; readonly isFixed: boolean } };
+export type NewRun = { readonly request: string; readonly bot: number; readonly check: number | null; readonly text: string; readonly waits: boolean; readonly left: { readonly place: string; readonly position: number; readonly isFixed: boolean } };
 
-export function saveRun(database: DatabaseSync, card: number, { request, bot, check, text, left }: NewRun, nowMilliseconds: number): number {
+export function saveRun(database: DatabaseSync, card: number, { request, bot, check, text, waits, left }: NewRun, nowMilliseconds: number): number {
   const insert = (sql: string, ...values: readonly (string | number | null)[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
   const run = insert(
     "insert into card_run (card, project, bot, card_version, request, left_place, left_position, was_fixed, started_ms, check_at_start) select id, project, ?, version, ?, ?, ?, ?, ?, ? from card where id = ?",
-    bot, request, left.place, left.position, Number(left.isFixed), nowMilliseconds, check, card,
+    bot, request, left.place, left.position, Number(left.isFixed && !waits), nowMilliseconds, check, card,
   );
-  saveRunMessage(database, { run, part: "card", text }, nowMilliseconds);
+  if (waits) insert("insert into run_wait (run, text, last_change, started_ms) values (?, ?, (select max(id) from card_change where card = ?), ?)", run, text, card, nowMilliseconds);
+  if (!waits) saveRunMessage(database, { run, part: "card", text }, nowMilliseconds);
   database
     .prepare("update delivery set inbox_done_ms = ended_ms where state in ('failed', 'interrupted') and inbox_done_ms is null and message in (select message.id from message join card_run on card_run.id = message.run where card_run.card = ?)")
     .run(card);

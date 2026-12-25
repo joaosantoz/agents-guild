@@ -76,6 +76,8 @@ export type CardChangeSource = "change" | "epic" | "run" | "check" | "check_run"
 
 export const closedQuestion = "question closed by the user";
 export const startedAgain = "started again by the user";
+export const botChangedWhileWaiting = "given to another bot while it waited for other cards";
+export const approvalTakenWhileWaiting = "approval taken back while it waited for other cards";
 export const leftBeforeCheck = "taken out of Doing by the user before its Check passed";
 
 export type CardAuthor = { readonly kind: "user" | "app" } | { readonly kind: "bot"; readonly bot: number };
@@ -118,7 +120,24 @@ export type CardDetailsView = CardShared & {
 export type EpicView = { readonly id: number; readonly name: string; readonly cardCount: number; readonly doneCount: number };
 
 export type BoardListAnswer = { readonly nowMilliseconds: number; readonly epics: readonly EpicView[]; readonly lines: readonly CardLineView[]; readonly doneCount: number; readonly managers: readonly number[] };
-export type CardAnswer = { readonly card: CardDetailsView; readonly history: readonly CardChangeView[]; readonly work: CardWork | null; readonly nowMilliseconds: number };
+// `startsIfRemoved` and `startsIfConfirmed` say what starts at once after that click.
+export type WaitedCardView = { readonly number: number; readonly title: string; readonly version: number; readonly startsIfRemoved: boolean } & (
+  | { readonly state: "missing"; readonly place: CardPlace }
+  | { readonly state: "toConfirm"; readonly doneBy: number; readonly startsIfConfirmed: readonly number[] }
+  | { readonly state: "done" | "removed" });
+
+export type CardAnswer = {
+  readonly card: CardDetailsView;
+  readonly history: readonly CardChangeView[];
+  readonly work: CardWork | null;
+  readonly waitsFor: readonly WaitedCardView[];
+  // How many started cards wait for this one.
+  readonly startedWaitingForIt: number;
+  readonly nowMilliseconds: number;
+};
+
+export type ChangeWaitRequest = { readonly version: number; readonly card: number };
+export type ConfirmDoneRequest = { readonly version: number };
 export type ChangedCardAnswer = { readonly card: CardDetailsView | null };
 export type StaleCardAnswer = { readonly error: { readonly code: "stale"; readonly message: string }; readonly card: CardDetailsView };
 

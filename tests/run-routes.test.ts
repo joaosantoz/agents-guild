@@ -3,6 +3,7 @@ import test, { type TestContext } from "node:test";
 import type { BoardListAnswer, CardAnswer } from "../contract/board.ts";
 import type { CardWork } from "../contract/work.ts";
 import type { ErrorAnswer } from "../contract/requests.ts";
+import { createCardWaits } from "../server/core/team/card-waits.ts";
 import { announced, createBoardPage } from "../server/core/team/board-page.ts";
 import { createResults } from "../server/core/team/run-results.ts";
 import { boardRoutes } from "../server/http/board.ts";
@@ -19,13 +20,13 @@ async function served(context: TestContext, options: Parameters<typeof started>[
   const world = await started(context, options.cards ?? 1, options);
   const told = { page: 0, queue: 0 };
   const folder = { hasChanged: false };
-  const { board, boardPage, works, store } = world.team();
+  const { board, boardPage, works, waits, store } = world.team();
   const announcing = announced(board, () => void (told.page += 1));
   const viewOf = (bot: number) => {
     const names = world.works.running.get(bot) ?? [];
     return { kind: "known", total: names.length, keys: names, works: names.map((name) => ({ kind: "command" as const, name, startedAtMilliseconds: world.works.startedAtMilliseconds })) } as const;
   };
-  const page = createBoardPage({ store: announcing, works, viewOf, onMessage: () => void (told.queue += 1), identityOf: (path) => (folder.hasChanged ? "1 /other" : world.identityOf(path)), command: { path: "/bin", limitMilliseconds: 600_000 }, pageStore: boardPage, projects: store.projects, botsOf: store.bots, now: () => world.clock.now });
+  const page = createBoardPage({ store: announcing, works, waits: createCardWaits({ board, store: waits, onChange: () => undefined, now: () => world.clock.now }), viewOf, onMessage: () => void (told.queue += 1), identityOf: (path) => (folder.hasChanged ? "1 /other" : world.identityOf(path)), command: { path: "/bin", limitMilliseconds: 600_000 }, pageStore: boardPage, projects: store.projects, botsOf: store.bots, now: () => world.clock.now });
   const routes = boardRoutes(page);
   const send = async (method: "GET" | "POST", path: string, body: unknown = undefined) => {
     const [found] = findRoutes(routes.filter((route) => route.method === method), `/api/board/${path}`);

@@ -1,7 +1,7 @@
 import type { CardChangeSource } from "./board.ts";
 
-// `delivery` is the last message that the run sent to the bot.
-export type Work = { readonly run: number; readonly delivery: number; readonly bot: { readonly id: number; readonly name: string; readonly isRemoved: boolean } };
+// `delivery` is the last message that the run sent to the bot, or null if it waited for other cards and sent none.
+export type Work = { readonly run: number; readonly delivery: number | null; readonly bot: { readonly id: number; readonly name: string; readonly isRemoved: boolean } };
 
 export type RunMessage = "card" | "answer" | "reminder" | "check";
 
@@ -46,7 +46,15 @@ export type CheckState =
   | { readonly kind: "donePassed"; readonly endedAtMilliseconds: number; readonly check: CheckRun; readonly result: string }
   | { readonly kind: "doneWithoutCheck"; readonly endedAtMilliseconds: number; readonly result: string };
 
-export type CardWork = Work & (BotState | EndState | CheckState);
+export type WaitState =
+  // `missing` aren't in Done. `toConfirm` were taken there by a bot, and need the user.
+  | { readonly kind: "waitsForCards"; readonly missing: readonly number[]; readonly toConfirm: readonly number[]; readonly changedAfterStart: boolean }
+  | { readonly kind: "waitedCardRemoved"; readonly removed: readonly { readonly number: number; readonly title: string }[]; readonly changedAfterStart: boolean }
+  | { readonly kind: "waitEnded"; readonly endedAtMilliseconds: number; readonly reason: EndedWaitReason };
+
+export type EndedWaitReason = "botRemoved" | "botBeingRemoved" | "botChanged" | "approvalTaken" | "notStarted";
+
+export type CardWork = Work & (BotState | EndState | CheckState | WaitState);
 
 type BotLine =
   | { readonly kind: "working"; readonly sinceMilliseconds: number }
@@ -58,7 +66,8 @@ export type LineWork =
   | { readonly kind: "done" | "donePassed"; readonly result: string }
   | { readonly kind: "checking"; readonly startedAtMilliseconds: number }
   | { readonly kind: "afterFailedCheck"; readonly now: BotLine }
-  | { readonly kind: Exclude<CardWork["kind"], BotState["kind"] | "done" | "donePassed" | "checking" | "afterFailedCheck"> };
+  | { readonly kind: "waitsForCards"; readonly missing: readonly number[]; readonly toConfirm: readonly number[] }
+  | { readonly kind: Exclude<CardWork["kind"], BotState["kind"] | "done" | "donePassed" | "checking" | "afterFailedCheck" | "waitsForCards"> };
 
 export type StartCardRequest = { readonly request: string; readonly version: number; readonly lastLine: { readonly source: CardChangeSource; readonly id: number }; readonly check: number | null; readonly missing: string | null };
 export type CancelRunRequest = { readonly run: number };

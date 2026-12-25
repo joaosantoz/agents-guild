@@ -14,6 +14,7 @@ import { limitOfAll, type PairLimit, pairLimitOf, pairWindowMilliseconds } from 
 import { callsOf, depthInTurn, isChainKnown, refusalOfCallAgain } from "./room-calls.ts";
 import { answerOf, refusedAnswerText } from "./room-answers.ts";
 import { roomTextOf } from "./room-text.ts";
+import { letGo } from "./let-go.ts";
 import { runRules } from "./runs.ts";
 import { longestWait } from "./wait-text.ts";
 import { endsLimit, waitOfLimit } from "./usage-limits.ts";
@@ -42,7 +43,7 @@ export const deliveryRules: TeamRules = {
   endsLimit,
   limitEnded: (delivery, now) => afterEvent(delivery, { kind: "limitEnded" }, now),
   user: withoutUser,
-  runs: runRules,
+  runs: { ...runRules, letGo },
   later: { most: mostLaterTexts, textOfLast: textOfLastLater },
   rooms: {
     callsOf,

@@ -10,10 +10,11 @@ import type { BoardModel, Opened } from "./model.ts";
 import CheckResult from "./CheckResult.vue";
 import { checkText, nextCheck } from "./check-text.ts";
 import CommandBox from "./CommandBox.vue";
-import { changeAnchor } from "./text.ts";
-import { changeBotText, isCheckPending, isCheckRunning, newCommentsText, nextCommand, obstacleOf, openWork, questionOf, startNotes, statusOfCard, stepOf } from "./work.ts";
+import { changeAnchor, type Names } from "./text.ts";
+import { startsLaterText, waitText } from "./wait-text.ts";
+import { canCancel, changeBotText, isCheckPending, isCheckRunning, newCommentsText, nextCommand, obstacleOf, openWork, questionOf, startNotes, statusOfCard, stepOf } from "./work.ts";
 
-const { model, card, bots, queue, ask } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly bots: readonly BotView[]; readonly queue: QueueView; readonly ask: Ask }>();
+const { model, card, prefix, botName, bots, queue, ask } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly prefix: string; readonly botName: Names; readonly bots: readonly BotView[]; readonly queue: QueueView; readonly ask: Ask }>();
 const emit = defineEmits<{ chooseBot: []; showCheck: [] }>();
 
 const section = useTemplateRef("section");
@@ -39,7 +40,7 @@ const waitsBecause = computed(() => {
   return queue.bots.flatMap(({ deliveries }) => deliveries).find(({ id }) => id === work.delivery)?.waitsBecause ?? null;
 });
 const status = computed(() => statusOfCard(card.work, waitsBecause.value, now.value));
-const check = computed(() => checkText(card.work, now.value));
+const check = computed(() => waitText({ ...card, nowMilliseconds: now.value }, prefix, botName) ?? checkText(card.work, now.value));
 const main = computed(() => status.value ?? (check.value && { text: check.value.title, tone: check.value.tone, time: check.value.time }));
 const step = computed(() => stepOf(card.card, card.work));
 const obstacle = computed(() => (step.value ? obstacleOf(card.card, bot.value, card.work) : null));
@@ -50,12 +51,13 @@ const isRunFirst = computed(() => canRunCheck.value && card.work?.kind !== "chec
 const command = computed(() => (nextStep.value || canRunCheck.value ? nextCommand(saved.value, card.work, bot.value?.name ?? "") : null));
 const nextStep = computed(() => (obstacle.value || saved.value.kind === "notRead" || saved.value.kind === "notConfirmed" || (step.value === "Send back" && !card.isSendingBack) ? null : step.value));
 const before = computed(() => (nextStep.value && bot.value ? startNotes(card.card, nextStep.value, bot.value.name, card.work) : null));
+const receives = computed(() => (before.value && bot.value ? (startsLaterText(card.waitsFor, prefix, bot.value.name) ?? before.value.first) : null));
 const newComments = computed(() => model.newComments());
 const needsReading = computed(() => model.needsReading());
 const heldBy = computed(() => model.startHeldBy());
 const isUnread = computed(() => needsReading.value || newComments.value.length > 0);
 const isLocked = computed(() => card.isSending || card.isGone);
-const canTalk = computed(() => card.work !== null && !card.work.bot.isRemoved && card.work.kind !== "waitsForBot" && open.value?.kind !== "notConfirmed");
+const canTalk = computed(() => typeof card.work?.delivery === "number" && !card.work.bot.isRemoved && card.work.kind !== "waitsForBot" && open.value?.kind !== "notConfirmed");
 const offBot = computed(() => {
   if (obstacle.value) return obstacle.value.canTurnOn ? bot.value : null;
   const isWaiting = question.value || open.value?.kind === "waitsForBot" || open.value?.kind === "answerWaits";
@@ -105,7 +107,7 @@ function showComment(): void {
 
 function talk(): void {
   const { work } = card;
-  if (!work) return;
+  if (typeof work?.delivery !== "number") return;
   model.close();
   showConversationOf(work.bot.id, { target: { delivery: work.delivery, what: "message" } });
 }
@@ -161,7 +163,7 @@ onUpdated(() => {
         <textarea ref="missingField" :value="card.missing" :disabled="isLocked" rows="3" aria-describedby="work-missing" @input="model.writeMissing(($event.target as HTMLTextAreaElement).value)"></textarea>
       </label>
       <p v-if="nextStep === 'Send back'" id="work-missing" class="details">{{ bot?.name }} receives this with the card and its result.</p>
-      <p v-if="before.first" :class="nextStep === 'Start' ? 'receives' : 'details'">{{ before.first }}</p>
+      <p v-if="receives" :class="nextStep === 'Start' ? 'receives' : 'details'">{{ receives }}</p>
       <p v-if="before.warning" class="problem">{{ before.warning }}</p>
       <p v-for="note in before.notes" :key="note" class="details">{{ note }}</p>
       <p v-if="needsReading" class="problem">The text changed while the card was open. <button type="button" @click="model.markRead()">I read it</button></p>
@@ -190,7 +192,7 @@ onUpdated(() => {
       <button v-if="canRunCheck && !isRunFirst" type="button" :disabled="isLocked" @click="model.runCheck()">Run the Check again</button>
       <button v-if="step === 'Send back' && !obstacle && !card.isSendingBack && (saved.kind === 'none' || saved.kind === 'ready')" ref="sendBackButton" type="button" :disabled="isLocked" @click="sendBack(true)">Send back…</button>
       <button v-if="nextStep === 'Send back'" type="button" :disabled="isLocked" @click="sendBack(false)">Cancel</button>
-      <button v-if="card.work?.kind === 'waitsForBot' && card.work.canCancel" type="button" :disabled="isLocked" @click="model.cancelRun()">Cancel</button>
+      <button v-if="canCancel(card.work)" type="button" :disabled="isLocked" @click="model.cancelRun()">Cancel</button>
       <button v-if="card.work && isCheckRunning(card.work)" type="button" :disabled="isLocked" @click="model.stopCheck(card.work.run)">Stop the Check</button>
       <button v-if="offBot" type="button" :disabled="isTurningOn" @click="turnOn">Turn on {{ offBot.name }}</button>
       <button v-if="obstacle && changeBotText(card.work) === null" type="button" @click="emit('chooseBot')">Choose a bot</button>
