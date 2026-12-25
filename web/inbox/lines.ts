@@ -20,7 +20,7 @@ export type Action = {
   readonly send: (ask: Ask) => Promise<Sent<null>>;
 };
 
-export type Item = { readonly key: string; readonly text: string; readonly note: string; readonly actions: readonly Action[] };
+export type Item = { readonly key: string; readonly text: string; readonly note: string; readonly actions: readonly Action[]; readonly place: Place | null; readonly placeText: string };
 
 export type ShownLine = {
   readonly key: string;
@@ -48,12 +48,20 @@ const conversationOf = (bot: number, target: Target | null = null) => ({ place: 
 const at = (address: string | null) => (address === null ? {} : ({ place: { kind: "terminal", address }, placeText: "Open terminal" } as const));
 const simple = (text: string, label: string, send: Action["send"]): Action => ({ text, label, question: null, send });
 
-function endedItem({ delivery, room, reason, text }: Ended, bot: BotView, what: string, known: Known): Item {
+// A room that was removed has no place to open.
+function placeOfEnded({ room, message }: Ended, { rooms }: Known): Pick<Item, "place" | "placeText"> {
+  const own = rooms.find(({ id }) => id === room);
+  return own && message !== null ? { place: { kind: "room", room: own.id, message }, placeText: `Open ${own.name}` } : { place: null, placeText: "" };
+}
+
+function endedItem(ended: Ended, bot: BotView, what: string, known: Known): Item {
+  const { delivery, room, reason, text } = ended;
   const place = room === null ? "" : ` in ${roomName(room, known)}`;
   const again = room === null ? { text: "Send again…", title: `Send this message to ${bot.name} again?`, action: "Send again", send: repeatAfterWarning } : { text: "Call again…", title: `Call ${bot.name} again${place}?`, action: "Call again", send: callAgainAfterWarning };
   return {
     key: `ended ${delivery}`,
     text,
+    ...placeOfEnded(ended, known),
     note: `${what}${place}${reason ? `: ${reason}` : ""}`,
     actions: [
       { text: again.text, label: `${again.action}: ${text}`, question: { title: again.title, warning: twiceText, text, action: again.action }, send: (ask) => again.send(ask, delivery) },
@@ -67,6 +75,8 @@ function doubtItem(delivery: OpenDelivery, name: string): Item {
   return {
     key: `doubt ${id}`,
     text,
+    place: null,
+    placeText: "",
     note: "Not confirmed. The bot may have received it. Look at its terminal.",
     actions: [
       ...(waysOut.includes("sendAgain") ? [{ text: "Send again…", label: `Send again: ${text}`, question: { title: `Send this message to ${name} again?`, warning: sendAgainText(delivery), text, action: "Send again" }, send: (ask: Ask) => sendAgainAfterWarning(ask, id) }] : []),

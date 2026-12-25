@@ -149,6 +149,7 @@ test("the saved text of a message says when it isn't whole", () => {
   assert.match(saved(70_000).note, /70,000 characters/);
   const refused = savedText({ kind: "refused", message: "Why." }, piece);
   assert.deepEqual([refused.text, refused.note], ["…a river", "Only the piece from the search is shown. Why."]);
+  assert.equal(savedText({ kind: "refused", message: "Why." }, piece, "quote").note, "Only the piece from the quote is shown. Why.");
 });
 
 test("the caret goes back to its place only in the field that has the focus again", () => {

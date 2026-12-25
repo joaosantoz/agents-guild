@@ -386,6 +386,20 @@ dialog .actions {
   overflow-wrap: anywhere;
 }
 
+.quoted {
+  display: block;
+  border-width: 0 0 0 2px;
+  border-radius: 0;
+  padding: 0 0 0 12px;
+  background: none;
+  text-align: left;
+}
+
+.quoted .who {
+  color: var(--active);
+  text-decoration: underline;
+}
+
 .suggesting textarea {
   width: 100%;
 }
@@ -471,8 +485,13 @@ dialog .actions {
 .delivery {
   display: flex;
   gap: 16px;
+  align-items: flex-start;
   padding: 8px 0 8px 12px;
   border-left: 3px solid var(--line);
+}
+
+.delivery > .actions {
+  margin-top: 0;
 }
 
 .delivery + .delivery {
@@ -515,6 +534,31 @@ dialog .actions {
   }
 
   .state .actions {
+    justify-content: flex-start;
+  }
+
+  .queue {
+    align-self: stretch;
+  }
+}
+
+@media (max-width: 760px) {
+  .queue {
+    padding: 0;
+  }
+
+  .delivery {
+    flex-direction: column;
+    gap: 6px;
+    align-items: stretch;
+  }
+
+  .delivery .state {
+    max-width: none;
+    text-align: left;
+  }
+
+  .delivery .state .actions {
     justify-content: flex-start;
   }
 }
