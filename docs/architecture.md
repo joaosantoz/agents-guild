@@ -1097,7 +1097,7 @@ When the turn of the last message of an open run ends well and no result waits, 
 
 ### What the page sees of a run
 
-The answer with an open card has `work`, the last run of the card that the user didn't cancel, and each line of the board has a short form of it. `core/team/run-work.ts` works it out at each read from the run, its last message and the [open works](#work-in-the-background) of the bot. Nothing of this is saved. `contract/work.ts` has the fields.
+The answer with an open card has `work`, the last run of the card that the user didn't cancel or start again, and each line of the board has a short form of it. `core/team/run-work.ts` works it out at each read from the run, its last message and the [open works](#work-in-the-background) of the bot. Nothing of this is saved. `contract/work.ts` has the fields. In every state, `delivery` is the last message that the run sent to the bot.
 
 | While the run is open | When |
 | --- | --- |
@@ -1109,13 +1109,13 @@ The answer with an open card has `work`, the last run of the card that the user 
 
 After the end it is `done`, `notFinished`, `failed`, `interrupted`, `cancelledByCopy` or `closedByMove`. The last one keeps the question that the user closed by taking the card out of Doing.
 
-The page reads the board again when its mark in the state changes. The mark counts the writes, including a result that is saved or dropped, and has the state of each open run, because a work in the background can end without a write.
+The page reads the board again when its mark in the state changes. The mark counts the writes, including a result that is saved or dropped, and has the state and the works of each open run, because a work in the background can end without a write.
 
 The page starts, cancels and answers with three routes under `/api/board/:project/cards/:number`, only with the token and the origin of the page: `start`, `cancel` and `answer`. The identifier of `start` and `answer` has to be a UUID, and any other is a 400.
 
 A bot gives its result with `team card result CARD --run RUN`. The request takes [the same way as a message](#how-a-bot-writes-to-another). A refusal never says the number of the run, because the bot could then use a run that it didn't receive. If the answer of the server is lost, the bot can run the command again, since the last result of the turn is the one that counts.
 
-The question that removes a bot names its cards with an open run. It reads the board before it opens, and says so when it can't.
+The question that removes a bot lists its cards with an open run, at most five. It reads the board before it opens, and says so when it can't.
 
 ### The order of the history
 

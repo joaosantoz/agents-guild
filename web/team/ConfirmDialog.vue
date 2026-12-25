@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { onMounted, useTemplateRef } from "vue";
 import type { AskedWork } from "./background.ts";
+import type { OpenCards } from "./open-cards.ts";
 import WorkList from "./WorkList.vue";
 
-defineProps<{ readonly title: string; readonly warning: string | null; readonly work?: AskedWork | null; readonly text: string; readonly action: string; readonly back?: string | undefined; readonly refusal: string | null; readonly isSending: boolean }>();
+defineProps<{ readonly title: string; readonly warning: string | null; readonly work?: AskedWork | null; readonly openCards?: OpenCards | null; readonly text: string; readonly action: string; readonly back?: string | undefined; readonly refusal: string | null; readonly isSending: boolean }>();
 const emit = defineEmits<{ confirm: []; close: [] }>();
 
 const dialog = useTemplateRef("dialog");
@@ -21,6 +22,14 @@ onMounted(() => dialog.value?.showModal());
       <p v-if="work.more" class="details moreWorks">and {{ work.more }} more</p>
     </template>
     <p>{{ text }}</p>
+    <template v-if="openCards?.kind === 'list'">
+      <p>{{ openCards.sentence }}</p>
+      <ul>
+        <li v-for="card in openCards.first" :key="card.key">{{ card.key }} {{ card.title }}</li>
+      </ul>
+      <p v-if="openCards.more" class="details moreWorks">and {{ openCards.more }} more</p>
+    </template>
+    <p v-if="openCards?.kind === 'notKnown'" class="details">It isn't known if it has open work on cards.</p>
     <p v-if="work?.kind === 'notKnown'" class="details">It isn't known if it has work in the background.</p>
     <div class="actions">
       <button type="button" autofocus @click="dialog?.close()">{{ back ?? "Cancel" }}</button>

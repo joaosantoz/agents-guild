@@ -17,7 +17,7 @@ import { wantedReply } from "../reply.ts";
 import LetterForm from "./LetterForm.vue";
 import ProjectForm from "./ProjectForm.vue";
 import RestoredList from "./RestoredList.vue";
-import { openCardsText } from "./open-cards.ts";
+import { type OpenCards, openCardsOf } from "./open-cards.ts";
 import { cancelText, deliveryText, giveUpText, goOnText, pauseText, sendAgainText } from "./queue-text.ts";
 import { openTerminals, stillRefused, type Refused } from "./refused.ts";
 import { cancelDelivery, changeBot, changePause, changeTry, closeLeftOver, closeOldTerminal, closeRestore, goOnAfterFailures, releasePair, sayBoxIsEmpty, sendAgainAfterWarning, sendRestored, type Sent } from "./requests.ts";
@@ -46,7 +46,7 @@ const createdProject = ref<number | null>(null);
 const edited = shallowRef<BotView | null>(null);
 const question = shallowRef<Question | null>(null);
 const work = shallowRef<AskedWork | null>(null);
-const openCards = ref<string | null>(null);
+const openCards = shallowRef<OpenCards | null>(null);
 const letters = shallowRef<ReadonlyMap<number, boolean>>(new Map());
 const openRestores = ref<ReadonlySet<number>>(new Set());
 const copies = useTemplateRef("copies");
@@ -88,7 +88,7 @@ const asked = computed(() => {
   }
   const warning = botWarning(known.value?.bots.find((bot) => bot.id === id) ?? current.bot, rows, areAgentsLive);
   if (current.kind === "turnOff") return { title: `Turn off ${name}?`, warning, text: "Its terminal closes. The next time, it goes on with the same conversation.", action: "Turn off" };
-  return { title: `Remove ${name}?`, warning, text: [openCards.value, "It leaves the team and its terminal closes. Its folder and the files in it stay."].filter(Boolean).join(" "), action: "Remove" };
+  return { title: `Remove ${name}?`, warning, text: "It leaves the team and its terminal closes. Its folder and the files in it stay.", action: "Remove" };
 });
 
 async function send(key: string, request: () => Promise<Sent<null>>): Promise<void> {
@@ -124,10 +124,10 @@ function show(next: Question): void {
 // The question opens only after the answer, so the buttons never move under the mouse.
 async function askToRemove(bot: BotView): Promise<void> {
   const prefix = known.value?.projects.find(({ id }) => id === bot.project)?.cardPrefix ?? "";
-  const text = await openCardsText(boardRequests(ask).list, bot, prefix);
+  const cards = await openCardsOf(boardRequests(ask).list, bot, prefix);
   if (question.value) return;
   show({ kind: "remove", bot });
-  openCards.value = text;
+  openCards.value = cards;
 }
 
 function showLetter(bot: number, isOpen: boolean): void {
@@ -272,6 +272,7 @@ watch([createdProject, () => chosenProject], ([next, chosen]) => {
       :title="asked.title"
       :warning="asked.warning"
       :work="work"
+      :open-cards="openCards"
       :text="asked.text"
       :action="asked.action"
       :back="asked.back"

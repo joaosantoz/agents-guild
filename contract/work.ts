@@ -1,15 +1,16 @@
 import type { CardChangeSource } from "./board.ts";
 
-export type Work = { readonly run: number; readonly bot: { readonly id: number; readonly name: string; readonly isRemoved: boolean } };
+// `delivery` is the last message that the run sent to the bot.
+export type Work = { readonly run: number; readonly delivery: number; readonly bot: { readonly id: number; readonly name: string; readonly isRemoved: boolean } };
 
 export type RunMessage = "card" | "answer" | "reminder" | "check";
 
 export type RunWorkView = { readonly kind: "command" | "subagent"; readonly name: string | null; readonly startedAtMilliseconds: number };
 
 export type BotState =
-  | { readonly kind: "waitsForBot"; readonly delivery: number; readonly canCancel: boolean }
-  | { readonly kind: "answerWaits" | "reminderWaits"; readonly delivery: number }
-  | { readonly kind: "notConfirmed"; readonly delivery: number; readonly message: RunMessage }
+  | { readonly kind: "waitsForBot"; readonly canCancel: boolean }
+  | { readonly kind: "answerWaits" | "reminderWaits" }
+  | { readonly kind: "notConfirmed"; readonly message: RunMessage }
   | { readonly kind: "working"; readonly sinceMilliseconds: number }
   | { readonly kind: "inBackground"; readonly works: readonly RunWorkView[]; readonly untilMilliseconds: number }
   // An answer carries the number of the question. While a newer result waits, the server refuses it. Without a text, the bot ended twice without a result.

@@ -6,14 +6,14 @@ import { longestWorkWait, worksOfRun } from "./reminders.ts";
 export type ViewOfBackground = (bot: number, session: number | null) => BackgroundView;
 
 function openStateOf({ bot, state, canCancel, question, receivedAtMilliseconds, last }: SavedWork, viewOf: ViewOfBackground) {
-  const { delivery, part } = last;
+  const { part } = last;
   if (state === "needs user") return { kind: "needsUser", sinceMilliseconds: question.askedAtMilliseconds, question: question.number, text: question.text, hasNewerResult: question.hasNewerResult } as const;
-  if (last.state === "waiting" && part === "card") return { kind: "waitsForBot", delivery, canCancel } as const;
-  if (last.state === "waiting" && part === "answer") return { kind: "answerWaits", delivery } as const;
+  if (last.state === "waiting" && part === "card") return { kind: "waitsForBot", canCancel } as const;
+  if (last.state === "waiting" && part === "answer") return { kind: "answerWaits" } as const;
   // Nothing sends the part "check" yet.
-  if (last.state === "waiting" && part === "check") return { kind: "waitsForBot", delivery, canCancel: false } as const;
-  if (last.state === "waiting") return { kind: "reminderWaits", delivery } as const;
-  if (last.state === "unconfirmed") return { kind: "notConfirmed", delivery, message: part } as const;
+  if (last.state === "waiting" && part === "check") return { kind: "waitsForBot", canCancel: false } as const;
+  if (last.state === "waiting") return { kind: "reminderWaits" } as const;
+  if (last.state === "unconfirmed") return { kind: "notConfirmed", message: part } as const;
   const works = last.state === "finished" ? worksOfRun(last, viewOf(bot.id, last.session)) : [];
   if (works.length) return { kind: "inBackground", works, untilMilliseconds: last.endedAtMilliseconds + longestWorkWait } as const;
   return { kind: "working", sinceMilliseconds: receivedAtMilliseconds } as const;
@@ -29,8 +29,8 @@ function endStateOf({ state, result, reason, question }: SavedWork, endedAtMilli
 }
 
 export function workOf(saved: SavedWork, viewOf: ViewOfBackground) {
-  const { run, bot, endedAtMilliseconds } = saved;
-  return { run, bot, ...(endedAtMilliseconds === null ? openStateOf(saved, viewOf) : endStateOf(saved, endedAtMilliseconds)) };
+  const { run, bot, last, endedAtMilliseconds } = saved;
+  return { run, bot, delivery: last.delivery, ...(endedAtMilliseconds === null ? openStateOf(saved, viewOf) : endStateOf(saved, endedAtMilliseconds)) };
 }
 
 export type CardWork = ReturnType<typeof workOf>;
