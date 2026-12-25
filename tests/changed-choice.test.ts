@@ -68,3 +68,18 @@ test("a changed file of code that no test reaches is named", () => {
   const entries = { "server/alone.ts": "", "server/used.ts": "", "docs/plan.md": "", "tests/imports.test.ts": "", "tests/maple.test.ts": `import "../server/used.ts";` };
   assert.deepEqual(choose(Object.keys(entries), files(entries)).unreached, ["server/alone.ts"]);
 });
+
+const none = (changed: readonly string[]) => choose(changed, files({})).hasNoTestToRun === true;
+
+test("a change only in documents or in the tests of the page needs no test, and one with anything else does", () => {
+  assert.ok(none(["page-tests/team.ts", "page-tests/page.spec.ts"]));
+  assert.ok(none(["docs/plan.md", "README.md"]));
+  assert.ok(!none([]));
+  assert.ok(!none(["docs/plan.md", "server/core/leaf.ts"]));
+  assert.ok(!none(["package.json"]));
+});
+
+test("a document that a test reads still chooses that test", () => {
+  const choice = choose(["docs/plan.md"], files({ "docs/plan.md": "", "tests/plan.test.ts": `readFileSync("../docs/plan.md");` }));
+  assert.deepEqual([choice.tests, choice.hasNoTestToRun], [["tests/plan.test.ts"], undefined]);
+});

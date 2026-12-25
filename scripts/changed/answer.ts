@@ -43,14 +43,16 @@ function listed({ name, problems }: Part): readonly string[] {
   ];
 }
 
-export function answerOf(parts: readonly Part[], tests: Tests, { leftToGitHub, unreached }: Omit<Choice, "tests">, output: string): string {
-  const all = [...parts, tests];
+const noTest = "No test of tests/ was chosen. The tests of page-tests/ run on GitHub, in the job `page` of each pull request: push the branch and open one.";
+
+export function answerOf(parts: readonly Part[], tests: Tests | null, { leftToGitHub, unreached }: Omit<Choice, "tests">, output: string): string {
+  const all = tests ? [...parts, tests] : parts;
   const failed = all.filter(({ code }) => code !== 0);
   const names = unreached.slice(0, mostNames).join(", ");
   const others = unreached.length - mostNames;
   return [
     failed.length === 0 ? `passed: ${all.map(({ name }) => name).join(", ")}` : `failed: ${failed.map(({ name }) => name).join(", ")}`,
-    `${count(tests.passed, "test")} passed, ${tests.failed} failed, ${tests.skipped} skipped, in ${count(tests.files, "file")}. ${count(tests.real, "real test")} left out.`,
+    tests ? `${count(tests.passed, "test")} passed, ${tests.failed} failed, ${tests.skipped} skipped, in ${count(tests.files, "file")}. ${count(tests.real, "real test")} left out.` : noTest,
     ...(leftToGitHub > 0 ? [`${count(leftToGitHub, "more test file")} left to GitHub.`] : []),
     ...(unreached.length > 0 ? [`No test imports ${names}${others > 0 ? ` and ${count(others, "more file")}` : ""}.`] : []),
     ...failed.flatMap(listed),
