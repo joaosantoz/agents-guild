@@ -1,5 +1,6 @@
 import type { Page, Route } from "@playwright/test";
 import type { LimitOfDelivery, OpenDelivery, QueueView } from "../contract/queue.ts";
+import type { AgentView } from "../contract/state.ts";
 import { conversationOf, expect, inbox, openInbox, openRow, row, test, type Team } from "./team.ts";
 
 const nothing = (): void => {};
@@ -9,13 +10,15 @@ const until = new Date().setHours(23, 58, 0, 0);
 const limitOf = (changes: Partial<LimitOfDelivery> = {}): LimitOfDelivery => ({ of: "account", model: null, moment: "waits", untilMilliseconds: until, sinceMilliseconds: Date.now() - minute, triedAtMilliseconds: null, ...changes });
 const deliveryOf = (changes: Partial<OpenDelivery> = {}): OpenDelivery => ({ id: 7, message: 3, author: { kind: "user" }, roomName: null, text: "Move the photos of the harvest", createdAtMilliseconds: Date.now() - minute, state: "arrived", waitsBecause: null, reason: null, tries: 1, nextTryAtMilliseconds: null, waysOut: ["tryNow", "giveUp"], limit: limitOf(), ...changes });
 
-type Shown = { readonly deliveries: readonly OpenDelivery[]; readonly limits: NonNullable<QueueView["limits"]>; readonly lines: readonly object[] };
+const blocked: AgentView = { address: "t1", createdAtMilliseconds: 1, machine: null, isReachable: true, agent: "claude", title: "maple", hasReportedStatus: true, status: "blocked", blockedKind: "question", statusMessage: "What do you want to do?", statusChangedAtMilliseconds: Date.now(), noMessageBoxBecause: null, heldBecause: null, turn: 1, turnSeenInHerdr: 1, location: null, repository: null, branch: null };
+
+type Shown = { readonly isAsking: boolean; readonly deliveries: readonly OpenDelivery[]; readonly limits: NonNullable<QueueView["limits"]>; readonly lines: readonly object[] };
 
 // The limits are made here, so that each moment can be shown at once. The server has its own tests of what it does at a limit.
 async function withLimits(page: Page, team: Team) {
   const bot = await team.bot(await team.project("website", "WEB"), "maple");
   const presses: string[] = [];
-  let shown: Shown = { deliveries: [deliveryOf()], limits: [{ agent: "claude", sinceMilliseconds: 1, untilMilliseconds: until, nextTryAtMilliseconds: null, hasEnded: false, bots: [bot] }], lines: [] };
+  let shown: Shown = { isAsking: false, deliveries: [deliveryOf()], limits: [{ agent: "claude", sinceMilliseconds: 1, untilMilliseconds: until, nextTryAtMilliseconds: null, hasEnded: false, bots: [bot] }], lines: [] };
   let last = "";
   let push = nothing;
   let reply = accept;
@@ -23,10 +26,10 @@ async function withLimits(page: Page, team: Team) {
     const server = socket.connectToServer();
     push = () => {
       const state = JSON.parse(last);
-      const { deliveries, limits, lines } = shown;
-      const bots = state.team?.bots?.map((view: { readonly id: number }) => (view.id === bot ? { ...view, state: { kind: "ready" }, turn: { kind: "none" } } : view));
+      const { isAsking, deliveries, limits, lines } = shown;
+      const bots = state.team?.bots?.map((view: { readonly id: number }) => (view.id === bot ? { ...view, address: "t1", state: { kind: isAsking ? "asking" : "ready" }, turn: { kind: "none" } } : view));
       const queue = { ...state.team?.queue, bots: [{ bot, waiting: 0, deliveries, box: null, stoppedByFailures: null }], limits };
-      socket.send(JSON.stringify({ ...state, terminals: "connected", team: { ...state.team, bots, queue }, inbox: { ...state.inbox, lines } }));
+      socket.send(JSON.stringify({ ...state, terminals: "connected", agents: isAsking ? [blocked] : [], team: { ...state.team, bots, queue }, inbox: { ...state.inbox, lines } }));
     };
     server.onMessage((text) => {
       last = String(text);
@@ -51,13 +54,14 @@ async function withLimits(page: Page, team: Team) {
   };
 }
 
+const notice = (page: Page) => page.locator(".listNotices .notice");
 const goOn = (page: Page) => page.getByRole("button", { name: "Continue now with maple" });
 
 test("a bot at a limit says until when, and Continue now tries only its message, once", async ({ page, team }) => {
   const { presses, show, replyWith, bot } = await withLimits(page, team);
-  await expect(page.getByText("Claude Code reached its limit. 1 bot goes on at 23:58.")).toBeVisible();
+  await expect(notice(page)).toContainText("Claude Code reached its limit. 1 bot goes on at 23:58.");
   await expect(row(page, "maple")).toContainText("Waits until 23:58");
-  await expect(conversationOf(page, "maple")).toContainText("Waits for the limit maple stopped in the middle and goes on at 23:58.");
+  await expect(conversationOf(page, "maple")).toContainText("maple stopped in the middle and goes on at 23:58.");
   let answer = nothing;
   const held = new Promise<void>((resolve) => (answer = resolve));
   replyWith(async (route) => {
@@ -73,10 +77,10 @@ test("a bot at a limit says until when, and Continue now tries only its message,
   await expect(conversationOf(page, "maple")).toContainText("Trying again…");
   await expect(goOn(page)).toBeDisabled();
   show({ deliveries: [], limits: [{ agent: "claude", sinceMilliseconds: 1, untilMilliseconds: null, nextTryAtMilliseconds: null, hasEnded: true, bots: [bot, 98, 99] }] });
-  await expect(page.getByText("The limit of Claude Code ended. 3 bots go on soon.")).toBeVisible();
+  await expect(notice(page)).toContainText("The limit of Claude Code ended. 3 bots go on soon.");
   await expect(goOn(page)).toHaveCount(0);
   show({ limits: [] });
-  await expect(page.getByText(/The limit of Claude Code/)).toHaveCount(0);
+  await expect(notice(page)).toHaveCount(0);
 });
 
 test("a lost answer says that it is safe to try again, and one that comes too late says nothing", async ({ page, team }) => {
@@ -145,4 +149,24 @@ test("the board and the card say that the bot waits, and the card has the same t
   await expect(work.getByRole("button", { name: /^Cancel/ })).toHaveCount(1);
   await work.getByRole("button", { name: "Continue now with maple" }).click();
   await expect.poll(() => presses).toEqual(["7/try-now"]);
+});
+
+test("a screen reader hears the limit of the account when it appears and when it ends, and not at each try", async ({ page, team }) => {
+  const { bot, show } = await withLimits(page, team);
+  const limit = { agent: "claude", sinceMilliseconds: 1, untilMilliseconds: until, nextTryAtMilliseconds: null, hasEnded: false, bots: [bot] };
+  const spoken = page.locator('.listNotices [role="status"]').filter({ hasText: "Claude Code" });
+  await expect(spoken).toHaveText("Claude Code reached its limit. 1 bot goes on at 23:58.");
+  show({ limits: [{ ...limit, bots: [bot, 98] }] });
+  await expect(notice(page)).toContainText("2 bots go on at 23:58.");
+  await expect(spoken).toHaveText("Claude Code reached its limit. 1 bot goes on at 23:58.");
+  show({ limits: [{ ...limit, hasEnded: true }] });
+  await expect(spoken).toHaveText("The limit of Claude Code ended. 1 bot goes on soon.");
+});
+
+test("the question of the agent about the limit is in the conversation, with the way to its terminal", async ({ page, team }) => {
+  const { bot, show } = await withLimits(page, team);
+  show({ isAsking: true, lines: [{ kind: "question", bot, address: "t1", isKnown: true, sinceMilliseconds: Date.now(), limit: { untilMilliseconds: until, hasEnded: false } }] });
+  await expect(row(page, "maple")).toContainText("Asks about the limit");
+  await expect(conversationOf(page, "maple")).toContainText("Claude Code asks what to do until 23:58. Choose to wait there, and maple goes on by itself.");
+  await expect(conversationOf(page, "maple").getByRole("button", { name: "Open the terminal" })).toBeVisible();
 });

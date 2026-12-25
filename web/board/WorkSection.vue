@@ -41,7 +41,8 @@ const bot = computed(() => bots.find(({ id }) => id === card.card.bot) ?? null);
 const open = computed(() => openWork(card.work));
 const question = computed(() => questionOf(card.work));
 const delivery = computed(() => queue.bots.flatMap(({ deliveries }) => deliveries).find(({ id }) => id === open.value?.delivery) ?? null);
-const limited = computed(() => delivery.value && open.value && limitedCard(delivery.value, open.value.bot.name, now.value));
+const limitedBot = computed(() => bots.find(({ id }) => id === open.value?.bot.id) ?? null);
+const limited = computed(() => (!question.value && delivery.value && limitedBot.value ? limitedCard(delivery.value, limitedBot.value.name, now.value) : null));
 const waitsBecause = computed(() => {
   const work = open.value;
   if (work?.kind !== "waitsForBot" && work?.kind !== "answerWaits") return null;
@@ -165,7 +166,6 @@ onUpdated(() => {
     </div>
     <WorkList v-if="status?.works.length" :lines="status.works" />
     <p v-for="note in status?.notes" :key="note" class="details">{{ note }}</p>
-    <LimitActions v-if="limited && delivery && bot" :delivery="delivery" :bot="bot" :is-connected="isConnected" :is-paused="queue.pause !== null" :ask="ask" />
     <CheckResult v-if="check" :shown="check" :bot="card.work?.bot.name ?? ''" :has-title="status !== null" :prefixes="prefixes" :labels="labels" @open-card="(label) => emit('openCard', label)" />
 
     <template v-if="isWaiting">
@@ -206,7 +206,11 @@ onUpdated(() => {
     </template>
     <p v-if="turnOnProblem" class="problem" role="alert">{{ turnOnProblem }}</p>
 
-    <div v-if="!question" class="actions">
+    <LimitActions v-if="limited && delivery && limitedBot" :delivery="delivery" :bot="limitedBot" :is-connected="isConnected" :is-paused="queue.pause !== null" :ask="ask">
+      <button v-if="offBot" type="button" :disabled="isTurningOn" @click="turnOn">Turn on {{ offBot.name }}</button>
+      <button v-if="canTalk" type="button" @click="talk">Conversation</button>
+    </LimitActions>
+    <div v-else-if="!question" class="actions">
       <button v-if="isUnconfirmed" type="button" class="main" @click="emit('showCheck')">Go to the Check</button>
       <button v-if="isRunFirst" type="button" class="main" :disabled="isLocked" @click="model.runCheck()">Run the Check again</button>
       <button v-if="nextStep && !isUnread" type="button" :class="{ main: !isRunFirst }" :disabled="isLocked || heldBy !== null" :aria-describedby="heldBy ? 'work-held' : undefined" @click="start">{{ nextStep }}</button>
@@ -214,7 +218,7 @@ onUpdated(() => {
       <button v-if="step === 'Send back' && !obstacle && !card.isSendingBack && (saved.kind === 'none' || saved.kind === 'ready')" ref="sendBackButton" type="button" :disabled="isLocked" @click="sendBack(true)">Send back…</button>
       <button v-if="nextStep === 'Send back'" type="button" :disabled="isLocked" @click="sendBack(false)">Cancel</button>
       <button v-for="removed in removedCards" :key="removed.number" type="button" :class="{ main: removedCards.length === 1 }" :disabled="isLocked" @click="model.removeWait(removed.number)">{{ withoutText(removed, removedCards.length, prefix) }}</button>
-      <button v-if="canCancel(card.work) && !limited" type="button" :disabled="isLocked" @click="model.cancelRun()">Cancel</button>
+      <button v-if="canCancel(card.work)" type="button" :disabled="isLocked" @click="model.cancelRun()">Cancel</button>
       <button v-if="card.work && isCheckRunning(card.work)" type="button" :disabled="isLocked" @click="model.stopCheck(card.work.run)">Stop the Check</button>
       <button v-if="offBot" type="button" :disabled="isTurningOn" @click="turnOn">Turn on {{ offBot.name }}</button>
       <button v-if="obstacle && changeBotText(card.work) === null" type="button" @click="emit('chooseBot')">Choose a bot</button>

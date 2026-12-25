@@ -30,11 +30,14 @@ const hidden = computed(() => hiddenText(queue));
   </div>
   <p v-if="refusalOf(key)" class="problem" role="alert">{{ refusalOf(key)?.message }}</p>
   <ul v-if="lines.length" class="waitingList" :aria-label="`Messages to ${bot.name}`">
-    <li v-for="{ delivery, text, hasArrived, limited, shown, pair } in lines" :key="delivery.id" class="waitingOne" :class="{ hasArrived }">
+    <li v-for="{ delivery, text, hasArrived, limited, shown, pair } in lines" :key="delivery.id" class="waitingOne" :class="{ hasArrived: hasArrived || (limited && delivery.state !== 'waiting') }">
       <p class="bubble text">{{ text }}</p>
       <template v-if="limited">
-        <p class="details limited" role="status"><strong>{{ limited.state }}</strong>{{ limited.note === null ? "" : ` ${limited.note}` }}</p>
-        <LimitActions :delivery="delivery" :bot="bot" :is-connected="isConnected" :is-paused="isPaused" :ask="ask" />
+        <div class="details" role="status">
+          <p><strong>{{ limited.state }}</strong></p>
+          <p v-if="limited.note">{{ limited.note }}</p>
+        </div>
+        <LimitActions is-small :delivery="delivery" :bot="bot" :is-connected="isConnected" :is-paused="isPaused" :ask="ask" />
       </template>
       <template v-else-if="!hasArrived">
         <p class="details"><template v-if="delivery.author.kind !== 'user' || delivery.roomName !== null">{{ shown.author }} · </template><span :class="shown.tone">{{ shown.state }}</span><template v-for="note in shown.notes" :key="note">. {{ note.replace(/\.$/, "") }}</template>.</p>

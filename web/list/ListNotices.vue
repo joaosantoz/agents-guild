@@ -14,7 +14,9 @@ const emit = defineEmits<{ see: [restore: number]; drop: [text: string]; openLis
 const { isSending, refusalOf, send } = useTeamActions();
 const pause = computed(() => team?.queue.pause ?? null);
 const restores = computed(() => (team?.restores ?? []).filter(({ isSeen }) => !isSeen));
-const limits = computed(() => (team?.queue.limits ?? []).map((limit) => ({ agent: limit.agent, text: accountNotice(limit, now) })));
+const limits = computed(() => (team?.queue.limits ?? []).map((limit) => ({ agent: limit.agent, key: `${limit.agent} ${limit.hasEnded}`, text: accountNotice(limit, now) })));
+// The hour and the number of bots change by themselves, so a screen reader hears a limit only when it appears and when it ends.
+const spoken = computed((before?: ReadonlyMap<string, string>): ReadonlyMap<string, string> => new Map(limits.value.map(({ key, text }) => [key, before?.get(key) ?? text])));
 const all = computed(() => [...texts, ...limits.value.map(({ text }) => text), ...(pause.value ? ["Messages are paused."] : []), ...restores.value.map((restore) => noticeText(restore, now)), ...created]);
 </script>
 
@@ -24,8 +26,11 @@ const all = computed(() => [...texts, ...limits.value.map(({ text }) => text), .
     <div role="status">
       <p v-for="text in texts" :key="text" class="notice">{{ text }}</p>
     </div>
+    <div class="hidden" role="status" aria-atomic="false">
+      <p v-for="[key, text] in spoken" :key="key">{{ text }}</p>
+    </div>
     <div v-for="{ agent, text } in limits" :key="agent" class="notice">
-      <p role="status">{{ text }}</p>
+      <p>{{ text }}</p>
       <button type="button" class="link" @click="emit('openUsage')">Usage</button>
     </div>
     <div v-if="pause && !isClosed" class="notice">
