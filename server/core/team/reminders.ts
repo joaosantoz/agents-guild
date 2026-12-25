@@ -1,0 +1,65 @@
+import type { CardView } from "../ports/board.ts";
+import type { ResultStore, SilenceEffect, SilentRun } from "../ports/results.ts";
+import { runReasons } from "../ports/runs.ts";
+import type { BackgroundFollower, BackgroundView } from "./background.ts";
+import { createFollower, type Follower } from "./follower.ts";
+import { reminderText } from "./run-text.ts";
+import { stillnessIn, type StillnessOptions } from "./stillness.ts";
+import { isTurnOver, type Stillness } from "./turn-end.ts";
+
+export const longestWorkWait = 60 * 60 * 1000;
+// After a start, the server needs a moment to see the terminals and the work in the background again.
+export const graceForReminders = 30_000;
+
+type Seen = { readonly isSameSession: boolean; readonly still: Stillness; readonly view: BackgroundView; readonly now: number };
+
+// A work that a later turn of the same wait started counts too, but the limit is always the one of the end of the message.
+export function worksOfRun({ sentAtMilliseconds }: Pick<SilentRun, "sentAtMilliseconds">, view: BackgroundView) {
+  return view.kind === "known" ? view.works.filter(({ startedAtMilliseconds }) => startedAtMilliseconds >= sentAtMilliseconds) : [];
+}
+
+// The view leaves out the newest works when there are many, so one of them may be of this run.
+const mayStillWork = (run: Pick<SilentRun, "sentAtMilliseconds">, view: BackgroundView): boolean => worksOfRun(run, view).length > 0 || (view.kind === "known" && view.total > view.works.length);
+
+export function isTimeToRemind(run: Pick<SilentRun, "sentAtMilliseconds" | "endedAtMilliseconds">, { isSameSession, still, view, now }: Seen): boolean {
+  if (!isSameSession || now - run.endedAtMilliseconds >= longestWorkWait) return true;
+  return !mayStillWork(run, view) && isTurnOver({ kind: "open" }, still, now);
+}
+
+export function effectOfSilence({ run, key, wasReminded }: Pick<SilentRun, "run" | "key" | "wasReminded">, view: CardView | null): SilenceEffect {
+  if (view?.card.place !== "doing") return { kind: "end", end: { state: "not finished", reason: runReasons.withoutResult, by: "app" } };
+  return wasReminded ? { kind: "ask" } : { kind: "remind", text: reminderText({ key, run }) };
+}
+
+export type RemindersOptions = Omit<StillnessOptions, "background"> & {
+  readonly store: Pick<ResultStore, "silentRuns" | "endSilence">;
+  readonly background: Pick<BackgroundFollower, "isAtRest" | "viewOf">;
+  readonly after: (milliseconds: number, run: () => void) => () => void;
+  readonly onSettled: () => void;
+  readonly onError: (bot: number, error: unknown) => void;
+};
+
+export function followReminders({ store, after, onSettled, onError, ...sight }: RemindersOptions): Follower {
+  const { sessions, background, now } = sight;
+  const stillnessOf = stillnessIn(sight);
+  let cancelGrace: (() => void) | null = null;
+
+  async function look(run: SilentRun): Promise<boolean> {
+    const { bot, session, endedAtMilliseconds } = run;
+    const seen = { isSameSession: sessions.bot(bot)?.session?.id === session, still: stillnessOf(run, endedAtMilliseconds), view: background.viewOf(bot, session), now: now() };
+    if (!isTimeToRemind(run, seen)) return false;
+    store.endSilence(run, effectOfSilence, now());
+    onSettled();
+    return false;
+  }
+
+  const follower = createFollower({ pending: store.silentRuns, keyOf: ({ run }) => run, botOf: ({ bot }) => bot, keepOnly: () => undefined, look, after, onError });
+
+  return {
+    start: () => void (cancelGrace = after(graceForReminders, follower.start)),
+    stop: () => {
+      cancelGrace?.();
+      follower.stop();
+    },
+  };
+}

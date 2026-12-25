@@ -42,14 +42,31 @@ export type ResultEffect = { readonly end: RunEnd | null; readonly write: CardWr
 
 export type AnswerView = Pick<CardView, "presenceOf"> & {
   readonly run: Pick<OpenRun, "id" | "needsUser"> & { readonly bot: number };
-  readonly question: { readonly id: number; readonly text: string } | null;
+  // The number changes each time that the run needs the user. Without a text, the bot ended twice without a result.
+  readonly question: { readonly number: number; readonly text: string | null };
   readonly hasNewResult: boolean;
   readonly key: string;
 };
 
 export type AnswerToSend = { readonly kind: "send"; readonly text: string };
 
+// An open run whose last message ended well, and that has no result and no message on its way.
+export type SilentRun = {
+  readonly run: number;
+  readonly key: string;
+  readonly bot: number;
+  readonly session: number;
+  readonly delivery: number;
+  readonly sentAtMilliseconds: number;
+  readonly endedAtMilliseconds: number;
+  readonly wasReminded: boolean;
+};
+
+export type SilenceEffect = { readonly kind: "end"; readonly end: RunEnd } | { readonly kind: "ask" } | { readonly kind: "remind"; readonly text: string };
+
 export interface ResultStore {
+  silentRuns(): readonly SilentRun[];
+  endSilence(run: SilentRun, decide: (run: SilentRun, card: CardView | null) => SilenceEffect, nowMilliseconds: number): void;
   giveResult<Refusal extends Refused>(result: NewResult, decide: (view: ResultView) => ResultToSave | Refusal, nowMilliseconds: number): { readonly kind: "saved" } | { readonly kind: "sessionEnded" } | Refusal;
   waitingResults(): readonly ResultWait[];
   settleResult(result: number, ending: Ending, decide: (result: RunResult, card: CardView | null) => ResultEffect, nowMilliseconds: number): void;

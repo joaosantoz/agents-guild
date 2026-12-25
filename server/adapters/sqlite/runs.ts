@@ -37,8 +37,8 @@ export function savedRun(database: DatabaseSync, by: "id" | "request", value: nu
 
 export const nextRun = (database: DatabaseSync): number => 1 + Number(database.prepare("select seq from sqlite_sequence where name = 'card_run'").get()?.["seq"] ?? 0);
 
-export function saveRunMessage(database: DatabaseSync, { run, text, request }: { readonly run: number; readonly text: string; readonly request: string | null }, nowMilliseconds: number): void {
-  const { lastInsertRowid } = database.prepare("insert into message (project, author, text, created_ms, run, request) select project, 'app', ?, ?, id, ? from card_run where id = ?").run(text, nowMilliseconds, request, run);
+export function saveRunMessage(database: DatabaseSync, { run, part, text, request }: { readonly run: number; readonly part: "card" | "answer" | "reminder"; readonly text: string; readonly request?: string }, nowMilliseconds: number): void {
+  const { lastInsertRowid } = database.prepare("insert into message (project, author, text, created_ms, run, request, run_part) select project, 'app', ?, ?, id, ?, ? from card_run where id = ?").run(text, nowMilliseconds, request ?? null, part, run);
   database.prepare("insert into delivery (message, project, bot) select message.id, message.project, card_run.bot from message join card_run on card_run.id = message.run where message.id = ?").run(lastInsertRowid);
 }
 
@@ -50,7 +50,7 @@ export function saveRun(database: DatabaseSync, card: number, { request, bot, te
     "insert into card_run (card, project, bot, card_version, request, left_place, left_position, was_fixed, started_ms) select id, project, ?, version, ?, ?, ?, ?, ? from card where id = ?",
     bot, request, left.place, left.position, Number(left.isFixed), nowMilliseconds, card,
   );
-  saveRunMessage(database, { run, text, request: null }, nowMilliseconds);
+  saveRunMessage(database, { run, part: "card", text }, nowMilliseconds);
   database
     .prepare("update delivery set inbox_done_ms = ended_ms where state in ('failed', 'interrupted') and inbox_done_ms is null and message in (select message.id from message join card_run on card_run.id = message.run where card_run.card = ?)")
     .run(card);
