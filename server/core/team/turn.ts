@@ -13,8 +13,9 @@ export function turnOf(entries: readonly Entry[], mark: string, endsBeforeTypedT
   const start = entries.findIndex((entry) => marksOf(entry).includes(mark));
   if (start === -1) return { kind: "absent" };
   const firstEnd = entries.findIndex(({ kind }, index) => index > start && kind === "ended");
-  const isTypedLater = (entry: Entry, index: number) => endsBeforeTypedText && firstEnd !== -1 && index > firstEnd && entry.kind === "received" && !marksOf(entry).length;
-  const next = entries.findIndex((entry, index) => index > start && (isTypedLater(entry, index) || marksOf(entry).some((other) => other !== mark)));
+  const isTyped = (entry: Entry) => endsBeforeTypedText && entry.kind === "received" && !marksOf(entry).length;
+  const beginsAnother = (entry: Entry, index: number) => firstEnd !== -1 && index > firstEnd && (entry.kind === "began" || isTyped(entry));
+  const next = entries.findIndex((entry, index) => index > start && (beginsAnother(entry, index) || marksOf(entry).some((other) => other !== mark)));
   const part = entries.slice(start, next === -1 ? undefined : next);
   const end = part.findLastIndex(({ kind }) => kind === "ended");
   const ending = part[end];

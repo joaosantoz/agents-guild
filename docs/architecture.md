@@ -655,6 +655,7 @@ The probe stops everything after 40 answers of the API, so a chain without an en
 The queue reads the end of a turn after the agent stops, which in `hc` is `idle`, `done` or `error`. Claude Code reported `done` up to 239 ms before the last line of its conversation. So the queue waits until the conversation hasn't changed for 2 s. A turn without an end becomes `interrupted` only after 20 s. Both times are choices with a margin.
 
 - The last end of the turn counts. After `max_tokens`, Claude Code went on by itself, three times.
+- When a command in the background ends, Claude Code can begin a turn by itself. After the end of our turn, this is another turn, and its text never replaces the answer. The Conversation shows both. A notice that arrives before the end of our turn doesn't cut it.
 - A turn that ends without text, for example with only tools, is `finished` without an answer.
 - An error that the agent writes as an answer is `failed`, with the error as the reason.
 

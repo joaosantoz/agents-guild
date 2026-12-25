@@ -5,8 +5,8 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { createDevinConversations } from "../server/adapters/devin/conversations.ts";
 import { readDatabase } from "../server/adapters/devin/database.ts";
-import type { Entry } from "../server/core/ports/conversations.ts";
 import { turnOf } from "../server/core/team/turn.ts";
+import { short } from "./conversation-kinds.ts";
 import { type DevinNode, devinPath, openDevin } from "./fakes/devin-database.ts";
 
 const since = Date.parse("2026-01-01T00:00:00.000Z");
@@ -15,10 +15,6 @@ const header = (mark: string) => `<guild id="${mark}" from="user">\nhello\n</gui
 const user = (content: unknown, typed = true) => ({ role: "user", content, metadata: { is_user_input: typed } });
 const assistant = (content: string, ...calls: readonly string[]) => ({ role: "assistant", content, ...(calls.length ? { tool_calls: calls.map((id) => ({ id, function: { name: "run" } })) } : {}) });
 const nodesOf = (...messages: readonly (object | string)[]): readonly DevinNode[] => messages.map((message, index) => ({ id: index + 1, parent: index || null, message, at: second + index }));
-const short = (entries: readonly Entry[]) => entries.map((entry) => {
-  if (entry.kind === "received" || entry.kind === "reply") return `${entry.kind} ${entry.text}`;
-  return entry.kind === "step" ? `step ${entry.title}` : `ended ${entry.how}`;
-});
 
 function world(context: TestContext, nodes: readonly DevinNode[], tip: number | null = null, options = {}) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "agents-guild-")));

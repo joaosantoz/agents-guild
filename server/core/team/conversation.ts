@@ -65,6 +65,7 @@ export function createConversation({ sessions, queue, programs }: ConversationOp
 
   function viewOf(entry: Entry, bot: number, answers: readonly SavedAnswer[]): readonly PageEntry[] {
     const { id, atMilliseconds } = entry;
+    if (entry.kind === "began") return [];
     if (entry.kind === "step") return [{ kind: "step", id, atMilliseconds, title: startOf(entry.title, longestTitle) }];
     if (entry.kind === "ended") return [{ kind: "ended", id, atMilliseconds, how: entry.how, reason: entry.reason && startOf(entry.reason, longestTitle) }];
     if (entry.kind === "reply") return [{ kind: "reply", id, atMilliseconds, text: entry.text, cutFrom: null, message: numberOf(entry, answers) }];

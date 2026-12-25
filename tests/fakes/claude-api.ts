@@ -8,13 +8,14 @@ export const madeUpKey = `sk-ant-api03-${"x".repeat(80)}`;
 
 type Block = { readonly start: object; readonly delta: object; readonly reason: "end_turn" | "tool_use" };
 
-const plain: Block = { start: { type: "text", text: "" }, delta: { type: "text_delta", text: "made-up answer" }, reason: "end_turn" };
+const plain = (text: string): Block => ({ start: { type: "text", text: "" }, delta: { type: "text_delta", text }, reason: "end_turn" });
 
-// A message with "in the background: sleep 3" makes the agent start that command and go on.
+// A message with "in the background: sleep 3" makes the agent start that command and go on. Its end has an answer of its own.
 function blockFor(messages: readonly { readonly role: string; readonly content: unknown }[], hasTools: boolean): Block {
   const last = JSON.stringify(messages.findLast(({ role }) => role === "user")?.content ?? "");
+  if (last.includes("<task-notification>")) return plain("the command ended");
   const [, command] = /in the background: (sleep \d+)/.exec(last) ?? [];
-  if (!hasTools || !command || last.includes('"tool_result"')) return plain;
+  if (!hasTools || !command || last.includes('"tool_result"')) return plain("made-up answer");
   const input = { command, description: `Made-up ${command}`, run_in_background: true };
   return { start: { type: "tool_use", id: `toolu_${randomUUID().replaceAll("-", "")}`, name: "Bash", input: {} }, delta: { type: "input_json_delta", partial_json: JSON.stringify(input) }, reason: "tool_use" };
 }
