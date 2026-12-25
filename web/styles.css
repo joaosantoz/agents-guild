@@ -608,6 +608,22 @@ body:has(.terminals) {
   }
 }
 
+/* The name, the state and the buttons don't fit in one line here. */
+@container terminal (max-width: 320px) {
+  .terminal header:has(.next) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .terminal header:has(.next) .details {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .terminal .next {
+    grid-row: 3;
+  }
+}
+
 .screen {
   height: 62vh;
   overflow: hidden;
