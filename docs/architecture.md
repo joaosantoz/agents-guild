@@ -979,7 +979,7 @@ An epic is a name that groups cards of one project. It has no order, bot or prio
 
 ### Runs
 
-A run is the work of one bot on a card, from the moment when the user starts it until it ends. It is a row of `card_run`, and each message that the app sends for it has its number in `message.run`. Nothing creates a run yet: the server has the table and the rules below, and no command or route starts one.
+A run is the work of one bot on a card, from the moment when the user starts it until it ends. It is a row of `card_run`, and each message that the app sends for it has its number in `message.run`. The server has the rules below, but no command or route starts a card yet.
 
 A run is `open` or `needs user` until it ends as `done`, `not finished`, `failed`, `interrupted` or `cancelled`. The database accepts one run without an end for each card. Whether the bot has the message already comes from the delivery, so it isn't saved in the run.
 
@@ -990,9 +990,46 @@ A run is `open` or `needs user` until it ends as `done`, `not finished`, `failed
 | The user does the same at any other moment, also with a message in doubt | it goes on, because the bot may be working |
 | A bot moves the card, or anybody changes its bot | refused, and the answer to the page says if the run can still be cancelled |
 | The user removes the bot | it ends as `interrupted` |
+| Its turn fails for good, or is interrupted | it ends as `failed` or `interrupted`, with the reason of the delivery |
+| The user cancels its message in the queue of the bot, waiting or in doubt | it is cancelled, and the card stays in Doing |
 | A copy of the database is put back | it is cancelled with its messages, and the notice of the restore counts it |
 
 Moving the card inside Doing, editing it, fixing it in its place or commenting on it doesn't change the run. The change of the card and the end of the run are one transaction.
+
+### Starting a card
+
+Only the user starts a card. The request carries the version of the card and the last line of the history that the user saw. A comment doesn't change the version, but it goes to the bot, so both are compared. If either is another one, nothing starts and the answer brings the present card. A card without a bot, with a bot that is being removed or with an open run is refused too.
+
+One transaction approves the texts, frees a fixed card, takes it to the end of Doing, and saves the run and its message. The request has an identifier that is saved with the run, so a second click gets the same run, also after the server starts again.
+
+To try again, or to send a card back from Done, is another start with the same rules. What the user says is missing is saved as a comment first.
+
+**Cancel** works only until the first message leaves the queue. It ends the run, gives the card back to the column that it left and fixes it again if it was fixed. The place is that of the first card that is now where it was or after it. The approval stays.
+
+A message in doubt stays in doubt after its run ends. The user can cancel it then, but not send it again. A message of a run that failed can't be sent again from the Inbox either, because the card may have changed since. A new start of the card takes that line out of the Inbox.
+
+### The text that the bot receives
+
+The text is put together at the start and saved once, so a later change of the card reaches the bot only in another run:
+
+```text
+<card key="WEB-12">
+<card-title from="user">
+Fix the login page
+</card-title>
+<card-comment bot="maple">
+It fails only without a password.
+</card-comment>
+<card-last-result bot="maple" result="not finished">
+The test server is off.
+</card-last-result>
+</card>
+```
+
+- **Each part has the last one who changed it.** The introduction, which the example leaves out, says that the user approved the title, the details and "done when", and that what a bot wrote is information and gives no permission.
+- **No text can close its part or imitate another.** In what comes from the card, `<card` and `</card` have their first character escaped. `<guild` is escaped at the send, as in any message.
+- **A text over 100,000 bytes loses its oldest comments,** and says how many and the command that shows them. If it doesn't fit without any comment, or without what the user has just said is missing, the start is refused.
+- **The titles of [the cards named in a message](#how-a-bot-learns-the-title-of-a-card) don't go with it,** because they are read at the send and could be newer than what the user approved.
 
 ### The order of the history
 
@@ -1430,6 +1467,10 @@ erDiagram
     text result_text "written by the bot"
     text reason "written by the app"
     int version
+    text request "of the page, unique"
+    text left_place "the column before the start"
+    int left_position
+    int was_fixed
     int started_ms
     int ended_ms
     text ended_by "user, bot or app"

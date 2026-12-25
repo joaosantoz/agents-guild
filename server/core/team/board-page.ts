@@ -19,6 +19,8 @@ export function announced(store: BoardStore, onChange: () => void): BoardStore {
     comment: (...given) => telling(store.comment(...given)),
     changeEpic: (...given) => telling(store.changeEpic(...given)),
     putInEpic: (...given) => telling(store.putInEpic(...given)),
+    startRun: (...given) => telling(store.startRun(...given)),
+    cancelRun: (...given) => telling(store.cancelRun(...given)),
     setManager: (...given) => telling(store.setManager(...given)),
   };
 }

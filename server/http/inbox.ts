@@ -13,6 +13,7 @@ const repeatRefusals = {
   notFound: deliveryNotFound,
   notEnded,
   inRoom: failure(409, "in_room", "This message is of a room. Call the bot again there."),
+  ofRun: failure(409, "of_run", "This message started a card. Start the card again."),
   botRemoved: failure(409, "bot_removed", "This bot was removed, so the message can't be sent again."),
 };
 

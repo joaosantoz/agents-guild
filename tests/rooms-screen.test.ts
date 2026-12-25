@@ -7,7 +7,7 @@ import { createRoomModel, type Place, type Read, readFrom } from "../web/rooms/m
 import { roomRequests } from "../web/rooms/requests.ts";
 import { moveAfter } from "../web/rooms/scroll.ts";
 import { isNew, saveTab, see, seeShown, storedTab } from "../web/rooms/seen.ts";
-import { alreadyCalledText, authorName, callLine, callsText, notFoundText, removeText, roomNotice, turnLine } from "../web/rooms/text.ts";
+import { alreadyCalledText, authorName, callLine, callsText, detailsOf, notFoundText, removeText, roomNotice, turnLine } from "../web/rooms/text.ts";
 import { memory } from "./memory-storage.ts";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -358,4 +358,9 @@ test("a room that isn't in view keeps its new messages as new", () => {
     assert.deepEqual([seeShown(room, { ...inView, ...hidden }, storage), isNew(room, storage)], [false, true]);
   }
   assert.deepEqual([seeShown(null, inView, storage), seeShown(room, inView, storage), isNew(room, storage)], [false, true, false]);
+});
+
+test("only a text that continues an earlier answer says it, after the name and the time", () => {
+  const author = { kind: "bot", bot: 1, name: "maple" } as const;
+  assert.deepEqual([true, false].map((isContinuation) => detailsOf({ author, isContinuation }, "10:42")), ["maple · 10:42 · Continues its earlier answer", "maple · 10:42"]);
 });

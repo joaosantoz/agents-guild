@@ -139,6 +139,38 @@ test("a room that was at its end comes back at the new end", async ({ page, team
   await expect.poll(belowTheView).toBeLessThanOrEqual(1);
 });
 
+test("a later text says that it continues an earlier answer, and its quote leads there", async ({ page, team }) => {
+  const project = await team.project("website", "WEB");
+  const bots = [await team.bot(project, "maple"), await team.bot(project, "pebble")];
+  const plans = await team.room(project, "plans", bots);
+  team.willAnswer("maple", "The tests are running.", "The tests passed.");
+  team.willAnswer("pebble", `A long list${"\none more line".repeat(80)}`);
+  for (const [index, text] of ["@maple run the tests", "@pebble write the list", "@maple and now?"].entries()) {
+    await team.writeInRoom(plans, text, [bots[index % 2] ?? 0]);
+    await expect.poll(() => team.messagesIn(plans)).toBe(index * 2 + 2);
+  }
+  // The false agent has no work in the background, so the last answer is changed on its way to the page.
+  await page.route(/\/api\/rooms\/\d+\/messages/, async (route) => {
+    const response = await route.fetch();
+    const { messages, ...rest } = await response.json();
+    const first = messages.find(({ text }: { text: string }) => text === "The tests are running.");
+    const quote = first && { message: first.id, author: { kind: "bot", name: "maple" }, start: first.text };
+    await route.fulfill({ response, json: { ...rest, messages: messages.map((message: { text: string }) => (message.text === "The tests passed." ? { ...message, quote, isContinuation: true } : message)) } });
+  });
+  await page.setViewportSize({ width: 900, height: 500 });
+  await team.open();
+  await page.getByRole("button", { name: "Rooms" }).click();
+  await page.getByRole("button", { name: /^plans/ }).click();
+  const articles = messagesOf(page, "plans").getByRole("article");
+  const later = articles.filter({ hasText: "The tests passed." });
+  await expect(later).toContainText(/^maple · .+ · Continues its earlier answer/);
+  await expect(page.getByText("Continues its earlier answer")).toHaveCount(1);
+  const first = articles.filter({ hasText: "The tests are running." }).first();
+  await expect(first).not.toBeInViewport();
+  await later.getByRole("button", { name: "Replying to maple" }).click();
+  await expect(first).toBeInViewport();
+});
+
 // Without the correction, Chromium loses the caret in most of the searches typed at the pace of a person, and in few of the fast ones.
 test("closing the search keeps the caret in the text that was being written", async ({ page, team }) => {
   await team.bot(await team.project("website", "WEB"), "maple");

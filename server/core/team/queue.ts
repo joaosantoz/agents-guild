@@ -14,7 +14,7 @@ import { limitOfAll, type PairLimit, pairLimitOf, pairWindowMilliseconds } from 
 import { callsOf, refusalOfCallAgain } from "./room-calls.ts";
 import { answerOf, refusedAnswerText } from "./room-answers.ts";
 import { roomTextOf } from "./room-text.ts";
-import { endWithBot, endWithRestore } from "./runs.ts";
+import { runRules } from "./runs.ts";
 import { longestWait } from "./wait-text.ts";
 import { withoutUser } from "./user-calls.ts";
 import { type OtherWork, type RoomTurns, turnsIn, type TurnWait } from "./room-turns.ts";
@@ -39,7 +39,7 @@ export const deliveryRules: TeamRules = {
   pairWindowMilliseconds,
   longestWaitMilliseconds: longestWait,
   user: withoutUser,
-  runs: { endWithBot, endWithRestore },
+  runs: runRules,
   later: { most: mostLaterTexts, textOfLast: textOfLastLater },
   rooms: {
     callsOf,

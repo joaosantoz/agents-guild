@@ -25,7 +25,7 @@ const oldest = computed(() => oldestOf(left.running, left.running.length, now.va
       {{ " " }}
       <span class="oldest"><span class="name" :title="oldest.name">{{ oldest.name }}</span>{{ " " }}<span class="since">{{ oldest.since }}</span></span>
     </p>
-    <p v-else class="details">The result of the work in the background, if there is one, is in:</p>
+    <p v-else class="details">The result of the work in the background, if there is one, is below or in:</p>
     <button type="button" class="link" :aria-label="`Show the conversation of ${left.name}`" @click="emit('open', left.bot)">Conversation</button>
   </div>
 </template>
