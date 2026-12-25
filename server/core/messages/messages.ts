@@ -3,6 +3,7 @@ import { whyNoMessageBox } from "../agents/view.ts";
 import { type Address, formatAddress, parseAddress } from "../ports/address.ts";
 import { type Agent, typedText } from "../ports/agent.ts";
 import type { SendReport, Session, Terminal, Terminals } from "../ports/terminals.ts";
+import { seenOn } from "../team/opening-menus.ts";
 import { problemWithText, withPlainLines } from "../text.ts";
 import { afterKeys, type Box, hasText, isReply, isSending, type Moment, untouched, withoutText } from "./keys.ts";
 
@@ -31,7 +32,7 @@ export type Messages = {
 };
 
 export type MessagesOptions = {
-  readonly terminals: Pick<Terminals, "read" | "send" | "interrupt">;
+  readonly terminals: Pick<Terminals, "read" | "send" | "interrupt" | "screen">;
   readonly agents: readonly Agent[];
   readonly isReachable: (machine: string | null) => boolean;
   readonly answers: (address: Address) => Promise<boolean>;
@@ -66,6 +67,8 @@ function momentOf(terminal: Terminal | null): Moment {
   return state === "idle" || state === "done" || state === "error" ? "stopped" : state;
 }
 
+const canType = ({ status }: Terminal): boolean => status?.state === "idle" || status?.state === "done";
+
 const noBox: Readonly<Record<NoMessageBox, string>> = {
   unreachable: "The workspace of this terminal isn't connected.",
   notStartedAsAgent: "The terminal didn't start as an agent.",
@@ -90,12 +93,19 @@ const refusals: Readonly<Record<Extract<SendReport, { kind: "refused" }>["reason
   notIdle: "The agent isn't idle.",
 };
 
+const screens = {
+  menu: "The agent has a menu open. Answer it in its terminal, and send the message again.",
+  unread: "The screen of this terminal is empty or couldn't be read, so a menu may be open. Look at it before you send again.",
+};
+
 const refused = (reason: string) => ({ kind: "refused" as const, reason: `${reason} Nothing was typed.` });
 
 function savedHeldOf(box: Box): SavedHeld | null {
   if (box.wasStopped) return "stopped";
   return hasText(box) ? "typed text" : null;
 }
+
+const usedMeanwhile = "The terminal was used while the message waited. Look at it before you send again.";
 
 const rememberedMessages = 1000;
 
@@ -184,11 +194,32 @@ export function createMessages({ terminals, agents, isReachable, answers, onChan
     return why === null ? terminal : noBox[why];
   }
 
+  // hc repeats what the agent says, which can be "idle" with a menu open.
+  async function menuRefusal(terminal: Terminal, askers: readonly Agent[]): Promise<string | null> {
+    const screen = await terminals.screen(terminal.session.address).catch(() => null);
+    const seen = seenOn(screen, (text) => askers.some((agent) => agent.hasOpenMenu?.(text)));
+    return seen === "clear" ? null : screens[seen];
+  }
+
+  // Reading the screen takes a moment, so what allowed the send is read again after it.
+  async function typeWithoutMenu(terminal: Terminal, { address, createdAtMilliseconds, text }: Message): Promise<Outcome> {
+    const key = `${address} ${createdAtMilliseconds}`;
+    const typed = withPlainLines(text);
+    const askers = agents.filter((agent) => agent.hasOpenMenu && agent.isProgramOf(terminal));
+    if (!askers.length || !canType(terminal)) return type(terminal, key, typed);
+    const { uses } = stateOf(key);
+    const menu = await menuRefusal(terminal, askers);
+    if (menu) return refused(menu);
+    const present = await readAgentTerminal(address, createdAtMilliseconds);
+    if (typeof present === "string") return refused(present);
+    if (stateOf(key).uses !== uses) return refused(usedMeanwhile);
+    return type(present, key, typed);
+  }
+
   async function type(terminal: Terminal, key: string, text: string): Promise<Outcome> {
-    const status = terminal.status?.state;
-    if (status !== "idle" && status !== "done") return { kind: "waiting" };
+    if (!canType(terminal)) return { kind: "waiting" };
     const possible = agents.filter((agent) => agent.isProgramOf(terminal));
-    const report = await terminals.send(terminal.session.address, typedText(possible, text), { onlyIfIdle: status === "idle" }).catch((): SendReport => ({ kind: "unconfirmed" }));
+    const report = await terminals.send(terminal.session.address, typedText(possible, text), { onlyIfIdle: terminal.status?.state === "idle" }).catch((): SendReport => ({ kind: "unconfirmed" }));
     if (report.kind === "started") return { kind: "sent" };
     if (report.kind === "refused") return report.reason === "notIdle" ? { kind: "waiting" } : refused(refusals[report.reason]);
     change(key, () => ({ isUnconfirmed: true }));
@@ -207,9 +238,9 @@ export function createMessages({ terminals, agents, isReachable, answers, onChan
     try {
       const terminal = await readAgentTerminal(address, createdAtMilliseconds);
       if (typeof terminal === "string") return refused(terminal);
-      if (wasUsed(message, key)) return refused("The terminal was used while the message waited. Look at it before you send again.");
+      if (wasUsed(message, key)) return refused(usedMeanwhile);
       const held = heldAt(key);
-      return held ? refused(holds[held]) : await type(terminal, key, withPlainLines(text));
+      return held ? refused(holds[held]) : await typeWithoutMenu(terminal, message);
     } finally {
       sending.delete(key);
     }

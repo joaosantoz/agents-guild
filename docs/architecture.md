@@ -429,6 +429,7 @@ The message box waits. It keeps the text, says that it waits for the agent, and 
 
 The agent can start to work between the change of state and the send, so the core reads the state again right before it calls the adapter:
 
+- **A menu that the agent reports as `idle` or `done`:** it types nothing, and the page says why. The text stays in the box until the user answers the menu and sends it again. Before each send, the core reads the screen and asks the adapter if a menu is open, by [the same words as in the queue](#a-menu-when-a-conversation-opens-again), and then reads the terminal once more. An empty screen, or one that can't be read, refuses the send too. Only the adapter of Claude Code knows its menus. Droid and Devin receive the text without this look.
 - **`working`:** it types nothing, and the box waits again.
 - **`idle`:** it sends with `--if idle`. If the agent began to work, `hc` refuses with `status_mismatch` without typing, and the box waits again.
 - **`done`:** `hc` has no option for this state, and `--if idle` refuses it. An agent that starts to work by itself between this reading and the send still gets the message in the middle of a turn. The core can't tell this from an agent that started because of the message, so the user sees "sent". The queue of the team doesn't have this gap, because it looks for the mark of the delivery in the conversation.

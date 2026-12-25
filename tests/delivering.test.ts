@@ -492,7 +492,7 @@ test("text typed in a terminal is saved in its session only when the state chang
   const session = { address: parseAddress(String(address)) ?? assert.fail(), createdAtMilliseconds: Number(createdAtMilliseconds) };
   const saved: (string | null)[] = [];
   const messages = createMessages({
-    terminals: { ...world.terminals, read: async () => null, send: () => assert.fail(), interrupt: () => assert.fail() },
+    terminals: { ...world.terminals, read: async () => null, send: () => assert.fail(), interrupt: () => assert.fail(), screen: () => assert.fail() },
     agents: [], isReachable: () => true, answers: async () => true, onChange: () => undefined, listed: (asked) => listedIn(world, asked), now: () => world.clock.now,
     onBox: (terminal, held) => {
       saved.push(held);

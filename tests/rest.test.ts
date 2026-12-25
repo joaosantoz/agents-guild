@@ -106,7 +106,7 @@ function box(isAtRest = true) {
   const now = { state: "working" as "working" | "done", isAtRest, turn: 0 };
   const proofs = { asked: 0, begun: 0 };
   const messages = createMessages({
-    terminals: { read: () => assert.fail(), send: () => assert.fail(), interrupt: () => assert.fail() },
+    terminals: { read: () => assert.fail(), send: () => assert.fail(), interrupt: () => assert.fail(), screen: () => assert.fail() },
     agents: [], isReachable: () => true, answers: async () => true, onChange: () => undefined, now: () => 0,
     listed: () => ({ session, turn: now.turn, status: { state: now.state, program: "claude", blockedKind: null, message: null } }) as Terminal,
     enterProof: () => {
