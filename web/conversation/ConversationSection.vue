@@ -128,7 +128,7 @@ watch(
     if (target) void goTo(target);
     await nextTick();
     if (!isToWrite || !lastChoice.canTakeFocus()) return;
-    const toTerminal = isToTerminal ? area.value?.querySelector<HTMLElement>(".needs button") : null;
+    const toTerminal = isToTerminal ? area.value?.querySelector<HTMLElement>(".needs .toTerminal") : null;
     (toTerminal ?? letter.value)?.focus();
   },
   { immediate: true },

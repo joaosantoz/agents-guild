@@ -5,8 +5,12 @@ type Lines = readonly object[];
 
 const addressOf = (state: { readonly team: { readonly bots: readonly { readonly id: number; readonly address: string }[] } }, id: number | null) => state.team.bots.find((bot) => bot.id === id)?.address;
 
+type Queue = { readonly bots: readonly { readonly bot: number }[] };
+const box = { because: "stopped", address: "own", createdAtMilliseconds: 1, seen: "x" };
+const withBox = (queue: Queue, bot: number | null) => (bot === null ? queue : { ...queue, bots: [...queue.bots.filter((one) => one.bot !== bot), { bot, waiting: 0, deliveries: [], box, stoppedByFailures: null }] });
+
 // The lines of the Inbox are made here, so each case can be shown and solved at once.
-async function withLines(page: Page, asking: number | null = null) {
+async function withLines(page: Page, asking: number | null = null, held: number | null = null) {
   let lines: Lines = [];
   let last = "";
   let push: (() => void) | null = null;
@@ -16,7 +20,7 @@ async function withLines(page: Page, asking: number | null = null) {
       const state = JSON.parse(last);
       if (!state.inbox) return socket.send(last);
       const bots = state.team.bots?.map((bot: { readonly id: number }) => (bot.id === asking ? { ...bot, state: { kind: "asking" } } : bot));
-      socket.send(JSON.stringify({ ...state, team: { ...state.team, bots }, inbox: { ...state.inbox, lines: lines.map((one) => ("address" in one ? { ...one, address: addressOf(state, asking) } : one)) } }));
+      socket.send(JSON.stringify({ ...state, team: { ...state.team, bots, queue: withBox(state.team.queue, held) }, inbox: { ...state.inbox, lines: lines.map((one) => ("address" in one ? { ...one, address: addressOf(state, asking) } : one)) } }));
     };
     server.onMessage((text) => {
       last = String(text);
@@ -148,6 +152,17 @@ test("a question in a terminal leads to the button that opens it, and never puts
   await expect(conversationOf(page, "pebble")).toBeVisible();
   await expect(page.getByRole("button", { name: "Open the terminal", exact: true })).toBeFocused();
   await expect(page.locator(".screen")).toHaveCount(0);
+});
+
+test("a line of a bot that is stopped never puts the focus on a button that says something for the user", async ({ page, team }) => {
+  const { ids: [, pebble] } = await fourBots(team);
+  const show = await withLines(page, null, pebble);
+  await team.open();
+  await openRow(page, "maple");
+  show([{ kind: "stopped", bot: pebble, inDoubt: [], interrupted: [], box, waiting: 0, sinceMilliseconds: since() }]);
+  await line(page, /^pebble: Stopped/).click();
+  await expect(page.getByRole("button", { name: "The box of pebble is empty" })).toBeVisible();
+  await expect(letterTo(page, "pebble")).toBeFocused();
 });
 
 test("Tab goes from the name to the pictures, the count and the terminal, and leaves the open list", async ({ page, team }) => {
