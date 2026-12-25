@@ -9,12 +9,12 @@ export type UserCall = {
   readonly id: number;
   readonly project: number;
   readonly bot: number;
-  readonly place: { readonly kind: "chat"; readonly delivery: number } | { readonly kind: "room"; readonly room: number; readonly delivery: number; readonly message: number } | { readonly kind: "card"; readonly number: number };
+  readonly place: { readonly kind: "chat"; readonly delivery: number } | { readonly kind: "room"; readonly room: number; readonly delivery: number | null; readonly message: number } | { readonly kind: "card"; readonly number: number };
   readonly paragraph: string;
   readonly createdAtMilliseconds: number;
 };
 
-export type RunQuestion = { readonly project: number; readonly number: number; readonly run: number; readonly question: number; readonly bot: number; readonly text: string; readonly sinceMilliseconds: number };
+export type RunQuestion = { readonly project: number; readonly number: number; readonly run: number; readonly question: number; readonly bot: number; readonly text: string | null; readonly sinceMilliseconds: number };
 
 export type EndedBadly = {
   readonly bot: number;

@@ -1,6 +1,7 @@
 import { readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { afterWork, type Background, type BackgroundReading, type BackgroundStep, type NewConversation, type OpenWorks, type Work, type WorkCall, type WorkChange } from "../../core/ports/background.ts";
+import type { ModelAndEffort } from "../../core/ports/models.ts";
 import { blocksOf, type Fields, fieldsOf, parsed, textIn, textOf } from "../lines/fields.ts";
 import { endOfLines, linesAfter, pointInSameFile, startOfFile } from "../lines/file.ts";
 import { pointIn, textFor, timeIn } from "../lines/page.ts";
@@ -10,6 +11,9 @@ import { placingOf } from "./places.ts";
 
 const longestName = 200;
 const settledMilliseconds = 1000;
+const longestModel = 200;
+const longestEffort = 20;
+const madeUpModel = "<synthetic>";
 const useless = [{ content: `"type":"api-request-blob"` }];
 const telling = [`"tool_use"`, `"toolUseResult"`, "<task-notification>", `"task_status"`];
 const ends = ["completed", "failed", "killed", "stopped"];
@@ -89,6 +93,21 @@ export function workChangesIn(line: Fields): readonly WorkChange[] {
 
 export const afterLine = (found: OpenWorks, line: Fields): OpenWorks | null => workChangesIn(line).reduce<OpenWorks | null>((known, change) => known && afterWork(known, change), found);
 
+function usedIn(line: Fields): ModelAndEffort | null {
+  if (line.type !== "assistant" || line.isSidechain === true) return null;
+  const [model, effort] = [textOf(fieldsOf(line.message).model), textOf(line.effort)];
+  if (!model || model === madeUpModel || model.length > longestModel) return null;
+  return { model, effort: effort && effort.length <= longestEffort ? effort : null };
+}
+
+function lastUsedIn(texts: readonly string[]): ModelAndEffort | null {
+  for (const text of texts.toReversed()) {
+    const used = text.includes(`"assistant"`) ? usedIn(parsed(text)) : null;
+    if (used) return used;
+  }
+  return null;
+}
+
 const foundIn = (texts: readonly string[], before: OpenWorks): OpenWorks | null =>
   texts.filter((text) => telling.some((content) => text.includes(content))).reduce<OpenWorks | null>((found, text) => found && afterLine(found, parsed(text)), before);
 
@@ -99,9 +118,10 @@ async function readStep(path: string, from: BackgroundReading): Promise<Backgrou
   return inTurn("background", async () => {
     const part = point && (await linesAfter(path, point, useless));
     const end = part && (await pointInSameFile(path, point, part.end));
-    const found = part && foundIn(part.lines.map(({ text }) => text), { calls: from.calls, works: from.works });
+    const texts = part?.lines.map(({ text }) => text) ?? [];
+    const found = part && foundIn(texts, { calls: from.calls, works: from.works });
     if (!part || !end || !found) return { kind: "notKnown" };
-    return { kind: "read", reading: end.offset === point.offset ? from : { ...from, ...found, position: textFor(end) }, hasMore: part.hasMore };
+    return { kind: "read", reading: end.offset === point.offset ? from : { ...from, ...found, used: lastUsedIn(texts) ?? from.used ?? null, position: textFor(end) }, hasMore: part.hasMore };
   });
 }
 

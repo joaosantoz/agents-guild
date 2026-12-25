@@ -7,7 +7,7 @@ import type { Deliveries } from "./deliveries.ts";
 import { checkOf } from "./card-checks.ts";
 import { joinedHistory, placeInHistory } from "./history.ts";
 import { inTransaction } from "./rows.ts";
-import { askUser, openResult, questionOf, resultViewOf, saveEnding, saveResult, waitingResults } from "./results.ts";
+import { askUser, endQuestion, openResult, questionOf, resultViewOf, saveEnding, saveResult, silentRuns, waitingResults } from "./results.ts";
 import { nextRun, openRunOf, saveRun, savedRun, saveRunMessage } from "./runs.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
@@ -162,6 +162,8 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: 
     const place = database.prepare("update card set position = ?1 where project = ?2 and number = ?3 and position <> ?1");
     order?.forEach((number, index) => place.run(index + 1, project, number));
   }
+
+  const rowOfRun = (id: number) => one(`select ${cardColumns} from ${cardTables} join card_run on card_run.card = card.id where card_run.id = ? and card.removed_ms is null`, id);
 
   const viewOf = (row: Row, caller: BoardCaller): CardView => ({ card: cardOf(row), caller, presenceOf: presenceIn(Number(row["project"])), column: columnOf(Number(row["project"])), run: openRunOf(database, Number(row["id"])), hasCheck: checkOf(database, Number(row["id"])) !== null });
 
@@ -320,13 +322,26 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: 
         const settled = ending.kind === "counted" && result.isLate ? { kind: "replaced" as const } : ending;
         saveEnding(database, id, settled, nowMilliseconds);
         if (settled.kind !== "counted") return;
-        const row = one(`select ${cardColumns} from ${cardTables} join card_run on card_run.card = card.id where card_run.id = ? and card.removed_ms is null`, result.run);
+        const row = rowOfRun(result.run);
         const { end, write: move } = decide(result, row ? viewOf(row, { kind: "user" }) : null);
         if (end) endRun(result.run, end, nowMilliseconds);
         if (row && move) write(Number(row["id"]), Number(row["project"]), { kind: "app" }, move, nowMilliseconds);
         if (end) return;
-        askUser(database, result.run, id);
+        askUser(database, result.run, id, nowMilliseconds);
         if (settled.answer) userCalls.closeAnswer(result.bot, settled.answer, result.givenAtMilliseconds, nowMilliseconds);
+      }),
+
+    silentRuns: () => silentRuns(database),
+
+    endSilence: ({ run: id, delivery }, decide, nowMilliseconds) =>
+      inTransaction(database, () => {
+        const silent = silentRuns(database).find((other) => other.run === id && other.delivery === delivery);
+        if (!silent) return;
+        const row = rowOfRun(id);
+        const effect = decide(silent, row ? viewOf(row, { kind: "user" }) : null);
+        if (effect.kind === "end") endRun(id, effect.end, nowMilliseconds);
+        if (effect.kind === "ask") askUser(database, id, null, nowMilliseconds);
+        if (effect.kind === "remind") saveRunMessage(database, { run: id, part: "reminder", text: effect.text }, nowMilliseconds);
       }),
 
     answerRun: (key, id, request, decide, nowMilliseconds) =>
@@ -341,8 +356,8 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: 
         const cardPrefix = String(one("select card_prefix from project where id = ?", key.project)?.["card_prefix"]);
         const decision = decide({ run: { id, bot: saved.bot, needsUser: open?.id === id && open.needsUser }, question: questionOf(database, id), hasNewResult: waitingResults(database).some(({ run: other }) => other === id), key: `${cardPrefix}-${key.number}`, presenceOf: presenceIn(key.project) });
         if (!isAnswerToSend(decision)) return decision;
-        askUser(database, id, null);
-        saveRunMessage(database, { run: id, text: decision.text, request }, nowMilliseconds);
+        endQuestion(database, id);
+        saveRunMessage(database, { run: id, part: "answer", text: decision.text, request }, nowMilliseconds);
         return { kind: "answered", card: card(key) };
       }),
 

@@ -5,6 +5,7 @@ import { createInboxLines, linesOf, longestShown, type TeamSeen } from "../serve
 import type { BotQueue } from "../server/core/team/team-queue.ts";
 import { endedText } from "../server/core/team/wait-text.ts";
 import { createInboxReader } from "../server/http/inbox.ts";
+import { noModel } from "./models.ts";
 import { deliveringWorld, failed, interrupted } from "./delivering-world.ts";
 
 const minute = 60_000;
@@ -12,7 +13,7 @@ const nothing: SavedTroubles = { ended: [], off: [], pairs: [], longWaits: [] };
 type OpenDelivery = BotQueue["deliveries"][number];
 type Given = Parameters<typeof linesOf>[0];
 
-const bot = (id: number, name = `bot${id}`, kind: "ready" | "asking" = "ready"): TeamSeen["bots"][number] => ({ id, project: 1, name, agent: "claude", folder: "/t", description: "", state: { kind }, address: `t${id}`, background: { kind: "notKnown" }, oldTerminal: null });
+const bot = (id: number, name = `bot${id}`, kind: "ready" | "asking" = "ready"): TeamSeen["bots"][number] => ({ id, project: 1, name, agent: "claude", folder: "/t", description: "", state: { kind }, address: `t${id}`, background: { kind: "notKnown" }, model: noModel, oldTerminal: null });
 const open = (id: number, changes: Partial<OpenDelivery>): OpenDelivery => ({ id, state: "waiting", createdAtMilliseconds: id, waitsBecause: null, ...changes }) as OpenDelivery;
 const queueOf = (changes: Partial<BotQueue>): BotQueue => ({ bot: 1, waiting: 0, deliveries: [], box: null, stoppedByFailures: null, ...changes });
 const box: BotQueue["box"] = { because: "typed text", address: "t1", createdAtMilliseconds: 1, seen: "x" };

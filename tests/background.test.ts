@@ -77,6 +77,8 @@ test("of a call without a result only its id and its description are kept, up to
   assert.deepEqual([many.length, many[0]?.id, many.at(-1)?.id], [50, "c10", "c59"]);
 });
 
+const answer = (model: string, effort?: string, more: object = {}): Line => ({ type: "assistant", timestamp: time(3), message: { model, content: [] }, ...(effort && { effort }), ...more });
+
 type Bot = { readonly folder: string; readonly place: string };
 
 async function world(context: TestContext, change: (files: Background) => Background = (files) => files) {
@@ -172,6 +174,30 @@ test("a work appears until it ends, and the time that passes changes nothing", a
   add("one", notice(["a"], "completed"));
   await look();
   assert.deepEqual([view(), changes()], [{ kind: "known", total: 0, works: [], keys: [] }, 3]);
+});
+
+test("the model in use comes from the last answer of the bot, and stays after a restart", async (context) => {
+  const { team, clock, start, open, add } = await world(context);
+  past(clock);
+  const { follower, look, changes } = start();
+  const used = () => team.models.state(1)?.used;
+  await open(follower, "one");
+  await look();
+  assert.equal(used(), null);
+  add("one", answer("first", "high"), answer("second", "low"), answer("<synthetic>"), answer("subagent", "max", { isSidechain: true }), { type: "user", message: { model: "typed" } });
+  await look();
+  assert.deepEqual(used(), { model: "second", effort: "low" });
+  const seen = changes();
+  add("one", answer("second", "low"));
+  await look();
+  assert.equal(changes(), seen);
+  add("one", answer("third"));
+  await look();
+  assert.deepEqual([used(), changes()], [{ model: "third", effort: null }, seen + 1]);
+  follower.stop();
+  add("one", ...command("a"));
+  await start().look();
+  assert.deepEqual(used(), { model: "third", effort: null });
 });
 
 test("the page receives the 20 oldest works and how many there are", async (context) => {

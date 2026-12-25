@@ -105,7 +105,7 @@ function placeOnCard(number: number, bot: BotView, { team }: Known): { readonly 
 }
 
 function showNeedsUser({ number, text }: Line<"needsUser">, bot: BotView, known: Known): Shown {
-  return { ...plain, ...placeOnCard(number, bot, known), tone: "needsYou", text };
+  return { ...plain, ...placeOnCard(number, bot, known), tone: "needsYou", text, notes: text === null ? [`${bot.name} ended twice without giving a result.`] : [] };
 }
 
 function showAsks(line: Line<"asks">, bot: BotView, known: Known): Shown {

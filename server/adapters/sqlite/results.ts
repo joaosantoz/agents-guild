@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { type DeliveryState, deliveryStates } from "../../core/ports/deliveries.ts";
-import { type AskedRun, type Ending, type NewResult, resultKinds, type ResultView, type ResultWait, type RunResult } from "../../core/ports/results.ts";
+import { type AskedRun, type Ending, type NewResult, resultKinds, type ResultView, type ResultWait, type RunResult, type SilentRun } from "../../core/ports/results.ts";
 
 const wasSent = "exists (select 1 from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message where message.run = card_run.id and mark.refused_ms is null)";
 
@@ -66,11 +66,38 @@ export function saveEnding(database: DatabaseSync, id: number, ending: Ending, n
   database.prepare("update card_result set settled_ms = ?, outcome = ?, reason = ? where id = ?").run(nowMilliseconds, ending.kind, ending.kind === "dropped" ? ending.reason : null, id);
 }
 
-export function questionOf(database: DatabaseSync, run: number): { readonly id: number; readonly text: string } | null {
-  const row = database.prepare("select card_result.id, card_result.text from card_run join card_result on card_result.id = card_run.question where card_run.id = ?").get(run);
-  return row ? { id: Number(row["id"]), text: String(row["text"]) } : null;
+export function questionOf(database: DatabaseSync, run: number): { readonly number: number; readonly text: string | null } {
+  const row = database.prepare("select card_run.version, card_result.text from card_run left join card_result on card_result.id = card_run.question where card_run.id = ?").get(run);
+  return { number: Number(row?.["version"]), text: typeof row?.["text"] === "string" ? row["text"] : null };
 }
 
-export function askUser(database: DatabaseSync, run: number, question: number | null): void {
-  database.prepare("update card_run set state = case when ?1 is null then 'open' else 'needs user' end, question = ?1, version = version + 1 where id = ?2").run(question, run);
+// A reminder that still waits would ask for a result that the user has to help with.
+export function askUser(database: DatabaseSync, run: number, result: number | null, nowMilliseconds: number): void {
+  database.prepare("update delivery set state = 'cancelled', ended_ms = ?, stuck_ms = null where state = 'waiting' and message in (select id from message where run = ? and run_part = 'reminder')").run(nowMilliseconds, run);
+  database.prepare("update card_run set state = 'needs user', question = ?, asked_ms = ?, version = version + 1 where id = ?").run(result, nowMilliseconds, run);
+}
+
+export const endQuestion = (database: DatabaseSync, run: number): void => void database.prepare("update card_run set state = 'open', question = null, asked_ms = null, version = version + 1 where id = ?").run(run);
+
+export function silentRuns(database: DatabaseSync): readonly SilentRun[] {
+  return database
+    .prepare(
+      `select card_run.id, project.card_prefix, card.number, card_run.bot, delivery.id as delivery, delivery.session, delivery.ended_ms, message.run_part,
+        (select min(mark.sending_ms) from mark where mark.delivery = delivery.id and mark.refused_ms is null) as sent_ms
+      from card_run join card on card.id = card_run.card join project on project.id = card.project join bot on bot.id = card_run.bot
+      join delivery on delivery.id = (select max(other.id) from delivery as other join message on message.id = other.message where message.run = card_run.id) join message on message.id = delivery.message
+      where card_run.state = 'open' and bot.removing_ms is null and delivery.state = 'finished'
+        and not exists (select 1 from card_result where card_result.run = card_run.id and card_result.settled_ms is null) order by card_run.id`,
+    )
+    .all()
+    .map((row) => ({
+      run: Number(row["id"]),
+      key: `${String(row["card_prefix"])}-${Number(row["number"])}`,
+      bot: Number(row["bot"]),
+      session: Number(row["session"]),
+      delivery: Number(row["delivery"]),
+      sentAtMilliseconds: Number(row["sent_ms"]),
+      endedAtMilliseconds: Number(row["ended_ms"]),
+      wasReminded: row["run_part"] === "reminder",
+    }));
 }

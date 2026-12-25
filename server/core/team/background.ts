@@ -22,6 +22,7 @@ export type BackgroundFollower = {
   readonly viewOf: (bot: number, session: number | null) => BackgroundView;
   readonly isAtRest: (bot: number, session: number) => boolean;
   readonly lookForRest: (bot: number) => Promise<boolean>;
+  readonly lookNow: (bot: number) => Promise<void>;
   readonly hasEnded: (bot: number) => Promise<boolean>;
   readonly receivedAfter: (bot: number, session: number, milliseconds: number) => Promise<readonly string[]>;
   readonly start: () => void;
@@ -76,13 +77,13 @@ export function followBackground({ store, programs, now, after, onChange, onRest
     const before = followed.get(bot);
     if (before && before.session > next.session) return;
     followed.set(bot, next);
-    if (!isSame(before?.view ?? notKnown, next.view)) onChange();
+    if (!isSame(before?.view ?? notKnown, next.view) || !isSame(before?.saved?.used ?? null, next.saved?.used ?? null)) onChange();
   }
 
   function saveWhenNeeded(known: Followed): Followed {
     const { session, reading, saved, savedAtMilliseconds } = known;
     if (reading === saved) return known;
-    const isUrgent = reading?.conversation !== saved?.conversation || !isSame(reading?.works, saved?.works);
+    const isUrgent = reading?.conversation !== saved?.conversation || !isSame(reading?.works, saved?.works) || !isSame(reading?.used ?? null, saved?.used ?? null);
     if (!isUrgent && now() - savedAtMilliseconds < saveInterval) return known;
     store.save(session, reading);
     return { ...known, saved: reading, savedAtMilliseconds: now() };
@@ -164,6 +165,10 @@ export function followBackground({ store, programs, now, after, onChange, onRest
       const known = followed.get(bot);
       const session = known?.reading?.works.length ? store.openSessions().find((open) => open.bot === bot && open.id === known.session) : undefined;
       return session !== undefined && isResting((await look(session)) ?? undefined);
+    },
+    lookNow: async (bot) => {
+      const session = store.openSessions().find((open) => open.bot === bot);
+      if (session) await look(session);
     },
     hasEnded: async (bot) => {
       const open = store.openSessions().find((other) => other.bot === bot);

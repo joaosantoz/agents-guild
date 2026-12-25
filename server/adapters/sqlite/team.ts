@@ -13,6 +13,7 @@ import type { LaterTextStore } from "../../core/ports/later-texts.ts";
 import type { RoomStore, TeamRules } from "../../core/ports/rooms.ts";
 import type { RoomsPageStore } from "../../core/ports/rooms-page.ts";
 import type { RoomTurnsStore } from "../../core/ports/room-turns.ts";
+import type { ModelStore } from "../../core/ports/models.ts";
 import type { NoteStore } from "../../core/ports/notes.ts";
 import type { OldTeam, RestoreStore } from "../../core/ports/restores.ts";
 import type { SearchStore } from "../../core/ports/search.ts";
@@ -40,6 +41,7 @@ import { endRuns } from "./runs.ts";
 import { createSearchStore } from "./search.ts";
 import { createUsageStore } from "./usage.ts";
 import { createSessionStore } from "./sessions.ts";
+import { cancelModelChanges, createModelStore } from "./models.ts";
 import { createStore } from "./store.ts";
 
 export type TeamOptions = {
@@ -68,6 +70,7 @@ export type OpenTeam = {
   readonly inbox: InboxStore;
   readonly search: SearchStore;
   readonly usage: UsageStore;
+  readonly models: ModelStore;
   readonly close: () => Promise<void>;
 };
 
@@ -150,6 +153,7 @@ function startCopy(database: DatabaseSync, folder: string, nowMilliseconds: numb
     database.prepare("update delivery set state = 'cancelled', reason = 'restored from a copy, may have been sent', ended_ms = ? where state = 'waiting' or (ended_ms is null and message in (select id from message where run is not null))").run(nowMilliseconds);
     database.exec("update delivery set state = 'unconfirmed', reason = 'restored from a copy' where state = 'sending'");
     database.prepare("update session set ended_ms = ? where ended_ms is null").run(nowMilliseconds);
+    cancelModelChanges(database, nowMilliseconds);
     endAllWaits(database, nowMilliseconds);
     database.prepare("update team set id = ?, is_copy = 0").run(randomUUID());
     saveFolder(database, folder);
@@ -215,6 +219,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       inbox: createInboxStore(database, rules.longestWaitMilliseconds),
       search,
       usage: createUsageStore(database),
+      models: createModelStore(database),
       close: async () => {
         search.close();
         await waitAtMost(copyLimitAtTheEnd, lastCopy);
