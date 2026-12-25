@@ -12,6 +12,7 @@ export type ResultAnswer = { readonly kind: "resultSaved"; readonly receipt: str
 function reasonOf(refusal: ResultRefusal, card: string): string {
   if (refusal.kind === "textRefused") return reasonOfText(refusal);
   if (refusal.kind === "runEnded") return `This run of ${card} has already ended, so it takes no more results.`;
+  if (refusal.kind === "runInCheck") return `The app has your result for ${card} and is checking it, so this run takes no more results now.`;
   if (refusal.kind === "noOpenMessage") return "The app has no open message to you, so it can't tell which turn gives this result.";
   return `This isn't a run of ${card} that you received. Copy the command from the message of the app about this card.`;
 }

@@ -1,5 +1,7 @@
 import type { CheckAnswer } from "../../contract/checks.ts";
+import type { ChangedCardAnswer, StaleCardAnswer } from "../../contract/board.ts";
 import type { CardChecks, CheckProblem } from "../core/team/card-checks.ts";
+import type { CheckRuns, RunAgainRefusal } from "../core/team/check-runs.ts";
 import { failure, failures } from "./answers.ts";
 import type { Answer, Route } from "./routes.ts";
 
@@ -14,6 +16,16 @@ const problems: Readonly<Record<CheckProblem, Answer>> = {
   tooLong: failure(400, "check_refused", "The command is too long."),
   hiddenCharacter: failure(400, "check_refused", "The command has a line break, two spaces in a row, a letter written from right to left, or a character that doesn't show."),
 };
+
+const notPending = failure(409, "check_not_pending", "The Check of this card doesn't wait for you.");
+const notConfirmed = failure(409, "check_not_confirmed", "Confirm the Check of this card first.");
+const notRunning = failure(409, "check_not_running", "This Check isn't running anymore.");
+
+function refusalOf(refusal: RunAgainRefusal | { readonly kind: "cardNotFound" }): Answer {
+  if (refusal.kind === "stale") return { status: 409, body: { error: { code: "stale", message: "This card changed since you read it." }, card: refusal.card } satisfies StaleCardAnswer };
+  if (refusal.kind === "checkNotPending") return notPending;
+  return refusal.kind === "checkNotConfirmed" ? notConfirmed : problems[refusal.kind];
+}
 
 const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) > 0;
 const numberIn = (text: string): number | null => (/^[1-9]\d{0,14}$/.test(text) ? Number(text) : null);
@@ -30,7 +42,7 @@ const route = (method: Route["method"], end: string, answer: (key: Key, body: un
   },
 });
 
-export function checkRoutes(checks: CardChecks): readonly Route[] {
+export function checkRoutes(checks: CardChecks, runs: Pick<CheckRuns, "runAgain" | "stopCheck">): readonly Route[] {
   const answered = (key: Key): Answer => {
     const open = checks.open(key);
     return open ? { status: 200, body: open satisfies CheckAnswer } : problems.cardNotFound;
@@ -49,6 +61,17 @@ export function checkRoutes(checks: CardChecks): readonly Route[] {
       if (!isCount(seen)) return failures.invalidBody;
       const result = checks.remove(key, seen);
       return result === "saved" ? answered(key) : problems[result];
+    }),
+    route("POST", "/run", (key, body) => {
+      const { version, check } = fieldsOf(body);
+      if (!isCount(version) || !isCount(check)) return failures.invalidBody;
+      const result = runs.runAgain(key, { version, check });
+      return result.kind === "asked" ? { status: 200, body: { card: result.card } satisfies ChangedCardAnswer } : refusalOf(result);
+    }),
+    route("POST", "/stop", (key, body) => {
+      const { run } = fieldsOf(body);
+      if (!isCount(run)) return failures.invalidBody;
+      return { stopped: { status: 204 }, cardNotFound: problems.cardNotFound, notRunning }[runs.stopCheck(key, run)];
     }),
   ];
 }

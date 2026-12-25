@@ -49,7 +49,7 @@ async function world(context: TestContext) {
     place, folder, file, clock, told,
     team: () => team,
     search: () => search,
-    board: () => createBoardPage({ store: team.board, pageStore: team.boardPage, works: team.works, viewOf: () => ({ kind: "notKnown" }), onMessage: () => undefined, projects: team.store.projects, botsOf: team.store.bots, now: () => clock.now }),
+    board: () => createBoardPage({ store: team.board, pageStore: team.boardPage, works: team.works, viewOf: () => ({ kind: "notKnown" }), onMessage: () => undefined, identityOf: () => null, projects: team.store.projects, botsOf: team.store.bots, now: () => clock.now }),
     direct: (text: string, ...to: readonly number[]) => team.queue.saveUserMessage({ project: 1, to, text }, (clock.now += 1)),
     inRoom: (text: string) => writeInRoom(team.rooms, 1, text, (clock.now += 1)),
     sql: (text: string) => writeIn(file("team.db"), text),

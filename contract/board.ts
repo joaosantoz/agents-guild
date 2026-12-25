@@ -71,10 +71,12 @@ export type BoardAnswer =
   | { readonly kind: "cardInEpic"; readonly key: string; readonly epic: string | null; readonly isChanged: boolean }
   | { readonly kind: "stale"; readonly card: CommandCard };
 
-export type CardField = "created" | "title" | "details" | "done_when" | "place" | "order" | "fixed" | "priority" | "kind" | "bot" | "approval" | "comment" | "removed" | "epic" | "epic_removed" | "run" | "check";
-export type CardChangeSource = "change" | "epic" | "run" | "check";
+export type CardField = "created" | "title" | "details" | "done_when" | "place" | "order" | "fixed" | "priority" | "kind" | "bot" | "approval" | "comment" | "removed" | "epic" | "epic_removed" | "run" | "check" | "check_run";
+export type CardChangeSource = "change" | "epic" | "run" | "check" | "check_run";
 
 export const closedQuestion = "question closed by the user";
+export const startedAgain = "started again by the user";
+export const leftBeforeCheck = "taken out of Doing by the user before its Check passed";
 
 export type CardAuthor = { readonly kind: "user" | "app" } | { readonly kind: "bot"; readonly bot: number };
 

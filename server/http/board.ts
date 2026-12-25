@@ -38,6 +38,8 @@ const refusals: Readonly<Record<Exclude<Refusal["kind"], "stale" | "unchanged" |
   hasCheck: failure(403, "card_has_check", "Only the user moves a card with a Check to Done."),
   cardFixed: failure(409, "card_fixed", "This card is fixed in its place."),
   noBot: failure(409, "no_bot", "Choose a bot for this card first."),
+  checkChanged: failure(409, "check_changed", "The Check of this card changed since you read it."),
+  checkNotConfirmed: failure(409, "check_not_confirmed", "Confirm the Check of this card first."),
   cardTooLong: failure(409, "card_too_long", "The card is too long for one message, even without its comments."),
   requestReused,
   runNotFound: failure(404, "run_not_found", "This card has no such run."),
@@ -187,10 +189,10 @@ export function boardRoutes(page: BoardPage): readonly Route[] {
       return open ? { status: 200, body: open satisfies CardAnswer } : cardNotFound;
     }),
     cardRoute("POST", "/start", (key, body) => {
-      const { request, version, lastLine: given, missing } = fieldsOf(body);
+      const { request, version, lastLine: given, check, missing } = fieldsOf(body);
       const lastLine = lastLineOf(given);
-      if (!isIdentifier(request) || !isCount(version) || !lastLine || !isOrNull(isText, missing)) return failures.invalidBody;
-      return changed(page.start(key, { request, version, lastLine, missing }));
+      if (!isIdentifier(request) || !isCount(version) || !lastLine || !isOrNull(isCount, check) || !isOrNull(isText, missing)) return failures.invalidBody;
+      return changed(page.start(key, { request, version, lastLine, check, missing }));
     }),
     cardRoute("POST", "/cancel", (key, body) => {
       const { run } = fieldsOf(body);

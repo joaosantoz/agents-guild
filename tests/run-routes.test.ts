@@ -24,7 +24,7 @@ async function served(context: TestContext, options: Parameters<typeof started>[
     const names = world.works.running.get(bot) ?? [];
     return { kind: "known", total: names.length, keys: names, works: names.map((name) => ({ kind: "command" as const, name, startedAtMilliseconds: world.works.startedAtMilliseconds })) } as const;
   };
-  const page = createBoardPage({ store: announcing, works, viewOf, onMessage: () => void (told.queue += 1), pageStore: boardPage, projects: store.projects, botsOf: store.bots, now: () => world.clock.now });
+  const page = createBoardPage({ store: announcing, works, viewOf, onMessage: () => void (told.queue += 1), identityOf: world.identityOf, pageStore: boardPage, projects: store.projects, botsOf: store.bots, now: () => world.clock.now });
   const routes = boardRoutes(page);
   const send = async (method: "GET" | "POST", path: string, body: unknown = undefined) => {
     const [found] = findRoutes(routes.filter((route) => route.method === method), `/api/board/${path}`);
@@ -42,7 +42,7 @@ async function served(context: TestContext, options: Parameters<typeof started>[
   const toStart = async (number = 1) => {
     const { card, history } = await open(number);
     const { source, id } = history?.at(-1) ?? assert.fail();
-    return { request: crypto.randomUUID(), version: card?.version ?? 0, lastLine: { source, id }, missing: null };
+    return { request: crypto.randomUUID(), version: card?.version ?? 0, lastLine: { source, id }, check: world.team().board.check({ project: 1, number })?.id ?? null, missing: null };
   };
   return { ...world, told, page, post, open, work, line, list, toStart };
 }
@@ -74,6 +74,11 @@ test("a start that isn't of the card on the screen, or has no bot, is refused wi
   assert.equal(await world.post("start", { ...good, version: 1 }), "409 stale");
   assert.equal(await world.post("start", { ...good, lastLine: { ...good.lastLine, id: 1 } }), "409 stale");
   assert.equal(await world.post("start", { ...good, missing: " " }), "400 text_refused");
+  world.saveCheck("true");
+  assert.equal(await world.post("start", { ...(await world.toStart()), check: null }), "409 check_changed");
+  world.write("update card_check set folder_identity = '1 /other'");
+  assert.equal(await world.post("start", await world.toStart()), "409 check_not_confirmed");
+  world.saveCheck(null);
   assert.equal(await world.post("start", good, 9), "404 card_not_found");
   world.ask({ kind: "assign", bot: null });
   assert.equal(await world.post("start", await world.toStart()), "409 no_bot");
@@ -87,7 +92,7 @@ test("a body with another form, or an identifier that the database wouldn't take
     assert.equal(await world.post("start", { ...start, request }), "400 invalid_body");
     assert.equal(await world.post("answer", { request, run: 1, question: 1, text: "x" }), "400 invalid_body");
   }
-  for (const wrong of [{ version: 0 }, { lastLine: null }, { lastLine: { source: "x", id: 1 } }, { lastLine: { source: "change", id: "1" } }, { missing: undefined }]) assert.equal(await world.post("start", { ...start, ...wrong }), "400 invalid_body");
+  for (const wrong of [{ version: 0 }, { lastLine: null }, { lastLine: { source: "x", id: 1 } }, { lastLine: { source: "change", id: "1" } }, { missing: undefined }, { check: undefined }, { check: 0 }]) assert.equal(await world.post("start", { ...start, ...wrong }), "400 invalid_body");
   for (const wrong of [{ run: "1" }, { question: null }, { text: 1 }]) assert.equal(await world.post("answer", { request: identifier(1), run: 1, question: 1, text: "x", ...wrong }), "400 invalid_body");
   assert.equal(await world.post("cancel", {}), "400 invalid_body");
   assert.equal(world.told.queue, 0);

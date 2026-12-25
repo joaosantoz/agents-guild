@@ -157,7 +157,7 @@ test("real hc: a started card reaches Done on an open page, and a bot that says 
     await ask("/cards", { id: request(index + 1), title, details: "", doneWhen: "", priority: null, cardKind: null, bot: index + 1 });
     const { card, history } = (await ask(`/cards/${index + 1}`)) as CardAnswer;
     const { source = "change", id = 0 } = history.at(-1) ?? {};
-    await ask(`/cards/${index + 1}/start`, { request: request(index + 11), version: card.version, lastLine: { source, id }, missing: null });
+    await ask(`/cards/${index + 1}/start`, { request: request(index + 11), version: card.version, lastLine: { source, id }, check: null, missing: null });
   }
   // As an open page does, it reads the board again only when the server tells it that the board changed.
   let revision: string | null = null;

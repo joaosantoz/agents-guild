@@ -1,3 +1,5 @@
+import type { CardChangeSource } from "./board.ts";
+
 export type Work = { readonly run: number; readonly bot: { readonly id: number; readonly name: string; readonly isRemoved: boolean } };
 
 export type RunMessage = "card" | "answer" | "reminder" | "check";
@@ -29,6 +31,6 @@ export type LineWork =
   | { readonly kind: "done"; readonly result: string }
   | { readonly kind: Exclude<CardWork["kind"], "working" | "inBackground" | "done"> };
 
-export type StartCardRequest = { readonly request: string; readonly version: number; readonly lastLine: { readonly source: "change" | "epic" | "run" | "check"; readonly id: number }; readonly missing: string | null };
+export type StartCardRequest = { readonly request: string; readonly version: number; readonly lastLine: { readonly source: CardChangeSource; readonly id: number }; readonly check: number | null; readonly missing: string | null };
 export type CancelRunRequest = { readonly run: number };
 export type AnswerRunRequest = { readonly request: string; readonly run: number; readonly question: number; readonly text: string };

@@ -39,6 +39,7 @@ export type BoardPageOptions = {
   readonly viewOf: ViewOfBackground;
   // Tells the queue about a new message, or about one that no longer waits.
   readonly onMessage: () => void;
+  readonly identityOf: (folder: string) => string | null;
   readonly pageStore: BoardPageStore;
   readonly projects: () => readonly { readonly id: number; readonly cardPrefix: string }[];
   readonly botsOf: (project: number) => readonly { readonly id: number }[];
@@ -47,9 +48,9 @@ export type BoardPageOptions = {
 
 export type BoardPage = ReturnType<typeof createBoardPage>;
 
-export function createBoardPage({ store, works, viewOf, onMessage, pageStore, projects, botsOf, now }: BoardPageOptions) {
+export function createBoardPage({ store, works, viewOf, onMessage, identityOf, pageStore, projects, botsOf, now }: BoardPageOptions) {
   const board = createBoard(store, now);
-  const runs = createRuns(store, now);
+  const runs = createRuns(store, now, identityOf);
   const { answer } = createResults({ store, hasReceipts: () => false, newReceipt: () => "", now });
 
   function toldQueue<Value>(value: Value): Value {

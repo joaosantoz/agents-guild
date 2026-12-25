@@ -1,21 +1,31 @@
 import type { BoardStore, CancelView, CardKey, CardWrite, LineKey, RunStart, StartView } from "../ports/board.ts";
 import { type BotProblem, type CardRefusal, approved, problemWithBot, problemWithLongText, type TextProblem, valuesOf, written } from "./board.ts";
 import { withPlainLines } from "../text.ts";
+import type { SavedCheck } from "../ports/card-checks.ts";
+import { type RunEnd, runReasons } from "../ports/runs.ts";
+import { stateOfCheck } from "./card-checks.ts";
 import { runText } from "./run-text.ts";
 
-export type StartRequest = { readonly request: string; readonly version: number; readonly lastLine: LineKey; readonly missing: string | null };
+export type StartRequest = { readonly request: string; readonly version: number; readonly lastLine: LineKey; readonly check: number | null; readonly missing: string | null };
 
-export type StartRefusal = TextProblem | BotProblem | Extract<CardRefusal, { readonly kind: "stale" | "runOpen" }> | { readonly kind: "noBot" | "cardTooLong" };
+export type StartRefusal = TextProblem | BotProblem | Extract<CardRefusal, { readonly kind: "stale" | "runOpen" }> | { readonly kind: "noBot" | "cardTooLong" | "checkChanged" | "checkNotConfirmed" };
+
+const startedAgain: RunEnd = { state: "cancelled", reason: runReasons.startedAgain, by: "user" };
+
+function problemWithCheckAtStart(check: SavedCheck | null, seen: number | null, identity: string | null): StartRefusal | null {
+  if ((check?.id ?? null) !== seen) return { kind: "checkChanged" };
+  return check === null || stateOfCheck(check, identity) === "ready" ? null : { kind: "checkNotConfirmed" };
+}
 
 const comment = (value: string) => ({ field: "comment", previous: null, value }) as const;
 
-export function decideStart(view: StartView, { version, lastLine, missing }: Omit<StartRequest, "request">): RunStart | StartRefusal {
+export function decideStart(view: StartView, { version, lastLine, check, missing }: Omit<StartRequest, "request">, identityOf: (folder: string) => string | null): RunStart | StartRefusal {
   const { card, run, history, nameOf, cardPrefix, column, nextRun } = view;
-  if (run) return { kind: "runOpen", canCancel: run.canCancel };
+  if (run && run.check !== "needs user") return { kind: "runOpen", canCancel: run.canCancel };
   const last = history.at(-1);
   if (card.version !== version || last?.source !== lastLine.source || last.id !== lastLine.id) return { kind: "stale", card };
   if (card.bot === null) return { kind: "noBot" };
-  const problem = problemWithBot(card.bot, view) ?? (missing === null ? null : problemWithLongText("comment", missing));
+  const problem = problemWithBot(card.bot, view) ?? (missing === null ? null : problemWithLongText("comment", missing)) ?? problemWithCheckAtStart(view.check, check, view.botFolder === null ? null : identityOf(view.botFolder));
   if (problem) return problem;
 
   const said = missing === null ? [] : [comment(withPlainLines(missing))];
@@ -28,14 +38,15 @@ export function decideStart(view: StartView, { version, lastLine, missing }: Omi
     ...(approval.kind === "write" ? approval.changes : []),
   ];
   const toRead = said.map((change) => ({ ...change, source: "change", id: 0, author: { kind: "user" }, reason: null, createdAtMilliseconds: 0 }) as const);
-  const text = runText({ key: `${cardPrefix}-${card.number}`, run: nextRun, card, history: [...history, ...toRead], nameOf, needsLastComment: missing !== null });
+  const text = runText({ key: `${cardPrefix}-${card.number}`, run: nextRun, card, history: [...history, ...toRead], nameOf, needsLastComment: missing !== null, lastCheck: view.lastCheck });
   if (text === null) return { kind: "cardTooLong" };
   const write = written(card, changes, {
     card: { ...valuesOf(card), place: "doing", isFixed: false },
     approval: approval.kind === "write" ? "given" : "kept",
     order: isMoving ? [...column("doing").map(({ number }) => number), card.number] : null,
+    run: run && { run: run.id, end: startedAgain },
   });
-  return { kind: "startRun", write, bot: card.bot, text };
+  return { kind: "startRun", write, bot: card.bot, check, text };
 }
 
 export function decideCancel({ card, column, left }: CancelView): CardWrite | null {
@@ -51,9 +62,9 @@ export function decideCancel({ card, column, left }: CancelView): CardWrite | nu
   );
 }
 
-export function createRuns(store: Pick<BoardStore, "startRun" | "cancelRun">, now: () => number) {
+export function createRuns(store: Pick<BoardStore, "startRun" | "cancelRun">, now: () => number, identityOf: (folder: string) => string | null) {
   return {
-    start: (key: CardKey, { request, ...asked }: StartRequest) => store.startRun(key, request, (view) => decideStart(view, asked), now()),
+    start: (key: CardKey, { request, ...asked }: StartRequest) => store.startRun(key, request, (view) => decideStart(view, asked, identityOf), now()),
     cancel: (key: CardKey, run: number) => store.cancelRun(key, run, decideCancel, now()),
   };
 }
