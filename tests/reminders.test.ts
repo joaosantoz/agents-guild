@@ -189,4 +189,7 @@ test("a second look at a run that already got its reminder changes nothing", asy
   remind();
   remind();
   assert.deepEqual(parts(world), ["card", "reminder"]);
+  world.write("update delivery set state = 'finished', sending_ms = 1, ended_ms = 2 where state = 'waiting'");
+  remind();
+  assert.deepEqual([parts(world), board.silentRuns().length], [["card", "reminder"], 1], "the older end was already answered");
 });
