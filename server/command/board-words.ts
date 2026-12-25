@@ -195,6 +195,8 @@ function deedOf(change: CommandCardChange): string {
   if (field === "run") return isResult(change) ? `gave a result: ${value}` : `ended the run of ${previous}: ${value}`;
   if (field === "check_run") return `ended the Check: ${value}`;
   if (field === "check") return value === null ? "removed the Check" : `saved the Check ${quoted(value)}`;
+  if (field === "wait") return value === null ? `took ${previous} out of the cards that it waits for` : `added ${value} to the cards that it waits for`;
+  if (field === "done_confirmation") return "confirmed that it is done";
   if (field === "epic_removed") return `removed the epic ${quoted(previous)}, and the card left it`;
   if (field === "details" || field === "done_when") return `changed ${names[field] ?? field}`;
   return `changed ${names[field] ?? field} from ${quoted(previous)} to ${quoted(value)}`;

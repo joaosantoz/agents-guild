@@ -1,12 +1,12 @@
 import type { CardWork, CheckRun, FailedRun, LineWork, NotRunReason } from "../../contract/work.ts";
 import { timeText } from "../team/queue-text.ts";
 
-export type CheckTone = "stopped" | "working" | "review" | "error";
+export type CheckTone = "waits" | "done" | "working" | "review" | "error";
 export type LineText = { readonly text: string; readonly tone: CheckTone };
 
 const lines: Readonly<Partial<Record<LineWork["kind"], LineText>>> = {
-  checkWaits: { text: "Waits for another Check", tone: "stopped" },
-  oldCommandOpen: { text: "Waits for another Check", tone: "stopped" },
+  checkWaits: { text: "Waits for another Check", tone: "waits" },
+  oldCommandOpen: { text: "Waits for another Check", tone: "waits" },
   checkFailed: { text: "Check failed", tone: "error" },
   checkCut: { text: "Check interrupted", tone: "error" },
   checkStopped: { text: "Check stopped", tone: "error" },
@@ -14,10 +14,10 @@ const lines: Readonly<Partial<Record<LineWork["kind"], LineText>>> = {
   doneWithoutCheck: { text: "Done without its Check", tone: "review" },
 };
 
-// Only the states of a Check. The others have no text on the page yet.
+// Only the states of a Check. work.ts has the others.
 export function lineText(work: LineWork | null, now: number): LineText | null {
   if (work?.kind === "checking") return { text: `Checking since ${timeText(work.startedAtMilliseconds, now)}`, tone: "working" };
-  if (work?.kind === "afterFailedCheck") return work.now.kind === "waitsForBot" ? { text: "Check failed, waits for the bot", tone: "stopped" } : null;
+  if (work?.kind === "afterFailedCheck") return work.now.kind === "waitsForBot" ? { text: "Check failed, waits for the bot", tone: "waits" } : null;
   return (work && lines[work.kind]) ?? null;
 }
 
@@ -61,9 +61,9 @@ export function checkText(work: CardWork | null, now: number): CheckText | null 
   const at = (milliseconds: number) => timeText(milliseconds, now);
   switch (work.kind) {
     case "checkWaits":
-      return { ...none, title: "Waits for another Check", tone: "stopped", notes: [`${name} says that this card is done. Its Check begins when another one ends.`], command: work.check.command, folder: work.check.folder, result: work.result };
+      return { ...none, title: "Waits for another Check", tone: "waits", notes: [`${name} says that this card is done. Its Check begins when another one ends.`], command: work.check.command, folder: work.check.folder, result: work.result };
     case "oldCommandOpen":
-      return { ...none, title: "Waits for another Check", tone: "stopped", notes: [`The command of an earlier Check may still be open, as the process ${work.process}. The app doesn't close it. This Check begins when it ends.`], command: work.check.command, folder: work.check.folder, result: work.result };
+      return { ...none, title: "Waits for another Check", tone: "waits", notes: [`The command of an earlier Check may still be open, as the process ${work.process}. The app doesn't close it. This Check begins when it ends.`], command: work.check.command, folder: work.check.folder, result: work.result };
     case "checking":
       return { ...none, title: `Checking since ${at(work.check.startedAtMilliseconds)}`, tone: "working", notes: [`The command can take at most ${Math.round(work.limitMilliseconds / 60_000)} minutes.`], command: work.check.command, folder: work.check.folder, result: work.result };
     case "afterFailedCheck":
@@ -93,7 +93,7 @@ export function checkText(work: CardWork | null, now: number): CheckText | null 
     case "checkDidNotRun":
       return { ...none, title: `The Check didn't run · ${at(work.endedAtMilliseconds)}`, tone: "error", notes: [reasonText(work.reason, name), ...(work.reason.kind === "commandNotFound" ? openNotes(work.reason) : [])], result: work.result, output: work.reason.kind === "commandNotFound" ? work.reason.output : null };
     case "donePassed":
-      return { title: `The Check passed · ${at(work.endedAtMilliseconds)}`, tone: "stopped", notes: [`After ${seconds(work.check)}. It proves only that the command ended without an error.`, ...openNotes(work.check)], command: work.check.command, folder: work.check.folder, result: work.result, output: work.check.output };
+      return { title: `The Check passed · ${at(work.endedAtMilliseconds)}`, tone: "done", notes: [`After ${seconds(work.check)}. It proves only that the command ended without an error.`, ...openNotes(work.check)], command: work.check.command, folder: work.check.folder, result: work.result, output: work.check.output };
     case "doneWithoutCheck":
       return { ...none, title: `Done without its Check · ${at(work.endedAtMilliseconds)}`, tone: "review", notes: ["You moved this card to Done. The command didn't pass."], result: work.result };
     default:

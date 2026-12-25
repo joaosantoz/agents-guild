@@ -13,7 +13,15 @@ function luminance(color: string): number {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
 
-const contrastOnBlack = (color: string) => (luminance(color) + 0.05) / 0.05;
+function contrast(one: string, other: string): number {
+  const [dark = 0, light = 0] = [luminance(one), luminance(other)].toSorted((first, second) => first - second);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+function shadeOf(name: string, theme: "light" | "dark"): string {
+  const [, light, dark] = new RegExp(`--${name}: light-dark\\((#\\w{6}), (#\\w{6})\\)`).exec(styles) ?? assert.fail(name);
+  return (theme === "light" ? light : dark) ?? assert.fail(name);
+}
 
 test("the panel of a terminal is black in both themes, so it always uses the colors of the dark one", () => {
   assert.match(panel, /color-scheme: dark;/);
@@ -22,6 +30,30 @@ test("the panel of a terminal is black in both themes, so it always uses the col
 });
 
 test("every text color of the dark theme can be read on the black panel", () => {
-  const colors = ["text", "quiet", "alert", "review", "active", "good"].map((name) => new RegExp(`--${name}: light-dark\\(#\\w{6}, (#\\w{6})\\)`).exec(styles)?.[1] ?? assert.fail(name));
-  assert.deepEqual(colors.filter((color) => contrastOnBlack(color) < 4.5), []);
+  assert.deepEqual(["text", "quiet"].filter((name) => contrast(shadeOf(name, "dark"), "#000000") < 4.5), []);
+});
+
+test("text can be read on every shade, and quiet text on all but the one of a pressed button", () => {
+  const shades = ["page", "panel", "float", "control", "hover", "on"];
+  for (const theme of ["light", "dark"] as const) {
+    const unreadable = (name: string) => shades.filter((shade) => contrast(shadeOf(name, theme), shadeOf(shade, theme)) < 4.5);
+    assert.deepEqual(unreadable("text"), []);
+    assert.deepEqual(unreadable("quiet"), theme === "dark" ? ["on"] : []);
+  }
+});
+
+test("every shade is declared in one place and has no color of its own", () => {
+  const rest = styles.replace(/:root,\n\.terminal \{[^}]*\}/, "");
+  assert.deepEqual(rest.match(/#[0-9a-f]{3,8}\b|light-dark/g), ["#000"]);
+  for (const [color] of styles.matchAll(/#[0-9a-f]{6}/g)) {
+    const parts = [1, 3, 5].map((start) => Number.parseInt(color.slice(start, start + 2), 16));
+    assert.ok(Math.max(...parts) - Math.min(...parts) <= 6, color);
+  }
+});
+
+test("every shade that a rule uses is declared", () => {
+  const declared = new Set(Array.from(styles.matchAll(/^ {2}--(\w+):/gm), ([, name]) => name));
+  const used = new Set(Array.from(styles.matchAll(/var\(--(\w+)\)/g), ([, name]) => name));
+  assert.deepEqual([...used].filter((name) => !declared.has(name)), []);
+  assert.deepEqual([...declared].filter((name) => !used.has(name)), []);
 });

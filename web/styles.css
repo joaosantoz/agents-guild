@@ -1,6 +1,6 @@
 :root {
   color-scheme: light dark;
-  font: 15px/1.45 system-ui, sans-serif;
+  font: 14px/20px -apple-system, BlinkMacSystemFont, system-ui, "Helvetica Neue", sans-serif;
   color: var(--text);
   background: var(--page);
 }
@@ -8,15 +8,17 @@
 /* The build settles these colors where they are declared, so a part with its own color-scheme declares them again. */
 :root,
 .terminal {
-  --page: light-dark(#f6f7f9, #15171b);
-  --panel: light-dark(#ffffff, #1e2127);
-  --line: light-dark(#dfe2e8, #31353e);
-  --text: light-dark(#1b1e24, #e8eaee);
-  --quiet: light-dark(#5b6270, #a0a7b4);
-  --alert: light-dark(#b3261e, #ff9a90);
-  --review: light-dark(#8a4b00, #f2b866);
-  --active: light-dark(#1f5fbf, #8ab6ff);
-  --good: light-dark(#1c6e3d, #7fd6a0);
+  --page: light-dark(#fafafa, #101011);
+  --panel: light-dark(#ffffff, #1b1b1d);
+  --float: light-dark(#ffffff, #1b1b1d);
+  --control: light-dark(#eeeef0, #262629);
+  --hover: light-dark(#e3e3e6, #343438);
+  --on: light-dark(#d7d7db, #404045);
+  --line: light-dark(#e4e4e7, #2b2b2e);
+  --text: light-dark(#151517, #f0f0f1);
+  --quiet: light-dark(#58585e, #a2a2a8);
+  --shadow: light-dark(#00000024, #00000080);
+  --behind: light-dark(#00000052, #000000a6);
 }
 
 body {
@@ -32,17 +34,30 @@ p {
 }
 
 h1 {
-  font-size: 20px;
+  font-size: 16px;
+  font-weight: 600;
 }
 
 h2 {
   font-size: 15px;
+  font-weight: 600;
 }
 
 header {
   display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
   align-items: center;
   justify-content: space-between;
+}
+
+header > .tools {
+  margin-top: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
 }
 
 button,
@@ -50,17 +65,71 @@ input,
 select,
 textarea {
   box-sizing: border-box;
-  padding: 7px 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
   color: inherit;
-  background: var(--panel);
   font: inherit;
-  font-weight: 400;
+  font-size: 14px;
 }
 
 button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--control);
+  font-weight: 500;
   cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+@media (hover: hover) {
+  button:where(:hover:not(:disabled)) {
+    background: var(--hover);
+  }
+}
+
+button:where(:active:not(:disabled)) {
+  background: var(--on);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
+}
+
+input:where(:not([type="checkbox"])),
+select,
+textarea {
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--control);
+  font-weight: 400;
+}
+
+select {
+  padding-right: 8px;
+}
+
+@media (prefers-contrast: more) {
+  input,
+  select,
+  textarea {
+    border-color: var(--quiet);
+  }
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline-offset: -1px;
+}
+
+input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--text);
 }
 
 :disabled {
@@ -82,6 +151,7 @@ label {
   flex-direction: column;
   gap: 4px;
   min-width: 0;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -112,8 +182,9 @@ details {
 
 h3 {
   margin: 0;
-  font-size: 13px;
   color: var(--quiet);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .project {
@@ -128,11 +199,14 @@ h3 {
 }
 
 .link {
+  min-height: 0;
   padding: 0;
-  border: 0;
-  color: var(--active);
+  border-radius: 0;
+  color: var(--text);
   background: none;
+  font-weight: 400;
   text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .notices {
@@ -143,10 +217,20 @@ h3 {
 .notice {
   margin-top: 12px;
   padding: 10px 14px;
-  border: 1px solid var(--review);
-  border-radius: 8px;
-  background: var(--panel);
+  border-radius: 14px;
+  background: var(--control);
   overflow-wrap: anywhere;
+}
+
+.notices .notice {
+  background: var(--float);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 12px 32px -8px var(--shadow);
+}
+
+.notice button:where(:not(.link, .mention)) {
+  background: var(--on);
 }
 
 .list {
@@ -154,7 +238,7 @@ h3 {
   padding: 0;
   list-style: none;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 16px;
   background: var(--panel);
 }
 
@@ -163,7 +247,7 @@ h3 {
   flex-wrap: wrap;
   gap: 16px;
   justify-content: space-between;
-  padding: 10px 14px;
+  padding: 12px 16px;
 }
 
 .row + .row {
@@ -177,7 +261,7 @@ h3 {
 
 .state {
   flex: none;
-  max-width: 45%;
+  max-width: 50%;
   text-align: right;
 }
 
@@ -210,34 +294,64 @@ h3 {
   overflow-wrap: anywhere;
 }
 
-.needsYou,
-.error,
-.didNotStart,
-.failed {
-  color: var(--alert);
+.needsYou {
+  display: inline-block;
+  padding: 0 8px;
+  border-radius: 10px;
+  color: var(--page);
+  background: var(--text);
+  font-weight: 600;
+}
+
+/* A mark that screen readers don't read: the words beside it already say the state. */
+.problem::before,
+.error::before,
+.didNotStart::before,
+.failed::before,
+.notSent > span::before {
+  content: "!" / "";
+  display: inline-block;
+  box-sizing: border-box;
+  width: 15px;
+  height: 15px;
+  margin-right: 6px;
+  border: 1.5px solid;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 12px;
+  text-align: center;
+  vertical-align: 1px;
+}
+
+.done::before {
+  content: "✓" / "";
+  margin-right: 6px;
 }
 
 .finished,
-.attention {
-  color: var(--review);
+.attention,
+.review {
+  color: var(--text);
+  font-weight: 600;
 }
 
 .working,
 .starting,
-.stopping {
-  color: var(--active);
-}
-
-.running {
-  color: var(--good);
+.stopping,
+.running,
+.waits {
+  color: var(--quiet);
 }
 
 .situation.stopped,
 .situation.off,
+.situation > .stopped,
 .withoutStatus,
 .deleting,
 .unknown {
   color: var(--quiet);
+  font-weight: 400;
 }
 
 summary {
@@ -255,18 +369,27 @@ summary h2 {
   font-size: 13px;
 }
 
+.waiting.needsYou {
+  box-sizing: border-box;
+  min-width: 20px;
+  padding: 0 6px;
+  font-size: 12px;
+  text-align: center;
+}
+
 .state .actions {
+  gap: 6px;
   justify-content: flex-end;
   margin-top: 6px;
 }
 
 button.danger {
-  border-color: var(--alert);
-  color: var(--alert);
+  box-shadow: inset 0 0 0 1.5px var(--text);
+  font-weight: 600;
 }
 
-.problem {
-  color: var(--alert);
+.problem,
+.whatToDo {
   font-size: 13px;
   overflow-wrap: anywhere;
 }
@@ -287,7 +410,7 @@ button.danger {
 .background strong,
 .underEntries h3 {
   flex: none;
-  color: var(--active);
+  color: var(--quiet);
   font-weight: 600;
 }
 
@@ -347,7 +470,6 @@ dialog > .moreWorks {
 }
 
 .deletion {
-  color: var(--review);
   font-weight: 600;
 }
 
@@ -356,15 +478,18 @@ dialog {
   width: min(520px, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
   overflow: auto;
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
+  padding: 24px;
+  border: 0;
+  border-radius: 24px;
   color: var(--text);
+  background: var(--float);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 30px 80px -10px var(--shadow);
 }
 
 dialog::backdrop {
-  background: rgb(0 0 0 / 45%);
+  background: var(--behind);
 }
 
 dialog h2 {
@@ -404,16 +529,18 @@ dialog .actions {
 
 .quoted {
   display: block;
-  border-width: 0 0 0 2px;
+  min-height: 0;
+  border-left: 2px solid var(--line);
   border-radius: 0;
   padding: 0 0 0 12px;
   background: none;
+  font-weight: 400;
   text-align: left;
 }
 
 .quoted .who {
-  color: var(--active);
   text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .suggesting textarea {
@@ -430,11 +557,12 @@ dialog .actions {
   right: 0;
   left: 0;
   box-sizing: border-box;
-  max-height: 276px;
+  max-height: 284px;
+  padding: 4px;
   border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel);
-  box-shadow: 0 6px 20px rgb(0 0 0 / 18%);
+  border-radius: 14px;
+  background: var(--float);
+  box-shadow: 0 12px 32px -8px var(--shadow);
   overflow-y: auto;
 }
 
@@ -467,11 +595,12 @@ dialog .actions {
   justify-content: space-between;
   gap: 12px;
   padding: 6px 10px;
+  border-radius: 10px;
   cursor: pointer;
 }
 
 .suggesting li[aria-selected="true"] {
-  background: var(--line);
+  background: var(--hover);
 }
 
 .letter .actions {
@@ -494,8 +623,8 @@ dialog .actions {
 
 .held {
   padding: 8px 0;
-  color: var(--review);
   font-size: 13px;
+  font-weight: 600;
 }
 
 .delivery {
@@ -503,7 +632,7 @@ dialog .actions {
   gap: 16px;
   align-items: flex-start;
   padding: 8px 0 8px 12px;
-  border-left: 3px solid var(--line);
+  border-left: 2px solid var(--line);
 }
 
 .delivery > .actions {
@@ -523,12 +652,7 @@ dialog .actions {
   overflow-wrap: anywhere;
 }
 
-.note button {
-  font-size: 13px;
-}
-
-.delivery .situation,
-.delivery button {
+.delivery .situation {
   font-size: 13px;
 }
 
@@ -590,21 +714,28 @@ dialog .actions {
 
 button.open,
 button.toggle,
+.state button:where(:not(.link, .mention)),
+.queue button:where(:not(.link, .mention)),
+.note button:where(:not(.link, .mention)),
 .layouts button,
 .terminal button {
   flex: none;
-  align-self: center;
-  padding: 4px 10px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 14px;
   font-size: 13px;
 }
 
+button.open,
+button.toggle,
+.layouts button,
 .terminal button {
-  color: #e8eaee;
-  background: transparent;
+  align-self: center;
 }
 
 button[aria-pressed="true"] {
-  border-color: var(--active);
+  background: var(--on);
+  box-shadow: inset 0 0 0 1.5px var(--quiet);
 }
 
 body:has(.terminals) {
@@ -614,6 +745,7 @@ body:has(.terminals) {
 .layouts {
   display: flex;
   gap: 6px;
+  align-items: center;
 }
 
 .layouts h2 {
@@ -637,15 +769,13 @@ body:has(.terminals) {
   min-width: 0;
   padding: 6px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 14px;
   background: #000;
-  color: #e8eaee;
+  color: var(--text);
 }
 
 .terminal header {
-  display: flex;
-  gap: 10px;
-  align-items: center;
+  flex-wrap: nowrap;
   margin-bottom: 6px;
 }
 
@@ -694,6 +824,16 @@ body:has(.terminals) {
   }
 }
 
+/* The library of the terminal gives its own element the class "terminal" too. */
+.screen .terminal {
+  border: 0;
+  border-radius: 0;
+}
+
+.terminal .xterm-helper-textarea {
+  min-height: 0;
+}
+
 .screen {
   height: 62vh;
   overflow: hidden;
@@ -721,8 +861,6 @@ body:has(.terminals) {
 
 .box textarea {
   width: 100%;
-  color: #e8eaee;
-  background: #15171b;
 }
 
 .boxActions {
@@ -736,7 +874,6 @@ body:has(.terminals) {
   gap: 8px;
   align-items: center;
   margin: 6px 0 0;
-  color: #ff9a90;
   font-size: 13px;
   overflow-wrap: anywhere;
 }
@@ -783,7 +920,8 @@ body:has(.board:not([style*="display: none"])) {
   display: grid;
   grid-template-columns: repeat(4, minmax(200px, 1fr));
   gap: 12px;
-  margin-top: 10px;
+  margin: 6px -4px 0;
+  padding: 4px;
   overflow-x: auto;
 }
 
@@ -799,7 +937,9 @@ body:has(.board:not([style*="display: none"])) {
 }
 
 .mention {
+  min-height: 0;
   padding: 0 6px;
+  border-radius: 6px;
   font-size: inherit;
 }
 
@@ -878,9 +1018,24 @@ button.card {
   flex-direction: column;
   gap: 2px;
   width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  font-weight: 400;
   text-align: left;
   content-visibility: auto;
   contain-intrinsic-height: 90px;
+}
+
+@media (hover: hover) {
+  button.card:hover {
+    background: var(--control);
+  }
+}
+
+button.card:active {
+  background: var(--hover);
 }
 
 .card .name {
@@ -894,8 +1049,81 @@ button.card {
   white-space: nowrap;
 }
 
-.review {
-  color: var(--review);
+.card .run {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card .run.needsYou {
+  align-self: flex-start;
+  overflow: visible;
+  white-space: normal;
+}
+
+.card .run.result {
+  color: var(--quiet);
+  font-weight: 400;
+}
+
+.opened .work {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+.work .situation,
+.work .details,
+.work .problem {
+  margin-top: 4px;
+}
+
+.work .situation .details {
+  margin-left: 6px;
+  font-weight: 400;
+}
+
+.work p:empty,
+.work .situation:has(> [role="status"]:only-child:empty) {
+  display: none;
+}
+
+.work .said {
+  max-height: 40vh;
+  margin-top: 6px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.work .text,
+.work details {
+  margin-top: 6px;
+}
+
+.work label,
+.opened .work .actions {
+  margin-top: 10px;
+}
+
+.opened .work .actions {
+  justify-content: flex-start;
+}
+
+.work h3 + .situation:not(:has(> [role="status"]:empty)),
+.work .receives {
+  margin-top: 4px;
+}
+
+.work .actions:empty {
+  display: none;
+}
+
+button.main {
+  background: var(--on);
+  font-weight: 600;
 }
 
 .managers {
@@ -906,6 +1134,7 @@ button.card {
 }
 
 dialog.opened {
+  overflow-anchor: none;
   width: min(760px, calc(100vw - 32px));
 }
 
@@ -921,9 +1150,9 @@ dialog.opened {
 
 .theirs {
   margin-top: 10px;
-  padding: 8px 12px;
-  border: 1px solid var(--review);
-  border-radius: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
 }
 
 .history li + li {
@@ -947,13 +1176,7 @@ dialog.opened {
   margin-left: 0;
 }
 
-header:where(:has(> .headerActions)) {
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
 .withProjects {
-  flex-wrap: wrap;
   gap: 10px 20px;
 }
 
@@ -1024,10 +1247,10 @@ header:where(:has(> .headerActions)) {
 
 .bar {
   display: block;
-  height: 4px;
+  height: 6px;
   overflow: hidden;
-  border-radius: 2px;
-  background: var(--line);
+  border-radius: 3px;
+  background: var(--on);
 }
 
 .bar span {
@@ -1036,12 +1259,9 @@ header:where(:has(> .headerActions)) {
   background: var(--quiet);
 }
 
-.bar.high span {
-  background: var(--review);
-}
-
+.bar.high span,
 .bar.reached span {
-  background: var(--alert);
+  background: var(--text);
 }
 
 .limits {
@@ -1081,7 +1301,7 @@ header:where(:has(> .headerActions)) {
   width: 100%;
   margin-top: 10px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 16px;
   border-spacing: 0;
   background: var(--panel);
   font-size: 13px;
@@ -1089,7 +1309,7 @@ header:where(:has(> .headerActions)) {
 
 .numbers th,
 .numbers td {
-  padding: 8px 14px 8px 0;
+  padding: 8px 16px 8px 0;
   font-weight: 400;
   text-align: right;
   vertical-align: top;
@@ -1097,7 +1317,7 @@ header:where(:has(> .headerActions)) {
 
 .numbers th:first-child {
   width: 36%;
-  padding-left: 14px;
+  padding-left: 16px;
   text-align: left;
 }
 
@@ -1110,7 +1330,7 @@ header:where(:has(> .headerActions)) {
 }
 
 .numbers .name {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -1120,8 +1340,9 @@ header:where(:has(> .headerActions)) {
 }
 
 .numbers .opener {
+  min-height: 0;
   padding: 0 0 0 18px;
-  border: 0;
+  border-radius: 0;
   background: none;
   text-align: left;
 }
@@ -1241,11 +1462,21 @@ header:where(:has(> .headerActions)) {
 .entries {
   height: 70vh;
   margin-top: 10px;
-  padding: 0 12px;
+  padding: 0 16px;
   overflow-y: auto;
   overflow-anchor: none;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 16px;
+}
+
+.entries .text,
+.said,
+.savedText,
+.roomComposer textarea,
+.letter textarea,
+.box textarea {
+  font-size: 15px;
+  line-height: 22px;
 }
 
 .entry {
@@ -1280,6 +1511,28 @@ header:where(:has(> .headerActions)) {
   gap: 8px;
 }
 
+.roomComposer {
+  margin-top: 8px;
+}
+
+/* The line has the height of its button also when it is empty, so the button stays while the text changes. */
+.sendLine {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.sendLine .details {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  line-height: 18px;
+}
+
+.sendLine button {
+  flex: none;
+}
+
 .member {
   display: block;
 }
@@ -1289,9 +1542,9 @@ header:where(:has(> .headerActions)) {
 }
 
 .entry.found {
-  outline: 2px solid var(--review);
+  outline: 2px solid var(--text);
   outline-offset: 6px;
-  border-radius: 4px;
+  border-radius: 8px;
 }
 
 dialog.search {
@@ -1320,12 +1573,12 @@ dialog.search {
 
 .search li {
   padding: 8px 12px;
-  border-radius: 6px;
+  border-radius: 12px;
   cursor: pointer;
 }
 
 .search li[aria-selected="true"] {
-  background: light-dark(#e3ecfb, #2a3a55);
+  background: var(--hover);
 }
 
 .savedText {
@@ -1336,7 +1589,10 @@ dialog.search {
 
 mark {
   color: inherit;
-  background: light-dark(#ffe9a8, #6b5312);
+  background: none;
+  font-weight: 700;
+  text-decoration: underline 2px;
+  text-underline-offset: 3px;
 }
 
 kbd {
