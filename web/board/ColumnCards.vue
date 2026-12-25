@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CardLineView } from "../../contract/board.ts";
-import { lineText } from "./work-text.ts";
+import { lineText } from "./check-text.ts";
 import { authorName, type Names } from "./text.ts";
 
 const { lines, visible, prefix, botName, epicNames, now } = defineProps<{ readonly lines: readonly CardLineView[]; readonly visible: ReadonlySet<number>; readonly prefix: string; readonly botName: Names; readonly epicNames: ReadonlyMap<number, string>; readonly now: number }>();

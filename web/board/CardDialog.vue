@@ -8,7 +8,7 @@ import MentionText from "./MentionText.vue";
 import type { BoardModel, Opened } from "./model.ts";
 import { stepped } from "./moves.ts";
 import CheckResult from "./CheckResult.vue";
-import { checkText } from "./work-text.ts";
+import { checkText } from "./check-text.ts";
 import { authorName, changeAnchor, changeText, fieldNames, type Names, placeNames } from "./text.ts";
 
 const { model, card, prefix, prefixes, bots, epics, botName } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly prefix: string; readonly prefixes: readonly string[]; readonly bots: readonly { readonly id: number; readonly name: string }[]; readonly epics: readonly EpicView[]; readonly botName: Names }>();
@@ -82,6 +82,7 @@ onMounted(() => dialog.value?.showModal());
       <p v-if="card.problem" class="problem" role="alert">{{ card.problem }}</p>
       <p v-if="card.readProblem" class="problem" role="alert">{{ card.readProblem }}</p>
     </template>
+    <CheckResult v-if="check" :shown="check" :bot="card.work?.bot.name ?? ''" />
     <form aria-label="Texts of the card" @submit.prevent="model.save()">
       <fieldset :disabled="isLocked">
         <label class="wide">
@@ -154,7 +155,6 @@ onMounted(() => dialog.value?.showModal());
         Fixed in its place, where no bot can move it
       </label>
     </fieldset>
-    <CheckResult v-if="check" :shown="check" :bot="card.work?.bot.name ?? ''" />
     <section aria-label="Approval">
       <h3>Approval</h3>
       <p v-if="!card.card.approval">Not approved.</p>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { CheckText } from "./work-text.ts";
+import type { CheckText } from "./check-text.ts";
 
 const { shown, bot } = defineProps<{ readonly shown: CheckText; readonly bot: string }>();
 </script>

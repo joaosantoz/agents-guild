@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import type { CardWork, LineWork } from "../contract/work.ts";
 import { announced, createBoardPage } from "../server/core/team/board-page.ts";
-import { checkText, lineText } from "../web/board/work-text.ts";
+import { checkText, lineText } from "../web/board/check-text.ts";
 import { cardKey, checking, failedWith, passed } from "./check-world.ts";
 import { complete } from "./delivering-world.ts";
 
@@ -130,12 +130,12 @@ test("the page has a text for each state of a Check, and none for the others", a
   assert.equal(shown()[0], null);
   await world.failsAndReturns(3);
   const failed = checkText(world.work(), world.clock.now);
-  assert.deepEqual([lineText(world.line(), 1), failed?.tone, failed?.output, failed?.command, failed?.notes[0]], [{ text: "Check failed", tone: "alert" }, "alert", "failure 3", "npm test", "The command ended with 1, after 0 s."]);
+  assert.deepEqual([lineText(world.line(), 1), failed?.tone, failed?.output, failed?.command, failed?.notes[0]], [{ text: "Check failed", tone: "error" }, "error", "failure 3", "npm test", "The command ended with 1, after 0 s."]);
 });
 
-test("each state that needs the user has its line in the color of an alert", () => {
+test("each state that needs the user has its line in the color of a problem", () => {
   const texts = (["checkFailed", "checkCut", "checkStopped", "checkDidNotRun"] as const).map((kind) => lineText({ kind }, 1));
   assert.deepEqual(texts.map((one) => one?.text), ["Check failed", "Check interrupted", "Check stopped", "Check didn't run"]);
-  assert.ok(texts.every((one) => one?.tone === "alert"));
+  assert.ok(texts.every((one) => one?.tone === "error"));
   assert.deepEqual([lineText({ kind: "doneWithoutCheck" }, 1)?.tone, lineText({ kind: "checkWaits" }, 1)?.text, lineText({ kind: "needsUser" }, 1)], ["review", "Waits for another Check", null]);
 });
