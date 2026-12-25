@@ -676,7 +676,7 @@ Two bots that call each other have to stop, so every message of a bot has a dept
 
 If the app ties a turn to the wrong open delivery, the message is still deeper than that delivery, so the calls still end.
 
-The same text of the same bot in the same room, less than one hour later, isn't written again. The answer has the number of the first message, because a command whose answer was lost is usually repeated as it was. To write the text again on purpose, the bot gives that number with `--after`. If a newer equal message exists, the second one was already written, and nothing is saved.
+The same text of the same bot in the same room or in one of its threads, less than one hour later, isn't written again. The answer has the number of the first message, because a command whose answer was lost is usually repeated as it was. To write the text again on purpose, the bot gives that number with `--after`. If a newer equal message exists, the second one was already written, and nothing is saved.
 
 A bot that writes in the room where it is answering keeps its turn, and its message comes before its answer. The bots that it called wait for the end of that turn, or for the [2 minutes](#whose-turn-it-is-in-a-room), so they normally receive both in one delivery.
 
@@ -708,6 +708,25 @@ Each message has its calls, with the state and the reason of the delivery that h
 - A call over the limit has no delivery until the user makes it.
 
 A room that was removed isn't in the state, and its messages can't be read by the page.
+
+### Threads in a room
+
+A thread keeps an answer to one message of a room away from the rest. It is a row of `room` with `parent`, its room, and `first_message`, the message that began it. The messages, deliveries and members of a thread point to that row. So a thread has its own turns, its own `seen` for each bot and its own waiting delivery, by the same code as a room.
+
+A column `thread` in `message` and `delivery` would also work, but then each query of a room needs a second condition. One that lacks it could put an answer in the wrong place, or mark as seen a message that the bot never received. With a row of `room`, a query that lacks its condition usually shows a thread in a list of rooms.
+
+- **The user opens a thread with the first message in it.** The row, its members, the message and its calls are saved in one transaction. An index accepts one thread for each message, so two pages that open it at the same time write in the same one. Bots can't open a thread, and a message of a thread can't begin another.
+- **Each delivery of a thread has the first message, with `first="yes"`.** The bot receives it with at most 20,000 bytes, once in each session and again after a `/clear`. Later deliveries have its first 300 characters. The rest of the delivery is what the bot hasn't seen of the thread, and nothing of the room or of other threads.
+- The first message counts in the 40,000 bytes of the messages that don't call the bot. Calls take their space before it. If the first message doesn't fit beside them, it goes with 300 characters, and whole in a later delivery.
+- **A bot called in the room receives nothing of its threads.**
+- Without a name, the user calls the last bot that wrote in the thread. While no bot has, that is the author of the first message, if it is a bot.
+- **The limit of three answers in a row is the same,** because the depth comes from the message that began the turn. A bot that goes from a thread to the room, or back, continues the count.
+- The room and its threads can each have a bot answering. A bot has one turn at a time in the whole app, so while it answers in one place it is `passed` in the others, with the reason `inAnotherTurn`.
+- "Call again", "Send again", a restored copy and the [later texts](#how-a-later-text-enters-the-room) use the place of the delivery, so they stay in the thread.
+- A bot that joins or leaves the room does it in all the threads, and removing the room removes them, each in one transaction. A new member receives a thread only when it is called there, under the limits of a room that it has just joined.
+- A quote in a thread is of its first message or of another one in it.
+
+The page uses the number of the first message, also before the thread exists. `GET /api/rooms/messages/FIRST/thread/messages` gives that message and a part of the thread, `POST` to the same address writes in it, and `.../thread/calls` says who a text calls. They follow the rules of the same requests of a room. The routes of a room refuse the number of a thread, and the lists of rooms don't have it. What shows the name of a room takes it from `parent`. The name of the thread itself is a space and the number of the first message, which no room can have.
 
 ### Whose turn it is in a room
 
@@ -1152,7 +1171,20 @@ The answer with an open card has `work`, the last run of the card that the user 
 | `inBackground` | the turn ended, and works of the run still run |
 | `needsUser` | the user has to answer. `hasNewerResult` says that an answer would be refused now |
 
-After the end it is `done`, `notFinished`, `failed`, `interrupted`, `cancelledByCopy` or `closedByMove`. The last one keeps the question that the user closed by taking the card out of Doing.
+After the end it is `done`, `notFinished`, `failed`, `interrupted`, `cancelledByCopy` or `closedByMove`. The last one keeps the question that the user closed by taking the card out of Doing, or the result that the Check hadn't proved.
+
+A run with [a Check](#when-a-check-runs) has states of its own. `core/team/check-work.ts` works them out from the last row of the run in `check_run`.
+
+| With a Check | When |
+| --- | --- |
+| `checkWaits`, `oldCommandOpen` | the bot said `done`, and the command waits for another Check or for the process of an earlier one |
+| `checking` | the command runs |
+| `afterFailedCheck` | the failure went to the bot. `now` has the state of the bot, from the table above |
+| `checkFailed`, `checkCut`, `checkStopped`, `checkDidNotRun` | the user has to decide |
+| `donePassed` | the command passed |
+| `doneWithoutCheck` | the user moved the card to Done before the command passed, also when the bot says `done` after that. In another column, that `done` is only `done`. A card with a Check that never ran has it only in its line of the board |
+
+`mayBeOpen` says that the command began and the server doesn't know that everything it opened has ended. The output is only in the open card. The page shows these states in the card and in its line, and has no text for the others yet.
 
 The page reads the board again when its mark in the state changes. The mark counts the writes, including a result that is saved or dropped, and has the state and the works of each open run, because a work in the background can end without a write.
 
@@ -1295,6 +1327,8 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 | --- | --- | --- |
 | `asks` | a bot called the user by name. Several calls of one bot in one place are one line, with the last paragraph | the question closes |
 | `needsUser` | a bot gave the result [`needs user`](#the-result-of-a-run), or [ended twice without a result](#a-bot-that-ends-without-a-result). Each run has its own line | the user answers, or the run ends |
+| `checkFailed` | the [Check](#when-a-check-runs) of a card failed the 4th time, or after the user ran it again. Each card has its own line | the user runs the Check again, or the run ends |
+| `checkNeedsUser` | the Check of a card was cut, was stopped or didn't run | the same |
 | `question` | the terminal of a bot has a question open | it is answered |
 | `off` | the server turned the bot off | the bot is turned on or removed |
 | `oldTerminal` | a terminal of the bot from before a restored copy is still open | that terminal closes |
@@ -1305,7 +1339,7 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 
 The page makes the notices of the system with the `Notification` of the browser, so they need an open tab and no push service. It compares each state with the one before and looks for new calls, messages and problems of a bot, because a line that was already there can get a new one. The tabs share in `localStorage` which items were told. If two tabs show the same items at the same moment, the notices have the same tag and the browser keeps one.
 
-`asks` and `needsUser` lines come first. After them come the ones that stop a bot, and each group starts with the oldest. A paragraph has up to 300 characters around the name.
+`asks` and `needsUser` lines and the two of a Check come first. After them come the ones that stop a bot, and each group starts with the oldest. A paragraph has up to 300 characters around the name.
 
 - **A stop asked by the user has a line only while another message waits for the message box that it holds.** Saying that the box is empty closes it for good. Stop on the page and Esc in the terminal count the same.
 - **An interrupted message between two bots has no line**, because its author gets a notice from the app. Nobody gets that notice in a room, so a call interrupted there does have one.
@@ -1426,6 +1460,8 @@ erDiagram
   BOT |o--o{ MESSAGE : writes
   ROOM ||--o{ MEMBER : has
   ROOM |o--o{ MESSAGE : holds
+  ROOM |o--o{ ROOM : "has threads"
+  MESSAGE |o--o| ROOM : "begins a thread"
   PROJECT ||--o{ EPIC : has
   EPIC |o--o{ CARD_EPIC : groups
   CARD ||--o| CARD_EPIC : "is in an epic by"
@@ -1533,6 +1569,8 @@ erDiagram
     text name
     int removed_ms
     int last_pass_ms "the last turn lost"
+    int parent FK "the room of a thread"
+    int first_message FK "the message that began the thread"
   }
   MEMBER {
     int room PK
@@ -1621,6 +1659,7 @@ erDiagram
     text instructions_text "the notice that it carried"
     text cards_text "the titles that it carried"
     text quote_text "the quote of a direct message"
+    int has_first_message "1 if it carried the first message of a thread"
     int sending_ms
     int arrived_ms
     int refused_ms "hc typed nothing"

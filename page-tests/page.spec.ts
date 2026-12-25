@@ -211,6 +211,24 @@ test("a card moves with the keyboard and with the mouse, and stays there", async
   await expect(column("Done").getByRole("button", { name: /Draw the lighthouse/ })).toBeVisible();
 });
 
+test("a Check that needs the user is in the Inbox, in the column and in the card that the Inbox opens", async ({ page, team }) => {
+  const project = await team.project("website", "WEB");
+  const maple = await team.bot(project, "maple");
+  await team.failedCheck(project, maple, "Paint the button", "1 test failed: <b>blue</b>");
+  await team.open();
+  const line = inbox(page).getByRole("listitem").filter({ hasText: "The Check of WEB-1 failed" });
+  await expect(line).toContainText("Paint the button");
+  await line.getByRole("button", { name: "Open WEB-1: maple" }).click();
+  const card = page.getByRole("dialog", { name: "Card WEB-1" });
+  const work = card.getByRole("region", { name: "Work" });
+  await expect(work).toContainText("The command ended with 1, after 48 s.");
+  await expect(work).toContainText("The button is blue now");
+  await work.getByText("End of the output").click();
+  await expect(work.getByText("1 test failed: <b>blue</b>")).toBeVisible();
+  await card.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("region", { name: "Doing", exact: true }).getByRole("button", { name: /Paint the button/ })).toContainText("Check failed");
+});
+
 test("cards are put in an epic, found by it, and stay on the board when it is removed", async ({ page, team }) => {
   const project = await team.project("website", "WEB");
   await team.card(project, "Paint the button");

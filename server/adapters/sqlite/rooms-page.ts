@@ -40,8 +40,30 @@ function authorOf(row: Row): SavedRoomLine["author"] {
 // Which later text of its answer a message is, from 1. A silent turn has no message and doesn't count.
 const placeOfContinuation = "(select (select count(*) from later_answer as earlier where earlier.delivery = later_answer.delivery and earlier.message is not null and earlier.id <= later_answer.id) from later_answer where later_answer.message = message.id)";
 
+const lineColumns = `message.id, message.created_ms, message.author, message.author_bot, message.text, message.quoted, ${placeOfContinuation} as continuation, bot.name`;
+
 export function createRoomsPageStore(database: DatabaseSync, mostLaterTexts: number): RoomsPageStore {
   const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
+
+  function linesOf(rows: readonly Row[]): readonly SavedRoomLine[] {
+    const ids = JSON.stringify(rows.map(({ id }) => id));
+    const works = Map.groupBy(all("select * from left_work where message in (select value from json_each(?)) order by message, position", ids), ({ message }) => Number(message));
+    const calls = all(
+      `select called.*, delivery.state, delivery.reason, delivery.reason_detail from (
+        select mention.message, mention.bot, mention.position, mention.kind, bot.name, ${deliveryOfCall} as delivery
+        from mention join message on message.id = mention.message join bot on bot.id = mention.bot
+        where mention.message in (select value from json_each(?1)) and mention.kind <> 'name'
+      ) as called left join delivery on delivery.id = called.delivery order by called.message, called.position`,
+      ids,
+    );
+    const quotes = shownQuotes(database, rows.filter(({ quoted }) => quoted !== null).map(({ id }) => Number(id)));
+    const byMessage = Map.groupBy(calls, ({ message }) => Number(message));
+    return rows.map((row) => ({ id: Number(row["id"]), atMilliseconds: Number(row["created_ms"]), author: authorOf(row), text: String(row["text"]), quote: quotes.get(Number(row["id"])) ?? null, isContinuation: row["continuation"] !== null, isLastContinuation: row["continuation"] === mostLaterTexts, calls: (byMessage.get(Number(row["id"])) ?? []).map(callOf), leftWork: (works.get(Number(row["id"])) ?? []).map(workOf) }));
+  }
+
+  function linesIn(room: number, place: RoomPlace, limit: number): readonly SavedRoomLine[] {
+    return linesOf(all(`select ${lineColumns} from message left join bot on bot.id = message.author_bot where message.room = ?1 and ${ranges[place.kind]} limit ?3`, room, place.kind === "newest" ? 0 : place.message, limit));
+  }
 
   return {
     summaries: () => {
@@ -53,7 +75,7 @@ export function createRoomsPageStore(database: DatabaseSync, mostLaterTexts: num
           (select json_group_array(bot order by position) from member where room = room.id) as members,
           (select coalesce(max(id), 0) from message where message.room = room.id) as last_message,
           (select coalesce(max((select max(id) from delivery where delivery.room = member.room and delivery.bot = member.bot)), 0) from member where member.room = room.id) as last_call
-          from room where removed_ms is null order by id`,
+          from room where removed_ms is null and parent is null order by id`,
       ).map((room) => ({
         id: Number(room["id"]),
         project: Number(room["project"]),
@@ -68,21 +90,15 @@ export function createRoomsPageStore(database: DatabaseSync, mostLaterTexts: num
     },
 
     lines: (room, place, limit) => {
-      if (!all("select 1 from room where id = ? and removed_ms is null", room).length) return null;
-      const rows = all(`select message.id, message.created_ms, message.author, message.author_bot, message.text, message.quoted, ${placeOfContinuation} as continuation, bot.name from message left join bot on bot.id = message.author_bot where message.room = ?1 and ${ranges[place.kind]} limit ?3`, room, place.kind === "newest" ? 0 : place.message, limit);
-      const ids = JSON.stringify(rows.map(({ id }) => id));
-      const works = Map.groupBy(all("select * from left_work where message in (select value from json_each(?)) order by message, position", ids), ({ message }) => Number(message));
-      const calls = all(
-        `select called.*, delivery.state, delivery.reason, delivery.reason_detail from (
-          select mention.message, mention.bot, mention.position, mention.kind, bot.name, ${deliveryOfCall} as delivery
-          from mention join message on message.id = mention.message join bot on bot.id = mention.bot
-          where mention.message in (select value from json_each(?1)) and mention.kind <> 'name'
-        ) as called left join delivery on delivery.id = called.delivery order by called.message, called.position`,
-        ids,
-      );
-      const quotes = shownQuotes(database, rows.filter(({ quoted }) => quoted !== null).map(({ id }) => Number(id)));
-      const byMessage = Map.groupBy(calls, ({ message }) => Number(message));
-      return rows.map((row) => ({ id: Number(row["id"]), atMilliseconds: Number(row["created_ms"]), author: authorOf(row), text: String(row["text"]), quote: quotes.get(Number(row["id"])) ?? null, isContinuation: row["continuation"] !== null, isLastContinuation: row["continuation"] === mostLaterTexts, calls: (byMessage.get(Number(row["id"])) ?? []).map(callOf), leftWork: (works.get(Number(row["id"])) ?? []).map(workOf) }));
+      if (!all("select 1 from room where id = ? and removed_ms is null and parent is null", room).length) return null;
+      return linesIn(room, place, limit);
+    },
+
+    threadLines: (first, place, limit) => {
+      const [thread] = all("select thread.id from message join room on room.id = message.room left join room as thread on thread.first_message = message.id where message.id = ? and room.removed_ms is null and room.parent is null", first);
+      if (!thread) return null;
+      const [message] = linesOf(all(`select ${lineColumns} from message left join bot on bot.id = message.author_bot where message.id = ?`, first));
+      return message ? { first: message, lines: thread["id"] === null ? [] : linesIn(Number(thread["id"]), place, limit) } : null;
     },
   };
 }

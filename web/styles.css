@@ -945,6 +945,11 @@ button.card {
   overflow-wrap: anywhere;
 }
 
+.work .text,
+.work details {
+  margin-top: 6px;
+}
+
 .work label,
 .opened .work .actions {
   margin-top: 10px;

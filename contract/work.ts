@@ -21,16 +21,44 @@ export type EndState = { readonly endedAtMilliseconds: number } & (
   | { readonly kind: "failed"; readonly reason: string }
   | { readonly kind: "interrupted"; readonly reason: string; readonly wasBotRemoved: boolean }
   | { readonly kind: "cancelledByCopy" }
+  // The text is the question that was open, or the result that the Check hadn't proved.
   | { readonly kind: "closedByMove"; readonly text: string | null }
 );
 
-export type CardWork = Work & (BotState | EndState);
+export type CheckCommand = { readonly check: number; readonly command: string; readonly folder: string };
 
-export type LineWork =
+export type CheckRun = CheckCommand & { readonly startedAtMilliseconds: number; readonly endedAtMilliseconds: number; readonly mayBeOpen: boolean; readonly output: string };
+
+export type FailedRun = CheckRun & { readonly ending: { readonly kind: "exitCode"; readonly code: number } | { readonly kind: "signal"; readonly signal: number } | { readonly kind: "timeLimit" } };
+
+export type NotRunReason =
+  | { readonly kind: "folderNotFound" | "folderChanged" | "checkRemoved" | "checkNotConfirmed" | "notStarted" }
+  | { readonly kind: "commandNotFound"; readonly path: string; readonly output: string; readonly mayBeOpen: boolean };
+
+export type CheckState =
+  | { readonly kind: "checkWaits"; readonly check: CheckCommand; readonly result: string }
+  | { readonly kind: "oldCommandOpen"; readonly check: CheckCommand; readonly process: number; readonly result: string }
+  | { readonly kind: "checking"; readonly check: CheckCommand & { readonly startedAtMilliseconds: number }; readonly limitMilliseconds: number; readonly result: string }
+  | { readonly kind: "afterFailedCheck"; readonly failures: number; readonly mostFailures: number; readonly last: FailedRun; readonly now: BotState }
+  | { readonly kind: "checkFailed"; readonly failures: number; readonly mostFailures: number; readonly wasRunByUser: boolean; readonly last: FailedRun; readonly result: string }
+  | { readonly kind: "checkCut" | "checkStopped"; readonly endedAtMilliseconds: number; readonly check: CheckCommand; readonly mayBeOpen: boolean; readonly result: string }
+  | { readonly kind: "checkDidNotRun"; readonly endedAtMilliseconds: number; readonly reason: NotRunReason; readonly result: string }
+  | { readonly kind: "donePassed"; readonly endedAtMilliseconds: number; readonly check: CheckRun; readonly result: string }
+  | { readonly kind: "doneWithoutCheck"; readonly endedAtMilliseconds: number; readonly result: string };
+
+export type CardWork = Work & (BotState | EndState | CheckState);
+
+type BotLine =
   | { readonly kind: "working"; readonly sinceMilliseconds: number }
   | { readonly kind: "inBackground"; readonly oldestWork: string | null }
-  | { readonly kind: "done"; readonly result: string }
-  | { readonly kind: Exclude<CardWork["kind"], "working" | "inBackground" | "done"> };
+  | { readonly kind: Exclude<BotState["kind"], "working" | "inBackground"> };
+
+export type LineWork =
+  | BotLine
+  | { readonly kind: "done" | "donePassed"; readonly result: string }
+  | { readonly kind: "checking"; readonly startedAtMilliseconds: number }
+  | { readonly kind: "afterFailedCheck"; readonly now: BotLine }
+  | { readonly kind: Exclude<CardWork["kind"], BotState["kind"] | "done" | "donePassed" | "checking" | "afterFailedCheck"> };
 
 export type StartCardRequest = { readonly request: string; readonly version: number; readonly lastLine: { readonly source: CardChangeSource; readonly id: number }; readonly check: number | null; readonly missing: string | null };
 export type CancelRunRequest = { readonly run: number };

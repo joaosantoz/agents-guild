@@ -6,7 +6,7 @@ import type { CardWork, LineWork } from "../contract/work.ts";
 import { createBoardModel } from "../web/board/model.ts";
 import type { BoardRequests, Sent } from "../web/board/requests.ts";
 import { reasonOf } from "../web/board/text.ts";
-import { changeBotText, lineText, obstacleOf, removalText, startNotes, statusOf, stepOf } from "../web/board/work.ts";
+import { changeBotText, lineText, obstacleOf, questionOf, removalText, startNotes, statusOf, stepOf, workOfBot } from "../web/board/work.ts";
 import { noModel } from "./models.ts";
 
 const minute = 60_000;
@@ -23,7 +23,7 @@ const removed = { ...by, bot: { ...by.bot, isRemoved: true }, kind: "interrupted
 const card = (changes: Partial<CardDetailsView> = {}): CardDetailsView => ({ project: 1, number: 1, title: "a", details: "", doneWhen: "", place: "doing", isFixed: false, priority: null, kind: null, bot: 1, createdBy: null, ideaOf: null, epic: null, version: 1, approval: null, ...changes });
 const bot = (state: BotView["state"] = { kind: "ready" }): BotView => ({ id: 1, project: 1, name: "maple", agent: "claude", folder: "/fake", description: "", state, address: null, background: { kind: "notKnown" }, model: noModel, oldTerminal: null });
 const line = (id: number, changes: Partial<CardChangeView> = {}): CardChangeView => ({ source: "change", id, author: { kind: "bot", bot: 1 }, field: "comment", previous: null, value: "x", reason: null, createdAtMilliseconds: 1, ...changes });
-const shown = (work: CardWork) => {
+const shown = (work: Parameters<typeof statusOf>[0]) => {
   const { text, time, said, notes } = statusOf(work, null, now);
   return [text, time, said, ...notes];
 };
@@ -191,4 +191,28 @@ test("an answer goes to the question on the screen, and one for an earlier quest
   server.next = done({ card: null });
   await model.answerRun();
   assert.deepEqual([sent.at(-1), view().answer.text], [{ action: "answer", body: { request: "id1", run: 3, question: 6, text: "White" } }, ""]);
+});
+
+const checkRun = { check: 5, command: "npm test", folder: "/work/ant", startedAtMilliseconds: 0, endedAtMilliseconds: 48_000, mayBeOpen: false, output: "1 test failed", ending: { kind: "exitCode", code: 1 } } as const;
+const checkFailed = { ...by, kind: "checkFailed", failures: 4, mostFailures: 4, wasRunByUser: false, last: checkRun, result: "Done." } as const;
+const afterFailedCheck = (state: Extract<CardWork, { readonly kind: "afterFailedCheck" }>["now"]): CardWork => ({ ...by, kind: "afterFailedCheck", failures: 1, mostFailures: 4, last: checkRun, now: state });
+
+test("after a Check that failed the bot has the card again, and its question can be answered", () => {
+  const asksAgain = afterFailedCheck({ kind: "needsUser", sinceMilliseconds: 1, question: 2, text: "Which test?", hasNewerResult: false });
+  assert.equal(questionOf(asksAgain)?.key, `${by.run} 2`);
+  assert.equal(workOfBot(asksAgain)?.kind, "needsUser");
+  assert.equal(lineText({ kind: "afterFailedCheck", now: { kind: "needsUser" } }, 0)?.text, "Needs you");
+  assert.equal(lineText({ kind: "afterFailedCheck", now: { kind: "waitsForBot" } }, 0)?.text, "Check failed, waits for the bot");
+});
+
+test("a card whose Check needs the user has no step of its own, keeps its bot, and says so in its line", () => {
+  assert.equal(workOfBot(checkFailed), null);
+  assert.equal(stepOf({ place: "doing", bot: by.bot.id }, checkFailed), null);
+  assert.equal(changeBotText(checkFailed), "The bot can change when this run ends.");
+  assert.equal(lineText({ kind: "checkFailed" }, 0)?.text, "Check failed");
+});
+
+test("a card whose Check passed shows its result, and its bot can change", () => {
+  assert.equal(lineText({ kind: "donePassed", result: "The notes are ready." }, 0)?.text, "Result: The notes are ready.");
+  assert.equal(changeBotText({ ...by, kind: "donePassed", endedAtMilliseconds: 1, check: checkRun, result: "Done." }), null);
 });
