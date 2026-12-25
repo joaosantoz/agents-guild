@@ -64,3 +64,41 @@ test("a button of Work that isn't the main one changes its color under the point
   await button.hover();
   await expect.poll(color).not.toBe(atRest);
 });
+
+const long = "a".repeat(70);
+
+for (const width of [420, 320]) {
+  test(`a very long word in any text of the open card doesn't make it scroll sideways at ${width} px`, async ({ page, team }) => {
+    const project = await team.project("website", "WEB");
+    await team.failedCheck(project, await team.bot(project, "maple"), `Paint ${long}`, long);
+    await page.route(/\/api\/board\/\d+\/cards\/\d+$/, async (route) => {
+      const response = await route.fetch();
+      const { card, ...rest } = await response.json();
+      await route.fulfill({ response, json: { ...rest, card: { ...card, details: long, doneWhen: long, approval: { author: { kind: "user" }, createdAtMilliseconds: Date.now(), changedSince: [line(9, { field: "title", previous: long, value: long })] } }, history: [line(1, { field: "title", previous: long, value: long }), line(2, { value: long }), line(3, { field: "bot", reason: long })] } });
+    });
+    await page.setViewportSize({ width, height: 800 });
+    await team.open();
+    await page.getByRole("button", { name: "Board" }).click();
+    await page.locator(".board button.card").click();
+    await opened(page).getByText("Changed after the approval").click();
+    await expect(opened(page).getByRole("region", { name: "History" }).getByRole("listitem")).toHaveCount(3);
+    expect(await opened(page).evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth)).toBe(0);
+  });
+}
+
+test("nor do the names of the cards that it waits for and of its epic", async ({ page, team }) => {
+  const project = await team.project("website", "WEB");
+  await team.waitingCard(project, await team.bot(project, "maple"), `Water ${long}`, "Paint the button");
+  await page.route(/\/api\/board\/\d+\?/, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), epics: [{ id: 1, name: long.slice(0, 60), cardCount: 0, doneCount: 0 }] } });
+  });
+  await page.setViewportSize({ width: 320, height: 800 });
+  await team.open();
+  await page.getByRole("button", { name: "Board" }).click();
+  await page.getByRole("button", { name: /Paint the button/ }).and(page.locator(".card")).click();
+  const second = page.getByRole("dialog", { name: "Card WEB-2" });
+  await expect(second.getByRole("combobox", { name: "Epic" })).toBeVisible();
+  await expect(second.getByRole("region", { name: "Waits for" }).getByRole("listitem")).toHaveCount(1);
+  expect(await second.evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth)).toBe(0);
+});
