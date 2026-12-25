@@ -166,8 +166,13 @@ test("real hc: after the hour, the question about the limit is closed, and a per
   const [, address, created] = before[2] as readonly unknown[];
   const socket = new WebSocket(`${server.origin.replace("http", "ws")}/api/terminals/${String(address)}/${String(created)}`, ["agents-guild", `token.${server.token}`], { origin: server.origin });
   context.after(() => socket.close());
-  await new Promise((resolve) => socket.once("message", resolve));
-  socket.send(JSON.stringify({ type: "input", data: "\u001b[B", beat: 0 }));
+  let screen = "";
+  socket.on("open", () => socket.send(JSON.stringify({ type: "resize", columns: 80, rows: 24 })));
+  socket.on("message", (data) => void (screen += String(data)));
+  await until(() => screen.includes("Stop and wait"));
+  socket.send(JSON.stringify({ type: "ping" }));
+  await until(() => screen.includes('"type":"beat"'));
+  socket.send(JSON.stringify({ type: "input", data: "\u001b[B", beat: 1 }));
   await until(() => rowsIn(path, "select used_ms from session where bot = 3").flat()[0] !== null);
   await within(90_000, () => states(path)[0] === "finished");
   await new Promise((resolve) => setTimeout(resolve, 6000));
