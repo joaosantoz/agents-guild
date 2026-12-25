@@ -1,4 +1,5 @@
 import type { StartView } from "./board.ts";
+import type { LastOrder } from "./bot-orders.ts";
 
 export const mostStartsInADay = 20;
 
@@ -9,7 +10,7 @@ export type EndedRun = { readonly state: string; readonly endedBy: string; reado
 export type SavedStarts = { readonly openStarts: number; readonly lastStarts: readonly number[] };
 
 // `waiting` of the open starts can still be cancelled. The others may already be in a terminal.
-export type SavedPermissions = SavedStarts & { readonly isManager: boolean; readonly isStarter: boolean; readonly isOperator: boolean; readonly waiting: number };
+export type SavedPermissions = SavedStarts & { readonly isManager: boolean; readonly isStarter: boolean; readonly isOperator: boolean; readonly lastOrder: LastOrder | null; readonly waiting: number };
 
 export type StarterChange = { readonly kind: "changed"; readonly cancelled: number; readonly goesOn: number } | { readonly kind: "notFound" | "botBeingRemoved" };
 

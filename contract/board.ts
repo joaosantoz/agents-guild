@@ -193,6 +193,8 @@ export type BotPermissionsAnswer = {
   readonly isStarter: boolean;
   // It may start and stop the other bots of its project.
   readonly isOperator: boolean;
+  // The last bot that it turned on or off, or null.
+  readonly lastOrder: { readonly kind: "start" | "stop"; readonly on: { readonly bot: number; readonly name: string }; readonly atMilliseconds: number } | null;
   readonly starts: { readonly open: number; readonly mostOpen: number; readonly inADay: number; readonly mostInADay: number; readonly nextStartAtMilliseconds: number | null; readonly waiting: number; readonly running: number };
 };
 

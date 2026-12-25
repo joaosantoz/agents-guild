@@ -325,6 +325,11 @@ export function teamRoutes(team: LiveTeam, queue: TeamQueue): readonly Route[] {
       answer: ({ parameters: { id = "" } }) => (wholeNumber.test(id) ? offeredTo(team, Number(id)) : botNotFound),
     },
     botRoute("stop", async (id) => ({ turnedOff: { status: 202 }, notFound: botNotFound, beingRemoved, modelChanging })[await team.turnOff(id)]),
+    botRoute("keep-off", (id, body) => {
+      const { order } = fieldsOf(body);
+      if (!Number.isSafeInteger(order) || Number(order) < 1) return failures.invalidBody;
+      return { kept: done, notFound: botNotFound, beingRemoved, changed: failure(409, "bot_changed", "This bot changed after the page showed it. Look at it again.") }[team.keepOff(id, Number(order))];
+    }),
     {
       method: "GET",
       pattern: "/api/team/bots/:id/orders",

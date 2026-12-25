@@ -6,6 +6,7 @@ import type { Author } from "../../core/ports/deliveries.ts";
 import type { AnswerToSend, Ending, ResultStore, ResultToSave } from "../../core/ports/results.ts";
 import type { CheckRunStore } from "../../core/ports/check-runs.ts";
 import { type BotStartView, type EndedRun, mostStartsInADay, type SavedStarts } from "../../core/ports/bot-starts.ts";
+import type { LastOrder } from "../../core/ports/bot-orders.ts";
 import type { Deliveries } from "./deliveries.ts";
 import { checkOf } from "./card-checks.ts";
 import { waitedCardReader } from "./card-waits.ts";
@@ -114,6 +115,11 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
   }
 
   const isAllowed = (bot: number, permission: string): boolean => one("select 1 from permission where bot = ? and name = ?", bot, permission) !== undefined;
+
+  function lastOrderOf(bot: number): LastOrder | null {
+    const row = one("select bot_order.kind, bot_order.bot, bot_order.created_ms, other.name from bot_order join bot as other on other.id = bot_order.bot where bot_order.author = ? order by bot_order.id desc limit 1", bot);
+    return row ? { kind: row["kind"] === "start" ? "start" : "stop", on: { bot: Number(row["bot"]), name: String(row["name"]) }, atMilliseconds: Number(row["created_ms"]) } : null;
+  }
 
   function callerIn(project: number, caller: Caller): BoardCaller | null {
     if (caller.kind === "user") return caller;
@@ -570,7 +576,7 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
     permissions: (bot) => {
       if (!one("select 1 from bot where id = ? and removed_ms is null", bot)) return null;
       const waiting = all("select card from card_run where started_by = ? and ended_ms is null", bot).filter(({ card: started }) => openRunOf(database, Number(started))?.canCancel).length;
-      return { isManager: isAllowed(bot, manageBoard), isStarter: isAllowed(bot, startCards), isOperator: isAllowed(bot, startAndStopBots), ...startsOf(bot), waiting };
+      return { isManager: isAllowed(bot, manageBoard), isStarter: isAllowed(bot, startCards), isOperator: isAllowed(bot, startAndStopBots), lastOrder: lastOrderOf(bot), ...startsOf(bot), waiting };
     },
 
     setOperator: (bot, isOperator, nowMilliseconds) =>

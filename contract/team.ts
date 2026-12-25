@@ -12,6 +12,9 @@ export type BotProblem =
 // `name` is the one of now, or the last one of a bot that was removed. `reason` is the text of that bot.
 export type StoppedBy = { readonly order: number; readonly bot: number; readonly name: string; readonly reason: string; readonly atMilliseconds: number };
 
+// `order` is the one that the page showed in `stoppedBy`.
+export type KeepOffRequest = { readonly order: number };
+
 // The newest first. Only a stop has a reason.
 export type BotOrdersAnswer = { readonly orders: readonly { readonly id: number; readonly kind: "start" | "stop"; readonly author: { readonly bot: number; readonly name: string }; readonly reason: string | null; readonly atMilliseconds: number }[] };
 
