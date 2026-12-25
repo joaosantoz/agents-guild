@@ -67,6 +67,33 @@ test("messages whose calls can still change are read again", async () => {
   assert.deepEqual(history().messages.map(({ calls }) => calls.map(({ state }) => state)), [["finished"], []]);
 });
 
+test("a new reply in a thread reads every shown message again, also in the middle of the room", async () => {
+  const { model, asked, last, ids, history, opened } = world();
+  await opened([message(5), message(6), message(7)]);
+  void model.refresh([], true);
+  assert.deepEqual(last().place, { after: 4 });
+  await last().answer({ kind: "refused", message: "later" });
+  void model.refresh([]);
+  assert.deepEqual(last().place, { after: 4 });
+  const thread = { messages: 1, lastMessage: 8, lastAtMilliseconds: 0 };
+  await last().answer(part([{ ...message(5), thread }, message(6)], true));
+  assert.deepEqual(last().place, { after: 6 });
+  await last().answer(part([message(7)]));
+  assert.deepEqual([ids(), history().messages[0]?.thread], [[5, 6, 7], thread]);
+  void model.refresh([]);
+  assert.deepEqual(last().place, { after: 7 });
+  await last().answer(part([]));
+  const found = model.find(1, 2);
+  await Promise.all(asked.slice(-2).map(({ place, answer }) => answer(place && "after" in place ? part([message(2), message(3)], true) : part([]))));
+  assert.equal(await found, "shown");
+  void model.refresh([], true);
+  assert.deepEqual(last().place, { after: 1 });
+  await last().answer(part([message(2)], true));
+  assert.deepEqual(last().place, { after: 2 });
+  await last().answer(part([message(3), message(4)]));
+  assert.deepEqual(ids(), [2, 3]);
+});
+
 test("a change that arrives during a read is read after it", async () => {
   const { model, asked, last, ids, opened } = world();
   await opened();
@@ -221,7 +248,7 @@ test("before the send the page says who answers, also when off, left or removed"
 test("rooms without bots that can answer say so, and removing one says the calls that wait", () => {
   assert.deepEqual([roomNotice([], () => true), roomNotice([1, 2], () => true), roomNotice([1, 2], (bot) => bot === 1)], ["This room has no bots.", "Every bot of this room is off.", null]);
   const open = { bot: 1, delivery: 1, message: 1, state: "waiting", reason: null, detail: null, waitingMessages: 1 } as const;
-  assert.deepEqual([[], [open], [open, open]].map((openCalls) => removeText({ openCalls })), ["The room and its messages can't be read again.", "The room and its messages can't be read again. 1 call hasn't ended.", "The room and its messages can't be read again. 2 calls haven't ended."]);
+  assert.deepEqual([[], [open], [open, open]].map((openCalls) => removeText({ openCalls })), ["The room, its threads and its messages can't be read again.", "The room, its threads and its messages can't be read again. 1 call hasn't ended.", "The room, its threads and its messages can't be read again. 2 calls haven't ended."]);
   assert.deepEqual([authorName(message(1)), authorName({ author: { kind: "app", name: null } }), authorName({ author: { kind: "bot", bot: 1, name: "maple" } })], ["You", "The app", "maple"]);
 });
 
@@ -236,7 +263,7 @@ test("each request goes to its route, and a refusal keeps the new calls", async 
   await requests.messages(1, null);
   await requests.messages(1, { before: 3 });
   await requests.messages(1, { after: 0 });
-  assert.deepEqual(await requests.send(1, { id: "i", text: "t", bots: [] }), { kind: "refused", message: "changed", calls: { bots: [2], absent: null } });
+  assert.deepEqual(await requests.send(1, { id: "i", text: "t", bots: [] }), { kind: "refused", code: "calls_changed", message: "changed", calls: { bots: [2], absent: null } });
   assert.deepEqual(await requests.removeMember(1, 2), { kind: "done", answer: null });
   await requests.callAgain(4);
   await requests.callOverLimit(5, 2);
