@@ -1,4 +1,5 @@
 import type { RoomAction, RoomAnswer, RoomMember } from "../../contract/room-command.ts";
+import { team } from "./path.ts";
 
 type Writing = Extract<RoomAction, { readonly kind: "writeInRoom" }>;
 
@@ -43,7 +44,7 @@ export function roomText(answer: RoomAnswer): string {
   const names = [...called.map(memberText), ...(callsUser ? ["the user"] : [])];
   return [
     `Message ${message} is in the ${isInThread ? "thread" : "room"}. ${names.length ? `It calls ${names.join(", ")}.` : "It calls nobody."}`,
-    ...(notCalled ? [`Not called: ${notCalled.names.join(", ")}. ${reasons[notCalled.because]} The user can make the call on the page. To write to one bot, run: team message NAME`] : []),
+    ...(notCalled ? [`Not called: ${notCalled.names.join(", ")}. ${reasons[notCalled.because]} The user can make the call on the page. To write to one bot, run: ${team} message NAME`] : []),
     ...(namesEveryone ? ["Only the user can call @everyone. Write the names of the bots that you need."] : []),
   ].join("\n");
 }

@@ -27,7 +27,7 @@ async function waiting(context: TestContext, others = 2, base: typeof started = 
   const waits = () => createCardWaits({ board: world.team().board, store: world.team().waits, onChange: () => undefined, now: () => world.clock.now });
   const page = () => {
     const { board: store, boardPage, works, store: team } = world.team();
-    return createBoardPage({ store: announced(store, () => undefined), works, waits: waits(), viewOf: () => ({ kind: "known", total: 0, keys: [], works: [] }), onMessage: () => void (told.queue += 1), identityOf: world.identityOf, command: { path: "/bin", limitMilliseconds: 1 }, pageStore: boardPage, projects: team.projects, botsOf: team.bots, now: () => world.clock.now });
+    return createBoardPage({ team: "/t/bin/team", store: announced(store, () => undefined), works, waits: waits(), viewOf: () => ({ kind: "known", total: 0, keys: [], works: [] }), onMessage: () => void (told.queue += 1), identityOf: world.identityOf, command: { path: "/bin", limitMilliseconds: 1 }, pageStore: boardPage, projects: team.projects, botsOf: team.bots, now: () => world.clock.now });
   };
   const told = { queue: 0 };
   const change = (number: number, request: CardRequest, caller = user) => board().change(caller, key(number), world.read(number).version, request).kind;
