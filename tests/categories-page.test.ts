@@ -145,6 +145,23 @@ test("after a refusal the choices that wait aren't sent, go back, and the text s
   assert.deepEqual(model.problem.value, { at: "bot 3", text: "The categories changed in another tab. Look at them and try again. The changes after it weren't made." });
 });
 
+test("after a refusal what goes back does so at once, and what was saved stays while its state arrives", async () => {
+  const { model, state, answer, refuse } = world();
+  const seen: (number | null)[][] = [];
+  state.onWait = () => {
+    seen.push([3, 1, 4].map(model.shownOf));
+    state.view = { project: 7, version: 5, categories: [{ ...pages, bots: [1] }, { ...shop, bots: [3] }] };
+  };
+  const first = model.choose(3, 2);
+  await model.choose(1, null);
+  await model.choose(4, 2);
+  answer(5);
+  await turn();
+  refuse("categories_changed");
+  await first;
+  assert.deepEqual(seen, [[2, 1, null]]);
+});
+
 test("only a request that takes a second says that it is slow", async () => {
   const { model, answer, slow } = world();
   const first = model.create("Review");
