@@ -22,6 +22,7 @@
   --side: light-dark(#f0f0f1, #0a0a0b);
   --inside: light-dark(#ffffff, #1b1b1d);
   --bubble: light-dark(#eeeef0, #1b1b1d);
+  --chosen: light-dark(#e3e3e6, #262629);
   --on-bot: #121214;
   --bot-1: light-dark(#ec5b66, #f26d78);
   --bot-2: light-dark(#47b56c, #62c784);
@@ -1664,7 +1665,7 @@ button.listRow {
 }
 
 button.listRow[aria-current] {
-  --ring: light-dark(#e3e3e6, #262629);
+  --ring: var(--chosen);
   background: var(--ring);
 }
 
@@ -1871,7 +1872,7 @@ button.listRow.last {
 .listNotices .notice {
   margin-top: 8px;
   padding: 8px 14px;
-  background: light-dark(#e3e3e6, #262629);
+  background: var(--chosen);
 }
 
 .listNotices:not(.hidden):last-child {
@@ -2038,7 +2039,7 @@ button.cap {
   overflow-anchor: none;
   scrollbar-width: thin;
   scrollbar-color: var(--on) transparent;
-  mask: linear-gradient(transparent 10px, #000 66px);
+  mask: linear-gradient(transparent 10px, black 66px);
 }
 
 .entries:focus-visible {
