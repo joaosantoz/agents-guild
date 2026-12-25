@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const passes = `import test from "node:test";\nimport { value } from "../server/value.ts";\ntest("maple", () => void value);\n`;
 const real = `test("real hc: biscuit", { skip: process.env.AGENTS_GUILD_WITHOUT_REAL ? "left out" : false }, () => { throw new Error("it ran"); });\n`;
 
-function repository(context: TestContext) {
+function repository(context: TestContext, { fast = true }: { fast?: boolean } = {}) {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), "agents-guild-changed-")));
   context.after(() => rmSync(folder, { recursive: true }));
   const write = (path: string, text: string) => {
@@ -19,7 +19,8 @@ function repository(context: TestContext) {
     writeFileSync(join(folder, path), text);
   };
   const git = (...words: readonly string[]) => execFileSync("git", ["-c", "user.name=maple", "-c", "user.email=maple@example.com", "-c", "commit.gpgsign=false", ...words], { cwd: folder, stdio: "ignore" });
-  ["scripts/changed.ts", "scripts/changed", "package.json", "tsconfig.json", "web/tsconfig.json", ".oxlintrc.json", "vite.config.ts"].forEach((path) => cpSync(join(root, path), join(folder, path), { recursive: true }));
+  ["scripts/changed.ts", "scripts/changed", ...(fast ? [] : ["package.json", "tsconfig.json", "web/tsconfig.json", ".oxlintrc.json", "vite.config.ts"])].forEach((path) => cpSync(join(root, path), join(folder, path), { recursive: true }));
+  if (fast) write("package.json", JSON.stringify({ type: "module", scripts: { build: "true", lint: "true", types: "true" } }));
   symlinkSync(join(root, "node_modules"), join(folder, "node_modules"));
   write(".gitignore", "node_modules\ndist\n.local\n");
   write("web/index.html", "<title>Page</title>\n");
@@ -53,12 +54,12 @@ function repository(context: TestContext) {
     git("update-ref", "refs/remotes/origin/main", "HEAD");
   };
   const exists = (path: string) => existsSync(join(folder, path));
-  return { write, run, commitAsMain, stoppedAt, exists, whole: () => readFileSync(join(folder, ".local/changed.txt"), "utf8") };
+  return { write, run, commitAsMain, stoppedAt, exists, read: (path: string) => readFileSync(join(folder, path), "utf8"), whole: () => readFileSync(join(folder, ".local/changed.txt"), "utf8") };
 }
 
 suite("npm run changed", { concurrency: 3, timeout: 60_000 }, () => {
   test("a change that isn't committed runs its tests, leaves the real ones out and answers in a few lines", async (context) => {
-    const { write, run, whole } = repository(context);
+    const { write, run, whole } = repository(context, { fast: false });
     write("server/value.ts", "export const value = 2;\n");
     write("tests/new.test.ts", `${passes}${real}test("later", { skip: true }, () => {});\n`);
     const { code, answer } = await run();
@@ -68,7 +69,7 @@ suite("npm run changed", { concurrency: 3, timeout: 60_000 }, () => {
   });
 
   test("a failure in the types of each side, in the lint and in a test appear in one run, each with its place", async (context) => {
-    const { write, run } = repository(context);
+    const { write, run } = repository(context, { fast: false });
     write("server/value.ts", `export const value: number = "one";\n`);
     write("web/page.ts", `export const page: number = "one";\n`);
     write("server/other.ts", "export var other = 1;\n");
@@ -99,7 +100,7 @@ suite("npm run changed", { concurrency: 3, timeout: 60_000 }, () => {
   }
 
   test("with a change only in documents, a broken type still fails the command", async (context) => {
-    const { write, run, commitAsMain } = repository(context);
+    const { write, run, commitAsMain } = repository(context, { fast: false });
     write("server/value.ts", `export const value: number = "one";\n`);
     commitAsMain();
     write("docs/plan.md", "changed\n");
@@ -118,12 +119,19 @@ suite("npm run changed", { concurrency: 3, timeout: 60_000 }, () => {
 
   for (const [moment, file] of [["before the tests", ".local/changed.txt"], ["during a test", "started"]] as const) {
     test(`a run that is stopped ${moment} fails, says it and ends its test`, async (context) => {
-      const { write, stoppedAt, exists } = repository(context);
-      write("tests/value.test.ts", `import { writeFileSync } from "node:fs";\nimport test from "node:test";\ntest("slow", async () => {\n  writeFileSync("started", "");\n  await new Promise((resolve) => setTimeout(resolve, 4000));\n  writeFileSync("ended", "");\n});\n`);
+      const { write, stoppedAt, exists, read } = repository(context);
+      write("tests/value.test.ts", `import { writeFileSync } from "node:fs";\nimport test from "node:test";\ntest("slow", async () => {\n  writeFileSync("started", String(process.pid));\n  await new Promise((resolve) => setTimeout(resolve, 10_000));\n  writeFileSync("ended", "");\n});\n`);
       const { code, answer } = await stoppedAt(file);
       assert.match(answer, /^failed: [^]*^tests: Stopped before the end$/m);
       assert.equal(code, 1);
-      await new Promise((resolve) => setTimeout(resolve, 4500));
+      if (exists("started")) {
+        const pid = Number(read("started"));
+        const limit = Date.now() + 2000;
+        while (Date.now() < limit) {
+          try { process.kill(pid, 0); } catch { break; }
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+      }
       assert.equal(exists("ended"), false);
     });
   }
