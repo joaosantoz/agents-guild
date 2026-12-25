@@ -421,8 +421,10 @@ test("the openings of a change don't turn the bot off", async (context) => {
     await place.ready();
     assert.equal(place.view().change?.kind, "done");
   }
-  place.terminals.finish(place.addressOf(), { reason: "exited", exitCode: null });
-  await place.live().look(1);
+  for (let count = 0; count < 2; count += 1) {
+    place.terminals.finish(place.addressOf(), { reason: "exited", exitCode: null });
+    await place.live().look(1);
+  }
   assert.deepEqual(place.rows("select is_on, off_reason from bot where id = 1"), [[1, null]]);
 });
 
@@ -523,6 +525,14 @@ test("a key that arrives during the last reading keeps the terminal open", async
   place.ask(sonnet);
   await place.settle();
   assert.deepEqual([place.terminals.closed, place.view().change?.kind], [[], "waiting"]);
+});
+
+test("a bot that is turned off during the reading isn't changed", async (context) => {
+  const place = await working(context);
+  place.seen.during = () => place.write("update bot set is_on = 0 where id = 1");
+  place.ask(sonnet);
+  await place.settle();
+  assert.deepEqual([place.asked, place.view().change?.kind], [[], "waiting"]);
 });
 
 test("a removed bot takes its waiting change away", async (context) => {
