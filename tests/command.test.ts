@@ -347,6 +347,7 @@ test("the instructions name the bot and a command that a shell can run", (contex
   chmodSync(path, 0o700);
   const instructions = commandInstructions("ant", path);
   assert.match(instructions, /You are ant\./);
+  assert.match(instructions, /When work that you left in the background ends, send its result with `message NAME`/);
   const [line = ""] = instructions.split("\n").filter((each) => each.includes("message list "));
   assert.equal(spawnSync("/bin/sh", ["-c", line], { encoding: "utf8" }).stdout, "message list\n");
 });
