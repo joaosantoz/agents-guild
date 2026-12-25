@@ -580,11 +580,11 @@ Right before the close, the server reads everything again, and it needs all of t
 - no work runs in the background, and the server knows that
 - the bot is the next one to go on: the team isn't paused, no change of model is running, and 20 s have passed since the last bot of that agent
 
-In doubt the question stays, and [the Inbox](#lines-of-the-inbox) has a line for that bot. "Try now" never brings the close forward.
+In doubt the question stays, and [the Inbox](#lines-of-the-inbox) has a line for that bot. A Stop on the question, or another message of the bot in doubt, is a doubt too. A paused team, a change of model and the 20 s only delay the close, so they bring no line. "Try now" never brings the close forward.
 
-**The app closes once for each refusal.** It saves `limit_closing` in the same transaction that compares the database with what was read, and closes after that. If the server stops between the two, or `hc` doesn't close the terminal, the question stays for the user. If the server stops after the close, the bot opens when it returns, because the end of that session isn't the user turning the bot off.
+**The app closes once for each refusal.** It saves `limit_closing` in the same transaction that compares the database with what was read, and closes after that. If the server stops between the two, or `hc` doesn't close the terminal in 30 s, the question stays for the user. If the server stops after the close, the bot opens when it returns, because the end of that session isn't the user turning the bot off.
 
-**The bot also opens only once.** If its terminal ends before the bot is ready, doesn't get ready in 90 s, or can't open, the bot is turned off with a line in the Inbox. Its message goes on waiting: turning the bot on goes on with it, and "Give up" ends it.
+**The bot also opens only once.** If its terminal ends before the bot is ready, its agent doesn't start in 90 s, or it can't open, the bot is turned off with a line in the Inbox. If the new terminal opens with another question, that question has its line. Its message goes on waiting: turning the bot on goes on with it, and "Give up" ends it.
 
 `hc` doesn't tell which keys were typed in a terminal outside the page. There the app sees only what changed on the screen, so an arrow pressed down and up again isn't noticed.
 

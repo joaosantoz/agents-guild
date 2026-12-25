@@ -409,7 +409,10 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
       limits: usageLimits.all,
 
-      atLimit: () => all("select id, bot from delivery where ended_ms is null and state = 'arrived' and limit_of is not null and next_ms is not null order by bot").flatMap((row) => deliveriesWhere("delivery.id = ?", Number(row["id"])).map((delivery) => ({ bot: Number(row["bot"]), delivery }))),
+      atLimit: () =>
+        all("select id, bot, exists (select 1 from session where session.id = delivery.session and held is not null) or exists (select 1 from delivery as other where other.bot = delivery.bot and other.id <> delivery.id and other.ended_ms is null and other.state <> 'waiting') as is_held from delivery where ended_ms is null and state = 'arrived' and limit_of is not null and next_ms is not null order by bot").flatMap((row) =>
+          deliveriesWhere("delivery.id = ?", Number(row["id"])).map((delivery) => ({ bot: Number(row["bot"]), delivery, isHeld: row["is_held"] === 1 })),
+        ),
 
       askToClose: (bot, choose, nowMilliseconds) =>
         inTransaction(database, () => {

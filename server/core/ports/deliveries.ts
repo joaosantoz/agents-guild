@@ -92,6 +92,8 @@ export type Delivery = {
 
 export const isWaitingAtLimit = ({ state, limit, retries }: Delivery): boolean => state === "arrived" && limit !== null && retries.nextAtMilliseconds !== null;
 
+export type AtLimit = { readonly bot: number; readonly delivery: Delivery; readonly isHeld: boolean };
+
 export type Notice = {
   readonly bot: number;
   readonly delivery: number;
@@ -219,7 +221,8 @@ export interface QueueStore {
   change(delivery: number, decide: Decide, nowMilliseconds: number): SavedChange | null;
   busy(): readonly number[];
   limits(): ReadonlyMap<string, AgentLimit>;
-  atLimit(): readonly { readonly bot: number; readonly delivery: Delivery }[];
+  // `isHeld` says that something else needs the user first: the box of that session, or another delivery that didn't end.
+  atLimit(): readonly AtLimit[];
   askToClose(bot: number, choose: (line: Line) => Change | null, nowMilliseconds: number): boolean;
   botOf(delivery: number): number | null;
   waitingAfter(delivery: number): readonly { readonly delivery: number; readonly bot: number; readonly isFromUser: boolean }[];

@@ -187,7 +187,8 @@ export function createTeamQueue({ sight, sessions, queue, delivering, terminals,
     const key = `${formatAddress(session.address)} ${session.createdAtMilliseconds}`;
     const { uses } = sight.boxOf(session);
     const saved = savedKeys.get(key);
-    if (saved?.uses === uses || (saved && status?.state !== "blocked" && now() - saved.atMilliseconds < keysSavedEvery)) return;
+    // What the terminal answers by itself comes here too, and changes no use.
+    if ((saved?.uses ?? 0) === uses || (saved && status?.state !== "blocked" && now() - saved.atMilliseconds < keysSavedEvery)) return;
     savedKeys.set(key, { uses, atMilliseconds: now() });
     sessions.saveKeys(session, now());
   }

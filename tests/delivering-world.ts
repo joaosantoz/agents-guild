@@ -34,7 +34,7 @@ export const failed = (isTemporary: boolean | "unknown"): Told => ({ kind: "ende
 export const limited = (untilMilliseconds: number | null, model: string | null = null): Told => ({ ...failed(true), limit: { of: model === null ? "account" : "model", model, untilMilliseconds } }) as Told;
 export const interrupted: Told = { kind: "ended", how: "interrupted", reason: null, isTemporary: false };
 
-const settle = async () => {
+const settleOnce = async () => {
   for (let count = 0; count < 30; count += 1) await new Promise((resolve) => setImmediate(resolve));
 };
 
@@ -67,6 +67,15 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   const broken = { conversations: false };
   const during = { read: (): unknown => null, search: (): unknown => null };
   const files: { digestOf: (folder: string) => string | null | Promise<string | null> } = { digestOf: () => null };
+  // The folders are real, so their answer can take longer than the turns of the event loop that are waited for.
+  const asked = new Set<Promise<unknown>>();
+  const settle = async () => {
+    await settleOnce();
+    while (asked.size) {
+      await Promise.allSettled(asked);
+      await settleOnce();
+    }
+  };
   const timers = new Set<{ readonly at: number; readonly run: () => void }>();
   let marks = 0;
   let team: OpenTeam | null = null;
@@ -142,7 +151,14 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     team = await openTeam({ rules, folder: join(folder, "team"), now: () => clock.now });
     const { id, store, sessions, queue } = team;
     const agent = createClaude(["claude"]);
-    const folders = { ...createFolders(), digestOf: async (place: string) => files.digestOf(place) };
+    const real = createFolders();
+    const realPath = (place: string) => {
+      const answer = real.realPath(place);
+      asked.add(answer);
+      void answer.catch(() => undefined).then(() => asked.delete(answer));
+      return answer;
+    };
+    const folders = { ...real, realPath, digestOf: async (place: string) => files.digestOf(place) };
     const programs = new Map([["claude", { agent, conversations }]]);
     const live = createSessions({ team: id, store, sessions, terminals, folders, agents: [agent], programs, now: () => clock.now, newConversation: () => assert.fail() });
     liveSessions = live;

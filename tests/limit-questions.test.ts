@@ -7,6 +7,8 @@ import { complete, deliveringWorld, limited } from "./delivering-world.ts";
 const second = 1000;
 const minute = 60 * second;
 const hour = 60 * minute;
+// Longer than the 3 minutes and than the time until the next check.
+const wellAfter = 10 * minute;
 const question = ["❯ please work", "  ⎿  You've hit your weekly limit · resets Dec 28 at 4:34am (America/Sao_Paulo)", "", "─────────", "  What do you want to do?", "", "  ❯ 1. Stop and wait for limit to reset", "    2. Wait here, then continue automatically at Dec 28 at 4:34am", "", "  enter to confirm · esc to cancel", ""].join("\n");
 type World = Awaited<ReturnType<typeof deliveringWorld>>;
 
@@ -86,7 +88,7 @@ for (const [name, happen] of doubts) {
     const { world, until } = await asking(context);
     await advanceTo(world, until);
     happen(world);
-    await advanceTo(world, until + hour);
+    await advanceTo(world, until + wellAfter);
     assert.deepEqual([world.terminals.closed, world.limitQuestions().willClose(1)], [[], false]);
   });
 }
@@ -102,7 +104,7 @@ test("a key in the question holds the close, also when the server starts again",
   world.uses.clear();
   await world.start();
   world.limitQuestions().start();
-  await advanceTo(world, until + hour);
+  await advanceTo(world, until + wellAfter);
   assert.deepEqual([world.terminals.closed, world.limitQuestions().willClose(1)], [[], false]);
 });
 
@@ -110,7 +112,7 @@ test("a key during the last reading holds the close", async (context) => {
   const { world, until, first } = await asking(context);
   await advanceTo(world, until + 2 * minute);
   world.during.read = () => world.uses.set(first, (world.uses.get(first) ?? 0) + 1);
-  await advanceTo(world, until + hour);
+  await advanceTo(world, until + wellAfter);
   assert.deepEqual(world.terminals.closed, []);
 });
 
@@ -127,10 +129,97 @@ test("a click of Try now before the hour doesn't close the question", async (con
   assert.deepEqual(world.terminals.closed, []);
 });
 
+test("an hour that changes during the last reading holds the close until the new one", async (context) => {
+  const { world, until, first } = await asking(context);
+  await advanceTo(world, until + 2 * minute);
+  world.during.read = () => world.write(`update delivery set limit_until_ms = ${until + hour}`);
+  await advanceTo(world, until + wellAfter);
+  assert.deepEqual(world.terminals.closed, []);
+  await advanceTo(world, closesAt(until + hour));
+  assert.deepEqual(world.terminals.closed, [first]);
+});
+
+test("a question of the terminal that opened after the close is of the user, and its answer lets the turn go on", async (context) => {
+  const { world, until } = await asking(context);
+  await advanceTo(world, closesAt(until));
+  assert.equal(world.terminals.closed.length, 1);
+  ask(world);
+  await world.advance(10 * minute);
+  assert.deepEqual([world.limitQuestions().willClose(1), world.terminals.closed.length, isOn(world), sentTo(world, 1)], [false, 1, true, 0]);
+  await isSeen(world, "idle");
+  await world.advance(30 * second);
+  assert.equal(sentTo(world, 1), 1);
+});
+
+test("a permission right after the bot went on is of the user", async (context) => {
+  const { world, until } = await asking(context);
+  await advanceTo(world, closesAt(until));
+  await isSeen(world, "idle");
+  await world.advance(30 * second);
+  world.receives(1);
+  await world.look(1);
+  ask(world, 1, "Do you want to proceed?");
+  await world.advance(5 * second);
+  assert.equal(world.limitQuestions().willClose(1), false);
+});
+
+test("a Stop on the question and another message in doubt leave it to the user", async (context) => {
+  const { world, until } = await asking(context, [1, 2]);
+  world.write("update session set held = 'stopped' where bot = 1");
+  world.fromUser("in doubt", 2);
+  world.write("insert into session (bot, opened_ms, ended_ms) values (2, 1, 2)");
+  world.write("insert into mark (text, delivery, kind, sending_ms) select 'other', id, 'message', 1 from delivery where bot = 2 and state = 'waiting'");
+  world.write("update delivery set state = 'unconfirmed', mark = 'other', sending_ms = 1, reason = 'no proof that it arrived', session = (select id from session where bot = 2 and ended_ms is not null) where bot = 2 and state = 'waiting'");
+  await advanceTo(world, until + wellAfter);
+  assert.deepEqual([world.terminals.closed, world.limitQuestions().willClose(1), world.limitQuestions().willClose(2)], [[], false, false]);
+});
+
+test("a paused team only delays the close, so the question isn't of the user", async (context) => {
+  const { world, until } = await asking(context);
+  world.queue().pause();
+  await advanceTo(world, until + wellAfter);
+  assert.equal(world.limitQuestions().willClose(1), true);
+});
+
+test("what the terminal answers by itself isn't a key", async (context) => {
+  const { world, until, first } = await asking(context);
+  world.queue().typed(world.terminals.records.find(({ isLive }) => isLive)?.session ?? assert.fail());
+  assert.deepEqual(world.rows("select used_ms from session where bot = 1"), [[null]]);
+  await advanceTo(world, closesAt(until));
+  assert.deepEqual(world.terminals.closed, [first]);
+});
+
+test("a terminal that hc ends late after the close opens the bot again", async (context) => {
+  const { world, until, first } = await asking(context);
+  world.terminals.ignoresClose = true;
+  await advanceTo(world, closesAt(until));
+  await world.advance(10 * second);
+  assert.equal(world.rows("select limit_closing from delivery").flat()[0], "closing");
+  world.terminals.finish(first, { reason: "killed", exitCode: null });
+  await world.sessions().look(1);
+  assert.deepEqual([isOn(world), world.terminals.opened.length], [true, 1]);
+});
+
+test("a click of Try now on two bots doesn't close them together", async (context) => {
+  const { world, until } = await asking(context, [1, 2]);
+  assert.deepEqual([world.queue().tryNow(1), world.queue().tryNow(2)], [true, true]);
+  await advanceTo(world, closesAt(until));
+  assert.equal(world.terminals.closed.length, 1);
+});
+
+test("a conversation that can't be read after the bot is on again lets no new message pass", async (context) => {
+  const { world } = await asking(context);
+  world.fromUser("later", 1);
+  world.broken.conversations = true;
+  await turnedOffAndOn(world);
+  await world.advance(minute);
+  assert.deepEqual([world.states(), sentTo(world, 1)], [["arrived", "waiting"], 0]);
+});
+
 test("a paused team closes nothing until it goes on", async (context) => {
   const { world, until, first } = await asking(context);
   world.queue().pause();
-  await advanceTo(world, until + hour);
+  await advanceTo(world, until + wellAfter);
   assert.deepEqual(world.terminals.closed, []);
   world.queue().goOn();
   await world.advance(10 * second);
@@ -140,7 +229,7 @@ test("a paused team closes nothing until it goes on", async (context) => {
 test("a change of model that began holds the close", async (context) => {
   const { world, until } = await asking(context);
   world.write("insert into model_change (bot, request, model, effort, accepts, works, asked_ms, step_ms, state) values (1, '00000000-0000-4000-8000-000000000001', 'a', 'b', 'wait', '[]', 1, 1, 'asking')");
-  await advanceTo(world, until + hour);
+  await advanceTo(world, until + wellAfter);
   assert.deepEqual(world.terminals.closed, []);
 });
 
@@ -256,7 +345,7 @@ test("a bot turned off and on during the wait keeps its turn, before its new mes
 test("a bot that is off keeps waiting after the hour, and Give up ends it", async (context) => {
   const { world, until } = await asking(context);
   await world.sessions().turnOff(1);
-  await advanceTo(world, until + hour);
+  await advanceTo(world, until + wellAfter);
   await world.look(1);
   assert.deepEqual(world.states(), ["arrived"]);
   assert.equal(world.queue().giveUp(1), true);
@@ -266,14 +355,14 @@ test("a bot that is off keeps waiting after the hour, and Give up ends it", asyn
 test("somebody who wrote in the conversation while the bot was off ends the wait", async (context) => {
   const { world, until } = await asking(context);
   await turnedOffAndOn(world, () => world.tell(1, { kind: "received", text: "by hand" }));
-  await advanceTo(world, until + hour);
+  await advanceTo(world, until + wellAfter);
   assert.deepEqual([world.states(), sentTo(world, 1)], [["failed"], 0]);
 });
 
 test("a bot that opened in another conversation doesn't go on with the turn that waited", async (context) => {
   const { world, until } = await asking(context);
   await turnedOffAndOn(world, () => world.write("update session set conversation = 'another'"));
-  await advanceTo(world, until + hour);
+  await advanceTo(world, until + wellAfter);
   assert.deepEqual([world.states(), sentTo(world, 1)], [["failed"], 0]);
 });
 
@@ -305,6 +394,7 @@ test("Claude Code's question is recognized only as it opens", () => {
   const isQuestion = (screen: string) => isLimitQuestion?.(screen);
   assert.equal(isQuestion(question), true);
   assert.equal(isQuestion(question.replace(/ {4}2\..*\n/, "")), true);
-  const others = [question.replace("Stop and wait for limit to reset", "Upgrade"), question.replace("enter to confirm · esc to cancel", ""), question.replace("What do you want to do?", "What now?"), `${question}❯ `, ""];
+  const alone = question.replace(/ {4}2\..*\n/, "").replace("❯ 1.", "  1.");
+  const others = [alone, question.replace("Stop and wait for limit to reset", "Upgrade"), question.replace("enter to confirm · esc to cancel", ""), question.replace("What do you want to do?", "What now?"), `${question}❯ `, ""];
   assert.deepEqual(others.map(isQuestion), others.map(() => false));
 });

@@ -1,4 +1,4 @@
-import { type Delivery, isWaitingAtLimit, type QueueStore } from "../ports/deliveries.ts";
+import { type AtLimit, type Delivery, isWaitingAtLimit, type QueueStore } from "../ports/deliveries.ts";
 import type { SessionBot, SessionStore } from "../ports/sessions.ts";
 import type { Session, Terminal, Terminals } from "../ports/terminals.ts";
 import type { BackgroundFollower } from "./background.ts";
@@ -13,6 +13,8 @@ import { graceMilliseconds } from "./usage-limits.ts";
 
 const lookInterval = 5000;
 const checkAgain = 60_000;
+// hc can end a terminal some time after it was asked to.
+const longestClose = 30_000;
 
 export type LimitQuestionsOptions = {
   readonly sight: SightOptions;
@@ -31,7 +33,7 @@ export type LimitQuestionsOptions = {
 };
 
 export type LimitQuestions = {
-  // False when only the user can answer the question that is open in the terminal of this bot.
+  // True only while the app expects to close the question that is open in the terminal of this bot. Otherwise it is of the user.
   readonly willClose: (bot: number) => boolean;
   readonly start: () => void;
   readonly stop: () => void;
@@ -47,6 +49,8 @@ const wasTyped = ({ session }: SessionBot, { limit }: Delivery): boolean => (ses
 export function followLimitQuestions({ sight, queue, sessions, live, background, terminals, listed, isConnected, now, after, onChange, onSettled, onError }: LimitQuestionsOptions): LimitQuestions {
   const checks = new Map<number, Checked>();
   const running = new Set<number>();
+  const closing = new Map<number, { readonly session: number; readonly sinceMilliseconds: number }>();
+  const told = new Map<number, boolean>();
   const reader = createTurnReader(now);
   let isStopped = false;
   let cancel: (() => void) | null = null;
@@ -82,7 +86,7 @@ export function followLimitQuestions({ sight, queue, sessions, live, background,
     const terminal = await terminals.read(known.address);
     const seen = seenIn({ ...sight, isAtRest: () => false }, bot, terminal);
     if (!agent.isLimitQuestion(screen) || !terminal?.isLive || !seen || seen.status !== "blocked" || terminal.status?.blockedKind === "permission") return null;
-    return seen.terminal || seen.hasTypedText || seen.wasStopped || usesOf(known) !== uses ? null : { seen, uses };
+    return seen.terminal || seen.hasTypedText || seen.wasStopped ? null : { seen, uses };
   }
 
   async function close(bot: SessionBot, known: Session, { id }: Delivery, { seen, uses }: Reading): Promise<void> {
@@ -90,18 +94,28 @@ export function followLimitQuestions({ sight, queue, sessions, live, background,
       const { open } = line;
       const present = sessions.bot(bot.id);
       if (open?.id !== id || !present || wasTyped(present, open) || usesOf(known) !== uses || !isAfterTheHour(open)) return null;
-      const isItsTurn = chooseDelivery(line, { ...seen, status: "done" }, "", now()).claimed?.delivery.id === id;
+      // After a click of "Try now" too, the bots close 20 s apart.
+      const spaced = { ...line, open: { ...open, limit: open.limit && { ...open.limit, next: "hour" as const } } };
+      const isItsTurn = chooseDelivery(spaced, { ...seen, status: "done" }, "", now()).claimed?.delivery.id === id;
       return isItsTurn ? afterEvent(open, { kind: "questionClosing", session: seen.session }, now()) : null;
     }, now());
     if (!isAsked) return;
+    closing.set(bot.id, { session: seen.session, sinceMilliseconds: now() });
+    checks.delete(bot.id);
     await live.closeOfChange(bot.id, seen.session);
     await live.look(bot.id);
     onSettled(bot.id);
   }
 
+  const isClosing = (bot: number, session: number | null): boolean => {
+    const last = closing.get(bot);
+    return last !== undefined && last.session === session && now() - last.sinceMilliseconds < longestClose;
+  };
+
   // The server stopped after it saved that it would close, or hc didn't close. It is one try, so the question stays.
   async function followClosing(bot: SessionBot, delivery: Delivery): Promise<void> {
     const session = bot.session;
+    if (isClosing(bot.id, session?.id ?? null)) return;
     if (session?.id !== delivery.session) {
       if (live.stateOf(bot.id, terminalOf(bot, listed()))?.kind === "notStarted") await live.turnOffAtLimit(bot.id);
       return;
@@ -116,7 +130,7 @@ export function followLimitQuestions({ sight, queue, sessions, live, background,
     return now() - last.atMilliseconds < checkAgain && !(isTime && last.willClose);
   }
 
-  async function look(id: number, delivery: Delivery): Promise<void> {
+  async function look({ bot: id, delivery, isHeld }: AtLimit): Promise<void> {
     const bot = sessions.bot(id);
     const { limit } = delivery;
     if (!bot?.isOn || !limit || !isWaitingAtLimit(delivery)) return;
@@ -127,22 +141,39 @@ export function followLimitQuestions({ sight, queue, sessions, live, background,
     const isTime = isAfterTheHour(delivery);
     if (isChecked(id, delivery, uses, isTime)) return;
     const save = (willClose: boolean) => checks.set(id, { refusedAtMilliseconds: limit.refusedAtMilliseconds, willClose, uses, atMilliseconds: now() });
-    save(false);
-    const reading = limit.untilMilliseconds === null || limit.question ? null : await readQuestion(bot, known, delivery);
+    const reading = isHeld || limit.untilMilliseconds === null || limit.question ? null : await readQuestion(bot, known, delivery).catch((error: unknown) => {
+      save(false);
+      throw error;
+    });
     if (isStopped) return;
     save(reading !== null);
     if (reading && isTime) await close(bot, known, delivery, reading);
   }
 
-  function tryLook(bot: number, delivery: Delivery): void {
+  // Before the first look at a new question the app expects to close it, so the Inbox doesn't show a line for some seconds.
+  function isNew(bot: number): boolean {
+    const known = sessions.bot(bot)?.session?.id ?? null;
+    return isClosing(bot, known) || queue.atLimit().some((one) => one.bot === bot && !one.isHeld && one.delivery.session === known && (one.delivery.limit?.untilMilliseconds ?? null) !== null && !one.delivery.limit?.question);
+  }
+
+  const willClose = (bot: number): boolean => checks.get(bot)?.willClose ?? isNew(bot);
+
+  function tell(bot: number): void {
+    const is = willClose(bot);
+    if (told.get(bot) === is) return;
+    told.set(bot, is);
+    onChange();
+  }
+
+  function tryLook(one: AtLimit): void {
+    const { bot } = one;
     if (running.has(bot)) return;
     running.add(bot);
-    const before = checks.get(bot)?.willClose;
-    void look(bot, delivery).catch((error: unknown) => {
+    void look(one).catch((error: unknown) => {
       if (!isStopped) onError(bot, error);
     }).then(() => {
       running.delete(bot);
-      if (!isStopped && checks.get(bot)?.willClose !== before) onChange();
+      if (!isStopped) tell(bot);
     });
   }
 
@@ -152,15 +183,20 @@ export function followLimitQuestions({ sight, queue, sessions, live, background,
     if (!isConnected()) return;
     try {
       const open = queue.atLimit();
-      [...checks.keys()].filter((bot) => !open.some((one) => one.bot === bot)).forEach((bot) => checks.delete(bot));
-      open.forEach(({ bot, delivery }) => tryLook(bot, delivery));
+      [...told.keys()].filter((bot) => !open.some((one) => one.bot === bot)).forEach((bot) => {
+        checks.delete(bot);
+        closing.delete(bot);
+        tell(bot);
+        told.delete(bot);
+      });
+      open.forEach(tryLook);
     } catch (error) {
       onError(0, error);
     }
   }
 
   return {
-    willClose: (bot) => running.has(bot) || (checks.get(bot)?.willClose ?? true),
+    willClose,
     start: lookAtAll,
     stop: () => {
       isStopped = true;
