@@ -304,6 +304,7 @@ test("a subagent that works again with the same identifier gives each of its tex
   await again.goesOn(1, began("a"), work("a"), reply("And again"), complete);
   await again.goesOn(1, began("a"), reply("Final"), complete);
   assert.deepEqual([again.messages(), again.waits(), again.errors], [["Started", "Asked again", "And again", "Final"], [], []]);
+  assert.deepEqual(again.rows("select count(distinct done_ms) from left_work"), [[3]], "each wait keeps its own end");
 });
 
 test("a subagent that ended and began again inside the first answer still gives its text", async (context) => {
