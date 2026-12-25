@@ -146,7 +146,7 @@ Before you send, the page says which bots will answer. Each one spends a turn. I
 
 Each message shows the calls it made. A turn that failed has a `Call again` button. When bots call each other too many times in a row, the next call isn't made, and its line has a button to make it.
 
-When a bot answers and leaves a command or a subagent running, its message says `In the background`, with the name of the oldest one and for how long. After that work leaves the list of the bot, or when the page can't know, the message only says that a result, if there is one, is in the conversation. `Conversation` opens it. For Droid and Devin nothing appears.
+When a bot answers and leaves a command or a subagent running, its message says `In the background`, with the name of the oldest one and for how long. When that work leaves the list of the bot, or the page can't tell if it still runs, the message only says that a result, if there is one, is in the conversation. `Conversation` opens it. For Droid and Devin nothing appears.
 
 The tab shows `new` when a room has a message that you haven't seen. The page remembers the tab that was open.
 
