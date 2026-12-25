@@ -3,6 +3,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { migrate, readMigrations } from "../server/adapters/sqlite/migrations.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
+import type { LiveBot } from "../server/core/team/live.ts";
 import { linesOf } from "../server/core/team/inbox-lines.ts";
 import { createRoomsPage } from "../server/core/team/rooms-page.ts";
 import { createSearch } from "../server/core/team/search.ts";
@@ -358,6 +359,24 @@ test("a question of the command, repeated in the answer of the turn, closes in t
   assert.equal(asked().length, 0);
 });
 
+test("an answer in a thread leaves another question of the command open, and the same one of an earlier turn", async (context) => {
+  const { ask, tell, reply, receive, write, asked, rows, clock, team } = await threads(context);
+  team().rooms.createRoom({ project: 1, name: "other", members: [2] }, 1);
+  const lastMessage = () => Number(rows("select max(id) from message").flat()[0]);
+  tell(2);
+  const earlier = receive(2);
+  write(2, "@zoe which one?", { room: "other" });
+  earlier.end("PASS");
+  clock.now += 2 * hour;
+  ask("@biscuit x");
+  const turn = receive(2);
+  write(2, "@zoe another?");
+  turn.end("Done\n\n@zoe which one?");
+  assert.equal(asked().length, 3);
+  reply("the first", lastMessage());
+  assert.deepEqual(asked().map(([paragraph]) => paragraph), ["@zoe which one?", "@zoe another?"]);
+});
+
 test("the Inbox gives the thread of a question and of a failed call, with one line for each place", async (context) => {
   const { reply, ask, receive, team, rows } = await threads(context);
   reply("@biscuit x");
@@ -368,14 +387,16 @@ test("the Inbox gives the thread of a question and of a failed call, with one li
   const [first, second] = team().inbox.calls();
   assert.deepEqual([first?.place, second?.place].map((place) => place?.kind === "room" && [place.room, place.thread, place.message]), [[1, 2, numberOf("@zoe in the thread?")], [1, undefined, numberOf("@zoe in the room?")]]);
   assert.ok(second && !("thread" in second.place));
-  const lines = linesOf({ team: { bots: [], queue: { bots: [] } }, calls: team().inbox.calls(), runQuestions: [], troubles: team().inbox.troubles(1), questions: [], areQuestionsKnown: true, shown: ({ paragraph }) => paragraph });
-  assert.equal(lines.length, 2);
+  const pebble = { id: 3, project: 1, name: "pebble", agent: "claude", folder: "/t", state: { kind: "ready" }, address: "t3", oldTerminal: null } as unknown as LiveBot;
+  const lines = () => linesOf({ team: { bots: [pebble], queue: { bots: [] } }, calls: team().inbox.calls(), runQuestions: [], troubles: team().inbox.troubles(1), questions: [], areQuestionsKnown: true, shown: ({ paragraph }) => paragraph });
+  assert.equal(lines().length, 2);
   assert.equal(team().inbox.closeCall(first?.id ?? 0, 1), "closed");
   assert.deepEqual(team().inbox.calls().map(({ id }) => id), [second.id]);
   reply("@pebble z");
   receive(3).fail();
   const [failed] = team().inbox.troubles(1).ended;
   assert.deepEqual([failed?.room, failed?.thread, failed?.message], [1, 2, numberOf("@pebble z")]);
+  assert.deepEqual(lines().flatMap((line) => (line.kind === "failed" ? line.failures.map(({ room, thread }) => [room, thread]) : [])), [[1, 2]]);
 });
 
 test("an answer in a thread closes the question of its first message, and no other of the room", async (context) => {
