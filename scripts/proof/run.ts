@@ -5,9 +5,10 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Answer, answerOfRepeat, answerOfRules, problemBefore, type Ran, type Verdict, verdictOf } from "./answer.ts";
 import { broken, isPageTest, type Repeat, type Request, requestOf, type Rule } from "./request.ts";
-import { runPageTest, runTest } from "./runs.ts";
+import { problemInCode, runPageTest, runTest } from "./runs.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
+const lastStart = Date.now() + 600_000;
 
 async function inTurns<Item, Result>(items: readonly Item[], work: (item: Item) => Promise<Result>): Promise<readonly Result[]> {
   const results: Result[] = [];
@@ -35,12 +36,16 @@ async function inCopy<Result>(work: (folder: string) => Promise<Result>): Promis
 const keyOf = ({ test, name }: Rule) => JSON.stringify([test, name]);
 
 async function prove(rule: Rule, before: Ran | undefined): Promise<Verdict> {
+  if (Date.now() > lastStart) return { rule, state: "error", reason: "there was no time left to run it" };
   const problem = before ? problemBefore(before) : "the test didn't run without the change";
   if (problem !== null) return { rule, state: "error", reason: problem };
   return inCopy(async (folder) => {
     const file = join(folder, rule.file);
     try {
-      writeFileSync(file, broken(readFileSync(file, "utf8"), rule));
+      const changed = broken(readFileSync(file, "utf8"), rule);
+      const mistake = problemInCode(rule.file, changed);
+      if (mistake !== null) return { rule, state: "error", reason: `the changed file isn't valid code: ${mistake}` };
+      writeFileSync(file, changed);
     } catch (error) {
       return { rule, state: "error", reason: (error as Error).message };
     }
@@ -56,11 +61,13 @@ async function answerRules(rules: readonly Rule[]): Promise<Answer> {
 
 async function answerRepeat(repeat: Repeat): Promise<Answer> {
   if (isPageTest(repeat.test)) return answerOfRepeat(repeat, await runPageTest(root, repeat));
-  return answerOfRepeat(repeat, await inTurns(Array.from({ length: repeat.times }), () => runTest(root, repeat.test, repeat.name)));
+  const runs = await inTurns(Array.from({ length: repeat.times }), async () => (Date.now() > lastStart ? [] : [await runTest(root, repeat.test, repeat.name)]));
+  return answerOfRepeat(repeat, runs.flat());
 }
 
 const answer = (request: Request) => ("rules" in request ? answerRules(request.rules) : answerRepeat(request.repeat));
 
 const { passes, lines } = await answer(requestOf(process.env.PROOF ?? ""));
 lines.forEach((line) => console.log(`proof: ${line}`));
-process.exitCode = passes ? 0 : 1;
+// A test can leave something open that would hold this process.
+process.exit(passes ? 0 : 1);

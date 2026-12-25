@@ -7,7 +7,7 @@ import { suite, test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { answerOfRepeat, answerOfRules, type Ran, verdictOf } from "../scripts/proof/answer.ts";
 import { broken, requestOf } from "../scripts/proof/request.ts";
-import { runsOfReport } from "../scripts/proof/runs.ts";
+import { problemInCode, runsOfReport } from "../scripts/proof/runs.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const rule = { file: "server/value.ts", old: "1", new: "2", test: "tests/value.test.ts", name: "maple" };
@@ -70,6 +70,17 @@ test("the report of the page tests gives one result for each time, only of the n
   assert.deepEqual(runsOfReport(report, "maple"), [ran({ passed: 1 }), ran({ failed: 1 }), ran({ failed: 1 }), ran({ skipped: 1 })]);
 });
 
+test("a changed file that isn't code is found, also when only Node refuses it, and types aren't a mistake", () => {
+  const good = `import type { A } from "./gone.ts";\nexport const a: A = await one(1);\n`;
+  assert.equal(problemInCode("server/a.ts", good), null);
+  assert.equal(problemInCode("web/A.vue", `<script setup lang="ts">\n${good.replace("export ", "")}</script>\n<template><p>one</p></template>`), null);
+  assert.equal(problemInCode("docs/plan.md", "= = 1"), null);
+  assert.ok(problemInCode("server/a.ts", `import { a } from "./a.ts" = = 1;`));
+  assert.match(problemInCode("server/a.ts", "const a = 1;\nconst a = 2;") ?? "", /already been declared/);
+  assert.ok(problemInCode("web/A.vue", `<script setup lang="ts">const a = = 1;</script>`));
+  assert.ok(problemInCode("web/A.vue", "<template><p>one</template"));
+});
+
 function repository(context: TestContext) {
   const place = realpathSync(mkdtempSync(join(tmpdir(), "agents-guild-proof-test-")));
   const folder = join(place, "code");
@@ -106,7 +117,8 @@ test("skipped", { skip: true }, () => {});
   return { place, folder, write, git, run };
 }
 
-const onGitHub = (context: TestContext, request: unknown) => repository(context).run("scripts/proof/run.ts", [], { PROOF: JSON.stringify(request) });
+const answerOf = ({ code, lines }: { readonly code: number | null; readonly lines: readonly string[] }) => ({ code, lines: lines.filter((line) => line.startsWith("proof: ")) });
+const onGitHub = (context: TestContext, request: unknown) => repository(context).run("scripts/proof/run.ts", [], { PROOF: JSON.stringify(request) }).then(answerOf);
 
 suite("npm run proof", { concurrency: 3, timeout: 60_000 }, () => {
   test("each rule is broken in a copy of its own, and each kind of problem appears apart", async (context) => {
@@ -130,14 +142,39 @@ suite("npm run proof", { concurrency: 3, timeout: 60_000 }, () => {
       "proof: error: 7. server/value.ts: 1: the test already fails without the change",
       "proof: error: 8. server/value.ts: 1: the test is skipped on GitHub",
     ]);
-    assert.match(lines[7] ?? "", /^proof: error: 9\. .*the test didn't run with the change: .*SyntaxError/);
+    assert.match(lines[7] ?? "", /^proof: error: 9\. .*the changed file isn't valid code: /);
     assert.equal(code, 1);
+  });
+
+  test("a syntax error in a file that another process or the test itself loads is an error", async (context) => {
+    const { write, run, git } = repository(context);
+    write("tests/late.test.ts", `import assert from "node:assert/strict";\nimport { execFileSync } from "node:child_process";\nimport test from "node:test";\ntest("process", () => void execFileSync(process.execPath, ["server/value.ts"], { stdio: "ignore" }));\ntest("import", async () => assert.equal((await import("../server/value.ts")).value, 1));\n`);
+    git("add", ".");
+    const { code, lines } = answerOf(await run("scripts/proof/run.ts", [], { PROOF: JSON.stringify(["process", "import"].map((name) => ({ ...rule, old: "value = 1", new: "value = = 1", test: "tests/late.test.ts", name }))) }));
+    assert.equal(lines[0], "proof: 2 rules: 0 noticed, 0 not noticed, 2 with an error");
+    assert.equal(code, 1);
+  });
+
+  test("a rule that leaves something open doesn't hide the answer of the others", async (context) => {
+    const { write, run, git } = repository(context);
+    write("tests/open.test.ts", `import { createServer } from "node:http";\nimport test from "node:test";\nimport { value } from "../server/value.ts";\ntest("opens", () => { if (value !== 1) createServer().listen(0); });\n`);
+    git("add", ".");
+    const { code, lines } = answerOf(await run("scripts/proof/run.ts", [], { PROOF: JSON.stringify([{ ...rule, old: "value = 1", new: "value = 2", test: "tests/open.test.ts", name: "opens" }, rule]) }));
+    assert.deepEqual([code, lines], [1, ["proof: 2 rules: 1 noticed, 1 not noticed, 0 with an error", "proof: not noticed: 1. server/value.ts: value = 1 (opens)"]]);
+  });
+
+  test("a file that never ends is stopped at its limit, and its process ends", async (context) => {
+    const { folder, write, run } = repository(context);
+    write("tests/stuck.test.ts", `import { writeFileSync } from "node:fs";\nimport test from "node:test";\nwriteFileSync("pid", String(process.pid));\ntest("stuck", () => { for (;;); });\n`);
+    write("scripts/stuck.ts", `import { runTest } from "./proof/runs.ts";\nconsole.log((await runTest(${JSON.stringify(folder)}, "tests/stuck.test.ts", "stuck", 1500)).problem);\nprocess.exit();\n`);
+    assert.deepEqual((await run("scripts/stuck.ts", [], {})).lines, ["it didn't end in 1.5 seconds"]);
+    assert.throws(() => process.kill(Number(readFileSync(join(folder, "pid"), "utf8")), 0), /ESRCH/);
   });
 
   test("a repeated test runs as many times as asked", async (context) => {
     const { folder, write, run } = repository(context);
     write("tests/count.test.ts", `import assert from "node:assert/strict";\nimport { mkdirSync, readdirSync, writeFileSync } from "node:fs";\nimport test from "node:test";\ntest("counts", () => {\n  writeFileSync(\`ran-\${process.pid}\`, "");\n  try { mkdirSync("first"); } catch { return; }\n  assert.fail("the first time");\n});\n`);
-    const { code, lines } = await run("scripts/proof/run.ts", [], { PROOF: JSON.stringify({ repeat: { test: "tests/count.test.ts", name: "counts", times: 6 } }) });
+    const { code, lines } = answerOf(await run("scripts/proof/run.ts", [], { PROOF: JSON.stringify({ repeat: { test: "tests/count.test.ts", name: "counts", times: 6 } }) }));
     assert.deepEqual([code, lines], [1, ["proof: counts: 1 of 6 failed"]]);
     const count = execFileSync("ls", [folder], { encoding: "utf8" }).split("\n").filter((name) => name.startsWith("ran-")).length;
     assert.equal(count, 6);
