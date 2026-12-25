@@ -426,3 +426,45 @@ test("a new card whose epic was removed keeps its texts, loses the epic and says
   void model.create();
   assert.deepEqual(sent("create").map(([, body]) => (body as { epic: number | null }).epic), [5, 5, null]);
 });
+
+test("a move ends with the list that has the card in its new place, also when a notice of the server reads the board again", async () => {
+  const { model, calls, last } = board();
+  void model.show(1);
+  await last("list").answer(done({ ...lines, lines: [card(1)] }));
+  let hasEnded = false;
+  const moving = model.move(1, { place: "todo", before: null }).then(() => (hasEnded = true));
+  await last("act").answer(done({ card: card(1, { place: "todo", version: 2 }) }));
+  void model.show(1);
+  const [ofMove, ofNotice] = calls.filter(({ name }) => name === "list").slice(-2);
+  const moved = done({ ...lines, lines: [card(1, { place: "todo", version: 2 })] });
+  await ofMove?.answer(moved);
+  assert.equal(hasEnded, false);
+  await ofNotice?.answer(moved);
+  await moving;
+  assert.equal(model.list.value?.lines[0]?.place, "todo");
+});
+
+test("a move ends when the project changes, without waiting for the board of the other one", async () => {
+  const { model, calls, last } = board();
+  void model.show(1);
+  await last("list").answer(done({ ...lines, lines: [card(1)] }));
+  const moving = model.move(1, { place: "todo", before: null });
+  await last("act").answer(done({ card: card(1, { place: "todo", version: 2 }) }));
+  const ofMove = last("list");
+  void model.show(2);
+  await ofMove.answer(done(lines));
+  await moving;
+  assert.equal(calls.at(-1)?.given[0], 2);
+  assert.equal(model.list.value, null);
+});
+
+test("the reason why a manager wasn't changed stays when a notice of the server reads the board again", async () => {
+  const { model, calls, last } = board();
+  void model.show(1);
+  await last("list").answer(done(lines));
+  void model.setManager(3, true);
+  await last("setManager").answer({ kind: "refused", code: "bot_not_found", message: "This bot was removed." });
+  void model.show(1);
+  for (const { answer: answerList } of calls.filter(({ name }) => name === "list").slice(-2)) await answerList(done(lines));
+  assert.equal(model.listProblem.value, "This bot was removed.");
+});

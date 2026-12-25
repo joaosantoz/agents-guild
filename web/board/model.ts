@@ -74,6 +74,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
   const leftOpen = new Map<number, number>();
   let doneShown = doneShownFirst;
   let listRead = 0;
+  let newestListRead = Promise.resolve();
   let cardRead = 0;
   let isLast = alwaysLast;
   const sentCards = new Map<number, Written>();
@@ -122,13 +123,20 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     }
   }
 
-  async function readList(): Promise<void> {
+  // Who waits for a read finds the newest list: a read that a newer one replaced ends together with it.
+  function readList(): Promise<void> {
+    newestListRead = askForList();
+    return newestListRead;
+  }
+
+  async function askForList(): Promise<void> {
     const ofProject = project.value;
     if (ofProject === null) return;
     listRead += 1;
     const current = listRead;
     const sent = await requests.list(ofProject, doneShown);
-    if (current !== listRead || project.value !== ofProject) return;
+    if (project.value !== ofProject) return;
+    if (current !== listRead) return newestListRead;
     listProblem.value = sent.kind === "done" ? "" : "The board can't be read now.";
     if (sent.kind === "done") list.value = sent.answer;
   }
