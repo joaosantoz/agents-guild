@@ -4,7 +4,7 @@ import { isInTheWay, mostFailures } from "./check-runs.ts";
 
 export type CheckSight = Pick<CheckRunner, "path" | "limitMilliseconds"> & { readonly oldProcesses: () => readonly OldProcess[] };
 
-const commandOf = ({ check, command, folder }: SavedCheckRun) => ({ check, command, folder });
+const commandOf = ({ check, command, folder, isWorktree }: SavedCheckRun) => ({ check, command, folder, isWorktree });
 
 // Before a command begins it can leave nothing open. After that, only a count of 0 says that everything ended.
 const mayBeOpen = ({ startedAtMilliseconds, left }: SavedCheckRun): boolean => startedAtMilliseconds !== null && left !== 0;
@@ -38,5 +38,5 @@ export function stateOfCheckRun(saved: SavedCheckRun, sight: CheckSight) {
   if (how.state === "passed") return { kind: "donePassed", endedAtMilliseconds, check: runOf(saved), result } as const;
   if (how.state !== "did not run") return { kind: how.state === "cut" ? "checkCut" : "checkStopped", endedAtMilliseconds, check: commandOf(saved), mayBeOpen: mayBeOpen(saved), result } as const;
   const reason = how.ending === "command not found" ? ({ kind: "commandNotFound", path: sight.path, output: saved.output, mayBeOpen: mayBeOpen(saved) } as const) : ({ kind: reasons[how.ending] } as const);
-  return { kind: "checkDidNotRun", endedAtMilliseconds, reason, result } as const;
+  return { kind: "checkDidNotRun", endedAtMilliseconds, reason, worktree: saved.isWorktree ? saved.folder : null, result } as const;
 }

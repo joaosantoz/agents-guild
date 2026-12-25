@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { WaitedCardView } from "../contract/board.ts";
-import { listedKeys, nextStartTexts, waitedByText, waitedStateText, waitRefusal, wantedCard } from "../web/board/wait-list.ts";
+import { hasMoved, listedKeys, namesCard, nextStartTexts, waitedByText, waitedStateText, waitRefusal, wantedCard } from "../web/board/wait-list.ts";
 import { waitText, withoutText } from "../web/board/wait-text.ts";
 
 const lines = [{ number: 1, title: "Paint the wall", place: "todo" }, { number: 2, title: "Same", place: "todo" }, { number: 3, title: "same", place: "done" }, { number: 4, title: "12", place: "todo" }, { number: 5, title: "Mine", place: "todo" }] as const;
@@ -21,6 +21,15 @@ test("a card is found by its key or its whole title, also one that isn't in the 
   const already = "This card already waits for ONE-1.";
   const notFound = "No card of this project has this key or title.";
   assert.deepEqual(["ONE-5", "mine", "ONE-1", "paint the wall", "Paint", "TWO-2", "ONE-0", `ONE-${"9".repeat(20)}`].map(wanted), [itself, itself, already, already, notFound, notFound, notFound, notFound].map((problem) => ({ kind: "refused", problem })));
+});
+
+test("a key or a whole title stands for its card, also for one that can't be added", () => {
+  assert.deepEqual(["one-1", "ONE-5", "ONE-90", "1", "paint the wall", "SAME", "paint", "ONE-"].map((text) => namesCard(wanted(text))), [true, true, true, true, true, false, false, false]);
+});
+
+test("the lines moved when a card left or changed its state, and not when one entered at the end", () => {
+  const [one, two, three] = [missing(1), missing(2), missing(3)];
+  assert.deepEqual([[one, two, three], [two], [one], [one, { ...two, state: "done" as const }], [one, two]].map((after) => hasMoved([one, two], after)), [false, true, true, true, false]);
 });
 
 test("a refusal of the server names the card that was wanted, and an unknown one keeps the words of the server", () => {

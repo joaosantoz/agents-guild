@@ -15,6 +15,7 @@ export interface CheckRunner {
   readonly path: string;
   readonly limitMilliseconds: number;
   identityOf(folder: string): string | null;
+  isRepository(folder: string): boolean;
   run(request: CheckRequest, save: (process: CheckProcess) => void): RunningCheck;
   isAlive(process: CheckProcess): boolean;
 }

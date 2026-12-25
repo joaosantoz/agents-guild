@@ -10,19 +10,19 @@ const rightToLeft = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff\u{10800}-\u{10fff}
 
 export type CheckState = "ready" | "notConfirmed" | "folderChanged";
 
-export type CardCheck = Pick<SavedCheck, "id" | "command" | "folder" | "createdAtMilliseconds"> & { readonly state: CheckState };
+export type CardCheck = Pick<SavedCheck, "id" | "command" | "folder" | "allowsWorktree" | "createdAtMilliseconds"> & { readonly state: CheckState };
 
-export type CheckPlace = { readonly kind: "folder"; readonly folder: string; readonly identity: string; readonly touchesTeamData: boolean; readonly path: string } | { readonly kind: "noBot" | "folderNotFound" };
+export type CheckPlace = { readonly kind: "folder"; readonly folder: string; readonly identity: string; readonly touchesTeamData: boolean; readonly isRepository: boolean; readonly path: string } | { readonly kind: "noBot" | "folderNotFound" };
 
-export type CheckProposal = { readonly command: string; readonly folderIdentity: string; readonly seen: number | null; readonly isTeamDataConfirmed: boolean };
+export type CheckProposal = { readonly command: string; readonly folderIdentity: string; readonly seen: number | null; readonly isTeamDataConfirmed: boolean; readonly allowsWorktree: boolean };
 
-export type CheckProblem = "cardNotFound" | "noBot" | "folderNotFound" | "folderChanged" | "checkChanged" | "teamDataNotConfirmed" | "empty" | "tooLong" | "hiddenCharacter";
+export type CheckProblem = "cardNotFound" | "noBot" | "folderNotFound" | "folderChanged" | "checkChanged" | "teamDataNotConfirmed" | "notARepository" | "empty" | "tooLong" | "hiddenCharacter";
 
 export type CardChecksOptions = {
   readonly board: Pick<BoardStore, "card" | "check">;
   readonly store: CheckStore;
   readonly botsOf: (project: number) => readonly { readonly id: number; readonly folder: string }[];
-  readonly runner: Pick<CheckRunner, "identityOf" | "path">;
+  readonly runner: Pick<CheckRunner, "identityOf" | "isRepository" | "path">;
   readonly teamFolder: string;
   readonly onChange: () => void;
   readonly now: () => number;
@@ -41,7 +41,7 @@ export function stateOfCheck({ isOfThisTeam, folderIdentity }: SavedCheck, prese
   return folderIdentity === presentIdentity ? "ready" : "folderChanged";
 }
 
-const pathIn = (identity: string) => identity.slice(identity.indexOf(" ") + 1);
+export const pathIn = (identity: string) => identity.slice(identity.indexOf(" ") + 1);
 
 export function createCardChecks({ board, store, botsOf, runner, teamFolder, onChange, now }: CardChecksOptions) {
   const data = pathIn(runner.identityOf(teamFolder) ?? ` ${teamFolder}`);
@@ -55,7 +55,7 @@ export function createCardChecks({ board, store, botsOf, runner, teamFolder, onC
     if (bot === null) return { kind: "noBot" };
     if (identity === null) return { kind: "folderNotFound" };
     const folder = pathIn(identity);
-    return { kind: "folder", folder, identity, touchesTeamData: areNested(folder, data), path: runner.path };
+    return { kind: "folder", folder, identity, touchesTeamData: areNested(folder, data), isRepository: runner.isRepository(folder), path: runner.path };
   }
 
   function saved(result: ReturnType<CheckStore["save"]>): "saved" | CheckProblem {
@@ -70,12 +70,12 @@ export function createCardChecks({ board, store, botsOf, runner, teamFolder, onC
       const identity = identityFor(key, card.bot);
       const check = board.check(key);
       return {
-        check: check && { id: check.id, command: check.command, folder: check.folder, createdAtMilliseconds: check.createdAtMilliseconds, state: stateOfCheck(check, identity) },
+        check: check && { id: check.id, command: check.command, folder: check.folder, allowsWorktree: check.allowsWorktree, createdAtMilliseconds: check.createdAtMilliseconds, state: stateOfCheck(check, identity) },
         place: placeOf(card.bot, identity),
       };
     },
 
-    save(key: CardKey, { command, folderIdentity, seen, isTeamDataConfirmed }: CheckProposal): "saved" | CheckProblem {
+    save(key: CardKey, { command, folderIdentity, seen, isTeamDataConfirmed, allowsWorktree }: CheckProposal): "saved" | CheckProblem {
       const card = board.card(key);
       if (!card) return "cardNotFound";
       const place = placeOf(card.bot, identityFor(key, card.bot));
@@ -84,7 +84,8 @@ export function createCardChecks({ board, store, botsOf, runner, teamFolder, onC
       if (problem) return problem;
       if (place.identity !== folderIdentity) return "folderChanged";
       if (place.touchesTeamData && !isTeamDataConfirmed) return "teamDataNotConfirmed";
-      return saved(store.save(key, seen, { command, folder: place.folder, folderIdentity }, now()));
+      if (allowsWorktree && !place.isRepository) return "notARepository";
+      return saved(store.save(key, seen, { command, folder: place.folder, folderIdentity, allowsWorktree }, now()));
     },
 
     remove: (key: CardKey, seen: number): "saved" | CheckProblem => saved(store.save(key, seen, null, now())),

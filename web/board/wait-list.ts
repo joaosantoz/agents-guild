@@ -38,6 +38,15 @@ export function wantedCard(written: string, lines: readonly Listed[], { prefix, 
   return { kind: "card", number: found };
 }
 
+// A text that names a card, such as WEB-1, stands for it also while the list suggests WEB-10.
+export const namesCard = (wanted: Wanted): boolean => wanted.kind === "card" || (wanted.kind === "refused" && wanted.problem !== notFound);
+
+const lineOf = ({ number, state }: Pick<WaitedCardView, "number" | "state">): string => `${number} ${state}`;
+
+// Another line or another button may be under the pointer now. A card that enters at the end moves nothing.
+export const hasMoved = (before: readonly Pick<WaitedCardView, "number" | "state">[], after: readonly Pick<WaitedCardView, "number" | "state">[]): boolean =>
+  before.some((card, index) => !after[index] || lineOf(after[index]) !== lineOf(card));
+
 export function waitedStateText(card: WaitedCardView, botName: Names): string {
   if (card.state === "toConfirm") return `${botName(card.doneBy).replace(/^a /, "A ")} moved it to Done`;
   if (card.state === "missing") return card.place === "done" ? "In Done, but started again" : placeNames[card.place];

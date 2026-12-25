@@ -99,9 +99,9 @@ test("the history shows the text of the bot, a reason of the app, and nothing th
 });
 
 const done = <Answer>(answer: Answer): Sent<Answer> => ({ kind: "done", answer });
-const place = { kind: "folder", folder: "/work/maple", identity: "7 /work/maple", touchesTeamData: false, path: "/bin" } as const;
+const place = { kind: "folder", folder: "/work/maple", identity: "7 /work/maple", touchesTeamData: false, isRepository: false, path: "/bin" } as const;
 const noCheck: CheckAnswer = { check: null, place };
-const withCheck = (changes: Partial<CheckView> = {}): CheckAnswer => ({ check: { id: 5, command: "npm test", folder: "/work/maple", createdAtMilliseconds: 1, state: "ready", ...changes }, place });
+const withCheck = (changes: Partial<CheckView> = {}): CheckAnswer => ({ check: { id: 5, command: "npm test", folder: "/work/maple", allowsWorktree: false, createdAtMilliseconds: 1, state: "ready", ...changes }, place });
 
 async function opened(work: CardWork | null, history: readonly CardChangeView[] = [line(4)]) {
   const sent: { readonly action: string; readonly body: Readonly<Record<string, unknown>> }[] = [];
@@ -236,7 +236,7 @@ test("an answer goes to the question on the screen, and one for an earlier quest
   assert.deepEqual([sent.at(-1), view().answer.text], [{ action: "answer", body: { request: "id1", run: 3, question: 6, text: "White" } }, ""]);
 });
 
-const checkRun = { check: 5, command: "npm test", folder: "/work/ant", startedAtMilliseconds: 0, endedAtMilliseconds: 48_000, mayBeOpen: false, output: "1 test failed", ending: { kind: "exitCode", code: 1 } } as const;
+const checkRun = { check: 5, command: "npm test", folder: "/work/ant", isWorktree: false, startedAtMilliseconds: 0, endedAtMilliseconds: 48_000, mayBeOpen: false, output: "1 test failed", ending: { kind: "exitCode", code: 1 } } as const;
 const checkFailed = { ...by, kind: "checkFailed", failures: 4, mostFailures: 4, wasRunByUser: false, last: checkRun, result: "Done." } as const;
 const afterFailedCheck = (state: Extract<CardWork, { readonly kind: "afterFailedCheck" }>["now"]): CardWork => ({ ...by, kind: "afterFailedCheck", failures: 1, mostFailures: 4, last: checkRun, now: state });
 
@@ -307,7 +307,7 @@ test("the Check runs again with the version of the card and the command on the s
 
 test("a save gives its refusal to the dialog, or to the card when the dialog was closed, and a removal says it on the card", async () => {
   const { model, sent, server, shown: opens } = await opened(null);
-  const body = { command: "npm test", folderIdentity: place.identity, seen: null, isTeamDataConfirmed: false };
+  const body = { command: "npm test", folderIdentity: place.identity, seen: null, isTeamDataConfirmed: false, allowsWorktree: false };
   server.change = { kind: "refused", code: "check_changed", message: "It changed." };
   const saving = model.saveCheck(body, () => true);
   assert.equal(await model.saveCheck(body, () => true), null);

@@ -1,6 +1,8 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { follow } from "./proof/follow.ts";
 import { broken, requestOf } from "./proof/request.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -27,7 +29,7 @@ function pushedBranch(): string {
   return branch;
 }
 
-function main(): number {
+async function main(): Promise<number> {
   const text = textOf(process.argv.slice(2));
   const request = requestOf(text);
   if ("rules" in request) request.rules.forEach((rule) => void broken(readFileSync(`${root}${rule.file}`, "utf8"), rule));
@@ -35,14 +37,21 @@ function main(): number {
   const started = read("gh", "workflow", "run", "proof.yml", "--ref", pushedBranch(), "--raw-field", `request=${text}`);
   const [address = "", run = ""] = /https:\/\/\S+\/actions\/runs\/(\d+)/.exec(started) ?? [];
   if (run === "") throw new Error("It started, but gh didn't say which run it is. Look at the page Actions of the repository");
-  const { status } = spawnSync("gh", ["run", "watch", run, "--exit-status", "--interval", "10"], { cwd: root, stdio: "ignore" });
-  const lines = [...read("gh", "run", "view", run, "--log").matchAll(/^.*?Z proof: (.*)$/gm)].map(([, line]) => line);
+  const followed = await follow(run, { read: (...words) => read("gh", ...words), wait }).catch((error: unknown) => {
+    console.error(`GitHub started the run, so don't ask for it again: ${address}`);
+    throw error;
+  });
+  if (followed.kind === "notKnown") {
+    console.log(`not known: GitHub started the run, but doesn't show it yet. Don't ask for it again. Look at it later: ${address}`);
+    return 3;
+  }
+  const { passes, lines } = followed;
   console.log([...(lines.length > 0 ? lines : ["failed: the run ended without an answer"]), address].join("\n"));
-  return status === 0 && lines.length > 0 ? 0 : 1;
+  return passes ? 0 : 1;
 }
 
 try {
-  process.exitCode = main();
+  process.exitCode = await main();
 } catch (error) {
   const { message, stderr } = error as Error & { stderr?: string };
   console.error(`failed: ${stderr?.trim() || message}`);

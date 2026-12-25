@@ -226,7 +226,7 @@ function cardText(card: CommandCard): string {
     `Approved: ${approval ? `by ${approval.author}, ${dateOf(approval.createdAtMilliseconds)}` : "no"}`,
     ...(details === "" ? [] : ["Details:", ...block(details, "  ")]),
     ...(doneWhen === "" ? [] : ["Done when:", ...block(doneWhen, "  ")]),
-    ...(check === null ? [] : ["Check of the user, a command that must end with 0:", ...block(check.command, "  "), "It looks only at this folder, and not at a worktree:", ...block(check.folder, "  ")]),
+    ...(check === null ? [] : ["Check of the user, a command that must end with 0:", ...block(check.command, "  "), check.allowsWorktree ? "It looks at this folder, or at the worktree that you say with --worktree, if the message of the card shows it:" : "It looks only at this folder, and not at a worktree:", ...block(check.folder, "  ")]),
     ...(approval?.changedSince.length ? ["Changed since the approval:", ...approval.changedSince.flatMap(changedOf)] : []),
     "History, in UTC:",
     ...history.flatMap(historyOf),

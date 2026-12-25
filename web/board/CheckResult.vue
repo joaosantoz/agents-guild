@@ -16,7 +16,7 @@ const { shown, bot, hasTitle } = defineProps<{ readonly shown: CheckText; readon
   <p v-if="shown.warning" class="review">{{ shown.warning }}</p>
   <template v-if="shown.command !== null">
     <CommandBox :text="shown.command" label="Command of the Check" />
-    <p class="details">In {{ shown.folder }}. Work in a worktree isn't checked.</p>
+    <p class="details">{{ shown.place }}</p>
   </template>
   <details v-if="shown.output !== null" :open="shown.isOutputOpen">
     <summary>End of the output</summary>

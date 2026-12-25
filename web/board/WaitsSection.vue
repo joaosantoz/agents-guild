@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, useTemplateRef } from "vue";
 import type { CardLabel, WaitedCardView } from "../../contract/board.ts";
+import { lastChoice } from "../last-choice.ts";
 import type { BoardModel, Opened } from "./model.ts";
 import type { Names } from "./text.ts";
 import { nextStartTexts } from "./wait-list.ts";
@@ -16,15 +17,17 @@ const isLocked = computed(() => card.isSending || card.isGone);
 const notes = computed(() => nextStartTexts(card.waitsFor, card.number, prefix));
 
 async function remove({ number }: WaitedCardView): Promise<void> {
+  const isLast = lastChoice.hold();
   await model.removeWait(number);
   await nextTick();
-  field.value?.focus();
+  if (isLast()) field.value?.focus();
 }
 
 async function confirm(waited: WaitedCardView): Promise<void> {
+  const isLast = lastChoice.hold();
   await model.confirmDone(waited);
   await nextTick();
-  title.value?.focus();
+  if (isLast()) title.value?.focus();
 }
 </script>
 

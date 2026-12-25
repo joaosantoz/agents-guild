@@ -43,7 +43,7 @@ export function withoutText({ number, startsIfRemoved }: WaitedCardView, removed
 export function waitText({ work, waitsFor, nowMilliseconds }: Pick<CardAnswer, "work" | "waitsFor" | "nowMilliseconds">, prefix: string): CheckText | null {
   if (!work) return null;
   const { name } = work.bot;
-  const none = { time: null, passed: null, warning: null, path: null, command: null, folder: null, result: null, output: null, isOutputOpen: false } as const;
+  const none = { time: null, passed: null, warning: null, path: null, command: null, place: null, result: null, output: null, isOutputOpen: false } as const;
   if (work.kind === "waitEnded") return { ...none, title: "This card didn't start", time: timeText(work.endedAtMilliseconds, nowMilliseconds), tone: "error", notes: [endedWaitText(work.reason, name)] };
   if (work.kind !== "waitsForCards" && work.kind !== "waitedCardRemoved") return null;
   const left = waitsFor.filter(({ state }) => state === "missing" || state === "toConfirm").map(({ number }) => number);

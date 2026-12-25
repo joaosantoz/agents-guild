@@ -12,6 +12,7 @@ const problems: Readonly<Record<CheckProblem, Answer>> = {
   folderChanged: failure(409, "check_folder_changed", "The folder where the Check runs isn't the one that you saw. Read it again."),
   checkChanged: failure(409, "check_changed", "The Check of this card changed since you read it."),
   teamDataNotConfirmed: failure(409, "check_touches_team_data", "This folder has the data of the app, or is inside it. Confirm that the command may run there."),
+  notARepository: failure(409, "check_not_a_repository", "The folder of the bot isn't the top of a Git repository, so the Check can't allow a worktree."),
   empty: failure(400, "check_refused", "The command is empty."),
   tooLong: failure(400, "check_refused", "The command is too long."),
   hiddenCharacter: failure(400, "check_refused", "The command has a line break, two spaces in a row, a letter written from right to left, or a character that doesn't show."),
@@ -19,11 +20,13 @@ const problems: Readonly<Record<CheckProblem, Answer>> = {
 
 const notPending = failure(409, "check_not_pending", "The Check of this card doesn't wait for you.");
 const notConfirmed = failure(409, "check_not_confirmed", "Confirm the Check of this card first.");
+const worktreeNotAllowed = failure(409, "check_worktree_not_allowed", "The bot worked in a worktree, and the Check that is saved now doesn't allow one. Allow it in the Check, or send the card back.");
 const notRunning = failure(409, "check_not_running", "This Check isn't running anymore.");
 
 function refusalOf(refusal: RunAgainRefusal | { readonly kind: "cardNotFound" }): Answer {
   if (refusal.kind === "stale") return { status: 409, body: { error: { code: "stale", message: "This card changed since you read it." }, card: refusal.card } satisfies StaleCardAnswer };
   if (refusal.kind === "checkNotPending") return notPending;
+  if (refusal.kind === "worktreeNotAllowed") return worktreeNotAllowed;
   return refusal.kind === "checkNotConfirmed" ? notConfirmed : problems[refusal.kind];
 }
 
@@ -51,9 +54,9 @@ export function checkRoutes(checks: CardChecks, runs: Pick<CheckRuns, "runAgain"
   return [
     route("GET", "", answered),
     route("POST", "/save", (key, body) => {
-      const { command, folderIdentity, seen, isTeamDataConfirmed } = fieldsOf(body);
-      if (typeof command !== "string" || typeof folderIdentity !== "string" || (seen !== null && !isCount(seen)) || typeof isTeamDataConfirmed !== "boolean") return failures.invalidBody;
-      const result = checks.save(key, { command, folderIdentity, seen, isTeamDataConfirmed });
+      const { command, folderIdentity, seen, isTeamDataConfirmed, allowsWorktree } = fieldsOf(body);
+      if (typeof command !== "string" || typeof folderIdentity !== "string" || (seen !== null && !isCount(seen)) || typeof isTeamDataConfirmed !== "boolean" || typeof allowsWorktree !== "boolean") return failures.invalidBody;
+      const result = checks.save(key, { command, folderIdentity, seen, isTeamDataConfirmed, allowsWorktree });
       return result === "saved" ? answered(key) : problems[result];
     }),
     route("POST", "/remove", (key, body) => {

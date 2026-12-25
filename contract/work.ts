@@ -25,7 +25,7 @@ export type EndState = { readonly endedAtMilliseconds: number } & (
   | { readonly kind: "closedByMove"; readonly text: string | null }
 );
 
-export type CheckCommand = { readonly check: number; readonly command: string; readonly folder: string };
+export type CheckCommand = { readonly check: number; readonly command: string; readonly folder: string; readonly isWorktree: boolean };
 
 export type CheckRun = CheckCommand & { readonly startedAtMilliseconds: number; readonly endedAtMilliseconds: number; readonly mayBeOpen: boolean; readonly output: string };
 
@@ -42,7 +42,7 @@ export type CheckState =
   | { readonly kind: "afterFailedCheck"; readonly failures: number; readonly mostFailures: number; readonly last: FailedRun; readonly now: BotState }
   | { readonly kind: "checkFailed"; readonly failures: number; readonly mostFailures: number; readonly wasRunByUser: boolean; readonly last: FailedRun; readonly result: string }
   | { readonly kind: "checkCut" | "checkStopped"; readonly endedAtMilliseconds: number; readonly check: CheckCommand; readonly mayBeOpen: boolean; readonly result: string }
-  | { readonly kind: "checkDidNotRun"; readonly endedAtMilliseconds: number; readonly reason: NotRunReason; readonly result: string }
+  | { readonly kind: "checkDidNotRun"; readonly endedAtMilliseconds: number; readonly reason: NotRunReason; readonly worktree: string | null; readonly result: string }
   | { readonly kind: "donePassed"; readonly endedAtMilliseconds: number; readonly check: CheckRun; readonly result: string }
   | { readonly kind: "doneWithoutCheck"; readonly endedAtMilliseconds: number; readonly result: string };
 

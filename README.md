@@ -230,12 +230,14 @@ The command runs in the folder of the bot each time that the bot says that the c
 - **It failed:** the bot receives the end of the output and goes on working. At the fourth failure the card stops and waits for you, in the [Inbox](#inbox) too.
 - **It was interrupted, you stopped it, or it couldn't begin:** the card waits for you, because the app doesn't know the result.
 
-When the card waits for you, `Run the Check again` runs the command that is saved now, without the bot, and `Try again` sends the card to the bot once more.
+If the folder of the bot is the top of a Git repository, you can check `Also in a worktree of this repository` when you save. The bot then says with its result which worktree has the work, and the command runs there. A bot that doesn't say one is checked in its own folder, so look at the folder that the card shows, also when the Check passed. If the worktree is gone when the command is about to run, the card waits for you.
+
+When the card waits for you, `Run the Check again` runs the command that is saved now, without the bot and in the same folder or worktree, and `Try again` sends the card to the bot once more.
 
 Read these before you save one:
 
 - The command runs files that bots can change, with your access to this computer, and asks nothing.
-- It looks only at the folder of the bot. What a bot does in a worktree isn't checked.
+- It looks only at the folder of the bot, unless you check `Also in a worktree of this repository`.
 - The end of the output is saved in the app and goes to the bot, also if it shows a password or a key.
 
 If you put back a copy of the team, or the folder of the bot changes, the page asks you to read and confirm the command again. Until then the card can't start.
@@ -387,4 +389,4 @@ To see how often a test fails, give its file, its name and how many times to run
 npm run proof -- repeat tests/state.test.ts "the whole name of the test" 20
 ```
 
-The command waits for the end, prints the answer and the address of the run, and ends with an error if anything failed or wasn't noticed. The list and the answer are public when the repository is. It runs on Linux, and it can't run the tests whose names start with `real`. The page is built before the rules are broken, so a change in `web/` doesn't reach a test that opens the built page.
+The command waits for the end, prints the answer and the address of the run, and ends with an error if anything failed or wasn't noticed. GitHub can take minutes to show a run that it started, so the command waits up to 15 minutes for it to appear. After that it answers `not known`, with the address of the run, and ends with the code 3: look at that address later, and don't ask again, because that starts another run. The list and the answer are public when the repository is. It runs on Linux, and it can't run the tests whose names start with `real`. The page is built before the rules are broken, so a change in `web/` doesn't reach a test that opens the built page.

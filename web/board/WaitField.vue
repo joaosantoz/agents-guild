@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, shallowRef, useTemplateRef, watch } from "vue";
 import type { CardLineView } from "../../contract/board.ts";
+import { lastChoice } from "../last-choice.ts";
 import { suggested } from "../suggestions/model.ts";
 import { type Place, placeOf, scrolledTo } from "../suggestions/place.ts";
 import type { BoardModel, Opened } from "./model.ts";
-import { wantedCard } from "./wait-list.ts";
+import { namesCard, wantedCard } from "./wait-list.ts";
 
 const { model, card, prefix } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly prefix: string }>();
 
@@ -17,7 +18,9 @@ const selected = shallowRef(0);
 const place = shallowRef<Place | null>(null);
 const fieldHeight = shallowRef(0);
 let reading: Promise<void> | null = null;
+let hasChosen = false;
 
+const wantedNow = () => wantedCard(written.value, lines.value, { prefix, number: card.number, waitsFor: card.waitsFor });
 const isLocked = computed(() => card.isSending || card.isGone);
 const written = computed(() => card.wait.text);
 const items = computed(() => {
@@ -41,28 +44,34 @@ function write(event: Event): void {
   if (!written.value) reading = readCards();
   model.writeWait((event.target as HTMLInputElement).value);
   selected.value = 0;
+  hasChosen = false;
   isOpen.value = true;
 }
 
 async function add(number: number): Promise<void> {
   isOpen.value = false;
+  const isLast = lastChoice.hold();
   await model.addWait(number, `${prefix}-${number}`);
   await nextTick();
-  field.value?.focus();
+  if (isLast()) field.value?.focus();
 }
 
 async function submit(): Promise<void> {
   if (isLocked.value) return;
   field.value?.focus();
   if (!written.value.trim()) return;
+  const asked = JSON.stringify([model.project.value, card.number, written.value]);
   await (reading ??= readCards());
-  const wanted = wantedCard(written.value, lines.value, { prefix, number: card.number, waitsFor: card.waitsFor });
+  // The user may have opened another card or changed the text while the cards were read.
+  if (JSON.stringify([model.project.value, model.opened.value?.number, model.opened.value?.wait.text]) !== asked) return;
+  const wanted = wantedNow();
   if (wanted.kind === "card") return add(wanted.number);
   isOpen.value = wanted.kind === "several";
   if (wanted.kind === "refused") model.refuseWait(readProblem.value || wanted.problem);
 }
 
 function move(step: 1 | -1): void {
+  hasChosen = true;
   selected.value = (selected.value + step + items.value.length) % items.value.length;
 }
 
@@ -74,7 +83,7 @@ function take(): void {
 const keys: Readonly<Record<string, () => void>> = {
   ArrowDown: () => move(1),
   ArrowUp: () => move(-1),
-  Enter: take,
+  Enter: () => (hasChosen || !namesCard(wantedNow()) ? take() : void submit()),
   Escape: () => (isOpen.value = false),
 };
 
