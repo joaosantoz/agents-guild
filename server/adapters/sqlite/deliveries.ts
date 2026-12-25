@@ -217,11 +217,11 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
   function tellStarters(nowMilliseconds: number): void {
     all(
-      `select card_run.id, card_run.project, card_run.started_by, card_run.state, card_run.reason, project.card_prefix, card.number, bot.name
+      `select card_run.id, card_run.project, card_run.started_by, card_run.state, card_run.reason, project.card_prefix, card.number, card.removed_ms, bot.name
       from card_run join bot as starter on starter.id = card_run.started_by join bot on bot.id = card_run.bot join card on card.id = card_run.card join project on project.id = card_run.project
       where card_run.started_by <> card_run.bot and card_run.starter_told_ms is null and (card_run.ended_ms is not null or card_run.state = 'needs user') and starter.removed_ms is null and starter.removing_ms is null order by card_run.id`,
     ).forEach((row) => {
-      const end = { key: `${row["card_prefix"]}-${row["number"]}`, bot: String(row["name"]), state: String(row["state"]), reason: textOrNull(row["reason"]) };
+      const end = { key: `${row["card_prefix"]}-${row["number"]}`, isRemoved: row["removed_ms"] !== null, bot: String(row["name"]), state: String(row["state"]), reason: textOrNull(row["reason"]) };
       writeAsApp(Number(row["project"]), Number(row["started_by"]), rules.textOfStartEnd(end, folder), nowMilliseconds);
       write("update card_run set starter_told_ms = ? where id = ?", nowMilliseconds, Number(row["id"]));
     });

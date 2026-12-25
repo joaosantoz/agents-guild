@@ -1205,9 +1205,9 @@ These cards are refused, each with its reason:
 
 The limits come from the saved runs, so a restart changes nothing. If the clock goes back, the starts that are now in the future still count.
 
-**A card that [waits for others](#cards-that-wait-for-others) can be started too.** It stays in its column, and the run keeps which bot started it. When the other cards are done, the server reads the permission, the approval, the limits and the place of the card again, without counting this run. If one of them would refuse the start now, or if the title, the details or "done when" changed after the start, the run is cancelled and its reason says why. The user's own start doesn't have this second reading.
+**A card that [waits for others](#cards-that-wait-for-others) can be started too.** It stays in its column, and the run keeps which bot started it. When the other cards are done, the server reads the permission, the approval, the limits and the place of the card again, without counting this run. If one of them would refuse the start now, or if the title, the details or "done when" changed after the start, the run is cancelled and its reason says why. The Check isn't read again, because only the user changes it. The user's own start doesn't have this second reading.
 
-**The bot that started a card receives one message from the app,** when the run ends in any way or when it needs the user, whichever comes first. A run that asked the user and ends later sends nothing more. The message has the key of the card, the name of its bot, how the run ended, the reason of the app if there is one, and the command that shows the card. The text that the other bot wrote stays on the card. The message is saved in the transaction that changes the run, and `starter_told_ms` in the run keeps a second one from being made. A bot that starts its own card isn't told. Neither is anyone about a run that a restored copy cancelled.
+**The bot that started a card receives one message from the app,** when the run ends in any way or when it needs the user, whichever comes first. A run that asked the user and ends later sends nothing more. The message has the key of the card, the name of its bot, how the run ended, the reason of the app if there is one, and the command that shows the card, or that the card was removed. The text that the other bot wrote stays on the card. The message is saved in the transaction that changes the run, and `starter_told_ms` in the run keeps a second one from being made. A bot that starts its own card isn't told. Neither is anyone about a run that a restored copy cancelled.
 
 The history of the card and its work bring which bot started the run, and `team board show` prints it.
 
@@ -1382,7 +1382,7 @@ A confirmation, `confirm-done`, is a row of `done_confirmation` with the number 
 
 **Start with a card missing** has the rules of [any start](#starting-a-card) and saves the run, its text and the approval. It makes no message and leaves the card in its column. `run_wait` keeps the text, and the run stays `open`.
 
-**Only what the user started goes by itself, and only once.** `letGo` looks at the cards that wait at the end of these actions, in the same transaction:
+**Only a start that was saved goes by itself, and only once.** It is the user's, or that of [a bot with the permission](#a-bot-that-starts-cards), whose rules are read again. `letGo` looks at the cards that wait at the end of these actions, in the same transaction:
 
 - the user moves a card to Done
 - a result, or the Check after it, takes a card to Done

@@ -141,7 +141,7 @@ export type Choice = { readonly claimed: Change | null; readonly holdsPairsWith:
 
 export type Letter = { readonly delivery: Delivery; readonly message: number; readonly text: string };
 
-export type StartEnd = { readonly key: string; readonly bot: string; readonly state: string; readonly reason: string | null };
+export type StartEnd = { readonly key: string; readonly isRemoved: boolean; readonly bot: string; readonly state: string; readonly reason: string | null };
 
 export type Decide = (delivery: Delivery, nowMilliseconds: number) => Change | null;
 

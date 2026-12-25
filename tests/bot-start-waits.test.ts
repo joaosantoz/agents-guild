@@ -27,11 +27,25 @@ async function waiting(context: TestContext, starters = [biscuit]) {
 }
 
 test("a card that waits for others is started by a bot, keeps who started it and stays in its column until they are done", async (context) => {
-  const { finish, line, runs, sentTo, read } = await waiting(context);
+  const { finish, line, runs, sentTo, read, team } = await waiting(context);
+  const moves = () => team().board.history(key(2)).filter(({ field }) => field === "place").length;
+  assert.equal(moves(), 0);
   assert.deepEqual([line("backlog"), line("doing"), runs(), sentTo(maple)], [[1, 2], [], [[2, 1, 2, "open"]], []]);
   finish();
   assert.deepEqual([line("doing"), runs(), sentTo(maple).length, read(2).approval?.author.kind], [[2], [[2, 1, 2, "open"]], 1, "user"]);
   assert.match(sentTo(maple)[0] ?? "", /^The bot biscuit started this card for you, and the user approved/);
+});
+
+test("a card that changed before its start goes when the other cards are done", async (context) => {
+  const world = await waiting(context);
+  const { create, ask, wait, started, finish, line } = world;
+  create();
+  ask(3, { kind: "edit", title: "Another" });
+  ask(3, { kind: "approve" });
+  wait(3, 1);
+  started(3);
+  finish();
+  assert.deepEqual(line("doing").toSorted(), [2, 3]);
 });
 
 const stops: readonly (readonly [string, string, (world: Awaited<ReturnType<typeof waiting>>) => void])[] = [
@@ -100,6 +114,24 @@ test("a wait that ended before the bot of the card received anything isn't a fai
   assert.deepEqual(rowsIn(path, "select state, reason, ended_by from card_run"), Array.from({ length: 3 }, () => ["interrupted", runReasons.approvalTaken, "app"]));
   finish();
   assert.equal(start(2).kind, "started");
+});
+
+test("removing the bot of a card that only waited isn't a failure of the card", async (context) => {
+  const { path, team, ask, started, start, end, create, wait } = await waiting(context);
+  create();
+  [1, 2].forEach(() => end(started(3), "failed"));
+  wait(3, 1);
+  started(3);
+  writeIn(path, `update bot set removing_ms = 1 where id = ${maple}`);
+  assert.equal(team().store.removeBot(maple, 7), "removed");
+  ask(3, { kind: "assign", bot: cedar });
+  assert.equal(start(3).kind, "started");
+});
+
+test("the message about a card that the user removed doesn't offer to read it", async (context) => {
+  const { ask, sentTo } = await waiting(context);
+  ask(2, { kind: "remove" });
+  assert.match(sentTo(biscuit)[0] ?? "", /^ONE-2, .* was cancelled\.\nReason: .*\nThe card was removed from the board\.$/);
 });
 
 // biscuit started card 1 of maple, which is in its turn.

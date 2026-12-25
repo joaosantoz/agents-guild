@@ -43,8 +43,8 @@ const howItEnded: Readonly<Record<string, string>> = {
 };
 
 // The text of the other bot stays on the card, which says who wrote it.
-export const textOfStartEnd = ({ key, bot, state, reason }: StartEnd, team: string): string =>
-  `${key}, which you started for ${bot}, ${howItEnded[state] ?? state}.${reason === null ? "" : `\nReason: ${reason}`}\nTo read the card, run: ${team} board show ${key}`;
+export const textOfStartEnd = ({ key, isRemoved, bot, state, reason }: StartEnd, team: string): string =>
+  `${key}, which you started for ${bot}, ${howItEnded[state] ?? state}.${reason === null ? "" : `\nReason: ${reason}`}\n${isRemoved ? "The card was removed from the board." : `To read the card, run: ${team} board show ${key}`}`;
 
 export function textOfNotice({ kind, reason }: Notice, message: number, to: string): string {
   if (kind === "cancelled" && reason?.kind === "sentAgain") return `Your message ${message} to ${to} had no proof that it arrived, so the user asked the app to send it again. The app does it: don't write the message again.`;

@@ -1,5 +1,5 @@
 import { reasonTexts } from "../ports/deliveries.ts";
-import { runReasons, type StartToLetGo } from "../ports/runs.ts";
+import type { StartToLetGo } from "../ports/runs.ts";
 import type { BoardStore, Card, CardKey, RunStart } from "../ports/board.ts";
 import { type BotStartView, type EndedRun, mostStartsInADay } from "../ports/bot-starts.ts";
 import { problemWithBot, valuesOf, written } from "./board.ts";
@@ -24,12 +24,9 @@ const failures: readonly string[] = ["failed", "interrupted", "not finished"];
 // A turn that the user stopped, or a wait that the user gave up, is saved as ended by the app.
 const isEndedByUser = ({ endedBy, reason }: EndedRun): boolean => endedBy === "user" || [reasonTexts.stopped, reasonTexts.gaveUp].some((text) => reason === text || reason?.startsWith(`${text}: `));
 
-// The bot of the card never received these.
-const neverBegan: readonly (string | null)[] = [runReasons.approvalTaken, runReasons.botChanged, runReasons.botBeingRemoved, runReasons.notStarted];
-
 function failuresInARow(runs: BotStartView["endedRuns"]): number {
   const cleared = runs.findIndex(({ state, isStartedByUser }) => state === "done" || isStartedByUser);
-  return (cleared === -1 ? runs : runs.slice(0, cleared + 1)).filter((run) => failures.includes(run.state) && !isEndedByUser(run) && !neverBegan.includes(run.reason)).length;
+  return (cleared === -1 ? runs : runs.slice(0, cleared + 1)).filter((run) => run.hasBegun && failures.includes(run.state) && !isEndedByUser(run)).length;
 }
 
 // What the user stopped or put back in Backlog goes on only when the user says so.
@@ -79,7 +76,7 @@ const whyNot: Readonly<Partial<Record<BotStartRefusal["kind"], string>>> = {
 
 const approvedTexts: readonly string[] = ["title", "details", "done_when"];
 
-// The same rules as at the start, read again. The text of the message is the one of the start.
+// The rules of the start, read again, without the Check: only the user changes it. The text of the message is the one of the start.
 export function problemToLetGo({ view, startChange, nowMilliseconds }: StartToLetGo): string | null {
   const hasChanged = view.history.some(({ source, id, field }) => source === "change" && id > startChange && approvedTexts.includes(field));
   if (hasChanged) return "the card changed while it waited";
