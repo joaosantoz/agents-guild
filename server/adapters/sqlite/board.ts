@@ -1,10 +1,11 @@
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
-import { type BoardCaller, type BoardStore, type BotPresence, type Caller, type Card, cardFields, type CardChange, type CardCreation, type CardKey, cardKinds, type CardEpicWrite, type CardLine, type CardView, type CardWrite, changeSources, type Epic, type EpicWrite, places, priorities } from "../../core/ports/board.ts";
-import type { Author, DeliveryRules } from "../../core/ports/deliveries.ts";
+import { type BoardCaller, type BoardStore, type BotPresence, type Caller, type Card, cardFields, type CardChange, type CardCreation, type CardKey, cardKinds, type CardEpicWrite, type CardLine, type CardView, type CardWrite, changeSources, type Epic, type EpicWrite, places, priorities, type RunStart, type StartView } from "../../core/ports/board.ts";
+import { runCancelledByUser } from "../../core/ports/runs.ts";
+import type { Author } from "../../core/ports/deliveries.ts";
 import type { Deliveries } from "./deliveries.ts";
 import { joinedHistory, placeInHistory } from "./history.ts";
 import { inTransaction } from "./rows.ts";
-import { endRuns, openRunOf } from "./runs.ts";
+import { openRunOf, saveRun, savedRun } from "./runs.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
 type Value = string | number | null;
@@ -54,6 +55,7 @@ const sharedOf = (row: Row): Omit<CardLine, "approval"> => ({
 const isCreation = (decision: { readonly kind: string }): decision is CardCreation => decision.kind === "create";
 const isEpicWrite = (decision: { readonly kind: string }): decision is EpicWrite => ["createEpic", "renameEpic", "removeEpic"].includes(decision.kind);
 const isCardEpicWrite = (decision: { readonly kind: string }): decision is CardEpicWrite => decision.kind === "putInEpic";
+const isStart = (decision: { readonly kind: string }): decision is RunStart => decision.kind === "startRun";
 const isWrite = (decision: { readonly kind: string }): decision is CardWrite => decision.kind === "write";
 
 const cardColumns = "card.*, card_epic.epic";
@@ -62,7 +64,7 @@ const changeColumns = "'change' as source, card_change.*";
 
 const changedSince = "card_change.card = card.id and card_change.id > card.approval and card_change.field in ('title', 'details', 'done_when')";
 
-export function createBoardStore(database: DatabaseSync, { userCalls, changeAll }: Pick<Deliveries, "userCalls" | "changeAll">, rules: Pick<DeliveryRules, "cancelledByUser">): BoardStore {
+export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: Pick<Deliveries, "userCalls" | "endRun">): BoardStore {
   const one = (sql: string, ...values: readonly Value[]) => database.prepare(sql).get(...values);
   const all = (sql: string, ...values: readonly Value[]) => database.prepare(sql).all(...values);
   const run = (sql: string, ...values: readonly Value[]) => database.prepare(sql).run(...values);
@@ -142,11 +144,6 @@ export function createBoardStore(database: DatabaseSync, { userCalls, changeAll 
     return Number(run("insert into card_change (card, project, author, author_bot, field, previous, value, reason, created_ms) values (?, ?, ?, ?, ?, ?, ?, ?, ?)", id, project, caller.kind, bot, field, previous, value, reason ?? null, nowMilliseconds).lastInsertRowid);
   }
 
-  function endRun({ run: ending, end }: NonNullable<CardWrite["run"]>, nowMilliseconds: number): void {
-    endRuns(database, "run", ending, end, nowMilliseconds);
-    changeAll("delivery.state = 'waiting' and message.run = ?", ending, rules.cancelledByUser, nowMilliseconds);
-  }
-
   function write(id: number, project: number, caller: Caller, { card: next, approval, isRemoved, order, changes, run: ended }: CardWrite, nowMilliseconds: number): void {
     const last = changes.map((change) => addChange(id, project, caller, change, nowMilliseconds)).at(-1) ?? null;
     run(
@@ -155,9 +152,19 @@ export function createBoardStore(database: DatabaseSync, { userCalls, changeAll 
     );
     if (approval !== "kept") run("update card set approval = ? where id = ?", approval === "given" ? last : null, id);
     if (isRemoved || (approval === "given" && caller.kind === "user")) userCalls.close("card", id, nowMilliseconds);
-    if (ended) endRun(ended, nowMilliseconds);
+    if (ended) endRun(ended.run, ended.end, nowMilliseconds);
     const place = database.prepare("update card set position = ?1 where project = ?2 and number = ?3 and position <> ?1");
     order?.forEach((number, index) => place.run(index + 1, project, number));
+  }
+
+  const viewOf = (row: Row, caller: BoardCaller): CardView => ({ card: cardOf(row), caller, presenceOf: presenceIn(Number(row["project"])), column: columnOf(Number(row["project"])), run: openRunOf(database, Number(row["id"])) });
+
+  const historyOf = (row: Row): readonly CardChange[] => all(joinedHistory, Number(row["id"])).map(changeOf);
+
+  function startViewOf(row: Row): StartView {
+    const names = new Map(all("select id, name from bot where project = ?", Number(row["project"])).map((bot) => [Number(bot["id"]), String(bot["name"])]));
+    const cardPrefix = String(one("select card_prefix from project where id = ?", Number(row["project"]))?.["card_prefix"]);
+    return { ...viewOf(row, { kind: "user" }), history: historyOf(row), nameOf: (bot) => names.get(bot) ?? "", cardPrefix };
   }
 
   return {
@@ -182,7 +189,7 @@ export function createBoardStore(database: DatabaseSync, { userCalls, changeAll 
 
     history: (key) => {
       const row = rowOf(key);
-      return row ? all(joinedHistory, Number(row["id"])).map(changeOf) : [];
+      return row ? historyOf(row) : [];
     },
 
     epics: epicsOf,
@@ -234,7 +241,7 @@ export function createBoardStore(database: DatabaseSync, { userCalls, changeAll 
         if (!caller) return { kind: "callerNotFound" };
         const row = rowOf(key);
         if (!row) return { kind: "cardNotFound" };
-        const decision = decide({ card: cardOf(row), caller, presenceOf: presenceIn(key.project), column: columnOf(key.project), run: openRunOf(database, Number(row["id"])) });
+        const decision = decide(viewOf(row, caller));
         if (!isWrite(decision)) return decision;
         write(Number(row["id"]), key.project, given, decision, nowMilliseconds);
         return { kind: "changed", card: card(key) };
@@ -249,6 +256,38 @@ export function createBoardStore(database: DatabaseSync, { userCalls, changeAll 
         if (given.kind === "user") userCalls.close("card", Number(row["id"]), nowMilliseconds);
         if (given.kind === "bot") userCalls.save(given.bot, text, { cardChange: change }, nowMilliseconds);
         return { kind: "commented" };
+      }),
+
+    startRun: (key, request, decide, nowMilliseconds) =>
+      inTransaction(database, () => {
+        const row = rowOf(key);
+        if (!row) return { kind: "cardNotFound" };
+        const id = Number(row["id"]);
+        const earlier = savedRun(database, "request", request);
+        if (earlier) return earlier.card === id ? { kind: "started", run: earlier.id, bot: earlier.bot, card: card(key) } : { kind: "requestReused" };
+        const decision = decide(startViewOf(row));
+        if (!isStart(decision)) return decision;
+        write(id, key.project, { kind: "user" }, decision.write, nowMilliseconds);
+        userCalls.close("card", id, nowMilliseconds);
+        const started = saveRun(database, id, { request, bot: decision.bot, text: decision.text, left: { place: String(row["place"]), position: Number(row["position"]), isFixed: row["is_fixed"] === 1 } }, nowMilliseconds);
+        return { kind: "started", run: started, bot: decision.bot, card: card(key) };
+      }),
+
+    cancelRun: (key, id, decide, nowMilliseconds) =>
+      inTransaction(database, () => {
+        const row = rowOf(key);
+        if (!row) return { kind: "cardNotFound" };
+        const saved = savedRun(database, "id", id);
+        if (!saved || saved.card !== row["id"]) return { kind: "runNotFound" };
+        if (saved.isCancelledByUser) return { kind: "cancelled", card: card(key) };
+        const view = viewOf(row, { kind: "user" });
+        const place = oneOf(places, saved.leftPlace);
+        if (view.run?.id !== id || !view.run.canCancel || !place) return { kind: "runNotWaiting" };
+        const next = one("select number from card where project = ? and place = ? and position >= ? and id <> ? and removed_ms is null order by position, id limit 1", key.project, place, saved.leftPosition, Number(row["id"]));
+        endRun(id, runCancelledByUser, nowMilliseconds);
+        const decision = decide({ ...view, left: { place, before: numberOrNull(next?.["number"]), wasFixed: saved.wasFixed } });
+        if (decision) write(Number(row["id"]), key.project, { kind: "user" }, decision, nowMilliseconds);
+        return { kind: "cancelled", card: card(key) };
       }),
 
     managers: (project) => all("select bot.id from permission join bot on bot.id = permission.bot where bot.project = ? and bot.removed_ms is null and permission.name = ? order by bot.id", project, manageBoard).map(({ id }) => Number(id)),

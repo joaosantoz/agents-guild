@@ -82,6 +82,18 @@ export type CardWrite = {
 
 export type NewCard = Omit<CardWrite["card"], "place" | "isFixed">;
 
+export type LineKey = Pick<CardChange, "source" | "id">;
+
+export type StartView = CardView & {
+  readonly history: readonly CardChange[];
+  readonly nameOf: (bot: number) => string;
+  readonly cardPrefix: string;
+};
+
+export type RunStart = { readonly kind: "startRun"; readonly write: CardWrite; readonly bot: number; readonly text: string };
+
+export type CancelView = CardView & { readonly left: { readonly place: Place; readonly before: number | null; readonly wasFixed: boolean } };
+
 export type CardCreation = { readonly kind: "create"; readonly card: NewCard; readonly epic: number | null };
 
 export type EpicName = { readonly name: string; readonly sameAs: string };
@@ -114,6 +126,8 @@ export interface BoardStore {
   create<Refusal extends Refused>(project: number, caller: Caller, decide: (view: NewCardView) => CardCreation | Refusal, nowMilliseconds: number): { readonly kind: "created"; readonly card: Card } | { readonly kind: "projectNotFound" | "callerNotFound" } | Refusal;
   change<Refusal extends Refused>(key: CardKey, caller: Caller, decide: DecideCard<Refusal>, nowMilliseconds: number): { readonly kind: "changed"; readonly card: Card | null } | MissingCard | Refusal;
   comment(key: CardKey, caller: Caller, text: string, nowMilliseconds: number): { readonly kind: "commented" } | MissingCard;
+  startRun<Refusal extends Refused>(key: CardKey, request: string, decide: (view: StartView) => RunStart | Refusal, nowMilliseconds: number): { readonly kind: "started"; readonly run: number; readonly bot: number; readonly card: Card | null } | { readonly kind: "cardNotFound" | "requestReused" } | Refusal;
+  cancelRun(key: CardKey, run: number, decide: (view: CancelView) => CardWrite | null, nowMilliseconds: number): { readonly kind: "cancelled"; readonly card: Card | null } | { readonly kind: "cardNotFound" | "runNotFound" | "runNotWaiting" };
   epics(project: number): readonly Epic[];
   changeEpic<Refusal extends Refused>(project: number, caller: Caller, decide: (view: EpicsView) => EpicWrite | Refusal, nowMilliseconds: number): { readonly kind: "epicChanged"; readonly epic: Epic | null } | { readonly kind: "projectNotFound" | "callerNotFound" } | Refusal;
   putInEpic<Refusal extends Refused>(key: CardKey, caller: Caller, decide: (view: EpicsView & { readonly card: Card }) => CardEpicWrite | Refusal, nowMilliseconds: number): { readonly kind: "changed"; readonly card: Card | null } | MissingCard | Refusal;

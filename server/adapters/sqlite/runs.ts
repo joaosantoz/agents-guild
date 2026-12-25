@@ -9,16 +9,42 @@ const owners = { run: "id = ?1", bot: "bot = ?1", team: "?1 is null" } as const;
 export function openRunOf(database: DatabaseSync, card: number): OpenRun | null {
   const row = database
     .prepare(
-      `select id, state, exists (select 1 ${deliveriesOfRun}.state = 'waiting') and not exists (select 1 ${deliveriesOfRun}.state in ('sending', 'arrived', 'unconfirmed')) as is_waiting
+      `select id, state, exists (select 1 ${deliveriesOfRun}.state = 'waiting') and not exists (select 1 ${deliveriesOfRun}.state in ('sending', 'arrived', 'unconfirmed')) as is_waiting,
+        not exists (select 1 ${deliveriesOfRun}.state <> 'waiting') as can_cancel
       from card_run where card = ? and ended_ms is null`,
     )
     .get(card);
-  return row ? { id: Number(row["id"]), needsUser: row["state"] === "needs user", isWaiting: row["is_waiting"] === 1 } : null;
+  return row ? { id: Number(row["id"]), needsUser: row["state"] === "needs user", isWaiting: row["is_waiting"] === 1, canCancel: row["is_waiting"] === 1 && row["can_cancel"] === 1 } : null;
 }
 
 export function endRuns(database: DatabaseSync, of: keyof typeof owners, id: number | null, { state, reason, by }: RunEnd, nowMilliseconds: number): number {
   const { changes } = database
     .prepare(`update card_run set state = ?2, reason = ?3, ended_by = ?4, ended_ms = ?5, version = version + 1, after_change = ${afterChange}, step = ${step} where ended_ms is null and ${owners[of]}`)
-    .run(id, state, runReasons[reason], by, nowMilliseconds);
+    .run(id, state, reason, by, nowMilliseconds);
   return Number(changes);
+}
+
+export type SavedRun = { readonly id: number; readonly card: number; readonly bot: number; readonly isCancelledByUser: boolean; readonly leftPlace: string | null; readonly leftPosition: number; readonly wasFixed: boolean };
+
+export function savedRun(database: DatabaseSync, by: "id" | "request", value: number | string): SavedRun | null {
+  const row = database.prepare(`select * from card_run where ${by} = ?`).get(value);
+  if (!row) return null;
+  const leftPlace = typeof row["left_place"] === "string" ? row["left_place"] : null;
+  return { id: Number(row["id"]), card: Number(row["card"]), bot: Number(row["bot"]), isCancelledByUser: row["reason"] === runReasons.cancelledByUser, leftPlace, leftPosition: Number(row["left_position"]), wasFixed: row["was_fixed"] === 1 };
+}
+
+export type NewRun = { readonly request: string; readonly bot: number; readonly text: string; readonly left: { readonly place: string; readonly position: number; readonly isFixed: boolean } };
+
+export function saveRun(database: DatabaseSync, card: number, { request, bot, text, left }: NewRun, nowMilliseconds: number): number {
+  const insert = (sql: string, ...values: readonly (string | number)[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
+  const run = insert(
+    "insert into card_run (card, project, bot, card_version, request, left_place, left_position, was_fixed, started_ms) select id, project, ?, version, ?, ?, ?, ?, ? from card where id = ?",
+    bot, request, left.place, left.position, Number(left.isFixed), nowMilliseconds, card,
+  );
+  const message = insert("insert into message (project, author, text, created_ms, run) select project, 'app', ?, ?, ? from card where id = ?", text, nowMilliseconds, run, card);
+  insert("insert into delivery (message, project, bot) select id, project, ? from message where id = ?", bot, message);
+  database
+    .prepare("update delivery set inbox_done_ms = ended_ms where state in ('failed', 'interrupted') and inbox_done_ms is null and message in (select message.id from message join card_run on card_run.id = message.run where card_run.card = ?)")
+    .run(card);
+  return run;
 }

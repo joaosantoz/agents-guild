@@ -9,11 +9,14 @@ import { createRoomTurnsStore } from "./room-turns.ts";
 import { createQuotes, type Quotes, shownQuotes } from "./quotes.ts";
 import { inTransaction } from "./rows.ts";
 import { createUserCalls, type UserCalls } from "./user-calls.ts";
+import type { RunEnd } from "../../core/ports/runs.ts";
+import { endRuns } from "./runs.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
 
 export type Deliveries = {
   readonly roomTurns: RoomTurnsStore;
+  readonly endRun: (run: number, end: RunEnd, nowMilliseconds: number) => void;
   readonly changeAll: (where: string, value: number, decide: Decide, nowMilliseconds: number) => readonly SavedChange[];
   readonly releasePairsOf: (bot: number, nowMilliseconds: number) => void;
   readonly tellOff: (bot: number, reason: OffReason, nowMilliseconds: number) => void;
@@ -166,7 +169,19 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     if (room !== null) rooms.follow(before, change, room);
     if (notice && room === null) saveNotice(notice, nowMilliseconds);
     if (state !== "waiting" && state !== "sending") endLongWait(id, nowMilliseconds);
+    if (state !== before.state) endRunOf(delivery, nowMilliseconds);
     return { ...change, resent: sendsAgain ? sendAgain(id, room) : null };
+  }
+
+  function endRunOf(delivery: Delivery, nowMilliseconds: number): void {
+    const end = rules.runs.endAfter({ delivery });
+    const run = end && numberOrNull(one("select message.run from delivery join message on message.id = delivery.message where delivery.id = ?", delivery.id)?.["run"]);
+    if (end && run !== null) endRun(run, end, nowMilliseconds);
+  }
+
+  function endRun(run: number, end: RunEnd, nowMilliseconds: number): void {
+    endRuns(database, "run", run, end, nowMilliseconds);
+    changeAll("delivery.state = 'waiting' and message.run = ?", run, rules.cancelledByUser, nowMilliseconds);
   }
 
   function endLongWait(delivery: number, nowMilliseconds: number): void {
@@ -303,6 +318,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
   const releasePairsOf = (bot: number, nowMilliseconds: number) => write("update pair_hold set released_ms = ?1 where released_ms is null and ?2 in (first_bot, second_bot)", nowMilliseconds, bot);
 
   return {
+    endRun,
     changeAll,
     releasePairsOf,
     tellOff,

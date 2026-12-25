@@ -73,7 +73,7 @@ const problemWithTexts = ({ title, details, doneWhen }: CardTexts): TextProblem 
 
 const withPlainTexts = <Texts extends Partial<CardTexts>>(texts: Texts): Texts => ({ ...texts, ...Object.fromEntries(textFields.flatMap((field) => (texts[field] === undefined ? [] : [[field, withPlainLines(texts[field])]]))) });
 
-function problemWithBot(bot: number | null, { presenceOf }: BoardView): BotProblem | null {
+export function problemWithBot(bot: number | null, { presenceOf }: BoardView): BotProblem | null {
   if (bot === null) return null;
   const presence = presenceOf(bot);
   if (presence === "present") return null;
@@ -84,13 +84,13 @@ const isManager = (caller: BoardCaller): boolean => caller.kind === "user" || ca
 
 const mayChange = (caller: BoardCaller, { createdBy, bot }: Card): boolean => isManager(caller) || (caller.kind === "bot" && [createdBy, bot].includes(caller.bot));
 
-const valuesOf = ({ title, details, doneWhen, place, isFixed, priority, kind, bot, createdBy, ideaOf }: Card): Values => ({ title, details, doneWhen, place, isFixed, priority, kind, bot, createdBy, ideaOf });
+export const valuesOf = ({ title, details, doneWhen, place, isFixed, priority, kind, bot, createdBy, ideaOf }: Card): Values => ({ title, details, doneWhen, place, isFixed, priority, kind, bot, createdBy, ideaOf });
 
 const textOfValue = (value: Values[keyof Values]): string | null => (value === null ? null : String(value));
 
-const written = (card: Card, changes: readonly NewCardChange[], parts: Partial<CardWrite>): CardWrite => ({ kind: "write", card: valuesOf(card), approval: "kept", isRemoved: false, order: null, changes, run: null, ...parts });
+export const written = (card: Card, changes: readonly NewCardChange[], parts: Partial<CardWrite>): CardWrite => ({ kind: "write", card: valuesOf(card), approval: "kept", isRemoved: false, order: null, changes, run: null, ...parts });
 
-const runOpen = ({ isWaiting }: OpenRun): CardRefusal => ({ kind: "runOpen", canCancel: isWaiting });
+const runOpen = ({ canCancel }: OpenRun): CardRefusal => ({ kind: "runOpen", canCancel });
 
 function leaving({ run }: CardView): CardWrite["run"] {
   const end = endWhenCardLeaves(run);
@@ -125,7 +125,7 @@ function moved(view: CardView, { place, before }: Request<"move">): CardWrite | 
   return index === previous ? { kind: "unchanged", card } : written(card, [{ field: "order", previous: String(previous + 1), value: String(index + 1) }], { order });
 }
 
-function approved({ card, caller }: CardView): CardWrite | CardRefusal {
+export function approved({ card, caller }: CardView): CardWrite | CardRefusal {
   if (!isManager(caller)) return { kind: "onlyManager" };
   if (caller.kind === "bot" && card.ideaOf === caller.bot) return { kind: "ownIdea" };
   if (caller.kind === "bot" && card.approval?.author.kind === "user") return { kind: "approvedByUser" };

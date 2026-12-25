@@ -1,3 +1,5 @@
+import type { SavedChange } from "./deliveries.ts";
+
 export const runReasons = {
   cancelledByUser: "cancelled by the user",
   questionClosed: "question closed by the user",
@@ -5,6 +7,14 @@ export const runReasons = {
   restored: "restored from a copy",
 } as const;
 
-export type OpenRun = { readonly id: number; readonly needsUser: boolean; readonly isWaiting: boolean };
+export type OpenRun = { readonly id: number; readonly needsUser: boolean; readonly isWaiting: boolean; readonly canCancel: boolean };
 
-export type RunEnd = { readonly state: "interrupted" | "cancelled"; readonly reason: keyof typeof runReasons; readonly by: "user" | "app" };
+export type RunEnd = { readonly state: "failed" | "interrupted" | "cancelled"; readonly reason: string; readonly by: "user" | "app" };
+
+export const runCancelledByUser: RunEnd = { state: "cancelled", reason: runReasons.cancelledByUser, by: "user" };
+
+export type RunRules = {
+  readonly endWithBot: RunEnd;
+  readonly endWithRestore: RunEnd;
+  readonly endAfter: (change: Pick<SavedChange, "delivery">) => RunEnd | null;
+};
