@@ -47,6 +47,7 @@ import { createDelivering, type Delivering } from "./core/team/delivering.ts";
 import type { Follower } from "./core/team/follower.ts";
 import { followLaterTexts, type LaterTexts } from "./core/team/later-texts.ts";
 import { followReminders } from "./core/team/reminders.ts";
+import { createResults } from "./core/team/run-results.ts";
 import { followResults } from "./core/team/result-turns.ts";
 import { followLongWaits, type LongWaits } from "./core/team/long-waits.ts";
 import { createInboxLines } from "./core/team/inbox-lines.ts";
@@ -292,7 +293,7 @@ async function start(path: string, development: Development | null): Promise<voi
     runningTeam?.checkRuns.look();
   });
   const checks = team && configuration.team && createCardChecks({ board: team.board, store: team.checks, botsOf: team.store.bots, runner: checkRunner, teamFolder: configuration.team.folder, onChange: source.changed, now: Date.now });
-  const boardPage = team && board && createBoardPage({ store: board, pageStore: team.boardPage, projects: team.store.projects, botsOf: team.store.bots, now: Date.now });
+  const boardPage = team && board && createBoardPage({ store: board, works: team.works, viewOf: (bot, session) => runningTeam?.background.viewOf(bot, session) ?? { kind: "notKnown" }, onMessage: () => teamMessageSaved(), identityOf: checkRunner.identityOf, pageStore: team.boardPage, projects: team.store.projects, botsOf: team.store.bots, now: Date.now });
   const rooms = team && announcedRooms(team.rooms, runningTeam ? runningTeam.queue.changed : source.changed);
   const roomsPage = team && rooms && runningTeam && createRoomsPage(rooms, { ...team.roomsPage, ...team.roomTurns }, runningTeam.rooms.clock, Date.now);
   const notes = team && announcedNotes(team.notes, source.changed);
@@ -310,7 +311,7 @@ async function start(path: string, development: Development | null): Promise<voi
     (await openCommandSocket({
       folder: configuration.team.folder,
       client: fileURLToPath(new URL("command/team.ts", import.meta.url)),
-      command: createTeamCommand({ store: team.store, sessions: team.sessions, terminals, processes: createProcesses(), board, notes, rooms, now: Date.now, ...(runningTeam && { queue: { whyWaits: runningTeam.queue.whyWaits, changed: () => teamMessageSaved() } }) }),
+      command: createTeamCommand({ store: team.store, sessions: team.sessions, terminals, processes: createProcesses(), board, notes, rooms, results: createResults({ store: board, hasReceipts: (agent) => programs.get(agent)?.conversations?.findReceipt !== undefined, newReceipt: () => randomBytes(16).toString("hex"), now: Date.now }), now: Date.now, ...(runningTeam && { queue: { whyWaits: runningTeam.queue.whyWaits, changed: () => teamMessageSaved() } }) }),
       log: writeLog,
     }).catch((error: unknown) => {
       throw startErrorOf(error);

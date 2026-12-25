@@ -1,10 +1,15 @@
 import type { ResultStore } from "../ports/results.ts";
-import type { BoardStore, Caller, Card, CardChange, CardKey, CardLine } from "../ports/board.ts";
+import type { BoardStore, Caller, Card, CardChange, CardKey, CardLine, LineKey } from "../ports/board.ts";
 import type { BoardPageStore } from "../ports/board-page.ts";
+import type { WorkStore } from "../ports/works.ts";
+import { createResults } from "./run-results.ts";
+import type { AnswerRequest } from "./run-results.ts";
+import { createRuns, type StartRequest } from "./run-start.ts";
+import { lineOfWork, type ViewOfBackground, workOf } from "./run-work.ts";
 import { type CardProposal, type CardRequest, createBoard, type EpicRequest } from "./board.ts";
 
-export { cardKinds, places, priorities } from "../ports/board.ts";
-export type { Card, CardChange, CardKey, CardLine, CardProposal, CardRequest, EpicRequest };
+export { cardKinds, places, priorities, changeSources } from "../ports/board.ts";
+export type { Card, CardChange, CardKey, LineKey, CardLine, CardProposal, CardRequest, EpicRequest };
 
 const user: Caller = { kind: "user" };
 
@@ -22,13 +27,19 @@ export function announced(store: BoardStore & ResultStore, onChange: () => void)
     putInEpic: (...given) => telling(store.putInEpic(...given)),
     startRun: (...given) => telling(store.startRun(...given)),
     cancelRun: (...given) => telling(store.cancelRun(...given)),
+    giveResult: (...given) => telling(store.giveResult(...given)),
     answerRun: (...given) => telling(store.answerRun(...given)),
     setManager: (...given) => telling(store.setManager(...given)),
   };
 }
 
 export type BoardPageOptions = {
-  readonly store: BoardStore;
+  readonly store: BoardStore & ResultStore;
+  readonly works: WorkStore;
+  readonly viewOf: ViewOfBackground;
+  // Tells the queue about a new message, or about one that no longer waits.
+  readonly onMessage: () => void;
+  readonly identityOf: (folder: string) => string | null;
   readonly pageStore: BoardPageStore;
   readonly projects: () => readonly { readonly id: number; readonly cardPrefix: string }[];
   readonly botsOf: (project: number) => readonly { readonly id: number }[];
@@ -37,12 +48,27 @@ export type BoardPageOptions = {
 
 export type BoardPage = ReturnType<typeof createBoardPage>;
 
-export function createBoardPage({ store, pageStore, projects, botsOf, now }: BoardPageOptions) {
+export function createBoardPage({ store, works, viewOf, onMessage, identityOf, pageStore, projects, botsOf, now }: BoardPageOptions) {
   const board = createBoard(store, now);
+  const runs = createRuns(store, now, identityOf);
+  const { answer } = createResults({ store, hasReceipts: () => false, newReceipt: () => "", now });
+
+  function toldQueue<Value>(value: Value): Value {
+    onMessage();
+    return value;
+  }
+
+  // What the bots do in the background changes the work of a card without a write in the database.
+  const openWorks = () =>
+    works.works("open").map((saved) => {
+      const work = workOf(saved, viewOf);
+      return `${work.run} ${work.kind}${work.kind === "inBackground" ? JSON.stringify(work.works) : ""}`;
+    });
+
   return {
     revision: (): string | null => {
       try {
-        return pageStore.revision();
+        return [pageStore.revision(), ...openWorks()].join(" ");
       } catch {
         return null;
       }
@@ -54,13 +80,20 @@ export function createBoardPage({ store, pageStore, projects, botsOf, now }: Boa
       const newest = pageStore.doneNewest(project);
       const byNumber = new Map(lines.map((line) => [line.number, line]));
       const done = newest.slice(0, doneShown).flatMap((number) => byNumber.get(number) ?? []);
-      return { epics: store.epics(project), lines: [...lines.filter(({ place }) => place !== "done"), ...done], doneCount: newest.length, managers: store.managers(project) };
+      const ofCard = new Map(works.works({ project }).map((saved) => [saved.card, lineOfWork(workOf(saved, viewOf))]));
+      const shown = [...lines.filter(({ place }) => place !== "done"), ...done].map((line) => ({ ...line, work: ofCard.get(line.number) ?? null }));
+      return { nowMilliseconds: now(), epics: store.epics(project), lines: shown, doneCount: newest.length, managers: store.managers(project) };
     },
 
-    open: (key: CardKey): { readonly card: Card; readonly history: readonly CardChange[] } | null => {
+    open: (key: CardKey) => {
       const card = store.card(key);
-      return card && { card, history: store.history(key) };
+      const [saved] = card ? works.works({ project: key.project, card: key.number }) : [];
+      return card && { card, history: store.history(key), work: saved ? workOf(saved, viewOf) : null, nowMilliseconds: now() };
     },
+
+    start: (key: CardKey, request: StartRequest) => toldQueue(runs.start(key, request)),
+    cancel: (key: CardKey, run: number) => toldQueue(runs.cancel(key, run)),
+    answer: (key: CardKey, run: number, request: AnswerRequest) => toldQueue(answer(key, run, request)),
 
     labels: (keys: readonly string[]) => {
       const known = projects();

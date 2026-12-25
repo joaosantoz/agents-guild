@@ -3,6 +3,7 @@ import test, { type TestContext } from "node:test";
 import { type Address, formatAddress } from "../server/core/ports/address.ts";
 import { TerminalsError } from "../server/core/ports/terminals.ts";
 import { createLiveTeam } from "../server/core/team/live.ts";
+import { createSaid } from "../server/core/team/said.ts";
 import { createTeamReader } from "../server/http/team.ts";
 import { noModel } from "./models.ts";
 import { world } from "./team-world.ts";
@@ -24,7 +25,8 @@ async function liveTeam(context: TestContext) {
     sessionStore: team.sessions,
     sessions,
     models: { ...sessions, viewOf: () => noModel, optionsOf: () => assert.fail(), change: () => assert.fail(), undo: () => assert.fail(), cancel: () => assert.fail(), hide: () => assert.fail(), start: () => undefined, stop: () => undefined },
-    background: { viewOf: () => ({ kind: "notKnown" }) },
+    background: { viewOf: () => ({ kind: "notKnown" }), stepOf: () => ({ kind: "notKnown" }) },
+    said: createSaid({ store: team.said, sentWith: team.queue.sentWith }),
     create: () => assert.fail("nothing is created"),
     terminals: () => place.terminals.live(),
     onChange: () => void (changes += 1),
@@ -107,7 +109,7 @@ test("each action and each look tells the page, also when the action is refused 
     return changes() > before;
   };
   const actions = [
-    () => live.createProject({ name: "two", cardPrefix: "TWO" }), () => live.rename(1, "cod"), () => live.describe(1, "writes"), () => live.turnOn(1), () => live.turnOn(9), () => live.turnOff(1), () => live.remove(2),
+    () => live.createProject({ name: "two", cardPrefix: "TWO" }), () => live.rename(1, "cod"), () => live.describe(1, "writes"), () => live.see(1, 5), () => live.turnOn(1), () => live.turnOn(9), () => live.turnOff(1), () => live.remove(2),
     () => live.closeLeftOver({ address: "t9", createdAtMilliseconds: 1 }),
     () => ((terminals.failsRead = new TerminalsError("timeout", false)), live.closeLeftOver({ address: "t9", createdAtMilliseconds: 1 })),
   ];

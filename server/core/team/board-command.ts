@@ -79,7 +79,7 @@ const limits = { title: `${longestTitle} characters`, epicName: `${longestEpicNa
 
 const fieldNames = { title: "title", details: "details", doneWhen: "\"done when\"", comment: "comment", reason: "reason", epicName: "name of the epic", result: "text of the result", answer: "answer" } as const;
 
-function reasonOfText({ field, problem }: TextProblem): string {
+export function reasonOfText({ field, problem }: TextProblem): string {
   const name = `The ${fieldNames[field]}`;
   if (problem === "empty") return `${name} is empty.`;
   if (problem === "invisibleCharacter") return `${name} has a character that doesn't show, or a line break.`;

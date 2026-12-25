@@ -6,14 +6,14 @@ import { rowsOf } from "../web/agents/rows.ts";
 import { changeBot, closeLeftOver, closeOldTerminal, createBot, saveDetails } from "../web/team/requests.ts";
 import { openTerminals, stillRefused, type Refused } from "../web/team/refused.ts";
 import { botText, botWarning, canRemove, canTurnOff, canTurnOn, instructionsText, interruptionText, oldTerminalQuestion } from "../web/team/text.ts";
-import { noModel } from "./models.ts";
+import { nothingSaid, noModel } from "./models.ts";
 
 const now = 100_000_000;
 const agent: AgentView = {
   address: "t1", createdAtMilliseconds: now, machine: null, isReachable: true, agent: "claude", title: "Example", hasReportedStatus: true, status: "working", blockedKind: null, statusMessage: null,
   statusChangedAtMilliseconds: now, noMessageBoxBecause: null, heldBecause: null, turn: 1, turnSeenInHerdr: 1, location: null, repository: null, branch: null,
 };
-const bot = (state: BotState): BotView => ({ id: 1, project: 1, name: "ant", agent: "claude", folder: "/work/ant", description: "", state, address: "t1", background: { kind: "notKnown" }, model: noModel, oldTerminal: null });
+const bot = (state: BotState): BotView => ({ id: 1, project: 1, name: "ant", agent: "claude", folder: "/work/ant", description: "", state, address: "t1", background: { kind: "notKnown" }, model: noModel, ...nothingSaid, oldTerminal: null });
 const rowOf = (changes: Partial<AgentView>) => rowsOf([{ ...agent, ...changes }], new Map(), now + 10_000)[0] ?? assert.fail();
 const shown = (state: BotState, row: ReturnType<typeof rowOf> | null = null) => {
   const { text, reason, address } = botText(bot(state), row);

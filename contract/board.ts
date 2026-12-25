@@ -1,3 +1,5 @@
+import type { CardWork, LineWork } from "./work.ts";
+
 export const cardPlaces = ["backlog", "todo", "doing", "done"] as const;
 export const cardPriorities = ["urgent", "high", "medium", "low"] as const;
 export const cardTypes = ["bug", "feature", "improvement", "task", "discovery", "tech-debt"] as const;
@@ -105,7 +107,7 @@ type CardShared = {
   readonly version: number;
 };
 
-export type CardLineView = CardShared & { readonly approval: { readonly author: CardAuthor; readonly hasChangedSince: boolean } | null };
+export type CardLineView = CardShared & { readonly approval: { readonly author: CardAuthor; readonly hasChangedSince: boolean } | null; readonly work: LineWork | null };
 
 export type CardDetailsView = CardShared & {
   readonly details: string;
@@ -115,8 +117,8 @@ export type CardDetailsView = CardShared & {
 
 export type EpicView = { readonly id: number; readonly name: string; readonly cardCount: number; readonly doneCount: number };
 
-export type BoardListAnswer = { readonly epics: readonly EpicView[]; readonly lines: readonly CardLineView[]; readonly doneCount: number; readonly managers: readonly number[] };
-export type CardAnswer = { readonly card: CardDetailsView; readonly history: readonly CardChangeView[] };
+export type BoardListAnswer = { readonly nowMilliseconds: number; readonly epics: readonly EpicView[]; readonly lines: readonly CardLineView[]; readonly doneCount: number; readonly managers: readonly number[] };
+export type CardAnswer = { readonly card: CardDetailsView; readonly history: readonly CardChangeView[]; readonly work: CardWork | null; readonly nowMilliseconds: number };
 export type ChangedCardAnswer = { readonly card: CardDetailsView | null };
 export type StaleCardAnswer = { readonly error: { readonly code: "stale"; readonly message: string }; readonly card: CardDetailsView };
 

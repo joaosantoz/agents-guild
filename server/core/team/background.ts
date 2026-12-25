@@ -197,10 +197,11 @@ export function followBackground({ store, programs, said, working = () => new Se
 
   function terminalsChanged(): void {
     const works = working();
-    const changed = [...works.symmetricDifference(worked)];
-    [...worked].filter((session) => !works.has(session)).forEach((session) => quickUntil.set(session, now() + looksAfterTurn));
+    const ended = [...worked].filter((session) => !works.has(session));
+    const hasChanged = ended.length > 0 || works.size !== worked.size;
+    ended.forEach((session) => quickUntil.set(session, now() + looksAfterTurn));
     worked = works;
-    if (!changed.length || isLookingAtWorking || isStopped) return;
+    if (!hasChanged || isLookingAtWorking || isStopped) return;
     isLookingAtWorking = true;
     void lookAtWorking();
   }
