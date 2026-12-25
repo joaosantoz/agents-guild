@@ -11,6 +11,8 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 // The checkout of a pull request and a squashed merge both have what was before as their first parent.
 const changed = () => execFileSync("git", ["diff", "-z", "--name-only", "--no-renames", "HEAD^1", "HEAD"], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean);
 
+const countOf = (tests: readonly Test[], wanted: Test["result"]) => tests.filter(({ result }) => result === wanted).length;
+
 async function testsIn(files: readonly string[], isShown: boolean): Promise<readonly Test[]> {
   const tests: Test[] = [];
   const stream = run({ cwd: root, files: files.map((file) => `${root}${file}`), concurrency: true, testNamePatterns: /^real hc/ });
@@ -33,7 +35,6 @@ async function runAll(): Promise<number> {
   delete process.env.AGENTS_GUILD_WITHOUT_REAL;
   const ran = await testsIn([...new Set(listed.map(({ file }) => file))], true);
   const problems = problemsOf(listed, ran);
-  const countOf = (tests: readonly Test[], wanted: Test["result"]) => tests.filter(({ result }) => result === wanted).length;
   console.log([...problems, `${countOf(ran, "passed")} of ${listed.length - countOf(listed, "failed")} tests with the real hc passed`].join("\n"));
   return problems.length > 0 ? 1 : 0;
 }
