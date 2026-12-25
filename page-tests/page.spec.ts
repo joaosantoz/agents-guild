@@ -508,6 +508,9 @@ test("the usage shows gray shapes until it is read, and follows the width of its
   const rowsOfNumbers = () => region.getByRole("row", { name: /^maple/ }).getByRole("cell").evaluateAll((cells) => new Set(cells.map((cell) => Math.round(cell.getBoundingClientRect().y))).size);
   const sideways = () => region.evaluate((section) => (section.parentElement?.scrollWidth ?? 0) - (section.parentElement?.clientWidth ?? 0));
   expect(await rowsOfNumbers()).toBe(1);
+  // In this window the list at the left still leaves the section wide.
+  await page.setViewportSize({ width: 760, height: 800 });
+  await expect.poll(rowsOfNumbers).toBe(1);
   await page.setViewportSize({ width: 420, height: 800 });
   await expect.poll(rowsOfNumbers).toBe(2);
   expect(await sideways()).toBeLessThanOrEqual(0);

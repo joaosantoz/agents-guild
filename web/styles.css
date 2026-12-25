@@ -1813,7 +1813,7 @@ dialog.opened {
 
 @container usage (max-width: 360px) {
   .usage .periods button {
-    padding: 0 8px;
+    padding: 0 6px;
   }
 
   .usage .who .details {
