@@ -395,7 +395,7 @@ async function start(path: string, development: Development | null): Promise<voi
     runningTeam?.wake.stop();
     runningTeam?.live.stop();
     runningTeam?.models.stop();
-    runningTeam?.background.stop();
+    const backgroundEnded = runningTeam?.background.stop();
     runningTeam?.laterTexts.stop();
     runningTeam?.results.stop();
     runningTeam?.reminders.stop();
@@ -411,6 +411,7 @@ async function start(path: string, development: Development | null): Promise<voi
     await commandSocket?.close();
     await delivered;
     await checksEnded;
+    await backgroundEnded;
     await team?.close();
     process.exit(0);
   };

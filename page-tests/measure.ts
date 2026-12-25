@@ -110,7 +110,8 @@ function measureInPage(): Defect[] {
   const isInSentence = (link: Element): boolean => link.parentElement !== null && textOf(link.parentElement).length > 0;
   const controls = "button, summary, select, [role='button'], input[type='button'], input[type='submit'], input[type='reset'], input[type='checkbox'], input[type='radio'], a[href]";
   for (const element of elements.filter((one) => one.matches(controls))) {
-    if (element.matches("a") && isInSentence(element)) continue;
+    // The label of a card takes the place of its key in the text, so it is a link in a sentence.
+    if (element.matches("a, button.mention") && isInSentence(element)) continue;
     // A click on the label of a box marks it, so the label is its target.
     const { width, height } = ((element.matches("input") && element.closest("label")) || element).getBoundingClientRect();
     // A box of 23.99 px is a box of 24 px.
