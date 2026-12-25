@@ -158,6 +158,50 @@ test("the user chooses the class and the color of a bot from the lists, and ever
   assert.deepEqual(team().bots[0]?.look, { version: 3, class: null, color: "teal" });
 });
 
+test("the user groups the bots by category, and every page that is open receives each change", async (context) => {
+  const { post, bot, team } = await teamServer(context, fakeSession(context));
+  for (const name of ["ant", "bay"]) await post("bots", bot(name));
+  await until(() => team().bots.length === 2);
+  assert.deepEqual(team().categories, [{ project: 1, version: 1, categories: [] }]);
+  const ask = async (path: string, body: object) => {
+    const { status, code, answer } = await post(path, body);
+    return [status, code ?? answer];
+  };
+  const seen = async (version: number) => {
+    await until(() => team().categories[0]?.version === version);
+    return team().categories[0]?.categories;
+  };
+  assert.deepEqual(await ask("projects/1/categories", { version: 1, name: "builders" }), [201, { id: 1, version: 2 }]);
+  assert.deepEqual(await ask("projects/1/categories", { version: 2, name: "writers" }), [201, { id: 2, version: 3 }]);
+  assert.deepEqual(await ask("bots/1/category", { version: 3, category: 1 }), [200, { version: 4 }]);
+  assert.deepEqual(await seen(4), [{ id: 1, name: "builders", bots: [1] }, { id: 2, name: "writers", bots: [] }]);
+  assert.deepEqual(await ask("bots/1/category", { version: 4, category: 2 }), [200, { version: 5 }]);
+  assert.deepEqual(await ask("projects/1/categories/order", { version: 5, order: [2, 1] }), [200, { version: 6 }]);
+  assert.deepEqual(await ask("categories/1/rename", { version: 6, name: "painters" }), [200, { version: 7 }]);
+  assert.deepEqual(await seen(7), [{ id: 2, name: "writers", bots: [1] }, { id: 1, name: "painters", bots: [] }]);
+  assert.deepEqual(await ask("categories/2/remove", { version: 7 }), [200, { version: 8 }]);
+  assert.deepEqual(await seen(8), [{ id: 1, name: "painters", bots: [] }]);
+  assert.deepEqual(team().bots.map(({ id }) => id), [1, 2]);
+
+  const refusals: readonly (readonly [string, object, readonly [number, string]])[] = [
+    ["projects/1/categories", { version: 8, name: " PAINTERS" }, [409, "category_name_taken"]],
+    ["projects/1/categories", { version: 8, name: " " }, [400, "invalid_category_name"]],
+    ["projects/1/categories", { version: 7, name: "new" }, [409, "categories_changed"]],
+    ["projects/9/categories", { version: 1, name: "new" }, [404, "category_not_found"]],
+    ["projects/1/categories/order", { version: 8, order: [] }, [400, "wrong_order"]],
+    ["categories/2/remove", { version: 8 }, [404, "category_not_found"]],
+    ["categories/x/remove", { version: 8 }, [404, "category_not_found"]],
+    ["bots/9/category", { version: 8, category: 1 }, [404, "bot_not_found"]],
+  ];
+  for (const [path, body, expected] of refusals) assert.deepEqual(await ask(path, body), expected, path);
+  const wrong: readonly (readonly [string, object])[] = [
+    ["projects/1/categories", { name: "new" }], ["projects/1/categories", { version: 8 }], ["projects/1/categories/order", { version: 8, order: ["1"] }], ["projects/1/categories/order", { order: [1] }],
+    ["categories/1/rename", { version: 8 }], ["categories/1/remove", {}], ["bots/1/category", { version: 8 }], ["bots/1/category", { category: 1 }], ["bots/1/category", { version: 8, category: "1" }],
+  ];
+  for (const [path, body] of wrong) assert.deepEqual(await ask(path, body), [400, "invalid_body"], `${path} ${JSON.stringify(body)}`);
+  assert.equal(team().categories[0]?.version, 8);
+});
+
 test("Claude Code isn't offered for a new task, and a server without a team has no route of it", async (context) => {
   const { get, team } = await teamServer(context, fakeSession(context));
   assert.deepEqual(((await get("/api/tasks/options")) as { agents: unknown }).agents, ["droid"]);

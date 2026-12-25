@@ -1605,6 +1605,9 @@ erDiagram
   PROJECT ||--o{ ROOM : has
   PROJECT ||--o{ CARD : has
   PROJECT ||--o{ NOTE : has
+  PROJECT ||--o{ CATEGORY : has
+  CATEGORY ||--o{ BOT_CATEGORY : groups
+  BOT ||--o| BOT_CATEGORY : "is in a category by"
   BOT |o--o{ NOTE : "writes or removes"
   BOT ||--o{ SESSION : "runs in"
   SESSION ||--o| BACKGROUND : "has its work in"
@@ -1667,6 +1670,19 @@ erDiagram
     int id PK
     text name
     text card_prefix
+    int categories_version "changes with every category of the project"
+  }
+  CATEGORY {
+    int id PK
+    int project FK
+    text name
+    text same_as "the name in lowercase, once in each project"
+    int position
+  }
+  BOT_CATEGORY {
+    int bot PK, FK
+    int project FK "the same for the bot and the category"
+    int category FK
   }
   BOT {
     int id PK "never used again"
@@ -2035,6 +2051,10 @@ erDiagram
 The database refuses these errors itself: a message without an author, a message that goes from one project to another, two open turns in one session, and a delivery in a session of another bot. A new bot with the name of a removed one gets another id, so it inherits no message. The folder of a removed bot is refused for a new one, unless the user chooses to reuse it.
 
 The class and the color of a bot only help the user to recognize it. The user chooses them when the bot is created or with `POST /api/team/bots/ID/look`. The `team` command has no action for them, and no text for a bot names them. Both lists are in `contract/team.ts`, and the server refuses a name outside them. The database checks only the length, so a new class needs no migration. A saved name that this version doesn't know stays in the database, and the page receives null, the same as without a choice. Each request has the version of the look that the page showed. If it is an old one, the server refuses with `look_changed`, so a request that arrives late never replaces a newer choice.
+
+A category groups the bots of a project in the list, and does nothing else. It gives no permission, no text for a bot names it, and the `team` command can't read or change it. The requests are only of the page: `POST /api/team/projects/ID/categories` creates one, `.../categories/order` puts them in order, `POST /api/team/categories/ID/rename` and `.../remove` change one, and `POST /api/team/bots/ID/category` chooses the one of a bot, or none. A bot has at most one, always of its own project, and the database refuses another. Removing a category keeps its bots, without one. Two names of a project are the same if they differ only in capitals or in the spaces at the ends.
+
+All of these share one version for each project. A request has the version that the page showed, each change answers with the next one, and the server refuses an old one with `categories_changed`. So two changes made at the same time in two tabs never mix, even when they are about different bots: the second one is made again over the new list.
 
 Instructions and memory stay as files (`AGENTS.md`, `MEMORY.md`) in the folder of each bot, because the agents read them there. A workspace can be deleted with its disk after some time without use, so a daily copy of the database and of those folders goes to a repository outside it.
 
