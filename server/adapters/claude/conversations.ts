@@ -1,4 +1,5 @@
 import type { Conversations, Entry } from "../../core/ports/conversations.ts";
+import { withoutPasteMarks } from "./pasted.ts";
 import { placingOf } from "./places.ts";
 import { createConversations } from "../lines/conversations.ts";
 import { type Block, blocksOf, type Fields, fieldsOf, textIn, textOf } from "../lines/fields.ts";
@@ -23,10 +24,10 @@ function wasWrittenToTheAgent({ isMeta, origin }: Fields): boolean {
 
 function receivedText(line: Fields): string {
   const attachment = fieldsOf(line.attachment);
-  if (attachment.type === "queued_command") return wasWrittenToTheAgent(attachment) ? textIn(blocksOf(attachment.prompt)) : "";
+  if (attachment.type === "queued_command") return wasWrittenToTheAgent(attachment) ? withoutPasteMarks(textIn(blocksOf(attachment.prompt))) : "";
   if (line.type !== "user" || line.isCompactSummary === true || !wasWrittenToTheAgent(line)) return "";
   const blocks = blocksOf(fieldsOf(line.message).content);
-  return blocks.some(({ type }) => type === "tool_result") ? "" : textIn(blocks);
+  return blocks.some(({ type }) => type === "tool_result") ? "" : withoutPasteMarks(textIn(blocks));
 }
 
 function entriesOf(line: Fields, atMilliseconds: number): readonly Entry[] {
