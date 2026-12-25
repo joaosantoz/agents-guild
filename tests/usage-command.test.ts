@@ -164,6 +164,8 @@ test("a removed bot is not known also without tokens saved in the period, until 
   await readAll();
   assert.deepEqual((await inPeriod(from, to, 3)).team, tokens(5001, 10, 100, 1000));
   assert.deepEqual((await inPeriod(from, noon, 3)).bots.map(({ name }) => name), ["pebble"]);
+  clock.now += hour;
+  assert.deepEqual((await inPeriod(noon + hour, noon + 3 * hour + quarterOfAnHour, 3)).bots.map(({ name, use }) => [name, use.kind]), [["pebble", "notKnown"]]);
 });
 
 test("an hour that isn't at a quarter, doesn't exist, is in the future or is the wrong way round is refused", (context) => {
