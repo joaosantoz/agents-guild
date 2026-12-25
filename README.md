@@ -420,7 +420,7 @@ After you press a button, wait for `You allowed this command` or `You denied thi
 
 ## Going back to a copy of the team
 
-While the server runs, it makes one copy of the data of the team a day, in the folder `copies` inside `team.folder`, and keeps the last 7. It also makes one before a new version of the app changes the database, with a name such as `before-12.db`. If the copy of the day fails, the server tries again every 30 minutes, and the bots go on working.
+While the server runs, it makes one copy of the data of the team a day, in the folder `copies` inside `team.folder`, and keeps the last 7. It also makes one before a new version of the app changes the database, with a name such as `before-12.db`. If the copy of the day fails, the page says so below the list, with the reason and the day of the last good copy. The server tries again every 30 minutes, and the bots go on working.
 
 A copy has the projects, bots, messages, rooms, notes and cards. It doesn't have the files in the folders of the bots or the conversations of Claude Code. All the copies are on the same disk as the data, so keep one somewhere else if you need to survive the loss of that disk.
 
