@@ -277,6 +277,14 @@ npm run check
 
 `check` runs the types, the lint, the build of the page and the tests, each of which is also a script of its own. `npm test` builds the page first. The tests use a false `hc` and a false `coder`. If `hc` is installed, some also run with the real one, in a private session with its own temporary home folder, so your terminals aren't touched. The tests also compare the imports between the folders with the [diagram of the modules](docs/architecture.md#modules) and the [table of packages](docs/architecture.md#libraries). To allow a new import between modules or a new package, change the document first.
 
+While you work on a change, `npm run changed` runs the types, the lint, the build of the page and the tests of what changed. It prints only the failures, how many tests ran, were skipped or were left out, and the file with the whole output, `.local/changed.txt`. The next run replaces that file.
+
+- What changed is your branch against `origin/main`, with what you didn't commit. It doesn't run `git fetch`.
+- It runs the changed tests and the ones that import a changed file, also through other files. If they are more than 15 files, it runs the changed ones and those that name the changed file themselves, and says how many are left to GitHub. A file that many tests import, such as `tests/sessions.ts`, can still take some minutes, because the test files run one at a time.
+- To choose the tests yourself, name them: `npm run changed -- tests/state.test.ts tests/turn.test.ts`.
+- A run without any test fails, and so does a name that isn't a test file.
+- It never runs the tests with the real `hc` or Claude Code, or the ones in `page-tests/`. It also can't see that a test starts the whole server, so a pass here doesn't replace the checks on GitHub.
+
 The main paths of the page have tests of their own in `page-tests/`, with [Playwright](https://playwright.dev) and the real server over a false `hc`. GitHub runs them in each pull request. They have their own `package.json`, so `npm ci` doesn't install Playwright. To run them on your computer, after `npm ci` and `npm run build`:
 
 ```sh

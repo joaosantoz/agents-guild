@@ -8,6 +8,7 @@
   },
   "scripts": {
     "build": "vite build",
+    "changed": "node scripts/changed.ts",
     "check": "npm run types && npm run lint && npm test",
     "dev": "node development/main.ts",
     "lint": "oxlint --deny-warnings",
