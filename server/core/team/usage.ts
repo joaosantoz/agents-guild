@@ -44,7 +44,7 @@ function periodFrom(firstDay: string, bots: readonly UsedBot[], sums: readonly U
 export function createUsageView({ store, reader, tells, now }: UsageViewOptions) {
   function readingOf({ id, agent, readAtMilliseconds }: UsedBot): Reading {
     const hasFailed = reader.hasFailed(id);
-    if (readAtMilliseconds !== null) return { kind: hasFailed || !tells(agent) ? "old" : "read", readAtMilliseconds };
+    if (readAtMilliseconds !== null) return { kind: hasFailed ? "old" : "read", readAtMilliseconds };
     if (!tells(agent)) return { kind: "notTold" };
     return { kind: hasFailed ? "neverRead" : "notReadYet" };
   }
@@ -75,7 +75,8 @@ export function createUsageView({ store, reader, tells, now }: UsageViewOptions)
     const [today, week, first] = [dayOf(nowMilliseconds), dayBefore(nowMilliseconds, daysBeforeToday), store.firstDay(project)];
     const sums = first === null ? [] : store.sums(project, first);
     const bots = all.filter((bot) => bot.project === project && (!isRemoved(bot) || sums.some((sum) => sum.bot === bot.id)));
-    const isOfToday = ({ readAtMilliseconds }: UsedBot) => readAtMilliseconds !== null && dayOf(readAtMilliseconds) === today;
+    // An agent that does not tell is not read again, and what another agent of the bot told is still known.
+    const isOfToday = ({ agent, readAtMilliseconds }: UsedBot) => readAtMilliseconds !== null && (!tells(agent) || dayOf(readAtMilliseconds) === today);
     return {
       ...state,
       bots: bots.map((bot) => ({ bot: bot.id, name: bot.name, isRemoved: isRemoved(bot), reading: readingOf(bot), agentsThatDoNotTell: tells(bot.agent) ? [] : [bot.agent] })),
