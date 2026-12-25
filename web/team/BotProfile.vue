@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import type { BotView } from "../../contract/team.ts";
+import type { BotView, ProjectCategoriesView } from "../../contract/team.ts";
 import type { AgentRow } from "../agents/rows.ts";
 import type { Ask } from "../connection.ts";
 import { drawings } from "../bots/drawings.ts";
@@ -8,6 +8,7 @@ import LookChoice from "../bots/LookChoice.vue";
 import { useLook, useLooks } from "../bots/looks.ts";
 import type { BotRow } from "../list/bot-row.ts";
 import BotPicture from "../list/BotPicture.vue";
+import CategoryRow from "../categories/CategoryRow.vue";
 import { useOldModels } from "../old/models.ts";
 import { needsChoice } from "../old/text.ts";
 import { useTeamActions } from "./actions.ts";
@@ -19,9 +20,9 @@ import { changeBot } from "./requests.ts";
 import { canRemove, canTurnOff, canTurnOn } from "./text.ts";
 import WorkList from "./WorkList.vue";
 
-const { bot, row, areAgentsLive, now, ask } = defineProps<{ readonly bot: BotView; readonly project: string; readonly mark: string | null; readonly row: BotRow; readonly agent: AgentRow | null; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly now: number; readonly ask: Ask }>();
+const { bot, row, areAgentsLive, now, ask } = defineProps<{ readonly bot: BotView; readonly project: string; readonly categories: ProjectCategoriesView | null; readonly mark: string | null; readonly row: BotRow; readonly agent: AgentRow | null; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly now: number; readonly ask: Ask }>();
 
-const emit = defineEmits<{ choose: [] }>();
+const emit = defineEmits<{ choose: []; categories: [] }>();
 
 const { isSending, refusalOf, send, show, askToRemove } = useTeamActions();
 const looks = useLooks();
@@ -84,6 +85,10 @@ async function turnOn(): Promise<void> {
     <div><dt>Folder</dt><dd>{{ bot.folder }}</dd></div>
     <div><dt>Project</dt><dd>{{ project }}</dd></div>
   </dl>
+  <template v-if="categories">
+    <h3>In the list</h3>
+    <CategoryRow :bot="bot" :view="categories" :is-connected="isConnected" :ask="ask" @change="emit('categories')" />
+  </template>
   <BoardPermissions :bot="bot" :project="project" :mark="mark" :is-connected="isConnected" :now="now" :ask="ask" />
   <!-- The styles of the profile never reach the dialog. -->
   <Teleport to="body">

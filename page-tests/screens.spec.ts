@@ -42,6 +42,14 @@ const screens: Readonly<Record<string, (page: Page, team: Team) => Promise<void>
     await at.getByRole("button", { name: "maple, profile" }).click();
     await expect(at.getByRole("button", { name: "Turn off maple" })).toBeVisible();
   },
+  Categories: async (at) => {
+    await at.getByRole("button", { name: "New", exact: true }).click();
+    await at.getByRole("menuitem", { name: "New category" }).click();
+    await at.getByLabel("Name of a new category").fill("Pages");
+    await at.getByRole("button", { name: "Add", exact: true }).click();
+    await at.getByLabel("maple", { exact: true }).selectOption("Pages");
+    await expect(at.getByText("· 1 bot")).toBeVisible();
+  },
   Rooms: async (at) => {
     await openRow(at, "plans");
     await expect(messagesOf(at, "plans")).toContainText("WEB-1 · Paint the button · Backlog");

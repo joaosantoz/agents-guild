@@ -92,6 +92,9 @@ export function teamOf(page: Page, folder: string, url: string) {
       return id;
     },
     offBot,
+    category: async (project: number, version: number, name: string): Promise<number> => (await post(`team/projects/${project}/categories`, { version, name })).id,
+    removeCategory: (category: number, version: number) => post(`team/categories/${category}/remove`, { version }),
+    chooseCategory: (bot: number, version: number, category: number | null) => post(`team/bots/${bot}/category`, { version, category }),
     makeFolder: (name: string) => mkdirSync(`${folder}/${name}`),
     turnOn: (bot: number) => post(`team/bots/${bot}/start`),
     // A conversation that Claude Code has in the folder of this bot, from before the bot. Without a text it has no message.

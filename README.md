@@ -177,6 +177,14 @@ With two or more projects, each one has a heading in the list, which you can fol
 
 A reload opens the last conversation that you opened in this browser. Two tabs can have different conversations open.
 
+### Categories of bots
+
+A category groups the bots of a project in the list. It changes nothing in the work of a bot, and no bot reads it. To make the first one, press `New` (+) and then `New category`. In the same dialog you name, order and remove the categories, and choose the one of each bot. The profile of a bot also has its category, under `In the list`.
+
+The bots without a category come last, under `No category`. While no bot of a project has one, its list has no such headings, and a category without bots is only in the dialog and in the profile. If you remove a category, its bots stay, without one.
+
+Press the heading of a category to close it. A closed one says how many bots it has, how many lines of the Inbox wait for you about them, and if one has an answer that you haven't seen. The app remembers what you closed in this browser.
+
 ## Inbox
 
 In a server with a team, `Inbox` lists what waits for you in every project. Its row and the title of the tab show how many lines there are. Each line has the bot, since when it waits and the buttons that solve it.

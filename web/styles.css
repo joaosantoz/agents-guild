@@ -2422,6 +2422,13 @@ button.seek {
   text-align: left;
 }
 
+.menu hr {
+  height: 1px;
+  margin: 6px 10px;
+  border: 0;
+  background: var(--line);
+}
+
 .menu button:where(:hover, :focus-visible) {
   background: var(--hover);
 }
@@ -2456,6 +2463,19 @@ button.heading {
   background: none;
   font-size: 12px;
   font-weight: 600;
+}
+
+button.heading.category {
+  font-weight: 500;
+}
+
+button.heading.category.isInside {
+  margin-top: 6px;
+  padding-left: 28px;
+}
+
+.heading.isHere {
+  color: var(--text);
 }
 
 .heading > .icon {
@@ -2871,6 +2891,13 @@ button.listRow.last {
   margin-top: 8px;
   padding-top: 8px;
   border-top: 1px solid var(--line);
+}
+
+.betweenCategories {
+  width: 24px;
+  height: 1px;
+  margin: 8px auto;
+  background: var(--on);
 }
 
 .isSmall .short .pill {
@@ -4713,6 +4740,18 @@ button.cap {
   right: 12px;
 }
 
+.modelButton[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.categoryRow .menu {
+  top: auto;
+  right: 0;
+  bottom: calc(100% + 8px);
+  max-width: none;
+}
+
 .modelRow .change,
 .modelRow .problem {
   margin: 0;
@@ -4948,5 +4987,105 @@ button.cap {
 
   .terminal .layouts > .cut {
     display: none;
+  }
+}
+
+.categories {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.categories li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 4px 0;
+}
+
+.categories li + li {
+  border-top: 1px solid var(--line);
+}
+
+.categories .category {
+  flex: 1 1 160px;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.categories .problem {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+.renameCategory {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  min-width: 0;
+}
+
+.renameCategory input {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.categories .inLine {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.categories button.round {
+  width: 28px;
+  min-height: 28px;
+  border-radius: 14px;
+}
+
+.categories .round .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.categories .isUp .icon {
+  rotate: 180deg;
+}
+
+.newCategory {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.newCategory input {
+  flex: 1;
+  min-width: 0;
+}
+
+.ofBots .category {
+  flex: 1 1 100px;
+}
+
+.ofBots select {
+  flex: none;
+  width: min(200px, 50%);
+}
+
+.categoriesDialog h3 {
+  margin-top: 22px;
+}
+
+@media (max-width: 380px) {
+  .ofBots select {
+    width: 100%;
   }
 }
