@@ -126,7 +126,7 @@ test("a workspace that doesn't answer gets no message and no Stop", async () => 
   const { messages, send, sent, now, interrupted } = world();
   now.answers = false;
   now.terminal = inState("working");
-  assert.deepEqual(await send(), { kind: "refused", reason: "The workspace doesn't answer. Nothing was typed." });
+  assert.deepEqual(await send(), { kind: "refused", reason: "The computer of this terminal doesn't answer. Nothing was typed." });
   assert.equal((await messages.stop("vm/t1", 5000)).kind, "refused");
   assert.deepEqual([sent, interrupted], [[], []]);
 });
