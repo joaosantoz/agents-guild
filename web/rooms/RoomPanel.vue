@@ -7,6 +7,7 @@ import type { BotView } from "../../contract/team.ts";
 import { useCardLabels } from "../board/useCardLabels.ts";
 import type { Ask } from "../connection.ts";
 import type { OpenedRoom } from "../conversation/open.ts";
+import { provideArea } from "../files/area.ts";
 import { followEnd } from "../following.ts";
 import { hold, holdPlace } from "../holding.ts";
 import { lastChoice } from "../last-choice.ts";
@@ -80,6 +81,7 @@ const notFound = computed(() => notFoundText(finding.value));
 const area = useTemplateRef("area");
 const linkOf = (message: number) => area.value?.querySelector<HTMLElement>(`[data-thread="${message}"]`);
 const { hasNewBelow, isAtEnd, toEnd, measure, placed } = followEnd(area);
+provideArea(area, { isAtEnd, toEnd, measure });
 
 async function scrolled(): Promise<void> {
   measure();

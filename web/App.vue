@@ -600,7 +600,7 @@ onUnmounted(() => {
     <TerminalGrid v-if="token !== null && isGridKept" v-show="shownSide === 'terminal'" ref="grid" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" :rows="rows" :other="isWithoutMiddle && !isOwnTerminalOpen ? ownTerminal : null" @close="closeTerminal" @replace="replace" @layout="arrange" @open="openTerminal" />
   </div>
   <SpokenItems :inbox="state?.inbox ?? null" :team="readyTeam" />
-  <PictureDialog v-if="openedPicture" :opened="openedPicture" @close="closePicture" />
+  <PictureDialog v-if="openedPicture" :opened="openedPicture" @close="closePicture" @turn="files.turn" />
   <SearchDialog v-if="isSearching" v-model:project="searchedProject" :projects="projects" :ask="ask" :shortcut="shortcutText(onApple)" @open="openResult" @close="isSearching = false" />
   <TeamQuestion v-if="known" :team="known" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
 </template>

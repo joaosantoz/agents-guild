@@ -210,6 +210,62 @@ dialog.picture[open] {
   margin: auto;
 }
 
+.pictureBox p {
+  padding: 24px;
+}
+
+.pictureTop [aria-disabled="true"] {
+  opacity: 0.4;
+}
+
+/* Without a picture it takes no place, and it stays in the page to know when it comes near the view. */
+.formatted .pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 8px;
+}
+
+.formatted .pictures.isEmpty {
+  margin-top: 0;
+}
+
+.smallPicture {
+  box-sizing: border-box;
+  flex: none;
+  max-width: 100%;
+  border-radius: 12px;
+  background: var(--chosen);
+  box-shadow: 0 0 0 1px var(--line);
+  cursor: pointer;
+}
+
+.pictureWaits {
+  box-sizing: border-box;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 320px;
+  max-width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--chosen);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.pictureWaits > p {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.pictureWaits span {
+  display: block;
+  color: var(--quiet);
+}
+
 @container file (max-width: 480px) {
   .fileTop {
     flex-wrap: wrap;
