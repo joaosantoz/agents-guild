@@ -63,7 +63,7 @@ async function claudeTeam(context: TestContext) {
   const agent = createClaude([command]);
   const conversations = createClaudeConversations(home);
   mkdirSync(`${home}/.claude`);
-  writeFileSync(`${home}/.claude/settings.json`, JSON.stringify({ permissions: { defaultMode: "default", allow: ["Bash(sleep:*)", "Agent"] } }));
+  writeFileSync(`${home}/.claude/settings.json`, JSON.stringify({ permissions: { disableAutoMode: "disable", allow: ["Bash(sleep:*)", "Agent"] } }));
   const programs = new Map([["claude", { agent, conversations, background: createClaudeBackground(home), rest: createClaudeRest(home) }]]);
   const background = followBackground({
     store: team.background, programs, now: Date.now, onChange: () => undefined, onError: (_bot, error) => assert.fail(String(error)),
@@ -207,7 +207,7 @@ const leavesRunning: Readonly<Record<string, (index: number) => string>> = {
   subagents: (index) => `with a subagent: ${70 + index}`,
 };
 Object.entries(leavesRunning).forEach(([name, messageOf]) => {
-  test(`real Claude Code: a message arrives and is answered while only ${name} run, five times`, { skip, timeout: 90_000 }, async (context) => {
+  test(`real Claude Code: a message arrives and is answered while only ${name} run, six times`, { skip, timeout: 90_000 }, async (context) => {
     const { sessions, ready, terminal, background, works, startQueue, answers } = await claudeTeam(context);
     assert.deepEqual(await sessions.turnOn(1), { kind: "turnedOn" });
     background.start();

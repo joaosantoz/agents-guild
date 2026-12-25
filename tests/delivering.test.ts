@@ -296,6 +296,8 @@ test("with nothing open, the look and the terminal right before the send decide,
 
 test("an answer isn't saved when the terminal began to ask during the look", async (context) => {
   const { resting, states, look, clock, status } = await leavesWork(context);
+  resting.cached.add(1);
+  await look(1);
   resting.look = async () => {
     status(1, "blocked");
     clock.now += 5000;
