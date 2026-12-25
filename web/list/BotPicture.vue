@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, useId, shallowRef, useTemplateRef, watch, watchEffect } from "vue";
+import { computed, onUnmounted, ref, shallowRef, useId, useTemplateRef, watch, watchEffect } from "vue";
 import type { Look } from "../bots/choice.ts";
 import { cssColorOf } from "../bots/colors.ts";
 import { drawings } from "../bots/drawings.ts";
@@ -91,8 +91,9 @@ watch(() => [bot, face, isMoving.value, drawing.value, size, hat.value] as const
   if (isMoving.value) onCleanup(follow(bot, face, { pose: take, jump }));
   else take(stillPose(face));
 }, { immediate: true, flush: "post" });
-watch(() => face, (next, before) => {
-  if (next === "done" && before !== "unknown" && isMoving.value) hop();
+// The picture above the conversation passes from one bot to another. Only an answer of the same bot makes it hop.
+watch(() => [bot, face] as const, ([next, nextFace], [before, faceBefore]) => {
+  if (next === before && nextFace === "done" && faceBefore !== "unknown" && isMoving.value) hop();
 }, { flush: "post" });
 onUnmounted(() => figure.value?.getAnimations({ subtree: true }).forEach((animation) => animation.cancel()));
 

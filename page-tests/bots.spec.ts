@@ -161,7 +161,7 @@ test("a bot hops once when its answer arrives, not when the page opens on one, a
     const counted = window as unknown as { hops: number };
     counted.hops = 0;
     Element.prototype.animate = function animate(this: Element, ...given: Parameters<typeof own>) {
-      if (this.classList.contains("figure") && this.closest(".listRow")) counted.hops += 1;
+      if (this.classList.contains("figure") && !this.closest("form, .conversation")) counted.hops += 1;
       return own.apply(this, given);
     };
   });
@@ -170,6 +170,10 @@ test("a bot hops once when its answer arrives, not when the page opens on one, a
   await team.open();
   await expect(inRow(page, "pebble")).toHaveClass(/is-done/);
   await expect(inRow(page, "maple")).toHaveClass(/isMoving/);
+  await openRow(page, "maple");
+  await expect(inPill(page)).toHaveClass(/is-works/);
+  await openRow(page, "pebble");
+  await expect(inPill(page)).toHaveClass(/is-done/);
   expect(await hops()).toBe(0);
   show({ [maple]: answered, [pebble]: answered });
   await expect.poll(hops).toBe(1);
