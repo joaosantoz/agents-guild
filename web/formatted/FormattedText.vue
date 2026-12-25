@@ -3,6 +3,7 @@ import { computed, h, type VNodeChild } from "vue";
 import type { CardLabel } from "../../contract/board.ts";
 import { mentioned } from "../board/mentions.ts";
 import MentionText from "../board/MentionText.vue";
+import { useFiles } from "../files/provided.ts";
 import { shortened } from "./address.ts";
 import { type Block, type Item, readFormatted } from "./blocks.ts";
 import CodeBlock from "./CodeBlock.vue";
@@ -10,11 +11,13 @@ import type { Part } from "./inline.ts";
 import LinkAddress from "./LinkAddress.vue";
 import ScrollBox from "./ScrollBox.vue";
 
-// Every letter of the message goes in as text. The address of a link is the only value of it that enters an attribute.
-const { text, prefixes, labels } = defineProps<{ readonly text: string; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel> }>();
+// Every letter of the message goes in as text. The address of a link is the only value of it that enters an attribute that opens something.
+// With `bot`, the one that wrote the text, its paths open in the folder of that bot.
+const { text, prefixes, labels, bot = null, botName = "" } = defineProps<{ readonly text: string; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel>; readonly bot?: number | null; readonly botName?: string }>();
 const emit = defineEmits<{ open: [label: CardLabel] }>();
 
-const tree = computed(() => readFormatted(text));
+const files = useFiles();
+const tree = computed(() => readFormatted(text, files !== null && bot !== null));
 const open = (label: CardLabel): void => emit("open", label);
 
 function drawText(written: string, isInLink: boolean): VNodeChild {
@@ -22,7 +25,16 @@ function drawText(written: string, isInLink: boolean): VNodeChild {
   return hasMention ? h(MentionText, { text: written, prefixes, labels, onOpen: open }) : written;
 }
 
+function drawPath({ file, written, parts }: Extract<Part, { readonly kind: "path" }>): VNodeChild {
+  const openFile = ({ currentTarget }: MouseEvent): void => {
+    if (bot !== null && currentTarget instanceof HTMLElement) void files?.open({ bot: { id: bot, name: botName }, file, anchor: currentTarget });
+  };
+  const button = h("button", { type: "button", class: "path", "aria-label": `Open ${file.path}${file.line === null ? "" : `, line ${file.line}`}`, onClick: openFile }, drawParts(parts, true));
+  return h("span", { class: "outside" }, written === null ? button : [button, " ", h("span", { class: "address" }, written)]);
+}
+
 function drawPart(part: Part, isInLink: boolean): VNodeChild {
+  if (part.kind === "path") return drawPath(part);
   if (part.kind === "text") return drawText(part.text, isInLink);
   if (part.kind === "code") return h("code", part.text);
   if (part.kind === "strong") return h("strong", drawParts(part.parts, isInLink));

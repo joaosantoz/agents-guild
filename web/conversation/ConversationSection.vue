@@ -248,7 +248,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
           <div v-if="!conversation.isLoaded || isReadingFolder" class="bones"><p class="hidden" role="status">{{ isReadingFolder ? "Reading the conversations in its folder…" : empty }}</p><span /><span /><span /></div>
           <div v-else-if="isReady" class="blank"><p class="title">{{ row.state === "Stopped" ? `${bot.name} is ready` : "No messages yet" }}</p><p>Say what you want done.</p></div>
           <p v-else-if="empty" class="empty">{{ empty }}</p>
-          <ConversationEntries :lines="lines" :found="found" :can-write="true" :prefixes="prefixes" :labels="labels" @open-card="openCard" @open-quote="openQuote" @reply="reply" />
+          <ConversationEntries :bot="bot.id" :lines="lines" :found="found" :can-write="true" :prefixes="prefixes" :labels="labels" @open-card="openCard" @open-quote="openQuote" @reply="reply" />
           <p v-if="conversation.problem" class="problem" role="alert">{{ conversation.problem }}</p>
           <div v-if="isMissing && chosen.saved" class="notice" role="status">
             <p>This message isn't in the part of the conversation that the page read. This is the text that the app saved:</p>

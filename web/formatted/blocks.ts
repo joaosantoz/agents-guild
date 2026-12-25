@@ -21,7 +21,7 @@ const elementsOfCode = 7;
 
 class OverLimit extends Error {}
 
-type Elements = { left: number };
+type Elements = { left: number; readonly hasPaths: boolean };
 
 function spend(elements: Elements, count: number): void {
   elements.left -= count;
@@ -29,7 +29,7 @@ function spend(elements: Elements, count: number): void {
 }
 
 function spentParts(text: string, elements: Elements): readonly Part[] {
-  const parts = partsOf(text);
+  const parts = partsOf(text, elements.hasPaths);
   spend(elements, elementsOf(parts));
   return parts;
 }
@@ -219,11 +219,11 @@ function blocksOf(lines: readonly string[], depth: number, elements: Elements): 
   return blocks;
 }
 
-// Null is a text over the limits, which the page shows as it was written.
-export function readFormatted(text: string): readonly Block[] | null {
+// Null is a text over the limits, which the page shows as it was written. Only the message of a bot has paths that open.
+export function readFormatted(text: string, hasPaths = false): readonly Block[] | null {
   if (text.length > longestText) return null;
   try {
-    return blocksOf(text.split("\n"), 0, { left: mostElements });
+    return blocksOf(text.split("\n"), 0, { left: mostElements, hasPaths });
   } catch (error) {
     if (error instanceof OverLimit) return null;
     throw error;

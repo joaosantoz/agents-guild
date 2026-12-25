@@ -1,0 +1,196 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { FileRefusal } from "../contract/files.ts";
+import { createFiles } from "../web/files/opening.ts";
+import { fileReader, type Read } from "../web/files/requests.ts";
+import { heightsOf, rowsOf } from "../web/files/rows.ts";
+import { missingLineText, partsOfPath, refusedBy } from "../web/files/texts.ts";
+import { createLastChoice } from "../web/last-choice.ts";
+import { shownFileLine } from "../web/permissions/command-text.ts";
+
+const maple = { id: 1, name: "maple" };
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+function page() {
+  const asks: { readonly path: string; readonly answer: (read: Read) => Promise<void> }[] = [];
+  const timers = new Set<() => void>();
+  const choices = createLastChoice();
+  const files = createFiles<string>({
+    read: (_, path) => {
+      const { promise, resolve } = Promise.withResolvers<Read>();
+      asks.push({ path, answer: async (read) => (resolve(read), void (await settle())) });
+      return promise;
+    },
+    after: (milliseconds, work) => {
+      assert.equal(milliseconds, 300);
+      timers.add(work);
+      return () => void timers.delete(work);
+    },
+    now: () => 7,
+    box: (value) => ({ value }),
+    choices,
+  });
+  const open = (path: string, line: number | null = null) => {
+    const asked = { bot: maple, file: { path, line }, anchor: path };
+    void files.open(asked);
+    return asked;
+  };
+  return { files, asks, choices, open, later: () => timers.forEach((work) => work()) };
+}
+
+const text = (written: string): Read => ({ kind: "text", text: written });
+const refused = { kind: "refused", message: "No.", canTryAgain: true } as const;
+
+test("a text opens beside the conversation, and a picture and a refusal have their own place", async () => {
+  const { files, asks, open } = page();
+  const asked = open("a.md", 6);
+  await asks[0]?.answer(text("one"));
+  assert.deepEqual(files.text.value, { id: 1, asked, text: "one", readAtMilliseconds: 7, isReading: false, problem: null });
+  assert.equal(asks[0]?.path, "a.md");
+  open("b.png");
+  await asks[1]?.answer({ kind: "picture", blob: new Blob([]), width: 3, height: 2 });
+  assert.deepEqual([files.picture.value?.width, files.picture.value?.height, files.text.value?.text], [3, 2, "one"]);
+  const missing = open("c.md");
+  await asks[2]?.answer(refused);
+  assert.deepEqual(files.note.value, { asked: missing, refused });
+  assert.equal(files.text.value?.text, "one");
+});
+
+test("the box says that a file is being opened only after 300 ms, and leaves with the answer", async () => {
+  const { files, asks, open, later } = page();
+  const asked = open("a.md");
+  assert.equal(files.note.value, null);
+  later();
+  assert.deepEqual(files.note.value, { asked, refused: null });
+  await asks[0]?.answer(text("one"));
+  assert.equal(files.note.value, null);
+  open("b.md");
+  await asks[1]?.answer(text("two"));
+  later();
+  assert.equal(files.note.value, null);
+});
+
+test("a late answer opens nothing after another file, another conversation, Esc or a letter that began", async () => {
+  const { files, asks, open, later, choices } = page();
+  open("a.md");
+  open("b.md");
+  await asks[1]?.answer(text("second"));
+  await asks[0]?.answer(text("first"));
+  assert.equal(files.text.value?.text, "second");
+  for (const [index, stop] of [files.leave, files.forget, choices.write].entries()) {
+    files.closeText();
+    open("c.md");
+    later();
+    stop();
+    await asks[index + 2]?.answer(text("late"));
+    assert.deepEqual([files.text.value, files.note.value], [null, null], String(index));
+  }
+  // The box leaves with a scroll, and the file still opens.
+  open("d.md");
+  later();
+  files.hideNote();
+  assert.equal(files.note.value, null);
+  await asks[5]?.answer(text("opened"));
+  assert.equal(files.text.value?.text, "opened");
+});
+
+test("a file read again keeps its text when it is refused, and an answer after it closed is thrown away", async () => {
+  const { files, asks, open } = page();
+  open("a.md", 3);
+  await asks[0]?.answer(text("one"));
+  const { id } = files.text.value ?? {};
+  void files.readAgain();
+  void files.readAgain();
+  assert.deepEqual([asks.length, files.text.value?.isReading], [2, true]);
+  await asks[1]?.answer(refused);
+  assert.deepEqual([files.text.value?.text, files.text.value?.problem, files.text.value?.isReading], ["one", "No.", false]);
+  void files.readAgain();
+  assert.equal(files.text.value?.problem, null);
+  await asks[2]?.answer(text("two"));
+  assert.deepEqual([files.text.value?.text, files.text.value?.id, files.text.value?.isReading], ["two", id, false]);
+  void files.readAgain();
+  files.closeText();
+  await asks[3]?.answer(text("late"));
+  assert.equal(files.text.value, null);
+});
+
+const answered = async (response: () => Response | Promise<Response>, path = "a b/ü.md") => {
+  const asked: string[] = [];
+  const read = await fileReader(async (address) => (asked.push(address), response()))(maple, path);
+  return { read, asked };
+};
+
+test("the page asks for the bot and the path, and the type of the server decides what is shown", async () => {
+  const html = await answered(() => new Response("<script>", { headers: { "Content-Type": "text/plain; charset=utf-8" } }));
+  assert.deepEqual(html, { read: { kind: "text", text: "<script>" }, asked: ["/api/team/bots/1/file?path=a%20b%2F%C3%BC.md"] });
+  const size = { "Picture-Width": "3", "Picture-Height": "2" };
+  const picture = await answered(() => new Response("bytes", { headers: { "Content-Type": "image/png", ...size } }), "a.md");
+  assert.ok(picture.read.kind === "picture");
+  assert.deepEqual([picture.read.blob.type, picture.read.blob.size, picture.read.width, picture.read.height], ["image/png", 5, 3, 2]);
+  assert.equal((await answered(() => new Response("bytes", { headers: { "Content-Type": "image/png" } }))).read.kind, "refused");
+  // A type that the server never sends isn't a picture.
+  assert.equal((await answered(() => new Response("<svg>", { headers: { "Content-Type": "image/svg+xml", ...size } }))).read.kind, "text");
+});
+
+const refuse = async (code: string) => (await answered(() => Response.json({ error: { code, message: "from the server" } }, { status: 403 }))).read;
+
+test("each refusal has its own sentence with the name of the bot, and no answer is no connection", async () => {
+  assert.deepEqual(await refuse("file_not_in_folder"), { kind: "refused", message: "This file isn't in the folder of maple, so it can't be opened here.", canTryAgain: false });
+  assert.deepEqual(await refuse("files_busy"), { kind: "refused", message: "Other files are being opened now.", canTryAgain: true });
+  for (const code of ["another", "constructor"]) assert.deepEqual(await refuse(code), { kind: "refused", message: "This file can't be read.", canTryAgain: false });
+  for (const failed of [() => Promise.reject(new Error("offline")), () => new Response("not json", { status: 502 })]) assert.deepEqual((await answered(failed)).read, { kind: "refused", message: "No connection. The file can't be opened now.", canTryAgain: false });
+  const again = (["file_changed", "files_busy", "file_unreadable", "file_too_large"] satisfies readonly FileRefusal[]).map((code) => refusedBy(code, "maple").canTryAgain);
+  assert.deepEqual(again, [true, true, false, false]);
+});
+
+test("the top of a file has the folder as the bot wrote it, and a line after the end is said", () => {
+  assert.deepEqual(["docs/a/b.md", "b.md", "/b.md", "./b.md"].map(partsOfPath), [{ folder: "docs/a", name: "b.md" }, { folder: "", name: "b.md" }, { folder: "/", name: "b.md" }, { folder: ".", name: "b.md" }]);
+  assert.equal(missingLineText(48, 120), "This file has 48 lines, and the message names line 120.");
+  assert.equal(missingLineText(1, 2), "This file has 1 line, and the message names line 2.");
+});
+
+const allRows = (written: string) => {
+  const rows = rowsOf(written);
+  return { lines: rows.lines, rows: Array.from({ length: rows.count }, (_, row) => [rows.lineOf(row), rows.isFirst(row), rows.textOf(row)]) };
+};
+
+test("a text is read in lines, and a long one in parts that lose no letter", () => {
+  assert.deepEqual(allRows("a\r\n\nb"), { lines: 3, rows: [[1, true, "a"], [2, true, ""], [3, true, "b"]] });
+  assert.deepEqual([allRows("a\n").lines, allRows("").lines, allRows("\n").lines, allRows("a\rb").rows], [1, 0, 1, [[1, true, "a\rb"]]]);
+  const long = `${"x".repeat(999)}\u{1F469}\u200D\u{1F680}${"y".repeat(1500)}`;
+  const { lines, rows } = allRows(`one\n${long}\nend`);
+  assert.deepEqual([lines, rows.map(([line, isFirst]) => [line, isFirst])], [3, [[1, true], [2, true], [2, false], [2, false], [3, true]]]);
+  assert.equal(rows.slice(1, 4).map(([, , part]) => part).join(""), long);
+  assert.equal(rows[2]?.[2], `\u{1F469}\u200D\u{1F680}${"y".repeat(995)}`);
+  assert.equal(allRows("\u0301".repeat(3000)).rows.map(([, , part]) => part).join("").length, 3000);
+  assert.deepEqual([1, 2, 3, 4].map(rowsOf(`one\n${long}\nend`).firstOf), [0, 1, 4, 5]);
+});
+
+test("the place of each row follows the heights that were measured", () => {
+  const plain = Array.from({ length: 1000 }, (_, row) => 20 * (1 + (row % 3)));
+  const heights = heightsOf(1000, (row) => plain[row] ?? 0);
+  const check = () => {
+    let top = 0;
+    plain.forEach((height, row) => {
+      assert.equal(heights.topOf(row), top);
+      assert.deepEqual([heights.rowAt(top), heights.rowAt(top + height - 1)], [row, row]);
+      top += height;
+    });
+    assert.equal(heights.total(), top);
+  };
+  check();
+  for (const [row, height] of [[0, 45], [511, 20], [512, 300], [999, 21]] as const) {
+    assert.equal(heights.set(row, height), plain[row] !== height);
+    plain[row] = height;
+  }
+  check();
+  assert.deepEqual([heights.rowAt(-5), heights.rowAt(1e9), heights.set(0, 45)], [0, 999, false]);
+  const none = heightsOf(0, () => 20);
+  assert.deepEqual([none.total(), none.rowAt(0)], [0, 0]);
+});
+
+test("in a file, only what can't be seen or turns the text is marked", () => {
+  assert.deepEqual(shownFileLine("\tlet a = 1;  "), [{ kind: "text", text: "\tlet a = 1;  " }]);
+  assert.deepEqual(shownFileLine("\u043F\u0440\u0438\u0432\u0435\u0442 \u4F60\u597D \u2014 ok"), [{ kind: "text", text: "\u043F\u0440\u0438\u0432\u0435\u0442 \u4F60\u597D \u2014 ok" }]);
+  assert.deepEqual(shownFileLine("a\u202Eb\u200Bc"), [{ kind: "text", text: "a" }, { kind: "hidden", text: "\u202E", code: "U+202E" }, { kind: "text", text: "b" }, { kind: "hidden", text: "\u200B", code: "U+200B" }, { kind: "text", text: "c" }]);
+});

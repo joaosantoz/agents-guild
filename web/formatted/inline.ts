@@ -1,4 +1,5 @@
 import { type Address, addressOf, isSameAddress, withoutTurns } from "./address.ts";
+import { type FilePath, pathOf } from "./path.ts";
 
 export type Part =
   | { readonly kind: "text"; readonly text: string }
@@ -6,7 +7,9 @@ export type Part =
   | { readonly kind: "strong"; readonly parts: readonly Part[] }
   | { readonly kind: "emphasis"; readonly parts: readonly Part[] }
   // `address` is null when the text of the link already is the address.
-  | { readonly kind: "link"; readonly href: string; readonly address: Address | null; readonly parts: readonly Part[] };
+  | { readonly kind: "link"; readonly href: string; readonly address: Address | null; readonly parts: readonly Part[] }
+  // `written` is null when the text already is the path.
+  | { readonly kind: "path"; readonly file: FilePath; readonly written: string | null; readonly parts: readonly Part[] };
 
 type Sign = { readonly kind: "sign"; readonly text: string; readonly opens: boolean; readonly closes: boolean };
 type Token = Part | Sign | { readonly kind: "bracket"; readonly text: "[" | "![" } | { readonly kind: "address"; readonly text: string; readonly address: Address };
@@ -175,11 +178,21 @@ function bareEnd(text: string, start: number): number {
 
 const beginsAddress = (text: string, at: number): boolean => /^https?:\/\/$/i.test(text.slice(at, at + (text[at + 4] === ":" ? 7 : 8)));
 
-export function partsOf(text: string): readonly Part[] {
+// A path begins where a word begins, and never in the middle of another path, of a code or of an option such as -f.
+const beginsPath = (text: string, at: number): boolean => /[\p{L}\p{N}./~_@]/u.test(text[at] ?? "") && !/[\p{L}\p{N}./~@\-)\]`\\]/u.test(text[at - 1] ?? "");
+
+const pathToken = (text: string, isCode: boolean): Part | null => {
+  const file = pathOf(text, isCode);
+  return file && { kind: "path", file, written: null, parts: [{ kind: isCode ? "code" : "text", text }] };
+};
+
+export function partsOf(text: string, hasPaths = false): readonly Part[] {
   const tokens: Token[] = [];
   const brackets: number[] = [];
   const codeEnd = codeEnds(text);
   let hasLink = false;
+  // Up to here every word was already tried as a path, so no word is read once for each of its letters.
+  let triedTo = 0;
   let from = 0;
   let at = 0;
 
@@ -187,7 +200,7 @@ export function partsOf(text: string): readonly Part[] {
   const add = (token: Token, end: number): void => {
     if (at > from) tokens.push({ kind: "text", text: text.slice(from, at) });
     tokens.push(token);
-    hasLink ||= token.kind === "link" || token.kind === "address";
+    hasLink ||= token.kind === "link" || token.kind === "address" || token.kind === "path";
     at = end;
     from = end;
   };
@@ -195,18 +208,25 @@ export function partsOf(text: string): readonly Part[] {
   function closeBracket(): void {
     const open = brackets.pop();
     const end = open !== undefined && text[at + 1] === "(" ? destinationEnd(text, at + 2) : -1;
-    const address = end < 0 ? null : addressOf(text.slice(at + 2, end));
-    if (open === undefined || !address) {
+    const written = end < 0 ? "" : text.slice(at + 2, end);
+    const address = addressOf(written);
+    const file = hasPaths && !address ? pathOf(written, true) : null;
+    if (open === undefined || (!address && !file)) {
       at += 1;
       return;
     }
     if (at > from) tokens.push({ kind: "text", text: text.slice(from, at) });
     from = at;
-    const inside = tokens.splice(open).slice(1).map((token): Token => (token.kind === "address" ? { kind: "text", text: token.text } : token));
+    const inside = tokens.splice(open).slice(1).flatMap((token): readonly Token[] => {
+      if (token.kind === "path") return token.parts;
+      return [token.kind === "address" ? { kind: "text", text: token.text } : token];
+    });
     const parts = withoutTurnsIn(treeOf(inside));
     const shown = plainText(parts);
-    const link = shown.trim() ? { address: isSameAddress(shown, address) ? null : address, parts } : { address: null, parts: [{ kind: "text", text: address.shown } as const] };
-    add({ kind: "link", href: address.href, ...link }, end + 1);
+    if (address) {
+      const link = shown.trim() ? { address: isSameAddress(shown, address) ? null : address, parts } : { address: null, parts: [{ kind: "text", text: address.shown } as const] };
+      add({ kind: "link", href: address.href, ...link }, end + 1);
+    } else if (file) add({ kind: "path", file, ...(shown.trim() ? { written: shown === written ? null : written, parts } : { written: null, parts: [{ kind: "text", text: written }] }) }, end + 1);
     // A link has no other link inside.
     brackets.length = 0;
   }
@@ -219,14 +239,31 @@ export function partsOf(text: string): readonly Part[] {
     return address !== null;
   }
 
+  function readPath(): boolean {
+    const end = bareEnd(text, at);
+    // _docs/a.md_ is a path in italic, and _docs/a.md is a path that begins with this sign.
+    if (text[at] === "_" && /^[.,;:!?'*~)]*_/.test(text.slice(end, end + 8))) {
+      triedTo = at + runLength(text, at);
+      return false;
+    }
+    triedTo = Math.max(end, at + 1);
+    const token = pathToken(text.slice(at, end), false);
+    if (token) add(token, end);
+    return token !== null;
+  }
+
   while (at < text.length) {
+    if (hasPaths && at >= triedTo && beginsPath(text, at) && readPath()) continue;
     const letter = text[at] ?? "";
     if (letter === "\\") at += 2;
     else if (letter === "`") {
       const length = runLength(text, at);
       const end = codeEnd(at, length);
       if (end < 0) at += length;
-      else add({ kind: "code", text: codeIn(text.slice(at + length, end)) }, end + length);
+      else {
+        const code = codeIn(text.slice(at + length, end));
+        add((hasPaths && pathToken(code, true)) || { kind: "code", text: code }, end + length);
+      }
     } else if (letter === "*" || letter === "_") {
       const length = runLength(text, at);
       add(signOf(text, at, length), at + length);
@@ -254,7 +291,7 @@ export function elementsOf(parts: readonly Part[]): number {
   return parts.reduce((total, part) => {
     if (part.kind === "text") return total;
     if (part.kind === "code") return total + 1;
-    return total + elementsOf(part.parts) + (part.kind === "link" ? 4 : 1);
+    return total + elementsOf(part.parts) + (part.kind === "link" || part.kind === "path" ? 4 : 1);
   }, 0);
 }
 

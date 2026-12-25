@@ -1,6 +1,6 @@
 export type Address = { readonly href: string; readonly shown: string };
 
-const turnsText = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+export const turnsText = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
 
 // A character that changes the direction of the text could show an address backwards.
 export const withoutTurns = (text: string): string => text.replace(turnsText, "");
