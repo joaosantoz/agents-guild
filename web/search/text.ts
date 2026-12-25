@@ -1,4 +1,5 @@
 import type { SavedMessageAnswer, SearchAuthor, SearchResult } from "../../contract/search.ts";
+import { stampText } from "../list/time.ts";
 import type { Sent } from "./requests.ts";
 import type { Finding } from "./model.ts";
 
@@ -26,7 +27,7 @@ function placeText({ kind, place }: SearchResult): string {
 
 export function whereText(result: SearchResult): string {
   const { author, atMilliseconds } = result;
-  return [placeText(result), ...(author ? [authorName(author), new Date(atMilliseconds).toLocaleString()] : [])].join(" · ");
+  return [placeText(result), ...(author ? [authorName(author), stampText(atMilliseconds)] : [])].join(" · ");
 }
 
 export function savedText(sent: Sent<SavedMessageAnswer>, piece: SearchResult["piece"], from: "search" | "quote" = "search"): { readonly text: string; readonly note: string } {

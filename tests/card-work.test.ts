@@ -51,12 +51,12 @@ test("the section says who works, since when, what the bot wrote and what happen
   assert.deepEqual(statusOf({ ...by, kind: "answerWaits" }, { kind: "botOff" }, now).notes, ["The bot is off."]);
   assert.deepEqual(shown({ ...by, kind: "reminderWaits" }), ["Waits for the result", null, null, "The app asks maple for it when the bot is free."]);
   assert.deepEqual(shown({ ...by, kind: "notConfirmed", message: "answer" }).at(-1), "maple may not have received your answer. Solve it in the Inbox.");
-  assert.deepEqual(shown(asks), ["maple needs you", "since 2:32 PM", "Red?"]);
+  assert.deepEqual(shown(asks), ["maple needs you", "since 14:32", "Red?"]);
   assert.match(String(shown({ ...asks, text: null })[2]), /^maple ended its turn twice without saying the result/);
-  assert.deepEqual([shown(finished), shown({ ...finished, kind: "notFinished" }), shown(failed), shown(removed)], [["Done by maple", "2:32 PM", "It works"], ["maple didn't finish", "2:32 PM", "It works"], ["Failed", "2:32 PM", "the agent ended"], ["Interrupted", "2:32 PM", null]]);
-  assert.deepEqual([shown({ ...by, kind: "cancelledByCopy", ...ended }), shown({ ...by, kind: "closedByMove", text: "Red?", ...ended })], [["Cancelled by a restored copy", "2:32 PM", null], ["You moved this card, so this run ended.", null, "Red?"]]);
+  assert.deepEqual([shown(finished), shown({ ...finished, kind: "notFinished" }), shown(failed), shown(removed)], [["Done by maple", "14:32", "It works"], ["maple didn't finish", "14:32", "It works"], ["Failed", "14:32", "the agent ended"], ["Interrupted", "14:32", null]]);
+  assert.deepEqual([shown({ ...by, kind: "cancelledByCopy", ...ended }), shown({ ...by, kind: "closedByMove", text: "Red?", ...ended })], [["Cancelled by a restored copy", "14:32", null], ["You moved this card, so this run ended.", null, "Red?"]]);
   const background = statusOf({ ...by, kind: "inBackground", works, untilMilliseconds: now + 48 * minute }, null, now);
-  assert.deepEqual([background.works, background.notes], [[{ name: "npm test", since: "Command · 2 min" }, { name: "Subagent", since: "1 min" }], ["maple answered without a result, and this work goes on. The app waits for it until 3:20 PM, and then asks maple for the result."]]);
+  assert.deepEqual([background.works, background.notes], [[{ name: "npm test", since: "Command · 2 min" }, { name: "Subagent", since: "1 min" }], ["maple answered without a result, and this work goes on. The app waits for it until 15:20, and then asks maple for the result."]]);
 });
 
 test("the next step depends on the result, the column and the bot of the card", () => {

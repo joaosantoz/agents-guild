@@ -11,6 +11,7 @@ import { mentioned } from "./mentions.ts";
 import MentionText from "./MentionText.vue";
 import type { BoardModel, Opened } from "./model.ts";
 import { stepped } from "./moves.ts";
+import { stampText } from "../list/time.ts";
 import { authorName, changeAnchor, changeText, fieldNames, type Names, placeNames, reasonOf } from "./text.ts";
 import { waitedByText } from "./wait-list.ts";
 import WaitsSection from "./WaitsSection.vue";
@@ -201,7 +202,7 @@ onMounted(() => dialog.value?.showModal());
       <h3>History and comments</h3>
       <ol class="history">
         <li v-for="change in card.history" :id="changeAnchor(change.source, change.id)" :key="changeAnchor(change.source, change.id)" tabindex="-1">
-          <p>{{ changeText(change, botName) }} <span class="details">{{ change.startedBy === undefined ? "" : "· " }}{{ new Date(change.createdAtMilliseconds).toLocaleString() }}</span></p>
+          <p>{{ changeText(change, botName) }} <span class="details">{{ change.startedBy === undefined ? "" : "· " }}{{ stampText(change.createdAtMilliseconds) }}</span></p>
           <p v-if="change.field === 'comment'" class="text"><MentionText :text="change.value ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></p>
           <p v-if="reasonOf(change)" class="text">{{ reasonOf(change)?.isOfBot ? "" : "Reason: " }}<MentionText :text="reasonOf(change)?.text ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></p>
         </li>

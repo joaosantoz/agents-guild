@@ -35,7 +35,7 @@ test("after a click the box says only what the server said", () => {
 });
 
 test("a request that ended says how, and never that nothing was sent when that isn't known", () => {
-  assert.deepEqual([plain(ended("allowed").text), plain(ended("denied").text)], ["You allowed this command at 1:20 PM.", "You denied this command at 1:20 PM."]);
+  assert.deepEqual([plain(ended("allowed").text), plain(ended("denied").text)], ["You allowed this command at 13:20.", "You denied this command at 13:20."]);
   assert.equal(ended("answeredInTerminal", null, { hasNext: true }).text, "Answered in the terminal. There is a new request below.");
   assert.match(ended("notKnown").text, /Nothing was sent from here/);
   assert.doesNotMatch(ended("notKnown", null, { watched: null }).text, /Nothing was sent/);
