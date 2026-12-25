@@ -53,8 +53,7 @@ onMounted(() => {
   });
   terminal.onData((data) => link?.type(data));
   terminal.onResize(({ cols, rows }) => link?.resize({ columns: cols, rows }));
-  // A pane that is hidden has no size, and its program would get a terminal of two columns.
-  const observer = new ResizeObserver(() => element.clientWidth && fit.fit());
+  const observer = new ResizeObserver(() => fit.fit());
   observer.observe(element);
   focus = () => terminal.focus();
   if (lastChoice.canTakeFocus()) focus();

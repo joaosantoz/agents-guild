@@ -344,6 +344,7 @@ async function closeFile(): Promise<void> {
   (anchor?.isConnected ? anchor : pill.value)?.focus({ preventScroll: true });
 }
 
+// A browser that gives no focus to a button that was clicked has none to give back when the dialog closes.
 function closePicture(): void {
   openedPicture.value?.asked.anchor.focus({ preventScroll: true });
   files.closePicture();
