@@ -81,6 +81,20 @@ for (const [name, why, change] of stops) {
   });
 }
 
+test("a wait that is let go doesn't count itself among the 8 open cards", async (context) => {
+  const { create, started, finish, line } = await waiting(context);
+  Array.from({ length: 7 }).forEach(() => started(create()));
+  finish();
+  assert.ok(line("doing").includes(2));
+});
+
+test("a wait that is let go doesn't count itself among the 20 starts of the day", async (context) => {
+  const { create, started, end, finish, line } = await waiting(context);
+  Array.from({ length: 19 }).forEach(() => end(started(create()), "done", "bot"));
+  finish();
+  assert.ok(line("doing").includes(2));
+});
+
 test("a wait that the user started isn't stopped by the rules of the bots", async (context) => {
   const { create, ask, wait, startByUser, finish, line } = await waiting(context);
   create();
