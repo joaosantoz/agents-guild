@@ -55,6 +55,7 @@ import { provideTeamActions } from "./team/actions.ts";
 import BotForm from "./team/BotForm.vue";
 import BotProfile from "./team/BotProfile.vue";
 import ProjectForm from "./team/ProjectForm.vue";
+import { afterCommand, type CreatedBot, withCreated, withoutText } from "./team/command.ts";
 import { changePause } from "./team/requests.ts";
 import TeamQuestion from "./team/TeamQuestion.vue";
 import { opened as withOpened, panelOf, replaced, type Layout, type OpenTerminal } from "./terminals/open.ts";
@@ -85,7 +86,8 @@ const side = ref<Side>(null);
 const middle = shallowRef<Middle>({ kind: "conversation" });
 const usedPages = shallowRef<ReadonlySet<PageKind>>(new Set());
 const forms = shallowRef<readonly { readonly form: FormKind; readonly project: number | null }[]>([]);
-const createdTexts = shallowRef<readonly string[]>([]);
+const createdBots = shallowRef<readonly CreatedBot[]>([]);
+const createdTexts = computed(() => [...new Set(createdBots.value.flatMap(({ text }) => text ?? []))]);
 const wantedCard = shallowRef<{ readonly project: number; readonly number: number; readonly comment?: number | null; readonly isToAnswer?: boolean; readonly isLast: () => boolean } | null>(null);
 const wantedRestore = shallowRef<{ readonly id: number } | null>(null);
 const isSearching = ref(false);
@@ -112,6 +114,7 @@ const projects = computed(() => known.value?.projects ?? []);
 const categories = computed(() => known.value?.categories ?? []);
 const categoriesOf = (id: number) => categories.value.find((one) => one.project === id) ?? null;
 const bots = computed(() => known.value?.bots ?? []);
+watch(bots, (all) => (createdBots.value = afterCommand(createdBots.value, all)));
 const rooms = computed<readonly RoomView[]>((previous) => state.value?.rooms ?? previous ?? []);
 const newRooms = computed(() => (seenRooms.value >= 0 ? rooms.value.filter((room) => isNew(room, localStorage)) : []));
 const newRoomIds = computed(() => new Set(newRooms.value.map(({ id }) => id)));
@@ -285,7 +288,7 @@ function closeForm(closed: { readonly form: FormKind; readonly project: number |
 
 async function closeBotForm(form: { readonly form: FormKind; readonly project: number | null }, notice: string | null, created?: { readonly bot: number; readonly isLastChoice: boolean }): Promise<void> {
   closeForm(form);
-  if (notice !== null) createdTexts.value = [...createdTexts.value.filter((text) => text !== notice), notice];
+  if (created) createdBots.value = afterCommand(withCreated(createdBots.value, created.bot, notice), bots.value);
   if (!created?.isLastChoice) return;
   // A bot whose folder has conversations waits for the choice of the user.
   const isLast = lastChoice.hold();
@@ -608,7 +611,7 @@ onUnmounted(() => {
         <p class="hidden" role="status">{{ connection === "connecting" ? "Reading the bots…" : "" }}</p>
         <template v-if="connection !== 'refused'"><span v-for="row in 5" :key="row" /></template>
       </div>
-      <ListNotices @open-usage="openPage('usage')" :texts="notices" :team="known" :created="createdTexts" :now="noon" :is-closed="isSmall" :ask="ask" @see="(id) => { wantedRestore = { id }; if (!isShown('others')) openPage('others'); }" @drop="(text) => (createdTexts = createdTexts.filter((one) => one !== text))" @open-list="toggleList" />
+      <ListNotices @open-usage="openPage('usage')" :texts="notices" :team="known" :created="createdTexts" :now="noon" :is-closed="isSmall" :ask="ask" @see="(id) => { wantedRestore = { id }; if (!isShown('others')) openPage('others'); }" @drop="(text) => (createdBots = withoutText(createdBots, text))" @open-list="toggleList" />
       <div v-if="state?.team" class="dock">
         <button type="button" class="named" :aria-pressed="isShown('board')" title="Board" @click="openPage('board')"><Icon name="board" /><span>Board</span></button>
         <button type="button" class="round" :aria-pressed="isShown('notes')" aria-label="Notes" title="Notes" @click="openPage('notes')"><Icon name="notes" /></button>
