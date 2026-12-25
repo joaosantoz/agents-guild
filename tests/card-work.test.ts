@@ -69,12 +69,15 @@ test("a card without a bot that can receive it says so and what to do", () => {
 
 test("before a start, the section says what it approves and that a fixed card moves", () => {
   const receives = "maple receives this card, and begins when it is free.";
-  assert.deepEqual(startNotes(card(), "Start", "maple"), { first: receives, warning: null, notes: ["Start also approves the texts below."] });
-  assert.deepEqual(startNotes(card({ approval: approval("bot") }), "Start", "maple").notes.length, 1);
-  assert.deepEqual(startNotes(card({ approval: approval("user"), isFixed: true }), "Start", "maple"), { first: receives, warning: null, notes: ["This card is fixed. Start lets it move, because it goes to Doing."] });
-  assert.deepEqual(startNotes(card({ approval: approval("user", "details", "details") }), "Start", "maple"), { first: receives, warning: "The details changed after this card was approved. Read them below: Start approves them as they are now.", notes: [] });
-  assert.equal(startNotes(card({ approval: approval("user", "title") }), "Try again", "maple").warning, "The title changed after this card was approved. Read it below: Try again approves it as it is now.");
-  assert.equal(startNotes(card({ approval: approval("user", "title", "details", "done_when") }), "Send back", "maple").warning, 'The title, details and "done when" changed after this card was approved. Read them below: Send back approves them as they are now.');
+  assert.deepEqual(startNotes(card(), "Start", "maple", null), { first: receives, warning: null, notes: ["Start also approves the texts below."] });
+  assert.deepEqual(startNotes(card({ approval: approval("bot") }), "Start", "maple", null).notes.length, 1);
+  assert.deepEqual(startNotes(card({ approval: approval("user"), isFixed: true }), "Start", "maple", null), { first: receives, warning: null, notes: ["This card is fixed. Start lets it move, because it goes to Doing."] });
+  assert.deepEqual(startNotes(card({ approval: approval("user", "details", "details") }), "Start", "maple", null), { first: receives, warning: "The details changed after this card was approved. Read them below: Start approves them as they are now.", notes: [] });
+  const again = (work: CardWork) => startNotes(card(), "Try again", "maple", work).first;
+  assert.deepEqual([again({ ...finished, kind: "notFinished" }), again(failed)], ["Try again sends the card to maple with this text. A comment that you add before goes too.", "Try again sends the card to maple. A comment that you add before goes too."]);
+  assert.equal(again({ ...finished, kind: "notFinished", result: null }), again(failed));
+  assert.equal(startNotes(card({ approval: approval("user", "title") }), "Try again", "maple", null).warning, "The title changed after this card was approved. Read it below: Try again approves it as it is now.");
+  assert.equal(startNotes(card({ approval: approval("user", "title", "details", "done_when") }), "Send back", "maple", null).warning, 'The title, the details and the "done when" changed after this card was approved. Read them below: Send back approves them as they are now.');
 });
 
 test("an open run says why the bot can't change and what happens if the card is removed", () => {

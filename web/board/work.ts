@@ -18,7 +18,7 @@ type NeedsUser = Extract<CardWork, { readonly kind: "needsUser" }>;
 
 const longestResult = 200;
 const openKinds: readonly CardWork["kind"][] = ["waitsForBot", "answerWaits", "reminderWaits", "notConfirmed", "working", "inBackground", "needsUser"];
-const fieldNames: Readonly<Partial<Record<CardChangeView["field"], string>>> = { title: "title", details: "details", done_when: '"done when"' };
+const fieldNames: Readonly<Partial<Record<CardChangeView["field"], string>>> = { title: "the title", details: "the details", done_when: 'the "done when"' };
 
 const lineTexts: Readonly<Record<Exclude<LineWork["kind"], "working" | "inBackground" | "done" | "closedByMove">, LineText>> = {
   waitsForBot: { text: "Waits to begin", tone: "stopped" },
@@ -105,11 +105,16 @@ export function obstacleOf({ bot: id }: Pick<CardDetailsView, "bot">, bot: BotVi
   return bot.state.kind === "stuck" ? { text: `${bot.name} has a problem.`, note: botText(bot, null).reason ?? "", canTurnOn: false } : null;
 }
 
+function hasTextOfBot(work: CardWork | null): boolean {
+  if (work?.kind === "closedByMove") return work.text !== null;
+  return (work?.kind === "notFinished" || work?.kind === "done") && work.result !== null;
+}
+
 // What a start does besides sending the card. The warning is about a text that changed after somebody approved it.
-export function startNotes({ approval, isFixed }: Pick<CardDetailsView, "approval" | "isFixed">, step: Step, name: string): { readonly first: string | null; readonly warning: string | null; readonly notes: readonly string[] } {
+export function startNotes({ approval, isFixed }: Pick<CardDetailsView, "approval" | "isFixed">, step: Step, name: string, work: CardWork | null): { readonly first: string | null; readonly warning: string | null; readonly notes: readonly string[] } {
   const first: Readonly<Record<Step, string | null>> = {
     Start: `${name} receives this card, and begins when it is free.`,
-    "Try again": `Try again sends the card to ${name} with this text. A comment that you add before goes too.`,
+    "Try again": `Try again sends the card to ${name}${hasTextOfBot(work) ? " with this text" : ""}. A comment that you add before goes too.`,
     "Send back": null,
   };
   const changed = [...new Set((approval?.changedSince ?? []).map(({ field }) => fieldNames[field]).filter((field) => field !== undefined))];
@@ -117,7 +122,7 @@ export function startNotes({ approval, isFixed }: Pick<CardDetailsView, "approva
   const isApproved = approval?.author.kind === "user" && !approval.changedSince.length;
   return {
     first: first[step],
-    warning: changed.length ? `The ${listed(changed)} changed after this card was approved. Read ${them} below: ${step} approves ${them} as ${are} now.` : null,
+    warning: changed.length ? `T${listed(changed).slice(1)} changed after this card was approved. Read ${them} below: ${step} approves ${them} as ${are} now.` : null,
     notes: [...(isApproved || changed.length ? [] : [`${step} also approves the texts below.`]), ...(isFixed ? [`This card is fixed. ${step} lets it move, because it goes to Doing.`] : [])],
   };
 }

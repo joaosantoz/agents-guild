@@ -39,7 +39,7 @@ const status = computed(() => card.work && statusOf(card.work, waitsBecause.valu
 const step = computed(() => stepOf(card.card, card.work));
 const obstacle = computed(() => (step.value ? obstacleOf(card.card, bot.value, card.work) : null));
 const nextStep = computed(() => (obstacle.value || (step.value === "Send back" && !card.isSendingBack) ? null : step.value));
-const before = computed(() => (nextStep.value && bot.value ? startNotes(card.card, nextStep.value, bot.value.name) : null));
+const before = computed(() => (nextStep.value && bot.value ? startNotes(card.card, nextStep.value, bot.value.name, card.work) : null));
 const newComments = computed(() => model.newComments());
 const needsReading = computed(() => model.needsReading());
 const heldBy = computed(() => model.startHeldBy());
