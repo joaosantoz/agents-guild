@@ -104,7 +104,7 @@ test("real hc: two bots that call each other with the room command stop at the l
   const at = async (place: string, body?: object) => (await fetch(`${server.origin}/api/${place}`, { headers, ...(body && { method: "POST", body: JSON.stringify(body) }) })).json();
   await at("rooms", { project: 1, name: "plans", members: [1, 2] });
   await at("rooms/1/messages", { id: request(1), text: "@ant call each other", bots: [1] });
-  await until(() => states(path).length === 3 && states(path).every((state) => state === "finished"));
+  for (const turns of [1, 2, 3]) await until(() => states(path).filter((state) => state === "finished").length === turns);
   await new Promise((resolve) => setTimeout(resolve, 3000));
   assert.deepEqual(states(path), ["finished", "finished", "finished"]);
   const { messages } = (await at("rooms/1/messages")) as RoomMessagesAnswer;
