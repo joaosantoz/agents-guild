@@ -17,6 +17,12 @@ test("an answer shows only its own work that the bot still has, also beyond the 
   assert.deepEqual(keysOf(known("older", "tests")), ["tests"]);
 });
 
+test("each answer follows the work of the bot that wrote it", () => {
+  const bots = [bot(known("build"), { id: 2, name: "pebble" }), bot(known("tests"))];
+  const by = (id: number) => leftWorkOf({ author: { kind: "bot", bot: id, name: "" }, leftWork: [work("build", 9), work("tests", 2)] }, bots, true);
+  assert.deepEqual([by(1), by(2)].map((left) => [left?.bot, left?.name, left?.running.map(({ key }) => key)]), [[1, "maple", ["tests"]], [2, "pebble", ["build"]]]);
+});
+
 test("an answer keeps its line, without work that runs, when the work left the list or it isn't known", () => {
   assert.deepEqual([keysOf(known("older")), keysOf({ kind: "notKnown" }), keysOf(known("build"), { state: { kind: "off", reason: null } }), keysOf(known("build"), {}, false)], [[], [], [], []]);
 });

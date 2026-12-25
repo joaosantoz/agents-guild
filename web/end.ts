@@ -2,10 +2,13 @@ type Area = { scrollTop: number; readonly scrollHeight: number; readonly clientH
 
 const nearTheEnd = 40;
 
-export function createEnd(area: () => Area | null, box: (value: boolean) => { value: boolean }) {
+const nowhere = () => 0;
+
+export function createEnd<Shown extends Area>(area: () => Shown | null, box: (value: boolean) => { value: boolean }, hold: (area: Shown) => () => number) {
   const hasNewBelow = box(false);
   let isAtEnd = true;
   let top = 0;
+  let moved = nowhere;
   let wasHidden = false;
 
   const toEnd = (): void => {
@@ -21,6 +24,7 @@ export function createEnd(area: () => Area | null, box: (value: boolean) => { va
     top = element.scrollTop;
     isAtEnd = element.scrollHeight - element.scrollTop - element.clientHeight < nearTheEnd;
     if (isAtEnd) hasNewBelow.value = false;
+    moved = isAtEnd ? nowhere : hold(element);
   };
 
   return {
@@ -33,13 +37,19 @@ export function createEnd(area: () => Area | null, box: (value: boolean) => { va
       if (area()?.clientHeight) wasHidden = false;
       measure();
     },
-    // An area that leaves the page loses its place, and it comes back at the top.
+    // An area that leaves the page loses its place, and it comes back at the top. Its entries can change their
+    // height while nobody can measure them, so the place is the one of the entry that was in view.
     resized: (): void => {
       const element = area();
       const isBack = wasHidden && Boolean(element?.clientHeight);
       wasHidden = !element?.clientHeight;
-      if (isAtEnd) toEnd();
-      else if (isBack && element) element.scrollTop = top;
+      if (isAtEnd) return toEnd();
+      if (!element?.clientHeight) return;
+      if (isBack) {
+        element.scrollTop = top;
+        element.scrollTop += moved();
+      }
+      moved = hold(element);
     },
   };
 }
