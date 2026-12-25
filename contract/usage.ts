@@ -1,0 +1,37 @@
+export type UsageTokens = { readonly input: number; readonly cacheWritten: number; readonly cacheRead: number; readonly output: number };
+
+export type UsageOfModel = { readonly model: string; readonly tokens: UsageTokens };
+
+export type UsageReading =
+  | { readonly kind: "read"; readonly readAtMilliseconds: number }
+  | { readonly kind: "old"; readonly readAtMilliseconds: number }
+  | { readonly kind: "notReadYet" | "neverRead" | "notTold" };
+
+export type UsageBot = { readonly bot: number; readonly name: string; readonly isRemoved: boolean; readonly reading: UsageReading; readonly agentsThatDoNotTell: readonly string[] };
+
+export type UsageOfBot =
+  | { readonly kind: "known"; readonly bot: number; readonly tokens: UsageTokens; readonly models: readonly UsageOfModel[] }
+  | { readonly kind: "notKnown"; readonly bot: number };
+
+export type UsagePeriod =
+  | { readonly kind: "known"; readonly firstDay: string; readonly team: UsageTokens; readonly bots: readonly UsageOfBot[] }
+  | { readonly kind: "notKnown"; readonly firstDay: string }
+  | { readonly kind: "noAnswers" };
+
+export type UsageOfTeam =
+  | { readonly kind: "firstReading" | "neverRead" | "noProject" }
+  | { readonly kind: "ready" | "old"; readonly readAtMilliseconds: number; readonly bots: readonly UsageBot[]; readonly today: UsagePeriod; readonly lastSevenDays: UsagePeriod; readonly allTime: UsagePeriod };
+
+export type LimitName = { readonly kind: "session" | "week" | "other" } | { readonly kind: "weekOfModel"; readonly model: string };
+
+// Null means that the agent saved the limit without this part.
+export type AccountLimit = { readonly limit: LimitName; readonly usedPercent: number | null; readonly resetsAtMilliseconds: number | null };
+
+type SavedLimits = { readonly readAtMilliseconds: number; readonly limits: readonly AccountLimit[] };
+
+export type LimitsOfAgent = { readonly agent: string } & (
+  | ({ readonly kind: "read" | "old" } & SavedLimits)
+  | { readonly kind: "nothingSaved" | "neverRead" | "notTold" }
+);
+
+export type UsageView = { readonly nowMilliseconds: number; readonly limits: readonly LimitsOfAgent[]; readonly usage: UsageOfTeam };
