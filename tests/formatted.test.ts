@@ -137,6 +137,7 @@ test("100,000 signs that repeat are read in less than 50 ms", () => {
 
 test("the row of a conversation has every word in one line, without the signs that were understood", () => {
   assert.equal(oneLine("## Done\n\n- **a** and `b`\n- [c](https://d.com)\n\n```sh\nnpm test\n```"), "Done a and b c sh npm test");
+  assert.equal(oneLine("The end is cut: ```sh npm run"), "The end is cut: npm run");
   assert.equal(oneLine("**not closed\nmore"), "**not closed more");
 });
 

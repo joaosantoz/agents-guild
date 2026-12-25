@@ -151,7 +151,7 @@ onUpdated(() => {
     <h3 id="work-title" ref="title" tabindex="-1">Work</h3>
     <p class="situation"><span role="status" :class="main?.tone">{{ main?.text }}</span> <span v-if="main?.time" class="details">{{ main.time }}</span></p>
     <div v-if="status?.said" class="said" tabindex="0" role="group" :aria-label="`Text of ${card.work?.bot.name}`">
-      <FormattedText v-if="status.isResult" :text="status.said" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" />
+      <FormattedText v-if="status.isFromBot" :text="status.said" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" />
       <p v-else class="text">{{ status.said }}</p>
     </div>
     <WorkList v-if="status?.works.length" :lines="status.works" />

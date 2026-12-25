@@ -12,7 +12,7 @@ import MentionText from "./MentionText.vue";
 import type { BoardModel, Opened } from "./model.ts";
 import { stepped } from "./moves.ts";
 import { authorName, changeAnchor, changeText, fieldNames, type Names, placeNames, reasonOf } from "./text.ts";
-import { changeBotText, removalText } from "./work.ts";
+import { changeBotText, removalText, textsOfBot } from "./work.ts";
 import WorkSection from "./WorkSection.vue";
 
 const { model, card, prefix, prefixes, bots, queue, ask, epics, botName } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly prefix: string; readonly prefixes: readonly string[]; readonly bots: readonly BotView[]; readonly queue: QueueView; readonly ask: Ask; readonly epics: readonly EpicView[]; readonly botName: Names }>();
@@ -34,7 +34,7 @@ const lines = computed(() => model.list.value?.lines ?? []);
 const up = computed(() => stepped(lines.value, lines.value, card.number, "up"));
 const down = computed(() => stepped(lines.value, lines.value, card.number, "down"));
 const inTexts = computed(() => mentioned([card.card.title, card.card.details, card.card.doneWhen], prefixes));
-const allMentioned = computed(() => mentioned([...inTexts.value, ...(card.work && "result" in card.work ? [card.work.result ?? ""] : []), ...card.history.flatMap(({ value, reason }) => [value ?? "", reason ?? ""])], prefixes));
+const allMentioned = computed(() => mentioned([...inTexts.value, ...textsOfBot(card.work), ...card.history.flatMap(({ value, reason }) => [value ?? "", reason ?? ""])], prefixes));
 const askedFor = computed(() => JSON.stringify(allMentioned.value));
 
 function follow(label: CardLabel): void {

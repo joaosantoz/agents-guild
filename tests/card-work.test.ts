@@ -11,7 +11,7 @@ import { afterRefusal } from "../web/board/saved-check.ts";
 import { reasonOf } from "../web/board/text.ts";
 import { startsLaterText } from "../web/board/wait-text.ts";
 import { openCardsOf } from "../web/team/open-cards.ts";
-import { canCancel, changeBotText, isRunGoingOn, lineText, nextCommand, obstacleOf, questionOf, removalText, startNotes, statusOf, statusOfCard, stepOf, workOfBot } from "../web/board/work.ts";
+import { canCancel, changeBotText, isRunGoingOn, lineText, nextCommand, obstacleOf, questionOf, removalText, startNotes, statusOf, statusOfCard, stepOf, textsOfBot, workOfBot } from "../web/board/work.ts";
 import { noModel, nothingSaid } from "./models.ts";
 
 const minute = 60_000;
@@ -355,4 +355,10 @@ test("a Check says how it ended, what the bot received, and what may still be op
   assert.match(String(startNotes(card(), "Try again", "maple", checkFailed).first), /^Try again sends the card and this output to maple\./);
   const passed = { ...by, kind: "donePassed", endedAtMilliseconds: 1, check: checkRun, result: "Done." } as const;
   assert.deepEqual([step(passed, { place: "done" }), step(passed), step({ ...by, kind: "doneWithoutCheck", endedAtMilliseconds: 1, result: "Done." }, { place: "done" })], ["Send back", "Start", "Send back"]);
+});
+
+test("a question and a result are texts of the bot, and what the app says for a bot that wrote nothing isn't", () => {
+  const done = { ...by, kind: "done", result: "It is **red**", endedAtMilliseconds: now } as const;
+  assert.deepEqual([asks, { ...asks, text: null }, done].map((work) => statusOf(work, null, now)?.isFromBot), [true, false, true]);
+  assert.deepEqual([textsOfBot(asks), textsOfBot({ ...asks, text: null }), new Set(textsOfBot(done as CardWork)), textsOfBot(null)], [["Red?"], [], new Set(["It is **red**"]), []]);
 });

@@ -1135,7 +1135,7 @@ dialog.opened {
   margin: 0;
 }
 .formatted :is(p, h3, h4, h5, h6) {
-  white-space: pre-wrap;
+  white-space: pre-line;
 }
 .formatted > * + *,
 .formatted :is(li:not(.numbered), .numbered > div, blockquote) > :not(.hidden) + * {
@@ -1174,7 +1174,7 @@ dialog.opened {
   padding-left: 0;
 }
 .formatted li + li,
-.formatted :is(li, .numbered > div) > * + :is(ul, ol) {
+.formatted :is(li:not(.numbered), .numbered > div) > :not(.hidden) + :is(ul, ol) {
   margin-top: 4px;
 }
 .formatted li::marker,
@@ -1252,6 +1252,7 @@ dialog.opened {
 }
 .formatted .mention {
   display: inline;
+  background: var(--chosen);
   text-align: left;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
@@ -1283,12 +1284,13 @@ dialog.opened {
 .codeBlock.isOneLine .code {
   padding: 8px 12px;
 }
-.codeBlock :is(.code, pre) {
+.codeBlock pre {
+  width: max-content;
+  min-width: 100%;
   margin: 0;
 }
 .codeBlock code {
   display: block;
-  width: max-content;
   padding: 0;
   background: none;
   white-space: pre;
@@ -1299,7 +1301,8 @@ dialog.opened {
   grid-area: copy;
   width: 84px;
   min-height: 24px;
-  margin-right: 6px;
+  text-align: right;
+  margin-right: 4px;
   padding: 0 8px;
   border-radius: 12px;
   background: none;
@@ -1328,8 +1331,11 @@ dialog.opened {
   border-bottom: 1px solid var(--on);
   text-align: left;
   vertical-align: top;
-  white-space: pre-wrap;
+  white-space: pre-line;
   overflow-wrap: break-word;
+}
+.tableBox :is(th, td):last-child {
+  padding-right: 0;
 }
 .tableBox tr:last-child td {
   border-bottom: 0;

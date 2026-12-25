@@ -221,6 +221,9 @@ const longestLine = 1000;
 
 // One line for the list of conversations, without the signs that were understood.
 export function oneLine(text: string): string {
-  const start = text.slice(0, longestLine);
+  const cut = text.slice(0, longestLine);
+  const isOpen = cut.split("```").length % 2 === 0;
+  // The server cuts this text, so a block of code may not end. Its signs and its language say nothing in a row.
+  const start = isOpen ? `${cut.slice(0, cut.lastIndexOf("```"))}${cut.slice(cut.lastIndexOf("```")).replace(/^`+\S*/, "")}` : cut;
   return (readFormatted(start)?.map(wordsOf).join(" ") ?? start).replace(/\s+/g, " ").trim();
 }
