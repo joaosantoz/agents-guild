@@ -1952,6 +1952,8 @@ dialog.opened {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  /* The room of Epics and New card. */
+  padding-right: 190px;
 }
 
 .board .filters :is(input, select) {
@@ -1967,7 +1969,7 @@ dialog.opened {
 }
 
 .board .filters select {
-  max-width: min(280px, 100%);
+  max-width: min(200px, 100%);
   padding-inline: 10px 6px;
   text-overflow: ellipsis;
 }
@@ -2133,7 +2135,7 @@ dialog.opened {
   display: grid;
   grid-template-columns: repeat(4, minmax(216px, 1fr));
   gap: 10px;
-  margin-top: 14px;
+  margin-top: 50px;
   overflow: hidden;
 }
 
@@ -2149,10 +2151,18 @@ dialog.opened {
 .board .shapes span {
   height: 96px;
   border-radius: 14px;
-  background: var(--control);
+  background: var(--inside);
 }
 
 @container board (max-width: 800px) {
+  .board .filters {
+    padding-right: 0;
+  }
+
+  .board .shapes {
+    margin-top: 94px;
+  }
+
   .board .filters input {
     width: calc(100% - 190px);
     margin-right: 190px;
@@ -2165,6 +2175,7 @@ dialog.opened {
   }
 
   .board .filters select {
+    max-width: none;
     flex: 1 1 0;
     min-width: 98px;
     padding-inline: 10px 4px;
