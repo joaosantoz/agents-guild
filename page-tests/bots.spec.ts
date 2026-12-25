@@ -281,7 +281,7 @@ async function differenceFromTheLiving(page: Page, card: ReturnType<typeof inRow
       pen.drawImage(bitmap, 0, 0);
       return pen.getImageData(0, 0, bitmap.width, bitmap.height).data;
     }));
-    return first!.reduce((sum, value, index) => sum + Math.abs(value - second![index]!), 0) / first!.length;
+    return (first?.reduce((sum, value, index) => sum + Math.abs(value - (second?.[index] ?? Number.NaN)), 0) ?? Number.NaN) / (first?.length ?? 1);
   }, [still, living]);
 }
 
