@@ -488,6 +488,31 @@ test("the usage follows the period and new numbers, and asks again only while it
   await expect.poll(() => asked).toBe(before + 1);
 });
 
+test("the usage shows gray shapes until it is read, and follows the width of its section", async ({ page, team }) => {
+  await team.project("website", "WEB");
+  const bots = [{ bot: 1, name: "maple", isRemoved: false, reading: { kind: "read", readAtMilliseconds: Date.now() }, agentsThatDoNotTell: [] }];
+  const today = { kind: "known", firstDay: "2026-12-19", team: spent(4000), bots: [used(1, 3000)] };
+  const { promise: held, resolve: answer } = Promise.withResolvers<void>();
+  await page.route(/\/api\/usage/, async (route) => {
+    await held;
+    const usage = { kind: "ready", readAtMilliseconds: Date.now(), bots, today, lastSevenDays: today, allTime: today };
+    await route.fulfill({ json: { nowMilliseconds: Date.now(), limits: [], usage } });
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await team.open();
+  await page.getByRole("button", { name: "Usage" }).click();
+  const region = page.getByRole("region", { name: "Usage" });
+  await expect(region.locator(".shape")).toHaveCount(8);
+  answer();
+  await expect(region.locator(".shape")).toHaveCount(0);
+  const rowsOfNumbers = () => region.getByRole("row", { name: /^maple/ }).getByRole("cell").evaluateAll((cells) => new Set(cells.map((cell) => Math.round(cell.getBoundingClientRect().y))).size);
+  const sideways = () => region.evaluate((section) => (section.parentElement?.scrollWidth ?? 0) - (section.parentElement?.clientWidth ?? 0));
+  expect(await rowsOfNumbers()).toBe(1);
+  await page.setViewportSize({ width: 420, height: 800 });
+  await expect.poll(rowsOfNumbers).toBe(2);
+  expect(await sideways()).toBeLessThanOrEqual(0);
+});
+
 test("the list of # writes the key of a card, and the button to send stays in its place", async ({ page, team }) => {
   const project = await team.project("website", "WEB");
   await team.bot(project, "maple");
