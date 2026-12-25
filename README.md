@@ -118,6 +118,14 @@ Press the name above a conversation to open the profile. It has the job of the b
 
 `Terminal` opens the terminal of the bot beside the conversation. It stays there when you open another bot. With `2` or `4` terminals at once, they take the place of the conversation until you go back to `1`.
 
+## Class and color of a bot
+
+Each bot is a small figure with a class, such as Mage or Smith, and one of twelve colors. Both only help you to recognize it, and change nothing in what the bot does. A new bot is an Apprentice in the color of its number. To choose others, press `Change class and color` in its profile or in the form of a new bot. The choice is saved by itself, and the bots have no command for it.
+
+The figure also shows what the bot does. It looks up while it thinks, looks from side to side while it works, and has half-closed eyes when it is stopped. A bot that needs you has wide eyes, one with a problem leans to a side, and one with an answer that you haven't seen smiles. The words and the marks beside the figure say the same. Without a connection to the server, or when the bot is off, the figure is pale.
+
+Figures move in the list, above the conversation, above the message field and in the profile. They stand still in rooms, while the cursor is in a terminal, and always if your system asks for less movement.
+
 ## Model of a bot
 
 In the profile of a bot, `Model` says which model and effort it used in its last answer. Press it to choose others. The bot goes on in the same conversation, and only you can make this change: the bots have no command for it.
