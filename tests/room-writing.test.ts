@@ -263,8 +263,9 @@ test("a question by the command enters the Inbox once, also when the answer repe
   ask("yes");
   assert.deepEqual(asked(), []);
   write(1, "@zoe may I merge? The second");
-  tell(2);
-  receive(2).end("@zoe another question");
+  receive(1).end("PASS");
+  tell(1);
+  receive(1).end("@zoe another question");
   assert.deepEqual(asked(), [["@zoe may I merge? The second", "room"], ["@zoe another question", "chat"]]);
   const [room, chat] = team().inbox.calls();
   team().inbox.closeCall(chat?.id ?? 0, clock.now);
