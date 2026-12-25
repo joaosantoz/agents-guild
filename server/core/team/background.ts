@@ -22,6 +22,7 @@ export type BackgroundFollower = {
   readonly viewOf: (bot: number, session: number | null) => BackgroundView;
   readonly isAtRest: (bot: number, session: number) => boolean;
   readonly lookForRest: (bot: number) => Promise<boolean>;
+  readonly hasEnded: (bot: number) => Promise<boolean>;
   readonly receivedAfter: (bot: number, session: number, milliseconds: number) => Promise<readonly string[]>;
   readonly start: () => void;
   readonly stop: () => void;
@@ -163,6 +164,15 @@ export function followBackground({ store, programs, now, after, onChange, onRest
       const known = followed.get(bot);
       const session = known?.reading?.works.length ? store.openSessions().find((open) => open.bot === bot && open.id === known.session) : undefined;
       return session !== undefined && isResting((await look(session)) ?? undefined);
+    },
+    hasEnded: async (bot) => {
+      const open = store.openSessions().find((other) => other.bot === bot);
+      const { background, rest } = programs.get(open?.agent ?? "") ?? {};
+      if (!open?.conversation || !background || !rest || isStopped) return false;
+      const created = await background.createdAfter(open.folder, open.provenAtMilliseconds);
+      if (created.some(({ conversation }) => conversation !== open.conversation)) return false;
+      const since = await rest.restingSince(open.folder, open.conversation);
+      return since !== null && now() - since >= quietMilliseconds;
     },
     receivedAfter: async (bot, session, milliseconds) => {
       const open = store.openSessions().find((other) => other.id === session);
