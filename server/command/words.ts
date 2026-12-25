@@ -7,20 +7,20 @@ import { usageActionOf, usageText } from "./usage-words.ts";
 import type { CommandAction, CommandAnswer, CommandDelivery, CommandMessage } from "../../contract/command.ts";
 
 export const usage = `Usage:
-  team bots
-  team message BOT[,BOT...] "TEXT"
-  team message BOT[,BOT...] < FILE
-  team message list
-  team message cancel MESSAGE
-  team room list
-  team room write ROOM "TEXT" [--in-room] [--after MESSAGE]
-  team room write ROOM [--in-room] [--after MESSAGE] < FILE
-  team note list [--after NOTE]
-  team note add "TEXT"
-  team note remove NOTE
-  team usage             (shows the tokens of the bots and the limits. More: team usage --help)
-  team board             (shows how to use the board)
-  team card              (shows how to give the result of a card, and how to start one)
+  guild bots
+  guild message BOT[,BOT...] "TEXT"
+  guild message BOT[,BOT...] < FILE
+  guild message list
+  guild message cancel MESSAGE
+  guild room list
+  guild room write ROOM "TEXT" [--in-room] [--after MESSAGE]
+  guild room write ROOM [--in-room] [--after MESSAGE] < FILE
+  guild note list [--after NOTE]
+  guild note add "TEXT"
+  guild note remove NOTE
+  guild usage             (shows the tokens of the bots and the limits. More: guild usage --help)
+  guild board             (shows how to use the board)
+  guild card              (shows how to give the result of a card, and how to start one)
 `;
 
 type AskedMessage = CommandAction | AskedInRoom | { readonly kind: "readText"; readonly to: readonly string[] };

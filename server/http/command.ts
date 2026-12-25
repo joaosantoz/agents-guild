@@ -13,7 +13,7 @@ import { usageActionOf } from "./usage-command.ts";
 import type { Permissions } from "../core/team/permissions.ts";
 import { longestHookRequest, type PermissionHookAnswer, type PermissionHookRequest, permissionPath } from "../../contract/permission.ts";
 import type { TeamCommand } from "../core/team/command.ts";
-import { commandFileOf, inShell } from "../core/team/command-file.ts";
+import { commandFileOf, inShell, oldCommandFileOf } from "../core/team/command-file.ts";
 
 export class CommandSocketError extends Error {}
 
@@ -43,6 +43,29 @@ const commandStart = "#!/bin/sh\nexec ";
 
 const notCreatedHere = (path: string) => new CommandSocketError(`${path} isn't what the server created. Move it away, and start again`);
 
+// The command had this name before. Only a permission goes on, because a terminal that was open during the update still asks with the old line.
+// The start is the same as before, so a server of the previous version also knows this file as its own.
+const oldNameScript = `[ "$#" = 2 ] && [ "$2" = permission ] && exec "$0" permission; printf "%s\\n" "$1" >&2; exit 1`;
+const oldNameStart = `${commandStart}/bin/sh -c ${inShell(oldNameScript)} `;
+const oldCommand = /^#!\/bin\/sh\nexec '[^\n]*\/command\/team\.ts' '[^\n]*\/team\.sock' [^\n]*"\$@"\n$/;
+
+function replaceFile(path: string, content: string): void {
+  const unfinished = `${path}.new`;
+  rmSync(unfinished, { force: true });
+  writeFileSync(unfinished, content, { flag: "wx", mode: 0o700 });
+  renameSync(unfinished, path);
+}
+
+function replaceOldCommand(folder: string): void {
+  const path = oldCommandFileOf(folder);
+  if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) return;
+  const present = readFileSync(path, "utf8");
+  if (!oldCommand.test(present) && !present.startsWith(oldNameStart)) return;
+  const command = commandFileOf(folder);
+  const moved = `The command team is now guild. This one did nothing. Run the same line with: ${inShell(command)}`;
+  replaceFile(path, `${oldNameStart}${[command, moved].map(inShell).join(" ")} "$@"\n`);
+}
+
 function writeCommandFile(folder: string, client: string): void {
   const path = commandFileOf(folder);
   const place = dirname(path);
@@ -50,10 +73,8 @@ function writeCommandFile(folder: string, client: string): void {
   if (!lstatSync(place).isDirectory()) throw notCreatedHere(place);
   const entry = lstatSync(path, { throwIfNoEntry: false });
   if (entry && !(entry.isFile() && readFileSync(path, "utf8").startsWith(commandStart))) throw notCreatedHere(path);
-  const unfinished = `${path}.new`;
-  rmSync(unfinished, { force: true });
-  writeFileSync(unfinished, `${commandStart}${[process.execPath, client, socketPathOf(folder), inShell(path)].map(inShell).join(" ")} "$@"\n`, { flag: "wx", mode: 0o700 });
-  renameSync(unfinished, path);
+  replaceFile(path, `${commandStart}${[process.execPath, client, socketPathOf(folder), inShell(path)].map(inShell).join(" ")} "$@"\n`);
+  replaceOldCommand(folder);
 }
 
 function removeOldSocket(path: string): void {
@@ -112,7 +133,7 @@ export async function openCommandSocket({ folder, client, command, permissions =
     if (!permissions) return write(response, 200, { decision: null });
     const hangUp = permissions.ask(asked.process, asked.input, (decision) => write(response, 200, { decision }));
     response.once("close", hangUp);
-    log("team permission");
+    log("guild permission");
   }
 
   async function answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -127,13 +148,13 @@ export async function openCommandSocket({ folder, client, command, permissions =
     const asked = requestOf(body);
     if (!asked) return write(response, 400);
     const given = await command(asked.process, asked.action);
-    log(`team ${asked.action.kind}: ${given.kind}`);
+    log(`guild ${asked.action.kind}: ${given.kind}`);
     return write(response, 200, given);
   }
 
   const server = createServer((request, response) => {
     answer(request, response).catch(() => {
-      log("team: failed");
+      log("guild: failed");
       response.destroy();
     });
   });

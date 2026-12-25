@@ -45,14 +45,14 @@ export async function place(context: TestContext, { starters = [biscuit], migrat
     return number;
   };
   const start = (number: number, starter = biscuit, changes: Partial<BotStartRequest> = {}) =>
-    createBotStarts(team.board, () => clock.now, () => inFolder, "/t/bin/team").start(starter, key(number), { version: read(number).version, check: null, ...changes });
+    createBotStarts(team.board, () => clock.now, () => inFolder, "/t/bin/guild").start(starter, key(number), { version: read(number).version, check: null, ...changes });
   const started = (number: number, starter = biscuit) => {
     const result = start(number, starter);
     return result.kind === "started" ? result.run : assert.fail(result.kind);
   };
   const startByUser = (number: number) => {
     const { source, id } = team.board.history(key(number)).at(-1) ?? assert.fail("no history");
-    const result = createRuns(team.board, () => clock.now, () => inFolder, "/t/bin/team").start(key(number), { request: crypto.randomUUID(), version: read(number).version, lastLine: { source, id }, check: null, missing: null });
+    const result = createRuns(team.board, () => clock.now, () => inFolder, "/t/bin/guild").start(key(number), { request: crypto.randomUUID(), version: read(number).version, lastLine: { source, id }, check: null, missing: null });
     return result.kind === "started" ? result.run : assert.fail(result.kind);
   };
   const cancelByUser = (number: number, run: number) => assert.equal(team.board.cancelRun(key(number), run, clock.now).kind, "cancelled");

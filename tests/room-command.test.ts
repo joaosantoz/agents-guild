@@ -39,7 +39,7 @@ test("a bot sees its rooms, and writes in one of them", async (context) => {
   assert.deepEqual(await write("@bay and @cod look"), { code: 0, output: "Message 2 is in the room. It calls bay, cod (off, its call waits).\n", errors: "" });
   assert.equal((await write("The tests pass")).output, "Message 3 is in the room. It calls nobody.\n");
   assert.deepEqual(messages(), [[1, "@bay and @cod look"], [1, "The tests pass"]]);
-  assert.deepEqual([...new Set(log)], ["team listRooms: ownRooms", "team writeInRoom: writtenInRoom"]);
+  assert.deepEqual([...new Set(log)], ["guild listRooms: ownRooms", "guild writeInRoom: writtenInRoom"]);
 });
 
 test("the command says that a question goes to the user", async (context) => {

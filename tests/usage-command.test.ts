@@ -268,7 +268,7 @@ test("the command answers in the terminal of a bot, and its help shows it", asyn
   assert.deepEqual(twice[0], twice[1]);
   assert.deepEqual(JSON.parse(twice[0]?.output ?? "").team, tokens(1, 2, 3, 4));
   assert.equal((await runAs(team, "t1", ["usage", "--from", "2026-12-25 06:07", "--to", "2026-12-25"])).code, 1);
-  assert.match((await runAs(team, "t1", ["usage", "--project", "2"])).errors, /team usage --from TIME --to TIME/);
-  assert.match((await runAs(team, "t1", [])).errors, /team usage/);
-  assert.deepEqual([...new Set(team.log)], ["team readUsage: usage", "team readUsage: usageOfPeriod", "team readUsage: refused"]);
+  assert.match((await runAs(team, "t1", ["usage", "--project", "2"])).errors, /guild usage --from TIME --to TIME/);
+  assert.match((await runAs(team, "t1", [])).errors, /guild usage/);
+  assert.deepEqual([...new Set(team.log)], ["guild readUsage: usage", "guild readUsage: usageOfPeriod", "guild readUsage: refused"]);
 });

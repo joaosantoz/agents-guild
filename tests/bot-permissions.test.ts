@@ -16,7 +16,7 @@ const noStarts = { open: 0, mostOpen: 8, inADay: 0, mostInADay: 20, nextStartAtM
 async function permissions(context: TestContext, options: Parameters<typeof place>[1] = {}) {
   const world = await place(context, options);
   const pageOf = ({ board, works, boardPage, store }: OpenTeam) =>
-    createBoardPage({ team: "/t/bin/team", store: board, works, waits: { open: () => assert.fail() }, viewOf: () => assert.fail(), onMessage: () => undefined, identityOf: () => null, command: { path: "/bin", limitMilliseconds: 1 }, pageStore: boardPage, projects: store.projects, botsOf: store.bots, now: () => world.clock.now });
+    createBoardPage({ team: "/t/bin/guild", store: board, works, waits: { open: () => assert.fail() }, viewOf: () => assert.fail(), onMessage: () => undefined, identityOf: () => null, command: { path: "/bin", limitMilliseconds: 1 }, pageStore: boardPage, projects: store.projects, botsOf: store.bots, now: () => world.clock.now });
   const answerOf = (routes: typeof botStartRoutes | typeof botPermissionRoutes, bot: number | string, body: unknown = null, team = world.team()) =>
     routes(pageOf(team))[0]?.answer({ parameters: { id: String(bot) }, body } as never) as Answer;
   const shown = (bot = biscuit, team = world.team()) => answerOf(botPermissionRoutes, bot, null, team).body as BotPermissionsAnswer;

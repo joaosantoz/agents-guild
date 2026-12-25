@@ -282,12 +282,12 @@ test("every message of a run shows how to say the worktree, only when the user a
   await world.ends(complete);
   assert.equal(world.answer("This one").kind, "answered");
   assert.equal(texts(world.rows).length, 3);
-  texts(world.rows).forEach((text) => assert.match(text, /^\/t\/bin\/team card result ONE-1 --run 1 done "What you did" --worktree \/path\/of\/the\/worktree$/m));
+  texts(world.rows).forEach((text) => assert.match(text, /^\/t\/bin\/guild card result ONE-1 --run 1 done "What you did" --worktree \/path\/of\/the\/worktree$/m));
   assert.match(texts(world.rows)[1] ?? "", new RegExp(`ran in ${world.folders[0]}, the worktree that you gave`));
   const silent = await checking(context, 1, { allowsWorktree: true, reminds: true });
   await silent.ends(complete);
   await silent.advance(60_000);
-  assert.match(texts(silent.rows).at(-1) ?? "", /You ended your turn without a result[^]*\n\/t\/bin\/team card result ONE-1 --run 1 done "What you did" --worktree/);
+  assert.match(texts(silent.rows).at(-1) ?? "", /You ended your turn without a result[^]*\n\/t\/bin\/guild card result ONE-1 --run 1 done "What you did" --worktree/);
   const without = await checking(context);
   texts(without.rows).forEach((text) => assert.doesNotMatch(text, /worktree/));
 });
@@ -328,7 +328,7 @@ test("the real command runs in the real worktree, and not in the folder of the b
   const found = await worktrees.find(repository, folder);
   const runner = createCheckRunner({ environment: process.env, graceMilliseconds: 200 });
   const problems: unknown[] = [];
-  const checks = createCheckRuns({ store: world.team().board, team: "/t/bin/team", runner, worktrees: { find: (_, path) => worktrees.find(repository, path) }, now: () => 5, after: () => () => undefined, onChange: () => undefined, onError: (error) => void problems.push(error) });
+  const checks = createCheckRuns({ store: world.team().board, team: "/t/bin/guild", runner, worktrees: { find: (_, path) => worktrees.find(repository, path) }, now: () => 5, after: () => () => undefined, onChange: () => undefined, onError: (error) => void problems.push(error) });
   world.gives("done", "It works", { worktree: found.kind === "worktree" ? found : assert.fail(found.kind) });
   await world.ends(complete);
   checks.look();

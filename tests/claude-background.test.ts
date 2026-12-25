@@ -74,7 +74,7 @@ test("real Claude Code: the turn that the end of a command begins doesn't replac
 
 test("real Claude Code: a bot runs the command of a result exactly as each text gives it", { skip, timeout: 60_000 }, async (context) => {
   const { sessions, home, send, ready } = await claudeTeam(context);
-  const path = `${home}/a team/bin/team`;
+  const path = `${home}/a team/bin/guild`;
   mkdirSync(`${home}/a team/bin`, { recursive: true });
   writeFileSync(path, `#!/bin/sh\necho "$@" >> "$0.ran"\n`, { mode: 0o755 });
   const team = inShell(path);

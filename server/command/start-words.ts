@@ -1,9 +1,9 @@
 import type { CommandAnswer, StartAction } from "../../contract/command.ts";
 
 export const startUsage = `To start a card for its bot, when the user gave you the permission:
-  team card start CARD --version V [--check C]
+  guild card start CARD --version V [--check C]
 
-V is the version, and C the number of the Check, that "team board show CARD" gave you.
+V is the version, and C the number of the Check, that "guild board show CARD" gave you.
 Leave --check out when the card has no Check.
 `;
 

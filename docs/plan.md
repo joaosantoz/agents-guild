@@ -106,7 +106,7 @@ The stages are built and tried on the Mac, with a stand-in for the agent and wit
 
 | Stage | Content |
 | --- | --- |
-| Team 1 | store with migrations and a daily copy, one queue, reading of the conversations of Claude Code, Droid and Devin, bots with folder and instructions, the `team` command |
+| Team 1 | store with migrations and a daily copy, one queue, reading of the conversations of Claude Code, Droid and Devin, bots with folder and instructions, the `guild` command |
 | Team 2 | rooms, calls by `@name`, limit of calls shown on the screen, team notes |
 | Team 3 | board: cards, conditions, waits between cards |
 

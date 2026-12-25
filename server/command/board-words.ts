@@ -1,27 +1,27 @@
 import { type BoardAction, type BoardAnswer, cardPlaces, cardPriorities, cardTypes, type CommandCard, type CommandCardChange, type CommandCardLine, type CommandEpic } from "../../contract/board.ts";
 
 export const boardUsage = `Usage:
-  team board list [--column COLUMN] [--bot BOT] [--approved yes|no] [--epic "NAME"|--no-epic] [--newest]
-  team board show CARD
-  team board create --title "TITLE" [--details "TEXT"] [--done-when "TEXT"] [--priority PRIORITY] [--type TYPE] [--bot BOT] [--idea-of BOT] [--epic "NAME"]
-  team board edit CARD --version V [--title "TITLE"] [--details "TEXT"] [--done-when "TEXT"] [--priority PRIORITY|--no-priority] [--type TYPE|--no-type]
-  team board move CARD --version V --column COLUMN [--before CARD]
-  team board order CARD --version V --before CARD|--last
-  team board assign CARD --version V --bot BOT|--no-bot
-  team board approve CARD --version V --reason "TEXT"
-  team board unapprove CARD --version V --reason "TEXT"
-  team board comment CARD "TEXT"
-  team board comment CARD < FILE
-  team board epics
-  team board epic CARD --epic "NAME"|--no-epic
-  team board create-epic "NAME"
-  team board rename-epic "NAME" --to "NEW NAME"
-  team board remove-epic "NAME" [--confirm]
+  guild board list [--column COLUMN] [--bot BOT] [--approved yes|no] [--epic "NAME"|--no-epic] [--newest]
+  guild board show CARD
+  guild board create --title "TITLE" [--details "TEXT"] [--done-when "TEXT"] [--priority PRIORITY] [--type TYPE] [--bot BOT] [--idea-of BOT] [--epic "NAME"]
+  guild board edit CARD --version V [--title "TITLE"] [--details "TEXT"] [--done-when "TEXT"] [--priority PRIORITY|--no-priority] [--type TYPE|--no-type]
+  guild board move CARD --version V --column COLUMN [--before CARD]
+  guild board order CARD --version V --before CARD|--last
+  guild board assign CARD --version V --bot BOT|--no-bot
+  guild board approve CARD --version V --reason "TEXT"
+  guild board unapprove CARD --version V --reason "TEXT"
+  guild board comment CARD "TEXT"
+  guild board comment CARD < FILE
+  guild board epics
+  guild board epic CARD --epic "NAME"|--no-epic
+  guild board create-epic "NAME"
+  guild board rename-epic "NAME" --to "NEW NAME"
+  guild board remove-epic "NAME" [--confirm]
 
 COLUMN: ${cardPlaces.join(", ")}
 PRIORITY: ${cardPriorities.join(", ")}
 TYPE: ${cardTypes.join(", ")}
-V is the version that "team board show CARD" gave you.
+V is the version that "guild board show CARD" gave you.
 For a long text, write - in its place and give the file: --details - < FILE
 `;
 

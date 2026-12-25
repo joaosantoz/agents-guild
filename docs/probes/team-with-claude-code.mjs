@@ -61,11 +61,11 @@ async function madeUpApi(teamCommand, answerTo) {
 export async function openWorld(hc, names, answerTo = null, { user, allow = [] } = {}) {
   const session = privateSession(hc);
   const { root } = session;
-  const api = await madeUpApi(`${root}/team/bin/team`, answerTo);
+  const api = await madeUpApi(`${root}/team/bin/guild`, answerTo);
   [...names, "bin", "home/.claude"].forEach((name) => mkdirSync(`${root}/${name}`));
   const trusted = { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true };
   writeFileSync(`${root}/home/.claude.json`, JSON.stringify({ hasCompletedOnboarding: true, theme: "dark", customApiKeyResponses: { approved: [key.slice(-20)], rejected: [] }, projects: Object.fromEntries(names.map((name) => [`${root}/${name}`, trusted])) }));
-  writeFileSync(`${root}/home/.claude/settings.json`, JSON.stringify({ permissions: { disableAutoMode: "disable", allow: [`Bash(${root}/team/bin/team message:*)`, ...allow] } }));
+  writeFileSync(`${root}/home/.claude/settings.json`, JSON.stringify({ permissions: { disableAutoMode: "disable", allow: [`Bash(${root}/team/bin/guild message:*)`, ...allow] } }));
   writeFileSync(`${root}/bin/claude`, `#!/bin/sh\nexport ANTHROPIC_API_KEY=${key} ANTHROPIC_BASE_URL=http://127.0.0.1:${api.port} CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 DISABLE_AUTOUPDATER=1\nexec '${claude}' "$@"\n`);
   chmodSync(`${root}/bin/claude`, 0o700);
   const free = createServer();

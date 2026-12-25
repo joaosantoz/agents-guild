@@ -25,7 +25,7 @@ export async function checking(context: TestContext, cards = 1, options: Paramet
 
   function createChecks() {
     return createCheckRuns({
-      store: world.team().board, team: "/t/bin/team",
+      store: world.team().board, team: "/t/bin/guild",
       worktrees: { find: (repository, path) => worktrees.find(repository, path) },
       runner: {
         isRepository: () => false,

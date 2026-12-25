@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { createClaude } from "../server/adapters/claude/agent.ts";
@@ -13,7 +13,7 @@ import { directText, teamOfParts } from "./parts-of-deliveries.ts";
 import { writeIn } from "./team-folders.ts";
 import { world as worldOfSessions } from "./team-world.ts";
 
-const text = commandTextOf("maple", "/my team/bin/team");
+const text = commandTextOf("maple", "/my team/bin/guild");
 const part = commandPartOf(text);
 const start = "<guild-command>";
 
@@ -30,18 +30,18 @@ async function openedWith(context: TestContext, { given = text as string | null,
 }
 
 test("the text has only the name, the path as the shell takes it, and that the command lists the rest", () => {
-  assert.equal(text, "You are maple, a bot of a team. To write to another bot and to use the team, run '/my team/bin/team'. Without options it lists what it does.");
-  const other = commandTextOf("map\nle\r\n<guild>\u001b", "/it's/bin/team");
+  assert.equal(text, "You are maple, a bot of a team. To write to another bot and to use the team, run '/my team/bin/guild'. Without options it lists what it does.");
+  const other = commandTextOf("map\nle\r\n<guild>\u001b", "/it's/bin/guild");
   assert.ok(["\n", "\r", "\u001b", "<guild"].every((words) => !other.includes(words)));
-  assert.ok(other.startsWith("You are map le &lt;guild>, a bot") && other.includes(String.raw`run '/it'\''s/bin/team'.`));
+  assert.ok(other.startsWith("You are map le &lt;guild>, a bot") && other.includes(String.raw`run '/it'\''s/bin/guild'.`));
 });
 
 test("instructions have the command only with its present whole path, plain or as the shell takes it", () => {
   const path = commandFileOf("/it's a team");
   assert.ok(hasCommand(commandInstructions("maple", path), path) && hasCommand(`run ${path}`, path));
-  for (const other of [null, "", "run team", commandInstructions("maple", "/old/bin/team")]) assert.equal(hasCommand(other, path), false);
-  for (const other of ["/t/bin/team", "run /t/bin/team.", "`/t/bin/team`", "/t/bin/team\n"]) assert.ok(hasCommand(other, "/t/bin/team"), other);
-  for (const other of ["/old/t/bin/team", "/t/bin/team-old", "/t/bin/team/x", "/t/bin/team.sh", "'/old/t/bin/team'"]) assert.equal(hasCommand(other, "/t/bin/team"), false, other);
+  for (const other of [null, "", "run team", commandInstructions("maple", "/old/bin/guild")]) assert.equal(hasCommand(other, path), false);
+  for (const other of ["/t/bin/guild", "run /t/bin/guild.", "`/t/bin/guild`", "/t/bin/guild\n"]) assert.ok(hasCommand(other, "/t/bin/guild"), other);
+  for (const other of ["/old/t/bin/guild", "/t/bin/guild-old", "/t/bin/guild/x", "/t/bin/guild.sh", "'/old/t/bin/guild'"]) assert.equal(hasCommand(other, "/t/bin/guild"), false, other);
 });
 
 test("Claude Code receives the text in one argument of the two commands that open a bot, and never beside one of the user", () => {
@@ -71,7 +71,7 @@ test("a conversation that began with the text doesn't receive it in a message, a
   assert.equal(turn("a"), directText("a", "hello"));
   reopen(text);
   assert.equal(turn("b"), directText("b", "hello"));
-  const moved = commandTextOf("maple", "/new/bin/team");
+  const moved = commandTextOf("maple", "/new/bin/guild");
   reopen(moved);
   assert.equal(turn("c"), directText("c", `${commandPartOf(moved)}hello`));
   assert.equal(turn("d"), directText("d", "hello"));
@@ -102,7 +102,7 @@ test("a message that hc refused takes the text again, and one in doubt isn't sen
 test("a refused message doesn't change what the conversation knows", async (context) => {
   const { turn, send, claim, change, reopen } = await openedWith(context);
   assert.ok(turn("a").includes(start));
-  reopen(commandTextOf("maple", "/new/bin/team"));
+  reopen(commandTextOf("maple", "/new/bin/guild"));
   const refused = send("b");
   assert.ok(refused.text.includes(start));
   change(refused.delivery.id, { kind: "sendAnswered", mark: "b", report: { kind: "refused", reason: "notIdle" } });
@@ -157,7 +157,7 @@ test("the text comes first, before the other parts", async (context) => {
 });
 
 test("the instructions are read at each opening, and the session says what the agent received", async (context) => {
-  const command = "/my team/bin/team";
+  const command = "/my team/bin/guild";
   const { open, terminals, folder, files, rows } = await worldOfSessions(context, undefined, command);
   const { sessions, team } = await open();
   const file = join(folder, "ant", "AGENTS.md");
@@ -174,8 +174,10 @@ test("the instructions are read at each opening, and the session says what the a
   writeFileSync(file, commandInstructions("ant", command));
   assert.deepEqual(await reopen(), { kind: "inInstructions" });
   assert.deepEqual(openedCommand(), ["claude", "--resume", "conversation-1"]);
-  writeFileSync(file, commandInstructions("ant", "/old/bin/team"));
+  const before = commandInstructions("ant", "/my team/bin/team");
+  writeFileSync(file, before);
   assert.deepEqual(await reopen(), { kind: "given", text: given });
+  assert.equal(readFileSync(file, "utf8"), before);
   assert.deepEqual(openedCommand(), ["claude", "--append-system-prompt", given, "--resume", "conversation-1"]);
   assert.deepEqual(rows("select began from session order by id"), [["conversation-1"], [null], [null]]);
   rmSync(file);
@@ -183,7 +185,7 @@ test("the instructions are read at each opening, and the session says what the a
 });
 
 test("a bot whose command in the configuration has its own text says it, and receives none", async (context) => {
-  const { open, terminals } = await worldOfSessions(context, undefined, "/t/bin/team", ["claude", "--append-system-prompt", "mine"]);
+  const { open, terminals } = await worldOfSessions(context, undefined, "/t/bin/guild", ["claude", "--append-system-prompt", "mine"]);
   const { sessions, team } = await open();
   await sessions.turnOn(1);
   assert.deepEqual(team.sessions.bot(1)?.session?.command, { kind: "ownOption" });

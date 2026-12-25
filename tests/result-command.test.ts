@@ -15,7 +15,7 @@ async function received(context: TestContext) {
   writeIn(team.path, sessions);
   const { card } = createBoard(team.board, () => 5).create({ kind: "user" }, { project: 1, title: "Example", details: "", doneWhen: "", priority: null, cardKind: null, bot: 1, ideaOf: null }) as { readonly card: { readonly version: number } };
   const last = team.board.history({ project: 1, number: 1 }).at(-1) ?? assert.fail();
-  assert.equal(createRuns(team.board, () => 5, () => null, "/t/bin/team").start({ project: 1, number: 1 }, { request: "x".repeat(36), version: card.version, lastLine: { source: last.source, id: last.id }, check: null, missing: null }).kind, "started");
+  assert.equal(createRuns(team.board, () => 5, () => null, "/t/bin/guild").start({ project: 1, number: 1 }, { request: "x".repeat(36), version: card.version, lastLine: { source: last.source, id: last.id }, check: null, missing: null }).kind, "started");
   writeIn(team.path, "insert into mark (text, delivery, kind, sending_ms) values ('sent', 1, 'message', 1)");
   const give = (words: readonly string[], { from = "t1", input }: { readonly from?: string; readonly input?: string } = {}) => runAs(team, from, ["card", "result", ...words], input);
   return { ...team, give, results: () => rowsIn(team.path, "select kind, text from card_result order by id") };
@@ -57,7 +57,7 @@ test("a refused result saves nothing, says why, and never tells the number of th
 test("wrong words show how to use the command, without the number of the run", async (context) => {
   const { folder } = await teamIn(context);
   for (const words of [[], ["result"], ["result", "ONE-1", "done", "x"], ["result", "ONE-1", "--run", "0", "done", "x"], ["result", "ONE-1", "--run", "1", "finished", "x"], ["result", "ONE-1", "--run", "1", "done", "x", "y"]]) {
-    assert.deepEqual(await start(folder, ["card", ...words]).result, { code: 2, output: "", errors: `Here, team is ${commandOf(folder)}\n${resultUsage}\n${startUsage}` }, words.join(" "));
+    assert.deepEqual(await start(folder, ["card", ...words]).result, { code: 2, output: "", errors: `Here, guild is ${commandOf(folder)}\n${resultUsage}\n${startUsage}` }, words.join(" "));
   }
 });
 

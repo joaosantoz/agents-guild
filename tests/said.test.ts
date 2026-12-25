@@ -44,9 +44,11 @@ test("each tool of Claude Code has its kind, and another one is only a tool", ()
 
 const doing = (command: string) => doingAfter(typed("go"), started("a", "Bash", { command }));
 
-test("only the command of the team that writes is a message to a bot", () => {
-  for (const command of ["/team/bin/team message maple hello", "'/my team/bin/team' message maple < note", "cd /work && \"/my team/bin/team\" room write plans hi"]) assert.equal(doing(command), "message", command);
-  for (const command of ["/team/bin/team message list", "/team/bin/team message cancel 3", "/team/bin/team board list", "/team/bin/team room list", "echo message maple", "cat /team/bin/teams message"]) assert.equal(doing(command), "command", command);
+test("only the command of the team that writes is a message to a bot, also with its old name", () => {
+  for (const name of ["guild", "team"]) {
+    for (const command of [`/team/bin/${name} message maple hello`, `'/my team/bin/${name}' message maple < note`, `cd /work && "/my team/bin/${name}" room write plans hi`]) assert.equal(doing(command), "message", command);
+    for (const command of [`/team/bin/${name} message list`, `/team/bin/${name} message cancel 3`, `/team/bin/${name} board list`, `/team/bin/${name} room list`, "echo message maple", `cat /team/bin/${name}s message`]) assert.equal(doing(command), "command", command);
+  }
 });
 
 test("a turn thinks between its tools, and ends with its answer or an interruption", () => {

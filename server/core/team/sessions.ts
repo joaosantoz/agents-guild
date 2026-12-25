@@ -29,7 +29,7 @@ export type SessionsOptions = {
   readonly models?: Pick<ModelStore, "state" | "sessionClosed" | "askedToClose" | "end">;
   readonly terminals: Pick<Terminals, "list" | "read" | "open" | "close">;
   readonly folders: Pick<Folders, "realPath" | "digestOf" | "textOf">;
-  // The whole path of the command "team".
+  // The whole path of the command "guild".
   readonly command?: string;
   readonly agents: readonly Agent[];
   readonly programs: ReadonlyMap<string, TeamProgram>;

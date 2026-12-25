@@ -64,7 +64,7 @@ export async function world(context: TestContext) {
       const card = createBoard(team.board, () => clock.now).create({ kind: "user" }, { project: 1, title: "Example", details: "", doneWhen: "", priority: null, cardKind: null, bot, ideaOf: null });
       const key = { project: 1, number: card.kind === "created" ? card.card.number : assert.fail(card.kind) };
       const last = team.board.history(key).at(-1) ?? assert.fail();
-      assert.equal(createRuns(team.board, () => clock.now, () => null, "/t/bin/team").start(key, { request: crypto.randomUUID(), version: team.board.card(key)?.version ?? 0, lastLine: { source: last.source, id: last.id }, check: null, missing: null }).kind, "started");
+      assert.equal(createRuns(team.board, () => clock.now, () => null, "/t/bin/guild").start(key, { request: crypto.randomUUID(), version: team.board.card(key)?.version ?? 0, lastLine: { source: last.source, id: last.id }, check: null, missing: null }).kind, "started");
     },
     restart: async () => {
       await team.close();

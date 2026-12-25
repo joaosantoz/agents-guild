@@ -300,7 +300,7 @@ async function startedInTheQueue(context: TestContext) {
   const cards = createBoard(board, () => 1);
   cards.create(user, { project: 1, title: "Example", details: "", doneWhen: "", priority: null, cardKind: null, bot: maple, ideaOf: null });
   assert.equal(cards.change(user, key(1), 1, { kind: "approve" }).kind, "changed");
-  assert.equal(createBotStarts(board, () => 1, () => null, "/t/bin/team").start(biscuit, key(1), { version: 2, check: null }).kind, "started");
+  assert.equal(createBotStarts(board, () => 1, () => null, "/t/bin/guild").start(biscuit, key(1), { version: 2, check: null }).kind, "started");
   return { ...world, run: () => world.rows("select state, reason from card_run"), sentToMaple: () => world.terminals.sent.filter(({ to }) => to === world.terminalOf(maple)).length };
 }
 
@@ -333,8 +333,8 @@ test("a start by the command and taking the permission back wake the queue", asy
   world.terminals.change("t2", { processId: process.pid });
   const told = { queue: 0 };
   const changed = () => void (told.queue += 1);
-  const command = createTeamCommand({ team: "/t/bin/team", store, sessions: open, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms, terminals: world.terminals, processes: { parents: async (id) => [id] }, now: () => 1, queue: { whyWaits: world.queue().whyWaits, changed } });
-  const page = createBoardPage({ team: "/t/bin/team", store: board, works, waits: { open: () => assert.fail() }, viewOf: () => assert.fail(), onMessage: changed, identityOf: () => null, command: { path: "/bin", limitMilliseconds: 1 }, pageStore: boardPage, projects: store.projects, botsOf: store.bots, now: () => 1 });
+  const command = createTeamCommand({ team: "/t/bin/guild", store, sessions: open, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms, terminals: world.terminals, processes: { parents: async (id) => [id] }, now: () => 1, queue: { whyWaits: world.queue().whyWaits, changed } });
+  const page = createBoardPage({ team: "/t/bin/guild", store: board, works, waits: { open: () => assert.fail() }, viewOf: () => assert.fail(), onMessage: changed, identityOf: () => null, command: { path: "/bin", limitMilliseconds: 1 }, pageStore: boardPage, projects: store.projects, botsOf: store.bots, now: () => 1 });
   assert.equal(page.setStarter(1, biscuit, true).kind, "changed");
   page.create({ project: 1, title: "Example", details: "", doneWhen: "", priority: null, cardKind: null, bot: maple, ideaOf: null });
   told.queue = 0;

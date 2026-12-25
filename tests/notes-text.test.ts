@@ -3,7 +3,7 @@ import test from "node:test";
 import type { Note } from "../server/core/ports/notes.ts";
 import { longestPart, notesPartOf } from "../server/core/team/notes-text.ts";
 
-const command = "/team/bin/team";
+const command = "/team/bin/guild";
 const byUser = (id: number, text: string, isDecision = true): Note => ({ id, text, author: { kind: "user" }, isDecision, createdAtMilliseconds: 1 });
 const byBot = (id: number, text: string, name = "maple", isRemoved = false): Note => ({ id, text, author: { kind: "bot", name, isRemoved }, isDecision: false, createdAtMilliseconds: 1 });
 const partOf = (...notes: readonly Note[]) => notesPartOf(notes, notes.length, command);
@@ -47,7 +47,7 @@ test("over 4,000 characters, the decisions stay and the oldest notes leave, with
   const sent = numbersOf(part);
   assert.deepEqual(sent, [...downFrom(5, 5), ...downFrom(60, sent.length - 5)]);
   assert.ok([...part].length + 300 > longestPart - 100);
-  assert.ok(part.includes(`\n${155 - sent.length} older notes were left out. To read them, run: '/team/bin/team' note list --after ${sent.at(-1)}\n`));
+  assert.ok(part.includes(`\n${155 - sent.length} older notes were left out. To read them, run: '/team/bin/guild' note list --after ${sent.at(-1)}\n`));
 });
 
 test("one note left out is told in the singular, and the path of the command is quoted", () => {

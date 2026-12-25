@@ -50,7 +50,7 @@ test("the hook sends the exact text, waits, and writes only the decision", async
     one.reply(decision);
     assert.deepEqual(await result, { code: 0, errors: "", output: `${JSON.stringify({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: forms[decision] } })}\n` });
   }
-  assert.deepEqual([held.length, log], [2, ["team permission", "team permission"]]);
+  assert.deepEqual([held.length, log], [2, ["guild permission", "guild permission"]]);
 });
 
 test("without a decision the hook writes nothing and ends well", async (context) => {
