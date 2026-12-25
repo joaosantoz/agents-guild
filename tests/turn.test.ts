@@ -41,6 +41,25 @@ test("the last ending decides between stopped, failed and finished", () => {
   assert.deepEqual(turnOf([received("one"), ended("failed", "max_tokens"), reply("rest"), ended("complete")], "one"), { kind: "finished", answer: "rest" });
 });
 
+const began: Entry = { ...base, kind: "began" };
+
+test("a turn that the agent began by itself after the end is another turn", () => {
+  const first = [received("one"), reply("answer"), ended("complete")];
+  const other = [began, step, reply("the command ended"), ended("complete")];
+  [false, true].forEach((isOfRoom) => {
+    assert.deepEqual(turnOf([...first, ...other], "one", isOfRoom), { kind: "finished", answer: "answer" });
+    assert.deepEqual(turnOf([...first, ...other, ...other], "one", isOfRoom), { kind: "finished", answer: "answer" });
+    assert.deepEqual(turnOf([...first, began], "one", isOfRoom), { kind: "finished", answer: "answer" });
+    assert.deepEqual(turnOf([received("one"), ended("interrupted"), ...other], "one", isOfRoom), { kind: "stopped" });
+  });
+  assert.deepEqual(turnOf([...first, ...other, received("two"), reply("second"), ended("complete")], "two"), { kind: "finished", answer: "second" });
+});
+
+test("a turn that the agent began by itself before the end cuts nothing", () => {
+  assert.deepEqual(turnOf([received("one"), step, began, reply("answer"), ended("complete")], "one"), { kind: "finished", answer: "answer" });
+  assert.deepEqual(turnOf([received("one"), step, began], "one"), { kind: "open" });
+});
+
 test("in a room, text typed after the end of the turn is another turn", () => {
   const typed = { ...base, kind: "received", text: "and this?" } as const;
   assert.deepEqual(turnOf([received("one"), reply("answer"), ended("complete"), typed, reply("private"), ended("complete")], "one", true), { kind: "finished", answer: "answer" });

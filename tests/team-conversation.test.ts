@@ -123,7 +123,7 @@ test("the answers, the steps and the ends keep their text, without what the page
   const { entries } = await place(context);
   const common = { id: "a", atMilliseconds: 2 };
   assert.deepEqual(
-    await entries({ kind: "reply", ...common, text: "Hello" }, { kind: "step", ...common, title: "t".repeat(400) }, { kind: "ended", ...common, how: "failed", reason: "e".repeat(400), isTemporary: "unknown" }, { kind: "ended", ...common, how: "complete", reason: null, isTemporary: false }),
+    await entries({ kind: "reply", ...common, text: "Hello" }, { kind: "began", ...common }, { kind: "step", ...common, title: "t".repeat(400) }, { kind: "ended", ...common, how: "failed", reason: "e".repeat(400), isTemporary: "unknown" }, { kind: "ended", ...common, how: "complete", reason: null, isTemporary: false }),
     [{ kind: "reply", ...common, text: "Hello", cutFrom: null, message: null }, { kind: "step", ...common, title: "t".repeat(300) }, { kind: "ended", ...common, how: "failed", reason: "e".repeat(300) }, { kind: "ended", ...common, how: "complete", reason: null }],
   );
 });

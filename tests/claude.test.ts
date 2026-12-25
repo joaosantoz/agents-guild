@@ -13,6 +13,7 @@ import type { Terminal } from "../server/core/ports/terminals.ts";
 import { followBackground } from "../server/core/team/background.ts";
 import { createSessions } from "../server/core/team/sessions.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
+import { turnOf } from "../server/core/team/turn.ts";
 import { madeUpApi, madeUpKey } from "./fakes/claude-api.ts";
 import { privateSession, realHc } from "./sessions.ts";
 
@@ -93,7 +94,8 @@ async function claudeTeam(context: TestContext) {
   const written = () => readdirSync(`${home}/.claude/projects/${folder.replace(/[^a-zA-Z0-9]/g, "-")}`).filter((name) => name.endsWith(".jsonl"));
   const textOf = (conversation: string) => readFileSync(`${home}/.claude/projects/${folder.replace(/[^a-zA-Z0-9]/g, "-")}/${conversation}.jsonl`, "utf8");
   const pidOf = ({ session: { address } }: Terminal) => Number(JSON.parse(session.run("get", "--json", address.terminal)).pid);
-  return { sessions, team, terminals, terminal, ready, type, typeWhileItWorks, send, written, textOf, pidOf, background, works };
+  const entriesOf = async (conversation: string) => (await conversations.read(folder, conversation, null)).entries;
+  return { sessions, team, terminals, terminal, ready, type, typeWhileItWorks, send, written, textOf, entriesOf, pidOf, background, works };
 }
 
 test("real Claude Code: a bot receives /clear, is killed and returns in its last conversation", { skip, timeout: 90_000 }, async (context) => {
@@ -162,5 +164,17 @@ test("real Claude Code: a command in the background appears until it ends, passe
   await shows([]);
   await send("four");
   await shows([]);
+  assert.equal(await sessions.turnOff(1), "turnedOff");
+});
+
+test("real Claude Code: the turn that the end of a command begins doesn't replace the answer", { skip, timeout: 60_000 }, async (context) => {
+  const { sessions, ready, send, textOf, entriesOf } = await claudeTeam(context);
+  assert.deepEqual(await sessions.turnOn(1), { kind: "turnedOn" });
+  const { conversation } = await send("one", "in the background: sleep 3");
+  await eventually("the turn of the command", async () => (textOf(conversation).includes("the command ended") ? true : null));
+  await ready();
+  const entries = await entriesOf(conversation);
+  assert.deepEqual(entries.flatMap((entry) => (entry.kind === "reply" ? [entry.text] : [])), ["made-up answer", "the command ended"]);
+  assert.deepEqual(turnOf(entries, "one"), { kind: "finished", answer: "made-up answer" });
   assert.equal(await sessions.turnOff(1), "turnedOff");
 });

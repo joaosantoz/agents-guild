@@ -35,6 +35,7 @@ function entriesOf(line: Fields, atMilliseconds: number): readonly Entry[] {
   if (line.type === "user" && line.interruptedMessageId !== undefined) return [{ kind: "ended", id, atMilliseconds, how: "interrupted", reason: null, isTemporary: false }];
   const received = receivedText(line);
   if (received) return [{ kind: "received", id, atMilliseconds, text: received }];
+  if (line.type === "user" && fieldsOf(line.origin).kind === "task-notification") return [{ kind: "began", id, atMilliseconds }];
   if (line.type !== "assistant") return [];
 
   const { content, stop_reason: stopReason } = fieldsOf(line.message);
