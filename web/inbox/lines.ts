@@ -7,6 +7,7 @@ import type { Ask } from "../connection.ts";
 import type { Target } from "../conversation/target.ts";
 import { boxText, cancelText, emptyText, messagesText, sendAgainText, timeText } from "../team/queue-text.ts";
 import { cancelDelivery, changeBot, closeOldTerminal, goOnAfterFailures, releasePair, sayBoxIsEmpty, sendAgainAfterWarning, type Sent } from "../team/requests.ts";
+import { goingOn } from "../limits/text.ts";
 import { atText, momentText } from "../list/time.ts";
 import { agentName } from "../usage/names.ts";
 import { listedKeys } from "../board/wait-list.ts";
@@ -246,7 +247,7 @@ function showLimit({ bots, nextTryAtMilliseconds: next }: Line<"limit">, { team,
     ...plain,
     state: "At its limit",
     tone: "limit",
-    notes: [`It didn't say when the limit ends. The app tries again by itself, at most every 15 minutes.${when}`, `${names.length === 1 ? "1 bot waits" : `${names.length} bots wait`}: ${listed}.`],
+    notes: [`It didn't say when the limit ends.${goingOn(team, bots) ? ` The app tries again by itself, at most every 15 minutes.${when}` : ""}`, `${names.length === 1 ? "1 bot waits" : `${names.length} bots wait`}: ${listed}.`],
     place: { kind: "usage" },
     placeText: "Usage",
   };

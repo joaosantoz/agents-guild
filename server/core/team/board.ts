@@ -184,7 +184,7 @@ export function decideCard(view: CardView, version: number, request: CardRequest
   return decision.kind === "write" ? { ...decision, run: waitEnded(view, runReasons.botChanged) } : decision;
 }
 
-const epicNameOf = (name: string): string => name.normalize("NFC").replaceAll(/\p{Zs}+/gu, " ").replaceAll(/^ | $/g, "");
+export const epicNameOf = (name: string): string => name.normalize("NFC").replaceAll(/\p{Zs}+/gu, " ").replaceAll(/^ | $/g, "");
 
 export const comparedEpicName = (name: string): string => epicNameOf(name).toLowerCase();
 

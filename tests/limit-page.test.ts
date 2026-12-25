@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { InboxLineView } from "../contract/inbox.ts";
 import type { LimitOfAgent, LimitOfDelivery, OpenDelivery, QueueView } from "../contract/queue.ts";
-import type { BotView } from "../contract/team.ts";
+import type { BotView, TeamView } from "../contract/team.ts";
 import type { AgentRow } from "../web/agents/rows.ts";
 import { standOf } from "../web/conversation/stand.ts";
-import { accountNotice, cancelledWait, cancelQuestion, cardEndText, continueProblem, limitCallText, limitedCard, limitedCards, limitedMessage, limitOfBot } from "../web/limits/text.ts";
+import { accountNotice, cancelledWait, cancelQuestion, cardEndText, continueProblem, goingOn, holdOf, limitCalls, limitCallText, limitedCard, limitedCards, limitedMessage, limitOfBot } from "../web/limits/text.ts";
 import { type Around, botRow } from "../web/list/bot-row.ts";
 import { partedBy } from "../web/conversation/waiting.ts";
 import { atText, momentText } from "../web/list/time.ts";
@@ -46,7 +46,7 @@ test("what needs the user, a new answer, a bot that is off and a pause win over 
 
 test("a message says why it waits and what the app already tried", () => {
   const said = (changes: Partial<LimitOfDelivery>, own: Partial<OpenDelivery> = {}) => {
-    const message = limitedMessage(delivery({ limit: limit(changes), ...own }), "maple", now);
+    const message = limitedMessage(delivery({ limit: limit(changes), ...own }), "maple", now, null);
     return [message?.state, plain(message?.note) ?? null];
   };
   assert.deepEqual(said({}), ["Waits for the limit", "maple stopped in the middle and goes on at 15:00."]);
@@ -56,12 +56,12 @@ test("a message says why it waits and what the app already tried", () => {
   assert.deepEqual(said({ triedAtMilliseconds: at(13, 20), untilMilliseconds: at(17) }), ["Waits for the limit", "Tried at 13:20. The limit now ends at 17:00."]);
   assert.deepEqual(said({ triedAtMilliseconds: at(13, 20), untilMilliseconds: null }), ["Waits for the limit", "Tried at 13:20. The app tries again at 14:45."]);
   assert.deepEqual([said({ moment: "soon" }), said({ moment: "trying" })], [["Goes on soon", null], ["Trying again…", null]]);
-  assert.equal(limitedMessage(delivery({ limit: undefined as never }), "maple", now), null);
+  assert.equal(limitedMessage(delivery({ limit: undefined as never }), "maple", now, null), null);
   assert.equal(plain(cancelledWait(at(13, 20), "maple", now).note), "You cancelled the wait at 13:20. What maple did before stays.");
 });
 
 test("the account has one notice, and only the server says that its limit ended", () => {
-  const said = (changes: Partial<LimitOfAgent>) => plain(accountNotice({ agent: "claude", sinceMilliseconds: at(12), untilMilliseconds: at(15), nextTryAtMilliseconds: null, hasEnded: false, bots: [1, 2, 3, 4], ...changes }, now));
+  const said = ({ bots = [1, 2, 3, 4], ...changes }: Partial<LimitOfAgent>) => plain(accountNotice({ agent: "claude", sinceMilliseconds: at(12), untilMilliseconds: at(15), nextTryAtMilliseconds: null, hasEnded: false, bots, ...changes }, bots.length, now));
   assert.equal(said({}), "Claude Code reached its limit. 4 bots go on at 15:00.");
   assert.equal(said({ bots: [1], untilMilliseconds: at(13) }), "Claude Code reached its limit. 1 bot goes on at 13:00.");
   assert.equal(said({ untilMilliseconds: at(15, 0, 8) }), "Claude Code reached its limit. 4 bots go on at 15:00 on May 8.");
@@ -80,8 +80,13 @@ test("the day comes before the hour, or after it when the text has at, and neith
 
 const asked = (own: Partial<OpenDelivery>, way: "cancel" | "giveUp" = "giveUp") => cancelQuestion(way, delivery(own), "maple", "ORC");
 const refused = (code: string) => continueProblem({ code, message: "No.", address: null });
-const onCard = (own: Partial<OpenDelivery>) => limitedCard(delivery(own), "barnaby", now);
-const saidInRoom = (changes: Partial<LimitOfDelivery>) => plain(limitCallText({ ...limit(changes), delivery: 7, nextTryAtMilliseconds: at(14, 45) }, "maple", now));
+const onCard = (own: Partial<OpenDelivery>) => limitedCard(delivery(own), "barnaby", now, null);
+const saidInRoom = (changes: Partial<LimitOfDelivery>) => plain(limitCallText({ ...limit(changes), delivery: 7, nextTryAtMilliseconds: at(14, 45) }, "maple", now, null));
+const pause = { sinceMilliseconds: now, because: "user", willGoOut: 1 } as const;
+type Held = { readonly isPaused?: boolean; readonly isOff?: boolean };
+const teamWith = (one: OpenDelivery, { isPaused = false, isOff = false }: Held = {}): TeamView => ({ kind: "ready", id: "team", projects: [], agents: [], categories: [], leftOver: [], restores: [], bots: [isOff ? { ...bot, state: { kind: "off", reason: null } } : bot], queue: queue(one, isPaused ? pause : null) });
+const board = (one: OpenDelivery, held: Held = {}, project = 1) => [...limitedCards(teamWith(one, held), project)];
+const none = (changes: Partial<LimitOfAgent>) => plain(accountNotice({ agent: "claude", sinceMilliseconds: at(12), untilMilliseconds: at(15), nextTryAtMilliseconds: at(14, 45), hasEnded: false, bots: [1], ...changes }, 0, now));
 const waiting = (one: OpenDelivery) => partedBy([], { bot: 1, waiting: 0, deliveries: [one], box: null, stoppedByFailures: null }).waiting.map(({ hasArrived }) => hasArrived);
 
 test("cancelling says what stays, and how the card ends", () => {
@@ -109,7 +114,9 @@ test("the card says when its bot goes on, and the board knows the cards that wai
   assert.deepEqual([onCard({})?.state, plain(onCard({})?.note)], ["Waits for the limit", "barnaby goes on at 15:00."]);
   assert.equal(plain(onCard({ limit: limit({ triedAtMilliseconds: at(13, 20) }) })?.note), "Tried at 13:20. The limit now ends at 15:00.");
   assert.equal(onCard({ limit: limit({ moment: "soon" }) })?.state, "Goes on soon");
-  assert.deepEqual([limitedCards(queue(delivery({ card: 4 })), [1]), limitedCards(queue(delivery({ card: 4 })), [2]), limitedCards(queue(delivery()), [1])], [[4], [], []]);
+  const over = delivery({ card: 4, limit: limit({ moment: "soon" }) });
+  assert.deepEqual([board(delivery({ card: 4 })), board(delivery({ card: 4 }), {}, 2), board(delivery())], [[[4, "Waits for the limit"]], [], []]);
+  assert.deepEqual([board(over), board(over, { isPaused: true }), board(over, { isOff: true })], [[[4, "Goes on soon"]], [[4, "The limit ended"]], [[4, "The limit ended"]]]);
 });
 
 test("the call of a room says that its bot waits", () => {
@@ -121,4 +128,31 @@ test("the call of a room says that its bot waits", () => {
 test("a message stays at the end while the app tries it, and leaves when the bot goes on", () => {
   assert.deepEqual(waiting(delivery({ waysOut: [], limit: limit({ moment: "trying" }) })), [false]);
   assert.deepEqual(waiting(delivery({ waysOut: [], limit: undefined as never })), [true]);
+});
+
+test("while the team is paused or the bot is off, no text says that the bot goes on by itself", () => {
+  const paused = { isPaused: true, isOff: false };
+  const off = { isPaused: false, isOff: true };
+  const said = (hold: typeof paused, changes: Partial<LimitOfDelivery> = {}, own: Partial<OpenDelivery> = {}) => {
+    const { state, note } = limitedMessage(delivery({ limit: limit(changes), ...own }), "maple", now, hold) ?? assert.fail();
+    return [state, plain(note)];
+  };
+  assert.deepEqual(said(paused), ["Waits for the limit", "The limit ends at 15:00. maple goes on only after you continue the messages."]);
+  assert.deepEqual(said(off, { untilMilliseconds: null }), ["Waits for the limit", "maple goes on only after you turn it on."]);
+  assert.deepEqual(said({ isPaused: true, isOff: true }, { moment: "soon" }), ["The limit ended", "maple goes on only after you turn it on and continue the messages."]);
+  assert.equal(said(paused, { triedAtMilliseconds: at(13, 20) })[1], "Tried at 13:20. The limit ends at 15:00. maple goes on only after you continue the messages.");
+  assert.equal(said(paused, { untilMilliseconds: null }, { state: "waiting" })[1], "It goes out only after you continue the messages.");
+  assert.equal(said(off, {}, { state: "waiting" })[1], "The limit ends at 15:00. It goes out only after you turn maple on.");
+  assert.equal(plain(limitedCard(delivery({ state: "waiting" }), "maple", now, off)?.note), "The limit ends at 15:00. maple goes on only after you turn it on.");
+  assert.deepEqual([holdOf(false, bot), holdOf(true, bot)], [null, paused]);
+});
+
+test("the call of a room and the count of the notice also know who is held", () => {
+  const call = (held: Held, changes: Partial<LimitOfDelivery> = {}) => plain(limitCalls(teamWith(delivery({ limit: limit(changes) }), held), now).get(7));
+  assert.equal(call({}), "maple waits for the limit until 15:00.");
+  assert.equal(call({ isPaused: true }), "maple waits for the limit until 15:00, and goes on only after you continue the messages.");
+  assert.equal(call({ isOff: true }, { untilMilliseconds: null }), "maple waits for the limit, and goes on only after you turn it on.");
+  assert.equal(call({ isPaused: true }, { moment: "soon" }), "The limit ended. maple goes on only after you continue the messages.");
+  assert.deepEqual([goingOn(teamWith(delivery()), [1, 2]), goingOn(teamWith(delivery(), { isOff: true }), [1, 2]), goingOn(teamWith(delivery(), { isPaused: true }), [1, 2])], [2, 1, 0]);
+  assert.deepEqual([none({}), none({ untilMilliseconds: null }), none({ hasEnded: true })], ["Claude Code reached its limit until 15:00.", "Claude Code reached its limit and didn't say until when.", "The limit of Claude Code ended."]);
 });

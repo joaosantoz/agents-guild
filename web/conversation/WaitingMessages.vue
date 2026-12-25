@@ -4,18 +4,19 @@ import type { BotQueue } from "../../contract/queue.ts";
 import type { BotView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import LimitActions from "../limits/LimitActions.vue";
-import { limitedMessage } from "../limits/text.ts";
+import { holdOf, limitedMessage } from "../limits/text.ts";
 import { useTeamActions } from "../team/actions.ts";
 import { boxText, deliveryText, emptyText, heldPairOf, hiddenText } from "../team/queue-text.ts";
 import { changeTry, goOnAfterFailures, releasePair, sayBoxIsEmpty } from "../team/requests.ts";
 import type { Waiting } from "./waiting.ts";
 
-const { queue, waiting, bot, now, ask } = defineProps<{ readonly queue: BotQueue; readonly waiting: readonly Waiting[]; readonly bot: BotView; readonly now: number; readonly isConnected: boolean; readonly isPaused: boolean; readonly ask: Ask }>();
+const { queue, waiting, bot, now, isPaused, ask } = defineProps<{ readonly queue: BotQueue; readonly waiting: readonly Waiting[]; readonly bot: BotView; readonly now: number; readonly isConnected: boolean; readonly isPaused: boolean; readonly ask: Ask }>();
 
 const { isSending, refusalOf, send: sendTo, show } = useTeamActions();
 const key = computed(() => `queue ${bot.id}`);
 const send = (request: Parameters<typeof sendTo>[1]) => sendTo(key.value, request);
-const lines = computed(() => waiting.map((one) => ({ ...one, limited: limitedMessage(one.delivery, bot.name, now), shown: deliveryText(one.delivery, now), pair: heldPairOf(one.delivery) })));
+const hold = computed(() => holdOf(isPaused, bot));
+const lines = computed(() => waiting.map((one) => ({ ...one, limited: limitedMessage(one.delivery, bot.name, now, hold.value), shown: deliveryText(one.delivery, now), pair: heldPairOf(one.delivery) })));
 const hidden = computed(() => hiddenText(queue));
 </script>
 

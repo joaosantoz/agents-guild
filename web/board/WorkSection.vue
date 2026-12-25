@@ -7,7 +7,7 @@ import type { Ask } from "../connection.ts";
 import { showConversationOf } from "../conversation/chosen.ts";
 import FormattedText from "../formatted/FormattedText.vue";
 import LimitActions from "../limits/LimitActions.vue";
-import { limitedCard } from "../limits/text.ts";
+import { holdOf, limitedCard } from "../limits/text.ts";
 import { changeBot } from "../team/requests.ts";
 import WorkList from "../team/WorkList.vue";
 import type { BoardModel, Opened } from "./model.ts";
@@ -42,7 +42,7 @@ const open = computed(() => openWork(card.work));
 const question = computed(() => questionOf(card.work));
 const delivery = computed(() => queue.bots.flatMap(({ deliveries }) => deliveries).find(({ id }) => id === open.value?.delivery) ?? null);
 const limitedBot = computed(() => bots.find(({ id }) => id === open.value?.bot.id) ?? null);
-const limited = computed(() => (!question.value && delivery.value && limitedBot.value ? limitedCard(delivery.value, limitedBot.value.name, now.value) : null));
+const limited = computed(() => (!question.value && delivery.value && limitedBot.value ? limitedCard(delivery.value, limitedBot.value.name, now.value, holdOf(queue.pause !== null, limitedBot.value)) : null));
 const waitsBecause = computed(() => {
   const work = open.value;
   if (work?.kind !== "waitsForBot" && work?.kind !== "answerWaits") return null;

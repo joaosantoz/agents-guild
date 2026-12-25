@@ -22,7 +22,16 @@ const say = (state) => process.stdout.write("\\u001b]7501;state=" + state + ":ap
 const write = (type, message) => appendFileSync(folder + "/" + conversation + ".jsonl", JSON.stringify({ type, uuid: type + (count += 1) + process.pid, timestamp: new Date().toISOString(), sessionId: conversation, cwd: process.cwd(), message: { role: type, ...message } }) + "\\n");
 process.stdin.setRawMode(true);
 let typed = "";
+const draw = (...lines) => process.stdout.write("\\u001b[2J\\u001b[H" + lines.join("\\r\\n"));
+// A menu that the agent doesn't tell to hc, as long as this file exists when a conversation opens again.
+let hasMenu = process.argv[3] === "--resume" && existsSync(root + "/menu");
 process.stdin.on("data", (keys) => {
+  if (hasMenu) {
+    appendFileSync(root + "/typed-in-menu", keys);
+    if (!String(keys).endsWith("\\r")) return;
+    hasMenu = false;
+    return draw("❯", "  ? for shortcuts");
+  }
   typed += keys;
   if (!/<\\/guild>[^]*\\r$/.test(typed)) return;
   const text = typed.replaceAll(/\\u001b\\[20[01]~/g, "").replaceAll("\\r", "\\n").trim();
@@ -56,6 +65,8 @@ process.stdin.on("data", (keys) => {
   };
   setTimeout(end, 200);
 });
+if (hasMenu) draw("❯ 1. Resume from summary (instant, recommended)", "  2. Resume full session as-is", "", "enter to confirm · esc to cancel");
+else draw("❯", "  ? for shortcuts");
 say("idle");
 `;
 

@@ -10,7 +10,6 @@ import type { OpenedRoom } from "../conversation/open.ts";
 import { followEnd } from "../following.ts";
 import { hold, holdPlace } from "../holding.ts";
 import { lastChoice } from "../last-choice.ts";
-import { limitCallText } from "../limits/text.ts";
 import { quotedOf } from "../quote.ts";
 import type { BotRow } from "../list/bot-row.ts";
 import { keepSame } from "../same.ts";
@@ -29,7 +28,7 @@ import ThreadFirst from "./ThreadFirst.vue";
 import { type ThreadLink, threadLinks } from "./threads.ts";
 import { alreadyCalledText, authorName, notFoundText, roomNotice } from "./text.ts";
 
-const { team, room, chosen, isConnected, bots, rows, noon, areAgentsLive, requests, prefixes, mark: boardMark, project, ask, isVisible, inbox } = defineProps<{ readonly team: string; readonly chosen: OpenedRoom; readonly isConnected: boolean; readonly room: RoomView; readonly bots: readonly BotView[]; readonly rows: ReadonlyMap<number, BotRow>; readonly noon: number; readonly areAgentsLive: boolean; readonly requests: RoomRequests; readonly prefixes: readonly string[]; readonly mark: string | null; readonly project: SuggestedProject; readonly ask: Ask; readonly isVisible: boolean; readonly inbox: readonly InboxLineView[] }>();
+const { team, room, chosen, isConnected, bots, rows, limits, noon, areAgentsLive, requests, prefixes, mark: boardMark, project, ask, isVisible, inbox } = defineProps<{ readonly team: string; readonly chosen: OpenedRoom; readonly isConnected: boolean; readonly room: RoomView; readonly bots: readonly BotView[]; readonly rows: ReadonlyMap<number, BotRow>; readonly limits: ReadonlyMap<number, string>; readonly noon: number; readonly areAgentsLive: boolean; readonly requests: RoomRequests; readonly prefixes: readonly string[]; readonly mark: string | null; readonly project: SuggestedProject; readonly ask: Ask; readonly isVisible: boolean; readonly inbox: readonly InboxLineView[] }>();
 const emit = defineEmits<{ openCard: [label: CardLabel]; openMessage: [message: number]; openConversation: [bot: number]; openThread: [first: number]; gone: [first: number] }>();
 
 const nearTheStart = 200;
@@ -52,8 +51,7 @@ const model = createRoomModel(place.messages, shallowRef);
 const history = computed(() => model.history.value);
 const messages = computed(() => history.value?.messages ?? []);
 const everything = computed(() => (first.value ? [first.value, ...messages.value] : messages.value));
-const limits = computed((before?: ReadonlyMap<number, string>) => keepSame(before, new Map([...rows].flatMap(([bot, { limit }]) => (limit ? [[limit.delivery, limitCallText(limit, nameOf(bot), noon)] as const] : [])))));
-const lines = computed(() => roomLines(everything.value, noon, limits.value));
+const lines = computed(() => roomLines(everything.value, noon, limits));
 const firstLines = computed(() => (first.value ? lines.value.slice(0, 1) : []));
 // The line below the first message separates it, so the first answer always has its name.
 const shownLines = computed(() => (first.value ? lines.value.slice(1).map((line, index) => (index ? line : { ...line, isSameWriter: false })) : lines.value));
