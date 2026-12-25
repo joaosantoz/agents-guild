@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createMover, inPlace } from "../web/motion/mover.ts";
 import { createOpening, type Way } from "../web/motion/opening.ts";
+import { createSlide } from "../web/motion/slide.ts";
 import { stepOf } from "../web/motion/spring.ts";
 
 const element = () => ({ style: { transform: "", opacity: "" }, inert: false });
@@ -158,4 +159,59 @@ test("two things that move share one loop", () => {
   assert.equal(shown[0]?.style.transform, shown[1]?.style.transform);
   run(200);
   assert.equal(asked.length, 0);
+});
+
+function conversation({ places = [150, 60] }: { readonly places?: readonly number[] } = {}) {
+  const { mover, run, asked } = world();
+  const slide = createSlide(mover, 2);
+  const state = { isOpen: false };
+  // Without the profile each one is more to the right.
+  const parts = places.map((far) => {
+    const one = element();
+    return { element: one, left: () => (state.isOpen ? 20 : 20 + far) + rightOf(one) };
+  });
+  const change = (isOpen: boolean, way: Way = "moves") => {
+    slide.hold(parts);
+    state.isOpen = isOpen;
+    slide.go(way, 0.38);
+  };
+  return { run, asked, parts, change, slide, lefts: () => parts.map(({ left }) => left()) };
+}
+
+test("the conversation goes from where it was seen to its new place, and all of it arrives together", () => {
+  const { run, asked, parts, change, lefts } = conversation();
+  change(true);
+  assert.deepEqual(lefts(), [170, 80]);
+  run(8);
+  const [names = 0, text = 0] = lefts().map((left) => left - 20);
+  assert.ok(names > 0 && names < 150);
+  assert.ok(Math.abs(names / 150 - text / 60) < 0.01);
+  run(200);
+  assert.deepEqual([lefts(), parts[0]?.element.style.transform, asked.length], [[20, 20], "", 0]);
+});
+
+test("closed in the middle, the conversation turns around from where it is seen", () => {
+  const { run, change, lefts } = conversation();
+  change(true);
+  run(8);
+  const before = lefts();
+  change(false);
+  assert.ok(lefts().every((left, index) => Math.abs(left - (before[index] ?? 0)) < 0.02));
+  run(200);
+  assert.deepEqual(lefts(), [170, 80]);
+});
+
+test("a conversation that the profile covers doesn't move, and without the hand it changes at once", () => {
+  const covered = conversation({ places: [0, 0] });
+  covered.change(true);
+  assert.equal(covered.asked.length, 0);
+  for (const way of ["still", "fades"] as const) {
+    const { run, asked, change, lefts } = conversation();
+    change(true);
+    run(5);
+    change(false, way);
+    assert.deepEqual(lefts(), [170, 80]);
+    run(2);
+    assert.equal(asked.length, 0);
+  }
 });

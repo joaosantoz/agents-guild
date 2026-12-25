@@ -86,6 +86,11 @@ export function createMover(nextFrame: (work: (now: number) => void) => void) {
         draw();
       },
       put,
+      // Its place changes, and its speed stays.
+      shift: (right: number): void => {
+        now = { ...now, right: { at: now.right.at + right, speed: now.right.speed } };
+        draw();
+      },
       isMoving: (): boolean => movement !== null,
       // The movement of before is given up, and its end is never told.
       move: (next: Movement): void => {

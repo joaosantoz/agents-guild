@@ -5,6 +5,7 @@ type Frame = { readonly right: number; readonly size: number; readonly opacity: 
 
 const pill = (page: Page) => page.getByRole("button", { name: "maple, profile" });
 const profile = (page: Page) => page.locator("aside.profile");
+const conversation = (page: Page) => page.locator(".conversation");
 const plus = (page: Page) => page.getByRole("button", { name: "New", exact: true });
 const menu = (page: Page) => page.getByRole("menu");
 
@@ -41,6 +42,7 @@ test("pressed with the hand, the profile comes from the right and leaves by it",
   await expect.poll(async () => profile(page).evaluate((element) => element.style.transform)).toBe("");
   const opened = await frames();
   expect(opened[0]?.right).toBeGreaterThan(200);
+  expect(await conversation(page).evaluate((element) => element.style.transform)).toBe("");
   expect(opened.some(({ right }) => right > 5 && right < 200)).toBe(true);
   expect(opened.at(-1)).toEqual({ right: 0, size: 1, opacity: 1 });
   await page.getByRole("button", { name: "Close the profile" }).click();
@@ -48,6 +50,59 @@ test("pressed with the hand, the profile comes from the right and leaves by it",
   await expect(profile(page)).toHaveCount(0);
   expect((await frames()).at(-1)?.right).toBeGreaterThan(200);
   expect(await page.evaluate(() => document.querySelector(".app")?.scrollLeft)).toBe(0);
+});
+
+test("the conversation goes to its new place with the profile, and turns around in the middle", async ({ page, team }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await withMaple(page, team);
+  const field = page.getByRole("form", { name: "Message to maple" });
+  const leftOf = async () => Math.round((await field.boundingBox())?.x ?? 0);
+  const wide = await leftOf();
+  const seen = await page.evaluate(async () => {
+    const button = document.querySelector<HTMLElement>("button.cap");
+    const press = () => button?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    const frames: number[][] = [];
+    const look = () => void frames.push([".conversation .talk", ".names", ".foot form"].map((selector) => document.querySelector(selector)?.getBoundingClientRect().left ?? 0));
+    look();
+    const watch = async (count: number) => {
+      for (let frame = 0; frame < count; frame += 1) {
+        await new Promise(requestAnimationFrame);
+        look();
+      }
+    };
+    press();
+    await watch(6);
+    press();
+    await watch(60);
+    return frames;
+  });
+  for (const part of [0, 1, 2]) {
+    const lefts = seen.map((all) => all[part] ?? 0);
+    const jumps = lefts.slice(1).map((left, index) => Math.abs(left - (lefts[index] ?? left)));
+    expect(Math.max(...jumps), `part ${part} moved`).toBeGreaterThan(1);
+    expect(Math.max(...jumps), `part ${part} never jumps`).toBeLessThan(100);
+    expect(Math.abs((lefts.at(-1) ?? 0) - (lefts[0] ?? 0))).toBeLessThan(1);
+  }
+  expect(await leftOf()).toBe(wide);
+  await pill(page).click();
+  // The field also gets narrower, so it goes less than half of the width of the profile.
+  await expect.poll(leftOf).toBe(wide - 130);
+});
+
+test("a round button goes back under the finger and keeps the area of its click", async ({ page, team }) => {
+  await withMaple(page, team);
+  const usage = page.getByRole("button", { name: "Usage", exact: true });
+  const { x, y, height } = (await usage.boundingBox()) ?? { x: 0, y: 0, height: 0 };
+  await page.mouse.move(x + 0.5, y + height / 2);
+  await page.mouse.down();
+  await expect(usage).toHaveCSS("scale", "0.95");
+  await page.mouse.up();
+  await expect(page.getByRole("region", { name: "Usage" })).toBeVisible();
+  await expect(usage).toHaveCSS("scale", "none");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.mouse.down();
+  await expect(usage).toHaveCSS("scale", "none");
+  await page.mouse.up();
 });
 
 test("a menu pressed five times fast ends open, and one that closes doesn't take the next click", async ({ page, team }) => {
@@ -74,7 +129,7 @@ test("a menu pressed five times fast ends open, and one that closes doesn't take
 
 test("by the keyboard, and while the cursor is in a terminal, nothing moves", async ({ page, team }) => {
   await withMaple(page, team);
-  const ofProfile = await watchFrames(page, "aside.profile, .top .menu");
+  const ofProfile = await watchFrames(page, "aside.profile, .top .menu, .conversation");
   await pill(page).focus();
   await page.keyboard.press("Enter");
   await expect(profile(page)).toBeVisible();
