@@ -23,6 +23,8 @@ import { createSaid } from "../server/core/team/said.ts";
 import { createSessions } from "../server/core/team/sessions.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { marksIn } from "../server/core/ports/conversations.ts";
+import { inShell } from "../server/core/team/command-file.ts";
+import { answerText, failedCheckText, reminderText, runText } from "../server/core/team/run-text.ts";
 import { turnOf } from "../server/core/team/turn.ts";
 import { madeUpApi, madeUpKey } from "./fakes/claude-api.ts";
 import { privateSession, realHc } from "./sessions.ts";
@@ -73,7 +75,7 @@ async function claudeTeam(context: TestContext) {
   const agent = createClaude([command]);
   const conversations = createClaudeConversations(home);
   mkdirSync(`${home}/.claude`);
-  writeFileSync(`${home}/.claude/settings.json`, JSON.stringify({ permissions: { disableAutoMode: "disable", allow: ["Bash(sleep:*)", "Agent"] } }));
+  writeFileSync(`${home}/.claude/settings.json`, JSON.stringify({ permissions: { disableAutoMode: "disable", allow: ["Bash(sleep:*)", "Bash(* card result *)", "Agent"] } }));
   const programs = new Map([["claude", { agent, conversations, background: createClaudeBackground(home), rest: createClaudeRest(home), models: createClaudeModels([command], { ...process.env, HOME: home }) }]]);
   const said = createSaid({ store: team.said, sentWith: team.queue.sentWith });
   const background = followBackground({
@@ -268,6 +270,29 @@ test("real Claude Code: the turn that the end of a command begins doesn't replac
   assert.deepEqual([turn.kind === "finished" && turn.answer, turn.kind === "finished" && turn.works?.map(({ kind, name }) => [kind, name])], ["made-up answer", [["command", "Made-up sleep 3"]]]);
   await send("two", "line 1\nline 2");
   assert.deepEqual((await entriesOf(conversation)).flatMap((entry) => (entry.kind === "received" ? [entry.text] : [])).at(-1), '<guild id="two" from="user">\nline 1\nline 2\n</guild>');
+  assert.equal(await sessions.turnOff(1), "turnedOff");
+});
+
+test("real Claude Code: a bot runs the command of a result exactly as each text gives it", { skip, timeout: 60_000 }, async (context) => {
+  const { sessions, home, send, ready } = await claudeTeam(context);
+  const path = `${home}/a team/bin/team`;
+  mkdirSync(`${home}/a team/bin`, { recursive: true });
+  writeFileSync(path, `#!/bin/sh\necho "$@" >> "$0.ran"\n`, { mode: 0o755 });
+  const team = inShell(path);
+  const texts = [
+    runText({ team, key: "ONE-1", run: 1, card: { title: "Example", details: "", doneWhen: "" }, history: [], nameOf: String }) ?? "",
+    reminderText({ team, key: "ONE-1", run: 2 }),
+    answerText({ team, key: "ONE-1", run: 3, question: "Which?", answer: "The first" }),
+    failedCheckText({ team, key: "ONE-1", run: 4, how: { state: "failed", ending: "exit code", code: 1 }, command: "npm test", folder: "/x", output: "", failures: 1, mostFailures: 4 }),
+  ];
+  assert.deepEqual(await sessions.turnOn(1), { kind: "turnedOn" });
+  const ran = () => (existsSync(`${path}.ran`) ? readFileSync(`${path}.ran`, "utf8").trim().split("\n") : []);
+  for (const [index, text] of texts.entries()) {
+    await send(`text-${index}`, text);
+    await eventually(`the command ${index + 1}`, async () => (ran().length === index + 1 ? true : null));
+    await ready();
+  }
+  assert.deepEqual(ran(), [1, 2, 3, 4].map((run) => `card result ONE-1 --run ${run} done It works`));
   assert.equal(await sessions.turnOff(1), "turnedOff");
 });
 

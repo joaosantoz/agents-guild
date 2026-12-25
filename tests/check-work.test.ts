@@ -14,7 +14,7 @@ async function seen(context: TestContext, cards = 1) {
   const world = await checking(context, cards);
   const page = () => {
     const { board, boardPage, works, store } = world.team();
-    return createBoardPage({ store: announced(board, () => undefined), works, viewOf: () => ({ kind: "known", total: 0, keys: [], works: [] }), onMessage: () => undefined, identityOf: world.identityOf, command: { path: "/bin", limitMilliseconds }, pageStore: boardPage, projects: store.projects, botsOf: store.bots, now: () => world.clock.now });
+    return createBoardPage({ team: "/t/bin/team", store: announced(board, () => undefined), works, viewOf: () => ({ kind: "known", total: 0, keys: [], works: [] }), onMessage: () => undefined, identityOf: world.identityOf, command: { path: "/bin", limitMilliseconds }, pageStore: boardPage, projects: store.projects, botsOf: store.bots, now: () => world.clock.now });
   };
   const work = (number = 1): CardWork | null => page().open(cardKey(number))?.work ?? null;
   const line = (number = 1): LineWork | null => page().list(1, 20)?.lines.find((one) => one.number === number)?.work ?? null;

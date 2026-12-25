@@ -35,9 +35,9 @@ process.stdin.on("data", (keys) => {
   write("user", { content: text });
   if (text.includes("tell bay")) writeFileSync(root + "/answer", spawnSync(root + "/team/bin/team", ["message", "bay", "from ant"], { encoding: "utf8" }).stdout);
   // It gives the result of a card, but the first message of a "silent" one gets none.
-  const result = /^team card result .* done /m.exec(text);
+  const result = /^('.*' card result .* done) /m.exec(text);
   if (result && (!text.includes("silent card") || text.includes("without a result"))) {
-    const output = spawnSync(root + "/team/bin/team", [...result[0].trim().split(" ").slice(1), "It works"], { encoding: "utf8" });
+    const output = spawnSync("/bin/sh", ["-c", result[1] + ' "It works"'], { encoding: "utf8" });
     write("user", { content: [{ type: "tool_result", tool_use_id: "x", content: output.stdout + output.stderr }] });
   }
   const other = process.cwd().endsWith("/ant") ? "bay" : "ant";

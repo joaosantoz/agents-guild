@@ -43,8 +43,8 @@ function send(address: string, text: string, isInTurn = false): void {
   } else if (typeof answer !== "string") {
     say(address, "working", { pid: process.pid });
     while (answer.waitsFor && !existsSync(`${folder}/${answer.waitsFor}`)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
-    const [card = "", run = ""] = /^team card result (\S+) --run (\d+) done/m.exec(text)?.slice(1) ?? [];
-    const { stdout, stderr } = spawnSync(`${folder}/team/bin/team`, ["card", "result", card, "--run", run, answer.result, answer.text], { encoding: "utf8" });
+    const [, command = "exit 1"] = /^('.*' card result \S+ --run \d+) done/m.exec(text) ?? [];
+    const { stdout, stderr } = spawnSync("/bin/sh", ["-c", `${command} "$@"`, "sh", answer.result, answer.text], { encoding: "utf8" });
     write("user", { content: [{ type: "tool_result", tool_use_id: "result", content: stdout + stderr }] });
   }
   write("assistant", { id: `answer-${bot}-${number}`, model: "model-of-the-tests", usage: { input_tokens: 200, cache_creation_input_tokens: 1000, cache_read_input_tokens: 40_000, output_tokens: 30 }, content: [{ type: "text", text: typeof answer === "string" ? answer : "I gave the result." }], stop_reason: "end_turn" });

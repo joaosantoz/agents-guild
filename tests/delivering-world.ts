@@ -167,7 +167,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     const { changed: queueChanged } = actions;
     laterTexts = followLaterTexts({ store: team.laterTexts, sessions, programs, background: { viewOf, isAtRest }, terminals: () => terminals.live(), isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`later ${bot} ${error instanceof Error ? error.message : String(error)}`) });
     results = followResults({ store: team.board, sessions, programs, background: { isAtRest }, terminals: () => terminals.live(), isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`result ${bot} ${error instanceof Error ? error.message : String(error)}`) });
-    reminders = followReminders({ store: team.board, sessions, background: { isAtRest, viewOf }, terminals: () => terminals.live(), isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`reminder ${bot} ${error instanceof Error ? error.message : String(error)}`) });
+    reminders = followReminders({ store: team.board, team: "/t/bin/team", sessions, background: { isAtRest, viewOf }, terminals: () => terminals.live(), isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`reminder ${bot} ${error instanceof Error ? error.message : String(error)}`) });
     followWaits = () => followLongWaits({ sight, sessions, queue, terminals: () => terminals.live(), isConnected: () => link.isConnected, hasEnded: (bot) => {
       ended.asked += 1;
       return ended.look(bot);

@@ -36,6 +36,7 @@ export function announced(store: BoardStore & ResultStore, onChange: () => void)
 
 export type BoardPageOptions = {
   readonly store: BoardStore & ResultStore;
+  readonly team: string;
   readonly works: WorkStore;
   readonly viewOf: ViewOfBackground;
   // Tells the queue about a new message, or about one that no longer waits.
@@ -50,10 +51,10 @@ export type BoardPageOptions = {
 
 export type BoardPage = ReturnType<typeof createBoardPage>;
 
-export function createBoardPage({ store, works, viewOf, onMessage, identityOf, command, pageStore, projects, botsOf, now }: BoardPageOptions) {
+export function createBoardPage({ store, team, works, viewOf, onMessage, identityOf, command, pageStore, projects, botsOf, now }: BoardPageOptions) {
   const board = createBoard(store, now);
-  const runs = createRuns(store, now, identityOf);
-  const { answer } = createResults({ store, hasReceipts: () => false, newReceipt: () => "", now });
+  const runs = createRuns(store, now, identityOf, team);
+  const { answer } = createResults({ store, team, hasReceipts: () => false, newReceipt: () => "", now });
 
   const sight = { path: command.path, limitMilliseconds: command.limitMilliseconds, oldProcesses: works.oldProcesses };
   const workNow = (saved: SavedWork) => workOf(saved, viewOf, sight);

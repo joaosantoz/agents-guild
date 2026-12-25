@@ -19,7 +19,7 @@ function problemWithCheckAtStart(check: SavedCheck | null, seen: number | null, 
 
 const comment = (value: string) => ({ field: "comment", previous: null, value }) as const;
 
-export function decideStart(view: StartView, { version, lastLine, check, missing }: Omit<StartRequest, "request">, identityOf: (folder: string) => string | null): RunStart | StartRefusal {
+export function decideStart(view: StartView, { version, lastLine, check, missing }: Omit<StartRequest, "request">, identityOf: (folder: string) => string | null, team: string): RunStart | StartRefusal {
   const { card, run, history, nameOf, cardPrefix, column, nextRun } = view;
   if (run && run.check !== "needs user") return { kind: "runOpen", canCancel: run.canCancel };
   const last = history.at(-1);
@@ -38,7 +38,7 @@ export function decideStart(view: StartView, { version, lastLine, check, missing
     ...(approval.kind === "write" ? approval.changes : []),
   ];
   const toRead = said.map((change) => ({ ...change, source: "change", id: 0, author: { kind: "user" }, reason: null, createdAtMilliseconds: 0 }) as const);
-  const text = runText({ key: `${cardPrefix}-${card.number}`, run: nextRun, card, history: [...history, ...toRead], nameOf, needsLastComment: missing !== null, lastCheck: view.lastCheck });
+  const text = runText({ team, key: `${cardPrefix}-${card.number}`, run: nextRun, card, history: [...history, ...toRead], nameOf, needsLastComment: missing !== null, lastCheck: view.lastCheck });
   if (text === null) return { kind: "cardTooLong" };
   const write = written(card, changes, {
     card: { ...valuesOf(card), place: "doing", isFixed: false },
@@ -62,9 +62,9 @@ export function decideCancel({ card, column, left }: CancelView): CardWrite | nu
   );
 }
 
-export function createRuns(store: Pick<BoardStore, "startRun" | "cancelRun">, now: () => number, identityOf: (folder: string) => string | null) {
+export function createRuns(store: Pick<BoardStore, "startRun" | "cancelRun">, now: () => number, identityOf: (folder: string) => string | null, team: string) {
   return {
-    start: (key: CardKey, { request, ...asked }: StartRequest) => store.startRun(key, request, (view) => decideStart(view, asked, identityOf), now()),
+    start: (key: CardKey, { request, ...asked }: StartRequest) => store.startRun(key, request, (view) => decideStart(view, asked, identityOf, team), now()),
     cancel: (key: CardKey, run: number) => store.cancelRun(key, run, decideCancel, now()),
   };
 }

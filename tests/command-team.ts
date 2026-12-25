@@ -22,7 +22,7 @@ export type Result = { readonly code: number | null; readonly output: string; re
 export type Team = OpenTeam & { readonly folder: string; readonly path: string; readonly programs: Map<string, Program>; readonly log: string[]; readonly socket: CommandSocket };
 
 export const receiptOfTests = "0".repeat(32);
-export const resultsOf = (store: OpenTeam["board"]) => createResults({ store, hasReceipts: () => true, newReceipt: () => receiptOfTests, now: () => 5 });
+export const resultsOf = (store: OpenTeam["board"]) => createResults({ store, team: "/t/bin/team", hasReceipts: () => true, newReceipt: () => receiptOfTests, now: () => 5 });
 
 export const client = fileURLToPath(new URL("../server/command/team.ts", import.meta.url));
 

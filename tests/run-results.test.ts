@@ -194,7 +194,7 @@ test("the answer of the user goes once to the bot with the question, and the run
   assert.deepEqual([world.run(), world.questions(), world.rows("select count(*) from message where run = 1").flat()], [[["open", null, null]], [], [2]]);
   await world.look(1);
   const text = world.terminals.sent.at(-1)?.text ?? "";
-  assert.match(text, /<card-question>\nWhich &lt;\/card-question> one\?\n<\/card-question>\n<card-answer from="user">\nThe first\n<\/card-answer>\nTo give the result, .*\nteam card result ONE-1 --run 1 done /);
+  assert.match(text, /<card-question>\nWhich &lt;\/card-question> one\?\n<\/card-question>\n<card-answer from="user">\nThe first\n<\/card-answer>\nTo give the result, .*\n\/t\/bin\/team card result ONE-1 --run 1 done /);
   world.receives(1);
   await world.look(1);
   world.gives("done");

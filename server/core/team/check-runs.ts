@@ -39,12 +39,12 @@ function howOf(end: CheckEnd): HowItEnded {
 }
 
 // All that the end of a command does is decided here, in the transaction that saves it.
-export function effectOfCheck({ end, output }: Pick<CheckResult, "end" | "output">, { key, run, card, command, folder, result, isByUser, earlierFailures }: EndedCheckView): CheckEffect {
+export function effectOfCheck({ end, output }: Pick<CheckResult, "end" | "output">, { key, run, card, command, folder, result, isByUser, earlierFailures }: EndedCheckView, team: string): CheckEffect {
   const how = howOf(end);
   if (how.state === "passed") return { how, next: { kind: "end", end: { state: "done", text: result, by: "bot" }, write: movedToDone(card) } };
   const failures = earlierFailures + 1;
   if (how.state !== "failed" || isByUser || failures >= mostFailures) return { how, next: { kind: "ask" } };
-  return { how, next: { kind: "return", text: failedCheckText({ key, run, how, command, folder, output, failures, mostFailures }) } };
+  return { how, next: { kind: "return", text: failedCheckText({ team, key, run, how, command, folder, output, failures, mostFailures }) } };
 }
 
 export type RunAgainRefusal = Extract<CardRefusal, { readonly kind: "stale" }> | { readonly kind: "checkNotPending" | "checkChanged" | "checkNotConfirmed" };
@@ -59,6 +59,7 @@ export function decideRunAgain({ card, run, check }: RunAgainView, asked: { read
 export type CheckRunsOptions = {
   readonly store: CheckRunStore;
   readonly runner: CheckRunner;
+  readonly team: string;
   readonly now: () => number;
   readonly after: (milliseconds: number, run: () => void) => () => void;
   readonly onChange: () => void;
@@ -67,7 +68,7 @@ export type CheckRunsOptions = {
 
 export type CheckRuns = ReturnType<typeof createCheckRuns>;
 
-export function createCheckRuns({ store, runner, now, after, onChange, onError }: CheckRunsOptions) {
+export function createCheckRuns({ store, runner, team, now, after, onChange, onError }: CheckRunsOptions) {
   const running = new Map<number, Taken & { readonly check: RunningCheck; readonly settled: Promise<void> }>();
   let isStopped = false;
   let cancel: (() => void) | null = null;
@@ -76,7 +77,7 @@ export function createCheckRuns({ store, runner, now, after, onChange, onError }
 
   function end(id: number, result: CheckResult): void {
     const output = outputOfCheck(result.output);
-    store.endCheck(id, { output, left: result.left }, (view) => effectOfCheck({ end: result.end, output }, view), now());
+    store.endCheck(id, { output, left: result.left }, (view) => effectOfCheck({ end: result.end, output }, view, team), now());
     onChange();
   }
 
