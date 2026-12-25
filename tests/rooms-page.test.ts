@@ -223,7 +223,7 @@ test("the summary of a room changes with each message, call and end of a call, a
 });
 
 test("the summary of a room has the beginning of its last message, which is always the one of its number", async (context) => {
-  const { shown, write, store, rooms, sql } = await page(context);
+  const { shown, write, store, rooms, sql, rows } = await page(context);
   const last = () => shown.summaries()?.map(({ lastMessage, lastLine }) => [lastMessage, lastLine])[0];
   assert.deepEqual(last(), [0, null]);
   write(`${" \n".repeat(3000)}first\n\tline \u202e${"x".repeat(300)}`);
@@ -238,7 +238,7 @@ test("the summary of a room has the beginning of its last message, which is alwa
   store.removeBot(2, 13);
   assert.deepEqual(last(), ofBot);
   sql("insert into message (project, author, text, created_ms, room) values (1, 'app', char(8238), 14, 1)");
-  assert.deepEqual(last(), [5, { author: { kind: "app", name: null }, atMilliseconds: 14, text: "" }]);
+  assert.deepEqual(last(), [Number(rows("select max(id) from message")[0]), { author: { kind: "app", name: null }, atMilliseconds: 14, text: "" }]);
 });
 
 test("the summary of a room has only its own calls, and no direct message", async (context) => {
