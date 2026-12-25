@@ -41,6 +41,8 @@ function page() {
 // Apart, because the compiler thinks that the text is still closed.
 const shownText = (files: ReturnType<typeof page>["files"]) => files.text.value?.text;
 
+const pictureOf = (files: ReturnType<typeof page>["files"]) => files.picture.value;
+
 const text = (written: string): Read => ({ kind: "text", text: written });
 const refused = { kind: "refused", message: "No.", canTryAgain: true } as const;
 
@@ -113,6 +115,7 @@ test("the large picture goes to the others of its message, stops at the ends, an
   await asks[2]?.answer(drawnAs(3));
   await asks[1]?.answer(drawnAs(2));
   assert.deepEqual(shown(), ["c.png", 3, null]);
+  assert.equal(files.picture.value?.id, 1);
   void files.turn(1);
   assert.equal(asks.length, 3);
   void files.turn(-1);
@@ -125,6 +128,9 @@ test("the large picture goes to the others of its message, stops at the ends, an
   files.closePicture();
   await asks[5]?.answer(drawnAs(2));
   assert.equal(files.picture.value, null);
+  open("a.png");
+  await asks[6]?.answer(drawnAs(1));
+  assert.equal(pictureOf(files)?.id, 2);
 });
 
 test("a file read again keeps its text when it is refused, and an answer after it closed is thrown away", async () => {

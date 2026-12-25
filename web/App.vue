@@ -421,9 +421,10 @@ async function closeFile(): Promise<void> {
   (anchor?.isConnected ? anchor : pill.value)?.focus({ preventScroll: true });
 }
 
-// A browser that gives no focus to a button that was clicked has none to give back when the dialog closes.
+// A browser that gives no focus to a button that was clicked has none to give back, and leaves it in the closed dialog. It can also say late that the dialog closed, when the user is already in another place.
 function closePicture(): void {
-  openedPicture.value?.asked.anchor.focus({ preventScroll: true });
+  const { activeElement } = document;
+  if (!activeElement || activeElement === document.body || activeElement.closest("dialog:not([open])")) openedPicture.value?.asked.anchor.focus({ preventScroll: true });
   files.closePicture();
 }
 
@@ -676,7 +677,7 @@ onUnmounted(() => {
     <TerminalGrid v-if="token !== null && isGridKept" v-show="shownSide === 'terminal'" ref="grid" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" :rows="rows" :other="isWithoutMiddle && !isOwnTerminalOpen ? ownTerminal : null" @close="closeTerminal" @replace="replace" @layout="arrange" @open="openTerminal" />
   </div>
   <SpokenItems :inbox="state?.inbox ?? null" :team="readyTeam" />
-  <PictureDialog v-if="openedPicture" :opened="openedPicture" @close="closePicture" @turn="files.turn" />
+  <PictureDialog v-if="openedPicture" :key="openedPicture.id" :opened="openedPicture" @close="closePicture" @turn="files.turn" />
   <CategoriesDialog v-if="openedCategories" :key="openedCategories.view.project" :view="openedCategories.view" :project="projectNamed(openedCategories.view.project)?.name ?? ''" :bots="bots.filter((bot) => bot.project === openedCategories?.view.project)" :is-from-bot="openedCategories.isFromBot" :is-connected="isConnected" :ask="ask" @close="shownCategories = null" />
   <SearchDialog v-if="isSearching" v-model:project="searchedProject" :projects="projects" :ask="ask" :shortcut="shortcutText(onApple)" @open="openResult" @close="isSearching = false" />
   <TeamQuestion v-if="known" :team="known" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
