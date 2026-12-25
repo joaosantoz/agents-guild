@@ -1,10 +1,10 @@
 import type { ErrorAnswer } from "../../contract/requests.ts";
-import type { CallsChangedAnswer, NewRoomAnswer, NewRoomRequest, RoomCallAnswer, RoomCallsAnswer, RoomMessageAnswer, RoomMessageRequest, RoomMessagesAnswer } from "../../contract/rooms.ts";
+import type { CallsChangedAnswer, NewRoomAnswer, NewRoomRequest, RoomCallAnswer, RoomCallsAnswer, RoomMessageAnswer, RoomMessageRequest, RoomMessagesAnswer, ThreadMessagesAnswer } from "../../contract/rooms.ts";
 import type { Ask } from "../connection.ts";
 
 export type Sent<Answer> =
   | { readonly kind: "done"; readonly answer: Answer }
-  | { readonly kind: "refused"; readonly message: string; readonly calls: RoomCallsAnswer | null };
+  | { readonly kind: "refused"; readonly message: string; readonly calls: RoomCallsAnswer | null; readonly code?: string };
 
 const noAnswer = "The server didn't answer. It is safe to try again.";
 
@@ -21,7 +21,7 @@ export function roomRequests(ask: Ask) {
       const answer: unknown = text ? JSON.parse(text) : null;
       if (response.ok) return { kind: "done", answer: answer as Answer };
       const { error, calls } = answer as ErrorAnswer & Partial<CallsChangedAnswer>;
-      return { kind: "refused", message: error.message, calls: calls ?? null };
+      return { kind: "refused", message: error.message, calls: calls ?? null, code: error.code };
     } catch {
       return { kind: "refused", message: noAnswer, calls: null };
     }
@@ -33,6 +33,9 @@ export function roomRequests(ask: Ask) {
     },
     calls: (room: number, text: string) => request<RoomCallsAnswer>(`/${room}/calls`, { text }),
     send: (room: number, message: RoomMessageRequest) => request<RoomMessageAnswer>(`/${room}/messages`, message),
+    threadMessages: (first: number, place: { readonly before: number } | { readonly after: number } | null) => request<ThreadMessagesAnswer>(`/messages/${first}/thread/messages${queryOf(place)}`),
+    threadCalls: (first: number, text: string) => request<RoomCallsAnswer>(`/messages/${first}/thread/calls`, { text }),
+    sendInThread: (first: number, message: RoomMessageRequest) => request<RoomMessageAnswer>(`/messages/${first}/thread/messages`, message),
     create: (room: NewRoomRequest) => request<NewRoomAnswer>("", room),
     rename: (room: number, name: string) => request<null>(`/${room}/rename`, { name }),
     remove: (room: number) => request<null>(`/${room}/remove`, {}),

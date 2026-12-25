@@ -18,3 +18,13 @@ export function showRoom(room: number, message: number | null = null, isToWrite 
   lastChoice.choose();
   opened.value = openedAgain(opened.value, { kind: "room", id: room, message, isToWrite });
 }
+
+export function leaveThread(room: number, from: number): void {
+  lastChoice.choose();
+  opened.value = openedAgain(opened.value, { kind: "room", id: room, from, message: null, isToWrite: false });
+}
+
+export function showThread(room: number, thread: number, message: number | null = null, isToWrite = true): void {
+  lastChoice.choose();
+  opened.value = openedAgain(opened.value, { kind: "room", id: room, thread, message, isToWrite });
+}

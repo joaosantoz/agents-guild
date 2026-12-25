@@ -1,7 +1,7 @@
 import { type Quoted, quoteIn } from "./quote.ts";
 
 export type Draft = { readonly text: string; readonly request: string | null; readonly quote?: Quoted };
-type TeamOwner = { readonly team: string; readonly kind: "bot" | "room"; readonly id: number };
+type TeamOwner = { readonly team: string; readonly kind: "bot" | "room" | "thread"; readonly id: number };
 type TerminalOwner = { readonly kind: "terminal"; readonly address: string; readonly createdAtMilliseconds: number };
 export type DraftOwner = TeamOwner | TerminalOwner;
 export type LiveOwners = { readonly team: string; readonly bots: readonly number[]; readonly rooms: readonly number[] | null };
@@ -91,7 +91,8 @@ export function dropOldDrafts(owners: LiveOwners | null, storage: () => Storage,
   const own = owners && `${prefix}${owners.team}.`;
   const live = new Set(owners && [...owners.bots.map((id) => keyOf({ team: owners.team, kind: "bot", id })), ...(owners.rooms ?? []).map((id) => keyOf({ team: owners.team, kind: "room", id }))]);
   const isOld = (key: string, raw: string | null): boolean => {
-    if (own === null || !key.startsWith(own)) return nowMilliseconds - (parsed(raw)?.changedAtMilliseconds ?? 0) > othersKeptForMilliseconds;
+    // The page doesn't know which threads exist, so their drafts leave by their age.
+    if (own === null || !key.startsWith(own) || key.startsWith(`${own}thread.`)) return nowMilliseconds - (parsed(raw)?.changedAtMilliseconds ?? 0) > othersKeptForMilliseconds;
     return !live.has(key) && (owners?.rooms !== null || !key.startsWith(`${own}room.`));
   };
   attempt(() => {

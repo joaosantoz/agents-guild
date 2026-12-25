@@ -9,10 +9,12 @@ import QuotedMessage from "../QuotedMessage.vue";
 import type { LeftWork } from "./left-work.ts";
 import LeftWorkLine from "./LeftWorkLine.vue";
 import type { RoomLine } from "./lines.ts";
+import ThreadLine from "./ThreadLine.vue";
+import type { ThreadLink } from "./threads.ts";
 
-// Apart from the room, so that a change of who answers doesn't draw every message again.
-defineProps<{ readonly lines: readonly RoomLine[]; readonly found: number | null; readonly leftWork: ReadonlyMap<number, LeftWork>; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel> }>();
-const emit = defineEmits<{ openCard: [label: CardLabel]; openMessage: [message: number]; openConversation: [bot: number]; reply: [message: RoomMessageView]; call: [message: RoomMessageView, called: RoomCallView] }>();
+// `threads` is null inside a thread. Apart from the room, so that a change of who answers doesn't draw every message again.
+defineProps<{ readonly lines: readonly RoomLine[]; readonly found: number | null; readonly leftWork: ReadonlyMap<number, LeftWork>; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel>; readonly threads: ReadonlyMap<number, ThreadLink> | null }>();
+const emit = defineEmits<{ openCard: [label: CardLabel]; openMessage: [message: number]; openConversation: [bot: number]; reply: [message: RoomMessageView]; call: [message: RoomMessageView, called: RoomCallView]; openThread: [message: number] }>();
 </script>
 
 <template>
@@ -31,8 +33,10 @@ const emit = defineEmits<{ openCard: [label: CardLabel]; openMessage: [message: 
         <p class="hour">
           <time :datetime="new Date(message.atMilliseconds).toISOString()" :title="new Date(message.atMilliseconds).toLocaleString()">{{ hourText(message.atMilliseconds) }}</time>
           <button type="button" class="link" :aria-label="`Reply to ${name}`" @click="emit('reply', message)">Reply</button>
+          <button v-if="threads && !message.thread" type="button" class="link" :data-thread="message.id" :aria-label="`Reply to ${name} in a thread`" @click="emit('openThread', message.id)">Reply in thread</button>
         </p>
       </div>
+      <slot v-if="$slots.default" />
       <ul v-if="message.calls.length" class="called">
         <li v-for="{ call, line } in calm" :key="`${call.bot} ${call.delivery}`">{{ line.text }}</li>
         <li v-for="{ call, line } in troubled" :key="`${call.bot} ${call.delivery}`" class="problem">
@@ -40,6 +44,7 @@ const emit = defineEmits<{ openCard: [label: CardLabel]; openMessage: [message: 
           <button v-if="line.action" type="button" @click="emit('call', message, call)">{{ line.action === "call" ? `Call ${call.name}` : "Call again" }}</button>
         </li>
       </ul>
+      <ThreadLine v-if="threads?.has(message.id)" :link="threads.get(message.id)!" :message="message.id" @open="emit('openThread', message.id)" />
     </article>
   </template>
 </template>

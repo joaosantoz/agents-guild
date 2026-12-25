@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, useId, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onDeactivated, onUnmounted, ref, useId, useTemplateRef, watch } from "vue";
 import type { RoomTurnView } from "../../contract/rooms.ts";
 import type { BotRow } from "../list/bot-row.ts";
 import BotPicture from "../list/BotPicture.vue";
@@ -43,6 +43,8 @@ function listen(isListening: boolean): void {
   document[change]("pointerdown", pressOutside, { capture: true });
 }
 watch(isOpen, listen);
+// A conversation that is kept out of the page doesn't take the keys of the next one.
+onDeactivated(() => (isOpen.value = false));
 onUnmounted(() => listen(false));
 </script>
 
