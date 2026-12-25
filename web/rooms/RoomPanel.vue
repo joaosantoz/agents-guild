@@ -10,6 +10,7 @@ import type { OpenedRoom } from "../conversation/open.ts";
 import { followEnd } from "../following.ts";
 import { hold, holdPlace } from "../holding.ts";
 import { lastChoice } from "../last-choice.ts";
+import { limitCallText } from "../limits/text.ts";
 import { quotedOf } from "../quote.ts";
 import type { BotRow } from "../list/bot-row.ts";
 import { keepSame } from "../same.ts";
@@ -51,7 +52,8 @@ const model = createRoomModel(place.messages, shallowRef);
 const history = computed(() => model.history.value);
 const messages = computed(() => history.value?.messages ?? []);
 const everything = computed(() => (first.value ? [first.value, ...messages.value] : messages.value));
-const lines = computed(() => roomLines(everything.value, noon));
+const limits = computed((before?: ReadonlyMap<number, string>) => keepSame(before, new Map([...rows].flatMap(([bot, { limit }]) => (limit ? [[limit.delivery, limitCallText(limit, nameOf(bot), noon)] as const] : [])))));
+const lines = computed(() => roomLines(everything.value, noon, limits.value));
 const firstLines = computed(() => (first.value ? lines.value.slice(0, 1) : []));
 // The line below the first message separates it, so the first answer always has its name.
 const shownLines = computed(() => (first.value ? lines.value.slice(1).map((line, index) => (index ? line : { ...line, isSameWriter: false })) : lines.value));

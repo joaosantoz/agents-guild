@@ -45,6 +45,8 @@ export type OpenDelivery = {
   readonly nextTryAtMilliseconds: number | null;
   readonly waysOut: readonly WayOut[];
   readonly limit?: LimitOfDelivery;
+  // The number of the card whose present run ends when this delivery is cancelled.
+  readonly card?: number;
 };
 
 export type HeldBox = {

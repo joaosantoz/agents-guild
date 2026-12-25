@@ -11,12 +11,12 @@ const isTroubled = ({ state, delivery }: RoomCallView): boolean => delivery === 
 const writerOf = ({ author }: RoomMessageView): string => (author.kind === "bot" ? `bot ${author.bot} ${author.name}` : author.kind);
 
 // The calls and the thread of a message are between it and the next one, so the next one begins a new group.
-export function roomLines(messages: readonly RoomMessageView[], now: number): readonly RoomLine[] {
+export function roomLines(messages: readonly RoomMessageView[], now: number, limits: ReadonlyMap<number, string> = new Map()): readonly RoomLine[] {
   return messages.map((message, index) => {
     const before = messages[index - 1];
     const day = dayText(message.atMilliseconds, now);
     const isNewDay = !before || dayText(before.atMilliseconds, now) !== day;
-    const calls = message.calls.map((call) => ({ call, line: callLine(call) }));
+    const calls = message.calls.map((call) => ({ call, line: callLine(call, limits.get(call.delivery ?? 0)) }));
     return {
       message,
       by: message.author.kind,

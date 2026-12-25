@@ -21,6 +21,7 @@ export type BotRow = {
   readonly isStrong: boolean;
   readonly isStep: boolean;
   readonly limit?: BotLimit;
+  readonly aboutLimit?: string;
 };
 
 export type Line = { readonly line: InboxLineView; readonly shown: ShownLine };
@@ -66,7 +67,7 @@ function waitingFor(bot: BotView, { agent, lines, now }: Around): BotRow | null 
   const line = lines.find(({ shown }) => shown.tone === "needsYou");
   if (line) {
     const asked = line.line.kind === "question" ? askedIn(line.line, bot, agent) : null;
-    return { ...calm, state: "Needs you", text: asked ?? reasonOf(line), mark: "asks", face: "asks", elapsed: elapsedText(now - line.line.sinceMilliseconds), isStrong: true };
+    return { ...calm, state: "Needs you", text: asked ?? reasonOf(line), mark: "asks", face: "asks", elapsed: elapsedText(now - line.line.sinceMilliseconds), isStrong: true, ...(line.line.kind === "question" && line.line.limit && line.line.isKnown && { aboutLimit: line.shown.notes[0] ?? "" }) };
   }
   if (bot.state.kind !== "asking" && agent?.situation !== "needsYou") return null;
   return { ...calm, state: "Needs you", text: questionOf(bot, agent) ?? agent?.message ?? "Answer in its terminal.", mark: "asks", face: "asks", elapsed: agent?.situation === "needsYou" ? agent.elapsed : null, isStrong: true };

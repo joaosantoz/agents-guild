@@ -191,7 +191,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
           <p v-if="chosen.saved.note" class="details">{{ chosen.saved.note }}</p>
         </div>
         <p v-else-if="isMissing" class="notice" role="status">This message isn't in the recent part of the conversation. Scroll up to look for it.</p>
-        <ProblemBox :bot="bot" :rows="rows" :are-agents-live="areAgentsLive" @open-terminal="(own) => emit('openTerminal', own)" />
+        <ProblemBox :bot="bot" :rows="rows" :are-agents-live="areAgentsLive && !row.limit" :about-limit="row.aboutLimit ?? null" @open-terminal="(own) => emit('openTerminal', own)" />
         <PermissionBox ref="permission" :bot="bot" :now="now" :last-message-at="lastMessageAt" :is-connected="isConnected" :has-terminal="ownRow !== null" :ask="ask" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
         <ModelLine :bot="bot" :model="bot.model" :row="agent" :now="now" :ask="ask" is-only-urgent @ended="afterModel" />
         <WaitingMessages v-if="queue" :queue="queue" :waiting="parted.waiting" :bot="bot" :now="noon" :is-connected="isConnected" :is-paused="team.queue.pause !== null" :ask="ask" />

@@ -5,8 +5,9 @@ import type { LimitOfAgent, LimitOfDelivery, OpenDelivery, QueueView } from "../
 import type { BotView } from "../contract/team.ts";
 import type { AgentRow } from "../web/agents/rows.ts";
 import { standOf } from "../web/conversation/stand.ts";
-import { accountNotice, cancelledWait, limitedMessage, limitOfBot } from "../web/limits/text.ts";
+import { accountNotice, cancelledWait, cancelQuestion, continueProblem, limitCallText, limitedCard, limitedCards, limitedMessage, limitOfBot } from "../web/limits/text.ts";
 import { type Around, botRow } from "../web/list/bot-row.ts";
+import { partedBy } from "../web/conversation/waiting.ts";
 import { atText, momentText } from "../web/list/time.ts";
 import { noLook, noModel, nothingSaid } from "./models.ts";
 
@@ -75,4 +76,40 @@ test("the day comes before the hour, or after it when the text has at, and neith
   assert.deepEqual([momentText(at(9, 5), now), atText(at(9, 5), now)], ["09:05", "at\u00a009:05"]);
   assert.deepEqual([momentText(other, now), atText(other, now)].map(plain), ["May 8, 15:00", "at 15:00 on May 8"]);
   assert.doesNotMatch(momentText(other, now) + atText(other, now), / /);
+});
+
+const asked = (own: Partial<OpenDelivery>) => cancelQuestion(delivery(own), "maple", "ORC");
+const refused = (code: string) => continueProblem({ code, message: "No.", address: null });
+const onCard = (own: Partial<OpenDelivery>) => limitedCard(delivery(own), "barnaby", now);
+const saidInRoom = (changes: Partial<LimitOfDelivery>) => plain(limitCallText({ ...limit(changes), delivery: 7, nextTryAtMilliseconds: at(14, 45) }, "maple", now));
+const waiting = (one: OpenDelivery) => partedBy([], { bot: 1, waiting: 0, deliveries: [one], box: null, stoppedByFailures: null }).waiting.map(({ hasArrived }) => hasArrived);
+
+test("cancelling says what stays, and how the card ends", () => {
+  assert.deepEqual(asked({}), { warning: "maple doesn't go on with it by itself. What it did before stays.", back: "Keep waiting" });
+  assert.equal(asked({ state: "waiting" })?.warning, "The bot won't receive it.");
+  assert.match(asked({ card: 4 })?.warning ?? "", /stays\. ORC-4 ends as interrupted, and you can try again there\.$/);
+  assert.match(asked({ card: 4, state: "waiting" })?.warning ?? "", /receive it\. ORC-4 ends as cancelled, and you can try again there\.$/);
+  assert.equal(asked({ limit: undefined as never }), null);
+});
+
+test("a click that comes too late says nothing, and a lost answer says that it is safe to try again", () => {
+  assert.deepEqual([continueProblem(null), refused("not_trying"), refused("no_answer"), refused("other")], [null, null, "The server didn't answer. It is safe to try again.", "No."]);
+});
+
+test("the card says when its bot goes on, and the board knows the cards that wait", () => {
+  assert.deepEqual([onCard({})?.state, plain(onCard({})?.note)], ["Waits for the limit", "barnaby goes on at 15:00."]);
+  assert.equal(plain(onCard({ limit: limit({ triedAtMilliseconds: at(13, 20) }) })?.note), "Tried at 13:20. The limit now ends at 15:00.");
+  assert.equal(onCard({ limit: limit({ moment: "soon" }) })?.state, "Goes on soon");
+  assert.deepEqual([limitedCards(queue(delivery({ card: 4 })), [1]), limitedCards(queue(delivery({ card: 4 })), [2]), limitedCards(queue(delivery()), [1])], [[4], [], []]);
+});
+
+test("the call of a room says that its bot waits", () => {
+  assert.equal(saidInRoom({}), "maple waits for the limit until 15:00.");
+  assert.equal(saidInRoom({ untilMilliseconds: null }), "maple waits for the limit. The app tries again at 14:45.");
+  assert.deepEqual([saidInRoom({ moment: "soon" }), saidInRoom({ moment: "trying" })], ["The limit ended. maple goes on soon.", "maple is trying again."]);
+});
+
+test("a message stays at the end while the app tries it, and leaves when the bot goes on", () => {
+  assert.deepEqual(waiting(delivery({ waysOut: [], limit: limit({ moment: "trying" }) })), [false]);
+  assert.deepEqual(waiting(delivery({ waysOut: [], limit: undefined as never })), [true]);
 });

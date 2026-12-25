@@ -16,7 +16,7 @@ export type Question =
   | { readonly kind: "turnOff" | "remove"; readonly bot: BotView }
   | { readonly kind: "close"; readonly terminal: LeftOverTerminal }
   | { readonly kind: "closeOld"; readonly bot: BotView; readonly terminal: OldTerminalView }
-  | { readonly kind: DeliveryQuestion; readonly bot: BotView; readonly delivery: OpenDelivery; readonly card?: string | null }
+  | { readonly kind: DeliveryQuestion; readonly bot: BotView; readonly delivery: OpenDelivery }
   | { readonly kind: "sendRestored"; readonly line: RestoredLineView };
 
 export type Around = { readonly ask: Ask; readonly team: () => TeamView | null; readonly rows: () => readonly AgentRow[]; readonly areAgentsLive: () => boolean };

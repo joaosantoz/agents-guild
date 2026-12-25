@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { TeamView } from "../../contract/team.ts";
+import type { BotView, TeamView } from "../../contract/team.ts";
 import type { AgentRow } from "../agents/rows.ts";
 import type { Ask } from "../connection.ts";
 import { cancelQuestion } from "../limits/text.ts";
@@ -21,6 +21,7 @@ const deliveryQuestions = {
 
 const { question, work, openCards, isSending, refusalOf, send, closeQuestion } = useTeamActions();
 const rowAt = (address: string | null) => rows.find((row) => row.address === address) ?? null;
+const prefixOf = ({ project }: BotView) => team.projects.find(({ id }) => id === project)?.cardPrefix ?? "";
 const botAt = (bot: number) => team.bots.find(({ id }) => id === bot) ?? null;
 
 const asked = computed(() => {
@@ -42,7 +43,7 @@ const asked = computed(() => {
   if ("delivery" in current) {
     const { title, warning, action } = deliveryQuestions[current.kind];
     const delivery = team.queue.bots.find(({ bot }) => bot === id)?.deliveries.find((open) => open.id === current.delivery.id) ?? null;
-    const ofLimit = delivery && current.kind !== "sendAgain" ? cancelQuestion(delivery, name, current.card ?? null) : null;
+    const ofLimit = delivery && current.kind !== "sendAgain" ? cancelQuestion(delivery, name, prefixOf(current.bot)) : null;
     if (ofLimit) return { ...ofLimit, title: deliveryQuestions.cancel.title(name), text: deliveryText(delivery ?? current.delivery, now).text, action: deliveryQuestions.cancel.action };
     return { title: title(name), warning: warning(delivery), text: deliveryText(delivery ?? current.delivery, now).text, action, back: "Keep it" };
   }

@@ -42,6 +42,21 @@ export function limitedMessage({ limit, state, nextTryAtMilliseconds: next }: Op
 
 export const cancelledWait = (atMilliseconds: number, name: string, now: number): LimitedMessage => ({ state: "Not continued", note: `You cancelled the wait ${atText(atMilliseconds, now)}. What ${name} did before stays.` });
 
+// On a card, the bot goes on with the card, whatever part of it was done.
+export function limitedCard(delivery: OpenDelivery, name: string, now: number): LimitedMessage | null {
+  const { limit } = delivery;
+  const isUntried = limit?.moment === "waits" && limit.triedAtMilliseconds === null;
+  return isUntried && limit.untilMilliseconds !== null ? waits(`${name} goes on ${atText(limit.untilMilliseconds, now)}.`) : limitedMessage(delivery, name, now);
+}
+
+export const limitedCards = ({ bots }: QueueView, own: readonly number[]): readonly number[] => bots.filter(({ bot }) => own.includes(bot)).flatMap(({ deliveries }) => deliveries.flatMap(({ limit, card }) => (limit && card !== undefined ? [card] : [])));
+
+export function limitCallText(limit: BotLimit, name: string, now: number): string {
+  if (limit.moment === "trying") return `${name} is trying again.`;
+  const text = limitStandText(limit, name, now);
+  return limit.moment === "soon" ? text : `${name} w${text.slice(1).replace(/\.?$/, ".")}`;
+}
+
 const goOn = (count: number): string => (count === 1 ? "1 bot goes on" : `${count} bots go on`);
 
 // Only the server says that a limit ended. The clock of the page writes the hour and decides nothing.
@@ -60,8 +75,9 @@ export function continueProblem(refusal: Refusal | null): string | null {
 
 export type CancelQuestion = { readonly warning: string; readonly back: string };
 
-export function cancelQuestion({ limit, state }: OpenDelivery, name: string, card: string | null): CancelQuestion | null {
+export function cancelQuestion({ limit, state, card }: OpenDelivery, name: string, prefix: string): CancelQuestion | null {
   if (!limit) return null;
-  const what = state === "waiting" ? "The bot won't receive it." : `${name} doesn't go on with it by itself. What it did before stays.`;
-  return { warning: card === null ? what : `${what} ${card} ends as interrupted, and you can try again there.`, back: "Keep waiting" };
+  const isUnsent = state === "waiting";
+  const what = isUnsent ? "The bot won't receive it." : `${name} doesn't go on with it by itself. What it did before stays.`;
+  return { warning: card === undefined ? what : `${what} ${prefix}-${card} ends as ${isUnsent ? "cancelled" : "interrupted"}, and you can try again there.`, back: "Keep waiting" };
 }
