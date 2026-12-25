@@ -364,11 +364,18 @@ test("real hc: only a process inside the terminal of a bot speaks as it", { skip
   };
   const say = (name: string) => `"${commandFileOf(team.folder)}" message cod "from ${name}" > "${at(name)}.out" 2>&1; echo $? > "${at(name)}.new"; mv "${at(name)}.new" "${at(name)}.code"`;
   const nested = `env ${variables(inner)} '${hc}' run --bg --no-parent -- /bin/sh -c '. "${at("nested.sh")}"; exec sleep 60'`;
-  writeFileSync(at("nested.sh"), say("nested"));
+  // On Linux, the new hc is a child of the command that opened it until that command ends, and so it still belongs to the terminal of the bot.
+  const separated = `for _ in $(seq 400); do
+  parent=$$
+  while [ "\${parent:-0}" -gt 1 ] && [ "$parent" != "$(cat "${at("ant.program")}")" ]; do parent=$(ps -o ppid= -p "$parent" | tr -d ' '); done
+  [ "\${parent:-0}" -le 1 ] && break
+  sleep 0.05
+done`;
+  writeFileSync(at("nested.sh"), `${separated}\n${say("nested")}`);
   const wait = (file: string) => `for _ in $(seq 400); do [ -e "${at(file)}" ] && break; sleep 0.05; done`;
   writeFileSync(at("survivor.sh"), `${wait("late")}\n${say("survivor")}\n`);
   const scripts = {
-    ant: `'${process.execPath}' -e 'require("child_process").spawn("/bin/sh", [process.argv[1]], { detached: true, stdio: "ignore" }).unref()' "${at("survivor.sh")}"\n${wait("go")}\n${say("ant")}\n${nested} >"${at("inner.out")}" 2>&1\nexec sleep 60`,
+    ant: `echo $$ > "${at("ant.program")}"\n'${process.execPath}' -e 'require("child_process").spawn("/bin/sh", [process.argv[1]], { detached: true, stdio: "ignore" }).unref()' "${at("survivor.sh")}"\n${wait("go")}\n${say("ant")}\n${nested} >"${at("inner.out")}" 2>&1\nexec sleep 60`,
     bay: `${wait("go")}\n${say("bay")}\nexec sleep 60`,
     other: `${wait("go")}\n${say("other")}\nexec sleep 60`,
   };
