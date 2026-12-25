@@ -102,15 +102,18 @@ async function roomWithCard(page: Page, team: Team) {
   await team.card(project, "Paint the button");
   const plans = await team.room(project, "plans", []);
   await team.writeInRoom(plans, "look at WEB-1", []);
+  // Long enough to take more lines in a narrower window.
+  await team.writeInRoom(plans, "a step of the plan and then another one ".repeat(20).trim(), []);
   for (let number = 1; number <= 30; number += 1) await team.writeInRoom(plans, `line ${number} of the plan`, []);
   await page.setViewportSize({ width: 500, height: 600 });
   await team.open();
   await openRow(page, "plans");
   const messages = messagesOf(page, "plans");
   await expect(messages).toContainText("WEB-1 · Paint the button · Backlog");
-  const renameWhileHidden = async () => {
+  const renameWhileHidden = async (whileHidden = async () => {}) => {
     await openInbox(page);
     await expect(messages).toBeHidden();
+    await whileHidden();
     await team.rename(project, 1, longTitle);
     await openRow(page, "plans");
     await expect(messages).toContainText(longTitle);
@@ -124,7 +127,8 @@ test("a room comes back at the message that was in view, when a line above it gr
   const place = async () => Math.round(((await read.boundingBox())?.y ?? 0) - ((await messages.boundingBox())?.y ?? 0));
   await read.evaluate((entry) => entry.scrollIntoView({ block: "start" }));
   const before = await place();
-  await renameWhileHidden();
+  // A room that is out of the page hears nothing, so only the width of the window makes its lines grow meanwhile.
+  await renameWhileHidden(() => page.setViewportSize({ width: 360, height: 600 }));
   await expect(read).toBeInViewport();
   await expect.poll(async () => Math.abs((await place()) - before)).toBeLessThanOrEqual(1);
 });
@@ -582,6 +586,36 @@ test("a Check is saved with the keyboard, runs when the bot says that the card i
   await check.getByRole("button", { name: "Remove…" }).click();
   await page.getByRole("dialog", { name: "Remove the Check of WEB-1?" }).getByRole("button", { name: "Remove" }).click();
   await expect(check.getByRole("button", { name: "Add a Check…" })).toBeFocused();
+});
+
+test("a worktree is offered only for a repository, and the page says where the Check may run", async ({ page, team }) => {
+  const project = await team.project("website", "WEB");
+  await team.bot(project, "maple");
+  await team.card(project, "Paint the lighthouse");
+  await team.open();
+  await page.getByRole("button", { name: "Board" }).click();
+  await page.getByRole("button", { name: /Paint the lighthouse/ }).click();
+  const card = page.getByRole("dialog", { name: "Card WEB-1" });
+  const check = card.getByRole("region", { name: "Check", exact: true });
+  await card.getByRole("combobox", { name: "Bot" }).selectOption("maple");
+  await check.getByRole("button", { name: "Add a Check…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Check of WEB-1" });
+  await dialog.getByLabel("Command", { exact: true }).fill("test -d .");
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Save Check" }).click();
+  await expect(check).toContainText("Work in a worktree isn't checked.");
+  mkdirSync(`${team.folder}/maple/.git`);
+  await page.reload();
+  await page.getByRole("button", { name: "Board" }).click();
+  await page.getByRole("button", { name: /Paint the lighthouse/ }).click();
+  await check.getByRole("button", { name: "Change…" }).click();
+  const box = dialog.getByRole("checkbox", { name: "Also in a worktree of this repository" });
+  await expect(box).not.toBeChecked();
+  await box.check();
+  await dialog.getByRole("button", { name: "Save Check" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(check).toContainText("or in the worktree that maple gives with its result.");
+  await expect(card.getByRole("region", { name: "Work" })).toContainText("or in the worktree that maple gives with its result.");
 });
 
 test("a Check that changed while its dialog was open is shown before it is replaced, and the new one runs", async ({ page, team }) => {

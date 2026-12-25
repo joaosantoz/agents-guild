@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import type { TestContext } from "node:test";
 import type { CheckEnd, CheckProcess, CheckRequest, CheckResult } from "../server/core/ports/checks.ts";
 import { createCheckRuns } from "../server/core/team/check-runs.ts";
+import type { FoundWorktree } from "../server/core/team/check-worktrees.ts";
 import { complete } from "./delivering-world.ts";
 import { reply, started } from "./card-world.ts";
 
@@ -17,13 +18,17 @@ export async function checking(context: TestContext, cards = 1, options: Paramet
   const commands: Command[] = [];
   const alive = new Set<number>();
   const problems: string[] = [];
+  // Tests put here what the server finds when it looks at a worktree.
+  const worktrees = { find: async (_repository: string, _path: string): Promise<FoundWorktree> => ({ kind: "notAWorktree" }) };
   let looks = 0;
   let checks = createChecks();
 
   function createChecks() {
     return createCheckRuns({
       store: world.team().board, team: "/t/bin/team",
+      worktrees: { find: (repository, path) => worktrees.find(repository, path) },
       runner: {
+        isRepository: () => false,
         path: "/bin",
         limitMilliseconds: 600_000,
         identityOf: world.identityOf,
@@ -82,7 +87,7 @@ export async function checking(context: TestContext, cards = 1, options: Paramet
   const runAgain = (changes: { readonly version?: number; readonly check?: number } = {}) => checks.runAgain(cardKey(), { version: world.read(1).version, check: world.team().board.check(cardKey())?.id ?? 0, ...changes }).kind;
 
   return {
-    ...world, commands, alive, problems, last, begins, done, receives, failsAndReturns, checkStates: state, runState, runAgain,
+    ...world, worktrees, commands, alive, problems, last, begins, done, receives, failsAndReturns, checkStates: state, runState, runAgain,
     looks: () => looks,
     checks: () => checks,
     // As when the server dies: what it kept in memory is gone.

@@ -38,7 +38,8 @@ process.stdin.on("data", (keys) => {
   // It gives the result of a card, but the first message of a "silent" one gets none.
   const result = /^('.*' card result .* done) /m.exec(text);
   if (result && (!text.includes("silent card") || text.includes("without a result"))) {
-    const output = spawnSync("/bin/sh", ["-c", result[1] + ' "It works"'], { encoding: "utf8" });
+    const place = text.includes("--worktree") ? " --worktree " + root + "/tree" : "";
+    const output = spawnSync("/bin/sh", ["-c", result[1] + ' "It works"' + place], { encoding: "utf8" });
     write("user", { content: [{ type: "tool_result", tool_use_id: "x", content: output.stdout + output.stderr }] });
   }
   const other = process.cwd().endsWith("/ant") ? "bay" : "ant";
@@ -215,7 +216,7 @@ test("real hc: a started card reaches Done on an open page, and a bot that says 
   const checkOf = async (number: number) => {
     const { place } = (await ask(`/cards/${number}/check`)) as CheckAnswer;
     assert.ok(place.kind === "folder");
-    const { check } = (await ask(`/cards/${number}/check/save`, { command: `test -e '${folder}/tried' || { touch '${folder}/tried'; exit 1; }`, folderIdentity: place.identity, seen: null, isTeamDataConfirmed: true })) as CheckAnswer;
+    const { check } = (await ask(`/cards/${number}/check/save`, { command: `test -e '${folder}/tried' || { touch '${folder}/tried'; exit 1; }`, folderIdentity: place.identity, seen: null, isTeamDataConfirmed: true, allowsWorktree: false })) as CheckAnswer;
     return check?.id ?? null;
   };
   const titles = ["loud card", "silent card"];
@@ -272,6 +273,31 @@ test("real hc: a card that waits for another starts once when it is done, also w
   const placeOf = async (number: number) => ((await again(`/cards/${number}`)) as CardAnswer).card.place;
   await within(30_000, () => rowsIn(path, "select state from card_run order by id").flat().join() === "done,done");
   assert.deepEqual([await placeOf(1), await placeOf(2), received("ant", "wait here"), received("bay", "second card"), states(path)], ["done", "done", 1, 1, ["finished", "finished"]]);
+});
+
+test("real hc: a bot says the worktree of its work, and the Check of the card runs there and not in its folder", { skip, timeout: 60_000 }, async (context) => {
+  const { folder, server, path } = await teamOf(context, ["ant"]);
+  const git = (...words: readonly string[]) => execFileSync("git", ["-c", "user.name=Example", "-c", "user.email=example@example.com", ...words], { cwd: `${folder}/ant`, env: { PATH: process.env["PATH"], HOME: `${folder}/home` }, stdio: "ignore" });
+  git("init");
+  git("commit", "--allow-empty", "-m", "example");
+  git("worktree", "add", "-b", "side", `${folder}/tree`);
+  writeFileSync(`${folder}/tree/proof`, "");
+  const ask = async (place: string, body?: object) => {
+    const headers = { Authorization: `Bearer ${server.token}`, Origin: server.origin, "Content-Type": "application/json" };
+    const response = await fetch(`${server.origin}/api/board/1/cards${place}`, body ? { method: "POST", headers, body: JSON.stringify(body) } : { headers });
+    assert.ok(response.ok, `${place} ${response.status}`);
+    return response.json();
+  };
+  await ask("", { id: request(1), title: "first card", details: "", doneWhen: "", priority: null, cardKind: null, bot: 1 });
+  const { place } = (await ask("/1/check")) as CheckAnswer;
+  await ask("/1/check/save", { command: "test -e proof", folderIdentity: place.kind === "folder" ? place.identity : "", seen: null, isTeamDataConfirmed: false, allowsWorktree: true });
+  const { card, history } = (await ask("/1")) as CardAnswer;
+  const { source = "change", id = 0 } = history.at(-1) ?? {};
+  await ask("/1/start", { request: request(11), version: card.version, lastLine: { source, id }, check: 1, missing: null });
+  await within(30_000, () => rowsIn(path, "select state from card_run").flat()[0] === "done");
+  const { work, card: ended } = (await ask("/1")) as CardAnswer;
+  assert.deepEqual([ended.place, work?.kind === "donePassed" && [work.check.isWorktree, work.check.folder.endsWith("/tree")]], ["done", [true, true]]);
+  assert.deepEqual(rowsIn(path, "select state from check_run"), [["passed"]]);
 });
 
 test("real hc: the pause, its reason, the cancel and the refusals pass through the routes", { skip }, async (context) => {

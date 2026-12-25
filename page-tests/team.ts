@@ -98,7 +98,7 @@ export function teamOf(page: Page, folder: string, url: string) {
       const at = `board/${project}/cards/${card.number}`;
       await post(`${at}/move`, { version: card.version, place: "doing", before: null });
       const { place } = await (await page.request.get(`${origin}/api/${at}/check`, { headers })).json();
-      await post(`${at}/check/save`, { command: "npm test", folderIdentity: place.identity, seen: null, isTeamDataConfirmed: false });
+      await post(`${at}/check/save`, { command: "npm test", folderIdentity: place.identity, seen: null, isTeamDataConfirmed: false, allowsWorktree: false });
       const database = new DatabaseSync(`${folder}/team/team.db`);
       database.exec(`pragma busy_timeout = 5000; begin immediate;
         insert into session (id, bot, opened_ms, ended_ms) values (900, ${bot}, 1, 1);
@@ -126,7 +126,7 @@ export function teamOf(page: Page, folder: string, url: string) {
     saveCheck: async (project: number, card: number, command: string): Promise<void> => {
       const at = `board/${project}/cards/${card}/check`;
       const { check, place } = await (await page.request.get(`${origin}/api/${at}`, { headers })).json();
-      await post(`${at}/save`, { command, folderIdentity: place.identity, seen: check?.id ?? null, isTeamDataConfirmed: false });
+      await post(`${at}/save`, { command, folderIdentity: place.identity, seen: check?.id ?? null, isTeamDataConfirmed: false, allowsWorktree: false });
     },
     rename: (project: number, card: number, title: string) => post(`board/${project}/cards/${card}/edit`, { version: 1, title }),
     writeToBot: (project: number, bot: number, text: string) => post("team/messages", { request: randomUUID(), project, to: [bot], text }),

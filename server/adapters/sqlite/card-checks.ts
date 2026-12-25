@@ -14,6 +14,7 @@ export function checkOf(database: DatabaseSync, value: number, by: keyof typeof 
     command: String(row["command"]),
     folder: String(row["folder"]),
     folderIdentity: String(row["folder_identity"]),
+    allowsWorktree: row["allows_worktree"] === 1,
     isOfThisTeam: row["is_of_this_team"] === 1,
     createdAtMilliseconds: Number(row["created_ms"]),
   };
@@ -28,10 +29,10 @@ export function createCheckStore(database: DatabaseSync): CheckStore {
         if ((checkOf(database, card)?.id ?? null) !== seen) return "checkChanged";
         database
           .prepare(
-            `insert into card_check (card, project, command, folder, folder_identity, team, team_folder, after_change, step, created_ms)
-            select ?1, ?2, ?3, ?4, ?5, team.id, team.folder, ${afterChange}, ${step}, ?6 from team`,
+            `insert into card_check (card, project, command, folder, folder_identity, allows_worktree, team, team_folder, after_change, step, created_ms)
+            select ?1, ?2, ?3, ?4, ?5, ?6, team.id, team.folder, ${afterChange}, ${step}, ?7 from team`,
           )
-          .run(card, project, check?.command ?? null, check?.folder ?? null, check?.folderIdentity ?? null, nowMilliseconds);
+          .run(card, project, check?.command ?? null, check?.folder ?? null, check?.folderIdentity ?? null, Number(check?.allowsWorktree ?? false), nowMilliseconds);
         return "saved";
       }),
   };

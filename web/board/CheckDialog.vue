@@ -15,6 +15,8 @@ const dataBox = useTemplateRef("dataBox");
 const seen = shallowRef(opened);
 const command = ref(opened.check?.command ?? "");
 const isTeamDataConfirmed = ref(false);
+const allowsWorktree = ref(opened.check?.allowsWorktree ?? false);
+const canAllowWorktree = computed(() => seen.value.place.kind === "folder" && seen.value.place.isRepository);
 const problem = ref("");
 const nowOnCard = ref<string | null>(null);
 const action = computed(() => (seen.value.check && seen.value.check.state !== "ready" ? "Confirm Check" : "Save Check"));
@@ -25,7 +27,7 @@ async function save(): Promise<void> {
   if (!command.value.trim()) return field.value?.focus();
   if (place.kind === "folder" && place.touchesTeamData && !isTeamDataConfirmed.value) return dataBox.value?.focus();
   problem.value = "";
-  const sent = await model.saveCheck({ command: command.value, folderIdentity: place.kind === "folder" ? place.identity : "", seen: check?.id ?? null, isTeamDataConfirmed: isTeamDataConfirmed.value });
+  const sent = await model.saveCheck({ command: command.value, folderIdentity: place.kind === "folder" ? place.identity : "", seen: check?.id ?? null, isTeamDataConfirmed: isTeamDataConfirmed.value, allowsWorktree: canAllowWorktree.value && allowsWorktree.value });
   if (!sent) return;
   if (sent.kind === "done") return dialog.value?.close();
   const reading = model.opened.value?.check;
@@ -66,10 +68,15 @@ onMounted(() => {
       </template>
       <p id="check-folder" class="details">{{ seen.place.kind === "folder" ? `In ${seen.place.folder}, the folder of ${bot}` : "" }}</p>
       <p>It runs each time that {{ bot }} says that the card is done, for at most {{ mostMinutes }} minutes. It passes if it ends without an error.</p>
+      <label v-if="canAllowWorktree" class="check">
+        <input v-model="allowsWorktree" type="checkbox" aria-describedby="check-worktree" />
+        <span>Also in a worktree of this repository</span>
+      </label>
+      <p v-if="canAllowWorktree" id="check-worktree" class="details">{{ bot }} says which one with its result. A bot that can write in the repository can make another folder look like a worktree.</p>
       <h3>Before you save</h3>
       <ul>
         <li>It runs files that bots can change, with your access to this computer, and asks nothing.</li>
-        <li>It looks only at this folder. What a bot does in a worktree isn't checked.</li>
+        <li v-if="!canAllowWorktree || !allowsWorktree">It looks only at this folder. What a bot does in a worktree isn't checked.</li>
         <li>What the command leaves open ends with it, such as a server for the tests.</li>
         <li>The end of the output is saved here and goes to {{ bot }}, also if it shows a password or a key.</li>
       </ul>
