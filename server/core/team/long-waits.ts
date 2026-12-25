@@ -8,6 +8,7 @@ import { sightNow, type SightOptions } from "./seen.ts";
 import { endedText, longestWait, waitText } from "./wait-text.ts";
 
 export const lookEvery = 60 * 1000;
+const longestReading = 12_000;
 
 type Seen = ReturnType<typeof sightNow>;
 type Stuck = { readonly why: string };
@@ -114,11 +115,18 @@ export function followLongWaits({ sight, sessions, queue, terminals, isConnected
     }
   }
 
+  // An answer that takes too long counts as not known, so one bot can't stop the notices of the others.
+  function hasEndedInTime(id: number): Promise<boolean> {
+    const { promise, resolve } = Promise.withResolvers<boolean>();
+    const cancelLimit = after(longestReading, () => resolve(false));
+    return Promise.race([hasEnded(id), promise]).finally(cancelLimit);
+  }
+
   async function endedOf(id: number): Promise<readonly number[]> {
     try {
       const bot = sessions.bot(id);
       const mayHaveEnded = bot && queue.longWaits(id).length > 0 && sightNow(sight, bot, terminals()).status === "working";
-      return mayHaveEnded && (await hasEnded(id)) ? [id] : [];
+      return mayHaveEnded && (await hasEndedInTime(id)) ? [id] : [];
     } catch (error) {
       onError(error);
       return [];

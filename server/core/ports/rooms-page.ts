@@ -1,3 +1,4 @@
+import type { Work } from "./background.ts";
 import type { DeliveryState } from "./deliveries.ts";
 import type { ShownQuote } from "./quotes.ts";
 import type { Room } from "./rooms.ts";
@@ -19,6 +20,7 @@ export type SavedRoomLine = {
   readonly text: string;
   readonly quote: ShownQuote | null;
   readonly calls: readonly RoomCallState[];
+  readonly leftWork: readonly Work[];
 };
 
 export type OpenRoomCall = {

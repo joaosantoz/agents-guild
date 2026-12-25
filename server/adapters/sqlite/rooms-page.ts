@@ -1,4 +1,5 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
+import type { Work } from "../../core/ports/background.ts";
 import type { DeliveryState } from "../../core/ports/deliveries.ts";
 import type { RoomCallState, RoomPlace, RoomsPageStore, SavedRoomLine } from "../../core/ports/rooms-page.ts";
 import { shownQuotes } from "./quotes.ts";
@@ -28,6 +29,8 @@ function callOf(row: Row): RoomCallState {
     detail: textOrNull(row["reason_detail"]),
   };
 }
+
+const workOf = (row: Row): Work => ({ key: String(row["key"]), kind: row["kind"] === "command" ? "command" : "subagent", name: textOrNull(row["name"]), startedAtMilliseconds: Number(row["started_ms"]) });
 
 function authorOf(row: Row): SavedRoomLine["author"] {
   if (row["author"] === "bot") return { kind: "bot", bot: Number(row["author_bot"]), name: String(row["name"]) };
@@ -64,17 +67,19 @@ export function createRoomsPageStore(database: DatabaseSync): RoomsPageStore {
     lines: (room, place, limit) => {
       if (!all("select 1 from room where id = ? and removed_ms is null", room).length) return null;
       const rows = all(`select message.id, message.created_ms, message.author, message.author_bot, message.text, message.quoted, bot.name from message left join bot on bot.id = message.author_bot where message.room = ?1 and ${ranges[place.kind]} limit ?3`, room, place.kind === "newest" ? 0 : place.message, limit);
+      const ids = JSON.stringify(rows.map(({ id }) => id));
+      const works = Map.groupBy(all("select * from left_work where message in (select value from json_each(?)) order by message, position", ids), ({ message }) => Number(message));
       const calls = all(
         `select called.*, delivery.state, delivery.reason, delivery.reason_detail from (
           select mention.message, mention.bot, mention.position, mention.kind, bot.name, ${deliveryOfCall} as delivery
           from mention join message on message.id = mention.message join bot on bot.id = mention.bot
           where mention.message in (select value from json_each(?1)) and mention.kind <> 'name'
         ) as called left join delivery on delivery.id = called.delivery order by called.message, called.position`,
-        JSON.stringify(rows.map(({ id }) => id)),
+        ids,
       );
       const quotes = shownQuotes(database, rows.filter(({ quoted }) => quoted !== null).map(({ id }) => Number(id)));
       const byMessage = Map.groupBy(calls, ({ message }) => Number(message));
-      return rows.map((row) => ({ id: Number(row["id"]), atMilliseconds: Number(row["created_ms"]), author: authorOf(row), text: String(row["text"]), quote: quotes.get(Number(row["id"])) ?? null, calls: (byMessage.get(Number(row["id"])) ?? []).map(callOf) }));
+      return rows.map((row) => ({ id: Number(row["id"]), atMilliseconds: Number(row["created_ms"]), author: authorOf(row), text: String(row["text"]), quote: quotes.get(Number(row["id"])) ?? null, calls: (byMessage.get(Number(row["id"])) ?? []).map(callOf), leftWork: (works.get(Number(row["id"])) ?? []).map(workOf) }));
     },
   };
 }

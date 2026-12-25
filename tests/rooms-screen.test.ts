@@ -12,7 +12,7 @@ import { memory } from "./memory-storage.ts";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const call = (state: RoomCallView["state"], changes: Partial<RoomCallView> = {}): RoomCallView => ({ bot: 1, name: "maple", kind: "call", delivery: 7, state, reason: null, detail: null, ...changes });
-const message = (id: number, ...calls: readonly RoomCallView[]): RoomMessageView => ({ id, atMilliseconds: 0, author: { kind: "user", name: null }, text: `m${id}`, quote: null, calls });
+const message = (id: number, ...calls: readonly RoomCallView[]): RoomMessageView => ({ id, atMilliseconds: 0, author: { kind: "user", name: null }, text: `m${id}`, quote: null, calls, leftWork: [] });
 const part = (messages: readonly RoomMessageView[], hasMore = false): Read => ({ kind: "done", answer: { messages, hasMore } });
 
 type Asked = { readonly room: number; readonly place: Place; readonly answer: (read: Read) => Promise<unknown> };

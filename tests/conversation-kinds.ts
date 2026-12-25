@@ -86,6 +86,7 @@ export function filesOf(context: TestContext, kind: FileKind) {
 export const short = (entries: readonly Entry[]) => entries.map((entry) => {
   if (entry.kind === "received" || entry.kind === "reply") return `${entry.kind} ${entry.text}`;
   if (entry.kind === "began") return "began";
+  if (entry.kind === "work") return `work ${entry.change.kind}`;
   return entry.kind === "step" ? `step ${entry.title}` : `ended ${entry.how}`;
 });
 export const fixture = (name: string) => readFileSync(new URL(`fixtures/conversations/${name}.jsonl`, import.meta.url), "utf8");

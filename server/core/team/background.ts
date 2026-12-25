@@ -5,7 +5,7 @@ const saveInterval = 30_000;
 const mostShown = 20;
 const quietMilliseconds = 2000;
 
-export type BackgroundView = { readonly kind: "notKnown" } | { readonly kind: "known"; readonly total: number; readonly works: readonly Omit<Work, "key">[] };
+export type BackgroundView = { readonly kind: "notKnown" } | { readonly kind: "known"; readonly total: number; readonly works: readonly Omit<Work, "key">[]; readonly keys: readonly string[] };
 
 export type BackgroundOptions = {
   readonly store: BackgroundStore;
@@ -32,12 +32,12 @@ type Resting = { readonly position: string | null; readonly sinceMilliseconds: n
 type Followed = { readonly rest: Resting | null; readonly session: number; readonly reading: BackgroundReading | null; readonly saved: BackgroundReading | null; readonly savedAtMilliseconds: number; readonly view: BackgroundView; readonly isFailing: boolean };
 
 const notKnown: BackgroundView = { kind: "notKnown" };
-const nothing: BackgroundView = { kind: "known", total: 0, works: [] };
+const nothing: BackgroundView = { kind: "known", total: 0, works: [], keys: [] };
 const isSame = (one: unknown, other: unknown): boolean => JSON.stringify(one) === JSON.stringify(other);
 
 function viewOfWorks(works: readonly Work[]): BackgroundView {
   const oldest = works.toSorted((one, other) => one.startedAtMilliseconds - other.startedAtMilliseconds).slice(0, mostShown);
-  return { kind: "known", total: works.length, works: oldest.map(({ kind, name, startedAtMilliseconds }) => ({ kind, name, startedAtMilliseconds })) };
+  return { kind: "known", total: works.length, works: oldest.map(({ kind, name, startedAtMilliseconds }) => ({ kind, name, startedAtMilliseconds })), keys: works.map(({ key }) => key) };
 }
 
 async function readAll(files: Background, folder: string, from: BackgroundReading, isWanted: () => boolean): Promise<BackgroundReading | null> {

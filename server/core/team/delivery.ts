@@ -128,5 +128,6 @@ export function afterEvent<Kind extends DeliveryEvent["kind"]>(delivery: Deliver
   if (!step) return null;
   const { holds = null, sendsAgain = false, arrivedLate = false } = step;
   const answer = step.delivery.state === "finished" && "turn" in event && event.turn.kind === "finished" ? event.turn.answer : "";
-  return { delivery: step.delivery, answer: answer || null, holds, sendsAgain, arrivedLate, notice: noticeOf(delivery, step.delivery, arrivedLate) };
+  const works = answer && "turn" in event && event.turn.kind === "finished" ? (event.turn.works ?? []) : [];
+  return { delivery: step.delivery, answer: answer || null, ...(works.length ? { works } : {}), holds, sendsAgain, arrivedLate, notice: noticeOf(delivery, step.delivery, arrivedLate) };
 }

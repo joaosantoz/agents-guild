@@ -22,7 +22,7 @@ const notice = (keys: readonly string[], status: string | null, summary = "x"): 
 const stopped = (key: string) => result("stop", { message: "Stopped", task_id: key, task_type: "local_bash", command: "SECRET" });
 const textOf = (lines: readonly Line[]) => lines.map((line) => `${JSON.stringify(line)}\n`).join("");
 type Found = Pick<BackgroundReading, "calls" | "works">;
-const fold = (lines: readonly Line[], from: Found = { calls: [], works: [] }) => lines.reduce<Found>((found, line) => afterLine(found, line), from);
+const fold = (lines: readonly Line[], from: Found = { calls: [], works: [] }) => lines.reduce<Found>((found, line) => afterLine(found, line) ?? assert.fail("not known"), from);
 const keysAfter = (...lines: readonly Line[]) => fold(lines).works.map(({ key }) => key);
 
 test("a command and a subagent begin with their kind, their name and their time", () => {
@@ -160,10 +160,10 @@ test("a work appears until it ends, and the time that passes changes nothing", a
   const { follower, look, view, changes, waits } = start();
   await open(follower, "one");
   await look();
-  assert.deepEqual([view(), changes()], [{ kind: "known", total: 0, works: [] }, 1]);
+  assert.deepEqual([view(), changes()], [{ kind: "known", total: 0, works: [], keys: [] }, 1]);
   add("one", ...command("a", 3));
   await look();
-  assert.deepEqual([view(), changes()], [{ kind: "known", total: 1, works: [{ kind: "command", name: "work a", startedAtMilliseconds: at(3) }] }, 2]);
+  assert.deepEqual([view(), changes()], [{ kind: "known", total: 1, works: [{ kind: "command", name: "work a", startedAtMilliseconds: at(3) }], keys: ["a"] }, 2]);
   const written = saves.mock.callCount();
   clock.now += 600_000;
   await look();
@@ -171,7 +171,7 @@ test("a work appears until it ends, and the time that passes changes nothing", a
   assert.deepEqual([changes(), saves.mock.callCount(), new Set(waits)], [2, written, new Set([5000])]);
   add("one", notice(["a"], "completed"));
   await look();
-  assert.deepEqual([view(), changes()], [{ kind: "known", total: 0, works: [] }, 3]);
+  assert.deepEqual([view(), changes()], [{ kind: "known", total: 0, works: [], keys: [] }, 3]);
 });
 
 test("the page receives the 20 oldest works and how many there are", async (context) => {
@@ -185,6 +185,7 @@ test("the page receives the 20 oldest works and how many there are", async (cont
   assert.ok(seen.kind === "known");
   assert.deepEqual([seen.total, seen.works.length, seen.works[0]?.name, seen.works.at(-1)?.name], [25, 20, "work k24", "work k5"]);
   assert.deepEqual(Object.keys(seen.works[0] ?? {}).toSorted(), ["kind", "name", "startedAtMilliseconds"]);
+  assert.deepEqual(seen.keys.toSorted(), Array.from({ length: 25 }, (_, index) => `k${index}`).toSorted());
 });
 
 test("a conversation that returns shows nothing of before, also when its last line was cut", async (context) => {
@@ -373,12 +374,12 @@ test("the end of the session clears its list, also in the database", async (cont
   add("one", ...command("a"), call("late", "x"));
   await look();
   team.sessions.end(session, clock.now, null);
-  assert.deepEqual(view(), { kind: "known", total: 0, works: [] });
+  assert.deepEqual(view(), { kind: "known", total: 0, works: [], keys: [] });
   assert.deepEqual(rowsIn(join(root, "team", "team.db"), "select calls, works, conversation from background"), [["[]", "[]", null]]);
   team.background.save(session, { conversation: "one", position: null, provenAtMilliseconds: 1, calls: [], works: [] });
   assert.equal(team.background.saved(session), null);
   await open(follower, "one");
-  assert.deepEqual(view(), { kind: "known", total: 0, works: [] });
+  assert.deepEqual(view(), { kind: "known", total: 0, works: [], keys: [] });
 });
 
 test("not known: a session of before this change, and an agent that doesn't tell it", async (context) => {
@@ -603,7 +604,7 @@ test("a look of the session before that ends late doesn't take the place of the 
   await open(follower, "one");
   late.resolve();
   await looking;
-  assert.deepEqual(view(), { kind: "known", total: 0, works: [] });
+  assert.deepEqual(view(), { kind: "known", total: 0, works: [], keys: [] });
 });
 
 const answered = (second: number): Line => ({ type: "assistant", timestamp: time(second), message: { content: [{ type: "text", text: "answer" }], stop_reason: "end_turn" } });
