@@ -355,6 +355,8 @@ test("an answer has at most 10 later texts, the last one says so, and only a que
   assert.deepEqual(world.rows("select 1 from message where author = 'app'"), [], "a silent turn isn't the last text");
   for (let index = mostLaterTexts - 1; index < mostLaterTexts + 2; index += 1) await world.goesOn(1, began(`w${index}`), work(`w${index + 1}`), reply(`Text ${index + 1}${index >= mostLaterTexts ? "\n\n@zoe may I?" : ""}`), complete);
   assert.deepEqual([world.messages().length, world.messages().at(-1)], [1 + mostLaterTexts, "Text 10"]);
+  const lines = world.team().roomsPage.lines(1, { kind: "newest" }, 50) ?? [];
+  assert.deepEqual([lines.filter(({ isContinuation }) => isContinuation).length, lines.filter(({ isLastContinuation }) => isLastContinuation).map(({ text }) => text)], [mostLaterTexts, ["Text 10"]]);
   const said = world.rows("select text from message where room = 1 and author = 'app'").flat();
   assert.equal(said.length, 1);
   assert.match(String(said[0]), /^This was the last of the 10 later texts that ant can add/);
@@ -417,13 +419,22 @@ test("the later text of a direct message is saved once, with its question, and t
 });
 
 test("the later text of a direct message has a number that the user can quote, only with its bot", async (context) => {
-  const world = await direct(context);
-  await world.goesOn(1, began("a"), work("b"), reply("Done"), complete);
+  const world = await room(context);
+  world.fromUser("run the tests", 1);
+  await world.look(1);
+  world.receives(1);
+  await world.look(1);
+  world.works.running.set(1, ["a", "b"]);
+  world.tell(1, work("a"), work("b"), reply("Done"), { kind: "step", title: "Bash" }, reply("Started"), complete);
+  world.status(1, "done");
+  await world.look(1);
+  await world.advance(3000);
+  await world.goesOn(1, began("a"), reply("Done"), complete);
   await world.goesOn(1, began("b"), reply("Done"), complete);
   const times = world.talk(1).flatMap((entry) => (entry.kind === "reply" && entry.text === "Done" ? [entry.atMilliseconds] : []));
   const queue = world.team().queue;
   const numberAt = (at = 0) => queue.answersOf(1, { from: at, to: at }).find(({ text, sentAtMilliseconds, savedAtMilliseconds }) => text === "Done" && sentAtMilliseconds <= at && at <= savedAtMilliseconds)?.message;
-  assert.deepEqual(times.map(numberAt), [3, 4]);
+  assert.deepEqual(times.map(numberAt), [undefined, 3, 4], "the first one is inside the first answer");
   assert.deepEqual(queue.answersOf(2, { from: 0, to: world.clock.now }), []);
   const quoting = (to: number, quoted: number) => queue.saveUserMessage({ project: 1, to: [to], text: "why?", quoted }, world.clock.now).kind;
   assert.deepEqual([quoting(1, 4), quoting(2, 4)], ["saved", "quoteNotFound"]);

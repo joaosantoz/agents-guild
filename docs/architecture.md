@@ -761,7 +761,7 @@ A later turn that fails or is interrupted is in the table of the next section. T
 
 A room answer that left work running has a wait for each work, in `left_work`. While the work runs, nothing reads the conversation. Every 5 s, `core/team/later-texts.ts` compares the waits with the [open work](#work-in-the-background) of each bot. When a work has left that list, the server reads the conversation from the mark of the message and looks for the later turn, whose end follows [the rules of any other turn](#when-a-turn-ends).
 
-The text is a message of the bot that quotes the first answer, also for the bots that it calls, because the messages between the two can be many. The page receives it with `isContinuation`. It takes no turn in the room. Its calls and its question to the user go out as in any answer, with these limits:
+The text is a message of the bot that quotes the first answer, also for the bots that it calls, because the messages between the two can be many. The page receives it with `isContinuation`, and the tenth also with `isLastContinuation`. It takes no turn in the room. Its calls and its question to the user go out as in any answer, with these limits:
 
 - **Its depth is one more than the depth of the message that it continues.** A bot that leaves new work in each later turn stops calling others after the third text.
 - **An answer has at most 10 later texts.** The app says in the room that the tenth was the last. After it, only a question to the user goes out.

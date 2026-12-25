@@ -58,6 +58,7 @@ export type RoomMessageView = {
   readonly text: string;
   readonly quote: ShownQuote | null;
   readonly isContinuation: boolean;
+  readonly isLastContinuation: boolean;
   readonly calls: readonly RoomCallView[];
   readonly leftWork: readonly (BackgroundWorkView & { readonly key: string })[];
 };
