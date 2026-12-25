@@ -1,4 +1,4 @@
-import { type BotLook, type BotLookAnswer, type BotLookRequest, botClasses, botColors, type CreatedAnswer, type NewBotAnswer, type NewBotRequest, type NewProjectRequest, type RemovalAnswer, type SeenAnswerRequest, type TeamState } from "../../contract/team.ts";
+import { type BotLook, type BotLookAnswer, type BotLookRequest, botClasses, botColors, type CategoriesAnswer, type ChooseCategoryRequest, type CreatedAnswer, type NameCategoryRequest, type NewCategoryAnswer, type OrderCategoriesRequest, type NewBotAnswer, type NewBotRequest, type NewProjectRequest, type RemovalAnswer, type SeenAnswerRequest, type TeamState } from "../../contract/team.ts";
 import type { EmptyBoxRequest, NewMessageRequest, ReleasePairRequest, SavedMessageAnswer, SendAgainAnswer, SendAgainRequest } from "../../contract/queue.ts";
 import type { LeftOver, LiveTeam } from "../core/team/live.ts";
 import type { TeamRestores } from "../core/team/restores.ts";
@@ -9,6 +9,7 @@ import type { Answer, Route } from "./routes.ts";
 type Fields = Readonly<Record<string, unknown>>;
 type Refusals<Kind extends string> = Readonly<Record<Kind, Answer>>;
 type CreationRefusal = Exclude<Awaited<ReturnType<LiveTeam["create"]>>["kind"], "created">;
+type CategoryResult = ReturnType<LiveTeam["createCategory" | "renameCategory" | "orderCategories" | "removeCategory" | "chooseCategory"]>;
 type OpeningRefusal = Exclude<Awaited<ReturnType<LiveTeam["turnOn"]>>["kind"], "turnedOn">;
 
 const longestName = 100;
@@ -167,11 +168,74 @@ async function turnOn(team: LiveTeam, id: number): Promise<Answer> {
   return "address" in result ? withAddress(openingRefusals[result.kind], result.address) : openingRefusals[result.kind];
 }
 
+const categoryRefusals: Refusals<Exclude<CategoryResult["kind"], "saved">> = {
+  notFound: failure(404, "category_not_found", "This category doesn't exist in this project anymore."),
+  botNotFound,
+  changed: failure(409, "categories_changed", "The categories of this project changed after the page showed them."),
+  invalidName: failure(400, "invalid_category_name", "The name of a category can have up to 40 characters, without invisible ones."),
+  nameTaken: failure(409, "category_name_taken", "Another category of this project has this name."),
+  wrongOrder: failure(400, "wrong_order", "The order must have each category of the project once."),
+};
+
+const versionIn = (body: unknown): number | null => {
+  const { version } = fieldsOf(body);
+  return Number.isSafeInteger(version) ? Number(version) : null;
+};
+
+function namedCategoryIn(body: unknown): NameCategoryRequest | null {
+  const [version, { name }] = [versionIn(body), fieldsOf(body)];
+  return version !== null && typeof name === "string" ? { version, name } : null;
+}
+
+function orderIn(body: unknown): OrderCategoriesRequest | null {
+  const [version, { order }] = [versionIn(body), fieldsOf(body)];
+  return version !== null && Array.isArray(order) && order.every((id) => Number.isSafeInteger(id)) ? { version, order } : null;
+}
+
+function categoryChoiceIn(body: unknown): ChooseCategoryRequest | null {
+  const [version, { category }] = [versionIn(body), fieldsOf(body)];
+  return version !== null && (category === null || Number.isSafeInteger(category)) ? { version, category: category === null ? null : Number(category) } : null;
+}
+
+const categoriesAnswer = (result: CategoryResult): Answer =>
+  result.kind === "saved" ? { status: 200, body: { version: result.version } satisfies CategoriesAnswer } : categoryRefusals[result.kind];
+
+function categoryRoute(pattern: string, answer: (id: number, body: unknown) => Answer): Route {
+  return { method: "POST", pattern, answer: ({ parameters: { id = "" }, body }) => (wholeNumber.test(id) ? answer(Number(id), body) : categoryRefusals.notFound) };
+}
+
+function categoryRoutes(team: LiveTeam): readonly Route[] {
+  return [
+    categoryRoute("/api/team/projects/:id/categories", (project, body) => {
+      const request = namedCategoryIn(body);
+      if (!request) return failures.invalidBody;
+      const result = team.createCategory(project, request.version, request.name);
+      return result.kind === "saved" ? { status: 201, body: { id: result.id, version: result.version } satisfies NewCategoryAnswer } : categoryRefusals[result.kind];
+    }),
+    categoryRoute("/api/team/projects/:id/categories/order", (project, body) => {
+      const request = orderIn(body);
+      return request ? categoriesAnswer(team.orderCategories(project, request.version, request.order)) : failures.invalidBody;
+    }),
+    categoryRoute("/api/team/categories/:id/rename", (category, body) => {
+      const request = namedCategoryIn(body);
+      return request ? categoriesAnswer(team.renameCategory(category, request.version, request.name)) : failures.invalidBody;
+    }),
+    categoryRoute("/api/team/categories/:id/remove", (category, body) => {
+      const version = versionIn(body);
+      return version === null ? failures.invalidBody : categoriesAnswer(team.removeCategory(category, version));
+    }),
+    botRoute("category", (bot, body) => {
+      const request = categoryChoiceIn(body);
+      return request ? categoriesAnswer(team.chooseCategory(bot, request.version, request.category)) : failures.invalidBody;
+    }),
+  ];
+}
+
 export function createTeamReader(id: string, team: LiveTeam, queue: Pick<TeamQueue, "view">, restores: Pick<TeamRestores, "list">, agents: readonly string[], log: (text: string) => void): () => TeamState {
   let isFailing = false;
   return () => {
     try {
-      const state: TeamState = { kind: "ready", id, projects: team.projects(), agents, bots: team.bots().map((bot) => ({ ...bot, look: shownLook(bot.look) })), leftOver: team.leftOver(), queue: queue.view(), restores: restores.list() };
+      const state: TeamState = { kind: "ready", id, projects: team.projects(), categories: team.categories(), agents, bots: team.bots().map((bot) => ({ ...bot, look: shownLook(bot.look) })), leftOver: team.leftOver(), queue: queue.view(), restores: restores.list() };
       isFailing = false;
       return state;
     } catch (error) {
@@ -221,6 +285,7 @@ export function teamRoutes(team: LiveTeam, queue: TeamQueue): readonly Route[] {
       if (result.kind === "chosen") return { status: 200, body: { version: result.version } satisfies BotLookAnswer };
       return result.kind === "notFound" ? botNotFound : failure(409, "look_changed", "The class or the color of this bot changed after the page showed it.");
     }),
+    ...categoryRoutes(team),
     botRoute("seen", (id, body) => {
       const seen = seenIn(body);
       return seen ? { seen: done, notFound: botNotFound }[team.see(id, seen.atMilliseconds)] : failures.invalidBody;
