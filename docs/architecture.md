@@ -110,6 +110,7 @@ Dotted lines are the team, which comes after version 1. `development` runs only 
 | Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to begin a conversation with a chosen id and how to resume it | `droid`, `devin`, and `claude` for the team |
 | Conversations | which conversation received a message and where in it, what was written since a position, in parts, the last part and the ones before it for the page, and if a conversation exists | `claude`, `droid`, `devin` |
 | Background | the end of a conversation before its session opens, which work began and ended since a position, and the conversations created after a time. It is optional: an agent without it is shown as not known | `claude` |
+| Models | the models and efforts that an agent offers, and if the service accepts one of them. It is optional: the model of an agent without it can't change | `claude` |
 | Machines | the list, turn on, turn off, the date of deletion | `coder` |
 | Worktrees | check the base and the branch, create the worktree, and read what a task changed, only when someone asks | `git`, which runs through the port of terminals |
 | Store | the queue, the rooms, the board and the notes of the team | `node:sqlite` |
@@ -437,6 +438,47 @@ A bot has at most one live terminal, because two agents in one folder would writ
 
 Until [gate G2](plan.md#g2-messages-survive-a-stop-of-the-workspace), only Claude Code can be a bot.
 
+### Model of a bot
+
+The user chooses the model and the effort of one bot, and the server closes its Claude Code and opens it again in the same conversation with `--model` and `--effort`. Nothing is typed in the terminal, because `/model` changes the default model of the whole computer. No settings file is written. The two options go after the command of the configuration, and with Claude Code 2.1.358 the last one wins. After a choice, every opening of the bot has both, because Claude Code doesn't always keep the model of a conversation and never keeps the effort. Without a choice, the app adds nothing.
+
+```mermaid
+stateDiagram-v2
+  [*] --> waiting: the user chooses
+  waiting --> asking: the bot is stopped and nothing holds it
+  asking --> waiting: something changed, or the server stopped
+  asking --> refused: the service refuses the model
+  asking --> failed: no answer in 30 s, a limit or an error
+  asking --> closing: everything was read again
+  closing --> opening: the terminal ended
+  closing --> failed: still open after 30 s
+  opening --> done: the agent is ready or asks something
+  opening --> failed: not ready after 90 s, or it ended
+  waiting --> cancelled: by the user, by another choice, or by a restored copy
+```
+
+Each step is saved in `model_change` before it happens, with at most one open change for each bot. A server that starts again goes on from the saved step. A terminal that this change closed never turns the bot off, as one closed by the user does.
+
+**The model is asked first.** Claude Code opens with a model that doesn't exist, and only the first message fails. It can also answer with another model when the account has no access to the chosen one. So the server first runs `claude -p` with that model, in an empty temporary folder, without tools, hooks or instructions, and with low effort. This spends about 500 tokens. Only an answer of exactly that model accepts it. The answers 400, 403 and 404, and an answer of another model, refuse it. In both cases, and when the question fails, the bot was never stopped. This command runs in the environment of the server, so the server must find `claude` and its login there.
+
+**What holds a change** is what holds a message: an open delivery, a message in doubt, text in the box, a key in the last 2 seconds, a question or a permission in the terminal, or a turn. A pause of the team doesn't. [Work in the background](#work-in-the-background) also holds it, because closing Claude Code ends that work. The user can accept to stop the works that the page listed, and only those: a new one holds the change again. All of this is read again right before the terminal closes. If something changed, the terminal stays open and the change waits. A good answer about the model is kept for 5 minutes, so the wait doesn't ask again each time.
+
+**No message is lost.** From `asking` until the end, the queue starts no delivery to that bot. The step and the start of a delivery are transactions that exclude each other. A message written in the meantime waits and goes once to the new terminal. `hc kill` takes no condition, so text that the user types in the terminal between the last reading and the end of Claude Code is lost.
+
+**When the new terminal doesn't get ready,** the previous choice comes back in the same transaction that ends the change, and the bot opens again with it. The opening of a change doesn't count in the 3 openings in 10 minutes.
+
+**A bot that is off** keeps the choice until it is turned on, and the model is asked then. If it is refused, the bot opens with the one before.
+
+**Undo is another change,** to the model from before the last one that finished. It exists only when that model was known and is in the list, and it never stops a work. An undo made while another change waits takes its place.
+
+The model in use comes from the last answer in the conversation, read together with the work in the background. Before the first answer the app knows only what it chose. The answers of subagents don't count. The page can say that the user changed the model in the terminal, but only after the bot answers with it.
+
+- **The list is written in the adapter,** with full names. With an alias, an answer of another model of the same family would look right. A new model needs a new version of the app.
+- **A smaller window isn't noticed.** All the models in the list are documented with 1 million tokens. If one accepts less because of a setting of the computer, Claude Code compacts a long conversation by itself, and the app doesn't warn.
+- **The first answer after a new model reads the whole conversation without the cache,** [as documented](https://code.claude.com/docs/en/prompt-caching). It can cost more.
+- **No bot can change a model.** The socket of the command has no such action, also for a bot that manages the board.
+- **Droid and Devin aren't supported,** and the state of their bots says so.
+
 ## Queue of the team
 
 Direct messages, answers in rooms and cards use one table and one set of states. With a queue for each kind, every delivery would have to look at the states of the other two before it begins.
@@ -625,7 +667,7 @@ Two bots that call each other have to stop, so every message of a bot has a dept
 
 - **A direct message carries the depth too.** Without it, two bots that alternate a room and direct messages would begin the count again each time. The depth never stops a direct message. The limits of the pair do.
 - **When the app doesn't know what began the turn, the message calls nobody.** A guess could begin the count again. The message is in the room, and the user can make its calls.
-- **The messages of a run count as 0, also the ones that the app sends by itself.** This is safe only because each start of a card has a small and fixed number of them. Something that could repeat them without the user would need to carry the depth.
+- **The messages of a run count as 0, also the ones that the app sends by itself.** This is safe only because each start of a card, and each answer of the user to a run, has a small and fixed number of them. Something that could repeat them without the user would need to carry the depth.
 - "Send again" copies the depth of the message.
 - Direct messages of bots saved before this rule have the depth 3, because their chain wasn't saved.
 
@@ -1016,6 +1058,7 @@ A run is `open` or `needs user` until it ends as `done`, `not finished`, `failed
 | A bot moves the card, or anybody changes its bot | refused, and the answer to the page says if the run can still be cancelled |
 | The user removes the bot | it ends as `interrupted` |
 | The bot gives [a result](#the-result-of-a-run) | it ends as `done` or `not finished`, or becomes `needs user` |
+| Its turn [ends without a result](#a-bot-that-ends-without-a-result) | the app reminds the bot once, and then asks the user |
 | Its turn fails for good, or is interrupted | it ends as `failed` or `interrupted`, with the reason of the delivery |
 | The user cancels its message in the queue of the bot, waiting or in doubt | it is cancelled, and the card stays in Doing |
 | A copy of the database is put back | it is cancelled with its messages, and the notice of the restore counts it |
@@ -1080,7 +1123,19 @@ A card that the user fixed in its place during the run stays there after `done`,
 - **The answer to the message is saved before the result.** If the bot also calls the user by name in that answer, the Inbox shows only the line of the run. A call in [a later text](#how-a-later-text-enters-the-room) keeps its own line.
 - **Droid and Devin don't show receipts yet.** Their result counts when the message that was open at the time finishes, and is refused if none was open. Nobody has tested this with either of them.
 
-The user answers `needs user` with the number of the question, so an answer written for an earlier question is refused. It is also refused while a newer result waits for the end of its turn, because that result may end the run and the answer would be lost. The bot receives the question, the answer and the commands of the result, and the run is `open` again. An ordinary message to the bot or a comment on the card doesn't answer the question. A result that the bot gives in the turn of an ordinary message counts, because it names the run.
+The user answers `needs user` with the number of the question, which is the version of the run and changes each time it asks. An answer written for an earlier question is refused. It is also refused while a newer result waits for the end of its turn, because that result may end the run and the answer would be lost. The bot receives the question, the answer and the commands of the result, and the run is `open` again. An ordinary message to the bot or a comment on the card doesn't answer the question. A result that the bot gives in the turn of an ordinary message counts, because it names the run.
+
+### A bot that ends without a result
+
+When the turn of the last message of an open run ends well and no result waits, the server sends the bot one reminder with the commands of the result. If that turn also ends without a result, after the same waits, the run becomes `needs user`, and its line in the Inbox says that the bot ended twice without one. The run is still open, so a late result counts.
+
+`core/team/reminders.ts` looks every 5 s. It waits until the bot has been stopped for 20 s, because the end of a work can begin another turn. It also waits for the work in the background that started after the last message of the run was first sent. A server left running never ends, so this wait has a limit of one hour from the end of the turn. When the server doesn't know which works are running, only the 20 s count.
+
+- If the card left Doing or was removed during the turn, nobody is reminded or asked. The run ends as `not finished`, with the app as its author. If the user takes the card out while the reminder is still in the queue, the run is cancelled with it, as with [any message that waits](#runs).
+- An ordinary message isn't a reminder, so the end of its turn doesn't ask the user.
+- After the user answers, the bot can get one more reminder.
+- A reminder that still waits in the queue is cancelled if the bot asks the user something.
+- After a start, the server waits 30 s before the first look. If the session of the turn has ended, the reminder goes without the other waits, and the queue keeps it until the bot is on.
 
 ### The order of the history
 
@@ -1185,7 +1240,7 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 | Line | Appears when | Leaves when |
 | --- | --- | --- |
 | `asks` | a bot called the user by name. Several calls of one bot in one place are one line, with the last paragraph | the question closes |
-| `needsUser` | a bot gave the result [`needs user`](#the-result-of-a-run). Each run has its own line | the user answers, or the run ends |
+| `needsUser` | a bot gave the result [`needs user`](#the-result-of-a-run), or [ended twice without a result](#a-bot-that-ends-without-a-result). Each run has its own line | the user answers, or the run ends |
 | `question` | the terminal of a bot has a question open | it is answered |
 | `off` | the server turned the bot off | the bot is turned on or removed |
 | `oldTerminal` | a terminal of the bot from before a restored copy is still open | that terminal closes |
@@ -1307,6 +1362,9 @@ erDiagram
   BOT |o--o{ NOTE : "writes or removes"
   BOT ||--o{ SESSION : "runs in"
   SESSION ||--o| BACKGROUND : "has its work in"
+  BOT ||--o{ MODEL_CHANGE : "has its model changed by"
+  MODEL_CHANGE |o--o{ MODEL_CHANGE : undoes
+  MODEL_CHANGE |o--o{ SESSION : "closes or opens"
   BOT ||--o{ USAGE_FILE : "spends tokens in"
   USAGE_FILE ||--o{ USAGE_DAY : "is summed in"
   BOT ||--o| USAGE_READING : "was last read in"
@@ -1364,6 +1422,8 @@ erDiagram
     text description "how the other bots see it"
     int removed_ms
     int went_on_ms "failures after it count"
+    text model "chosen by the user, null without a choice"
+    text effort "chosen with the model"
   }
   SESSION {
     int id PK
@@ -1373,7 +1433,32 @@ erDiagram
     text conversation
     text held "why its box can't be trusted"
     text instructions_hash "AGENTS.md when the agent started"
+    text used_model "of the last answer"
+    text used_effort "of the last answer"
+    int model_change FK "that opened it"
     int ended_ms
+  }
+  MODEL_CHANGE {
+    int id PK
+    int bot FK
+    text request "of the page, unique"
+    int undoes FK "the change that it undoes"
+    text model
+    text effort
+    text from_model "in use before, null when it isn't known"
+    text from_effort
+    text chosen_model "the choice before, which a failure gives back"
+    text chosen_effort
+    text accepts "if it may stop work"
+    text works "that the user accepted to stop"
+    text state
+    int answered_ms "when the service accepted it"
+    int closes FK "session that it closes"
+    int opens FK "session that it opens"
+    text reason "of a failure"
+    text words "of the agent, up to 200 characters"
+    int ended_ms
+    int hidden_ms "closed by the user on the page"
   }
   BACKGROUND {
     int session PK
@@ -1418,6 +1503,7 @@ erDiagram
     text request "of the page, unique"
     int quoted FK "the message it replies to"
     int run FK "of the messages of a run"
+    text run_part "card, answer, reminder or check"
   }
   DELIVERY {
     int id PK
@@ -1539,6 +1625,7 @@ erDiagram
     int after_change FK
     int step
     int question FK "the result that the user has to answer"
+    int asked_ms "since when the run needs the user"
   }
   CARD_RESULT {
     int id PK
@@ -1641,7 +1728,7 @@ After a good copy of today, the server deletes the daily copies of the same team
 
 To go back to a copy, stop the server, move `team.db`, `team.db-wal` and `team.db-shm` out of the folder, and put the copy there with the name `team.db`. For a copy made before a migration, start the older version of the app. What was written after the copy isn't in it.
 
-**When a copy is put back,** what was waiting in it may have gone out already, and the next ids repeat. Every copy has a mark. A server that opens one gives the team a new id, ends the sessions and cancels what was waiting, with the reason. What was being sent becomes unconfirmed. The [runs](#runs) that hadn't ended are cancelled, and so are all their messages.
+**When a copy is put back,** what was waiting in it may have gone out already, and the next ids repeat. Every copy has a mark. A server that opens one gives the team a new id, ends the sessions and cancels what was waiting, with the reason. A [change of model](#model-of-a-bot) that was open is cancelled too. What was being sent becomes unconfirmed. The [runs](#runs) that hadn't ended are cancelled, and so are all their messages.
 
 The same transaction saves the restore: its time, the deliveries that it cancelled and the ones that it left in doubt. A delivery that was already in doubt when the copy was made isn't part of it. The migrations run before, so a copy of an older version is saved the same way, and if the server stops between the two, the next start does it. Restores made before this list existed aren't in it.
 

@@ -1,85 +1,14 @@
 import assert from "node:assert/strict";
-import test, { type TestContext } from "node:test";
+import test from "node:test";
 import type { Entry } from "../server/core/ports/conversations.ts";
-import type { CardRequest } from "../server/core/team/board.ts";
-import { createBoard } from "../server/core/team/board.ts";
-import { deliveryRules } from "../server/core/team/queue.ts";
 import { dropReasons, endingInTurn, endingWithDelivery } from "../server/core/team/result-turns.ts";
-import { createResults, effectOf, type ResultRequest } from "../server/core/team/run-results.ts";
-import { createRuns } from "../server/core/team/run-start.ts";
+import { effectOf } from "../server/core/team/run-results.ts";
 import { problemWithText } from "../server/core/team/text.ts";
-import { userRules } from "../server/core/team/user-calls.ts";
-import { changeText } from "../web/board/text.ts";
-import { complete, deliveringWorld, failed, interrupted } from "./delivering-world.ts";
+import { asked, began, reply, started, toTodo, type World } from "./card-world.ts";
+import { complete, type deliveringWorld, failed, interrupted } from "./delivering-world.ts";
 import { changeModelOf } from "./models.ts";
 
 type Told = Parameters<Awaited<ReturnType<typeof deliveringWorld>>["tell"]>[1];
-type World = Awaited<ReturnType<typeof started>>;
-const key = (number: number) => ({ project: 1, number });
-const names = (bot: number) => ["", "maple", "biscuit"][bot] ?? "";
-const reply = (text: string): Told => ({ kind: "reply", text });
-const began: Told = { kind: "began", works: ["a"] };
-const receiptNumber = (number: number) => String(number).padStart(32, "0");
-
-// Cards of maple, each one started and received by it. The first one is in its turn.
-async function started(context: TestContext, cards = 1, { hidesOutput = false } = {}) {
-  const world = await deliveringWorld(context, ["maple", "biscuit"], { ...deliveryRules, user: userRules("zoe") });
-  if (hidesOutput) delete world.conversations.findReceipt;
-  let receipts = 0;
-  const board = () => createBoard(world.team().board, () => world.clock.now);
-  const runs = () => createRuns(world.team().board, () => world.clock.now);
-  const results = () => createResults({ store: world.team().board, hasReceipts: () => !hidesOutput, newReceipt: () => receiptNumber((receipts += 1)), now: () => world.clock.now });
-  const read = (number: number) => world.team().board.card(key(number)) ?? assert.fail(`no card ${number}`);
-  const startCard = (number: number) => {
-    const last = world.team().board.history(key(number)).at(-1) ?? assert.fail("no history");
-    const { kind } = runs().start(key(number), { request: crypto.randomUUID(), version: read(number).version, lastLine: { source: last.source, id: last.id }, missing: null });
-    assert.equal(kind, "started");
-  };
-  Array.from({ length: cards }, (_, index) => index + 1).forEach((number) => {
-    board().create({ kind: "user" }, { project: 1, title: "Example", details: "", doneWhen: "", priority: null, cardKind: null, bot: 1, ideaOf: null });
-    startCard(number);
-  });
-  world.followResults();
-  await world.look(1);
-  world.receives(1);
-  await world.look(1);
-
-  const give = (kind: ResultRequest["kind"], text = "It works", { run = 1, card = run, bot = 1 }: { readonly run?: number; readonly card?: number; readonly bot?: number } = {}) => results().give(Number(world.rows(`select id from session where bot = ${bot} order by id desc limit 1`).flat()[0]), { card, run, kind, text });
-  // The bot runs the command and Claude Code writes its output.
-  const gives = (...words: Parameters<typeof give>) => {
-    const given = give(...words);
-    const { receipt } = given.kind === "saved" ? given : assert.fail(given.kind);
-    world.tell(1, { kind: "receipt", receipt });
-  };
-  const ends = async (...entries: readonly Told[]) => {
-    world.tell(1, ...entries);
-    world.status(1, "done");
-    await world.look(1);
-    await world.advance(9000);
-  };
-  const goesOn = (...entries: readonly Told[]) => {
-    world.tell(1, ...entries);
-    world.status(1, "working");
-  };
-  const run = () => world.rows("select state, result_text, ended_by from card_run order by id");
-  const state = () => world.rows("select state from card_run order by id").flat()[0];
-  const outcomes = () => world.rows("select coalesce(reason, outcome) from card_result order by id").flat();
-  const history = (number = 1) => world.team().board.history(key(number)).map((change) => changeText(change, names));
-  const ask = (request: CardRequest, number = 1) => assert.equal(board().change({ kind: "user" }, key(number), read(number).version, request).kind, "changed");
-  const questions = () => world.team().inbox.questions();
-  const answer = (text: string, changes: { readonly question?: number; readonly request?: string; readonly card?: number; readonly run?: number } = {}) =>
-    results().answer(key(changes.card ?? 1), changes.run ?? 1, { request: changes.request ?? crypto.randomUUID(), question: changes.question ?? questions()[0]?.question ?? 0, text });
-  return { ...world, startCard, give, gives, ends, goesOn, run, state, outcomes, history, ask, questions, answer, place: (number = 1) => read(number).place };
-}
-
-const toTodo: CardRequest = { kind: "move", place: "todo", before: null };
-
-async function asked(context: TestContext, text = "Which one?"): Promise<World> {
-  const world = await started(context);
-  world.gives("needs user", text);
-  await world.ends(reply("I asked"), complete);
-  return world;
-}
 
 test("done takes the card to the end of Done after the turn ends, with the line of the run first and the move of the app after it", async (context) => {
   const world = await started(context, 2);
@@ -235,7 +164,7 @@ test("needs user keeps the card in Doing with one question, and a call in the an
   world.gives("needs user", "Which one?");
   await world.ends(reply("@zoe which one?"), complete);
   assert.deepEqual([world.run(), world.place()], [[["needs user", null, null]], "doing"]);
-  assert.deepEqual(world.questions().map(({ number, run, question, bot, text }) => [number, run, question, bot, text]), [[1, 1, 1, 1, "Which one?"]]);
+  assert.deepEqual(world.questions().map(({ number, run, question, bot, text }) => [number, run, question, bot, text]), [[1, 1, 2, 1, "Which one?"]]);
   assert.deepEqual(world.team().inbox.calls(), []);
 });
 
@@ -278,12 +207,12 @@ test("an answer is refused for an older question, for another card, with a used 
   const request = crypto.randomUUID();
   world.team().queue.saveUserMessage({ project: 1, to: [2], text: "x", request }, 1);
   assert.deepEqual([world.answer("x", { question: 9 }).kind, world.answer("x", { run: 9 }).kind, world.answer("x", { card: 9 }).kind, world.answer("x", { request }).kind, world.answer(" ").kind], ["questionClosed", "runNotFound", "cardNotFound", "requestReused", "textRefused"]);
-  assert.equal(world.questions().length, 1);
+  const older = world.questions()[0]?.question ?? assert.fail();
   world.goesOn(began);
   world.gives("needs user", "And this?");
   await world.ends(complete);
   assert.deepEqual(world.questions().map(({ text }) => text), ["And this?"]);
-  assert.equal(world.answer("x", { question: 1 }).kind, "questionClosed");
+  assert.equal(world.answer("x", { question: older }).kind, "questionClosed");
   world.write("update bot set removing_ms = 1 where id = 1");
   assert.equal(world.answer("x").kind, "botBeingRemoved");
 });
@@ -339,9 +268,10 @@ test("an ordinary message doesn't answer the question, but a result given in its
 
 test("a question leaves the Inbox when the user takes the card out of Doing", async (context) => {
   const moved = await asked(context);
+  const question = moved.questions()[0]?.question ?? assert.fail();
   moved.ask(toTodo);
   assert.deepEqual([moved.questions(), moved.state()], [[], "cancelled"]);
-  assert.equal(moved.answer("x", { question: 1 }).kind, "questionClosed");
+  assert.equal(moved.answer("x", { question }).kind, "questionClosed");
 });
 
 test("the server that starts again finds the result, once, and also after the terminal closed", async (context) => {
@@ -386,7 +316,7 @@ test("a change of model loses neither an open run, nor a result that waits, nor 
   changeModelOf(question, 1);
   await question.advance(9000);
   assert.deepEqual([question.state(), question.questions().length], ["needs user", 1]);
-  assert.equal(question.answer("The first").kind, "sent");
+  assert.equal(question.answer("The first").kind, "answered");
   await question.look(1);
   assert.match(question.terminals.sent.at(-1)?.text ?? "", /The first/);
   assert.equal(question.terminals.sent.at(-1)?.to, question.terminalOf(1));

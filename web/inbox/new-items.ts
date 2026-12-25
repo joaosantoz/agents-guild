@@ -31,7 +31,7 @@ const texts: Readonly<Record<InboxLineView["kind"], string>> = {
 
 function idsOf(line: InboxLineView): readonly string[] {
   if (line.kind === "asks") return [`call ${line.call}`];
-  if (line.kind === "needsUser") return [`run question ${line.question}`];
+  if (line.kind === "needsUser") return [`run ${line.run} question ${line.question}`];
   if (line.kind === "failed") return line.failures.map(({ delivery }) => `delivery ${delivery}`);
   if (line.kind === "stopped") return [...[...line.inDoubt, ...line.interrupted.map(({ delivery }) => delivery)].map((delivery) => `delivery ${delivery}`), ...(line.box ? [`box ${line.bot}`] : [])];
   return [keyOf(line)];

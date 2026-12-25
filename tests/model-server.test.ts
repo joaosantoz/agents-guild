@@ -32,7 +32,8 @@ async function server(context: TestContext, session: Session) {
     await until(() => started.states.at(-1)?.terminals === "connected");
     // The reader of the events outlives a server that is killed, so the test ends it by its number.
     const crash = async () => {
-      const events = started.eventsPid();
+      let events = 0;
+      await until(() => (events = started.eventsPid()) !== 0);
       const exited = once(started.child, "exit");
       started.child.kill("SIGKILL");
       await exited;
