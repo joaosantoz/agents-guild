@@ -161,7 +161,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
         <button v-if="conversation.older !== null" type="button" class="link atStart" @click="model.readOlder()">Show what came before</button>
         <p v-if="conversation.startedAgain" class="notice">The conversation was replaced or cut. This is what it has now.</p>
         <div v-if="!conversation.isLoaded" class="bones"><p class="hidden" role="status">{{ empty }}</p><span /><span /><span /></div>
-        <div v-else-if="isReady" class="blank"><p class="title">{{ bot.name }} is ready</p><p>Say what you want done.</p></div>
+        <div v-else-if="isReady" class="blank"><p class="title">{{ bot.state.kind === "ready" ? `${bot.name} is ready` : "No messages yet." }}</p><p>Say what you want done.</p></div>
         <p v-else-if="empty" class="empty">{{ empty }}</p>
         <ConversationEntries :lines="lines" :found="found" :can-write="true" :prefixes="prefixes" :labels="labels" @open-card="openCard" @open-quote="openQuote" @reply="reply" />
         <p v-if="conversation.problem" class="problem" role="alert">{{ conversation.problem }}</p>

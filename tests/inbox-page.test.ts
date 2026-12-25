@@ -193,7 +193,7 @@ test("a message that failed or was interrupted in a room opens the room at that 
 test("a Check that needs the user names its card, opens it and has no button of its own", () => {
   const card = { number: 5, title: "Export the list" };
   const failed = show({ ...base, kind: "checkFailed", card });
-  assert.deepEqual([failed.state, failed.text, failed.tone, failed.place, failed.placeText, failed.actions], ["The Check of ONE-5 failed", "Export the list", "error", { kind: "card", project: 1, number: 5 }, "Open ONE-5", []]);
+  assert.deepEqual([failed.state, failed.text, failed.tone, failed.place, failed.placeText, failed.actions], ["The Check of ONE-5 failed", "Export the list", "error", { kind: "card", project: 1, number: 5, isToAnswer: true }, "Open ONE-5", []]);
   assert.equal(show({ ...base, kind: "checkNeedsUser", card }).state, "The Check of ONE-5 needs you");
   assert.notEqual(failed.key, show({ ...base, kind: "checkFailed", card: { ...card, number: 6 } }).key);
 });
