@@ -209,6 +209,20 @@ test("two cards with two worktrees of the same repository are checked at the sam
   assert.deepEqual(world.checkStates(), ["running", "running"]);
 });
 
+test("two cards with the same worktree are checked one after the other", async (context) => {
+  const world = await inWorktree(context, 2);
+  world.gives("done", "One", { run: 1, card: 1, worktree: world.treeOf(1) });
+  await world.ends(complete);
+  await world.receives();
+  world.gives("done", "Two", { run: 2, card: 2, worktree: world.treeOf(1) });
+  await world.ends(complete);
+  world.checks().look();
+  await world.settle();
+  assert.deepEqual(world.checkStates(), ["running", "waiting"]);
+  await world.last().end(passed);
+  assert.deepEqual([world.checkStates(), world.last().request.folder], [["passed", "running"], world.folders[0]]);
+});
+
 test("a stop while the worktree is looked at starts nothing, and a server that stops leaves the Check waiting", async (context) => {
   const world = await inWorktree(context);
   const first = Promise.withResolvers<FoundWorktree>();
