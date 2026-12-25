@@ -55,6 +55,10 @@ export function createInboxStore(database: DatabaseSync, longestWaitMilliseconds
       all(`select card.project, card.number, card_run.id, card_run.bot, card_run.version, card_result.text, card_run.asked_ms from card_run join card on card.id = card_run.card left join card_result on card_result.id = card_run.question where card_run.state = 'needs user' and ${checkOfRun} is null order by card_run.asked_ms, card_run.id`)
         .map((row) => ({ project: Number(row["project"]), number: Number(row["number"]), run: Number(row["id"]), question: Number(row["version"]), bot: Number(row["bot"]), text: typeof row["text"] === "string" ? row["text"] : null, sinceMilliseconds: Number(row["asked_ms"]) })),
 
+    pendingChecks: () =>
+      all("select card.number, card.title, card_run.bot, card_run.asked_ms, check_run.state from card_run join card on card.id = card_run.card join check_run on check_run.id = (select max(id) from check_run where run = card_run.id) where card_run.state = 'needs user' and check_run.was_returned = 0 and check_run.ended_ms is not null order by card_run.asked_ms, card_run.id")
+        .map((row) => ({ kind: row["state"] === "failed" ? "checkFailed" : "checkNeedsUser", bot: Number(row["bot"]), card: { number: Number(row["number"]), title: String(row["title"]) }, sinceMilliseconds: Number(row["asked_ms"]) })),
+
     closeCall: (call, nowMilliseconds) => {
       const row = one("select user_call.bot, coalesce(delivery.room, message.room) as room, card_change.card from user_call left join delivery on delivery.id = user_call.delivery left join message on message.id = user_call.message left join card_change on card_change.id = user_call.card_change where user_call.id = ?", call);
       if (!row) return "notFound";
