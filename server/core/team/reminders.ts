@@ -18,9 +18,12 @@ export function worksOfRun({ sentAtMilliseconds }: Pick<SilentRun, "sentAtMillis
   return view.kind === "known" ? view.works.filter(({ startedAtMilliseconds }) => startedAtMilliseconds >= sentAtMilliseconds) : [];
 }
 
+// The view leaves out the newest works when there are many, so one of them may be of this run.
+const mayStillWork = (run: Pick<SilentRun, "sentAtMilliseconds">, view: BackgroundView): boolean => worksOfRun(run, view).length > 0 || (view.kind === "known" && view.total > view.works.length);
+
 export function isTimeToRemind(run: Pick<SilentRun, "sentAtMilliseconds" | "endedAtMilliseconds" | "wasReminded">, { isSameSession, still, view, now }: Seen): boolean {
   if (run.wasReminded || !isSameSession || now - run.endedAtMilliseconds >= longestWorkWait) return true;
-  return !worksOfRun(run, view).length && isTurnOver({ kind: "open" }, still, now);
+  return !mayStillWork(run, view) && isTurnOver({ kind: "open" }, still, now);
 }
 
 export function effectOfSilence({ run, key, wasReminded }: Pick<SilentRun, "run" | "key" | "wasReminded">, view: CardView | null): SilenceEffect {

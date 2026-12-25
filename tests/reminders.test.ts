@@ -1,0 +1,192 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createBoard } from "../server/core/team/board.ts";
+import { createBoardCommand } from "../server/core/team/board-command.ts";
+import { boardText } from "../server/command/board-words.ts";
+import { graceForReminders, isTimeToRemind, longestWorkWait } from "../server/core/team/reminders.ts";
+import { began, reply, started, toTodo, type World } from "./card-world.ts";
+import { complete, failed, interrupted } from "./delivering-world.ts";
+
+const parts = (world: World) => world.rows("select run_part from message where run = 1 order by id").flat();
+const quiet = 26_000;
+const works = (startedAtMilliseconds: number, total = 1) => ({ kind: "known", total, works: [{ kind: "command", name: "x", startedAtMilliseconds }], keys: [] }) as const;
+
+async function endedOnce(...words: Parameters<typeof started>): Promise<World> {
+  const world = await started(words[0], words[1], { ...words[2], reminds: true });
+  await world.ends(reply("I stopped"), complete);
+  return world;
+}
+
+async function receivesNext(world: World) {
+  await world.look(1);
+  world.receives(1);
+  await world.look(1);
+}
+
+async function endedTwice(...words: Parameters<typeof started>): Promise<World> {
+  const world = await endedOnce(...words);
+  await world.advance(quiet);
+  await receivesNext(world);
+  await world.ends(complete);
+  return world;
+}
+
+test("a bot that ends without a result gets one reminder after 20 s, with the commands of the result", async (context) => {
+  const world = await endedOnce(context);
+  assert.deepEqual(parts(world), ["card"], "it may begin another turn");
+  await world.advance(quiet);
+  assert.deepEqual([parts(world), world.state(), world.place()], [["card", "reminder"], "open", "doing"]);
+  await world.look(1);
+  assert.match(world.terminals.sent.at(-1)?.text ?? "", /without a result for ONE-1, .*\nteam card result ONE-1 --run 1 done /s);
+  await world.advance(quiet);
+  assert.deepEqual(parts(world), ["card", "reminder"], "it is on its way");
+  world.receives(1);
+  await world.look(1);
+  world.gives("done");
+  await world.ends(complete);
+  assert.deepEqual([world.state(), world.place(), world.errors], ["done", "done", []]);
+});
+
+test("a second end without a result asks the user, keeps the run open, and a late result still counts", async (context) => {
+  const world = await endedTwice(context);
+  const [question] = world.questions();
+  assert.deepEqual([world.state(), world.place(), question?.text, question?.sinceMilliseconds], ["needs user", "doing", null, world.rows("select asked_ms from card_run").flat()[0]]);
+  await world.advance(longestWorkWait * 2);
+  assert.deepEqual([parts(world), world.questions()], [["card", "reminder"], [question]]);
+  world.goesOn(began);
+  world.gives("done");
+  await world.ends(complete);
+  assert.deepEqual([world.state(), world.place(), world.questions()], ["done", "done", []]);
+});
+
+test("the answer of the user after two ends goes without a question, and brings a new reminder and a new question", async (context) => {
+  const world = await endedTwice(context);
+  const older = world.questions()[0]?.question ?? assert.fail();
+  assert.equal(world.answer("Go on").kind, "answered");
+  await receivesNext(world);
+  assert.match(world.terminals.sent.at(-1)?.text ?? "", /You ended twice without a result for ONE-1, and the user answered\.\n<card-answer from="user">\nGo on\n<\/card-answer>/);
+  await world.ends(complete);
+  await world.advance(quiet);
+  assert.deepEqual(parts(world), ["card", "reminder", "answer", "reminder"]);
+  await receivesNext(world);
+  await world.ends(complete);
+  assert.equal(world.state(), "needs user");
+  assert.equal(world.answer("x", { question: older }).kind, "questionClosed");
+  assert.equal(world.answer("x").kind, "answered");
+});
+
+test("the work that the run left in the background holds the reminder, for one hour at most", async (context) => {
+  const ends = await started(context, 1, { reminds: true });
+  ends.works.startedAtMilliseconds = ends.clock.now;
+  ends.works.running.set(1, ["tests"]);
+  await ends.ends(complete);
+  await ends.advance(longestWorkWait / 2);
+  assert.deepEqual(parts(ends), ["card"]);
+  ends.works.running.delete(1);
+  await ends.advance(quiet);
+  assert.deepEqual(parts(ends), ["card", "reminder"]);
+  const long = await started(context, 1, { reminds: true });
+  long.works.startedAtMilliseconds = long.clock.now;
+  long.works.running.set(1, ["server"]);
+  await long.ends(complete);
+  await long.advance(longestWorkWait - 20_000);
+  assert.deepEqual(parts(long), ["card"]);
+  await long.advance(quiet);
+  assert.deepEqual(parts(long), ["card", "reminder"]);
+});
+
+test("only a work of the run holds the reminder, and one that the view leaves out may be of the run", () => {
+  const run = { sentAtMilliseconds: 100, endedAtMilliseconds: 200, wasReminded: false };
+  const still = { status: "done", statusChangedAtMilliseconds: 200, conversationChangedAtMilliseconds: 200 } as const;
+  const isTime = (changes: Partial<Parameters<typeof isTimeToRemind>[1]>, of = run) => isTimeToRemind(of, { isSameSession: true, still, view: { kind: "notKnown" }, now: 20_200, ...changes });
+  assert.deepEqual([isTime({ view: works(99) }), isTime({ view: works(100) }), isTime({ view: works(99, 2) }), isTime({})], [true, false, false, true]);
+  assert.deepEqual([isTime({ now: 20_199 }), isTime({ still: { ...still, status: "working" } }), isTime({ still: { ...still, status: null } })], [false, false, false]);
+  assert.deepEqual([isTime({ now: 201, isSameSession: false }), isTime({ now: 201 }, { ...run, wasReminded: true })], [true, true]);
+});
+
+test("a bot that works again, or a result that waits, holds the reminder, and a dropped result brings it", async (context) => {
+  const world = await endedOnce(context);
+  world.goesOn(began);
+  await world.advance(quiet * 4);
+  assert.deepEqual(parts(world), ["card"]);
+  world.gives("done");
+  await world.ends(interrupted);
+  await world.advance(quiet);
+  assert.deepEqual([world.state(), parts(world)], ["open", ["card", "reminder"]]);
+  const waits = await endedOnce(context);
+  waits.broken.conversations = true;
+  waits.give("done");
+  await waits.advance(longestWorkWait * 2);
+  assert.deepEqual([waits.outcomes(), parts(waits)], [[null], ["card"]]);
+});
+
+test("a card that left Doing or was removed gets no reminder: the run ends without a result, and both texts say so", async (context) => {
+  for (const request of [toTodo, { kind: "remove" }] as const) {
+    const world = await endedOnce(context);
+    world.ask(request);
+    await world.advance(quiet);
+    assert.deepEqual([world.run(), parts(world), world.questions()], [[["not finished", null, "app"]], ["card"], []]);
+    if (request.kind === "remove") continue;
+    assert.equal(world.history().at(-1), "The run of maple ended without a result");
+    const { board } = world.team();
+    const shown = createBoardCommand(board, createBoard(board, () => 1))(1, { kind: "showCard", card: "ONE-1" });
+    assert.match(shown && shown.kind !== "refused" ? boardText(shown) : "", /ended the run of maple: not finished\n +Reason:\n +\| ?ended without a result/);
+  }
+});
+
+test("an ordinary message is no reminder, and its end doesn't ask the user", async (context) => {
+  const world = await endedOnce(context);
+  world.fromUser("hello", 1);
+  await receivesNext(world);
+  await world.ends(complete);
+  assert.deepEqual([world.state(), parts(world)], ["open", ["card"]]);
+  await world.advance(quiet);
+  assert.deepEqual([world.state(), parts(world)], ["open", ["card", "reminder"]]);
+});
+
+test("a question of the bot cancels the reminder that still waits", async (context) => {
+  const world = await started(context, 1, { reminds: true });
+  await world.ends(complete);
+  world.goesOn(began);
+  await world.advance(longestWorkWait);
+  assert.deepEqual([parts(world), world.states()], [["card", "reminder"], ["finished", "waiting"]]);
+  world.gives("needs user", "Which one?");
+  world.typed.add(world.terminalOf(1));
+  await world.ends(complete);
+  assert.deepEqual([world.state(), world.states(), world.questions().map(({ text }) => text)], ["needs user", ["finished", "cancelled"], ["Which one?"]]);
+});
+
+test("a run whose message is tried again after a failure, or whose bot is being removed, gets no reminder", async (context) => {
+  const lost = await started(context, 1, { reminds: true });
+  await lost.ends(failed(false));
+  await lost.advance(quiet);
+  assert.deepEqual([lost.state(), parts(lost)], ["open", ["card"]]);
+  const removed = await endedOnce(context);
+  removed.write("update bot set removing_ms = 1 where id = 1");
+  await removed.advance(longestWorkWait * 2);
+  assert.deepEqual([removed.state(), parts(removed)], ["open", ["card"]]);
+});
+
+test("a server that starts again waits a moment before the reminder, and sends one also for a session that ended", async (context) => {
+  const world = await endedOnce(context);
+  await world.stop();
+  world.write("update session set ended_ms = 5 where bot = 1");
+  world.clock.now += longestWorkWait * 3;
+  await world.start();
+  world.followReminders();
+  await world.advance(graceForReminders - 1);
+  assert.deepEqual(parts(world), ["card"]);
+  await world.advance(quiet);
+  assert.deepEqual(parts(world), ["card", "reminder"]);
+});
+
+test("a second look at a run that already got its reminder changes nothing", async (context) => {
+  const world = await started(context);
+  await world.ends(complete);
+  const { board } = world.team();
+  const [run] = board.silentRuns();
+  const remind = () => board.endSilence(run ?? assert.fail(), () => ({ kind: "remind", text: "x" }), 9);
+  remind();
+  remind();
+  assert.deepEqual(parts(world), ["card", "reminder"]);
+});

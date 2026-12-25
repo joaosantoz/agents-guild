@@ -71,7 +71,9 @@ export function questionOf(database: DatabaseSync, run: number): { readonly numb
   return { number: Number(row?.["version"]), text: typeof row?.["text"] === "string" ? row["text"] : null };
 }
 
+// A reminder that still waits would ask for a result that the user has to help with.
 export function askUser(database: DatabaseSync, run: number, result: number | null, nowMilliseconds: number): void {
+  database.prepare("update delivery set state = 'cancelled', ended_ms = ?, stuck_ms = null where state = 'waiting' and message in (select id from message where run = ? and run_part = 'reminder')").run(nowMilliseconds, run);
   database.prepare("update card_run set state = 'needs user', question = ?, asked_ms = ?, version = version + 1 where id = ?").run(result, nowMilliseconds, run);
 }
 

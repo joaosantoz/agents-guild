@@ -82,7 +82,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   const works = { running: new Map<number, readonly string[] | null>(), startedAtMilliseconds: 0 };
   const viewOf = (bot: number): BackgroundView => {
     const keys = works.running.get(bot);
-    return keys === null ? { kind: "notKnown" } : { kind: "known", total: 0, works: (keys ?? []).map((name) => ({ kind: "command", name, startedAtMilliseconds: works.startedAtMilliseconds })), keys: keys ?? [] };
+    return keys === null ? { kind: "notKnown" } : { kind: "known", total: keys?.length ?? 0, works: (keys ?? []).map((name) => ({ kind: "command", name, startedAtMilliseconds: works.startedAtMilliseconds })), keys: keys ?? [] };
   };
   const released: string[] = [];
   let changes = 0;
