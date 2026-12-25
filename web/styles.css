@@ -827,26 +827,6 @@ button[aria-pressed="true"] {
   text-align: right;
 }
 
-.columns {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(200px, 1fr));
-  gap: 12px;
-  margin: 6px -4px 0;
-  padding: 4px;
-  overflow-x: auto;
-}
-
-.column {
-  margin-top: 0;
-}
-
-.filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 10px;
-}
-
 .mention {
   min-height: 0;
   padding: 0 6px;
@@ -856,11 +836,6 @@ button[aria-pressed="true"] {
 
 .mentions .mention {
   margin-left: 6px;
-}
-
-.filters select {
-  max-width: min(280px, 100%);
-  text-overflow: ellipsis;
 }
 
 .sum {
@@ -918,64 +893,6 @@ button[aria-pressed="true"] {
   margin: 8px 0;
   padding: 0;
   list-style: none;
-}
-
-.column li + li {
-  margin-top: 6px;
-}
-
-button.card {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--panel);
-  font-weight: 400;
-  text-align: left;
-  content-visibility: auto;
-  contain-intrinsic-height: 90px;
-}
-
-@media (hover: hover) {
-  button.card:hover {
-    background: var(--control);
-  }
-}
-
-button.card:active {
-  background: var(--hover);
-}
-
-.card .name {
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.card .epic {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.card .run {
-  font-size: 13px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.card .run.needsYou {
-  align-self: flex-start;
-  overflow: visible;
-  white-space: normal;
-}
-
-.card .run.result {
-  color: var(--quiet);
-  font-weight: 400;
 }
 
 .opened .work {
@@ -2005,6 +1922,294 @@ dialog.opened {
   .notes .line .actions {
     flex-basis: 100%;
     margin: 0 0 0 -10px;
+  }
+}
+
+.board {
+  position: relative;
+  container: board / inline-size;
+}
+
+/* In the first line, at the right of the filters. In the page it stays before them. */
+.board > header {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+}
+
+.board > header .tools {
+  margin: 0;
+}
+
+.board > :is(.problem, .empty) {
+  margin: 0 0 6px;
+  padding: 8px 190px 8px 0;
+  line-height: 20px;
+}
+
+.board .filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  /* The room of Epics and New card. */
+  padding-right: 190px;
+}
+
+.board .filters :is(input, select) {
+  height: 36px;
+  padding-block: 0;
+  border-color: transparent;
+  border-radius: 18px;
+}
+
+.board .filters input {
+  width: 220px;
+  padding-inline: 14px;
+}
+
+.board .filters select {
+  max-width: min(200px, 100%);
+  padding-inline: 10px 6px;
+  text-overflow: ellipsis;
+}
+
+@media (prefers-contrast: more) {
+  .board .filters :is(input, select) {
+    border-color: var(--quiet);
+  }
+}
+
+.board .sum:empty {
+  margin: 0;
+}
+
+.board .columns {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(216px, 1fr));
+  gap: 10px;
+  align-items: start;
+  margin-top: 14px;
+  padding-bottom: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.board .column {
+  box-sizing: border-box;
+  min-height: 120px;
+  margin: 0;
+  padding: 8px;
+  border-radius: 20px;
+  background: var(--side);
+}
+
+.board .column h3 {
+  margin: 4px 8px 8px;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.board .column h3 span {
+  color: var(--quiet);
+  font-weight: 400;
+}
+
+.board .column ul {
+  margin: 0;
+}
+
+.board .column li + li {
+  margin-top: 8px;
+}
+
+.board .column > .empty {
+  margin: 0 8px 8px;
+}
+
+.board .column > .link {
+  margin: 10px 8px 6px;
+  font-size: 13px;
+}
+
+.board button.card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--inside);
+  font-weight: 400;
+  line-height: 20px;
+  text-align: left;
+  content-visibility: auto;
+  contain-intrinsic-height: 140px;
+}
+
+@media (hover: hover) {
+  .board button.card:hover {
+    background: var(--hover);
+  }
+}
+
+.board button.card:active {
+  background: var(--on);
+}
+
+.board .card .details {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.board .card .name {
+  margin-top: 2px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.board .card .run {
+  overflow: hidden;
+  margin-top: 6px;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.board .card .run.needsYou {
+  align-self: flex-start;
+  overflow: visible;
+  white-space: normal;
+}
+
+.board .card .run.result {
+  color: var(--quiet);
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.board .card .epic {
+  overflow: hidden;
+  margin-top: 6px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.board .card .by {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 20px;
+  margin-top: 8px;
+  color: var(--text);
+}
+
+.board .card .by > :last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.board .card .more {
+  color: var(--quiet);
+}
+
+.board .card .approved {
+  margin-top: 4px;
+}
+
+.board .card .review {
+  color: var(--text);
+}
+
+.board .hint {
+  margin-top: 10px;
+  font-size: 12px;
+}
+
+.board .managers {
+  margin-top: 24px;
+}
+
+.board .shapes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(216px, 1fr));
+  gap: 10px;
+  margin-top: 50px;
+  overflow: hidden;
+}
+
+.board .shapes > div {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: 34px 8px 8px;
+  border-radius: 20px;
+  background: var(--side);
+}
+
+.board .shapes span {
+  height: 96px;
+  border-radius: 14px;
+  background: var(--inside);
+}
+
+@container board (max-width: 800px) {
+  .board .filters {
+    padding-right: 0;
+  }
+
+  .board .shapes {
+    margin-top: 94px;
+  }
+
+  .board .filters input {
+    width: calc(100% - 190px);
+    margin-right: 190px;
+  }
+}
+
+@container board (max-width: 560px) {
+  .board .filters {
+    column-gap: 6px;
+  }
+
+  .board .filters select {
+    max-width: none;
+    flex: 1 1 0;
+    min-width: 98px;
+    padding-inline: 10px 4px;
+    font-size: 13px;
+  }
+
+  .board .columns,
+  .board .shapes {
+    grid-template-columns: repeat(4, min(280px, 86cqi));
+    scroll-snap-type: x proximity;
+  }
+
+  .board .column {
+    scroll-snap-align: start;
+  }
+}
+
+@container board (max-width: 300px) {
+  .board > header {
+    position: static;
+    margin-bottom: 8px;
+  }
+
+  .board > header .tools {
+    flex-wrap: nowrap;
+  }
+
+  .board > :is(.problem, .empty) {
+    padding-right: 0;
+  }
+
+  .board .filters input {
+    width: 100%;
+    margin-right: 0;
   }
 }
 

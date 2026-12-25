@@ -236,3 +236,16 @@ test("in the line of who waits, the eyes follow the mark, and the figure is stra
   expect(await inLine("walnut").locator(".figure").evaluate((element) => [getComputedStyle(element).rotate, getComputedStyle(element).transform])).toEqual(["none", "none"]);
   await expect(page.locator(".needsLine .isMoving")).toHaveCount(0);
 });
+
+test("the card of a bot has its picture, and follows the color that the bot gets", async ({ page, team }) => {
+  const { project, maple } = await twoBots(team);
+  await team.card(project, "Paint the button", maple);
+  await team.open();
+  await page.getByRole("button", { name: "Board" }).click();
+  const card = page.getByRole("button", { name: /Paint the button/ });
+  await expect(card.locator(".picture")).toHaveCount(1);
+  await openChoice(page);
+  await radio(page, "Blue").click();
+  await page.getByRole("button", { name: "Board" }).click();
+  await expect.poll(() => color(card.locator(".picture"))).toBe("var(--bot-blue)");
+});
