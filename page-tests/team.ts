@@ -155,7 +155,7 @@ export function teamOf(page: Page, folder: string, url: string) {
 export function makeFolder(): string {
   const folder = realpathSync(mkdtempSync("/tmp/agents-guild-page-"));
   mkdirSync(`${folder}/home`);
-  symlinkSync(fileURLToPath(new URL("fakes/hc.ts", import.meta.url)), `${folder}/hc`);
+  for (const program of ["hc", "claude"]) symlinkSync(fileURLToPath(new URL(`fakes/${program}.ts`, import.meta.url)), `${folder}/${program}`);
   return folder;
 }
 

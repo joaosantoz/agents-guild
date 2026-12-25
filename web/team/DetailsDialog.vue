@@ -41,7 +41,7 @@ async function save(): Promise<void> {
       <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
       <div class="actions">
         <button type="button" @click="dialog?.close()">Cancel</button>
-        <button type="submit" :disabled="isSending">Save</button>
+        <button type="submit" class="main" :disabled="isSending">Save</button>
       </div>
     </form>
   </dialog>

@@ -22,16 +22,18 @@ type Result = { readonly result: "done" | "not-finished" | "needs-user"; readonl
 
 // The agent answers each message with the next of the answers that the test wrote for this bot.
 function send(address: string, text: string, isInTurn = false): void {
-  const terminal = terminals().find((one) => one.address === address);
+  const terminal = terminals().findLast((one) => one.address === address);
   if (!terminal) throw new Error(`there is no terminal ${address}`);
   const { cwd, argv } = terminal;
   const bot = basename(cwd);
-  const conversation = argv.at(-1) ?? "";
+  const after = (option: string) => argv[argv.lastIndexOf(option) + 1] ?? "";
+  const conversation = after(argv.includes("--resume") ? "--resume" : "--session-id");
+  const [model, effort] = argv.includes("--model") ? [after("--model"), after("--effort")] : ["claude-opus-5-6", "high"];
   const place = `${process.env.HOME}/.claude/projects/${cwd.replaceAll(/[^a-zA-Z0-9]/g, "-")}`;
   const number = linesOf(`${folder}/received-${bot}`).length - Number(isInTurn);
   const answer: string | Result = JSON.parse(linesOf(`${folder}/answers-${bot}`)[number] ?? '"Done"');
   const write = (type: string, message: object) =>
-    appendFileSync(`${place}/${conversation}.jsonl`, `${JSON.stringify({ type, uuid: `${type}-${number}`, timestamp: new Date().toISOString(), sessionId: conversation, cwd, message: { role: type, ...message } })}\n`);
+    appendFileSync(`${place}/${conversation}.jsonl`, `${JSON.stringify({ type, uuid: `${type}-${number}`, timestamp: new Date().toISOString(), sessionId: conversation, cwd, ...(type === "assistant" && { effort }), message: { role: type, ...message } })}\n`);
   if (!isInTurn) {
     mkdirSync(place, { recursive: true });
     appendFileSync(`${folder}/received-${bot}`, `${JSON.stringify(text)}\n`);
@@ -56,7 +58,7 @@ function send(address: string, text: string, isInTurn = false): void {
     const { stdout, stderr } = spawnSync("/bin/sh", ["-c", `${command} "$@"`, "sh", answer.result, answer.text], { encoding: "utf8" });
     write("user", { content: [{ type: "tool_result", tool_use_id: "result", content: stdout + stderr }] });
   }
-  write("assistant", { id: `answer-${bot}-${number}`, model: "model-of-the-tests", usage: { input_tokens: 200, cache_creation_input_tokens: 1000, cache_read_input_tokens: 40_000, output_tokens: 30 }, content: [{ type: "text", text: typeof answer === "string" ? answer : "I gave the result." }], stop_reason: "end_turn" });
+  write("assistant", { id: `answer-${bot}-${number}`, model, usage: { input_tokens: 200, cache_creation_input_tokens: 1000, cache_read_input_tokens: 40_000, output_tokens: 30 }, content: [{ type: "text", text: typeof answer === "string" ? answer : "I gave the result." }], stop_reason: "end_turn" });
   say(address, "done");
 }
 

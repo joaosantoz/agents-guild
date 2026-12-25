@@ -112,6 +112,8 @@ test("the line above the field has the state in words, with the time apart", () 
   assert.deepEqual(stand({ unseenAnswer: { entry: "a", atMilliseconds: now } }), ["Stopped", "12 min ago", false, false]);
   assert.deepEqual(stand({ background: work }), ["In the background · npm test", "3 min", true, false]);
   assert.deepEqual(stand({ state: { kind: "off", reason: null } }, { agent: null }), ["maple is off.", null, false, true]);
+  const changing = { id: 1, to: { model: "moss-1", effort: "low" }, from: null, kind: "changing" } as const;
+  assert.equal(stand({ state: { kind: "off", reason: null }, model: { ...noModel, change: changing } }, { agent: null })[3], false);
 });
 
 const steps = (text: string) => new Map([[1, text]]);
