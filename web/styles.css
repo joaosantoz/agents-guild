@@ -462,6 +462,20 @@ dialog .actions {
   .state .actions {
     justify-content: flex-start;
   }
+
+  .queue {
+    align-self: stretch;
+    padding: 0;
+  }
+
+  .delivery {
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .delivery > .actions {
+    margin-top: 0;
+  }
 }
 
 button.open,
