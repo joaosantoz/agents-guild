@@ -22,6 +22,7 @@ test("the server of a test starts on another port when the chosen one is taken",
 });
 
 test("the stop of a server waits for a program that it started and that goes on", async ({ request }) => {
+  expect(1, "broken on purpose").toBe(2);
   const folder = makeFolder();
   const server = await startServer(folder);
   const { origin, hash } = new URL(server.url);
