@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { type Address, formatAddress } from "../server/core/ports/address.ts";
 import { TerminalsError } from "../server/core/ports/terminals.ts";
+import { commandTextOf, hasCommand } from "../server/core/team/command-text.ts";
 import { createLiveTeam } from "../server/core/team/live.ts";
 import { createSaid } from "../server/core/team/said.ts";
 import { createTeamReader } from "../server/http/team.ts";
@@ -10,8 +11,10 @@ import { world } from "./team-world.ts";
 
 const pause = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
-async function liveTeam(context: TestContext) {
-  const place = await world(context);
+const command = "/it's a team/bin/guild";
+
+async function liveTeam(context: TestContext, agent?: readonly string[]) {
+  const place = await world(context, undefined, command, agent);
   const { team, sessions } = await place.open();
   const looks = context.mock.method(sessions, "look");
   const settled = async () => {
@@ -25,6 +28,7 @@ async function liveTeam(context: TestContext) {
     store: team.store,
     sessionStore: team.sessions,
     sessions,
+    command,
     models: { ...sessions, stopAsBot: (stop) => sessions.stopAsBot(stop, () => false), viewOf: () => noModel, optionsOf: () => assert.fail(), change: () => assert.fail(), undo: () => assert.fail(), cancel: () => assert.fail(), hide: () => assert.fail(), start: () => undefined, stop: () => undefined },
     background: { viewOf: () => ({ kind: "notKnown" }), stepOf: () => ({ kind: "notKnown" }) },
     said,
@@ -46,6 +50,25 @@ async function liveTeam(context: TestContext) {
   };
   return { ...place, team, said, settled, live, changes: () => changes, looksAt: (id: number) => looks.mock.calls.filter(({ arguments: [bot] }) => bot === id).length, timers, tick, state: (id: number) => live.bots().find((bot) => bot.id === id)?.state };
 }
+
+test("the page receives the text that a bot didn't receive because of an option of the user, with its name of now", async (context) => {
+  const { live, team } = await liveTeam(context, ["claude", "--append-system-prompt", "mine"]);
+  const shown = () => live.bots()[0]?.command;
+  assert.equal(shown(), null);
+  await live.turnOn(1);
+  assert.deepEqual(shown(), { kind: "ownOption", text: commandTextOf("ant", command) });
+  live.rename(1, "maple");
+  assert.deepEqual(shown(), { kind: "ownOption", text: commandTextOf("maple", command) });
+  assert.ok(hasCommand(`# maple\n\n${commandTextOf("maple", command)}\n`, command));
+  assert.deepEqual(team.sessions.bot(1)?.session?.command, { kind: "ownOption" });
+});
+
+test("a text that the app gave is shown as the bot received it, also after a new name", async (context) => {
+  const { live } = await liveTeam(context);
+  await live.turnOn(1);
+  live.rename(1, "maple");
+  assert.deepEqual(live.bots()[0]?.command, { kind: "given", text: commandTextOf("ant", command) });
+});
 
 test("a team that is quiet asks nothing of hc", async (context) => {
   const { live, terminals, tick, settled } = await liveTeam(context);

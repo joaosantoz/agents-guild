@@ -1725,7 +1725,7 @@ This part comes right after the header, before the notice of the instructions, a
 - The text goes again when it changes, such as after the folder of the team moves or the bot has a new name.
 - A message that `hc` refused takes the text in the next try. One in doubt isn't sent again because of the text, which goes in the next message.
 - **The app adds nothing beside a text of the user.** If the command in the configuration has `--append-system-prompt`, `--append-system-prompt-file` or `--system-prompt-snapshot`, the bot receives none, also in its messages. The app can't see these options inside a script.
-- For each open terminal, the page receives the text that was given, or why there was none.
+- For each open terminal, the page receives the text that was given, or why there was none. When an option of the user is the reason, it also receives the text that the app would give, with the present name and path, so the user can put it in `AGENTS.md`.
 
 The text gives no permission. It has about 45 tokens, estimated from its length.
 

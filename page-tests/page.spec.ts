@@ -1029,3 +1029,22 @@ test("a dialog that opens from the profile has the look of the others", async ({
     await expect(button).toBeFocused();
   }
 });
+
+test("the form of a new task speaks of workspaces only when the configuration has Coder", async ({ page, team }) => {
+  await team.project("website", "WEB");
+  const options = { runsOnThisComputer: true, repositories: [{ name: "example", defaultBase: "main" }], agents: ["claude"] };
+  await page.route("**/api/tasks/options", (route) => route.fulfill({ json: options }));
+  const openForm = async () => {
+    await team.open();
+    await page.getByRole("button", { name: "New", exact: true }).click();
+    await page.getByRole("menuitem", { name: "New task" }).click();
+  };
+  await openForm();
+  await expect(page.getByRole("combobox", { name: /^Computer/ })).toHaveValue("This computer");
+  await expect(page.locator("body")).not.toContainText(/workspace/i);
+  options.runsOnThisComputer = false;
+  await page.reload();
+  await openForm();
+  await expect(page.getByRole("combobox", { name: /^Workspace/ })).toBeVisible();
+  await expect(page.getByText("No workspace accepts tasks now.")).toBeVisible();
+});
