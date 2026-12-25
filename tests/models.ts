@@ -20,4 +20,6 @@ export function changeModelOf(world: Pick<Awaited<ReturnType<typeof deliveringWo
 
 export const noLook = { version: 1, class: null, color: null } as const;
 
-export const nothingSaid = { turn: { kind: "none" }, lastMessage: null, unseenAnswer: null } as const;
+export const noPermissions = { place: "off", open: null, last: null } as const;
+
+export const nothingSaid = { turn: { kind: "none" }, lastMessage: null, unseenAnswer: null, permissions: noPermissions } as const;
