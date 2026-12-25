@@ -1,6 +1,6 @@
 name: Real hc
 
-# These checks aren't required: the job "all" of Checks doesn't wait for them.
+# main asks for the check "real hc" of a pull request, the last job. The runs after a merge and by hand hold nothing.
 on:
   pull_request:
   push:
@@ -36,7 +36,7 @@ jobs:
         run: node scripts/real-hc.ts needed >> "$GITHUB_OUTPUT"
 
   real-hc:
-    name: real hc on ${{ needs.choose.outputs.system }} (not required)
+    name: real hc on ${{ needs.choose.outputs.system }}
     needs: choose
     if: needs.choose.outputs.needed == 'true'
     runs-on: ${{ needs.choose.outputs.system == 'macos' && 'macos-latest' || 'ubuntu-latest' }}
@@ -75,3 +75,16 @@ jobs:
           export HOME="$RUNNER_TEMP/home"
           mkdir "$HOME"
           node scripts/real-hc.ts run
+
+  # It also answers when the tests aren't needed. A job that failed, or that was cancelled or skipped without that reason, fails it.
+  answer:
+    # GitHub keeps the checks by commit and name, so a run by hand on the commit of a pull request needs another name.
+    name: ${{ github.event_name == 'pull_request' && 'real hc' || 'real hc, outside a pull request' }}
+    needs: [choose, real-hc]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: test "$RESULTS" = "success true success" || test "$RESULTS" = "success false skipped"
+        env:
+          RESULTS: ${{ needs.choose.result }} ${{ needs.choose.outputs.needed }} ${{ needs.real-hc.result }}
