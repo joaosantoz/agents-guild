@@ -13,6 +13,7 @@
     "lint": "oxlint --deny-warnings",
     "postinstall": "node -e \"require('node:fs').globSync('node_modules/node-pty/prebuilds/darwin-*/spawn-helper').forEach((path) => require('node:fs').chmodSync(path, 0o755))\"",
     "pretest": "npm run build",
+    "proof": "node scripts/proof.ts",
     "start": "node server/main.ts",
     "test": "node --test --test-timeout=20000 \"tests/**/*.test.ts\"",
     "types": "tsc --project tsconfig.json && vue-tsc --project web/tsconfig.json"

@@ -1,0 +1,54 @@
+import { execFile } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { run } from "node:test";
+import { brief, type Ran } from "./answer.ts";
+import type { Repeat } from "./request.ts";
+
+type Ended = { readonly name: string; readonly file?: string | undefined; readonly skip?: string | boolean | undefined };
+type Spec = { readonly title: string; readonly tests: readonly { readonly results: readonly { readonly status: string }[] }[] };
+type Suite = { readonly specs?: readonly Spec[]; readonly suites?: readonly Suite[] };
+
+const longestTest = 20_000;
+const pattern = (name: string) => `(^| )${name.replaceAll(/[\\^$.*+?()[\]{}|/]/g, String.raw`\$&`)}$`;
+
+export async function runTest(folder: string, test: string, name: string): Promise<Ran> {
+  const file = join(folder, test);
+  const ended: { readonly passed: boolean; readonly test: Ended }[] = [];
+  const errors: string[] = [];
+  const stream = run({ cwd: folder, files: [file], testNamePatterns: [new RegExp(pattern(name))], timeout: longestTest });
+  stream.on("test:pass", (each) => void ended.push({ passed: true, test: each }));
+  stream.on("test:fail", (each) => void ended.push({ passed: false, test: each }));
+  stream.on("test:stderr", ({ message }) => void errors.push(message));
+  for await (const _ of stream);
+  const named = ended.filter((each) => each.test.name === name);
+  const isSkipped = ({ test: { skip } }: (typeof ended)[number]) => skip !== undefined && skip !== false;
+  const failedFile = ended.find((each) => !each.passed && each.test.name === each.test.file);
+  const error = errors.join("").split("\n").find((line) => /^\w*Error\b/.test(line)) ?? "the file ended with an error";
+  return {
+    passed: named.filter((each) => each.passed && !isSkipped(each)).length,
+    failed: named.filter((each) => !each.passed).length,
+    skipped: named.filter(isSkipped).length,
+    problem: failedFile ? brief(error) : null,
+  };
+}
+
+const specsOf = ({ specs = [], suites = [] }: Suite): readonly Spec[] => [...specs, ...suites.flatMap(specsOf)];
+
+export function runsOfReport(report: Suite, name: string): readonly Ran[] {
+  const results = specsOf(report).filter(({ title }) => title === name).flatMap(({ tests }) => tests.flatMap((each) => each.results));
+  return results.map(({ status }) => ({ passed: status === "passed" ? 1 : 0, failed: ["passed", "skipped"].includes(status) ? 0 : 1, skipped: status === "skipped" ? 1 : 0, problem: null }));
+}
+
+export async function runPageTest(folder: string, { test, name, times }: Repeat): Promise<readonly Ran[]> {
+  const place = mkdtempSync(join(tmpdir(), "agents-guild-report-"));
+  const report = join(place, "report.json");
+  const words = ["playwright", "test", test.replace("page-tests/", ""), "--grep", pattern(name), "--repeat-each", String(times), "--reporter", "json", "--trace", "off"];
+  await new Promise<void>((resolve) => void execFile("npx", words, { cwd: join(folder, "page-tests"), env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_FILE: report } }, () => resolve()));
+  try {
+    return runsOfReport(JSON.parse(readFileSync(report, "utf8")), name);
+  } finally {
+    rmSync(place, { recursive: true });
+  }
+}
