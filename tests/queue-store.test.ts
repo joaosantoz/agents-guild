@@ -63,7 +63,7 @@ test("a claim saves the sending, the session and the mark, and gives the text wi
   const letter = claim("m", 5);
   assert.deepEqual([letter?.message, letter?.text], [2, '<guild id="m" from="user">\nfrom the user\n</guild>']);
   assert.deepEqual(rows("select id, state, session, mark, sending_ms from delivery"), [[1, "waiting", null, null, null], [2, "sending", 1, "m", 5]]);
-  assert.deepEqual(rows("select * from mark"), [["m", 2, "message", 5, null, 0, null, null, null, null, null, null, null]]);
+  assert.deepEqual(rows("select * from mark"), [["m", 2, "message", 5, null, 0, null, null, null, null, null, null, null, null]]);
   assert.deepEqual(read(2), letter?.delivery);
   assert.equal(claim("n", 5), null);
 });
