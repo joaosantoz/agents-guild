@@ -104,7 +104,8 @@ test("a file that isn't whole is refused", () => {
   const whole = bytesOf(madeUpTeam());
   const refused = [{ place: "", problem: "The file isn't a whole JSON in UTF-8. It may have been cut." }];
   [0, 1, Math.floor(whole.length / 2), whole.length - 1].forEach((length) => assert.deepEqual(readTeamFile(whole.subarray(0, length)), { kind: "refused", problems: refused, total: 1 }));
-  assert.equal(readTeamFile(Uint8Array.from([0x22, 0xff, 0x22])).kind, "refused");
+  const notUtf8 = whole.with(new TextDecoder().decode(whole).indexOf("Water"), 0xff);
+  assert.deepEqual(readTeamFile(notUtf8), { kind: "refused", problems: refused, total: 1 });
 });
 
 test("a file of another format or version is refused by its first lines", () => {
@@ -256,6 +257,7 @@ test("a name of a removed bot or room, and one of another project, can be used a
 test("cards that wait in a circle are refused, and a long line of them isn't", () => {
   assert.deepEqual(placesOf(waiting([[1]])), ["cards[0].waitsFor"]);
   assert.deepEqual(placesOf(waiting([[2], [3], [1], [], [4]])), ["cards[0].waitsFor", "cards[1].waitsFor", "cards[2].waitsFor"]);
+  assert.deepEqual(placesOf(waiting([[2, 3], [1], []])), ["cards[0].waitsFor", "cards[1].waitsFor"]);
   assert.deepEqual(placesOf(waiting([[2, 3], [4], [4], []])), []);
   const many = (count: number) => waiting([Array.from({ length: count }, (_, index) => index + 2), ...Array.from({ length: count }, () => [])]);
   assert.deepEqual(placesOf(many(20)), []);
