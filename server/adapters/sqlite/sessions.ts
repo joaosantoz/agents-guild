@@ -55,18 +55,9 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
     if (reason && wasOn) tellOff(bot, reason, nowMilliseconds);
   }
 
-  const used = new Set<number>();
-  const deliveryInConversation = "select 1 from delivery join session on session.id = delivery.session where delivery.bot = ? and session.conversation is not null and delivery.state";
-  const isGone = database.prepare(`${deliveryInConversation} <> 'sending' limit 1`);
-  const isGoing = database.prepare(`${deliveryInConversation} = 'sending' limit 1`);
-
-  // Only a send that was refused is undone, so any other answer is known for good.
-  function wasUsed(bot: number): boolean {
-    if (used.has(bot)) return true;
-    if (isGone.get(bot) === undefined) return isGoing.get(bot) !== undefined;
-    used.add(bot);
-    return true;
-  }
+  // The page asks this often, so it is prepared once. A send that was refused before it was typed loses its session.
+  const usedSession = database.prepare("select 1 from session where bot = ? and conversation is not null and exists (select 1 from delivery where delivery.session = session.id) limit 1");
+  const wasUsed = (bot: number): boolean => usedSession.get(bot) !== undefined;
 
   const begin: SessionStore["begin"] = (bot, conversation, nowMilliseconds, instructions, isChosen = false, { command, isNew } = { command: null, isNew: false }) => {
     const changes = change("update bot set is_on = 1, off_reason = null where id = ? and removed_ms is null and removing_ms is null", bot);

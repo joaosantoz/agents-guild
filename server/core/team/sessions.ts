@@ -296,9 +296,11 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     if (bot.session) return { kind: "stillClosing" };
     const program = programs.get(bot.agent);
     if (!program) return { kind: "agentNotConfigured" };
+    // Read before the choice is looked at, so a message that begins during that look counts too.
+    const isFirst = !sessions.wasUsed(id);
     const refusal = choice ? await choices.refusalOf(bot, choice) : unconfirmedOf(bot);
     if (refusal) return refusal;
-    return (await open(bot, program, choice && { conversation: choice.conversation, isChosen: choice.conversation !== null, isChoice: true, isFirst: !sessions.wasUsed(id) })) ?? { kind: "turnedOn" };
+    return (await open(bot, program, choice && { conversation: choice.conversation, isChosen: choice.conversation !== null, isChoice: true, isFirst })) ?? { kind: "turnedOn" };
   }
 
   async function turnOff(id: number): Promise<"turnedOff" | "notFound" | "beingRemoved"> {

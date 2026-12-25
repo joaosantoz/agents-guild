@@ -262,15 +262,17 @@ test("a send that was refused lets the user choose again", async (context) => {
   assert.equal(sessions.canChoose(1), true);
 });
 
-test("a message that begins to go just before the opening wins, and the choice is refused", async (context) => {
-  const { start: begin, old, write, terminals, rows } = await world(context);
-  const sessions = await begin();
-  await sessions.turnOn(1, confirmed(one));
-  await sessions.turnOff(1);
-  let looks = 0;
-  old.onHolder = () => void ((looks += 1) === 2 && write(deliveryIn(1)));
-  assert.deepEqual(await sessions.turnOn(1, confirmed(two)), { kind: "conversationNotOffered" });
-  assert.deepEqual([looks, terminals.opened.length, rows("select count(*) from session"), rows("select is_on from bot where id = 1")], [2, 1, [[1]], [[0]]]);
+test("a message that begins to go while the choice is looked at, or just before the opening, wins", async (context) => {
+  for (const moment of [1, 2]) {
+    const { start: begin, old, write, terminals, rows } = await world(context);
+    const sessions = await begin();
+    await sessions.turnOn(1, confirmed(one));
+    await sessions.turnOff(1);
+    let looks = 0;
+    old.onHolder = () => void ((looks += 1) === moment && write(deliveryIn(1)));
+    assert.deepEqual(await sessions.turnOn(1, confirmed(two)), { kind: "conversationNotOffered" });
+    assert.deepEqual([looks, terminals.opened.length, rows("select count(*) from session"), rows("select is_on from bot where id = 1")], [2, 1, [[1]], [[0]]]);
+  }
 });
 
 test("a conversation that was ready before is looked for in other programs again when it is chosen again", async (context) => {
@@ -331,6 +333,7 @@ test("a bot that is on without a session goes off with its reason, and stays so 
   await sessions.look(1);
   const seen = (now: typeof sessions) => [now.stateOf(1, null), now.canChoose(1), place.terminals.opened.length];
   assert.deepEqual(seen(sessions), [{ kind: "off", reason: "conversation not chosen" }, true, 0]);
+  assert.deepEqual(place.rows("select off_reason, off_without_choice from bot where id = 1"), [["terminal closed", 1]]);
   await place.stop();
   const again = await place.start();
   await again.look(1);

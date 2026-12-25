@@ -35,7 +35,7 @@ export function createChoices({ sessions, filesOf, exists }: ChoicesOptions): Ch
     return last !== null && sessions.isChosen(bot.id, last) && !(await exists(bot, last));
   }
 
-  const canChoose = async (bot: SessionBot) => bot.removingSinceMilliseconds === null && (!sessions.wasUsed(bot.id) || (await lostItsChoice(bot)));
+  const canChoose = async (bot: SessionBot) => bot.removingSinceMilliseconds === null && (!sessions.wasUsed(bot.id) || (!bot.isOn && (await lostItsChoice(bot))));
 
   // The proof is a file that Claude Code doesn't document, so it only refuses. A failure to read it proves nothing.
   const holderOf = async ({ agent }: SessionBot, conversation: string) => (await filesOf(agent)?.holderOf(conversation).catch(() => null)) ?? null;
