@@ -45,7 +45,7 @@ export async function teamIn(context: TestContext, place = temporaryFolder(conte
     const program = programs.get(formatAddress(address));
     return program ? terminalWith(address, program) : null;
   };
-  const command = createTeamCommand({ store: team.store, sessions: team.sessions, terminals: terminals ?? { read }, processes: createProcesses(), board: team.board, notes: team.notes, now: () => 5 });
+  const command = createTeamCommand({ store: team.store, sessions: team.sessions, terminals: terminals ?? { read }, processes: createProcesses(), board: team.board, notes: team.notes, rooms: team.rooms, now: () => 5 });
   const socket = await openCommandSocket({ folder, client, command, log: (line) => void log.push(line) });
   context.after(async () => {
     await socket.close().catch(() => undefined);

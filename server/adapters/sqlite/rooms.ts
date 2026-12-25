@@ -1,7 +1,7 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import type { DeliveryState } from "../../core/ports/deliveries.ts";
 import { isValidRoomName, normalName } from "../../core/ports/names.ts";
-import type { CalledBots, RoomRules, RoomStore, SavedUserMessage } from "../../core/ports/rooms.ts";
+import type { CalledBots, MemberOfRoom, RoomRules, RoomStore, SavedUserMessage } from "../../core/ports/rooms.ts";
 import type { Deliveries } from "./deliveries.ts";
 import { inTransaction } from "./rows.ts";
 
@@ -40,6 +40,14 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
       bot, room,
     );
   }
+
+  const botIn = (session: number) => one("select bot from session where id = ? and ended_ms is null", session)?.["bot"];
+
+  const membersWithState = (room: number): readonly MemberOfRoom[] =>
+    database
+      .prepare("select bot.id, bot.name, bot.is_on from member join bot on bot.id = member.bot where member.room = ? order by member.position")
+      .all(room)
+      .map((row) => ({ bot: Number(row["id"]), name: String(row["name"]), isOn: row["is_on"] === 1 }));
 
   // Only the messages of the last hour are read, so a long room costs the same.
   function sameTextIn(room: number, bot: number, text: string, nowMilliseconds: number) {
@@ -121,11 +129,16 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
         return { kind: "saved", message, bots: calls.bots };
       }),
 
+    roomsOf: (session) => {
+      const bot = botIn(session);
+      if (bot === undefined) return null;
+      return database.prepare("select room.id, room.name from member join room on room.id = member.room where member.bot = ? order by room.id").all(bot).map((room) => ({ name: String(room["name"]), members: membersWithState(Number(room["id"])) }));
+    },
+
     writeAsBot: ({ session, room: givenName, text, after }, nowMilliseconds) =>
       inTransaction(database, () => {
-        const author = one("select bot from session where id = ? and ended_ms is null", session);
-        if (!author) return { kind: "sessionEnded" };
-        const bot = Number(author["bot"]);
+        const bot = Number(botIn(session) ?? 0);
+        if (!bot) return { kind: "sessionEnded" };
         const own = one("select room.id from member join room on room.id = member.room where member.bot = ? and room.name = ?", bot, normalName(givenName));
         if (!own) return { kind: "notMember" };
         const room = Number(own["id"]);
@@ -134,7 +147,7 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
         const turn = queue.turnOf(session);
         const { message, mentions } = queue.post({ room, author: { kind: "bot", bot }, text, depth: rules.depthInTurn(turn) }, nowMilliseconds);
         userCalls.save(bot, text, { message, turn: turn?.delivery ?? null }, nowMilliseconds);
-        return { kind: "saved", message, mentions, isTurnKnown: turn !== null };
+        return { kind: "saved", message, members: membersWithState(room), mentions, isTurnKnown: turn !== null };
       }),
 
     callAgain: (delivery, nowMilliseconds) =>

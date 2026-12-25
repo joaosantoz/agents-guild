@@ -1,5 +1,6 @@
 import type { BoardAction, BoardAnswer } from "./board.ts";
 import type { NoteAction, NoteAnswer } from "./notes.ts";
+import type { RoomAction, RoomAnswer } from "./room-command.ts";
 
 export const commandPath = "/command";
 
@@ -9,7 +10,8 @@ export type CommandAction =
   | { readonly kind: "list" }
   | { readonly kind: "cancel"; readonly message: number }
   | BoardAction
-  | NoteAction;
+  | NoteAction
+  | RoomAction;
 
 export type CommandRequest = {
   readonly process: number;
@@ -43,4 +45,5 @@ export type CommandAnswer =
   | { readonly kind: "cancelled"; readonly bots: readonly string[] }
   | { readonly kind: "refused"; readonly reason: string }
   | BoardAnswer
-  | NoteAnswer;
+  | NoteAnswer
+  | RoomAnswer;

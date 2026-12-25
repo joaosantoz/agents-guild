@@ -579,7 +579,7 @@ A bot runs `bin/team` in its terminal, and the command sends one request to `tea
 - **This prevents mistakes, and doesn't stop a program that lies.** The number comes from the caller. Any program of the same user can send the number of another process and write as that bot.
 - The author is always the bot of the session. No request can say "user".
 - A message for several bots is saved for all of them or for none.
-- **The command never repeats a request by itself.** It ends with 0 if the message is saved, 1 if it was refused, 2 if the command was written wrong, and 3 if no answer came. With 3 the message may have been saved, so the bot looks at `team message list` before it writes again.
+- **The command never repeats a request by itself.** It ends with 0 if the message is saved, 1 if it was refused, 2 if the command was written wrong, and 3 if no answer came. With 3 the message may have been saved, so the bot looks at `team message list` before it writes again. `team room write` can run again as it was.
 - A text has at most 100,000 bytes, counted after the escape. Linux refuses an argument of 131,072 bytes, and the header takes less than 400.
 - **A text has no control characters** other than a tab and a line break. The end of a paste, `ESC[201~`, would turn the rest of the text into keys: written inside itself, it passed through the filter of `hc` 0.1.23. The function that writes the header removes them again, for the texts of every author.
 - The name of a bot goes in the command and in the header of each message. It has at most 50 characters, without spaces, commas, quotes, `<`, `>`, characters with a meaning in a shell or characters that don't show. It can't begin with `-` or `@`, and `user`, `app`, `everyone`, `list` and `cancel` are refused.
@@ -612,6 +612,8 @@ The answer enters the room in the transaction that ends the delivery, so a stop 
 
 ### How a bot writes in a room by itself
 
+A bot runs `team room list` to see its rooms and `team room write ROOM` to write in one. The request takes [the same way as a message](#how-a-bot-writes-to-another), and the text has the same limits. A room where the bot isn't a member gets the same refusal as one that doesn't exist. The answer says who was called and, when a call woke nobody, why.
+
 `writeAsBot`, in `adapters/sqlite/rooms.ts`, saves a message of a bot in a room without waiting for the end of its turn. The bot must be a member at that moment. The names in the text call other bots by the rules above, so `@everyone` calls nobody. The message, its calls, their deliveries and a question to the user are saved in one transaction.
 
 Two bots that call each other have to stop, so every message of a bot has a depth, in `message.depth`. `depthInTurn`, in `core/team/room-calls.ts`, takes it from the delivery that is open in the session of the bot:
@@ -631,7 +633,7 @@ Two bots that call each other have to stop, so every message of a bot has a dept
 
 If the app ties a turn to the wrong open delivery, the message is still deeper than that delivery, so the calls still end.
 
-The same text of the same bot in the same room, less than one hour later, isn't written again. The answer has the number of the first message, because a command whose answer was lost is usually repeated as it was. To write the text again on purpose, the bot gives that number in `after`. If a newer equal message exists, the second one was already written, and nothing is saved.
+The same text of the same bot in the same room, less than one hour later, isn't written again. The answer has the number of the first message, because a command whose answer was lost is usually repeated as it was. To write the text again on purpose, the bot gives that number with `--after`. If a newer equal message exists, the second one was already written, and nothing is saved.
 
 A bot that writes in the room where it is answering keeps its turn, and its message comes before its answer. The bots that it called wait for the end of that turn, or for the [2 minutes](#whose-turn-it-is-in-a-room), so they normally receive both in one delivery.
 

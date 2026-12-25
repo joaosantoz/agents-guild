@@ -4,6 +4,7 @@ import { createProcesses } from "../server/adapters/ps/processes.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import { formatAddress } from "../server/core/ports/address.ts";
 import type { BoardStore } from "../server/core/ports/board.ts";
+import type { RoomStore } from "../server/core/ports/rooms.ts";
 import type { Store } from "../server/core/ports/store.ts";
 import type { Terminal } from "../server/core/ports/terminals.ts";
 import { createTeamCommand } from "../server/core/team/command.ts";
@@ -11,7 +12,7 @@ import { openCommandSocket } from "../server/http/command.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 
 const [folder = "", terminalsPath = "", dies = ""] = process.argv.slice(2);
-const { store, sessions, board, notes } = await openTeam({ rules: deliveryRules, folder, now: Date.now });
+const { store, sessions, board, notes, rooms } = await openTeam({ rules: deliveryRules, folder, now: Date.now });
 const die = () => process.kill(process.pid, "SIGKILL");
 
 const saveMessage: Store["saveMessage"] = (message, now) => {
@@ -28,11 +29,18 @@ const create: BoardStore["create"] = (...given) => {
   return created;
 };
 
+const writeAsBot: RoomStore["writeAsBot"] = (writing, now) => {
+  if (dies === "before") die();
+  const saved = rooms.writeAsBot(writing, now);
+  if (dies === "after") die();
+  return saved;
+};
+
 const read = async (address: Terminal["session"]["address"]) => JSON.parse(readFileSync(terminalsPath, "utf8"))[formatAddress(address)] ?? null;
 await openCommandSocket({
   folder,
   client: fileURLToPath(new URL("../server/command/team.ts", import.meta.url)),
-  command: createTeamCommand({ store: { ...store, saveMessage }, sessions, terminals: { read }, processes: createProcesses(), board: { ...board, create }, notes, now: Date.now }),
+  command: createTeamCommand({ store: { ...store, saveMessage }, sessions, terminals: { read }, processes: createProcesses(), board: { ...board, create }, notes, rooms: { ...rooms, writeAsBot }, now: Date.now }),
   log: () => undefined,
 });
 process.stdin.on("end", () => process.exit()).resume();

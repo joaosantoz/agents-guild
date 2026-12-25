@@ -31,6 +31,7 @@ async function textFromInput(help: string): Promise<string> {
 async function complete(asked: Asked): Promise<CommandAction> {
   if (JSON.stringify(asked).includes("\ufffd")) throw new Ending(codes.wrongUse, notUtf8);
   if (asked.kind === "readText") return { kind: "message", to: asked.to, text: await textFromInput(usage) };
+  if (asked.kind === "readRoomText") return { ...asked, kind: "writeInRoom", text: await textFromInput(usage) };
   if (asked.kind !== "board") return asked;
   return asked.fieldFromInput === null ? asked.action : { ...asked.action, [asked.fieldFromInput]: await textFromInput(boardUsage) };
 }
@@ -63,6 +64,8 @@ const doubts: Readonly<Record<CommandAction["kind"], string>> = {
   putInEpic: cardDoubt,
   listNotes: "Try again.",
   addNote: "The note may have been saved. It is safe to run the same command again.",
+  listRooms: "Try again.",
+  writeInRoom: "The message may have been saved. It is safe to run the same command again.",
   removeNote: "The note may have been removed. It is safe to run the same command again.",
 };
 

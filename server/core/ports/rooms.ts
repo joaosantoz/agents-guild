@@ -5,6 +5,10 @@ import type { RunRules } from "./runs.ts";
 
 export type Member = { readonly bot: number; readonly name: string };
 
+export type MemberOfRoom = Member & { readonly isOn: boolean };
+
+export type OwnRoom = { readonly name: string; readonly members: readonly MemberOfRoom[] };
+
 export type Mention = { readonly bot: number; readonly kind: "call" | "over the limit" | "name" };
 
 export type LastWriter = { readonly bot: number; readonly absence: "left" | "removed" | null };
@@ -105,7 +109,7 @@ export type NewBotWriting = {
 };
 
 export type SavedBotWriting =
-  | { readonly kind: "saved"; readonly message: number; readonly mentions: readonly Mention[]; readonly isTurnKnown: boolean }
+  | { readonly kind: "saved"; readonly message: number; readonly members: readonly MemberOfRoom[]; readonly mentions: readonly Mention[]; readonly isTurnKnown: boolean }
   | { readonly kind: "alreadyThere"; readonly message: number; readonly createdAtMilliseconds: number }
   | { readonly kind: "sessionEnded" | "notMember" };
 
@@ -120,6 +124,7 @@ export interface RoomStore {
   removeMember(room: number, bot: number, nowMilliseconds: number): "removed" | "notFound";
   callsIn(room: number, text: string): CalledBots | null;
   saveMessage(message: NewUserMessage, nowMilliseconds: number): SavedUserMessage;
+  roomsOf(session: number): readonly OwnRoom[] | null;
   writeAsBot(writing: NewBotWriting, nowMilliseconds: number): SavedBotWriting;
   callAgain(delivery: number, nowMilliseconds: number): NewCall | { readonly kind: CallAgainRefusal | "notMember" | "notFound" };
   callOverLimit(message: number, bot: number, nowMilliseconds: number): NewCall | { readonly kind: "alreadyCalled" | "notMember" | "notFound" };
