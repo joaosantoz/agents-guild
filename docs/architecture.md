@@ -82,6 +82,7 @@ flowchart TD
   git["adapters/git"] -->|implements| ports
   sqlite["adapters/sqlite"] -.->|implements| ports
   ps["adapters/ps"] -.->|implements| ports
+  checks["adapters/checks"] -.->|implements| ports
   command["command: what a bot runs in its terminal"] -.-> contract
   files["adapters/files"] -.->|implements| ports
   development["development: the page and the server while the code changes"] --> main
@@ -97,6 +98,7 @@ flowchart TD
   main -.-> claude
   main -.-> sqlite
   main -.-> ps
+  main -.-> checks
   main -.-> files
 ```
 
@@ -113,6 +115,7 @@ Dotted lines are the team, which comes after version 1. `development` runs only 
 | Store | the queue, the rooms, the board and the notes of the team | `node:sqlite` |
 | Search | the texts and names that have some words, and an index that follows the database | `node:sqlite` |
 | Processes | the parents of a process, to know which bot runs the command | `ps` |
+| Checks | run a command of the user in a folder, with a limit of time, say how it ended and give the end of its output, and end every process of it | `checks` |
 | Folders | the real path of the folder of a bot, and a new file in it that never replaces one that exists | `files` |
 
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
@@ -143,7 +146,7 @@ server/
   adapters/
     hc/  coder/  droid/  devin/  git/
     claude/  lines/  sqlite/            (after version 1)
-    files/  ps/                         (after version 1)
+    files/  ps/  checks/                (after version 1)
 development/ the command npm run dev
 web/
   agents/  terminals/  tasks/  workspaces/
@@ -865,6 +868,37 @@ A bot runs `team board` in its terminal. The request takes [the same way as a me
 - `list` shows at most 50 cards, one per line, and says how many it left out. Cards in Doing come first, then To do, Backlog and Done.
 - The history in `show` has the comments whole. For the details and "done when" it says only that they changed. The text before and after appears for what changed since the approval.
 
+### The process of a Check
+
+A Check is a command that the user writes to prove the result of a card, such as `npm test && npm run lint`. The server can already run one and end it, but no route or card uses this yet.
+
+The command goes to `/bin/sh -c`. It is the only shell line that the server runs, and it has only the text of the user: no title, path or text of a bot is joined to it.
+
+```mermaid
+flowchart LR
+  server["server"] <-->|pipe| keeper["keeper: limit of 10 minutes, end of the output"]
+  keeper --> group["group of processes: the command and its children"]
+```
+
+- **The keeper is a small process that ends the command when the server dies.** The pipe between them closes even after `SIGKILL`. The limit of time is also in the keeper, so it holds while the server is frozen.
+- **The command waits until its process is saved.** The shell starts, the server saves its number and the time when it began, and only then the shell reads the word that lets it go on. If saving fails or the server dies first, the command never begins.
+- **At the end, the keeper ends every process of the command that it finds,** also what was left in the background. The group gets `SIGTERM`, and what is still there after 5 s gets `SIGKILL`.
+- **Only one function sends signals.** It refuses an empty number, 0, 1, and the numbers and groups of the server and of the keeper. If it doesn't know those, it refuses everything.
+- **A descendant that left the group is ended by its own number,** only if the list of programs, read right before, shows it with the same start. A number can belong to another program by then. The list comes from `ps` on macOS. On Linux it comes from `/proc`, where the start is counted since the machine began, so a change of the clock doesn't alter it.
+- **Passed means that the command ended with 0 before the limit.** The code 127 is kept apart, as "a command wasn't found".
+- **The folder is compared by real path and inode** right before the start. If it is another one, nothing runs.
+- **The environment is a list:** `HOME`, `PATH`, `USER`, `LOGNAME`, `SHELL`, `TMPDIR`, `LANG` and `LC_*`. The command has no terminal and no input, and runs with a lower priority. This isn't isolation, because it can read and write what the user can.
+- **`PATH` is the one that the server started with.** A server opened by `launchd` has only `/usr/bin:/bin:/usr/sbin:/sbin`, so a program installed elsewhere, such as `node`, isn't found.
+- **Only the end of the output is kept.** The keeper has the last 16 KB in memory. From them come the last 3,000 characters, without colours and without control or invisible characters.
+
+If only the keeper dies, the server ends the command in the same way, and the result is that it was cut. The result also has how many processes were left, or that this isn't known.
+
+Some cases still leave a process:
+
+- A descendant that leaves the group and whose parent ends before the keeper looks.
+- A server and a keeper killed together. The number and the start that were saved tell if the command is still there.
+- On macOS, `ps` failing 10 times in a row. Then only the group is ended, and only while the command itself hasn't ended.
+
 ## Calls to the user
 
 A bot calls the user by writing `@` and the name in `team.user`, in an answer or in a comment on a card. The server saves the last paragraph with that name as a question, up to 2,000 characters around the name.
@@ -1329,7 +1363,7 @@ The browser doesn't tell the page why a WebSocket was refused. `GET /api/session
 
 A proxy can write the subprotocols in its log, and the token with them. No proxy exists on the Mac, but the one of Coder does in the workspace, so this has to be reviewed before the server runs there.
 
-Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP allows no outside scripts, processes receive a list of arguments and never a shell line, and logs have no token, prompt or terminal text. Titles, status and output come from agents and are shown only as text.
+Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP allows no outside scripts, processes receive a list of arguments and never a shell line, except [the command of a Check](#the-process-of-a-check), and logs have no token, prompt or terminal text. Titles, status and output come from agents and are shown only as text.
 
 **The terminal needs inline style attributes.** xterm.js sets the colors of the text in `style` attributes and adds `<style>` elements as it runs. The policy allows the attributes (`style-src-attr 'unsafe-inline'`), and allows only the elements that carry a number that the server makes for each load of the page. xterm.js creates one more element, for the colors of its scrollbar, without that number: the browser blocks it and logs an error, and the page has those colors in its own stylesheet. The risk is that text that became HTML by mistake could change how the page looks. It couldn't run a script or load anything from outside, because `script-src` stays `'self'` and images, fonts and connections stay on the server.
 
