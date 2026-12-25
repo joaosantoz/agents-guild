@@ -1,5 +1,13 @@
 :root {
   color-scheme: light dark;
+  font: 15px/1.45 system-ui, sans-serif;
+  color: var(--text);
+  background: var(--page);
+}
+
+/* The build settles these colors where they are declared, so a part with its own color-scheme declares them again. */
+:root,
+.terminal {
   --page: light-dark(#f6f7f9, #15171b);
   --panel: light-dark(#ffffff, #1e2127);
   --line: light-dark(#dfe2e8, #31353e);
@@ -9,9 +17,6 @@
   --review: light-dark(#8a4b00, #f2b866);
   --active: light-dark(#1f5fbf, #8ab6ff);
   --good: light-dark(#1c6e3d, #7fd6a0);
-  font: 15px/1.45 system-ui, sans-serif;
-  color: var(--text);
-  background: var(--page);
 }
 
 body {
@@ -563,6 +568,7 @@ body:has(.terminals) {
 }
 
 .terminal {
+  color-scheme: dark;
   min-width: 0;
   padding: 6px;
   border: 1px solid var(--line);
@@ -613,7 +619,6 @@ body:has(.terminals) {
 
 .box {
   margin-top: 6px;
-  color-scheme: dark;
 }
 
 .box textarea {
