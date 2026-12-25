@@ -63,7 +63,7 @@ async function claudeTeam(context: TestContext) {
   const agent = createClaude([command]);
   const conversations = createClaudeConversations(home);
   mkdirSync(`${home}/.claude`);
-  writeFileSync(`${home}/.claude/settings.json`, JSON.stringify({ permissions: { allow: ["Bash(sleep:*)", "Agent"] } }));
+  writeFileSync(`${home}/.claude/settings.json`, JSON.stringify({ permissions: { defaultMode: "default", allow: ["Bash(sleep:*)", "Agent"] } }));
   const programs = new Map([["claude", { agent, conversations, background: createClaudeBackground(home), rest: createClaudeRest(home) }]]);
   const background = followBackground({
     store: team.background, programs, now: Date.now, onChange: () => undefined, onError: (_bot, error) => assert.fail(String(error)),
