@@ -62,7 +62,7 @@ export const restoreTitle = (restore: RestoreView, now: number): string => `Copy
 export const noticeText = (restore: RestoreView, now: number): string => `${restoreTitle(restore, now)}. The app didn't send them again. They may have gone out after the copy was made.`;
 
 const ended = {
-  finished: { text: "Finished", tone: "stopped" },
+  finished: { text: "Finished", tone: "finished" },
   interrupted: { text: "Interrupted", tone: "error" },
   failed: { text: "Failed", tone: "error" },
   cancelled: { text: "Cancelled", tone: "stopped" },

@@ -2,7 +2,7 @@ import type { BotProblem, BotState, BotView, NewBotAnswer } from "../../contract
 import type { AgentRow } from "../agents/rows.ts";
 import type { Situation } from "../agents/situation.ts";
 
-export type Tone = Situation | "off";
+export type Tone = Situation | "off" | "review" | "waits";
 
 export type BotText = {
   readonly text: string;
