@@ -227,21 +227,28 @@ test("another conversation takes the answer not seen away, and keeps the last me
   assert.deepEqual(said.viewOf(1), { lastMessage: { author: { kind: "self" }, atMilliseconds: 5, text: "done" }, unseenAnswer: null });
 });
 
+async function eventually(what: string, isTrue: () => boolean): Promise<void> {
+  const limit = Date.now() + 10_000;
+  while (!isTrue()) {
+    assert.ok(Date.now() < limit, `waited too long for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 2));
+  }
+}
+
 test("a turn is read each second while it runs and 3 seconds more, and nothing is told when no step changed", async (context) => {
   const { start, begin, add, clock, working, timers } = await world(context);
   const live = start();
   const session = await begin(live, "one");
-  const second = async () => {
+  const second = async (isLast = false) => {
     const run = timers.get(1000) ?? assert.fail("nothing waits");
     timers.delete(1000);
     clock.now += 1000;
     run();
-    while (!timers.has(1000) && clock.now < ends) await new Promise((resolve) => setImmediate(resolve));
+    if (!isLast) await eventually("the next look", () => timers.has(1000));
   };
-  let ends = Infinity;
   working.add(session);
   live.follower.terminalsChanged();
-  while (!timers.has(1000)) await new Promise((resolve) => setImmediate(resolve));
+  await eventually("the first look", () => timers.has(1000));
   add("one", typed("go"), started("a", "Bash"));
   await second();
   assert.deepEqual(live.step(), { kind: "step", doing: "command" });
@@ -255,8 +262,7 @@ test("a turn is read each second while it runs and 3 seconds more, and nothing i
   await second();
   assert.equal(live.said.viewOf(1).lastMessage?.text, "done");
   await second();
-  ends = clock.now + 1000;
-  await second();
+  await second(true);
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(timers.has(1000), false);
 });
