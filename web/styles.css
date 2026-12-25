@@ -997,8 +997,11 @@ button.card:active {
   max-height: 40vh;
   margin-top: 6px;
   overflow-y: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+}
+
+.work .said > * {
+  margin: 0;
+  font-size: 14px;
 }
 
 .command {
@@ -1173,6 +1176,240 @@ dialog.opened {
 .theirs p {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* What a bot wrote. A message chooses only between these kinds. */
+.formatted {
+  overflow-wrap: anywhere;
+}
+.entries .formatted {
+  font-size: 15px;
+  line-height: 22px;
+}
+.formatted :where(p, h3, h4, h5, h6, ul, ol, blockquote, hr) {
+  margin: 0;
+}
+.formatted :is(p, h3, h4, h5, h6) {
+  white-space: pre-wrap;
+}
+.formatted > * + *,
+.formatted :is(li:not(.numbered), .numbered > div, blockquote) > :not(.hidden) + * {
+  margin-top: 10px;
+}
+.formatted :is(h3, h4, h5, h6) {
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+}
+.formatted h3 {
+  font-size: 17px;
+  line-height: 24px;
+}
+.formatted :is(h3, h4, h5, h6, hr):not(:first-child) {
+  margin-top: 16px;
+}
+.formatted :is(h3, h4, h5, h6) + :not(h3, h4, h5, h6, hr) {
+  margin-top: 6px;
+}
+.formatted hr + * {
+  margin-top: 16px;
+}
+/* Nothing around a link changes the direction of its text or of its address. */
+.formatted :is(.outside, .outside a, .address) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.formatted strong {
+  font-weight: 650;
+}
+.formatted :is(ul, ol) {
+  padding-left: 22px;
+  list-style: disc;
+}
+.formatted ol {
+  padding-left: 0;
+  list-style: none;
+}
+.formatted :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) {
+  padding-left: 0;
+}
+.formatted li + li,
+.formatted :is(li:not(.numbered), .numbered > div) > :not(.hidden) + :is(ul, ol) {
+  margin-top: 4px;
+}
+.formatted li::marker,
+.formatted .number {
+  color: var(--quiet);
+}
+.formatted .numbered {
+  display: grid;
+  grid-template-columns: minmax(16px, auto) minmax(0, 1fr);
+  column-gap: 6px;
+}
+.formatted .number {
+  font-variant-numeric: tabular-nums;
+}
+.formatted .task {
+  position: relative;
+  list-style: none;
+}
+.formatted .task::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: -22px;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1.5px var(--quiet);
+  color: var(--bubble);
+  font: 700 10px/14px system-ui;
+  text-align: center;
+}
+.formatted .isDone::before {
+  content: "✓" / "";
+  background: var(--quiet);
+}
+.formatted blockquote {
+  padding-left: 12px;
+  border-left: 2px solid var(--on);
+  color: var(--quiet);
+}
+.formatted hr {
+  height: 1px;
+  border: 0;
+  background: var(--on);
+}
+.formatted code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--chosen);
+  font: 13px/20px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.formatted a {
+  color: inherit;
+  text-decoration: underline var(--quiet);
+  text-underline-offset: 3px;
+}
+.formatted a:hover {
+  text-decoration-color: currentColor;
+}
+.formatted .address {
+  color: var(--quiet);
+  font-size: 13px;
+}
+.formatted .more {
+  min-width: 24px;
+  min-height: 24px;
+  margin: -1px 0 -1px 3px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--chosen);
+}
+.formatted .more:hover,
+.codeBlock .copy:hover {
+  background: var(--on);
+}
+.formatted .mention {
+  display: inline;
+  background: var(--chosen);
+  text-align: left;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.codeBlock {
+  display: grid;
+  grid-template: "language copy" 32px "code code" auto / minmax(0, 1fr) auto;
+  align-items: center;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--chosen);
+}
+.codeBlock .language {
+  grid-area: language;
+  padding-left: 12px;
+  overflow: hidden;
+  color: var(--quiet);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.codeBlock .code {
+  grid-area: code;
+  padding: 0 12px 12px;
+}
+.codeBlock.isOneLine {
+  grid-template: "code copy" auto / minmax(0, 1fr) auto;
+}
+.codeBlock.isOneLine .code {
+  padding: 8px 12px;
+}
+.codeBlock pre {
+  width: max-content;
+  min-width: 100%;
+  margin: 0;
+}
+.codeBlock code {
+  display: block;
+  padding: 0;
+  background: none;
+  white-space: pre;
+  overflow-wrap: normal;
+  tab-size: 2;
+}
+.codeBlock .copy {
+  grid-area: copy;
+  width: 84px;
+  min-height: 24px;
+  text-align: right;
+  margin-right: 4px;
+  padding: 0 8px;
+  border-radius: 12px;
+  background: none;
+  font-size: 12px;
+  line-height: 24px;
+}
+.codeBlock .code,
+.tableBox {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--on) transparent;
+}
+.codeBlock .code:focus-visible {
+  outline-offset: -2px;
+}
+.tableBox table {
+  width: max-content;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 20px;
+}
+.tableBox :is(th, td) {
+  min-width: 64px;
+  max-width: 280px;
+  padding: 6px 16px 6px 0;
+  border-bottom: 1px solid var(--on);
+  text-align: left;
+  vertical-align: top;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.tableBox :is(th, td):last-child {
+  padding-right: 0;
+}
+.tableBox tr:last-child td {
+  border-bottom: 0;
+}
+.tableBox th {
+  color: var(--quiet);
+  font-weight: 600;
+}
+.tableBox .center {
+  text-align: center;
+}
+.tableBox .end {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .theirs {
@@ -2192,7 +2429,7 @@ button.cap {
 .bubble {
   box-sizing: border-box;
   min-width: 0;
-  max-width: 540px;
+  max-width: min(540px, 100%);
   padding: 10px 16px;
   border-radius: 20px;
   background: var(--bubble);
@@ -2214,7 +2451,7 @@ button.cap {
 
 .said.user .bubble,
 .waitingOne.hasArrived .bubble {
-  max-width: 480px;
+  max-width: min(480px, 100%);
   color: var(--on-bot);
   background: var(--bot);
 }
