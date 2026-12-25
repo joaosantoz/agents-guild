@@ -34,6 +34,10 @@ test("the key and Close stay while the card scrolls, and a field that gets the f
   await opened(page).evaluate((dialog) => dialog.scrollTo(0, dialog.scrollHeight));
   await expect.poll(top).toBe(before);
   const title = opened(page).getByRole("textbox", { name: "Title" });
+  // Only a little of the field is under the header, so the browser scrolls only if the room of the header is kept.
+  await opened(page).evaluate((dialog) => dialog.scrollTo(0, 0));
+  const start = await title.boundingBox();
+  await opened(page).evaluate((dialog, by) => dialog.scrollTo(0, by), (start?.y ?? 0) - (before ?? 0) - 10);
   await title.focus();
   const under = (await header.boundingBox()) ?? { y: 0, height: 0 };
   expect((await title.boundingBox())?.y).toBeGreaterThanOrEqual(under.y + under.height);
@@ -45,4 +49,18 @@ test("the look of the open card doesn't reach a dialog that opens from it", asyn
   const dialog = page.locator("dialog.checkDialog");
   await expect(dialog.locator("label").first()).toHaveCSS("font-size", "13px");
   await expect(opened(page).locator("label").first()).toHaveCSS("font-size", "12px");
+});
+
+test("a button of Work that isn't the main one changes its color under the pointer", async ({ page, team }) => {
+  const project = await team.project("website", "WEB");
+  await team.failedCheck(project, await team.bot(project, "maple"), "Paint the button", "one test failed");
+  await team.open();
+  await page.getByRole("button", { name: "Board" }).click();
+  await page.locator(".board button.card").click();
+  const button = opened(page).getByRole("button", { name: "Run the Check again" });
+  const color = () => button.evaluate((element) => getComputedStyle(element).backgroundColor);
+  await expect(button).toBeEnabled();
+  const atRest = await color();
+  await button.hover();
+  await expect.poll(color).not.toBe(atRest);
 });

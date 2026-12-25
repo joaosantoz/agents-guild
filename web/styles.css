@@ -1187,6 +1187,16 @@ dialog.opened {
     background: var(--hover);
   }
 
+  @media (hover: hover) {
+    :scope > .work .actions button:not(.main):hover:not(:disabled) {
+      background: var(--on);
+    }
+  }
+
+  :scope > .work .actions button:not(.main):active:not(:disabled) {
+    background: var(--on);
+  }
+
   :scope > .work textarea {
     background: var(--float);
   }
