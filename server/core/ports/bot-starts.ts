@@ -2,7 +2,8 @@ import type { StartView } from "./board.ts";
 
 export const mostStartsInADay = 20;
 
-export type EndedRun = { readonly state: string; readonly endedBy: string; readonly reason: string | null; readonly isStartedByUser: boolean; readonly startChange: number | null };
+// `hasBegun` is false for a wait for other cards that ended before the bot received anything.
+export type EndedRun = { readonly state: string; readonly endedBy: string; readonly reason: string | null; readonly isStartedByUser: boolean; readonly hasBegun: boolean; readonly startChange: number | null };
 
 export type BotStartView = StartView & {
   readonly starter: number;

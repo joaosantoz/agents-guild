@@ -48,6 +48,7 @@ export type CommandCardChange = {
   readonly value: string | null;
   readonly reason: string | null;
   readonly createdAtMilliseconds: number;
+  readonly startedBy?: string;
 };
 
 export type CommandCard = Omit<CommandCardLine, "approval"> & {
@@ -92,6 +93,7 @@ export type CardChangeView = {
   readonly reason: string | null;
   readonly createdAtMilliseconds: number;
   readonly runBot?: number;
+  readonly startedBy?: number;
 };
 
 type CardShared = {
