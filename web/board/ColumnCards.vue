@@ -2,6 +2,7 @@
 import { computed, onUnmounted, ref } from "vue";
 import type { CardLineView } from "../../contract/board.ts";
 import { authorName, type Names } from "./text.ts";
+import { waitLineText } from "./wait-text.ts";
 import { lineText } from "./work.ts";
 
 const { lines, visible, prefix, botName, epicNames } = defineProps<{ readonly lines: readonly CardLineView[]; readonly visible: ReadonlySet<number>; readonly prefix: string; readonly botName: Names; readonly epicNames: ReadonlyMap<number, string> }>();
@@ -17,7 +18,7 @@ const emit = defineEmits<{
 const now = ref(Date.now());
 const clock = setInterval(() => (now.value = Date.now()), 10_000);
 onUnmounted(() => clearInterval(clock));
-const texts = computed(() => new Map(lines.map(({ number, work }) => [number, lineText(work, now.value)])));
+const texts = computed(() => new Map(lines.map(({ number, work }) => [number, waitLineText(work, prefix) ?? lineText(work, now.value)])));
 
 const namesOf = ({ bot, approval }: CardLineView) => `${bot === null ? "" : botName(bot)} ${approval ? authorName(approval.author, botName) : ""}`;
 const epicOf = ({ epic }: CardLineView) => (epic === null ? undefined : epicNames.get(epic));

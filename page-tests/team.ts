@@ -110,6 +110,17 @@ export function teamOf(page: Page, folder: string, url: string) {
       database.exec("commit");
       database.close();
     },
+    // The second card is started, and waits for the first.
+    waitingCard: async (project: number, bot: number, first: string, second: string): Promise<{ readonly removeFirst: () => Promise<void> }> => {
+      const create = async (title: string): Promise<number> => (await post(`board/${project}/cards`, { id: randomUUID(), title, details: "", doneWhen: "", priority: null, cardKind: null, bot })).card.number;
+      const [waited, number] = [await create(first), await create(second)];
+      const at = `board/${project}/cards/${number}`;
+      await post(`${at}/waits/add`, { version: 1, card: waited });
+      const { card, history } = await (await page.request.get(`${origin}/api/${at}`, { headers })).json();
+      const { source, id } = history.at(-1);
+      await post(`${at}/start`, { request: randomUUID(), version: card.version, lastLine: { source, id }, check: null, missing: null });
+      return { removeFirst: () => post(`board/${project}/cards/${waited}/remove`, { version: 1 }) };
+    },
     saveCheck: async (project: number, card: number, command: string): Promise<void> => {
       const at = `board/${project}/cards/${card}/check`;
       const { check, place } = await (await page.request.get(`${origin}/api/${at}`, { headers })).json();
@@ -145,6 +156,8 @@ export const test = base.extend<{ readonly team: Team }>({
     page.on("pageerror", ({ message }) => problems.push(message));
     const server = await startServer(folder);
     await use(teamOf(page, folder, server.url));
+    // The page still reads while the server stops, and a route that a test changed would fail the test without an answer.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     await server.stop();
     rmSync(folder, { recursive: true, force: true });
     if (testInfo.status !== testInfo.expectedStatus) console.log(`The server of "${testInfo.title}" wrote:\n${server.log()}`);

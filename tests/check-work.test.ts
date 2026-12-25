@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import type { CardWork, LineWork } from "../contract/work.ts";
 import { announced, createBoardPage } from "../server/core/team/board-page.ts";
+import { createCardWaits } from "../server/core/team/card-waits.ts";
 import { checkText, lineText } from "../web/board/check-text.ts";
 import { cardKey, checking, failedWith, passed } from "./check-world.ts";
 import { complete } from "./delivering-world.ts";
@@ -13,8 +14,8 @@ type WorkOf<Work extends CardWork, Kind> = Work extends unknown ? (Kind extends 
 async function seen(context: TestContext, cards = 1) {
   const world = await checking(context, cards);
   const page = () => {
-    const { board, boardPage, works, store } = world.team();
-    return createBoardPage({ team: "/t/bin/team", store: announced(board, () => undefined), works, viewOf: () => ({ kind: "known", total: 0, keys: [], works: [] }), onMessage: () => undefined, identityOf: world.identityOf, command: { path: "/bin", limitMilliseconds }, pageStore: boardPage, projects: store.projects, botsOf: store.bots, now: () => world.clock.now });
+    const { board, boardPage, works, waits, store } = world.team();
+    return createBoardPage({ team: "/t/bin/team", store: announced(board, () => undefined), works, waits: createCardWaits({ board, store: waits, onChange: () => undefined, now: () => world.clock.now }), viewOf: () => ({ kind: "known", total: 0, keys: [], works: [] }), onMessage: () => undefined, identityOf: world.identityOf, command: { path: "/bin", limitMilliseconds }, pageStore: boardPage, projects: store.projects, botsOf: store.bots, now: () => world.clock.now });
   };
   const work = (number = 1): CardWork | null => page().open(cardKey(number))?.work ?? null;
   const line = (number = 1): LineWork | null => page().list(1, 20)?.lines.find((one) => one.number === number)?.work ?? null;

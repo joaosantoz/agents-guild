@@ -1,7 +1,7 @@
 import type { CardChangeView, CardDetailsView } from "../../contract/board.ts";
 import type { WaitReason } from "../../contract/queue.ts";
 import type { BotView } from "../../contract/team.ts";
-import type { BotState, CardWork, CheckState, EndState, LineWork, RunMessage, Work } from "../../contract/work.ts";
+import type { BotState, CardWork, CheckState, EndState, LineWork, RunMessage, WaitState, Work } from "../../contract/work.ts";
 import { elapsedText } from "../agents/rows.ts";
 import { lineOf, type WorkLine } from "../team/background.ts";
 import { timeText, waitText } from "../team/queue-text.ts";
@@ -52,13 +52,17 @@ export function lineText(work: LineWork | null, now: number): LineText | null {
 }
 
 const isOfCheck = (work: CardWork): work is Work & CheckState => work.kind === "afterFailedCheck" || openChecks.includes(work.kind) || endedChecks.includes(work.kind);
+const waitsForOthers = (work: CardWork | null): boolean => work?.kind === "waitsForCards" || work?.kind === "waitedCardRemoved";
+const isOfWait = (work: CardWork): work is Work & WaitState => waitsForOthers(work) || work.kind === "waitEnded";
 const isOpen = (work: BotWork): work is OpenWork => openKinds.includes(work.kind);
 
 // The part of the bot, without its Check. After a Check that failed, the bot has the card again.
 export function workOfBot(work: CardWork | null): BotWork | null {
   if (work?.kind === "afterFailedCheck") return { run: work.run, delivery: work.delivery, bot: work.bot, ...work.now };
-  return work && !isOfCheck(work) ? work : null;
+  return work && !isOfCheck(work) && !isOfWait(work) ? work : null;
 }
+
+export const canCancel = (work: CardWork | null): boolean => waitsForOthers(work) || (work?.kind === "waitsForBot" && work.canCancel);
 
 export function openWork(work: CardWork | null): OpenWork | null {
   const ofBot = workOfBot(work);
@@ -68,7 +72,7 @@ export function openWork(work: CardWork | null): OpenWork | null {
 export const isCheckRunning = (work: CardWork | null): boolean => work !== null && runningChecks.includes(work.kind);
 // The Check ended without passing, and the user decides how to go on.
 export const isCheckPending = (work: CardWork | null): boolean => work !== null && pendingChecks.includes(work.kind);
-export const isRunGoingOn = (work: CardWork | null): boolean => openWork(work) !== null || isCheckRunning(work);
+export const isRunGoingOn = (work: CardWork | null): boolean => openWork(work) !== null || isCheckRunning(work) || waitsForOthers(work);
 
 export function questionOf(work: CardWork | null): (NeedsUser & { readonly key: string }) | null {
   const open = openWork(work);
@@ -127,7 +131,7 @@ export function stepOf({ place, bot }: Pick<CardDetailsView, "place" | "bot">, w
   if (isRunGoingOn(work)) return null;
   if (bot !== null && bot !== work.bot.id) return "Start";
   if (place === "done") return "Send back";
-  return work.kind === "done" || endedChecks.includes(work.kind) ? "Start" : "Try again";
+  return work.kind === "done" || work.kind === "waitEnded" || endedChecks.includes(work.kind) ? "Start" : "Try again";
 }
 
 function checkSeenIn(work: CardWork | null): number | null {
@@ -188,6 +192,7 @@ export function changeBotText(work: CardWork | null): string | null {
 }
 
 export function removalText(work: CardWork | null): string | null {
+  if (work && waitsForOthers(work)) return `${work.bot.name} won't receive it.`;
   const open = openWork(work);
   if (!open) return null;
   if (open.kind === "waitsForBot") return `${open.bot.name} won't receive it.`;

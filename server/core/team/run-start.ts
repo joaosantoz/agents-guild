@@ -4,6 +4,7 @@ import { withPlainLines } from "../text.ts";
 import type { SavedCheck } from "../ports/card-checks.ts";
 import { type RunEnd, runReasons } from "../ports/runs.ts";
 import { stateOfCheck } from "./card-checks.ts";
+import { stateOfWaited } from "./card-waits.ts";
 import { runText } from "./run-text.ts";
 
 export type StartRequest = { readonly request: string; readonly version: number; readonly lastLine: LineKey; readonly check: number | null; readonly missing: string | null };
@@ -30,10 +31,11 @@ export function decideStart(view: StartView, { version, lastLine, check, missing
 
   const said = missing === null ? [] : [comment(withPlainLines(missing))];
   const approval = approved(view);
-  const isMoving = card.place !== "doing";
+  const waits = !view.waitsFor.every((waited) => stateOfWaited(waited).state === "done");
+  const isMoving = !waits && card.place !== "doing";
   const changes = [
     ...said,
-    ...(card.isFixed ? [{ field: "fixed", previous: "true", value: "false" } as const] : []),
+    ...(card.isFixed && !waits ? [{ field: "fixed", previous: "true", value: "false" } as const] : []),
     ...(isMoving ? [{ field: "place", previous: card.place, value: "doing" } as const] : []),
     ...(approval.kind === "write" ? approval.changes : []),
   ];
@@ -41,12 +43,12 @@ export function decideStart(view: StartView, { version, lastLine, check, missing
   const text = runText({ team, key: `${cardPrefix}-${card.number}`, run: nextRun, card, history: [...history, ...toRead], nameOf, needsLastComment: missing !== null, lastCheck: view.lastCheck });
   if (text === null) return { kind: "cardTooLong" };
   const write = written(card, changes, {
-    card: { ...valuesOf(card), place: "doing", isFixed: false },
+    card: waits ? valuesOf(card) : { ...valuesOf(card), place: "doing", isFixed: false },
     approval: approval.kind === "write" ? "given" : "kept",
     order: isMoving ? [...column("doing").map(({ number }) => number), card.number] : null,
     run: run && { run: run.id, end: startedAgain },
   });
-  return { kind: "startRun", write, bot: card.bot, check, text };
+  return { kind: "startRun", write, bot: card.bot, check, text, waits };
 }
 
 export function decideCancel({ card, column, left }: CancelView): CardWrite | null {
@@ -58,7 +60,7 @@ export function decideCancel({ card, column, left }: CancelView): CardWrite | nu
   return written(
     card,
     [...(isMoving ? [{ field: "place", previous: card.place, value: left.place } as const] : []), ...(isFixing ? [{ field: "fixed", previous: "false", value: "true" } as const] : [])],
-    { card: { ...valuesOf(card), place: left.place, isFixed: card.isFixed || left.wasFixed }, order: isMoving ? others.toSpliced(index, 0, card.number) : null },
+    { card: { ...valuesOf(card), place: left.place, isFixed: card.isFixed || left.wasFixed }, order: isMoving ? others.toSpliced(index, 0, card.number) : null, isReturn: isMoving },
   );
 }
 

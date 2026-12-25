@@ -40,7 +40,7 @@ async function teamWithCards(context: TestContext, cards = 4) {
   const stopWaiting = (card: number, other: number) => waits.remove(key(card), { version: version(card), card: other }).kind;
   const confirm = (card: number) => waits.confirmDone(key(card), version(card)).kind;
   const ask = (number: number, request: CardRequest, caller = user) => board.change(caller, key(number), version(number), request).kind;
-  const listOf = (number: number) => waits.waitsFor(key(number)).map((card) => `${card.number} ${card.state}`);
+  const listOf = (number: number) => waits.open(key(number)).waitsFor.map((card) => `${card.number} ${card.state}`);
   const history = (number: number) => team.board.history(key(number)).map((line) => changeText(line, () => "maple"));
   return { team, path, board, waits, changes, version, waitFor, stopWaiting, confirm, ask, listOf, history, add };
 }
@@ -48,11 +48,11 @@ async function teamWithCards(context: TestContext, cards = 4) {
 test("a card waits for others in the order in which they were added, and each change is of the version that the user saw", async (context) => {
   const { waits, waitFor, stopWaiting, listOf, version, changes, history } = await teamWithCards(context);
   assert.deepEqual([waitFor(1, 3), waitFor(1, 2), listOf(1), version(1), changes.length], ["changed", "changed", ["3 missing", "2 missing"], 3, 2]);
-  assert.deepEqual(waits.waitsFor(key(1))[0], { number: 3, title: "Example", version: 1, state: "missing", place: "backlog" });
+  assert.deepEqual(waits.open(key(1)).waitsFor[0], { number: 3, title: "Example", version: 1, startsIfRemoved: false, state: "missing", place: "backlog" });
   assert.deepEqual([waits.add(key(1), { version: 2, card: 4 }).kind, waits.remove(key(1), { version: 2, card: 3 }).kind, changes.length], ["stale", "stale", 2]);
   assert.deepEqual([stopWaiting(1, 3), stopWaiting(1, 3), listOf(1)], ["changed", "waitedNotFound", ["2 missing"]]);
   assert.deepEqual([waitFor(1, 3), listOf(1)], ["changed", ["2 missing", "3 missing"]]);
-  assert.deepEqual(history(1).slice(1), ["You added ONE-3 to the cards that it waits for", "You added ONE-2 to the cards that it waits for", "You took ONE-3 out of the cards that it waits for", "You added ONE-3 to the cards that it waits for"]);
+  assert.deepEqual(history(1).slice(1), ["You made it wait for ONE-3", "You made it wait for ONE-2", "You stopped it from waiting for ONE-3", "You made it wait for ONE-3"]);
 });
 
 test("a card doesn't wait for itself, twice for the same one, for one that isn't there or for one of another project", async (context) => {
@@ -102,7 +102,7 @@ test("a Done of the user or of a result counts, and the one of a bot waits for t
   ask(3, move("done"), maple);
   ask(4, move("done"), maple);
   writeIn(path, "update card_change set author = 'app', author_bot = null where card = 4 and field = 'place'");
-  assert.deepEqual([listOf(1), waits.waitsFor(key(1))[1]], [["2 done", "3 toConfirm", "4 done"], { number: 3, title: "Example", version: 2, state: "toConfirm", doneBy: 1 }]);
+  assert.deepEqual([listOf(1), waits.open(key(1)).waitsFor[1]], [["2 done", "3 toConfirm", "4 done"], { number: 3, title: "Example", version: 2, startsIfRemoved: false, state: "toConfirm", doneBy: 1, startsIfConfirmed: [] }]);
   const before = changes.length;
   assert.deepEqual([confirm(3), listOf(1)[1], changes.length - before, history(3).at(-1)], ["changed", "3 done", 1, "You confirmed that it is done"]);
   assert.deepEqual([confirm(3), confirm(2), rowsIn(path, "select count(*) from done_confirmation").flat()], ["changed", "changed", [1]]);
@@ -139,7 +139,7 @@ test("the lines keep their order in the history, although the clock goes back", 
   confirm(1);
   board.putInEpic(user, key(1), 1);
   waitFor(1, 3);
-  assert.deepEqual(history(1).slice(2), ["You added ONE-2 to the cards that it waits for", "You confirmed that it is done", "You put it in the epic Invoices", "You added ONE-3 to the cards that it waits for"]);
+  assert.deepEqual(history(1).slice(2), ["You made it wait for ONE-2", "You confirmed that it is done", "You put it in the epic Invoices", "You made it wait for ONE-3"]);
   assert.deepEqual(rowsIn(path, "select step from card_wait_change union all select step from done_confirmation union all select step from card_epic_change order by step").flat(), [1, 2, 3, 4]);
 });
 
@@ -150,7 +150,7 @@ test("a bot reads the lines in the history, and its command to the board can't w
   stopWaiting(1, 2);
   const answer = command(1, { kind: "showCard", card: "1" });
   const text = answer && answer.kind !== "refused" ? boardText(answer) : assert.fail();
-  assert.match(text, /user added ONE-2 to the cards that it waits for\n.*user took ONE-2 out of the cards that it waits for$/);
+  assert.match(text, /user made it wait for ONE-2\n.*user stopped it from waiting for ONE-2$/);
   const asked = { kind: "editCard", card: "1", version: 3, title: "Other", waitsFor: ["2"], card_wait: "2" } as const;
   assert.deepEqual([command(1, asked)?.kind, listOf(1)], ["cardSaved", []]);
 });
