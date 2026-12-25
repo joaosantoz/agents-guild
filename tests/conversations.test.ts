@@ -5,9 +5,11 @@ import files from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { receivedIn } from "../server/core/team/received.ts";
+import { textToSend } from "../server/core/team/text.ts";
 import { turnOf } from "../server/core/team/turn.ts";
 import { claude, claudeLine, devin, droid, droidLine, entriesOf, filesOf, fixture, header, type Line, short, since, text, time, world } from "./conversation-kinds.ts";
 
@@ -316,4 +318,42 @@ test("a conversation exists only as a file of that folder", async (context) => {
   assert.equal(await conversations.exists(folder, "one"), true);
   assert.equal(await conversations.exists(`${folder}-other`, "one"), false);
   await assert.rejects(conversations.exists(folder, "../one"));
+});
+
+const pasted = (value: string, id = "4cc9") => `\n\n<pasted_content id="${id}">\n${value}\n</pasted_content id="${id}">\n`;
+const receivedBy = async (context: TestContext, value: string) => short(await entriesOf(context, claude, [claude.received(value)]));
+
+test("Claude Code: a message that it saved as pasted is found, read and ended without the marks", async (context) => {
+  const { write, conversations, folder } = world(context, claude);
+  const written = textToSend("line 1\nline 2", { mark: "one", from: "user" });
+  write("one", [claude.received(pasted(written)), ...claude.reply("answer")]);
+  assert.equal((await conversations.find(folder, "one", since))?.position.startsWith("0:"), true);
+  const { entries } = await conversations.read(folder, "one", null);
+  assert.deepEqual(short(entries), [`received ${written}`, "reply answer", "ended complete"]);
+  assert.deepEqual(short((await conversations.readPage(folder, "one", null, "back")).entries), short(entries));
+  assert.deepEqual(turnOf(entries, "one", true), { kind: "finished", answer: "answer" });
+  const sent = { mark: "one", kind: "message", text: "line 1\nline 2", author: { kind: "user" }, delivery: 1, message: 1, room: null, state: "finished", parts: null } as const;
+  const [entry] = entries;
+  assert.deepEqual(receivedIn(entry?.kind === "received" ? entry.text : "", () => [sent]), [{ text: sent.text, sent }]);
+});
+
+test("Claude Code: what was typed around a pasted text stays, and each pasted text loses its own marks", async (context) => {
+  assert.deepEqual(await receivedBy(context, `before${pasted("one\ntwo")}between${pasted("three")}after`), ["received before\n\none\ntwo\nbetween\n\nthree\nafter"]);
+  assert.deepEqual(await receivedBy(context, pasted("  one\n\ntwo")), ["received   one\n\ntwo"]);
+});
+
+test("Claude Code: a message that waited in its queue loses the marks too", async (context) => {
+  const line = { type: "attachment", uuid: "u", timestamp: time(5), attachment: { type: "queued_command", prompt: pasted(header("one")), origin: { kind: "human" } } };
+  assert.deepEqual(short(await entriesOf(context, claude, [line])), [`received ${header("one")}`]);
+});
+
+test("Claude Code: words of the user that look like the marks stay", async (context) => {
+  const open = '<pasted_content id="4cc9">';
+  const close = '</pasted_content id="4cc9">';
+  for (const value of [`${open}\none`, `one\n${close}`, `${close}\none\n${open}`, `${open}\none\n</pasted_content id="5af0">`, `${open}\none\n</pasted_content>`, `see ${open}\none\n${close}`, `${open} here\none\n${close}`, `${open}\none\n${close} here`, `${open}\none\n ${close}`]) {
+    assert.deepEqual(await receivedBy(context, value), [`received ${value}`]);
+  }
+  const other = pasted("one", "5af0").trim();
+  assert.deepEqual(await receivedBy(context, pasted(other)), [`received ${other}`]);
+  assert.deepEqual(await receivedBy(context, `<pasted_content id="x">\nmine${pasted("one")}`), ['received <pasted_content id="x">\nmine\n\none']);
 });
