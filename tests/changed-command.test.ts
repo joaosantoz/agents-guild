@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { suite, test, type TestContext } from "node:test";
@@ -30,15 +30,25 @@ function repository(context: TestContext) {
   git("add", ".");
   git("commit", "--quiet", "--message=first");
   git("update-ref", "refs/remotes/origin/main", "HEAD");
-  const run = (...files: readonly string[]) =>
+  const run = (...files: readonly string[]) => stoppedAt(".local/never", ...files);
+  const stoppedAt = (text: string, ...files: readonly string[]) =>
     new Promise<{ code: number | null; answer: string }>((resolve) => {
       const { NODE_TEST_CONTEXT: _, ...environment } = process.env;
       const child = spawn(process.execPath, [join(folder, "scripts/changed.ts"), ...files], { cwd: folder, env: environment, stdio: ["ignore", "pipe", "pipe"] });
       let answer = "";
       [child.stdout, child.stderr].forEach((stream) => stream.on("data", (data) => void (answer += data)));
-      child.on("close", (code) => resolve({ code, answer }));
+      const look = setInterval(() => {
+        if (!existsSync(join(folder, text))) return;
+        clearInterval(look);
+        child.kill("SIGTERM");
+      }, 20);
+      child.on("close", (code) => {
+        clearInterval(look);
+        resolve({ code, answer });
+      });
     });
-  return { write, run, whole: () => readFileSync(join(folder, ".local/changed.txt"), "utf8") };
+  const exists = (path: string) => existsSync(join(folder, path));
+  return { write, run, stoppedAt, exists, whole: () => readFileSync(join(folder, ".local/changed.txt"), "utf8") };
 }
 
 suite("npm run changed", { concurrency: 3, timeout: 60_000 }, () => {
@@ -80,6 +90,18 @@ suite("npm run changed", { concurrency: 3, timeout: 60_000 }, () => {
     assert.match(answer, /^failed: tests\n0 tests passed[^]*nothing was tested/);
     assert.equal(code, 1);
   });
+
+  for (const [moment, file] of [["before the tests", ".local/changed.txt"], ["during a test", "started"]] as const) {
+    test(`a run that is stopped ${moment} fails, says it and ends its test`, async (context) => {
+      const { write, stoppedAt, exists } = repository(context);
+      write("tests/value.test.ts", `import { writeFileSync } from "node:fs";\nimport test from "node:test";\ntest("slow", async () => {\n  writeFileSync("started", "");\n  await new Promise((resolve) => setTimeout(resolve, 4000));\n  writeFileSync("ended", "");\n});\n`);
+      const { code, answer } = await stoppedAt(file);
+      assert.match(answer, /^failed: [^]*^tests: Stopped before the end$/m);
+      assert.equal(code, 1);
+      await new Promise((resolve) => setTimeout(resolve, 4500));
+      assert.equal(exists("ended"), false);
+    });
+  }
 
   test("the files that are named take the place of the choice, and a name that isn't a test file runs nothing", async (context) => {
     const { write, run } = repository(context);

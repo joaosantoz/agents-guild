@@ -54,10 +54,10 @@ export async function runTests(root: string, files: readonly string[], whole: Wr
   });
   const empty = files.filter((file) => !tests.some(({ test }) => test.file === `${root}${file}`) && !failures.some(({ test }) => test.file === `${root}${file}`));
   const all = [
+    ...(signal.aborted ? ["Stopped before the end"] : []),
     ...problems,
     ...empty.map((file) => `${file} has no test`),
     ...(ran.length === 0 && problems.length + empty.length === 0 ? ["Every test was skipped or left out, so nothing was tested"] : []),
-    ...(signal.aborted ? ["Stopped before the end"] : []),
   ];
   const skipped = tests.filter(isSkipped);
   const real = skipped.filter(({ test }) => isReal(test.name)).length;
