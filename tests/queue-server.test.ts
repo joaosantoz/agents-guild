@@ -216,7 +216,7 @@ test("real hc: a started card reaches Done on an open page, and a bot that says 
   const checkOf = async (number: number) => {
     const { place } = (await ask(`/cards/${number}/check`)) as CheckAnswer;
     assert.ok(place.kind === "folder");
-    const { check } = (await ask(`/cards/${number}/check/save`, { command: `test -e '${folder}/tried' || { touch '${folder}/tried'; exit 1; }`, folderIdentity: place.identity, seen: null, isTeamDataConfirmed: true })) as CheckAnswer;
+    const { check } = (await ask(`/cards/${number}/check/save`, { command: `test -e '${folder}/tried' || { touch '${folder}/tried'; exit 1; }`, folderIdentity: place.identity, seen: null, isTeamDataConfirmed: true, allowsWorktree: false })) as CheckAnswer;
     return check?.id ?? null;
   };
   const titles = ["loud card", "silent card"];
