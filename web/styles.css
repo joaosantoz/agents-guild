@@ -3164,7 +3164,7 @@ button.cap {
     text-align: left;
   }
 
-  .answers .why:empty {
+  .answers .why:not(:has(> :not(:empty))) {
     display: none;
   }
 

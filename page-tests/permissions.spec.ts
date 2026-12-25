@@ -75,7 +75,7 @@ test("the whole command is shown with its lines, and one press answers it once, 
   await expect(box(page)).toContainText("Runs outside the sandbox.");
   await expect(allow(page)).toBeEnabled();
   await allow(page).dblclick();
-  await expect(box(page)).toContainText("Allowing…");
+  await expect(box(page).getByRole("status").filter({ hasText: "Allowing…" })).toBeVisible();
   await expect(allow(page)).toHaveCount(0);
   await expect(box(page)).not.toContainText("You allowed");
   expect(presses).toEqual([{ request: one, input: content.input, decision: "allow" }]);
@@ -89,6 +89,8 @@ test("a long command has to be read to its end before the buttons work", async (
   const { show, presses } = await withPermissions(page, team);
   await show({ open: openOf(one) }, contentOf(one, long));
   await expect(box(page)).toContainText(/Read to the end to answer\. 2\d more lines\./);
+  await expect(allow(page)).toHaveAccessibleDescription(/^Read to the end to answer/);
+  await expect(box(page).getByRole("status").filter({ hasText: "Read to the end" })).toHaveCount(0);
   await page.waitForTimeout(700);
   await expect(allow(page)).toBeDisabled();
   await expect(deny(page)).toBeDisabled();

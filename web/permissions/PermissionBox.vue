@@ -29,6 +29,10 @@ const linesBelow = ref(0);
 const isReady = ref(false);
 const foot = computed(() => open.value && footOf(open.value, { attempt: model.attempt.value, isConnected, isRead: reading.value?.isReadToEnd ?? false, linesBelow: linesBelow.value, isReady: isReady.value, now }));
 
+const footText = computed(() => (reading.value && !reading.value.content ? "" : (foot.value?.text ?? "")));
+// Its number changes with each step of the scroll, so a screen reader hears it only on the buttons.
+const isToRead = computed(() => isConnected && foot.value?.buttons === "off" && !reading.value?.isReadToEnd);
+
 watch(() => bot.permissions, ({ open: next }) => model.follow(next), { immediate: true });
 
 let cancelReady: () => void = () => {};
@@ -137,7 +141,7 @@ defineExpose({ focus: () => title.value?.focus() });
         <p v-else-if="reading" class="aside quiet">Reading the command…</p>
         <div class="answers">
           <button v-if="hasTerminal" type="button" class="toTerminal" @click="emit('openTerminal')">Terminal</button>
-          <p :id="`${about}-why`" class="why" role="status" :class="{ problem: foot?.isWarning }">{{ reading?.problem || (reading && !reading.content) ? "" : foot?.text }}</p>
+          <p :id="`${about}-why`" class="why" :class="{ problem: footText && foot?.isWarning }"><span v-if="isToRead">{{ footText }}</span><span role="status">{{ isToRead ? "" : footText }}</span></p>
           <button v-if="reading?.problem" type="button" @click="model.readAgain()">Try again</button>
           <template v-else-if="foot?.buttons && reading?.content">
             <button type="button" class="decision" :disabled="foot.buttons === 'off'" :aria-describedby="`${about}-why`" @keydown="press" @click="answer(open.request, 'deny')">Deny</button>
