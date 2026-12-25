@@ -18,6 +18,8 @@ const texts: Readonly<Record<Exclude<WaitReason["kind"], "terminal" | "boxMayHav
   pairHeld: "you two wrote too many messages, and the user decides when they go on",
 };
 
+export const endedText = "its turn ended, but its terminal still shows it as working";
+
 export function waitText(reason: WaitReason): string {
   if (reason.kind === "boxMayHaveText") return "its message box may have text, and the user has to look at it";
   return reason.kind === "terminal" ? "its terminal can't receive messages now" : texts[reason.kind];

@@ -3,6 +3,7 @@ import test, { type TestContext } from "node:test";
 import type { SavedTroubles, UserCall } from "../server/core/ports/inbox.ts";
 import { createInboxLines, linesOf, longestShown, type TeamSeen } from "../server/core/team/inbox-lines.ts";
 import type { BotQueue } from "../server/core/team/team-queue.ts";
+import { endedText } from "../server/core/team/wait-text.ts";
 import { createInboxReader } from "../server/http/inbox.ts";
 import { deliveringWorld, failed, interrupted } from "./delivering-world.ts";
 
@@ -91,6 +92,13 @@ test("a long wait has its own line only when no other line tells its reason", ()
   const pairs = [{ bot: 2, other: 1, sinceMilliseconds: 1 }];
   assert.deepEqual(kinds({ troubles: { ...late(8), pairs }, queue: waiting({ kind: "pairHeld", sinceMilliseconds: 1 }) }), ["pair"]);
   assert.deepEqual(kinds({ troubles: { ...late(8), ended: [ended(3, { state: "failed" })] }, queue: waiting({ kind: "twoFailedTurns" }) }), ["failed"]);
+});
+
+const whyWaits = (kind: "working" | "inAnotherTurn" | "botStarting", hasEnded: boolean) => lines({ troubles: late(8), queue: waiting({ kind }), hasEnded: (id) => hasEnded && id === 1 }).map((line) => line.kind === "waits" && line.why);
+
+test("a long wait for a bot whose turn ended says so, and any other reason stays", () => {
+  assert.deepEqual([whyWaits("working", true), whyWaits("inAnotherTurn", true)], [[endedText], [endedText]]);
+  assert.deepEqual([whyWaits("working", false), whyWaits("botStarting", true)], [["it is working"], ["it is starting"]]);
 });
 
 test("messages that the queue doesn't list have the reason of the bot, and never the reason of another message", () => {

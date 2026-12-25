@@ -12,7 +12,7 @@ import { createDelivering, type Delivering, type DeliveringOptions } from "../se
 import { createRoomLoop, type RoomLoop } from "../server/core/team/room-loop.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { labelsOf } from "../server/core/team/rules.ts";
-import { followLongWaits } from "../server/core/team/long-waits.ts";
+import { followLongWaits, type LongWaits } from "../server/core/team/long-waits.ts";
 import { createSessions } from "../server/core/team/sessions.ts";
 import { createTeamQueue, type TeamQueue } from "../server/core/team/team-queue.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
@@ -64,11 +64,12 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   let team: OpenTeam | null = null;
   let delivering: Delivering | null = null;
   let actions: TeamQueue | null = null;
-  let followWaits: (() => { readonly stop: () => void }) | null = null;
+  let followWaits: (() => LongWaits) | null = null;
   let roomLoop: RoomLoop | null = null;
   const link = { isConnected: true };
   const resting = { cached: new Set<number>(), look: async (bot: number): Promise<boolean> => resting.cached.has(bot) };
   const isAtRest = (bot: number) => resting.cached.has(bot);
+  const ended = { bots: new Set<number>(), asked: 0, look: async (bot: number): Promise<boolean> => ended.bots.has(bot) };
   const released: string[] = [];
   let changes = 0;
   let runs = 0;
@@ -143,7 +144,10 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
       after,
     });
     const { changed: queueChanged } = actions;
-    followWaits = () => followLongWaits({ sight, sessions, queue, terminals: () => terminals.live(), isConnected: () => link.isConnected, now: () => clock.now, after, onTold: queueChanged, onLate: () => void (lates += 1), onError: (error) => void errors.push(String(error)) });
+    followWaits = () => followLongWaits({ sight, sessions, queue, terminals: () => terminals.live(), isConnected: () => link.isConnected, hasEnded: (bot) => {
+      ended.asked += 1;
+      return ended.look(bot);
+    }, now: () => clock.now, after, onTold: queueChanged, onLate: () => void (lates += 1), onError: (error) => void errors.push(String(error)) });
   }
 
   async function stop(): Promise<void> {
@@ -181,7 +185,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   const status = (bot: number, state: State) => terminals.change(terminalOf(bot), { status: { state, program: "claude", blockedKind: null, message: null }, statusChangedAtMilliseconds: clock.now });
 
   return {
-    clock, resting, terminals, conversations, errors, typed, uses, boxes, broken, during, files, timers, start, stop, settle, look, tell, status, openBot, terminalOf, path,
+    clock, resting, ended, terminals, conversations, errors, typed, uses, boxes, broken, during, files, timers, start, stop, settle, look, tell, status, openBot, terminalOf, path,
     askRooms: async () => {
       roomLoop?.ask();
       await settle();
