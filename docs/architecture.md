@@ -1049,10 +1049,10 @@ A card that the user fixed in its place during the run stays there after `done`,
 - **The last result of a turn counts.** The others are saved as `replaced`. If the output of the last one was hidden, the server can't see it, and the one before it counts.
 - **A dropped result keeps the reason,** for example that the turn failed or that the receipt wasn't found. The run stays open, unless the end of its own message ended it.
 - **The server looks every 5 s, and only while a result waits.** It looks every second after the bot stops. It searches for the receipt during the first minute, and after that only when the bot is stopped, so a long turn doesn't bring a search each time.
-- **The answer to the message is saved before the result.** If the bot also calls the user by name in that answer, the Inbox shows only the line of the run.
+- **The answer to the message is saved before the result.** If the bot also calls the user by name in that answer, the Inbox shows only the line of the run. A call in [a later text of a room](#how-a-later-text-enters-the-room) keeps its own line.
 - **Droid and Devin don't show receipts yet.** Their result counts when the message that was open at the time finishes, and is refused if none was open. Nobody has tested this with either of them.
 
-The user answers `needs user` with the number of the question, so an answer written for an earlier question is refused. The bot receives the question, the answer and the commands of the result, and the run is `open` again. An ordinary message to the bot or a comment on the card doesn't answer the question. A result that the bot gives in the turn of an ordinary message counts, because it names the run.
+The user answers `needs user` with the number of the question, so an answer written for an earlier question is refused. It is also refused while a newer result waits for the end of its turn, because that result may end the run and the answer would be lost. The bot receives the question, the answer and the commands of the result, and the run is `open` again. An ordinary message to the bot or a comment on the card doesn't answer the question. A result that the bot gives in the turn of an ordinary message counts, because it names the run.
 
 ### The order of the history
 

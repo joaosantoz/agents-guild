@@ -43,6 +43,7 @@ export type ResultEffect = { readonly end: RunEnd | null; readonly write: CardWr
 export type AnswerView = Pick<CardView, "presenceOf"> & {
   readonly run: Pick<OpenRun, "id" | "needsUser"> & { readonly bot: number };
   readonly question: { readonly id: number; readonly text: string } | null;
+  readonly hasNewResult: boolean;
   readonly key: string;
 };
 

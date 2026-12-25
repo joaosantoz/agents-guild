@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import type { Entry } from "../server/core/ports/conversations.ts";
 import type { CardRequest } from "../server/core/team/board.ts";
 import { createBoard } from "../server/core/team/board.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
-import { dropReasons, endingWithDelivery } from "../server/core/team/result-turns.ts";
+import { dropReasons, endingInTurn, endingWithDelivery } from "../server/core/team/result-turns.ts";
 import { createResults, type ResultRequest } from "../server/core/team/run-results.ts";
 import { createRuns } from "../server/core/team/run-start.ts";
 import { problemWithText } from "../server/core/team/text.ts";
@@ -237,6 +238,14 @@ test("needs user keeps the card in Doing with one question, and a call in the an
   assert.deepEqual(world.team().inbox.calls(), []);
 });
 
+test("a result waits until the end of the open message is saved, because its answer may ask the same thing", () => {
+  const entry = { id: "x", atMilliseconds: 1 };
+  const entries = [{ ...entry, kind: "receipt", receipt: "r" }, { ...entry, kind: "reply", text: "Ready" }, { ...entry, ...complete }] as readonly Entry[];
+  const endingWith = (state: "arrived" | "finished" | "unconfirmed") => endingInTurn({ receipt: "r", delivery: { id: 1, state } }, { entries, still: null, later: [], now: 9 });
+  const counted = { kind: "counted", answer: "Ready" };
+  assert.deepEqual([endingWith("arrived"), endingWith("finished"), endingWith("unconfirmed")], [null, counted, counted]);
+});
+
 test("a call of another turn stays beside the question of the run", async (context) => {
   const world = await started(context);
   await world.ends(reply("@zoe look at this"), complete);
@@ -276,6 +285,31 @@ test("an answer is refused for an older question, for another card, with a used 
   assert.equal(world.answer("x", { question: 1 }).kind, "questionClosed");
   world.write("update bot set removing_ms = 1 where id = 1");
   assert.equal(world.answer("x").kind, "botBeingRemoved");
+});
+
+test("a result that arrives while the conversation is read replaces the one before it in the same turn", async (context) => {
+  const world = await started(context);
+  world.gives("done");
+  await world.advance(6000);
+  world.during.read = () => {
+    world.during.read = () => null;
+    world.gives("not finished", "Second");
+    world.tell(1, complete, began, reply("other"));
+  };
+  await world.advance(10_000);
+  world.status(1, "done");
+  await world.look(1);
+  await world.advance(9000);
+  assert.deepEqual([world.outcomes(), world.run()], [["replaced", "counted"], [["not finished", "Second", "bot"]]]);
+});
+
+test("the user can't answer while a newer result waits for its turn, and can if that result is dropped", async (context) => {
+  const world = await asked(context);
+  world.goesOn(began);
+  world.gives("done");
+  assert.equal(world.answer("The first").kind, "resultWaits");
+  await world.ends(interrupted);
+  assert.deepEqual([world.outcomes(), world.answer("The first").kind], [["counted", dropReasons.stopped], "answered"]);
 });
 
 test("an ordinary message doesn't answer the question, but a result given in its turn counts and closes it", async (context) => {

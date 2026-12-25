@@ -339,7 +339,7 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: 
         if (earlier) return earlier["run"] === id ? { kind: "answered", card: card(key) } : { kind: "requestReused" };
         const open = openRunOf(database, saved.card);
         const cardPrefix = String(one("select card_prefix from project where id = ?", key.project)?.["card_prefix"]);
-        const decision = decide({ run: { id, bot: saved.bot, needsUser: open?.id === id && open.needsUser }, question: questionOf(database, id), key: `${cardPrefix}-${key.number}`, presenceOf: presenceIn(key.project) });
+        const decision = decide({ run: { id, bot: saved.bot, needsUser: open?.id === id && open.needsUser }, question: questionOf(database, id), hasNewResult: waitingResults(database).some(({ run: other }) => other === id), key: `${cardPrefix}-${key.number}`, presenceOf: presenceIn(key.project) });
         if (!isAnswerToSend(decision)) return decision;
         askUser(database, id, null);
         saveRunMessage(database, { run: id, text: decision.text, request }, nowMilliseconds);

@@ -48,30 +48,31 @@ export function endingWithDelivery({ delivery }: Pick<ResultWait, "delivery">, i
   return delivery && ["failed", "interrupted", "cancelled"].includes(delivery.state) ? dropped("delivery") : null;
 }
 
-const laterOf = (wait: ResultWait, all: readonly ResultWait[]) => all.filter((other) => other.run === wait.run && other.id > wait.id);
-
 export function followResults({ store, programs, after, onSettled, onError, ...sight }: ResultTurnsOptions): Follower {
   const { now } = sight;
   const reader = createTurnReader(now);
   const stillnessOf = stillnessIn(sight);
   let isStopped = false;
 
-  async function endingOf(wait: ResultWait, later: readonly ResultWait[]): Promise<{ readonly ending: Ending | null; readonly isSoon: boolean }> {
+  // A result can be saved while the conversation is read, so the later ones are asked again after the reading.
+  const laterThan = (wait: ResultWait) => store.waitingResults().filter((other) => other.run === wait.run && other.id > wait.id);
+
+  async function endingOf(wait: ResultWait): Promise<{ readonly ending: Ending | null; readonly isSoon: boolean }> {
     const { id, bot, folder, receipt, givenAtMilliseconds } = wait;
     const conversations = programs.get(wait.agent)?.conversations;
     const findReceipt = conversations?.findReceipt;
-    if (!findReceipt) return { ending: endingWithDelivery(wait, !later.some(({ delivery }) => delivery?.id === wait.delivery?.id)), isSoon: false };
+    if (!findReceipt) return { ending: endingWithDelivery(wait, !laterThan(wait).some(({ delivery }) => delivery?.id === wait.delivery?.id)), isSoon: false };
     const seen = wait.isSessionOpen ? stillnessOf(wait, givenAtMilliseconds) : null;
     const isSoon = seen !== null && hasStopped(seen.status);
     const mayFind = !seen || isSoon || reader.isFollowing(id) || now() - givenAtMilliseconds < searchedWhileWorking;
     if (!mayFind) return { ending: null, isSoon };
     const read = await reader.read({ delivery: id, bot, mark: receipt, folder, conversations, find: () => findReceipt(folder, receipt, givenAtMilliseconds) });
     const still = seen && read ? stillnessOf(wait, read.changedAtMilliseconds) : seen;
-    return { ending: endingInTurn(wait, { entries: read?.entries ?? null, still, later: later.map((other) => other.receipt), now: now() }), isSoon };
+    return { ending: endingInTurn(wait, { entries: read?.entries ?? null, still, later: laterThan(wait).map((other) => other.receipt), now: now() }), isSoon };
   }
 
-  async function look({ wait, later }: { readonly wait: ResultWait; readonly later: readonly ResultWait[] }): Promise<boolean> {
-    const { ending, isSoon } = await endingOf(wait, later);
+  async function look(wait: ResultWait): Promise<boolean> {
+    const { ending, isSoon } = await endingOf(wait);
     if (isStopped) return false;
     if (!ending) return isSoon;
     store.settleResult(wait.id, ending, effectOf, now());
@@ -80,12 +81,9 @@ export function followResults({ store, programs, after, onSettled, onError, ...s
   }
 
   const follower = createFollower({
-    pending: () => {
-      const all = store.waitingResults();
-      return all.map((wait) => ({ wait, later: laterOf(wait, all) }));
-    },
-    keyOf: ({ wait }) => wait.id,
-    botOf: ({ wait }) => wait.bot,
+    pending: store.waitingResults,
+    keyOf: ({ id }) => id,
+    botOf: ({ bot }) => bot,
     keepOnly: reader.keepOnly,
     look,
     after,

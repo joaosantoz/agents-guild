@@ -10,7 +10,7 @@ export type ResultRefusal = TextProblem | { readonly kind: "notYourRun" | "runEn
 
 export type AnswerRequest = { readonly request: string; readonly question: number; readonly text: string };
 
-export type AnswerRefusal = TextProblem | BotProblem | { readonly kind: "questionClosed" };
+export type AnswerRefusal = TextProblem | BotProblem | { readonly kind: "questionClosed" | "resultWaits" };
 
 export function decideResult({ bot, openDelivery, run }: ResultView, { card, text }: Pick<ResultRequest, "card" | "text">, hasReceipts: boolean): ResultToSave | ResultRefusal {
   if (!run || run.bot !== bot || run.card !== card || !run.wasSent) return { kind: "notYourRun" };
@@ -30,8 +30,9 @@ export function effectOf({ kind, text }: RunResult, view: CardView | null): Resu
   return { end, write };
 }
 
-export function decideAnswer({ run, question, key, presenceOf }: AnswerView, { question: asked, text }: Pick<AnswerRequest, "question" | "text">): AnswerToSend | AnswerRefusal {
+export function decideAnswer({ run, question, hasNewResult, key, presenceOf }: AnswerView, { question: asked, text }: Pick<AnswerRequest, "question" | "text">): AnswerToSend | AnswerRefusal {
   if (!run.needsUser || question?.id !== asked) return { kind: "questionClosed" };
+  if (hasNewResult) return { kind: "resultWaits" };
   const problem = problemWithBot(run.bot, { presenceOf }) ?? problemWithLongText("answer", text);
   return problem ?? { kind: "send", text: answerText({ key, run: run.id, question: question.text, answer: withPlainLines(text) }) };
 }
