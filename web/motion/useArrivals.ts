@@ -1,5 +1,5 @@
 import { nextTick, onActivated, onMounted, onUnmounted, type Ref, watch } from "vue";
-import { createRiser, type Item, newestOf, type Rise, riseOf, riseOfQuestion } from "./arrivals.ts";
+import { createRiser, type Item, newestOf, type Rise, riseOf, riseOfQuestion, shownOf } from "./arrivals.ts";
 import { mover, takeSending, wayOf } from "./page.ts";
 
 type Options = {
@@ -18,6 +18,7 @@ type Options = {
 const settling = 2500;
 const scrolling = 200;
 const news = ".said, .waitingOne, .asks";
+const isQuestion = (one: HTMLElement): boolean => one.matches(".asks");
 
 // What is new in a conversation or in a room comes out from behind the field. Called after the other watchers of the area, which take it to its end.
 export function useArrivals({ area, items, place, question = () => "", isConnected, isAtEnd, toEnd }: Options): void {
@@ -73,9 +74,8 @@ export function useArrivals({ area, items, place, question = () => "", isConnect
     const moment = { way: wayOf(true), isAtEnd: isAtEnd(), isSettled: wasThere && isConnected() && performance.now() > settledAt, isReading: isSelecting() || performance.now() - scrolledAt < scrolling, isSentByHand };
     await nextTick();
     const fresh = [...element.querySelectorAll<HTMLElement>(news)].filter((one) => !before.has(one));
-    const asks = fresh.find((one) => one.matches(".asks"));
-    const rise: Rise = asks && !added.length ? riseOfQuestion(moment, hadPermission) : riseOf(added, moment);
-    const shown = fresh.at(-1);
+    const rise: Rise = fresh.some(isQuestion) && !added.length ? riseOfQuestion(moment, hadPermission) : riseOf(added, moment);
+    const shown = shownOf(fresh, isQuestion);
     if (!shown || rise.way === "still") return;
     toEnd();
     const far = above?.isConnected ? top - above.getBoundingClientRect().top : shown.getBoundingClientRect().height;

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRiser, type Item, longestWay, type Moment, newestOf, type Rise, riseOf, riseOfQuestion } from "../web/motion/arrivals.ts";
+import { createRiser, type Item, longestWay, type Moment, newestOf, type Rise, riseOf, riseOfQuestion, shownOf } from "../web/motion/arrivals.ts";
 import { createMover } from "../web/motion/mover.ts";
 
+const isQuestion = (one: string) => one === "box";
 const item = (key: string, by: Item["by"] = "bot"): Item => ({ key, by });
 const now: Moment = { way: "moves", isAtEnd: true, isSettled: true, isReading: false, isSentByHand: false };
 const ofBot: Rise = { way: "moves", seconds: 0.45, fades: true };
@@ -35,6 +36,10 @@ test("two at once, or in a conversation that isn't at its end, just opened or be
 test("the box of a question moves, unless it takes the place of the one of a permission", () => {
   assert.deepEqual(riseOfQuestion(now, false), { way: "moves", seconds: 0.42, fades: false });
   assert.deepEqual(riseOfQuestion(now, true), stillRise);
+});
+
+test("a message that comes with the box of a question is the one that fades", () => {
+  assert.deepEqual([shownOf(["message", "box"], isQuestion), shownOf(["box"], isQuestion), shownOf([], isQuestion)], ["message", "box", undefined]);
 });
 
 function world() {

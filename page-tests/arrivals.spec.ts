@@ -32,6 +32,8 @@ async function withMaple(page: Page, team: Team): Promise<{ readonly project: nu
   return { project, bot };
 }
 
+// A busy computer draws fewer frames, and the movement takes longer.
+const ended = (page: Page) => expect.poll(() => page.locator(".talk").evaluate((talk) => talk.style.transform)).toBe("");
 const isMoving = (frames: readonly Frame[]) => frames.some(({ down }) => down > 1);
 
 test("a message sent with the button comes from behind the field, and with Enter it is there at once", async ({ page, team }) => {
@@ -41,7 +43,7 @@ test("a message sent with the button comes from behind the field, and with Enter
   await field(page).fill("Paint the button");
   await page.getByRole("form", { name: "Message to maple" }).getByRole("button", { name: "Send" }).click();
   await expect(conversationOf(page, "maple")).toContainText("Paint the button");
-  await expect.poll(async () => page.locator(".talk").evaluate((talk) => talk.style.transform)).toBe("");
+  await ended(page);
   const sent = await frames();
   expect(isMoving(sent)).toBe(true);
   expect(Math.max(...sent.map(({ down }) => down))).toBeLessThanOrEqual(160);
@@ -90,7 +92,9 @@ test("in a room the message of a bot moves, and with less movement it only fades
     team.willAnswer("maple", answer);
     await team.writeInRoom(plans, "@maple which color?", [maple]);
     await expect(messagesOf(page, "plans")).toContainText(answer);
-    await page.waitForTimeout(700);
+    await expect.poll(() => page.locator(".said").last().evaluate((last) => last.style.opacity)).toBe("");
+    await ended(page);
+    await page.waitForTimeout(100);
     const seen = await frames();
     expect(isMoving(seen), reducedMotion).toBe(reducedMotion === "no-preference");
     expect(seen.some(({ opacity }) => opacity < 0.9), reducedMotion).toBe(true);
@@ -117,10 +121,9 @@ test("the box of a question pushes the conversation up, and leaves at once", asy
   changes.at(-1)?.(true);
   const box = page.locator(".needs");
   await expect(box).toBeVisible();
-  await page.waitForTimeout(600);
-  const seen = await frames();
-  expect(isMoving(seen)).toBe(true);
-  expect(seen.at(-1)?.down).toBe(0);
+  await expect.poll(async () => isMoving(await frames())).toBe(true);
+  await ended(page);
+  await frames();
   changes.at(-1)?.(false);
   await expect(box).toHaveCount(0);
   await page.waitForTimeout(200);

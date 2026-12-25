@@ -41,6 +41,11 @@ export function riseOfQuestion({ way, isAtEnd, isSettled, isReading }: Moment, t
   return isAtEnd && isSettled && !isReading && !tookPlaceOfPermission ? { way, seconds: ofQuestion, fades: false } : still;
 }
 
+// The box of a question that comes with a message only moves with it. The message is the one that fades.
+export function shownOf<Shown>(fresh: readonly Shown[], isQuestion: (one: Shown) => boolean): Shown | undefined {
+  return fresh.findLast((one) => !isQuestion(one)) ?? fresh.at(-1);
+}
+
 // The conversation is already in its new place, and goes there from where it was seen. "far" is how much it went up.
 export function createRiser(mover: Pick<Mover, "piece">) {
   const talk = mover.piece();
