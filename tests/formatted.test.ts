@@ -124,25 +124,35 @@ test("no word of a message is ever lost, whatever its signs are", () => {
 });
 
 // The time of this thread, because a computer with other work delays the clock and not this.
-test("100,000 signs that repeat are read in less than 50 ms", () => {
+function timeToRead(text: string): number {
+  const start = process.threadCpuUsage();
+  readFormatted(text);
+  const { user, system } = process.threadCpuUsage(start);
+  return (user + system) / 1000;
+}
+
+// A slow machine takes longer for both texts, so what is compared is how the time grows. Twice the text takes
+// twice the time, and four times when the time grows with the square of the text.
+function growsWithItsText(half: string, whole: string, name: string): void {
+  let [small, big] = [Infinity, Infinity];
+  for (let round = 0; round < 10; round += 1) {
+    small = Math.min(small, timeToRead(half));
+    big = Math.min(big, timeToRead(whole));
+    if (big <= 3 * small + 10 && big < 500) return;
+  }
+  assert.fail(`${name}: ${small} ms, and ${big} ms for twice the text`);
+}
+
+test("the time to read signs that repeat grows with the text, and not with its square", () => {
   const ones = ["*", "_", "[", "|", "`", "]", "(", ">", "#", "-", "~", "!", "<", "\\", " ", "*a ", "a* ", "**a", "[a](", "](", "[a](b", "`a``", "- ", "- a\n", "> a\n", "|a|b\n|-|-\n", "http://", "http://(", "a_", "1. ", "\n", "```\n", "*a **b ", "![", "<http://"];
   readFormatted("**warm** `up`\n".repeat(2000));
   for (const one of [...ones, ...ones.map((sign) => `${sign}\n`)]) {
-    const text = one.repeat(Math.ceil(100_000 / one.length));
-    let best = Infinity;
-    for (let round = 0; round < 10 && best >= 50; round += 1) {
-      const start = process.threadCpuUsage();
-      readFormatted(text);
-      const { user, system } = process.threadCpuUsage(start);
-      best = Math.min(best, (user + system) / 1000);
-    }
-    assert.ok(best < 50, `${JSON.stringify(one)}: ${best} ms`);
+    const times = Math.ceil(35_000 / one.length);
+    growsWithItsText(one.repeat(times), one.repeat(times * 2), JSON.stringify(one));
   }
-  const tables = `${table(30, 1).split("\n").slice(0, 2).join("\n")}\n${"|\n".repeat(500)}\n`.repeat(90);
-  const start = process.threadCpuUsage();
-  assert.equal(readFormatted(tables), null);
-  const { user, system } = process.threadCpuUsage(start);
-  assert.ok((user + system) / 1000 < 50);
+  const table30 = `${table(30, 1).split("\n").slice(0, 2).join("\n")}\n${"|\n".repeat(500)}\n`;
+  assert.equal(readFormatted(table30.repeat(90)), null);
+  growsWithItsText(table30.repeat(45), table30.repeat(90), "tables");
   const around = `${"*a ".repeat(16_000)}${"a* ".repeat(16_000)}`;
   assert.ok(JSON.stringify(readFormatted(around)).length < 10_000_000);
 });
