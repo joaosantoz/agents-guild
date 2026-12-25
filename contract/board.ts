@@ -51,6 +51,7 @@ export type CommandCardChange = {
 export type CommandCard = Omit<CommandCardLine, "approval"> & {
   readonly details: string;
   readonly doneWhen: string;
+  readonly check: { readonly command: string; readonly folder: string } | null;
   readonly isFixed: boolean;
   readonly createdBy: string;
   readonly ideaOf: string;
@@ -68,8 +69,8 @@ export type BoardAnswer =
   | { readonly kind: "cardInEpic"; readonly key: string; readonly epic: string | null; readonly isChanged: boolean }
   | { readonly kind: "stale"; readonly card: CommandCard };
 
-export type CardField = "created" | "title" | "details" | "done_when" | "place" | "order" | "fixed" | "priority" | "kind" | "bot" | "approval" | "comment" | "removed" | "epic" | "epic_removed" | "run";
-export type CardChangeSource = "change" | "epic" | "run";
+export type CardField = "created" | "title" | "details" | "done_when" | "place" | "order" | "fixed" | "priority" | "kind" | "bot" | "approval" | "comment" | "removed" | "epic" | "epic_removed" | "run" | "check";
+export type CardChangeSource = "change" | "epic" | "run" | "check";
 
 export const closedQuestion = "question closed by the user";
 
