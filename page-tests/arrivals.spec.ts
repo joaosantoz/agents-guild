@@ -1,0 +1,99 @@
+import type { Page } from "@playwright/test";
+import { conversationOf, expect, messagesOf, openRow, test, type Team } from "./team.ts";
+
+type Frame = { readonly down: number; readonly bottom: number; readonly opacity: number };
+
+// Longer than the time in which a conversation that was just opened appears without movement.
+const settling = 2700;
+const field = (page: Page) => page.getByRole("form", { name: "Message to maple" }).getByRole("textbox");
+
+async function watchFrames(page: Page): Promise<() => Promise<readonly Frame[]>> {
+  await page.evaluate(() => {
+    const frames: object[] = [];
+    Object.assign(window, { frames });
+    const look = () => {
+      const [area, talk] = [document.querySelector(".entries"), document.querySelector(".talk")];
+      const last = [...document.querySelectorAll(".said, .waitingOne")].at(-1);
+      if (area && talk) frames.push({ down: new DOMMatrix(getComputedStyle(talk).transform).f, bottom: area.scrollHeight - area.scrollTop - area.clientHeight, opacity: last ? Number(getComputedStyle(last).opacity) : 1 });
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  return () => page.evaluate(() => (window as unknown as { readonly frames: Frame[] }).frames.splice(0));
+}
+
+async function withMaple(page: Page, team: Team): Promise<{ readonly project: number; readonly bot: number }> {
+  const project = await team.project("Orchard", "ORC");
+  const bot = await team.bot(project, "maple");
+  await team.open();
+  await openRow(page, "maple");
+  await expect(field(page)).toBeVisible();
+  await page.waitForTimeout(settling);
+  return { project, bot };
+}
+
+const isMoving = (frames: readonly Frame[]) => frames.some(({ down }) => down > 1);
+
+test("a message sent with the button comes from behind the field, and with Enter it is there at once", async ({ page, team }) => {
+  await withMaple(page, team);
+  team.willAnswer("maple", { result: "done", text: "one", waitsFor: "go" }, "two");
+  const frames = await watchFrames(page);
+  await field(page).fill("Paint the button");
+  await page.getByRole("form", { name: "Message to maple" }).getByRole("button", { name: "Send" }).click();
+  await expect(conversationOf(page, "maple")).toContainText("Paint the button");
+  await expect.poll(async () => page.locator(".talk").evaluate((talk) => talk.style.transform)).toBe("");
+  const sent = await frames();
+  expect(isMoving(sent)).toBe(true);
+  expect(Math.max(...sent.map(({ down }) => down))).toBeLessThanOrEqual(160);
+  expect(Math.max(...sent.map(({ bottom }) => bottom)), "the area doesn't get longer").toBeLessThan(2);
+  await expect(page.locator(".talkCover")).not.toHaveAttribute("style", /overflow/);
+  await field(page).fill("And the page");
+  await field(page).press("Enter");
+  await expect(conversationOf(page, "maple")).toContainText("And the page");
+  await page.waitForTimeout(400);
+  expect(isMoving(await frames())).toBe(false);
+});
+
+test("an answer moves also after Enter, and not while the user reads above", async ({ page, team }) => {
+  await withMaple(page, team);
+  team.willAnswer("maple", "The button is blue.", "a long line of the answer\n\n".repeat(60), "The last one.");
+  const frames = await watchFrames(page);
+  const send = async (text: string) => {
+    await field(page).fill(text);
+    await field(page).press("Enter");
+  };
+  await send("Paint the button");
+  await expect(conversationOf(page, "maple")).toContainText("The button is blue.");
+  await expect.poll(async () => isMoving(await frames())).toBe(true);
+  await send("Write a lot");
+  await expect(conversationOf(page, "maple")).toContainText("a long line");
+  await page.waitForTimeout(700);
+  expect(Math.max(...(await frames()).map(({ down }) => down))).toBeLessThanOrEqual(160);
+  await send("And now");
+  await conversationOf(page, "maple").evaluate((area) => (area.scrollTop = 300));
+  await expect(page.getByRole("button", { name: "New text below" })).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(isMoving(await frames())).toBe(false);
+});
+
+test("in a room the message of a bot moves, and with less movement it only fades", async ({ page, team }) => {
+  const project = await team.project("Orchard", "ORC");
+  const maple = await team.bot(project, "maple");
+  const plans = await team.room(project, "plans", [maple]);
+  await team.open();
+  await openRow(page, "plans");
+  await expect(page.getByText("No messages in this room.")).toBeVisible();
+  await page.waitForTimeout(settling);
+  const frames = await watchFrames(page);
+  for (const [reducedMotion, answer] of [["no-preference", "It is blue."], ["reduce", "It is red."]] as const) {
+    await page.emulateMedia({ reducedMotion });
+    team.willAnswer("maple", answer);
+    await team.writeInRoom(plans, "@maple which color?", [maple]);
+    await expect(messagesOf(page, "plans")).toContainText(answer);
+    await page.waitForTimeout(700);
+    const seen = await frames();
+    expect(isMoving(seen), reducedMotion).toBe(reducedMotion === "no-preference");
+    expect(seen.some(({ opacity }) => opacity < 0.9), reducedMotion).toBe(true);
+    expect(seen.at(-1)).toMatchObject({ down: 0, opacity: 1 });
+  }
+});

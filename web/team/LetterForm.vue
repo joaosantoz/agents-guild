@@ -4,6 +4,7 @@ import type { BotView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import { keptDraft, notKeptText } from "../drafts.ts";
 import type { Quoted } from "../quote.ts";
+import { noteSending } from "../motion/page.ts";
 import QuoteLine from "../QuoteLine.vue";
 import { wantedReply } from "../reply.ts";
 import type { SuggestedProject } from "../suggestions/model.ts";
@@ -53,10 +54,15 @@ watch(
   { immediate: true },
 );
 defineExpose({ focus });
+
+function send(): void {
+  noteSending();
+  void actions.send(draft.value);
+}
 </script>
 
 <template>
-  <form class="letter" :aria-label="`Message to ${bot.name}`" @submit.prevent="canSend && actions.send(draft)">
+  <form class="letter" :aria-label="`Message to ${bot.name}`" @submit.prevent="canSend && send()">
     <QuoteLine v-if="quote" :quote="quote" :is-fixed="isFixed" @remove="reply(null)" />
     <div class="letterState">
       <p role="status" :class="isProblem ? 'problem' : 'details'"><template v-if="letter.kind === 'refused'">Not sent. </template>{{ letter.kind === "saved" ? "" : letterText(letter) }}</p>
@@ -66,6 +72,6 @@ defineExpose({ focus });
       </template>
     </div>
     <p v-if="!isKept" role="status" class="details">{{ notKeptText }}</p>
-    <WriteField ref="field" :value="draft" :project="project" :ask="ask" :name="`Message to ${bot.name}`" :placeholder="isConnected ? `Message ${bot.name}` : 'Nothing is sent until the connection is back'" :can-send="canSend" :is-fixed="isFixed" @write="write" @send="actions.send(draft)" />
+    <WriteField ref="field" :value="draft" :project="project" :ask="ask" :name="`Message to ${bot.name}`" :placeholder="isConnected ? `Message ${bot.name}` : 'Nothing is sent until the connection is back'" :can-send="canSend" :is-fixed="isFixed" @write="write" @send="send" />
   </form>
 </template>

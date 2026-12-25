@@ -1,0 +1,87 @@
+import { nextTick, onActivated, onMounted, onUnmounted, type Ref, watch } from "vue";
+import { createRiser, type Item, newestOf, type Rise, riseOf, riseOfQuestion } from "./arrivals.ts";
+import { mover, takeSending, wayOf } from "./page.ts";
+
+type Options = {
+  readonly area: Readonly<Ref<HTMLElement | null>>;
+  readonly items: () => readonly Item[];
+  // Another value is another conversation, or one that began again. It is null until the page has read it.
+  readonly place: () => string | null;
+  // Changes when a question can appear or leave.
+  readonly question?: () => string;
+  readonly isConnected: () => boolean;
+  readonly isAtEnd: () => boolean;
+  readonly toEnd: () => void;
+};
+
+// The page reads the conversation every two seconds, so this is how long what it missed can take.
+const settling = 2500;
+const scrolling = 200;
+const news = ".said, .waitingOne, .asks";
+
+// What is new in a conversation or in a room comes out from behind the field. Called after the other watchers of the area, which take it to its end.
+export function useArrivals({ area, items, place, question = () => "", isConnected, isAtEnd, toEnd }: Options): void {
+  const riser = createRiser(mover);
+  let known = { place: place(), items: items() };
+  let settledAt = performance.now() + settling;
+  let scrolledAt = -scrolling;
+
+  const unsettle = (): void => {
+    settledAt = performance.now() + settling;
+    riser.finish();
+  };
+  const isSelecting = (): boolean => {
+    const selection = document.getSelection();
+    return Boolean(selection && !selection.isCollapsed && area.value?.contains(selection.anchorNode));
+  };
+  const scrolls = (): void => {
+    scrolledAt = performance.now();
+    riser.finish();
+  };
+  const selects = (): void => {
+    if (isSelecting()) riser.finish();
+  };
+  const seen = (): void => {
+    if (document.visibilityState === "visible") unsettle();
+  };
+
+  watch(isConnected, unsettle);
+  onActivated(unsettle);
+  onMounted(() => {
+    for (const name of ["wheel", "touchmove"] as const) area.value?.addEventListener(name, scrolls, { passive: true });
+    document.addEventListener("selectionchange", selects);
+    document.addEventListener("visibilitychange", seen);
+  });
+  onUnmounted(() => {
+    document.removeEventListener("selectionchange", selects);
+    document.removeEventListener("visibilitychange", seen);
+    riser.finish();
+  });
+
+  watch([() => items().map(({ key }) => key).join(" "), place, question], async () => {
+    const next = { place: place(), items: items() };
+    const added = next.place === known.place ? newestOf(known.items, next.items) : [];
+    const wasThere = known.place !== null && next.place === known.place;
+    known = next;
+    const [element, talk] = [area.value, area.value?.querySelector<HTMLElement>(".talk")];
+    if (!element?.clientHeight || !talk) return;
+    const before = new Set(element.querySelectorAll<HTMLElement>(news));
+    const above = [...before].at(-1);
+    const top = above?.getBoundingClientRect().top ?? 0;
+    const hadPermission = element.querySelector(".permission") !== null;
+    const isSentByHand = added.some(({ by }) => by === "user") && takeSending();
+    const moment = { way: wayOf(true), isAtEnd: isAtEnd(), isSettled: wasThere && isConnected() && performance.now() > settledAt, isReading: isSelecting() || performance.now() - scrolledAt < scrolling, isSentByHand };
+    await nextTick();
+    const fresh = [...element.querySelectorAll<HTMLElement>(news)].filter((one) => !before.has(one));
+    const asks = fresh.find((one) => one.matches(".asks"));
+    const rise: Rise = asks && !added.length ? riseOfQuestion(moment, hadPermission) : riseOf(added, moment);
+    const shown = fresh.at(-1);
+    if (!shown || rise.way === "still") return;
+    toEnd();
+    const far = above?.isConnected ? top - above.getBoundingClientRect().top : shown.getBoundingClientRect().height;
+    // While it moves, what is below the end doesn't make the area longer.
+    const cover = talk.parentElement;
+    if (rise.way === "moves" && cover) cover.style.overflowY = "clip";
+    riser.rise(talk, shown, far, rise, () => cover?.style.removeProperty("overflow-y"));
+  });
+}

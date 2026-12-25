@@ -23,7 +23,7 @@ const terminal = computed(() => (otherAddress.value === null ? own.value : rowAt
 </script>
 
 <template>
-  <div v-if="isQuestion && !bot.permissions.open" class="needs">
+  <div v-if="isQuestion && !bot.permissions.open" class="needs" :class="{ asks: !aboutLimit }">
     <p v-if="aboutLimit" class="question">{{ aboutLimit }}</p>
     <template v-else>
       <p class="question">{{ question ?? `${bot.name} has a question open.` }}</p>

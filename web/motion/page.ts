@@ -19,6 +19,15 @@ window.addEventListener("click", press, { capture: true });
 
 export const isByHand = (): boolean => isPressing;
 
+// A message is moved when the user sent it with the hand, and appears a moment later.
+let isSentByHand = false;
+export const noteSending = (): void => void (isSentByHand = isByHand());
+export function takeSending(): boolean {
+  const wasByHand = isSentByHand;
+  isSentByHand = false;
+  return wasByHand;
+}
+
 export function wayOf(isHand: boolean): Way {
   if (!isHand || isPageFrozen.value) return "still";
   return hasLessMovement.value ? "fades" : "moves";
