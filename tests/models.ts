@@ -18,4 +18,6 @@ export function changeModelOf(world: Pick<Awaited<ReturnType<typeof deliveringWo
   assert.ok(models.end(change, { kind: "done" }, now));
 }
 
+export const noLook = { version: 1, class: null, color: null } as const;
+
 export const nothingSaid = { turn: { kind: "none" }, lastMessage: null, unseenAnswer: null } as const;

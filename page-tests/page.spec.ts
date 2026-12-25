@@ -102,15 +102,18 @@ async function roomWithCard(page: Page, team: Team) {
   await team.card(project, "Paint the button");
   const plans = await team.room(project, "plans", []);
   await team.writeInRoom(plans, "look at WEB-1", []);
+  // Long enough to take more lines in a narrower window.
+  await team.writeInRoom(plans, "a step of the plan and then another one ".repeat(20).trim(), []);
   for (let number = 1; number <= 30; number += 1) await team.writeInRoom(plans, `line ${number} of the plan`, []);
   await page.setViewportSize({ width: 500, height: 600 });
   await team.open();
   await openRow(page, "plans");
   const messages = messagesOf(page, "plans");
   await expect(messages).toContainText("WEB-1 · Paint the button · Backlog");
-  const renameWhileHidden = async () => {
+  const renameWhileHidden = async (whileHidden = async () => {}) => {
     await openInbox(page);
     await expect(messages).toBeHidden();
+    await whileHidden();
     await team.rename(project, 1, longTitle);
     await openRow(page, "plans");
     await expect(messages).toContainText(longTitle);
@@ -124,7 +127,8 @@ test("a room comes back at the message that was in view, when a line above it gr
   const place = async () => Math.round(((await read.boundingBox())?.y ?? 0) - ((await messages.boundingBox())?.y ?? 0));
   await read.evaluate((entry) => entry.scrollIntoView({ block: "start" }));
   const before = await place();
-  await renameWhileHidden();
+  // A room that is out of the page hears nothing, so only the width of the window makes its lines grow meanwhile.
+  await renameWhileHidden(() => page.setViewportSize({ width: 360, height: 600 }));
   await expect(read).toBeInViewport();
   await expect.poll(async () => Math.abs((await place()) - before)).toBeLessThanOrEqual(1);
 });
