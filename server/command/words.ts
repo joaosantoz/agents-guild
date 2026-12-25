@@ -20,7 +20,7 @@ export const usage = `Usage:
   guild note add "TEXT"
   guild note remove NOTE
   guild usage             (shows the tokens of the bots and the limits. More: guild usage --help)
-  guild stop BOT --reason "TEXT"   (turns another bot off, when the user gave you the permission)
+  guild stop BOT --reason "TEXT"
   guild board             (shows how to use the board)
   guild card              (shows how to give the result of a card, and how to start one)
 `;

@@ -648,7 +648,7 @@ test("the address of the bot is a new one after the change", async (context) => 
 test("a stop of another bot waits up to 20 seconds for a change of model, and is never said as done before", async (context) => {
   for (const [closesLater, kind] of [[true, "stopped"], [false, "modelChanging"]] as const) {
     const place = await working(context);
-    place.write("insert into session (bot, opened_ms) values (2, 1)");
+    place.write("insert into session (bot, opened_ms) values (2, 1); update bot set is_on = 1 where id = 2");
     assert.equal(place.team().board.setOperator(2, true, 1), "changed");
     const { id } = place.team().sessions.bot(2)?.session ?? assert.fail();
     place.terminals.ignoresClose = true;
