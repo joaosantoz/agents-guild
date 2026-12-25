@@ -10,6 +10,7 @@ export type RoomAnswer =
       readonly kind: "writtenInRoom";
       readonly message: number;
       readonly called: readonly RoomMember[];
+      readonly callsUser: boolean;
       readonly notCalled: { readonly names: readonly string[]; readonly because: "limit" | "unknownTurn" } | null;
       readonly namesEveryone: boolean;
     }

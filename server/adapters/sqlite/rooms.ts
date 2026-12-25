@@ -146,8 +146,8 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
         if (same && same["id"] !== after) return { kind: "alreadyThere", message: Number(same["id"]), createdAtMilliseconds: Number(same["created_ms"]) };
         const turn = queue.turnOf(session);
         const { message, mentions } = queue.post({ room, author: { kind: "bot", bot }, text, depth: rules.depthInTurn(turn) }, nowMilliseconds);
-        userCalls.save(bot, text, { message, turn: turn?.delivery ?? null }, nowMilliseconds);
-        return { kind: "saved", message, members: membersWithState(room), mentions, isTurnKnown: turn !== null };
+        const callsUser = userCalls.save(bot, text, { message, turn: turn?.delivery ?? null }, nowMilliseconds);
+        return { kind: "saved", message, members: membersWithState(room), mentions, callsUser, isTurnKnown: rules.isChainKnown(turn) };
       }),
 
     callAgain: (delivery, nowMilliseconds) =>

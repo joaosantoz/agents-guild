@@ -11,6 +11,7 @@ import { commandInstructions } from "../server/core/team/instructions.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { announcedRooms } from "../server/core/team/rooms-page.ts";
 import { longestText } from "../server/core/team/text.ts";
+import { userRules } from "../server/core/team/user-calls.ts";
 import { roomActionOf } from "../server/http/room-command.ts";
 import { addBots, runAs, sessions, start, teamIn } from "./command-team.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
@@ -21,8 +22,8 @@ const turn = (depth: number) => `
   insert into mark (text, delivery, kind, sending_ms) values ('m', 1, 'message', 1);
   update delivery set session = 1, mark = 'm', sending_ms = 1, state = 'arrived'`;
 
-async function inRoom(context: TestContext, depth: number | null = 0) {
-  const team = await teamIn(context);
+async function inRoom(context: TestContext, depth: number | null = 0, rules = deliveryRules) {
+  const team = await teamIn(context, temporaryFolder(context), undefined, rules);
   writeIn(team.path, `${sessions}; update bot set is_on = 1 where id = 2; ${depth === null ? "" : turn(depth)}`);
   team.rooms.createRoom({ project: 1, name: "big plans", members: [1, 2, 3] }, 1);
   const write = (text: string, ...options: readonly string[]) => runAs(team, "t1", ["room", "write", "big plans", text, ...options]);
@@ -39,6 +40,14 @@ test("a bot sees its rooms, and writes in one of them", async (context) => {
   assert.equal((await write("The tests pass")).output, "Message 3 is in the room. It calls nobody.\n");
   assert.deepEqual(messages(), [[1, "@bay and @cod look"], [1, "The tests pass"]]);
   assert.deepEqual([...new Set(log)], ["team listRooms: ownRooms", "team writeInRoom: writtenInRoom"]);
+});
+
+test("the command says that a question goes to the user", async (context) => {
+  const { team, write } = await inRoom(context, 0, { ...deliveryRules, user: userRules("zoe") });
+  assert.equal((await write("@bay look\n\n@zoe may I merge?")).output, "Message 2 is in the room. It calls bay, the user.\n");
+  assert.equal(team.inbox.calls().length, 1);
+  assert.equal((await write("Again: done\n\n@zoe may I merge?")).output, "Message 3 is in the room. It calls the user.\n");
+  assert.equal(team.inbox.calls().length, 1);
 });
 
 test("a long text comes from a file, whole", async (context) => {
@@ -73,8 +82,11 @@ test("the command says why a call woke nobody, and how to reach one bot", async 
   const over = await inRoom(context, 2);
   assert.equal((await over.write("@bay look")).output, "Message 2 is in the room. It calls nobody.\nNot called: bay. After three answers in a row, a bot calls nobody. The user can make the call on the page. To write to one bot, run: team message NAME\n");
   const unknown = await inRoom(context, null);
-  assert.match((await unknown.write("@bay look")).output, /^Message 1 .* It calls nobody\.\nNot called: bay\. The app doesn't know which message began this turn/);
+  assert.match((await unknown.write("@bay look")).output, /^Message 1 .* It calls nobody\.\nNot called: bay\. The app can't tell which message of the user or of a bot began this turn/);
   assert.equal((await unknown.write("@everyone look")).output, "Message 2 is in the room. It calls nobody.\nOnly the user can call @everyone. Write the names of the bots that you need.\n");
+  const told = await inRoom(context, 0);
+  writeIn(told.path, "update message set author = 'app'");
+  assert.match((await told.write("@bay look")).output, /Not called: bay\. The app can't tell which message/);
   assert.ok(!(await unknown.write("about `@everyone`")).output.includes("Only the user"));
 });
 
@@ -93,7 +105,8 @@ test("the words of the command, and its wrong uses", () => {
   assert.deepEqual(actionOf(["room", "write", "plans"]), { kind: "readRoomText", ...writing });
   assert.deepEqual(actionOf(["room", "write", "plans", "--after", "7"]), { kind: "readRoomText", room: "plans", after: 7 });
   assert.deepEqual(actionOf(["room", "write", "plans", "x", "--after", "7"]), { kind: "writeInRoom", room: "plans", text: "x", after: 7 });
-  const wrong = [["room"], ["room", "other"], ["room", "list", "x"], ["room", "write"], ["room", "write", "plans", "a", "b"], ["room", "write", "plans", "--after"], ["room", "write", "plans", "x", "--after", "0"], ["room", "write", "plans", "x", "--after", "y"]];
+  const wrong = [["room"], ["room", "other"], ["room", "list", "x"], ["room", "write"], ["room", "write", "plans", "a", "b"], ["room", "write", "plans", "--after"], ["room", "write", "plans", "x", "--after", "0"], ["room", "write", "plans", "x", "--after", "y"], ["room", "write", "plans", "-"], ["room", "write", "plans", "--help"], ["room", "write", "plans", "--after=7"], ["room", "write", "plans", "-f"]];
+  ["- one\n- two", "-5 degrees", "--help shows the options"].forEach((text) => assert.deepEqual(actionOf(["room", "write", "plans", text]), { kind: "writeInRoom", ...writing, text }));
   wrong.forEach((words) => assert.equal(actionOf(words), null, words.join(" ")));
 });
 

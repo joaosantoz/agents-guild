@@ -65,6 +65,7 @@ export type TurnBeginning = { readonly author: Author["kind"]; readonly isOfRun:
 
 export type RoomRules = {
   readonly depthInTurn: (beginning: TurnBeginning | null) => number;
+  readonly isChainKnown: (beginning: TurnBeginning | null) => boolean;
   readonly callsOf: (message: NewRoomMessage) => RoomCalls;
   readonly roomTextOf: (delivery: RoomDelivery) => RoomText | null;
   readonly refusalOfCallAgain: (turn: { readonly state: DeliveryState; readonly hasCallsToBring: boolean; readonly hasOpenCall: boolean }) => CallAgainRefusal | null;
@@ -109,7 +110,7 @@ export type NewBotWriting = {
 };
 
 export type SavedBotWriting =
-  | { readonly kind: "saved"; readonly message: number; readonly members: readonly MemberOfRoom[]; readonly mentions: readonly Mention[]; readonly isTurnKnown: boolean }
+  | { readonly kind: "saved"; readonly message: number; readonly members: readonly MemberOfRoom[]; readonly mentions: readonly Mention[]; readonly callsUser: boolean; readonly isTurnKnown: boolean }
   | { readonly kind: "alreadyThere"; readonly message: number; readonly createdAtMilliseconds: number }
   | { readonly kind: "sessionEnded" | "notMember" };
 
