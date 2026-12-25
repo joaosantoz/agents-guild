@@ -10,7 +10,7 @@ const kinds: Readonly<Record<BackgroundWorkView["kind"], string>> = { command: "
 
 const elapsedOf = ({ startedAtMilliseconds }: BackgroundWorkView, now: number) => elapsedText(now - startedAtMilliseconds);
 
-function lineOf(work: BackgroundWorkView, now: number): WorkLine {
+export function lineOf(work: BackgroundWorkView, now: number): WorkLine {
   const elapsed = elapsedOf(work, now);
   return work.name === null ? { name: kinds[work.kind], since: elapsed } : { name: work.name, since: `${kinds[work.kind]} · ${elapsed}` };
 }

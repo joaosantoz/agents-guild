@@ -1,0 +1,200 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUpdate, onUnmounted, onUpdated, ref, useTemplateRef } from "vue";
+import type { QueueView } from "../../contract/queue.ts";
+import type { BotView } from "../../contract/team.ts";
+import type { Ask } from "../connection.ts";
+import { showConversationOf } from "../conversation/chosen.ts";
+import { changeBot } from "../team/requests.ts";
+import WorkList from "../team/WorkList.vue";
+import type { BoardModel, Opened } from "./model.ts";
+import CheckResult from "./CheckResult.vue";
+import { checkText } from "./check-text.ts";
+import { changeAnchor } from "./text.ts";
+import { newCommentsText, obstacleOf, openWork, questionOf, startNotes, statusOf, stepOf, workOfBot } from "./work.ts";
+
+const { model, card, bots, queue, ask } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly bots: readonly BotView[]; readonly queue: QueueView; readonly ask: Ask }>();
+const emit = defineEmits<{ chooseBot: [] }>();
+
+const section = useTemplateRef("section");
+const title = useTemplateRef("title");
+const answerField = useTemplateRef("answerField");
+const missingField = useTemplateRef("missingField");
+const sendBackButton = useTemplateRef("sendBackButton");
+const sendButton = useTemplateRef("sendButton");
+const isTurningOn = ref(false);
+const turnOnProblem = ref("");
+const isEmptied = ref(false);
+
+const now = ref(Date.now());
+const clock = setInterval(() => (now.value = Date.now()), 1000);
+onUnmounted(() => clearInterval(clock));
+
+const bot = computed(() => bots.find(({ id }) => id === card.card.bot) ?? null);
+const open = computed(() => openWork(card.work));
+const question = computed(() => questionOf(card.work));
+const waitsBecause = computed(() => {
+  const work = open.value;
+  if (work?.kind !== "waitsForBot" && work?.kind !== "answerWaits") return null;
+  return queue.bots.flatMap(({ deliveries }) => deliveries).find(({ id }) => id === work.delivery)?.waitsBecause ?? null;
+});
+const status = computed(() => {
+  const work = workOfBot(card.work);
+  return work && statusOf(work, waitsBecause.value, now.value);
+});
+const check = computed(() => checkText(card.work, now.value));
+const main = computed(() => status.value ?? (check.value && { text: check.value.title, tone: check.value.tone, time: null }));
+const step = computed(() => stepOf(card.card, card.work));
+const obstacle = computed(() => (step.value ? obstacleOf(card.card, bot.value, card.work) : null));
+const nextStep = computed(() => (obstacle.value || (step.value === "Send back" && !card.isSendingBack) ? null : step.value));
+const before = computed(() => (nextStep.value && bot.value ? startNotes(card.card, nextStep.value, bot.value.name, card.work) : null));
+const newComments = computed(() => model.newComments());
+const needsReading = computed(() => model.needsReading());
+const heldBy = computed(() => model.startHeldBy());
+const isUnread = computed(() => needsReading.value || newComments.value.length > 0);
+const isLocked = computed(() => card.isSending || card.isGone);
+const canTalk = computed(() => card.work !== null && !card.work.bot.isRemoved && open.value?.kind !== "waitsForBot" && open.value?.kind !== "notConfirmed");
+const offBot = computed(() => {
+  if (obstacle.value) return obstacle.value.canTurnOn ? bot.value : null;
+  const isWaiting = question.value || open.value?.kind === "waitsForBot" || open.value?.kind === "answerWaits";
+  return isWaiting && bot.value?.state.kind === "off" ? bot.value : null;
+});
+const hasAnswer = computed(() => Boolean(question.value || card.answer.text || isEmptied.value));
+const answerNote = computed(() => {
+  const name = card.work?.bot.name ?? "The bot";
+  if (!question.value) return card.answer.text ? `${name} no longer waits for an answer, so this wasn't sent. Copy what you need, and then clear it.` : "";
+  if (question.value.hasNewerResult) return `You can't answer now: ${name} sent a newer result, and it appears here when this turn ends.`;
+  return card.answer.text && card.answer.question !== question.value.key ? "You wrote this for the earlier question." : "";
+});
+
+function writeAnswer(event: Event): void {
+  const { value } = event.target as HTMLTextAreaElement;
+  isEmptied.value = value === "";
+  model.writeAnswer(value);
+}
+
+function clearAnswer(): void {
+  isEmptied.value = false;
+  model.writeAnswer("");
+}
+
+function sendAnswer(): void {
+  if (!card.answer.text.trim()) answerField.value?.focus();
+  else if (!offBot.value) void model.answerRun();
+}
+
+function start(): void {
+  if (nextStep.value === "Send back" && !card.missing.trim()) missingField.value?.focus();
+  else if (nextStep.value) void model.start(nextStep.value);
+}
+
+async function sendBack(isSendingBack: boolean): Promise<void> {
+  model.sendBack(isSendingBack);
+  await nextTick();
+  (isSendingBack ? missingField : sendBackButton).value?.focus();
+}
+
+function showComment(): void {
+  const [first] = newComments.value;
+  const line = first && document.getElementById(changeAnchor(first.source, first.id));
+  line?.scrollIntoView({ block: "center" });
+  line?.focus({ preventScroll: true });
+}
+
+function talk(): void {
+  const { work } = card;
+  if (!work) return;
+  model.close();
+  showConversationOf({ id: work.bot.id, project: card.card.project }, { delivery: work.delivery, what: "message" });
+}
+
+async function turnOn(): Promise<void> {
+  if (!offBot.value || isTurningOn.value) return;
+  isTurningOn.value = true;
+  const sent = await changeBot(ask, offBot.value.id, "start");
+  turnOnProblem.value = sent.kind === "refused" ? sent.refusal.message : "";
+  isTurningOn.value = false;
+}
+
+// When the state changes, a field in use stays where it is on the screen, and the focus of a button that left goes to the title.
+const isLost = () => !document.activeElement || document.activeElement === document.body || document.activeElement.matches("dialog");
+const isSending = computed(() => card.isSending || isTurningOn.value);
+let held: HTMLElement | null = null;
+let field: { readonly element: Element; readonly top: number } | null = null;
+let wasSending = false;
+
+onBeforeUpdate(() => {
+  const focused = document.activeElement;
+  if (focused instanceof HTMLElement && section.value?.contains(focused)) held = focused;
+  else if (!wasSending || !isLost()) held = null;
+  field = focused?.matches("textarea, input, select") && section.value?.closest("dialog")?.contains(focused) ? { element: focused, top: focused.getBoundingClientRect().top } : null;
+});
+
+onUpdated(() => {
+  if (field?.element.isConnected) section.value?.closest("dialog")?.scrollBy({ top: field.element.getBoundingClientRect().top - field.top, behavior: "instant" });
+  wasSending = isSending.value;
+  if (!held || wasSending || (!isLost() && document.activeElement !== held)) return;
+  if (held.isConnected && !held.matches(":disabled")) return held.focus({ preventScroll: true });
+  if (held === sendButton.value && answerField.value) return answerField.value.focus();
+  title.value?.focus();
+});
+</script>
+
+<template>
+  <section v-if="main || step || hasAnswer" ref="section" class="work" aria-labelledby="work-title">
+    <h3 id="work-title" ref="title" tabindex="-1">Work</h3>
+    <p class="situation" :class="main?.tone"><span role="status">{{ main?.text }}</span> <span v-if="main?.time" class="details">{{ main.time }}</span></p>
+    <p v-if="status?.said" class="said" tabindex="0" role="group" :aria-label="`Text of ${card.work?.bot.name}`">{{ status.said }}</p>
+    <WorkList v-if="status?.works.length" :lines="status.works" />
+    <p v-for="note in status?.notes" :key="note" class="details">{{ note }}</p>
+    <CheckResult v-if="check" :shown="check" :bot="card.work?.bot.name ?? ''" :has-title="status !== null" />
+
+    <template v-if="obstacle">
+      <p class="situation">{{ obstacle.text }}</p>
+      <p class="details">{{ obstacle.note }}</p>
+    </template>
+    <template v-if="before">
+      <label v-if="nextStep === 'Send back'">
+        What is missing
+        <textarea ref="missingField" :value="card.missing" :disabled="isLocked" rows="3" aria-describedby="work-missing" @input="model.writeMissing(($event.target as HTMLTextAreaElement).value)"></textarea>
+      </label>
+      <p v-if="nextStep === 'Send back'" id="work-missing" class="details">{{ bot?.name }} receives this with the card and its result.</p>
+      <p v-if="before.first" :class="nextStep === 'Start' ? 'receives' : 'details'">{{ before.first }}</p>
+      <p v-if="before.warning" class="problem">{{ before.warning }}</p>
+      <p v-for="note in before.notes" :key="note" class="details">{{ note }}</p>
+      <p v-if="needsReading" class="problem">The text changed while the card was open. <button type="button" @click="model.markRead()">I read it</button></p>
+      <p v-if="newComments.length" class="problem">
+        {{ newCommentsText(newComments.length) }}
+        <button type="button" @click="showComment">Show it</button>
+        <button type="button" @click="model.markCommentsRead()">I read it</button>
+      </p>
+      <p v-if="heldBy" id="work-held" class="details">{{ heldBy }}</p>
+    </template>
+    <p v-if="turnOnProblem" class="problem" role="alert">{{ turnOnProblem }}</p>
+
+    <div v-if="!question" class="actions">
+      <button v-if="nextStep && !isUnread" type="button" class="main" :disabled="isLocked || heldBy !== null" :aria-describedby="heldBy ? 'work-held' : undefined" @click="start">{{ nextStep }}</button>
+      <button v-if="step === 'Send back' && !obstacle && !card.isSendingBack" ref="sendBackButton" type="button" :disabled="isLocked" @click="sendBack(true)">Send back…</button>
+      <button v-if="nextStep === 'Send back'" type="button" :disabled="isLocked" @click="sendBack(false)">Cancel</button>
+      <button v-if="card.work?.kind === 'waitsForBot' && card.work.canCancel" type="button" :disabled="isLocked" @click="model.cancelRun()">Cancel</button>
+      <button v-if="offBot" type="button" :disabled="isTurningOn" @click="turnOn">Turn on {{ offBot.name }}</button>
+      <button v-if="obstacle" type="button" @click="emit('chooseBot')">Choose a bot</button>
+      <button v-if="canTalk && nextStep !== 'Send back'" type="button" @click="talk">Conversation</button>
+    </div>
+    <template v-if="hasAnswer">
+      <label>
+        Your answer
+        <textarea id="work-answer" ref="answerField" :value="card.answer.text" :disabled="isLocked" rows="3" @input="writeAnswer" @blur="isEmptied = false" @keydown.meta.enter.prevent="sendAnswer" @keydown.ctrl.enter.prevent="sendAnswer"></textarea>
+      </label>
+      <p id="work-answer-note" class="details" role="status">{{ answerNote }}</p>
+      <p v-if="question && offBot" class="details">Turn it on to send your answer.</p>
+      <div class="actions">
+        <template v-if="question">
+          <button v-if="offBot" type="button" :disabled="isTurningOn" @click="turnOn">Turn on {{ offBot.name }}</button>
+          <button v-else ref="sendButton" type="button" class="main" :disabled="isLocked || question.hasNewerResult" aria-describedby="work-answer-note" @click="sendAnswer">Send answer</button>
+          <button v-if="canTalk" type="button" @click="talk">Conversation</button>
+        </template>
+        <button v-else-if="card.answer.text" type="button" @click="clearAnswer">Clear</button>
+      </div>
+    </template>
+  </section>
+</template>
