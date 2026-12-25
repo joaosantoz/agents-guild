@@ -11,6 +11,7 @@ import { chooseDelivery, nextLookOfLimit } from "./queue.ts";
 import { isSameTerminal } from "./rules.ts";
 import { seenIn, type SightOptions } from "./seen.ts";
 import type { Sessions, TeamProgram } from "./sessions.ts";
+import { isLastTurn } from "./turn.ts";
 import { hasStopped, isTurnOver } from "./turn-end.ts";
 import { createTurnReader, type ReadTurn } from "./turn-reader.ts";
 import { graceMilliseconds } from "./usage-limits.ts";
@@ -62,6 +63,8 @@ function timeOfNextTry({ waiting, open, pairs }: Line, now: number): number | nu
   return earliest(times.filter((time) => time !== null && time > now));
 }
 
+const isStillAtLimit = ({ turn, entries }: ReadTurn, { state }: Delivery, mark: string): boolean => state === "arrived" && turn.kind === "failed" && turn.limit !== undefined && !turn.hasGoneOn && isLastTurn(entries, mark);
+
 export function createDelivering(options: DeliveringOptions): Delivering {
   const { sessions, queue, live, terminals, folders, programs, boxOf, lookForRest, now, after, newMark, onError, onChange } = options;
   const reader = createTurnReader(now);
@@ -109,6 +112,15 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     return reader.read({ bot: bot.id, delivery: delivery.id, mark, folder: bot.folder, conversations: { read }, find, isOfRoom: delivery.room !== null });
   }
 
+  // The terminal ended while the turn waited for a limit. The turn goes on in the next one, if it opened the same conversation.
+  function waitForNextTerminal({ bot, terminal }: Place, delivery: Delivery, mark: string, { turn, conversation }: ReadTurn): number | null {
+    const known = tell(delivery, { kind: "turnRead", mark, turn })?.delivery ?? delivery;
+    const { session } = bot;
+    if (!session || session.id === known.session || live.stateOf(bot.id, terminal)?.kind !== "ready") return null;
+    tell(known, session.conversation === conversation ? { kind: "moved", session: session.id } : { kind: "terminalEnded", mark, turn });
+    return now();
+  }
+
   async function follow(place: Place, delivery: Delivery): Promise<number | null> {
     const { bot, terminal } = place;
     const mark = delivery.marks.at(-1)?.text ?? "";
@@ -116,6 +128,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     const hasEnded = endedIn(bot, terminal, delivery);
     if (!hasEnded && delivery.state === "arrived" && !hasStopped(status) && status !== "blocked") return null;
     const read = await readTurn(place, delivery);
+    if (hasEnded && read && isStillAtLimit(read, delivery, mark)) return waitForNextTerminal(place, delivery, mark, read);
     if (hasEnded) {
       const change = tell(delivery, { kind: "terminalEnded", mark, turn: read?.turn ?? { kind: "absent" } });
       return change?.delivery.state === "arrived" ? now() : null;

@@ -12,6 +12,7 @@ import { deliveryRules } from "../server/core/team/queue.ts";
 import { configure, freePort, root, run } from "./running.ts";
 import { privateSession, realHc, type Session, until } from "./sessions.ts";
 import { rowsIn, writeIn } from "./team-folders.ts";
+import { WebSocket } from "ws";
 
 const hc = realHc();
 const skip = hc === null && "hc isn't installed";
@@ -42,6 +43,12 @@ process.stdin.on("data", (keys) => {
     const output = spawnSync("/bin/sh", ["-c", result[1] + ' "It works"' + place], { encoding: "utf8" });
     write("user", { content: [{ type: "tool_result", tool_use_id: "x", content: output.stdout + output.stderr }] });
   }
+  if (text.includes("until the question")) {
+    appendFileSync(folder + "/" + conversation + ".jsonl", JSON.stringify({ type: "assistant", uuid: "limit" + process.pid, timestamp: new Date().toISOString(), sessionId: conversation, cwd: process.cwd(), isApiErrorMessage: true, apiError: "usage_limit_reached", apiErrorStatus: 429, quotaLimits: { resetsAt: Math.round(Date.now() / 1000) + 30, rateLimitType: "seven_day" }, message: { role: "assistant", content: [{ type: "text", text: "You've hit your limit" }], stop_reason: "stop_sequence" } }) + "\\n");
+    const lines = text.includes("permission") ? ["Do you want to proceed?", "", "❯ 1. Yes", "  2. No", "", "enter to confirm · esc to cancel"] : ["What do you want to do?", "", "❯ 1. Stop and wait for limit to reset", "  2. Wait here, then continue automatically at 3:00pm", "", "enter to confirm · esc to cancel"];
+    process.stdout.write("\\u001b[2J\\u001b[H" + lines.join("\\r\\n"));
+    return setTimeout(() => say("blocked"), 200);
+  }
   const other = process.cwd().endsWith("/ant") ? "bay" : "ant";
   if (text.includes("call each other")) spawnSync(root + "/team/bin/team", ["room", "write", "plans", "@" + other + " call each other, " + process.pid + " " + count]);
   if (text.includes("at the limit")) {
@@ -58,9 +65,9 @@ process.stdin.on("data", (keys) => {
 say("idle");
 `;
 
-async function serve(context: TestContext, session: Session) {
+async function serve(context: TestContext, session: Session, configuration: object = {}) {
   const { folder } = session;
-  const server = await run(context, session, { team: { folder: `${folder}/team` }, agents: { claude: [`${folder}/bin/claude`, folder] } });
+  const server = await run(context, session, { team: { folder: `${folder}/team` }, agents: { claude: [`${folder}/bin/claude`, folder] }, ...configuration });
   const post = async (path: string, body: object = {}) => {
     const response = await fetch(`${server.origin}/api/team/${path}`, { method: "POST", headers: { Authorization: `Bearer ${server.token}`, Origin: server.origin, "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const text = await response.text();
@@ -75,14 +82,18 @@ async function serve(context: TestContext, session: Session) {
   return { ...server, post, team, queue };
 }
 
-async function teamOf(context: TestContext, names: readonly string[]) {
+async function teamOf(context: TestContext, names: readonly string[], prepare: (session: Session) => object = () => ({})) {
   const session = privateSession(context, hc ?? "");
+  const configuration = prepare(session);
   const { folder } = session;
   ["bin", ...names].forEach((name) => mkdirSync(`${folder}/${name}`));
   writeFileSync(`${folder}/agent.mjs`, standIn);
-  writeFileSync(`${folder}/bin/claude`, `#!/bin/sh\nexec '${process.execPath}' '${folder}/agent.mjs' "$@"\n`);
+  // hc doesn't give its environment to the programs that it opens.
+  const { environment } = session.options;
+  const clock = ["LATE_CLOCK_FILE", "NODE_OPTIONS"].map((name) => (environment[name] ? `export ${name}='${environment[name]}'\n` : "")).join("");
+  writeFileSync(`${folder}/bin/claude`, `#!/bin/sh\n${clock}exec '${process.execPath}' '${folder}/agent.mjs' "$@"\n`);
   chmodSync(`${folder}/bin/claude`, 0o700);
-  const server = await serve(context, session);
+  const server = await serve(context, session, configuration);
   await server.post("projects", { name: "one", cardPrefix: "ONE" });
   for (const name of names) await server.post("bots", { project: 1, name, agent: "claude", folder: `${folder}/${name}`, description: "", reusesFolder: false });
   const turned = await Promise.all(names.map((_, index) => server.post(`bots/${index + 1}/start`)));
@@ -129,6 +140,73 @@ test("real hc: a bot at its limit waits also after a restart, and the first that
   await until(() => states(path)[0] === "finished");
   assert.deepEqual([received("ant", "from="), received("ant", "The last turn ended"), received("bay", "from=")], [2, 1, 0]);
   await until(() => again.queue().limits?.[0]?.hasEnded === true);
+});
+
+const within = async (milliseconds: number, isTrue: () => boolean) => {
+  const limit = Date.now() + milliseconds;
+  while (!isTrue()) {
+    assert.ok(Date.now() < limit, "waited too long");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+};
+
+function withLateClock({ folder, options }: Session): object {
+  writeFileSync(`${folder}/clock`, String(Date.now()));
+  Object.assign(options.environment, { LATE_CLOCK_FILE: `${folder}/clock`, NODE_OPTIONS: `--import=${root}tests/late-clock.mjs` });
+  return {};
+}
+
+const askAll = (server: Awaited<ReturnType<typeof serve>>, texts: readonly string[]) => Promise.all(texts.map((text, index) => server.post("messages", { request: request(index + 1), project: 1, to: [index + 1], text })));
+const statesOf = (server: Awaited<ReturnType<typeof serve>>) => server.team()?.bots.map(({ state }) => state.kind) ?? [];
+
+test("real hc: after the hour, the question about the limit is closed, and a permission or a question with a key pressed isn't", { skip, timeout: 180_000 }, async (context) => {
+  const { server, received, path } = await teamOf(context, ["maple", "biscuit", "pebble"], withLateClock);
+  const terminals = () => rowsIn(path, "select bot, address, terminal_created_ms, conversation from session order by id");
+  const before = terminals();
+  // The three open at the same time, so their sessions can have any order.
+  const beforeOf = (bot: number) => (before.find((row) => (row as readonly unknown[])[0] === bot) ?? []) as readonly unknown[];
+  await askAll(server, ["work until the question", "work until the question of a permission", "work until the question"]);
+  await until(() => statesOf(server).every((state) => state === "asking"));
+  const [, address, created] = beforeOf(3);
+  const socket = new WebSocket(`${server.origin.replace("http", "ws")}/api/terminals/${String(address)}/${String(created)}`, ["agents-guild", `token.${server.token}`], { origin: server.origin });
+  context.after(() => socket.close());
+  let screen = "";
+  socket.on("open", () => socket.send(JSON.stringify({ type: "resize", columns: 80, rows: 24 })));
+  socket.on("message", (data) => void (screen += String(data)));
+  await until(() => screen.includes("Stop and wait"), () => `, with the screen ${JSON.stringify(screen)}`);
+  socket.send(JSON.stringify({ type: "ping" }));
+  await until(() => screen.includes('"type":"beat"'));
+  socket.send(JSON.stringify({ type: "input", data: "\u001b[B", beat: 1 }));
+  await until(() => rowsIn(path, "select used_ms from session where bot = 3").flat()[0] !== null);
+  await within(90_000, () => states(path)[0] === "finished");
+  await new Promise((resolve) => setTimeout(resolve, 6000));
+  const after = terminals();
+  assert.deepEqual(after.slice(0, 3), before);
+  assert.deepEqual(after.slice(3).map((row) => [(row as readonly unknown[])[0], (row as readonly unknown[])[3]]), [[1, beforeOf(1)[3]]]);
+  assert.deepEqual([states(path), statesOf(server)], [["finished", "arrived", "arrived"], ["ready", "asking", "asking"]]);
+  assert.deepEqual([received("maple", "from="), received("maple", "The last turn ended"), received("biscuit", "from="), received("pebble", "from=")], [2, 1, 1, 1]);
+  assert.deepEqual(server.states.at(-1)?.inbox?.lines.flatMap((line) => (line.kind === "question" ? [[line.bot, line.limit?.hasEnded]] : [])), [[2, true], [3, true]]);
+});
+
+test("real hc: a server killed between the saved intention and the close leaves the question open", { skip, timeout: 240_000 }, async (context) => {
+  const { session, folder, server, received, path } = await teamOf(context, ["maple"], (given) => {
+    withLateClock(given);
+    writeFileSync(`${given.folder}/slow-hc`, `#!/bin/sh\nif [ "$1" = kill ] && [ ! -e ${given.folder}/released ]; then\n  : > ${given.folder}/asked\n  while [ ! -e ${given.folder}/released ] && [ -d ${given.folder} ]; do sleep 0.1; done\n  exit 1\nfi\nexec '${hc ?? ""}' "$@"\n`);
+    chmodSync(`${given.folder}/slow-hc`, 0o700);
+    return { hc: `${given.folder}/slow-hc` };
+  });
+  await askAll(server, ["work until the question"]);
+  await within(90_000, () => existsSync(`${folder}/asked`));
+  assert.deepEqual(rowsIn(path, "select state, limit_closing from delivery"), [["arrived", "closing"]]);
+  server.child.kill("SIGKILL");
+  await until(() => server.child.signalCode !== null);
+  writeFileSync(`${folder}/released`, "");
+  withLateClock(session);
+  const again = await serve(context, session);
+  await until(() => rowsIn(path, "select limit_closing from delivery").flat()[0] === "left");
+  // The hour passed already, so this is longer than the wait that a new server begins.
+  await new Promise((resolve) => setTimeout(resolve, 65_000));
+  assert.deepEqual([statesOf(again), states(path), received("maple", "from="), rowsIn(path, "select count(*) from session").flat()], [["asking"], ["arrived"], 1, [1]]);
 });
 
 test("real hc: two bots that call each other with the room command stop at the limit, and the room says it", { skip }, async (context) => {
@@ -195,14 +273,6 @@ test("real hc: a message with the key of a card arrives with its title, and the 
   const answer = (await (await fetch(`${server.origin}/api/team/bots/1/conversation`, { headers })).json()) as ConversationAnswer;
   assert.deepEqual(answer.entries.flatMap((entry) => (entry.kind === "message" ? [entry.text] : [])), texts);
 });
-
-const within = async (milliseconds: number, isTrue: () => boolean) => {
-  const limit = Date.now() + milliseconds;
-  while (!isTrue()) {
-    assert.ok(Date.now() < limit, "waited too long");
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-};
 
 test("real hc: a started card reaches Done on an open page, and a bot that says nothing is reminded and then gives the result", { skip, timeout: 120_000 }, async (context) => {
   const { server, folder, received } = await teamOf(context, ["maple", "biscuit"]);

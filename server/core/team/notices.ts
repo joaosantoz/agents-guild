@@ -27,6 +27,7 @@ const whatHappened: Readonly<Record<Notice["kind"], string>> = {
 
 const whyOff: Readonly<Record<OffReason, string>> = {
   "terminal closed": "somebody closed its terminal",
+  "not opened after a limit": "its terminal didn't open again after a limit of the plan",
   "opened too often": "its terminal opened 3 times in 10 minutes and didn't stay open",
 };
 

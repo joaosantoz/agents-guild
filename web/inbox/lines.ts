@@ -144,7 +144,15 @@ function showAsks(line: Line<"asks">, bot: BotView, known: Known): Shown {
   };
 }
 
-function showQuestion({ address, isKnown }: Line<"question">): Shown {
+function limitQuestionText(name: string, { untilMilliseconds, hasEnded }: NonNullable<Line<"question">["limit"]>, now: number): string {
+  const hour = untilMilliseconds === null ? "" : ` at ${timeText(untilMilliseconds, now)}`;
+  if (hasEnded) return `The limit ended${hour}, but ${name} still has a question open about it. Answer in its terminal, and it goes on.`;
+  const until = untilMilliseconds === null ? "" : ` until ${timeText(untilMilliseconds, now)}`;
+  return `Claude Code asks what to do${until}. Choose to wait there, and ${name} goes on by itself.`;
+}
+
+function showQuestion({ address, isKnown, limit }: Line<"question">, { name }: BotView, { now }: Known): Shown {
+  if (limit && isKnown) return { ...plain, state: "Needs you", tone: "needsYou", notes: [limitQuestionText(name, limit, now)], ...at(address) };
   return { ...plain, state: "Question open", tone: "needsYou", notes: [isKnown ? "Answer in its terminal." : "The app can't see the terminals now, so this may be answered already."], ...at(address) };
 }
 
@@ -230,7 +238,7 @@ function shownOf(line: Exclude<InboxLineView, { readonly kind: "waitEnded" }>, b
     case "confirmDone":
       return showWaitedCards(line, bot, known);
     case "question":
-      return showQuestion(line);
+      return showQuestion(line, bot, known);
     case "off":
       return showOff(bot);
     case "oldTerminal":

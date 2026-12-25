@@ -30,6 +30,7 @@ import { createMessages } from "./core/messages/messages.ts";
 import { deliveryRules } from "./core/team/queue.ts";
 import { isSameTerminal, workingSessions } from "./core/team/rules.ts";
 import { createSaid } from "./core/team/said.ts";
+import { followLimitQuestions, type LimitQuestions } from "./core/team/limit-questions.ts";
 import { createLinks } from "./core/terminals/links.ts";
 import { viewsOf } from "./core/terminals/views.ts";
 import { followDailyCopy, type CopyNotice } from "./core/team/daily-copy.ts";
@@ -116,7 +117,7 @@ type TeamParts = {
   readonly onChange: () => void;
 };
 export type Development = { readonly token: string; readonly onListening: (port: number) => void };
-type RunningTeam = { readonly permissions: Permissions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
+type RunningTeam = { readonly permissions: Permissions; readonly limitQuestions: LimitQuestions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
 
 const teamKind = "claude";
 const adapters = new Map<string, (command: readonly string[]) => Agent>([
@@ -242,6 +243,7 @@ function createTeam({ folder, team, teamCommand, permissionReaders, checkRunner,
   const queue = createTeamQueue({ sight, sessions: team.sessions, queue: team.queue, delivering, terminals: live, release: messages.release, onChange, now: Date.now, newRun: () => randomBytes(4).toString("hex"), after });
   const models = createModelChanges({ models: team.models, sessions: team.sessions, live: sessions, programs, background, terminals, listed: live, boxOf: messages.boxOf, now: Date.now, after, onChange, onSettled: delivering.look, onError: (bot, error) => writeLog(`The change of model of the bot ${bot} tries again: ${problemOf(error)}`) });
   const checkRuns = createCheckRuns({ store: team.board, runner: checkRunner, team: teamCommand, worktrees: checkWorktrees, now: Date.now, after, onChange: () => queue.changed(), onError: (error) => writeLog(`A Check of a card had a problem: ${problemOf(error)}`) });
+  const limitQuestions = followLimitQuestions({ sight, queue: team.queue, sessions: team.sessions, live: sessions, background, terminals, listed: live, isConnected, now: Date.now, after, onChange, onSettled: delivering.look, onError: (bot, error) => writeLog(`The question about a limit of the bot ${bot} wasn't looked at: ${problemOf(error)}`) });
   const permissions = createPermissions({
     readers: permissionReaders,
     callerOf: createCallers({ sessions: team.sessions, terminals, processes: createProcesses() }),
@@ -256,6 +258,7 @@ function createTeam({ folder, team, teamCommand, permissionReaders, checkRunner,
   });
   return {
     permissions,
+    limitQuestions,
     rooms,
     wake,
     checkRuns,
@@ -325,7 +328,7 @@ async function start(path: string, development: Development | null): Promise<voi
   const inbox = team && runningTeam && createInbox({ store: team.inbox, onChange: runningTeam.queue.changed, now: Date.now });
   const user = configuration.team?.user ?? null;
   let longWaits: LongWaits | null = null;
-  const readInbox = team && createInboxReader(createInboxLines({ store: team.inbox, waits: team.waits, user: user === null ? null : { name: user, isUserName: userRules(user).isUserName }, isConnected: () => liveAgents.connection() === "connected", agents: () => liveAgents.agents(), hasEnded: (bot) => longWaits?.hasEnded(bot) ?? false, now: Date.now }), writeLog);
+  const readInbox = team && createInboxReader(createInboxLines({ store: team.inbox, waits: team.waits, user: user === null ? null : { name: user, isUserName: userRules(user).isUserName }, isConnected: () => liveAgents.connection() === "connected", agents: () => liveAgents.agents(), hasEnded: (bot) => longWaits?.hasEnded(bot) ?? false, willClose: (bot) => runningTeam?.limitQuestions.willClose(bot) ?? false, now: Date.now }), writeLog);
   const readTeam = team && runningTeam && restores && createTeamReader(team.id, runningTeam.live, runningTeam.queue, restores, [...programs.keys()], writeLog);
   const board = team && announced(team.board, () => {
     source.changed();
@@ -405,6 +408,7 @@ async function start(path: string, development: Development | null): Promise<voi
     runningTeam.checkRuns.look();
     runningTeam.reminders.start();
     runningTeam.wake.start();
+    runningTeam.limitQuestions.start();
     runningTeam.delivering.lookAtAll();
     runningTeam.rooms.ask();
   }
@@ -419,6 +423,7 @@ async function start(path: string, development: Development | null): Promise<voi
     usageReader?.stop();
     runningTeam?.rooms.stop();
     runningTeam?.wake.stop();
+    runningTeam?.limitQuestions.stop();
     runningTeam?.live.stop();
     runningTeam?.models.stop();
     const backgroundEnded = runningTeam?.background.stop();

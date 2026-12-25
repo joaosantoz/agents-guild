@@ -18,8 +18,9 @@ import { deliveryRules } from "../server/core/team/queue.ts";
 import { followReminders } from "../server/core/team/reminders.ts";
 import { followResults } from "../server/core/team/result-turns.ts";
 import { labelsOf } from "../server/core/team/rules.ts";
+import { followLimitQuestions, type LimitQuestions } from "../server/core/team/limit-questions.ts";
 import { followLongWaits, type LongWaits } from "../server/core/team/long-waits.ts";
-import { createSessions } from "../server/core/team/sessions.ts";
+import { createSessions, type Sessions } from "../server/core/team/sessions.ts";
 import { createTeamQueue, type TeamQueue } from "../server/core/team/team-queue.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 import { FakeTerminals } from "./team-world.ts";
@@ -33,7 +34,7 @@ export const failed = (isTemporary: boolean | "unknown"): Told => ({ kind: "ende
 export const limited = (untilMilliseconds: number | null, model: string | null = null): Told => ({ ...failed(true), limit: { of: model === null ? "account" : "model", model, untilMilliseconds } }) as Told;
 export const interrupted: Told = { kind: "ended", how: "interrupted", reason: null, isTemporary: false };
 
-const settle = async () => {
+const settleOnce = async () => {
   for (let count = 0; count < 30; count += 1) await new Promise((resolve) => setImmediate(resolve));
 };
 
@@ -66,6 +67,15 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   const broken = { conversations: false };
   const during = { read: (): unknown => null, search: (): unknown => null };
   const files: { digestOf: (folder: string) => string | null | Promise<string | null> } = { digestOf: () => null };
+  // The folders are real, so their answer can take longer than the turns of the event loop that are waited for.
+  const asked = new Set<Promise<unknown>>();
+  const settle = async () => {
+    await settleOnce();
+    while (asked.size) {
+      await Promise.allSettled(asked);
+      await settleOnce();
+    }
+  };
   const timers = new Set<{ readonly at: number; readonly run: () => void }>();
   let marks = 0;
   let team: OpenTeam | null = null;
@@ -76,6 +86,8 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   let laterTexts: LaterTexts | null = null;
   let results: Follower | null = null;
   let reminders: Follower | null = null;
+  let limitQuestions: LimitQuestions | null = null;
+  let liveSessions: Sessions | null = null;
   const link = { isConnected: true };
   const awake = { since: -Infinity };
   const resting = { cached: new Set<number>(), look: async (bot: number): Promise<boolean> => resting.cached.has(bot) };
@@ -139,9 +151,17 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     team = await openTeam({ rules, folder: join(folder, "team"), now: () => clock.now });
     const { id, store, sessions, queue } = team;
     const agent = createClaude(["claude"]);
-    const folders = { ...createFolders(), digestOf: async (place: string) => files.digestOf(place) };
+    const real = createFolders();
+    const realPath = (place: string) => {
+      const answer = real.realPath(place);
+      asked.add(answer);
+      void answer.catch(() => undefined).then(() => asked.delete(answer));
+      return answer;
+    };
+    const folders = { ...real, realPath, digestOf: async (place: string) => files.digestOf(place) };
     const programs = new Map([["claude", { agent, conversations }]]);
     const live = createSessions({ team: id, store, sessions, terminals, folders, agents: [agent], programs, now: () => clock.now, newConversation: () => assert.fail() });
+    liveSessions = live;
     const rooms = createRoomLoop({ store: team.roomTurns, isPaused: () => queue.paused() !== null, bot: sessions.bot, terminals: () => terminals.live(), isConnected: () => link.isConnected, isAtRest, now: () => clock.now, after, wake: (bot) => delivering?.look(bot), onChange: () => void (changes += 1), onError: (error) => void errors.push(String(error)) });
     roomLoop = rooms;
     const sight = { team: id, live, programs, isAtRest, rooms: rooms.sight, awakeSince: () => awake.since, boxOf: (session: Session) => boxes.of(session) };
@@ -167,6 +187,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
       after,
     });
     const { changed: queueChanged } = actions;
+    limitQuestions = followLimitQuestions({ sight, queue, sessions, live, background: { viewOf, lookNow: async () => undefined }, terminals, listed: () => terminals.live(), isConnected: () => link.isConnected, now: () => clock.now, after, onChange: changed, onSettled: (bot) => delivering?.look(bot), onError: (bot, error) => void errors.push(`limit ${bot} ${error instanceof Error ? error.message : String(error)}`) });
     laterTexts = followLaterTexts({ store: team.laterTexts, sessions, programs, background: { viewOf, isAtRest }, terminals: () => terminals.live(), isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`later ${bot} ${error instanceof Error ? error.message : String(error)}`) });
     results = followResults({ store: team.board, sessions, programs, background: { isAtRest }, terminals: () => terminals.live(), isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`result ${bot} ${error instanceof Error ? error.message : String(error)}`) });
     reminders = followReminders({ store: team.board, team: "/t/bin/team", sessions, background: { isAtRest, viewOf }, terminals: () => terminals.live(), isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`reminder ${bot} ${error instanceof Error ? error.message : String(error)}`) });
@@ -181,6 +202,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     laterTexts?.stop();
     results?.stop();
     reminders?.stop();
+    limitQuestions?.stop();
     await loop().stop();
     timers.clear();
     await opened().close();
@@ -220,6 +242,8 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
       await settle();
     },
     roomClock: () => (roomLoop ?? assert.fail()).clock(),
+    limitQuestions: () => limitQuestions ?? assert.fail(),
+    sessions: () => liveSessions ?? assert.fail(),
     works, followLater: () => (laterTexts ?? assert.fail()).start(),
     followReminders: () => (reminders ?? assert.fail()).start(),
     followResults: () => (results ?? assert.fail()).start(),

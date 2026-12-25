@@ -9,7 +9,13 @@ import { inTransaction } from "./rows.ts";
 type Row = Readonly<Record<string, SQLOutputValue>>;
 
 const offReasons: readonly OffReason[] = ["terminal closed", "opened too often"];
+const afterLimit: OffReason = "not opened after a limit";
 const numberOrNull = (value: SQLOutputValue | undefined) => (typeof value === "number" ? value : null);
+
+export function offReasonOf(row: Row): OffReason | null {
+  if (row["off_reason"] === "terminal closed" && row["off_at_limit"] === 1) return afterLimit;
+  return offReasons.find((reason) => reason === row["off_reason"]) ?? null;
+}
 
 function terminalOf(row: Row): Session | null {
   const createdAtMilliseconds = numberOrNull(row["terminal_created_ms"]);
@@ -22,7 +28,7 @@ function terminalOf(row: Row): Session | null {
 function sessionOf(row: Row): BotSession {
   const conversation = row["conversation"];
   const openedAtMilliseconds = Number(row["opened_ms"]);
-  return { id: Number(row["id"]), openedAtMilliseconds, terminal: terminalOf(row), conversation: typeof conversation === "string" ? conversation : null, hasReceived: Number(row["conversation_ms"]) > openedAtMilliseconds };
+  return { id: Number(row["id"]), openedAtMilliseconds, terminal: terminalOf(row), conversation: typeof conversation === "string" ? conversation : null, hasReceived: Number(row["conversation_ms"]) > openedAtMilliseconds, usedAtMilliseconds: numberOrNull(row["used_ms"]) };
 }
 
 export function createSessionStore(database: DatabaseSync, { changeAll, tellOff }: Deliveries, rules: DeliveryRules): SessionStore {
@@ -31,7 +37,7 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
 
   function turnOff(bot: number, reason: OffReason | null, nowMilliseconds: number): void {
     const wasOn = one("select 1 from bot where id = ? and is_on = 1", bot) !== undefined;
-    change("update bot set is_on = 0, off_reason = ? where id = ?", reason, bot);
+    change("update bot set is_on = 0, off_reason = ?, off_at_limit = ? where id = ?", reason === afterLimit ? "terminal closed" : reason, Number(reason === afterLimit), bot);
     if (reason && wasOn) tellOff(bot, reason, nowMilliseconds);
   }
 
@@ -48,7 +54,7 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
         agent: String(row["agent"]),
         folder: String(row["folder"]),
         isOn: row["is_on"] === 1,
-        offReason: offReasons.find((reason) => reason === row["off_reason"]) ?? null,
+        offReason: offReasonOf(row),
         removingSinceMilliseconds: numberOrNull(row["removing_ms"]),
         choice: typeof row["model"] === "string" && typeof row["effort"] === "string" ? { model: row["model"], effort: row["effort"] } : null,
         session: session ? sessionOf(session) : null,
@@ -88,6 +94,13 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
     saveBox: ({ address, createdAtMilliseconds }, held) => void change("update session set held = ? where address = ? and terminal_created_ms = ? and ended_ms is null and (held is null or held = 'typed text')", held, formatAddress(address), createdAtMilliseconds),
 
     startRemoval: (bot, nowMilliseconds) => void change("update bot set is_on = 0, off_reason = null, removing_ms = ? where id = ? and removed_ms is null and removing_ms is null", nowMilliseconds, bot),
+
+    saveKeys: ({ address, createdAtMilliseconds }, nowMilliseconds) => void change("update session set used_ms = ? where address = ? and terminal_created_ms = ? and ended_ms is null", nowMilliseconds, formatAddress(address), createdAtMilliseconds),
+
+    closedAtLimit: (bot) => {
+      const row = one("select limit_closes, (select count(*) from session where session.bot = delivery.bot and session.id > delivery.limit_closes) as opened from delivery where bot = ? and ended_ms is null and limit_closing = 'closing' and session = limit_closes", bot);
+      return row ? { session: Number(row["limit_closes"]), openedAfter: Number(row["opened"]) } : null;
+    },
 
     isSending: (bot) => one("select 1 from delivery where bot = ? and state = 'sending'", bot) !== undefined,
 
