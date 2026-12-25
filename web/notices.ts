@@ -11,3 +11,6 @@ export function noticesOf(connection: Connection, state: ApplicationState | null
     ...(state.coder.kind === "unavailable" ? [state.coder.instruction] : []),
   ];
 }
+
+// Without the server or without hc, the page shows the last known state, which may be wrong by now.
+export const knowsAgents = (connection: Connection, state: ApplicationState | null): boolean => connection === "connected" && state?.terminals === "connected";

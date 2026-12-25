@@ -28,6 +28,7 @@ const emit = defineEmits<{ act: [action: Action]; open: [place: Place] }>();
           <p class="details">{{ item.note }}</p>
         </div>
         <div class="actions">
+          <button v-if="item.place" type="button" :aria-label="`${item.placeText}: ${item.text}`" @click="emit('open', item.place)">{{ item.placeText }}</button>
           <button v-for="action in item.actions" :key="action.text" type="button" :disabled="isSending" :aria-label="action.label" @click="emit('act', action)">{{ action.text }}</button>
         </div>
       </li>

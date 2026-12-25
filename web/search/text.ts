@@ -29,8 +29,8 @@ export function whereText(result: SearchResult): string {
   return [placeText(result), ...(author ? [authorName(author), new Date(atMilliseconds).toLocaleString()] : [])].join(" · ");
 }
 
-export function savedText(sent: Sent<SavedMessageAnswer>, piece: SearchResult["piece"]): { readonly text: string; readonly note: string } {
-  if (sent.kind === "refused") return { text: segmentsOf(piece).map(({ text }) => text).join(""), note: `Only the piece from the search is shown. ${sent.message}` };
+export function savedText(sent: Sent<SavedMessageAnswer>, piece: SearchResult["piece"], from: "search" | "quote" = "search"): { readonly text: string; readonly note: string } {
+  if (sent.kind === "refused") return { text: segmentsOf(piece).map(({ text }) => text).join(""), note: `Only the piece from the ${from} is shown. ${sent.message}` };
   const { text, cutFrom } = sent.answer;
   return { text, note: cutFrom === null ? "" : `Only the start is shown: the whole text has ${cutFrom.toLocaleString("en")} characters.` };
 }

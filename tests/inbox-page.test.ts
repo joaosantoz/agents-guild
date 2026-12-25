@@ -184,3 +184,13 @@ test("each tab counts the lines of the bots that wait there, and a line can wait
   assert.deepEqual([tabsOf({ ...base, kind: "question", address: "t1", isKnown: true }), tabsOf({ ...base, kind: "pair", other: 2 })], [chats, chats]);
   assert.deepEqual([tabsOf(asks, onCard, inRoom), tabsOf(), waitingText(null, "chats")], [["2 wait for you", "1 waits for you"], [null, null], null]);
 });
+
+const places = (line: ShownLine) => line.items.map(({ place, placeText }) => [place, placeText]);
+
+test("a message that failed or was interrupted in a room opens the room at that message, and a removed room has no button", () => {
+  const messages = [ended(1), ended(2, 7), ended(3, 9), { ...ended(4, 7), message: null }];
+  const none = [null, ""];
+  const expected = [none, [{ kind: "room", room: 7, message: 1 }, "Open plans"], none, none];
+  assert.deepEqual(places(show({ ...base, kind: "failed", failures: messages, lastFailureAtMilliseconds: null })), expected);
+  assert.deepEqual(places(show({ ...base, kind: "stopped", inDoubt: [], interrupted: messages, box: null, waiting: 0 })), expected);
+});

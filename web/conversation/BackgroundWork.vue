@@ -5,7 +5,7 @@ import { useActive } from "../projects/active.ts";
 import { shownWork } from "../team/background.ts";
 import WorkList from "../team/WorkList.vue";
 
-const { bot } = defineProps<{ readonly bot: BotView }>();
+const { bot, areAgentsLive } = defineProps<{ readonly bot: BotView; readonly areAgentsLive: boolean }>();
 
 // The clock is here, so that the messages above aren't drawn again each second.
 const now = ref(Date.now());
@@ -15,7 +15,7 @@ const clock = setInterval(() => {
 }, 1000);
 onUnmounted(() => clearInterval(clock));
 
-const work = computed(() => shownWork(bot, now.value));
+const work = computed(() => shownWork(bot, areAgentsLive, now.value));
 </script>
 
 <template>

@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { TestContext } from "node:test";
+import { setTimeout } from "node:timers/promises";
 
 export const madeUpKey = `sk-ant-api03-${"x".repeat(80)}`;
 
@@ -10,14 +11,18 @@ type Block = { readonly start: object; readonly delta: object; readonly reason: 
 
 const plain = (text: string): Block => ({ start: { type: "text", text: "" }, delta: { type: "text_delta", text }, reason: "end_turn" });
 
+const tool = (name: string, input: object): Block => ({ start: { type: "tool_use", id: `toolu_${randomUUID().replaceAll("-", "")}`, name, input: {} }, delta: { type: "input_json_delta", partial_json: JSON.stringify(input) }, reason: "tool_use" });
+
 // A message with "in the background: sleep 3" makes the agent start that command and go on. Its end has an answer of its own.
+// "with a subagent: 3" starts a subagent whose answer takes 3 s.
 function blockFor(messages: readonly { readonly role: string; readonly content: unknown }[], hasTools: boolean): Block {
   const last = JSON.stringify(messages.findLast(({ role }) => role === "user")?.content ?? "");
   if (last.includes("<task-notification>")) return plain("the command ended");
+  const [, seconds] = /with a subagent: (\d+)/.exec(last) ?? [];
+  if (hasTools && seconds && !last.includes('"tool_result"')) return tool("Agent", { description: "Made-up subagent", prompt: `answer after ${seconds} s`, subagent_type: "general-purpose", run_in_background: true });
   const [, command] = /in the background: (sleep \d+)/.exec(last) ?? [];
   if (!hasTools || !command || last.includes('"tool_result"')) return plain("made-up answer");
-  const input = { command, description: `Made-up ${command}`, run_in_background: true };
-  return { start: { type: "tool_use", id: `toolu_${randomUUID().replaceAll("-", "")}`, name: "Bash", input: {} }, delta: { type: "input_json_delta", partial_json: JSON.stringify(input) }, reason: "tool_use" };
+  return tool("Bash", { command, description: `Made-up ${command}`, run_in_background: true });
 }
 
 function answer(response: ServerResponse, model: unknown, { start, delta, reason }: Block): void {
@@ -36,6 +41,8 @@ function answer(response: ServerResponse, model: unknown, { start, delta, reason
 export async function madeUpApi(context: TestContext): Promise<string> {
   const server = createServer(async (request, response) => {
     const body = JSON.parse(Buffer.concat(await request.toArray()).toString() || "{}");
+    const [, wait] = /answer after (\d+) s/.exec(JSON.stringify(body.messages?.[0]?.content ?? "")) ?? [];
+    if (wait) await setTimeout(Number(wait) * 1000, undefined, { ref: false });
     if (body.messages && !request.url?.includes("count_tokens")) return answer(response, body.model, blockFor(body.messages, Boolean(body.tools?.length)));
     return response.writeHead(200, { "content-type": "application/json" }).end(`{"input_tokens":1}`);
   });

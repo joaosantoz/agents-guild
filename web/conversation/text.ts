@@ -1,8 +1,8 @@
 import type { ConversationAuthor, ConversationEntry, SentState } from "../../contract/conversation.ts";
-import { shownQuoteText } from "../quote.ts";
+import type { ShownQuote } from "../../contract/quotes.ts";
 import type { Conversation } from "./model.ts";
 
-export type Said = { readonly kind: "said"; readonly id: string; readonly from: string; readonly state: string | null; readonly text: string; readonly cut: string | null; readonly atMilliseconds: number; readonly isReply: boolean; readonly message: number | null; readonly quote: string | null };
+export type Said = { readonly kind: "said"; readonly id: string; readonly from: string; readonly state: string | null; readonly text: string; readonly cut: string | null; readonly atMilliseconds: number; readonly isReply: boolean; readonly message: number | null; readonly quote: ShownQuote | null };
 export type Steps = { readonly kind: "steps"; readonly id: string; readonly titles: { readonly id: string; readonly title: string }[] };
 export type Shown = Said | Steps;
 
@@ -41,7 +41,7 @@ function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" }>, bo
   }
   const cut = entry.cutFrom === null ? null : `Only the start is shown: the whole text has ${entry.cutFrom.toLocaleString("en")} characters.`;
   const state = "state" in entry ? stateNames[entry.state] : null;
-  return { ...common, from: fromOf(entry, botName), state, text: entry.text, cut, isReply: entry.kind === "reply", message: "message" in entry ? entry.message : null, quote: entry.kind === "message" && entry.quote ? shownQuoteText(entry.quote) : null };
+  return { ...common, from: fromOf(entry, botName), state, text: entry.text, cut, isReply: entry.kind === "reply", message: "message" in entry ? entry.message : null, quote: entry.kind === "message" ? entry.quote : null };
 }
 
 export function shownOf(entries: readonly ConversationEntry[], botName: string): readonly Shown[] {
