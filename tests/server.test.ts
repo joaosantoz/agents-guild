@@ -27,6 +27,7 @@ before(async () => {
   await writeFile(join(folder, "secret.txt"), "outside");
   await writeFile(join(folder, "page", "index.html"), '<meta content="{style-nonce}">');
   await writeFile(join(folder, "page", "assets", "main.js"), "run();");
+  await writeFile(join(folder, "page", "assets", "hat.webp"), "a drawing");
   await writeFile(join(folder, "page", "large.js"), "a".repeat(8 * 1024 * 1024));
   await symlink(join(folder, "secret.txt"), join(folder, "page", "link.txt"));
   await mkdir(join(folder, "outside"));
@@ -113,6 +114,10 @@ test("the page needs no token, only the right Host", async () => {
   assert.equal(statusOf(await exchange(["GET / HTTP/1.1", "Host: evil.example.com", "Connection: close"])), 403);
   assert.equal(statusOf(await exchange(["GET / HTTP/1.1", "Host: 127.0.0.1:4317", "Host: 127.0.0.1:4317", "Connection: close"])), 403);
   assert.equal(bodyOf(await exchange(["HEAD / HTTP/1.1", "Host: 127.0.0.1:4317", "Connection: close"])), "");
+});
+
+test("a drawing of the page is served as an image", async () => {
+  assert.match(await request("/assets/hat.webp"), /content-type: image\/webp/i);
 });
 
 test("only the files of the page are served", async () => {
