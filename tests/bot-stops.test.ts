@@ -334,7 +334,7 @@ test("guild stop is refused without --reason and where the server follows no bot
   assert.deepEqual(await runAs(team, "t1", ["stop", "bay", "--reason", reason]), { code: 1, output: "", errors: "The server doesn't follow the bots now. Nothing was stopped.\n" });
 });
 
-test("real hc: a bot stops another in the middle of its work only with the permission, and the user turns it on in the same conversation", { skip, timeout: 60_000 }, async (context) => {
+test("real hc: a bot stops another in the middle of its work only with the permission, and the user, or that bot, turns it on in the same conversation", { skip, timeout: 60_000 }, async (context) => {
   const { server, session, path } = await teamOf(context, ["ant", "bay"]);
   const headers = { Authorization: `Bearer ${server.token}`, Origin: server.origin, "Content-Type": "application/json" };
   const stateOf = (bot: number) => server.team()?.bots.find(({ id }) => id === bot)?.state;
@@ -342,8 +342,8 @@ test("real hc: a bot stops another in the middle of its work only with the permi
   const address = server.team()?.bots.find(({ id }) => id === 2)?.address ?? assert.fail("bay has no terminal");
   await server.post("messages", { request: "00000000-0000-4000-8000-000000000001", project: 1, to: [2], text: "wait here" });
   await within(8000, () => states(path)[0] === "arrived");
-  const ask = async (times: number) => {
-    await server.post("messages", { request: `00000000-0000-4000-8000-00000000001${times}`, project: 1, to: [1], text: "stop bay" });
+  const ask = async (times: number, text = "stop bay") => {
+    await server.post("messages", { request: `00000000-0000-4000-8000-00000000001${times}`, project: 1, to: [1], text });
     await within(15_000, () => rowsIn(path, "select state from delivery where bot = 1 order by id desc limit 1").flat()[0] === "finished");
   };
   await ask(1);
@@ -359,6 +359,11 @@ test("real hc: a bot stops another in the middle of its work only with the permi
   assert.ok(!session.run("ls", "--json").includes(`"${address}"`) || JSON.parse(session.run("get", "--json", address)).alive === false, "the terminal of bay is open");
   assert.equal((await server.post("bots/2/start")).status, 202);
   await within(8000, () => stateOf(2)?.kind === "ready");
-  const [first, second] = conversations();
-  assert.ok(first && first === second, "another conversation opened");
+  await ask(3);
+  await within(8000, () => stateOf(2)?.kind === "off");
+  await ask(4, "start bay");
+  await within(8000, () => stateOf(2)?.kind === "ready");
+  assert.deepEqual(rowsIn(path, "select kind from bot_order order by id").flat(), ["stop", "stop", "start"]);
+  const [first, ...others] = conversations();
+  assert.ok(first && others.length === 2 && others.every((other) => other === first), "another conversation opened");
 });

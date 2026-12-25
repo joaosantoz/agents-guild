@@ -1,14 +1,14 @@
 import type { AcceptedWorks, BeforeClosing, ChangeEnd, ChosenModel, ModelAndEffort, Models, ModelState, ModelStore, SavedModelChange } from "../ports/models.ts";
-import type { BotStop } from "../ports/bot-orders.ts";
+import type { BotStart, BotStop } from "../ports/bot-orders.ts";
 import type { SessionBot, SessionStore } from "../ports/sessions.ts";
 import type { Terminal, Terminals } from "../ports/terminals.ts";
 import type { BackgroundFollower } from "./background.ts";
 import type { DeliveringOptions } from "./delivering.ts";
 import { beforeOf, caseOf, type ChangeRefusal, isChanging, isSamePair, type ModelCase, type ModelNow, nowOf, optionOf, presentOf, refusalOfWorks, type SeenBot, type TurnWait, waitOf } from "./model-rules.ts";
-import type { Choice } from "./old-conversations.ts";
+import type { Choice, ChoiceRefusal } from "./old-conversations.ts";
 import { type BotState, isSameTerminal } from "./rules.ts";
 import { terminalOf } from "./seen.ts";
-import type { Sessions, StoppedAsBot, TeamProgram, TurnedOn } from "./sessions.ts";
+import type { Sessions, StartedAsBot, StoppedAsBot, TeamProgram, TurnedOn } from "./sessions.ts";
 
 const lookInterval = 1000;
 const answerIsGoodFor = 5 * 60_000;
@@ -21,8 +21,8 @@ const stopTryInterval = 500;
 
 export type ModelChangesOptions = {
   readonly models: ModelStore;
-  readonly sessions: Pick<SessionStore, "bot">;
-  readonly live: Pick<Sessions, "stateOf" | "look" | "turnOn" | "refusalOf" | "turnOff" | "stopAsBot" | "remove" | "closeOfChange">;
+  readonly sessions: Pick<SessionStore, "bot" | "startRefusal">;
+  readonly live: Pick<Sessions, "stateOf" | "look" | "turnOn" | "startAsBot" | "refusalOf" | "turnOff" | "stopAsBot" | "remove" | "closeOfChange">;
   readonly programs: ReadonlyMap<string, TeamProgram>;
   readonly background: Pick<BackgroundFollower, "viewOf" | "isAtRest" | "lookForRest" | "lookNow">;
   readonly terminals: Pick<Terminals, "read">;
@@ -60,6 +60,7 @@ export type ModelChanges = {
   readonly hide: (change: number) => ReturnType<ModelStore["hide"]>;
   readonly turnOn: (bot: number, choice?: Choice) => Promise<TurnedOn | { readonly kind: "modelChanging" }>;
   readonly turnOff: (bot: number) => Promise<Awaited<ReturnType<Sessions["turnOff"]>> | "modelChanging">;
+  readonly startAsBot: (start: BotStart) => Promise<StartedAsBot | { readonly kind: "modelChanging" }>;
   // Tries again for up to 20 s while the model changes.
   readonly stopAsBot: (stop: BotStop) => Promise<StoppedAsBot>;
   readonly remove: (bot: number) => Promise<Awaited<ReturnType<Sessions["remove"]>> | "modelChanging">;
@@ -321,16 +322,16 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
     if (await askModel(waiting)) models.chooseForStart(waiting.id, now());
   }
 
-  async function turnOn(id: number, choice?: Choice): Promise<TurnedOn | { readonly kind: "modelChanging" }> {
+  async function openWith<Result extends { readonly kind: string }>(id: number, turnOn: () => Promise<Result>, choice?: Choice): Promise<Result | ChoiceRefusal | { readonly kind: "modelChanging" }> {
     if (running.has(id) || isChanging(models.state(id)?.open ?? null)) return { kind: "modelChanging" };
-    if (sessions.bot(id)?.isOn !== false) return live.turnOn(id, choice);
+    if (sessions.bot(id)?.isOn !== false) return turnOn();
     running.add(id);
     try {
       // A choice that is refused says nothing about the model, which goes on waiting.
       const refusal = choice || models.state(id)?.open ? await live.refusalOf(id, choice) : null;
       if (refusal) return refusal;
       await chooseBeforeStart(id);
-      const result = await live.turnOn(id, choice);
+      const result = await turnOn();
       const open = models.state(id)?.open;
       if (result.kind !== "turnedOn" && open?.kind === "opening") fail(open, "notOpened");
       return result;
@@ -343,6 +344,11 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
       lookAtAll();
     }
   }
+
+  const turnOn = (id: number, choice?: Choice) => openWith(id, () => live.turnOn(id, choice), choice);
+
+  // Asked first, so that a refused start asks nothing about the model.
+  const startAsBot = async (start: BotStart) => sessions.startRefusal(start, now()) ?? openWith(start.bot, () => live.startAsBot(start));
 
   async function stopAsBot(stop: BotStop, triesLeft = stopTries): Promise<StoppedAsBot> {
     const result = await live.stopAsBot(stop, () => isChanging(models.state(stop.bot)?.open ?? null));
@@ -378,6 +384,7 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
     },
     turnOn,
     turnOff: unlessChanging(live.turnOff),
+    startAsBot,
     stopAsBot: (stop) => stopAsBot(stop),
     remove: unlessChanging(live.remove),
     start: lookAtAll,

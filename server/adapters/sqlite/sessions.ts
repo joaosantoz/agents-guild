@@ -1,7 +1,7 @@
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { formatAddress, parseAddress } from "../../core/ports/address.ts";
 import type { DeliveryRules } from "../../core/ports/deliveries.ts";
-import type { BotStop, KeptOff, StoppedBy } from "../../core/ports/bot-orders.ts";
+import { type BotStart, type BotStartRefusal, type BotStop, type KeptOff, startsByBot, startsOfBot, type StoppedBy } from "../../core/ports/bot-orders.ts";
 import type { AppOffReason, BotSession, OffReason, SessionStore, ToldCommand } from "../../core/ports/sessions.ts";
 import type { Session } from "../../core/ports/terminals.ts";
 import type { Deliveries } from "./deliveries.ts";
@@ -64,10 +64,49 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
     return row ? { order: Number(row["id"]), bot: Number(row["author"]), name: String(row["name"]), reason: String(row["reason"]), atMilliseconds: Number(row["created_ms"]) } : null;
   }
 
-  function stopAsBot({ session, bot, reason }: BotStop, isChanging: () => boolean, nowMilliseconds: number): ReturnType<SessionStore["stopAsBot"]> {
-    const author = one("select bot.id, bot.project, bot.name from session join bot on bot.id = session.bot where session.id = ? and session.ended_ms is null and bot.is_on = 1 and bot.removing_ms is null and bot.removed_ms is null", session);
+  const authorOf = (session: number) =>
+    one("select bot.id, bot.project, bot.name from session join bot on bot.id = session.bot where session.id = ? and session.ended_ms is null and bot.is_on = 1 and bot.removing_ms is null and bot.removed_ms is null", session);
+
+  const mayStartAndStop = (bot: number) => one("select 1 from permission where bot = ? and name = ?", bot, startAndStopBots) !== undefined;
+
+  // The hour when one more start fits, or null when it fits now.
+  function startsAgainAt(whose: "bot" | "author", id: number, { most, inMilliseconds }: typeof startsOfBot, nowMilliseconds: number): number | null {
+    const oldest = one(`select created_ms from bot_order where ${whose} = ? and kind = 'start' order by id desc limit 1 offset ?`, id, most - 1);
+    const until = oldest ? Number(oldest["created_ms"]) + inMilliseconds : 0;
+    return until > nowMilliseconds ? until : null;
+  }
+
+  function offRefusal(row: Row, author: number): BotStartRefusal | null {
+    const stoppedBy = stoppedByOf(row["off_by"]);
+    if (stoppedBy) return stoppedBy.bot === author ? null : { kind: "offByAnother", name: stoppedBy.name };
+    if (!one("select 1 from session where bot = ? limit 1", Number(row["id"]))) return { kind: "neverOn" };
+    const reason = offReasonOf(row);
+    if (reason === null || reason === "stopped by a bot") return { kind: "offByUser" };
+    return reason === "opened too often" ? null : { kind: "offByApp", reason };
+  }
+
+  function startRefusal({ session, bot }: BotStart, nowMilliseconds: number): BotStartRefusal | null {
+    const author = authorOf(session);
     if (!author) return { kind: "callerNotFound" };
-    if (!one("select 1 from permission where bot = ? and name = ?", Number(author["id"]), startAndStopBots)) return { kind: "mayNotStop" };
+    const caller = Number(author["id"]);
+    if (!mayStartAndStop(caller)) return { kind: "mayNotStart" };
+    const other = one("select * from bot where id = ? and project = ? and removed_ms is null", bot, Number(author["project"]));
+    if (!other) return { kind: "notFound" };
+    if (caller === bot) return { kind: "itself" };
+    if (other["removing_ms"] !== null) return { kind: "beingRemoved" };
+    if (other["is_on"] === 1) return { kind: "alreadyOn" };
+    const refusal = offRefusal(other, caller);
+    if (refusal) return refusal;
+    const ofBot = startsAgainAt("bot", bot, startsOfBot, nowMilliseconds);
+    if (ofBot !== null) return { kind: "limitOfBot", untilMilliseconds: ofBot };
+    const ofCaller = startsAgainAt("author", caller, startsByBot, nowMilliseconds);
+    return ofCaller === null ? null : { kind: "limitOfCaller", untilMilliseconds: ofCaller };
+  }
+
+  function stopAsBot({ session, bot, reason }: BotStop, isChanging: () => boolean, nowMilliseconds: number): ReturnType<SessionStore["stopAsBot"]> {
+    const author = authorOf(session);
+    if (!author) return { kind: "callerNotFound" };
+    if (!mayStartAndStop(Number(author["id"]))) return { kind: "mayNotStop" };
     const other = one("select is_on, removing_ms from bot where id = ? and project = ? and removed_ms is null", bot, Number(author["project"]));
     if (!other) return { kind: "notFound" };
     if (author["id"] === bot) return { kind: "itself" };
@@ -162,6 +201,16 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
       }),
 
     turnOff: (bot, reason, nowMilliseconds) => inTransaction(database, () => turnOff(bot, reason, nowMilliseconds)),
+
+    startRefusal,
+
+    beginAsBot: (start, conversation, nowMilliseconds, ...rest) =>
+      inTransaction(database, () => {
+        const refusal = startRefusal(start, nowMilliseconds);
+        if (refusal) return refusal;
+        change("insert into bot_order (bot, author, kind, created_ms) values (?1, (select bot from session where id = ?2), 'start', ?3)", start.bot, start.session, nowMilliseconds);
+        return begin(start.bot, conversation, nowMilliseconds, ...rest);
+      }),
 
     stopAsBot: (...stop) => inTransaction(database, () => stopAsBot(...stop)),
 
