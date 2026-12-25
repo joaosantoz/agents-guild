@@ -6,6 +6,7 @@ import type { Ask } from "../connection.ts";
 import type { Target } from "../conversation/target.ts";
 import { boxText, cancelText, emptyText, messagesText, sendAgainText, timeText } from "../team/queue-text.ts";
 import { cancelDelivery, changeBot, closeOldTerminal, goOnAfterFailures, releasePair, sayBoxIsEmpty, sendAgainAfterWarning, type Sent } from "../team/requests.ts";
+import { listedKeys } from "../board/wait-list.ts";
 import { endedWaitText } from "../board/wait-text.ts";
 import { botText, oldTerminalQuestion, type Tone } from "../team/text.ts";
 import { callAgainAfterWarning, closeCall, closeMessage, closeMessages, repeatAfterWarning } from "./requests.ts";
@@ -119,10 +120,13 @@ function showCheck({ kind, card: { number, title } }: Line<"checkFailed" | "chec
 const prefixOf = (bot: BotView, { team }: Known): string => team.projects.find(({ id }) => id === bot.project)?.cardPrefix ?? "";
 
 function showWaitedCards({ kind, card: { number, title }, cards }: Line<"waitedCardRemoved" | "confirmDone">, bot: BotView, known: Known): Shown {
-  const keys = cards.map((card) => `${prefixOf(bot, known)}-${card}`).join(", ");
-  const place = (what: string) => placeOnCard(number, bot, known, (card) => `${card} ${what}`);
-  if (kind === "waitedCardRemoved") return { ...plain, ...place("needs you"), tone: "error", text: title, notes: [`It waits for ${keys}, removed before the work was done.`] };
-  return { ...plain, ...place("waits for your confirmation"), tone: "needsYou", text: title, notes: [`A bot moved ${keys} to Done. ${bot.name} receives this card after you confirm it.`] };
+  const prefix = prefixOf(bot, known);
+  const keys = listedKeys(cards, prefix);
+  const { state, placeText } = placeOnCard(number, bot, known, (card) => `${card} needs you`);
+  const shown = { ...plain, placeText, place: { kind: "card", project: bot.project, number, isToAnswer: true } } as const;
+  const isOne = cards.length === 1;
+  if (kind === "waitedCardRemoved") return { ...shown, state, tone: "error", text: title, notes: [`It waits for ${keys}, which ${isOne ? "was" : "were"} removed.`] };
+  return { ...shown, state: `Confirm that ${isOne ? `${keys} is` : `${cards.length} cards are`} done`, tone: "review", text: title, notes: [`${prefix}-${number} starts when you confirm ${isOne ? "it" : keys}.`] };
 }
 
 function showWaitEnded({ card: { number, title }, reason, owner }: Line<"waitEnded">, known: Known): Shown {

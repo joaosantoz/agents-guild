@@ -166,3 +166,21 @@ test("a text is read once: a key, a new state and a new message don't read it ag
   await expect(conversation.locator(".formatted")).toHaveCount(2);
   expect(await reads()).toBe(1);
 });
+
+test("the question of a bot in a card is formatted", async ({ page, team }) => {
+  const project = await team.project("website", "WEB");
+  await team.bot(project, "maple");
+  await team.card(project, "Paint the button");
+  await team.card(project, "Paint the door");
+  team.willAnswer("maple", { result: "needs-user", text: "Which color, **red** or white? WEB-2 uses `white`." });
+  await team.open();
+  await page.getByRole("button", { name: "Board", exact: true }).click();
+  await page.getByRole("button", { name: /Paint the button/ }).first().click();
+  const dialog = page.getByRole("dialog");
+  const work = dialog.getByRole("region", { name: "Work" });
+  await dialog.getByRole("combobox", { name: "Bot" }).selectOption("maple");
+  await work.getByRole("button", { name: "Start" }).click();
+  await expect(work).toContainText("maple needs you");
+  await expect(work.locator("strong")).toHaveText("red");
+  await expect(work.getByRole("button", { name: "WEB-2 · Paint the door · Backlog" })).toBeVisible();
+});

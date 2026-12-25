@@ -227,3 +227,75 @@ test("a text of a room that changes after Enter isn't sent, and the page says it
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect.poll(() => team.messagesIn(plans)).toBe(1);
 });
+
+async function openCard(page: Page, title: string) {
+  await page.getByRole("button", { name: title }).first().click();
+  const card = page.getByRole("dialog");
+  await expect(card.getByRole("textbox", { name: "Title" })).toHaveValue(title);
+  return { card, waits: card.getByRole("region", { name: "Waits for" }) };
+}
+
+async function boardWith(page: Page, team: Team, titles: readonly string[]): Promise<void> {
+  const project = await team.project("website", "WEB");
+  await team.bot(project, "maple");
+  for (const title of titles) await team.card(project, title);
+  await team.open();
+  await page.getByRole("button", { name: "Board", exact: true }).click();
+}
+
+test("a card that is asked for while the cards are read never goes to another card that was opened", async ({ page, team }) => {
+  await boardWith(page, team, ["Paint the wall", "Draw the lighthouse", "Clean the room"]);
+  const { card } = await openCard(page, "Draw the lighthouse");
+  const cards = await hold(page, /\/api\/board\/\d+\?done=50/);
+  await card.getByRole("combobox", { name: "Add a card" }).fill("WEB-1");
+  await page.keyboard.press("Enter");
+  await cards.asked();
+  const sent: string[] = [];
+  page.on("request", (request) => request.url().includes("/waits/") && sent.push(request.url()));
+  await card.getByRole("button", { name: "Close" }).click();
+  const other = await openCard(page, "Clean the room");
+  await cards.arrives();
+  await expect(other.waits).toContainText("No other card.");
+  expect(sent).toEqual([]);
+});
+
+test("a whole key stands for its card, also when the list only suggests longer ones", async ({ page, team }) => {
+  await boardWith(page, team, Array.from({ length: 11 }, (_, index) => `Picture ${String.fromCodePoint(65 + index)}`));
+  const { card, waits } = await openCard(page, "Picture E");
+  const field = card.getByRole("combobox", { name: "Add a card" });
+  await field.fill("WEB-1");
+  await field.press("Enter");
+  await expect(waits.getByRole("listitem")).toHaveCount(1);
+  for (const [key, answer] of [["WEB-1", "This card already waits for WEB-1."], ["WEB-5", "A card can't wait for itself."]] as const) {
+    await field.fill(key);
+    if (key === "WEB-1") await expect(waits.getByRole("option").first()).toContainText("WEB-10");
+    await field.press("Enter");
+    await expect(waits.getByRole("alert")).toHaveText(answer);
+    await expect(waits.getByRole("listitem")).toHaveCount(1);
+  }
+  await field.fill("WEB-1");
+  await field.press("ArrowDown");
+  await field.press("Enter");
+  await expect(waits.getByRole("listitem")).toHaveCount(2);
+});
+
+test("a double click in Remove takes one card out, and a later click takes the next", async ({ page, team }) => {
+  await boardWith(page, team, ["Paint the wall", "Draw the lighthouse", "Clean the room", "Open the door"]);
+  const { card, waits } = await openCard(page, "Open the door");
+  const field = card.getByRole("combobox", { name: "Add a card" });
+  for (const count of [1, 2, 3]) {
+    await field.fill(`WEB-${count}`);
+    await field.press("Enter");
+    await expect(waits.getByRole("listitem")).toHaveCount(count);
+  }
+  const first = waits.getByRole("button", { name: "Remove WEB-1" });
+  await first.scrollIntoViewIfNeeded();
+  const { x, y, width, height } = (await first.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+  await page.mouse.click(x + width / 2, y + height / 2);
+  await expect(waits.getByRole("listitem")).toHaveCount(2);
+  await page.mouse.click(x + width / 2, y + height / 2);
+  await page.waitForTimeout(600);
+  await expect(waits.getByRole("listitem")).toHaveCount(2);
+  await waits.getByRole("button", { name: "Remove WEB-2" }).click();
+  await expect(waits.getByRole("listitem")).toHaveCount(1);
+});

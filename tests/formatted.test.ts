@@ -117,17 +117,18 @@ test("no word of a message is ever lost, whatever its signs are", () => {
   }
 });
 
+// The time of this thread, because a computer with other work delays the clock and not this.
 test("100,000 signs that repeat are read in less than 50 ms", () => {
   const ones = ["*", "_", "[", "|", "`", "]", "(", ">", "#", "-", "~", "!", "<", "\\", " ", "*a ", "a* ", "**a", "[a](", "](", "[a](b", "`a``", "- ", "- a\n", "> a\n", "|a|b\n|-|-\n", "http://", "http://(", "a_", "1. ", "\n", "```\n", "*a **b ", "![", "<http://"];
   readFormatted("**warm** `up`\n".repeat(2000));
   for (const one of [...ones, ...ones.map((sign) => `${sign}\n`)]) {
     const text = one.repeat(Math.ceil(100_000 / one.length));
     let best = Infinity;
-    // A computer with other work can delay one reading, and not ten in a row.
     for (let round = 0; round < 10 && best >= 50; round += 1) {
-      const start = performance.now();
+      const start = process.threadCpuUsage();
       readFormatted(text);
-      best = Math.min(best, performance.now() - start);
+      const { user, system } = process.threadCpuUsage(start);
+      best = Math.min(best, (user + system) / 1000);
     }
     assert.ok(best < 50, `${JSON.stringify(one)}: ${best} ms`);
   }

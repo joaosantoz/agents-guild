@@ -154,7 +154,7 @@ New text appears within a few seconds. If you are reading above the end, the pag
 
 Each text says where it came from: typed in the terminal, sent by you, by the app or by another bot, from a room, or written by the bot itself. A message that didn't finish also says its state, such as `Not confirmed` or `Failed`. A message that left the last part of the conversation keeps the state it had when it was read. The steps of a turn are closed in one line that you can open. Your own texts appear as you typed them. The page shows only the start of a text over 64 KB and says how long the whole text is.
 
-What a bot wrote appears formatted, in a conversation, in a room and in the result of a card: titles, bold, italic, lists, tasks, tables, quotes, code and links. A block of code has a `Copy` button. HTML stays as text, and the page never loads an image of a message: it shows a link to it. Only `http` and `https` addresses become links. They open in a new tab, and when the text of a link isn't its address, the address comes after it. A text with more than 200,000 characters, 6 levels of lists and quotes, or a table with more than 30 columns or 500 rows appears without format.
+What a bot wrote appears formatted, in a conversation, in a room, and in the question or the result that it gives in a card: titles, bold, italic, lists, tasks, tables, quotes, code and links. A block of code has a `Copy` button. HTML stays as text, and the page never loads an image of a message: it shows a link to it. Only `http` and `https` addresses become links. They open in a new tab, and when the text of a link isn't its address, the address comes after it. A text with more than 200,000 characters, 6 levels of lists and quotes, or a table with more than 30 columns or 500 rows appears without format.
 
 Enter sends what you wrote and Shift+Enter makes a new line. On a phone or tablet, Enter makes a new line and the button sends. A message that waits for the bot stays below the conversation, with the reason and the buttons to change that. The line above the field says what the bot is doing.
 
@@ -243,6 +243,14 @@ Read these before you save one:
 - The end of the output is saved in the app and goes to the bot, also if it shows a password or a key.
 
 If you put back a copy of the team, or the folder of the bot changes, the page asks you to read and confirm the command again. Until then the card can't start.
+
+### Waiting for other cards
+
+A card can wait for up to 20 other cards of its project. Open it and write a key or part of a title under `Waits for`. Only you can change this list.
+
+`Start` then approves the card and keeps it in its column. The bot receives it by itself when all the others are done, once, with the text that the card had when you pressed `Start`. To send a newer text, cancel and start again.
+
+If a bot moved one of the others to Done, nothing starts until you press `Confirm Done`. If one is removed, the card needs you: `Start without it` takes it out of the list. The [Inbox](#inbox) shows both cases, and the card says before the click what will start at once.
 
 ## Search
 

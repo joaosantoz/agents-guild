@@ -117,7 +117,7 @@ test("each action and each look tells the page, also when the action is refused 
     return changes() > before;
   };
   const actions = [
-    () => live.createProject({ name: "two", cardPrefix: "TWO" }), () => live.rename(1, "cod"), () => live.describe(1, "writes"), () => live.see(1, 5), () => live.turnOn(1), () => live.turnOn(9), () => live.turnOff(1), () => live.remove(2),
+    () => live.createProject({ name: "two", cardPrefix: "TWO" }), () => live.rename(1, "cod"), () => live.describe(1, "writes"), () => live.chooseLook(1, 1, { class: "bard" }), () => live.see(1, 5), () => live.turnOn(1), () => live.turnOn(9), () => live.turnOff(1), () => live.remove(2),
     () => live.closeLeftOver({ address: "t9", createdAtMilliseconds: 1 }),
     () => ((terminals.failsRead = new TerminalsError("timeout", false)), live.closeLeftOver({ address: "t9", createdAtMilliseconds: 1 })),
   ];

@@ -129,7 +129,7 @@ export function statusOfCard(work: CardWork | null, waitsBecause: WaitReason | n
 export function textsOfBot(work: CardWork | null): readonly string[] {
   const status = statusOfCard(work, null, 0);
   const result = work && "result" in work ? work.result : null;
-  return [status?.isFromBot ? status.said : null, result].filter((text) => text !== null);
+  return [status?.isFromBot ? status.said : null, result].filter((one) => one !== null);
 }
 
 // What the user can do next with a card that has no open run.

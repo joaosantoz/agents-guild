@@ -11,7 +11,7 @@ import { deliveryRules } from "../server/core/team/queue.ts";
 import { createTeamRestores } from "../server/core/team/restores.ts";
 import { closeRestore, sendRestored } from "../web/team/requests.ts";
 import { createRestoredList, noticeText, type RestoredList, restoredText, restoreTitle, sendRestoredText, teamKey } from "../web/team/restored.ts";
-import { nothingSaid, noModel } from "./models.ts";
+import { noLook, noModel, nothingSaid } from "./models.ts";
 import { run } from "./running.ts";
 import { fakeSession, until } from "./sessions.ts";
 import { createOldTeam, rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
@@ -270,7 +270,7 @@ test("each message of a restored copy says its state and what the user can do", 
   assert.deepEqual(notes({ isSentAgain: true, cannotSendBecause: "alreadySent", now: { state: "failed", reason: "example" } }), ["You sent it again.", "Write to the bot if it still needs this message.", "Reason: example"]);
 });
 
-const ant: BotView = { id: 1, project: 1, name: "ant", agent: "claude", folder: "/a", description: "", state: { kind: "ready" }, address: "t1", background: { kind: "notKnown" }, model: noModel, ...nothingSaid, oldTerminal: null };
+const ant: BotView = { id: 1, project: 1, name: "ant", agent: "claude", folder: "/a", description: "", look: noLook, state: { kind: "ready" }, address: "t1", background: { kind: "notKnown" }, model: noModel, ...nothingSaid, oldTerminal: null };
 const off: BotView = { ...ant, state: { kind: "off", reason: null }, address: null };
 
 test("sending a restored message again warns that it can arrive twice, and follows what happens to the bot", () => {

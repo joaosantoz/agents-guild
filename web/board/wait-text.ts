@@ -2,7 +2,8 @@ import type { CardAnswer, WaitedCardView } from "../../contract/board.ts";
 import type { EndedWaitReason, LineWork } from "../../contract/work.ts";
 import { timeText } from "../team/queue-text.ts";
 import type { CheckText, LineText } from "./check-text.ts";
-import { type Names, placeNames } from "./text.ts";
+import { listedKeys } from "./wait-list.ts";
+import type { Step } from "./work.ts";
 
 const cardsText = (numbers: readonly number[], prefix: string): string => (numbers.length === 1 ? `${prefix}-${numbers[0]}` : `${numbers.length} cards`);
 
@@ -26,27 +27,33 @@ export function endedWaitText(reason: EndedWaitReason, bot: string): string {
 }
 
 // What Start does with a card that has others missing.
-export function startsLaterText(waitsFor: readonly WaitedCardView[], prefix: string, bot: string): string | null {
+export function startsLaterText(waitsFor: readonly WaitedCardView[], prefix: string, bot: string, step: Step): string | null {
   const missing = waitsFor.filter(({ state }) => state !== "done").map(({ number }) => number);
-  return missing.length ? `${bot} receives this card when ${cardsText(missing, prefix)} ${missing.length === 1 ? "is" : "are"} done.` : null;
+  return missing.length ? `This card waits for ${cardsText(missing, prefix)}. After ${step}, ${bot} receives it when ${missing.length === 1 ? "it is" : "all of them are"} done.` : null;
 }
 
 const changedText = (bot: string): string => `The card changed after Start, and ${bot} will receive the text of Start. To send the new one, cancel and start again.`;
 
-function stateText(card: WaitedCardView, botName: Names): string {
-  if (card.state === "missing" && card.place === "done") return "in Done, but started again";
-  if (card.state === "missing") return `in ${placeNames[card.place]}`;
-  return card.state === "toConfirm" ? `moved to Done by ${botName(card.doneBy)}, waits for your confirmation` : card.state;
+// Each removed card leaves by its own click, and the text of the button says if the card starts after it.
+export function withoutText({ number, startsIfRemoved }: WaitedCardView, removed: number, prefix: string): string {
+  if (startsIfRemoved) return "Start without it";
+  return removed === 1 ? "Go on without it" : `Go on without ${prefix}-${number}`;
 }
 
-export function waitText({ work, waitsFor, nowMilliseconds }: Pick<CardAnswer, "work" | "waitsFor" | "nowMilliseconds">, prefix: string, botName: Names): CheckText | null {
+export function waitText({ work, waitsFor, nowMilliseconds }: Pick<CardAnswer, "work" | "waitsFor" | "nowMilliseconds">, prefix: string): CheckText | null {
   if (!work) return null;
   const { name } = work.bot;
   const none = { time: null, passed: null, warning: null, path: null, command: null, place: null, result: null, output: null, isOutputOpen: false } as const;
   if (work.kind === "waitEnded") return { ...none, title: "This card didn't start", time: timeText(work.endedAtMilliseconds, nowMilliseconds), tone: "error", notes: [endedWaitText(work.reason, name)] };
   if (work.kind !== "waitsForCards" && work.kind !== "waitedCardRemoved") return null;
-  const list = waitsFor.map((card) => `${prefix}-${card.number} ${card.title}: ${stateText(card, botName)}`);
+  const left = waitsFor.filter(({ state }) => state === "missing" || state === "toConfirm").map(({ number }) => number);
+  const confirmation = left.length && waitsFor.some(({ state }) => state === "toConfirm") ? " A card that a bot moved to Done waits for your confirmation." : "";
   const changed = work.changedAfterStart ? [changedText(name)] : [];
-  if (work.kind === "waitedCardRemoved") return { ...none, title: "This card needs you", tone: "error", notes: [`It waits for ${cardsText(work.removed.map(({ number }) => number), prefix)}, removed before the work was done.`, ...list, ...changed] };
-  return { ...none, title: `Waits for ${cardsText([...work.missing, ...work.toConfirm], prefix)}`, tone: work.missing.length ? "waits" : "review", notes: [`${name} receives this card when all of them are done.`, ...list, ...changed] };
+  if (work.kind === "waitedCardRemoved") {
+    const removed = work.removed.map(({ number }) => number);
+    const still = left.length ? ` It still waits for ${cardsText(left, prefix)}.` : "";
+    return { ...none, title: "This card needs you", tone: "error", notes: [`${listedKeys(removed, prefix)} ${removed.length === 1 ? "was removed before it was" : "were removed before they were"} done.${still}`, ...changed] };
+  }
+  const waited = [...work.missing, ...work.toConfirm];
+  return { ...none, title: `Waits for ${cardsText(waited, prefix)}`, tone: work.missing.length ? "waits" : "review", notes: [`${name} receives this card when ${waited.length === 1 ? "it is" : "all of them are"} done.${confirmation}`, ...changed] };
 }

@@ -12,6 +12,8 @@ import MentionText from "./MentionText.vue";
 import type { BoardModel, Opened } from "./model.ts";
 import { stepped } from "./moves.ts";
 import { authorName, changeAnchor, changeText, fieldNames, type Names, placeNames, reasonOf } from "./text.ts";
+import { waitedByText } from "./wait-list.ts";
+import WaitsSection from "./WaitsSection.vue";
 import { changeBotText, removalText, textsOfBot } from "./work.ts";
 import WorkSection from "./WorkSection.vue";
 
@@ -164,6 +166,7 @@ onMounted(() => dialog.value?.showModal());
       </label>
     </fieldset>
     <CheckSection ref="checkSection" :model="model" :card="card" :card-key="key" :bot-name="nameOfBot" />
+    <WaitsSection :model="model" :card="card" :project="model.project.value ?? 0" :prefix="prefix" :bot-name="botName" @open="follow" />
     <section aria-label="Approval">
       <h3>Approval</h3>
       <p v-if="!card.card.approval">Not approved.</p>
@@ -217,7 +220,7 @@ onMounted(() => dialog.value?.showModal());
       v-if="isRemoving"
       :title="`Remove ${key}, ${card.card.title}?`"
       :warning="null"
-      :text="['It leaves the board. Its history is kept.', removalText(card.work)].filter(Boolean).join(' ')"
+      :text="['It leaves the board. Its history is kept.', removalText(card.work), waitedByText(card.startedWaitingForIt)].filter(Boolean).join(' ')"
       action="Remove"
       :refusal="null"
       :is-sending="card.isSending"
