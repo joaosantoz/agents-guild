@@ -44,7 +44,7 @@ watch([painted, canvas, () => size], ([ready, target]) => {
   const pixels = Math.min(ready.body.width, Math.ceil(size * 1.05 * window.devicePixelRatio));
   target.width = pixels;
   target.height = pixels;
-  pen.drawImage(stillOf(ready, look.value, pixels), 0, 0);
+  pen.drawImage(stillOf(ready, look.value, size, pixels), 0, 0);
 }, { flush: "post" });
 </script>
 

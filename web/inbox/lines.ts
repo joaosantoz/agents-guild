@@ -175,8 +175,13 @@ function showQuestion({ address, isKnown, limit }: Line<"question">, bot: BotVie
   return { ...plain, state: "Question open", tone: "needsYou", notes: [isKnown ? "Answer in its terminal." : "The app can't see the terminals now, so this may be answered already."], ...at(address) };
 }
 
+// The user chooses in the conversation of the bot, and nothing turns it on before.
+const choiceAfter: Readonly<Record<string, string>> = { "conversation not chosen": "Choose", "conversation not opened": "Choose again" };
+
 function showOff(bot: BotView): Shown {
   const { reason } = botText(bot, null);
+  const choice = bot.state.kind === "off" && bot.state.reason !== null ? choiceAfter[bot.state.reason] : undefined;
+  if (choice) return { ...plain, state: "Turned off by the app", tone: "error", notes: reason ? [reason] : [], ...conversationOf(bot.id), placeText: choice };
   return { ...plain, state: "Turned off by the app", tone: "error", notes: reason ? [reason] : [], actions: [simple("Turn on", `Turn on ${bot.name}`, (ask) => changeBot(ask, bot.id, "start"))], ...conversationOf(bot.id) };
 }
 

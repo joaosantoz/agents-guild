@@ -8,6 +8,8 @@ import { showConversationOf } from "../conversation/chosen.ts";
 import FormattedText from "../formatted/FormattedText.vue";
 import LimitActions from "../limits/LimitActions.vue";
 import { holdOf, limitedCard } from "../limits/text.ts";
+import { lastChoice } from "../last-choice.ts";
+import { needsChoice } from "../old/text.ts";
 import { changeBot } from "../team/requests.ts";
 import WorkList from "../team/WorkList.vue";
 import type { BoardModel, Opened } from "./model.ts";
@@ -127,11 +129,16 @@ function talk(): void {
 }
 
 async function turnOn(): Promise<void> {
-  if (!offBot.value || isTurningOn.value) return;
+  const wanted = offBot.value;
+  if (!wanted || isTurningOn.value) return;
+  const isLast = lastChoice.hold();
   isTurningOn.value = true;
-  const sent = await changeBot(ask, offBot.value.id, "start");
+  const sent = await changeBot(ask, wanted.id, "start");
   turnOnProblem.value = sent.kind === "refused" ? sent.refusal.message : "";
   isTurningOn.value = false;
+  if (sent.kind !== "refused" || !needsChoice(sent.refusal.code, wanted) || !isLast()) return;
+  model.close();
+  showConversationOf(wanted.id);
 }
 
 // When the state changes, a field in use stays where it is on the screen, and the focus of a button that left goes to the title.

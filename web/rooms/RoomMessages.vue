@@ -3,7 +3,7 @@ import type { CardLabel } from "../../contract/board.ts";
 import type { RoomCallView, RoomMessageView } from "../../contract/rooms.ts";
 import MentionText from "../board/MentionText.vue";
 import FormattedText from "../formatted/FormattedText.vue";
-import BotPicture from "../list/BotPicture.vue";
+import StillPicture from "../list/StillPicture.vue";
 import { hourText, stampText } from "../list/time.ts";
 import QuotedMessage from "../QuotedMessage.vue";
 import type { LeftWork } from "./left-work.ts";
@@ -21,7 +21,7 @@ const emit = defineEmits<{ openCard: [label: CardLabel]; openMessage: [message: 
   <template v-for="{ message, by, name, day, isSameWriter, calm, troubled } in lines" :key="message.id">
     <p v-if="day" class="day">{{ day }}</p>
     <article :class="['entry', 'said', 'inRoom', by, { isSameWriter, found: message.id === found }]">
-      <BotPicture v-if="message.author.kind === 'bot' && !isSameWriter" :bot="message.author.bot" :size="30" />
+      <StillPicture v-if="message.author.kind === 'bot' && !isSameWriter" :bot="message.author.bot" :size="30" />
       <p :class="by === 'user' || isSameWriter ? 'hidden' : 'name'"><strong>{{ name }}</strong><template v-if="message.isContinuation"> · Continues its earlier answer</template></p>
       <div class="beside">
         <div class="bubble">

@@ -5,6 +5,7 @@ import type { RoomView } from "../../contract/rooms.ts";
 import type { TeamState } from "../../contract/team.ts";
 import type { AgentRow } from "../agents/rows.ts";
 import type { Ask } from "../connection.ts";
+import { needsChoice } from "../old/text.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import { openTerminals, stillRefused, type Refused } from "../team/refused.ts";
 import { interruptionText } from "../team/text.ts";
@@ -37,12 +38,15 @@ watch(() => refused.value && stillRefused(refused.value, openTerminals(rows, tea
 });
 
 async function send(line: string, action: Action): Promise<void> {
+  const place = lines.value.find(({ key }) => key === line)?.place ?? null;
   if (sending.value) return;
   sending.value = true;
   refused.value = null;
   const sent = await action.send(ask);
   sending.value = false;
   if (sent.kind === "done") question.value = null;
+  const bot = sent.kind === "refused" && place?.kind === "conversation" ? place.bot : null;
+  if (sent.kind === "refused" && bot !== null && needsChoice(sent.refusal.code, (team.kind === "ready" && team.bots.find(({ id }) => id === bot)) || null)) return emit("open", { kind: "conversation", bot, target: null });
   if (sent.kind === "refused") refused.value = { key: line, refusal: sent.refusal, wasOpen: false };
 }
 

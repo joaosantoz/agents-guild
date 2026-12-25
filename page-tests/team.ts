@@ -78,14 +78,31 @@ export function teamOf(page: Page, folder: string, url: string) {
     const text = await response.text();
     return text ? JSON.parse(text) : null;
   };
+  const offBot = async (project: number, name: string): Promise<number> => {
+    mkdirSync(`${folder}/${name}`, { recursive: true });
+    return (await post("team/bots", { project, name, agent: "claude", folder: `${folder}/${name}`, description: "", reusesFolder: false })).id;
+  };
   return {
     folder,
     open: () => page.goto(url),
     project: async (name: string, cardPrefix: string): Promise<number> => (await post("team/projects", { name, cardPrefix })).id,
     bot: async (project: number, name: string): Promise<number> => {
-      mkdirSync(`${folder}/${name}`);
-      const { id } = await post("team/bots", { project, name, agent: "claude", folder: `${folder}/${name}`, description: "", reusesFolder: false });
+      const id = await offBot(project, name);
       await post(`team/bots/${id}/start`);
+      return id;
+    },
+    offBot,
+    makeFolder: (name: string) => mkdirSync(`${folder}/${name}`),
+    turnOn: (bot: number) => post(`team/bots/${bot}/start`),
+    // A conversation that Claude Code has in the folder of this bot, from before the bot. Without a text it has no message.
+    oldConversation: (bot: string, text: string | null, author: "user" | "assistant" = "assistant", minutesAgo = 5): string => {
+      const cwd = `${folder}/${bot}`;
+      const place = `${folder}/home/.claude/projects/${cwd.replaceAll(/[^a-zA-Z0-9]/g, "-")}`;
+      const id = randomUUID();
+      const timestamp = new Date(Date.now() - minutesAgo * 60_000).toISOString();
+      const message = author === "user" ? { role: "user", content: text } : { role: "assistant", stop_reason: "end_turn", content: [{ type: "text", text }] };
+      mkdirSync(place, { recursive: true });
+      writeFileSync(`${place}/${id}.jsonl`, `${JSON.stringify(text === null ? { type: "summary", cwd } : { type: author, uuid: randomUUID(), cwd, timestamp, message })}\n`);
       return id;
     },
     room: async (project: number, name: string, members: readonly number[]): Promise<number> => (await post("rooms", { project, name, members })).id,

@@ -5,7 +5,10 @@ import type { Painted } from "./pictures.ts";
 // The colors of the eyes of styles.css, which are the same in the two themes.
 const eye = ["#34343a", "#0e0e10", "#000000"] as const;
 const shine = "#ffffff";
-const inEachSize = new WeakMap<Painted, Map<number, OffscreenCanvas>>();
+const inEachSize = new WeakMap<Painted, Map<string, OffscreenCanvas>>();
+
+// The browser puts the canvases of the living picture on whole pixels, and its eyes not. In one canvas, the eyes move by that.
+const eyesShift = (size: number): number => Math.ceil(size * 0.025) - size * 0.025;
 
 function drawEyes(pen: OffscreenCanvasRenderingContext2D, { left, right, radius }: Drawing["eyes"]): void {
   const down = (left[1] + right[1]) / 2;
@@ -32,10 +35,11 @@ function drawEyes(pen: OffscreenCanvasRenderingContext2D, { left, right, radius 
 }
 
 // The body, the open eyes and the hat in one picture, made once for all who show it in that size.
-export function stillOf(painted: Painted, look: Look, pixels: number): OffscreenCanvas {
-  const sizes = inEachSize.get(painted) ?? new Map<number, OffscreenCanvas>();
+export function stillOf(painted: Painted, look: Look, size: number, pixels: number): OffscreenCanvas {
+  const sizes = inEachSize.get(painted) ?? new Map<string, OffscreenCanvas>();
   inEachSize.set(painted, sizes);
-  const made = sizes.get(pixels);
+  const key = `${size} ${pixels}`;
+  const made = sizes.get(key);
   if (made) return made;
   const still = new OffscreenCanvas(pixels, pixels);
   const pen = still.getContext("2d");
@@ -44,11 +48,12 @@ export function stillOf(painted: Painted, look: Look, pixels: number): Offscreen
   pen.drawImage(painted.body, 0, 0, pixels, pixels);
   pen.save();
   // The square of the eyes is the place of the picture, and the drawing is 5% bigger.
-  pen.translate(pixels * 0.0238, pixels * 0.0238);
+  const corner = pixels * (0.0238 - eyesShift(size) / (size * 1.05));
+  pen.translate(corner, corner);
   pen.scale((pixels * 0.9524) / 64, (pixels * 0.9524) / 64);
   drawEyes(pen, drawings[look.class].eyes);
   pen.restore();
   pen.drawImage(painted.hat, 0, 0, pixels, pixels);
-  sizes.set(pixels, still);
+  sizes.set(key, still);
   return still;
 }
