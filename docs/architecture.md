@@ -334,7 +334,7 @@ The app sends nothing to a terminal whose box may have text that it doesn't know
 
 The user releases it with one button, "The box is empty", after looking at the terminal. The same button covers text that was typed and erased, which the app can't tell from text that is still there.
 
-The app doesn't see text typed, or a Stop made, in Herdr or in another window. For typed text there is still the wait of `draft_wait`. A Stop made there has no protection.
+The app doesn't see text typed, or a Stop made, in Herdr or in another window. For typed text there is still the wait of `draft_wait`. A Stop made there has no protection. A menu opened there isn't seen either, with the bot stopped or with only work in the background: a message sent then is lost.
 
 Version 1 keeps this in memory. After the server starts, it doesn't know what happened to the terminals that already existed, so it asks about the box once for each one, before its first message. A terminal is new only if the server saw Herdr create it, so one that was created while its workspace wasn't connected is asked about too. The clocks of the two machines aren't compared.
 
@@ -348,6 +348,7 @@ An Enter doesn't always send the text of the box: after `/model` it opens a menu
 | --- | --- |
 | stopped: `idle`, `done` or `error` | a turn that the server sees begin within 2 s. If something was typed after the Enter, that turn releases nothing, not even a second text sent within those 2 s |
 | `working` | the Enter itself, but only for common text. The turn that comes next proves nothing, because it may belong to a message that was already waiting in the agent |
+| `working`, with [only work in the background](#work-in-the-background) | a text of the user that the conversation receives after the Enter. The server looks for it each second, for 10 seconds. A turn that the end of the work begins proves nothing |
 | `blocked`, with a question open | the Enter releases only the text typed during the question. A draft from before it stays held |
 | unknown, or the workspace or the list isn't connected | nothing |
 
@@ -409,7 +410,7 @@ A bot has at most one live terminal, because two agents in one folder would writ
 - **The name of the terminal is fixed**: `bot-`, the first 8 characters of the id of the team, and the id of the bot. `hc` refuses a second live terminal with the same name. When 8 requests for one name arrived together, `hc` opened one and refused the other 7, in each of 5 rounds. So a terminal that opens late, after its answer was lost, can't live beside a new one of the same bot.
 - **The session is saved before the terminal opens**, and its id goes in the label `guild.session`. A server that died between the two finds the terminal by that label. It looks for 10 s before it ends the session.
 - **Another agent in the folder stops the opening**, also in a folder inside it or in one that contains it. The comparison uses real paths, without links. A shell without an agent doesn't count. An agent outside `hc` isn't seen.
-- **The server closes only its own terminals.** Before that, it reads the terminal again and compares `address`, `created_ms` and both labels with the session. `hc kill` takes no condition, so a change between the reading and the `kill` isn't seen.
+- **The server closes only its own terminals,** and [the old ones of a restored copy](#old-terminals-of-a-restored-copy) when the user asks. Before that, it reads the terminal again and compares `address`, `created_ms` and both labels with the session. `hc kill` takes no condition, so a change between the reading and the `kill` isn't seen.
 - **Only a proof ends a session**: `hc` says that the terminal finished or doesn't exist, or the address has another `created_ms`. An `hc` that doesn't answer proves nothing.
 - **A bot goes back only to its own conversation**, the one saved in its last session, and only if the file exists. The server never takes the newest conversation of the folder. When a mark is found in another conversation of the bot, as after `/clear`, that one is saved only if its message is newer than the last one known. An old mark still proves that its message arrived.
 
@@ -488,6 +489,7 @@ A bot that wrote to another bot gets a notice of the app when its message is sto
 | --- | --- |
 | the team is paused, or the bot is off | no |
 | the bot is working, or waits for another try after an error of the model | no |
+| the turn of the bot ended in its conversation, and `hc` still shows it as working | yes. The server reads the conversation once a minute, only while a message waits. It doesn't send the message because of this |
 | the two bots reached their limit of messages for the hour | no, because it ends by itself |
 | it is a call of a room | no |
 | the box may have text, a question is open, or an earlier message is in doubt | yes |
@@ -688,9 +690,17 @@ Droid and Devin: not tested. [Gate G2](plan.md#g2-messages-survive-a-stop-of-the
 
 ### Work in the background
 
-Claude Code can end its turn and leave a command or a subagent running. The state of each bot says which of this work is open, with its kind, its name and when it began, or says that it isn't known. The page receives the 20 oldest and the total. It doesn't receive the time that passed, which would change the state every second. This list changes nothing in the queue.
+Claude Code can end its turn and leave a command or a subagent running. The state of each bot says which of this work is open, with its kind, its name and when it began, or says that it isn't known. The page receives the 20 oldest and the total. It doesn't receive the time that passed, which would change the state every second.
+While a command or a subagent runs in the background, `hc` shows Claude Code 2.1.358 as `working`, and as `done` when it ends. The page shows the same. The queue and the rooms can't wait for that, because a bot that leaves a server running would never receive another message. They treat the bot as stopped when all of this is true:
 
-While a command runs in the background, `hc` shows Claude Code 2.1.358 as `working`, with the text "1 shell still running", and as `done` when the command ends. The page shows the bot as working during that time, and the queue doesn't take the turn as over.
+- `hc` says `working`, and the list of open work is known and isn't empty.
+- The last turn in the conversation ended at least 2 seconds ago, and nothing began after it. A text of the user, a notice of an end or a message that waits begins a turn. A command of the terminal, such as `/model`, doesn't. A line with only the thought of the model isn't the end, although Claude Code marks it as one.
+
+If one of them is missing, the message waits as before. The server looks every 5 seconds, so an answer is saved up to about 10 seconds after its turn ends. Right before it types, it reads the terminal, the list and the end of the conversation again. If that reading fails or takes too long, the message waits, and the next look tries again.
+
+A `Stop` hook of Claude Code runs after the end that the conversation shows. With work in the background and a hook that takes more than 2 seconds, the server may save the answer and send the next message before the hook ends. This case wasn't tested.
+
+The work can still end between that reading and the Enter, and Claude Code then begins a turn by itself. In 62 sends, 42 just before the end and 20 in the turn that it began, each message arrived once and got its own answer.
 
 The server looks every 5 seconds at the conversation file of each open session and reads only what was added.
 
@@ -866,6 +876,7 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 | `asks` | a bot called the user by name. Several calls of one bot in one place are one line, with the last paragraph | the question closes |
 | `question` | the terminal of a bot has a question open | it is answered |
 | `off` | the server turned the bot off | the bot is turned on or removed |
+| `oldTerminal` | a terminal of the bot from before a restored copy is still open | that terminal closes |
 | `stopped` | a message is in doubt or was interrupted, or a message waits because the box may have text | the doubt is solved, the box is released, or the user presses "Done" on the interrupted message |
 | `failed` | messages to a bot failed | the user presses "Done" or "Send again" |
 | `pair` | two bots wrote too many messages to each other | the user lets them go on |
@@ -1108,6 +1119,7 @@ erDiagram
     int id PK
     int restored_ms
     int seen_ms "when the user closed the notice"
+    text old_team "id of the team before, if the copy came back to its folder"
   }
   RESTORED_DELIVERY {
     int delivery PK
@@ -1224,6 +1236,34 @@ The page shows one notice for each restore that cancelled something or left it i
 
 A copy made before a "Send again" doesn't know about it, so the button comes back when that copy is restored. That is why the page always warns.
 
+### Old terminals of a restored copy
+
+The terminals of the bots stay open while a copy is put back, with the labels of the team of before. They stop the opening of the same bots, because each one is an agent in the folder of its bot. The state of a bot has its old terminal in `oldTerminal`.
+
+A terminal is the old one of a bot only when all of these are true:
+
+- It is alive, on this computer, and has an agent.
+- Its label `guild.team` is the id that the team had in the copy, and its name has that id and the id of the bot.
+- It was opened in the folder of the bot, and created before the copy was restored.
+- The copy came back to the folder of data where it was made.
+
+The last rule protects a team that still runs. If someone opens a copy in another folder while the first server is on, the terminals have the labels of the copy but are in use. In the same folder, the lock of `owner.db` allows only one server. The server compares the folder of the copy with its own, by the real path and the inode, and only then writes its own in `team`. If a folder is moved while its server runs, a new one with the same path has another inode. A copy made before this column existed has no folder, so its old terminals aren't known.
+
+The server never closes an old terminal by itself. `POST /api/team/bots/ID/close-old-terminal` has the address and the creation of the terminal that the user saw. The server reads that terminal again, repeats the rules above, and refuses with `not_old_terminal` if one of them fails. After the close, a bot that was on opens again, and one that was off stays off.
+
+The Inbox and the row of the bot have a button for this request. Its question names the bot and the terminal, and says that a turn may still be running there.
+
+A refused "Turn on" points to the terminal in the way. The page removes the refusal when that terminal closes. For that, the page must have seen the terminal open, and its list of terminals must be up to date. A terminal without an agent isn't in the list of the page, so its refusal stays until the next press.
+
+These old terminals aren't known either:
+
+- The ones of a bot created after the copy, because the restored team doesn't have that bot. If the user creates a bot again in that folder and it gets the same number, the terminal is known as its old one.
+- The ones opened between two restores of the same copy, because that copy has only the id of its own team.
+
+The server can't tell when a second server, in another folder, has opened the old `team.db` or a copy of the whole folder made by hand. That server uses the same terminals, so the user has to turn it off before restoring a copy here.
+
+A terminal that isn't known still stops the bot, as any agent in its folder does.
+
 ## Search
 
 `GET /api/search/PROJECT?text=WORDS` finds bots and rooms by name, and messages, cards and comments by their text. It gives up to 20 results, bots and rooms first and then the newest texts, and `hasMore` says if there are others. The answer has the same `text` as the request, so the page can drop an answer that arrives after it asked for something else.
@@ -1240,7 +1280,7 @@ The page asks for one search at a time. If the text changed when the answer arri
 
 A room opens at a message with the 50 messages before it and the 49 after it, and reads more on both sides as the user scrolls. Until it reaches the newest one, a new message doesn't enter the list, so the list never has a hole that nobody sees.
 
-`GET /api/search/PROJECT/messages/MESSAGE?bot=BOT` gives the saved text of a message in the conversation of a bot, up to 64 KB, and the delivery that carried it or that it answers. The page finds the message in the conversation by this delivery, and shows the saved text if it can't. The route reads only `team.db`, so it works without the index. It answers 404 for what the search doesn't show, and for messages of rooms.
+`GET /api/search/PROJECT/messages/MESSAGE?bot=BOT` gives the saved text of a message in the conversation of a bot, up to 64 KB, and the delivery that carried it or that it answers. The page finds the message in the conversation by this delivery, and shows the saved text if it can't. The route reads only `team.db`, so it works without the index. It also gives a message of the app, or of a bot removed later, which the search doesn't list, because a quote in the conversation can lead to it. It answers 404 for a message of a room or of another conversation, and when the bot was removed.
 
 The words are never taken as commands of FTS5. Every word has to be in the text, accents and capitals don't count, and the last word can be the beginning of a longer one. Only the first 200 characters count.
 

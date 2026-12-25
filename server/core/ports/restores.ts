@@ -22,6 +22,8 @@ export type RestoredMessage = {
   readonly isInLaterCopy: boolean;
 };
 
+export type OldTeam = { readonly id: string; readonly restoredAtMilliseconds: number };
+
 export type SentRestored = { readonly kind: "sent"; readonly delivery: number } | { readonly kind: "notFound" | "botRemoved" | "notInRoom" | "anotherCallOpen" | "calledAgain" };
 
 export interface RestoreStore {

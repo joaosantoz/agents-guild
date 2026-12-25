@@ -14,7 +14,7 @@ export function quoteIn(value: unknown): Quoted | null {
   return Number.isSafeInteger(message) && typeof from === "string" && typeof text === "string" ? { message: Number(message), from, text } : null;
 }
 
-export function shownQuoteText({ author, start }: ShownQuote): string {
+export function replyingTo({ author }: ShownQuote): string {
   const from = author.kind === "user" ? "You" : "The app";
-  return `Replying to ${author.kind === "bot" ? author.name : from}: ${start}`;
+  return `Replying to ${author.kind === "bot" ? author.name : from}`;
 }

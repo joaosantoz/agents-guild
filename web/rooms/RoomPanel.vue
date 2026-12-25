@@ -8,7 +8,8 @@ import { useCardLabels } from "../board/useCardLabels.ts";
 import type { Ask } from "../connection.ts";
 import { followEnd } from "../following.ts";
 import { holdPlace } from "../holding.ts";
-import { quotedOf, shownQuoteText } from "../quote.ts";
+import { quotedOf } from "../quote.ts";
+import QuotedMessage from "../QuotedMessage.vue";
 import type { SuggestedProject } from "../suggestions/model.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import { createRoomModel, type Finding } from "./model.ts";
@@ -18,7 +19,7 @@ import { moveAfter } from "./scroll.ts";
 import { alreadyCalledText, authorName, callLine, notFoundText, removeText, roomNotice, turnLine } from "./text.ts";
 
 const { team, room, bots, requests, wanted, prefixes, mark: boardMark, project, ask } = defineProps<{ readonly team: string; readonly room: RoomView; readonly wanted: { readonly message: number } | null; readonly bots: readonly BotView[]; readonly requests: RoomRequests; readonly prefixes: readonly string[]; readonly mark: string | null; readonly project: SuggestedProject; readonly ask: Ask }>();
-const emit = defineEmits<{ openCard: [label: CardLabel] }>();
+const emit = defineEmits<{ openCard: [label: CardLabel]; openMessage: [message: number] }>();
 
 const nearTheStart = 200;
 const nearTheEnd = 200;
@@ -168,7 +169,7 @@ watch(
       <p v-else-if="!messages.length" class="empty">No messages in this room.</p>
       <article v-for="message in messages" :key="message.id" :class="['entry', { reply: message.author.kind === 'bot', found: message.id === found }]">
         <p class="details">{{ authorName(message) }} · {{ new Date(message.atMilliseconds).toLocaleString() }}</p>
-        <p v-if="message.quote" class="details quoteLine">{{ shownQuoteText(message.quote) }}</p>
+        <QuotedMessage v-if="message.quote" :quote="message.quote" @open="(quote) => emit('openMessage', quote.message)" />
         <p class="text"><MentionText :text="message.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></p>
         <button type="button" class="link" :aria-label="`Reply to ${authorName(message)}`" @click="composer?.reply(quotedOf({ message: message.id, from: authorName(message), text: message.text }))">Reply</button>
         <p v-for="called in message.calls" :key="`${called.bot} ${called.delivery}`" class="details">

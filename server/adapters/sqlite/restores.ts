@@ -1,6 +1,6 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import type { DeliveryState } from "../../core/ports/deliveries.ts";
-import type { RestoredMessage, RestoreStore } from "../../core/ports/restores.ts";
+import type { OldTeam, RestoredMessage, RestoreStore } from "../../core/ports/restores.ts";
 import type { RoomQueue } from "./room-queue.ts";
 import { inTransaction } from "./rows.ts";
 
@@ -9,12 +9,15 @@ type Row = Readonly<Record<string, SQLOutputValue>>;
 const longestListed = 300;
 const textOrNull = (value: SQLOutputValue | undefined): string | null => (typeof value === "string" ? value : null);
 
-export function saveRestore(database: DatabaseSync, nowMilliseconds: number): void {
-  const { lastInsertRowid } = database.prepare("insert into restore (restored_ms) values (?)").run(nowMilliseconds);
+export function saveRestore(database: DatabaseSync, nowMilliseconds: number, oldTeam: string | null): void {
+  const { lastInsertRowid } = database.prepare("insert into restore (restored_ms, old_team) values (?, ?)").run(nowMilliseconds, oldTeam);
   database
     .prepare("insert into restored_delivery (delivery, restore, outcome) select id, ?, case state when 'waiting' then 'cancelled' else 'in doubt' end from delivery where state in ('waiting', 'sending') and ended_ms is null")
     .run(lastInsertRowid);
 }
+
+export const oldTeamsOf = (database: DatabaseSync): readonly OldTeam[] =>
+  database.prepare("select old_team, restored_ms from restore where old_team is not null order by id desc").all().map((row) => ({ id: String(row["old_team"]), restoredAtMilliseconds: Number(row["restored_ms"]) }));
 
 const authorOf = (value: SQLOutputValue | undefined): RestoredMessage["author"] => (value === "bot" || value === "app" ? value : "user");
 

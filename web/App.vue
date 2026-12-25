@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onUnmounted, ref, shallowRef, watch } from "vue";
+import type { ShownQuote } from "../contract/quotes.ts";
 import type { RoomView } from "../contract/rooms.ts";
 import type { SearchResult } from "../contract/search.ts";
 import type { ApplicationState } from "../contract/state.ts";
@@ -15,7 +16,7 @@ import { dropOldDrafts, type LiveOwners } from "./drafts.ts";
 import InboxSection from "./inbox/InboxSection.vue";
 import type { Place } from "./inbox/lines.ts";
 import { waitingText } from "./inbox/tabs.ts";
-import { noticesOf } from "./notices.ts";
+import { knowsAgents, noticesOf } from "./notices.ts";
 import { createProjectChoice } from "./projects/choice.ts";
 import { inboxOf, marksOf, projectOfPlace } from "./projects/marks.ts";
 import ProjectChoice from "./projects/ProjectChoice.vue";
@@ -27,7 +28,7 @@ import { isApple, opensSearch, shortcutName, shortcutText } from "./search/short
 import { savedText } from "./search/text.ts";
 import TaskForm from "./tasks/TaskForm.vue";
 import TeamSection from "./team/TeamSection.vue";
-import { layoutFor, opened, type Layout, type OpenTerminal } from "./terminals/open.ts";
+import { layoutFor, opened, panelOf, replaced, type Layout, type OpenTerminal } from "./terminals/open.ts";
 import WorkspaceList from "./workspaces/WorkspaceList.vue";
 
 const TerminalGrid = defineAsyncComponent(() => import("./terminals/TerminalGrid.vue"));
@@ -82,6 +83,7 @@ const waitingInChats = computed(() => waitingText(ownInbox.value, "chats"));
 const waitingInRooms = computed(() => waitingText(ownInbox.value, "rooms"));
 const notices = computed(() => noticesOf(connection.value, state.value));
 
+const areAgentsLive = computed(() => knowsAgents(connection.value, state.value));
 const draftOwners = computed(() => {
   const team = state.value?.team;
   if (!state.value || team?.kind === "unavailable") return "";
@@ -144,9 +146,14 @@ function see(): void {
   seen.value = storedTurns(agents, localStorage);
 }
 
-function open({ key, address, createdAtMilliseconds, title }: AgentRow): void {
+function open(row: AgentRow): void {
   layout.value = layoutFor(layout.value, terminals.value.length + 1);
-  terminals.value = opened(terminals.value, { key, address, createdAtMilliseconds, title }, layout.value);
+  terminals.value = opened(terminals.value, panelOf(row, bots.value), layout.value);
+  see();
+}
+
+function replace(key: string, next: OpenTerminal): void {
+  terminals.value = replaced(terminals.value, key, next);
   see();
 }
 
@@ -193,12 +200,18 @@ function arrange(next: Layout): void {
   terminals.value = terminals.value.slice(-next);
 }
 
-async function openMessage(ofProject: number, bot: number, { id, piece }: SearchResult): Promise<void> {
-  const current = openedResults;
+// The last click wins, also when it opened another conversation.
+async function openMessage(ofProject: number, bot: number, { id, piece }: Pick<SearchResult, "id" | "piece">, from: "search" | "quote" = "search"): Promise<void> {
+  const [current, before] = [openedResults, conversation.value];
   const sent = await searchRequests(ask).message(ofProject, bot, id);
-  if (current !== openedResults) return;
+  if (current !== openedResults || before !== conversation.value) return;
   choose("chats");
-  showBot(bot, sent.kind === "done" ? sent.answer.target : null, savedText(sent, piece));
+  showBot(bot, sent.kind === "done" ? sent.answer.target : null, savedText(sent, piece, from));
+}
+
+function openQuote(bot: number, { message, start }: ShownQuote): void {
+  enter(project.value);
+  if (project.value !== null) void openMessage(project.value, bot, { id: message, piece: { text: start, matches: [], isCutBefore: false, isCutAfter: false } }, "quote");
 }
 
 function openResult(ofProject: number, result: SearchResult): void {
@@ -250,13 +263,13 @@ onUnmounted(() => {
     <p v-for="notice in notices" :key="notice" class="notice">{{ notice }}</p>
   </div>
   <SearchDialog v-if="isSearching" v-model:project="searchedProject" :projects="projects" :ask="ask" :shortcut="shortcutText(onApple)" @open="openResult" @close="isSearching = false" />
-  <TerminalGrid v-if="token !== null && terminals.length" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" @close="close" @layout="arrange" />
+  <TerminalGrid v-if="token !== null && terminals.length" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" :rows="rows" @close="close" @replace="replace" @layout="arrange" />
   <nav v-if="state?.team" class="tabs" aria-label="Views">
     <button type="button" :aria-pressed="tab === 'chats'" @click="choose('chats')">Chats<span v-if="waitingInChats" class="waiting needsYou"> {{ waitingInChats }}</span><span v-if="attention" class="attention"> {{ attention }}</span></button>
     <button type="button" :aria-pressed="tab === 'rooms'" @click="choose('rooms')">Rooms<span v-if="waitingInRooms" class="waiting needsYou"> {{ waitingInRooms }}</span><span v-if="hasNewInRooms" class="attention"> new</span></button>
   </nav>
   <main v-if="state">
-    <InboxSection v-if="state.team" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAt" />
+    <InboxSection v-if="state.team" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAt" />
     <div v-if="hasOpenedRooms && state.team" v-show="tab === 'rooms'">
       <KeepAlive>
         <RoomsSection :key="project ?? 0" :team="state.team" :project="project" :rooms="state.rooms" :mark="state.board" :is-shown="tab === 'rooms'" :wanted="wantedRoomHere" :ask="ask" @seen="seenRooms += 1" @open-card="openCard" />
@@ -266,7 +279,7 @@ onUnmounted(() => {
       <TaskForm v-if="isTaskOpen" :ask="ask" :workspaces="state.workspaces" :now="now" @close="isTaskOpen = false" />
       <section v-if="state.coder.kind !== 'off'">
         <h2>Workspaces</h2>
-        <WorkspaceList v-if="state.workspaces.length" :workspaces="state.workspaces" :agents="state.agents" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :ask="ask" />
+        <WorkspaceList v-if="state.workspaces.length" :workspaces="state.workspaces" :agents="state.agents" :are-agents-live="areAgentsLive" :ask="ask" />
         <p v-else-if="state.coder.kind === 'checking'" class="empty">Asking Coder…</p>
         <p v-else-if="state.coder.kind === 'ready'" class="empty">No workspaces.</p>
         <p v-else class="empty">Unknown while Coder doesn't answer.</p>
@@ -274,9 +287,9 @@ onUnmounted(() => {
       <BoardSection v-if="board !== 'closed' && state.team" v-show="board === 'shown'" :team="state.team" :project="project" :mark="state.board" :is-shown="board === 'shown' && tab === 'chats'" :wanted="wantedCard" :ask="ask" @open-card="openCard" />
       <NotesSection v-if="notes !== 'closed' && state.team" v-show="notes === 'shown'" :team="state.team" :project="project" :mark="state.notes" :is-shown="notes === 'shown'" :now="now" :ask="ask" />
       <KeepAlive :max="mostKeptConversations">
-        <ConversationSection v-if="state.team && project !== null && conversation" :key="conversation.opening" :team="state.team" :project="project" :chosen="conversation" :mark="state.board" :ask="ask" @open-card="openCard" />
+        <ConversationSection v-if="state.team && project !== null && conversation" :key="conversation.opening" :team="state.team" :are-agents-live="areAgentsLive" :project="project" :chosen="conversation" :mark="state.board" :ask="ask" @open-card="openCard" @open-quote="openQuote" />
       </KeepAlive>
-      <TeamSection v-if="state.team" :team="state.team" :project="project" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :now="now" :ask="ask" @open="open" @created="enter" />
+      <TeamSection v-if="state.team" :team="state.team" :project="project" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" @open="open" @created="enter" />
       <section>
         <h2>Agents in workspaces</h2>
         <AgentList v-if="remote.length" :rows="remote" :ask="ask" @open="open" />

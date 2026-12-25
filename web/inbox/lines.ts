@@ -5,8 +5,8 @@ import type { BotView, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import type { Target } from "../conversation/target.ts";
 import { boxText, cancelText, emptyText, messagesText, sendAgainText, timeText } from "../team/queue-text.ts";
-import { cancelDelivery, changeBot, goOnAfterFailures, releasePair, sayBoxIsEmpty, sendAgainAfterWarning, type Sent } from "../team/requests.ts";
-import { botText, type Tone } from "../team/text.ts";
+import { cancelDelivery, changeBot, closeOldTerminal, goOnAfterFailures, releasePair, sayBoxIsEmpty, sendAgainAfterWarning, type Sent } from "../team/requests.ts";
+import { botText, oldTerminalQuestion, type Tone } from "../team/text.ts";
 import { callAgainAfterWarning, closeCall, closeMessage, closeMessages, repeatAfterWarning } from "./requests.ts";
 
 export const mostItems = 10;
@@ -16,11 +16,11 @@ export type Place = { readonly kind: "conversation"; readonly bot: number; reado
 export type Action = {
   readonly text: string;
   readonly label: string;
-  readonly question: { readonly title: string; readonly warning: string; readonly text: string; readonly action: string } | null;
+  readonly question: { readonly title: string; readonly warning: string | { readonly closes: string }; readonly text: string; readonly action: string } | null;
   readonly send: (ask: Ask) => Promise<Sent<null>>;
 };
 
-export type Item = { readonly key: string; readonly text: string; readonly note: string; readonly actions: readonly Action[] };
+export type Item = { readonly key: string; readonly text: string; readonly note: string; readonly actions: readonly Action[]; readonly place: Place | null; readonly placeText: string };
 
 export type ShownLine = {
   readonly key: string;
@@ -48,12 +48,20 @@ const conversationOf = (bot: number, target: Target | null = null) => ({ place: 
 const at = (address: string | null) => (address === null ? {} : ({ place: { kind: "terminal", address }, placeText: "Open terminal" } as const));
 const simple = (text: string, label: string, send: Action["send"]): Action => ({ text, label, question: null, send });
 
-function endedItem({ delivery, room, reason, text }: Ended, bot: BotView, what: string, known: Known): Item {
+// A room that was removed has no place to open.
+function placeOfEnded({ room, message }: Ended, { rooms }: Known): Pick<Item, "place" | "placeText"> {
+  const own = rooms.find(({ id }) => id === room);
+  return own && message !== null ? { place: { kind: "room", room: own.id, message }, placeText: `Open ${own.name}` } : { place: null, placeText: "" };
+}
+
+function endedItem(ended: Ended, bot: BotView, what: string, known: Known): Item {
+  const { delivery, room, reason, text } = ended;
   const place = room === null ? "" : ` in ${roomName(room, known)}`;
   const again = room === null ? { text: "Send again…", title: `Send this message to ${bot.name} again?`, action: "Send again", send: repeatAfterWarning } : { text: "Call again…", title: `Call ${bot.name} again${place}?`, action: "Call again", send: callAgainAfterWarning };
   return {
     key: `ended ${delivery}`,
     text,
+    ...placeOfEnded(ended, known),
     note: `${what}${place}${reason ? `: ${reason}` : ""}`,
     actions: [
       { text: again.text, label: `${again.action}: ${text}`, question: { title: again.title, warning: twiceText, text, action: again.action }, send: (ask) => again.send(ask, delivery) },
@@ -67,6 +75,8 @@ function doubtItem(delivery: OpenDelivery, name: string): Item {
   return {
     key: `doubt ${id}`,
     text,
+    place: null,
+    placeText: "",
     note: "Not confirmed. The bot may have received it. Look at its terminal.",
     actions: [
       ...(waysOut.includes("sendAgain") ? [{ text: "Send again…", label: `Send again: ${text}`, question: { title: `Send this message to ${name} again?`, warning: sendAgainText(delivery), text, action: "Send again" }, send: (ask: Ask) => sendAgainAfterWarning(ask, id) }] : []),
@@ -108,6 +118,17 @@ function showQuestion({ address, isKnown }: Line<"question">): Shown {
 function showOff(bot: BotView): Shown {
   const { reason } = botText(bot, null);
   return { ...plain, state: "Turned off by the app", tone: "error", notes: reason ? [reason] : [], actions: [simple("Turn on", `Turn on ${bot.name}`, (ask) => changeBot(ask, bot.id, "start"))], ...conversationOf(bot.id) };
+}
+
+function showOldTerminal({ address, createdAtMilliseconds }: Line<"oldTerminal">, bot: BotView): Shown {
+  return {
+    ...plain,
+    state: "Old terminal open",
+    tone: "error",
+    notes: [`This terminal is from before the copy was restored. While it is open, ${bot.name} can't turn on.`],
+    actions: [{ text: "Close…", label: `Close the old terminal of ${bot.name}`, question: { ...oldTerminalQuestion(bot, address), warning: { closes: address } }, send: (ask) => closeOldTerminal(ask, bot.id, { address, createdAtMilliseconds }) }],
+    ...at(address),
+  };
 }
 
 function showStopped({ inDoubt, interrupted, box, waiting }: Line<"stopped">, bot: BotView, known: Known): Shown {
@@ -165,6 +186,8 @@ function shownOf(line: InboxLineView, bot: BotView, known: Known): Shown {
       return showQuestion(line);
     case "off":
       return showOff(bot);
+    case "oldTerminal":
+      return showOldTerminal(line, bot);
     case "stopped":
       return showStopped(line, bot, known);
     case "failed":

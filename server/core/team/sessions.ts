@@ -3,13 +3,14 @@ import type { Agent, TeamAgent } from "../ports/agent.ts";
 import type { Background } from "../ports/background.ts";
 import type { Conversations, Found } from "../ports/conversations.ts";
 import type { Folders } from "../ports/folders.ts";
+import type { OldTeam } from "../ports/restores.ts";
 import type { BotSession, SessionBot, SessionStore } from "../ports/sessions.ts";
 import type { Store } from "../ports/store.ts";
 import { type Session, type Terminal, TerminalsError, type Terminals } from "../ports/terminals.ts";
 import type { BackgroundFollower } from "./background.ts";
 import { labels } from "../agents/view.ts";
 import { instructionsFile, unreadAtStart } from "./instructions-file.ts";
-import { agentIn, type BotState, botStateOf, countedMilliseconds, foldersOf, hasLabelsOf, isHere, isSameTerminal, labelsOf, mostOpenings, type Obstacle, type Problem, terminalName, wasClosedOnPurpose } from "./rules.ts";
+import { agentIn, type BotState, botStateOf, countedMilliseconds, foldersOf, hasLabelsOf, isHere, isSameTerminal, labelsOf, mostOpenings, type Obstacle, type OldTerminal, oldTerminalOf, type Problem, terminalName, wasClosedOnPurpose } from "./rules.ts";
 
 const longestDoubt = 10_000;
 const longestSend = 10_000;
@@ -18,6 +19,7 @@ export type TeamProgram = { readonly agent: TeamAgent; readonly conversations: C
 
 export type SessionsOptions = {
   readonly team: string;
+  readonly oldTeams?: readonly OldTeam[];
   readonly store: Pick<Store, "removeBot">;
   readonly sessions: SessionStore;
   readonly terminals: Pick<Terminals, "list" | "read" | "open" | "close">;
@@ -41,9 +43,11 @@ export type Sessions = {
   readonly followConversation: (bot: number, mark: string, sinceMilliseconds: number, isWanted?: () => boolean) => Promise<Found | null>;
   readonly isLeftOver: (terminal: Terminal) => boolean;
   readonly closeLeftOver: (session: Session) => Promise<"closed" | "notLeftOver">;
+  readonly oldTerminalOf: (bot: number, terminals: readonly Terminal[]) => OldTerminal | null;
+  readonly closeOldTerminal: (bot: number, session: Session) => Promise<"closed" | "notOldTerminal" | "notFound">;
 };
 
-export function createSessions({ team, store, sessions, terminals, folders, agents, programs, background, now, newConversation }: SessionsOptions): Sessions {
+export function createSessions({ team, oldTeams = [], store, sessions, terminals, folders, agents, programs, background, now, newConversation }: SessionsOptions): Sessions {
   const startedAtMilliseconds = now();
   const doubts = new Map<number, number>();
   const problems = new Map<number, Problem>();
@@ -57,11 +61,14 @@ export function createSessions({ team, store, sessions, terminals, folders, agen
     return result;
   }
 
-  async function obstacleOf({ id, folder }: SessionBot): Promise<Obstacle | null> {
+  async function obstacleOf(bot: SessionBot): Promise<Obstacle | null> {
+    const { id, folder } = bot;
     if ((await folders.realPath(folder)) !== folder) return { kind: "folderMissing" };
     const live = (await terminals.list()).filter(isHere);
     const sameName = live.find(({ name }) => name === terminalName(team, id));
     if (sameName) return { kind: "nameInUse", address: formatAddress(sameName.session.address) };
+    const old = oldTerminalOf(bot, live, agents, oldTeams);
+    if (old) return { kind: "oldTerminal", address: formatAddress(old.terminal.session.address) };
     const places = [...new Set(live.flatMap(foldersOf))];
     const realPaths = new Map(await Promise.all(places.map(async (place) => [place, (await folders.realPath(place).catch(() => null)) ?? place] as const)));
     const other = agentIn(folder, live, agents, realPaths);
@@ -207,6 +214,16 @@ export function createSessions({ team, store, sessions, terminals, folders, agen
     return sessions.bot(id) ? "removing" : "removed";
   }
 
+  async function closeOldTerminal(id: number, session: Session): Promise<"closed" | "notOldTerminal" | "notFound"> {
+    const terminal = await terminals.read(session.address);
+    const bot = sessions.bot(id);
+    if (!bot) return "notFound";
+    if (!isSameTerminal(terminal, session) || !oldTerminalOf(bot, [terminal], agents, oldTeams)) return "notOldTerminal";
+    await terminals.close(session.address);
+    await settle(id).catch(() => undefined);
+    return "closed";
+  }
+
   const look = (id: number) => inTurn(id, () => settle(id));
 
   function isLeftOver(terminal: Terminal): boolean {
@@ -235,6 +252,11 @@ export function createSessions({ team, store, sessions, terminals, folders, agen
       if (!found || !bot?.session || !isWanted()) return null;
       return sessions.saveConversation(bot.session.id, found.conversation, found.arrivedAtMilliseconds) === "ofAnotherBot" ? null : found;
     },
+    oldTerminalOf: (id, listed) => {
+      const bot = oldTeams.length ? sessions.bot(id) : null;
+      return bot && oldTerminalOf(bot, listed, agents, oldTeams);
+    },
+    closeOldTerminal: (id, session) => inTurn(id, () => closeOldTerminal(id, session)),
     isLeftOver,
     closeLeftOver: async (session) => {
       const { address } = session;

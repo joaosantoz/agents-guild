@@ -87,3 +87,14 @@ test("a message asked for while its list is hidden changes no place", () => {
   resized();
   assert.deepEqual([isAtEnd(), area.scrollTop], [true, 1000]);
 });
+
+test("a message asked for while its list is hidden keeps the place above the end", () => {
+  const { area, isAtEnd, measure, placed, resized } = areaOf(300);
+  measure();
+  Object.assign(area, { clientHeight: 0, scrollTop: 0 });
+  resized();
+  placed();
+  Object.assign(area, { clientHeight: 400 });
+  resized();
+  assert.deepEqual([isAtEnd(), area.scrollTop], [false, 300]);
+});

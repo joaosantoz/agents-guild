@@ -11,20 +11,23 @@ export type SightOptions = {
   readonly live: Pick<Sessions, "stateOf">;
   readonly programs: ReadonlyMap<string, TeamProgram>;
   readonly boxOf: (session: Session) => { readonly wasStopped: boolean; readonly hasTypedText: boolean; readonly uses: number };
+  readonly isAtRest?: (bot: number, session: number) => boolean;
   readonly rooms?: () => Pick<RoomClock, "isConnected" | "workOf">;
 };
 
-export function seenIn({ team, live, programs, boxOf, rooms }: SightOptions, { id, agent, session }: SessionBot, terminal: Terminal | null): Seen | null {
+export function seenIn({ team, live, programs, boxOf, isAtRest, rooms }: SightOptions, { id, agent, session }: SessionBot, terminal: Terminal | null): Seen | null {
   const program = programs.get(agent);
   if (!program || !terminal || !session?.terminal || !isSameTerminal(terminal, session.terminal)) return null;
   const { wasStopped, hasTypedText } = boxOf(terminal.session);
+  const status = terminal.status?.state ?? null;
+  const hasOnlyBackground = status === "working" && isAtRest?.(id, session.id) === true;
   return {
     session: session.id,
-    isReady: ["ready", "asking"].includes(live.stateOf(id, terminal)?.kind ?? ""),
+    isReady: hasOnlyBackground || ["ready", "asking"].includes(live.stateOf(id, terminal)?.kind ?? ""),
     wasStopped,
     hasTypedText,
     terminal: hasLabelsOf(terminal, team, session.id) ? whyNoMessageBox({ ...terminal, labels: {} }, true, [program.agent]) : "anotherTerminal",
-    status: terminal.status?.state ?? null,
+    status: hasOnlyBackground ? "done" : status,
     ...rooms?.(),
   };
 }
