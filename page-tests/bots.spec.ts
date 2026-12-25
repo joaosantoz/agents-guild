@@ -271,6 +271,8 @@ async function differenceFromTheLiving(page: Page, card: ReturnType<typeof inRow
       pen.drawImage(originals[index] as HTMLCanvasElement, 0, 0, pixels, pixels);
     });
     living.querySelectorAll<HTMLElement>(".eyes, .hat").forEach((part) => part.removeAttribute("style"));
+    // Where the browser shows the eyes at the size of the card, against its canvases.
+    living.querySelector<SVGElement>(".eyes")?.style.setProperty("translate", "-2.5% -2.5%");
     picture.querySelector(".figure")?.replaceWith(living);
   }, parts);
   const living = (await card.screenshot()).toString("base64");
@@ -332,4 +334,61 @@ test("a still picture whose drawing doesn't load has the plain face of the livin
   const card = page.getByRole("button", { name: /Paint the button/ }).locator(".picture.hasFailed");
   await expect(card.locator(".plain ellipse")).toHaveCount(2);
   expect(await card.locator(".plain").innerHTML()).toBe(await inRow(page, "maple").locator(".plain").innerHTML());
+});
+
+// The middle of the dark pixels of a picture, which are its eyes.
+async function middleOfTheEyes(page: Page, picture: ReturnType<typeof inRow>): Promise<readonly [number, number]> {
+  const image = (await picture.screenshot()).toString("base64");
+  return page.evaluate(async (png) => {
+    const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (letter) => letter.charCodeAt(0))], { type: "image/png" }));
+    const pen = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d") as OffscreenCanvasRenderingContext2D;
+    pen.drawImage(bitmap, 0, 0);
+    let weight = 0;
+    let across = 0;
+    let down = 0;
+    pen.getImageData(0, 0, bitmap.width, bitmap.height).data.forEach((value, index, data) => {
+      if (index % 4) return;
+      const dark = Math.max(0, 90 - (value + (data[index + 1] ?? 0) + (data[index + 2] ?? 0)) / 3);
+      weight += dark;
+      across += dark * ((index / 4) % bitmap.width);
+      down += dark * Math.floor(index / 4 / bitmap.width);
+    });
+    return [across / weight, down / weight] as const;
+  }, image);
+}
+
+test.describe("on a screen of two pixels in each", () => {
+  test.use({ deviceScaleFactor: 2 });
+
+  test("the eyes of a still picture are where the living one has them, at the size of the card", async ({ page, team }) => {
+    const { project, maple } = await twoBots(team);
+    await team.card(project, "Paint the button", maple);
+    await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+    await team.open();
+    await openRow(page, "maple");
+    await page.getByRole("button", { name: "Board" }).click();
+    const card = page.getByRole("button", { name: /Paint the button/ }).locator(".picture");
+    await expect(card.locator("canvas")).toBeVisible();
+    const row = inRow(page, "maple").locator(".figure");
+    await expect(row.locator("canvas")).toHaveCount(2);
+    const still = await middleOfTheEyes(page, card);
+    const figure = await row.elementHandle();
+    await card.evaluate((picture, original) => {
+      const living = (original as Element).cloneNode(true) as HTMLElement;
+      living.removeAttribute("style");
+      const pixels = picture.querySelector("canvas")?.width ?? 0;
+      const sources = (original as Element).querySelectorAll("canvas");
+      living.querySelectorAll("canvas").forEach((canvas, index) => {
+        canvas.width = pixels;
+        canvas.height = pixels;
+        canvas.getContext("2d")?.drawImage(sources[index] as HTMLCanvasElement, 0, 0, pixels, pixels);
+      });
+      living.querySelectorAll<HTMLElement>(".eyes, .hat").forEach((part) => part.removeAttribute("style"));
+      picture.querySelector(".figure")?.replaceWith(living);
+    }, figure);
+    const living = await middleOfTheEyes(page, card);
+    // In pixels of the screen. Without the move of the eyes, they are a whole pixel lower.
+    expect(Math.abs(still[0] - living[0])).toBeLessThan(0.5);
+    expect(Math.abs(still[1] - living[1])).toBeLessThan(0.5);
+  });
 });

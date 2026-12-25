@@ -108,3 +108,11 @@ test("what is read stays in its place when the calls of a message above it take 
   await expect(messagesOf(page, "Harvest").getByRole("button", { name: "Call again" })).toHaveCount(2);
   await expect.poll(async () => Math.abs(((await read.boundingBox())?.y ?? 0) - (before?.y ?? 0))).toBeLessThan(1.5);
 });
+
+test("the message of a bot has its still picture, drawn in one canvas", async ({ page, team }) => {
+  const { bots: [maple = 0], show } = await withRoom(page, team, ["maple"]);
+  await team.open();
+  await openRow(page, "Harvest");
+  show({ messages: [messageOf(1, { author: { kind: "bot", bot: maple, name: "maple" } })] });
+  await expect(messagesOf(page, "Harvest").locator("article .picture canvas")).toHaveCount(1);
+});
