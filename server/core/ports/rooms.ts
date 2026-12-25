@@ -37,6 +37,9 @@ export type RoomMessage = {
   readonly quote?: Quote | null;
 };
 
+// The message that began a thread. `isKnown` says that the bot received it in this session.
+export type FirstMessage = Pick<RoomMessage, "from" | "text" | "quote"> & { readonly isKnown: boolean };
+
 export type RoomDelivery = {
   readonly mark: string;
   readonly room: string;
@@ -45,6 +48,7 @@ export type RoomDelivery = {
   readonly messages: readonly RoomMessage[];
   readonly hasJustJoined: boolean;
   readonly seen: number;
+  readonly first?: FirstMessage | null;
 };
 
 export type RoomText = {
@@ -52,6 +56,7 @@ export type RoomText = {
   readonly readTo: number;
   readonly answerDepth: number;
   readonly calls: readonly number[];
+  readonly hasFirstMessage: boolean;
 };
 
 export type CallAgainRefusal = "turnNotFailed" | "alreadyCalledAgain" | "anotherCallOpen";
@@ -95,6 +100,8 @@ export type NewUserMessage = {
   readonly quoted?: number | null;
 };
 
+export type NewThreadMessage = Omit<NewUserMessage, "room"> & { readonly first: number };
+
 export type SavedUserMessage =
   | { readonly kind: "saved"; readonly message: number; readonly bots: readonly number[] }
   | { readonly kind: "callsChanged"; readonly calls: CalledBots }
@@ -102,16 +109,20 @@ export type SavedUserMessage =
   | { readonly kind: "quoteNotFound" }
   | { readonly kind: "roomNotFound" };
 
+export type SavedThreadMessage = Exclude<SavedUserMessage, { readonly kind: "roomNotFound" }> | { readonly kind: "messageNotFound" };
+
 export type NewBotWriting = {
   readonly session: number;
   readonly room: string;
   readonly text: string;
   readonly after: number | null;
+  // In a turn that began in a thread of the room, the text goes to the thread without this.
+  readonly inRoom?: boolean;
 };
 
 export type SavedBotWriting =
-  | { readonly kind: "saved"; readonly message: number; readonly members: readonly MemberOfRoom[]; readonly mentions: readonly Mention[]; readonly callsUser: boolean; readonly isTurnKnown: boolean }
-  | { readonly kind: "alreadyThere"; readonly message: number; readonly createdAtMilliseconds: number }
+  | { readonly kind: "saved"; readonly message: number; readonly members: readonly MemberOfRoom[]; readonly mentions: readonly Mention[]; readonly callsUser: boolean; readonly isTurnKnown: boolean; readonly isInThread: boolean }
+  | { readonly kind: "alreadyThere"; readonly message: number; readonly createdAtMilliseconds: number; readonly isInThread: boolean }
   | { readonly kind: "sessionEnded" | "notMember" };
 
 export type NewCall = { readonly kind: "called" | "joinedWaitingCall"; readonly delivery: number };
@@ -125,6 +136,8 @@ export interface RoomStore {
   removeMember(room: number, bot: number, nowMilliseconds: number): "removed" | "notFound";
   callsIn(room: number, text: string): CalledBots | null;
   saveMessage(message: NewUserMessage, nowMilliseconds: number): SavedUserMessage;
+  callsInThread(first: number, text: string): CalledBots | null;
+  saveInThread(message: NewThreadMessage, nowMilliseconds: number): SavedThreadMessage;
   roomsOf(session: number): readonly OwnRoom[] | null;
   writeAsBot(writing: NewBotWriting, nowMilliseconds: number): SavedBotWriting;
   callAgain(delivery: number, nowMilliseconds: number): NewCall | { readonly kind: CallAgainRefusal | "notMember" | "notFound" };

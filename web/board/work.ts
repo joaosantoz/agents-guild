@@ -1,11 +1,12 @@
 import type { CardChangeView, CardDetailsView } from "../../contract/board.ts";
 import type { WaitReason } from "../../contract/queue.ts";
 import type { BotView } from "../../contract/team.ts";
-import type { BotState, CardWork, LineWork, RunMessage } from "../../contract/work.ts";
+import type { BotState, CardWork, CheckState, EndState, LineWork, RunMessage, Work } from "../../contract/work.ts";
 import { elapsedText } from "../agents/rows.ts";
 import { lineOf, type WorkLine } from "../team/background.ts";
 import { timeText, waitText } from "../team/queue-text.ts";
 import { botText } from "../team/text.ts";
+import { lineText as checkLine } from "./check-text.ts";
 
 export type Step = "Start" | "Try again" | "Send back";
 export type WorkTone = "stopped" | "waits" | "done" | "working" | "needsYou" | "error" | "review" | "result";
@@ -13,14 +14,18 @@ export type LineText = { readonly text: string; readonly tone: WorkTone };
 export type Status = { readonly text: string; readonly tone: WorkTone; readonly time: string | null; readonly said: string | null; readonly works: readonly WorkLine[]; readonly notes: readonly string[] };
 export type Obstacle = { readonly text: string; readonly note: string; readonly canTurnOn: boolean };
 
-type OpenWork = Extract<CardWork, BotState>;
-type NeedsUser = Extract<CardWork, { readonly kind: "needsUser" }>;
+type BotWork = Work & (BotState | EndState);
+type OpenWork = Work & BotState;
+type NeedsUser = Extract<OpenWork, { readonly kind: "needsUser" }>;
 
 const longestResult = 200;
 const openKinds: readonly CardWork["kind"][] = ["waitsForBot", "answerWaits", "reminderWaits", "notConfirmed", "working", "inBackground", "needsUser"];
 const fieldNames: Readonly<Partial<Record<CardChangeView["field"], string>>> = { title: "the title", details: "the details", done_when: 'the "done when"' };
 
-const lineTexts: Readonly<Record<Exclude<LineWork["kind"], "working" | "inBackground" | "done" | "closedByMove">, LineText>> = {
+const openChecks: readonly CardWork["kind"][] = ["checkWaits", "oldCommandOpen", "checking", "checkFailed", "checkCut", "checkStopped", "checkDidNotRun"];
+const endedChecks: readonly CardWork["kind"][] = ["donePassed", "doneWithoutCheck"];
+
+const text = {
   waitsForBot: { text: "Waits to begin", tone: "waits" },
   answerWaits: { text: "Your answer waits", tone: "waits" },
   reminderWaits: { text: "Waits for the result", tone: "waits" },
@@ -30,7 +35,8 @@ const lineTexts: Readonly<Record<Exclude<LineWork["kind"], "working" | "inBackgr
   failed: { text: "Failed", tone: "error" },
   interrupted: { text: "Interrupted", tone: "error" },
   cancelledByCopy: { text: "Cancelled", tone: "stopped" },
-};
+} as const satisfies Partial<Record<LineWork["kind"], LineText>>;
+const lineTexts: Readonly<Partial<Record<LineWork["kind"], LineText>>> = text;
 
 const unconfirmed: Readonly<Record<RunMessage, string>> = { card: "this card", answer: "your answer", reminder: "the reminder of the app", check: "the output of the Check" };
 
@@ -38,33 +44,49 @@ export function lineText(work: LineWork | null, now: number): LineText | null {
   if (!work || work.kind === "closedByMove") return null;
   if (work.kind === "working") return { text: `Working · ${elapsedText(now - work.sinceMilliseconds)}`, tone: "working" };
   if (work.kind === "inBackground") return { text: ["In the background", work.oldestWork].filter(Boolean).join(" · "), tone: "working" };
-  if (work.kind === "done") return { text: `Result: ${work.result.slice(0, longestResult)}`, tone: "result" };
-  return lineTexts[work.kind];
+  if (work.kind === "done" || work.kind === "donePassed") return { text: `Result: ${work.result.slice(0, longestResult)}`, tone: "result" };
+  if (work.kind === "afterFailedCheck") return checkLine(work, now) ?? lineText(work.now, now);
+  return lineTexts[work.kind] ?? checkLine(work, now);
 }
 
-const isOpen = (work: CardWork): work is OpenWork => openKinds.includes(work.kind);
-export const openWork = (work: CardWork | null): OpenWork | null => (work && isOpen(work) ? work : null);
-export const questionOf = (work: CardWork | null): (NeedsUser & { readonly key: string }) | null => (work?.kind === "needsUser" ? { ...work, key: `${work.run} ${work.question}` } : null);
+const isOfCheck = (work: CardWork): work is Work & CheckState => work.kind === "afterFailedCheck" || openChecks.includes(work.kind) || endedChecks.includes(work.kind);
+const isOpen = (work: BotWork): work is OpenWork => openKinds.includes(work.kind);
+
+// The part of the bot, without its Check. After a Check that failed, the bot has the card again.
+export function workOfBot(work: CardWork | null): BotWork | null {
+  if (work?.kind === "afterFailedCheck") return { run: work.run, delivery: work.delivery, bot: work.bot, ...work.now };
+  return work && !isOfCheck(work) ? work : null;
+}
+
+export function openWork(work: CardWork | null): OpenWork | null {
+  const ofBot = workOfBot(work);
+  return ofBot && isOpen(ofBot) ? ofBot : null;
+}
+
+export function questionOf(work: CardWork | null): (NeedsUser & { readonly key: string }) | null {
+  const open = openWork(work);
+  return open?.kind === "needsUser" ? { ...open, key: `${open.run} ${open.question}` } : null;
+}
 
 function listed(names: readonly string[]): string {
   return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
 // The time is apart from the text, which a screen reader reads at each change.
-export function statusOf(work: CardWork, waitsBecause: WaitReason | null, now: number): Status {
+export function statusOf(work: BotWork, waitsBecause: WaitReason | null, now: number): Status {
   const { name } = work.bot;
   const plain = { time: null, said: null, works: [], notes: [] };
   const because = waitsBecause ? [waitText(waitsBecause, now)] : [];
   const keepsText = `What changes on the card now doesn't reach ${name} in this run.`;
   switch (work.kind) {
     case "waitsForBot":
-      return { ...plain, ...lineTexts.waitsForBot, notes: [...because, keepsText] };
+      return { ...plain, ...text.waitsForBot, notes: [...because, keepsText] };
     case "answerWaits":
-      return { ...plain, ...lineTexts.answerWaits, notes: because };
+      return { ...plain, ...text.answerWaits, notes: because };
     case "reminderWaits":
-      return { ...plain, ...lineTexts.reminderWaits, notes: [`The app asks ${name} for it when the bot is free.`] };
+      return { ...plain, ...text.reminderWaits, notes: [`The app asks ${name} for it when the bot is free.`] };
     case "notConfirmed":
-      return { ...plain, ...lineTexts.notConfirmed, notes: [`${name} may not have received ${unconfirmed[work.message]}. Solve it in the Inbox.`] };
+      return { ...plain, ...text.notConfirmed, notes: [`${name} may not have received ${unconfirmed[work.message]}. Solve it in the Inbox.`] };
     case "working":
       return { ...plain, text: `${name} is working`, tone: "working", time: elapsedText(now - work.sinceMilliseconds), notes: [keepsText] };
     case "inBackground":
@@ -76,20 +98,20 @@ export function statusOf(work: CardWork, waitsBecause: WaitReason | null, now: n
     case "notFinished":
       return { ...plain, text: `${name} didn't finish`, tone: "review", time: timeText(work.endedAtMilliseconds, now), said: work.result };
     case "failed":
-      return { ...plain, ...lineTexts.failed, time: timeText(work.endedAtMilliseconds, now), said: work.reason || null };
+      return { ...plain, ...text.failed, time: timeText(work.endedAtMilliseconds, now), said: work.reason || null };
     case "interrupted":
-      return { ...plain, ...lineTexts.interrupted, time: timeText(work.endedAtMilliseconds, now), said: (!work.wasBotRemoved && work.reason) || null };
+      return { ...plain, ...text.interrupted, time: timeText(work.endedAtMilliseconds, now), said: (!work.wasBotRemoved && work.reason) || null };
     case "cancelledByCopy":
       return { ...plain, text: "Cancelled by a restored copy", tone: "stopped", time: timeText(work.endedAtMilliseconds, now) };
     case "closedByMove":
-      return { ...plain, text: "You moved this card, so the question is closed.", tone: "stopped", said: work.text };
+      return { ...plain, text: "You moved this card, so this run ended.", tone: "stopped", said: work.text };
   }
 }
 
 // What the user can do next with a card that has no open run.
 export function stepOf({ place, bot }: Pick<CardDetailsView, "place" | "bot">, work: CardWork | null): Step | null {
   if (!work) return place === "done" ? null : "Start";
-  if (openWork(work)) return null;
+  if (openWork(work) || isOfCheck(work)) return null;
   if (bot !== null && bot !== work.bot.id) return "Start";
   if (place === "done") return "Send back";
   return work.kind === "done" ? "Start" : "Try again";
@@ -131,8 +153,8 @@ export const newCommentsText = (count: number): string => (count === 1 ? "A comm
 
 export function changeBotText(work: CardWork | null): string | null {
   const open = openWork(work);
-  if (!open) return null;
-  return open.kind === "waitsForBot" ? "Cancel the run to change the bot." : "The bot can change when this run ends.";
+  if (open?.kind === "waitsForBot" && open.canCancel) return "Cancel the run to change the bot.";
+  return open || (work && openChecks.includes(work.kind)) ? "The bot can change when this run ends." : null;
 }
 
 export function removalText(work: CardWork | null): string | null {

@@ -68,9 +68,10 @@ function open(number: number): void {
 
 async function move(number: number, target: Move | null): Promise<void> {
   if (!target) return;
+  const inFocus = document.activeElement;
   await model.move(number, target);
   await nextTick();
-  cardOf(number)?.focus();
+  if ([inFocus, document.body].includes(document.activeElement)) cardOf(number)?.focus();
 }
 
 function press(event: KeyboardEvent, number: number): void {

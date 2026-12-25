@@ -10,11 +10,16 @@ type Rooms = Pick<RoomStore, "createRoom" | "renameRoom" | "removeRoom" | "addMe
 
 export type RoomPart = { readonly messages: readonly SavedRoomLine[]; readonly hasMore: boolean };
 
-export type RoomInState = RoomSummary & { readonly turns: readonly RoomTurn[] };
+export type ThreadPart = RoomPart & { readonly first: SavedRoomLine };
+
+type Thread = Omit<RoomSummary["openThreads"][number], "thread">;
+
+export type RoomInState = Omit<RoomSummary, "openThreads"> & { readonly turns: readonly RoomTurn[]; readonly openThreads: readonly (Thread & { readonly turns: readonly RoomTurn[] })[] };
 
 export type RoomsPage = {
   readonly summaries: () => readonly RoomInState[] | null;
   readonly part: (room: number, place: RoomPlace) => RoomPart | null;
+  readonly threadPart: (first: number, place: RoomPlace) => ThreadPart | null;
   readonly create: (room: Parameters<Rooms["createRoom"]>[0]) => ReturnType<Rooms["createRoom"]>;
   readonly rename: Rooms["renameRoom"];
   readonly remove: (room: number) => ReturnType<Rooms["removeRoom"]>;
@@ -35,6 +40,7 @@ export function announcedRooms(store: RoomStore, onChange: () => void): RoomStor
     addMember: (...given) => telling(store.addMember(...given)),
     removeMember: (...given) => telling(store.removeMember(...given)),
     saveMessage: (...given) => telling(store.saveMessage(...given)),
+    saveInThread: (...given) => telling(store.saveInThread(...given)),
     writeAsBot: (...given) => telling(store.writeAsBot(...given)),
     callAgain: (...given) => telling(store.callAgain(...given)),
     callOverLimit: (...given) => telling(store.callOverLimit(...given)),
@@ -50,16 +56,22 @@ function linesThatFit(lines: readonly SavedRoomLine[]): readonly SavedRoomLine[]
   return firstOver === -1 ? lines : lines.slice(0, firstOver);
 }
 
+function partOf(lines: readonly SavedRoomLine[], place: RoomPlace): RoomPart {
+  const shown = linesThatFit(lines.slice(0, mostLines));
+  return { messages: place.kind === "after" ? shown : shown.toReversed(), hasMore: shown.length < lines.length };
+}
+
 export function createRoomsPage(rooms: Rooms, store: RoomsPageStore & Pick<RoomTurnsStore, "roomLines">, clock: () => RoomClock, now: () => number): RoomsPage {
   return {
     summaries: () => {
       try {
         const current = clock();
         const lines = new Map(store.roomLines().map((line) => [line.room, line]));
-        return store.summaries().map((room) => {
-          const line = lines.get(room.id);
-          return { ...room, turns: line ? turnsIn(line, current, now()).turns : [] };
-        });
+        const turnsOf = (place: number): readonly RoomTurn[] => {
+          const line = lines.get(place);
+          return line ? turnsIn(line, current, now()).turns : [];
+        };
+        return store.summaries().map((room) => ({ ...room, turns: turnsOf(room.id), openThreads: room.openThreads.map(({ thread, ...shown }) => ({ ...shown, turns: turnsOf(thread) })) }));
       } catch {
         return null;
       }
@@ -67,9 +79,12 @@ export function createRoomsPage(rooms: Rooms, store: RoomsPageStore & Pick<RoomT
 
     part: (room, place) => {
       const lines = store.lines(room, place, mostLines + 1);
-      if (!lines) return null;
-      const shown = linesThatFit(lines.slice(0, mostLines));
-      return { messages: place.kind === "after" ? shown : shown.toReversed(), hasMore: shown.length < lines.length };
+      return lines && partOf(lines, place);
+    },
+
+    threadPart: (first, place) => {
+      const thread = store.threadLines(first, place, mostLines + 1);
+      return thread && { first: thread.first, ...partOf(thread.lines, place) };
     },
 
     create: (room) => rooms.createRoom(room, now()),

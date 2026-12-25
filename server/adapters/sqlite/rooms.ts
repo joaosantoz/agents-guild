@@ -1,11 +1,15 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import type { DeliveryState } from "../../core/ports/deliveries.ts";
 import { isValidRoomName, normalName } from "../../core/ports/names.ts";
-import type { CalledBots, MemberOfRoom, RoomRules, RoomStore, SavedUserMessage } from "../../core/ports/rooms.ts";
+import type { CalledBots, MemberOfRoom, NewUserMessage, RoomRules, RoomStore, SavedThreadMessage, SavedUserMessage } from "../../core/ports/rooms.ts";
 import type { Deliveries } from "./deliveries.ts";
 import { inTransaction } from "./rows.ts";
+import { nameOfThread, withThreads } from "./threads.ts";
 
 const sameTextMilliseconds = 60 * 60 * 1000;
+
+// `first` is the message that begins the thread. Before the first message in it, `thread` is null.
+type Place = { readonly room: number; readonly thread: number | null; readonly first: number | null };
 
 const postOf = (room: number, text: string, quoted: number | null = null) => ({ room, author: { kind: "user" }, text, depth: 0, quoted }) as const;
 
@@ -13,22 +17,23 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
   const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
   const exists = (sql: string, ...values: readonly SQLInputValue[]) => one(sql, ...values) !== undefined;
   const write = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).run(...values);
-  const roomOf = (id: number) => one("select id, project from room where id = ? and removed_ms is null", id);
+  const roomOf = (id: number) => one("select id, project from room where id = ? and removed_ms is null and parent is null", id);
   const isNameTaken = (project: number, name: string, except: number) => exists("select 1 from room where project = ? and name = ? and id <> ? and removed_ms is null", project, name, except);
   const isBotOf = (project: number, bot: number) => exists("select 1 from bot where id = ? and project = ? and removed_ms is null and removing_ms is null", bot, project);
 
-  function calledBy(room: number, text: string): CalledBots {
-    const { mentions, absent } = queue.callsOf(postOf(room, text));
+  function calledBy({ room, thread, first }: Place, text: string): CalledBots {
+    const { mentions, absent } = queue.callsOf(postOf(thread ?? room, text), thread === null ? first : null);
     return {
       bots: mentions.filter(({ kind }) => kind === "call").map(({ bot }) => bot),
       absent: absent && { name: String(one("select name from bot where id = ?", absent.bot)?.["name"]), because: absent.because },
     };
   }
 
-  function savedWith(request: string, room: number, text: string, quoted: number | null): SavedUserMessage | null {
-    const saved = one("select id, room, text, quoted from message where request = ?", request);
+  function savedWith(request: string, place: Pick<Place, "room" | "first">, text: string, quoted: number | null): Extract<SavedUserMessage, { readonly kind: "saved" | "requestReused" }> | null {
+    const saved = one("select message.id, message.room, message.text, message.quoted, room.first_message from message left join room on room.id = message.room where request = ?", request);
     if (!saved) return null;
-    if (saved["room"] !== room || saved["text"] !== text || saved["quoted"] !== quoted) return { kind: "requestReused" };
+    const isHere = place.first === null ? saved["room"] === place.room : saved["first_message"] === place.first;
+    if (!isHere || saved["text"] !== text || saved["quoted"] !== quoted) return { kind: "requestReused" };
     const message = Number(saved["id"]);
     return { kind: "saved", message, bots: database.prepare("select bot from mention where message = ? and kind = 'call' order by position").all(message).map(({ bot }) => Number(bot)) };
   }
@@ -41,6 +46,36 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
     );
   }
 
+  const placeOfRoom = (room: number): Place | null => (roomOf(room) ? { room, thread: null, first: null } : null);
+
+  function placeOfThread(first: number): Place | null {
+    const row = one("select room.id, thread.id as thread from message join room on room.id = message.room left join room as thread on thread.first_message = message.id where message.id = ? and room.removed_ms is null and room.parent is null", first);
+    return row ? { room: Number(row["id"]), thread: row["thread"] === null ? null : Number(row["thread"]), first } : null;
+  }
+
+  function openThread(room: number, first: number, nowMilliseconds: number): number {
+    const thread = Number(write("insert into room (project, name, created_ms, parent, first_message) select project, ?, ?, id, ? from room where id = ?", nameOfThread(first), nowMilliseconds, first, room).lastInsertRowid);
+    write("insert into member (room, project, bot, position, joined_after, seen) select ?, project, bot, position, 0, 0 from member where room = ?", thread, room);
+    return thread;
+  }
+
+  function saveIn(place: Place, { text, request, expected, quoted = null }: Omit<NewUserMessage, "room">, nowMilliseconds: number): Exclude<SavedUserMessage, { readonly kind: "roomNotFound" }> {
+    const { room, thread, first } = place;
+    const placeOfQuotes = first === null ? room : thread;
+    const isQuotable = quoted === null || quoted === first || (placeOfQuotes !== null && quotes.isOfRoom(quoted, placeOfQuotes));
+    if (!isQuotable) return { kind: "quoteNotFound" };
+    const calls = calledBy(place, text);
+    const isAsExpected = calls.bots.every((bot) => expected.includes(bot)) && expected.every((bot) => calls.bots.includes(bot));
+    if (!isAsExpected) return { kind: "callsChanged", calls };
+    const id = first === null ? room : (thread ?? openThread(room, first, nowMilliseconds));
+    const { message } = queue.post(postOf(id, text, quoted), nowMilliseconds);
+    write("update message set request = ? where id = ?", request, message);
+    calls.bots.forEach((bot) => releasePairsOf(bot, nowMilliseconds));
+    userCalls.close("room", id, nowMilliseconds);
+    if (first !== null) userCalls.close("first", first, nowMilliseconds);
+    return { kind: "saved", message, bots: calls.bots };
+  }
+
   const botIn = (session: number) => one("select bot from session where id = ? and ended_ms is null", session)?.["bot"];
 
   const membersWithState = (room: number): readonly MemberOfRoom[] =>
@@ -49,16 +84,22 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
       .all(room)
       .map((row) => ({ bot: Number(row["id"]), name: String(row["name"]), isOn: row["is_on"] === 1 }));
 
-  // Only the messages of the last hour are read, so a long room costs the same.
+  // A delivery in doubt may not be in the conversation, so what the bot writes then goes to the room.
+  function threadOfTurn(delivery: number, room: number): number | null {
+    const row = one("select room.id from delivery join room on room.id = delivery.room where delivery.id = ? and delivery.state in ('sending', 'arrived') and room.parent = ?", delivery, room);
+    return row ? Number(row["id"]) : null;
+  }
+
+  // It looks in the room and in all its threads. Only the messages of the last hour are read, so a long room costs the same.
   function sameTextIn(room: number, bot: number, text: string, nowMilliseconds: number) {
     const since = nowMilliseconds - sameTextMilliseconds;
     const old = one("select id from message where room = ? and created_ms <= ? order by id desc limit 1", room, since)?.["id"] ?? 0;
-    return one("select id, created_ms from message where room = ? and id > ? and author_bot = ? and text = ? order by id desc limit 1", room, old, bot, text);
+    return one(`select id, room, created_ms from message where room in ${withThreads("?1")} and id > ?2 and created_ms > ?3 and author_bot = ?4 and text = ?5 order by id desc limit 1`, room, old, since, bot, text);
   }
 
   return {
     rooms: (project) =>
-      database.prepare("select id, name from room where project = ? and removed_ms is null order by id").all(project).map((row) => ({ id: Number(row["id"]), project, name: String(row["name"]), members: queue.membersOf(Number(row["id"])) })),
+      database.prepare("select id, name from room where project = ? and removed_ms is null and parent is null order by id").all(project).map((row) => ({ id: Number(row["id"]), project, name: String(row["name"]), members: queue.membersOf(Number(row["id"])) })),
 
     createRoom: ({ project, name: givenName, members }, nowMilliseconds) =>
       inTransaction(database, () => {
@@ -86,10 +127,10 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
     removeRoom: (id, nowMilliseconds) =>
       inTransaction(database, () => {
         if (!roomOf(id)) return "notFound";
-        changeAll("delivery.room = ? and delivery.state = 'waiting'", id, rules.closed("roomRemoved"), nowMilliseconds);
-        write("delete from member where room = ?", id);
-        write("update room set removed_ms = ? where id = ?", nowMilliseconds, id);
-        userCalls.close("room", id, nowMilliseconds);
+        changeAll(`delivery.room in ${withThreads("?1")} and delivery.state = 'waiting'`, id, rules.closed("roomRemoved"), nowMilliseconds);
+        write(`delete from member where room in ${withThreads("?1")}`, id);
+        userCalls.close("removedRoom", id, nowMilliseconds);
+        write("update room set removed_ms = ?1 where id = ?2 or parent = ?2", nowMilliseconds, id);
         return "removed";
       }),
 
@@ -100,54 +141,69 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
         if (!isBotOf(Number(room["project"]), bot)) return "botNotFound";
         if (exists("select 1 from member where room = ? and bot = ?", id, bot)) return "alreadyMember";
         join(id, bot);
+        write(
+          `insert into member (room, project, bot, position, joined_after, seen)
+            select room.id, room.project, ?1, member.position, (select max(id) from message where message.room = room.id), 0 from room join member on member.room = ?2 and member.bot = ?1 where room.parent = ?2`,
+          bot, id,
+        );
         return "added";
       }),
 
     removeMember: (room, bot, nowMilliseconds) =>
       inTransaction(database, () => {
-        if (!write("delete from member where room = ? and bot = ?", room, bot).changes) return "notFound";
-        const waiting = one("select id from delivery where room = ? and bot = ? and state = 'waiting'", room, bot);
-        if (waiting) changeAll("delivery.id = ?", Number(waiting["id"]), rules.closed("leftRoom"), nowMilliseconds);
+        if (!roomOf(room) || !write("delete from member where room = ? and bot = ?", room, bot).changes) return "notFound";
+        write("delete from member where bot = ? and room in (select id from room where parent = ?)", bot, room);
+        const waiting = database.prepare(`select id from delivery where bot = ?2 and state = 'waiting' and room in ${withThreads("?1")}`).all(room, bot);
+        waiting.forEach(({ id }) => changeAll("delivery.id = ?", Number(id), rules.closed("leftRoom"), nowMilliseconds));
         return "removed";
       }),
 
-    callsIn: (room, text) => (roomOf(room) ? calledBy(room, text) : null),
+    callsIn: (room, text) => {
+      const place = placeOfRoom(room);
+      return place && calledBy(place, text);
+    },
 
-    saveMessage: ({ room, text, request, expected, quoted = null }, nowMilliseconds) =>
+    callsInThread: (first, text) => {
+      const place = placeOfThread(first);
+      return place && calledBy(place, text);
+    },
+
+    saveMessage: ({ room, ...message }, nowMilliseconds) =>
       inTransaction(database, () => {
-        const earlier = savedWith(request, room, text, quoted);
+        const earlier = savedWith(message.request, { room, first: null }, message.text, message.quoted ?? null);
         if (earlier) return earlier;
-        if (!roomOf(room)) return { kind: "roomNotFound" };
-        if (quoted !== null && !quotes.isOfRoom(quoted, room)) return { kind: "quoteNotFound" };
-        const calls = calledBy(room, text);
-        const isAsExpected = calls.bots.every((bot) => expected.includes(bot)) && expected.every((bot) => calls.bots.includes(bot));
-        if (!isAsExpected) return { kind: "callsChanged", calls };
-        const { message } = queue.post(postOf(room, text, quoted), nowMilliseconds);
-        write("update message set request = ? where id = ?", request, message);
-        calls.bots.forEach((bot) => releasePairsOf(bot, nowMilliseconds));
-        userCalls.close("room", room, nowMilliseconds);
-        return { kind: "saved", message, bots: calls.bots };
+        const place = placeOfRoom(room);
+        return place ? saveIn(place, message, nowMilliseconds) : { kind: "roomNotFound" };
+      }),
+
+    saveInThread: ({ first, ...message }, nowMilliseconds): SavedThreadMessage =>
+      inTransaction(database, () => {
+        const earlier = savedWith(message.request, { room: 0, first }, message.text, message.quoted ?? null);
+        if (earlier) return earlier;
+        const place = placeOfThread(first);
+        return place ? saveIn(place, message, nowMilliseconds) : { kind: "messageNotFound" };
       }),
 
     roomsOf: (session) => {
       const bot = botIn(session);
       if (bot === undefined) return null;
-      return database.prepare("select room.id, room.name from member join room on room.id = member.room where member.bot = ? order by room.id").all(bot).map((room) => ({ name: String(room["name"]), members: membersWithState(Number(room["id"])) }));
+      return database.prepare("select room.id, room.name from member join room on room.id = member.room where member.bot = ? and room.parent is null order by room.id").all(bot).map((room) => ({ name: String(room["name"]), members: membersWithState(Number(room["id"])) }));
     },
 
-    writeAsBot: ({ session, room: givenName, text, after }, nowMilliseconds) =>
+    writeAsBot: ({ session, room: givenName, text, after, inRoom = false }, nowMilliseconds) =>
       inTransaction(database, () => {
         const bot = Number(botIn(session) ?? 0);
         if (!bot) return { kind: "sessionEnded" };
-        const own = one("select room.id from member join room on room.id = member.room where member.bot = ? and room.name = ?", bot, normalName(givenName));
+        const own = one("select room.id from member join room on room.id = member.room where member.bot = ? and room.name = ? and room.parent is null", bot, normalName(givenName));
         if (!own) return { kind: "notMember" };
         const room = Number(own["id"]);
         const same = sameTextIn(room, bot, text, nowMilliseconds);
-        if (same && same["id"] !== after) return { kind: "alreadyThere", message: Number(same["id"]), createdAtMilliseconds: Number(same["created_ms"]) };
+        if (same && same["id"] !== after) return { kind: "alreadyThere", message: Number(same["id"]), createdAtMilliseconds: Number(same["created_ms"]), isInThread: same["room"] !== room };
         const turn = queue.turnOf(session);
-        const { message, mentions } = queue.post({ room, author: { kind: "bot", bot }, text, depth: rules.depthInTurn(turn) }, nowMilliseconds);
+        const thread = turn && !inRoom ? threadOfTurn(turn.delivery, room) : null;
+        const { message, mentions } = queue.post({ room: thread ?? room, author: { kind: "bot", bot }, text, depth: rules.depthInTurn(turn) }, nowMilliseconds);
         const callsUser = userCalls.save(bot, text, { message, turn: turn?.delivery ?? null }, nowMilliseconds);
-        return { kind: "saved", message, members: membersWithState(room), mentions, callsUser, isTurnKnown: rules.isChainKnown(turn) };
+        return { kind: "saved", message, members: membersWithState(room), mentions, callsUser, isTurnKnown: rules.isChainKnown(turn), isInThread: thread !== null };
       }),
 
     callAgain: (delivery, nowMilliseconds) =>

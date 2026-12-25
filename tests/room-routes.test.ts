@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { ErrorAnswer } from "../contract/requests.ts";
-import type { CallsChangedAnswer, RoomMessagesAnswer } from "../contract/rooms.ts";
+import type { CallsChangedAnswer, ThreadMessagesAnswer } from "../contract/rooms.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { run } from "./running.ts";
@@ -35,7 +35,7 @@ async function roomServer(context: TestContext) {
       const answer = JSON.parse(text) as Partial<CallsChangedAnswer>;
       return [response.status, answer.error?.code ?? answer, ...(answer.calls ? [answer.calls] : [])];
     };
-    const get = async (address: string) => (await fetch(`${server.origin}/api/rooms/${address}`, { headers: { Authorization: `Bearer ${server.token}`, Origin: server.origin } })).json() as Promise<RoomMessagesAnswer & Partial<ErrorAnswer>>;
+    const get = async (address: string) => (await fetch(`${server.origin}/api/rooms/${address}`, { headers: { Authorization: `Bearer ${server.token}`, Origin: server.origin } })).json() as Promise<ThreadMessagesAnswer & Partial<ErrorAnswer>>;
     return { ...server, post, get };
   };
   return { start, rows: (sql: string) => rowsIn(path, sql), change: (sql: string) => writeIn(path, sql) };
@@ -76,6 +76,28 @@ test("the calls of a failed turn and over the limit are made once, with two requ
   assert.deepEqual(rows("select message, bot from delivery where state = 'waiting'"), [[1, 1], [2, 2]]);
 });
 
+test("a thread is opened, read and written by the number of its first message", async (context) => {
+  const { start, rows } = await roomServer(context);
+  const { post, get } = await start();
+  await post("1/messages", { id, text: "nobody", bots: [] });
+  const thread = "messages/1/thread";
+  const [second, third] = [2, 3].map((number) => id.replace(/1$/, String(number)));
+  assert.deepEqual([(await get(`${thread}/messages`)).messages, (await get(`${thread}/messages`)).first.text], [[], "nobody"]);
+  assert.deepEqual(await post(`${thread}/calls`, { text: "@ant" }), [200, { bots: [1], absent: null }]);
+  const message = { id: second, text: "@ant", bots: [1] };
+  assert.deepEqual([await post(`${thread}/messages`, message), await post(`${thread}/messages`, message)], [[200, { message: 2, bots: [1] }], [200, { message: 2, bots: [1] }]]);
+  assert.deepEqual((await get(`${thread}/messages`)).messages.map(({ text, calls }) => [text, calls.map(({ state }) => state)]), [["@ant", ["waiting"]]]);
+  assert.deepEqual([(await get(`${thread}/messages?after=2`)).messages, (await get("1/messages")).messages.map(({ text }) => text)], [[], ["nobody"]]);
+  const refused = [
+    [`${thread}/messages`, { ...message, id: "x" }, "400 invalid_body"], [`${thread}/calls`, {}, "400 invalid_body"], [`${thread}/messages`, { ...message, id: third, text: " " }, "400 text_refused"], [`${thread}/messages`, { ...message, text: "other" }, "409 request_reused"],
+    [`${thread}/messages`, { ...message, id: third, quoted: 9 }, "404 quote_not_found"], ["messages/2/thread/messages", { ...message, id: third }, "404 message_not_found"], ["messages/9/thread/calls", { text: "x" }, "404 message_not_found"], ["messages/x/thread/calls", { text: "x" }, "404 message_not_found"], ["2/messages", { ...message, id: third }, "404 room_not_found"], ["2/rename", { name: "x" }, "404 room_not_found"],
+  ] as const;
+  for (const [address, body, expected] of refused) assert.equal((await post(address, body)).slice(0, 2).join(" "), expected, address);
+  assert.equal((await post(`${thread}/messages`, { ...message, id: third, bots: [] }))[1], "calls_changed");
+  assert.deepEqual([(await get("messages/9/thread/messages")).error?.code, (await get(`${thread}/messages?after=x`)).error?.code, (await get("2/messages")).error?.code], ["message_not_found", "invalid_place", "room_not_found"]);
+  assert.deepEqual(rows("select count(*) from room"), [[2]]);
+});
+
 test("a text with half of an emoji, which the database can't keep, is saved once too", async (context) => {
   const { start, rows } = await roomServer(context);
   const { post } = await start();
@@ -113,7 +135,7 @@ test("rooms and members change by the routes, an open page sees it at once, and 
   assert.deepEqual(shown(), [["plans", [1, 2], 0, []], ["new ideas", [1], 1, [[1, "waiting", null]]]]);
   assert.deepEqual(states.at(-1)?.rooms?.map(({ turns }) => turns), [[], [{ bot: 1, message: 1, kind: "passed", because: "botOff" }]]);
   const { messages, hasMore } = await get("2/messages");
-  assert.deepEqual([messages, hasMore], [[{ id: 1, atMilliseconds: messages[0]?.atMilliseconds, author: { kind: "user", name: null }, text: "@ant", quote: null, isContinuation: false, isLastContinuation: false, calls: [{ bot: 1, name: "ant", kind: "call", delivery: 1, state: "waiting", reason: null, detail: null }], leftWork: [] }], false]);
+  assert.deepEqual([messages, hasMore], [[{ id: 1, atMilliseconds: messages[0]?.atMilliseconds, author: { kind: "user", name: null }, text: "@ant", quote: null, isContinuation: false, isLastContinuation: false, calls: [{ bot: 1, name: "ant", kind: "call", delivery: 1, state: "waiting", reason: null, detail: null }], leftWork: [], thread: null }], false]);
   assert.deepEqual([(await get("2/messages?after=1")).messages, (await get("2/messages?before=1")).messages, (await get("2/messages?before=2")).messages.length], [[], [], 1]);
   const codes = await Promise.all(["2/messages?after=1&before=2", "2/messages?after=x", "9/messages", "x/messages"].map(async (address) => (await get(address)).error?.code));
   assert.deepEqual(codes, ["two_places", "invalid_place", "room_not_found", "room_not_found"]);

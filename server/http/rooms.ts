@@ -1,4 +1,4 @@
-import type { CallsChangedAnswer, NewRoomAnswer, RoomCallAnswer, RoomCallsAnswer, RoomMessageAnswer, RoomMessagesAnswer } from "../../contract/rooms.ts";
+import type { CallsChangedAnswer, NewRoomAnswer, RoomCallAnswer, RoomCallsAnswer, RoomMessageAnswer, RoomMessagesAnswer, ThreadMessagesAnswer } from "../../contract/rooms.ts";
 import type { RoomMessages } from "../core/team/room-messages.ts";
 import type { RoomsPage } from "../core/team/rooms-page.ts";
 import { failure, failures } from "./answers.ts";
@@ -11,6 +11,7 @@ const roomNotFound = failure(404, "room_not_found", "This room doesn't exist any
 const callNotFound = failure(404, "call_not_found", "This call doesn't exist.");
 const requestReused = failure(409, "request_reused", "This identifier was already used for another message.");
 const quoteNotFound = failure(404, "quote_not_found", "The quoted message isn't in this room. Nothing was saved.");
+const messageNotFound = failure(404, "message_not_found", "This message isn't in a room anymore, or is in a thread, where no other thread can begin.");
 const done: Answer = { status: 204 };
 const botNotFound = failure(404, "bot_not_found", "This bot isn't in the project.");
 const nameTaken = failure(409, "name_taken", "Another room of this project has this name.");
@@ -35,12 +36,15 @@ const isId = (value: unknown): value is number => Number.isSafeInteger(value) &&
 const isRequest = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
 const areBots = (value: unknown): value is readonly number[] => Array.isArray(value) && value.every(isId);
 
-function save(rooms: RoomMessages, room: number, body: unknown): Answer {
+type Writing = Omit<Parameters<RoomMessages["save"]>[0], "room">;
+
+function save(body: unknown, write: (message: Writing) => ReturnType<RoomMessages["save"]> | ReturnType<RoomMessages["saveInThread"]>): Answer {
   const { id, text, bots, quoted = null } = fieldsOf(body);
   if (!isRequest(id) || typeof text !== "string" || !areBots(bots) || (quoted !== null && !isId(quoted))) return failures.invalidBody;
-  const result = rooms.save({ room, text, request: id, expected: bots, quoted });
+  const result = write({ text, request: id, expected: bots, quoted });
   if (result.kind === "textRefused") return failure(400, "text_refused", result.problem);
   if (result.kind === "roomNotFound") return roomNotFound;
+  if (result.kind === "messageNotFound") return messageNotFound;
   if (result.kind === "requestReused") return requestReused;
   if (result.kind === "quoteNotFound") return quoteNotFound;
   if (result.kind === "saved") return { status: 200, body: { message: result.message, bots: result.bots } satisfies RoomMessageAnswer };
@@ -59,15 +63,39 @@ function roomRoute(method: Route["method"], end: string, answer: (room: number, 
   };
 }
 
-function read(page: RoomsPage, room: number, query: URLSearchParams): Answer {
+function read(query: URLSearchParams, partAt: (place: Parameters<RoomsPage["part"]>[1]) => RoomMessagesAnswer | ThreadMessagesAnswer | null, notFound: Answer): Answer {
   const [before, after] = [query.get("before"), query.get("after")];
   if (before !== null && after !== null) return twoPlaces;
   const given = before ?? after;
   const message = given === "0" ? 0 : numberIn(given ?? "");
   if (given !== null && message === null) return failure(400, "invalid_place", "This isn't the number of a message.");
   const kind = before === null ? "after" : "before";
-  const part = page.part(room, message === null ? { kind: "newest" } : { kind, message });
-  return part ? { status: 200, body: part satisfies RoomMessagesAnswer } : roomNotFound;
+  const part = partAt(message === null ? { kind: "newest" } : { kind, message });
+  return part ? { status: 200, body: part } : notFound;
+}
+
+function threadRoute(method: Route["method"], end: string, answer: (first: number, asked: { readonly body: unknown; readonly query: URLSearchParams }) => Answer): Route {
+  return {
+    method,
+    pattern: `/api/rooms/messages/:message/thread/${end}`,
+    answer: ({ parameters, body, query }) => {
+      const first = numberIn(parameters["message"]);
+      return first ? answer(first, { body, query }) : messageNotFound;
+    },
+  };
+}
+
+function threadRoutes(rooms: RoomMessages, page: RoomsPage): readonly Route[] {
+  return [
+    threadRoute("GET", "messages", (first, { query }) => read(query, (place) => page.threadPart(first, place), messageNotFound)),
+    threadRoute("POST", "messages", (first, { body }) => save(body, (message) => rooms.saveInThread({ first, ...message }))),
+    threadRoute("POST", "calls", (first, { body }) => {
+      const { text } = fieldsOf(body);
+      if (typeof text !== "string") return failures.invalidBody;
+      const calls = rooms.callsInThread(first, text);
+      return calls ? { status: 200, body: calls satisfies RoomCallsAnswer } : messageNotFound;
+    }),
+  ];
 }
 
 function create(page: RoomsPage, { project, name, members }: Fields): Answer {
@@ -80,7 +108,7 @@ function create(page: RoomsPage, { project, name, members }: Fields): Answer {
 function roomPageRoutes(page: RoomsPage): readonly Route[] {
   return [
     { method: "POST", pattern: "/api/rooms", answer: ({ body }) => create(page, fieldsOf(body)) },
-    roomRoute("GET", "/messages", (room, { query }) => read(page, room, query)),
+    roomRoute("GET", "/messages", (room, { query }) => read(query, (place) => page.part(room, place), roomNotFound)),
     roomRoute("POST", "/rename", (room, { fields: { name } }) => (typeof name === "string" ? { renamed: done, invalidName, nameTaken, notFound: roomNotFound }[page.rename(room, name)] : failures.invalidBody)),
     roomRoute("POST", "/remove", (room) => ({ removed: done, notFound: roomNotFound })[page.remove(room)]),
     roomRoute("POST", "/members", (room, { fields: { bot } }) => (isId(bot) ? { added: done, alreadyMember: done, roomNotFound, botNotFound }[page.addMember(room, bot)] : failures.invalidBody)),
@@ -91,6 +119,7 @@ function roomPageRoutes(page: RoomsPage): readonly Route[] {
 export function roomRoutes(rooms: RoomMessages, page: RoomsPage): readonly Route[] {
   return [
     ...roomPageRoutes(page),
+    ...threadRoutes(rooms, page),
     {
       method: "POST",
       pattern: "/api/rooms/:room/calls",
@@ -107,7 +136,7 @@ export function roomRoutes(rooms: RoomMessages, page: RoomsPage): readonly Route
       pattern: "/api/rooms/:room/messages",
       answer: ({ parameters, body }) => {
         const room = numberIn(parameters["room"]);
-        return room ? save(rooms, room, body) : roomNotFound;
+        return room ? save(body, (message) => rooms.save({ room, ...message })) : roomNotFound;
       },
     },
     {

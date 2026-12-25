@@ -98,15 +98,20 @@ function placeOfCall({ place }: Line<"asks">, bot: BotView, known: Known): { rea
   return placeOnCard(place.number, bot, known);
 }
 
-function placeOnCard(number: number, bot: BotView, { team }: Known): { readonly state: string } & Pick<Shown, "place" | "placeText"> {
+function placeOnCard(number: number, bot: BotView, { team }: Known, stateOn = (card: string) => `Asks you on ${card}`): { readonly state: string } & Pick<Shown, "place" | "placeText"> {
   const prefix = team.projects.find(({ id }) => id === bot.project)?.cardPrefix;
   const card = `${prefix ? `${prefix}-` : ""}${number}`;
-  return { state: `Asks you on ${card}`, place: { kind: "card", project: bot.project, number }, placeText: `Open ${card}` };
+  return { state: stateOn(card), place: { kind: "card", project: bot.project, number }, placeText: `Open ${card}` };
 }
 
 function showNeedsUser({ number, text }: Line<"needsUser">, bot: BotView, known: Known): Shown {
   const { state, placeText } = placeOnCard(number, bot, known);
   return { ...plain, state, placeText, place: { kind: "card", project: bot.project, number, isToAnswer: true }, tone: "needsYou", text, notes: text === null ? [`${bot.name} ended twice without giving a result.`] : [] };
+}
+
+function showCheck({ kind, card: { number, title } }: Line<"checkFailed" | "checkNeedsUser">, bot: BotView, known: Known): Shown {
+  const end = kind === "checkFailed" ? "failed" : "needs you";
+  return { ...plain, ...placeOnCard(number, bot, known, (card) => `The Check of ${card} ${end}`), tone: "error", text: title };
 }
 
 function showAsks(line: Line<"asks">, bot: BotView, known: Known): Shown {
@@ -193,6 +198,9 @@ function shownOf(line: InboxLineView, bot: BotView, known: Known): Shown {
       return showAsks(line, bot, known);
     case "needsUser":
       return showNeedsUser(line, bot, known);
+    case "checkFailed":
+    case "checkNeedsUser":
+      return showCheck(line, bot, known);
     case "question":
       return showQuestion(line);
     case "off":
@@ -213,10 +221,12 @@ function shownOf(line: InboxLineView, bot: BotView, known: Known): Shown {
 export function keyOf(line: InboxLineView): string {
   if (line.kind === "pair") return `pair ${line.bot} ${line.other}`;
   if (line.kind === "needsUser") return `needsUser ${line.bot} ${line.number}`;
+  if (line.kind === "checkFailed" || line.kind === "checkNeedsUser") return `check ${line.bot} ${line.card.number}`;
   if (line.kind !== "asks") return `${line.kind} ${line.bot}`;
   const { place } = line;
   if (place.kind === "chat") return `asks ${line.bot} chat`;
-  return `asks ${line.bot} ${place.kind} ${place.kind === "room" ? place.room : place.number}`;
+  if (place.kind === "card") return `asks ${line.bot} card ${place.number}`;
+  return `asks ${line.bot} room ${place.room}${place.thread === undefined ? "" : ` thread ${place.thread}`}`;
 }
 
 export function shownLines({ lines }: InboxView, known: Known): readonly ShownLine[] {

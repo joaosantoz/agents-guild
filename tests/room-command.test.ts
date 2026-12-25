@@ -106,6 +106,10 @@ test("the words of the command, and its wrong uses", () => {
   assert.deepEqual(actionOf(["room", "write", "plans"]), { kind: "readRoomText", ...writing });
   assert.deepEqual(actionOf(["room", "write", "plans", "--after", "7"]), { kind: "readRoomText", room: "plans", after: 7 });
   assert.deepEqual(actionOf(["room", "write", "plans", "x", "--after", "7"]), { kind: "writeInRoom", room: "plans", text: "x", after: 7 });
+  const intoRoom = { kind: "writeInRoom", room: "plans", text: "x", inRoom: true };
+  assert.deepEqual([["--in-room"], ["--in-room", "--after", "7"], ["--after", "7", "--in-room"]].map((options) => actionOf(["room", "write", "plans", "x", ...options])), [{ ...intoRoom, after: null }, { ...intoRoom, after: 7 }, { ...intoRoom, after: 7 }]);
+  assert.deepEqual(actionOf(["room", "write", "plans", "--in-room"]), { kind: "readRoomText", room: "plans", after: null, inRoom: true });
+  [["--in-room", "x"], ["x", "--in-room", "--in-room"], ["x", "--in-room", "y"]].forEach((words) => assert.equal(actionOf(["room", "write", "plans", ...words]), null, words.join(" ")));
   const wrong = [["room"], ["room", "other"], ["room", "list", "x"], ["room", "write"], ["room", "write", "plans", "a", "b"], ["room", "write", "plans", "--after"], ["room", "write", "plans", "x", "--after", "0"], ["room", "write", "plans", "x", "--after", "y"], ["room", "write", "plans", "-"], ["room", "write", "plans", "--help"], ["room", "write", "plans", "--after=7"], ["room", "write", "plans", "-f"]];
   ["- one\n- two", "-5 degrees", "--help shows the options"].forEach((text) => assert.deepEqual(actionOf(["room", "write", "plans", text]), { kind: "writeInRoom", ...writing, text }));
   wrong.forEach((words) => assert.equal(actionOf(words), null, words.join(" ")));
@@ -113,8 +117,9 @@ test("the words of the command, and its wrong uses", () => {
 
 test("the server refuses a request to a room without its form", () => {
   const good = { kind: "writeInRoom", room: "plans", text: "x", after: null };
+  assert.deepEqual(roomActionOf({ ...good, inRoom: true }), { ...good, inRoom: true });
   assert.deepEqual([roomActionOf(good), roomActionOf({ ...good, after: 2 }), roomActionOf({ kind: "listRooms", room: "x" })], [good, { ...good, after: 2 }, { kind: "listRooms" }]);
-  [{ room: 1 }, { text: undefined }, { after: undefined }, { after: 0 }, { after: "2" }, { kind: "other" }].forEach((changes) => assert.equal(roomActionOf({ ...good, ...changes }), null, JSON.stringify(changes)));
+  [{ room: 1 }, { text: undefined }, { after: undefined }, { after: 0 }, { after: "2" }, { kind: "other" }, { inRoom: false }, { inRoom: "yes" }].forEach((changes) => assert.equal(roomActionOf({ ...good, ...changes }), null, JSON.stringify(changes)));
 });
 
 test("the page and the queue hear of a message that a bot writes by itself", async (context) => {
@@ -123,6 +128,21 @@ test("the page and the queue hear of a message that a bot writes by itself", asy
   assert.equal(announcedRooms(rooms, () => (changes += 1)).writeAsBot({ session: 1, room: "big plans", text: "x", after: null }, 5).kind, "saved");
   assert.equal(changes, 1);
 });
+
+function serverOf(context: TestContext, folder: string, terminals: string) {
+  return {
+    serve: async (dies: string) => {
+      const server = spawn(process.execPath, [fileURLToPath(new URL("command-server.ts", import.meta.url)), folder, terminals, dies], { stdio: ["pipe", "pipe", "inherit"] });
+      context.after(() => server.kill("SIGKILL"));
+      await once(server.stdout, "data");
+    },
+    run: async () => {
+      const { pid, result } = start(folder, ["room", "write", "plans", "Hello"]);
+      writeFileSync(terminals, JSON.stringify({ t1: { session: { createdAtMilliseconds: 10 }, isLive: true, processId: pid } }));
+      return result;
+    },
+  };
+}
 
 for (const moment of ["before", "after"]) {
   test(`a server killed ${moment} it saves the message of a room gives code 3, and the same command again leaves one message`, async (context) => {
@@ -134,16 +154,7 @@ for (const moment of ["before", "after"]) {
     prepared.rooms.createRoom({ project: 1, name: "plans", members: [1, 2] }, 1);
     await prepared.close();
     writeIn(join(folder, "team.db"), sessions);
-    const serve = async (dies: string) => {
-      const server = spawn(process.execPath, [fileURLToPath(new URL("command-server.ts", import.meta.url)), folder, terminals, dies], { stdio: ["pipe", "pipe", "inherit"] });
-      context.after(() => server.kill("SIGKILL"));
-      await once(server.stdout, "data");
-    };
-    const run = async () => {
-      const { pid, result } = start(folder, ["room", "write", "plans", "Hello"]);
-      writeFileSync(terminals, JSON.stringify({ t1: { session: { createdAtMilliseconds: 10 }, isLive: true, processId: pid } }));
-      return result;
-    };
+    const { serve, run } = serverOf(context, folder, terminals);
     await serve(moment);
     const { code, errors } = await run();
     assert.deepEqual([code, errors], [3, "The server of the team didn't answer. The message may have been saved. It is safe to run the same command again.\n"]);
@@ -152,6 +163,59 @@ for (const moment of ["before", "after"]) {
     assert.deepEqual(rowsIn(join(folder, "team.db"), "select text from message"), [["Hello"]]);
   });
 }
+
+const threadTurn = `
+  insert into mark (text, delivery, kind, sending_ms) values ('m', 1, 'message', 1);
+  update delivery set session = 1, mark = 'm', sending_ms = 1, state = 'arrived' where id = 1`;
+const nextTurnInRoom = `
+  update delivery set state = 'finished', ended_ms = 2 where id = 1;
+  insert into message (project, author, text, created_ms, room) values (1, 'user', '@ant again', ${Date.now()}, 1);
+  insert into delivery (message, project, bot, room) select max(id), 1, 1, 1 from message;
+  insert into mark (text, delivery, kind, sending_ms) values ('n', 2, 'message', 2);
+  update delivery set session = 1, mark = 'n', sending_ms = 2, state = 'arrived' where id = 2`;
+
+async function inThread(context: TestContext) {
+  const it = await inRoom(context, null);
+  const saved = [
+    it.rooms.saveMessage({ room: 1, text: "the plan", request: crypto.randomUUID(), expected: [] }, 1),
+    it.rooms.saveInThread({ first: 1, text: "@ant look", request: crypto.randomUUID(), expected: [1] }, 1),
+  ];
+  assert.deepEqual(saved.map(({ kind }) => kind), ["saved", "saved"]);
+  writeIn(it.path, threadTurn);
+  return it;
+}
+
+test("in a turn of a thread the command writes there, with --in-room in the room, and the answer says where", async (context) => {
+  const { write, path } = await inThread(context);
+  assert.equal((await write("@bay see")).output, "Message 3 is in the thread. It calls bay.\n");
+  assert.equal((await write("for all", "--in-room")).output, "Message 4 is in the room. It calls nobody.\n");
+  assert.match((await write("@bay see", "--in-room")).output, /^Message 3 in a thread of the room, of .* already says this\. .*--after 3\n$/);
+  assert.equal((await write("@bay see", "--in-room", "--after", "3")).output, "Message 5 is in the room. It calls bay.\n");
+  assert.deepEqual(rowsIn(path, "select room from message where id > 2 order by id").flat(), [2, 1, 1]);
+});
+
+test("a server killed after it saves a text in a thread: the same command in a turn of the room leaves one message", async (context) => {
+  const place = temporaryFolder(context);
+  const folder = join(place, "team");
+  const path = join(folder, "team.db");
+  const terminals = join(place, "terminals.json");
+  const prepared = await openTeam({ rules: deliveryRules, folder, now: () => 1 });
+  addBots(prepared.store, place);
+  prepared.rooms.createRoom({ project: 1, name: "plans", members: [1, 2] }, 1);
+  prepared.rooms.saveMessage({ room: 1, text: "the plan", request: crypto.randomUUID(), expected: [] }, Date.now());
+  prepared.rooms.saveInThread({ first: 1, text: "@ant look", request: crypto.randomUUID(), expected: [1] }, Date.now());
+  await prepared.close();
+  writeIn(path, `${sessions}; ${threadTurn}`);
+  const { serve, run } = serverOf(context, folder, terminals);
+  await serve("after");
+  assert.equal((await run()).code, 3);
+  assert.deepEqual(rowsIn(path, "select room.first_message from message join room on room.id = message.room where text = 'Hello'"), [[1]]);
+  writeIn(path, nextTurnInRoom);
+  await serve("");
+  const again = await run();
+  assert.match(again.output, /^Message 3 in a thread of the room, .* already says this/, again.errors);
+  assert.deepEqual(rowsIn(path, "select count(*) from message where text = 'Hello'"), [[1]]);
+});
 
 test("the instructions show the command, and say what a room is for and how to end", () => {
   const instructions = commandInstructions("maple", "/team");

@@ -1,11 +1,13 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
-import { type EndedCheckView, type HowItEnded, type LastCheck, notRunReasons } from "../../core/ports/check-runs.ts";
+import { type EndedCheckView, type HowItEnded, type LastCheck, notRunReasons, type SavedCheckRun } from "../../core/ports/check-runs.ts";
 import type { OpenRun } from "../../core/ports/runs.ts";
 import { placeInHistory } from "./history.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
 
 const { afterChange, step } = placeInHistory("check_run.card");
+
+const numberOrNull = (value: SQLOutputValue | undefined) => (typeof value === "number" ? value : null);
 
 export const checkOfRun = "(select case when check_run.ended_ms is null then 'open' when check_run.was_returned = 0 and card_run.state = 'needs user' then 'needs user' end from check_run where check_run.run = card_run.id order by check_run.id desc limit 1)";
 
@@ -63,6 +65,35 @@ export function runningCheck(database: DatabaseSync, id: number): (Omit<EndedChe
     result: String(row["text"]),
     isByUser: row["is_by_user"] === 1,
     earlierFailures: Number(row["failures"]),
+  };
+}
+
+export function checkRunReader(database: DatabaseSync): (id: number) => SavedCheckRun | null {
+  const query = database.prepare(
+    `select check_run.*, card_check.command, card_check.folder, card_result.text, ${failures} + (check_run.state = 'failed') as failures
+    from check_run join card_check on card_check.id = check_run.saved_check join card_result on card_result.id = check_run.result where check_run.id = ?`,
+  );
+  return (id) => {
+    const row = query.get(id);
+    return row ? savedCheckRunOf(row) : null;
+  };
+}
+
+function savedCheckRunOf(row: Row): SavedCheckRun {
+  return {
+    card: Number(row["card"]),
+    check: Number(row["saved_check"]),
+    command: String(row["command"]),
+    folder: String(row["folder"]),
+    how: row["ended_ms"] === null ? null : howItEnded(row),
+    result: String(row["text"]),
+    isByUser: row["is_by_user"] === 1,
+    wasReturned: row["was_returned"] === 1,
+    startedAtMilliseconds: numberOrNull(row["started_ms"]),
+    endedAtMilliseconds: numberOrNull(row["ended_ms"]),
+    left: numberOrNull(row["left_open"]),
+    output: String(row["output"]),
+    failures: Number(row["failures"]),
   };
 }
 

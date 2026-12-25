@@ -7,8 +7,10 @@ import { showConversationOf } from "../conversation/chosen.ts";
 import { changeBot } from "../team/requests.ts";
 import WorkList from "../team/WorkList.vue";
 import type { BoardModel, Opened } from "./model.ts";
+import CheckResult from "./CheckResult.vue";
+import { checkText } from "./check-text.ts";
 import { changeAnchor } from "./text.ts";
-import { newCommentsText, obstacleOf, openWork, questionOf, startNotes, statusOf, stepOf } from "./work.ts";
+import { newCommentsText, obstacleOf, openWork, questionOf, startNotes, statusOf, stepOf, workOfBot } from "./work.ts";
 
 const { model, card, bots, queue, ask } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly bots: readonly BotView[]; readonly queue: QueueView; readonly ask: Ask }>();
 const emit = defineEmits<{ chooseBot: [] }>();
@@ -31,11 +33,16 @@ const bot = computed(() => bots.find(({ id }) => id === card.card.bot) ?? null);
 const open = computed(() => openWork(card.work));
 const question = computed(() => questionOf(card.work));
 const waitsBecause = computed(() => {
-  const { work } = card;
+  const work = open.value;
   if (work?.kind !== "waitsForBot" && work?.kind !== "answerWaits") return null;
   return queue.bots.flatMap(({ deliveries }) => deliveries).find(({ id }) => id === work.delivery)?.waitsBecause ?? null;
 });
-const status = computed(() => card.work && statusOf(card.work, waitsBecause.value, now.value));
+const status = computed(() => {
+  const work = workOfBot(card.work);
+  return work && statusOf(work, waitsBecause.value, now.value);
+});
+const check = computed(() => checkText(card.work, now.value));
+const main = computed(() => status.value ?? (check.value && { text: check.value.title, tone: check.value.tone, time: null }));
 const step = computed(() => stepOf(card.card, card.work));
 const obstacle = computed(() => (step.value ? obstacleOf(card.card, bot.value, card.work) : null));
 const nextStep = computed(() => (obstacle.value || (step.value === "Send back" && !card.isSendingBack) ? null : step.value));
@@ -45,7 +52,7 @@ const needsReading = computed(() => model.needsReading());
 const heldBy = computed(() => model.startHeldBy());
 const isUnread = computed(() => needsReading.value || newComments.value.length > 0);
 const isLocked = computed(() => card.isSending || card.isGone);
-const canTalk = computed(() => card.work !== null && !card.work.bot.isRemoved && card.work.kind !== "waitsForBot" && card.work.kind !== "notConfirmed");
+const canTalk = computed(() => card.work !== null && !card.work.bot.isRemoved && open.value?.kind !== "waitsForBot" && open.value?.kind !== "notConfirmed");
 const offBot = computed(() => {
   if (obstacle.value) return obstacle.value.canTurnOn ? bot.value : null;
   const isWaiting = question.value || open.value?.kind === "waitsForBot" || open.value?.kind === "answerWaits";
@@ -133,12 +140,13 @@ onUpdated(() => {
 </script>
 
 <template>
-  <section v-if="status || step || hasAnswer" ref="section" class="work" aria-labelledby="work-title">
+  <section v-if="main || step || hasAnswer" ref="section" class="work" aria-labelledby="work-title">
     <h3 id="work-title" ref="title" tabindex="-1">Work</h3>
-    <p class="situation"><span role="status" :class="status?.tone">{{ status?.text }}</span> <span v-if="status?.time" class="details">{{ status.time }}</span></p>
+    <p class="situation"><span role="status" :class="main?.tone">{{ main?.text }}</span> <span v-if="main?.time" class="details">{{ main.time }}</span></p>
     <p v-if="status?.said" class="said" tabindex="0" role="group" :aria-label="`Text of ${card.work?.bot.name}`">{{ status.said }}</p>
     <WorkList v-if="status?.works.length" :lines="status.works" />
     <p v-for="note in status?.notes" :key="note" class="details">{{ note }}</p>
+    <CheckResult v-if="check" :shown="check" :bot="card.work?.bot.name ?? ''" :has-title="status !== null" />
 
     <template v-if="obstacle">
       <p class="situation">{{ obstacle.text }}</p>

@@ -1,11 +1,19 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { UserRules } from "../../core/ports/inbox.ts";
+import { withThreads } from "./threads.ts";
 
 export type CallSource = { readonly delivery: number; readonly later?: number } | { readonly message: number; readonly turn: number | null } | { readonly cardChange: number };
+
+// A question that the bot wrote with the command and repeated in the answer of that turn is saved once, at the message of the command.
+// The answer is the first message of the thread, or is in the thread.
+const wasRepeated = `exists (select 1 from message as asked join delivery on delivery.bot = user_call.bot and asked.created_ms between delivery.sending_ms and delivery.ended_ms join message as answer on answer.id = delivery.answer
+  where asked.id = user_call.message and (answer.id = ?1 or delivery.room = (select id from room where first_message = ?1)) and instr(answer.text, user_call.paragraph) > 0)`;
 
 const openCalls = {
   chat: "bot = ?1 and exists (select 1 from delivery where delivery.id = user_call.delivery and delivery.room is null)",
   room: "(exists (select 1 from delivery where delivery.id = user_call.delivery and delivery.room = ?1) or exists (select 1 from message where message.id = user_call.message and message.room = ?1))",
+  removedRoom: `(exists (select 1 from delivery where delivery.id = user_call.delivery and delivery.room in ${withThreads("?1")}) or exists (select 1 from message where message.id = user_call.message and message.room in ${withThreads("?1")}))`,
+  first: `(coalesce(user_call.message, (select coalesce(message, continues) from later_answer where later_answer.id = user_call.later), (select answer from delivery where delivery.id = user_call.delivery)) = ?1 or ${wasRepeated})`,
   card: "exists (select 1 from card_change where card_change.id = user_call.card_change and card_change.card = ?1)",
   bot: "bot = ?1",
 };
