@@ -13,7 +13,7 @@ async function openProfile(page: Page, team: Team) {
   await team.open();
   await openRow(page, "maple");
   await page.getByRole("button", { name: "maple, profile" }).click();
-  await expect(page.getByRole("heading", { name: "On the board" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What it can do" })).toBeVisible();
   return bot;
 }
 
@@ -78,15 +78,15 @@ test("a change whose answer was lost is read again before the page says anything
 test("what isn't known has a dash, and can be read again", async ({ page, team }) => {
   await page.route(readings, lost);
   await openProfile(page, team);
-  await expect(page.getByText("It isn't known what maple can do on the board.")).toBeVisible();
-  for (const name of ["Manage the board", "Start cards"]) {
+  await expect(page.getByText("It isn't known what maple can do.")).toBeVisible();
+  for (const name of ["Manage the board", "Start cards", "Turn other bots on and off"]) {
     await expect(box(page, name)).toBeDisabled();
     await expect(box(page, name)).toBeChecked({ indeterminate: true });
   }
   await page.unroute(readings);
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(box(page, "Start cards")).toBeEnabled();
-  await expect(page.getByText("It isn't known what maple can do on the board.")).toHaveCount(0);
+  await expect(page.getByText("It isn't known what maple can do.")).toHaveCount(0);
 });
 
 test("a full day says when the bot can start again, and the page asks the server at that hour", async ({ page, team }) => {

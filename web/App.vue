@@ -166,7 +166,7 @@ const openedBot = computed(() => (opened.value?.kind === "bot" ? (bots.value.fin
 const openedRoom = computed(() => (opened.value?.kind === "room" ? (rooms.value.find(({ id }) => id === opened.value?.id) ?? null) : null));
 const openedThread = computed(() => (openedRoom.value && opened.value?.kind === "room" ? (opened.value.thread ?? null) : null));
 const readyTeam = computed(() => (state.value?.team?.kind === "ready" ? state.value.team : null));
-const needs = computed<readonly Need[]>(() => (readyTeam.value ? inboxLines.value.filter(({ line }) => asksUser(line)).map(({ line, shown }) => ({ key: shown.key, bot: line.bot, sinceMilliseconds: line.sinceMilliseconds, shown })) : []));
+const needs = computed<readonly Need[]>(() => (readyTeam.value ? inboxLines.value.filter(({ line }) => asksUser(line)).map(({ line, shown }) => ({ key: shown.key, bot: line.bot, sinceMilliseconds: line.sinceMilliseconds, shown, isOff: line.kind === "off" && line.reason === "stopped by a bot" })) : []));
 const openedName = computed(() => openedBot.value?.name ?? openedRoom.value?.name ?? null);
 const ownTerminal = computed(() => rowAt(openedBot.value?.address ?? null));
 // The file covers the terminal or the profile that was open, which comes back when it closes.
@@ -672,7 +672,7 @@ onUnmounted(() => {
     <Transition :css="false" @enter="(element, done) => profileOpening.enter(element as HTMLElement, done)" @leave="(element, done) => profileOpening.leave(element as HTMLElement, done)">
       <aside v-if="shownSide === 'profile'" class="profile" :aria-label="`Profile of ${openedName}`">
         <div class="atEnd"><button type="button" class="round" aria-label="Close the profile" title="Close the profile" @click="closeProfile"><Icon name="close" /></button></div>
-        <BotProfile v-if="openedBot" :categories="categoriesOf(openedBot.project)" @categories="shownCategories = { project: openedBot.project, isFromBot: true }" @choose="chooseConversation" :mark="state?.board ?? null" :is-connected="isConnected" :key="openedBot.id" :bot="openedBot" :project="projectNamed(openedBot.project)?.name ?? ''" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
+        <BotProfile v-if="openedBot" :categories="categoriesOf(openedBot.project)" @categories="shownCategories = { project: openedBot.project, isFromBot: true }" @choose="chooseConversation" :mark="state?.board ?? null" :is-connected="isConnected" :key="openedBot.id" :bot="openedBot" :bots="bots" :project="projectNamed(openedBot.project)?.name ?? ''" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
         <RoomProfile v-else-if="openedRoom" :key="openedRoom.id" :room="openedRoom" :bots="bots" :requests="requestsOfRooms" />
       </aside>
     </Transition>

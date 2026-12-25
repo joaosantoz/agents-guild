@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Place, ShownLine } from "../web/inbox/lines.ts";
-import { destinationOf, isIn, isNextKey, markOf, type Need, nextOf, picturesOf, reasonOf, steadyNeeds, waitText, wholeName } from "../web/inbox/needs.ts";
+import { destinationOf, faceOf, isIn, isNextKey, markOf, type Need, nextOf, picturesOf, reasonOf, steadyNeeds, waitText, wholeName } from "../web/inbox/needs.ts";
 
 const chat = (bot: number): Place => ({ kind: "conversation", bot, target: null });
 const terminal: Place = { kind: "terminal", address: "t1" };
@@ -66,6 +66,11 @@ test("the texts say how many wait, who it is and why", () => {
 test("the pictures are of up to three bots, each at its first line", () => {
   const needs = [need("a", 1), need("b", 1), need("c", 2), need("d", 3), need("e", 4)];
   assert.deepEqual(picturesOf(needs).map(({ key }) => key), ["a", "c", "d"]);
+});
+
+test("a bot that another one turned off sleeps in the line, unless another line of it asks something", () => {
+  const review = need("a", 1, chat(1), { tone: "review" });
+  assert.deepEqual([faceOf(review), faceOf({ ...review, isOff: true }), faceOf({ ...need("b", 1), isOff: true })], ["awake", "off", "asks"]);
 });
 
 test("the shortcut is Command and J on a Mac, also in a terminal, and Control and J on the others, outside one", () => {

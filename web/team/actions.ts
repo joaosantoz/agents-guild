@@ -1,4 +1,4 @@
-import { inject, type InjectionKey, provide, type Ref, ref, type ShallowRef, shallowRef, watch } from "vue";
+import { inject, type InjectionKey, provide, type Ref, ref, type ShallowRef, shallowRef, watchEffect } from "vue";
 import type { OpenDelivery } from "../../contract/queue.ts";
 import type { RestoredLineView } from "../../contract/restores.ts";
 import type { BotView, LeftOverTerminal, OldTerminalView, TeamView } from "../../contract/team.ts";
@@ -9,7 +9,7 @@ import type { Ask } from "../connection.ts";
 import { lastChoice } from "../last-choice.ts";
 import { type AskedWork, askedWork } from "./background.ts";
 import { type OpenCards, openCardsOf } from "./open-cards.ts";
-import { type Refused, openTerminals, stillRefused } from "./refused.ts";
+import { openOrders, type Refused, openTerminals, stillRefused } from "./refused.ts";
 import type { Refusal, Sent } from "./requests.ts";
 
 export type DeliveryQuestion = "cancel" | "sendAgain" | "giveUp";
@@ -84,8 +84,9 @@ export function provideTeamActions({ ask, team, rows, areAgentsLive }: Around): 
     startsNote.value = removalNote(permissions);
   }
 
-  watch(() => refused.value && stillRefused(refused.value, openTerminals(rows(), team()?.bots ?? []), areAgentsLive()), (still) => {
-    refused.value = still;
+  // The state can show that it is done before the lost answer arrives, so this also runs for each new refusal.
+  watchEffect(() => {
+    if (refused.value) refused.value = stillRefused(refused.value, openTerminals(rows(), team()?.bots ?? []), openOrders(team()?.bots ?? []), areAgentsLive());
   });
 
   const actions: TeamActions = {

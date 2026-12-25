@@ -46,11 +46,13 @@ function idsOf(line: InboxLineView): readonly string[] {
   return [keyOf(line)];
 }
 
+const whatOf = (line: InboxLineView): string => (line.kind === "off" && line.reason === "stopped by a bot" ? "Was turned off by another bot" : texts[line.kind]);
+
 function itemsOf({ inbox, nameOf }: Seen): Items {
   return new Map(
     inbox.lines.filter(asksUser).flatMap((line) => {
       const bot = line.kind === "waitEnded" ? line.owner.name : nameOf(line.bot);
-      return bot === null ? [] : idsOf(line).map((id) => [id, { line: keyOf(line), bot, what: texts[line.kind] }] as const);
+      return bot === null ? [] : idsOf(line).map((id) => [id, { line: keyOf(line), bot, what: whatOf(line) }] as const);
     }),
   );
 }

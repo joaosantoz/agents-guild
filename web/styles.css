@@ -4054,6 +4054,92 @@ button.cap {
   margin-top: 10px;
 }
 
+.stoppedBy p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.stoppedBy .who {
+  font-weight: 600;
+}
+
+.stoppedBy .why {
+  margin-top: 4px;
+  white-space: pre-wrap;
+}
+
+.stoppedBy .problem {
+  margin-top: 8px;
+}
+
+.stoppedBy .actions {
+  margin-top: 0;
+  justify-content: flex-start;
+}
+
+.turnedOff {
+  margin: 10px 0 0;
+  font-size: 13px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.profile .orders {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.orders li {
+  padding: 11px 14px;
+}
+
+.orders li + li {
+  border-top: 1px solid var(--line);
+}
+
+.orders p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.orders .order {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.orders .time {
+  flex: none;
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.orders .orderReason {
+  display: -webkit-box;
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.orders .orderReason.isOpen {
+  display: block;
+  overflow: visible;
+}
+
+.orders .link {
+  font-size: 13px;
+}
+
 /* What a bot asks to run. The command is never cut at the right, and never moves by itself. */
 .permissions {
   display: grid;
