@@ -309,6 +309,7 @@ async function start(path: string, development: Development | null): Promise<voi
   const messages = createMessages({ terminals, agents, listed: (session) => shownTerminals().find((terminal) => isSameTerminal(terminal, session)) ?? null, now: () => performance.now(), onBox: (session, held) => logged("The state of a message box wasn't saved", () => runningTeam?.queue.boxChanged(session, held), undefined), savedHeld: (session) => logged("The state of a message box couldn't be read", () => runningTeam?.queue.savedHeld(session) ?? null, "typed text"), enterProof: (session) => logged("The work in the background couldn't be read", () => runningTeam?.enterProof(session) ?? null, null), answers: links.answers, isReachable: (machine) => machine === null || liveAgents.machineState(machine) === "connected", onChange: source.changed });
   const typed: typeof messages.typed = (session, keys) => {
     messages.typed(session, keys);
+    menus.typed(session, keys);
     runningTeam?.queue.typed(session);
   };
   const attached = createTerminalSockets(viewsOf(terminals, typed, links));

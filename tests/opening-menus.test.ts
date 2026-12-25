@@ -88,6 +88,41 @@ for (const [name, breakScreen] of [
   });
 }
 
+test("after a key that answers the menu, the next keys are of the box, until the screen shows the menu again", async (context) => {
+  const world = await deliveringWorld(context);
+  const address = openAgain(world, menu);
+  world.fromUser("hello", 1);
+  await world.look(1);
+  const { session } = world.terminals.records.find((one) => one.session.address.terminal === address) ?? assert.fail();
+  const after = (keys: string) => {
+    world.menus.typed(session, keys);
+    return stateIn(world);
+  };
+  assert.deepEqual([after("\u001b[B"), after("\r")], ["asking", "ready"]);
+  await world.advance(6000);
+  assert.deepEqual([stateIn(world), after("2"), world.terminals.sent], ["asking", "ready", []]);
+});
+
+test("a terminal that ended isn't shown asking", async (context) => {
+  const world = await deliveringWorld(context);
+  const address = openAgain(world, menu);
+  world.fromUser("hello", 1);
+  await world.look(1);
+  world.terminals.finish(address, { reason: "exited", exitCode: 1 });
+  assert.equal(world.menus.shownIn(world.terminals.records).find(({ session }) => session.address.terminal === address)?.status?.state, "idle");
+});
+
+test("nothing is typed if a bot with work in the background was turned off while the screen was read", async (context) => {
+  const world = await deliveringWorld(context);
+  openAgain(world);
+  world.status(1, "working");
+  world.resting.cached.add(1);
+  world.terminals.onScreen = () => world.team().sessions.turnOff(1, null, world.clock.now);
+  world.fromUser("hello", 1);
+  await world.look(1);
+  assert.deepEqual([world.terminals.screensRead, world.terminals.sent], [1, []]);
+});
+
 test("a new conversation, and one that already received a message, don't read the screen", async (context) => {
   const world = await deliveringWorld(context);
   world.fromUser("hello", 1);

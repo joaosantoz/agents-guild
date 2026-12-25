@@ -623,9 +623,10 @@ Before the first message of a session that opened an existing conversation, the 
 - **An empty screen, or one that can't be read, holds the message too.** The queue reads it again every second, and after 10 s the bot shows that it needs the user.
 - **After the screen, the queue reads again what allowed the send:** the terminal, its status, the keys typed in the page, the pause and whether the bot is on. If something changed, the message waits.
 - **The message goes by itself after the answer.** Only a held bot has its screen read again, every 5 s at most, because an agent that always says `idle` gives `hc` nothing to announce. This goes on without a message in the queue, until the menu closes.
+- **After Enter, a digit or Esc in the page, the next keys count as text of the box** until the screen is read again. An Esc also [holds the terminal](#when-a-terminal-is-held), as in any other question.
 - The hold is only in memory. After a restart of the server, the first message reads the screen again.
 
-A menu that ends with other words isn't seen, and neither is one that opens between the reading and the send. A new conversation, or a session that already received a message, doesn't have its screen read.
+A menu that ends with other words isn't seen, and neither is one that opens between the reading and the send. If the server is killed during the reading, the message comes back in doubt, although nothing was typed. A new conversation, or a session that already received a message, doesn't have its screen read.
 
 ### When a message waits too long
 
