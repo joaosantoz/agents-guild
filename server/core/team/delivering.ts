@@ -139,7 +139,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
 
   async function type({ agent }: TeamProgram, terminal: Terminal, { delivery, text }: Letter): Promise<void> {
     const mark = delivery.marks.at(-1)?.text ?? "";
-    const report = await inTime(longestCall, "hc send", terminals.send(terminal.session.address, typedText(agent, text), { onlyIfIdle: terminal.status?.state === "idle" }));
+    const report = await inTime(longestCall, "hc send", terminals.send(terminal.session.address, typedText([agent], text), { onlyIfIdle: terminal.status?.state === "idle" }));
     save(delivery, { kind: "sendAnswered", mark, report });
   }
 

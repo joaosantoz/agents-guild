@@ -10,7 +10,7 @@ export interface Agent {
   titleOf(terminal: Terminal): string | null;
 }
 
-export const typedText = (agent: Agent | undefined, text: string): string => agent?.asTyped?.(text) ?? text;
+export const typedText = (agents: readonly Agent[], text: string): string => agents.reduce((typed, agent) => agent.asTyped?.(typed) ?? typed, text);
 
 export interface TeamAgent extends Agent {
   readonly instructionFiles: readonly { readonly name: string; readonly text: string }[];

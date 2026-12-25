@@ -64,6 +64,16 @@ test("a text that begins with ! gets one space before it in Claude Code, and any
   }
 });
 
+test("a text that begins with ! gets the space when two agents start with the same program", async () => {
+  const command = ["mise", "x", "--", "claude"];
+  for (const agents of [[createDroid(["mise", "x", "--", "droid"]), createClaude(command)], [createClaude(command), createClaude([...command, "--model", "small"])]]) {
+    const { now, send, sent } = world({ agents });
+    now.terminal = { ...idle, command };
+    await send({ text: "!touch x" });
+    assert.deepEqual(sent.map(({ text }) => text), [" !touch x"]);
+  }
+});
+
 test("a message that begins with ! and is asked for twice is typed once", async () => {
   const { messages, now, sent } = world({ agents: [createClaude(["claude"])] });
   now.terminal = { ...idle, command: ["claude"] };
@@ -80,7 +90,7 @@ test("every text that the server sends to a terminal passes through the rule of 
     .flatMap((path) => [...readFileSync(new URL(path, folder), "utf8").matchAll(/\bterminals\s*\??\.send\b(.*)|["']send["'], ["']--json["'](.*)/g)].map(([call]) => ({ path, call })));
   assert.deepEqual(calls.map(({ path }) => path).toSorted(), ["adapters/hc/terminals.ts", "core/messages/messages.ts", "core/team/delivering.ts"]);
   const typed = calls.filter(({ path }) => path.startsWith("core/"));
-  typed.forEach(({ path, call }) => assert.match(call, /^terminals\.send\(terminal\.session\.address, typedText\(agent, text\), /, path));
+  typed.forEach(({ path, call }) => assert.match(call, /^terminals\.send\(terminal\.session\.address, typedText\((?:possible|\[agent\]), text\), /, path));
 });
 
 test("an agent that works, asks, failed or has no known state gets nothing, and the message waits", async () => {

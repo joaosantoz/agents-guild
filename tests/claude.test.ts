@@ -218,16 +218,18 @@ test("real Claude Code: a message that begins with ! arrives as text, and runs n
   const { session } = await ready();
   await pause(1500);
   messages.created(session);
-  const received = async () => (await entriesOf(conversation)).flatMap((entry) => (entry.kind === "received" ? [entry.text] : []));
+  const received = async () => (await entriesOf(conversation).catch(() => [])).flatMap((entry) => (entry.kind === "received" ? [entry.text] : []));
+  const files = () => ["made", "second"].filter((name) => existsSync(`${folder}/${name}`));
   const texts = [`!touch ${folder}/made`, `!touch ${folder}/made\n!touch ${folder}/second`];
   for (const [index, text] of texts.entries()) {
     await ready();
     assert.deepEqual(await messages.send({ id: String(index), address: formatAddress(address), createdAtMilliseconds: session.createdAtMilliseconds, text }), { kind: "sent" });
-    await eventually("the message in the conversation", async () => ((await received()).length > index ? true : null));
+    await eventually("the message, or what it ran", async () => ((await received()).length > index || files().length ? true : null));
+    assert.deepEqual(files(), []);
   }
   assert.deepEqual(await received(), texts.map((text) => ` ${text}`));
   await ready();
-  assert.deepEqual([existsSync(`${folder}/made`), existsSync(`${folder}/second`)], [false, false]);
+  assert.deepEqual(files(), []);
 });
 
 const leavesRunning: Readonly<Record<string, (index: number) => string>> = {
