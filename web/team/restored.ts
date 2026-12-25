@@ -53,8 +53,8 @@ export function createRestoredList(ask: Ask, restore: number, onList: (list: Res
 
 export const teamKey = ({ queue, bots }: Pick<TeamView, "queue" | "bots">): string => JSON.stringify([bots.map(({ id, name, state }) => [id, name, state.kind]), queue.bots.map(({ bot, waiting, deliveries }) => [bot, waiting, deliveries.map(({ id, state }) => [id, state])])]);
 
-function countsText({ cancelled, inDoubt }: RestoreView): string {
-  return [cancelled ? `${messagesText(cancelled)} cancelled` : "", inDoubt ? `${messagesText(inDoubt)} in doubt` : ""].filter(Boolean).join(", ");
+function countsText({ cancelled, inDoubt, cancelledRuns }: RestoreView): string {
+  return [cancelled ? `${messagesText(cancelled)} cancelled` : "", inDoubt ? `${messagesText(inDoubt)} in doubt` : "", cancelledRuns ? `the work on ${cancelledRuns} ${cancelledRuns === 1 ? "card" : "cards"} cancelled` : ""].filter(Boolean).join(", ");
 }
 
 export const restoreTitle = (restore: RestoreView, now: number): string => `Copy restored at ${timeText(restore.restoredAtMilliseconds, now)}: ${countsText(restore)}`;

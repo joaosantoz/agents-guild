@@ -1,8 +1,10 @@
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { type BoardCaller, type BoardStore, type BotPresence, type Caller, type Card, cardFields, type CardChange, type CardCreation, type CardKey, cardKinds, type CardEpicWrite, type CardLine, type CardView, type CardWrite, changeSources, type Epic, type EpicWrite, places, priorities } from "../../core/ports/board.ts";
-import type { Author } from "../../core/ports/deliveries.ts";
+import type { Author, DeliveryRules } from "../../core/ports/deliveries.ts";
+import type { Deliveries } from "./deliveries.ts";
+import { joinedHistory, placeInHistory } from "./history.ts";
 import { inTransaction } from "./rows.ts";
-import type { UserCalls } from "./user-calls.ts";
+import { endRuns, openRunOf } from "./runs.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
 type Value = string | number | null;
@@ -31,6 +33,7 @@ const changeOf = (row: Row): CardChange => ({
   value: textOrNull(row["value"]),
   reason: textOrNull(row["reason"]),
   createdAtMilliseconds: Number(row["created_ms"]),
+  ...(typeof row["run_bot"] === "number" ? { runBot: row["run_bot"] } : {}),
 });
 
 const sharedOf = (row: Row): Omit<CardLine, "approval"> => ({
@@ -57,15 +60,9 @@ const cardColumns = "card.*, card_epic.epic";
 const cardTables = "card left join card_epic on card_epic.card = card.id";
 const changeColumns = "'change' as source, card_change.*";
 
-const historySources = [
-  "select 'change' as source, id, id as after_change, author, author_bot, field, previous, value, reason, created_ms from card_change where card = ?1",
-  "select 'epic', id, after_change, author, author_bot, case is_removal when 1 then 'epic_removed' else 'epic' end, previous, value, null, created_ms from card_epic_change where card = ?1",
-];
-const joinedHistory = `select * from (${historySources.join(" union all ")}) order by after_change, source <> 'change', created_ms, source, id`;
-
 const changedSince = "card_change.card = card.id and card_change.id > card.approval and card_change.field in ('title', 'details', 'done_when')";
 
-export function createBoardStore(database: DatabaseSync, userCalls: UserCalls): BoardStore {
+export function createBoardStore(database: DatabaseSync, { userCalls, changeAll }: Pick<Deliveries, "userCalls" | "changeAll">, rules: Pick<DeliveryRules, "cancelledByUser">): BoardStore {
   const one = (sql: string, ...values: readonly Value[]) => database.prepare(sql).get(...values);
   const all = (sql: string, ...values: readonly Value[]) => database.prepare(sql).all(...values);
   const run = (sql: string, ...values: readonly Value[]) => database.prepare(sql).run(...values);
@@ -110,10 +107,13 @@ export function createBoardStore(database: DatabaseSync, userCalls: UserCalls): 
       .map((row) => ({ id: Number(row["id"]), name: String(row["name"]), cardCount: Number(row["card_count"]), doneCount: Number(row["done_count"]) }))
       .toSorted((epic, other) => epic.name.localeCompare(other.name, "en"));
 
+  const placeOfOne = placeInHistory("?1");
+  const placeOfEach = placeInHistory("card_epic.card");
+
   function putInEpic(id: number, project: number, caller: Caller, epic: number | null, nowMilliseconds: number): void {
     run(
-      `insert into card_epic_change (card, project, author, author_bot, previous, value, after_change, created_ms)
-      values (?1, ?2, ?3, ?4, (select epic.name from card_epic join epic on epic.id = card_epic.epic where card_epic.card = ?1), (select name from epic where id = ?5), (select max(id) from card_change where card = ?1), ?6)`,
+      `insert into card_epic_change (card, project, author, author_bot, previous, value, after_change, step, created_ms)
+      values (?1, ?2, ?3, ?4, (select epic.name from card_epic join epic on epic.id = card_epic.epic where card_epic.card = ?1), (select name from epic where id = ?5), ${placeOfOne.afterChange}, ${placeOfOne.step}, ?6)`,
       id, project, caller.kind, caller.kind === "bot" ? caller.bot : null, epic, nowMilliseconds,
     );
     run("insert into card_epic (card, project, epic) values (?, ?, ?) on conflict (card) do update set epic = excluded.epic", id, project, epic);
@@ -121,8 +121,8 @@ export function createBoardStore(database: DatabaseSync, userCalls: UserCalls): 
 
   function removeEpic(epic: number, caller: Caller, nowMilliseconds: number): void {
     run(
-      `insert into card_epic_change (card, project, author, author_bot, previous, is_removal, after_change, created_ms)
-      select card_epic.card, card_epic.project, ?2, ?3, epic.name, 1, (select max(id) from card_change where card = card_epic.card), ?4
+      `insert into card_epic_change (card, project, author, author_bot, previous, is_removal, after_change, step, created_ms)
+      select card_epic.card, card_epic.project, ?2, ?3, epic.name, 1, ${placeOfEach.afterChange}, ${placeOfEach.step}, ?4
       from card_epic join epic on epic.id = card_epic.epic where card_epic.epic = ?1 order by card_epic.card`,
       epic, caller.kind, caller.kind === "bot" ? caller.bot : null, nowMilliseconds,
     );
@@ -142,7 +142,12 @@ export function createBoardStore(database: DatabaseSync, userCalls: UserCalls): 
     return Number(run("insert into card_change (card, project, author, author_bot, field, previous, value, reason, created_ms) values (?, ?, ?, ?, ?, ?, ?, ?, ?)", id, project, caller.kind, bot, field, previous, value, reason ?? null, nowMilliseconds).lastInsertRowid);
   }
 
-  function write(id: number, project: number, caller: Caller, { card: next, approval, isRemoved, order, changes }: CardWrite, nowMilliseconds: number): void {
+  function endRun({ run: ending, end }: NonNullable<CardWrite["run"]>, nowMilliseconds: number): void {
+    endRuns(database, "run", ending, end, nowMilliseconds);
+    changeAll("delivery.state = 'waiting' and message.run = ?", ending, rules.cancelledByUser, nowMilliseconds);
+  }
+
+  function write(id: number, project: number, caller: Caller, { card: next, approval, isRemoved, order, changes, run: ended }: CardWrite, nowMilliseconds: number): void {
     const last = changes.map((change) => addChange(id, project, caller, change, nowMilliseconds)).at(-1) ?? null;
     run(
       "update card set title = ?, details = ?, done_when = ?, place = ?, is_fixed = ?, priority = ?, kind = ?, bot = ?, version = version + 1, removed_ms = ? where id = ?",
@@ -150,6 +155,7 @@ export function createBoardStore(database: DatabaseSync, userCalls: UserCalls): 
     );
     if (approval !== "kept") run("update card set approval = ? where id = ?", approval === "given" ? last : null, id);
     if (isRemoved || (approval === "given" && caller.kind === "user")) userCalls.close("card", id, nowMilliseconds);
+    if (ended) endRun(ended, nowMilliseconds);
     const place = database.prepare("update card set position = ?1 where project = ?2 and number = ?3 and position <> ?1");
     order?.forEach((number, index) => place.run(index + 1, project, number));
   }
@@ -228,7 +234,7 @@ export function createBoardStore(database: DatabaseSync, userCalls: UserCalls): 
         if (!caller) return { kind: "callerNotFound" };
         const row = rowOf(key);
         if (!row) return { kind: "cardNotFound" };
-        const decision = decide({ card: cardOf(row), caller, presenceOf: presenceIn(key.project), column: columnOf(key.project) });
+        const decision = decide({ card: cardOf(row), caller, presenceOf: presenceIn(key.project), column: columnOf(key.project), run: openRunOf(database, Number(row["id"])) });
         if (!isWrite(decision)) return decision;
         write(Number(row["id"]), key.project, given, decision, nowMilliseconds);
         return { kind: "changed", card: card(key) };

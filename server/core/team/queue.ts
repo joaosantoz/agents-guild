@@ -13,6 +13,7 @@ import { limitOfAll, type PairLimit, pairLimitOf, pairWindowMilliseconds } from 
 import { callsOf, refusalOfCallAgain } from "./room-calls.ts";
 import { answerOf, refusedAnswerText } from "./room-answers.ts";
 import { roomTextOf } from "./room-text.ts";
+import { endWithBot, endWithRestore } from "./runs.ts";
 import { longestWait } from "./wait-text.ts";
 import { withoutUser } from "./user-calls.ts";
 import { type OtherWork, type RoomTurns, turnsIn, type TurnWait } from "./room-turns.ts";
@@ -21,6 +22,7 @@ export type Seen = Pick<Situation, "hasTypedText" | "terminal" | "status"> & { r
 
 export const deliveryRules: TeamRules = {
   cancelledByAuthor: (delivery, now) => afterEvent(delivery, { kind: "cancelled", by: "author" }, now),
+  cancelledByUser: (delivery, now) => afterEvent(delivery, { kind: "cancelled", by: "user" }, now),
   botRemoved: (delivery, now) => afterEvent(delivery, { kind: "botRemoved" }, now),
   sendDoubted: (delivery, now) => afterEvent(delivery, { kind: "sendDoubted" }, now),
   waitEnded: (delivery, now) => afterEvent(delivery, { kind: "waitEnded" }, now),
@@ -36,6 +38,7 @@ export const deliveryRules: TeamRules = {
   pairWindowMilliseconds,
   longestWaitMilliseconds: longestWait,
   user: withoutUser,
+  runs: { endWithBot, endWithRestore },
   rooms: {
     callsOf,
     roomTextOf,

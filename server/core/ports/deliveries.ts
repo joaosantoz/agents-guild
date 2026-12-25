@@ -132,6 +132,7 @@ export type CardsRules = {
 
 export type DeliveryRules = QuoteRules & {
   readonly cancelledByAuthor: Decide;
+  readonly cancelledByUser: Decide;
   readonly botRemoved: Decide;
   readonly sendDoubted: Decide;
   readonly waitEnded: Decide;

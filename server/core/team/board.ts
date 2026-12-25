@@ -1,4 +1,6 @@
 import type { BoardCaller, BoardStore, BoardView, Caller, Card, CardCreation, CardKey, CardKind, CardTexts, CardView, CardEpicWrite, CardWrite, Epic, EpicsView, EpicWrite, MissingCard, NewCardChange, NewCardView, Place, Priority } from "../ports/board.ts";
+import type { OpenRun } from "../ports/runs.ts";
+import { endWhenCardLeaves } from "./runs.ts";
 import { bytesOf, hasControls, withPlainLines } from "../text.ts";
 
 export const longestTitle = 200;
@@ -18,6 +20,7 @@ export type CardRefusal =
   | { readonly kind: "stale"; readonly card: Card }
   | { readonly kind: "unchanged"; readonly card: Card }
   | { readonly kind: "notYourCard" | "onlyUser" | "onlyManager" | "ownIdea" | "approvedByUser" | "notApproved" | "cardFixed" }
+  | { readonly kind: "runOpen"; readonly canCancel: boolean }
   | { readonly kind: "overFixedCard" | "notInColumn"; readonly number: number };
 
 export type EpicProblem = { readonly kind: "epicNotFound" | "epicNameTaken" | "onlyManager" };
@@ -85,7 +88,14 @@ const valuesOf = ({ title, details, doneWhen, place, isFixed, priority, kind, bo
 
 const textOfValue = (value: Values[keyof Values]): string | null => (value === null ? null : String(value));
 
-const written = (card: Card, changes: readonly NewCardChange[], parts: Partial<CardWrite>): CardWrite => ({ kind: "write", card: valuesOf(card), approval: "kept", isRemoved: false, order: null, changes, ...parts });
+const written = (card: Card, changes: readonly NewCardChange[], parts: Partial<CardWrite>): CardWrite => ({ kind: "write", card: valuesOf(card), approval: "kept", isRemoved: false, order: null, changes, run: null, ...parts });
+
+const runOpen = ({ isWaiting }: OpenRun): CardRefusal => ({ kind: "runOpen", canCancel: isWaiting });
+
+function leaving({ run }: CardView): CardWrite["run"] {
+  const end = endWhenCardLeaves(run);
+  return run && end && { run: run.id, end };
+}
 
 function withValues(card: Card, values: Partial<Pick<Values, keyof typeof fieldNames>>): CardWrite | CardRefusal {
   const next = { ...valuesOf(card), ...values };
@@ -99,7 +109,9 @@ function edited({ card }: CardView, { title = card.title, details = card.details
   return problemWithTexts(texts) ?? withValues(card, { ...texts, priority, kind: cardKind });
 }
 
-function moved({ card, caller, column }: CardView, { place, before }: Request<"move">): CardWrite | CardRefusal {
+function moved(view: CardView, { place, before }: Request<"move">): CardWrite | CardRefusal {
+  const { card, caller, column, run } = view;
+  if (caller.kind === "bot" && run) return runOpen(run);
   if (caller.kind === "bot" && card.isFixed) return { kind: "cardFixed" };
   const present = column(place);
   const others = present.filter(({ number }) => number !== card.number);
@@ -109,7 +121,7 @@ function moved({ card, caller, column }: CardView, { place, before }: Request<"m
   const passed = others.slice(index, previous === -1 ? undefined : previous).find(({ isFixed }) => isFixed);
   if (caller.kind === "bot" && passed) return { kind: "overFixedCard", number: passed.number };
   const order = others.map(({ number }) => number).toSpliced(index, 0, card.number);
-  if (place !== card.place) return written(card, [{ field: "place", previous: card.place, value: place }], { card: { ...valuesOf(card), place }, order });
+  if (place !== card.place) return written(card, [{ field: "place", previous: card.place, value: place }], { card: { ...valuesOf(card), place }, order, run: place === "doing" ? null : leaving(view) });
   return index === previous ? { kind: "unchanged", card } : written(card, [{ field: "order", previous: String(previous + 1), value: String(index + 1) }], { order });
 }
 
@@ -128,9 +140,10 @@ function unapproved({ card, caller }: CardView): CardWrite | CardRefusal {
   return written(card, [{ field: "approval", previous: "yes", value: null }], { approval: "taken" });
 }
 
-function ofUser({ card, caller }: CardView, request: Request<"fix" | "remove">): CardWrite | CardRefusal {
+function ofUser(view: CardView, request: Request<"fix" | "remove">): CardWrite | CardRefusal {
+  const { card, caller } = view;
   if (caller.kind !== "user") return { kind: "onlyUser" };
-  return request.kind === "fix" ? withValues(card, { isFixed: request.isFixed }) : written(card, [{ field: "removed", previous: null, value: null }], { isRemoved: true });
+  return request.kind === "fix" ? withValues(card, { isFixed: request.isFixed }) : written(card, [{ field: "removed", previous: null, value: null }], { isRemoved: true, run: leaving(view) });
 }
 
 function withReason(decision: CardWrite | CardRefusal, { caller }: CardView, reason = ""): CardWrite | CardRefusal {
@@ -147,6 +160,7 @@ export function decideCard(view: CardView, version: number, request: CardRequest
   if (!mayChange(caller, card)) return { kind: "notYourCard" };
   if (request.kind === "edit") return edited(view, request);
   if (request.kind === "move") return moved(view, request);
+  if (view.run && request.bot !== card.bot) return runOpen(view.run);
   return (request.bot === card.bot ? null : problemWithBot(request.bot, view)) ?? withValues(card, { bot: request.bot });
 }
 

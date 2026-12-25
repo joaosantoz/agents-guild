@@ -30,6 +30,7 @@ import { createRooms } from "./rooms.ts";
 import { createRoomsPageStore } from "./rooms-page.ts";
 import { createRestoreStore, oldTeamsOf, saveRestore } from "./restores.ts";
 import { inTransaction, numberOf, requireIntact, tablesOf, textOf } from "./rows.ts";
+import { endRuns } from "./runs.ts";
 import { createSearchStore } from "./search.ts";
 import { createSessionStore } from "./sessions.ts";
 import { createStore } from "./store.ts";
@@ -130,13 +131,13 @@ function identityOf(folder: string): string {
 
 const saveFolder = (database: DatabaseSync, folder: string) => void database.prepare("update team set folder = ?1 where folder is not ?1").run(folder);
 
-function startCopy(database: DatabaseSync, folder: string, nowMilliseconds: number): void {
+function startCopy(database: DatabaseSync, folder: string, nowMilliseconds: number, { runs }: Pick<TeamRules, "runs">): void {
   inTransaction(database, () => {
     if (numberOf(database, "select is_copy from team") === 0) return saveFolder(database, folder);
     const [old] = database.prepare("select id from team where folder = ?").all(folder);
-    saveRestore(database, nowMilliseconds, old ? String(old["id"]) : null);
+    saveRestore(database, nowMilliseconds, old ? String(old["id"]) : null, endRuns(database, "team", null, runs.endWithRestore, nowMilliseconds));
     database.exec(`update mention set waits = 0, ${keepingFailed("(select delivery.id from delivery join message on message.room = delivery.room where message.id = mention.message and delivery.bot = mention.bot and delivery.state = 'waiting')")} where waits = 1`);
-    database.prepare("update delivery set state = 'cancelled', reason = 'restored from a copy, may have been sent', ended_ms = ? where state = 'waiting'").run(nowMilliseconds);
+    database.prepare("update delivery set state = 'cancelled', reason = 'restored from a copy, may have been sent', ended_ms = ? where state = 'waiting' or (ended_ms is null and message in (select id from message where run is not null))").run(nowMilliseconds);
     database.exec("update delivery set state = 'unconfirmed', reason = 'restored from a copy' where state = 'sending'");
     database.prepare("update session set ended_ms = ? where ended_ms is null").run(nowMilliseconds);
     database.prepare("update team set id = ?, is_copy = 0").run(randomUUID());
@@ -144,7 +145,7 @@ function startCopy(database: DatabaseSync, folder: string, nowMilliseconds: numb
   });
 }
 
-async function openOwned(folder: string, now: () => number, migrations: readonly Migration[]): Promise<{ readonly database: DatabaseSync; readonly copies: string }> {
+async function openOwned(folder: string, now: () => number, migrations: readonly Migration[], rules: TeamRules): Promise<{ readonly database: DatabaseSync; readonly copies: string }> {
   const path = join(folder, "team.db");
   const copies = join(folder, "copies");
   preparePrivateFolder(copies);
@@ -155,7 +156,7 @@ async function openOwned(folder: string, now: () => number, migrations: readonly
   try {
     await migrateAll(database, version, migrations, copies, now());
     nameTeam(database);
-    startCopy(database, identityOf(folder), now());
+    startCopy(database, identityOf(folder), now(), rules);
     return { database, copies };
   } catch (error) {
     database.close();
@@ -175,7 +176,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
   preparePrivateFolder(folder);
   const owner = becomeOwner(join(folder, "owner.db"));
   try {
-    const { database, copies } = await openOwned(folder, now, migrations);
+    const { database, copies } = await openOwned(folder, now, migrations, rules);
     let lastCopy: Promise<unknown> = Promise.resolve();
     const copyInTurn = (day: string) => {
       const copy = lastCopy.then(() => copyDaily(database, copies, day));
@@ -190,7 +191,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       sessions: createSessionStore(database, deliveries, rules),
       background: createBackgroundStore(database),
       queue: deliveries.queue,
-      board: createBoardStore(database, deliveries.userCalls),
+      board: createBoardStore(database, deliveries, rules),
       boardPage: createBoardPageStore(database),
       rooms: createRooms(database, deliveries, rules.rooms),
       roomsPage: createRoomsPageStore(database),

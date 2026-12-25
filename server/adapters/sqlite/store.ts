@@ -1,14 +1,15 @@
 import { realpathSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { DeliveryRules } from "../../core/ports/deliveries.ts";
 import { areNested } from "../../core/ports/folders.ts";
 import { isValidName, normalName } from "../../core/ports/names.ts";
+import type { TeamRules } from "../../core/ports/rooms.ts";
 import { type Bot, longestDescription, type NewBot, type NewProject, type Store } from "../../core/ports/store.ts";
 import type { Deliveries } from "./deliveries.ts";
 import { leaveCards } from "./board.ts";
 import { createMessages } from "./messages.ts";
 import { inTransaction } from "./rows.ts";
+import { endRuns } from "./runs.ts";
 
 const isTooLong = (description: string): boolean => [...description].length > longestDescription;
 
@@ -28,7 +29,7 @@ const botOf = (row: Readonly<Record<string, unknown>>): Bot => ({
   createdAtMilliseconds: Number(row["created_ms"]),
 });
 
-export function createStore(database: DatabaseSync, teamFolder: string, copyDaily: Store["copyDaily"], deliveries: Deliveries, rules: DeliveryRules): Store {
+export function createStore(database: DatabaseSync, teamFolder: string, copyDaily: Store["copyDaily"], deliveries: Deliveries, rules: TeamRules): Store {
   const exists = (sql: string, ...values: readonly (string | number)[]) => database.prepare(sql).get(...values) !== undefined;
   const insert = (sql: string, ...values: readonly (string | number)[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
   const isNameTaken = (project: number, name: string, except: number) => exists("select 1 from bot where project = ? and name = ? and id <> ? and removed_ms is null", project, name, except);
@@ -92,6 +93,7 @@ export function createStore(database: DatabaseSync, teamFolder: string, copyDail
         if (exists("select 1 from delivery where bot = ? and state = 'sending'", id)) return "sending";
         deliveries.changeAll("delivery.bot = ? and delivery.ended_ms is null", id, rules.botRemoved, nowMilliseconds);
         database.prepare("update session set ended_ms = ? where bot = ? and ended_ms is null").run(nowMilliseconds, id);
+        endRuns(database, "bot", id, rules.runs.endWithBot, nowMilliseconds);
         leaveCards(database, id, nowMilliseconds);
         deliveries.userCalls.close("bot", id, nowMilliseconds);
         database.prepare("delete from member where bot = ?").run(id);
