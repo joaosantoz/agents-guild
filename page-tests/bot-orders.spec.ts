@@ -115,6 +115,8 @@ test("Keep it off makes the choice of the user, and a message that waits makes t
   // The server keeps it off, and only the answer is lost.
   await page.route(/keep-off$/, async (route) => {
     await route.fetch();
+    // The page hears first that the bot stays off, and only then that the answer was lost.
+    await expect(row(page, "walter")).not.toContainText("Turned off by");
     await route.abort();
   });
   await keep.click();
@@ -123,6 +125,64 @@ test("Keep it off makes the choice of the user, and a message that waits makes t
   await expect(page.getByText("The server didn't answer.")).toHaveCount(0);
   await expect(row(page, "walter")).not.toContainText("Turned off by");
   await expect(page).toHaveTitle("agents-guild");
+});
+
+test("a bot that has to choose a conversation says first who turned it off, and a double click on Keep it off never turns it on", async ({ page, team }) => {
+  const project = await team.project("Orchard", "ORC");
+  await team.bot(project, "maple");
+  await team.offBot(project, "walter");
+  team.oldConversation("walter", "The prices are right now");
+  team.willAnswer("maple", { turnsOff: "walter", reason: "It deletes files" });
+  await team.open();
+  await openProfile(page, "maple");
+  await operator(page).click();
+  await page.getByRole("button", { name: "Give" }).click();
+  await expect(operator(page)).toBeChecked();
+  await openRow(page, "walter");
+  const fresh = page.getByRole("button", { name: "New conversation" });
+  const field = page.getByRole("form", { name: "Message to walter" }).getByRole("textbox");
+  await fresh.click();
+  await expect(page.getByRole("button", { name: "Choose another", exact: true })).toBeVisible();
+  await writeTo(page, "maple", "look at walter");
+  await expect(row(page, "walter")).toContainText("Turned off by maple");
+  await openRow(page, "walter");
+  const title = page.getByRole("heading", { name: "Which conversation does walter continue?" });
+  const box = conversationOf(page, "walter").getByRole("status").filter({ hasText: "maple turned walter off at" });
+  await expect(title).toBeVisible();
+  await expect(box).toContainText("It deletes files");
+  await expect(box.getByRole("button")).toHaveText(["Keep it off"]);
+  await expect(page.getByText("Off. Choose a conversation above.")).toBeVisible();
+  const [above, below] = [await box.boundingBox(), await page.locator("#old-conversations .asks").boundingBox()];
+  expect((below?.y ?? 0) - (above?.y ?? 0) - (above?.height ?? 0)).toBeCloseTo(24, 0);
+
+  await page.route(/keep-off$/, (route) => route.abort());
+  await box.getByRole("button", { name: "Keep walter off" }).click();
+  await expect(box.getByRole("alert")).toContainText("The server didn't answer. It is safe to try again.");
+  await page.unroute(/keep-off$/);
+
+  // The second click comes when the list has just moved under the mouse.
+  const starts: string[] = [];
+  page.on("request", (request) => { if (request.url().endsWith("/start")) starts.push(request.url()); });
+  await fresh.evaluate((button) => {
+    const list = button.closest("#old-conversations");
+    const seen = new MutationObserver(() => {
+      if (list?.querySelector(".stoppedBy")) return;
+      seen.disconnect();
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }));
+      document.body.dataset.secondClick = "sent";
+    });
+    if (list) seen.observe(list, { childList: true });
+  });
+  await box.getByRole("button", { name: "Keep walter off" }).click();
+  await expect(box).toHaveCount(0);
+  await expect(page.locator("body")).toHaveAttribute("data-second-click", "sent");
+  await expect(title).toBeVisible();
+  await expect(field).toBeFocused();
+  await expect(row(page, "walter")).not.toContainText("Turned off by");
+  expect(starts).toEqual([]);
+  await page.waitForTimeout(500);
+  await fresh.click();
+  await expect(title).toHaveCount(0);
 });
 
 test("a history that can't be read says so, and is read again", async ({ page, team }) => {
