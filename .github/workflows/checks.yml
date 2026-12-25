@@ -52,7 +52,8 @@ jobs:
           TEST_PART: ${{ matrix.part }}
       - name: Count the folders left
         if: always()
-        run: echo "folders left in /tmp: $(find /tmp/ -maxdepth 1 -name 'agents-guild-??????' | wc -l)"
+        run: |
+          echo "folders left in /tmp: $(find /tmp/ -maxdepth 1 -name 'agents-guild-??????' | wc -l)"
 
   page:
     name: page, part ${{ matrix.part }}
