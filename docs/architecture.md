@@ -462,7 +462,7 @@ A bot that worked outside the app has its conversations in the folder of Claude 
 
 With 20 files of 50 MB, already in the memory of a Mac, the list took 13 to 37 ms with the last message at the end of each file, and up to 417 ms when all the 8 MB were read.
 
-A conversation of 250,000 tokens, stopped for 5 days, opened without a question in the tests with a made-up service. Claude Code 2.1.358 has a question about going on from a summary, and what makes it appear isn't known. If `hc` reports it as `blocked`, the bot needs the user and its messages wait. If `hc` said `idle` there, the queue would type over the question.
+A conversation of 250,000 tokens, stopped for 5 days, opened without a question in the tests with a made-up service. Claude Code 2.1.358 has a question about going on from a summary, and what makes it appear isn't known. Its messages wait [while that menu is open](#a-menu-when-a-conversation-opens-again).
 
 ### Model of a bot
 
@@ -612,6 +612,21 @@ In doubt the question stays, and [the Inbox](#lines-of-the-inbox) has a line for
 **The bot also opens only once.** If its terminal ends before the bot is ready, its agent doesn't start in 90 s, or it can't open, the bot is turned off with a line in the Inbox. If the new terminal opens with another question, that question has its line. Its message goes on waiting: turning the bot on goes on with it, and "Give up" ends it.
 
 `hc` doesn't tell which keys were typed in a terminal outside the page. There the app sees only what changed on the screen, so an arrow pressed down and up again isn't noticed.
+
+### A menu when a conversation opens again
+
+Claude Code can open a menu after `--resume`, such as the one that offers to go on from a summary. `hc` never looks at the screen and repeats what the agent reports. With a made-up menu and an agent that reported `idle`, `hc send --if idle` typed the message over it, and Enter chose the marked answer. What Claude Code 2.1.358 reports in that menu isn't known.
+
+Before the first message of a session that opened an existing conversation, the queue saves `sending` and reads the screen once with `hc read`. The adapter of the agent knows how a menu ends: in Claude Code 2.1.358, the last words are `enter to confirm · esc to cancel`. The same words higher on the screen aren't a menu. Spaces, lines and case don't count, because a narrow terminal breaks the line.
+
+- **With a menu, nothing is typed.** The message goes back to `waiting`, the bot shows that it needs the user, and the Inbox has a line that opens its terminal.
+- **An empty screen, or one that can't be read, holds the message too.** The queue reads it again every second, and after 10 s the bot shows that it needs the user.
+- **After the screen, the queue reads again what allowed the send:** the terminal, its status, the keys typed in the page, the pause and whether the bot is on. If something changed, the message waits.
+- **The message goes by itself after the answer.** Only a held bot has its screen read again, every 5 s at most, because an agent that always says `idle` gives `hc` nothing to announce. This goes on without a message in the queue, until the menu closes.
+- **After Enter, a digit or Esc in the page, the next keys count as text of the box** until the screen is read again. An Esc also [holds the terminal](#when-a-terminal-is-held), as in any other question.
+- The hold is only in memory. After a restart of the server, the first message reads the screen again.
+
+A menu that ends with other words isn't seen, and neither is one that opens between the reading and the send. If the server is killed during the reading, the message comes back in doubt, although nothing was typed. A new conversation, or a session that already received a message, doesn't have its screen read.
 
 ### When a message waits too long
 
@@ -2240,6 +2255,69 @@ These old terminals aren't known either:
 The server can't tell when a second server, in another folder, has opened the old `team.db` or a copy of the whole folder made by hand. That server uses the same terminals, so the user has to turn it off before restoring a copy here.
 
 A terminal that isn't known still stops the bot, as any agent in its folder does.
+
+### The file of a team
+
+A team that exists in another place can be written in one JSON file, in a format of this app. The app knows no other program by its name, so whoever has the data writes the file. `readTeamFile`, in `core/team/team-file.ts`, reads and checks it, and changes nothing. No command uses the file yet.
+
+```json
+{
+  "format": "agents-guild-team",
+  "version": 1,
+  "projects": [{ "id": "garden", "name": "Garden", "cardPrefix": "GARDEN", "lastCard": 2, "categories": [{ "name": "Builders", "bots": ["maple"] }] }],
+  "bots": [{ "id": "maple", "project": "garden", "name": "maple", "agent": "claude", "folder": "/bots/maple", "description": "Plants the roses", "createdAt": "2026-03-01T10:00:00.000Z", "removedAt": null, "model": { "name": "large", "effort": "high" }, "class": "druid", "color": "green" }],
+  "epics": [{ "id": "roses", "project": "garden", "name": "Roses", "createdAt": "2026-03-01T10:00:00.000Z" }],
+  "cards": [
+    {
+      "project": "garden", "number": 1, "title": "Plant the roses", "details": "", "doneWhen": "", "column": "doing", "priority": "high", "type": "task",
+      "bot": "maple", "createdBy": null, "ideaOf": null, "epic": "roses", "waitsFor": [],
+      "check": { "command": "npm test", "folder": "/bots/maple", "allowsWorktree": false },
+      "history": [{ "at": "2026-03-01T10:01:00.000Z", "author": "maple", "kind": "comment", "text": "I start now." }],
+      "runs": [{ "bot": "maple", "state": "open", "result": null, "reason": null, "startedAt": "2026-03-01T10:02:00.000Z", "endedAt": null }]
+    }
+  ],
+  "rooms": [{ "id": "shed", "project": "garden", "name": "The shed", "createdAt": "2026-03-01T10:00:00.000Z", "removedAt": null, "bots": ["maple"] }],
+  "messages": [{ "id": "one", "author": "user", "room": null, "to": [{ "bot": "maple", "isDelivered": true }], "text": "Hello", "createdAt": "2026-03-01T10:00:00.000Z", "quotes": null }],
+  "notes": [{ "project": "garden", "author": "user", "text": "Water in the morning", "isDecision": true, "createdAt": "2026-03-01T10:00:00.000Z", "removedAt": null, "removedBy": null }],
+  "leftOut": [{ "kind": "attachment", "count": 3, "why": "The format has no files." }]
+}
+```
+
+Every field is required, and one without a value is null. The types are in `core/ports/team-file.ts`.
+
+- **An `id` is valid only inside the file.** Projects, bots, epics, rooms and messages have one, and the rest of the file points to them with it.
+- **An author is `user`, `app` or the `id` of a bot.** In `createdBy`, null is the user.
+- **A date is in UTC,** as in the example. The history and the runs of a card, and the list of messages, go from the oldest to the newest.
+- **The cards of a column are in the order of the file.** `lastCard` is the highest number that the project already used, also by a card that isn't in the file.
+- **A message has `room` or `to`,** and null in the other one. `to` says for each bot if it received the message.
+- **`leftOut` has what the program that wrote the file couldn't put in it,** with the number and the reason.
+
+Each line of `history` has `at`, `author`, `kind` and the fields of its kind:
+
+| `kind` | Other fields |
+| --- | --- |
+| `created`, `ordered` | none |
+| `comment` | `text` |
+| `approval` | `isApproved`, `reason` |
+| `moved` | `from`, `to`, which are `backlog`, `todo`, `doing` or `done` |
+| `assigned` | `from`, `to`, which are bots |
+| `edited` | `field`, which is `title`, `details`, `doneWhen`, `priority` or `type`, and `from`, `to` |
+
+The state of a run is `open`, `done`, `notFinished`, `failed`, `interrupted` or `cancelled`. A card has at most one open run.
+
+The format has no permissions, tokens, terminals or ids of conversations.
+
+A file with one problem is refused whole. The reader looks for these:
+
+- **The file:** more than 64 MB, cut, not in UTF-8, or of another version of the format.
+- **The fields:** one that isn't known, is missing, or is written twice in the same object.
+- **The texts:** they follow the limits and the characters that the page accepts. A long text can have new lines and tabs, but no other control character.
+- **The names:** the `id`, the name or the number of something that is already in the file, by the same comparison as the page. The folder of a bot can't be the one of another bot, or be inside it. Removed bots and rooms don't count for names and folders.
+- **The references:** to something that isn't in the file or is of another project, and cards that wait for each other in a circle.
+
+The answer has the first 20 problems and how many there are. Each one says its place, such as `cards[3].title`, and never repeats a text of the file. The name of an unknown field appears only if it has nothing but letters, digits and `_`.
+
+A class or a color of a bot that this version doesn't know is accepted, as in the database, and the page shows the bot without it.
 
 ## Tokens and limits
 

@@ -249,3 +249,87 @@ test("the card of a bot has its picture, and follows the color that the bot gets
   await page.getByRole("button", { name: "Board" }).click();
   await expect.poll(() => color(card.locator(".picture"))).toBe("var(--bot-blue)");
 });
+
+const drawn = (picture: ReturnType<typeof inRow>) => picture.locator("canvas").evaluate((element) => (element as HTMLCanvasElement).toDataURL());
+
+// Large enough on the screen, and painted with all the pixels of the drawing, so that only the drawing can differ.
+// The picture of the card is turned into the one that lives, with the parts of the row, and the two are compared on the screen.
+async function differenceFromTheLiving(page: Page, card: ReturnType<typeof inRow>, row: ReturnType<typeof inRow>): Promise<number> {
+  await card.evaluate((picture) => (picture as HTMLElement).style.setProperty("--size", "160px"));
+  const still = (await card.screenshot()).toString("base64");
+  const parts = await row.locator(".figure").elementHandle();
+  await card.evaluate((picture, figure) => {
+    const living = (figure as Element).cloneNode(true) as HTMLElement;
+    living.removeAttribute("style");
+    const pixels = picture.querySelector("canvas")?.width ?? 0;
+    const originals = (figure as Element).querySelectorAll("canvas");
+    living.querySelectorAll("canvas").forEach((canvas, index) => {
+      canvas.width = pixels;
+      canvas.height = pixels;
+      const pen = canvas.getContext("2d") as CanvasRenderingContext2D;
+      pen.imageSmoothingQuality = "high";
+      pen.drawImage(originals[index] as HTMLCanvasElement, 0, 0, pixels, pixels);
+    });
+    living.querySelectorAll<HTMLElement>(".eyes, .hat").forEach((part) => part.removeAttribute("style"));
+    picture.querySelector(".figure")?.replaceWith(living);
+  }, parts);
+  const living = (await card.screenshot()).toString("base64");
+  return page.evaluate(async (images) => {
+    const [first, second] = await Promise.all(images.map(async (image) => {
+      const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(image), (letter) => letter.charCodeAt(0))], { type: "image/png" }));
+      const pen = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d") as OffscreenCanvasRenderingContext2D;
+      pen.drawImage(bitmap, 0, 0);
+      return pen.getImageData(0, 0, bitmap.width, bitmap.height).data;
+    }));
+    return (first?.reduce((sum, value, index) => sum + Math.abs(value - (second?.[index] ?? Number.NaN)), 0) ?? Number.NaN) / (first?.length ?? 1);
+  }, [still, living]);
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`the still picture of a card looks as the living one, ${colorScheme}`, async ({ page, team }) => {
+    const set = await withStates(page);
+    await page.addInitScript(() => Object.defineProperty(window, "devicePixelRatio", { value: 20 }));
+    const { project, maple } = await twoBots(team);
+    await team.card(project, "Paint the button", maple);
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await team.open();
+    await expect(inRow(page, "maple").locator("canvas").first()).toBeAttached();
+    set({ [maple]: { turn: { kind: "none" } } });
+    await page.getByRole("button", { name: "Board" }).click();
+    const card = page.getByRole("button", { name: /Paint the button/ }).locator(".picture");
+    await expect(card.locator("canvas")).toBeVisible();
+    await expect(inRow(page, "maple").locator(".eyes .lid")).toHaveCount(2);
+    const difference = await differenceFromTheLiving(page, card, inRow(page, "maple"));
+    // Under 0.1 when both are right. A wrong eye, shine or gradient gives 0.35 or more.
+    expect(difference).toBeLessThan(0.2);
+  });
+}
+
+test("a still picture follows the theme and the color of its bot", async ({ page, team }) => {
+  const { project, maple } = await twoBots(team);
+  await team.card(project, "Paint the button", maple);
+  await page.emulateMedia({ colorScheme: "light" });
+  await team.open();
+  await page.getByRole("button", { name: "Board" }).click();
+  const card = page.getByRole("button", { name: /Paint the button/ }).locator(".picture");
+  await expect(card.locator("canvas")).toBeVisible();
+  const inLight = await drawn(card);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect.poll(() => drawn(card)).not.toBe(inLight);
+  const inDark = await drawn(card);
+  await openChoice(page);
+  await radio(page, "Blue").click();
+  await page.getByRole("button", { name: "Board" }).click();
+  await expect.poll(() => drawn(card)).not.toBe(inDark);
+});
+
+test("a still picture whose drawing doesn't load has the plain face of the living one", async ({ page, team }) => {
+  const { project, maple } = await twoBots(team);
+  await team.card(project, "Paint the button", maple);
+  await page.route(/-body.*\.webp/, (route) => route.abort());
+  await team.open();
+  await page.getByRole("button", { name: "Board" }).click();
+  const card = page.getByRole("button", { name: /Paint the button/ }).locator(".picture.hasFailed");
+  await expect(card.locator(".plain ellipse")).toHaveCount(2);
+  expect(await card.locator(".plain").innerHTML()).toBe(await inRow(page, "maple").locator(".plain").innerHTML());
+});

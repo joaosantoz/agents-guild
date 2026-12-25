@@ -4,6 +4,7 @@ import type { ConversationHolder, OldConversationsAnswer, StartBotRequest } from
 import type { LeftOver, LiveTeam } from "../core/team/live.ts";
 import type { TeamRestores } from "../core/team/restores.ts";
 import type { SentAgain, TeamQueue } from "../core/team/team-queue.ts";
+import { longestLine } from "../core/team/team-file.ts";
 import { failure, failures } from "./answers.ts";
 import type { Answer, Route } from "./routes.ts";
 
@@ -13,7 +14,6 @@ type CreationRefusal = Exclude<Awaited<ReturnType<LiveTeam["create"]>>["kind"], 
 type CategoryResult = ReturnType<LiveTeam["createCategory" | "renameCategory" | "orderCategories" | "removeCategory" | "chooseCategory"]>;
 type OpeningRefusal = Exclude<Awaited<ReturnType<LiveTeam["turnOn"]>>["kind"], "turnedOn">;
 
-const longestName = 100;
 const mostReceivers = 100;
 export const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 export const wholeNumber = /^[1-9]\d{0,14}$/;
@@ -75,7 +75,7 @@ const openingRefusals: Refusals<OpeningRefusal> = {
 };
 
 const fieldsOf = (body: unknown): Fields => (typeof body === "object" && body !== null ? { ...body } : {});
-const nameOf = (value: unknown): string | null => (typeof value === "string" && value.trim() && value.length <= longestName ? value : null);
+const nameOf = (value: unknown): string | null => (typeof value === "string" && value.trim() && value.length <= longestLine ? value : null);
 
 function projectOf(body: unknown): NewProjectRequest | null {
   const fields = fieldsOf(body);

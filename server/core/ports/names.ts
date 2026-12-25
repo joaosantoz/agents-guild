@@ -4,7 +4,7 @@ export const everyone = "everyone";
 const refused = /[\p{C}\p{Default_Ignorable_Code_Point}\u2800\s,<>"'`;|&$()\\*?[\]{}!#~]|^[-@]/u;
 const takenWords = [everyone, "user", "app", "list", "cancel"];
 
-const hiddenCharacter = /[\p{C}\p{Default_Ignorable_Code_Point}\u2800\u2028\u2029]/u;
+export const hiddenCharacter = /[\p{C}\p{Default_Ignorable_Code_Point}\u2800\u2028\u2029]/u;
 
 export const normalName = (name: string): string => name.normalize("NFC");
 
