@@ -40,7 +40,7 @@ export function createInboxStore(database: DatabaseSync, longestWaitMilliseconds
         text: String(row["text"]),
         endedAtMilliseconds: Number(row["ended_ms"]),
       })),
-      off: all("select id, off_reason, off_at_limit, coalesce((select max(ended_ms) from session where session.bot = bot.id), created_ms) as since from bot where off_reason is not null and is_on = 0 and removed_ms is null and removing_ms is null order by id")
+      off: all("select id, off_reason, off_at_limit, off_at_choice, coalesce((select max(ended_ms) from session where session.bot = bot.id), created_ms) as since from bot where off_reason is not null and is_on = 0 and removed_ms is null and removing_ms is null order by id")
         .map((row) => ({ bot: Number(row["id"]), reason: offReasonOf(row) ?? "opened too often", sinceMilliseconds: Number(row["since"]) })),
       pairs: all("select first_bot, second_bot, held_ms from pair_hold join bot as first on first.id = first_bot join bot as second on second.id = second_bot where released_ms is null and first.removed_ms is null and second.removed_ms is null order by pair_hold.id")
         .map((row) => ({ bot: Number(row["first_bot"]), other: Number(row["second_bot"]), sinceMilliseconds: Number(row["held_ms"]) })),
