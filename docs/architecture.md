@@ -941,6 +941,32 @@ The database doesn't say if a saved work still runs. The state of the bot has th
 
 Work of Droid and Devin isn't known. Their documentation doesn't say where it is written.
 
+### What a bot does and said last
+
+The state of each bot has three more fields for the list of bots: `turn`, `lastMessage` and `unseenAnswer`. They come from the same reading of the conversation as the work in the background, so no file is read twice.
+
+**The step of the turn.** `turn` is `running` only while `hc` says `working` and the turn of the conversation didn't end. The adapter changes the name of a tool into a kind, and only the kind leaves it, never the command, the path or the content.
+
+| Claude Code | Kind |
+| --- | --- |
+| no tool runs | `thinking` |
+| `Bash`, `PowerShell` | `command`, or `message` when it is `bin/team` writing to a bot or in a room |
+| `Read` | `reading` |
+| `Edit`, `Write`, `NotebookEdit` | `editing` |
+| `Grep`, `Glob` | `searching` |
+| `WebFetch`, `WebSearch` | `web` |
+| any other, such as a subagent or MCP | `tool` |
+
+Claude Code 2.1.358 writes a line `call-started` when a tool begins. The line of the answer with the same call can come some seconds later, so the server reads both. With several tools at once, we saw `call-started` only for the first one, and the others appear when the answer is written.
+
+While the agent works, and for 3 seconds after, the server looks at its file every second. The step isn't saved. After a restart, `turn` has no kind until the next line that begins a step. Droid and Devin never have a kind. If `hc` doesn't tell the status, the turn is `notKnown`, never stopped.
+
+**The last message** is the beginning of the last text of the user, of the bot or of another bot, in one line of up to 200 characters, without control characters or characters that change the direction. Messages of the app, commands of the terminal and texts received from a room don't count. It is saved in `said`, with the position of the reading or with a new answer.
+
+**An answer not seen** is the last one that ended a turn well, until the page shows it. The page then sends its time to `POST /api/team/bots/ID/seen`. The server keeps the latest time, and never one after the last answer, so a late request brings no mark back and a wrong one hides no future answer. Another conversation takes the mark away, because the page can't show that answer anymore.
+
+A database from before this table opens with every old answer seen and no last message until something new is written. A restored copy forgets both.
+
 ### When the server or the machine stops
 
 A server that restarts usually finds its bots alive, in the middle of a turn. After the machine dies they are gone. The server tells the two apart by looking for the `address` and `created_ms` of each session.
@@ -1435,6 +1461,8 @@ erDiagram
   BOT |o--o{ NOTE : "writes or removes"
   BOT ||--o{ SESSION : "runs in"
   SESSION ||--o| BACKGROUND : "has its work in"
+  BOT ||--o| SAID : "said last in"
+  BOT |o--o{ SAID : "is the author in"
   BOT ||--o{ MODEL_CHANGE : "has its model changed by"
   MODEL_CHANGE |o--o{ MODEL_CHANGE : undoes
   MODEL_CHANGE |o--o{ SESSION : "closes or opens"
@@ -1539,6 +1567,16 @@ erDiagram
     text words "of the agent, up to 200 characters"
     int ended_ms
     int hidden_ms "closed by the user on the page"
+  }
+  SAID {
+    int bot PK
+    text author "self, user or bot. Null when there is no message"
+    int author_bot FK
+    text text "one line, up to 200 characters"
+    int at_ms
+    text answer "the id in the conversation"
+    int answer_ms
+    int seen_ms "the latest answer that the page showed"
   }
   BACKGROUND {
     int session PK
