@@ -494,6 +494,7 @@ body:has(.terminals) {
 }
 
 .terminal {
+  container: terminal / inline-size;
   min-width: 0;
   padding: 6px;
   border: 1px solid var(--line);
@@ -521,12 +522,21 @@ body:has(.terminals) {
   flex: 1;
 }
 
-.terminal header:has(.next) {
-  flex-wrap: wrap;
+.terminal header:has(.next) .details {
+  flex: 1 0 max-content;
 }
 
-.terminal header:has(.next) .details {
-  flex-basis: 180px;
+@container terminal (max-width: 560px) {
+  .terminal header:has(.next) {
+    display: grid;
+    grid-template-columns: minmax(0, auto) minmax(max-content, 1fr) auto;
+  }
+
+  .terminal .next {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
 }
 
 .screen {
