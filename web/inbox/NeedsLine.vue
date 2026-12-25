@@ -79,18 +79,18 @@ watch(() => needs, async (after) => {
   <div ref="root" class="needsPlace" @focusout="left">
     <div v-if="only" class="needsLine">
       <button type="button" class="only" :title="[reasonOf(only), nextText].filter(Boolean).join('\n')" :aria-label="wholeName(only)" @click="emit('open', only)">
-        <BotPicture :bot="only.bot" :size="28" :mark="markOf(only)" /><span class="who">{{ only.shown.bot }}</span><span class="what">{{ only.shown.state }}</span>
+        <BotPicture :bot="only.bot" :size="28" :mark="markOf(only)" :face="markOf(only) ?? 'awake'" /><span class="who">{{ only.shown.bot }}</span><span class="what">{{ only.shown.state }}</span>
       </button>
     </div>
     <div v-else-if="needs.length" class="needsLine">
       <span class="faces">
-        <button v-for="need in picturesOf(needs)" :key="need.bot" type="button" :title="`${need.shown.bot} · ${need.shown.state}`" :aria-label="nameOf(need)" @click="choose(() => emit('open', need))"><BotPicture :bot="need.bot" :size="28" :mark="markOf(need)" /></button>
+        <button v-for="need in picturesOf(needs)" :key="need.bot" type="button" :title="`${need.shown.bot} · ${need.shown.state}`" :aria-label="nameOf(need)" @click="choose(() => emit('open', need))"><BotPicture :bot="need.bot" :size="28" :mark="markOf(need)" :face="markOf(need) ?? 'awake'" /></button>
       </span>
       <button type="button" class="all" :title="nextText" :aria-label="`${needs.length}${text}`" :aria-expanded="isOpen" :aria-controls="isOpen ? id : undefined" @click="isOpen ? close() : show()" @keydown.down.prevent="show"><span>{{ needs.length }}<span class="long">{{ text }}</span></span><Icon name="down" /></button>
     </div>
     <div v-if="isOpen" :id="id" ref="list" class="needsList" role="group" aria-label="Who waits for you" @keydown="press">
       <button v-for="need in needs" :key="need.key" type="button" @click="choose(() => emit('open', need))">
-        <BotPicture :bot="need.bot" :size="36" :mark="markOf(need)" />
+        <BotPicture :bot="need.bot" :size="36" :mark="markOf(need)" :face="markOf(need) ?? 'awake'" />
         <span class="need">
           <span class="needTitle"><span class="whole">{{ need.shown.bot }} · {{ need.shown.state }}</span> <span class="when">{{ shortElapsed(elapsedText(now - need.sinceMilliseconds)) }}</span></span>
           <span v-if="reasonOf(need)" class="reason">{{ reasonOf(need) }}</span>

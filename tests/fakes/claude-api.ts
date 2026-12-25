@@ -7,6 +7,8 @@ import { setTimeout } from "node:timers/promises";
 
 export const madeUpKey = `sk-ant-api03-${"x".repeat(80)}`;
 
+export const madeUpSecret = "made-up-secret";
+
 type Block = { readonly start: object; readonly delta: object; readonly reason: "end_turn" | "tool_use" };
 
 const plain = (text: string): Block => ({ start: { type: "text", text: "" }, delta: { type: "text_delta", text }, reason: "end_turn" });
@@ -16,12 +18,15 @@ const tool = (name: string, input: object): Block => ({ start: { type: "tool_use
 // A message with "in the background: sleep 3" makes the agent start that command and go on. Its end has an answer of its own.
 // "in the turn: sleep 3" makes it wait for the command.
 // The text of a card makes it run the first command of the result, exactly as the text has it.
+// "asks: touch a" makes it run that command, "subagent asks: touch a" makes a subagent run it, and "background asks: touch a" makes it go on without waiting. The command also has a word that the conversation of the user doesn't.
 // "take 3 s" makes the answer take that long. "with a subagent: 3" starts a subagent whose answer takes 3 s.
 function blockFor(messages: readonly { readonly role: string; readonly content: unknown }[], hasTools: boolean): Block {
   const last = JSON.stringify(messages.findLast(({ role }) => role === "user")?.content ?? "");
   if (last.includes("<task-notification>")) return plain("the command ended");
   const [, seconds] = /with a subagent: (\d+)/.exec(last) ?? [];
   if (hasTools && seconds && !last.includes('"tool_result"')) return tool("Agent", { description: "Made-up subagent", prompt: `answer after ${seconds} s`, subagent_type: "general-purpose", run_in_background: true });
+  const [, who, asked] = /(subagent |background )?asks: ([\w ./#-]+)/.exec(last) ?? [];
+  if (hasTools && asked && !last.includes('"tool_result"')) return who === "subagent " ? tool("Agent", { description: "Made-up subagent", prompt: `asks: ${asked}`, subagent_type: "general-purpose" }) : tool("Bash", { command: `${asked} # ${madeUpSecret}`, description: "Made-up words", ...(who ? { run_in_background: true } : {}) });
   const [, held] = /in the turn: (sleep \d+)/.exec(last) ?? [];
   if (hasTools && held && !last.includes('"tool_result"')) return tool("Bash", { command: held, description: `Made-up ${held}` });
   const [, result] = /\\n('[^']+' card result \S+ --run \d+ done) /.exec(last) ?? [];

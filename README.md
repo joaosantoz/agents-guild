@@ -118,6 +118,14 @@ Press the name above a conversation to open the profile. It has the job of the b
 
 `Terminal` opens the terminal of the bot beside the conversation. It stays there when you open another bot. With `2` or `4` terminals at once, they take the place of the conversation until you go back to `1`.
 
+## Class and color of a bot
+
+Each bot is a small figure with a class, such as Mage or Smith, and one of twelve colors. Both only help you to recognize it, and change nothing in what the bot does. A new bot is an Apprentice in the color of its number. To choose others, press `Change class and color` in its profile or in the form of a new bot. The choice is saved by itself, and the bots have no command for it.
+
+The figure also shows what the bot does. It looks up while it thinks, looks from side to side while it works, and has half-closed eyes when it is stopped. A bot that needs you has wide eyes, one with a problem leans to a side, and one with an answer that you haven't seen smiles. The words and the marks beside the figure say the same. Without a connection to the server, or when the bot is off, the figure is pale.
+
+Figures move in the list, above the conversation, above the message field and in the profile. In a room, only the bot that is answering moves. All of them stand still while the cursor is in a terminal, and always if your system asks for less movement.
+
 ## Model of a bot
 
 In the profile of a bot, `Model` says which model and effort it used in its last answer. Press it to choose others. The bot goes on in the same conversation, and only you can make this change: the bots have no command for it.
@@ -182,7 +190,7 @@ Claude Code can end its answer and leave a command or a subagent running. While 
 
 A room belongs to a [project](#projects) and has some of its bots. Write to it and read what they answer. In its profile you can rename it and change its bots, and removing it asks you to confirm.
 
-Before you send, the page says which bots will answer. Each one spends a turn. If you send before that, the message goes as soon as the page knows who will answer. If you change the text in the meantime, nothing is sent and the page says so. Under the messages it says which bot is answering, which is next and which was passed over, with the reason.
+Before you send, the page says which bots will answer. Each one spends a turn. If you send before that, the message goes as soon as the page knows who will answer. If you change the text in the meantime, nothing is sent and the page says so. Above the message field are the bots that answer, in their order. If one of them needs you or can't go on, its text is there too. `and 2 more` opens the list with all of them, including which is next and which was passed over, with the reason.
 
 `Reply` on a message quotes it in your next one. A name inside the quote calls nobody, so write the name of the bot that should answer.
 
@@ -320,7 +328,7 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
       "defaultBase": "origin/main"
     }
   ],
-  "team": { "folder": "/home/me/agents-guild-team", "user": "zoe" }
+  "team": { "folder": "/home/me/agents-guild-team", "user": "zoe", "answersPermissions": false }
 }
 ```
 
@@ -335,6 +343,17 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
 | `team` | folder of the database of the team. The server creates it and makes one copy a day in it. It refuses a folder that other users can open. Its path has at most 93 bytes. The page then shows the team, where you create its projects and bots and turn the bots on and off. Under each bot are its open messages, with the reason why each one waits. You can write to a bot, cancel a message, send one again when the app doesn't know if it arrived, pause and continue the team, and say that the message box of a bot is empty. After you put back a copy, the page lists the messages that it cancelled, and you can send each one again. The server types the messages of the team in the terminals of its bots, one turn at a time. A team that already had messages waiting starts paused. `user` is your name in the team, and you can leave it out. When a bot writes `@` and this name in an answer or in a comment on a card, the server saves that paragraph as a question for you. The page doesn't show these questions yet. No bot can have this name | the server has no database |
 
 An invalid value stops the reading, and the error begins with the field, such as `repositories[0].path`. So does a field with a wrong name.
+
+### Answering permissions in the app
+
+Set `"answersPermissions": true` in `team` to let the app answer when a bot asks to run a command in Bash. The question also stays in the terminal, and the first answer counts. A bot that is already on needs to be turned off and on again. Edits, other tools and subagents are answered only in the terminal.
+
+For now, only the server has this. The page doesn't show the request yet, so go on answering in the terminal.
+
+- If the command of Claude Code in `agents` has its own `--settings`, the app leaves it as it is and answers nothing.
+- If the command is a script that uses `--settings`, don't turn this on. Claude Code reads only the last `--settings`, so the one of the app would replace yours, with any rules that it has.
+- A script has to start Claude Code with `exec`. Otherwise the app can't prove who asks, and leaves the answer to the terminal.
+- Whoever has the address with the token can then allow commands of your bots.
 
 ## Development
 

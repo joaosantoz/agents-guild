@@ -24,13 +24,20 @@
   --bubble: light-dark(#eeeef0, #1b1b1d);
   --chosen: light-dark(#e3e3e6, #262629);
   --on-bot: #121214;
-  --bot-1: light-dark(#ec5b66, #f26d78);
-  --bot-2: light-dark(#47b56c, #62c784);
-  --bot-3: light-dark(#e5a52c, #efb747);
-  --bot-4: light-dark(#5b90f5, #6f9fff);
-  --bot-5: light-dark(#a37df0, #ae8bf6);
-  --bot-6: light-dark(#30b3a9, #4cc6bc);
-  --bot-7: light-dark(#ea78b0, #f28fc0);
+  --shine: #ffffff;
+  --edge: light-dark(#0000001a, #ffffff1a);
+  --bot-red: light-dark(#ec5b66, #f26d78);
+  --bot-orange: light-dark(#ee7a3a, #f58a4e);
+  --bot-yellow: light-dark(#e5a52c, #efb747);
+  --bot-lime: light-dark(#9dbb3c, #b4cf56);
+  --bot-green: light-dark(#47b56c, #62c784);
+  --bot-teal: light-dark(#30b3a9, #4cc6bc);
+  --bot-blue: light-dark(#5b90f5, #6f9fff);
+  --bot-violet: light-dark(#a37df0, #ae8bf6);
+  --bot-pink: light-dark(#ea78b0, #f28fc0);
+  --bot-brown: light-dark(#b08457, #bf946c);
+  --bot-chalk: light-dark(#ddd6c7, #ece7dc);
+  --bot-stone: light-dark(#959ba7, #a3a8b3);
 }
 
 html,
@@ -2222,19 +2229,98 @@ button.listRow.last {
   height: var(--size);
 }
 
-.picture > svg:first-child {
+.picture > .plain {
   display: block;
   width: 100%;
   height: 100%;
+  fill: var(--bot);
+  opacity: 0.3;
+}
+
+.picture.hasFailed > .plain {
+  opacity: 1;
+}
+
+.picture > .plain ellipse {
   fill: var(--on-bot);
 }
 
-.picture .body {
-  fill: var(--bot);
+/* The drawing is 5% bigger than its place, so that a hat has room. */
+.figure {
+  position: absolute;
+  inset: -2.5%;
+  transform-origin: 50% 88.7%;
+  transition: transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.picture.isOff > svg {
+.figure > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.figure > .hat {
+  transform-origin: 50% 35.1%;
+  transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.eyes {
+  position: absolute;
+  inset: 2.38%;
+  width: 95.24%;
+  height: 95.24%;
+  overflow: visible;
+  transform-origin: var(--eyes-x) var(--eyes-y);
+  transition: transform 400ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.is-works .eyes {
+  transition-duration: 280ms;
+}
+
+.eyes path {
+  fill: none;
+  stroke: var(--on-bot);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lid {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.lid > .shine {
+  fill: var(--shine);
+  opacity: 0.82;
+}
+
+.is-stopped .lid {
+  transform: scaleY(0.3);
+}
+
+.is-asks .lid {
+  transform: scale(1.22);
+}
+
+.is-problem:not(.isStraight) .figure {
+  rotate: -9deg;
+}
+
+.is-problem:not(.isStraight) .hat {
+  rotate: 12deg;
+  translate: 6.25%;
+}
+
+.picture:is(.is-off, .is-unknown) > .figure,
+.picture.hasFailed:is(.is-off, .is-unknown) > .plain {
   opacity: 0.5;
+}
+
+.picture:not(.isMoving) :is(.figure, .hat, .eyes) {
+  transition: none;
 }
 
 .picture.ofRoom .picture {
@@ -2289,10 +2375,17 @@ button.listRow.last {
   stroke-width: 3.4;
 }
 
-.big .picture > .mark {
-  right: 6px;
-  bottom: 8px;
-  scale: 1.6;
+.isBig > .mark {
+  right: -4px;
+  bottom: -4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+}
+
+.isBig > .mark.problem {
+  border-radius: 5px;
+  line-height: 14px;
 }
 
 .rowBox {
@@ -2752,15 +2845,6 @@ button.cap {
   margin-top: 4px;
 }
 
-.roomPanel .entry {
-  margin-top: 14px;
-}
-
-.roomPanel .entry.reply {
-  padding-left: 12px;
-  border-left: 2px solid var(--line);
-}
-
 .day,
 .newLine {
   align-self: center;
@@ -2800,7 +2884,7 @@ button.cap {
   max-width: 100%;
 }
 
-.said .who {
+.said > .who {
   margin: 0 0 3px 16px;
 }
 
@@ -2834,6 +2918,11 @@ button.cap {
   background: var(--bot);
 }
 
+/* In light, this color is close to the one of the page. */
+.ofChalk :is(.said.user, .waitingOne.hasArrived) .bubble {
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+
 .said.user .bubble :is(.details, .quoted),
 .said.user .bubble .link {
   color: inherit;
@@ -2856,6 +2945,212 @@ button.cap {
 .said.user > .state {
   margin-top: 5px;
   text-align: right;
+}
+
+/* What the user writes in a room is gray, and `--bot` is in the element. */
+.roomPanel {
+  --on-bot: var(--text);
+}
+
+.roomPanel .bubble ::selection {
+  color: var(--page);
+  background: var(--text);
+}
+
+.empty.inRoom {
+  align-self: center;
+}
+
+.inRoom:not(.user, .empty) {
+  position: relative;
+  padding-left: 40px;
+}
+
+.inRoom > .picture {
+  position: absolute;
+  top: 27px;
+  left: 0;
+}
+
+.inRoom > .name {
+  margin: 0 0 3px 16px;
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.inRoom > .name strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.bubble .leftWork {
+  margin: 8px 0 0;
+}
+
+.called {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin: 4px 16px 0;
+  padding: 0;
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 20px;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.said.user .called {
+  width: fit-content;
+  max-width: min(448px, 100% - 32px);
+  margin-left: auto;
+}
+
+.called > li {
+  min-width: 0;
+}
+
+.called > .problem {
+  flex: 1 0 100%;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.called button {
+  min-height: 26px;
+  margin: 2px 0;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+/* It keeps its height also when it is empty, so the field stays when a bot begins or ends. */
+.roomQueue {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 54px;
+  padding: 4px 8px 4px 12px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.roomQueue .faces {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+}
+
+.roomQueue .faces > .picture:has(> .mark) {
+  margin-right: 5px;
+}
+
+.roomQueue .texts {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.roomQueue .turn {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  align-items: baseline;
+}
+
+.roomQueue .turn > span {
+  min-width: 0;
+}
+
+.roomQueue .turn .link {
+  flex: none;
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+.roomQueue .need {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.roomQueue .need > span:last-child {
+  min-width: 0;
+}
+
+.roomQueue .need > .mark {
+  position: static;
+  flex: none;
+  margin-top: 1px;
+}
+
+.willAnswer {
+  color: var(--quiet);
+}
+
+.queueList {
+  position: absolute;
+  z-index: 3;
+  bottom: calc(100% + 4px);
+  left: 0;
+  box-sizing: border-box;
+  width: min(400px, 100%);
+  max-height: min(50vh, 360px);
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  border-radius: 16px;
+  background: var(--float);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 12px 32px -8px var(--shadow);
+  list-style: none;
+}
+
+.queueList > li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 40px;
+  padding: 2px 8px;
+}
+
+.queueList > li > span:last-child {
+  min-width: 0;
+}
+
+@container main (max-width: 560px) {
+  .inRoom:not(.user, .empty) {
+    padding-left: 0;
+  }
+
+  .inRoom > .picture {
+    top: 0;
+    scale: calc(22 / 30);
+    transform-origin: 0 0;
+  }
+
+  .inRoom > .name {
+    min-height: 22px;
+    margin: 0 0 4px 30px;
+    line-height: 22px;
+  }
+
+  .roomQueue {
+    padding-left: 4px;
+  }
+
+  .roomQueue .faces > .picture:nth-child(n + 2) {
+    display: none;
+  }
+
+  .roomQueue .texts {
+    padding: 2px 0;
+  }
 }
 
 .bubble .quoted {
@@ -3111,7 +3406,7 @@ button.cap {
   font-variant-numeric: tabular-nums;
 }
 
-.isLost .stand {
+.isLost :is(.stand, .roomQueue) {
   opacity: 0.55;
 }
 
@@ -3133,15 +3428,6 @@ button.cap {
 
 .foot .quoteLine {
   margin-bottom: 8px;
-}
-
-.roomComposer {
-  margin-top: 8px;
-}
-
-/* The line keeps its height also when it is empty, so the field stays while the text changes. */
-.roomComposer .calls {
-  min-height: 20px;
 }
 
 .write {
@@ -3189,11 +3475,6 @@ button.cap {
   padding: 0;
   color: var(--on-bot);
   background: var(--bot, var(--text));
-}
-
-.roomPanel .write .send:not(:disabled) {
-  color: var(--text);
-  background: var(--on);
 }
 
 .write .send:disabled {
@@ -3260,6 +3541,187 @@ button.cap {
   line-height: 26px;
 }
 
+.lookChoice {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.lookChoice > summary {
+  width: max-content;
+  height: 34px;
+  margin: 0 auto;
+  padding: 0 13px;
+  border-radius: 17px;
+  background: var(--control);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 34px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.lookChoice > summary::-webkit-details-marker {
+  display: none;
+}
+
+@media (hover: hover) {
+  .lookChoice > summary:hover {
+    background: var(--hover);
+  }
+
+  .classes > label:not(:has(:checked)):hover {
+    background: color-mix(in srgb, var(--chosen) 50%, transparent);
+  }
+
+  .lookChoice > fieldset:disabled .classes > label:hover:not(:has(:checked)) {
+    background: none;
+  }
+}
+
+.lookChoice > fieldset {
+  display: block;
+  max-width: 360px;
+  margin: 20px auto 0;
+  padding: 0;
+  border: 0;
+  text-align: center;
+}
+
+.lookChoice > fieldset:disabled {
+  opacity: 0.45;
+}
+
+.lookChoice legend {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.classes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.colors {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px 0;
+  justify-items: center;
+}
+
+.lookChoice label {
+  position: relative;
+  display: block;
+  cursor: pointer;
+}
+
+.classes > label {
+  padding: 8px 2px;
+  border-radius: 14px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+  text-align: center;
+}
+
+.classes > label > .picture {
+  display: block;
+  margin: 0 auto 4px;
+}
+
+.classes > label:has(:checked) {
+  background: var(--chosen);
+  font-weight: 600;
+}
+
+.colors > label {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 17px;
+  color: var(--on-bot);
+  background: var(--bot);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+
+.colors > label:has(:checked) {
+  box-shadow:
+    0 0 0 2px var(--page),
+    0 0 0 4px var(--text);
+}
+
+.lookChoice input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.lookChoice label:has(:focus-visible) {
+  outline: 2px solid var(--text);
+  outline-offset: 5px;
+}
+
+.classes > label:has(:focus-visible) {
+  outline-offset: -2px;
+}
+
+.lookChoice :disabled,
+.lookChoice > fieldset:disabled label {
+  cursor: default;
+}
+
+.lookChoice > .problem {
+  margin-top: 12px;
+}
+
+.lookChoice > .problem .link {
+  font-size: 13px;
+}
+
+/* The button is beside the picture, and the groups begin below it, with the fields of the form. */
+.newLook {
+  position: relative;
+  min-height: 52px;
+  margin-top: 14px;
+}
+
+.newLook > .picture {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.newLook > .lookChoice {
+  margin-top: 0;
+  padding-top: 9px;
+}
+
+.newLook > .lookChoice > summary {
+  margin: 0 0 0 64px;
+}
+
+.newLook > .lookChoice > fieldset {
+  margin-left: 0;
+}
+
+.newLook > .lookChoice > summary + fieldset {
+  margin-top: 29px;
+}
+
+.newLook legend {
+  text-align: left;
+}
+
 .profile .actions {
   gap: 6px;
   justify-content: center;
@@ -3290,7 +3752,7 @@ button.cap {
   flex-direction: row;
   gap: 10px;
   align-items: center;
-  min-height: 32px;
+  min-height: 40px;
   font-weight: 400;
 }
 

@@ -164,7 +164,7 @@ test("a later text says that it continues an earlier answer, and its quote leads
   await openRow(page, "plans");
   const articles = messagesOf(page, "plans").getByRole("article");
   const later = articles.filter({ hasText: "The tests passed." });
-  await expect(later).toContainText(/^maple · .+ · Continues its earlier answer/);
+  await expect(later).toContainText(/^maple · Continues its earlier answer/);
   await expect(page.getByText("Continues its earlier answer")).toHaveCount(1);
   const first = articles.filter({ hasText: "The tests are running." }).first();
   await expect(first).not.toBeInViewport();

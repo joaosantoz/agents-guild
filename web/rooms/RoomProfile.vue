@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 import type { RoomView } from "../../contract/rooms.ts";
 import type { BotView } from "../../contract/team.ts";
+import BotPicture from "../list/BotPicture.vue";
 import RoomPicture from "../list/RoomPicture.vue";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import type { RoomRequests, Sent } from "./requests.ts";
@@ -61,6 +62,7 @@ async function toggle(bot: number, box: HTMLInputElement): Promise<void> {
   <div class="part">
     <label v-for="bot in projectBots" :key="bot.id" class="member">
       <input type="checkbox" :checked="room.members.includes(bot.id)" @change="toggle(bot.id, $event.target as HTMLInputElement)" />
+      <BotPicture :bot="bot.id" :size="26" />
       {{ bot.name }}{{ bot.state.kind === "off" ? " (off)" : "" }}
     </label>
     <p v-if="!projectBots.length" class="details">This project has no bots.</p>
