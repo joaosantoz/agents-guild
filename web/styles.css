@@ -313,7 +313,8 @@ h3 {
 .error::before,
 .didNotStart::before,
 .failed::before,
-.notSent > span::before {
+.notSent > span::before,
+.change.alert p::before {
   content: "!" / "";
   display: inline-block;
   box-sizing: border-box;
@@ -2693,6 +2694,102 @@ button.cap {
 
 .facts > div + div {
   border-top: 1px solid var(--line);
+}
+
+.facts > .modelRow {
+  display: block;
+  padding: 0;
+}
+
+.facts .modelRow dd {
+  color: inherit;
+  text-align: left;
+}
+
+.modelButton {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 42px;
+  padding: 11px 34px 11px 14px;
+  border-radius: 0;
+  background: none;
+  font-size: 13px;
+  font-weight: 400;
+  text-align: left;
+  position: relative;
+}
+
+.modelButton .used {
+  color: var(--quiet);
+  overflow-wrap: anywhere;
+}
+
+.modelButton svg {
+  position: absolute;
+  right: 12px;
+}
+
+.modelRow .change,
+.modelRow .problem {
+  margin: 0;
+  padding: 0 14px 11px;
+}
+
+.modelNotice {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--control);
+  font-size: 13px;
+}
+
+.modelNotice .problem {
+  margin: 6px 0 0;
+}
+
+.change {
+  color: var(--quiet);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.change.active,
+.change.review,
+.change.alert {
+  font-weight: 600;
+}
+
+.change.review,
+.change.alert {
+  color: var(--text);
+}
+
+.change .name {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.change .link {
+  margin: 4px 14px 0 0;
+  font-size: 13px;
+}
+
+.plan,
+.unread,
+.before {
+  margin-top: 14px;
+}
+
+.plan > * + * {
+  margin-top: 6px;
+}
+
+.plan .lost {
+  font-size: 13px;
 }
 
 .facts dt {

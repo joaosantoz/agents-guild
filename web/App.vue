@@ -463,7 +463,7 @@ onUnmounted(() => {
         <p v-else-if="middle.kind === 'form'" class="cap"><Icon name="plus" /><span class="cut">{{ formTitle(middle.form) }}</span></p>
         <div class="atEnd">
           <button v-if="middle.kind !== 'conversation'" type="button" class="round" :aria-label="openedName === null ? 'Close' : `Close and go back to ${openedName}`" title="Close" @click="goTo({ kind: 'conversation' })"><Icon name="close" /></button>
-          <button v-else-if="ownTerminal && !isOwnTerminalOpen" ref="terminalButton" type="button" class="named" :aria-label="`Open the terminal of ${openedName}`" title="Terminal" :disabled="!ownTerminal.isReachable" @click="openTerminal(ownTerminal)"><Icon name="terminal" /><span>Terminal</span></button>
+          <button v-else-if="ownTerminal && !isOwnTerminalOpen && openedBot?.model.change?.kind !== 'changing'" ref="terminalButton" type="button" class="named" :aria-label="`Open the terminal of ${openedName}`" title="Terminal" :disabled="!ownTerminal.isReachable" @click="openTerminal(ownTerminal)"><Icon name="terminal" /><span>Terminal</span></button>
         </div>
       </div>
       <KeepAlive :max="mostKeptConversations">
