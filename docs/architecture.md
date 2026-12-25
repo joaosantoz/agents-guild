@@ -714,7 +714,7 @@ The conversation gives the number of a reply only when a delivery outside a room
 
 A bot runs `bin/team` in its terminal, and the command sends one request to `team.sock`. This is HTTP over a Unix socket, in a server apart from the one of the page: it has no token and none of the routes of the page.
 
-- **The server decides who is calling.** The command sends the number of its own process. The server asks `hc` for the program of each terminal with an open session, and `ps` for the parents of that process. The nearest parent that is one of these programs gives the bot. The `created_ms` of the terminal has to be the one saved in the session, so an address that `hc` used again proves nothing.
+- **The server decides who is calling.** The command sends the number of its own process. The server asks `hc` for the program of each terminal with an open session, and `ps` for the parents of that process. The nearest parent that is one of these programs gives the bot. The `created_ms` of the terminal has to be the one saved in the session, so an address that `hc` used again proves nothing. If a bot opens another `hc`, what runs in it speaks as this bot only until the new `hc` separates itself from the command that opened it.
 - **In doubt, it refuses.** If `hc` or `ps` doesn't answer, nothing is saved. A process that is still alive after its terminal ended has no such parent, so it is refused too.
 - **This prevents mistakes, and doesn't stop a program that lies.** The number comes from the caller. Any program of the same user can send the number of another process and write as that bot.
 - The author is always the bot of the session. No request can say "user".
