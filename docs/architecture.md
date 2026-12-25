@@ -539,7 +539,7 @@ And on macOS?
 - **The text of the quote is made in the claim,** with the name that its author has at that moment. A removed bot keeps its name and gets `removed="yes"`. In a direct message the exact quote is saved with the mark, so the page can take it out and compare the rest with the message.
 - **The message keeps the number of the quote,** so "Send again" and a message sent again after a restored copy carry it too. A repeated request has to quote the same message.
 - A quote has at most 2,000 characters, and less if the message leaves less space in the 100,000 bytes. When it is cut, `cut` says how many characters were left out. A message that leaves no space for a quote is refused before it is saved.
-- For each message with a quote, the page receives the author, with the name of now, and the first 200 characters. One reading brings all the quotes of a page of messages.
+- For each message with a quote, the page receives the number of the quoted message, the author, with the name of now, and the first 200 characters. One reading brings all the quotes of a page of messages.
 - **In a room, the quote goes inside the `<guild-message>` that replies.** Every bot that receives this message receives the quote, including one that entered the room after the quoted message. When both don't fit, the quote is cut before the message.
 - A name inside the quote calls nobody, because the calls are read only from the message. The text of the quote is escaped like the one of a message, so it can't close its own mark or imitate a delivery.
 
@@ -873,6 +873,7 @@ The page makes the notices of the system with the `Notification` of the browser,
 
 - **A stop asked by the user has a line only while another message waits for the message box that it holds.** Saying that the box is empty closes it for good. Stop on the page and Esc in the terminal count the same.
 - **An interrupted message between two bots has no line**, because its author gets a notice from the app. Nobody gets that notice in a room, so a call interrupted there does have one.
+- **A message that failed or was interrupted in a room has its number in the room,** so the page can open the room at that message. In a conversation the number is null.
 - **Messages that the user gave up on, or whose bot was removed, have no line.**
 - **Without `hc`, open questions can't be checked.** The ones seen before stay, with `isKnown: false`. After a restart without `hc` there are none to keep, and `areQuestionsKnown: false` says that the list may lack some.
 
