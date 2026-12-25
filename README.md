@@ -194,6 +194,16 @@ Before you send, the page says which bots will answer. Each one spends a turn. I
 
 `Reply` on a message quotes it in your next one. A name inside the quote calls nobody, so write the name of the bot that should answer.
 
+### Threads
+
+`Reply in thread` on a message opens a thread in the place of the room, for answers that you want to keep apart from it. The arrow at the top goes back. What is written in a thread doesn't appear in the room: the message only gets a line with the number of replies and the time of the last one. That line also says if there is something new and if a bot asks you, didn't answer, is answering or waits.
+
+A bot called in a thread receives the first message and what it hasn't seen of that thread, and nothing else of the room. The page says so before you send. Without a name, your message calls the last bot that wrote in the thread, or the author of the first message while no bot has.
+
+Only you can open a thread. When the turn of a bot began in one, `team room write` writes there, and `team room write --in-room` writes in the room.
+
+### Calls and the messages of a bot
+
 Each message shows the calls it made. A turn that failed has a `Call again` button. When bots call each other too many times in a row, the next call isn't made, and its line has a button to make it.
 
 A bot can also write in its rooms by itself, with `team room write` in its terminal. It calls the bots whose `@name` it writes, and only you can call `@everyone`. A message without a name wakes nobody: each bot reads it the next time that it is called in the room. These calls count in the same limit. If the app can't tell which message began the turn of the bot, such as when you type in its terminal, the message enters the room without calling anyone, and you can make the call with the button.

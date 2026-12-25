@@ -7,7 +7,7 @@ import { memory } from "./memory-storage.ts";
 
 const day = 24 * 60 * 60 * 1000;
 const owner = { team: "one", kind: "bot", id: 1 } as const;
-type Changes = { readonly team?: string; readonly kind?: "bot" | "room"; readonly id?: number };
+type Changes = { readonly team?: string; readonly kind?: "bot" | "room" | "thread"; readonly id?: number };
 const open = (storage: Storage, changes: Changes = {}, now = 0) => {
   const kept: boolean[] = [];
   return { ...keptDraft({ ...owner, ...changes }, () => storage, () => now, (isKept) => kept.push(isKept)), kept };
@@ -107,6 +107,16 @@ test("the text of a removed bot or room goes away, and one of another team only 
   dropOldDrafts({ team: "one", bots: [1], rooms: [2] }, () => storage, 30 * day + 1);
   assert.deepEqual(shown(), [true, false, false, true, false, true]);
   assert.deepEqual([storage.getItem("agents-guild.seen.t1 1"), storage.getItem("agents-guild.room-draft.1")], ["4", null]);
+});
+
+test("the text of a thread is its own, and goes away only after 30 days without a change", () => {
+  const storage = memory();
+  open(storage, { kind: "thread", id: 1 }).keep(typed("Example"));
+  assert.deepEqual([textIn(storage, { kind: "thread", id: 1 }), textIn(storage, { kind: "room", id: 1 })], ["Example", ""]);
+  dropOldDrafts({ team: "one", bots: [], rooms: [] }, () => storage, 30 * day);
+  assert.equal(textIn(storage, { kind: "thread", id: 1 }), "Example");
+  dropOldDrafts({ team: "one", bots: [], rooms: [] }, () => storage, 30 * day + 1);
+  assert.equal(textIn(storage, { kind: "thread", id: 1 }), "");
 });
 
 test("the text of a terminal belongs to its address and creation time, and goes away after 30 days without a change", () => {

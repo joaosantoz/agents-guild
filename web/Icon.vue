@@ -2,6 +2,7 @@
 const paths = {
   board: "M5 5h3v14H5zM10.5 5h3v9h-3zM16 5h3v5h-3z",
   check: "M5 13l4.5 4.5L19 7",
+  back: "M19 12H5M11 6l-6 6 6 6",
   close: "M7 7l10 10M17 7L7 17",
   down: "M6 9l6 6 6-6",
   forward: "M9 5l7 7-7 7",

@@ -15,7 +15,7 @@ import { callAgainAfterWarning, closeCall, closeMessage, closeMessages, repeatAf
 
 export const mostItems = 10;
 
-export type Place = { readonly kind: "conversation"; readonly bot: number; readonly target: Target | null; readonly isToAnswer?: true } | { readonly kind: "card"; readonly project: number; readonly number: number; readonly isToAnswer?: true } | { readonly kind: "room"; readonly room: number; readonly message: number } | { readonly kind: "terminal"; readonly address: string };
+export type Place = { readonly kind: "conversation"; readonly bot: number; readonly target: Target | null; readonly isToAnswer?: true } | { readonly kind: "card"; readonly project: number; readonly number: number; readonly isToAnswer?: true } | { readonly kind: "room"; readonly room: number; readonly thread?: number; readonly message: number } | { readonly kind: "terminal"; readonly address: string };
 
 export type Action = {
   readonly text: string;
@@ -53,14 +53,21 @@ const at = (address: string | null) => (address === null ? {} : ({ place: { kind
 const simple = (text: string, label: string, send: Action["send"]): Action => ({ text, label, question: null, send });
 
 // A room that was removed has no place to open.
-function placeOfEnded({ room, message }: Ended, { rooms }: Known): Pick<Item, "place" | "placeText"> {
+function placeOfEnded({ room, thread, message }: Ended, { rooms }: Known): Pick<Item, "place" | "placeText"> {
   const own = rooms.find(({ id }) => id === room);
-  return own && message !== null ? { place: { kind: "room", room: own.id, message }, placeText: `Open ${own.name}` } : { place: null, placeText: "" };
+  return own && message !== null ? placeInRoom(own, { thread, message }) : { place: null, placeText: "" };
 }
 
+function placeInRoom(room: { readonly id: number; readonly name: string }, { thread, message }: { readonly thread?: number | undefined; readonly message: number }): { readonly place: Place; readonly placeText: string } {
+  if (thread === undefined) return { place: { kind: "room", room: room.id, message }, placeText: `Open ${room.name}` };
+  return { place: { kind: "room", room: room.id, thread, message }, placeText: "Open thread" };
+}
+
+const whereIn = (room: number, thread: number | undefined, known: Known): string => `${thread === undefined ? "" : "a thread of "}${roomName(room, known)}`;
+
 function endedItem(ended: Ended, bot: BotView, what: string, known: Known): Item {
-  const { delivery, room, reason, text } = ended;
-  const place = room === null ? "" : ` in ${roomName(room, known)}`;
+  const { delivery, room, thread, reason, text } = ended;
+  const place = room === null ? "" : ` in ${whereIn(room, thread, known)}`;
   const again = room === null ? { text: "Send again…", title: `Send this message to ${bot.name} again?`, action: "Send again", send: repeatAfterWarning } : { text: "Call again…", title: `Call ${bot.name} again${place}?`, action: "Call again", send: callAgainAfterWarning };
   return {
     key: `ended ${delivery}`,
@@ -98,7 +105,7 @@ const roomName = (room: number, { rooms }: Known): string => rooms.find(({ id })
 
 function placeOfCall({ place }: Line<"asks">, bot: BotView, known: Known): { readonly state: string } & Pick<Shown, "place" | "placeText"> {
   if (place.kind === "chat") return { state: "Asks you", ...conversationOf(bot.id, { delivery: place.delivery, what: "answer" }) };
-  if (place.kind === "room") return { state: `Asks you in ${roomName(place.room, known)}`, place: { kind: "room", room: place.room, message: place.message }, placeText: `Open ${roomName(place.room, known)}` };
+  if (place.kind === "room") return { state: `Asks you in ${whereIn(place.room, place.thread, known)}`, ...placeInRoom({ id: place.room, name: roomName(place.room, known) }, place) };
   return placeOnCard(place.number, bot, known);
 }
 

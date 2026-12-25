@@ -23,6 +23,13 @@ test("a line is in the open conversation when it leads there or to the terminal 
   assert.deepEqual([isIn(need("a", 1), ofBot(2)), isIn(need("a", 1, room), { kind: "room", id: 8 }), isIn(need("a", 1), null)], [false, false, false]);
 });
 
+test("a line of a thread is in that thread, and not in its room or in another thread", () => {
+  const inThread: Place = { kind: "room", room: 7, thread: 40, message: 41 };
+  const open = [{}, { thread: null }, { thread: 40 }, { thread: 30 }].map((thread) => ({ kind: "room", id: 7, ...thread }) as const);
+  assert.deepEqual(open.map((one) => isIn(need("a", 1, inThread), one)), [false, false, true, false]);
+  assert.deepEqual(open.map((one) => isIn(need("a", 1, room), one)), [true, true, false, false]);
+});
+
 test("a line about a terminal opens the conversation of its bot, and a place that left opens the Inbox", () => {
   const exists = { bots: [{ id: 1 }], rooms: [{ id: 7 }] };
   const of = (one: Need, known = exists, isOpen = true) => destinationOf(one, known, () => isOpen);
