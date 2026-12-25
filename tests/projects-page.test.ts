@@ -11,7 +11,7 @@ import { memory } from "./memory-storage.ts";
 const team = (...ids: readonly number[]) => ({ id: "team", projects: ids.map((id) => ({ id })) });
 const bots = [{ id: 1, project: 1 }, { id: 2, project: 2 }];
 const rooms = [{ id: 7, project: 1, lastMessage: 1 }, { id: 8, project: 2, lastMessage: 1 }];
-const failure = (delivery: number, room: number | null) => ({ delivery, room, reason: "why", text: "text" });
+const failure = (delivery: number, room: number | null) => ({ delivery, room, message: null, reason: "why", text: "text" });
 const question = (bot: number): InboxLineView => ({ kind: "question", bot, sinceMilliseconds: 0, address: `t${bot}`, isKnown: true });
 const failed = (bot: number): InboxLineView => ({ kind: "failed", bot, sinceMilliseconds: 0, failures: [failure(1, null), failure(2, 7)], lastFailureAtMilliseconds: null });
 const inbox = (...lines: readonly InboxLineView[]) => ({ lines, areQuestionsKnown: true, botsWithNameOfUser: [] });
