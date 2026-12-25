@@ -40,6 +40,7 @@ export function createWorkStore(database: DatabaseSync): WorkStore {
       endedAtMilliseconds,
       question: { number: Number(row["version"]), text: textOrNull(row["question_text"]), askedAtMilliseconds: Number(row["asked_ms"]), hasNewerResult: endedAtMilliseconds === null && hasWaitingResult(database, run) },
       receivedAtMilliseconds: Number(row["received_ms"]),
+      hadCheckAtStart: row["check_at_start"] !== null,
       check: typeof row["last_check"] === "number" ? checkRunOf(row["last_check"]) : null,
       last: {
         delivery: Number(row["last_id"]),

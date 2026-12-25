@@ -107,6 +107,34 @@ test("a card that the user takes out of Doing before its Check passes keeps the 
   assert.equal(world.of("closedByMove").text, "It works");
 });
 
+// The user takes the card out of Doing while the bot works, and then the bot says done, so no command runs for that result.
+async function doneAway(world: Awaited<ReturnType<typeof seen>>, place: "todo" | "done") {
+  world.ask({ kind: "move", place, before: null });
+  world.gives("done", "Now it works");
+  await world.ends(complete);
+  world.checks().look();
+}
+
+test("a done given out of Doing after a returned failure has the new result, and not the old failure", async (context) => {
+  const inDone = await seen(context);
+  await inDone.failsAndReturns(1);
+  await doneAway(inDone, "done");
+  assert.deepEqual([inDone.of("doneWithoutCheck").result, inDone.line()], ["Now it works", { kind: "doneWithoutCheck" }]);
+  const inTodo = await seen(context);
+  await inTodo.failsAndReturns(1);
+  await doneAway(inTodo, "todo");
+  assert.deepEqual([inTodo.of("done").result, inTodo.line(), inTodo.checkStates().length], ["Now it works", { kind: "done", result: "Now it works" }, 1]);
+});
+
+test("a done given out of Doing before any command ran is marked in Done too", async (context) => {
+  const inDone = await seen(context);
+  await doneAway(inDone, "done");
+  assert.equal(inDone.of("doneWithoutCheck").result, "Now it works");
+  const inTodo = await seen(context);
+  await doneAway(inTodo, "todo");
+  assert.equal(inTodo.of("done").result, "Now it works");
+});
+
 test("a card with a Check that never ran is marked in Done, only in its line", async (context) => {
   const world = await seen(context);
   const { board } = world.team();

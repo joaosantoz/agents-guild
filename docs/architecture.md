@@ -1163,7 +1163,7 @@ A run with [a Check](#when-a-check-runs) has states of its own. `core/team/check
 | `afterFailedCheck` | the failure went to the bot. `now` has the state of the bot, from the table above |
 | `checkFailed`, `checkCut`, `checkStopped`, `checkDidNotRun` | the user has to decide |
 | `donePassed` | the command passed |
-| `doneWithoutCheck` | the user moved the card to Done before the command passed. A card with a Check that never ran has it only in its line of the board |
+| `doneWithoutCheck` | the user moved the card to Done before the command passed, also when the bot says `done` after that. In another column, that `done` is only `done`. A card with a Check that never ran has it only in its line of the board |
 
 `mayBeOpen` says that the command began and the server doesn't know that everything it opened has ended. The output is only in the open card. The page shows these states in the card and in its line, and has no text for the others yet.
 

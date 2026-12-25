@@ -19,6 +19,7 @@ export type SavedWork = {
   readonly endedAtMilliseconds: number | null;
   readonly question: { readonly number: number; readonly text: string | null; readonly askedAtMilliseconds: number; readonly hasNewerResult: boolean };
   readonly receivedAtMilliseconds: number;
+  readonly hadCheckAtStart: boolean;
   readonly check: SavedCheckRun | null;
   readonly last: { readonly delivery: number; readonly part: RunPart; readonly state: DeliveryState; readonly session: number | null; readonly sentAtMilliseconds: number; readonly endedAtMilliseconds: number };
 };

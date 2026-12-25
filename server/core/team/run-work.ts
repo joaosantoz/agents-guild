@@ -25,8 +25,9 @@ function stateWithCheck(saved: SavedWork, viewOf: ViewOfBackground, sight: Check
   return check.wasReturned ? afterFailedCheck(check, openStateOf(saved, viewOf)) : stateOfCheckRun(check, sight);
 }
 
-function endStateOf({ state, result, reason, question, place, check }: SavedWork, endedAtMilliseconds: number, sight: CheckSight) {
-  if (state === "done" && check) return { ...stateOfCheckRun(check, sight), endedAtMilliseconds };
+function endStateOf({ state, result, reason, question, place, hadCheckAtStart, check }: SavedWork, endedAtMilliseconds: number, sight: CheckSight) {
+  if (state === "done" && check?.how?.state === "passed") return stateOfCheckRun(check, sight);
+  if (state === "done" && hadCheckAtStart && place === "done") return { kind: "doneWithoutCheck", endedAtMilliseconds, result: result ?? "" } as const;
   if (reason === runReasons.checkLeft && place === "done") return { kind: "doneWithoutCheck", endedAtMilliseconds, result: check?.result ?? "" } as const;
   if (state === "done") return { kind: "done", endedAtMilliseconds, result } as const;
   if (state === "failed") return { kind: "failed", endedAtMilliseconds, reason: reason ?? "" } as const;
