@@ -2,6 +2,7 @@ import { type Delivery, reasonTexts } from "../ports/deliveries.ts";
 import { type OpenRun, type RunEnd, type RunRules, runCancelledByUser, runReasons } from "../ports/runs.ts";
 
 export function endWhenCardLeaves(run: OpenRun | null): RunEnd | null {
+  if (run && run.check !== null) return { state: "cancelled", reason: runReasons.checkLeft, by: "user" };
   if (run?.needsUser) return { state: "cancelled", reason: runReasons.questionClosed, by: "user" };
   return run?.isWaiting ? runCancelledByUser : null;
 }

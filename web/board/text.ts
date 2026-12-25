@@ -1,4 +1,5 @@
-import { type CardAuthor, type CardChangeView, type CardPlace, closedQuestion } from "../../contract/board.ts";
+import { type CardAuthor, type CardChangeView, type CardPlace, closedQuestion, leftBeforeCheck, startedAgain } from "../../contract/board.ts";
+import { mostCheckFailures } from "../../contract/checks.ts";
 
 export type Names = (bot: number) => string;
 
@@ -36,6 +37,7 @@ const actions: Readonly<Record<CardChangeView["field"], (change: CardChangeView,
   epic: ({ previous, value }) => epicText(previous, value),
   run: () => "ended the run",
   check: ({ value }) => (value === null ? "removed the Check" : `saved the Check: ${value}`),
+  check_run: () => "ended the Check",
   epic_removed: ({ previous }) => `removed the epic ${previous}, and this card left it`,
 };
 
@@ -47,7 +49,17 @@ function runText({ value, reason, author, runBot = 0 }: CardChangeView, botName:
   if (value === "not finished" && author.kind === "app") return `The run of ${bot} ended without a result`;
   if (value !== "cancelled" && value !== "interrupted") return `${bot} gave a result: ${value}`;
   if (author.kind !== "user") return `The run of ${bot} was ${value}`;
-  return reason === closedQuestion ? `You closed the question of ${bot}` : "You cancelled the run";
+  const closed: Readonly<Record<string, string>> = { [closedQuestion]: `You closed the question of ${bot}`, [leftBeforeCheck]: `You took it out of Doing before the Check of ${bot} passed`, [startedAgain]: "You started it again" };
+  return closed[reason ?? ""] ?? "You cancelled the run";
 }
 
-export const changeText = (change: CardChangeView, botName: Names): string => change.field === "run" ? runText(change, botName) : `${authorName(change.author, botName)} ${actions[change.field](change, botName)}`;
+function checkText({ previous, value }: CardChangeView): string {
+  if (value === "failed") return previous === null ? "The Check failed" : `The Check failed, ${previous} of ${mostCheckFailures}`;
+  const texts: Readonly<Record<string, string>> = { passed: "The Check passed", cut: "The Check was interrupted", stopped: "You stopped the Check", "did not run": "The Check didn't run" };
+  return texts[value ?? ""] ?? "The Check ended";
+}
+
+export function changeText(change: CardChangeView, botName: Names): string {
+  if (change.field === "run") return runText(change, botName);
+  return change.field === "check_run" ? checkText(change) : `${authorName(change.author, botName)} ${actions[change.field](change, botName)}`;
+}

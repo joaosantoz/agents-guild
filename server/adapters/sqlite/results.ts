@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { checkOfRun, isInCheck } from "./check-runs.ts";
 import { type DeliveryState, deliveryStates } from "../../core/ports/deliveries.ts";
 import { type AskedRun, type Ending, type NewResult, resultKinds, type ResultView, type ResultWait, type RunResult, type SilentRun } from "../../core/ports/results.ts";
 
@@ -18,8 +19,8 @@ export function resultViewOf(database: DatabaseSync, session: number, run: numbe
     )
     .get(session);
   if (!row) return null;
-  const asked = database.prepare(`select card.number, card_run.bot, card_run.ended_ms, ${wasSent} as was_sent from card_run join card on card.id = card_run.card where card_run.id = ? and card.project = ?`).get(run, Number(row["project"]));
-  const found: AskedRun | null = asked ? { card: Number(asked["number"]), bot: Number(asked["bot"]), hasEnded: asked["ended_ms"] !== null, wasSent: asked["was_sent"] === 1 } : null;
+  const asked = database.prepare(`select card.number, card_run.bot, card_run.ended_ms, ${wasSent} as was_sent, ${isInCheck} as is_in_check from card_run join card on card.id = card_run.card where card_run.id = ? and card.project = ?`).get(run, Number(row["project"]));
+  const found: AskedRun | null = asked ? { card: Number(asked["number"]), bot: Number(asked["bot"]), hasEnded: asked["ended_ms"] !== null, wasSent: asked["was_sent"] === 1, isInCheck: asked["is_in_check"] === 1 } : null;
   return { bot: Number(row["id"]), agent: String(row["agent"]), openDelivery: typeof row["delivery"] === "number" ? row["delivery"] : null, run: found };
 }
 
@@ -49,17 +50,17 @@ export function waitingResults(database: DatabaseSync): readonly ResultWait[] {
     }));
 }
 
-type SavedResult = RunResult & { readonly run: number; readonly bot: number; readonly givenAtMilliseconds: number; readonly isLate: boolean };
+export type SavedResult = RunResult & { readonly run: number; readonly bot: number; readonly givenAtMilliseconds: number; readonly isLate: boolean; readonly isInCheck: boolean };
 
 export function openResult(database: DatabaseSync, id: number): SavedResult | null {
   const row = database
     .prepare(
-      `select card_result.*, card_run.bot, exists (select 1 from card_result as later where later.run = card_result.run and later.id > card_result.id and later.outcome = 'counted') as is_late
+      `select card_result.*, card_run.bot, exists (select 1 from card_result as later where later.run = card_result.run and later.id > card_result.id and later.outcome = 'counted') as is_late, ${isInCheck} as is_in_check
       from card_result join card_run on card_run.id = card_result.run where card_result.id = ? and card_result.settled_ms is null and card_run.ended_ms is null`,
     )
     .get(id);
   const kind = resultKinds.find((one) => one === row?.["kind"]);
-  return row && kind ? { kind, text: String(row["text"]), run: Number(row["run"]), bot: Number(row["bot"]), givenAtMilliseconds: Number(row["given_ms"]), isLate: row["is_late"] === 1 } : null;
+  return row && kind ? { kind, text: String(row["text"]), run: Number(row["run"]), bot: Number(row["bot"]), givenAtMilliseconds: Number(row["given_ms"]), isLate: row["is_late"] === 1, isInCheck: row["is_in_check"] === 1 } : null;
 }
 
 export function saveEnding(database: DatabaseSync, id: number, ending: Ending, nowMilliseconds: number): void {
@@ -72,8 +73,11 @@ export function questionOf(database: DatabaseSync, run: number): { readonly numb
 }
 
 // A reminder that still waits would ask for a result that the user has to help with.
+export const cancelReminders = (database: DatabaseSync, run: number, nowMilliseconds: number): void =>
+  void database.prepare("update delivery set state = 'cancelled', ended_ms = ?, stuck_ms = null where state = 'waiting' and message in (select id from message where run = ? and run_part = 'reminder')").run(nowMilliseconds, run);
+
 export function askUser(database: DatabaseSync, run: number, result: number | null, nowMilliseconds: number): void {
-  database.prepare("update delivery set state = 'cancelled', ended_ms = ?, stuck_ms = null where state = 'waiting' and message in (select id from message where run = ? and run_part = 'reminder')").run(nowMilliseconds, run);
+  cancelReminders(database, run, nowMilliseconds);
   database.prepare("update card_run set state = 'needs user', question = ?, asked_ms = ?, version = version + 1 where id = ?").run(result, nowMilliseconds, run);
 }
 
@@ -86,7 +90,7 @@ export function silentRuns(database: DatabaseSync): readonly SilentRun[] {
         (select min(mark.sending_ms) from mark where mark.delivery = delivery.id and mark.refused_ms is null) as sent_ms
       from card_run join card on card.id = card_run.card join project on project.id = card.project join bot on bot.id = card_run.bot
       join delivery on delivery.id = (select max(other.id) from delivery as other join message on message.id = other.message where message.run = card_run.id) join message on message.id = delivery.message
-      where card_run.state = 'open' and bot.removing_ms is null and delivery.state = 'finished'
+      where card_run.state = 'open' and ${checkOfRun} is null and bot.removing_ms is null and delivery.state = 'finished'
         and not exists (select 1 from card_result where card_result.run = card_run.id and card_result.settled_ms is null) order by card_run.id`,
     )
     .all()

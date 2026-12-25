@@ -2,12 +2,14 @@ import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { type BoardCaller, type BoardStore, type BotPresence, type Caller, type Card, cardFields, type CardChange, type CardCreation, type CardKey, cardKinds, type CardEpicWrite, type CardLine, type CardView, type CardWrite, changeSources, type Epic, type EpicWrite, places, priorities, type RunStart, type StartView } from "../../core/ports/board.ts";
 import { runCancelledByUser } from "../../core/ports/runs.ts";
 import type { Author } from "../../core/ports/deliveries.ts";
-import type { AnswerToSend, ResultStore, ResultToSave } from "../../core/ports/results.ts";
+import type { AnswerToSend, Ending, ResultStore, ResultToSave } from "../../core/ports/results.ts";
+import type { CheckRunStore } from "../../core/ports/check-runs.ts";
 import type { Deliveries } from "./deliveries.ts";
 import { checkOf } from "./card-checks.ts";
+import { checkRows, lastCheckOf, runningCheck, saveCheckRun, saveEnd } from "./check-runs.ts";
 import { joinedHistory, placeInHistory } from "./history.ts";
 import { inTransaction } from "./rows.ts";
-import { askUser, endQuestion, openResult, questionOf, resultViewOf, saveEnding, saveResult, silentRuns, waitingResults } from "./results.ts";
+import { askUser, cancelReminders, endQuestion, openResult, questionOf, resultViewOf, saveEnding, type SavedResult, saveResult, silentRuns, waitingResults } from "./results.ts";
 import { nextRun, openRunOf, saveRun, savedRun, saveRunMessage } from "./runs.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
@@ -62,6 +64,7 @@ const isStart = (decision: { readonly kind: string }): decision is RunStart => d
 const isWrite = (decision: { readonly kind: string }): decision is CardWrite => decision.kind === "write";
 
 const isResultToSave = (decision: { readonly kind: string }): decision is ResultToSave => decision.kind === "save";
+const isRunAgain = (decision: { readonly kind: string }): decision is { readonly kind: "runAgain"; readonly check: number } => decision.kind === "runAgain";
 const isAnswerToSend = (decision: { readonly kind: string }): decision is AnswerToSend => decision.kind === "send";
 
 const cardColumns = "card.*, card_epic.epic";
@@ -70,7 +73,13 @@ const changeColumns = "'change' as source, card_change.*";
 
 const changedSince = "card_change.card = card.id and card_change.id > card.approval and card_change.field in ('title', 'details', 'done_when')";
 
-export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: Pick<Deliveries, "userCalls" | "endRun">): BoardStore & ResultStore {
+function endingOf({ isLate, isInCheck }: SavedResult, ending: Ending): Ending {
+  if (ending.kind !== "counted") return ending;
+  if (isInCheck) return { kind: "dropped", reason: "the Check of an earlier result decides" };
+  return isLate ? { kind: "replaced" } : ending;
+}
+
+export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: Pick<Deliveries, "userCalls" | "endRun">): BoardStore & ResultStore & CheckRunStore {
   const one = (sql: string, ...values: readonly Value[]) => database.prepare(sql).get(...values);
   const all = (sql: string, ...values: readonly Value[]) => database.prepare(sql).all(...values);
   const run = (sql: string, ...values: readonly Value[]) => database.prepare(sql).run(...values);
@@ -167,15 +176,26 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: 
 
   const viewOf = (row: Row, caller: BoardCaller): CardView => ({ card: cardOf(row), caller, presenceOf: presenceIn(Number(row["project"])), column: columnOf(Number(row["project"])), run: openRunOf(database, Number(row["id"])), hasCheck: checkOf(database, Number(row["id"])) !== null });
 
+  const folderOf = (bot: SQLOutputValue | undefined) => textOrNull(one("select folder from bot where id = ?", numberOrNull(bot))?.["folder"]);
+
+  // The result answers the open question, and makes a reminder that still waits useless.
+  function startCheck(id: number, check: number, result: number, nowMilliseconds: number): void {
+    endQuestion(database, id);
+    cancelReminders(database, id, nowMilliseconds);
+    saveCheckRun(database, { run: id, check, result, isByUser: false }, nowMilliseconds);
+  }
+
   const historyOf = (row: Row): readonly CardChange[] => all(joinedHistory, Number(row["id"])).map(changeOf);
 
   function startViewOf(row: Row): StartView {
     const names = new Map(all("select id, name from bot where project = ?", Number(row["project"])).map((bot) => [Number(bot["id"]), String(bot["name"])]));
     const cardPrefix = String(one("select card_prefix from project where id = ?", Number(row["project"]))?.["card_prefix"]);
-    return { ...viewOf(row, { kind: "user" }), history: historyOf(row), nameOf: (bot) => names.get(bot) ?? "", cardPrefix, nextRun: nextRun(database) };
+    return { ...viewOf(row, { kind: "user" }), history: historyOf(row), nameOf: (bot) => names.get(bot) ?? "", cardPrefix, nextRun: nextRun(database), check: checkOf(database, Number(row["id"])), botFolder: folderOf(row["bot"]), lastCheck: lastCheckOf(database, Number(row["id"])) };
   }
 
   return {
+    ...checkRows(database),
+
     placeOf: (session) => {
       const row = one("select bot.id, bot.project, project.card_prefix from session join bot on bot.id = session.bot join project on project.id = bot.project where session.id = ? and session.ended_ms is null and bot.removed_ms is null", session);
       if (!row) return null;
@@ -282,7 +302,7 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: 
         if (!isStart(decision)) return decision;
         write(id, key.project, { kind: "user" }, decision.write, nowMilliseconds);
         userCalls.close("card", id, nowMilliseconds);
-        const started = saveRun(database, id, { request, bot: decision.bot, text: decision.text, left: { place: String(row["place"]), position: Number(row["position"]), isFixed: row["is_fixed"] === 1 } }, nowMilliseconds);
+        const started = saveRun(database, id, { request, bot: decision.bot, check: decision.check, text: decision.text, left: { place: String(row["place"]), position: Number(row["position"]), isFixed: row["is_fixed"] === 1 } }, nowMilliseconds);
         return { kind: "started", run: started, bot: decision.bot, card: card(key) };
       }),
 
@@ -319,14 +339,15 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: 
       inTransaction(database, () => {
         const result = openResult(database, id);
         if (!result) return;
-        const settled = ending.kind === "counted" && result.isLate ? { kind: "replaced" as const } : ending;
+        const settled = endingOf(result, ending);
         saveEnding(database, id, settled, nowMilliseconds);
         if (settled.kind !== "counted") return;
         const row = rowOfRun(result.run);
-        const { end, write: move } = decide(result, row ? viewOf(row, { kind: "user" }) : null);
+        const { end, write: move, check } = decide(result, row ? viewOf(row, { kind: "user" }) : null);
         if (end) endRun(result.run, end, nowMilliseconds);
         if (row && move) write(Number(row["id"]), Number(row["project"]), { kind: "app" }, move, nowMilliseconds);
-        if (end) return;
+        if (check !== undefined) startCheck(result.run, check, id, nowMilliseconds);
+        if (end || check !== undefined) return;
         askUser(database, result.run, id, nowMilliseconds);
         if (settled.answer) userCalls.closeAnswer(result.bot, settled.answer, result.givenAtMilliseconds, nowMilliseconds);
       }),
@@ -354,11 +375,70 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: 
         if (earlier) return earlier["run"] === id ? { kind: "answered", card: card(key) } : { kind: "requestReused" };
         const open = openRunOf(database, saved.card);
         const cardPrefix = String(one("select card_prefix from project where id = ?", key.project)?.["card_prefix"]);
-        const decision = decide({ run: { id, bot: saved.bot, needsUser: open?.id === id && open.needsUser }, question: questionOf(database, id), hasNewResult: waitingResults(database).some(({ run: other }) => other === id), key: `${cardPrefix}-${key.number}`, presenceOf: presenceIn(key.project) });
+        const decision = decide({ run: { id, bot: saved.bot, needsUser: open?.id === id && open.needsUser && open.check === null }, question: questionOf(database, id), hasNewResult: waitingResults(database).some(({ run: other }) => other === id), key: `${cardPrefix}-${key.number}`, presenceOf: presenceIn(key.project) });
         if (!isAnswerToSend(decision)) return decision;
         endQuestion(database, id);
         saveRunMessage(database, { run: id, part: "answer", text: decision.text, request }, nowMilliseconds);
         return { kind: "answered", card: card(key) };
+      }),
+
+    beginCheck: (id, decide, nowMilliseconds) =>
+      inTransaction(database, () => {
+        const row = one("select check_run.saved_check, check_run.run, check_run.card, card_run.bot from check_run join card_run on card_run.id = check_run.run where check_run.id = ? and check_run.state = 'waiting'", id);
+        if (!row) return null;
+        const check = required(checkOf(database, Number(row["saved_check"]), "id"), "check_run");
+        const reason = decide({ check, hasCheck: checkOf(database, Number(row["card"])) !== null, botFolder: String(folderOf(row["bot"])) });
+        if (!reason) {
+          run("update check_run set state = 'running', started_ms = ?, version = version + 1 where id = ?", nowMilliseconds, id);
+          return check;
+        }
+        saveEnd(database, id, { state: "did not run", ending: reason }, { output: "", wasReturned: false, by: "app" }, nowMilliseconds);
+        askUser(database, Number(row["run"]), null, nowMilliseconds);
+        return null;
+      }),
+
+    saveProcess: (id, { number, startedAt }) => {
+      const { changes } = run("update check_run set process_number = ?, process_start = ?, version = version + 1 where id = ? and state = 'running'", number, startedAt, id);
+      if (changes !== 1) throw new Error("This Check was stopped before its command began");
+    },
+
+    endCheck: (id, { output, left }, decide, nowMilliseconds) =>
+      inTransaction(database, () => {
+        const ended = runningCheck(database, id);
+        const row = ended && rowOfRun(ended.run);
+        if (ended && row) {
+          const { how, next } = decide({ ...ended, card: viewOf(row, { kind: "user" }) });
+          saveEnd(database, id, how, { output, wasReturned: next.kind === "return", by: "app" }, nowMilliseconds);
+          if (next.kind === "return") saveRunMessage(database, { run: ended.run, part: "check", text: next.text }, nowMilliseconds);
+          if (next.kind === "ask") askUser(database, ended.run, null, nowMilliseconds);
+          if (next.kind === "end") endRun(ended.run, next.end, nowMilliseconds);
+          if (next.kind === "end" && next.write) write(Number(row["id"]), Number(row["project"]), { kind: "app" }, next.write, nowMilliseconds);
+        }
+        run("update check_run set left_open = ?1, is_process_gone = ?1 is 0, version = version + 1 where id = ?2", left, id);
+      }),
+
+    stopCheck: (key, id, nowMilliseconds) =>
+      inTransaction(database, () => {
+        const row = rowOf(key);
+        if (!row) return "cardNotFound";
+        const open = one("select id from check_run where run = ? and card = ? and ended_ms is null", id, Number(row["id"]));
+        if (!open) return "notRunning";
+        saveEnd(database, Number(open["id"]), { state: "stopped" }, { output: "", wasReturned: false, by: "user" }, nowMilliseconds);
+        askUser(database, id, null, nowMilliseconds);
+        return "stopped";
+      }),
+
+    runCheckAgain: (key, decide, nowMilliseconds) =>
+      inTransaction(database, () => {
+        const row = rowOf(key);
+        if (!row) return { kind: "cardNotFound" };
+        const view = viewOf(row, { kind: "user" });
+        const decision = decide({ card: view.card, run: view.run, check: checkOf(database, Number(row["id"])), botFolder: folderOf(row["bot"]) });
+        if (!isRunAgain(decision)) return decision;
+        const last = one("select run, result from check_run where card = ? order by id desc limit 1", Number(row["id"]));
+        endQuestion(database, Number(last?.["run"]));
+        saveCheckRun(database, { run: Number(last?.["run"]), check: decision.check, result: Number(last?.["result"]), isByUser: true }, nowMilliseconds);
+        return { kind: "asked", card: card(key) };
       }),
 
     managers: (project) => all("select bot.id from permission join bot on bot.id = permission.bot where bot.project = ? and bot.removed_ms is null and permission.name = ? order by bot.id", project, manageBoard).map(({ id }) => Number(id)),

@@ -1,24 +1,26 @@
 import type { DatabaseSync } from "node:sqlite";
 import { type OpenRun, type RunEnd, runReasons } from "../../core/ports/runs.ts";
+import { checkOfRun, checkStateOf, endChecksOf } from "./check-runs.ts";
 import { placeInHistory } from "./history.ts";
 
 const { afterChange, step } = placeInHistory("card_run.card");
 const deliveriesOfRun = "from delivery join message on message.id = delivery.message where message.run = card_run.id and delivery";
-const owners = { run: "id = ?1", bot: "bot = ?1", team: "?1 is null" } as const;
+const owners = { run: "card_run.id = ?1", bot: "card_run.bot = ?1", team: "?1 is null" } as const;
 
 export function openRunOf(database: DatabaseSync, card: number): OpenRun | null {
   const row = database
     .prepare(
-      `select id, state, exists (select 1 ${deliveriesOfRun}.state = 'waiting') and not exists (select 1 ${deliveriesOfRun}.state in ('sending', 'arrived', 'unconfirmed'))
+      `select id, state, check_at_start, ${checkOfRun} as check_state, exists (select 1 ${deliveriesOfRun}.state = 'waiting') and not exists (select 1 ${deliveriesOfRun}.state in ('sending', 'arrived', 'unconfirmed'))
           and not exists (select 1 ${deliveriesOfRun}.state = 'waiting' and exists (select 1 from delivery as earlier where earlier.message = delivery.message and earlier.id < delivery.id)) as is_waiting,
         not exists (select 1 ${deliveriesOfRun}.state <> 'waiting') as can_cancel
       from card_run where card = ? and ended_ms is null`,
     )
     .get(card);
-  return row ? { id: Number(row["id"]), needsUser: row["state"] === "needs user", isWaiting: row["is_waiting"] === 1, canCancel: row["is_waiting"] === 1 && row["can_cancel"] === 1 } : null;
+  return row ? { id: Number(row["id"]), needsUser: row["state"] === "needs user", isWaiting: row["is_waiting"] === 1, canCancel: row["is_waiting"] === 1 && row["can_cancel"] === 1, checkAtStart: row["check_at_start"] === null ? null : Number(row["check_at_start"]), check: checkStateOf(row["check_state"]) } : null;
 }
 
 export function endRuns(database: DatabaseSync, of: keyof typeof owners, id: number | null, end: RunEnd, nowMilliseconds: number): number {
+  endChecksOf(database, owners[of], id, end.by, nowMilliseconds);
   const [reason, text] = "text" in end ? [null, end.text] : [end.reason, null];
   const { changes } = database
     .prepare(`update card_run set state = ?2, reason = ?3, ended_by = ?4, ended_ms = ?5, result_text = ?6, question = null, version = version + 1, after_change = ${afterChange}, step = ${step} where ended_ms is null and ${owners[of]}`)
@@ -37,18 +39,18 @@ export function savedRun(database: DatabaseSync, by: "id" | "request", value: nu
 
 export const nextRun = (database: DatabaseSync): number => 1 + Number(database.prepare("select seq from sqlite_sequence where name = 'card_run'").get()?.["seq"] ?? 0);
 
-export function saveRunMessage(database: DatabaseSync, { run, part, text, request }: { readonly run: number; readonly part: "card" | "answer" | "reminder"; readonly text: string; readonly request?: string }, nowMilliseconds: number): void {
+export function saveRunMessage(database: DatabaseSync, { run, part, text, request }: { readonly run: number; readonly part: "card" | "answer" | "reminder" | "check"; readonly text: string; readonly request?: string }, nowMilliseconds: number): void {
   const { lastInsertRowid } = database.prepare("insert into message (project, author, text, created_ms, run, request, run_part) select project, 'app', ?, ?, id, ?, ? from card_run where id = ?").run(text, nowMilliseconds, request ?? null, part, run);
   database.prepare("insert into delivery (message, project, bot) select message.id, message.project, card_run.bot from message join card_run on card_run.id = message.run where message.id = ?").run(lastInsertRowid);
 }
 
-export type NewRun = { readonly request: string; readonly bot: number; readonly text: string; readonly left: { readonly place: string; readonly position: number; readonly isFixed: boolean } };
+export type NewRun = { readonly request: string; readonly bot: number; readonly check: number | null; readonly text: string; readonly left: { readonly place: string; readonly position: number; readonly isFixed: boolean } };
 
-export function saveRun(database: DatabaseSync, card: number, { request, bot, text, left }: NewRun, nowMilliseconds: number): number {
-  const insert = (sql: string, ...values: readonly (string | number)[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
+export function saveRun(database: DatabaseSync, card: number, { request, bot, check, text, left }: NewRun, nowMilliseconds: number): number {
+  const insert = (sql: string, ...values: readonly (string | number | null)[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
   const run = insert(
-    "insert into card_run (card, project, bot, card_version, request, left_place, left_position, was_fixed, started_ms) select id, project, ?, version, ?, ?, ?, ?, ? from card where id = ?",
-    bot, request, left.place, left.position, Number(left.isFixed), nowMilliseconds, card,
+    "insert into card_run (card, project, bot, card_version, request, left_place, left_position, was_fixed, started_ms, check_at_start) select id, project, ?, version, ?, ?, ?, ?, ?, ? from card where id = ?",
+    bot, request, left.place, left.position, Number(left.isFixed), nowMilliseconds, check, card,
   );
   saveRunMessage(database, { run, part: "card", text }, nowMilliseconds);
   database

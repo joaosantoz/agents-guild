@@ -212,7 +212,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   const status = (bot: number, state: State) => terminals.change(terminalOf(bot), { status: { state, program: "claude", blockedKind: null, message: null }, statusChangedAtMilliseconds: clock.now });
 
   return {
-    clock, resting, ended, terminals, conversations, errors, typed, uses, boxes, broken, during, files, timers, start, stop, settle, look, tell, status, openBot, terminalOf, path,
+    placeOf, after, clock, resting, ended, terminals, conversations, errors, typed, uses, boxes, broken, during, files, timers, start, stop, settle, look, tell, status, openBot, terminalOf, path,
     askRooms: async () => {
       roomLoop?.ask();
       await settle();

@@ -16,7 +16,7 @@ const passedOn = /^(?:HOME|PATH|USER|LOGNAME|SHELL|TMPDIR|LANG|LC_[A-Z]+)$/;
 
 export const environmentOf = (environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(environment).filter(([name]) => passedOn.test(name)));
 
-const without = (kind: Exclude<CheckEnd["kind"], "failed">): CheckResult => ({ end: { kind }, output: "", left: 0 });
+const without = (kind: Exclude<CheckEnd["kind"], "failed" | "signal">): CheckResult => ({ end: { kind }, output: "", left: 0 });
 
 function identityOf(folder: string): string | null {
   try {

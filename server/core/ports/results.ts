@@ -11,7 +11,7 @@ export type RunResult = { readonly kind: ResultKind; readonly text: string };
 export type NewResult = RunResult & { readonly session: number; readonly card: number; readonly run: number; readonly receipt: string };
 
 // `wasSent` is false while no message of the run left the queue, so its bot can't know its number yet.
-export type AskedRun = { readonly card: number; readonly bot: number; readonly hasEnded: boolean; readonly wasSent: boolean };
+export type AskedRun = { readonly card: number; readonly bot: number; readonly hasEnded: boolean; readonly wasSent: boolean; readonly isInCheck: boolean };
 
 export type ResultView = { readonly bot: number; readonly agent: string; readonly openDelivery: number | null; readonly run: AskedRun | null };
 
@@ -38,7 +38,7 @@ export type Ending =
   | { readonly kind: "dropped"; readonly reason: string };
 
 // Without a card, the user removed it from the board.
-export type ResultEffect = { readonly end: RunEnd | null; readonly write: CardWrite | null };
+export type ResultEffect = { readonly end: RunEnd | null; readonly write: CardWrite | null; readonly check?: number };
 
 export type AnswerView = Pick<CardView, "presenceOf"> & {
   readonly run: Pick<OpenRun, "id" | "needsUser"> & { readonly bot: number };

@@ -1,6 +1,7 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import { reasonTexts } from "../../core/ports/deliveries.ts";
 import type { InboxStore, UserCall } from "../../core/ports/inbox.ts";
+import { checkOfRun } from "./check-runs.ts";
 import { inTransaction } from "./rows.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
@@ -51,7 +52,7 @@ export function createInboxStore(database: DatabaseSync, longestWaitMilliseconds
         .map((row) => ({ id: Number(row["id"]), project: Number(row["project"]), bot: Number(row["bot"]), place: placeOf(row), paragraph: String(row["paragraph"]), createdAtMilliseconds: Number(row["created_ms"]) })),
 
     questions: () =>
-      all("select card.project, card.number, card_run.id, card_run.bot, card_run.version, card_result.text, card_run.asked_ms from card_run join card on card.id = card_run.card left join card_result on card_result.id = card_run.question where card_run.state = 'needs user' order by card_run.asked_ms, card_run.id")
+      all(`select card.project, card.number, card_run.id, card_run.bot, card_run.version, card_result.text, card_run.asked_ms from card_run join card on card.id = card_run.card left join card_result on card_result.id = card_run.question where card_run.state = 'needs user' and ${checkOfRun} is null order by card_run.asked_ms, card_run.id`)
         .map((row) => ({ project: Number(row["project"]), number: Number(row["number"]), run: Number(row["id"]), question: Number(row["version"]), bot: Number(row["bot"]), text: typeof row["text"] === "string" ? row["text"] : null, sinceMilliseconds: Number(row["asked_ms"]) })),
 
     closeCall: (call, nowMilliseconds) => {

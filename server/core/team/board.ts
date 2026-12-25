@@ -92,6 +92,11 @@ const textOfValue = (value: Values[keyof Values]): string | null => (value === n
 
 export const written = (card: Card, changes: readonly NewCardChange[], parts: Partial<CardWrite>): CardWrite => ({ kind: "write", card: valuesOf(card), approval: "kept", isRemoved: false, order: null, changes, run: null, ...parts });
 
+export function movedToDone({ card, column }: CardView): CardWrite | null {
+  if (card.isFixed || card.place !== "doing") return null;
+  return written(card, [{ field: "place", previous: card.place, value: "done" }], { card: { ...valuesOf(card), place: "done" }, order: [...column("done").map(({ number }) => number), card.number] });
+}
+
 const runOpen = ({ canCancel }: OpenRun): CardRefusal => ({ kind: "runOpen", canCancel });
 
 function leaving({ run }: CardView): CardWrite["run"] {
