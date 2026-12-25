@@ -22,9 +22,9 @@ export function oldestWork({ background }: BotView, now: number): WorkLine | nul
   return { name: oldest.name ?? kinds[oldest.kind], since: `· ${elapsedOf(oldest, now)}${more}` };
 }
 
-export function shownWork({ state, background }: BotView, now: number): ShownWork {
+export function shownWork({ state, background }: BotView, areAgentsLive: boolean, now: number): ShownWork {
   if (state.kind === "off") return { kind: "text", text: "The bot is off, so it isn't known if work that it left goes on." };
-  if (background.kind === "notKnown") return { kind: "text", text: "It isn't known if this bot has work in the background." };
+  if (!areAgentsLive || background.kind === "notKnown") return { kind: "text", text: "It isn't known if this bot has work in the background." };
   if (!background.total) return { kind: "text", text: "No work in the background in this session." };
   const lines = background.works.map((work) => lineOf(work, now));
   const first = lines.slice(0, shownFirst);
@@ -35,6 +35,6 @@ export function shownWork({ state, background }: BotView, now: number): ShownWor
 export function askedWork(bot: BotView, areAgentsLive: boolean, now: number): AskedWork | null {
   if (bot.state.kind === "off") return null;
   if (!areAgentsLive || bot.background.kind === "notKnown") return { kind: "notKnown" };
-  const shown = shownWork(bot, now);
+  const shown = shownWork(bot, areAgentsLive, now);
   return shown.kind === "list" ? { kind: "list", first: shown.first, more: shown.more } : null;
 }

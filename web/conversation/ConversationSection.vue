@@ -20,7 +20,7 @@ import { moveAfter } from "./scroll.ts";
 import { entryOf, type Target } from "./target.ts";
 import { emptyText, shownOf } from "./text.ts";
 
-const { team, project, chosen, mark, ask } = defineProps<{ readonly project: number; readonly chosen: OpenConversation; readonly team: NonNullable<TeamState>; readonly mark: string | null; readonly ask: Ask }>();
+const { team, project, chosen, areAgentsLive, mark, ask } = defineProps<{ readonly project: number; readonly chosen: OpenConversation; readonly team: NonNullable<TeamState>; readonly areAgentsLive: boolean; readonly mark: string | null; readonly ask: Ask }>();
 const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [bot: number, quote: ShownQuote] }>();
 
 const millisecondsBetweenReads = 2000;
@@ -139,6 +139,6 @@ onUnmounted(() => clearInterval(timer));
       </template>
     </div>
     <button v-if="hasNewBelow" type="button" @click="toEnd">New text below</button>
-    <BackgroundWork v-if="own" :key="own.id" :bot="own" />
+    <BackgroundWork v-if="own" :key="own.id" :bot="own" :are-agents-live="areAgentsLive" />
   </section>
 </template>

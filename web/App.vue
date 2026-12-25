@@ -16,7 +16,7 @@ import { dropOldDrafts, type LiveOwners } from "./drafts.ts";
 import InboxSection from "./inbox/InboxSection.vue";
 import type { Place } from "./inbox/lines.ts";
 import { waitingText } from "./inbox/tabs.ts";
-import { noticesOf } from "./notices.ts";
+import { knowsAgents, noticesOf } from "./notices.ts";
 import { createProjectChoice } from "./projects/choice.ts";
 import { inboxOf, marksOf, projectOfPlace } from "./projects/marks.ts";
 import ProjectChoice from "./projects/ProjectChoice.vue";
@@ -83,6 +83,7 @@ const waitingInChats = computed(() => waitingText(ownInbox.value, "chats"));
 const waitingInRooms = computed(() => waitingText(ownInbox.value, "rooms"));
 const notices = computed(() => noticesOf(connection.value, state.value));
 
+const areAgentsLive = computed(() => knowsAgents(connection.value, state.value));
 const draftOwners = computed(() => {
   const team = state.value?.team;
   if (!state.value || team?.kind === "unavailable") return "";
@@ -273,7 +274,7 @@ onUnmounted(() => {
       <TaskForm v-if="isTaskOpen" :ask="ask" :workspaces="state.workspaces" :now="now" @close="isTaskOpen = false" />
       <section v-if="state.coder.kind !== 'off'">
         <h2>Workspaces</h2>
-        <WorkspaceList v-if="state.workspaces.length" :workspaces="state.workspaces" :agents="state.agents" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :ask="ask" />
+        <WorkspaceList v-if="state.workspaces.length" :workspaces="state.workspaces" :agents="state.agents" :are-agents-live="areAgentsLive" :ask="ask" />
         <p v-else-if="state.coder.kind === 'checking'" class="empty">Asking Coder…</p>
         <p v-else-if="state.coder.kind === 'ready'" class="empty">No workspaces.</p>
         <p v-else class="empty">Unknown while Coder doesn't answer.</p>
@@ -281,9 +282,9 @@ onUnmounted(() => {
       <BoardSection v-if="board !== 'closed' && state.team" v-show="board === 'shown'" :team="state.team" :project="project" :mark="state.board" :is-shown="board === 'shown' && tab === 'chats'" :wanted="wantedCard" :ask="ask" @open-card="openCard" />
       <NotesSection v-if="notes !== 'closed' && state.team" v-show="notes === 'shown'" :team="state.team" :project="project" :mark="state.notes" :is-shown="notes === 'shown'" :now="now" :ask="ask" />
       <KeepAlive :max="mostKeptConversations">
-        <ConversationSection v-if="state.team && project !== null && conversation" :key="conversation.opening" :team="state.team" :project="project" :chosen="conversation" :mark="state.board" :ask="ask" @open-card="openCard" @open-quote="openQuote" />
+        <ConversationSection v-if="state.team && project !== null && conversation" :key="conversation.opening" :team="state.team" :are-agents-live="areAgentsLive" :project="project" :chosen="conversation" :mark="state.board" :ask="ask" @open-card="openCard" @open-quote="openQuote" />
       </KeepAlive>
-      <TeamSection v-if="state.team" :team="state.team" :project="project" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :now="now" :ask="ask" @open="open" @created="enter" />
+      <TeamSection v-if="state.team" :team="state.team" :project="project" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" @open="open" @created="enter" />
       <section>
         <h2>Agents in workspaces</h2>
         <AgentList v-if="remote.length" :rows="remote" :ask="ask" @open="open" />
