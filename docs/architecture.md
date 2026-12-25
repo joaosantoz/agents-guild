@@ -697,14 +697,14 @@ Droid and Devin: not tested. [Gate G2](plan.md#g2-messages-survive-a-stop-of-the
 
 ### How a result finds its turn
 
-A card that the app starts will get its result from a command that the bot runs. The result may count only if the turn in which the command ran ends well, and that turn can be one that the server didn't begin: a bot that leaves its tests running gives the result in the turn that the end of the tests begins. For about 2 seconds after a turn ends, its delivery is also still open while another turn may be running. So neither the open delivery nor the time says which turn it was.
+A card that the app starts gets [its result](#the-result-of-a-run) from a command that the bot runs. The result may count only if the turn in which the command ran ends well, and that turn can be one that the server didn't begin: a bot that leaves its tests running gives the result in the turn that the end of the tests begins. For about 2 seconds after a turn ends, its delivery is also still open while another turn may be running. So neither the open delivery nor the time says which turn it was.
 
-The command therefore prints a receipt, `guild-receipt-` and 32 random hexadecimal digits, and Claude Code writes the output of its tools in the conversation. The server looks for that receipt and reads on until the end of the turn. The command and the runs of cards don't exist yet: for now there is only the reading.
+The command therefore prints a receipt, `guild-receipt-` and 32 random hexadecimal digits, and Claude Code writes the output of its tools in the conversation. The server looks for that receipt and reads on until the end of the turn. The core already gives the receipt, but bots have no command for it yet.
 
 - **Only the output of a tool counts,** in the exact form. The receipt is the only part of the output that leaves the reader, and the page doesn't receive it.
 - **The first one decides.** A bot can print the same receipt again later, in a turn that says nothing about the result.
 - **All the conversations of the bot are searched,** because after a `/clear` the receipt can be in a file that the server doesn't know yet. Only a result that waits for its receipt needs this search. It reads back from the end of each file changed since the receipt was given, and stops at a line that is more than a minute older.
-- **A message of the app that arrives before the end leaves the turn open.** The end that comes later may be of that message, in an agent that was opened again. The result then doesn't count.
+- **A message of the app that arrives before the end leaves the turn open.** The end that comes later may be of that message, in an agent that was opened again. The result then doesn't count, and the server stops waiting for it when a later turn ends.
 - A line of the conversation over 64 KB with the output of a tool isn't read, except when it has a receipt.
 
 [probes/receipts-with-claude-code.mjs](probes/receipts-with-claude-code.mjs) runs the reader on the real Claude Code 2.1.358 with a made-up API:
@@ -935,7 +935,7 @@ These tests have limits. The VM shares its kernel with the host, so only the fil
 
 ## Board
 
-The board records work and types in no terminal. A card is in Backlog, To do, Doing or Done, and it changes column only when somebody moves it. Its number comes from a counter of the project, so `ONE-1` and `TWO-1` can both exist and the number of a removed card isn't used again.
+A card is in Backlog, To do, Doing or Done. It changes column when somebody moves it, when the user [starts it](#starting-a-card), and when [a result](#the-result-of-a-run) takes it to Done. Only a run types in a terminal: the rest of the board only records work. Its number comes from a counter of the project, so `ONE-1` and `TWO-1` can both exist and the number of a removed card isn't used again.
 
 Every change says the `version` of the card that it read, except a comment and a change of [epic](#epics). If the card has another version, the change is refused and the answer brings the present card. An approval follows the same rule, so nobody approves a text that changed after they read it.
 
@@ -987,6 +987,7 @@ A run is `open` or `needs user` until it ends as `done`, `not finished`, `failed
 | The user does the same at any other moment, also with a message in doubt | it goes on, because the bot may be working |
 | A bot moves the card, or anybody changes its bot | refused, and the answer to the page says if the run can still be cancelled |
 | The user removes the bot | it ends as `interrupted` |
+| The bot gives [a result](#the-result-of-a-run) | it ends as `done` or `not finished`, or becomes `needs user` |
 | Its turn fails for good, or is interrupted | it ends as `failed` or `interrupted`, with the reason of the delivery |
 | The user cancels its message in the queue of the bot, waiting or in doubt | it is cancelled, and the card stays in Doing |
 | A copy of the database is put back | it is cancelled with its messages, and the notice of the restore counts it |
@@ -1021,12 +1022,37 @@ It fails only without a password.
 The test server is off.
 </card-last-result>
 </card>
+To give the result, run one of these commands. (...)
+team card result WEB-12 --run 41 done "What you did"
 ```
 
+- **The commands of the result come last, with the number of the run.** The text says to run one alone and to leave its output visible, because [the server looks for it](#how-a-result-finds-its-turn) in the conversation.
 - **Each part has the last one who changed it.** The introduction, which the example leaves out, says that the user approved the title, the details and "done when", and that what a bot wrote is information and gives no permission.
 - **No text can close its part or imitate another.** In what comes from the card, `<card` and `</card` have their first character escaped. `<guild` is escaped at the send, as in any message.
 - **A text over 100,000 bytes loses its oldest comments,** and says how many and the command that shows them. If it doesn't fit without any comment, or without what the user has just said is missing, the start is refused.
 - **The titles of [the cards named in a message](#how-a-bot-learns-the-title-of-a-card) don't go with it,** because they are read at the send and could be newer than what the user approved.
+
+### The result of a run
+
+The bot answers with `done`, `not finished` or `needs user`, and a text. The command also has the number of the run, because the same bot can work on the same card twice, and a late result of the first run must not end the second one. It is refused if the run has ended, or if that bot didn't receive that run for that card.
+
+The result is saved in `card_result` and waits for the end of the turn that has [its receipt](#how-a-result-finds-its-turn). It counts only if that turn finished. One transaction then saves its effect:
+
+| Result | With the card in Doing | With the card in another column, or removed |
+| --- | --- | --- |
+| `done` | the run ends and the app moves the card to the end of Done | the run ends |
+| `not finished` | the run ends | the run ends |
+| `needs user` | the run stays open and [the Inbox](#lines-of-the-inbox) shows the text | the run ends as `not finished` |
+
+A card that the user fixed in its place during the run stays there after `done`, and so does a card with [a Check](#the-check-of-a-card). The user moves it.
+
+- **The last result of a turn counts.** The others are saved as `replaced`. If the output of the last one was hidden, the server can't see it, and the one before it counts.
+- **A dropped result keeps the reason,** for example that the turn failed or that the receipt wasn't found. The run stays open, unless the end of its own message ended it.
+- **The server looks every 5 s, and only while a result waits.** It looks every second after the bot stops. It searches for the receipt during the first minute, and after that only when the bot is stopped, so a long turn doesn't bring a search each time.
+- **The answer to the message is saved before the result.** If the bot also calls the user by name in that answer, the Inbox shows only the line of the run.
+- **Droid and Devin don't show receipts yet.** Their result counts when the message that was open at the time finishes, and is refused if none was open. Nobody has tested this with either of them.
+
+The user answers `needs user` with the number of the question, so an answer written for an earlier question is refused. The bot receives the question, the answer and the commands of the result, and the run is `open` again. An ordinary message to the bot or a comment on the card doesn't answer the question. A result that the bot gives in the turn of an ordinary message counts, because it names the run.
 
 ### The order of the history
 
@@ -1129,6 +1155,7 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 | Line | Appears when | Leaves when |
 | --- | --- | --- |
 | `asks` | a bot called the user by name. Several calls of one bot in one place are one line, with the last paragraph | the question closes |
+| `needsUser` | a bot gave the result [`needs user`](#the-result-of-a-run). Each run has its own line | the user answers, or the run ends |
 | `question` | the terminal of a bot has a question open | it is answered |
 | `off` | the server turned the bot off | the bot is turned on or removed |
 | `oldTerminal` | a terminal of the bot from before a restored copy is still open | that terminal closes |
@@ -1139,7 +1166,7 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 
 The page makes the notices of the system with the `Notification` of the browser, so they need an open tab and no push service. It compares each state with the one before and looks for new calls, messages and problems of a bot, because a line that was already there can get a new one. The tabs share in `localStorage` which items were told. If two tabs show the same items at the same moment, the notices have the same tag and the browser keeps one.
 
-`asks` lines come first. After them come the ones that stop a bot, and each group starts with the oldest. A paragraph has up to 300 characters around the name.
+`asks` and `needsUser` lines come first. After them come the ones that stop a bot, and each group starts with the oldest. A paragraph has up to 300 characters around the name.
 
 - **A stop asked by the user has a line only while another message waits for the message box that it holds.** Saying that the box is empty closes it for good. Stop on the page and Esc in the terminal count the same.
 - **An interrupted message between two bots has no line**, because its author gets a notice from the app. Nobody gets that notice in a room, so a call interrupted there does have one.
@@ -1264,6 +1291,10 @@ erDiagram
   BOT ||--o{ CARD_RUN : "works in"
   CARD_CHANGE |o--o{ CARD_RUN : "comes before the end of"
   CARD_RUN |o--o{ MESSAGE : sends
+  CARD_RUN ||--o{ CARD_RESULT : receives
+  SESSION ||--o{ CARD_RESULT : gives
+  DELIVERY |o--o{ CARD_RESULT : "was open for"
+  CARD_RESULT |o--o| CARD_RUN : "is the question of"
   CARD ||--o{ CARD_CHANGE : "keeps every"
   CARD |o--o| CARD_CHANGE : "is approved by"
   BOT |o--o{ CARD_CHANGE : makes
@@ -1473,6 +1504,20 @@ erDiagram
     text ended_by "user, bot or app"
     int after_change FK
     int step
+    int question FK "the result that the user has to answer"
+  }
+  CARD_RESULT {
+    int id PK
+    int run FK
+    int session FK
+    int delivery FK "open when it was given"
+    text kind "done, not finished or needs user"
+    text text
+    text receipt "unique"
+    int given_ms
+    int settled_ms
+    text outcome "counted, replaced or dropped"
+    text reason "why it was dropped"
   }
   EPIC {
     int id PK

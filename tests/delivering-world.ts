@@ -13,7 +13,9 @@ import { createDelivering, type Delivering, type DeliveringOptions } from "../se
 import { createRoomLoop, type RoomLoop } from "../server/core/team/room-loop.ts";
 import type { TeamRules } from "../server/core/ports/rooms.ts";
 import { followLaterTexts, type LaterTexts } from "../server/core/team/later-texts.ts";
+import type { Follower } from "../server/core/team/follower.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
+import { followResults } from "../server/core/team/result-turns.ts";
 import { labelsOf } from "../server/core/team/rules.ts";
 import { followLongWaits, type LongWaits } from "../server/core/team/long-waits.ts";
 import { createSessions } from "../server/core/team/sessions.ts";
@@ -60,7 +62,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   const uses = new Map<string, number>();
   const boxes: { of: DeliveringOptions["boxOf"]; release: (address: string, createdAtMilliseconds: number) => void } = { release: () => undefined, of: ({ address }) => ({ wasStopped: false, hasTypedText: typed.has(formatAddress(address)), uses: uses.get(formatAddress(address)) ?? 0 }) };
   const broken = { conversations: false };
-  const during = { read: (): unknown => null };
+  const during = { read: (): unknown => null, search: (): unknown => null };
   const files: { digestOf: (folder: string) => string | null | Promise<string | null> } = { digestOf: () => null };
   const timers = new Set<{ readonly at: number; readonly run: () => void }>();
   let marks = 0;
@@ -70,6 +72,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   let followWaits: (() => LongWaits) | null = null;
   let roomLoop: RoomLoop | null = null;
   let laterTexts: LaterTexts | null = null;
+  let results: Follower | null = null;
   const link = { isConnected: true };
   const resting = { cached: new Set<number>(), look: async (bot: number): Promise<boolean> => resting.cached.has(bot) };
   const isAtRest = (bot: number) => resting.cached.has(bot);
@@ -93,6 +96,13 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
       requireReadable();
       const entries = talk(place);
       const index = entries.findLastIndex((entry) => entry.kind === "received" && marksIn(entry.text).includes(mark));
+      return index === -1 ? null : { conversation: `talk of ${place}`, position: String(index), arrivedAtMilliseconds: entries[index]?.atMilliseconds ?? 0 };
+    },
+    findReceipt: async (place, receipt) => {
+      requireReadable();
+      during.search();
+      const entries = talk(place);
+      const index = entries.findIndex((entry) => entry.kind === "receipt" && entry.receipt === receipt);
       return index === -1 ? null : { conversation: `talk of ${place}`, position: String(index), arrivedAtMilliseconds: entries[index]?.atMilliseconds ?? 0 };
     },
     read: async (place, _conversation, position) => {
@@ -154,6 +164,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     });
     const { changed: queueChanged } = actions;
     laterTexts = followLaterTexts({ store: team.laterTexts, sessions, programs, background: { viewOf, isAtRest }, terminals: () => terminals.live(), isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`later ${bot} ${error instanceof Error ? error.message : String(error)}`) });
+    results = followResults({ store: team.board, sessions, programs, background: { isAtRest }, terminals: () => terminals.live(), isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`result ${bot} ${error instanceof Error ? error.message : String(error)}`) });
     followWaits = () => followLongWaits({ sight, sessions, queue, terminals: () => terminals.live(), isConnected: () => link.isConnected, hasEnded: (bot) => {
       ended.asked += 1;
       return ended.look(bot);
@@ -163,6 +174,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   async function stop(): Promise<void> {
     roomLoop?.stop();
     laterTexts?.stop();
+    results?.stop();
     await loop().stop();
     timers.clear();
     await opened().close();
@@ -203,6 +215,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     },
     roomClock: () => (roomLoop ?? assert.fail()).clock(),
     works, followLater: () => (laterTexts ?? assert.fail()).start(),
+    followResults: () => (results ?? assert.fail()).start(),
     link, followWaits: () => (followWaits ?? assert.fail())(), team: opened, loop, released, changes: () => changes, lates: () => lates, queue: () => actions ?? assert.fail(), talk: (bot: number) => talk(placeOf(bot)),
     lookAtAll: async () => {
       loop().lookAtAll();

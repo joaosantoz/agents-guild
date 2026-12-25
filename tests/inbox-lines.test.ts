@@ -20,8 +20,9 @@ const waiting = (waitsBecause: OpenDelivery["waitsBecause"]) => queueOf({ waitin
 const late = (...deliveries: readonly number[]) => ({ ...nothing, longWaits: deliveries.map((delivery) => ({ bot: 1, delivery, sinceMilliseconds: 8 })) });
 const ended = (delivery: number, changes: Partial<SavedTroubles["ended"][number]> = {}): SavedTroubles["ended"][number] => ({ bot: 1, delivery, room: null, message: null, state: "interrupted", wasStopped: false, reason: "why", text: "go", endedAtMilliseconds: delivery, ...changes });
 const call = (id: number, changes: Partial<UserCall> = {}): UserCall => ({ id, project: 1, bot: 1, place: { kind: "chat", delivery: id }, paragraph: `@zoe ${id}`, createdAtMilliseconds: id, ...changes });
+const runQuestion = (run: number, sinceMilliseconds: number) => ({ project: 1, number: run, run, question: run, bot: 1, text: "Which one?", sinceMilliseconds });
 const lines = ({ queue, ...given }: Partial<Omit<Given, "team">> & { readonly queue?: BotQueue }) =>
-  linesOf({ team: { bots: [bot(1), bot(2)], queue: { bots: queue ? [queue] : [] } }, calls: [], troubles: nothing, questions: [], areQuestionsKnown: true, shown: ({ paragraph }) => paragraph, ...given });
+  linesOf({ team: { bots: [bot(1), bot(2)], queue: { bots: queue ? [queue] : [] } }, calls: [], runQuestions: [], troubles: nothing, questions: [], areQuestionsKnown: true, shown: ({ paragraph }) => paragraph, ...given });
 const kinds = (given: Parameters<typeof lines>[0]) => lines(given).map(({ kind }) => kind);
 
 test("the calls of one bot in one place are one line, with the last paragraph and the first time", () => {
@@ -29,8 +30,14 @@ test("the calls of one bot in one place are one line, with the last paragraph an
   assert.deepEqual(lines({ calls }).map((line) => line.kind === "asks" && [line.bot, line.call, line.calls, line.paragraph, line.sinceMilliseconds]), [[1, 2, 2, "@zoe 2", 1], [1, 3, 1, "@zoe 3", 3], [1, 4, 1, "@zoe 4", 4], [2, 5, 1, "@zoe 5", 5]]);
 });
 
+test("each run that needs the user is one line, among the questions and the oldest first", () => {
+  const shown = lines({ calls: [call(5)], runQuestions: [runQuestion(1, 9), runQuestion(2, 3)], questions: [{ bot: 1, address: "t1", sinceMilliseconds: 1 }] });
+  assert.deepEqual(shown.map((line) => [line.kind, line.sinceMilliseconds]), [["needsUser", 3], ["asks", 5], ["needsUser", 9], ["question", 1]]);
+  assert.deepEqual(shown[0], { kind: "needsUser", bot: 1, number: 2, run: 2, question: 2, text: "Which one?", sinceMilliseconds: 3 });
+});
+
 test("a long paragraph is shown around the call, and not around a name that calls nobody", () => {
-  const read = createInboxLines({ store: { calls: () => paragraphs.map((paragraph, index) => call(index + 1, { paragraph, place: { kind: "card", number: index } })), troubles: () => nothing }, user: { name: "zoe", isUserName: () => false }, isConnected: () => true, agents: () => [], now: () => 50 });
+  const read = createInboxLines({ store: { calls: () => paragraphs.map((paragraph, index) => call(index + 1, { paragraph, place: { kind: "card", number: index } })), questions: () => [], troubles: () => nothing }, user: { name: "zoe", isUserName: () => false }, isConnected: () => true, agents: () => [], now: () => 50 });
   const filler = "a ".repeat(400);
   const paragraphs = [`${filler}@Zoe can I merge?${filler}`, `Ask @zoetrope about it. ${filler}@zoe can I merge?`, `The \`@zoe\` sign. ${filler}\n${filler}@zoe can I merge?`, `@@zoe is a sign. ${filler}@zoe can I merge?`, `\`\`\`\n@zoe first ${filler}@zoe can I merge?`, `@zoe can I merge? ${filler}@zoe.b knows.`];
   const team: TeamSeen = { bots: [bot(1, "maple"), bot(2, "zoetrope"), bot(3, "zoe.b")], queue: { bots: [] } };
@@ -66,7 +73,7 @@ test("a stop made by the user counts while a message waits for the box that it h
 test("the old terminal of a bot is one line, since the copy was restored, which also tells why the messages wait", () => {
   const old = { address: "t7", createdAtMilliseconds: 3, restoredAtMilliseconds: 5 };
   const queue = queueOf({ waiting: 1, deliveries: [open(8, { waitsBecause: { kind: "botStarting" } })] });
-  const seen = (oldTerminal: typeof old | null) => linesOf({ team: { bots: [{ ...bot(1), oldTerminal }, bot(2)], queue: { bots: [queue] } }, calls: [], troubles: late(8), questions: [], areQuestionsKnown: true, shown: () => "" });
+  const seen = (oldTerminal: typeof old | null) => linesOf({ team: { bots: [{ ...bot(1), oldTerminal }, bot(2)], queue: { bots: [queue] } }, calls: [], runQuestions: [], troubles: late(8), questions: [], areQuestionsKnown: true, shown: () => "" });
   assert.deepEqual(seen(old), [{ kind: "oldTerminal", bot: 1, sinceMilliseconds: 5, address: "t7", createdAtMilliseconds: 3 }]);
   assert.deepEqual(seen(null).map(({ kind }) => kind), ["waits"]);
 });
@@ -116,7 +123,7 @@ test("what calls the user comes first, then what stops a bot, each from the olde
 
 test("without hc the open questions stay, marked as not known now, and after a restart none is claimed", () => {
   const link = { isConnected: true };
-  const store = { calls: () => [], troubles: () => nothing };
+  const store = { calls: () => [], questions: () => [], troubles: () => nothing };
   const asking: TeamSeen = { bots: [bot(1, "Zoe", "asking")], queue: { bots: [] } };
   const without: TeamSeen = { bots: [bot(1, "Zoe")], queue: { bots: [] } };
   const reader = () => createInboxLines({ store, user: { name: "zoe", isUserName: (name) => name.toLowerCase() === "zoe" }, isConnected: () => link.isConnected, agents: () => [{ address: "t1", statusChangedAtMilliseconds: 40 }], now: () => 50 });

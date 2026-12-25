@@ -142,7 +142,7 @@ test("Send back saves what is missing as a comment of the user, and the bot rece
   assert.equal(start(1, { missing: "The test is missing" }).kind, "started");
   assert.deepEqual(history(1).slice(-3), ["maple gave a result: done", "You commented", "You moved it from Done to Doing"]);
   const [text] = rowsIn(path, "select text from message where run = 2").flat();
-  assert.match(String(text), /<card-comment from="user">\nThe test is missing\n<\/card-comment>\n<card-last-result bot="maple" result="done">\nIt works\n<\/card-last-result>\n<\/card>$/);
+  assert.match(String(text), /<card-comment from="user">\nThe test is missing\n<\/card-comment>\n<card-last-result bot="maple" result="done">\nIt works\n<\/card-last-result>\n<\/card>\nTo give the result, .*\nteam card result ONE-1 --run 2 done /);
 });
 
 test("Cancel gives back the column, the place and the fixing, and keeps the approval and what changed since", async (context) => {
@@ -294,7 +294,7 @@ test("each part of the text has its last author, and the empty ones are left out
   const history = [line(1, "created", { kind: "bot", bot: 1 }), line(2, "details", { kind: "user" }), line(3, "comment", { kind: "bot", bot: 1 }, "Read")];
   const text = source(history, { title: "Example", details: "Do it", doneWhen: "" });
   assert.equal(
-    text?.slice(text.indexOf("<card ")),
+    text?.slice(text.indexOf("<card "), text.indexOf("\nTo give the result")),
     '<card key="ONE-1">\n<card-title bot="maple">\nExample\n</card-title>\n<card-details from="user">\nDo it\n</card-details>\n<card-comment bot="maple">\nRead\n</card-comment>\n</card>',
   );
   assert.match(text ?? "", /^The user started this card for you/);
