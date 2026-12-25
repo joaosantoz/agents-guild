@@ -85,17 +85,29 @@ test("a saved message has its text and the delivery that leads to it in the conv
   assert.deepEqual([message(3)?.target, message(3)?.cutFrom, message(3)?.text.length], [null, 70_000, 64 * 1024]);
 });
 
-test("a saved message of another project, of a room, of the app or of a removed bot isn't given", async (context) => {
+test("a saved message of another project, of a room or in the conversation of another or a removed bot isn't given", async (context) => {
   const { search, team, direct, inRoom, sql } = await world(context);
   direct("river to maple", 1);
   inRoom("river in the room");
   sql("insert into message (project, author, author_bot, text, created_ms) values (1, 'app', null, 'river notice', 5), (1, 'bot', 1, 'river from maple', 6); insert into delivery (message, project, bot) values (3, 1, 1), (4, 1, 2); insert into message (project, author, author_bot, text, created_ms, room) values (1, 'bot', 1, 'river of maple in the room', 7, 1)");
   const isGiven = (project: number, bot: number, id: number) => search().message(project, bot, id) !== null;
   assert.deepEqual([isGiven(1, 1, 1), isGiven(1, 2, 4)], [true, true]);
-  assert.deepEqual([isGiven(2, 1, 1), isGiven(1, 2, 1), isGiven(1, 1, 2), isGiven(1, 1, 3), isGiven(1, 1, 5), isGiven(1, 1, 99)], [false, false, false, false, false, false]);
+  assert.deepEqual([isGiven(2, 1, 1), isGiven(1, 2, 1), isGiven(1, 2, 3), isGiven(1, 1, 2), isGiven(1, 1, 5), isGiven(1, 1, 99)], [false, false, false, false, false, false]);
   team().rooms.removeRoom(1, 3000);
   team().store.removeBot(1, 3000);
-  assert.deepEqual([isGiven(1, 1, 1), isGiven(1, 2, 4), isGiven(1, 1, 2)], [false, false, false]);
+  assert.deepEqual([isGiven(1, 1, 1), isGiven(1, 1, 4), isGiven(1, 1, 2)], [false, false, false]);
+});
+
+test("a message of the app or of a bot removed later is given in the conversation that has it, and the search still doesn't list it", async (context) => {
+  const { search, team, sql } = await world(context);
+  sql("insert into message (project, author, author_bot, text, created_ms) values (1, 'app', null, 'river notice', 5), (1, 'bot', 1, 'river from maple', 6); insert into delivery (message, project, bot) values (1, 1, 2), (2, 1, 2)");
+  team().store.removeBot(1, 3000);
+  assert.deepEqual([1, 2].map((id) => search().message(1, 2, id)), [
+    { text: "river notice", target: { delivery: 1, what: "message" }, cutFrom: null },
+    { text: "river from maple", target: { delivery: 2, what: "message" }, cutFrom: null },
+  ]);
+  assert.deepEqual([search().message(1, 3, 1), search().message(2, 2, 1), search().message(2, 2, 2)], [null, null, null]);
+  assert.deepEqual(texts(search().find(1, "river")), []);
 });
 
 test("a result has its kind, place, author, date and the text around the word", async (context) => {
