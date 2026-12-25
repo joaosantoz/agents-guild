@@ -56,6 +56,7 @@ export type OpenDelivery = {
   readonly nextTryAtMilliseconds: number | null;
   readonly waysOut: readonly ("cancel" | "newTerminal" | "sendAgain" | "tryNow" | "giveUp")[];
   readonly limit?: LimitOfDelivery;
+  readonly card?: number;
 };
 
 export type HeldBox = { readonly because: Held; readonly address: string; readonly createdAtMilliseconds: number; readonly seen: string };
@@ -129,10 +130,12 @@ function limitOf(delivery: Delivery, { limit: ofAgent }: Line, waitsBecause: Wai
 }
 
 function openDeliveryOf(listed: Listed, line: Line, whyWaits: (delivery: Delivery) => WaitReason | null, isWorking: boolean, now: number): OpenDelivery {
-  const { delivery, message, roomName, text, createdAtMilliseconds } = listed;
+  const { delivery, message, roomName, text, createdAtMilliseconds, cardOfOpenRun } = listed;
   const { id, state, reason, retries } = delivery;
   const waitsBecause = whyWaits(delivery);
   const limit = limitOf(delivery, line, waitsBecause, isWorking, now);
+  const waysOut = waysOutOf(delivery, line, waitsBecause);
+  const canCancel = waysOut.includes("cancel") || waysOut.includes("giveUp");
   return {
     id, message, author: authorOf(listed), roomName, text, createdAtMilliseconds,
     state: openStateOf(state),
@@ -140,8 +143,9 @@ function openDeliveryOf(listed: Listed, line: Line, whyWaits: (delivery: Deliver
     reason: reason && [reasonTexts[reason.kind], reason.detail].filter(Boolean).join(": "),
     tries: retries.tries,
     nextTryAtMilliseconds: retries.nextAtMilliseconds,
-    waysOut: waysOutOf(delivery, line, waitsBecause),
+    waysOut,
     ...(limit && { limit }),
+    ...(canCancel && cardOfOpenRun !== null && { card: cardOfOpenRun }),
   };
 }
 

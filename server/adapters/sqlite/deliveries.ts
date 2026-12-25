@@ -477,8 +477,9 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
       listed: (bot, most) =>
         all(
-          `select delivery.*, message.author, message.author_bot, substr(message.text, 1, ${longestListed}) as text, message.created_ms, author.name as author_name, ${shownRoomName} as room_name
+          `select delivery.*, message.author, message.author_bot, substr(message.text, 1, ${longestListed}) as text, message.created_ms, author.name as author_name, ${shownRoomName} as room_name, card.number as card_number
             from delivery join message on message.id = delivery.message left join bot as author on author.id = message.author_bot left join room on room.id = delivery.room
+              left join card_run on card_run.id = message.run and card_run.ended_ms is null left join card on card.id = card_run.card
             where delivery.bot = ? and delivery.ended_ms is null order by delivery.state = 'waiting', message.author <> 'user', delivery.id limit ?`,
           bot, most,
         ).map((row) => ({
@@ -488,6 +489,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
           roomName: textOrNull(row["room_name"]),
           text: String(row["text"]),
           createdAtMilliseconds: Number(row["created_ms"]),
+          cardOfOpenRun: numberOrNull(row["card_number"]),
         })),
 
       waitingOf: (message) =>
