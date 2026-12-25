@@ -666,6 +666,25 @@ Each message has its calls, with the state and the reason of the delivery that h
 
 A room that was removed isn't in the state, and its messages can't be read by the page.
 
+### Threads in a room
+
+A thread keeps an answer to one message of a room away from the rest. It is a row of `room` with `parent`, its room, and `first_message`, the message that began it. The messages, deliveries and members of a thread point to that row. So a thread has its own turns, its own `seen` for each bot and its own waiting delivery, by the same code as a room.
+
+A column `thread` in `message` and `delivery` would also work, but then each query of a room needs a second condition. One that lacks it could put an answer in the wrong place, or mark as seen a message that the bot never received. With a row of `room`, a query that lacks its condition usually shows a thread in a list of rooms.
+
+- **The user opens a thread with the first message in it.** The row, its members, the message and its calls are saved in one transaction. An index accepts one thread for each message, so two pages that open it at the same time write in the same one. Bots can't open a thread, and a message of a thread can't begin another.
+- **Each delivery of a thread has the first message, with `first="yes"`.** The bot receives it with at most 20,000 bytes, once in each session and again after a `/clear`. Later deliveries have its first 300 characters. The rest of the delivery is what the bot hasn't seen of the thread, and nothing of the room or of other threads.
+- The first message counts in the 40,000 bytes of the messages that don't call the bot. Calls take their space before it. If the first message doesn't fit beside them, it goes with 300 characters, and whole in a later delivery.
+- **A bot called in the room receives nothing of its threads.**
+- Without a name, the user calls the last bot that wrote in the thread. While no bot has, that is the author of the first message, if it is a bot.
+- **The limit of three answers in a row is the same,** because the depth comes from the message that began the turn. A bot that goes from a thread to the room, or back, continues the count.
+- The room and its threads can each have a bot answering. A bot has one turn at a time in the whole app, so while it answers in one place it is `passed` in the others, with the reason `inAnotherTurn`.
+- "Call again", "Send again", a restored copy and the [later texts](#how-a-later-text-enters-the-room) use the place of the delivery, so they stay in the thread.
+- A bot that joins or leaves the room does it in all the threads, and removing the room removes them, each in one transaction. A new member receives a thread only when it is called there, under the limits of a room that it has just joined.
+- A quote in a thread is of its first message or of another one in it.
+
+The page uses the number of the first message, also before the thread exists. `GET /api/rooms/messages/FIRST/thread/messages` gives that message and a part of the thread, `POST` to the same address writes in it, and `.../thread/calls` says who a text calls. They follow the rules of the same requests of a room. The routes of a room refuse the number of a thread, and the lists of rooms don't have it. What shows the name of a room takes it from `parent`. The name of the thread itself is a space and the number of the first message, which no room can have.
+
 ### Whose turn it is in a room
 
 The bots called in a room answer one at a time, in the order of the calls of all its messages, so that each one reads the answers before its own. A delivery has the place of its oldest call. `turnsIn`, in `core/team/room-turns.ts`, decides it inside the claim, and `room-loop.ts` looks at it when something changes. The state of the page has the result for each room in `turns`:
@@ -1358,6 +1377,8 @@ erDiagram
   BOT |o--o{ MESSAGE : writes
   ROOM ||--o{ MEMBER : has
   ROOM |o--o{ MESSAGE : holds
+  ROOM |o--o{ ROOM : "has threads"
+  MESSAGE |o--o| ROOM : "begins a thread"
   PROJECT ||--o{ EPIC : has
   EPIC |o--o{ CARD_EPIC : groups
   CARD ||--o| CARD_EPIC : "is in an epic by"
@@ -1438,6 +1459,8 @@ erDiagram
     text name
     int removed_ms
     int last_pass_ms "the last turn lost"
+    int parent FK "the room of a thread"
+    int first_message FK "the message that began the thread"
   }
   MEMBER {
     int room PK
@@ -1526,6 +1549,7 @@ erDiagram
     text instructions_text "the notice that it carried"
     text cards_text "the titles that it carried"
     text quote_text "the quote of a direct message"
+    int has_first_message "1 if it carried the first message of a thread"
     int sending_ms
     int arrived_ms
     int refused_ms "hc typed nothing"
