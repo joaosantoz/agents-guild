@@ -31,4 +31,4 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
-      - run: node trial/repeat.mjs 400
+      - run: node trial/repeat.mjs 480 ${{ matrix.part == 2 && 'plain' || 'report' }}

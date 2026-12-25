@@ -1,6 +1,6 @@
 // Repeats the command without any test, three at a time, until one takes over 40 s, and then says what each process was waiting for.
 import { execFileSync, spawn } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 const root = process.cwd();
@@ -28,15 +28,17 @@ function family(pid) {
 async function one() {
   while (Date.now() < end && !hung) {
     const folder = place(); const began = Date.now();
-    const child = spawn(process.execPath, [join(folder, "scripts/changed.ts")], { cwd: folder, stdio: "ignore", env: { ...process.env, NODE_OPTIONS: `--report-on-signal --report-signal=SIGUSR2 --report-directory=${reports} --report-exclude-network` } });
+    const child = spawn(process.execPath, [join(folder, "scripts/changed.ts")], { cwd: folder, stdio: ["ignore", "pipe", "pipe"], env: process.argv[3] === "plain" ? process.env : { ...process.env, NODE_OPTIONS: `--report-on-signal --report-signal=SIGUSR2 --report-directory=${reports} --report-exclude-network` } });
+    let answer = ""; [child.stdout, child.stderr].forEach((stream) => stream.on("data", (data) => void (answer += data)));
     const closed = new Promise((done) => child.on("close", done));
     const ended = await Promise.race([closed.then(() => true), sleep(40_000).then(() => false)]);
     times.push(Date.now() - began);
     if (!ended) {
       hung = true; const rows = family(child.pid);
-      console.log(`HUNG after ${times.length} runs\n${rows.map(([, , line]) => line.slice(0, 220)).join("\n")}`);
+      console.log(`HUNG after ${times.length} runs, exit ${child.exitCode} ${child.signalCode}, answer ${JSON.stringify(answer)}, output ${existsSync(join(folder, ".local/changed.txt")) ? JSON.stringify(readFileSync(join(folder, ".local/changed.txt"), "utf8").slice(-600)) : "none"}\n${rows.map(([, , line]) => line.slice(0, 220)).join("\n")}`);
       for (const [pid] of rows) { try { console.log(execFileSync("sample", [String(pid), "1"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).slice(0, 5000)); } catch (error) { console.log(`sample ${pid}: ${error.message.slice(0, 100)}`); } }
-      for (const [pid] of rows) { try { process.kill(pid, "SIGUSR2"); } catch {} }
+      for (const [pid] of rows) { try { console.log(execFileSync("lsof", ["-p", String(pid)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n").filter((line) => !/ (txt|cwd) /.test(line)).join("\n").slice(0, 3000)); } catch {} }
+      if (process.argv[3] !== "plain") for (const [pid] of rows) { try { process.kill(pid, "SIGUSR2"); } catch {} }
       await sleep(4000);
       for (const name of readdirSync(reports)) { const { header, javascriptStack, libuv } = JSON.parse(readFileSync(join(reports, name), "utf8")); console.log(JSON.stringify({ pid: header.processId, command: header.commandLine.slice(1, 4), stack: javascriptStack?.stack?.slice(0, 8), libuv: libuv.filter((each) => each.is_active) })); }
       for (const [pid] of rows.reverse()) { try { process.kill(pid, "SIGKILL"); } catch {} }
@@ -44,6 +46,6 @@ async function one() {
     await closed; rmSync(folder, { recursive: true, force: true });
   }
 }
-await Promise.all([one(), one(), one()]);
+await Promise.all([one(), one(), one(), one(), one()]);
 times.sort((a, b) => a - b);
 console.log(`${times.length} runs, median ${times[times.length >> 1]} ms, slowest ${times.slice(-5).join(" ")} ms, ${hung ? "one hung" : "none hung"}`);
