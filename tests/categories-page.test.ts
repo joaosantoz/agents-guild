@@ -55,7 +55,7 @@ function world() {
     view: () => state.view,
     wait: async (milliseconds) => {
       state.waits.push(milliseconds);
-      if (milliseconds === 1000) await slow.promise;
+      if (milliseconds === 1000) await (state.waits.filter((one) => one === 1000).length === 1 ? slow.promise : new Promise(() => {}));
       else state.onWait();
     },
     cell: (value) => ({ value }),
@@ -172,4 +172,17 @@ test("only a request that takes a second says that it is slow", async () => {
   answer(4);
   await first;
   assert.equal(model.isSlow.value, false);
+});
+
+test("the second of a request that ended doesn't say that the next one is slow", async () => {
+  const { model, answer, slow } = world();
+  const first = model.create("Review");
+  answer(4);
+  await first;
+  const next = model.create("Shop two");
+  slow.resolve();
+  await turn();
+  assert.deepEqual([model.isBusy(), model.isSlow.value], [true, false]);
+  answer(4);
+  await next;
 });
