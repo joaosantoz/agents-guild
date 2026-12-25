@@ -295,7 +295,7 @@ test("the socket refuses what the command can't ask, such as removing or fixing 
   const creation = { kind: "createCard", title: "x", details: "", doneWhen: "", priority: null, type: null, bot: null, ideaOf: null };
   const listing = { kind: "listCards", place: null, bot: null, isApproved: null, isNewestFirst: false };
   const refused = [
-    { kind: "removeCard", ...change, reason: "x" }, { kind: "fixCard", ...change, isFixed: true }, { kind: "setManager", bot: "ant" },
+    { kind: "removeCard", ...change, reason: "x" }, { kind: "fixCard", ...change, isFixed: true }, { kind: "setManager", bot: "ant" }, ...["saveCheck", "setCheck", "removeCheck"].map((kind) => ({ kind, ...change, command: "true", seen: null })),
     { ...listing, place: "x" }, { ...listing, bot: 1 }, { ...listing, isApproved: "yes" }, { ...listing, isNewestFirst: null },
     { kind: "showCard", card: 1 }, { kind: "commentCard", card: "1" }, { kind: "commentCard", card: 1, text: "x" },
     ...["title", "details", "doneWhen", "priority", "type", "bot", "ideaOf"].map((field) => ({ ...creation, [field]: 1 })),
@@ -358,7 +358,7 @@ for (const moment of ["before", "after"]) {
 }
 
 test("the words of the history are plain", () => {
-  const card: CommandCard = { key: "ONE-1", version: 1, title: "x", place: "todo", bot: null, priority: null, type: null, epic: null, details: "", doneWhen: "", isFixed: false, createdBy: "user", ideaOf: "user", approval: null, history: [changeOf("place", "backlog", "todo"), changeOf("order", "3", "1"), changeOf("fixed", "true", "false"), changeOf("kind", null, "bug")] };
+  const card: CommandCard = { key: "ONE-1", version: 1, title: "x", place: "todo", bot: null, priority: null, type: null, epic: null, details: "", doneWhen: "", check: null, isFixed: false, createdBy: "user", ideaOf: "user", approval: null, history: [changeOf("place", "backlog", "todo"), changeOf("order", "3", "1"), changeOf("fixed", "true", "false"), changeOf("kind", null, "bug")] };
   const lines = boardText({ kind: "card", card }).split("\n").slice(-4).map((line) => line.trim().slice(18));
   assert.deepEqual(lines, ['user changed column from "backlog" to "todo"', "user changed the place in the column from 3 to 1", "user freed the place of the card", 'user changed type from none to "bug"']);
 });

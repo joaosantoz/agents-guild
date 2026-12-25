@@ -2,6 +2,7 @@ import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { type BoardCaller, type BoardStore, type BotPresence, type Caller, type Card, cardFields, type CardChange, type CardCreation, type CardKey, cardKinds, type CardEpicWrite, type CardLine, type CardView, type CardWrite, changeSources, type Epic, type EpicWrite, places, priorities } from "../../core/ports/board.ts";
 import type { Author, DeliveryRules } from "../../core/ports/deliveries.ts";
 import type { Deliveries } from "./deliveries.ts";
+import { checkOf } from "./card-checks.ts";
 import { joinedHistory, placeInHistory } from "./history.ts";
 import { inTransaction } from "./rows.ts";
 import { endRuns, openRunOf } from "./runs.ts";
@@ -185,6 +186,11 @@ export function createBoardStore(database: DatabaseSync, { userCalls, changeAll 
       return row ? all(joinedHistory, Number(row["id"])).map(changeOf) : [];
     },
 
+    check: (key) => {
+      const row = rowOf(key);
+      return row ? checkOf(database, Number(row["id"])) : null;
+    },
+
     epics: epicsOf,
 
     changeEpic: (project, given, decide, nowMilliseconds) =>
@@ -234,7 +240,7 @@ export function createBoardStore(database: DatabaseSync, { userCalls, changeAll 
         if (!caller) return { kind: "callerNotFound" };
         const row = rowOf(key);
         if (!row) return { kind: "cardNotFound" };
-        const decision = decide({ card: cardOf(row), caller, presenceOf: presenceIn(key.project), column: columnOf(key.project), run: openRunOf(database, Number(row["id"])) });
+        const decision = decide({ card: cardOf(row), caller, presenceOf: presenceIn(key.project), column: columnOf(key.project), run: openRunOf(database, Number(row["id"])), hasCheck: checkOf(database, Number(row["id"])) !== null });
         if (!isWrite(decision)) return decision;
         write(Number(row["id"]), key.project, given, decision, nowMilliseconds);
         return { kind: "changed", card: card(key) };

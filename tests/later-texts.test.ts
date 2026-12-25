@@ -408,8 +408,7 @@ test("a restored copy waits for no text", async (context) => {
 test("the migration keeps every question with its state, and waits for no old work", async (context) => {
   const folder = join(temporaryFolder(context), "team");
   const known = readMigrations();
-  const number = known.length;
-  const path = createOldTeam(folder, known.slice(0, number - 1));
+  const path = createOldTeam(folder, known.filter(({ number }) => number < 25));
   writeIn(path, `
     insert into project (name, card_prefix) values ('one', 'ONE');
     insert into bot (project, name, agent, folder, created_ms) values (1, 'ant', 'claude', '/a', 1);

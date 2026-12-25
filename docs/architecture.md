@@ -947,6 +947,7 @@ Every change says the `version` of the card that it read, except a comment and a
 | Take back an approval | the user. A bot with `manage the board` takes back only the ones that bots gave |
 | Create, rename or remove an epic, put a card in one or take it out | the user, and a bot with `manage the board` |
 | Fix a card in its place, remove one, or give `manage the board` | only the user |
+| Save or remove [the Check of a card](#the-check-of-a-card), or move a card that has one to Done | only the user |
 
 - **The idea belongs to the bot that created the card,** unless it names another bot at the creation. It can't say that the idea came from the user. A bot with the permission could otherwise approve its own idea under that name.
 - **A bot says why it approves a card or takes an approval back.** The reason stays in the history. The user can leave it out.
@@ -992,7 +993,7 @@ Moving the card inside Doing, editing it, fixing it in its place or commenting o
 
 ### The order of the history
 
-The history of a card has lines of three tables: `card_change`, `card_epic_change` and the runs that ended. The clock can go back, so the order doesn't use it. A line of the last two tables keeps the number of the last `card_change` of its card in `after_change`, and in `step` its place among the lines that came after that same change. Both are read in the transaction that writes the line.
+The history of a card has lines of four tables: `card_change`, `card_epic_change`, `card_check` and the runs that ended. The clock can go back, so the order doesn't use it. A line of the last three tables keeps the number of the last `card_change` of its card in `after_change`, and in `step` its place among the lines that came after that same change. Both are read in the transaction that writes the line.
 
 The lines about epics that are older than `step` have 0 in it, and stay in the order of their numbers. Lines of different tables can have the same number, so the page tells them apart by the table and the number.
 
@@ -1008,9 +1009,33 @@ A bot runs `team board` in its terminal. The request takes [the same way as a me
 - `list` shows at most 50 cards, one per line, and says how many it left out. Cards in Doing come first, then To do, Backlog and Done.
 - The history in `show` has the comments whole. For the details and "done when" it says only that they changed. The text before and after appears for what changed since the approval.
 
+### The Check of a card
+
+A Check is a command that the user saves on a card to prove its result. It is a row of `card_check`, a table apart from the fields of the card, so no edit of a bot can write one. The code of its routes is tested, but the server doesn't open them yet: they open when the Check runs.
+
+**Only the page saves a Check.** Its three routes are under `/api/board/:project/cards/:number/check`, with the token and the origin of the page, and the function behind them has no author to choose. `team board` has no action for it.
+
+| The page sends | The server refuses it when |
+| --- | --- |
+| the command | it is empty, has more than 2,000 characters, or has a line break, two spaces in a row, a letter written from right to left or a character that doesn't show. What the user reads has to be what runs. Letters that look alike, such as the Latin and the Cyrillic e, aren't told apart |
+| the inode and the real path of the folder that the user saw | the folder of the bot of the card is another one now, or isn't there |
+| the number of the Check that the user saw, or none | the card has another Check now |
+| a second confirmation, if the folder has the data of the app or is inside it | it is missing |
+
+A row never changes, and a trigger of the database refuses it. A new command is a new row, and so is a removal, which has no command. The last row is the Check of the card. It isn't part of the version of the card.
+
+A saved Check is ready only in the team and in the folder where the user confirmed it:
+
+- **A copy that the app made asks for each Check again when it is put back,** because it gets a new number of team. Moving the folder of the team does the same, until it is back in its place. A `team.db` that the user copied by hand keeps its number, and its Checks with it.
+- **Another folder does too.** The path and the inode of the folder of the bot are compared with the saved ones, so a bot with another folder, a moved folder or a new one in its place stops the Check. A system of files that gives the inode of a deleted folder to the next one can hide the last case. A new bot in the same folder keeps the Check.
+
+The Check looks at the folder of the bot and never at a worktree. `team board show` gives a bot the command and that folder, so it can try the command first.
+
+**A bot can't move a card with a Check to Done,** even with `manage the board`. When the user moves it, the history says "Done without its Check".
+
 ### The process of a Check
 
-A Check is a command that the user writes to prove the result of a card, such as `npm test && npm run lint`. The server can already run one and end it, but no route or card uses this yet.
+The command can have more than one part, such as `npm test && npm run lint`. The server can already save it [on a card](#the-check-of-a-card), and run a command and end it. Nothing joins the two yet.
 
 The command goes to `/bin/sh -c`. It is the only shell line that the server runs, and it has only the text of the user: no title, path or text of a bot is joined to it.
 
@@ -1559,6 +1584,8 @@ A proxy can write the subprotocols in its log, and the token with them. No proxy
 Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP allows no outside scripts, processes receive a list of arguments and never a shell line, except [the command of a Check](#the-process-of-a-check), and logs have no token, prompt or terminal text. Titles, status and output come from agents and are shown only as text.
 
 **The terminal needs inline style attributes.** xterm.js sets the colors of the text in `style` attributes and adds `<style>` elements as it runs. The policy allows the attributes (`style-src-attr 'unsafe-inline'`), and allows only the elements that carry a number that the server makes for each load of the page. xterm.js creates one more element, for the colors of its scrollbar, without that number: the browser blocks it and logs an error, and the page has those colors in its own stylesheet. The risk is that text that became HTML by mistake could change how the page looks. It couldn't run a script or load anything from outside, because `script-src` stays `'self'` and images, fonts and connections stay on the server.
+
+**A Check makes the token worth more.** Its command runs without the permission questions of an agent, and the server knows the user only by the token. A program that runs as the user, and finds the token or writes in `team.db`, can save a Check in the name of the user. A saved Check can also run files that a bot changed, such as the scripts of `package.json`.
 
 **The token doesn't protect the app from the bots.** In the workspace they can have the same access as the user, and then they can read its file and the database. Bots talk to the team through a command on a Unix socket, and everything that comes from there is signed as a bot. That prevents mistakes. A bot that goes looking for the token can still speak as the user, and only another user or another machine would change that.
 
