@@ -65,7 +65,7 @@ function reply(quote: Quoted | null): void {
   problem.value = "";
   field.value?.focus();
 }
-defineExpose({ reply, focus: () => field.value?.focus() });
+defineExpose({ preview, reply, focus: () => field.value?.focus() });
 
 async function send(): Promise<void> {
   if (!canSend.value) return;
@@ -107,7 +107,6 @@ onUnmounted(() => {
 <template>
   <form class="roomComposer" @submit.prevent="send">
     <QuoteLine v-if="draft.quote" :quote="draft.quote" @remove="reply(null)" />
-    <p class="details calls" role="status">{{ preview || "" }}</p>
     <p v-if="!isKept" class="details" role="status">{{ notKeptText }}</p>
     <p v-if="problem || notSent" class="problem" role="alert">{{ problem || notSent }}</p>
     <WriteField ref="field" :value="draft.text" :project="project" :ask="ask" name="Message to the room" :placeholder="isConnected ? 'Message the room' : 'Nothing is sent until the connection is back'" :can-send="canSend" :longest="20000" @write="write" @send="send" />

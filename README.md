@@ -124,7 +124,7 @@ Each bot is a small figure with a class, such as Mage or Smith, and one of twelv
 
 The figure also shows what the bot does. It looks up while it thinks, looks from side to side while it works, and has half-closed eyes when it is stopped. A bot that needs you has wide eyes, one with a problem leans to a side, and one with an answer that you haven't seen smiles. The words and the marks beside the figure say the same. Without a connection to the server, or when the bot is off, the figure is pale.
 
-Figures move in the list, above the conversation, above the message field and in the profile. They stand still in rooms, while the cursor is in a terminal, and always if your system asks for less movement.
+Figures move in the list, above the conversation, above the message field and in the profile. In a room, only the bot that is answering moves. All of them stand still while the cursor is in a terminal, and always if your system asks for less movement.
 
 ## Model of a bot
 
@@ -190,7 +190,7 @@ Claude Code can end its answer and leave a command or a subagent running. While 
 
 A room belongs to a [project](#projects) and has some of its bots. Write to it and read what they answer. In its profile you can rename it and change its bots, and removing it asks you to confirm.
 
-Before you send, the page says which bots will answer. Each one spends a turn. If you send before that, the message goes as soon as the page knows who will answer. If you change the text in the meantime, nothing is sent and the page says so. Under the messages it says which bot is answering, which is next and which was passed over, with the reason.
+Before you send, the page says which bots will answer. Each one spends a turn. If you send before that, the message goes as soon as the page knows who will answer. If you change the text in the meantime, nothing is sent and the page says so. Above the message field are the bots that answer, in their order. If one of them needs you or can't go on, its text is there too. `and 2 more` opens the list with all of them, including which is next and which was passed over, with the reason.
 
 `Reply` on a message quotes it in your next one. A name inside the quote calls nobody, so write the name of the bot that should answer.
 
@@ -348,7 +348,13 @@ An invalid value stops the reading, and the error begins with the field, such as
 
 Set `"answersPermissions": true` in `team` to let the app answer when a bot asks to run a command in Bash. The question also stays in the terminal, and the first answer counts. A bot that is already on needs to be turned off and on again. Edits, other tools and subagents are answered only in the terminal.
 
-For now, only the server has this. The page doesn't show the request yet, so go on answering in the terminal.
+The request is at the end of the conversation of the bot, with the whole command and the folder where it runs. `Deny` and `Allow once` work after the end of the command was on the screen. `Allow once` allows this command only, and there is no "always allow" in the page.
+
+The page marks characters that can't be seen, and shows the code of each one in its place. Characters that can look like others, such as a Cyrillic `а` in an address, have a line around them.
+
+A command with more than 1,000 lines, or with more than 500 marked characters, isn't shown in the page. Answer it in the terminal.
+
+After you press a button, wait for `You allowed this command` or `You denied this command`, which appear when Claude Code leaves the question. If the page says that it doesn't know what happened, look at the terminal.
 
 - If the command of Claude Code in `agents` has its own `--settings`, the app leaves it as it is and answers nothing.
 - If the command is a script that uses `--settings`, don't turn this on. Claude Code reads only the last `--settings`, so the one of the app would replace yours, with any rules that it has.

@@ -361,7 +361,7 @@ function openPlace(place: Place): void {
     return;
   }
   if (place.kind === "room") return showRoom(place.room, place.message, true);
-  if (place.kind === "conversation") return showBot(place.bot, place.target);
+  if (place.kind === "conversation") return showBot(place.bot, place.target, null, { isToWrite: true, isToAnswer: place.isToAnswer ?? false });
   enter(projectOfPlace(place, bots.value, rooms.value));
   openCard(place);
 }
@@ -522,7 +522,7 @@ onUnmounted(() => {
       </div>
       <KeepAlive :max="mostKeptConversations">
         <ConversationSection v-if="middle.kind === 'conversation' && !isWithoutMiddle && known && openedBot && opened?.kind === 'bot' && suggested.has(openedBot.project)" :key="`${known.id} bot ${openedBot.id}`" :team="known" :bot="openedBot" :project="suggested.get(openedBot.project)!" :chosen="opened" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :rows="rows" :are-agents-live="areAgentsLive" :is-connected="isConnected" :now="now" :noon="noon" :mark="state?.board ?? null" :ask="ask" @open-card="openCard" @open-quote="openQuote" @open-terminal="openTerminal" @show-work="showWork" />
-        <RoomPanel v-else-if="middle.kind === 'conversation' && !isWithoutMiddle && known && openedRoom && opened?.kind === 'room' && suggested.has(openedRoom.project)" :key="`${known.id} room ${openedRoom.id}`" :team="known.id" :room="openedRoom" :chosen="opened" :bots="bots" :are-agents-live="areAgentsLive" :is-connected="isConnected" :requests="requestsOfRooms" :prefixes="prefixes" :mark="state?.board ?? null" :project="suggested.get(openedRoom.project)!" :ask="ask" @open-card="openCard" @open-conversation="(bot) => showBot(bot, null, null, {})" @open-message="(message) => openedRoom && showRoom(openedRoom.id, message)" />
+        <RoomPanel v-else-if="middle.kind === 'conversation' && !isWithoutMiddle && known && openedRoom && opened?.kind === 'room' && suggested.has(openedRoom.project)" :key="`${known.id} room ${openedRoom.id}`" :team="known.id" :room="openedRoom" :chosen="opened" :bots="bots" :rows="rowOfBots" :noon="noon" :are-agents-live="areAgentsLive" :is-connected="isConnected" :requests="requestsOfRooms" :prefixes="prefixes" :mark="state?.board ?? null" :project="suggested.get(openedRoom.project)!" :ask="ask" @open-card="openCard" @open-conversation="(bot) => showBot(bot, null, null, {})" @open-message="(message) => openedRoom && showRoom(openedRoom.id, message)" />
       </KeepAlive>
       <div v-if="middle.kind === 'conversation' && !openedName && known && !opened" class="blank first">
         <template v-if="projects.length">

@@ -8,6 +8,7 @@ import { createFolders } from "../server/adapters/files/folders.ts";
 import { openTeam, type OpenTeam } from "../server/adapters/sqlite/team.ts";
 import { type Address, formatAddress } from "../server/core/ports/address.ts";
 import type { Conversations } from "../server/core/ports/conversations.ts";
+import type { Holder, OldConversations } from "../server/core/ports/old-conversations.ts";
 import { type NewTerminal, type Terminal, type TerminalEnd, TerminalsError, type Terminals } from "../server/core/ports/terminals.ts";
 import { createSessions, type Sessions } from "../server/core/team/sessions.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
@@ -94,6 +95,7 @@ export type World = {
   readonly files: Set<string>;
   readonly unreadable: Set<string>;
   readonly found: { conversation: string | null; arrivedAtMilliseconds: number };
+  readonly old: { ids: readonly string[]; holder: Holder | null; failsHolder: boolean; onHolder: () => void };
   readonly clock: { now: number };
   readonly start: () => Promise<Sessions>;
   readonly open: () => Promise<{ readonly team: OpenTeam; readonly sessions: Sessions }>;
@@ -109,6 +111,19 @@ export async function world(context: TestContext, terminals = new FakeTerminals(
   const files = new Set<string>();
   const unreadable = new Set<string>();
   const found: World["found"] = { conversation: null, arrivedAtMilliseconds: 0 };
+  const old: World["old"] = { ids: [], holder: null, failsHolder: false, onHolder: () => undefined };
+  const oldConversations: OldConversations = {
+    list: async (place) => {
+      if (unreadable.has(place)) throw new Error("SECRET");
+      return { conversations: old.ids.map((id) => ({ id, lastMessage: null })), unreadable: 0, hasMore: false };
+    },
+    holderOf: async () => {
+      const { holder } = old;
+      old.onHolder();
+      if (old.failsHolder) throw new Error("SECRET");
+      return holder;
+    },
+  };
   const conversations: Conversations = {
     exists: async (place, conversation) => {
       if (unreadable.has(place)) throw new Error("SECRET");
@@ -129,7 +144,7 @@ export async function world(context: TestContext, terminals = new FakeTerminals(
       ["ant", "bay"].forEach((name) => assert.equal(team.store.createBot({ project: 1, name, agent: "claude", folder: join(folder, name), description: "", reusesFolder: false }, clock.now).kind, "created"));
     }
     const claude = createClaude(["claude"]);
-    const sessions = createSessions({ team: team.id, oldTeams: team.oldTeams, store: team.store, sessions: team.sessions, models: team.models, terminals, folders: createFolders(), agents: [claude, createDroid(["droid"])], programs: new Map([["claude", { agent: claude, conversations }]]), now: () => clock.now, newConversation: () => ids.next().value ?? assert.fail() });
+    const sessions = createSessions({ team: team.id, oldTeams: team.oldTeams, store: team.store, sessions: team.sessions, models: team.models, terminals, folders: createFolders(), agents: [claude, createDroid(["droid"])], programs: new Map([["claude", { agent: claude, conversations, oldConversations }]]), now: () => clock.now, newConversation: () => ids.next().value ?? assert.fail() });
     return { team, sessions };
   };
   const stop = async () => {
@@ -138,5 +153,5 @@ export async function world(context: TestContext, terminals = new FakeTerminals(
   };
   context.after(() => close());
   const path = join(folder, "team", "team.db");
-  return { folder, path, terminals, files, unreadable, found, clock, open, stop, start: async () => (await open()).sessions, rows: (sql) => rowsIn(path, sql), write: (sql) => writeIn(path, sql) };
+  return { folder, path, terminals, files, unreadable, found, old, clock, open, stop, start: async () => (await open()).sessions, rows: (sql) => rowsIn(path, sql), write: (sql) => writeIn(path, sql) };
 }

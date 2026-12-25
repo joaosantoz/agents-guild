@@ -4,6 +4,7 @@ import { type AgentRow, elapsedText } from "../agents/rows.ts";
 import { oneLine } from "../formatted/blocks.ts";
 import type { ShownLine } from "../inbox/lines.ts";
 import type { Face } from "../bots/motion.ts";
+import { askedText } from "../permissions/text.ts";
 import { botText } from "../team/text.ts";
 import { whenText } from "./time.ts";
 
@@ -52,14 +53,19 @@ function rested({ lastMessage }: BotView, now: number): BotRow {
   return { ...calm, state: "Stopped", text: lastText(lastMessage), when: whenText(lastMessage.atMilliseconds, now) };
 }
 
+function questionOf({ permissions: { open } }: BotView, agent: AgentRow | null): string | null {
+  if (open) return askedText(open);
+  return agent?.situation === "needsYou" ? agent.message : null;
+}
+
 function waitingFor(bot: BotView, { agent, lines, now }: Around): BotRow | null {
   const line = lines.find(({ shown }) => shown.tone === "needsYou");
   if (line) {
-    const asked = agent?.situation === "needsYou" && line.line.kind === "question" ? agent.message : null;
+    const asked = line.line.kind === "question" ? questionOf(bot, agent) : null;
     return { ...calm, state: "Needs you", text: asked ?? reasonOf(line), mark: "asks", face: "asks", elapsed: elapsedText(now - line.line.sinceMilliseconds), isStrong: true };
   }
   if (bot.state.kind !== "asking" && agent?.situation !== "needsYou") return null;
-  return { ...calm, state: "Needs you", text: agent?.message ?? "Answer in its terminal.", mark: "asks", face: "asks", elapsed: agent?.situation === "needsYou" ? agent.elapsed : null, isStrong: true };
+  return { ...calm, state: "Needs you", text: questionOf(bot, agent) ?? agent?.message ?? "Answer in its terminal.", mark: "asks", face: "asks", elapsed: agent?.situation === "needsYou" ? agent.elapsed : null, isStrong: true };
 }
 
 function problemOf(bot: BotView, { agent, lines, now }: Around): BotRow | null {

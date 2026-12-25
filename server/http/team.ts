@@ -1,5 +1,6 @@
 import { type BotLook, type BotLookAnswer, type BotLookRequest, botClasses, botColors, type CategoriesAnswer, type ChooseCategoryRequest, type CreatedAnswer, type NameCategoryRequest, type NewCategoryAnswer, type OrderCategoriesRequest, type NewBotAnswer, type NewBotRequest, type NewProjectRequest, type RemovalAnswer, type SeenAnswerRequest, type TeamState } from "../../contract/team.ts";
 import type { EmptyBoxRequest, NewMessageRequest, ReleasePairRequest, SavedMessageAnswer, SendAgainAnswer, SendAgainRequest } from "../../contract/queue.ts";
+import type { ConversationHolder, OldConversationsAnswer, StartBotRequest } from "../../contract/old-conversations.ts";
 import type { LeftOver, LiveTeam } from "../core/team/live.ts";
 import type { TeamRestores } from "../core/team/restores.ts";
 import type { SentAgain, TeamQueue } from "../core/team/team-queue.ts";
@@ -62,6 +63,12 @@ const openingRefusals: Refusals<OpeningRefusal> = {
   agentNotConfigured: failure(409, "agent_not_configured", "The agent of this bot isn't in the configuration."),
   folderMissing: failure(409, "folder_missing", "The folder of this bot isn't there anymore, or became a link."),
   conversationUnreadable: failure(409, "conversation_unreadable", "The last conversation of this bot can't be read, so it wasn't opened."),
+  conversationMissing: failure(409, "conversation_missing", "The conversation that was chosen for this bot isn't in its folder anymore. Choose another, or begin a new one."),
+  conversationNotOffered: failure(409, "conversation_not_offered", "This bot already has a conversation in this app, or is on, so it can't choose another."),
+  conversationNotFound: failure(404, "conversation_not_found", "This conversation isn't in the folder of this bot."),
+  conversationOfBot: failure(409, "conversation_of_bot", "This conversation is of another bot."),
+  conversationOpen: failure(409, "conversation_open", "This conversation is open in another program. Close it there first, because two programs in one conversation lose a part of it."),
+  confirmationNeeded: failure(409, "confirmation_needed", "The app can't know if this conversation is open in another program. Close it there, and then confirm."),
   agentInFolder: failure(409, "agent_in_folder", "Another agent is open in the folder of this bot, inside it or in one that contains it."),
   oldTerminal: failure(409, "old_terminal", "The old terminal of this bot is still open, from before the copy was restored. Close it first."),
   nameInUse: failure(409, "name_in_use", "A terminal that isn't of this bot's session has its name."),
@@ -123,9 +130,9 @@ function write(queue: TeamQueue, message: NewMessageRequest): Answer {
   return result.kind === "botNotFound" ? failure(404, "bot_not_found", "One of these bots isn't in this project anymore.") : failure(409, "request_reused", "This request was already used for another message.");
 }
 
-function withAddress(answer: Answer, address: string): Answer {
+function withDetails(answer: Answer, details: Fields): Answer {
   const { error } = fieldsOf(answer.body);
-  return { ...answer, body: { error: { ...fieldsOf(error), address } } };
+  return { ...answer, body: { error: { ...fieldsOf(error), ...details } } };
 }
 
 function botRoute(action: string, answer: (id: number, body: unknown) => Answer | Promise<Answer>): Route {
@@ -161,11 +168,29 @@ function seenIn(body: unknown): SeenAnswerRequest | null {
   return typeof atMilliseconds === "number" && Number.isSafeInteger(atMilliseconds) && atMilliseconds > 0 ? { atMilliseconds } : null;
 }
 
-async function turnOn(team: LiveTeam, id: number): Promise<Answer> {
-  const result = await team.turnOn(id).catch(() => null);
+// Null when the choice isn't valid. Without one, the bot opens as it would alone.
+function choiceIn(body: unknown): StartBotRequest | undefined | null {
+  const { conversation, isConfirmed } = fieldsOf(body);
+  if (conversation === undefined && isConfirmed === undefined) return undefined;
+  const isKnown = conversation === null || (typeof conversation === "string" && uuid.test(conversation));
+  return isKnown && typeof isConfirmed === "boolean" ? { conversation, isConfirmed } : null;
+}
+
+async function offeredTo(team: LiveTeam, id: number): Promise<Answer> {
+  const offered = await team.offerConversations(id);
+  if (offered.kind === "offered") return { status: 200, body: offered.list satisfies OldConversationsAnswer };
+  return openingRefusals[offered.kind];
+}
+
+async function turnOn(team: LiveTeam, id: number, body: unknown): Promise<Answer> {
+  const choice = choiceIn(body);
+  if (choice === null) return failures.invalidBody;
+  const result = await team.turnOn(id, choice).catch(() => null);
   if (!result) return terminalsUnavailable;
   if (result.kind === "turnedOn") return { status: 202 };
-  return "address" in result ? withAddress(openingRefusals[result.kind], result.address) : openingRefusals[result.kind];
+  if (result.kind === "conversationOpen") return withDetails(openingRefusals[result.kind], { process: result.process, folder: result.folder } satisfies ConversationHolder);
+  if (result.kind === "conversationOfBot") return withDetails(openingRefusals[result.kind], { bot: result.bot });
+  return "address" in result ? withDetails(openingRefusals[result.kind], { address: result.address }) : openingRefusals[result.kind];
 }
 
 const categoryRefusals: Refusals<Exclude<CategoryResult["kind"], "saved">> = {
@@ -290,7 +315,12 @@ export function teamRoutes(team: LiveTeam, queue: TeamQueue): readonly Route[] {
       const seen = seenIn(body);
       return seen ? { seen: done, notFound: botNotFound }[team.see(id, seen.atMilliseconds)] : failures.invalidBody;
     }),
-    botRoute("start", (id) => turnOn(team, id)),
+    botRoute("start", (id, body) => turnOn(team, id, body)),
+    {
+      method: "GET",
+      pattern: "/api/team/bots/:id/old-conversations",
+      answer: ({ parameters: { id = "" } }) => (wholeNumber.test(id) ? offeredTo(team, Number(id)) : botNotFound),
+    },
     botRoute("stop", async (id) => ({ turnedOff: { status: 202 }, notFound: botNotFound, beingRemoved, modelChanging })[await team.turnOff(id)]),
     botRoute("remove", async (id) => {
       const result = await team.remove(id);

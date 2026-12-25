@@ -42,7 +42,7 @@ export type CommandParts = {
   readonly store: Pick<Store, "botsBeside" | "saveMessage" | "messagesOf" | "cancelMessage">;
   readonly sessions: Pick<SessionStore, "bots" | "bot">;
   readonly terminals: Pick<Terminals, "read">;
-  readonly processes: Processes;
+  readonly processes: Pick<Processes, "parents">;
   readonly board: BoardStore;
   readonly notes: NoteStore;
   readonly results: Pick<ReturnType<typeof createResults>, "give">;

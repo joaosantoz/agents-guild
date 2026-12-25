@@ -3,6 +3,7 @@ import { computed } from "vue";
 import type { BotView } from "../../contract/team.ts";
 import type { AgentRow } from "../agents/rows.ts";
 import { useTeamActions } from "../team/actions.ts";
+import { offText } from "../permissions/text.ts";
 import { botText, isProblem } from "../team/text.ts";
 
 const { bot, rows, areAgentsLive } = defineProps<{ readonly bot: BotView; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean }>();
@@ -15,18 +16,20 @@ const shown = computed(() => botText(bot, areAgentsLive ? own.value : null));
 const refusal = computed(() => refusalOf(`bot ${bot.id}`) ?? refusalOf(`old terminal ${bot.id}`));
 const isQuestion = computed(() => refusal.value === null && !isProblem(shown.value));
 const question = computed(() => (own.value?.situation === "needsYou" ? own.value.message : null));
+const off = computed(() => (bot.state.kind === "asking" || own.value?.situation === "needsYou" ? offText(bot.permissions, bot.agent) : null));
 const reason = computed(() => refusal.value?.message ?? shown.value.reason);
 const otherAddress = computed(() => refusal.value?.address ?? shown.value.address);
 const terminal = computed(() => (otherAddress.value === null ? own.value : rowAt(otherAddress.value)));
 </script>
 
 <template>
-  <div v-if="isQuestion" class="needs">
+  <div v-if="isQuestion && !bot.permissions.open" class="needs">
     <p class="question">{{ question ?? `${bot.name} has a question open.` }}</p>
     <p class="details">Answer in its terminal.</p>
+    <p v-if="off" class="details">{{ off }}</p>
     <button v-if="own" type="button" class="small toTerminal" @click="emit('openTerminal', own)">Open the terminal</button>
   </div>
-  <div v-else-if="reason" class="needs" role="alert">
+  <div v-else-if="reason && !isQuestion" class="needs" role="alert">
     <p class="problem">{{ reason }}</p>
     <button v-if="terminal" type="button" class="small toTerminal" @click="emit('openTerminal', terminal)">{{ otherAddress === null ? "Open the terminal" : `Open ${terminal.title}` }}</button>
     <p v-else-if="otherAddress" class="details">It is in the terminal {{ otherAddress }}.</p>
