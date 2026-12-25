@@ -80,7 +80,15 @@ test("an answer moves also after Enter, and not while the user reads above", asy
   await expect(conversationOf(page, "maple")).toContainText("And now");
   await ended(page);
   await frames();
-  await conversationOf(page, "maple").evaluate((area) => (area.scrollTop = 300));
+  // The page knows of a scroll one frame later. What changes in that frame can take it to the end again.
+  await expect(async () => {
+    const top = await conversationOf(page, "maple").evaluate(async (area) => {
+      area.scrollTop = 300;
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      return area.scrollTop;
+    });
+    expect(top).toBe(300);
+  }).toPass();
   team.goOn("third");
   await expect(page.getByRole("button", { name: "New text below" })).toBeVisible();
   await page.waitForTimeout(300);
