@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 
 type Terminal = { readonly address: string; readonly cwd: string; readonly argv: readonly string[] };
@@ -42,6 +42,8 @@ if (command === "send") {
   const [address = "", text = ""] = rest.slice(rest.indexOf("--") + 1);
   send(address, text);
 } else {
+  // A test that holds `run` waits for this to know that it began.
+  if (command === "run") writeFileSync(`${folder}/run-began`, "");
   await import("../../tests/fakes/hc.ts");
   if (command === "run") say(terminals().at(-1)?.address ?? "", "idle");
 }

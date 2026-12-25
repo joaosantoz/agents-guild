@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { RoomDelivery, RoomMessage } from "../server/core/ports/rooms.ts";
-import { roomTextOf } from "../server/core/team/room-text.ts";
+import { lettersOfKnownFirst, mostBytesOfFirst, roomTextOf } from "../server/core/team/room-text.ts";
 import { bytesOf, longestText } from "../server/core/team/text.ts";
 
 const message = (id: number, text: string, changes: Partial<RoomMessage> = {}): RoomMessage => ({ id, from: "user", isOwn: false, callsReader: false, mayBeRepeated: false, depth: 0, text, ...changes });
@@ -32,6 +32,7 @@ Hello
     readTo: 2,
     answerDepth: 1,
     calls: [2],
+    hasFirstMessage: false,
   });
 });
 
@@ -146,4 +147,42 @@ test("no text, name or description can write a part of the message or press a ke
 test("the text has the present names, also when an old message has another one", () => {
   const { text } = read([call(1, "@old look")], { reader: "new", members: [{ name: "new", description: "" }] });
   assert.match(text, /You are new,[\s\S]*- new \(you\)[\s\S]*calls-you="yes">\n@old look/);
+});
+
+const began = (text: string, isKnown = false) => ({ first: { from: "bay", text, quote: null, isKnown } });
+const firstIn = (text: string) => /<guild-message ([^>]*first="yes"[^>]*)>\n([^]*?)\n<\/guild-message>/.exec(text)?.slice(1) ?? [];
+
+test("a thread says so, and its first message comes before the others and calls nobody", () => {
+  const { text, hasFirstMessage, calls } = read([message(5, "#5"), call(6, "#6")], began("the plan"));
+  assert.match(text, /You are ant, in a thread of the room "plans" with/);
+  assert.match(text, /The rest of the room isn't here\.\nYour last text of this turn is posted in the thread\./);
+  assert.ok(text.indexOf("the plan") < text.indexOf("#5"));
+  assert.deepEqual([firstIn(text), hasFirstMessage, calls], [['from="bay" first="yes"', "the plan"], true, [6]]);
+});
+
+test("a first message that is long or known is cut, and the text says by how much", () => {
+  const long = read([call(6, "x")], began("a".repeat(30_000)));
+  const [attributes = "", shown = ""] = firstIn(long.text);
+  assert.ok(shown.length > mostBytesOfFirst - 200 && shown.length < mostBytesOfFirst);
+  assert.ok(attributes.includes(`cut="${30_000 - shown.length} characters at the end were left out"`));
+  assert.equal(long.hasFirstMessage, true);
+  const known = read([call(6, "x")], began("a".repeat(301), true));
+  assert.deepEqual([firstIn(known.text)[1]?.length, known.hasFirstMessage], [lettersOfKnownFirst, false]);
+});
+
+test("the first message counts in the space of the others", () => {
+  const others = Array.from({ length: 20 }, (_item, index) => message(index + 2, `#${index + 2} ${"b".repeat(2900)}`, { from: "bay" }));
+  const alone = idsIn(read([...others, call(40, "x")]).text).length;
+  const withFirst = idsIn(read([...others, call(40, "x")], began("a".repeat(19_000))).text).length;
+  assert.deepEqual([alone, withFirst], [13, 7]);
+});
+
+test("a call goes whole before the first message, which then has only its beginning", () => {
+  const large = "c".repeat(longestText - 2500);
+  const { text, hasFirstMessage, calls } = read([call(6, large)], began("a".repeat(5000)));
+  assert.ok(text.includes(large) && bytesOf(text) <= longestText);
+  assert.deepEqual([firstIn(text)[1]?.length, hasFirstMessage, calls], [lettersOfKnownFirst, false, [6]]);
+  const over = read([call(6, "c".repeat(longestText))], began("a".repeat(5000)));
+  assert.ok(bytesOf(over.text) <= longestText && over.text.includes('calls-you="yes" cut='));
+  assert.equal(firstIn(over.text)[1]?.length, lettersOfKnownFirst);
 });

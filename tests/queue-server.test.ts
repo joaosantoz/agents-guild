@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
+import type { BoardListAnswer, CardAnswer } from "../contract/board.ts";
 import type { ConversationAnswer } from "../contract/conversation.ts";
 import type { QueueView } from "../contract/queue.ts";
 import type { RoomMessagesAnswer } from "../contract/rooms.ts";
@@ -33,6 +34,12 @@ process.stdin.on("data", (keys) => {
   say("working");
   write("user", { content: text });
   if (text.includes("tell bay")) writeFileSync(root + "/answer", spawnSync(root + "/team/bin/team", ["message", "bay", "from ant"], { encoding: "utf8" }).stdout);
+  // It gives the result of a card, but the first message of a "silent" one gets none.
+  const result = /^team card result .* done /m.exec(text);
+  if (result && (!text.includes("silent card") || text.includes("without a result"))) {
+    const output = spawnSync(root + "/team/bin/team", [...result[0].trim().split(" ").slice(1), "It works"], { encoding: "utf8" });
+    write("user", { content: [{ type: "tool_result", tool_use_id: "x", content: output.stdout + output.stderr }] });
+  }
   const other = process.cwd().endsWith("/ant") ? "bay" : "ant";
   if (text.includes("call each other")) spawnSync(root + "/team/bin/team", ["room", "write", "plans", "@" + other + " call each other, " + process.pid + " " + count]);
   const end = () => {
@@ -111,6 +118,24 @@ test("real hc: two bots that call each other with the room command stop at the l
   assert.deepEqual(messages.map(({ author, calls }) => [author.name, calls.map(({ name, kind }) => `${name}: ${kind}`)]), [[null, ["ant: call"]], ["ant", ["bay: call"]], ["bay", ["ant: call"]], ["ant", ["bay: over the limit"]]]);
 });
 
+test("real hc: a bot called in a room and in a thread answers each one in its place, also when the server stops in the middle", { skip }, async (context) => {
+  const { session, folder, server, received, path } = await teamOf(context, ["ant"]);
+  const headers = { Authorization: `Bearer ${server.token}`, Origin: server.origin, "Content-Type": "application/json" };
+  const post = async (place: string, body: object) => (await fetch(`${server.origin}/api/${place}`, { method: "POST", headers, body: JSON.stringify(body) })).status;
+  await post("rooms", { project: 1, name: "plans", members: [1] });
+  assert.equal(await post("rooms/1/messages", { id: request(1), text: "nobody `@ant`", bots: [] }), 200);
+  assert.equal(await post("rooms/messages/1/thread/messages", { id: request(2), text: "@ant wait here", bots: [1] }), 200);
+  await until(() => states(path)[0] === "arrived");
+  assert.equal(await post("rooms/1/messages", { id: request(3), text: "@ant in the room", bots: [1] }), 200);
+  assert.equal(await server.stop("SIGTERM"), 0);
+  writeFileSync(`${folder}/finish`, "");
+  await serve(context, session);
+  await until(() => states(path)[0] === "finished");
+  await until(() => states(path).length === 2 && states(path)[1] === "finished");
+  assert.deepEqual([received("ant", "@ant wait here"), received("ant", "@ant in the room")], [1, 1]);
+  assert.deepEqual(rowsIn(path, "select room.first_message, message.text from message join room on room.id = message.room where message.id > 1 order by room.id, message.id"), [[null, "@ant in the room"], [null, "Done"], [1, "@ant wait here"], [1, "Done"]]);
+});
+
 test("real hc: a reply to the last answer of a bot arrives with its quote, and the page shows only the reply", { skip }, async (context) => {
   const { server, received, path } = await teamOf(context, ["maple"]);
   const write = (number: number, text: string, quoted?: unknown) => server.post("messages", { request: request(number), project: 1, to: [1], text, quoted });
@@ -143,6 +168,47 @@ test("real hc: a message with the key of a card arrives with its title, and the 
   assert.deepEqual([received("maple", sent), received("maple", "guild-cards"), received("maple", 'from=\\"user\\">\\nlook at ONE-2')], [1, 1, 1]);
   const answer = (await (await fetch(`${server.origin}/api/team/bots/1/conversation`, { headers })).json()) as ConversationAnswer;
   assert.deepEqual(answer.entries.flatMap((entry) => (entry.kind === "message" ? [entry.text] : [])), texts);
+});
+
+const within = async (milliseconds: number, isTrue: () => boolean) => {
+  const limit = Date.now() + milliseconds;
+  while (!isTrue()) {
+    assert.ok(Date.now() < limit, "waited too long");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+};
+
+test("real hc: a started card reaches Done on an open page, and a bot that says nothing is reminded and then gives the result", { skip, timeout: 120_000 }, async (context) => {
+  const { server, received } = await teamOf(context, ["maple", "biscuit"]);
+  const headers = { Authorization: `Bearer ${server.token}`, Origin: server.origin, "Content-Type": "application/json" };
+  const ask = async (path: string, body?: object) => {
+    const response = await fetch(`${server.origin}/api/board/1${path}`, body ? { method: "POST", headers, body: JSON.stringify(body) } : { headers });
+    assert.ok(response.ok, `${path} ${response.status}`);
+    return response.json();
+  };
+  const titles = ["loud card", "silent card"];
+  for (const [index, title] of titles.entries()) {
+    await ask("/cards", { id: request(index + 1), title, details: "", doneWhen: "", priority: null, cardKind: null, bot: index + 1 });
+    const { card, history } = (await ask(`/cards/${index + 1}`)) as CardAnswer;
+    const { source = "change", id = 0 } = history.at(-1) ?? {};
+    await ask(`/cards/${index + 1}/start`, { request: request(index + 11), version: card.version, lastLine: { source, id }, check: null, missing: null });
+  }
+  // As an open page does, it reads the board again only when the server tells it that the board changed.
+  let revision: string | null = null;
+  let shown: BoardListAnswer["lines"] = [];
+  const timer = setInterval(() => {
+    const latest = server.states.at(-1)?.board ?? null;
+    if (latest === revision) return;
+    revision = latest;
+    void ask("?done=20").then((list) => void (shown = (list as BoardListAnswer).lines), () => undefined);
+  }, 50);
+  context.after(() => clearInterval(timer));
+  const lineOf = (number: number) => shown.find((line) => line.number === number);
+  await within(20_000, () => lineOf(1)?.place === "done");
+  assert.deepEqual(lineOf(1)?.work, { kind: "done", result: "It works" });
+  assert.deepEqual([lineOf(2)?.place, received("biscuit", "without a result")], ["doing", 0]);
+  await within(80_000, () => lineOf(2)?.place === "done");
+  assert.deepEqual([received("maple", "without a result"), received("biscuit", "without a result")], [0, 1]);
 });
 
 test("real hc: the pause, its reason, the cancel and the refusals pass through the routes", { skip }, async (context) => {

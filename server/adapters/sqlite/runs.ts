@@ -23,7 +23,7 @@ export function endRuns(database: DatabaseSync, of: keyof typeof owners, id: num
   endChecksOf(database, owners[of], id, end.by, nowMilliseconds);
   const [reason, text] = "text" in end ? [null, end.text] : [end.reason, null];
   const { changes } = database
-    .prepare(`update card_run set state = ?2, reason = ?3, ended_by = ?4, ended_ms = ?5, result_text = ?6, question = null, version = version + 1, after_change = ${afterChange}, step = ${step} where ended_ms is null and ${owners[of]}`)
+    .prepare(`update card_run set state = ?2, reason = ?3, ended_by = ?4, ended_ms = ?5, result_text = ?6, version = version + 1, after_change = ${afterChange}, step = ${step} where ended_ms is null and ${owners[of]}`)
     .run(id, end.state, reason, end.by, nowMilliseconds, text);
   return Number(changes);
 }

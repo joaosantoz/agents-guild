@@ -8,7 +8,7 @@ import { boardRequests, type BoardRequests, type Sent } from "../web/board/reque
 import { changeText } from "../web/board/text.ts";
 
 const card = (number: number, changes: Partial<CardDetailsView> = {}): CardDetailsView => ({ project: 1, number, title: `card ${number}`, details: "", doneWhen: "", place: "backlog", isFixed: false, priority: null, kind: null, bot: null, createdBy: null, ideaOf: null, epic: null, version: 1, approval: null, ...changes });
-const lines: BoardListAnswer = { epics: [], lines: [], doneCount: 0, managers: [] };
+const lines: BoardListAnswer = { nowMilliseconds: 1, epics: [], lines: [], doneCount: 0, managers: [] };
 const done = <Answer>(answer: Answer): Sent<Answer> => ({ kind: "done", answer });
 const botName = () => "ant";
 const answer = (status: number, body: object | null) => boardRequests(async () => new Response(body && JSON.stringify(body), { status })).act(1, 1, "move", {});
@@ -33,11 +33,11 @@ function board() {
   const sent = (name: keyof BoardRequests) => calls.filter((call) => call.name === name).map(({ given }) => given);
   const open = async (number: number, changes: Partial<CardDetailsView> = {}) => {
     void model.open(number);
-    await last("card").answer(done<CardAnswer>({ card: card(number, changes), history: [] }));
+    await last("card").answer(done<CardAnswer>({ card: card(number, changes), history: [], work: null, nowMilliseconds: 1 }));
   };
   const arrives = async (changes: Partial<CardDetailsView>, number = 1) => {
     void model.refresh();
-    await last("card").answer(done<CardAnswer>({ card: card(number, changes), history: [] }));
+    await last("card").answer(done<CardAnswer>({ card: card(number, changes), history: [], work: null, nowMilliseconds: 1 }));
   };
   const shown = () => model.opened.value ?? assert.fail("no card is open");
   return { model, calls, last, sent, open, arrives, shown };
@@ -61,7 +61,7 @@ test("a change that arrives keeps what was written, and the fields that weren't 
   await last("act").answer({ kind: "stale", card: card(1, { title: "theirs", details: "other", version: 2 }) });
   assert.match(shown().problem, /Nothing was saved/);
   assert.equal(sent("act").length, 1);
-  await last("card").answer(done<CardAnswer>({ card: card(1, { title: "theirs", details: "other", version: 2 }), history: [] }));
+  await last("card").answer(done<CardAnswer>({ card: card(1, { title: "theirs", details: "other", version: 2 }), history: [], work: null, nowMilliseconds: 1 }));
   void model.save();
   assert.deepEqual(sent("act").at(-1), [1, 1, "edit", { version: 2, details: "mine" }]);
 });
@@ -90,7 +90,7 @@ test("a late answer never shows on another card or project, and a late save goes
   void model.open(2);
   const late = last("card");
   await open(3);
-  await late.answer(done<CardAnswer>({ card: card(2), history: [] }));
+  await late.answer(done<CardAnswer>({ card: card(2), history: [], work: null, nowMilliseconds: 1 }));
   assert.equal(shown().number, 3);
   model.write("title", "for three");
   void model.save();
@@ -104,7 +104,7 @@ test("a late answer never shows on another card or project, and a late save goes
   const [oldList, oldCard] = [last("list"), last("card")];
   void model.show(2);
   await oldList.answer(done({ ...lines, doneCount: 9 }));
-  await oldCard.answer(done<CardAnswer>({ card: card(3), history: [] }));
+  await oldCard.answer(done<CardAnswer>({ card: card(3), history: [], work: null, nowMilliseconds: 1 }));
   assert.deepEqual([model.opened.value, model.list.value], [null, null]);
   assert.equal(calls.at(-1)?.name === "setManager", false);
 });
@@ -159,7 +159,7 @@ test("a removed card closes, and one that wasn't removed stays", async () => {
   const { model, last, shown } = await opened();
   void model.act("remove");
   await last("act").answer({ kind: "refused", code: "x", message: "no" });
-  await last("card").answer(done<CardAnswer>({ card: card(1), history: [] }));
+  await last("card").answer(done<CardAnswer>({ card: card(1), history: [], work: null, nowMilliseconds: 1 }));
   assert.equal(shown().problem, "no");
   void model.act("remove");
   await last("act").answer(done({ card: null }));
@@ -262,7 +262,7 @@ test("a save doesn't count as read what changed before it", async () => {
   void model.save();
   const saved = card(1, { details: "a bot's", priority: "high", version: 3 });
   await last("act").answer(done({ card: saved }));
-  await last("card").answer(done<CardAnswer>({ card: saved, history: [] }));
+  await last("card").answer(done<CardAnswer>({ card: saved, history: [], work: null, nowMilliseconds: 1 }));
   assert.equal(model.needsReading(), true);
 });
 
@@ -271,7 +271,7 @@ test("a comment sent again after no answer goes with the same identifier", async
   model.writeComment("hello");
   void model.comment();
   await last("comment").answer({ kind: "noAnswer" });
-  await last("card").answer(done<CardAnswer>({ card: card(1), history: [] }));
+  await last("card").answer(done<CardAnswer>({ card: card(1), history: [], work: null, nowMilliseconds: 1 }));
   void model.comment();
   assert.deepEqual(sent("comment").map((given) => (given[2] as { id: string }).id), ["id1", "id1"]);
 });
@@ -323,7 +323,7 @@ test("a label of another project opens the card there", async () => {
   await open(1);
   void model.follow(2, 5);
   assert.equal(model.project.value, 2);
-  await last("card").answer(done<CardAnswer>({ card: card(5, { project: 2 }), history: [] }));
+  await last("card").answer(done<CardAnswer>({ card: card(5, { project: 2 }), history: [], work: null, nowMilliseconds: 1 }));
   assert.equal(model.opened.value?.number, 5);
 });
 
@@ -376,11 +376,11 @@ test("a card left open comes back with its project and its text, and an answer f
   const ofFirst = last("card");
   assert.deepEqual(ofFirst.given, [1, 1]);
   void model.show(2);
-  await ofFirst.answer(done<CardAnswer>({ card: card(1), history: [] }));
+  await ofFirst.answer(done<CardAnswer>({ card: card(1), history: [], work: null, nowMilliseconds: 1 }));
   await calls.filter(({ name }) => name === "list").at(-2)?.answer(done({ ...lines, doneCount: 9 }));
   assert.deepEqual([model.opened.value, model.list.value], [null, null]);
   void model.show(1);
-  await last("card").answer(done<CardAnswer>({ card: card(1), history: [] }));
+  await last("card").answer(done<CardAnswer>({ card: card(1), history: [], work: null, nowMilliseconds: 1 }));
   assert.deepEqual([shown().number, shown().comment], [1, "not sent"]);
   model.close();
   void model.show(2);
@@ -393,10 +393,10 @@ test("a card left open comes back with its project and its text, and an answer f
 test("a card opened by its label takes the place of the one left open in its project", async () => {
   const { model, last, sent, shown } = await opened();
   void model.follow(2, 5);
-  await last("card").answer(done<CardAnswer>({ card: card(5, { project: 2 }), history: [] }));
+  await last("card").answer(done<CardAnswer>({ card: card(5, { project: 2 }), history: [], work: null, nowMilliseconds: 1 }));
   assert.equal(shown().number, 5);
   void model.follow(1, 3);
-  await last("card").answer(done<CardAnswer>({ card: card(3), history: [] }));
+  await last("card").answer(done<CardAnswer>({ card: card(3), history: [], work: null, nowMilliseconds: 1 }));
   assert.deepEqual([shown().number, sent("card")], [3, [[1, 1], [2, 5], [1, 3]]]);
 });
 
@@ -404,7 +404,7 @@ test("a label forgets the card left open in its project, so closing the new one 
   const { model, last } = await opened();
   void model.show(2);
   void model.follow(1, 3);
-  await last("card").answer(done<CardAnswer>({ card: card(3), history: [] }));
+  await last("card").answer(done<CardAnswer>({ card: card(3), history: [], work: null, nowMilliseconds: 1 }));
   model.close();
   void model.show(2);
   void model.show(1);

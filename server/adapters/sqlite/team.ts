@@ -39,6 +39,8 @@ import { createRoomsPageStore } from "./rooms-page.ts";
 import { createRestoreStore, oldTeamsOf, saveRestore } from "./restores.ts";
 import { inTransaction, numberOf, requireIntact, tablesOf, textOf } from "./rows.ts";
 import { endRuns } from "./runs.ts";
+import { createWorkStore } from "./works.ts";
+import type { WorkStore } from "../../core/ports/works.ts";
 import { createSearchStore } from "./search.ts";
 import { createUsageStore } from "./usage.ts";
 import { createSessionStore } from "./sessions.ts";
@@ -60,6 +62,7 @@ export type OpenTeam = {
   readonly queue: QueueStore;
   readonly board: BoardStore & ResultStore & CheckRunStore;
   readonly boardPage: BoardPageStore;
+  readonly works: WorkStore;
   readonly checks: CheckStore;
   readonly rooms: RoomStore;
   readonly roomsPage: RoomsPageStore;
@@ -209,6 +212,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       queue: deliveries.queue,
       board: createBoardStore(database, deliveries),
       boardPage: createBoardPageStore(database),
+      works: createWorkStore(database),
       checks: createCheckStore(database),
       rooms: createRooms(database, deliveries, rules.rooms),
       roomsPage: createRoomsPageStore(database, rules.later.most),

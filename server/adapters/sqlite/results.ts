@@ -105,3 +105,5 @@ export function silentRuns(database: DatabaseSync): readonly SilentRun[] {
       wasReminded: row["run_part"] === "reminder",
     }));
 }
+
+export const hasWaitingResult = (database: DatabaseSync, run: number): boolean => waitingResults(database).some((wait) => wait.run === run);
