@@ -205,7 +205,7 @@ onMounted(() => dialog.value?.showModal());
         </label>
         <div class="actions">
           <button type="submit" :disabled="isLocked">Add comment</button>
-          <button type="button" class="danger" :disabled="isLocked" @click="isRemoving = true">Remove card…</button>
+          <button type="button" :disabled="isLocked" @click="isRemoving = true">Remove card…</button>
         </div>
       </form>
     </section>

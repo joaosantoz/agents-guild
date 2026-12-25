@@ -9,7 +9,7 @@ const rows = computed(() => limits.map((one) => limitRow(one, now)));
 
 function usedClass({ percent, tone }: LimitLine): string | null {
   if (percent === null) return "details";
-  return { normal: null, high: "review", reached: "needsYou" }[tone];
+  return tone === "normal" ? null : "review";
 }
 </script>
 

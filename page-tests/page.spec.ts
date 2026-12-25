@@ -541,3 +541,32 @@ test("a field in use stays in its place while the work of the card changes, and 
   await page.keyboard.press("Tab");
   await expect(answer).toHaveCount(0);
 });
+
+test("on a narrow page the title of a section leaves space for its buttons, and Send stays while who answers changes", async ({ page, team }) => {
+  const project = await team.project("Orchard", "ORC");
+  const members = [await team.bot(project, "juniper"), await team.bot(project, "walter"), await team.bot(project, "barnaby")];
+  await team.room(project, "Release", members);
+  await page.setViewportSize({ width: 420, height: 900 });
+  await team.open();
+  const title = page.getByRole("heading", { name: "Team", exact: true });
+  const tools = title.locator("xpath=following-sibling::*[1]");
+  const [one, other] = [await title.boundingBox(), await tools.boundingBox()];
+  if (!one || !other) throw new Error("the title and its buttons aren't on the page");
+  const isBelow = other.y >= one.y + one.height + 10;
+  expect(isBelow || other.x >= one.x + one.width + 10).toBe(true);
+  await page.getByRole("button", { name: "Rooms", exact: true }).click();
+  await page.getByRole("button", { name: "Release", exact: true }).click();
+  const field = page.getByRole("textbox", { name: "Message to the room" });
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  await send.scrollIntoViewIfNeeded();
+  const [messages, box] = [await messagesOf(page, "Release").boundingBox(), await field.boundingBox()];
+  if (!messages || !box) throw new Error("the messages and the field aren't on the page");
+  expect(box.y - messages.y - messages.height).toBe(8);
+  const first = await send.boundingBox();
+  await field.fill("a");
+  await expect(page.getByText("No bot will answer.")).toBeVisible();
+  expect(await send.boundingBox()).toEqual(first);
+  await field.fill("@juniper and @walter and @barnaby, is it ready?");
+  await expect(page.getByText(/Will answer: juniper, walter, barnaby/)).toBeVisible();
+  expect(await send.boundingBox()).toEqual(first);
+});

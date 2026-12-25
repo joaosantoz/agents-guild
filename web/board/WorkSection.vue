@@ -144,7 +144,7 @@ onUpdated(() => {
 <template>
   <section v-if="main || step || hasAnswer" ref="section" class="work" aria-labelledby="work-title">
     <h3 id="work-title" ref="title" tabindex="-1">Work</h3>
-    <p class="situation" :class="main?.tone"><span role="status">{{ main?.text }}</span> <span v-if="main?.time" class="details">{{ main.time }}</span></p>
+    <p class="situation"><span role="status" :class="main?.tone">{{ main?.text }}</span> <span v-if="main?.time" class="details">{{ main.time }}</span></p>
     <p v-if="status?.said" class="said" tabindex="0" role="group" :aria-label="`Text of ${card.work?.bot.name}`">{{ status.said }}</p>
     <WorkList v-if="status?.works.length" :lines="status.works" />
     <p v-for="note in status?.notes" :key="note" class="details">{{ note }}</p>

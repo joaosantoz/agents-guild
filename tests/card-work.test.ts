@@ -248,3 +248,8 @@ test("a card whose Check passed shows its result, and its bot can change", () =>
   assert.equal(lineText({ kind: "donePassed", result: "The notes are ready." }, 0)?.text, "Result: The notes are ready.");
   assert.equal(changeBotText({ ...by, kind: "donePassed", endedAtMilliseconds: 1, check: checkRun, result: "Done." }), null);
 });
+
+test("what waits without needing the user is quiet, and what is done has its own look", () => {
+  assert.deepEqual([lineText({ kind: "waitsForBot" }, 0)?.tone, lineText({ kind: "checkWaits" }, 0)?.tone], ["waits", "waits"]);
+  assert.equal(statusOf(finished, null, now).tone, "done");
+});
