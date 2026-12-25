@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, useTemplateRef } from "vue";
+import { lastChoice } from "../last-choice.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import type { CheckAnswer } from "../../contract/checks.ts";
 import { savedText } from "./check-text.ts";
@@ -30,7 +31,9 @@ async function readAgain(): Promise<void> {
 
 // The folder may have changed without a notice of the server.
 async function open(): Promise<void> {
+  const isLast = lastChoice.hold();
   await readAgain();
+  if (!isLast()) return;
   const check = model.opened.value?.check;
   if (check?.kind === "read" && check.place.kind === "folder") asked.value = check;
   else {

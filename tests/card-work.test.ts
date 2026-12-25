@@ -207,8 +207,8 @@ test("a card that waits for others has only Cancel, and Start again after its wa
 const waited = (number: number, state: "missing" | "done" | "removed") => ({ number, title: "a", version: 1, startsIfRemoved: false, ...(state === "missing" ? { state, place: "todo" as const } : { state }) });
 
 test("before a start, the section says which cards the bot waits for", () => {
-  const later = (...list: readonly ReturnType<typeof waited>[]) => startsLaterText(list, "ONE", "maple");
-  assert.deepEqual([later(), later(waited(4, "done")), later(waited(4, "done"), waited(5, "missing")), later(waited(4, "removed"), waited(5, "missing"))], [null, null, "maple receives this card when ONE-5 is done.", "maple receives this card when 2 cards are done."]);
+  const later = (...list: readonly ReturnType<typeof waited>[]) => startsLaterText(list, "ONE", "maple", "Start");
+  assert.deepEqual([later(), later(waited(4, "done")), later(waited(4, "done"), waited(5, "missing")), later(waited(4, "removed"), waited(5, "missing"))], [null, null, "This card waits for ONE-5. After Start, maple receives it when it is done.", "This card waits for 2 cards. After Start, maple receives it when all of them are done."]);
 });
 
 test("the question that removes a bot also lists the cards with a Check or a wait", async () => {
@@ -305,13 +305,20 @@ test("the Check runs again with the version of the card and the command on the s
   assert.match(opens().problem, /doesn't know if the Check stopped/);
 });
 
-test("a save gives its refusal to the dialog, and a removal says it on the card", async () => {
+test("a save gives its refusal to the dialog, or to the card when the dialog was closed, and a removal says it on the card", async () => {
   const { model, sent, server, shown: opens } = await opened(null);
   const body = { command: "npm test", folderIdentity: place.identity, seen: null, isTeamDataConfirmed: false, allowsWorktree: false };
   server.change = { kind: "refused", code: "check_changed", message: "It changed." };
-  const saving = model.saveCheck(body);
-  assert.equal(await model.saveCheck(body), null);
+  const saving = model.saveCheck(body, () => true);
+  assert.equal(await model.saveCheck(body, () => true), null);
   assert.deepEqual([await saving, opens().problem], [server.change, ""]);
+  await model.saveCheck(body, () => false);
+  assert.equal(opens().problem, "It changed.");
+  server.change = done(noCheck);
+  await model.saveCheck(body, () => false);
+  assert.equal(opens().problem, "");
+  server.change = { kind: "refused", code: "check_changed", message: "It changed." };
+  sent.splice(1);
   await model.removeCheck(5);
   assert.deepEqual([sent, opens().problem], [[{ action: "check/save", body }, { action: "check/remove", body: { seen: 5 } }], "It changed."]);
 });
@@ -355,4 +362,25 @@ test("a Check says how it ended, what the bot received, and what may still be op
   assert.match(String(startNotes(card(), "Try again", "maple", checkFailed).first), /^Try again sends the card and this output to maple\./);
   const passed = { ...by, kind: "donePassed", endedAtMilliseconds: 1, check: checkRun, result: "Done." } as const;
   assert.deepEqual([step(passed, { place: "done" }), step(passed), step({ ...by, kind: "doneWithoutCheck", endedAtMilliseconds: 1, result: "Done." }, { place: "done" })], ["Send back", "Start", "Send back"]);
+});
+
+test("a change of the list carries the version of this card, a confirmation the one of the other, and a refused text stays in the field", async () => {
+  const { model, sent, server, shown: opens } = await opened(null);
+  model.writeWait("ONE-4");
+  server.next = { kind: "refused", code: "wait_circle", message: "x" };
+  await model.addWait(4, "ONE-4");
+  assert.deepEqual([opens().wait.text, opens().wait.problem, opens().problem], ["ONE-4", "ONE-4 already waits for this card, directly or through others. Neither would start.", ""]);
+  server.next = { kind: "noAnswer" };
+  await model.addWait(4, "ONE-4");
+  assert.match(opens().wait.problem, /doesn't know if it was saved/);
+  model.writeWait("ONE-4 ");
+  assert.equal(opens().wait.problem, "");
+  server.next = done({ card: null });
+  await model.addWait(4, "ONE-4");
+  assert.deepEqual(opens().wait, { text: "", problem: "" });
+  await model.removeWait(4);
+  server.next = { kind: "stale", card: card() };
+  await model.confirmDone({ number: 4, version: 8 });
+  assert.deepEqual(sent.slice(2), [{ action: "waits/add", body: { version: 1, card: 4 } }, { action: "waits/remove", body: { version: 1, card: 4 } }, { action: "confirm-done", body: { version: 8 } }]);
+  assert.match(opens().problem, /^The other card changed/);
 });
