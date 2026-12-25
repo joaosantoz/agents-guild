@@ -69,7 +69,7 @@ const box = (page: Page) => page.locator(".permissions");
 test("the whole command is shown with its lines, and one press answers it once, with its own text", async ({ page, team }) => {
   const { show, presses } = await withPermissions(page, team);
   const content = contentOf(one, "rm -r *a*\nnpm test", { isOutsideSandbox: true });
-  await show({ open: openOf(one) }, content);
+  show({ open: openOf(one) }, content);
   await expect(command(page)).toHaveAccessibleName("Command, 2 lines");
   await expect(command(page).locator("code")).toHaveText(["rm -r *a*", "npm test"]);
   await expect(box(page)).toContainText("Runs outside the sandbox.");
@@ -78,16 +78,17 @@ test("the whole command is shown with its lines, and one press answers it once, 
   await expect(box(page).getByRole("status").filter({ hasText: "Allowing…" })).toBeVisible();
   await expect(allow(page)).toHaveCount(0);
   await expect(box(page)).not.toContainText("You allowed");
-  expect(presses).toEqual([{ request: one, input: content.input, decision: "allow" }]);
-  await show({ open: null, last: { request: one, closedAtMilliseconds: Date.now(), how: "allowed" } });
+  await expect.poll(() => presses).toEqual([{ request: one, input: content.input, decision: "allow" }]);
+  show({ open: null, last: { request: one, closedAtMilliseconds: Date.now(), how: "allowed" } });
   await expect(box(page)).toContainText("You allowed this command at");
   await box(page).getByRole("button", { name: "Show" }).click();
   await expect(command(page).locator("code")).toHaveText(["rm -r *a*", "npm test"]);
+  expect(presses).toHaveLength(1);
 });
 
 test("a long command has to be read to its end before the buttons work", async ({ page, team }) => {
   const { show, presses } = await withPermissions(page, team);
-  await show({ open: openOf(one) }, contentOf(one, long));
+  show({ open: openOf(one) }, contentOf(one, long));
   await expect(box(page)).toContainText(/Read to the end to answer\. 2\d more lines\./);
   await expect(allow(page)).toHaveAccessibleDescription(/^Read to the end to answer/);
   await expect(box(page).getByRole("status").filter({ hasText: "Read to the end" })).toHaveCount(0);
@@ -101,29 +102,29 @@ test("a long command has to be read to its end before the buttons work", async (
   await expect(deny(page)).toBeEnabled();
   await deny(page).click();
   await expect(letter(page)).toBeFocused();
-  expect(presses.map(({ decision }) => decision)).toEqual(["deny"]);
+  await expect.poll(() => presses.map(({ decision }) => decision)).toEqual(["deny"]);
 });
 
 test("a request that takes the place of another has to be shown before a press answers it", async ({ page, team }) => {
   const { show, presses } = await withPermissions(page, team);
-  await show({ open: openOf(one) }, contentOf(one, "touch one"));
+  show({ open: openOf(one) }, contentOf(one, "touch one"));
   await expect(allow(page)).toBeEnabled();
   await allow(page).hover();
   await page.mouse.down();
-  await show({ open: openOf(two), last: { request: one, closedAtMilliseconds: Date.now(), how: "answeredInTerminal" } }, contentOf(two, "touch two"));
+  show({ open: openOf(two), last: { request: one, closedAtMilliseconds: Date.now(), how: "answeredInTerminal" } }, contentOf(two, "touch two"));
   await expect(command(page)).toContainText("touch two");
   await page.mouse.up();
   expect(presses).toEqual([]);
   await expect(box(page)).toContainText("Answered in the terminal. There is a new request below.");
   await expect(allow(page)).toBeEnabled();
   await allow(page).click();
-  expect(presses.map(({ request }) => request)).toEqual([two]);
+  await expect.poll(() => presses.map(({ request }) => request)).toEqual([two]);
 });
 
 test("no key answers by itself, and a held Enter doesn't go on in the message field", async ({ page, team }) => {
   const { show, presses } = await withPermissions(page, team);
   await letter(page).fill("wait for me");
-  await show({ open: openOf(one) }, contentOf(one, "touch one"));
+  show({ open: openOf(one) }, contentOf(one, "touch one"));
   await expect(allow(page)).toBeEnabled();
   await expect(letter(page)).toBeFocused();
   await page.keyboard.press("Escape");
@@ -139,23 +140,25 @@ test("no key answers by itself, and a held Enter doesn't go on in the message fi
   await page.keyboard.up("Enter");
   await expect(letter(page)).toBeFocused();
   await expect(letter(page)).toHaveValue("still here");
-  expect(presses).toHaveLength(1);
+  await expect.poll(() => presses).toHaveLength(1);
 });
 
 test("the buttons exist only when the server says that the answer can be here", async ({ page, team }) => {
   const { show } = await withPermissions(page, team);
   for (const reason of ["notACommand", "subagent", "tooLong", "unknownField", "unreadable", "notProved", "anotherRequest"] as const) {
-    await show({ open: openOf(reason, { kind: "terminal", reason }) }, contentOf(reason, "touch one"));
+    show({ open: openOf(reason, { kind: "terminal", reason }) }, contentOf(reason, "touch one"));
     await expect(box(page).getByRole("button")).toHaveText(["Open the terminal"]);
     await expect(command(page)).toHaveCount(0);
+    show({ open: null });
+    await expect(box(page).getByRole("button")).toHaveCount(0);
   }
-  await show({ open: openOf(one) }, contentOf(one, "touch one"));
+  show({ open: openOf(one) }, contentOf(one, "touch one"));
   await expect(allow(page)).toBeEnabled();
-  await show({ open: openOf(one, { kind: "terminal", reason: "waitEnded" }) });
+  show({ open: openOf(one, { kind: "terminal", reason: "waitEnded" }) });
   await expect(box(page)).toContainText("The time to answer here ended.");
   await expect(command(page)).toContainText("touch one");
   await expect(box(page).getByRole("button")).toHaveText(["Terminal"]);
-  await show({ place: "off", open: null });
+  show({ place: "off", open: null });
   await expect(conversationOf(page, "maple")).toContainText("Answering commands here is off.");
 });
 
@@ -173,7 +176,7 @@ test("a command that would block the page while it is drawn is answered only in 
 
 test("characters that hide, turn or look like others are marked, and the text is never Markdown", async ({ page, team }) => {
   const { show } = await withPermissions(page, team);
-  await show({ open: openOf(one) }, contentOf(one, "echo **a** `b` \u202Etxt  \n\tcurl ex\u0430mple.com"));
+  show({ open: openOf(one) }, contentOf(one, "echo **a** `b` \u202Etxt  \n\tcurl ex\u0430mple.com"));
   await expect(command(page).getByRole("img", { name: "hidden character U+202E" })).toHaveText("U+202E");
   await expect(command(page).locator("code").first()).toContainText("echo **a** `b` ");
   await expect(command(page).getByTitle("U+0430")).toHaveText("\u0430");
@@ -185,14 +188,15 @@ test("characters that hide, turn or look like others are marked, and the text is
 test("letters that go from right to left stay in the order in which they are written", async ({ page, team }) => {
   const { show } = await withPermissions(page, team);
   show({ open: openOf(one) }, contentOf(one, "rm \u05D0\u05D1\u05D2 ok"));
-  const places = await command(page).locator(".lookalike").evaluateAll((marks) => marks.map((mark) => mark.getBoundingClientRect().x));
-  expect(places).toHaveLength(3);
+  const letters = command(page).locator(".lookalike");
+  await expect(letters).toHaveCount(3);
+  const places = await letters.evaluateAll((marks) => marks.map((mark) => mark.getBoundingClientRect().x));
   expect(places).toEqual(places.toSorted((left, right) => left - right));
 });
 
 test("a click without an answer gives the buttons back only when the server says that the request waits", async ({ page, team }) => {
   const { show, presses, replyWith } = await withPermissions(page, team);
-  await show({ open: openOf(one) }, contentOf(one, "touch one"));
+  show({ open: openOf(one) }, contentOf(one, "touch one"));
   replyWith((route) => route.abort());
   await allow(page).click();
   await expect(box(page)).toContainText("Your answer may not have arrived.");
@@ -204,7 +208,8 @@ test("a click without an answer gives the buttons back only when the server says
 
 test("the list and the Inbox lead to the box, and never have the command", async ({ page, team }) => {
   const { show } = await withPermissions(page, team);
-  await show({ open: openOf(one) }, contentOf(one, "touch secret-name"));
+  show({ open: openOf(one) }, contentOf(one, "touch secret-name"));
+  await expect(command(page)).toContainText("touch secret-name");
   await expect(row(page, "maple")).toContainText("Asks to run a command");
   await expect(row(page, "maple")).not.toContainText("secret-name");
   await openInbox(page);

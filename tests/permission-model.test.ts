@@ -170,6 +170,25 @@ test("a conversation out of the page asks nothing about a lost click until it co
   assert.equal(kind(), "mayAnswerAgain");
 });
 
+test("a question about a lost click that ends out of the page isn't asked again there", async () => {
+  const { model, sent, reads, show, pass, kind } = world();
+  await show("one");
+  let asked = 0;
+  const ends: (() => void)[] = [];
+  reads.answer = () => {
+    asked += 1;
+    return new Promise((resolve) => ends.push(() => resolve(refused("no_answer"))));
+  };
+  void model.answer("one", "allow");
+  sent[0]?.reply(refused("no_answer"));
+  await settled();
+  model.rest();
+  ends[0]?.();
+  await settled();
+  await pass(longestAnswer);
+  assert.deepEqual([kind(), asked], ["lost", 1]);
+});
+
 test("the command leaves the memory with the conversation and with the next request", async () => {
   const { model, show } = world();
   const shown = () => model.reading.value?.content?.command ?? null;
