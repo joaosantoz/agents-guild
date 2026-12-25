@@ -207,17 +207,18 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
     };
     const deliveries = createDeliveries(database, rules, folder);
     const search = createSearchStore(database, folder);
+    const board = createBoardStore(database, deliveries, rules.runs);
     return {
       id: textOf(database, "select id from team"),
       store: createStore(database, realpathSync.native(folder), copyInTurn, deliveries, rules),
       sessions: createSessionStore(database, deliveries, rules),
       background: createBackgroundStore(database),
       queue: deliveries.queue,
-      board: createBoardStore(database, deliveries),
+      board,
       boardPage: createBoardPageStore(database),
       works: createWorkStore(database),
       checks: createCheckStore(database),
-      waits: createWaitStore(database),
+      waits: createWaitStore(database, board.letGo),
       rooms: createRooms(database, deliveries, rules.rooms),
       roomsPage: createRoomsPageStore(database, rules.later.most),
       roomTurns: deliveries.roomTurns,

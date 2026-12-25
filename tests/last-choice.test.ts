@@ -38,7 +38,7 @@ test("a message that arrives after another choice opens nothing", async () => {
 });
 
 const card = { project: 1, number: 3, title: "card", details: "", doneWhen: "", place: "backlog", isFixed: false, priority: null, kind: null, bot: null, createdBy: null, ideaOf: null, epic: null, version: 1, approval: null } as const;
-const answered: CardAnswer = { card, history: [], work: null, nowMilliseconds: 1 };
+const answered: CardAnswer = { card, history: [], work: null, waitsFor: [], startedWaitingForIt: 0, nowMilliseconds: 1 };
 
 function follows() {
   const choice = createLastChoice();
@@ -80,7 +80,7 @@ test("a card that is already open follows its changes after another choice", asy
   await arrives();
   choice.choose();
   void model.refresh();
-  await arrives({ card: { ...card, title: "changed", version: 2 }, history: [], work: null, nowMilliseconds: 1 });
+  await arrives({ card: { ...card, title: "changed", version: 2 }, history: [], work: null, waitsFor: [], startedWaitingForIt: 0, nowMilliseconds: 1 });
   assert.equal(model.opened.value?.card.title, "changed");
 });
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { CardLineView } from "../../contract/board.ts";
 import { lineText } from "./check-text.ts";
+import { waitLineText } from "./wait-text.ts";
 import { authorName, type Names } from "./text.ts";
 
 const { lines, visible, prefix, botName, epicNames, now } = defineProps<{ readonly lines: readonly CardLineView[]; readonly visible: ReadonlySet<number>; readonly prefix: string; readonly botName: Names; readonly epicNames: ReadonlyMap<number, string>; readonly now: number }>();
@@ -14,7 +15,7 @@ const emit = defineEmits<{
 
 const namesOf = ({ bot, approval }: CardLineView) => `${bot === null ? "" : botName(bot)} ${approval ? authorName(approval.author, botName) : ""}`;
 const epicOf = ({ epic }: CardLineView) => (epic === null ? undefined : epicNames.get(epic));
-const workOf = ({ work }: CardLineView) => lineText(work, now);
+const workOf = ({ work }: CardLineView) => waitLineText(work, prefix) ?? lineText(work, now);
 </script>
 
 <template>

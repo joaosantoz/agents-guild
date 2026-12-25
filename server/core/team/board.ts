@@ -1,5 +1,6 @@
 import type { BoardCaller, BoardStore, BoardView, Caller, Card, CardCreation, CardKey, CardKind, CardTexts, CardView, CardEpicWrite, CardWrite, Epic, EpicsView, EpicWrite, MissingCard, NewCardChange, NewCardView, Place, Priority } from "../ports/board.ts";
 import type { OpenRun } from "../ports/runs.ts";
+import { runReasons } from "../ports/runs.ts";
 import { endWhenCardLeaves } from "./runs.ts";
 import { bytesOf, hasControls, withPlainLines } from "../text.ts";
 
@@ -130,7 +131,7 @@ function moved(view: CardView, { place, before }: Request<"move">): CardWrite | 
   const passed = others.slice(index, previous === -1 ? undefined : previous).find(({ isFixed }) => isFixed);
   if (caller.kind === "bot" && passed) return { kind: "overFixedCard", number: passed.number };
   const order = others.map(({ number }) => number).toSpliced(index, 0, card.number);
-  if (place !== card.place) return written(card, [{ field: "place", previous: card.place, value: place, ...(skipsCheck && { reason: doneWithoutCheck }) }], { card: { ...valuesOf(card), place }, order, run: place === "doing" ? null : leaving(view) });
+  if (place !== card.place) return written(card, [{ field: "place", previous: card.place, value: place, ...(skipsCheck && { reason: doneWithoutCheck }) }], { card: { ...valuesOf(card), place }, order, run: place === "doing" && !run?.waitsForCards ? null : leaving(view) });
   return index === previous ? { kind: "unchanged", card } : written(card, [{ field: "order", previous: String(previous + 1), value: String(index + 1) }], { order });
 }
 
@@ -142,11 +143,17 @@ export function approved({ card, caller }: CardView): CardWrite | CardRefusal {
   return isSame ? { kind: "unchanged", card } : written(card, [{ field: "approval", previous: card.approval && "yes", value: "yes" }], { approval: "given" });
 }
 
-function unapproved({ card, caller }: CardView): CardWrite | CardRefusal {
+// The bot that waited would receive a text that isn't for it anymore, or that nobody approves.
+function waitEnded({ run, caller }: CardView, reason: string): CardWrite["run"] {
+  return run?.waitsForCards ? { run: run.id, end: { state: "interrupted", reason, by: caller.kind === "user" ? "user" : "app" } } : null;
+}
+
+function unapproved(view: CardView): CardWrite | CardRefusal {
+  const { card, caller } = view;
   if (!isManager(caller)) return { kind: "onlyManager" };
   if (!card.approval) return { kind: "notApproved" };
   if (caller.kind === "bot" && card.approval.author.kind === "user") return { kind: "onlyUser" };
-  return written(card, [{ field: "approval", previous: "yes", value: null }], { approval: "taken" });
+  return written(card, [{ field: "approval", previous: "yes", value: null }], { approval: "taken", run: waitEnded(view, runReasons.approvalTaken) });
 }
 
 function ofUser(view: CardView, request: Request<"fix" | "remove">): CardWrite | CardRefusal {
@@ -169,8 +176,12 @@ export function decideCard(view: CardView, version: number, request: CardRequest
   if (!mayChange(caller, card)) return { kind: "notYourCard" };
   if (request.kind === "edit") return edited(view, request);
   if (request.kind === "move") return moved(view, request);
-  if (view.run && request.bot !== card.bot) return runOpen(view.run);
-  return (request.bot === card.bot ? null : problemWithBot(request.bot, view)) ?? withValues(card, { bot: request.bot });
+  const mayGiveToAnother = caller.kind === "user" && view.run?.waitsForCards;
+  if (view.run && request.bot !== card.bot && !mayGiveToAnother) return runOpen(view.run);
+  const problem = request.bot === card.bot ? null : problemWithBot(request.bot, view);
+  if (problem) return problem;
+  const decision = withValues(card, { bot: request.bot });
+  return decision.kind === "write" ? { ...decision, run: waitEnded(view, runReasons.botChanged) } : decision;
 }
 
 const epicNameOf = (name: string): string => name.normalize("NFC").replaceAll(/\p{Zs}+/gu, " ").replaceAll(/^ | $/g, "");

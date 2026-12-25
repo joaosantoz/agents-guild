@@ -211,6 +211,34 @@ test("real hc: a started card reaches Done on an open page, and a bot that says 
   assert.deepEqual([received("maple", "without a result"), received("biscuit", "without a result")], [0, 1]);
 });
 
+test("real hc: a card that waits for another starts once when it is done, also when the server stops between the two", { skip, timeout: 60_000 }, async (context) => {
+  const { session, folder, server, received, path } = await teamOf(context, ["ant", "bay"]);
+  const askOf = ({ origin, token }: Pick<typeof server, "origin" | "token">) => async (place: string, body?: object) => {
+    const headers = { Authorization: `Bearer ${token}`, Origin: origin, "Content-Type": "application/json" };
+    const response = await fetch(`${origin}/api/board/1${place}`, body ? { method: "POST", headers, body: JSON.stringify(body) } : { headers });
+    assert.ok(response.ok, `${place} ${response.status}`);
+    return response.json();
+  };
+  const ask = askOf(server);
+  await ask("/cards", { id: request(1), title: "wait here", details: "", doneWhen: "", priority: null, cardKind: null, bot: 1 });
+  await ask("/cards", { id: request(2), title: "second card", details: "", doneWhen: "", priority: null, cardKind: null, bot: 2 });
+  await ask("/cards/2/waits/add", { version: 1, card: 1 });
+  for (const number of [1, 2]) {
+    const { card, history } = (await ask(`/cards/${number}`)) as CardAnswer;
+    const { source = "change", id = 0 } = history.at(-1) ?? {};
+    await ask(`/cards/${number}/start`, { request: request(number + 10), version: card.version, lastLine: { source, id }, check: null, missing: null });
+  }
+  await until(() => states(path)[0] === "arrived");
+  const { work } = (await ask("/cards/2")) as CardAnswer;
+  assert.deepEqual([work?.kind, states(path).length, received("bay", "second card")], ["waitsForCards", 1, 0]);
+  assert.equal(await server.stop("SIGTERM"), 0);
+  writeFileSync(`${folder}/finish`, "");
+  const again = askOf(await serve(context, session));
+  const placeOf = async (number: number) => ((await again(`/cards/${number}`)) as CardAnswer).card.place;
+  await within(30_000, () => rowsIn(path, "select state from card_run order by id").flat().join() === "done,done");
+  assert.deepEqual([await placeOf(1), await placeOf(2), received("ant", "wait here"), received("bay", "second card"), states(path)], ["done", "done", 1, 1, ["finished", "finished"]]);
+});
+
 test("real hc: the pause, its reason, the cancel and the refusals pass through the routes", { skip }, async (context) => {
   const { server, received, path } = await teamOf(context, ["ant"]);
   const write = (number: number, text: string, changes: object = {}) => server.post("messages", { request: request(number), project: 1, to: [1], text, ...changes });

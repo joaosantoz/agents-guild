@@ -1,5 +1,6 @@
 import type { Author } from "./deliveries.ts";
 import type { SavedCheck } from "./card-checks.ts";
+import type { WaitedCard } from "./card-waits.ts";
 import type { LastCheck } from "./check-runs.ts";
 import type { OpenRun, RunEnd } from "./runs.ts";
 
@@ -95,9 +96,10 @@ export type StartView = CardView & {
   readonly check: SavedCheck | null;
   readonly botFolder: string | null;
   readonly lastCheck: LastCheck | null;
+  readonly waitsFor: readonly WaitedCard[];
 };
 
-export type RunStart = { readonly kind: "startRun"; readonly write: CardWrite; readonly bot: number; readonly check: number | null; readonly text: string };
+export type RunStart = { readonly kind: "startRun"; readonly write: CardWrite; readonly bot: number; readonly check: number | null; readonly text: string; readonly waits: boolean };
 
 export type CancelView = CardView & { readonly left: { readonly place: Place; readonly before: number | null; readonly wasFixed: boolean } };
 

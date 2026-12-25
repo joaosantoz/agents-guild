@@ -1,6 +1,6 @@
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { type CardKey, places } from "../../core/ports/board.ts";
-import type { LastDone, WaitStore } from "../../core/ports/card-waits.ts";
+import type { LastDone, WaitedCard, WaitStore } from "../../core/ports/card-waits.ts";
 import { placeInHistory } from "./history.ts";
 import { inTransaction } from "./rows.ts";
 
@@ -19,18 +19,40 @@ const placeOf = (row: Row) => places.find((place) => place === row["place"]) ?? 
 const lastDoneOf = (row: Row): LastDone | null =>
   typeof row["done_change"] === "number" ? { change: row["done_change"], byBot: typeof row["author_bot"] === "number" ? row["author_bot"] : null, isConfirmed: row["is_confirmed"] === 1 } : null;
 
-export function createWaitStore(database: DatabaseSync): WaitStore {
+const waitedCardOf = (row: Row): WaitedCard => ({ number: Number(row["number"]), title: String(row["title"]), version: Number(row["version"]), isRemoved: row["removed_ms"] !== null, place: placeOf(row), lastDone: lastDoneOf(row) });
+
+export function waitedCardReader(database: DatabaseSync): (card: number) => readonly WaitedCard[] {
+  const query = database.prepare(`select card.number, card.title, card.version, card.place, card.removed_ms, ${doneColumns} from card_wait join card on card.id = card_wait.waits_for ${lastMove} where card_wait.card = ? order by card_wait.id`);
+  return (card) => query.all(card).map(waitedCardOf);
+}
+
+// `letGo` starts the cards that waited only for what changed, in the same transaction.
+export function createWaitStore(database: DatabaseSync, letGo: (of: { readonly waited: number } | { readonly waiting: number }, nowMilliseconds: number) => void): WaitStore {
+  const waitedCardsOf = waitedCardReader(database);
   const cardIn = ({ project, number }: CardKey) => database.prepare(`select card.id, card.version, card.place, card.removed_ms, ${doneColumns} from card ${lastMove} where card.project = ? and card.number = ?`).get(project, number);
 
   return {
-    waitsFor: ({ project, number }) =>
+    waitsFor: (key) => {
+      const card = cardIn(key);
+      return card && card["removed_ms"] === null ? waitedCardsOf(Number(card["id"])) : [];
+    },
+
+    waiting: (project) =>
+      database
+        .prepare("select card.id, card.project, card.number, card.title, card_run.bot, run_wait.started_ms from run_wait join card_run on card_run.id = run_wait.run join card on card.id = card_run.card where run_wait.let_go_ms is null and card_run.ended_ms is null and (?1 is null or card.project = ?1) order by run_wait.run")
+        .all(project)
+        .map((row) => ({ project: Number(row["project"]), number: Number(row["number"]), title: String(row["title"]), bot: Number(row["bot"]), startedAtMilliseconds: Number(row["started_ms"]), waitsFor: waitedCardsOf(Number(row["id"])) })),
+
+    endedWaits: () =>
       database
         .prepare(
-          `select card.number, card.title, card.version, card.place, card.removed_ms, ${doneColumns} from card as waiting join card_wait on card_wait.card = waiting.id join card on card.id = card_wait.waits_for ${lastMove}
-          where waiting.project = ? and waiting.number = ? and waiting.removed_ms is null order by card_wait.id`,
+          `select card.number, card.title, card_run.bot, card_run.reason, card_run.ended_ms from run_wait join card_run on card_run.id = run_wait.run join card on card.id = card_run.card
+          where run_wait.let_go_ms is null and card_run.state = 'interrupted' and card_run.ended_by = 'app' and card.removed_ms is null
+            and not exists (select 1 from card_run as later where later.card = card.id and later.id > card_run.id)
+            and not exists (select 1 from card_change where card_change.card = card.id and card_change.id > card_run.after_change and card_change.author = 'user') order by card_run.id`,
         )
-        .all(project, number)
-        .map((row) => ({ number: Number(row["number"]), title: String(row["title"]), version: Number(row["version"]), isRemoved: row["removed_ms"] !== null, place: placeOf(row), lastDone: lastDoneOf(row) })),
+        .all()
+        .map((row) => ({ number: Number(row["number"]), title: String(row["title"]), bot: Number(row["bot"]), reason: String(row["reason"]), endedAtMilliseconds: Number(row["ended_ms"]) })),
 
     change: (key, other, decide, nowMilliseconds) =>
       inTransaction(database, () => {
@@ -52,6 +74,7 @@ export function createWaitStore(database: DatabaseSync): WaitStore {
           .prepare(`insert into card_wait_change (card, project, waits_for, is_removal, after_change, step, created_ms) values (?1, ?2, ?3, ?4, ${afterChange}, ${step}, ?5)`)
           .run(id, key.project, waitedId, Number(decision.kind === "remove"), nowMilliseconds);
         database.prepare("update card set version = version + 1 where id = ?").run(id);
+        if (decision.kind === "remove") letGo({ waiting: id }, nowMilliseconds);
         return "changed";
       }),
 
@@ -62,6 +85,7 @@ export function createWaitStore(database: DatabaseSync): WaitStore {
         const decision = decide({ version: Number(card["version"]), place: placeOf(card), lastDone: lastDoneOf(card) });
         if (typeof decision === "string") return decision;
         database.prepare(`insert into done_confirmation (card, done_change, after_change, step, created_ms) values (?1, ?2, ${afterChange}, ${step}, ?3)`).run(Number(card["id"]), decision.change, nowMilliseconds);
+        letGo({ waited: Number(card["id"]) }, nowMilliseconds);
         return "confirmed";
       }),
   };

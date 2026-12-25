@@ -5,6 +5,7 @@ import type { CheckRunner } from "../ports/checks.ts";
 import type { SavedWork, WorkStore } from "../ports/works.ts";
 import { createResults } from "./run-results.ts";
 import type { AnswerRequest } from "./run-results.ts";
+import type { CardWaits } from "./card-waits.ts";
 import { createRuns, type StartRequest } from "./run-start.ts";
 import { lineOfWork, type ViewOfBackground, workOf } from "./run-work.ts";
 import { type CardProposal, type CardRequest, createBoard, type EpicRequest } from "./board.ts";
@@ -37,6 +38,7 @@ export function announced(store: BoardStore & ResultStore, onChange: () => void)
 export type BoardPageOptions = {
   readonly store: BoardStore & ResultStore;
   readonly works: WorkStore;
+  readonly waits: Pick<CardWaits, "open">;
   readonly viewOf: ViewOfBackground;
   // Tells the queue about a new message, or about one that no longer waits.
   readonly onMessage: () => void;
@@ -50,7 +52,7 @@ export type BoardPageOptions = {
 
 export type BoardPage = ReturnType<typeof createBoardPage>;
 
-export function createBoardPage({ store, works, viewOf, onMessage, identityOf, command, pageStore, projects, botsOf, now }: BoardPageOptions) {
+export function createBoardPage({ store, works, waits, viewOf, onMessage, identityOf, command, pageStore, projects, botsOf, now }: BoardPageOptions) {
   const board = createBoard(store, now);
   const runs = createRuns(store, now, identityOf);
   const { answer } = createResults({ store, hasReceipts: () => false, newReceipt: () => "", now });
@@ -96,7 +98,7 @@ export function createBoardPage({ store, works, viewOf, onMessage, identityOf, c
     open: (key: CardKey) => {
       const card = store.card(key);
       const [saved] = card ? works.works({ project: key.project, card: key.number }) : [];
-      return card && { card, history: store.history(key), work: saved ? workNow(saved) : null, nowMilliseconds: now() };
+      return card && { card, history: store.history(key), work: saved ? workNow(saved) : null, ...waits.open(key), nowMilliseconds: now() };
     },
 
     start: (key: CardKey, request: StartRequest) => toldQueue(runs.start(key, request)),
@@ -114,7 +116,8 @@ export function createBoardPage({ store, works, viewOf, onMessage, identityOf, c
     },
 
     create: (proposal: CardProposal) => board.create(user, proposal),
-    change: (key: CardKey, version: number, request: CardRequest) => board.change(user, key, version, request),
+    // A card that gets to Done can start others.
+    change: (key: CardKey, version: number, request: CardRequest) => toldQueue(board.change(user, key, version, request)),
     changeEpic: (project: number, request: EpicRequest) => board.changeEpic(user, project, request),
     putInEpic: (key: CardKey, epic: number | null) => board.putInEpic(user, key, epic),
     comment: (key: CardKey, text: string) => board.comment(user, key, text),

@@ -12,8 +12,16 @@ export type WaitWrite = { readonly kind: "add" | "remove" };
 
 export type DoneWrite = { readonly kind: "confirm"; readonly change: number };
 
+// A card that the user started and that waits for others.
+export type WaitingCard = { readonly project: number; readonly number: number; readonly title: string; readonly bot: number; readonly startedAtMilliseconds: number; readonly waitsFor: readonly WaitedCard[] };
+
+// The app or a bot ended the wait, and the user hasn't touched the card after that.
+export type EndedWait = { readonly number: number; readonly title: string; readonly bot: number; readonly reason: string; readonly endedAtMilliseconds: number };
+
 export interface WaitStore {
   waitsFor(key: CardKey): readonly WaitedCard[];
+  waiting(project: number | null): readonly WaitingCard[];
+  endedWaits(): readonly EndedWait[];
   change<Refusal extends string>(key: CardKey, other: number, decide: (view: WaitView) => WaitWrite | Refusal, nowMilliseconds: number): "changed" | "cardNotFound" | Refusal;
   confirmDone<Refusal extends string>(key: CardKey, decide: (view: DoneView) => DoneWrite | Refusal, nowMilliseconds: number): "confirmed" | "cardNotFound" | Refusal;
 }

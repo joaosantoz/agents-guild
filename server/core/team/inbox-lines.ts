@@ -1,8 +1,11 @@
 import type { EndedBadly, InboxStore, PendingCheck, RunQuestion, SavedTroubles, UserCall } from "../ports/inbox.ts";
+import type { EndedWait, WaitingCard, WaitStore } from "../ports/card-waits.ts";
 import type { LiveAgent } from "../agents/view.ts";
 import type { LiveBot } from "./live.ts";
 import type { WaitReason } from "./queue.ts";
 import type { BotQueue, HeldBox } from "./team-queue.ts";
+import { stateOfWaited } from "./card-waits.ts";
+import { reasonOfEndedWait } from "./run-work.ts";
 import { cutAroundCall } from "./user-calls.ts";
 import { endedText, waitText } from "./wait-text.ts";
 
@@ -11,10 +14,14 @@ export const longestShown = 300;
 type Common = { readonly bot: number; readonly sinceMilliseconds: number };
 type Ended = Pick<EndedBadly, "delivery" | "room" | "thread" | "message" | "reason" | "text">;
 
+type CardName = Pick<WaitingCard, "number" | "title">;
+type WaitLine = Common & { readonly card: CardName } & ({ readonly kind: "waitedCardRemoved" | "confirmDone"; readonly cards: readonly number[] } | { readonly kind: "waitEnded"; readonly reason: ReturnType<typeof reasonOfEndedWait> });
+
 export type InboxLine =
   | (Common & { readonly kind: "asks"; readonly call: number; readonly calls: number; readonly place: UserCall["place"]; readonly paragraph: string })
   | (Common & { readonly kind: "needsUser"; readonly number: number; readonly run: number; readonly question: number; readonly text: string | null })
   | PendingCheck
+  | WaitLine
   | (Common & { readonly kind: "question"; readonly address: string; readonly isKnown: boolean })
   | (Common & { readonly kind: "off"; readonly reason: SavedTroubles["off"][number]["reason"] })
   | (Common & { readonly kind: "oldTerminal"; readonly address: string; readonly createdAtMilliseconds: number })
@@ -31,7 +38,7 @@ export type InboxView = {
 
 export type Question = { readonly bot: number; readonly address: string; readonly sinceMilliseconds: number };
 export type TeamSeen = { readonly bots: readonly LiveBot[]; readonly queue: { readonly bots: readonly BotQueue[] } };
-type Given = { readonly team: TeamSeen; readonly calls: readonly UserCall[]; readonly runQuestions: readonly RunQuestion[]; readonly pendingChecks: readonly PendingCheck[]; readonly troubles: SavedTroubles; readonly questions: readonly Question[]; readonly areQuestionsKnown: boolean; readonly shown: (call: UserCall) => string; readonly hasEnded?: ((bot: number) => boolean) | undefined };
+type Given = { readonly team: TeamSeen; readonly calls: readonly UserCall[]; readonly runQuestions: readonly RunQuestion[]; readonly pendingChecks: readonly PendingCheck[]; readonly waiting: readonly WaitingCard[]; readonly endedWaits: readonly EndedWait[]; readonly troubles: SavedTroubles; readonly questions: readonly Question[]; readonly areQuestionsKnown: boolean; readonly shown: (call: UserCall) => string; readonly hasEnded?: ((bot: number) => boolean) | undefined };
 type Line<Kind extends InboxLine["kind"]> = Extract<InboxLine, { readonly kind: Kind }>;
 
 const earliest = (times: readonly number[]): number => Math.min(...times);
@@ -97,7 +104,18 @@ function waitsOf(bot: number, queue: BotQueue | null, { longWaits }: SavedTroubl
   return [{ kind: "waits", bot, sinceMilliseconds: earliest(untold.map(({ sinceMilliseconds }) => sinceMilliseconds)), messages: untold.length, why: why ?? "the app sees nothing that holds it" }];
 }
 
-const order: Readonly<Record<InboxLine["kind"], number>> = { asks: 0, needsUser: 0, checkFailed: 0, checkNeedsUser: 0, question: 1, off: 1, oldTerminal: 1, stopped: 1, failed: 2, pair: 2, waits: 2 };
+// A card that waits needs the user when one of the others was removed, or when only a confirmation is missing.
+function linesOfWaiting({ number, title, bot, startedAtMilliseconds, waitsFor }: WaitingCard): readonly WaitLine[] {
+  const inState = (wanted: string) => waitsFor.filter((card) => stateOfWaited(card).state === wanted).map((card) => card.number);
+  const [removed, missing, toConfirm] = [inState("removed"), inState("missing"), inState("toConfirm")];
+  const line = { bot, sinceMilliseconds: startedAtMilliseconds, card: { number, title } };
+  if (removed.length) return [{ kind: "waitedCardRemoved", ...line, cards: removed }];
+  return toConfirm.length && !missing.length ? [{ kind: "confirmDone", ...line, cards: toConfirm }] : [];
+}
+
+const lineOfEndedWait = ({ number, title, bot, reason, endedAtMilliseconds }: EndedWait): WaitLine => ({ kind: "waitEnded", bot, sinceMilliseconds: endedAtMilliseconds, card: { number, title }, reason: reasonOfEndedWait(reason) });
+
+const order: Readonly<Record<InboxLine["kind"], number>> = { asks: 0, needsUser: 0, checkFailed: 0, checkNeedsUser: 0, waitedCardRemoved: 0, confirmDone: 0, waitEnded: 0, question: 1, off: 1, oldTerminal: 1, stopped: 1, failed: 2, pair: 2, waits: 2 };
 const rankOf = (line: InboxLine): number => (line.kind === "failed" && line.lastFailureAtMilliseconds !== null ? 1 : order[line.kind]);
 
 export function linesOf(given: Given): readonly InboxLine[] {
@@ -116,11 +134,12 @@ export function linesOf(given: Given): readonly InboxLine[] {
     const withPairs = [...lines, ...troubles.pairs.filter(({ other }) => other === id).map((pair) => ({ kind: "pair", ...pair }) as const)];
     return [...lines, ...waitsOf(id, queue, troubles, withPairs, given.hasEnded?.(id) ?? false)];
   });
-  return [...linesOfCalls(given), ...given.runQuestions.map(({ project: _project, ...line }) => ({ kind: "needsUser", ...line }) as const), ...given.pendingChecks, ...ofBots].toSorted((one, other) => rankOf(one) - rankOf(other) || one.sinceMilliseconds - other.sinceMilliseconds);
+  return [...linesOfCalls(given), ...given.runQuestions.map(({ project: _project, ...line }) => ({ kind: "needsUser", ...line }) as const), ...given.pendingChecks, ...given.waiting.flatMap(linesOfWaiting), ...given.endedWaits.map(lineOfEndedWait), ...ofBots].toSorted((one, other) => rankOf(one) - rankOf(other) || one.sinceMilliseconds - other.sinceMilliseconds);
 }
 
 export type InboxLinesOptions = {
   readonly store: Pick<InboxStore, "calls" | "questions" | "pendingChecks" | "troubles">;
+  readonly waits: Pick<WaitStore, "waiting" | "endedWaits">;
   readonly user: { readonly name: string; readonly isUserName: (name: string) => boolean } | null;
   readonly isConnected: () => boolean;
   readonly agents: () => readonly Pick<LiveAgent, "address" | "statusChangedAtMilliseconds">[];
@@ -128,7 +147,7 @@ export type InboxLinesOptions = {
   readonly now: () => number;
 };
 
-export function createInboxLines({ store, user, isConnected, agents, hasEnded, now }: InboxLinesOptions): (team: TeamSeen) => InboxView {
+export function createInboxLines({ store, waits, user, isConnected, agents, hasEnded, now }: InboxLinesOptions): (team: TeamSeen) => InboxView {
   let questions: readonly Question[] = [];
   let cuts: ReadonlyMap<string, string> = new Map();
 
@@ -153,7 +172,7 @@ export function createInboxLines({ store, user, isConnected, agents, hasEnded, n
       cutsNow.set(key, cut);
       return cut;
     };
-    const lines = linesOf({ team, calls: store.calls(), runQuestions: store.questions(), pendingChecks: store.pendingChecks(), troubles: store.troubles(now()), questions, areQuestionsKnown, shown, hasEnded });
+    const lines = linesOf({ team, calls: store.calls(), runQuestions: store.questions(), pendingChecks: store.pendingChecks(), waiting: waits.waiting(null), endedWaits: waits.endedWaits(), troubles: store.troubles(now()), questions, areQuestionsKnown, shown, hasEnded });
     cuts = cutsNow;
     return {
       lines,

@@ -84,6 +84,17 @@ function teamOf(page: Page, folder: string, url: string) {
       database.exec("commit");
       database.close();
     },
+    // The second card is started, and waits for the first.
+    waitingCard: async (project: number, bot: number, first: string, second: string): Promise<{ readonly removeFirst: () => Promise<void> }> => {
+      const create = async (title: string): Promise<number> => (await post(`board/${project}/cards`, { id: randomUUID(), title, details: "", doneWhen: "", priority: null, cardKind: null, bot })).card.number;
+      const [waited, number] = [await create(first), await create(second)];
+      const at = `board/${project}/cards/${number}`;
+      await post(`${at}/waits/add`, { version: 1, card: waited });
+      const { card, history } = await (await page.request.get(`${origin}/api/${at}`, { headers })).json();
+      const { source, id } = history.at(-1);
+      await post(`${at}/start`, { request: randomUUID(), version: card.version, lastLine: { source, id }, check: null, missing: null });
+      return { removeFirst: () => post(`board/${project}/cards/${waited}/remove`, { version: 1 }) };
+    },
     rename: (project: number, card: number, title: string) => post(`board/${project}/cards/${card}/edit`, { version: 1, title }),
     writeInRoom: (room: number, text: string, bots: readonly number[]) => post(`rooms/${room}/messages`, { id: randomUUID(), text, bots }),
     messagesIn: async (room: number): Promise<number> => (await (await page.request.get(`${origin}/api/rooms/${room}/messages`, { headers })).json()).messages.length,

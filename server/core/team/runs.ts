@@ -14,7 +14,8 @@ function endAfter({ delivery: { state, reason } }: { readonly delivery: Delivery
   return { state, reason: reason ? [reasonTexts[reason.kind], reason.detail].filter(Boolean).join(": ") : state, by: "app" };
 }
 
-export const runRules: RunRules = {
+export const runRules: Omit<RunRules, "letGo"> = {
+  endNotStarted: { state: "interrupted", reason: runReasons.notStarted, by: "app" },
   endWithBot: { state: "interrupted", reason: runReasons.botRemoved, by: "app" },
   endWithRestore: { state: "cancelled", reason: runReasons.restored, by: "app" },
   endAfter,

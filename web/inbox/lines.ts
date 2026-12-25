@@ -6,6 +6,7 @@ import type { Ask } from "../connection.ts";
 import type { Target } from "../conversation/target.ts";
 import { boxText, cancelText, emptyText, messagesText, sendAgainText, timeText } from "../team/queue-text.ts";
 import { cancelDelivery, changeBot, closeOldTerminal, goOnAfterFailures, releasePair, sayBoxIsEmpty, sendAgainAfterWarning, type Sent } from "../team/requests.ts";
+import { endedWaitText } from "../board/wait-text.ts";
 import { botText, oldTerminalQuestion, type Tone } from "../team/text.ts";
 import { callAgainAfterWarning, closeCall, closeMessage, closeMessages, repeatAfterWarning } from "./requests.ts";
 
@@ -113,6 +114,19 @@ function showCheck({ kind, card: { number, title } }: Line<"checkFailed" | "chec
   return { ...plain, ...placeOnCard(number, bot, known, (card) => `The Check of ${card} ${end}`), tone: "error", text: title };
 }
 
+const prefixOf = (bot: BotView, { team }: Known): string => team.projects.find(({ id }) => id === bot.project)?.cardPrefix ?? "";
+
+function showWaitedCards({ kind, card: { number, title }, cards }: Line<"waitedCardRemoved" | "confirmDone">, bot: BotView, known: Known): Shown {
+  const keys = cards.map((card) => `${prefixOf(bot, known)}-${card}`).join(", ");
+  const place = (what: string) => placeOnCard(number, bot, known, (card) => `${card} ${what}`);
+  if (kind === "waitedCardRemoved") return { ...plain, ...place("needs you"), tone: "error", text: title, notes: [`It waits for ${keys}, removed before the work was done.`] };
+  return { ...plain, ...place("waits for your confirmation"), tone: "needsYou", text: title, notes: [`A bot moved ${keys} to Done. ${bot.name} receives this card after you confirm it.`] };
+}
+
+function showWaitEnded({ card: { number, title }, reason }: Line<"waitEnded">, bot: BotView, known: Known): Shown {
+  return { ...plain, ...placeOnCard(number, bot, known, (card) => `${card} didn't start`), tone: "error", text: title, notes: [endedWaitText(reason, bot.name)] };
+}
+
 function showAsks(line: Line<"asks">, bot: BotView, known: Known): Shown {
   return {
     ...plain,
@@ -200,6 +214,11 @@ function shownOf(line: InboxLineView, bot: BotView, known: Known): Shown {
     case "checkFailed":
     case "checkNeedsUser":
       return showCheck(line, bot, known);
+    case "waitedCardRemoved":
+    case "confirmDone":
+      return showWaitedCards(line, bot, known);
+    case "waitEnded":
+      return showWaitEnded(line, bot, known);
     case "question":
       return showQuestion(line);
     case "off":
@@ -221,6 +240,7 @@ export function keyOf(line: InboxLineView): string {
   if (line.kind === "pair") return `pair ${line.bot} ${line.other}`;
   if (line.kind === "needsUser") return `needsUser ${line.bot} ${line.number}`;
   if (line.kind === "checkFailed" || line.kind === "checkNeedsUser") return `check ${line.bot} ${line.card.number}`;
+  if (line.kind === "waitedCardRemoved" || line.kind === "confirmDone" || line.kind === "waitEnded") return `${line.kind} ${line.bot} ${line.card.number}`;
   if (line.kind !== "asks") return `${line.kind} ${line.bot}`;
   const { place } = line;
   if (place.kind === "chat") return `asks ${line.bot} chat`;
