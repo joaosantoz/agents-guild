@@ -85,7 +85,7 @@ export function filesOf(context: TestContext, kind: FileKind) {
 
 export const short = (entries: readonly Entry[]) => entries.map((entry) => {
   if (entry.kind === "received" || entry.kind === "reply") return `${entry.kind} ${entry.text}`;
-  if (entry.kind === "began") return "began";
+  if (entry.kind === "began" || entry.kind === "notice") return entry.works ? `${entry.kind} ${entry.works.join("+")}` : entry.kind;
   if (entry.kind === "receipt") return `receipt ${entry.receipt}`;
   if (entry.kind === "work") return `work ${entry.change.kind}`;
   return entry.kind === "step" ? `step ${entry.title}` : `ended ${entry.how}`;
