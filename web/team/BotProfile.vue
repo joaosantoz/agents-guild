@@ -8,6 +8,8 @@ import LookChoice from "../bots/LookChoice.vue";
 import { useLook, useLooks } from "../bots/looks.ts";
 import type { BotRow } from "../list/bot-row.ts";
 import BotPicture from "../list/BotPicture.vue";
+import { useOldModels } from "../old/models.ts";
+import { needsChoice } from "../old/text.ts";
 import { useTeamActions } from "./actions.ts";
 import { shownWork } from "./background.ts";
 import DetailsDialog from "./DetailsDialog.vue";
@@ -18,14 +20,29 @@ import WorkList from "./WorkList.vue";
 
 const { bot, row, areAgentsLive, now, ask } = defineProps<{ readonly bot: BotView; readonly project: string; readonly row: BotRow; readonly agent: AgentRow | null; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly now: number; readonly ask: Ask }>();
 
+const emit = defineEmits<{ choose: [] }>();
+
 const { isSending, refusalOf, send, show, askToRemove } = useTeamActions();
 const looks = useLooks();
 const look = useLook(() => bot.id);
 const isEditing = ref(false);
 const work = computed(() => shownWork(bot, areAgentsLive, now));
 const isWithoutWork = computed(() => areAgentsLive && bot.state.kind !== "off" && bot.background.kind === "known" && !bot.background.total);
+const oldModels = useOldModels();
+const old = oldModels.of(bot.id);
+const choose = computed(() => {
+  if (old.isSending.value || !bot.canChooseConversation || !old.hasChoice()) return null;
+  if (bot.state.kind === "off") return "Choose a conversation";
+  return oldModels.factsOf(bot.id)?.isWorking === false ? "Choose another conversation" : null;
+});
+const isReadingFolder = computed(() => bot.canChooseConversation && old.reading.value.kind === "notRead");
 const isChangingModel = computed(() => bot.model.change?.kind === "changing");
 const refusal = computed(() => refusalOf(`bot ${bot.id}`) ?? refusalOf(`old terminal ${bot.id}`));
+
+async function turnOn(): Promise<void> {
+  await send(`bot ${bot.id}`, () => changeBot(ask, bot.id, "start"));
+  if (needsChoice(refusalOf(`bot ${bot.id}`)?.code ?? "", bot)) void old.read();
+}
 </script>
 
 <template>
@@ -40,7 +57,8 @@ const refusal = computed(() => refusalOf(`bot ${bot.id}`) ?? refusalOf(`old term
   </div>
   <div class="actions">
     <button type="button" class="small" :aria-label="`Edit ${bot.name}`" @click="isEditing = true">Edit…</button>
-    <button v-if="canTurnOn(bot) && !isChangingModel" type="button" class="small" :disabled="isSending" :aria-label="`Turn on ${bot.name}`" @click="send(`bot ${bot.id}`, () => changeBot(ask, bot.id, 'start'))">Turn on</button>
+    <button v-if="canTurnOn(bot) && !isChangingModel && !choose && !old.isSending.value && !isReadingFolder" type="button" class="small" :disabled="isSending" :aria-label="`Turn on ${bot.name}`" @click="turnOn">Turn on</button>
+    <button v-if="choose && !isChangingModel" type="button" class="small" @click="emit('choose')">{{ choose }}</button>
     <button v-if="canTurnOff(bot) && !isChangingModel" type="button" class="small" :disabled="isSending" :aria-label="`Turn off ${bot.name}`" @click="show({ kind: 'turnOff', bot })">Turn off…</button>
     <button v-if="bot.oldTerminal" type="button" class="small" :disabled="isSending" :aria-label="`Close the old terminal of ${bot.name}`" @click="show({ kind: 'closeOld', bot, terminal: bot.oldTerminal })">Close old terminal…</button>
     <button v-if="canRemove(bot) && !isChangingModel" type="button" class="small" :disabled="isSending" :aria-label="`Remove ${bot.name}`" @click="askToRemove(bot)">Remove…</button>

@@ -13,6 +13,9 @@ import type { BotRow } from "../list/bot-row.ts";
 import { cssColorOf } from "../bots/colors.ts";
 import { useLook } from "../bots/looks.ts";
 import PermissionBox from "../permissions/PermissionBox.vue";
+import { focusChoice, useOldModels } from "../old/models.ts";
+import OldChoice from "../old/OldChoice.vue";
+import { needsChoice, worksText } from "../old/text.ts";
 import { useActive } from "../projects/active.ts";
 import { replyInConversation } from "../reply.ts";
 import type { SuggestedProject } from "../suggestions/model.ts";
@@ -20,6 +23,7 @@ import { useTeamActions } from "../team/actions.ts";
 import LetterForm from "../team/LetterForm.vue";
 import ModelLine from "../team/model/ModelLine.vue";
 import { changeBot } from "../team/requests.ts";
+import { botText } from "../team/text.ts";
 import ConversationEntries from "./ConversationEntries.vue";
 import { createConversationModel } from "./model.ts";
 import type { OpenedBotConversation } from "./open.ts";
@@ -56,14 +60,33 @@ const prefixes = computed(() => prefixText.value.split("\n"));
 const labels = useCardLabels(ask, () => entries.value.flatMap((entry) => (entry.kind === "steps" ? [] : [entry.text])), () => prefixes.value, () => mark);
 const empty = computed(() => conversation.value && !parted.value.waiting.length && emptyText(conversation.value));
 const isReady = computed(() => conversation.value?.isLoaded && !entries.value.length && !parted.value.waiting.length && !conversation.value.problem && conversation.value.older === null);
-const stand = computed(() => standOf(bot, row, agent, now));
+const oldModels = useOldModels();
+const old = oldModels.of(bot.id);
+const isOff = computed(() => bot.state.kind === "off");
+const isWorking = computed(() => oldModels.factsOf(bot.id)?.isWorking !== false);
+const isChoosing = computed(() => bot.canChooseConversation && old.hasChoice() && (isOff.value || old.isOpen.value));
+// Without this, the user could begin a new conversation before the page knows that there are old ones.
+const isReadingFolder = computed(() => isOff.value && bot.canChooseConversation && old.reading.value.kind === "notRead");
+const again = computed(() => {
+  // The bot can be on before the answer to the choice arrives, and that answer closes the list.
+  if (isOff.value || old.isSending.value || !bot.canChooseConversation || !old.hasChoice()) return null;
+  if (old.isOpen.value) return "Keep this one";
+  return isWorking.value ? null : "Choose another";
+});
+const stand = computed(() => {
+  const own = standOf(bot, row, agent, now);
+  if (isReadingFolder.value) return { ...own, canTurnOn: false };
+  if (!isChoosing.value) return own;
+  if (isOff.value) return { ...own, text: "Off. Choose a conversation above.", canTurnOn: false };
+  return areAgentsLive && isWorking.value ? { ...own, text: worksText(bot.name), isWork: false } : own;
+});
 const area = useTemplateRef("area");
 const letter = useTemplateRef("letter");
 const permission = useTemplateRef("permission");
 const { hasNewBelow, isAtEnd, toEnd, measure, placed } = followEnd(area);
 const found = ref<string | null>(null);
 const isMissing = ref(false);
-const { send } = useTeamActions();
+const { send, refusalOf } = useTeamActions();
 
 // The box of a permission grows when its command arrives.
 const permissionSize = new ResizeObserver(() => isAtEnd() && toEnd());
@@ -96,6 +119,7 @@ function toFirstNew(): void {
 watch(
   () => model.conversation.value,
   async (next, previous) => {
+    if (isChoosing.value) return;
     const move = moveAfter(previous, next, isAtEnd());
     const element = area.value;
     const fromTheEnd = element ? element.scrollHeight - element.scrollTop : 0;
@@ -148,6 +172,45 @@ watch(
   { immediate: true },
 );
 
+// The old program may be closed now, so the list is read again each time that the user opens the bot.
+watch(
+  () => [chosen.opening, isActive.value, isConnected, isOff.value, bot.canChooseConversation] as const,
+  ([opening, isHere, isThere, , canChoose], before) => {
+    if (before && before[0] !== opening) old.forget();
+    if (before?.[4] && !canChoose) void old.leave();
+    if (isHere && isThere && canChoose) void old.read();
+  },
+  { immediate: true },
+);
+watch(isChoosing, async (isShown) => {
+  await nextTick();
+  if (!isShown) toEnd();
+  else if (area.value) area.value.scrollTop = 0;
+}, { immediate: true });
+
+async function chooseAgain(): Promise<void> {
+  if (old.isOpen.value) {
+    old.close();
+    await nextTick();
+    return document.getElementById("choose-another")?.focus();
+  }
+  old.open();
+  await nextTick();
+  focusChoice();
+}
+
+async function started(work: Promise<boolean>): Promise<void> {
+  const isLast = lastChoice.hold();
+  if ((await work) && isLast() && isActive.value) letter.value?.focus();
+}
+
+async function turnOn(): Promise<void> {
+  old.forget();
+  await send(`bot ${bot.id}`, () => changeBot(ask, bot.id, "start"));
+  const refusal = refusalOf(`bot ${bot.id}`);
+  if (refusal && needsChoice(refusal.code, bot)) void old.read();
+}
+
 const see = createSeen(ask, bot.id);
 watch(
   () => [bot.unseenAnswer?.atMilliseconds, isLooking.value, conversation.value?.entries] as const,
@@ -178,20 +241,23 @@ const openCard = (label: CardLabel) => emit("openCard", label);
   <section v-if="conversation" class="conversation" aria-label="Conversation" :class="{ ofChalk: lookOfBot.color === 'chalk' }" :style="{ '--bot': cssColorOf(lookOfBot.color) }">
     <div ref="area" class="entries" tabindex="0" role="log" aria-live="off" :aria-label="`Conversation of ${bot.name}`" @scroll.passive="scrolled" @toggle.capture="measure">
       <div class="talk">
-        <button v-if="conversation.older !== null" type="button" class="link atStart" @click="model.readOlder()">Show what came before</button>
-        <p v-if="conversation.startedAgain" class="notice">The conversation was replaced or cut. This is what it has now.</p>
-        <div v-if="!conversation.isLoaded" class="bones"><p class="hidden" role="status">{{ empty }}</p><span /><span /><span /></div>
-        <div v-else-if="isReady" class="blank"><p class="title">{{ row.state === "Stopped" ? `${bot.name} is ready` : "No messages yet" }}</p><p>Say what you want done.</p></div>
-        <p v-else-if="empty" class="empty">{{ empty }}</p>
-        <ConversationEntries :lines="lines" :found="found" :can-write="true" :prefixes="prefixes" :labels="labels" @open-card="openCard" @open-quote="openQuote" @reply="reply" />
-        <p v-if="conversation.problem" class="problem" role="alert">{{ conversation.problem }}</p>
-        <div v-if="isMissing && chosen.saved" class="notice" role="status">
-          <p>This message isn't in the part of the conversation that the page read. This is the text that the app saved:</p>
-          <p class="text savedText">{{ chosen.saved.text }}</p>
-          <p v-if="chosen.saved.note" class="details">{{ chosen.saved.note }}</p>
-        </div>
-        <p v-else-if="isMissing" class="notice" role="status">This message isn't in the recent part of the conversation. Scroll up to look for it.</p>
-        <ProblemBox :bot="bot" :rows="rows" :are-agents-live="areAgentsLive && !row.limit" :about-limit="row.aboutLimit ?? null" @open-terminal="(own) => emit('openTerminal', own)" />
+        <OldChoice v-if="isChoosing" :bot="bot" :face="row.face" :model="old" :waiting="parted.waiting.length" :reason="bot.state.kind === 'off' && bot.state.reason === 'conversation not opened' ? botText(bot, null).reason : null" :is-locked="!isConnected || (!isOff && isWorking)" :now="noon" @started="started" />
+        <template v-else>
+          <button v-if="conversation.older !== null" type="button" class="link atStart" @click="model.readOlder()">Show what came before</button>
+          <p v-if="conversation.startedAgain" class="notice">The conversation was replaced or cut. This is what it has now.</p>
+          <div v-if="!conversation.isLoaded || isReadingFolder" class="bones"><p class="hidden" role="status">{{ isReadingFolder ? "Reading the conversations in its folder…" : empty }}</p><span /><span /><span /></div>
+          <div v-else-if="isReady" class="blank"><p class="title">{{ row.state === "Stopped" ? `${bot.name} is ready` : "No messages yet" }}</p><p>Say what you want done.</p></div>
+          <p v-else-if="empty" class="empty">{{ empty }}</p>
+          <ConversationEntries :lines="lines" :found="found" :can-write="true" :prefixes="prefixes" :labels="labels" @open-card="openCard" @open-quote="openQuote" @reply="reply" />
+          <p v-if="conversation.problem" class="problem" role="alert">{{ conversation.problem }}</p>
+          <div v-if="isMissing && chosen.saved" class="notice" role="status">
+            <p>This message isn't in the part of the conversation that the page read. This is the text that the app saved:</p>
+            <p class="text savedText">{{ chosen.saved.text }}</p>
+            <p v-if="chosen.saved.note" class="details">{{ chosen.saved.note }}</p>
+          </div>
+          <p v-else-if="isMissing" class="notice" role="status">This message isn't in the recent part of the conversation. Scroll up to look for it.</p>
+        </template>
+        <ProblemBox v-if="!isChoosing || !isOff" :bot="bot" :rows="rows" :are-agents-live="areAgentsLive && !row.limit" :about-limit="row.aboutLimit ?? null" @open-terminal="(own) => emit('openTerminal', own)" />
         <PermissionBox ref="permission" :bot="bot" :now="now" :last-message-at="lastMessageAt" :is-connected="isConnected" :has-terminal="ownRow !== null" :ask="ask" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
         <ModelLine :bot="bot" :model="bot.model" :row="agent" :now="now" :ask="ask" is-only-urgent @ended="afterModel" />
         <WaitingMessages v-if="queue" :queue="queue" :waiting="parted.waiting" :bot="bot" :now="noon" :is-connected="isConnected" :is-paused="team.queue.pause !== null" :ask="ask" />
@@ -199,7 +265,8 @@ const openCard = (label: CardLabel) => emit("openCard", label);
     </div>
     <div class="foot">
       <button v-if="hasNewBelow" type="button" class="newBelow" @click="toEnd">New text below</button>
-      <StandLine :bot="bot" :stand="stand" :mark="row.mark === 'new' ? null : row.mark" :face="row.face" @turn-on="send(`bot ${bot.id}`, () => changeBot(ask, bot.id, 'start'))" @show-work="emit('showWork')" />
+      <p v-if="!isChoosing && old.problem.value" class="problem" role="alert">{{ old.problem.value.text }}</p>
+      <StandLine :bot="bot" :stand="stand" :mark="row.mark === 'new' ? null : row.mark" :face="row.face" :again="again" @again="chooseAgain" @turn-on="turnOn" @show-work="emit('showWork')" />
       <LetterForm ref="letter" :key="team.id" :team="team.id" :bot="bot" :project="project" :ask="ask" :is-connected="isConnected" />
     </div>
   </section>

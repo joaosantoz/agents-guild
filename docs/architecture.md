@@ -448,7 +448,7 @@ Until [gate G2](plan.md#g2-messages-survive-a-stop-of-the-workspace), only Claud
 
 ### An old conversation of a bot
 
-A bot that worked outside the app has its conversations in the folder of Claude Code. The user chooses one of them, or a new conversation, when the bot is turned on for the first time, and can choose again until the first message begins to go to the bot. The choice exists only in the server for now, and the page doesn't show it.
+A bot that worked outside the app has its conversations in the folder of Claude Code. The user chooses one of them, or a new conversation, when the bot is turned on for the first time, and can choose again until the first message begins to go to the bot.
 
 `GET /api/team/bots/ID/old-conversations` lists them by the time of the last message, newest first, with the bot on or off. `present` is the conversation that is open in the bot. When the app began it, `isNew` is true and the list leaves it out. In the state of each bot, `canChooseConversation` says if the user can still choose. `POST /api/team/bots/ID/start` then takes `conversation`, an id of that list or `null` for a new conversation, and `isConfirmed`. The server makes the list again and refuses an id that isn't in it. A bot that is on has to be turned off before another choice. The conversation left behind stays as a file and in the list, and the messages that wait for the bot go to the new one.
 
@@ -461,6 +461,13 @@ A bot that worked outside the app has its conversations in the folder of Claude 
 - **No bot opens without the choice when its folder has something to choose.** The function that opens every terminal looks at the list when the bot has no conversation in the app. With an old conversation, a file that couldn't be read or more than 50 files, the start gets `conversation_not_chosen`. A bot that was already on goes off with the reason `conversation not chosen`, which is in the Inbox, and the server doesn't try again. If the folder can't be read, the answer is `conversation_unreadable`.
 - **The choice and its session are saved in one transaction,** before the terminal opens, so a server that stops there finds the terminal by its label or opens it once.
 - **A chosen conversation is never replaced by a new one alone.** If the program ends by itself before the bot was ready, or the file disappears, the bot is off with `conversation not opened`. The user can then choose again. Turning the bot on without a choice asks for the confirmation once more if the conversation was never ready. After the first message, the list is offered only if the file of the choice disappeared.
+
+The page shows the choice in the conversation of the bot, in the place of the messages:
+
+- **It asks for the list only for the bot that the user opens,** or has just created, and only while `canChooseConversation` is true. The list is read again each time that the user opens the bot. A bot whose folder has nothing to choose keeps `Turn on`.
+- **`Turn on` in a card or in the Inbox sends the start without a choice.** If the server answers that a choice is missing, the page opens the conversation of the bot.
+- **To choose again with the bot on, the page turns it off and then sends the choice.** Right before, it asks for the list again, to know if a message began to go, and looks at the last state of the bot. If the bot works, or the page can't see the terminals, nothing is sent.
+- **If the start is refused after that, the bot stays off,** and the choice stays open with the reason. A message can also begin to go between the look and the stop. Then the start gets `conversation_not_offered`, the choice closes and `Turn on` brings the bot back in the same conversation.
 
 With 20 files of 50 MB, already in the memory of a Mac, the list took 13 to 37 ms with the last message at the end of each file, and up to 417 ms when all the 8 MB were read.
 

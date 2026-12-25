@@ -45,6 +45,7 @@ import SearchDialog from "./search/SearchDialog.vue";
 import { isApple, opensSearch, shortcutName, shortcutText } from "./search/shortcut.ts";
 import { savedText } from "./search/text.ts";
 import TaskForm from "./tasks/TaskForm.vue";
+import { focusChoice, provideOldModels } from "./old/models.ts";
 import { provideTeamActions } from "./team/actions.ts";
 import BotForm from "./team/BotForm.vue";
 import BotProfile from "./team/BotProfile.vue";
@@ -133,6 +134,8 @@ const marksOfProject = (id: number) => {
 };
 
 const teamActions = provideTeamActions({ ask, team: () => known.value, rows: () => rows.value, areAgentsLive: () => areAgentsLive.value });
+
+const oldModels = provideOldModels({ ask, team: () => known.value, rows: () => rows.value, areAgentsLive: () => areAgentsLive.value });
 
 provideLooks({ ask, team: () => known.value });
 
@@ -251,9 +254,24 @@ function closeForm(closed: { readonly form: FormKind; readonly project: number |
   forms.value = forms.value.filter((one) => one !== closed);
 }
 
-function closeBotForm(form: { readonly form: FormKind; readonly project: number | null }, notice: string | null): void {
+async function closeBotForm(form: { readonly form: FormKind; readonly project: number | null }, notice: string | null, created?: { readonly bot: number; readonly isLastChoice: boolean }): Promise<void> {
   closeForm(form);
   if (notice !== null) createdTexts.value = [...createdTexts.value.filter((text) => text !== notice), notice];
+  if (!created?.isLastChoice) return;
+  // A bot whose folder has conversations waits for the choice of the user.
+  const isLast = lastChoice.hold();
+  const model = oldModels.of(created.bot);
+  await model.read();
+  if (model.hasChoice() && isLast()) showConversationOf(created.bot);
+}
+
+async function chooseConversation(): Promise<void> {
+  const bot = openedBot.value;
+  if (!bot) return;
+  if (isNarrow(width.value)) side.value = null;
+  if (bot.state.kind !== "off") oldModels.of(bot.id).open();
+  await nextTick();
+  focusChoice();
 }
 
 function projectCreated(form: { readonly form: FormKind; readonly project: number | null }, created: number, isLastChoice: boolean): void {
@@ -551,7 +569,7 @@ onUnmounted(() => {
           <TaskForm v-if="one.form === 'task'" :ask="ask" :workspaces="state.workspaces" :now="now" @close="closeForm(one)" />
           <ProjectForm v-else-if="one.form === 'project'" :ask="ask" @created="(id, isLast) => projectCreated(one, id, isLast)" @close="closeForm(one)" />
           <template v-for="ofForm in projects.filter(({ id }) => id === one.project)" :key="ofForm.id">
-            <BotForm v-if="one.form === 'bot' && known" :project="ofForm" :agents="known.agents" :next-number="Math.max(0, ...bots.map(({ id }) => id)) + 1" :ask="ask" @close="(notice) => closeBotForm(one, notice)" />
+            <BotForm v-if="one.form === 'bot' && known" :project="ofForm" :agents="known.agents" :next-number="Math.max(0, ...bots.map(({ id }) => id)) + 1" :ask="ask" @close="(notice, created) => closeBotForm(one, notice, created)" />
             <RoomForm v-else-if="one.form === 'room'" :project="ofForm" :bots="bots" :requests="requestsOfRooms" @created="(id, isLast) => roomCreated(one, id, isLast)" @close="closeForm(one)" />
           </template>
         </div>
@@ -559,7 +577,7 @@ onUnmounted(() => {
     </main>
     <aside v-if="shownSide === 'profile'" class="profile" :aria-label="`Profile of ${openedName}`">
       <div class="atEnd"><button type="button" class="round" aria-label="Close the profile" title="Close the profile" @click="closeProfile"><Icon name="close" /></button></div>
-      <BotProfile v-if="openedBot" :is-connected="isConnected" :key="openedBot.id" :bot="openedBot" :project="projectNamed(openedBot.project)?.name ?? ''" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
+      <BotProfile v-if="openedBot" @choose="chooseConversation" :is-connected="isConnected" :key="openedBot.id" :bot="openedBot" :project="projectNamed(openedBot.project)?.name ?? ''" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
       <RoomProfile v-else-if="openedRoom" :key="openedRoom.id" :room="openedRoom" :bots="bots" :requests="requestsOfRooms" />
     </aside>
     <TerminalGrid v-if="token !== null && shownSide === 'terminal'" ref="grid" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" :rows="rows" :other="isWithoutMiddle && !isOwnTerminalOpen ? ownTerminal : null" @close="closeTerminal" @replace="replace" @layout="arrange" @open="openTerminal" />

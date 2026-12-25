@@ -115,6 +115,14 @@ test("a bot that the app turned off says why, and Turn on starts it", async () =
   assert.equal((await press(line.actions, "Turn on")).path, "/api/team/bots/1/start");
 });
 
+test("a bot that needs a choice has the way to it in the Inbox, and never Turn on", () => {
+  const [notChosen, notOpened] = (["conversation not chosen", "conversation not opened"] as const).map((reason) => show({ ...base, kind: "off", reason }, knownWith({ bots: [bot(1, "maple", { state: { kind: "off", reason } })] })));
+  assert.ok(notChosen && notOpened);
+  assert.deepEqual([notChosen.actions, notChosen.placeText, notChosen.place], [[], "Choose", { kind: "conversation", bot: 1, target: null }]);
+  assert.deepEqual(notChosen.notes, ["Its folder has old conversations. Choose one, or begin a new one."]);
+  assert.deepEqual([notOpened.actions, notOpened.placeText], [[], "Choose again"]);
+});
+
 test("an interrupted message is sent again after a warning, or called again in its room, and Done closes it", async () => {
   const { items } = show({ ...base, kind: "stopped", inDoubt: [], interrupted: [ended(3), ended(4, 7)], box: null, waiting: 0 });
   assert.deepEqual(items.map(({ text, note }) => [text, note]), [["text 3", "Interrupted: why"], ["text 4", "Interrupted in plans: why"]]);
