@@ -93,6 +93,9 @@ export function tableOf(usage: ReadUsage, chosen: Period, now: number): UsageTab
   return { team: team && cellsOf(team), teamNote: team && teamNote(usages.filter(({ kind }) => kind === "notKnown").length), rows };
 }
 
+// The user chooses the name of an agent in the configuration, and only Claude Code tells its tokens.
+export const usesClaudeCode = ({ bots }: ReadUsage): boolean => bots.some(({ isRemoved, agentsThatDoNotTell }) => !isRemoved && !agentsThatDoNotTell.length);
+
 const hasRows = (period: UsagePeriod) => period.kind === "known" && period.bots.length > 0;
 
 export const hasNoBots = ({ bots, today, lastSevenDays, allTime }: ReadUsage): boolean => bots.every(({ isRemoved }) => isRemoved) && ![today, lastSevenDays, allTime].some(hasRows);

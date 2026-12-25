@@ -4,10 +4,10 @@ import type { Ask } from "../connection.ts";
 import LimitList from "./LimitList.vue";
 import { createReading, nothingRead } from "./reading.ts";
 import { askUsage } from "./requests.ts";
-import { failureText, hasNoBots, type Period, periods, periodText, tableOf } from "./table.ts";
+import { failureText, hasNoBots, type Period, periods, periodText, tableOf, usesClaudeCode } from "./table.ts";
 import TokenTable from "./TokenTable.vue";
 
-const { project, mark, isShown, ask } = defineProps<{ readonly project: number | null; readonly mark: string | null; readonly isShown: boolean; readonly usesClaudeCode: boolean; readonly ask: Ask }>();
+const { project, mark, isShown, ask } = defineProps<{ readonly project: number | null; readonly mark: string | null; readonly isShown: boolean; readonly ask: Ask }>();
 const period = defineModel<Period>("period", { required: true });
 
 const minute = 60_000;
@@ -63,7 +63,7 @@ watch(isSeen, (isNowSeen, _, onCleanup) => {
       <TokenTable v-if="table.rows.length" v-model:opened="opened" :table="table" />
       <p v-else class="empty">No bots in this project.</p>
       <template v-if="table.rows.length">
-        <p v-if="usesClaudeCode" class="empty">Claude Code can count more tokens than this page shows.</p>
+        <p v-if="usesClaudeCode(readUsage)" class="empty">Claude Code can count more tokens than this page shows.</p>
         <p class="empty">The highest input plus output comes first, and the line under a name is its part of the team. Input is what the model read for the first time. Cached is what it read again. The numbers of a bot include its subagents and the conversations that you open in its folder.</p>
       </template>
     </template>
