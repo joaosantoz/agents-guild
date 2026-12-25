@@ -1247,7 +1247,7 @@ A message in doubt stays in doubt after its run ends. The user can cancel it the
 
 A bot with the permission `start cards` runs `team card start CARD --version V`, with `--check C` when the card has a [Check](#the-check-of-a-card). `team board show` prints both numbers. The card has to be in the project of the bot and already have a bot, which can be the one that starts it.
 
-No bot has this permission today. The route that gives it exists in the code, but the server doesn't register it until the page can ask the user to confirm. `manage the board` doesn't include it, and the reverse is also true. The first version that has it gives it to nobody. After that it stays through a restart and an update, and a restored copy opens without it. A bot that is being removed can't receive it.
+The user gives this permission in the profile of the bot, and the page asks them to confirm first. Only a request with the token and the origin of the page can give it, and no command does. `manage the board` doesn't include it, and the reverse is also true. The first version that has it gives it to nobody. After that it stays through a restart and an update, and a restored copy opens without it. A bot that is being removed can't receive it.
 
 The start of a bot approves nothing. It moves the card to the end of Doing and saves the run and its message, in the transaction that also reads the permission, the approval, the Check and the limits. The run keeps which bot started it. The bot is the one of the terminal, never a name in the command.
 

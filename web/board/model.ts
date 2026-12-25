@@ -488,13 +488,5 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
       }
       return sent.kind === "done";
     },
-
-    setManager: async (bot: number, isManager: boolean): Promise<void> => {
-      const ofProject = project.value;
-      if (ofProject === null) return;
-      const sent = await requests.setManager(ofProject, bot, isManager);
-      await readList();
-      if (sent.kind !== "done" && project.value === ofProject) listProblem.value = problemOf(sent, changedSince);
-    },
   };
 }
