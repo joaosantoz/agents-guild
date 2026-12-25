@@ -1,14 +1,16 @@
 import type { BotModel } from "./model.ts";
+import type { ConversationHolder } from "./old-conversations.ts";
 import type { BotPermissions } from "./permission.ts";
 import type { QueueView } from "./queue.ts";
 import type { RestoreView } from "./restores.ts";
 
 export type BotProblem =
-  | { readonly kind: "folderMissing" | "conversationUnreadable" | "notOpened" | "agentNotConfigured" | "notOurTerminal" | "terminalsUnavailable" | "unexpected" }
-  | { readonly kind: "agentInFolder" | "nameInUse" | "oldTerminal"; readonly address: string };
+  | { readonly kind: "folderMissing" | "conversationUnreadable" | "conversationMissing" | "notOpened" | "agentNotConfigured" | "notOurTerminal" | "terminalsUnavailable" | "unexpected" }
+  | { readonly kind: "agentInFolder" | "nameInUse" | "oldTerminal"; readonly address: string }
+  | ({ readonly kind: "conversationOpen" } & ConversationHolder);
 
 export type BotState =
-  | { readonly kind: "off"; readonly reason: "terminal closed" | "opened too often" | "not opened after a limit" | null }
+  | { readonly kind: "off"; readonly reason: "terminal closed" | "opened too often" | "not opened after a limit" | "conversation not opened" | null }
   | { readonly kind: "removing" | "turningOff" | "waiting" | "opening" | "starting" | "notStarted" | "asking" | "ready" }
   | { readonly kind: "stuck"; readonly problem: BotProblem };
 

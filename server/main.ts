@@ -7,6 +7,7 @@ import { createClaudeBackground } from "./adapters/claude/background.ts";
 import { createClaudeModels } from "./adapters/claude/models.ts";
 import { createClaudePermissions } from "./adapters/claude/permission.ts";
 import { createClaudeRest } from "./adapters/claude/rest.ts";
+import { createClaudeOldConversations } from "./adapters/claude/old-conversations.ts";
 import { createClaudeConversations } from "./adapters/claude/conversations.ts";
 import { createMachines } from "./adapters/coder/machines.ts";
 import { createDevin } from "./adapters/devin/agent.ts";
@@ -196,9 +197,10 @@ function textOf(notice: CopyNotice): string {
 
 function programsOf(configured: readonly ConfiguredAgent[], hook: string | null): Programs {
   const conversations = createClaudeConversations(homedir());
+  const oldConversations = createClaudeOldConversations(homedir(), createProcesses().startOf);
   const background = createClaudeBackground(homedir());
   const rest = createClaudeRest(homedir());
-  return new Map(configured.filter(({ kind }) => kind === teamKind).map(({ entry, command }) => [entry, { agent: createClaude(command, hook), conversations, background, rest, models: createClaudeModels(command, process.env) }]));
+  return new Map(configured.filter(({ kind }) => kind === teamKind).map(({ entry, command }) => [entry, { agent: createClaude(command, hook), conversations, oldConversations, background, rest, models: createClaudeModels(command, process.env) }]));
 }
 
 const permissionReadersOf = (configured: readonly ConfiguredAgent[], hook: string | null): TeamParts["permissionReaders"] =>

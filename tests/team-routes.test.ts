@@ -281,3 +281,29 @@ test("the server gives the tokens of a bot and the limits, and the state has a n
   assert.deepEqual(read?.kind === "ready" && read.allTime.kind === "known" && read.allTime.team, { input: 1, cacheWritten: 2, cacheRead: 3, output: 4 });
   await until(() => states.at(-1)?.usage !== mark);
 });
+
+test("the page gets the old conversations of a bot and starts it with one of them", async (context) => {
+  const { folder, post, get, bot, session } = await teamServer(context, fakeSession(context));
+  await post("bots", bot("ant"));
+  const home = `${folder}/home`;
+  const place = `${home}/.claude/projects/${`${folder}/ant`.replace(/[^a-zA-Z0-9]/g, "-")}`;
+  const id = "00000000-0000-4000-8000-000000000001";
+  mkdirSync(place, { recursive: true });
+  writeFileSync(`${place}/${id}.jsonl`, line("a", "<b>hello</b>").replace("{", `{"cwd":"${folder}/ant",`));
+  assert.deepEqual(await get("/api/team/bots/1/old-conversations"), { conversations: [{ id, lastMessage: { author: "user", atMilliseconds: Date.parse("2026-01-01T00:00:00.000Z"), text: "<b>hello</b>" } }], unreadable: 0, hasMore: false });
+  assert.equal(((await get("/api/team/bots/9/old-conversations")) as ErrorAnswer).error.code, "bot_not_found");
+
+  for (const body of [{ conversation: "../x", isConfirmed: true }, { conversation: id }, { isConfirmed: true }]) assert.equal((await post("bots/1/start", body)).code, "invalid_body");
+  assert.equal((await post("bots/1/start", { conversation: id.replace("1", "2"), isConfirmed: true })).code, "conversation_not_found");
+  assert.equal((await post("bots/1/start", { conversation: id, isConfirmed: false })).code, "confirmation_needed");
+
+  mkdirSync(`${home}/.claude/sessions`, { recursive: true });
+  const mark = `${home}/.claude/sessions/${process.pid}.json`;
+  writeFileSync(mark, JSON.stringify({ pid: process.pid, sessionId: id, cwd: "/w", startedAt: Date.now() }));
+  const { status, answer } = await post("bots/1/start", { conversation: id, isConfirmed: true });
+  assert.deepEqual([status, answer.error], [409, { ...answer.error, code: "conversation_open", process: process.pid, folder: "/w" }]);
+  writeFileSync(mark, "{}");
+  assert.equal((await post("bots/1/start", { conversation: id, isConfirmed: true })).status, 202);
+  assert.deepEqual(JSON.parse(session.run("get", "--json", "t1")).argv.slice(-2), ["--resume", id]);
+  assert.equal(((await get("/api/team/bots/1/old-conversations")) as ErrorAnswer).error.code, "conversation_not_offered");
+});

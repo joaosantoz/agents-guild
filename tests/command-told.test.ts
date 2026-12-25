@@ -22,7 +22,7 @@ async function openedWith(context: TestContext, { given = text as string | null,
   let session = 1;
   const reopen = (other: string | null, begins = false, conversation = "talk") => {
     world.sessions.end(session, 5, null);
-    session = world.sessions.begin(1, conversation, 6, "one", { command: other === null ? { kind: "inInstructions" } : { kind: "given", text: other }, isNew: begins });
+    session = world.sessions.begin(1, conversation, 6, "one", false, { command: other === null ? { kind: "inInstructions" } : { kind: "given", text: other }, isNew: begins });
   };
   reopen(given, isNew);
   world.file.digest = "one";

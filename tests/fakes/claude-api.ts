@@ -20,10 +20,12 @@ const tool = (name: string, input: object): Block => ({ start: { type: "tool_use
 // The text of a card makes it run the first command of the result, exactly as the text has it.
 // "asks: touch a" makes it run that command, "subagent asks: touch a" makes a subagent run it, and "background asks: touch a" makes it go on without waiting. The command also has a word that the conversation of the user doesn't.
 // "write to biscuit" makes it run the command "team" that it received, and the message says how many times the service received the text about it, in the system and in the messages.
+// "which word?" makes it say the word of the first "the word is ..." that the service received with this request.
 // "take 3 s" makes the answer take that long. "with a subagent: 3" starts a subagent whose answer takes 3 s.
 function blockFor(messages: readonly { readonly role: string; readonly content: unknown }[], hasTools: boolean): Block {
   const last = JSON.stringify(messages.findLast(({ role }) => role === "user")?.content ?? "");
   if (last.includes("<task-notification>")) return plain("the command ended");
+  if (last.includes("which word?")) return plain(`you said ${/the word is (\w+)/.exec(JSON.stringify(messages))?.[1] ?? "nothing"}`);
   const [, seconds] = /with a subagent: (\d+)/.exec(last) ?? [];
   if (hasTools && seconds && !last.includes('"tool_result"')) return tool("Agent", { description: "Made-up subagent", prompt: `answer after ${seconds} s`, subagent_type: "general-purpose", run_in_background: true });
   const [, who, asked] = /(subagent |background )?asks: ([\w ./#-]+)/.exec(last) ?? [];

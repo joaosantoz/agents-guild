@@ -7,9 +7,11 @@ import { createClaude } from "../server/adapters/claude/agent.ts";
 import { createClaudeBackground } from "../server/adapters/claude/background.ts";
 import { createClaudeModels } from "../server/adapters/claude/models.ts";
 import { createClaudeRest } from "../server/adapters/claude/rest.ts";
+import { createClaudeOldConversations } from "../server/adapters/claude/old-conversations.ts";
 import { createClaudeConversations } from "../server/adapters/claude/conversations.ts";
 import { createFolders } from "../server/adapters/files/folders.ts";
 import { createTerminals } from "../server/adapters/hc/terminals.ts";
+import { createProcesses } from "../server/adapters/ps/processes.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import type { AcceptedWorks } from "../server/core/ports/models.ts";
 import type { Terminal } from "../server/core/ports/terminals.ts";
@@ -74,7 +76,7 @@ export async function claudeTeam(context: TestContext, commandIn?: (home: string
   const conversations = createClaudeConversations(home);
   mkdirSync(`${home}/.claude`);
   writeFileSync(`${home}/.claude/settings.json`, JSON.stringify({ permissions: { disableAutoMode: "disable", allow: ["Bash(sleep:*)", "Bash(* card result *)", "Bash(* message biscuit *)", "Agent"] } }));
-  const programs = new Map([["claude", { agent, conversations, background: createClaudeBackground(home), rest: createClaudeRest(home), models: createClaudeModels([command], { ...process.env, HOME: home }) }]]);
+  const programs = new Map([["claude", { agent, conversations, oldConversations: createClaudeOldConversations(home, createProcesses().startOf), background: createClaudeBackground(home), rest: createClaudeRest(home), models: createClaudeModels([command], { ...process.env, HOME: home }) }]]);
   const said = createSaid({ store: team.said, sentWith: team.queue.sentWith });
   const background = followBackground({
     store: team.background, said, programs, now: Date.now, onChange: () => undefined, onError: (_bot, error) => assert.fail(String(error)),
@@ -166,5 +168,5 @@ export async function claudeTeam(context: TestContext, commandIn?: (home: string
     });
     return { models, change, reaches, uses };
   };
-  return { agent, home, startModels, folder, startQueue, answers, sessions, team, terminals, terminal, ready, type, typeWhileItWorks, send, written, textOf, entriesOf, pidOf, background, works, said, turn };
+  return { agent, home, startModels, folder, startQueue, answers, sessions, team, terminals, terminal, ready, typeIn, type, typeWhileItWorks, send, written, textOf, entriesOf, pidOf, background, works, said, turn };
 }

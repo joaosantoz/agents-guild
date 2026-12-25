@@ -1,7 +1,7 @@
 import type { ChosenModel } from "./models.ts";
 import type { Session } from "./terminals.ts";
 
-export type OffReason = "terminal closed" | "opened too often" | "not opened after a limit";
+export type OffReason = "terminal closed" | "opened too often" | "not opened after a limit" | "conversation not opened";
 
 // What the app gave to the agent about the command "team" when it opened, beside its instructions.
 export type ToldCommand = { readonly kind: "given"; readonly text: string } | { readonly kind: "inInstructions" | "ownOption" };
@@ -12,6 +12,9 @@ export type BotSession = {
   readonly terminal: Session | null;
   readonly conversation: string | null;
   readonly hasReceived: boolean;
+  // The user chose this conversation, which began outside this app.
+  readonly isChosen: boolean;
+  readonly wasReady: boolean;
   // The last key that was typed in the page.
   readonly usedAtMilliseconds: number | null;
   // Null in a session from before the app gave it.
@@ -36,7 +39,13 @@ export interface SessionStore {
   isOpen(session: number): boolean;
   openedSince(bot: number, milliseconds: number): number;
   lastConversation(bot: number): string | null;
-  begin(bot: number, conversation: string, nowMilliseconds: number, instructions?: string, opening?: { readonly command: ToldCommand | null; readonly isNew: boolean }): number;
+  isChosen(bot: number, conversation: string): boolean;
+  // One session of the bot, or one with this conversation, was ready at least once.
+  wasReady(bot: number, conversation?: string): boolean;
+  saveReady(session: number): void;
+  // The bot that has this conversation here. A removed one doesn't count.
+  ownerOf(conversation: string): number | null;
+  begin(bot: number, conversation: string, nowMilliseconds: number, instructions?: string, isChosen?: boolean, opening?: { readonly command: ToldCommand | null; readonly isNew: boolean }): number;
   locate(session: number, terminal: Session): void;
   end(session: number, nowMilliseconds: number, offReason: OffReason | null): void;
   turnOff(bot: number, reason: OffReason | null, nowMilliseconds: number): void;

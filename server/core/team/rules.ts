@@ -1,6 +1,7 @@
 import { formatAddress } from "../ports/address.ts";
 import type { Agent } from "../ports/agent.ts";
 import { areNested } from "../ports/folders.ts";
+import type { Holder } from "../ports/old-conversations.ts";
 import type { OldTeam } from "../ports/restores.ts";
 import type { BotSession, SessionBot } from "../ports/sessions.ts";
 import type { Session, Terminal, TerminalEnd } from "../ports/terminals.ts";
@@ -11,7 +12,8 @@ export const mostOpenings = 3;
 const longestStart = 90_000;
 
 export type Obstacle =
-  | { readonly kind: "folderMissing" | "conversationUnreadable" }
+  | { readonly kind: "folderMissing" | "conversationUnreadable" | "conversationMissing" }
+  | ({ readonly kind: "conversationOpen" } & Holder)
   | { readonly kind: "agentInFolder" | "nameInUse" | "oldTerminal"; readonly address: string };
 
 export type Problem = Obstacle | { readonly kind: "notOpened" | "agentNotConfigured" | "notOurTerminal" | "terminalsUnavailable" | "unexpected" };
