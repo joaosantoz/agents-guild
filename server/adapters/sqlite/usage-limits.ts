@@ -19,10 +19,10 @@ export type UsageLimits = {
   readonly ended: (bot: number, nowMilliseconds: number) => readonly number[];
 };
 
-export const limitColumns = "limit_of = ?, limit_model = ?, limit_until_ms = ?, limit_since_ms = ?, limit_refused_ms = ?, limit_next = ?";
+export const limitColumns = "limit_of = ?, limit_model = ?, limit_until_ms = ?, limit_since_ms = ?, limit_refused_ms = ?, limit_next = ?, limit_closes = ?, limit_closing = ?";
 
 export const valuesOfLimit = ({ limit }: Delivery): readonly SQLInputValue[] =>
-  limit ? [limit.of, limit.model, limit.untilMilliseconds, limit.sinceMilliseconds, limit.refusedAtMilliseconds, limit.next] : [null, null, null, null, null, null];
+  limit ? [limit.of, limit.model, limit.untilMilliseconds, limit.sinceMilliseconds, limit.refusedAtMilliseconds, limit.next, limit.question?.session ?? null, limit.question?.state ?? null] : [null, null, null, null, null, null, null, null];
 
 export function savedLimitOf(row: Row): SavedLimit | null {
   if (row["limit_of"] === null) return null;
@@ -34,6 +34,7 @@ export function savedLimitOf(row: Row): SavedLimit | null {
     sinceMilliseconds: Number(row["limit_since_ms"]),
     refusedAtMilliseconds: Number(row["limit_refused_ms"]),
     next: next === "now" || next === "ended" ? next : "hour",
+    question: row["limit_closes"] === null ? null : { session: Number(row["limit_closes"]), state: row["limit_closing"] === "closing" ? "closing" : "left" },
   };
 }
 

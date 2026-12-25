@@ -15,7 +15,7 @@ import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 
 const nothingOpen = async (): Promise<void> => undefined;
 
-type Ports = Pick<Terminals, "list" | "read" | "open" | "close">;
+type Ports = Pick<Terminals, "list" | "read" | "screen" | "open" | "close">;
 
 export class FakeTerminals implements Ports {
   records: readonly Terminal[] = [];
@@ -25,6 +25,7 @@ export class FakeTerminals implements Ports {
   onOpen: (open: () => Address) => Promise<Address> = async (open) => open();
   onList: () => void = () => undefined;
   ignoresClose = false;
+  screens = new Map<string, string>();
   failsRead: TerminalsError | null = null;
 
   private require(): void {
@@ -63,6 +64,11 @@ export class FakeTerminals implements Ports {
     this.require();
     if (this.failsRead) throw this.failsRead;
     return this.records.find(({ session }) => formatAddress(session.address) === formatAddress(address)) ?? null;
+  }
+
+  async screen(address: Address): Promise<string> {
+    this.require();
+    return this.screens.get(formatAddress(address)) ?? "";
   }
 
   async open(terminal: NewTerminal): Promise<Address> {

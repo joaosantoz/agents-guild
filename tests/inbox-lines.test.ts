@@ -33,6 +33,14 @@ test("an agent at a limit without an hour has one line, and none with an hour or
   assert.deepEqual([of({ untilMilliseconds: 80 }), of({ hasEnded: true }), of({ bots: [] })], [[], [], []]);
 });
 
+test("the question about a limit has a line only when the app can't close it, and says if the limit ended", () => {
+  const limit = { of: "account", model: null, moment: "waits", untilMilliseconds: 80, sinceMilliseconds: 1, triedAtMilliseconds: null } as const;
+  const asking = (moment: "waits" | "soon", willClose: boolean) => lines({ queue: queueOf({ deliveries: [open(8, { state: "arrived", limit: { ...limit, moment } })] }), questions: [{ bot: 1, address: "t1", sinceMilliseconds: 2 }], willClose: () => willClose });
+  const line = { kind: "question", bot: 1, address: "t1", sinceMilliseconds: 2, isKnown: true };
+  assert.deepEqual([asking("waits", true), asking("waits", false), asking("soon", false)], [[], [{ ...line, limit: { untilMilliseconds: 80, hasEnded: false } }], [{ ...line, limit: { untilMilliseconds: 80, hasEnded: true } }]]);
+  assert.deepEqual(lines({ questions: [{ bot: 1, address: "t1", sinceMilliseconds: 2 }], willClose: () => true }), [line]);
+});
+
 test("the calls of one bot in one place are one line, with the last paragraph and the first time", () => {
   const calls = [call(1), call(2), call(3, { place: { kind: "room", room: 7, delivery: 3, message: 9 } }), call(4, { place: { kind: "card", number: 5 } }), call(5, { bot: 2 })];
   assert.deepEqual(lines({ calls }).map((line) => line.kind === "asks" && [line.bot, line.call, line.calls, line.paragraph, line.sinceMilliseconds]), [[1, 2, 2, "@zoe 2", 1], [1, 3, 1, "@zoe 3", 3], [1, 4, 1, "@zoe 4", 4], [2, 5, 1, "@zoe 5", 5]]);

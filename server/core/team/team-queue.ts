@@ -15,11 +15,12 @@ import { hourOf } from "./usage-limits.ts";
 
 const mostListed = 20;
 const keysTogether = 500;
+const keysSavedEvery = 1000;
 const longestRefusal = 30_000;
 
 export type TeamQueueOptions = {
   readonly sight: SightOptions;
-  readonly sessions: Pick<SessionStore, "bots" | "bot" | "saveBox">;
+  readonly sessions: Pick<SessionStore, "bots" | "bot" | "saveBox" | "saveKeys">;
   readonly queue: Pick<QueueStore, "busy" | "limits" | "botOf" | "line" | "listed" | "waitingOf" | "paused" | "pause" | "endPause" | "change" | "saveUserMessage" | "emptyBox" | "openOf" | "goOn" | "releasePair">;
   readonly delivering: Delivering;
   readonly terminals: () => readonly Terminal[];
@@ -171,6 +172,7 @@ export function createTeamQueue({ sight, sessions, queue, delivering, terminals,
   const emptied = new Map<number, number>();
   let signatures: ReadonlyMap<string, string> = new Map();
   let willTellKeys = false;
+  const savedKeys = new Map<string, { readonly uses: number; readonly atMilliseconds: number }>();
 
   function boxOf({ session }: SessionBot, line: Line): HeldBox | null {
     if (!session?.terminal) return null;
@@ -178,6 +180,16 @@ export function createTeamQueue({ sight, sessions, queue, delivering, terminals,
     const because = line.session?.held ?? (wasStopped ? "stopped" : null) ?? (hasTypedText ? "typed text" : null);
     const { address, createdAtMilliseconds } = session.terminal;
     return because && { because, address: formatAddress(address), createdAtMilliseconds, seen: [run, session.id, uses, emptied.get(session.id) ?? 0, because].join(" ") };
+  }
+
+  // After a restart, only the database knows that the user already typed in a question.
+  function saveKeys({ session, status }: Terminal): void {
+    const key = `${formatAddress(session.address)} ${session.createdAtMilliseconds}`;
+    const { uses } = sight.boxOf(session);
+    const saved = savedKeys.get(key);
+    if (saved?.uses === uses || (saved && status?.state !== "blocked" && now() - saved.atMilliseconds < keysSavedEvery)) return;
+    savedKeys.set(key, { uses, atMilliseconds: now() });
+    sessions.saveKeys(session, now());
   }
 
   const reasonsIn = (bot: SessionBot, line: Line, seen = sightNow(sight, bot, terminals())) => whyEachWaits(line, seen, now());
@@ -321,7 +333,10 @@ export function createTeamQueue({ sight, sessions, queue, delivering, terminals,
     },
 
     typed: ({ address, createdAtMilliseconds }) => {
-      if (willTellKeys || !terminals().some((terminal) => terminal.labels[labels.team] === sight.team && isSameTerminal(terminal, { address, createdAtMilliseconds }))) return;
+      const terminal = terminals().find((listed) => listed.labels[labels.team] === sight.team && isSameTerminal(listed, { address, createdAtMilliseconds }));
+      if (!terminal) return;
+      saveKeys(terminal);
+      if (willTellKeys) return;
       willTellKeys = true;
       after(keysTogether, () => {
         willTellKeys = false;
