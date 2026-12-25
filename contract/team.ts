@@ -93,6 +93,10 @@ export type ChooseCategoryRequest = { readonly version: number; readonly categor
 export type CategoriesAnswer = { readonly version: number };
 export type NewCategoryAnswer = CategoriesAnswer & { readonly id: number };
 
+// The daily copy failed, and no copy of today was made since then. The server tries again every 30 minutes.
+// "lastGoodDay" is the day of the newest copy of this team that opens and passes the check, as 2026-01-31. Null when none is known.
+export type FailedCopy = { readonly reason: string; readonly lastGoodDay: string | null };
+
 export type TeamView = {
   readonly kind: "ready";
   readonly id: string;
@@ -103,6 +107,7 @@ export type TeamView = {
   readonly leftOver: readonly LeftOverTerminal[];
   readonly queue: QueueView;
   readonly restores: readonly RestoreView[];
+  readonly failedCopy: FailedCopy | null;
 };
 
 export type TeamState = TeamView | { readonly kind: "unavailable" } | null;

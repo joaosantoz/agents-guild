@@ -36,7 +36,7 @@ import { createSaid } from "./core/team/said.ts";
 import { followLimitQuestions, type LimitQuestions } from "./core/team/limit-questions.ts";
 import { createLinks } from "./core/terminals/links.ts";
 import { viewsOf } from "./core/terminals/views.ts";
-import { followDailyCopy, type CopyNotice } from "./core/team/daily-copy.ts";
+import { type CopyFollower, followDailyCopy, type CopyNotice } from "./core/team/daily-copy.ts";
 import { commandInstructions } from "./core/team/instructions.ts";
 import { createLiveTeam, type LiveTeam } from "./core/team/live.ts";
 import { createConversation } from "./core/team/conversation.ts";
@@ -342,8 +342,9 @@ async function start(path: string, development: Development | null): Promise<voi
   const inbox = team && runningTeam && createInbox({ store: team.inbox, onChange: runningTeam.queue.changed, now: Date.now });
   const user = configuration.team?.user ?? null;
   let longWaits: LongWaits | null = null;
+  let dailyCopy: CopyFollower | null = null;
   const readInbox = team && createInboxReader(createInboxLines({ store: team.inbox, waits: team.waits, user: user === null ? null : { name: user, isUserName: userRules(user).isUserName }, isConnected: () => liveAgents.connection() === "connected", agents: () => liveAgents.agents(), hasEnded: (bot) => longWaits?.hasEnded(bot) ?? false, willClose: (bot) => runningTeam?.limitQuestions.willClose(bot) ?? false, now: Date.now }), writeLog);
-  const readTeam = team && runningTeam && restores && createTeamReader(team.id, runningTeam.live, runningTeam.queue, restores, [...programs.keys()], writeLog);
+  const readTeam = team && runningTeam && restores && createTeamReader(team.id, runningTeam.live, runningTeam.queue, restores, () => dailyCopy?.failed() ?? null, [...programs.keys()], writeLog);
   const board = team && announced(team.board, () => {
     source.changed();
     runningTeam?.checkRuns.look();
@@ -430,7 +431,7 @@ async function start(path: string, development: Development | null): Promise<voi
   search?.start();
   usageReader?.start();
   longWaits = runningTeam?.followLongWaits() ?? null;
-  const dailyCopy = team && followDailyCopy({ copy: team.store.copyDaily, now: Date.now, after, tell: (notice) => console.error(textOf(notice)) });
+  dailyCopy = team && followDailyCopy({ copy: team.store.copyDaily, lastGoodCopy: team.store.lastGoodCopy, now: Date.now, after, tell: (notice) => console.error(textOf(notice)), onChange: source.changed });
 
   const stop = async () => {
     longWaits?.stop();
