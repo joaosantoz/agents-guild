@@ -1,4 +1,5 @@
 import type { InboxLineView, InboxView } from "../../contract/inbox.ts";
+import type { OpenPermission } from "../../contract/permission.ts";
 import type { OpenDelivery } from "../../contract/queue.ts";
 import type { RoomView } from "../../contract/rooms.ts";
 import type { BotView, TeamView } from "../../contract/team.ts";
@@ -8,12 +9,13 @@ import { boxText, cancelText, emptyText, messagesText, sendAgainText, timeText }
 import { cancelDelivery, changeBot, closeOldTerminal, goOnAfterFailures, releasePair, sayBoxIsEmpty, sendAgainAfterWarning, type Sent } from "../team/requests.ts";
 import { listedKeys } from "../board/wait-list.ts";
 import { endedWaitText } from "../board/wait-text.ts";
+import { askedText } from "../permissions/text.ts";
 import { botText, oldTerminalQuestion, type Tone } from "../team/text.ts";
 import { callAgainAfterWarning, closeCall, closeMessage, closeMessages, repeatAfterWarning } from "./requests.ts";
 
 export const mostItems = 10;
 
-export type Place = { readonly kind: "conversation"; readonly bot: number; readonly target: Target | null } | { readonly kind: "card"; readonly project: number; readonly number: number; readonly isToAnswer?: true } | { readonly kind: "room"; readonly room: number; readonly thread?: number; readonly message: number } | { readonly kind: "terminal"; readonly address: string };
+export type Place = { readonly kind: "conversation"; readonly bot: number; readonly target: Target | null; readonly isToAnswer?: true } | { readonly kind: "card"; readonly project: number; readonly number: number; readonly isToAnswer?: true } | { readonly kind: "room"; readonly room: number; readonly thread?: number; readonly message: number } | { readonly kind: "terminal"; readonly address: string };
 
 export type Action = {
   readonly text: string;
@@ -158,8 +160,16 @@ function limitQuestionText(name: string, { untilMilliseconds, hasEnded }: NonNul
   return `Claude Code asks what to do${until}. Choose to wait there, and ${name} goes on by itself.`;
 }
 
-function showQuestion({ address, isKnown, limit }: Line<"question">, { name }: BotView, { now }: Known): Shown {
+// The command is never here, only in the conversation. What only the terminal answers leads to it.
+function showPermission(bot: BotView, open: OpenPermission, address: string): Shown {
+  const place = open.answer.kind === "terminal" ? { place: { kind: "terminal", address }, placeText: "Open the terminal" } as const : { place: { kind: "conversation", bot: bot.id, target: null, isToAnswer: true }, placeText: "Read and answer" } as const;
+  return { ...plain, state: "Needs you", tone: "needsYou", notes: [`${askedText(open)}.`], ...place };
+}
+
+function showQuestion({ address, isKnown, limit }: Line<"question">, bot: BotView, { now }: Known): Shown {
+  const { name, permissions: { open } } = bot;
   if (limit && isKnown) return { ...plain, state: "Needs you", tone: "needsYou", notes: [limitQuestionText(name, limit, now)], ...at(address) };
+  if (open && isKnown) return showPermission(bot, open, address);
   return { ...plain, state: "Question open", tone: "needsYou", notes: [isKnown ? "Answer in its terminal." : "The app can't see the terminals now, so this may be answered already."], ...at(address) };
 }
 

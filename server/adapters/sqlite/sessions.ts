@@ -10,10 +10,12 @@ type Row = Readonly<Record<string, SQLOutputValue>>;
 
 const offReasons: readonly OffReason[] = ["terminal closed", "opened too often"];
 const afterLimit: OffReason = "not opened after a limit";
+const afterChoice: OffReason = "conversation not opened";
 const numberOrNull = (value: SQLOutputValue | undefined) => (typeof value === "number" ? value : null);
 
 export function offReasonOf(row: Row): OffReason | null {
   if (row["off_reason"] === "terminal closed" && row["off_at_limit"] === 1) return afterLimit;
+  if (row["off_reason"] === "terminal closed" && row["off_at_choice"] === 1) return afterChoice;
   return offReasons.find((reason) => reason === row["off_reason"]) ?? null;
 }
 
@@ -28,16 +30,16 @@ function terminalOf(row: Row): Session | null {
 function sessionOf(row: Row): BotSession {
   const conversation = row["conversation"];
   const openedAtMilliseconds = Number(row["opened_ms"]);
-  return { id: Number(row["id"]), openedAtMilliseconds, terminal: terminalOf(row), conversation: typeof conversation === "string" ? conversation : null, hasReceived: Number(row["conversation_ms"]) > openedAtMilliseconds, usedAtMilliseconds: numberOrNull(row["used_ms"]) };
+  return { id: Number(row["id"]), openedAtMilliseconds, terminal: terminalOf(row), conversation: typeof conversation === "string" ? conversation : null, hasReceived: Number(row["conversation_ms"]) > openedAtMilliseconds, isChosen: row["is_chosen"] === 1, wasReady: row["was_ready"] === 1, usedAtMilliseconds: numberOrNull(row["used_ms"]) };
 }
 
 export function createSessionStore(database: DatabaseSync, { changeAll, tellOff }: Deliveries, rules: DeliveryRules): SessionStore {
-  const one = (sql: string, ...values: readonly (string | number)[]) => database.prepare(sql).get(...values);
+  const one = (sql: string, ...values: readonly (string | number | null)[]) => database.prepare(sql).get(...values);
   const change = (sql: string, ...values: readonly (string | number | null)[]) => Number(database.prepare(sql).run(...values).changes);
 
   function turnOff(bot: number, reason: OffReason | null, nowMilliseconds: number): void {
     const wasOn = one("select 1 from bot where id = ? and is_on = 1", bot) !== undefined;
-    change("update bot set is_on = 0, off_reason = ?, off_at_limit = ? where id = ?", reason === afterLimit ? "terminal closed" : reason, Number(reason === afterLimit), bot);
+    change("update bot set is_on = 0, off_reason = ?, off_at_limit = ?, off_at_choice = ? where id = ?", reason === afterLimit || reason === afterChoice ? "terminal closed" : reason, Number(reason === afterLimit), Number(reason === afterChoice), bot);
     if (reason && wasOn) tellOff(bot, reason, nowMilliseconds);
   }
 
@@ -71,11 +73,19 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
       return typeof conversation === "string" ? conversation : null;
     },
 
-    begin: (bot, conversation, nowMilliseconds, instructions) =>
+    isChosen: (bot, conversation) => one("select 1 from session where bot = ? and conversation = ? and is_chosen = 1", bot, conversation) !== undefined,
+
+    wasReady: (bot, conversation) => one("select 1 from session where bot = ?1 and was_ready = 1 and (?2 is null or conversation = ?2)", bot, conversation ?? null) !== undefined,
+
+    saveReady: (session) => void change("update session set was_ready = 1 where id = ? and was_ready = 0", session),
+
+    ownerOf: (conversation) => numberOrNull(one("select bot from session join bot on bot.id = session.bot where conversation = ? and removed_ms is null order by session.id desc limit 1", conversation)?.["bot"]),
+
+    begin: (bot, conversation, nowMilliseconds, instructions, isChosen = false) =>
       inTransaction(database, () => {
         const changes = change("update bot set is_on = 1, off_reason = null where id = ? and removed_ms is null and removing_ms is null", bot);
         if (!changes) throw new Error(`The bot ${bot} can't open, because it is being removed`);
-        const session = Number(database.prepare("insert into session (bot, opened_ms, conversation, conversation_ms, instructions_hash) values (?1, ?2, ?3, coalesce((select max(conversation_ms) from session where bot = ?1 and conversation = ?3), ?2), ?4)").run(bot, nowMilliseconds, conversation, instructions ?? null).lastInsertRowid);
+        const session = Number(database.prepare("insert into session (bot, opened_ms, conversation, conversation_ms, is_chosen, instructions_hash) values (?1, ?2, ?3, coalesce((select max(conversation_ms) from session where bot = ?1 and conversation = ?3), ?2), ?4, ?5)").run(bot, nowMilliseconds, conversation, Number(isChosen), instructions ?? null).lastInsertRowid);
         if (change("update model_change set opens = ? where bot = ? and state = 'opening'", session, bot)) change("update session set model_change = (select id from model_change where opens = ?1) where id = ?1", session);
         return session;
       }),
@@ -108,7 +118,7 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
 
     saveConversation: (session, conversation, arrivedAtMilliseconds) =>
       inTransaction(database, () => {
-        const isOfAnother = one("select 1 from session where conversation = ? and bot <> (select bot from session where id = ?)", conversation, session) !== undefined;
+        const isOfAnother = one("select 1 from session join bot on bot.id = session.bot where conversation = ? and removed_ms is null and bot <> (select bot from session where id = ?)", conversation, session) !== undefined;
         if (isOfAnother) return "ofAnotherBot";
         const before = one("select conversation from session where id = ?", session)?.["conversation"];
         if (!change("update session set conversation = ?1, conversation_ms = ?2 where id = ?3 and ended_ms is null and coalesce(conversation_ms, opened_ms) < ?2", conversation, arrivedAtMilliseconds, session)) return "older";

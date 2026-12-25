@@ -5,7 +5,7 @@ import type { Session, Terminals } from "../ports/terminals.ts";
 export type CallersOptions = {
   readonly sessions: Pick<SessionStore, "bots" | "bot">;
   readonly terminals: Pick<Terminals, "read">;
-  readonly processes: Processes;
+  readonly processes: Pick<Processes, "parents">;
 };
 
 // "isDirect" says that the program of the terminal started the process itself.

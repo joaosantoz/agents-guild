@@ -2,7 +2,7 @@ import type { Author } from "./deliveries.ts";
 import type { SavedCheck } from "./card-checks.ts";
 import type { WaitedCard } from "./card-waits.ts";
 import type { LastCheck } from "./check-runs.ts";
-import type { BotStartView } from "./bot-starts.ts";
+import type { BotStartView, SavedPermissions, StarterChange } from "./bot-starts.ts";
 import type { OpenRun, RunEnd } from "./runs.ts";
 
 export const places = ["backlog", "todo", "doing", "done"] as const;
@@ -148,7 +148,8 @@ export interface BoardStore {
   changeEpic<Refusal extends Refused>(project: number, caller: Caller, decide: (view: EpicsView) => EpicWrite | Refusal, nowMilliseconds: number): { readonly kind: "epicChanged"; readonly epic: Epic | null } | { readonly kind: "projectNotFound" | "callerNotFound" } | Refusal;
   putInEpic<Refusal extends Refused>(key: CardKey, caller: Caller, decide: (view: EpicsView & { readonly card: Card }) => CardEpicWrite | Refusal, nowMilliseconds: number): { readonly kind: "changed"; readonly card: Card | null } | MissingCard | Refusal;
   managers(project: number): readonly number[];
-  // Taking the permission back cancels what the bot started and still waits.
-  setStarter(bot: number, isStarter: boolean, nowMilliseconds: number): "changed" | "notFound";
+  permissions(bot: number): SavedPermissions | null;
+  // Taking the permission back cancels what the bot started and still waits, and says how many.
+  setStarter(bot: number, isStarter: boolean, nowMilliseconds: number): StarterChange;
   setManager(bot: number, isManager: boolean, nowMilliseconds: number): "changed" | "notFound";
 }

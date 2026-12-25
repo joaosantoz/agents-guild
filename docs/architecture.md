@@ -109,6 +109,7 @@ Dotted lines are the team, which comes after version 1. `development` runs only 
 | Terminals | the live list and its changes, which machines are reachable, [if a terminal can receive a message](#which-terminals-receive-messages), open, close, how a terminal ended, attach, read the screen, type a message, interrupt, run a command on a machine | `hc` |
 | Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to begin a conversation with a chosen id and how to resume it | `droid`, `devin`, and `claude` for the team |
 | Conversations | which conversation received a message and where in it, what was written since a position, in parts, the last part and the ones before it for the page, and if a conversation exists | `claude`, `droid`, `devin` |
+| Old conversations | the conversations that began in a folder, with their last message, and which program has one of them open. It is optional: a bot of an agent without it always begins a new one | `claude` |
 | Background | the end of a conversation before its session opens, which work began and ended since a position, and the conversations created after a time. It is optional: an agent without it is shown as not known | `claude` |
 | Models | the models and efforts that an agent offers, and if the service accepts one of them. It is optional: the model of an agent without it can't change | `claude` |
 | Machines | the list, turn on, turn off, the date of deletion | `coder` |
@@ -441,9 +442,27 @@ A bot has at most one live terminal, because two agents in one folder would writ
 - **Another agent in the folder stops the opening**, also in a folder inside it or in one that contains it. The comparison uses real paths, without links. A shell without an agent doesn't count. An agent outside `hc` isn't seen.
 - **The server closes only its own terminals,** and [the old ones of a restored copy](#old-terminals-of-a-restored-copy) when the user asks. Before that, it reads the terminal again and compares `address`, `created_ms` and both labels with the session. `hc kill` takes no condition, so a change between the reading and the `kill` isn't seen.
 - **Only a proof ends a session**: `hc` says that the terminal finished or doesn't exist, or the address has another `created_ms`. An `hc` that doesn't answer proves nothing.
-- **A bot goes back only to its own conversation**, the one saved in its last session, and only if the file exists. The server never takes the newest conversation of the folder. When a mark is found in another conversation of the bot, as after `/clear`, that one is saved only if its message is newer than the last one known. An old mark still proves that its message arrived.
+- **A bot goes back only to its own conversation**, the one saved in its last session, and only if the file exists. Without the file it begins a new one, except after [a choice of the user](#an-old-conversation-of-a-bot). The server never takes the newest conversation of the folder. When a mark is found in another conversation of the bot, as after `/clear`, that one is saved only if its message is newer than the last one known. An old mark still proves that its message arrived.
 
 Until [gate G2](plan.md#g2-messages-survive-a-stop-of-the-workspace), only Claude Code can be a bot.
+
+### An old conversation of a bot
+
+A bot that worked outside the app has its conversations in the folder of Claude Code. The user can choose one of them when the bot is turned on for the first time. The choice exists only in the server for now, and the page doesn't show it.
+
+`GET /api/team/bots/ID/old-conversations` lists them by the time of the last message, newest first. `POST /api/team/bots/ID/start` then takes `conversation`, an id of that list or `null` for a new conversation, and `isConfirmed`. The server makes the list again and refuses an id that isn't in it.
+
+- **Claude Code lets two programs write in one conversation.** Version 2.1.358 gave no warning. Each program added its own branch to the same file, and the next `--resume` knew only one of the two.
+- **`~/.claude/sessions/PID.json` proves that a conversation is open.** It has the process, the conversation and the hour of the start, and follows `/clear`. After a `SIGKILL` the file stays, so the server also asks `ps` when that process began. Another program that received the same number began after the hour in the file.
+- **Claude Code doesn't document this file, so it can only refuse.** Without it, or with another form, the answer is `confirmation_needed` and the user closes the other programs. A confirmation never passes over the proof, which the server looks for again just before it opens the terminal. A program that opens the conversation after that look isn't seen. After the bot was ready once, the app opens the conversation as [it does for any bot](#terminal-of-a-bot), without looking for another program.
+- **Two folders can share one place.** Claude Code replaces each sign of the path with `-`, so `ant-one` and `ant/one` are the same there. The first `cwd` of the file has to be the real folder of the bot.
+- **The date of the file isn't used for the order,** because opening a conversation changes it. It only chooses the 50 files that are read. The server reads up to 8 MB from the start of each one and up to 8 MB from its end, never follows a link, and gives a conversation without its text when no message is in that part.
+- **The choice and its session are saved in one transaction,** before the terminal opens, so a server that stops there finds the terminal by its label or opens it once.
+- **A chosen conversation is never replaced by a new one alone.** If the program ends by itself before the bot was ready, or the file disappears, the bot is off with `conversation not opened`. The user can then choose again. Turning the bot on without a choice asks for the confirmation once more if the conversation was never ready. Once a session of the bot was ready, the list is offered only if the file of the choice disappeared.
+
+With 20 files of 50 MB, already in the memory of a Mac, the list took 13 to 37 ms with the last message at the end of each file, and up to 417 ms when all the 8 MB were read.
+
+A conversation of 250,000 tokens, stopped for 5 days, opened without a question in the tests with a made-up service. Claude Code 2.1.358 has a question about going on from a summary, and what makes it appear isn't known. If `hc` reports it as `blocked`, the bot needs the user and its messages wait. If `hc` said `idle` there, the queue would type over the question.
 
 ### Model of a bot
 
@@ -694,6 +713,8 @@ The terminal shows its question while the hook waits, so the user can answer in 
 The request closes when `hc` leaves that question or shows another one, when a newer request arrives, or when the session ends. Only `allowed` and `denied` are answers of the app, and they mean that Claude Code left the question after one was sent. If the user answers in the terminal in the same moment, that answer may be the one that counted. After a "no" in the terminal Claude Code ends the hook, and after a "yes" it doesn't. The server waits 500 ms to tell them apart, and says that it doesn't know when the hook had ended for another reason.
 
 Claude Code ends the hook after one hour, the time written in the settings. The request then stays on the page without an answer there until the terminal leaves the question.
+
+The page sends the answer once, with the number and the text that it shows. If the server doesn't answer in 10 seconds, or the sending fails, the page asks for the text of the request again. The server gives it only while the request still waits for an answer, and only then do the buttons come back. The page never sends again by itself, and a second press can't change an answer that the server has.
 
 Requests are only in memory. The command goes to the page in the answer of `GET /api/team/bots/:id/permission`, and never into the log, the database, the Inbox or the `permissions` of the bot in the state. The list of terminals in the state still has the words that `hc` reports, which can be the beginning of the command. `team.sock` has no action that lists, reads or answers a request.
 
@@ -1210,7 +1231,7 @@ A message in doubt stays in doubt after its run ends. The user can cancel it the
 
 A bot with the permission `start cards` runs `team card start CARD --version V`, with `--check C` when the card has a [Check](#the-check-of-a-card). `team board show` prints both numbers. The card has to be in the project of the bot and already have a bot, which can be the one that starts it.
 
-No bot has this permission today. The route that gives it exists in the code, but the server doesn't register it until the page can ask the user to confirm. `manage the board` doesn't include it, and the reverse is also true. An update gives it to nobody, and a restored copy opens without it.
+No bot has this permission today. The route that gives it exists in the code, but the server doesn't register it until the page can ask the user to confirm. `manage the board` doesn't include it, and the reverse is also true. The first version that has it gives it to nobody. After that it stays through a restart and an update, and a restored copy opens without it. A bot that is being removed can't receive it.
 
 The start of a bot approves nothing. It moves the card to the end of Doing and saves the run and its message, in the transaction that also reads the permission, the approval, the Check and the limits. The run keeps which bot started it. The bot is the one of the terminal, never a name in the command.
 
@@ -1231,13 +1252,15 @@ These cards are refused, each with its reason:
 
 The limits come from the saved runs, so a restart changes nothing. If the clock goes back, the starts that are now in the future still count.
 
+`GET /api/board/bots/:id/permissions` tells the page what one bot may do: if it manages the board, if it starts cards, its open starts and those of the last 24 hours with their limits, the hour when the next one can begin if the day is full, and how many of the open ones wait or go on. The numbers come from `startLimitsOf`, the function that also refuses a start. The page asks when it needs them, so they aren't in the state that every open page receives. No command of a bot reads them.
+
 **A card that [waits for others](#cards-that-wait-for-others) can be started too.** It stays in its column, and the run keeps which bot started it. When the other cards are done, the server reads the permission, the approval, the limits and the place of the card again, without counting this run. If one of them would refuse the start now, or if the title, the details or "done when" changed after the start, the run is cancelled and its reason says why. The Check isn't read again, because only the user changes it. The user's own start doesn't have this second reading.
 
 **The bot that started a card receives one message from the app,** when the run ends in any way or when it needs the user, whichever comes first. A run that asked the user and ends later sends nothing more. The message has the key of the card, the name of its bot, how the run ended, the reason of the app if there is one, and the command that shows the card, or that the card was removed. The text that the other bot wrote stays on the card. The message is saved in the transaction that changes the run, and `starter_told_ms` in the run keeps a second one from being made. A bot that starts its own card isn't told. Neither is anyone about a run that a restored copy cancelled.
 
 The history of the card and its work bring which bot started the run, and `team board show` prints it.
 
-**Taking the permission back works at once.** One transaction deletes it and cancels the runs that the bot started and whose message still waits. Each of these cards goes back to where it was, as in Cancel. A message that may already be in a terminal goes on, and what the user started isn't touched. If `hc` refuses a message that was being sent at that moment, the message returns to the queue, and its run is cancelled before the queue sends anything else to that bot. The open pages are told. Removing the bot that has the permission does the same.
+**Taking the permission back works at once.** One transaction deletes it and cancels the runs that the bot started and whose message still waits. Each of these cards goes back to where it was, as in Cancel. A message that may already be in a terminal goes on, and what the user started isn't touched. If `hc` refuses a message that was being sent at that moment, the message returns to the queue, and its run is cancelled before the queue sends anything else to that bot. The answer says how many were cancelled and how many go on, read in the same transaction, and a second request changes nothing and says none. The open pages are told. Removing the bot that has the permission does the same.
 
 A question to the user in a comment doesn't stop a start, and stays in the Inbox.
 
@@ -1773,6 +1796,8 @@ erDiagram
     text used_model "of the last answer"
     text used_effort "of the last answer"
     int model_change FK "that opened it"
+    int is_chosen "1 if the user chose the conversation"
+    int was_ready "1 after the agent was ready once"
     int ended_ms
   }
   MODEL_CHANGE {
@@ -2300,6 +2325,10 @@ A second name of an outside file, made with a hard link, does open: it is the sa
 
 The first bytes decide the type, and the name doesn't count. PNG, JPEG, GIF and WebP go as pictures, up to 10 MB. Valid UTF-8 without a zero byte goes as `text/plain`, up to 1 MB, so an HTML, an SVG or a script arrives as text. The answer also has a policy of its own, `default-src 'none'; sandbox`, and `nosniff`. Everything else is refused, with the reason in one line.
 
+A picture goes with its width and height in the headers `Picture-Width` and `Picture-Height`, so the page knows them before the bytes. The server reads them in the first 1 MB and never decodes the picture. A picture with a wrong or incomplete header is refused, and so is one with more than 50 million points: a small file can hold one that takes 200 MB of the page when it opens.
+
+The size is the one that the user sees. The browser turns a JPEG by the orientation in its EXIF, and also a PNG whose EXIF comes before the pixels, so the server changes the width for the height in both. A GIF grows to fit its first frame. This was seen in Chromium 156, which doesn't turn a WebP. Other browsers weren't tried. A JPEG can also give its density in the EXIF, and then Chromium shows it with fewer points than the headers say.
+
 Two files are read at a time. The others wait up to 10 seconds and are then refused. A reading in a disk that doesn't answer can't be cancelled, so it keeps its place until it ends. The log has the pattern of the route and never the path.
 
 ## When something fails
@@ -2312,6 +2341,7 @@ Two files are read at a time. The others wait up to 10 seconds and are then refu
 | `coder` fails or points to another URL | notice with `coder login <url>` | the list of agents goes on |
 | Turning a workspace on or off fails, or takes more than 10 minutes | the reason and the command to run, on the workspace | doesn't try again by itself |
 | Agent asks for a permission | "Needs you" | leads to the terminal. With `team.answersPermissions`, it can [send the answer of the user](#how-the-app-answers-a-permission) to a Bash command, and never answers by itself |
+| The conversation that the user chose doesn't open | off, with the reason | [doesn't begin another](#an-old-conversation-of-a-bot) by itself |
 | Agent without a status for 90 s | "Didn't start, open the terminal" | nothing |
 | Agent doesn't start after the worktree was made | the path of the worktree | keeps the worktree |
 | Server stops | the page reconnects | ends its own `attach`, `events` and `coder`, and the commands of `hc` that only read. If it dies suddenly, one `hc events`, which only reads, can stay alive for up to 15 s. Each short command of `hc` runs in a group of its own, so a Ctrl+C in the terminal doesn't cut a send. More signals change nothing, but one that comes more than 10 seconds after the first ends the server at once. It never ends an agent, or a command that is creating a worktree or starting an agent. Coder goes on with a start or stop that it already accepted. When it returns, it follows the turns that were open |

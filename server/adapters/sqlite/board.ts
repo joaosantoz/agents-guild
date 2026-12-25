@@ -5,7 +5,7 @@ import { runCancelledByUser, type RunEnd, type RunRules, runStartTakenBack } fro
 import type { Author } from "../../core/ports/deliveries.ts";
 import type { AnswerToSend, Ending, ResultStore, ResultToSave } from "../../core/ports/results.ts";
 import type { CheckRunStore } from "../../core/ports/check-runs.ts";
-import { type BotStartView, type EndedRun, mostStartsInADay } from "../../core/ports/bot-starts.ts";
+import { type BotStartView, type EndedRun, mostStartsInADay, type SavedStarts } from "../../core/ports/bot-starts.ts";
 import type { Deliveries } from "./deliveries.ts";
 import { checkOf } from "./card-checks.ts";
 import { waitedCardReader } from "./card-waits.ts";
@@ -254,7 +254,10 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
     return { ...viewOf(row, { kind: "user" }), history: historyOf(row), nameOf: (bot) => names.get(bot) ?? "", cardPrefix, nextRun: nextRun(database), check: checkOf(database, Number(row["id"])), botFolder: folderOf(row["bot"]), lastCheck: lastCheckOf(database, Number(row["id"])), waitsFor: waitedCardsOf(Number(row["id"])) };
   }
 
-  const newStarts = (bot: number, except: number) => all("select started_ms from card_run where started_by = ? and id <> ? order by started_ms desc limit ?", bot, except, mostStartsInADay).map((row) => Number(row["started_ms"]));
+  const startsOf = (starter: number, except = 0): SavedStarts => ({
+    openStarts: Number(one("select count(*) as count from card_run where started_by = ? and id <> ? and ended_ms is null", starter, except)?.["count"]),
+    lastStarts: all("select started_ms from card_run where started_by = ? and id <> ? order by started_ms desc limit ?", starter, except, mostStartsInADay).map((row) => Number(row["started_ms"])),
+  });
 
   const endedRunsOf = (id: number): readonly EndedRun[] =>
     all("select state, ended_by, reason, started_by, start_change, exists (select 1 from run_wait where run_wait.run = card_run.id and let_go_ms is null) as is_waiting from card_run where card = ? and ended_ms is not null order by id desc", id).map((row) => ({ state: String(row["state"]), endedBy: String(row["ended_by"]), reason: textOrNull(row["reason"]), isStartedByUser: row["started_by"] === null, hasBegun: row["is_waiting"] === 0, startChange: numberOrNull(row["start_change"]) }));
@@ -264,8 +267,7 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
     starter,
     mayStart: isAllowed(starter, startCards),
     endedRuns: endedRunsOf(Number(row["id"])),
-    openStarts: Number(one("select count(*) as count from card_run where started_by = ? and id <> ? and ended_ms is null", starter, except)?.["count"]),
-    lastStarts: newStarts(starter, except),
+    ...startsOf(starter, except),
   });
 
   function saveStart(row: Row, { bot, check, text, waits }: RunStart, { request, startedBy }: Pick<NewRun, "request" | "startedBy">, nowMilliseconds: number): number {
@@ -564,12 +566,23 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
 
     managers: (project) => all("select bot.id from permission join bot on bot.id = permission.bot where bot.project = ? and bot.removed_ms is null and permission.name = ? order by bot.id", project, manageBoard).map(({ id }) => Number(id)),
 
+    permissions: (bot) => {
+      if (!one("select 1 from bot where id = ? and removed_ms is null", bot)) return null;
+      const waiting = all("select card from card_run where started_by = ? and ended_ms is null", bot).filter(({ card: started }) => openRunOf(database, Number(started))?.canCancel).length;
+      return { isManager: isAllowed(bot, manageBoard), isStarter: isAllowed(bot, startCards), ...startsOf(bot), waiting };
+    },
+
     setStarter: (bot, isStarter, nowMilliseconds) =>
       inTransaction(database, () => {
-        if (!one("select 1 from bot where id = ? and removed_ms is null", bot)) return "notFound";
+        const saved = one("select removing_ms from bot where id = ? and removed_ms is null", bot);
+        if (!saved) return { kind: "notFound" };
+        if (isStarter && saved["removing_ms"] !== null) return { kind: "botBeingRemoved" };
         if (isStarter) run("insert into permission (bot, name, given_ms) values (?, ?, ?) on conflict do nothing", bot, startCards, nowMilliseconds);
-        if (!isStarter) takeStartsBack(bot, nowMilliseconds);
-        return "changed";
+        if (isStarter || !isAllowed(bot, startCards)) return { kind: "changed", cancelled: 0, goesOn: 0 };
+        const { openStarts } = startsOf(bot);
+        takeStartsBack(bot, nowMilliseconds);
+        const goesOn = startsOf(bot).openStarts;
+        return { kind: "changed", cancelled: openStarts - goesOn, goesOn };
       }),
 
     setManager: (bot, isManager, nowMilliseconds) =>
