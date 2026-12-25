@@ -1090,6 +1090,242 @@ dialog.opened {
   margin-top: 20px;
 }
 
+/* The open card, New card and Epics. The limit keeps the rules out of the dialogs that open from them, which are inside. */
+@scope (dialog.opened) to (dialog) {
+  :scope {
+    padding: 0 24px 24px;
+    scroll-padding-top: 64px;
+    scrollbar-width: thin;
+  }
+
+  :scope > header,
+  :scope > h2 {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    margin: 0 -24px;
+    padding: 16px 24px 10px;
+    background: var(--float);
+  }
+
+  :scope > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  :scope > header h2 {
+    color: var(--quiet);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  :scope form fieldset,
+  :scope > fieldset {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
+    gap: 14px 12px;
+  }
+
+  label {
+    gap: 6px;
+    color: var(--quiet);
+    font-size: 12px;
+  }
+
+  label :is(input, select, textarea) {
+    color: var(--text);
+  }
+
+  label.check {
+    color: var(--text);
+    font-size: 13px;
+  }
+
+  @media not (prefers-contrast: more) {
+    :scope :is(input:not([type="checkbox"]), select, textarea) {
+      border-color: transparent;
+    }
+  }
+
+  textarea {
+    field-sizing: content;
+    min-height: 80px;
+    max-height: 50vh;
+    padding-block: 9px;
+    line-height: 20px;
+  }
+
+  textarea.short {
+    min-height: 58px;
+  }
+
+  :scope .titleField {
+    width: calc(100% + 24px);
+    margin: 0 -12px;
+    padding: 6px 12px;
+    background: none;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 26px;
+  }
+
+  :scope .titleField:hover {
+    background: var(--control);
+  }
+
+  :scope .titleField:focus-visible {
+    background: var(--float);
+  }
+
+  :scope > .work {
+    margin-top: 4px;
+    border: 0;
+    background: var(--control);
+  }
+
+  :scope > .work .actions button:not(.main) {
+    background: var(--hover);
+  }
+
+  :scope > .work textarea {
+    background: var(--float);
+  }
+
+  :scope > .work h3 {
+    color: var(--quiet);
+    font-size: 12px;
+  }
+
+  :scope > .work .situation {
+    font-size: 15px;
+    line-height: 22px;
+  }
+
+  :scope > .work .situation .details {
+    font-size: 13px;
+  }
+
+  :scope > .work .said {
+    margin-top: 8px;
+  }
+
+  :scope > fieldset {
+    margin-top: 20px;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+  }
+
+  :scope > fieldset .actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+    gap: 6px;
+    margin: 0;
+  }
+
+  :scope > section:not(.work) {
+    margin-top: 22px;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+  }
+
+  :scope > section:not(.work) > h3 {
+    color: var(--text);
+    font-size: 15px;
+    line-height: 22px;
+  }
+
+  :scope > section > h3 + * {
+    margin-top: 6px;
+  }
+
+  :scope > section[aria-label="Approval"] > label {
+    margin-top: 14px;
+  }
+
+  label.check input {
+    margin: 0;
+  }
+
+  .theirs {
+    padding: 0;
+    border: 0;
+  }
+
+  .theirs .text {
+    margin: 6px 0;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: var(--control);
+  }
+
+  .history {
+    margin: 10px 0 18px;
+  }
+
+  .history li {
+    position: relative;
+    margin: 0;
+    padding: 0 0 12px 30px;
+    font-size: 13px;
+    line-height: 20px;
+  }
+
+  .history li p {
+    margin: 0;
+  }
+
+  .history li > .picture {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+
+  .history li .details {
+    margin-left: 4px;
+    font-size: 12px;
+  }
+
+  .history li .text {
+    margin-top: 2px;
+    font-size: 14px;
+  }
+
+  .epics li {
+    padding: 10px 0;
+  }
+
+  .epics .name {
+    font-weight: 500;
+  }
+
+  .epics .tools {
+    gap: 6px;
+  }
+
+  .epics .tools button {
+    min-height: 28px;
+    padding: 0 10px;
+    border-radius: 14px;
+    font-size: 13px;
+  }
+
+  @media (max-width: 560px) {
+    :scope {
+      padding: 0 16px 16px;
+    }
+
+    :scope > header,
+    :scope > h2 {
+      margin: 0 -16px;
+      padding: 12px 16px 8px;
+    }
+
+    :scope > .work {
+      padding: 12px 14px;
+    }
+  }
+}
+
 .text,
 .theirs p {
   white-space: pre-wrap;
