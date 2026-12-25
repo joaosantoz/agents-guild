@@ -6,11 +6,12 @@ import type { Folders } from "../ports/folders.ts";
 import type { Models, ModelStore } from "../ports/models.ts";
 import type { OldConversations } from "../ports/old-conversations.ts";
 import type { OldTeam } from "../ports/restores.ts";
-import type { BotSession, SessionBot, SessionStore } from "../ports/sessions.ts";
+import type { BotSession, SessionBot, SessionStore, ToldCommand } from "../ports/sessions.ts";
 import type { Store } from "../ports/store.ts";
 import { type Session, type Terminal, TerminalsError, type Terminals } from "../ports/terminals.ts";
 import type { BackgroundFollower } from "./background.ts";
 import { labels } from "../agents/view.ts";
+import { commandTextOf, hasCommand } from "./command-text.ts";
 import { type Choice, type ChoiceRefusal, createChoices, type Offered } from "./old-conversations.ts";
 import { instructionsFile, unreadAtStart } from "./instructions-file.ts";
 import { agentIn, type BotState, botStateOf, countedMilliseconds, foldersOf, hasLabelsOf, isHere, isSameTerminal, labelsOf, mostOpenings, type Obstacle, type OldTerminal, oldTerminalOf, type Problem, terminalName, wasClosedOnPurpose } from "./rules.ts";
@@ -27,7 +28,9 @@ export type SessionsOptions = {
   readonly sessions: SessionStore;
   readonly models?: Pick<ModelStore, "state" | "sessionClosed" | "askedToClose" | "end">;
   readonly terminals: Pick<Terminals, "list" | "read" | "open" | "close">;
-  readonly folders: Pick<Folders, "realPath" | "digestOf">;
+  readonly folders: Pick<Folders, "realPath" | "digestOf" | "textOf">;
+  // The whole path of the command "team".
+  readonly command?: string;
   readonly agents: readonly Agent[];
   readonly programs: ReadonlyMap<string, TeamProgram>;
   readonly background?: Pick<BackgroundFollower, "prepare">;
@@ -57,7 +60,7 @@ export type Sessions = {
   readonly closeOldTerminal: (bot: number, session: Session) => Promise<"closed" | "notOldTerminal" | "notFound">;
 };
 
-export function createSessions({ team, oldTeams = [], store, sessions, models, terminals, folders, agents, programs, background, now, newConversation }: SessionsOptions): Sessions {
+export function createSessions({ team, oldTeams = [], store, sessions, models, terminals, folders, command, agents, programs, background, now, newConversation }: SessionsOptions): Sessions {
   const startedAtMilliseconds = now();
   const doubts = new Map<number, number>();
   const problems = new Map<number, Problem>();
@@ -107,21 +110,28 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     return "kind" in opening ? opening : openTerminal(bot, program.agent, opening);
   }
 
+  async function commandFor({ name, folder }: SessionBot, { takesText }: TeamAgent): Promise<ToldCommand | null> {
+    if (command === undefined) return null;
+    if (hasCommand(await folders.textOf(folder, instructionsFile), command)) return { kind: "inInstructions" };
+    return takesText ? { kind: "given", text: commandTextOf(name, command) } : { kind: "ownOption" };
+  }
+
   async function openTerminal(bot: SessionBot, agent: TeamAgent, { conversation: resumed, isChosen }: Opening): Promise<Obstacle | null> {
     const conversation = resumed ?? newConversation();
-    const instructions = (await folders.digestOf(bot.folder, instructionsFile)) ?? unreadAtStart;
+    const [digest, told] = await Promise.all([folders.digestOf(bot.folder, instructionsFile), commandFor(bot, agent)]);
+    const text = told?.kind === "given" ? told.text : null;
     const followWork = await background?.prepare(bot, conversation);
     // The last look, because Claude Code lets two programs write in the same conversation, and one of them loses its part.
     const holder = isChosen && !sessions.wasReady(bot.id, conversation) ? await choices.holderOf(bot, conversation) : null;
     if (holder) return { kind: "conversationOpen", ...holder };
-    const session = sessions.begin(bot.id, conversation, now(), instructions, isChosen);
+    const session = sessions.begin(bot.id, conversation, now(), digest ?? unreadAtStart, isChosen, { command: told, isNew: resumed === null });
     followWork?.(session);
     const opening = await terminals.open({
       machine: null,
       name: terminalName(team, bot.id),
       directory: bot.folder,
       labels: labelsOf(team, session),
-      command: resumed === null ? agent.beginCommand(conversation, bot.choice) : agent.resumeCommand(resumed, bot.choice),
+      command: resumed === null ? agent.beginCommand(conversation, bot.choice, text) : agent.resumeCommand(resumed, bot.choice, text),
     }).catch((error: unknown) => (error instanceof TerminalsError && error.nothingHappened ? "nothingOpened" : "unconfirmed"));
     if (opening === "nothingOpened") {
       sessions.end(session, now(), null);

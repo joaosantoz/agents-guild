@@ -198,7 +198,7 @@ Each message shows the calls it made. A turn that failed has a `Call again` butt
 
 A bot can also write in its rooms by itself, with `team room write` in its terminal. It calls the bots whose `@name` it writes, and only you can call `@everyone`. A message without a name wakes nobody: each bot reads it the next time that it is called in the room. These calls count in the same limit. If the app can't tell which message began the turn of the bot, such as when you type in its terminal, the message enters the room without calling anyone, and you can make the call with the button.
 
-A bot learns this command from the `AGENTS.md` that the app writes when it creates the bot. The file of a bot that you already have doesn't change: tell it to run `room list` with the command that it already uses for messages.
+A bot learns this command from the `AGENTS.md` that the app writes when it creates the bot. The app never changes an `AGENTS.md` that was already in the folder. If the file doesn't have the command, the app gives its path to the bot when it opens, and a conversation from before receives it once, with the first message from the app. If your command in the configuration already has `--append-system-prompt`, `--append-system-prompt-file` or `--system-prompt-snapshot`, the app adds nothing, and you have to write the path in the file.
 
 When a bot answers and leaves a command or a subagent running, its message says `In the background`, with the name of the oldest one and for how long. When that work leaves the list of the bot, or the page can't tell if it still runs, the message only says that a result, if there is one, is below or in the conversation. `Conversation` opens it. For Droid and Devin nothing appears.
 

@@ -19,6 +19,7 @@ const tool = (name: string, input: object): Block => ({ start: { type: "tool_use
 // "in the turn: sleep 3" makes it wait for the command.
 // The text of a card makes it run the first command of the result, exactly as the text has it.
 // "asks: touch a" makes it run that command, "subagent asks: touch a" makes a subagent run it, and "background asks: touch a" makes it go on without waiting. The command also has a word that the conversation of the user doesn't.
+// "write to biscuit" makes it run the command "team" that it received, and the message says how many times the service received the text about it, in the system and in the messages.
 // "which word?" makes it say the word of the first "the word is ..." that the service received with this request.
 // "take 3 s" makes the answer take that long. "with a subagent: 3" starts a subagent whose answer takes 3 s.
 function blockFor(messages: readonly { readonly role: string; readonly content: unknown }[], hasTools: boolean): Block {
@@ -36,6 +37,15 @@ function blockFor(messages: readonly { readonly role: string; readonly content: 
   const [, command] = /in the background: (sleep \d+)/.exec(last) ?? [];
   if (!hasTools || !command || last.includes('"tool_result"')) return plain("made-up answer");
   return tool("Bash", { command, description: `Made-up ${command}`, run_in_background: true });
+}
+
+function messageFor(system: unknown, messages: readonly { readonly role: string; readonly content: unknown }[] = []): Block | null {
+  const last = lastTextOf(messages);
+  const places = [system ?? "", messages].map((place) => JSON.stringify(place));
+  const [, command] = /to use the team, run ('[^']+')/.exec(places.join("")) ?? [];
+  if (!command || !last.includes("write to biscuit") || last.includes('"tool_result"')) return null;
+  const [inSystem, inMessages] = places.map((place) => place.split("to use the team, run ").length - 1);
+  return tool("Bash", { command: `${command} message biscuit "system ${inSystem}, messages ${inMessages}"`, description: "Made-up message" });
 }
 
 function answer(response: ServerResponse, model: unknown, { start, delta, reason }: Block): void {
@@ -59,7 +69,7 @@ export async function madeUpApi(context: TestContext, refused: ReadonlySet<strin
     const [, wait] = /answer after (\d+) s/.exec(JSON.stringify(body.messages?.[0]?.content ?? "")) ?? /take (\d+) s/.exec(lastTextOf(body.messages)) ?? [];
     if (refused.has(body.model)) return response.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ type: "error", error: { type: "not_found_error", message: `model: ${body.model}` } }));
     if (wait) await setTimeout(Number(wait) * 1000, undefined, { ref: false });
-    if (body.messages && !request.url?.includes("count_tokens")) return answer(response, body.model, blockFor(body.messages, Boolean(body.tools?.length)));
+    if (body.messages && !request.url?.includes("count_tokens")) return answer(response, body.model, (body.tools?.length && messageFor(body.system, body.messages)) || blockFor(body.messages, Boolean(body.tools?.length)));
     return response.writeHead(200, { "content-type": "application/json" }).end(`{"input_tokens":1}`);
   });
   await once(server.listen(0, "127.0.0.1"), "listening");
