@@ -322,7 +322,7 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
     if (await askModel(waiting)) models.chooseForStart(waiting.id, now());
   }
 
-  async function openWith<Result extends { readonly kind: string }>(id: number, turnOn: () => Promise<Result>, choice?: Choice): Promise<Result | ChoiceRefusal | { readonly kind: "modelChanging" }> {
+  async function openWith<Result extends { readonly kind: string }>(id: number, turnOn: () => Promise<Result>, notOpened: (open: SavedModelChange) => void, choice?: Choice): Promise<Result | ChoiceRefusal | { readonly kind: "modelChanging" }> {
     if (running.has(id) || isChanging(models.state(id)?.open ?? null)) return { kind: "modelChanging" };
     if (sessions.bot(id)?.isOn !== false) return turnOn();
     running.add(id);
@@ -333,11 +333,11 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
       await chooseBeforeStart(id);
       const result = await turnOn();
       const open = models.state(id)?.open;
-      if (result.kind !== "turnedOn" && open?.kind === "opening") fail(open, "notOpened");
+      if (result.kind !== "turnedOn" && open?.kind === "opening") notOpened(open);
       return result;
     } catch (error) {
       const open = models.state(id)?.open;
-      if (open?.kind === "opening" && open.opens === null) fail(open, "notOpened");
+      if (open?.kind === "opening" && open.opens === null) notOpened(open);
       throw error;
     } finally {
       running.delete(id);
@@ -345,12 +345,14 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
     }
   }
 
-  const turnOn = (id: number, choice?: Choice) => openWith(id, () => live.turnOn(id, choice), choice);
+  const turnOn = (id: number, choice?: Choice) => openWith(id, () => live.turnOn(id, choice), (open) => fail(open, "notOpened"), choice);
 
-  // Asked first, so that a refused start leaves the change of model that waits as it was.
+  // The change of model is a choice of the user, so a start that a bot asked for and that opens nothing leaves it waiting.
   async function startAsBot(start: BotStart): Promise<StartedAsBot | { readonly kind: "modelChanging" }> {
-    const waits = sessions.startRefusal(start, now()) === null && models.state(start.bot)?.open;
-    return (waits ? await live.startObstacle(start) : null) ?? openWith(start.bot, () => live.startAsBot(start));
+    const refusal = sessions.startRefusal(start, now());
+    if (refusal) return refusal;
+    const obstacle = models.state(start.bot)?.open ? await live.startObstacle(start) : null;
+    return obstacle ?? openWith(start.bot, () => live.startAsBot(start), (open) => void (models.waitAgain(open.id, now()) || fail(open, "notOpened")));
   }
 
   async function stopAsBot(stop: BotStop, triesLeft = stopTries): Promise<StoppedAsBot> {

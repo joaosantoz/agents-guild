@@ -60,6 +60,8 @@ export interface ModelStore {
   askedToClose(session: number): boolean;
   sessionClosed(change: number, nowMilliseconds: number): boolean;
   chooseForStart(change: number, nowMilliseconds: number): boolean;
+  // Undoes chooseForStart when the start was refused and no session began.
+  waitAgain(change: number, nowMilliseconds: number): boolean;
   end(change: number, end: ChangeEnd, nowMilliseconds: number): boolean;
   cancel(change: number, nowMilliseconds: number): "cancelled" | "changing" | "replaced" | "notFound";
   hide(change: number, nowMilliseconds: number): "hidden" | "replaced" | "notFound";

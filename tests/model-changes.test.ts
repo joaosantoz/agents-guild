@@ -679,6 +679,52 @@ async function stoppedWithChange(context: TestContext) {
   return { ...place, session };
 }
 
+test("each refusal of a start by a bot comes before the model is asked, and leaves the change that waits as it was", async (context) => {
+  type Place = Awaited<ReturnType<typeof stoppedWithChange>>;
+  const off = (place: Place, reason: Parameters<ReturnType<Place["team"]>["sessions"]["turnOff"]>[1]) => place.team().sessions.turnOff(1, reason, place.clock.now);
+  const cases: readonly [string, (place: Place) => unknown][] = [
+    ["mayNotStart", (place) => place.team().board.setOperator(2, false, 2)],
+    ["callerNotFound", (place) => place.write("update bot set is_on = 0 where id = 2")],
+    ["notFound", (place) => (place.team().store.createProject({ name: "two", cardPrefix: "TWO" }), place.write("update bot set project = 2 where id = 1"))],
+    ["offByUser", (place) => place.team().sessions.keepOff(1, 1)],
+    ["offByUser", (place) => off(place, null)],
+    ["offByAnother", (place) => place.write("insert into bot (project, name, agent, folder, description, created_ms) select project, 'cedar', agent, '/cedar', '', 1 from bot where id = 1; update bot_order set author = 3")],
+    ["offByApp", (place) => off(place, "terminal closed")],
+    ["offByApp", (place) => off(place, "conversation not opened")],
+    ["offByApp", (place) => off(place, "conversation not chosen")],
+    ["offByApp", (place) => off(place, "not opened after a limit")],
+    ["neverOn", (place) => place.write("update session set terminal_created_ms = null, address = null where bot = 1; update bot set off_by = null where id = 1")],
+    ["beingRemoved", (place) => place.write("update bot set removing_ms = 1 where id = 1")],
+    ["limitOfCaller", (place) => Array.from({ length: 20 }, (_, count) => place.clock.now - 7_200_000 + count).forEach((at) => place.write(`insert into bot_order (bot, author, kind, created_ms) values (1, 2, 'start', ${at})`))],
+    ["limitOfBot", (place) => [1, 2, 3].forEach(() => place.write(`insert into bot_order (bot, author, kind, created_ms) values (1, 2, 'start', ${place.clock.now})`))],
+  ];
+  for (const [kind, change] of cases) {
+    const place = await stoppedWithChange(context);
+    change(place);
+    assert.equal((await place.current().startAsBot({ session: place.session, bot: 1 })).kind, kind);
+    assert.deepEqual([place.view().change?.kind, place.asked], ["waiting", []], kind);
+  }
+});
+
+test("a start that is refused after the model was asked puts the change back to wait, with the model of before", async (context) => {
+  const cases: readonly [string, (place: Awaited<ReturnType<typeof stoppedWithChange>>) => unknown][] = [
+    ["mayNotStart", (place) => place.team().board.setOperator(2, false, 2)],
+    ["offByUser", (place) => place.team().sessions.keepOff(1, 1)],
+  ];
+  for (const [kind, change] of cases) {
+    const place = await stoppedWithChange(context);
+    const model = () => place.rows("select model, effort from bot where id = 1");
+    const before = model();
+    const opened = place.terminals.opened.length;
+    place.answers.of = async () => (change(place), { kind: "accepted" });
+    assert.equal((await place.current().startAsBot({ session: place.session, bot: 1 })).kind, kind);
+    assert.deepEqual([place.view().change?.kind, model(), place.terminals.opened.length], ["waiting", before, opened], kind);
+    place.answers.of = async () => ({ kind: "accepted" });
+    assert.deepEqual(await place.current().turnOn(1), { kind: "turnedOn" });
+    assert.deepEqual(optionsIn(place.terminals.opened.at(-1)?.command), asOptions(sonnet));
+  }
+});
+
 test("a start by a bot that is refused leaves the change of model that waits as it was", async (context) => {
   const place = await stoppedWithChange(context);
   const folder = String(place.rows("select folder from bot where id = 1").flat()[0]);

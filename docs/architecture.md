@@ -792,6 +792,7 @@ The server first looks for what prevents the opening, as when the user turns a b
 
 - **Bots can start the same bot 3 times in 1 hour, and one bot can start others 20 times in 24 hours.** The count comes from `bot_order`, so a restart of the server doesn't clear it. The refusal says when another start fits.
 - **Everything that turns one bot on or off goes through one line for each bot.** Of two starts at once, one opens the terminal and the other hears that the bot is on or being opened. A stop that arrives during the opening closes that terminal.
+- **A refused start leaves a waiting [change of model](#model-of-a-bot) as it was.** The refusals of the table and the limits come before the model is asked. If the start is refused after that, the change goes back to waiting, because the user chose it.
 - **The command waits up to 20 s to say how the bot is.** If the program opened with a question, such as whether to trust the folder, the answer says that the bot waits for the user. The app never answers that question.
 - **`guild bots` says who stopped a bot, why the app turned one off, and which one waits for the user.** The reason of a stop isn't there, because only the user reads it.
 
