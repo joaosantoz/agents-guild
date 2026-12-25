@@ -10,7 +10,8 @@ import { followEnd } from "../following.ts";
 import { holdPlace } from "../holding.ts";
 import { lastChoice } from "../last-choice.ts";
 import type { BotRow } from "../list/bot-row.ts";
-import { colorOf } from "../list/color.ts";
+import { cssColorOf } from "../bots/colors.ts";
+import { useLook } from "../bots/looks.ts";
 import { useActive } from "../projects/active.ts";
 import { replyInConversation } from "../reply.ts";
 import type { SuggestedProject } from "../suggestions/model.ts";
@@ -39,6 +40,7 @@ const millisecondsBetweenReads = 2000;
 const nearTheStart = 200;
 const aboveFound = 84;
 
+const lookOfBot = useLook(() => bot.id);
 const model = createConversationModel(conversationRequests(ask), shallowRef);
 const conversation = computed(() => model.conversation.value);
 const queue = computed(() => team.queue.bots.find((one) => one.bot === bot.id) ?? null);
@@ -158,7 +160,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
 </script>
 
 <template>
-  <section v-if="conversation" class="conversation" aria-label="Conversation" :style="{ '--bot': colorOf(bot.id) }">
+  <section v-if="conversation" class="conversation" aria-label="Conversation" :class="{ ofChalk: lookOfBot.color === 'chalk' }" :style="{ '--bot': cssColorOf(lookOfBot.color) }">
     <div ref="area" class="entries" tabindex="0" role="log" aria-live="off" :aria-label="`Conversation of ${bot.name}`" @scroll.passive="scrolled" @toggle.capture="measure">
       <div class="talk">
         <button v-if="conversation.older !== null" type="button" class="link atStart" @click="model.readOlder()">Show what came before</button>
@@ -181,7 +183,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
     </div>
     <div class="foot">
       <button v-if="hasNewBelow" type="button" class="newBelow" @click="toEnd">New text below</button>
-      <StandLine :bot="bot" :stand="stand" :mark="row.mark === 'new' ? null : row.mark" @turn-on="send(`bot ${bot.id}`, () => changeBot(ask, bot.id, 'start'))" @show-work="emit('showWork')" />
+      <StandLine :bot="bot" :stand="stand" :mark="row.mark === 'new' ? null : row.mark" :face="row.face" @turn-on="send(`bot ${bot.id}`, () => changeBot(ask, bot.id, 'start'))" @show-work="emit('showWork')" />
       <LetterForm ref="letter" :key="team.id" :team="team.id" :bot="bot" :project="project" :ask="ask" :is-connected="isConnected" />
     </div>
   </section>

@@ -1,0 +1,217 @@
+import type { Page } from "@playwright/test";
+import { expect, openRow, test, type Team } from "./team.ts";
+
+type States = Readonly<Record<number, object>>;
+
+// The turns are made here, because no bot of these tests works for long.
+async function withStates(page: Page) {
+  let states: States = {};
+  let last = "";
+  let push: (() => void) | null = null;
+  await page.routeWebSocket(/\/api\/state/, (socket) => {
+    const server = socket.connectToServer();
+    push = () => {
+      const state = JSON.parse(last);
+      const bots = state.team?.bots?.map((bot: { readonly id: number }) => ({ ...bot, ...states[bot.id] }));
+      socket.send(bots ? JSON.stringify({ ...state, team: { ...state.team, bots } }) : last);
+    };
+    server.onMessage((text) => {
+      last = String(text);
+      push?.();
+    });
+  });
+  return (next: States) => {
+    states = next;
+    push?.();
+  };
+}
+
+const turn = (doing: string) => ({ turn: { kind: "running", doing } });
+const answered = { turn: { kind: "none" }, unseenAnswer: { entry: "a", atMilliseconds: Date.now() }, lastMessage: { author: { kind: "self" }, atMilliseconds: Date.now(), text: "The page is ready." } };
+const inRow = (page: Page, name: string) => page.locator(".listRow", { hasText: name }).locator(".picture");
+const inPill = (page: Page) => page.getByRole("main").locator(".picture").first();
+const eyes = (picture: ReturnType<typeof inRow>) => picture.locator(".eyes").evaluate((element) => (element as SVGElement).style.transform);
+const color = (picture: ReturnType<typeof inRow>) => picture.evaluate((element) => (element as HTMLElement).style.getPropertyValue("--bot"));
+const radio = (page: Page, name: string) => page.getByRole("radio", { name, exact: true });
+
+async function twoBots(team: Team): Promise<{ readonly project: number; readonly maple: number; readonly pebble: number }> {
+  const project = await team.project("website", "WEB");
+  return { project, maple: await team.bot(project, "maple"), pebble: await team.bot(project, "pebble") };
+}
+
+async function openChoice(page: Page): Promise<void> {
+  await openRow(page, "maple");
+  await page.getByRole("button", { name: "maple, profile" }).click();
+  await page.getByText("Change class and color").click();
+}
+
+const looksSent = (page: Page) => {
+  const sent: object[] = [];
+  page.on("request", (request) => void (request.url().endsWith("/look") && sent.push(request.postDataJSON())));
+  return sent;
+};
+
+test("a class and a color appear at once in every place, only the last ones are sent, and they stay", async ({ page, team }) => {
+  await twoBots(team);
+  const sent = looksSent(page);
+  await team.open();
+  await openChoice(page);
+  await expect(page.getByText("Apprentice · ", { exact: false })).toBeVisible();
+  await radio(page, "Bard").click();
+  await radio(page, "Warrior").click();
+  await radio(page, "Blue").click();
+  expect(await color(inRow(page, "maple"))).toBe("var(--bot-blue)");
+  expect(sent).toEqual([]);
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toMatchObject({ class: "warrior", color: "blue" });
+  await page.reload();
+  await expect.poll(() => color(inRow(page, "maple"))).toBe("var(--bot-blue)");
+  await expect.poll(() => color(inRow(page, "pebble"))).toBe("var(--bot-green)");
+});
+
+test("the arrows of the keyboard pass by the colors, and one choice is sent", async ({ page, team }) => {
+  await twoBots(team);
+  const sent = looksSent(page);
+  await team.open();
+  await openChoice(page);
+  await radio(page, "Red").focus();
+  for (const name of ["Orange", "Yellow", "Lime"]) {
+    await page.keyboard.press("ArrowRight");
+    await expect(radio(page, name)).toBeFocused();
+  }
+  await expect(radio(page, "Lime")).toBeChecked();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toMatchObject({ color: "lime" });
+});
+
+test("a choice that wasn't saved goes back and is offered again, and without the server nothing can be chosen", async ({ page, team }) => {
+  await twoBots(team);
+  await page.route("**/look", (route) => route.abort());
+  await team.open();
+  await openChoice(page);
+  await radio(page, "Mage").click();
+  await expect(page.getByRole("alert")).toHaveText("Not saved. Try again.");
+  await expect(radio(page, "Apprentice")).toBeChecked();
+  await page.unroute("**/look");
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(radio(page, "Mage")).toBeChecked();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("the pictures of a bot move together, and stop in a terminal, in a hidden tab and with less movement", async ({ page, team }) => {
+  const { maple } = await twoBots(team);
+  const show = await withStates(page);
+  await page.addInitScript(() => {
+    const own = CanvasRenderingContext2D.prototype.drawImage;
+    const counted = window as unknown as { painted: number };
+    counted.painted = 0;
+    CanvasRenderingContext2D.prototype.drawImage = function draw(this: CanvasRenderingContext2D, ...given: Parameters<typeof own>) {
+      counted.painted += 1;
+      return own.apply(this, given);
+    } as typeof own;
+  });
+  await team.open();
+  await openRow(page, "maple");
+  show({ [maple]: turn("thinking") });
+  await expect(inRow(page, "maple").locator("canvas")).toHaveCount(2);
+  await expect(inPill(page).locator("canvas")).toHaveCount(2);
+  const painted = () => page.evaluate(() => (window as unknown as { painted: number }).painted);
+  const before = await painted();
+  const seen = new Set<string>();
+  await expect.poll(async () => {
+    const [row = "", pill = ""] = await page.evaluate(() => [".listRow", "main"].map((place) => [...document.querySelectorAll<SVGElement>(`${place} .is-thinks .eyes`)][0]?.style.transform ?? ""));
+    const [inTheRow = 0, inThePill = 0] = [row, pill].map((text) => Number.parseFloat(text.slice("translate(".length)));
+    expect(Math.abs(inTheRow / 38 - inThePill / 26)).toBeLessThan(0.002);
+    return seen.add(row).size;
+  }, { timeout: 15_000 }).toBeGreaterThan(2);
+  expect(await painted()).toBe(before);
+
+  const isStill = async () => {
+    const first = await eyes(inRow(page, "maple"));
+    await page.waitForTimeout(1800);
+    expect(await eyes(inRow(page, "maple"))).toBe(first);
+    expect(await page.evaluate(() => document.querySelectorAll(".picture.isMoving").length)).toBe(0);
+  };
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await isStill();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(page.locator(".picture.isMoving").first()).toBeAttached();
+  await page.evaluate(() => {
+    const screen = document.createElement("div");
+    screen.className = "screen";
+    screen.innerHTML = "<textarea></textarea>";
+    document.body.append(screen);
+    screen.querySelector("textarea")?.focus();
+  });
+  await isStill();
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await expect(page.locator(".picture.isMoving").first()).toBeAttached();
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await isStill();
+});
+
+test("a bot hops once when its answer arrives, not when the page opens on one, and a change in the middle leaves it straight", async ({ page, team }) => {
+  const { maple, pebble } = await twoBots(team);
+  const show = await withStates(page);
+  await page.addInitScript(() => {
+    const own = Element.prototype.animate;
+    const counted = window as unknown as { hops: number };
+    counted.hops = 0;
+    Element.prototype.animate = function animate(this: Element, ...given: Parameters<typeof own>) {
+      if (this.classList.contains("figure") && this.closest(".listRow")) counted.hops += 1;
+      return own.apply(this, given);
+    };
+  });
+  const hops = () => page.evaluate(() => (window as unknown as { hops: number }).hops);
+  show({ [maple]: turn("command"), [pebble]: answered });
+  await team.open();
+  await expect(inRow(page, "pebble")).toHaveClass(/is-done/);
+  await expect(inRow(page, "maple")).toHaveClass(/isMoving/);
+  expect(await hops()).toBe(0);
+  show({ [maple]: answered, [pebble]: answered });
+  await expect.poll(hops).toBe(1);
+  await page.waitForTimeout(200);
+  show({ [maple]: {}, [pebble]: answered });
+  await expect(inRow(page, "maple")).toHaveClass(/is-stopped/);
+  await page.waitForTimeout(700);
+  expect(await inRow(page, "maple").locator(".figure").evaluate((element) => [getComputedStyle(element).transform, element.getAnimations().length])).toEqual(["none", 0]);
+  expect(await hops()).toBe(1);
+});
+
+test("without its drawing, a bot is a circle of its color with two eyes, in the same place", async ({ page, team }) => {
+  await twoBots(team);
+  await page.route("**/*.webp", (route) => route.abort());
+  await team.open();
+  await expect(inRow(page, "maple")).toHaveClass(/hasFailed/);
+  await expect(inRow(page, "maple").locator(".plain ellipse")).toHaveCount(2);
+  expect(await inRow(page, "maple").evaluate((element) => [element.clientWidth, element.clientHeight])).toEqual([38, 38]);
+});
+
+test("a new bot sends a class and a color only when they were chosen", async ({ page, team }) => {
+  await twoBots(team);
+  const sent: Record<string, unknown>[] = [];
+  await page.route("**/api/team/bots", async (route) => {
+    sent.push(route.request().postDataJSON());
+    await route.fulfill({ status: 409, json: { error: { code: "name_taken", message: "Taken." } } });
+  });
+  await team.open();
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("menuitem", { name: "New bot" }).click();
+  const form = page.getByRole("form", { name: "New bot in website" });
+  await form.getByLabel("Name").fill("walnut");
+  await form.getByLabel("Folder").fill(`${team.folder}/walnut`);
+  await page.getByText("Change class and color").click();
+  await expect(radio(page, "Apprentice")).toBeChecked();
+  await expect(radio(page, "Yellow")).toBeChecked();
+  const send = form.getByRole("button", { name: "Create bot" });
+  await send.click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect([sent[0]?.class, sent[0]?.color]).toEqual([undefined, undefined]);
+  await radio(page, "Yellow").click();
+  await send.click();
+  await expect.poll(() => sent.length).toBe(2);
+  expect([sent[1]?.class, sent[1]?.color]).toEqual([undefined, "yellow"]);
+});

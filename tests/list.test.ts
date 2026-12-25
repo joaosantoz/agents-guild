@@ -8,7 +8,7 @@ import type { Situation } from "../web/agents/situation.ts";
 import { standOf } from "../web/conversation/stand.ts";
 import { shownLines } from "../web/inbox/lines.ts";
 import { type Around, type BotRow, botRow, shortElapsed, spokenState } from "../web/list/bot-row.ts";
-import { colorOf } from "../web/list/color.ts";
+import { colorOfNumber } from "../web/bots/colors.ts";
 import { nextKey } from "../web/list/keys.ts";
 import { closesByItself, groupsOf, isStoredClosed, saveClosed, saveFolded, storedFolded } from "../web/list/order.ts";
 import { formChoices } from "../web/list/places.ts";
@@ -65,7 +65,7 @@ test("a problem shows its reason, also while the bot is off", () => {
   assert.deepEqual(parts(row({}, { agent: agent("didNotStart") })), ["Open its terminal to see why.", "problem", "12 min", null]);
   const closed = { state: { kind: "off", reason: "terminal closed" } } as const;
   const off = row(closed, { lines: linesOf(bot(closed), { kind: "off", bot: 1, sinceMilliseconds: now - minute, reason: "terminal closed" }) });
-  assert.deepEqual([off.text, off.mark, off.isOff], ["Its terminal was closed.", "problem", true]);
+  assert.deepEqual([off.text, off.mark, off.face], ["Its terminal was closed.", "problem", "problem"]);
 });
 
 test("an answer not seen wins over the work in the background, and a turn wins over both and keeps the check", () => {
@@ -85,7 +85,7 @@ test("a stopped bot shows its last message with who wrote it, or only that it st
 test("a bot that changes, that is off or whose turn isn't known says it, and never that it stopped", () => {
   const text = (state: BotState) => row({ state, lastMessage: said() }).text;
   assert.deepEqual([text({ kind: "turningOff" }), text({ kind: "waiting" }), text({ kind: "removing" }), text({ kind: "starting" })], ["Turning off", "Turning on", "Being removed", "Starting"]);
-  assert.deepEqual([row({ state: { kind: "off", reason: null } }).text, row({ state: { kind: "off", reason: null } }).isOff], ["Off", true]);
+  assert.deepEqual([row({ state: { kind: "off", reason: null } }).text, row({ state: { kind: "off", reason: null } }).face], ["Off", "off"]);
   assert.deepEqual([row({ turn: { kind: "notKnown" }, lastMessage: said() }).text, row({ turn: { kind: "notKnown" } }).state], ["Not known", "Not known"]);
 });
 
@@ -162,7 +162,7 @@ test("the list closes by itself when three parts don't fit", () => {
 const kinds = (...given: readonly [boolean, boolean]) => formChoices(...given).map(({ id }) => id);
 
 test("a bot keeps its color, and the menu offers only what can be created", () => {
-  assert.deepEqual([colorOf(1), colorOf(7), colorOf(8)], ["var(--bot-1)", "var(--bot-7)", "var(--bot-1)"]);
+  assert.deepEqual([1, 7, 8, 12, 13].map(colorOfNumber), ["red", "pink", "orange", "stone", "red"]);
   assert.deepEqual([kinds(true, true), kinds(true, false), kinds(false, false)], [["bot", "room", "project", "task"], ["project", "task"], ["task"]]);
 });
 
@@ -180,4 +180,13 @@ test("the row shows what a bot wrote without the signs, and what the user wrote 
   const last = (author: LastMessage["author"]) => row({ lastMessage: { author, atMilliseconds: now, text } }).text;
   assert.deepEqual([{ kind: "self" } as const, { kind: "bot", bot: 2, name: "pebble" } as const, { kind: "user" } as const].map(last), ["Done: a and b", "pebble: Done: a and b", `You: ${text}`]);
   assert.deepEqual([written({ kind: "bot", bot: 1, name: "maple" }, text).text, written({ kind: "user", name: null }, text).text], ["maple: Done: a and b", `You: ${text}`]);
+});
+
+const face = (...given: Parameters<typeof row>) => row(...given).face;
+
+test("each state has its face, and what the app doesn't know has one of its own", () => {
+  assert.deepEqual([face({ turn: running("thinking") }), face({ turn: running("command") }), face({ turn: running(null) }), face({ background: work })], ["thinks", "works", "works", "works"]);
+  assert.deepEqual([face({}, { agent: agent("needsYou") }), face({}, { agent: agent("error") }), face({ unseenAnswer: { entry: "a", atMilliseconds: now } }), face()], ["asks", "problem", "done", "stopped"]);
+  assert.deepEqual([face({ state: { kind: "turningOff" } }), face({ state: { kind: "starting" } }), face({ state: { kind: "removing" } })], ["awake", "awake", "awake"]);
+  assert.deepEqual([face({ turn: { kind: "notKnown" } }), face({ turn: running("command") }, { areAgentsLive: false }), face({ state: { kind: "off", reason: null } }, { areAgentsLive: false })], ["unknown", "unknown", "off"]);
 });

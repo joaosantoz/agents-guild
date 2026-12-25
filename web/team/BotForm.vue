@@ -1,14 +1,19 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from "vue";
+import { computed, reactive, ref, shallowRef, watch } from "vue";
 import type { TeamView } from "../../contract/team.ts";
+import { type Choice, lookOf } from "../bots/choice.ts";
+import LookChoice from "../bots/LookChoice.vue";
 import type { Ask } from "../connection.ts";
 import { createBot } from "./requests.ts";
 import { instructionsText } from "./text.ts";
 
-const { project, agents, ask } = defineProps<{ readonly project: TeamView["projects"][number]; readonly agents: TeamView["agents"]; readonly ask: Ask }>();
+const { project, agents, nextNumber, ask } = defineProps<{ readonly project: TeamView["projects"][number]; readonly agents: TeamView["agents"]; readonly nextNumber: number; readonly ask: Ask }>();
 const emit = defineEmits<{ close: [notice: string | null] }>();
 
 const fields = reactive({ name: "", agent: agents[0] ?? "", folder: "", description: "", reusesFolder: false });
+// Without a choice nothing is sent, and the server follows the number of the bot.
+const chosen = shallowRef<Choice>({});
+const look = computed(() => lookOf(nextNumber, null, chosen.value));
 const problem = ref("");
 const wasRemovedBot = ref(false);
 const isSending = ref(false);
@@ -20,7 +25,7 @@ watch(() => fields.folder, () => {
 
 async function send(): Promise<void> {
   isSending.value = true;
-  const sent = await createBot(ask, { ...fields, project: project.id });
+  const sent = await createBot(ask, { ...fields, ...chosen.value, project: project.id });
   isSending.value = false;
   if (sent.kind === "done") return emit("close", instructionsText(fields.name, sent.answer.instructions));
   problem.value = sent.refusal.message;
@@ -57,6 +62,7 @@ async function send(): Promise<void> {
         Use the folder of the removed bot again, with the files that are there
       </label>
     </fieldset>
+    <LookChoice :bot="nextNumber" :look="look" :is-locked="isSending" @choose="(choice) => (chosen = { ...chosen, ...choice })" />
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
     <div class="actions">
       <button type="submit" :disabled="isSending">Create bot</button>

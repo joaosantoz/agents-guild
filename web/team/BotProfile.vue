@@ -3,6 +3,9 @@ import { computed, ref } from "vue";
 import type { BotView } from "../../contract/team.ts";
 import type { AgentRow } from "../agents/rows.ts";
 import type { Ask } from "../connection.ts";
+import { drawings } from "../bots/drawings.ts";
+import LookChoice from "../bots/LookChoice.vue";
+import { useLook, useLooks } from "../bots/looks.ts";
 import type { BotRow } from "../list/bot-row.ts";
 import BotPicture from "../list/BotPicture.vue";
 import { useTeamActions } from "./actions.ts";
@@ -13,9 +16,11 @@ import { changeBot } from "./requests.ts";
 import { canRemove, canTurnOff, canTurnOn } from "./text.ts";
 import WorkList from "./WorkList.vue";
 
-const { bot, row, areAgentsLive, now, ask } = defineProps<{ readonly bot: BotView; readonly project: string; readonly row: BotRow; readonly agent: AgentRow | null; readonly areAgentsLive: boolean; readonly now: number; readonly ask: Ask }>();
+const { bot, row, areAgentsLive, now, ask } = defineProps<{ readonly bot: BotView; readonly project: string; readonly row: BotRow; readonly agent: AgentRow | null; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly now: number; readonly ask: Ask }>();
 
 const { isSending, refusalOf, send, show, askToRemove } = useTeamActions();
+const looks = useLooks();
+const look = useLook(() => bot.id);
 const isEditing = ref(false);
 const work = computed(() => shownWork(bot, areAgentsLive, now));
 const isWithoutWork = computed(() => areAgentsLive && bot.state.kind !== "off" && bot.background.kind === "known" && !bot.background.total);
@@ -25,9 +30,13 @@ const refusal = computed(() => refusalOf(`bot ${bot.id}`) ?? refusalOf(`old term
 
 <template>
   <div class="big">
-    <BotPicture :bot="bot.id" :size="104" :mark="row.mark === 'new' ? null : row.mark" :is-off="row.isOff" />
+    <BotPicture :bot="bot.id" :size="104" :mark="row.mark === 'new' ? null : row.mark" :face="row.face" is-live />
     <h2>{{ bot.name }}</h2>
+    <p class="details">{{ drawings[look.class].name }} · {{ drawings[look.class].work }}</p>
     <p class="details">{{ row.state === "New answer" ? "Stopped" : row.state }}<template v-if="row.elapsed"> · {{ row.elapsed }}</template></p>
+    <LookChoice :bot="bot.id" :look="look" :is-locked="!isConnected" @choose="(choice) => looks?.choose(bot.id, choice)">
+      <p v-if="looks?.failedOf(bot.id)" class="problem" role="alert">Not saved. <button type="button" class="link" :disabled="!isConnected" @click="looks.tryAgain(bot.id)">Try again</button>.</p>
+    </LookChoice>
   </div>
   <div class="actions">
     <button type="button" class="small" :aria-label="`Edit ${bot.name}`" @click="isEditing = true">Edit…</button>
