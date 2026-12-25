@@ -347,7 +347,7 @@ test("a question of the command, repeated in the answer of the turn, closes in t
   assert.equal(asked().length, 1);
   reply("the first", numberOf("Done\n\n@zoe which one?"));
   assert.equal(asked().length, 0);
-  receive(2).end("PASS");
+  [1, 2].forEach((bot) => receive(bot).end("PASS"));
   clock.now += 60_000;
   reply("@biscuit y");
   const other = receive(2);
