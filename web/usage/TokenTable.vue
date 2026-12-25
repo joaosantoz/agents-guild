@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { onBeforeUpdate, onUpdated, useTemplateRef } from "vue";
+import { useColors } from "../bots/looks.ts";
 import Icon from "../Icon.vue";
 import BotPicture from "../list/BotPicture.vue";
-import { colorOf } from "../list/color.ts";
 import type { UsageTable } from "./table.ts";
 import TokenCells from "./TokenCells.vue";
 
 defineProps<{ readonly table: UsageTable; readonly removed: ReadonlySet<number> }>();
 
 const columns = ["Bot", "Input", "Output", "Cached", "Total"];
+const colorOf = useColors();
 const area = useTemplateRef("area");
 const opened = defineModel<ReadonlySet<number>>("opened", { required: true });
 let focused: HTMLElement | null = null;

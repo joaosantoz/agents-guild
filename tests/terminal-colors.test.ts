@@ -44,15 +44,15 @@ test("text can be read on every shade, and quiet text on all but the one of a pr
 
 test("the dark text of a message can be read on the color of every bot, in both themes", () => {
   const [, text = assert.fail()] = /--on-bot: (#\w{6});/.exec(styles) ?? [];
-  const bots = Array.from(styles.matchAll(/^ {2}--(bot-\d): light-dark/gm), ([, name]) => name ?? assert.fail());
-  assert.equal(bots.length, 7);
+  const bots = Array.from(styles.matchAll(/^ {2}--(bot-[a-z]+): light-dark/gm), ([, name]) => name ?? assert.fail());
+  assert.equal(bots.length, 12);
   assert.deepEqual(bots.flatMap((name) => (["light", "dark"] as const).filter((theme) => contrast(text, shadeOf(name, theme)) < 4.5).map((theme) => `${name} ${theme}`)), []);
 });
 
 test("every shade is declared in one place, and only a bot has a color of its own", () => {
   const rest = styles.replace(/:root,\n\.terminal \{[^}]*\}/, "");
   assert.deepEqual(rest.match(/#[0-9a-f]{3,8}\b|light-dark/g), ["#000", "#000"]);
-  for (const [color] of styles.replaceAll(/^ {2}--bot-\d:.*$/gm, "").matchAll(/#[0-9a-f]{6}/g)) {
+  for (const [color] of styles.replaceAll(/^ {2}--bot-[a-z]+:.*$/gm, "").matchAll(/#[0-9a-f]{6}/g)) {
     const parts = [1, 3, 5].map((start) => Number.parseInt(color.slice(start, start + 2), 16));
     assert.ok(Math.max(...parts) - Math.min(...parts) <= 6, color);
   }

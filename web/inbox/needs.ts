@@ -48,7 +48,7 @@ export const nameOf = ({ shown: { bot, state } }: Need): string => `${bot}: ${st
 
 export const wholeName = (need: Need): string => [nameOf(need), reasonOf(need)].filter(Boolean).join(". ");
 
-export function markOf({ shown: { tone } }: Need): Mark | null {
+export function markOf({ shown: { tone } }: Need): Exclude<Mark, "new"> | null {
   if (tone === "needsYou") return "asks";
   return tone === "error" ? "problem" : null;
 }

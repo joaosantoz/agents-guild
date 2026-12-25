@@ -129,6 +129,8 @@ Dotted lines are the team, which comes after version 1. `development` runs only 
 - **One rule lives in the page.** What the screen says of an agent, such as "Working" or "Finished, review", depends on the last turn that this browser saw, so it is a pure function in `web/agents`. It takes that turn and the time as arguments.
 - **The list shows the bots and the rooms of every project, and the page has one project,** the one of the open conversation. `web/projects` keeps which one. Board, Notes, Usage and the forms use it, and their own menu can change it until another conversation opens. The label of a card or a result of the search changes it through the same function. The browser keeps only the last conversation, to open the page there.
 - **A row of the list is a pure function** of the state of the bot, its agent and its lines of the Inbox, in `web/list/bot-row.ts`. The step of a turn changes at most once a second on the screen. A question, a problem and the end of a turn appear at once. A row with the same values as before isn't drawn again. With 30 bots and 30 rooms, a state in which every bot changed took 9 ms of the page, in a Chromium without a window in a container on a Mac.
+- **The page paints a bot from two gray drawings of its class,** the body and the hat, so nine classes and twelve colors need 18 files. `web/bots/paint.ts` is a pure function from the gray pixels to the colored ones. It runs for a class and a color only when a bot with them appears on the screen, equal bots share the picture, and it leaves the memory with the last of them. The picture goes in a `<canvas>`, because the policy of the page refuses images that the page makes.
+- **The movement of a bot never paints.** It changes only the position of the parts. One clock for each bot moves all its pictures, and no clock runs for a picture outside the screen, in a hidden tab, with less movement or while the cursor is in a terminal.
 - **The last ten conversations and rooms that were open stay alive outside the page,** so a text or a request in progress isn't lost. Until the user comes back, they ask the server for nothing new and mark no message as seen.
 - Each port has one set of tests. For terminals, it runs against the false `hc` and against the real one in a private session, so the two can't drift apart unnoticed.
 - Without a `coder` section in the configuration, `main` doesn't load that adapter, and the app has no buttons to turn a workspace on or off.
@@ -153,7 +155,7 @@ server/
 development/ the command npm run dev
 scripts/     the commands npm run changed and npm run proof, and the check of a workspace
 web/
-  agents/  terminals/  tasks/  workspaces/
+  agents/  terminals/  tasks/  workspaces/  bots/
   team/  board/  conversation/  notes/  inbox/  rooms/  search/  projects/  (after version 1)
 tests/
   fakes/  fixtures/

@@ -3,6 +3,7 @@ import type { BotDoing, BotView, LastMessage } from "../../contract/team.ts";
 import { type AgentRow, elapsedText } from "../agents/rows.ts";
 import { oneLine } from "../formatted/blocks.ts";
 import type { ShownLine } from "../inbox/lines.ts";
+import type { Face } from "../bots/motion.ts";
 import { botText } from "../team/text.ts";
 import { whenText } from "./time.ts";
 
@@ -12,10 +13,10 @@ export type BotRow = {
   readonly state: string;
   readonly text: string;
   readonly mark: Mark | null;
+  readonly face: Face;
   readonly elapsed: string | null;
   readonly when: string | null;
   readonly isStrong: boolean;
-  readonly isOff: boolean;
   readonly isStep: boolean;
 };
 
@@ -34,7 +35,7 @@ const doingTexts: Readonly<Record<BotDoing, string>> = {
 };
 
 const changing: readonly BotView["state"]["kind"][] = ["removing", "turningOff", "waiting", "opening"];
-const calm = { mark: null, elapsed: null, when: null, isStrong: false, isOff: false, isStep: false } as const;
+const calm = { mark: null, face: "stopped", elapsed: null, when: null, isStrong: false, isStep: false } as const;
 
 function lastText({ author, text }: LastMessage): string {
   if (author.kind === "bot") return `${author.name}: ${oneLine(text)}`;
@@ -55,16 +56,16 @@ function waitingFor(bot: BotView, { agent, lines, now }: Around): BotRow | null 
   const line = lines.find(({ shown }) => shown.tone === "needsYou");
   if (line) {
     const asked = agent?.situation === "needsYou" && line.line.kind === "question" ? agent.message : null;
-    return { ...calm, state: "Needs you", text: asked ?? reasonOf(line), mark: "asks", elapsed: elapsedText(now - line.line.sinceMilliseconds), isStrong: true };
+    return { ...calm, state: "Needs you", text: asked ?? reasonOf(line), mark: "asks", face: "asks", elapsed: elapsedText(now - line.line.sinceMilliseconds), isStrong: true };
   }
   if (bot.state.kind !== "asking" && agent?.situation !== "needsYou") return null;
-  return { ...calm, state: "Needs you", text: agent?.message ?? "Answer in its terminal.", mark: "asks", elapsed: agent?.situation === "needsYou" ? agent.elapsed : null, isStrong: true };
+  return { ...calm, state: "Needs you", text: agent?.message ?? "Answer in its terminal.", mark: "asks", face: "asks", elapsed: agent?.situation === "needsYou" ? agent.elapsed : null, isStrong: true };
 }
 
 function problemOf(bot: BotView, { agent, lines, now }: Around): BotRow | null {
   const shown = botText(bot, agent);
   const line = lines.find((one) => one.shown.tone === "error");
-  const problem = { ...calm, state: "Has a problem", mark: "problem", isStrong: true } as const;
+  const problem = { ...calm, state: "Has a problem", mark: "problem", face: "problem", isStrong: true } as const;
   const elapsed = line ? elapsedText(now - line.line.sinceMilliseconds) : null;
   if (bot.state.kind === "stuck" || bot.state.kind === "notStarted") return { ...problem, state: shown.text, text: shown.reason ?? shown.text, elapsed };
   if (line) return { ...problem, text: reasonOf(line), elapsed };
@@ -76,21 +77,21 @@ function problemOf(bot: BotView, { agent, lines, now }: Around): BotRow | null {
 export function botRow(bot: BotView, around: Around): BotRow {
   const { agent, areAgentsLive, now } = around;
   const { state, turn, background, unseenAnswer, lastMessage } = bot;
-  if (!areAgentsLive) return state.kind === "off" ? { ...calm, state: "Off", text: "Off", isOff: true } : { ...rested(bot, now), state: "Not known" };
+  if (!areAgentsLive) return state.kind === "off" ? { ...calm, state: "Off", text: "Off", face: "off" } : { ...rested(bot, now), state: "Not known", face: "unknown" };
   const urgent = waitingFor(bot, around) ?? problemOf(bot, around);
-  if (urgent) return { ...urgent, isOff: state.kind === "off" };
+  if (urgent) return urgent;
   const mark = unseenAnswer ? "new" : null;
-  if (state.kind === "off") return { ...calm, state: "Off", text: "Off", mark, isOff: true };
-  if (changing.includes(state.kind)) return { ...calm, state: botText(bot, agent).text, text: botText(bot, agent).text, mark };
+  if (state.kind === "off") return { ...calm, state: "Off", text: "Off", mark, face: "off" };
+  if (changing.includes(state.kind)) return { ...calm, state: botText(bot, agent).text, text: botText(bot, agent).text, mark, face: "awake" };
   if (turn.kind === "running") {
     const doing = turn.doing === null ? "Working" : doingTexts[turn.doing];
-    return { ...calm, state: doing, text: doing, isStep: true, mark, elapsed: agent?.situation === "working" ? agent.elapsed : null };
+    return { ...calm, state: doing, text: doing, isStep: true, mark, face: turn.doing === "thinking" ? "thinks" : "works", elapsed: agent?.situation === "working" ? agent.elapsed : null };
   }
-  if (state.kind === "starting") return { ...calm, state: "Starting", text: "Starting", mark };
-  if (turn.kind === "notKnown") return { ...calm, state: "Not known", text: "Not known", mark };
-  if (unseenAnswer) return { ...calm, state: "New answer", text: lastMessage ? lastText(lastMessage) : "New answer", mark, when: whenText(unseenAnswer.atMilliseconds, now) };
+  if (state.kind === "starting") return { ...calm, state: "Starting", text: "Starting", mark, face: "awake" };
+  if (turn.kind === "notKnown") return { ...calm, state: "Not known", text: "Not known", mark, face: "unknown" };
+  if (unseenAnswer) return { ...calm, state: "New answer", text: lastMessage ? lastText(lastMessage) : "New answer", mark, face: "done", when: whenText(unseenAnswer.atMilliseconds, now) };
   const [oldest] = background.kind === "known" ? background.works : [];
-  if (oldest) return { ...calm, state: "In the background", text: "In the background", elapsed: elapsedText(now - oldest.startedAtMilliseconds) };
+  if (oldest) return { ...calm, state: "In the background", text: "In the background", face: "works", elapsed: elapsedText(now - oldest.startedAtMilliseconds) };
   return rested(bot, now);
 }
 
