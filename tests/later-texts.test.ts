@@ -9,6 +9,7 @@ import { deliveryRules } from "../server/core/team/queue.ts";
 import { graceAfterStart } from "../server/core/team/room-loop.ts";
 import { userRules } from "../server/core/team/user-calls.ts";
 import { complete, deliveringWorld, failed, interrupted } from "./delivering-world.ts";
+import { changeModelOf } from "./models.ts";
 import { writeInRoom } from "./room-messages.ts";
 import { createOldTeam, rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 
@@ -251,6 +252,15 @@ test("a terminal that ended still gives a complete text, and an incomplete one e
     await world.advance(6000);
     assert.deepEqual([world.messages(), world.waits()], [expected, []]);
   }
+});
+
+test("a later text that waits still enters after a change of model", async (context) => {
+  const world = await started(context);
+  world.works.running.set(1, []);
+  world.tell(1, began("a"), reply("Passed"), complete);
+  changeModelOf(world, 1);
+  await world.advance(9000);
+  assert.deepEqual([world.messages(), world.waits()], [["Started", "Passed"], []]);
 });
 
 test("after a /clear, nothing enters and the wait ends", async (context) => {

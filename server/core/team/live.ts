@@ -5,6 +5,7 @@ import type { Terminal } from "../ports/terminals.ts";
 import type { createBotCreation } from "./bots.ts";
 import type { BackgroundFollower, BackgroundView } from "./background.ts";
 import { type BotState, isSameTerminal } from "./rules.ts";
+import type { ModelChanges, ModelView } from "./model-changes.ts";
 import type { Sessions } from "./sessions.ts";
 
 const lookInterval = 5000;
@@ -14,6 +15,7 @@ export type LiveTeamOptions = {
   readonly sessionStore: Pick<SessionStore, "bots" | "bot">;
   readonly sessions: Sessions;
   readonly background: Pick<BackgroundFollower, "viewOf">;
+  readonly models: ModelChanges;
   readonly create: ReturnType<typeof createBotCreation>;
   readonly terminals: () => readonly Terminal[];
   readonly onChange: () => void;
@@ -21,11 +23,11 @@ export type LiveTeamOptions = {
   readonly after: (milliseconds: number, run: () => void) => () => void;
 };
 
-export type LiveBot = Pick<Bot, "id" | "project" | "name" | "agent" | "folder" | "description"> & { readonly state: BotState; readonly address: string | null; readonly background: BackgroundView; readonly oldTerminal: (LeftOver & { readonly restoredAtMilliseconds: number }) | null };
+export type LiveBot = Pick<Bot, "id" | "project" | "name" | "agent" | "folder" | "description"> & { readonly state: BotState; readonly address: string | null; readonly background: BackgroundView; readonly model: ModelView; readonly oldTerminal: (LeftOver & { readonly restoredAtMilliseconds: number }) | null };
 
 export type LeftOver = { readonly address: string; readonly createdAtMilliseconds: number };
 
-export type LiveTeam = Pick<Sessions, "turnOn" | "turnOff" | "remove"> & {
+export type LiveTeam = Pick<ModelChanges, "turnOn" | "turnOff" | "remove"> & {
   readonly projects: () => readonly Project[];
   readonly bots: () => readonly LiveBot[];
   readonly leftOver: () => readonly LeftOver[];
@@ -39,7 +41,7 @@ export type LiveTeam = Pick<Sessions, "turnOn" | "turnOff" | "remove"> & {
   readonly stop: () => void;
 };
 
-export function createLiveTeam({ store, sessionStore, sessions, background, create, terminals, onChange, onBot, after }: LiveTeamOptions): LiveTeam {
+export function createLiveTeam({ store, sessionStore, sessions, background, models, create, terminals, onChange, onBot, after }: LiveTeamOptions): LiveTeam {
   const looking = new Set<number>();
   let cancel: (() => void) | null = null;
 
@@ -89,7 +91,8 @@ export function createLiveTeam({ store, sessionStore, sessions, background, crea
   function viewOf({ id, project, name, agent, folder, description }: Bot): readonly LiveBot[] {
     const terminal = terminalOf(id);
     const state = sessions.stateOf(id, terminal);
-    return state ? [{ id, project, name, agent, folder, description, state, address: terminal && formatAddress(terminal.session.address), background: background.viewOf(id, sessionStore.bot(id)?.session?.id ?? null), oldTerminal: oldTerminalOf(id) }] : [];
+    const model = models.viewOf(id);
+    return state && model ? [{ id, project, name, agent, folder, description, state, address: terminal && formatAddress(terminal.session.address), background: background.viewOf(id, sessionStore.bot(id)?.session?.id ?? null), model, oldTerminal: oldTerminalOf(id) }] : [];
   }
 
   return {
@@ -100,9 +103,9 @@ export function createLiveTeam({ store, sessionStore, sessions, background, crea
     create: tellingLater(create),
     rename: telling(store.renameBot),
     describe: telling(store.describeBot),
-    turnOn: changingBot(sessions.turnOn),
-    turnOff: changingBot(sessions.turnOff),
-    remove: changingBot(sessions.remove),
+    turnOn: changingBot(models.turnOn),
+    turnOff: changingBot(models.turnOff),
+    remove: changingBot(models.remove),
     closeLeftOver: tellingLater(async ({ address: text, createdAtMilliseconds }) => {
       const address = parseAddress(text);
       return address ? sessions.closeLeftOver({ address, createdAtMilliseconds }) : "notLeftOver";

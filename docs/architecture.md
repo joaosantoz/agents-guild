@@ -110,6 +110,7 @@ Dotted lines are the team, which comes after version 1. `development` runs only 
 | Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to begin a conversation with a chosen id and how to resume it | `droid`, `devin`, and `claude` for the team |
 | Conversations | which conversation received a message and where in it, what was written since a position, in parts, the last part and the ones before it for the page, and if a conversation exists | `claude`, `droid`, `devin` |
 | Background | the end of a conversation before its session opens, which work began and ended since a position, and the conversations created after a time. It is optional: an agent without it is shown as not known | `claude` |
+| Models | the models and efforts that an agent offers, and if the service accepts one of them. It is optional: the model of an agent without it can't change | `claude` |
 | Machines | the list, turn on, turn off, the date of deletion | `coder` |
 | Worktrees | check the base and the branch, create the worktree, and read what a task changed, only when someone asks | `git`, which runs through the port of terminals |
 | Store | the queue, the rooms, the board and the notes of the team | `node:sqlite` |
@@ -436,6 +437,48 @@ A bot has at most one live terminal, because two agents in one folder would writ
 - **A bot goes back only to its own conversation**, the one saved in its last session, and only if the file exists. The server never takes the newest conversation of the folder. When a mark is found in another conversation of the bot, as after `/clear`, that one is saved only if its message is newer than the last one known. An old mark still proves that its message arrived.
 
 Until [gate G2](plan.md#g2-messages-survive-a-stop-of-the-workspace), only Claude Code can be a bot.
+
+### Model of a bot
+
+The user chooses the model and the effort of one bot, and the server closes its Claude Code and opens it again in the same conversation with `--model` and `--effort`. Nothing is typed in the terminal, because `/model` changes the default model of the whole computer. No settings file is written. The two options go after the command of the configuration, and with Claude Code 2.1.358 the last one wins. After a choice, every opening of the bot has both, because Claude Code doesn't always keep the model of a conversation and never keeps the effort. Without a choice, the app adds nothing.
+
+```mermaid
+stateDiagram-v2
+  [*] --> waiting: the user chooses
+  waiting --> asking: the bot is stopped and nothing holds it
+  asking --> waiting: something changed, or the server stopped
+  asking --> refused: the service refuses the model
+  asking --> failed: no answer in 30 s, a limit or an error
+  asking --> closing: everything was read again
+  closing --> opening: the terminal ended
+  closing --> waiting: the terminal is still open and something changed
+  closing --> failed: still open after 30 s
+  opening --> done: the agent is ready or asks something
+  opening --> failed: not ready after 90 s, or it ended
+  waiting --> cancelled: by the user, by another choice, or by a restored copy
+```
+
+Each step is saved in `model_change` before it happens, with at most one open change for each bot. A server that starts again goes on from the saved step. A terminal that this change closed never turns the bot off, as one closed by the user does, also when `hc` closes it after the change gave up.
+
+**The model is asked first.** Claude Code opens with a model that doesn't exist, and only the first message fails. It can also answer with another model when the account has no access to the chosen one. So the server first runs `claude -p` with that model, in an empty temporary folder, without tools, hooks or instructions, and with low effort. This spends about 500 tokens. Only an answer of exactly that model accepts it. The answers 400, 403 and 404, and an answer of another model, refuse it. In both cases, and when the question fails, the bot was never stopped. This command runs in the environment of the server, so the server must find `claude` and its login there.
+
+**What holds a change** is what holds a message: an open delivery, a message in doubt, text in the box, a key in the last 2 seconds, a question or a permission in the terminal, or a turn. A pause of the team doesn't. A bot with many messages waiting may take several of them before the change finds it stopped. [Work in the background](#work-in-the-background) also holds it, because closing Claude Code ends that work. The user can accept to stop the works that the page listed, and only those: a new one holds the change again. All of this is read again right before the terminal closes. If something changed, the terminal stays open and the change waits. A server that stopped before the terminal closed, or an `hc` that didn't close it, makes the server read everything again before each new try. A good answer about the model is kept for 5 minutes, so the wait doesn't ask again each time.
+
+**No message is lost.** From `asking` until the end, the queue starts no delivery to that bot. The step and the start of a delivery are transactions that exclude each other. A message written in the meantime waits and goes once to the new terminal. `hc kill` takes no condition, so text that the user types in the terminal between the last reading and the end of Claude Code is lost.
+
+**When the new terminal doesn't get ready,** the previous choice comes back in the same transaction that ends the change, and the bot opens again with it. The opening of a change doesn't count in the 3 openings in 10 minutes, and after a change the bot can always open once more. Before the server gives up, it reads the terminal from `hc`, because its own list can be old. The 90 seconds begin again when the server starts.
+
+**A bot that is off** keeps the choice until it is turned on, and the model is asked then. If it is refused, the bot opens with the one before.
+
+**Undo is another change,** to the model from before the last one that finished. It exists only when that model was known and is in the list, and it never stops a work. An undo made while another change waits takes its place.
+
+The model in use comes from the last answer in the conversation, read together with the work in the background. Before the first answer the app knows only what it chose. The answers of subagents don't count. The page can say that the user changed the model in the terminal, but only after the bot answers with it.
+
+- **The list is written in the adapter,** with full names. With an alias, an answer of another model of the same family would look right. A new model needs a new version of the app.
+- **A smaller window isn't noticed.** All the models in the list are documented with 1 million tokens. If one accepts less because of a setting of the computer, Claude Code compacts a long conversation by itself, and the app doesn't warn.
+- **The first answer after a new model reads the whole conversation without the cache,** [as documented](https://code.claude.com/docs/en/prompt-caching). It can cost more.
+- **No bot can change a model.** The socket of the command has no such action, also for a bot that manages the board.
+- **Droid and Devin aren't supported,** and the state of their bots says so.
 
 ## Queue of the team
 
@@ -1351,6 +1394,9 @@ erDiagram
   BOT |o--o{ NOTE : "writes or removes"
   BOT ||--o{ SESSION : "runs in"
   SESSION ||--o| BACKGROUND : "has its work in"
+  BOT ||--o{ MODEL_CHANGE : "has its model changed by"
+  MODEL_CHANGE |o--o{ MODEL_CHANGE : undoes
+  MODEL_CHANGE |o--o{ SESSION : "closes or opens"
   BOT ||--o{ USAGE_FILE : "spends tokens in"
   USAGE_FILE ||--o{ USAGE_DAY : "is summed in"
   BOT ||--o| USAGE_READING : "was last read in"
@@ -1413,6 +1459,8 @@ erDiagram
     text description "how the other bots see it"
     int removed_ms
     int went_on_ms "failures after it count"
+    text model "chosen by the user, null without a choice"
+    text effort "chosen with the model"
   }
   SESSION {
     int id PK
@@ -1422,7 +1470,32 @@ erDiagram
     text conversation
     text held "why its box can't be trusted"
     text instructions_hash "AGENTS.md when the agent started"
+    text used_model "of the last answer"
+    text used_effort "of the last answer"
+    int model_change FK "that opened it"
     int ended_ms
+  }
+  MODEL_CHANGE {
+    int id PK
+    int bot FK
+    text request "of the page, unique"
+    int undoes FK "the change that it undoes"
+    text model
+    text effort
+    text from_model "in use before, null when it isn't known"
+    text from_effort
+    text chosen_model "the choice before, which a failure gives back"
+    text chosen_effort
+    text accepts "if it may stop work"
+    text works "that the user accepted to stop"
+    text state
+    int answered_ms "when the service accepted it"
+    int closes FK "session that it closes"
+    int opens FK "session that it opens"
+    text reason "of a failure"
+    text words "of the agent, up to 200 characters"
+    int ended_ms
+    int hidden_ms "closed by the user on the page"
   }
   BACKGROUND {
     int session PK
@@ -1728,7 +1801,7 @@ After a good copy of today, the server deletes the daily copies of the same team
 
 To go back to a copy, stop the server, move `team.db`, `team.db-wal` and `team.db-shm` out of the folder, and put the copy there with the name `team.db`. For a copy made before a migration, start the older version of the app. What was written after the copy isn't in it.
 
-**When a copy is put back,** what was waiting in it may have gone out already, and the next ids repeat. Every copy has a mark. A server that opens one gives the team a new id, ends the sessions and cancels what was waiting, with the reason. What was being sent becomes unconfirmed. The [runs](#runs) that hadn't ended are cancelled, and so are all their messages.
+**When a copy is put back,** what was waiting in it may have gone out already, and the next ids repeat. Every copy has a mark. A server that opens one gives the team a new id, ends the sessions and cancels what was waiting, with the reason. A [change of model](#model-of-a-bot) that was open is cancelled too. What was being sent becomes unconfirmed. The [runs](#runs) that hadn't ended are cancelled, and so are all their messages.
 
 The same transaction saves the restore: its time, the deliveries that it cancelled and the ones that it left in doubt. A delivery that was already in doubt when the copy was made isn't part of it. The migrations run before, so a copy of an older version is saved the same way, and if the server stops between the two, the next start does it. Restores made before this list existed aren't in it.
 

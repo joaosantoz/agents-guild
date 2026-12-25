@@ -13,16 +13,18 @@ type OpeningRefusal = Exclude<Awaited<ReturnType<LiveTeam["turnOn"]>>["kind"], "
 
 const longestName = 100;
 const mostReceivers = 100;
-const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const wholeNumber = /^[1-9]\d{0,14}$/;
+export const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+export const wholeNumber = /^[1-9]\d{0,14}$/;
 const done: Answer = { status: 204 };
-const botNotFound = failure(404, "bot_not_found", "This bot doesn't exist anymore.");
+export const botNotFound = failure(404, "bot_not_found", "This bot doesn't exist anymore.");
 const nameTaken = failure(409, "name_taken", "Another bot of this project has this name.");
 const invalidName = failure(400, "invalid_name", "This name can't be used. It can have up to 50 characters, without spaces or signs that a command would read, and it can't be user, app, list or cancel.");
 const nameOfUser = failure(409, "name_of_user", "This is the name that calls you, so a bot can't have it. The name is team.user in the configuration.");
 const descriptionTooLong = failure(400, "description_too_long", "The description has more than 300 characters.");
 const beingRemoved = failure(409, "being_removed", "This bot is being removed.");
 const terminalsUnavailable = failure(503, "terminals_unavailable", "The terminals didn't answer. Look at the state of the bot before you try again.");
+
+export const modelChanging = failure(409, "model_changing", "The model of this bot is being changed. Wait for its end.");
 
 const deliveryNotFound = failure(404, "delivery_not_found", "This message doesn't exist.");
 const notTrying = failure(409, "not_trying", "This message isn't waiting for another try.");
@@ -52,6 +54,7 @@ const creationRefusals: Refusals<CreationRefusal> = {
 
 const openingRefusals: Refusals<OpeningRefusal> = {
   notFound: botNotFound,
+  modelChanging,
   alreadyOn: done,
   beingRemoved,
   stillClosing: failure(409, "still_closing", "The last terminal of this bot is still closing. Try again in a moment."),
@@ -187,9 +190,10 @@ export function teamRoutes(team: LiveTeam, queue: TeamQueue): readonly Route[] {
       return typeof description === "string" ? { described: done, descriptionTooLong, notFound: botNotFound }[team.describe(id, description)] : failures.invalidBody;
     }),
     botRoute("start", (id) => turnOn(team, id)),
-    botRoute("stop", async (id) => ({ turnedOff: { status: 202 }, notFound: botNotFound, beingRemoved })[await team.turnOff(id)]),
+    botRoute("stop", async (id) => ({ turnedOff: { status: 202 }, notFound: botNotFound, beingRemoved, modelChanging })[await team.turnOff(id)]),
     botRoute("remove", async (id) => {
       const result = await team.remove(id);
+      if (result === "modelChanging") return modelChanging;
       return result === "notFound" ? botNotFound : { status: 202, body: { isRemoved: result === "removed" } satisfies RemovalAnswer };
     }),
     botRoute("box-is-empty", (id, body) => {

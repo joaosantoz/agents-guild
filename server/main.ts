@@ -4,6 +4,7 @@ import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createClaude } from "./adapters/claude/agent.ts";
 import { createClaudeBackground } from "./adapters/claude/background.ts";
+import { createClaudeModels } from "./adapters/claude/models.ts";
 import { createClaudeRest } from "./adapters/claude/rest.ts";
 import { createClaudeConversations } from "./adapters/claude/conversations.ts";
 import { createMachines } from "./adapters/coder/machines.ts";
@@ -23,6 +24,7 @@ import { type BackgroundFollower, followBackground } from "./core/team/backgroun
 import { announced, createBoardPage } from "./core/team/board-page.ts";
 import { createBotCreation } from "./core/team/bots.ts";
 import { createTeamCommand } from "./core/team/command.ts";
+import { createModelChanges, type ModelChanges } from "./core/team/model-changes.ts";
 import { createMessages } from "./core/messages/messages.ts";
 import { deliveryRules } from "./core/team/queue.ts";
 import { isSameTerminal } from "./core/team/rules.ts";
@@ -66,6 +68,7 @@ import { createCardChecks } from "./core/team/card-checks.ts";
 import { createCheckRuns, type CheckRuns } from "./core/team/check-runs.ts";
 import { checkRoutes } from "./http/checks.ts";
 import { boardRoutes } from "./http/board.ts";
+import { modelRoutes } from "./http/models.ts";
 import { usageRoute } from "./http/usage.ts";
 import { createClaudeLimits } from "./adapters/claude/limits.ts";
 import { createClaudeUsage } from "./adapters/claude/usage.ts";
@@ -99,7 +102,7 @@ type TeamParts = {
   readonly onChange: () => void;
 };
 export type Development = { readonly token: string; readonly onListening: (port: number) => void };
-type RunningTeam = { readonly rooms: RoomLoop; readonly live: LiveTeam; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
+type RunningTeam = { readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
 
 const teamKind = "claude";
 const adapters = new Map<string, (command: readonly string[]) => Agent>([
@@ -176,7 +179,7 @@ function programsOf(configured: readonly ConfiguredAgent[]): Programs {
   const conversations = createClaudeConversations(homedir());
   const background = createClaudeBackground(homedir());
   const rest = createClaudeRest(homedir());
-  return new Map(configured.filter(({ kind }) => kind === teamKind).map(({ entry, command }) => [entry, { agent: createClaude(command), conversations, background, rest }]));
+  return new Map(configured.filter(({ kind }) => kind === teamKind).map(({ entry, command }) => [entry, { agent: createClaude(command), conversations, background, rest, models: createClaudeModels(command, process.env) }]));
 }
 
 function usageSourcesOf(configured: readonly ConfiguredAgent[]): Parameters<typeof createUsageReader>[0]["sources"] {
@@ -190,7 +193,7 @@ function createTeam({ folder, team, checkRunner, terminals, agents, programs, li
     delivering.look(bot);
     onChange();
   }, onError: (bot, error) => writeLog(`The work in the background of the bot ${bot} isn't known: ${problemOf(error)}`) });
-  const sessions = createSessions({ background, team: team.id, oldTeams: team.oldTeams, store: team.store, sessions: team.sessions, terminals, folders, agents, programs, now: Date.now, newConversation: randomUUID });
+  const sessions = createSessions({ background, models: team.models, team: team.id, oldTeams: team.oldTeams, store: team.store, sessions: team.sessions, terminals, folders, agents, programs, now: Date.now, newConversation: randomUUID });
   const create = createBotCreation({ store: team.store, sessions: team.sessions, folders, programs, instructionsOf: (name) => `# ${name}\n\n${commandInstructions(name, commandFileOf(folder))}`, now: Date.now });
   const rooms: RoomLoop = createRoomLoop({
     store: team.roomTurns, isPaused: () => team.queue.paused() !== null, bot: team.sessions.bot, terminals: live, isConnected, isAtRest: background.isAtRest, now: Date.now, after,
@@ -218,13 +221,15 @@ function createTeam({ folder, team, checkRunner, terminals, agents, programs, li
     onChange,
   });
   const queue = createTeamQueue({ sight, sessions: team.sessions, queue: team.queue, delivering, terminals: live, release: messages.release, onChange, now: Date.now, newRun: () => randomBytes(4).toString("hex"), after });
+  const models = createModelChanges({ models: team.models, sessions: team.sessions, live: sessions, programs, background, terminals, listed: live, boxOf: messages.boxOf, now: Date.now, after, onChange, onSettled: delivering.look, onError: (bot, error) => writeLog(`The change of model of the bot ${bot} tries again: ${problemOf(error)}`) });
   const checkRuns = createCheckRuns({ store: team.board, runner: checkRunner, now: Date.now, after, onChange: () => queue.changed(), onError: (error) => writeLog(`A Check of a card had a problem: ${problemOf(error)}`) });
   return {
     rooms,
     checkRuns,
     background,
+    models,
     enterProof: createEnterProof({ sessions: team.sessions, background, now: Date.now, after }),
-    live: createLiveTeam({ background, store: team.store, sessionStore: team.sessions, sessions, create, terminals: live, onChange, onBot: delivering.look, after }), delivering, queue,
+    live: createLiveTeam({ background, models, store: team.store, sessionStore: team.sessions, sessions, create, terminals: live, onChange, onBot: delivering.look, after }), delivering, queue,
     laterTexts: followLaterTexts({ store: team.laterTexts, sessions: team.sessions, programs, background, terminals: live, isConnected, now: Date.now, after, onSettled: queue.changed, onError: (bot, error) => writeLog(`The later texts of the bot ${bot} weren't read: ${problemOf(error)}`) }),
     results: followResults({ store: team.board, sessions: team.sessions, programs, background, terminals: live, isConnected, now: Date.now, after, onSettled: () => {
       queue.changed();
@@ -312,7 +317,7 @@ async function start(path: string, development: Development | null): Promise<voi
     port: development ? 0 : configuration.port,
     access,
     page,
-    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? teamRoutes(runningTeam.live, runningTeam.queue) : []), ...(restores ? restoreRoutes(restores) : []), ...(inbox ? inboxRoutes(inbox) : []), ...(checks && runningTeam ? checkRoutes(checks, runningTeam.checkRuns) : []), ...(boardPage ? boardRoutes(boardPage) : []), ...(notesPage ? noteRoutes(notesPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : []), ...(search ? searchRoutes(search) : []), ...(usage ? [usageRoute(usage)] : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
+    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? [...teamRoutes(runningTeam.live, runningTeam.queue), ...modelRoutes(runningTeam.models)] : []), ...(restores ? restoreRoutes(restores) : []), ...(inbox ? inboxRoutes(inbox) : []), ...(checks && runningTeam ? checkRoutes(checks, runningTeam.checkRuns) : []), ...(boardPage ? boardRoutes(boardPage) : []), ...(notesPage ? noteRoutes(notesPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : []), ...(search ? searchRoutes(search) : []), ...(usage ? [usageRoute(usage)] : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
     sockets: [source.route, attached.route],
     log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
   }).catch((error: unknown) => {
@@ -339,6 +344,7 @@ async function start(path: string, development: Development | null): Promise<voi
     teamMessageSaved = runningTeam.delivering.lookAtNew;
     runningTeam.live.start();
     runningTeam.background.start();
+    runningTeam.models.start();
     runningTeam.laterTexts.start();
     runningTeam.results.start();
     runningTeam.checkRuns.look();
@@ -357,6 +363,7 @@ async function start(path: string, development: Development | null): Promise<voi
     usageReader?.stop();
     runningTeam?.rooms.stop();
     runningTeam?.live.stop();
+    runningTeam?.models.stop();
     runningTeam?.background.stop();
     runningTeam?.laterTexts.stop();
     runningTeam?.results.stop();
