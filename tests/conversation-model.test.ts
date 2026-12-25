@@ -125,7 +125,7 @@ test("a bot without a conversation is asked again from the start", async () => {
 });
 
 const from = (entry: ConversationEntry) => said(entry)?.from;
-const said = (entry: ConversationEntry) => shownOf([entry], "maple").find((shown) => shown.kind === "said");
+const said = (entry: ConversationEntry) => shownOf([entry], "maple", 0).find((shown) => shown.kind === "said");
 const common = { id: "1", atMilliseconds: 0, text: "t", cutFrom: null };
 const message = { kind: "message", ...common, delivery: 1, message: 1, quote: null, state: "finished", author: { kind: "user" } } as const;
 
@@ -158,7 +158,7 @@ test("a message says its state until it is finished", () => {
 const step = (id: string): ConversationEntry => ({ kind: "step", id, atMilliseconds: 0, title: id });
 
 test("steps one after the other are one closed group", () => {
-  const groups = shownOf([step("a"), step("b"), reply("r"), step("c")], "maple");
+  const groups = shownOf([step("a"), step("b"), reply("r"), step("c")], "maple", 0);
   assert.deepEqual(groups.map((group) => (group.kind === "steps" ? group.titles.map(({ title }) => title) : group.id)), [["a", "b"], "r", ["c"]]);
 });
 

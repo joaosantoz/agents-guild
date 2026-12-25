@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { keepSame } from "../same.ts";
+import { limitedCards } from "../limits/text.ts";
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from "vue";
 import type { CardLabel } from "../../contract/board.ts";
 import type { TeamState, TeamView } from "../../contract/team.ts";
@@ -15,7 +17,7 @@ import { boardRequests } from "./requests.ts";
 import { focusWork } from "./open-dialog.ts";
 import { changeAnchor } from "./text.ts";
 
-const { team, project: chosenProject, mark, ask, isShown, wanted } = defineProps<{ readonly team: NonNullable<TeamState>; readonly project: number | null; readonly mark: string | null; readonly ask: Ask; readonly isShown: boolean; readonly wanted: { readonly project: number; readonly number: number; readonly comment?: number | null; readonly isToAnswer?: boolean; readonly isLast: () => boolean } | null }>();
+const { team, project: chosenProject, mark, ask, isShown, isConnected, wanted } = defineProps<{ readonly team: NonNullable<TeamState>; readonly project: number | null; readonly mark: string | null; readonly ask: Ask; readonly isShown: boolean; readonly isConnected: boolean; readonly wanted: { readonly project: number; readonly number: number; readonly comment?: number | null; readonly isToAnswer?: boolean; readonly isLast: () => boolean } | null }>();
 const emit = defineEmits<{ openCard: [label: CardLabel] }>();
 
 const requests = boardRequests(ask);
@@ -34,6 +36,8 @@ const projects = computed(() => known.value?.projects ?? []);
 const candidate = shallowRef<{ readonly id: number; readonly name: string } | null>(null);
 
 const bots = computed(() => (known.value?.bots ?? []).filter((bot) => bot.project === project.value));
+// The state comes whole many times a second, and the cards are drawn again only when this changes.
+const limited = computed((before?: ReadonlyMap<number, string>) => keepSame(before, known.value ? limitedCards(known.value, project.value) : new Map()));
 const prefix = computed(() => projects.value.find(({ id }) => id === project.value)?.cardPrefix ?? "");
 const botName = (id: number) => known.value?.bots.find((bot) => bot.id === id)?.name ?? "a removed bot";
 
@@ -83,7 +87,7 @@ watch(() => wanted, (card) => {
     <template v-if="list">
       <p v-if="!list.lines.length" class="empty">This project has no cards.</p>
       <p v-if="moveProblem" class="problem" role="alert">{{ moveProblem }}</p>
-      <BoardColumns ref="columns" :key="project ?? 0" :model="model" :list="list" :epics="epics" :prefix="prefix" :bots="bots" :bot-name="botName" />
+      <BoardColumns ref="columns" :key="project ?? 0" :model="model" :list="list" :epics="epics" :prefix="prefix" :bots="bots" :bot-name="botName" :limited="limited" />
       <fieldset v-if="bots.length" class="managers">
         <legend>Who manages the board</legend>
         <label v-for="bot in bots" :key="bot.id" class="check">
@@ -95,7 +99,7 @@ watch(() => wanted, (card) => {
     <div v-else-if="project !== null && !listProblem" class="shapes" aria-hidden="true">
       <div v-for="column in 4" :key="column"><span></span><span></span></div>
     </div>
-    <OpenedCard v-if="known" :queue="known.queue" :ask="ask" :model="model" :prefix="prefix" :prefixes="prefixes" :bots="bots" :epics="epics" :bot-name="botName" @open-card="(label) => emit('openCard', label)" />
+    <OpenedCard v-if="known" :queue="known.queue" :is-connected="isConnected" :ask="ask" :model="model" :prefix="prefix" :prefixes="prefixes" :bots="bots" :epics="epics" :bot-name="botName" @open-card="(label) => emit('openCard', label)" />
     <EpicsDialog v-if="isListingEpics && project !== null" :key="project" :project="project" :requests="requests" :epics="epics" :refresh="model.refresh" @show="columns?.showEpic($event)" @close="isListingEpics = false" />
     <NewCardDialog v-if="isCreating" :model="model" :bots="bots" :epics="epics" @close="isCreating = false" />
     <ConfirmDialog

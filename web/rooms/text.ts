@@ -26,7 +26,8 @@ const quoted = ({ reason, detail }: Pick<RoomCallView, "reason" | "detail">): st
 
 export type CallLine = { readonly text: string; readonly action: "callAgain" | "call" | null };
 
-export function callLine(call: RoomCallView): CallLine {
+export function callLine(call: RoomCallView, limit?: string): CallLine {
+  if (limit) return { text: limit, action: null };
   if (call.kind === "over the limit" && call.delivery === null) return { text: `${call.name} wasn't called: the bots called each other too many times in a row.`, action: "call" };
   const why = quoted(call);
   const state = call.state === null ? "called" : states[call.state];

@@ -3,6 +3,7 @@ import type { WaitReason } from "../../contract/queue.ts";
 import type { BotView } from "../../contract/team.ts";
 import type { BotState, CardWork, CheckState, EndState, LineWork, RunMessage, WaitState, Work } from "../../contract/work.ts";
 import { elapsedText } from "../agents/rows.ts";
+import type { LimitedMessage } from "../limits/text.ts";
 import { lineOf, type WorkLine } from "../team/background.ts";
 import { timeText, waitText } from "../team/queue-text.ts";
 import { botText } from "../team/text.ts";
@@ -119,7 +120,8 @@ export function statusOf(work: BotWork, waitsBecause: WaitReason | null, now: nu
   }
 }
 
-export function statusOfCard(work: CardWork | null, waitsBecause: WaitReason | null, now: number): Status | null {
+export function statusOfCard(work: CardWork | null, waitsBecause: WaitReason | null, now: number, limited: LimitedMessage | null = null): Status | null {
+  if (limited) return { text: limited.state, tone: "waits", time: null, said: null, isFromBot: false, works: [], notes: limited.note === null ? [] : [limited.note] };
   const ofBot = workOfBot(work);
   const status = ofBot && statusOf(ofBot, waitsBecause, now);
   return status && work?.kind === "afterFailedCheck" && work.now.kind === "waitsForBot" ? { ...status, text: "Check failed, waits for the bot" } : status;

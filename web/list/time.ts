@@ -18,3 +18,11 @@ export function whenText(milliseconds: number, now: number): string {
   const day = dayText(milliseconds, now);
   return day === "Today" ? hourText(milliseconds) : day;
 }
+
+const unbroken = (text: string): string => text.replaceAll(" ", "\u00a0");
+const dateText = (milliseconds: number): string => new Date(milliseconds).toLocaleDateString("en", { month: "short", day: "numeric" });
+
+// For a moment that can be of another day, also one that comes. It never goes over two lines.
+export const momentText = (milliseconds: number, now: number): string => unbroken(midnight(milliseconds) === midnight(now) ? hourText(milliseconds) : `${dateText(milliseconds)}, ${hourText(milliseconds)}`);
+
+export const atText = (milliseconds: number, now: number): string => unbroken(midnight(milliseconds) === midnight(now) ? `at ${hourText(milliseconds)}` : `at ${hourText(milliseconds)} on ${dateText(milliseconds)}`);
