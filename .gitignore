@@ -2,3 +2,4 @@ node_modules/
 dist/
 .local/
 docs/probes/remote/hc
+page-tests/test-results/

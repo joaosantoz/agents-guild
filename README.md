@@ -241,6 +241,17 @@ npm run check
 
 `check` runs the types, the lint, the build of the page and the tests, each of which is also a script of its own. `npm test` builds the page first. The tests use a false `hc` and a false `coder`. If `hc` is installed, some also run with the real one, in a private session with its own temporary home folder, so your terminals aren't touched. The tests also compare the imports between the folders with the [diagram of the modules](docs/architecture.md#modules) and the [table of packages](docs/architecture.md#libraries). To allow a new import between modules or a new package, change the document first.
 
+The main paths of the page have tests of their own in `page-tests/`, with [Playwright](https://playwright.dev) and the real server over a false `hc`. GitHub runs them in each pull request. They have their own `package.json`, so `npm ci` doesn't install Playwright. To run them on your computer, after `npm ci` and `npm run build`:
+
+```sh
+cd page-tests
+npm ci
+npx playwright install --only-shell chromium
+npm test
+```
+
+This Chromium has no window. When a test fails, `npx playwright show-trace` opens the file that Playwright names and shows each step.
+
 To see your changes in the open page, run `npm run dev` in the place of `npm start`. It uses the same configuration, or the one that you give, as in `npm run dev -- /path/config.json`. The address that it prints works until you press Ctrl+C.
 
 - A change in `web/` appears without a reload when Vue allows it.
