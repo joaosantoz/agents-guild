@@ -5,13 +5,14 @@ import type { BotView } from "../../../contract/team.ts";
 import type { Ask } from "../../connection.ts";
 import type { Sent } from "../requests.ts";
 import { modelRequests } from "./requests.ts";
-import { changeLine, type LineAction, usedText } from "./texts.ts";
+import { changeLine, type LineAction, partsOf, usedText } from "./texts.ts";
 
 const { bot, model, now, ask } = defineProps<{ readonly bot: BotView; readonly model: BotModel; readonly now: number; readonly ask: Ask }>();
 const emit = defineEmits<{ choose: [wanted: ModelAndEffort | null]; ended: [] }>();
 
 const requests = modelRequests((path, body) => ask(path, body), () => crypto.randomUUID());
 const line = computed(() => changeLine(bot, model, now));
+const parts = computed(() => (line.value && model.change ? partsOf(line.value.text, model.change) : []));
 const isSending = ref(false);
 const refused = shallowRef<{ readonly change: number; readonly message: string; readonly isTooLate: boolean } | null>(null);
 const problem = computed(() => {
@@ -51,7 +52,7 @@ function act(action: LineAction): void {
 
 <template>
   <div v-if="line" :class="['change', line.tone]">
-    <p role="status">{{ line.text }}</p>
+    <p role="status"><template v-for="(part, index) in parts" :key="index"><span v-if="part.isName" class="part">{{ part.text }}</span><template v-else>{{ part.text }}</template></template></p>
     <button v-for="action in line.actions" :key="action" type="button" class="link" :disabled="isSending" :aria-label="labels[action]()" @click="act(action)">{{ names[action] }}</button>
   </div>
   <p v-if="problem" class="problem" role="alert">{{ problem }}</p>

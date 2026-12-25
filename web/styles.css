@@ -362,8 +362,9 @@ button.danger {
   display: inline;
 }
 
+.change p,
 .change .link {
-  margin-left: 10px;
+  margin-right: 10px;
 }
 
 .change.active {
@@ -594,10 +595,6 @@ dialog .actions {
 @media (max-width: 560px) {
   .change p {
     display: block;
-  }
-
-  .change .link {
-    margin: 0 10px 0 0;
   }
 
   .background {

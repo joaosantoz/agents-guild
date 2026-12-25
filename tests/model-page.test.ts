@@ -5,7 +5,7 @@ import type { BackgroundView, BotView } from "../contract/team.ts";
 import { entriesOf, firstChoice, hasUnknownEffort, lostModel, verdictOf, withModel } from "../web/team/model/choice.ts";
 import { hasUnseenWork, mayCostMore, planOf } from "../web/team/model/plan.ts";
 import { modelRequests, readModels } from "../web/team/model/requests.ts";
-import { changeLine, listedText, presentText } from "../web/team/model/texts.ts";
+import { changeLine, listedText, partsOf, presentText } from "../web/team/model/texts.ts";
 
 const now = new Date(2026, 11, 25, 12, 0).getTime();
 const at = new Date(2026, 11, 25, 10, 42).getTime();
@@ -46,6 +46,13 @@ test("a change that waits says for what, and only the work in the background can
   assert.deepEqual(all.filter((one) => waiting(one)?.actions.includes("changeNow")), ["background", "backgroundNotKnown"]);
   assert.equal(waiting("backgroundNotKnown")?.tone, "review");
   assert.deepEqual(lineOf({ kind: "changing" })?.actions, []);
+});
+
+test("the names of the models in the line are whole parts, and the text stays the same", () => {
+  const change = { id: 7, to: { model: "reed-2-long", effort: "low" }, from: reed, kind: "changing" } as const;
+  const text = "Not changed to reed-2-long, low effort. maple still uses reed-2, high effort.";
+  const parts = partsOf(text, change);
+  assert.deepEqual([parts.filter(({ isName }) => isName).map((part) => part.text), parts.map((part) => part.text).join("")], [["reed-2-long,", "reed-2,"], text]);
 });
 
 test("a change that was done says its hour, if an answer confirmed it, and has Undo only with one before", () => {

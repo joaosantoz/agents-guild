@@ -31,6 +31,15 @@ const failures: Readonly<Record<Failure, (agent: string) => string>> = {
 
 export const usedText = ({ model, effort }: ModelAndEffort): string => `${model}, ${effort === null ? "effort not known" : `${effort} effort`}`;
 
+export type Part = { readonly text: string; readonly isName: boolean };
+
+// A name goes to the next line whole, with the comma after it.
+export function partsOf(text: string, { to, from }: ModelChange): readonly Part[] {
+  const names = [to.model, ...(from ? [from.model] : [])];
+  const pieces = names.reduce<readonly string[]>((parts, name) => parts.flatMap((part) => (names.includes(part.replace(/,$/, "")) ? [part] : part.replaceAll(`${name},`, `\n${name},\n`).split("\n"))), [text]);
+  return pieces.filter(Boolean).map((piece) => ({ text: piece, isName: names.includes(piece.replace(/,$/, "")) }));
+}
+
 const isForStart = ({ change }: BotModel) => change?.kind === "waiting" && change.waitsFor === "start";
 
 // The new model of a bot that is off is already in the line of the change, so the list keeps the one before.
