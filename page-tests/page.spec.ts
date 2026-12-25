@@ -886,6 +886,16 @@ test("the model of a bot is changed and undone, and a work is stopped only after
   await expect(dialog.getByText("tests", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(link).toBeFocused();
+
+  // The line leaves the conversation when the change is done, and what the user opened from it stays.
+  show({ model: modelOf({ case: { kind: "waits", waitsFor: "background" }, change: { id: 8, to: moss, from: reed, kind: "waiting", waitsFor: "background", askedAtMilliseconds: Date.now() } }) });
+  await conversationOf(page, "maple").getByRole("button", { name: "Change now… the model of maple" }).click();
+  await expect(dialog).toBeVisible();
+  show({ model: done });
+  await expect(conversationOf(page, "maple").getByText(/^Change[sd] to /)).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(link).toBeFocused();
 });
 
 test("a bot goes on in the same conversation with another model, a refused one changes nothing, and Undo returns", async ({ page, team }) => {
