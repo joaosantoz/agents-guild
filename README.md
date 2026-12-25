@@ -182,6 +182,22 @@ To approve a card you have to see the text that you are approving. Save or drop 
 
 What you type and don't save stays while the page is open. A reload loses it.
 
+## Starting a card
+
+Open a card that has a bot and press `Start`. The bot receives the title, the details, "done when" and the comments, and the card goes to Doing. Start also approves the texts, so if they or the comments changed while the card was open, the page asks you to read them first. A card that is fixed in its place is let go.
+
+The section `Work` of the open card says what happens, and the card in its column has the same in one line. If the bot is busy, the card waits, and `Cancel` puts it back where it was. After the bot receives it, what you change on the card doesn't reach the bot until the next start.
+
+The bot ends with a result:
+
+- **Done:** the card goes to Done with the text of the bot. `Send back…` starts it again with what is missing.
+- **Not finished:** the card stays in Doing with the reason. `Try again` sends it once more, with the comments that you added.
+- **A question to you:** it appears in the card and in the [Inbox](#inbox). `Send answer` goes on with the same work. If the bot sends a newer result before you answer, you can't answer until its turn ends, and your text stays in the field.
+
+If the turn of the bot ends without a result, the app waits for its work in the background for up to one hour and then asks the bot for the result. After a second turn without one, the app asks you.
+
+You can move a card while its bot works. The card stays where you put it, and the result still appears in it. If you move a card that has a question to you, the question closes. The bot of a card can't change while it works.
+
 ## Search
 
 In a server with a team, the `Search` button opens a popup that searches the bots, rooms, messages, cards and comments of one project. It starts with the project that you see, and a result of another project changes the page to that one. On a Mac, `⌘K` opens it too, also from a terminal. On other systems it is `Ctrl+K`, except in a terminal, where the key goes to the program. The shortcut does nothing while another dialog is open.

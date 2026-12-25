@@ -13,7 +13,7 @@ import OpenedCard from "./OpenedCard.vue";
 import { boardRequests } from "./requests.ts";
 import { changeAnchor } from "./text.ts";
 
-const { team, project: chosenProject, mark, ask, isShown, wanted } = defineProps<{ readonly team: NonNullable<TeamState>; readonly project: number | null; readonly mark: string | null; readonly ask: Ask; readonly isShown: boolean; readonly wanted: { readonly project: number; readonly number: number; readonly comment?: number | null; readonly isLast: () => boolean } | null }>();
+const { team, project: chosenProject, mark, ask, isShown, wanted } = defineProps<{ readonly team: NonNullable<TeamState>; readonly project: number | null; readonly mark: string | null; readonly ask: Ask; readonly isShown: boolean; readonly wanted: { readonly project: number; readonly number: number; readonly comment?: number | null; readonly isToAnswer?: boolean; readonly isLast: () => boolean } | null }>();
 const emit = defineEmits<{ openCard: [label: CardLabel] }>();
 
 const requests = boardRequests(ask);
@@ -48,10 +48,11 @@ function give(): void {
   candidate.value = null;
 }
 
-async function openWanted(card: { readonly project: number; readonly number: number; readonly comment?: number | null; readonly isLast: () => boolean }): Promise<void> {
+async function openWanted(card: { readonly project: number; readonly number: number; readonly comment?: number | null; readonly isToAnswer?: boolean; readonly isLast: () => boolean }): Promise<void> {
   await model.follow(card.project, card.number, card.isLast);
-  if (!card.comment) return;
   await nextTick();
+  if (card.isToAnswer) document.getElementById("work-answer")?.focus();
+  if (!card.comment) return;
   document.getElementById(changeAnchor("change", card.comment))?.scrollIntoView({ block: "center" });
 }
 
@@ -88,7 +89,7 @@ watch(() => wanted, (card) => {
         </label>
       </fieldset>
     </template>
-    <OpenedCard :model="model" :prefix="prefix" :prefixes="prefixes" :bots="bots" :epics="epics" :bot-name="botName" @open-card="(label) => emit('openCard', label)" />
+    <OpenedCard v-if="known" :queue="known.queue" :ask="ask" :model="model" :prefix="prefix" :prefixes="prefixes" :bots="bots" :epics="epics" :bot-name="botName" @open-card="(label) => emit('openCard', label)" />
     <EpicsDialog v-if="isListingEpics && project !== null" :key="project" :project="project" :requests="requests" :epics="epics" :refresh="model.refresh" @show="columns?.showEpic($event)" @close="isListingEpics = false" />
     <NewCardDialog v-if="isCreating" :model="model" :bots="bots" :epics="epics" @close="isCreating = false" />
     <ConfirmDialog

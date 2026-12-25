@@ -1,0 +1,218 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { CardAnswer, CardChangeView, CardDetailsView } from "../contract/board.ts";
+import type { BotView } from "../contract/team.ts";
+import type { CardWork, LineWork } from "../contract/work.ts";
+import { createBoardModel } from "../web/board/model.ts";
+import type { BoardRequests, Sent } from "../web/board/requests.ts";
+import { reasonOf } from "../web/board/text.ts";
+import { changeBotText, lineText, obstacleOf, questionOf, removalText, startNotes, statusOf, stepOf, workOfBot } from "../web/board/work.ts";
+import { noModel, nothingSaid } from "./models.ts";
+
+const minute = 60_000;
+const now = new Date(2026, 4, 6, 14, 32).getTime();
+const by = { run: 3, delivery: 9, bot: { id: 1, name: "maple", isRemoved: false } } as const;
+const works = [{ kind: "command", name: "npm test", startedAtMilliseconds: now - 2 * minute }, { kind: "subagent", name: null, startedAtMilliseconds: now - minute }] as const;
+const ended = { endedAtMilliseconds: now } as const;
+const asks = { ...by, kind: "needsUser", sinceMilliseconds: now, question: 5, text: "Red?", hasNewerResult: false } as const;
+const waits = { ...by, kind: "waitsForBot", canCancel: true } as const;
+const working = { ...by, kind: "working", sinceMilliseconds: now - 12 * minute } as const;
+const finished = { ...by, kind: "done", result: "It works", ...ended } as const;
+const failed = { ...by, kind: "failed", reason: "the agent ended", ...ended } as const;
+const removed = { ...by, bot: { ...by.bot, isRemoved: true }, kind: "interrupted", reason: "bot removed", wasBotRemoved: true, ...ended } as const;
+const card = (changes: Partial<CardDetailsView> = {}): CardDetailsView => ({ project: 1, number: 1, title: "a", details: "", doneWhen: "", place: "doing", isFixed: false, priority: null, kind: null, bot: 1, createdBy: null, ideaOf: null, epic: null, version: 1, approval: null, ...changes });
+const bot = (state: BotView["state"] = { kind: "ready" }): BotView => ({ id: 1, project: 1, name: "maple", agent: "claude", folder: "/fake", description: "", state, address: null, background: { kind: "notKnown" }, model: noModel, ...nothingSaid, oldTerminal: null });
+const line = (id: number, changes: Partial<CardChangeView> = {}): CardChangeView => ({ source: "change", id, author: { kind: "bot", bot: 1 }, field: "comment", previous: null, value: "x", reason: null, createdAtMilliseconds: 1, ...changes });
+const shown = (work: Parameters<typeof statusOf>[0]) => {
+  const { text, time, said, notes } = statusOf(work, null, now);
+  return [text, time, said, ...notes];
+};
+const step = (work: CardWork | null, changes: Partial<CardDetailsView> = {}) => stepOf(card(changes), work);
+const approval = (author: "user" | "bot", ...fields: readonly CardChangeView["field"][]) => ({ author: author === "user" ? ({ kind: "user" } as const) : ({ kind: "bot", bot: 1 } as const), createdAtMilliseconds: 1, changedSince: fields.map((field, id) => line(id, { field })) });
+const texts = (id: number | null, view: BotView | null, work: CardWork | null = null) => {
+  const { text, note, canTurnOn } = obstacleOf({ bot: id }, view, work) ?? {};
+  return [text, note, canTurnOn];
+};
+
+test("the line of a card in its column says each state, and nothing before a run or after the user closed a question", () => {
+  const lines: readonly LineWork[] = [{ kind: "waitsForBot" }, { kind: "working", sinceMilliseconds: now - 12 * minute }, { kind: "answerWaits" }, { kind: "reminderWaits" }, { kind: "inBackground", oldestWork: "npm test" }, { kind: "inBackground", oldestWork: null }, { kind: "needsUser" }, { kind: "notConfirmed" }, { kind: "notFinished" }, { kind: "failed" }, { kind: "interrupted" }, { kind: "cancelledByCopy" }, { kind: "done", result: "It works" }];
+  assert.deepEqual(lines.map((work) => lineText(work, now)?.text), ["Waits to begin", "Working · 12 min", "Your answer waits", "Waits for the result", "In the background · npm test", "In the background", "Needs you", "Not confirmed", "Not finished", "Failed", "Interrupted", "Cancelled", "Result: It works"]);
+  assert.deepEqual([lineText(null, now), lineText({ kind: "closedByMove" }, now)], [null, null]);
+});
+
+test("the section says who works, since when, what the bot wrote and what happens next", () => {
+  assert.deepEqual(shown(working), ["maple is working", "12 min", null, "What changes on the card now doesn't reach maple in this run."]);
+  assert.deepEqual(statusOf(waits, { kind: "inAnotherTurn" }, now).notes, ["The bot hasn't finished an earlier message.", "What changes on the card now doesn't reach maple in this run."]);
+  assert.deepEqual(statusOf({ ...by, kind: "answerWaits" }, { kind: "botOff" }, now).notes, ["The bot is off."]);
+  assert.deepEqual(shown({ ...by, kind: "reminderWaits" }), ["Waits for the result", null, null, "The app asks maple for it when the bot is free."]);
+  assert.deepEqual(shown({ ...by, kind: "notConfirmed", message: "answer" }).at(-1), "maple may not have received your answer. Solve it in the Inbox.");
+  assert.deepEqual(shown(asks), ["maple needs you", "since 2:32 PM", "Red?"]);
+  assert.match(String(shown({ ...asks, text: null })[2]), /^maple ended its turn twice without saying the result/);
+  assert.deepEqual([shown(finished), shown({ ...finished, kind: "notFinished" }), shown(failed), shown(removed)], [["Done by maple", "2:32 PM", "It works"], ["maple didn't finish", "2:32 PM", "It works"], ["Failed", "2:32 PM", "the agent ended"], ["Interrupted", "2:32 PM", null]]);
+  assert.deepEqual([shown({ ...by, kind: "cancelledByCopy", ...ended }), shown({ ...by, kind: "closedByMove", text: "Red?", ...ended })], [["Cancelled by a restored copy", "2:32 PM", null], ["You moved this card, so this run ended.", null, "Red?"]]);
+  const background = statusOf({ ...by, kind: "inBackground", works, untilMilliseconds: now + 48 * minute }, null, now);
+  assert.deepEqual([background.works, background.notes], [[{ name: "npm test", since: "Command · 2 min" }, { name: "Subagent", since: "1 min" }], ["maple answered without a result, and this work goes on. The app waits for it until 3:20 PM, and then asks maple for the result."]]);
+});
+
+test("the next step depends on the result, the column and the bot of the card", () => {
+  assert.deepEqual([step(null), step(null, { place: "done" }), step(working), step(asks)], ["Start", null, null, null]);
+  assert.deepEqual([step(failed), step(failed, { bot: 2 }), step(failed, { place: "done" }), step(finished, { place: "done" }), step(finished), step(finished, { place: "done", bot: 2 })], ["Try again", "Start", "Send back", "Send back", "Start", "Start"]);
+});
+
+test("a card without a bot that can receive it says so and what to do", () => {
+  assert.deepEqual(texts(null, null), ["This card has no bot.", "Choose one to start it.", false]);
+  assert.deepEqual(texts(1, null), ["The bot of this card was removed.", "Choose another one to start it.", false]);
+  assert.deepEqual(texts(1, null, removed), ["maple was removed before it finished.", "Choose another bot to start it again.", false]);
+  assert.deepEqual(texts(1, bot({ kind: "off", reason: null })), ["maple is off.", "Turn it on to start this card, or choose another bot.", true]);
+  assert.deepEqual(texts(1, bot({ kind: "stuck", problem: { kind: "folderMissing" } })), ["maple has a problem.", "Its folder isn't there anymore, or became a link.", false]);
+  assert.deepEqual([obstacleOf({ bot: 1 }, bot(), null), obstacleOf({ bot: 1 }, bot({ kind: "starting" }), null)], [null, null]);
+});
+
+test("before a start, the section says what it approves and that a fixed card moves", () => {
+  const receives = "maple receives this card, and begins when it is free.";
+  assert.deepEqual(startNotes(card(), "Start", "maple", null), { first: receives, warning: null, notes: ["Start also approves the texts below."] });
+  assert.deepEqual(startNotes(card({ approval: approval("bot") }), "Start", "maple", null).notes.length, 1);
+  assert.deepEqual(startNotes(card({ approval: approval("user"), isFixed: true }), "Start", "maple", null), { first: receives, warning: null, notes: ["This card is fixed. Start lets it move, because it goes to Doing."] });
+  assert.deepEqual(startNotes(card({ approval: approval("user", "details", "details") }), "Start", "maple", null), { first: receives, warning: "The details changed after this card was approved. Read them below: Start approves them as they are now.", notes: [] });
+  const again = (work: CardWork) => startNotes(card(), "Try again", "maple", work).first;
+  assert.deepEqual([again({ ...finished, kind: "notFinished" }), again(failed)], ["Try again sends the card to maple with this text. A comment that you add before goes too.", "Try again sends the card to maple. A comment that you add before goes too."]);
+  assert.equal(again({ ...finished, kind: "notFinished", result: null }), again(failed));
+  assert.equal(startNotes(card({ approval: approval("user", "title") }), "Try again", "maple", null).warning, "The title changed after this card was approved. Read it below: Try again approves it as it is now.");
+  assert.equal(startNotes(card({ approval: approval("user", "title", "details", "done_when") }), "Send back", "maple", null).warning, 'The title, the details and the "done when" changed after this card was approved. Read them below: Send back approves them as they are now.');
+});
+
+test("an open run says why the bot can't change and what happens if the card is removed", () => {
+  assert.deepEqual([null, finished, waits, working, asks].map(changeBotText), [null, null, "Cancel the run to change the bot.", "The bot can change when this run ends.", "The bot can change when this run ends."]);
+  assert.deepEqual([null, finished, waits, working, asks].map(removalText), [null, null, "maple won't receive it.", "maple goes on working, and its result won't appear on the board.", "The question of maple is closed."]);
+});
+
+test("the history shows the text of the bot, a reason of the app, and nothing that the line already says", () => {
+  const run = (value: string, author: CardChangeView["author"], reason: string) => reasonOf(line(1, { source: "run", field: "run", value, author, reason }));
+  assert.deepEqual(run("done", { kind: "bot", bot: 1 }, "It works"), { isOfBot: true, text: "It works" });
+  assert.deepEqual(run("failed", { kind: "app" }, "the agent ended"), { isOfBot: false, text: "the agent ended" });
+  assert.deepEqual([run("cancelled", { kind: "user" }, "cancelled by the user"), run("not finished", { kind: "app" }, "ended without a result"), reasonOf(line(1))], [null, null, null]);
+});
+
+const done = <Answer>(answer: Answer): Sent<Answer> => ({ kind: "done", answer });
+
+async function opened(work: CardWork | null, history: readonly CardChangeView[] = [line(4)]) {
+  const sent: { readonly action: string; readonly body: Readonly<Record<string, unknown>> }[] = [];
+  const server = { answer: { card: card(), history, work, nowMilliseconds: now } as CardAnswer, next: done({ card: null }) as Sent<{ readonly card: null }>, identifiers: 0 };
+  const requests = {
+    list: async () => ({ kind: "noAnswer" }),
+    card: async () => done(server.answer),
+    act: async (_project: number, _number: number, action: string, body: Readonly<Record<string, unknown>>) => {
+      sent.push({ action, body });
+      return server.next;
+    },
+  } as unknown as BoardRequests;
+  const model = createBoardModel(requests, () => `id${(server.identifiers += 1)}`, (value) => ({ value }));
+  await model.show(1);
+  await model.open(1);
+  const arrives = (changes: Partial<CardAnswer>) => {
+    server.answer = { ...server.answer, ...changes };
+    return model.refresh();
+  };
+  return { model, sent, server, arrives, shown: () => model.opened.value ?? assert.fail("no card is open") };
+}
+
+test("a start sends what the user saw, once for two clicks, and again with the same identifier after no answer", async () => {
+  const { model, sent, server } = await opened(null);
+  server.next = { kind: "noAnswer" };
+  await Promise.all([model.start("Start"), model.start("Start")]);
+  await model.start("Start");
+  server.next = done({ card: null });
+  const body = { request: "id1", version: 1, lastLine: { source: "change", id: 4 }, check: null, missing: null };
+  assert.deepEqual(sent, [{ action: "start", body }, { action: "start", body }]);
+  await model.start("Try again");
+  await model.start("Try again");
+  assert.deepEqual(sent.map(({ body: { request } }) => request), ["id1", "id1", "id1", "id2"]);
+});
+
+test("nothing starts before the user read what changed, or while a text of the card isn't saved", async () => {
+  const { model, sent, arrives } = await opened(null);
+  await arrives({ history: [line(4), line(5, { author: { kind: "user" } }), line(6, { field: "place" }), line(7)] });
+  assert.deepEqual(model.newComments().map(({ id }) => id), [7]);
+  await model.start("Start");
+  model.markCommentsRead();
+  await arrives({ card: card({ details: "new", version: 2 }) });
+  await model.start("Start");
+  model.markRead();
+  model.writeComment("one more");
+  assert.equal(model.startHeldBy(), "Add or clear your comment first.");
+  await model.start("Start");
+  model.writeComment("");
+  model.write("details", "mine");
+  assert.equal(model.startHeldBy(), "Save or drop your changes before you start.");
+  await model.start("Start");
+  assert.deepEqual(sent, []);
+  model.dropChanges();
+  await model.start("Start");
+  assert.deepEqual(sent.map(({ body: { version, lastLine } }) => [version, lastLine]), [[2, { source: "change", id: 7 }]]);
+});
+
+test("Send back sends what is missing, and keeps it after a refusal and when the card closes", async () => {
+  const { model, sent, server, shown: view } = await opened(finished);
+  model.sendBack(true);
+  model.writeMissing(" ");
+  await model.start("Send back");
+  assert.equal(sent.length, 0);
+  model.writeMissing("The footer");
+  server.next = { kind: "refused", code: "card_too_long", message: "Too long." };
+  await model.start("Send back");
+  model.close();
+  await model.open(1);
+  assert.deepEqual([view().missing, view().isSendingBack, view().problem], ["The footer", true, "Too long."]);
+  server.next = done({ card: null });
+  await model.start("Send back");
+  assert.deepEqual([sent.map(({ body: { missing } }) => missing), view().missing, view().isSendingBack], [["The footer", "The footer"], "", false]);
+});
+
+test("Cancel names the run, and says when the bot already has the card", async () => {
+  const { model, sent, server, shown: view } = await opened(waits);
+  server.next = { kind: "refused", code: "run_not_waiting", message: "x" };
+  await model.cancelRun();
+  assert.deepEqual([sent, view().problem], [[{ action: "cancel", body: { run: 3 } }], "maple already received this card."]);
+});
+
+test("an answer goes to the question on the screen, and one for an earlier question or that can't be sent now stays", async () => {
+  const { model, sent, server, arrives, shown: view } = await opened(asks);
+  await model.answerRun();
+  model.writeAnswer("White");
+  assert.equal(view().answer.question, "3 5");
+  await arrives({ work: { ...asks, hasNewerResult: true } });
+  await model.answerRun();
+  assert.equal(sent.length, 0);
+  await arrives({ work: { ...asks, question: 6 } });
+  assert.deepEqual(view().answer, { text: "White", question: "3 5" });
+  server.next = { kind: "refused", code: "result_waits", message: "x" };
+  await model.answerRun();
+  assert.deepEqual([view().answer.text, view().problem], ["White", ""]);
+  server.next = done({ card: null });
+  await model.answerRun();
+  assert.deepEqual([sent.at(-1), view().answer.text], [{ action: "answer", body: { request: "id1", run: 3, question: 6, text: "White" } }, ""]);
+});
+
+const checkRun = { check: 5, command: "npm test", folder: "/work/ant", startedAtMilliseconds: 0, endedAtMilliseconds: 48_000, mayBeOpen: false, output: "1 test failed", ending: { kind: "exitCode", code: 1 } } as const;
+const checkFailed = { ...by, kind: "checkFailed", failures: 4, mostFailures: 4, wasRunByUser: false, last: checkRun, result: "Done." } as const;
+const afterFailedCheck = (state: Extract<CardWork, { readonly kind: "afterFailedCheck" }>["now"]): CardWork => ({ ...by, kind: "afterFailedCheck", failures: 1, mostFailures: 4, last: checkRun, now: state });
+
+test("after a Check that failed the bot has the card again, and its question can be answered", () => {
+  const asksAgain = afterFailedCheck({ kind: "needsUser", sinceMilliseconds: 1, question: 2, text: "Which test?", hasNewerResult: false });
+  assert.equal(questionOf(asksAgain)?.key, `${by.run} 2`);
+  assert.equal(workOfBot(asksAgain)?.kind, "needsUser");
+  assert.equal(lineText({ kind: "afterFailedCheck", now: { kind: "needsUser" } }, 0)?.text, "Needs you");
+  assert.equal(lineText({ kind: "afterFailedCheck", now: { kind: "waitsForBot" } }, 0)?.text, "Check failed, waits for the bot");
+});
+
+test("a card whose Check needs the user has no step of its own, keeps its bot, and says so in its line", () => {
+  assert.equal(workOfBot(checkFailed), null);
+  assert.equal(stepOf({ place: "doing", bot: by.bot.id }, checkFailed), null);
+  assert.equal(changeBotText(checkFailed), "The bot can change when this run ends.");
+  assert.equal(lineText({ kind: "checkFailed" }, 0)?.text, "Check failed");
+});
+
+test("a card whose Check passed shows its result, and its bot can change", () => {
+  assert.equal(lineText({ kind: "donePassed", result: "The notes are ready." }, 0)?.text, "Result: The notes are ready.");
+  assert.equal(changeBotText({ ...by, kind: "donePassed", endedAtMilliseconds: 1, check: checkRun, result: "Done." }), null);
+});
