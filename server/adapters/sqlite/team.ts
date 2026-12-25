@@ -17,6 +17,7 @@ import type { RoomTurnsStore } from "../../core/ports/room-turns.ts";
 import type { ModelStore } from "../../core/ports/models.ts";
 import type { NoteStore } from "../../core/ports/notes.ts";
 import type { OldTeam, RestoreStore } from "../../core/ports/restores.ts";
+import type { SaidStore } from "../../core/ports/said.ts";
 import type { SearchStore } from "../../core/ports/search.ts";
 import type { SessionStore } from "../../core/ports/sessions.ts";
 import type { Store } from "../../core/ports/store.ts";
@@ -39,6 +40,7 @@ import { createRoomsPageStore } from "./rooms-page.ts";
 import { createRestoreStore, oldTeamsOf, saveRestore } from "./restores.ts";
 import { inTransaction, numberOf, requireIntact, tablesOf, textOf } from "./rows.ts";
 import { endRuns } from "./runs.ts";
+import { createSaidStore, forgetSaid } from "./said.ts";
 import { createSearchStore } from "./search.ts";
 import { createUsageStore } from "./usage.ts";
 import { createSessionStore } from "./sessions.ts";
@@ -57,6 +59,7 @@ export type OpenTeam = {
   readonly store: Store;
   readonly sessions: SessionStore;
   readonly background: BackgroundStore;
+  readonly said: SaidStore;
   readonly queue: QueueStore;
   readonly board: BoardStore & ResultStore & CheckRunStore;
   readonly boardPage: BoardPageStore;
@@ -155,6 +158,7 @@ function startCopy(database: DatabaseSync, folder: string, nowMilliseconds: numb
     database.exec("update delivery set state = 'unconfirmed', reason = 'restored from a copy' where state = 'sending'");
     database.prepare("update session set ended_ms = ? where ended_ms is null").run(nowMilliseconds);
     cancelModelChanges(database, nowMilliseconds);
+    forgetSaid(database);
     endAllWaits(database, nowMilliseconds);
     database.prepare("update team set id = ?, is_copy = 0").run(randomUUID());
     saveFolder(database, folder);
@@ -206,6 +210,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       store: createStore(database, realpathSync.native(folder), copyInTurn, deliveries, rules),
       sessions: createSessionStore(database, deliveries, rules),
       background: createBackgroundStore(database),
+      said: createSaidStore(database),
       queue: deliveries.queue,
       board: createBoardStore(database, deliveries),
       boardPage: createBoardPageStore(database),

@@ -36,6 +36,17 @@ export function afterWork({ calls, works }: OpenWorks, change: WorkChange): Open
   return { calls: call ? calls.filter(({ id }) => !change.calls.includes(id)) : calls, works: isNew ? [...left, { ...work, name: work.name ?? (change.nameOfCall ? (call?.name ?? null) : null) }] : left };
 }
 
+export type Doing = "command" | "reading" | "editing" | "searching" | "web" | "message" | "tool";
+
+// Without a call that runs, the model thinks.
+export type TurnRead = { readonly kind: "ended" } | { readonly kind: "running"; readonly calls: readonly { readonly id: string; readonly doing: Doing }[] };
+
+export type Written = { readonly kind: "received" | "reply"; readonly atMilliseconds: number; readonly text: string };
+
+export type Answer = { readonly entry: string; readonly atMilliseconds: number };
+
+export type News = { readonly written: readonly Written[]; readonly answer: Answer | null };
+
 export type BackgroundReading = {
   readonly conversation: string;
   readonly position: string | null;
@@ -44,9 +55,11 @@ export type BackgroundReading = {
   readonly works: readonly Work[];
   // What the last answer that was read says. Null until there is one in this session.
   readonly used?: ModelAndEffort | null;
+  // It isn't saved, so nobody knows it after a restart until the next step.
+  readonly turn?: TurnRead | null;
 };
 
-export type BackgroundStep = { readonly kind: "read"; readonly reading: BackgroundReading; readonly hasMore: boolean } | { readonly kind: "notKnown" };
+export type BackgroundStep = ({ readonly kind: "read"; readonly reading: BackgroundReading; readonly hasMore: boolean } & Partial<News>) | { readonly kind: "notKnown" };
 
 export type NewConversation = { readonly conversation: string; readonly createdAtMilliseconds: number };
 
