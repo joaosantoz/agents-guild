@@ -5,7 +5,7 @@ import type { BotView } from "../../contract/team.ts";
 import { failuresText, lostText, starterPoints, startsLines, takenBackText, takenBackUnseenText } from "../board/permissions.ts";
 import { boardRequests, type Sent } from "../board/requests.ts";
 import type { Ask } from "../connection.ts";
-import { operatorQuestion, operatorTakenBackText, operatorText } from "./bot-orders.ts";
+import { lastOrderText, operatorQuestion, operatorTakenBackText, operatorText, ordersInForce } from "./bot-orders.ts";
 import ConfirmDialog from "./ConfirmDialog.vue";
 
 type Permission = "manager" | "starter" | "operator";
@@ -101,7 +101,7 @@ function give(): void {
   if (permission) void change(permission, true);
 }
 
-watch(() => [mark, isConnected] as const, () => { if (isConnected) void read(); }, { immediate: true });
+watch(() => [mark, isConnected, ordersInForce(bot.id, bots)] as const, () => { if (isConnected) void read(); }, { immediate: true });
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 watch(known, (value) => {
@@ -142,7 +142,10 @@ onUnmounted(() => clearTimeout(timer));
         <input :ref="(element) => (boxes.operator = element as HTMLInputElement | null)" type="checkbox" :checked="has('operator')" :indeterminate="!known" :disabled="isLocked || isSending.operator" :aria-describedby="known ? `${id}-operator` : undefined" @change="press('operator', $event)" />
         Turn other bots on and off
       </label>
-      <p v-if="known" :id="`${id}-operator`" class="details">{{ operatorText(known.isOperator, project) }}</p>
+      <div v-if="known" :id="`${id}-operator`">
+        <p class="details">{{ operatorText(known.isOperator, project) }}</p>
+        <p v-if="known.isOperator && known.lastOrder" class="details">{{ lastOrderText(known.lastOrder, now) }}</p>
+      </div>
       <p v-if="problems.operator" class="problem" role="alert">{{ problems.operator }}</p>
       <div role="status"><p v-if="takenBack.operator && known && !known.isOperator">{{ takenBack.operator }}</p></div>
     </div>

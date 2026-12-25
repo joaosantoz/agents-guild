@@ -27,7 +27,7 @@ import { useTeamActions } from "../team/actions.ts";
 import { stoppedByOf } from "../team/bot-orders.ts";
 import LetterForm from "../team/LetterForm.vue";
 import ModelLine from "../team/model/ModelLine.vue";
-import { changeBot } from "../team/requests.ts";
+import { changeBot, keepOff } from "../team/requests.ts";
 import { botText } from "../team/text.ts";
 import ConversationEntries from "./ConversationEntries.vue";
 import { createConversationModel } from "./model.ts";
@@ -236,9 +236,9 @@ async function turnOn(): Promise<void> {
 }
 
 // The box leaves with its button, so the focus goes on in the field.
-async function turnOnFromBox(): Promise<void> {
+async function fromBox(act: () => Promise<void>): Promise<void> {
   const isLast = lastChoice.hold();
-  await turnOn();
+  await act();
   if (!refusalOf(`bot ${bot.id}`) && isLast() && isActive.value) letter.value?.focus();
 }
 
@@ -289,7 +289,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
             </div>
             <p v-else-if="isMissing" class="notice" role="status">This message isn't in the recent part of the conversation. Scroll up to look for it.</p>
           </template>
-          <ProblemBox v-if="!isChoosing || !isOff" :bot="bot" :rows="rows" :are-agents-live="areAgentsLive && !row.limit" :about-limit="row.aboutLimit ?? null" :is-connected="isConnected" :now="now" @open-terminal="(own) => emit('openTerminal', own)" @turn-on="turnOnFromBox" />
+          <ProblemBox v-if="!isChoosing || !isOff" :bot="bot" :rows="rows" :are-agents-live="areAgentsLive && !row.limit" :about-limit="row.aboutLimit ?? null" :is-connected="isConnected" :now="now" @open-terminal="(own) => emit('openTerminal', own)" @turn-on="fromBox(turnOn)" @keep-off="(order) => fromBox(() => send(`bot ${bot.id}`, () => keepOff(ask, bot.id, order)))" />
           <PermissionBox ref="permission" :bot="bot" :now="now" :last-message-at="lastMessageAt" :is-connected="isConnected" :has-terminal="ownRow !== null" :ask="ask" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
           <ModelLine :bot="bot" :model="bot.model" :row="agent" :now="now" :ask="ask" is-only-urgent @ended="afterModel" />
           <WaitingMessages v-if="queue" :queue="queue" :waiting="parted.waiting" :bot="bot" :now="noon" :is-connected="isConnected" :is-paused="team.queue.pause !== null" :ask="ask" />

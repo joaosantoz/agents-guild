@@ -67,6 +67,32 @@ test("a bot that another one turned off says who, when and why, and turns on in 
   await expect(profile.getByText(/^Turned off by maple at/)).toHaveCount(0);
 });
 
+test("Keep it off makes the choice of the user, and a message that waits makes the line count", async ({ page, team }) => {
+  team.willAnswer("maple", { turnsOff: "walter", reason: "It deletes files" });
+  await withOperator(page, team);
+  await writeTo(page, "maple", "look at walter");
+  await expect(page.getByText(/^Last time: turned walter off at/)).toBeVisible();
+  await openRow(page, "walter");
+  const conversation = conversationOf(page, "walter");
+  const field = page.getByRole("form", { name: "Message to walter" }).getByRole("textbox");
+  await field.fill("are you there?");
+  await field.press("Enter");
+  await expect(page).toHaveTitle("(1) agents-guild");
+  await openInbox(page);
+  await expect(inbox(page).getByText("1 message waits for walter.")).toBeVisible();
+  await openRow(page, "walter");
+  await page.route(/keep-off$/, (route) => route.abort());
+  const keep = conversation.getByRole("button", { name: "Keep walter off" });
+  await keep.click();
+  await expect(conversation.getByRole("alert")).toContainText("The server didn't answer. It is safe to try again.");
+  await page.unroute(/keep-off$/);
+  await keep.click();
+  await expect(keep).toHaveCount(0);
+  await expect(field).toBeFocused();
+  await expect(row(page, "walter")).not.toContainText("Turned off by");
+  await expect(page).toHaveTitle("agents-guild");
+});
+
 test("a history that can't be read says so, and is read again", async ({ page, team }) => {
   await page.route(/\/orders$/, (route) => route.abort());
   await team.bot(await team.project("Orchard", "ORC"), "maple");

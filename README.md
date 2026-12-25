@@ -158,7 +158,7 @@ Every bot reads the [board](#board) of its project, creates cards and changes it
 
 - `Manage the board`: the bot approves the ideas of other bots and changes any card of the project.
 - `Start cards`: the bot starts approved cards by itself. Each start spends tokens and runs the Check that you confirmed. The bot can have 8 open cards that it started and make 20 starts in 24 hours, and the profile shows how many it used. After 3 failures in a row, only you can start that card.
-- `Turn other bots on and off`: the bot turns off another bot of its project, also in the middle of its work, and has to say why. The conversation, the profile and the Inbox show who did it, when and why.
+- `Turn other bots on and off`: the bot turns off another bot of its project, also in the middle of its work, and has to say why. The conversation, the profile and the Inbox show who did it, when and why. There, `Keep it off` makes the choice yours, and from then on only you turn that bot on.
 
 To take `Start cards` back, unmark it. The cards that this bot started and that still wait are cancelled, and the ones that run go on.
 

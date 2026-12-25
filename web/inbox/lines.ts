@@ -6,14 +6,14 @@ import type { BotView, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import type { Target } from "../conversation/target.ts";
 import { boxText, cancelText, emptyText, messagesText, sendAgainText, timeText } from "../team/queue-text.ts";
-import { cancelDelivery, changeBot, closeOldTerminal, goOnAfterFailures, releasePair, sayBoxIsEmpty, sendAgainAfterWarning, type Sent } from "../team/requests.ts";
+import { cancelDelivery, changeBot, closeOldTerminal, goOnAfterFailures, keepOff, releasePair, sayBoxIsEmpty, sendAgainAfterWarning, type Sent } from "../team/requests.ts";
 import { goingOn } from "../limits/text.ts";
 import { atText, momentText } from "../list/time.ts";
 import { agentName } from "../usage/names.ts";
 import { listedKeys } from "../board/wait-list.ts";
 import { endedWaitText } from "../board/wait-text.ts";
 import { askedText } from "../permissions/text.ts";
-import { stoppedByOf, turnedOffBy } from "../team/bot-orders.ts";
+import { heldUpText, stoppedByOf, turnedOffBy } from "../team/bot-orders.ts";
 import { botText, oldTerminalQuestion, type Tone } from "../team/text.ts";
 import { callAgainAfterWarning, closeCall, closeMessage, closeMessages, repeatAfterWarning } from "./requests.ts";
 
@@ -179,11 +179,14 @@ function showQuestion({ address, isKnown, limit }: Line<"question">, bot: BotVie
 // The user chooses in the conversation of the bot, and nothing turns it on before.
 const choiceAfter: Readonly<Record<string, string>> = { "conversation not chosen": "Choose", "conversation not opened": "Choose again" };
 
-function showOff(bot: BotView): Shown {
+function showOff({ waiting }: Line<"off">, bot: BotView): Shown {
   const { reason } = botText(bot, null);
   const turnOn = simple("Turn on", `Turn on ${bot.name}`, (ask) => changeBot(ask, bot.id, "start"));
   const by = stoppedByOf(bot);
-  if (by) return { ...plain, state: turnedOffBy(by), tone: "review", text: by.reason, actions: [turnOn], ...conversationOf(bot.id) };
+  if (by) {
+    const heldUp = waiting ? heldUpText(bot.name, waiting) : null;
+    return { ...plain, state: turnedOffBy(by), tone: "review", text: by.reason, notes: heldUp ? [heldUp] : [], actions: [turnOn, simple("Keep it off", `Keep ${bot.name} off`, (ask) => keepOff(ask, bot.id, by.order))], ...conversationOf(bot.id) };
+  }
   const choice = bot.state.kind === "off" && bot.state.reason !== null ? choiceAfter[bot.state.reason] : undefined;
   if (choice) return { ...plain, state: "Turned off by the app", tone: "error", notes: reason ? [reason] : [], ...conversationOf(bot.id), placeText: choice };
   return { ...plain, state: "Turned off by the app", tone: "error", notes: reason ? [reason] : [], actions: [turnOn], ...conversationOf(bot.id) };
@@ -277,7 +280,7 @@ function shownOf(line: Exclude<InboxLineView, { readonly kind: "waitEnded" }>, b
     case "question":
       return showQuestion(line, bot, known);
     case "off":
-      return showOff(bot);
+      return showOff(line, bot);
     case "oldTerminal":
       return showOldTerminal(line, bot);
     case "stopped":
