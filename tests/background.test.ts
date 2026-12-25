@@ -703,6 +703,4 @@ test("the end of a turn is known also without work in the background, and not wh
   add("two", answered(9));
   assert.equal(await follower.hasEnded(1), false);
   assert.equal(restingSince.mock.callCount(), readings);
-  follower.stop();
-  assert.equal(await follower.hasEnded(1), false);
 });

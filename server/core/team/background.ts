@@ -168,7 +168,7 @@ export function followBackground({ store, programs, now, after, onChange, onRest
     hasEnded: async (bot) => {
       const open = store.openSessions().find((other) => other.bot === bot);
       const { background, rest } = programs.get(open?.agent ?? "") ?? {};
-      if (!open?.conversation || !background || !rest || isStopped) return false;
+      if (!open?.conversation || !background || !rest) return false;
       const created = await background.createdAfter(open.folder, open.provenAtMilliseconds);
       if (created.some(({ conversation }) => conversation !== open.conversation)) return false;
       const since = await rest.restingSince(open.folder, open.conversation);

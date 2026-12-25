@@ -260,6 +260,13 @@ test("the end of a turn is read only for a bot that shows as working with a mess
   world.fromBot(ant, cod);
   await world.look(cod);
   await world.advance(5 * minute);
+  world.status(bay, "idle");
+  world.fromUser("one", bay);
+  await world.look(bay);
+  world.receives(bay);
+  await world.look(bay);
+  world.status(bay, "working");
+  await world.advance(5 * minute);
   assert.equal(world.ended.asked, 0);
   world.fromBot(ant, bay);
   await world.look(bay);
