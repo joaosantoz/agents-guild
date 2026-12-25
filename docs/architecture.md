@@ -723,6 +723,36 @@ Claude Code keeps only the beginning of a long output, so a receipt after about 
 
 Not tested: a summary that Claude Code begins by itself. The reader finds no receipts of Droid and Devin, because nobody has seen yet how they write the output of a tool.
 
+### Which answer a later turn belongs to
+
+A bot can answer "I started the tests" and end its turn. When the tests end, Claude Code gives it a notice, and the bot writes the result in a turn that no message began. `laterTurnsOf`, in `core/team/later-turns.ts`, says if that turn belongs to the answer that left the work running. Nothing uses it yet: the later text still stays only in the conversation of the bot.
+
+The notice has the identifier of the work, and the reader gives it with the entry. The rest of the notice stays out. Time is never used, because two answers can leave work that ends together.
+
+- **The turn belongs to the answer when every notice in it is about works that the answer left.** Two of these works that end together can give one turn or two.
+- **It belongs to nobody if anything else entered it:** a message, a text typed in the terminal, the end of another work, or a notice that the reader doesn't understand. The text could then be about the other thing.
+- **A notice in the middle of the turn of a message belongs to that message.** The bot has already read it there.
+- A notice comes in two forms. One is a line that begins a turn, also when a turn has just begun with another notice. The other is an attachment in the middle of a turn, and the model receives it with the role `system`.
+- A command of the terminal, such as `/model`, begins a turn only if the agent writes after it.
+- The work that a later turn leaves belongs to that turn, and is followed in the same way.
+
+[probes/later-turns-with-claude-code.mjs](probes/later-turns-with-claude-code.mjs) compares this rule with what the model really received, in Claude Code 2.1.358 with a made-up API:
+
+| Case | Result |
+| --- | --- |
+| One command, or one subagent | 5 of 5 in the right answer |
+| Two works of one answer end together | 6 of 6: five times one turn, once two |
+| Two works of different answers end together | 6 of 6: three times one turn, of nobody, and three times two turns, each in its answer |
+| The second work ends while the later turn runs a tool | 10 of 10: one text if both are of the same answer, and otherwise of nobody |
+| A direct message between the answer and the later turn | 2 of 2 in the right answer |
+| A message sent while the later turn runs a tool | 5 of 5: four entered the turn, which became of nobody, and one arrived after it |
+| The work ends while the turn of a direct message runs a tool | 5 of 5: it stays in that turn |
+| A later turn that leaves another command | 2 of 2: the next turn belongs to it |
+| A reader that begins in the middle of the later turn | 2 of 2: open, and then finished |
+| After a `/clear` | the later turn is in the new file, and the old one has none |
+
+Not tested: a later turn that fails or is stopped, which only the unit tests cover. The works of Droid and Devin aren't known, so no turn of theirs belongs to an answer.
+
 ### How the page reads a conversation
 
 `GET /api/team/bots/ID/conversation` gives the last part of the last conversation of a bot, also when the bot is off. The answer has two positions. With `before`, the page asks for the part before one of them while the user scrolls up, and with `after` for what was written since. The page never names a file: the server finds the conversation in the last session of the bot.
@@ -1491,7 +1521,7 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 
 ## Repeating the tests
 
-The files are in [probes](probes/). Each one starts a private `hc` in a temporary folder and stops it at the end. The ones that use `hc` ran on macOS with `hc` 0.1.23 and Node 26.15. `claude-code.mjs`, `claude-conversations.mjs`, `queue-with-claude-code.mjs`, `rooms-with-claude-code.mjs` and `receipts-with-claude-code.mjs` need Claude Code, and use no account: they have their own home folder and a made-up API on the same computer. The terminal also ran on Debian with Node 24.24, with an earlier version of the same file.
+The files are in [probes](probes/). Each one starts a private `hc` in a temporary folder and stops it at the end. The ones that use `hc` ran on macOS with `hc` 0.1.23 and Node 26.15. `claude-code.mjs`, `claude-conversations.mjs`, `queue-with-claude-code.mjs`, `rooms-with-claude-code.mjs`, `receipts-with-claude-code.mjs` and `later-turns-with-claude-code.mjs` need Claude Code, and use no account: they have their own home folder and a made-up API on the same computer. The terminal also ran on Debian with Node 24.24, with an earlier version of the same file.
 
 ```sh
 cd docs/probes
@@ -1507,6 +1537,7 @@ node claude-conversations.mjs
 node queue-with-claude-code.mjs
 node rooms-with-claude-code.mjs
 node receipts-with-claude-code.mjs
+node later-turns-with-claude-code.mjs different 5
 node refusals.mjs
 node one-owner.mjs
 ```

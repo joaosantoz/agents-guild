@@ -34,7 +34,7 @@ export function turnOfReceipt(entries: readonly Entry[], receipt: string): Turn 
   return outcomeOf(entries.slice(start, next === -1 ? undefined : next));
 }
 
-function outcomeOf(part: readonly Entry[]): Turn {
+export function outcomeOf(part: readonly Entry[]): Turn {
   const end = part.findLastIndex(({ kind }) => kind === "ended");
   const ending = part[end];
   if (ending?.kind !== "ended") return { kind: "open" };
