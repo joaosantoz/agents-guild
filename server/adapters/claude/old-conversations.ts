@@ -10,8 +10,8 @@ import { entriesOf } from "./conversations.ts";
 import { placingOf } from "./places.ts";
 
 const mostFiles = 50;
-const longestHead = 1024 * 1024;
-const tails = [256 * 1024, 8 * 1024 * 1024];
+// A first message with a picture can be longer than 1 MB.
+const lengths = [256 * 1024, 8 * 1024 * 1024];
 const longestMark = 64 * 1024;
 const lineBreak = 10;
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -63,8 +63,16 @@ function messageIn(line: Buffer): Message {
   return text ? { author: said.kind === "reply" ? "bot" : "user", atMilliseconds, text } : null;
 }
 
+async function folderIn(file: FileHandle, size: number): Promise<string | null> {
+  for (const longest of lengths) {
+    const folder = firstFolderIn(await bytesAt(file, 0, Math.min(longest, size)));
+    if (folder || size <= longest) return folder;
+  }
+  return null;
+}
+
 async function lastMessageIn(file: FileHandle, size: number): Promise<Message> {
-  for (const longest of tails) {
+  for (const longest of lengths) {
     const length = Math.min(longest, size);
     for (const line of linesBack(await bytesAt(file, size - length, length))) {
       const message = messageIn(line);
@@ -83,7 +91,7 @@ async function lookAt(path: string, id: string, folder: string): Promise<Looked>
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
     const { size } = await file.stat();
-    const began = firstFolderIn(await bytesAt(file, 0, Math.min(longestHead, size)));
+    const began = await folderIn(file, size);
     if (began === null) return { kind: "unreadable" };
     if (!(await isSameFolder(began, folder))) return { kind: "ofAnotherFolder" };
     return { kind: "found", conversation: { id, lastMessage: await lastMessageIn(file, size) } };

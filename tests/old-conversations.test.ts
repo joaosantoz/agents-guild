@@ -78,6 +78,12 @@ test("a message is found up to 8 MB from the end, and a conversation without one
   assert.deepEqual(await texts(), [null]);
 });
 
+test("a conversation whose first message is longer than 1 MB is listed", async (context) => {
+  const { folder, save, texts } = files(context);
+  save([wrote(folder, "p".repeat(2 * 1024 * 1024)), replied(folder, "a picture", 1)]);
+  assert.deepEqual(await texts(), ["a picture"]);
+});
+
 test("a file that is broken or empty is counted, and the others are listed", async (context) => {
   const { old, folder, place, save } = files(context);
   save(["not json"]);
@@ -186,7 +192,7 @@ test("the proof that it is open refuses also what was confirmed, and one that ca
   const { start: begin, old, terminals } = await world(context);
   const sessions = await begin();
   old.holder = { process: 70, folder: "/w" };
-  assert.deepEqual(await sessions.turnOn(1, confirmed(one)), { kind: "conversationOpen", process: 70, folder: "/w" });
+  for (const isConfirmed of [true, false]) assert.deepEqual(await sessions.turnOn(1, { conversation: one, isConfirmed }), { kind: "conversationOpen", process: 70, folder: "/w" });
   old.failsHolder = true;
   assert.deepEqual(await sessions.turnOn(1, { conversation: one, isConfirmed: false }), { kind: "confirmationNeeded" });
   assert.equal(terminals.opened.length, 0);
@@ -246,6 +252,40 @@ test("a program that ends before the chosen conversation was ready leaves the bo
   assert.equal((await sessions.offerConversations(1)).kind, "offered");
   assert.deepEqual(await sessions.turnOn(1, confirmed(two)), { kind: "turnedOn" });
   assert.deepEqual(commands(), [["--resume", one], ["--resume", two]]);
+});
+
+test("a computer that restarts before the chosen conversation was ready opens it again, and doesn't blame the conversation", async (context) => {
+  const { start: begin, terminals, commands } = await world(context);
+  const sessions = await begin();
+  await sessions.turnOn(1, confirmed(one));
+  terminals.finish("t1", { reason: "serverDied", exitCode: null });
+  await sessions.look(1);
+  assert.deepEqual(commands(), [["--resume", one], ["--resume", one]]);
+});
+
+test("a chosen conversation that was never ready is confirmed again before the bot is turned on", async (context) => {
+  const { start: begin, terminals } = await world(context);
+  const sessions = await begin();
+  await sessions.turnOn(1, confirmed(one));
+  await sessions.turnOff(1);
+  assert.deepEqual(await sessions.turnOn(1), { kind: "confirmationNeeded" });
+  assert.equal(terminals.opened.length, 1);
+  assert.deepEqual(await sessions.turnOn(1, confirmed(one)), { kind: "turnedOn" });
+  terminals.change("t2", { status: idle });
+  await sessions.look(1);
+  await sessions.turnOff(1);
+  assert.deepEqual(await sessions.turnOn(1), { kind: "turnedOn" });
+});
+
+test("a choice for a bot that is on is refused, and one that comes while its last terminal ends is looked at after it", async (context) => {
+  const { start: begin, terminals } = await world(context);
+  const sessions = await begin();
+  await sessions.turnOn(1, confirmed(one));
+  assert.deepEqual(await sessions.turnOn(1, confirmed(two)), { kind: "conversationNotOffered" });
+  assert.equal(await sessions.refusalOf(1, confirmed(two)), null);
+  terminals.finish("t1", failed);
+  assert.deepEqual(await sessions.refusalOf(1, { conversation: two, isConfirmed: false }), { kind: "confirmationNeeded" });
+  assert.equal(await sessions.refusalOf(1, confirmed(two)), null);
 });
 
 test("a chosen conversation that was ready opens again alone after a crash, also while its old program is still there", async (context) => {

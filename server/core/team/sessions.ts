@@ -153,7 +153,7 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
   // The user chooses again when the program ends before the chosen conversation was ready. Opening it alone once more would end the same way.
   function reasonOfEnd(bot: number, { isChosen, conversation }: BotSession, terminal: Terminal | null): "terminal closed" | "conversation not opened" | null {
     if (wasClosedOnPurpose(terminal?.end ?? null)) return "terminal closed";
-    return isChosen && terminal && !sessions.wasReady(bot, conversation ?? undefined) ? "conversation not opened" : null;
+    return isChosen && terminal?.end?.reason === "exited" && !sessions.wasReady(bot, conversation ?? undefined) ? "conversation not opened" : null;
   }
 
   // The end of a session that a change of model closed, or had opened, is never the user turning the bot off.
@@ -253,16 +253,29 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     if (rest && rest.removingSinceMilliseconds !== null) store.removeBot(id, now());
   }
 
+  // The confirmation was for the first opening. If the bot wasn't ready then, the user may have opened the conversation elsewhere since.
+  function unconfirmedOf({ id }: SessionBot): ChoiceRefusal | null {
+    const last = sessions.lastConversation(id);
+    return last !== null && sessions.isChosen(id, last) && !sessions.wasReady(id, last) ? { kind: "confirmationNeeded" } : null;
+  }
+
+  // Null also for a bot that is on, closing or gone, because turning it on says why.
+  async function refusalOf(id: number, choice: Choice): Promise<ChoiceRefusal | null> {
+    await settle(id);
+    const bot = sessions.bot(id);
+    return bot && !bot.isOn && !bot.session ? choices.refusalOf(bot, choice) : null;
+  }
+
   async function turnOn(id: number, choice?: Choice): Promise<TurnedOn> {
     await settle(id);
     const bot = sessions.bot(id);
     if (!bot) return { kind: "notFound" };
     if (bot.removingSinceMilliseconds !== null) return { kind: "beingRemoved" };
-    if (bot.isOn) return { kind: "alreadyOn" };
+    if (bot.isOn) return { kind: choice ? "conversationNotOffered" : "alreadyOn" };
     if (bot.session) return { kind: "stillClosing" };
     const program = programs.get(bot.agent);
     if (!program) return { kind: "agentNotConfigured" };
-    const refusal = choice && (await choices.refusalOf(bot, choice));
+    const refusal = choice ? await choices.refusalOf(bot, choice) : unconfirmedOf(bot);
     if (refusal) return refusal;
     return (await open(bot, program, choice && { conversation: choice.conversation, isChosen: choice.conversation !== null })) ?? { kind: "turnedOn" };
   }
@@ -318,10 +331,7 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     turnOffAtLimit: (id) => inTurn(id, () => turnOffAtLimit(id)),
     turnOn: (id, choice) => inTurn(id, () => turnOn(id, choice)),
     offerConversations: choices.offer,
-    refusalOf: async (id, choice) => {
-      const bot = sessions.bot(id);
-      return bot && choices.refusalOf(bot, choice);
-    },
+    refusalOf: (id, choice) => inTurn(id, () => refusalOf(id, choice)),
     turnOff: (id) => inTurn(id, () => turnOff(id)),
     remove: (id) => inTurn(id, () => remove(id)),
     look,
