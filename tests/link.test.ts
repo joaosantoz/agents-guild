@@ -3,7 +3,7 @@ import test from "node:test";
 import { readableKeys } from "../web/terminals/keys.ts";
 import { isKey } from "../server/core/messages/keys.ts";
 import { automatic, followTerminal, type LinkOptions, type LinkStatus } from "../web/terminals/link.ts";
-import { layoutFor, opened } from "../web/terminals/open.ts";
+import { layoutFor, nextTerminalOf, opened, panelOf, replaced } from "../web/terminals/open.ts";
 import { documentWithStyleNonce } from "../web/terminals/styled.ts";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -135,13 +135,36 @@ test("a large paste goes in pieces under the limit of the server, without cuttin
   assert.ok(terminal.connection().sent.every((text) => Buffer.byteLength(text) <= 64 * 1024));
 });
 
-const terminal = (key: string) => ({ key, address: key, createdAtMilliseconds: 1, title: key });
+const terminal = (key: string) => ({ key, address: key, createdAtMilliseconds: 1, title: key, bot: null });
 
 test("the grid keeps as many terminals as it shows, without repeating one", () => {
   const two = [terminal("a"), terminal("b")];
   assert.equal(opened(two, terminal("a"), 2), two);
   assert.deepEqual(opened(two, terminal("c"), 2).map(({ key }) => key), ["b", "c"]);
   assert.deepEqual([layoutFor(1, 1), layoutFor(1, 2), layoutFor(2, 3), layoutFor(4, 1), layoutFor(4, 5)], [1, 2, 4, 4, 4]);
+});
+
+const maple = (address: string | null) => [{ id: 7, name: "maple", address }];
+
+test("the panel of a terminal leads to the one that its bot has now, and only while there is another one", () => {
+  const [old, now, other] = [terminal("old"), terminal("now"), terminal("other")];
+  const panel = panelOf(old, maple("old"));
+  assert.deepEqual([panel, panelOf(other, maple("old"))], [{ ...old, bot: 7 }, other]);
+  assert.deepEqual(nextTerminalOf(panel, maple("now"), [old, now, other]), { bot: "maple", terminal: { ...now, bot: 7 } });
+  const without = [nextTerminalOf(panel, maple("old"), [old]), nextTerminalOf(panel, maple(null), [old, now]), nextTerminalOf(panel, maple("now"), [old]), nextTerminalOf(panel, [], [now]), nextTerminalOf(other, maple("now"), [other, now])];
+  assert.deepEqual(without, [null, null, null, null, null]);
+});
+
+test("a new terminal at the same address is another one", () => {
+  const panel = panelOf(terminal("a"), maple("a"));
+  const next = nextTerminalOf(panel, maple("a"), [{ ...terminal("a"), key: "a later" }]);
+  assert.equal(next?.terminal.key, "a later");
+});
+
+test("the new terminal takes the place of the old one, and there is never a second panel of it", () => {
+  const [a, b, c] = [terminal("a"), terminal("b"), terminal("c")];
+  assert.deepEqual(replaced([a, b], "a", c), [c, b]);
+  assert.deepEqual(replaced([a, b, c], "a", c), [b, c]);
 });
 
 test("the styles that xterm.js adds carry the nonce of the page, and nothing else does", () => {

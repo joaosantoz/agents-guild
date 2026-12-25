@@ -10,10 +10,11 @@ import MessageBox from "../messages/MessageBox.vue";
 import { terminalAt, type Target } from "./browser.ts";
 import { readableKeys } from "./keys.ts";
 import { followTerminal, type Link, type LinkStatus } from "./link.ts";
+import type { NextTerminal, OpenTerminal } from "./open.ts";
 import { documentWithStyleNonce } from "./styled.ts";
 
-const { target, token, title, ask, bots, agent = undefined } = defineProps<{ readonly target: Target; readonly token: string; readonly title: string; readonly ask: Ask; readonly bots: readonly BotView[]; readonly agent?: AgentView | undefined }>();
-defineEmits<{ close: [] }>();
+const { target, token, title, ask, bots, next, agent = undefined } = defineProps<{ readonly target: Target; readonly token: string; readonly title: string; readonly ask: Ask; readonly bots: readonly BotView[]; readonly next: NextTerminal | null; readonly agent?: AgentView | undefined }>();
+defineEmits<{ close: []; goOn: [next: OpenTerminal] }>();
 
 const texts: Readonly<Record<LinkStatus, string>> = {
   connecting: "Connecting. Keys are not sent yet",
@@ -29,6 +30,9 @@ const status = ref<LinkStatus>("connecting");
 const notSent = ref("");
 let link: Link | null = null;
 let release = () => {};
+let focus = () => {};
+
+defineExpose({ isOf: ({ address, createdAtMilliseconds }: Target) => target.address === address && target.createdAtMilliseconds === createdAtMilliseconds, focus: () => focus() });
 
 onMounted(() => {
   const element = screen.value;
@@ -44,13 +48,14 @@ onMounted(() => {
     onReset: () => terminal.reset(),
     onNotSent: (keys) => (notSent.value = `${notSent.value}${keys}`.slice(-200)),
     onBytes: (bytes) => terminal.write(bytes),
-    onStatus: (next) => (status.value = next),
+    onStatus: (now) => (status.value = now),
   });
   terminal.onData((data) => link?.type(data));
   terminal.onResize(({ cols, rows }) => link?.resize({ columns: cols, rows }));
   const observer = new ResizeObserver(() => fit.fit());
   observer.observe(element);
-  terminal.focus();
+  focus = () => terminal.focus();
+  focus();
   release = () => {
     observer.disconnect();
     link?.stop();
@@ -66,6 +71,7 @@ onUnmounted(() => release());
       <h3 :title="title">{{ title }}</h3>
       <p role="status" class="details">{{ texts[status] }}</p>
       <button v-if="status === 'detached'" type="button" @click="link?.reconnect()">Reconnect</button>
+      <button v-if="status === 'finished' && next" type="button" class="next" :aria-label="`Go to new terminal of ${next.bot}`" @click="$emit('goOn', next.terminal)">Go to new terminal</button>
       <button type="button" @click="$emit('close')">Close</button>
     </header>
     <div ref="screen" class="screen" />

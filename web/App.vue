@@ -29,7 +29,7 @@ import { isApple, opensSearch, shortcutName, shortcutText } from "./search/short
 import { savedText } from "./search/text.ts";
 import TaskForm from "./tasks/TaskForm.vue";
 import TeamSection from "./team/TeamSection.vue";
-import { layoutFor, opened, type Layout, type OpenTerminal } from "./terminals/open.ts";
+import { layoutFor, opened, panelOf, replaced, type Layout, type OpenTerminal } from "./terminals/open.ts";
 import WorkspaceList from "./workspaces/WorkspaceList.vue";
 
 const TerminalGrid = defineAsyncComponent(() => import("./terminals/TerminalGrid.vue"));
@@ -147,10 +147,16 @@ function see(): void {
   seen.value = storedTurns(agents, localStorage);
 }
 
-function open({ key, address, createdAtMilliseconds, title }: AgentRow): void {
+function open(row: AgentRow): void {
   lastChoice.choose();
   layout.value = layoutFor(layout.value, terminals.value.length + 1);
-  terminals.value = opened(terminals.value, { key, address, createdAtMilliseconds, title }, layout.value);
+  terminals.value = opened(terminals.value, panelOf(row, bots.value), layout.value);
+  see();
+}
+
+function replace(key: string, next: OpenTerminal): void {
+  lastChoice.choose();
+  terminals.value = replaced(terminals.value, key, next);
   see();
 }
 
@@ -258,7 +264,7 @@ onUnmounted(() => {
     <p v-for="notice in notices" :key="notice" class="notice">{{ notice }}</p>
   </div>
   <SearchDialog v-if="isSearching" v-model:project="searchedProject" :projects="projects" :ask="ask" :shortcut="shortcutText(onApple)" @open="openResult" @close="isSearching = false" />
-  <TerminalGrid v-if="token !== null && terminals.length" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" @close="close" @layout="arrange" />
+  <TerminalGrid v-if="token !== null && terminals.length" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" :rows="rows" @close="close" @replace="replace" @layout="arrange" />
   <nav v-if="state?.team" class="tabs" aria-label="Views">
     <button type="button" :aria-pressed="tab === 'chats'" @click="choose('chats')">Chats<span v-if="waitingInChats" class="waiting needsYou"> {{ waitingInChats }}</span><span v-if="attention" class="attention"> {{ attention }}</span></button>
     <button type="button" :aria-pressed="tab === 'rooms'" @click="choose('rooms')">Rooms<span v-if="waitingInRooms" class="waiting needsYou"> {{ waitingInRooms }}</span><span v-if="hasNewInRooms" class="attention"> new</span></button>
