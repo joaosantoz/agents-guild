@@ -145,6 +145,8 @@ export const test = base.extend<{ readonly team: Team }>({
     page.on("pageerror", ({ message }) => problems.push(message));
     const server = await startServer(folder);
     await use(teamOf(page, folder, server.url));
+    // The page still reads while the server stops, and a route that a test changed would fail the test without an answer.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     await server.stop();
     rmSync(folder, { recursive: true, force: true });
     if (testInfo.status !== testInfo.expectedStatus) console.log(`The server of "${testInfo.title}" wrote:\n${server.log()}`);
