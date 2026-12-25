@@ -1,3 +1,5 @@
+import type { CategoryStore } from "./categories.ts";
+
 export type Project = {
   readonly id: number;
   readonly name: string;
@@ -59,7 +61,7 @@ export type CopyProblem =
 
 export type DailyCopy = { readonly kind: "alreadyMade" } | { readonly kind: "made"; readonly keptOldCopiesBecause: CopyProblem | null };
 
-export interface Store {
+export interface Store extends CategoryStore {
   projects(): readonly Project[];
   createProject(project: NewProject): { readonly kind: "created"; readonly id: number } | { readonly kind: "nameTaken" | "cardPrefixTaken" };
   bots(project: number): readonly Bot[];
