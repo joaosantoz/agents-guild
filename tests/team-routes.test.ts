@@ -5,7 +5,7 @@ import type { ConversationAnswer } from "../contract/conversation.ts";
 import type { NewBotAnswer, TeamView } from "../contract/team.ts";
 import type { UsageView } from "../contract/usage.ts";
 import type { ErrorAnswer } from "../contract/requests.ts";
-import { noModel } from "./models.ts";
+import { noLook, noModel } from "./models.ts";
 import { run } from "./running.ts";
 import { writeIn } from "./team-folders.ts";
 import { fakeSession, privateSession, realHc, type Session, until } from "./sessions.ts";
@@ -50,14 +50,15 @@ async function teamServer(context: TestContext, started: Session) {
 starts.forEach(({ name, skip, start }) => {
   test(`${name}: a bot is created, turned on, turned off and removed`, { skip }, async (context) => {
     const { session, folder, post, team, bot, log } = await teamServer(context, start(context));
-    assert.deepEqual((await post("bots", bot("ant", { description: "SECRET" }))).answer, { id: 1, instructions: "written" });
+    assert.deepEqual((await post("bots", bot("ant", { description: "SECRET", class: "druid", color: "chalk" }))).answer, { id: 1, instructions: "written" });
     assert.match(readFileSync(`${folder}/ant/AGENTS.md`, "utf8"), /ant/);
+    assert.doesNotMatch(readFileSync(`${folder}/ant/AGENTS.md`, "utf8"), /druid|chalk/);
     assert.equal((await post("bots/1/start")).status, 202);
     const { address } = JSON.parse(session.run("get", "--json", "t1"));
     const listed = () => team().bots[0];
     await until(() => listed()?.address === address);
     const { state, ...view } = listed() ?? assert.fail();
-    assert.deepEqual(view, { id: 1, project: 1, name: "ant", agent: "claude-small", folder: `${folder}/ant`, description: "SECRET", address: "t1", background: { kind: "known", total: 0, works: [], keys: [] }, model: view.model, turn: view.turn, lastMessage: null, unseenAnswer: null, oldTerminal: null });
+    assert.deepEqual(view, { id: 1, project: 1, name: "ant", agent: "claude-small", folder: `${folder}/ant`, description: "SECRET", look: { version: 1, class: "druid", color: "chalk" }, address: "t1", background: { kind: "known", total: 0, works: [], keys: [] }, model: view.model, turn: view.turn, lastMessage: null, unseenAnswer: null, oldTerminal: null });
     assert.deepEqual({ ...view.model, case: noModel.case }, noModel);
     assert.ok(["starting", "ready"].includes(state.kind));
     assert.deepEqual(JSON.parse(session.run("get", "--json", "t1")).argv.slice(0, 4), [`${folder}/bin/claude`, "--model", "small", "--session-id"]);
@@ -134,6 +135,27 @@ test("each refusal has its own code, and the one of a folder in use says where t
   assert.deepEqual([busy.status, busy.code, busy.address], [409, "agent_in_folder", "t1"]);
   assert.deepEqual([await refusal("left-over/close", { address: "t1", createdAtMilliseconds: 1 }), await refusal("left-over/close", { address: "--all", createdAtMilliseconds: 1 }), await refusal("left-over/close", { address: "t1" }), await refusal("left-over/close")], ["409 not_left_over", "409 not_left_over", "400 invalid_body", "400 invalid_body"]);
   assert.equal(JSON.parse(session.run("get", "--json", "t1")).state, "live");
+});
+
+test("the user chooses the class and the color of a bot from the lists, and every page that is open receives them", async (context) => {
+  const { folder, post, bot, team } = await teamServer(context, fakeSession(context));
+  assert.equal((await post("bots", bot("ant", { class: "gardener" }))).code, "invalid_body");
+  await post("bots", bot("ant"));
+  await until(() => team().bots.length === 1);
+  assert.deepEqual(team().bots[0]?.look, noLook);
+  const choose = async (body: object, id = 1) => {
+    const { status, code, answer } = await post(`bots/${id}/look`, body);
+    return [status, code ?? answer];
+  };
+  for (const body of [{ version: 1, class: "gardener" }, { version: 1, color: "#ec5b66" }, { version: 1, class: "mage", color: "gold" }, { version: 1, class: null }, { version: 1 }, { class: "mage" }, { version: "1", class: "mage" }]) assert.deepEqual(await choose(body), [400, "invalid_body"], JSON.stringify(body));
+  assert.deepEqual(await choose({ version: 1, class: "mage", color: "red" }), [200, { version: 2 }]);
+  await until(() => team().bots[0]?.look.version === 2);
+  assert.deepEqual(team().bots[0]?.look, { version: 2, class: "mage", color: "red" });
+  assert.deepEqual([await choose({ version: 1, color: "blue" }), await choose({ version: 1, color: "blue" }, 9)], [[409, "look_changed"], [404, "bot_not_found"]]);
+  writeIn(`${folder}/team/team.db`, "update bot set class = 'gardener', color = 'gold'");
+  assert.deepEqual(await choose({ version: 2, color: "teal" }), [200, { version: 3 }]);
+  await until(() => team().bots[0]?.look.version === 3);
+  assert.deepEqual(team().bots[0]?.look, { version: 3, class: null, color: "teal" });
 });
 
 test("Claude Code isn't offered for a new task, and a server without a team has no route of it", async (context) => {

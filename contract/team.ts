@@ -34,6 +34,19 @@ export type UnseenAnswer = { readonly entry: string; readonly atMilliseconds: nu
 // The time of the answer that the page showed, from UnseenAnswer.
 export type SeenAnswerRequest = { readonly atMilliseconds: number };
 
+// The class and the color only help the user to recognize a bot. A new one needs only its name here.
+export const botClasses = ["mage", "warrior", "hunter", "master", "smith", "bard", "druid", "rogue", "apprentice"] as const;
+export const botColors = ["red", "orange", "yellow", "lime", "green", "teal", "blue", "violet", "pink", "brown", "chalk", "stone"] as const;
+export type BotClass = (typeof botClasses)[number];
+export type BotColor = (typeof botColors)[number];
+
+// Null when the user didn't choose, or when this version doesn't know the saved name.
+export type BotLook = { readonly version: number; readonly class: BotClass | null; readonly color: BotColor | null };
+
+// "version" is the one that the page showed. What is left out stays as it is.
+export type BotLookRequest = { readonly version: number; readonly class?: BotClass; readonly color?: BotColor };
+export type BotLookAnswer = { readonly version: number };
+
 export type BotView = {
   readonly id: number;
   readonly project: number;
@@ -41,6 +54,7 @@ export type BotView = {
   readonly agent: string;
   readonly folder: string;
   readonly description: string;
+  readonly look: BotLook;
   readonly state: BotState;
   readonly address: string | null;
   readonly background: BackgroundView;
@@ -77,6 +91,8 @@ export type NewBotRequest = {
   readonly folder: string;
   readonly description: string;
   readonly reusesFolder: boolean;
+  readonly class?: BotClass;
+  readonly color?: BotColor;
 };
 
 export type CreatedAnswer = { readonly id: number };

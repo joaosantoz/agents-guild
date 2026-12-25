@@ -1657,6 +1657,9 @@ erDiagram
     int went_on_ms "failures after it count"
     text model "chosen by the user, null without a choice"
     text effort "chosen with the model"
+    text class "chosen by the user, null without a choice"
+    text color "chosen by the user, null without a choice"
+    int look_version "changes with the class or the color"
   }
   SESSION {
     int id PK
@@ -2008,6 +2011,8 @@ erDiagram
 ```
 
 The database refuses these errors itself: a message without an author, a message that goes from one project to another, two open turns in one session, and a delivery in a session of another bot. A new bot with the name of a removed one gets another id, so it inherits no message. The folder of a removed bot is refused for a new one, unless the user chooses to reuse it.
+
+The class and the color of a bot only help the user to recognize it. The user chooses them when the bot is created or with `POST /api/team/bots/ID/look`. The `team` command has no action for them, and no text for a bot names them. Both lists are in `contract/team.ts`, and the server refuses a name outside them. The database checks only the length, so a new class needs no migration. A saved name that this version doesn't know stays in the database, and the page receives null, the same as without a choice. Each request has the version of the look that the page showed. If it is an old one, the server refuses with `look_changed`, so a request that arrives late never replaces a newer choice.
 
 Instructions and memory stay as files (`AGENTS.md`, `MEMORY.md`) in the folder of each bot, because the agents read them there. A workspace can be deleted with its disk after some time without use, so a daily copy of the database and of those folders goes to a repository outside it.
 
