@@ -239,10 +239,12 @@ test("the request has only the options that let the screen turn off, and ends wi
 });
 
 test("a request that is released ends its own program", async (context) => {
-  const { path } = program(context, "exec /bin/sleep 15");
+  const { path } = program(context, "exec /bin/sleep 10");
+  const begin = performance.now();
   const request = createMacAwake({ server: process.pid, caffeinate: path }).request();
   request.release();
   assert.equal(await request.ended, "ended");
+  assert.ok(performance.now() - begin < 5000);
 });
 
 test("a program that is missing or refuses the request has failed", async (context) => {
