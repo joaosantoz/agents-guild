@@ -1,6 +1,6 @@
 import type { WorkChange } from "../../core/ports/background.ts";
 import { type Conversations, type Entry, receiptsIn, receiptStart } from "../../core/ports/conversations.ts";
-import { workChangesIn, worksEndedIn } from "./background.ts";
+import { workChangesIn, worksEndedIn } from "./works.ts";
 import { withoutPasteMarks } from "./pasted.ts";
 import { placingOf } from "./places.ts";
 import { createConversations } from "../lines/conversations.ts";
