@@ -110,6 +110,11 @@ export function teamOf(page: Page, folder: string, url: string) {
       database.exec("commit");
       database.close();
     },
+    saveCheck: async (project: number, card: number, command: string): Promise<void> => {
+      const at = `board/${project}/cards/${card}/check`;
+      const { check, place } = await (await page.request.get(`${origin}/api/${at}`, { headers })).json();
+      await post(`${at}/save`, { command, folderIdentity: place.identity, seen: check?.id ?? null, isTeamDataConfirmed: false });
+    },
     rename: (project: number, card: number, title: string) => post(`board/${project}/cards/${card}/edit`, { version: 1, title }),
     writeInRoom: (room: number, text: string, bots: readonly number[]) => post(`rooms/${room}/messages`, { id: randomUUID(), text, bots }),
     messagesIn: async (room: number): Promise<number> => (await (await page.request.get(`${origin}/api/rooms/${room}/messages`, { headers })).json()).messages.length,

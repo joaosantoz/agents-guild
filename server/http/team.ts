@@ -1,4 +1,4 @@
-import type { CreatedAnswer, NewBotAnswer, NewBotRequest, NewProjectRequest, RemovalAnswer, TeamState } from "../../contract/team.ts";
+import type { CreatedAnswer, NewBotAnswer, NewBotRequest, NewProjectRequest, RemovalAnswer, SeenAnswerRequest, TeamState } from "../../contract/team.ts";
 import type { EmptyBoxRequest, NewMessageRequest, ReleasePairRequest, SavedMessageAnswer, SendAgainAnswer, SendAgainRequest } from "../../contract/queue.ts";
 import type { LeftOver, LiveTeam } from "../core/team/live.ts";
 import type { TeamRestores } from "../core/team/restores.ts";
@@ -136,6 +136,11 @@ function terminalIn(body: unknown): LeftOver | null {
   return typeof address === "string" && typeof createdAtMilliseconds === "number" ? { address, createdAtMilliseconds } : null;
 }
 
+function seenIn(body: unknown): SeenAnswerRequest | null {
+  const { atMilliseconds } = fieldsOf(body);
+  return typeof atMilliseconds === "number" && Number.isSafeInteger(atMilliseconds) && atMilliseconds > 0 ? { atMilliseconds } : null;
+}
+
 async function turnOn(team: LiveTeam, id: number): Promise<Answer> {
   const result = await team.turnOn(id).catch(() => null);
   if (!result) return terminalsUnavailable;
@@ -188,6 +193,10 @@ export function teamRoutes(team: LiveTeam, queue: TeamQueue): readonly Route[] {
     botRoute("describe", (id, body) => {
       const { description } = fieldsOf(body);
       return typeof description === "string" ? { described: done, descriptionTooLong, notFound: botNotFound }[team.describe(id, description)] : failures.invalidBody;
+    }),
+    botRoute("seen", (id, body) => {
+      const seen = seenIn(body);
+      return seen ? { seen: done, notFound: botNotFound }[team.see(id, seen.atMilliseconds)] : failures.invalidBody;
     }),
     botRoute("start", (id) => turnOn(team, id)),
     botRoute("stop", async (id) => ({ turnedOff: { status: 202 }, notFound: botNotFound, beingRemoved, modelChanging })[await team.turnOff(id)]),

@@ -198,6 +198,26 @@ If the turn of the bot ends without a result, the app waits for its work in the 
 
 You can move a card while its bot works. The card stays where you put it, and the result still appears in it. If you move a card that has a question to you, the question closes. The bot of a card can't change while it works.
 
+### Checking a result
+
+A Check is a command that has to end without an error before the card goes to Done. Open a card that has a bot and press `Add a Check…`. Only you can save, change or remove one.
+
+The command runs in the folder of the bot each time that the bot says that the card is done, for at most 10 minutes. The card shows it before you press `Start`. A command that you save while the bot works is for the next run.
+
+- **It passed:** the card goes to Done. This proves only that the command ended without an error.
+- **It failed:** the bot receives the end of the output and goes on working. At the fourth failure the card stops and waits for you, in the [Inbox](#inbox) too.
+- **It was interrupted, you stopped it, or it couldn't begin:** the card waits for you, because the app doesn't know the result.
+
+When the card waits for you, `Run the Check again` runs the command that is saved now, without the bot, and `Try again` sends the card to the bot once more.
+
+Read these before you save one:
+
+- The command runs files that bots can change, with your access to this computer, and asks nothing.
+- It looks only at the folder of the bot. What a bot does in a worktree isn't checked.
+- The end of the output is saved in the app and goes to the bot, also if it shows a password or a key.
+
+If you put back a copy of the team, or the folder of the bot changes, the page asks you to read and confirm the command again. Until then the card can't start.
+
 ## Search
 
 In a server with a team, the `Search` button opens a popup that searches the bots, rooms, messages, cards and comments of one project. It starts with the project that you see, and a result of another project changes the page to that one. On a Mac, `⌘K` opens it too, also from a terminal. On other systems it is `Ctrl+K`, except in a terminal, where the key goes to the program. The shortcut does nothing while another dialog is open.
@@ -306,3 +326,35 @@ To see your changes in the open page, run `npm run dev` in the place of `npm sta
 To see whether a workspace has what the app needs, run `sh scripts/check-workspace` there. It changes nothing and prints only `passed` or `failed` for each check of [gate G0](docs/plan.md#g0-what-the-workspace-has), so you can share the result.
 
 GitHub runs the same checks on Linux and macOS for each pull request, and again after the merge. It has no `hc`, so it skips the tests that need it. Before you open a pull request, run those on a Mac with `hc`: `node --test --test-name-pattern='^real ' $(grep -lE 'real (hc|Claude Code)' tests/*.test.ts)`.
+
+### Proving a test on GitHub
+
+`npm run proof` breaks rules of the code and repeats tests on GitHub, so your computer doesn't have to. It needs [`gh`](https://cli.github.com) with a login that can write in the repository, and a branch whose commits were pushed.
+
+To see if a test notices a broken rule, write a list. Each item has a file, the text to change, the new text, the test file and the name of the test:
+
+```json
+[
+  {
+    "file": "server/core/team/text.ts",
+    "old": "text that appears once in the file",
+    "new": "text that breaks the rule",
+    "test": "tests/quotes.test.ts",
+    "name": "the whole name of the test"
+  }
+]
+```
+
+```sh
+npm run proof -- rules rules.json
+```
+
+Each rule is broken alone, in its own copy of the code, and only its test runs. The answer has the number of rules that were noticed, then the ones that no test noticed, then the errors. These are errors, and never count as noticed: a text that isn't in the file exactly once, a name without a test, a test that is skipped or already fails without the change, a changed file that isn't valid code, a change that stops the test file from loading, and a run that doesn't end in 45 seconds. A test inside another one, made with `context.test`, counts as a name without a test: give the name of the outer one.
+
+To see how often a test fails, give its file, its name and how many times to run it, up to 100. A test of `page-tests/` works too:
+
+```sh
+npm run proof -- repeat tests/state.test.ts "the whole name of the test" 20
+```
+
+The command waits for the end, prints the answer and the address of the run, and ends with an error if anything failed or wasn't noticed. The list and the answer are public when the repository is. It runs on Linux, and it can't run the tests whose names start with `real`. The page is built before the rules are broken, so a change in `web/` doesn't reach a test that opens the built page.

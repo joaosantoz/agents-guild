@@ -111,7 +111,8 @@ function showNeedsUser({ number, text }: Line<"needsUser">, bot: BotView, known:
 
 function showCheck({ kind, card: { number, title } }: Line<"checkFailed" | "checkNeedsUser">, bot: BotView, known: Known): Shown {
   const end = kind === "checkFailed" ? "failed" : "needs you";
-  return { ...plain, ...placeOnCard(number, bot, known, (card) => `The Check of ${card} ${end}`), tone: "error", text: title };
+  const { state, placeText } = placeOnCard(number, bot, known, (card) => `The Check of ${card} ${end}`);
+  return { ...plain, state, placeText, place: { kind: "card", project: bot.project, number, isToAnswer: true }, tone: "error", text: title };
 }
 
 function showAsks(line: Line<"asks">, bot: BotView, known: Known): Shown {

@@ -18,6 +18,8 @@ import { createMessages } from "../server/core/messages/messages.ts";
 import { formatAddress } from "../server/core/ports/address.ts";
 import { createDelivering } from "../server/core/team/delivering.ts";
 import { createModelChanges } from "../server/core/team/model-changes.ts";
+import { turnOfBot } from "../server/core/team/bot-turn.ts";
+import { createSaid } from "../server/core/team/said.ts";
 import { createSessions } from "../server/core/team/sessions.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { marksIn } from "../server/core/ports/conversations.ts";
@@ -73,8 +75,9 @@ async function claudeTeam(context: TestContext) {
   mkdirSync(`${home}/.claude`);
   writeFileSync(`${home}/.claude/settings.json`, JSON.stringify({ permissions: { disableAutoMode: "disable", allow: ["Bash(sleep:*)", "Agent"] } }));
   const programs = new Map([["claude", { agent, conversations, background: createClaudeBackground(home), rest: createClaudeRest(home), models: createClaudeModels([command], { ...process.env, HOME: home }) }]]);
+  const said = createSaid({ store: team.said, sentWith: team.queue.sentWith });
   const background = followBackground({
-    store: team.background, programs, now: Date.now, onChange: () => undefined, onError: (_bot, error) => assert.fail(String(error)),
+    store: team.background, said, programs, now: Date.now, onChange: () => undefined, onError: (_bot, error) => assert.fail(String(error)),
     after: (_milliseconds, run) => {
       const timer = setTimeout(run, 200);
       return () => clearTimeout(timer);
@@ -84,6 +87,10 @@ async function claudeTeam(context: TestContext) {
   const works = () => {
     const view = background.viewOf(1, team.sessions.bot(1)?.session?.id ?? null);
     return view.kind === "known" ? view.works.map(({ name }) => name) : view.kind;
+  };
+  const turn = async () => {
+    const open = team.sessions.bot(1)?.session?.id ?? null;
+    return turnOfBot(open !== null, await terminal(), background.stepOf(1, open));
   };
   const sessions = createSessions({ background, team: team.id, store: team.store, sessions: team.sessions, models: team.models, terminals, folders: createFolders(), agents: [agent], programs, now: Date.now, newConversation: randomUUID });
   const terminal = async (): Promise<Terminal | null> => {
@@ -158,7 +165,7 @@ async function claudeTeam(context: TestContext) {
     });
     return { models, change, reaches, uses };
   };
-  return { agent, home, startModels, folder, startQueue, answers, sessions, team, terminals, terminal, ready, type, typeWhileItWorks, send, written, textOf, entriesOf, pidOf, background, works };
+  return { agent, home, startModels, folder, startQueue, answers, sessions, team, terminals, terminal, ready, type, typeWhileItWorks, send, written, textOf, entriesOf, pidOf, background, works, said, turn };
 }
 
 test("real Claude Code: a bot receives /clear, is killed and returns in its last conversation", { skip, timeout: 90_000 }, async (context) => {
@@ -227,6 +234,25 @@ test("real Claude Code: a command in the background appears until it ends, passe
   await shows([]);
   await send("four");
   await shows([]);
+  assert.equal(await sessions.turnOff(1), "turnedOff");
+});
+
+test("real Claude Code: a bot thinks, runs a command, and leaves its answer not seen when the turn ends", { skip, timeout: 60_000 }, async (context) => {
+  const { sessions, background, send, said, turn } = await claudeTeam(context);
+  const reaches = (expected: object) => eventually(`the turn ${JSON.stringify(expected)}`, async () => (JSON.stringify(await turn()) === JSON.stringify(expected) ? true : null));
+  assert.deepEqual(await sessions.turnOn(1), { kind: "turnedOn" });
+  background.start();
+  await send("one", "take 3 s");
+  await reaches({ kind: "running", doing: "thinking" });
+  await reaches({ kind: "none" });
+  await send("two", "in the turn: sleep 4");
+  await reaches({ kind: "running", doing: "command" });
+  assert.equal(said.viewOf(1).lastMessage?.author.kind, "user");
+  await reaches({ kind: "none" });
+  const { lastMessage, unseenAnswer } = await eventually("the answer", async () => (said.viewOf(1).lastMessage?.author.kind === "self" && said.viewOf(1).unseenAnswer ? said.viewOf(1) : null));
+  assert.equal(lastMessage?.text, "made-up answer");
+  said.see(1, unseenAnswer?.atMilliseconds ?? 0);
+  assert.equal(said.viewOf(1).unseenAnswer, null);
   assert.equal(await sessions.turnOff(1), "turnedOff");
 });
 
