@@ -193,6 +193,19 @@ test("a delivery of an ended session is solved, and the new session delivers the
   assert.deepEqual([world.states(), world.terminals.sent.map(({ to }) => to)], [["unconfirmed", "sending"], ["t1", "t2"]]);
 });
 
+test("a direct message keeps its answer when the end of a command begins another turn", async (context) => {
+  const { fromUser, look, receives, tell, status, advance, states, rows } = await deliveringWorld(context);
+  fromUser("hello", 1);
+  await look(1);
+  receives(1);
+  await look(1);
+  tell(1, { kind: "reply", text: "The answer" }, complete, { kind: "began" }, { kind: "reply", text: "The command ended" }, complete);
+  status(1, "idle");
+  await look(1);
+  await advance(3000);
+  assert.deepEqual([states(), rows("select message.text from delivery join message on message.id = delivery.answer").flat()], [["finished"], ["The answer"]]);
+});
+
 test("an error of the model tries again after 1, 5 and 15 minutes with the text of the app, also after a restart", async (context) => {
   const world = await deliveringWorld(context, ["ant"]);
   world.fromUser("one", 1);
