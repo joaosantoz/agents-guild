@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { globSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { globSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { text } from "node:stream/consumers";
 import test, { type TestContext } from "node:test";
@@ -102,6 +102,7 @@ test("a new folder has only the new name, and a file that the app didn't write s
   mkdirSync(join(folder, "bin"));
   symlinkSync(target, oldCommandFileOf(folder));
   await (await openCommandSocket({ ...refusing, folder })).close();
+  assert.ok(lstatSync(oldCommandFileOf(folder)).isSymbolicLink());
   assert.equal(readFileSync(target, "utf8"), oldFile(folder));
 });
 
@@ -134,7 +135,7 @@ const root = join(import.meta.dirname, "..");
 const names = "message|bots|board|card|note|room|usage|permission";
 const oldNames = new RegExp([
   String.raw`bin\\?/team\b(?!\.)`,
-  String.raw`(?:^\s+|["'\`])team (?:${names})\b`,
+  String.raw`(?:^\s+|["'\`]|\brun:? )team (?:${names})\b`,
   String.raw`\bteam (?:${names}) (?:list|write|add|remove|show|create|edit|move|start|result|cancel)\b`,
   "`team` command|command \"team\"|whole path of `team`",
 ].join("|"));
@@ -145,7 +146,7 @@ test("no text of the app, of the page or of the docs has the old name, except wh
   assert.ok(files.length > 200 && ["server/command/words.ts", "README.md", "docs/architecture.md"].every((file) => files.includes(file)));
   const found = files.flatMap((file) => readFileSync(join(root, file), "utf8").split("\n").filter((line) => oldNames.test(line) && !explained.some((known) => known.test(line))).map((line) => `${file}: ${line.trim()}`));
   assert.deepEqual(found, []);
-  for (const line of ["`team room write` for this room", "run /t/bin/team message list", "  team board show CARD", "  team message list", "the `team` command", "team card result ONE-1"]) assert.match(line, oldNames);
+  for (const line of ["`team room write` for this room", "run /t/bin/team message list", "  team board show CARD", "  team message list", "To write to one bot, run: team message NAME", "the `team` command", "team card result ONE-1"]) assert.match(line, oldNames);
   for (const line of ["The server of the team didn't answer", "the bots of a team", "a team note", "/team/team.db"]) assert.doesNotMatch(line, oldNames);
 });
 
