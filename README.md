@@ -156,6 +156,10 @@ When Claude Code reaches a limit of your plan, its bots wait for the hour when t
 
 A question leaves the list when you answer in the same place, or when you press `Done`. The app doesn't see what you type in a terminal, so press `Done` after you answer there. For the same reason, a question that a bot asks in the answer to something you typed in its terminal isn't listed. A message that failed or was interrupted in a room has a button with the name of the room, which opens it at that message. `Send again` on a message that failed or was interrupted asks you first, because the bot may have done part of the work and may do it twice.
 
+While you are in a conversation or on another page, a line at the top shows who else waits for you. With one, it has the name and the reason. With more, it has the pictures of up to three bots and the count, which opens the list. What the open conversation already shows isn't counted there. A click opens the place where you answer, and for a question in a terminal it opens the conversation of the bot, with the focus on the button that opens the terminal.
+
+On a Mac, `⌘J` goes to the next one that waits, also from a terminal. On other systems it is `Ctrl+J`, except in a terminal, where the key goes to the program. In some browsers `Ctrl+J` opens the downloads, and in this page it doesn't. What you were writing stays there. If a card is open, the shortcut closes it first, and with any other dialog open it does nothing.
+
 Press `Notify me of new items` to get a notice of the system when something new reaches the Inbox. The browser asks for permission only then, and the Inbox works the same without it. The notice says which bot needs you and why, never the text of a message, and a click on it takes you to the line in the Inbox. Items that arrive within three seconds share one notice with their number, and two open tabs still show only one. Nothing appears while you are using the page, or for what was already in the Inbox when it opened. You turn the notices off in the settings of the browser.
 
 ## Conversation
