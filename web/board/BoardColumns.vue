@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, useTemplateRef, watch } from "vue";
-import { type BoardListAnswer, cardPlaces, cardPriorities, type EpicView } from "../../contract/board.ts";
+import { type BoardListAnswer, type CardLineView, cardPlaces, cardPriorities, type EpicView } from "../../contract/board.ts";
 import { lastChoice } from "../last-choice.ts";
+import { keepSame, keepSameList, keepSameSet } from "../same.ts";
 import ColumnCards from "./ColumnCards.vue";
 import { progress } from "./epics.ts";
 import { everything, type Filter, filtered, isFiltering, typedText, withPresentEpic } from "./filter.ts";
@@ -36,18 +37,20 @@ const { board, take, cancel } = useCardDrag({
 });
 
 const shown = computed(() => filtered(board.value.lines, filter.value, prefix));
-const visible = computed(() => new Set(shown.value.map(({ number }) => number)));
+const visible = computed((before?: ReadonlySet<number>) => keepSameSet(before, new Set(shown.value.map(({ number }) => number))));
+// A column whose cards are the same isn't drawn again when a card moves between two others.
+const cardsOf = Object.fromEntries(cardPlaces.map((place) => [place, computed((before?: readonly CardLineView[]) => keepSameList(before, board.value.lines.filter((line) => line.place === place)))]));
 // A filter that changes under the hand takes the card back.
 watch(filter, cancel);
 const columns = computed(() =>
   cardPlaces.map((place) => {
-    const all = board.value.lines.filter((line) => line.place === place);
+    const all = cardsOf[place]?.value ?? [];
     const lines = all.filter((line) => visible.value.has(line.number));
     const total = place === "done" ? board.value.doneCount : all.length;
     return { place, all, lines, count: isFiltering(filter.value) ? `${lines.length} of ${total}` : String(total) };
   }),
 );
-const epicNames = computed(() => new Map(epics.map(({ id, name }) => [id, name])));
+const epicNames = computed((before?: ReadonlyMap<number, string>) => keepSame(before, new Map(epics.map(({ id, name }) => [id, name]))));
 const chosenEpic = computed(() => epics.find(({ id }) => id === filter.value.epic));
 const doneLeft = computed(() => board.value.doneCount - board.value.lines.filter((line) => line.place === "done").length);
 
