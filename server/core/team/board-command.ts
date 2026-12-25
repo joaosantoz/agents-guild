@@ -29,6 +29,7 @@ type ShownChange = Omit<CardChange, "id" | "source" | "author"> & { readonly aut
 type ShownLine = Pick<Card, "version" | "title" | "place" | "priority"> & { readonly key: string; readonly bot: string | null; readonly type: CardKind | null; readonly epic: string | null };
 
 type ShownCard = ShownLine & Pick<Card, "details" | "doneWhen" | "isFixed"> & {
+  readonly check: { readonly command: string; readonly folder: string } | null;
   readonly createdBy: string;
   readonly ideaOf: string;
   readonly approval: { readonly author: string; readonly createdAtMilliseconds: number; readonly changedSince: readonly ShownChange[] } | null;
@@ -64,6 +65,7 @@ const reasons = {
   approvedByUser: "The user has already approved this card.",
   notApproved: "This card isn't approved.",
   cardFixed: "The user fixed this card in its place, so a bot can't move it.",
+  hasCheck: "This card has a Check, so a bot can't move it to Done. Only the user can.",
   runOpen: "This card was started and its run hasn't ended, so a bot can't move it, and nobody can change its bot.",
 } as const;
 
@@ -85,7 +87,7 @@ function reasonOfText({ field, problem }: TextProblem): string {
   return `${name} is too long. The limit is ${field === "title" || field === "epicName" ? limits[field] : `${longestCardText} bytes`}.`;
 }
 
-export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" | "card" | "history" | "epics">, board: Board): BoardCommand {
+export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" | "card" | "history" | "check" | "epics">, board: Board): BoardCommand {
   function answerIn({ bot: callerId, project, cardPrefix, bots }: BoardPlace, action: BoardAction): BoardAnswer {
     const caller: Caller = { kind: "bot", bot: callerId };
     const keyOf = (number: number) => `${cardPrefix}-${number}`;
@@ -141,11 +143,13 @@ export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" |
 
     function shown(card: Card): ShownCard {
       const { details, doneWhen, isFixed, createdBy, ideaOf, approval } = card;
+      const check = store.check(card);
       const history = store.history(card).map((change) => changeOf(longFields.includes(change.field) ? { ...change, previous: null, value: null } : change));
       return {
         ...lineOf(card),
         details,
         doneWhen,
+        check: check && { command: check.command, folder: check.folder },
         isFixed,
         createdBy: createdBy === null ? "user" : nameOf(createdBy),
         ideaOf: ideaOf === null ? "user" : nameOf(ideaOf),
