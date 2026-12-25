@@ -281,7 +281,7 @@ Between the two `hc`, the server types a key only if the other computer answered
 
 Between the browser and the server, the server sends a numbered beat once a second while keys arrive and for 10 s after. Each key carries the last number, and the server refuses a key whose beat left more than 3 s before. After a pause, the page asks for a beat and holds the keys until it comes. Without one in 2 s, it drops them and connects again.
 
-With nobody typing there are no beats and no `hc get`, so that the app doesn't look like activity that keeps a workspace on. A click of the mouse counts as a key. The wheel, the movement of the mouse and the answers that xterm.js gives by itself don't.
+With nobody typing there are no beats and no `hc get`. A click of the mouse counts as a key. The wheel, the movement of the mouse and the answers that xterm.js gives by itself don't.
 
 The page shows the keys that weren't sent. After the first refused key, the server refuses every key of that connection until the page has shown it.
 
@@ -289,7 +289,7 @@ Some keys still arrive late, are refused without a freeze or are lost without a 
 
 - A key typed in the 2 s after a freeze begins can still arrive late. The page says that the last ones may.
 - A round trip above 2 s refuses keys.
-- A beat that takes about 3 s to reach the page, as it could behind a lot of output on a slow proxy, has the keys refused, `Ctrl+C` too. The page says so.
+- A beat that takes about 3 s to reach the page, as it could behind a lot of output on a slow connection, has the keys refused, `Ctrl+C` too. The page says so.
 - Keys that are waiting in the server for another computer are dropped if the connection of the page closes, and the page doesn't say so.
 - A large paste goes in several pieces. A refusal in the middle leaves the program with the first part and without the end of the paste.
 
@@ -2616,5 +2616,3 @@ The second runs outside the machine and reaches it over SSH. It takes the SSH co
 ```sh
 MAY_STOP_AND_OVERWRITE=yes python3 remote/stop.py "ssh -F <config> <host>" "<stop>" "<start>"
 ```
-
-On Linux, `node-pty` 1.1.0 compiled without a download, with the headers that come with Node (`npm_config_nodedir=/usr/local`), and the result ran on a system without a compiler. It has to be compiled on a system with the same `glibc` as the one that runs it, or an older one.
