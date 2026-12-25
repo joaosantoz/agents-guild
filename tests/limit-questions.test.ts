@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { createClaude } from "../server/adapters/claude/agent.ts";
 import type { Terminal } from "../server/core/ports/terminals.ts";
-import { complete, deliveringWorld, limited } from "./delivering-world.ts";
+import { complete, deliveringWorld, emptyBox, limited } from "./delivering-world.ts";
 
 const second = 1000;
 const minute = 60 * second;
@@ -158,6 +158,7 @@ test("a question of the terminal that opened after the close is of the user, and
   ask(world);
   await world.advance(10 * minute);
   assert.deepEqual([world.limitQuestions().willClose(1), world.terminals.closed.length, isOn(world), sentTo(world, 1)], [false, 1, true, 0]);
+  world.terminals.screens.set(world.terminalOf(1), emptyBox);
   await isSeen(world, "idle");
   await world.advance(30 * second);
   assert.equal(sentTo(world, 1), 1);

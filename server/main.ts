@@ -50,6 +50,7 @@ import { createTeamRestores } from "./core/team/restores.ts";
 import { createSessions } from "./core/team/sessions.ts";
 import { createEnterProof, type EnterProof } from "./core/team/enter-proof.ts";
 import { createDelivering, type Delivering } from "./core/team/delivering.ts";
+import { createOpeningMenus, type OpeningMenus } from "./core/team/opening-menus.ts";
 import type { Follower } from "./core/team/follower.ts";
 import { followLaterTexts, type LaterTexts } from "./core/team/later-texts.ts";
 import { followReminders } from "./core/team/reminders.ts";
@@ -117,6 +118,7 @@ type TeamParts = {
   readonly terminals: ReturnType<typeof createTerminals>;
   readonly agents: readonly Agent[];
   readonly programs: Programs;
+  readonly menus: OpeningMenus;
   readonly live: Parameters<typeof createLiveTeam>[0]["terminals"];
   readonly messages: ReturnType<typeof createMessages>;
   readonly isConnected: () => boolean;
@@ -212,7 +214,7 @@ function usageSourcesOf(configured: readonly ConfiguredAgent[]): Parameters<type
   return new Map(configured.filter(({ kind }) => kind === teamKind).map(({ entry }) => [entry, source]));
 }
 
-function createTeam({ folder, team, teamCommand, permissionReaders, checkRunner, checkWorktrees, terminals, agents, programs, live, messages, isConnected, onChange: tellPage }: TeamParts): RunningTeam {
+function createTeam({ folder, team, teamCommand, permissionReaders, checkRunner, checkWorktrees, terminals, agents, programs, menus, live, messages, isConnected, onChange: tellPage }: TeamParts): RunningTeam {
   const folders = createFolders();
   const said = createSaid({ store: team.said, sentWith: team.queue.sentWith });
   const background = followBackground({ store: team.background, programs, said, working: () => workingSessions(live(), team.id), now: Date.now, after, onChange: tellPage, onRest: (bot) => {
@@ -241,6 +243,7 @@ function createTeam({ folder, team, teamCommand, permissionReaders, checkRunner,
     sessions: team.sessions,
     queue: team.queue,
     terminals,
+    menus,
     now: Date.now,
     after,
     newMark: () => randomBytes(6).toString("hex"),
@@ -299,11 +302,14 @@ async function start(path: string, development: Development | null): Promise<voi
   const terminals = createTerminals({ command: configuration.hc, environment: process.env });
   const links = createLinks({ terminals, now: () => performance.now(), after });
   let listedTerminals = noTerminals;
+  const menus = createOpeningMenus(Date.now);
+  const shownTerminals = () => menus.shownIn(listedTerminals());
   let teamMessageSaved = nothing;
   let isConnected = neverConnected;
-  const messages = createMessages({ terminals, agents, listed: (session) => listedTerminals().find((terminal) => isSameTerminal(terminal, session)) ?? null, now: () => performance.now(), onBox: (session, held) => logged("The state of a message box wasn't saved", () => runningTeam?.queue.boxChanged(session, held), undefined), savedHeld: (session) => logged("The state of a message box couldn't be read", () => runningTeam?.queue.savedHeld(session) ?? null, "typed text"), enterProof: (session) => logged("The work in the background couldn't be read", () => runningTeam?.enterProof(session) ?? null, null), answers: links.answers, isReachable: (machine) => machine === null || liveAgents.machineState(machine) === "connected", onChange: source.changed });
+  const messages = createMessages({ terminals, agents, listed: (session) => shownTerminals().find((terminal) => isSameTerminal(terminal, session)) ?? null, now: () => performance.now(), onBox: (session, held) => logged("The state of a message box wasn't saved", () => runningTeam?.queue.boxChanged(session, held), undefined), savedHeld: (session) => logged("The state of a message box couldn't be read", () => runningTeam?.queue.savedHeld(session) ?? null, "typed text"), enterProof: (session) => logged("The work in the background couldn't be read", () => runningTeam?.enterProof(session) ?? null, null), answers: links.answers, isReachable: (machine) => machine === null || liveAgents.machineState(machine) === "connected", onChange: source.changed });
   const typed: typeof messages.typed = (session, keys) => {
     messages.typed(session, keys);
+    menus.typed(session, keys);
     runningTeam?.queue.typed(session);
   };
   const attached = createTerminalSockets(viewsOf(terminals, typed, links));
@@ -330,7 +336,7 @@ async function start(path: string, development: Development | null): Promise<voi
   const teamCommand = configuration.team ? inShell(commandFileOf(configuration.team.folder)) : "";
   const hook = configuration.team?.answersPermissions ? permissionHookOf(configuration.team.folder) : null;
   const programs = programsOf(configured, hook);
-  const runningTeam = configuration.team && team && checkWorktrees && createTeam({ permissionReaders: permissionReadersOf(configured, hook), checkRunner, checkWorktrees, folder: configuration.team.folder, team, teamCommand, terminals, agents, programs, live: () => listedTerminals(), messages, isConnected: () => isConnected(), onChange: source.changed });
+  const runningTeam = configuration.team && team && checkWorktrees && createTeam({ permissionReaders: permissionReadersOf(configured, hook), checkRunner, checkWorktrees, folder: configuration.team.folder, team, teamCommand, terminals, agents, programs, menus, live: shownTerminals, messages, isConnected: () => isConnected(), onChange: source.changed });
   const restores = team && runningTeam && createTeamRestores({ store: team.restores, onChange: runningTeam.queue.changed, now: Date.now });
   const inbox = team && runningTeam && createInbox({ store: team.inbox, onChange: runningTeam.queue.changed, now: Date.now });
   const user = configuration.team?.user ?? null;

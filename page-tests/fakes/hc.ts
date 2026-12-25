@@ -69,6 +69,9 @@ if (command === "send") {
 } else if (command === "turn") {
   const [address = "", text = ""] = rest;
   send(address, text, true);
+} else if (command === "read") {
+  // The empty box of the agent, with no menu open.
+  console.log(JSON.stringify({ text: "❯\n  ? for shortcuts\n" }));
 } else {
   // A test that holds `run` waits for this to know that it began.
   if (command === "run") writeFileSync(`${folder}/run-began`, "");

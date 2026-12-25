@@ -41,6 +41,8 @@ export interface SessionStore {
   isOpen(session: number): boolean;
   openedSince(bot: number, milliseconds: number): number;
   lastConversation(bot: number): string | null;
+  // It opened a conversation that already existed.
+  isResumed(session: number): boolean;
   isChosen(bot: number, conversation: string): boolean;
   // The app began this conversation for the bot.
   isBegun(bot: number, conversation: string): boolean;

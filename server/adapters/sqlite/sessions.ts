@@ -116,6 +116,9 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
 
     saveReady: (session) => void change("update session set was_ready = 1 where id = ? and was_ready = 0", session),
 
+    isResumed: (session) =>
+      one("select 1 from session as present where id = ? and (is_chosen = 1 or exists (select 1 from session as earlier where earlier.bot = present.bot and earlier.id < present.id and earlier.conversation = present.conversation))", session) !== undefined,
+
     ownerOf: (conversation) => numberOrNull(one("select bot from session join bot on bot.id = session.bot where conversation = ? and removed_ms is null order by session.id desc limit 1", conversation)?.["bot"]),
 
     begin: (...session) => inTransaction(database, () => begin(...session)),
