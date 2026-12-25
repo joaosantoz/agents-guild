@@ -11,6 +11,7 @@ import { openTeam, type OpenTeam } from "../server/adapters/sqlite/team.ts";
 import { type Address, formatAddress } from "../server/core/ports/address.ts";
 import type { Terminal, Terminals } from "../server/core/ports/terminals.ts";
 import type { CheckWorktrees } from "../server/core/team/check-worktrees.ts";
+import { createBotStarts } from "../server/core/team/bot-starts.ts";
 import { createTeamCommand } from "../server/core/team/command.ts";
 import { createResults } from "../server/core/team/run-results.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
@@ -23,6 +24,7 @@ export type Result = { readonly code: number | null; readonly output: string; re
 export type Team = OpenTeam & { readonly folder: string; readonly path: string; readonly programs: Map<string, Program>; readonly log: string[]; readonly socket: CommandSocket };
 
 export const receiptOfTests = "0".repeat(32);
+export const startsOf = (board: OpenTeam["board"], now = () => 5) => createBotStarts(board, now, () => null, "/t/bin/team");
 export const noWorktrees: Pick<CheckWorktrees, "find"> = { find: async () => ({ kind: "notAWorktree" }) };
 
 export const resultsOf = (store: OpenTeam["board"]) => createResults({ store, team: "/t/bin/team", hasReceipts: () => true, newReceipt: () => receiptOfTests, now: () => 5 });
@@ -54,7 +56,7 @@ export async function teamIn(context: TestContext, place = temporaryFolder(conte
     const program = programs.get(formatAddress(address));
     return program ? terminalWith(address, program) : null;
   };
-  const command = createTeamCommand({ team: commandOf(folder), store: team.store, sessions: team.sessions, terminals: terminals ?? { read }, processes: createProcesses(), board: team.board, notes: team.notes, results: resultsOf(team.board), worktrees: noWorktrees, rooms: team.rooms, now: () => 5 });
+  const command = createTeamCommand({ team: commandOf(folder), store: team.store, sessions: team.sessions, terminals: terminals ?? { read }, processes: createProcesses(), board: team.board, notes: team.notes, results: resultsOf(team.board), starts: startsOf(team.board), worktrees: noWorktrees, rooms: team.rooms, now: () => 5 });
   const socket = await openCommandSocket({ folder, client, command, log: (line) => void log.push(line) });
   context.after(async () => {
     await socket.close().catch(() => undefined);

@@ -53,7 +53,7 @@ export type CommandCardChange = {
 export type CommandCard = Omit<CommandCardLine, "approval"> & {
   readonly details: string;
   readonly doneWhen: string;
-  readonly check: { readonly command: string; readonly folder: string; readonly allowsWorktree: boolean } | null;
+  readonly check: { readonly id: number; readonly command: string; readonly folder: string; readonly allowsWorktree: boolean } | null;
   readonly isFixed: boolean;
   readonly createdBy: string;
   readonly ideaOf: string;

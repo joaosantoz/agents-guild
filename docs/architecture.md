@@ -1108,7 +1108,7 @@ These tests have limits. The VM shares its kernel with the host, so only the fil
 
 ## Board
 
-A card is in Backlog, To do, Doing or Done. It changes column when somebody moves it, when the user [starts it](#starting-a-card), and when [a result](#the-result-of-a-run) takes it to Done. Only a run types in a terminal: the rest of the board only records work. Its number comes from a counter of the project, so `ONE-1` and `TWO-1` can both exist and the number of a removed card isn't used again.
+A card is in Backlog, To do, Doing or Done. It changes column when somebody moves it, when the user or [a bot with the permission](#a-bot-that-starts-cards) [starts it](#starting-a-card), and when [a result](#the-result-of-a-run) takes it to Done. Only a run types in a terminal: the rest of the board only records work. Its number comes from a counter of the project, so `ONE-1` and `TWO-1` can both exist and the number of a removed card isn't used again.
 
 Every change says the `version` of the card that it read, except a comment and a change of [epic](#epics). If the card has another version, the change is refused and the answer brings the present card. An approval follows the same rule, so nobody approves a text that changed after they read it.
 
@@ -1119,7 +1119,8 @@ Every change says the `version` of the card that it read, except a comment and a
 | Approve | the user, and a bot with `manage the board` if the idea isn't its own and the user hasn't approved the card yet |
 | Take back an approval | the user. A bot with `manage the board` takes back only the ones that bots gave |
 | Create, rename or remove an epic, put a card in one or take it out | the user, and a bot with `manage the board` |
-| Fix a card in its place, remove one, or give `manage the board` | only the user |
+| Start a card | the user, and a bot with `start cards`, within [its limits](#a-bot-that-starts-cards) |
+| Fix a card in its place, remove one, or give `manage the board` or `start cards` | only the user |
 | Save or remove [the Check of a card](#the-check-of-a-card), or move a card that has one to Done | only the user |
 | Change [the cards that a card waits for](#cards-that-wait-for-others), or confirm the Done of a bot | only the user |
 
@@ -1135,7 +1136,7 @@ The order of a column is a whole number for each card. A move writes again only 
 
 In a server with a team, the page reads and changes the board through routes under `/api/board`. The server takes every request to them as the user's, so it asks for the token and the origin of the page. The command of the bots has neither. Any program that has the token can call these routes, even to give `manage the board`. A card or a comment sent twice with the same identifier is written once. The server keeps the last 1,000 identifiers, and a restart of the server forgets them.
 
-The state of the page carries a mark of the board, made of a number that grows with every change of a card or an epic, and the list of managers. When the mark changes, the page reads again what it shows. The server reads the database for the mark only while a page is open, and reads it once for many writes close together.
+The state of the page carries a mark of the board, made of a number that grows with every change of a card or an epic, and the list of permissions. When the mark changes, the page reads again what it shows. The server reads the database for the mark only while a page is open, and reads it once for many writes close together.
 
 ### Epics
 
@@ -1150,7 +1151,7 @@ An epic is a name that groups cards of one project. It has no order, bot or prio
 
 ### Runs
 
-A run is the work of one bot on a card, from the moment when the user starts it until it ends. It is a row of `card_run`, and each message that the app sends for it has its number in `message.run`.
+A run is the work of one bot on a card, from the moment when the user or another bot starts it until it ends. It is a row of `card_run`, and each message that the app sends for it has its number in `message.run`.
 
 A run is `open` or `needs user` until it ends as `done`, `not finished`, `failed`, `interrupted` or `cancelled`. The database accepts one run without an end for each card. Whether the bot has the message already comes from the delivery, so it isn't saved in the run.
 
@@ -1161,6 +1162,7 @@ A run is `open` or `needs user` until it ends as `done`, `not finished`, `failed
 | The user does the same at any other moment, also with a message in doubt | it goes on, because the bot may be working |
 | A bot moves the card, or anybody changes its bot | refused, and the answer to the page says if the run can still be cancelled |
 | The user removes the bot | it ends as `interrupted` |
+| The bot that started it loses the permission or is removed, and the message still waits | it is cancelled with its message, and the card goes back to its place |
 | The bot gives [a result](#the-result-of-a-run) | it ends as `done` or `not finished`, or becomes `needs user` |
 | Its turn [ends without a result](#a-bot-that-ends-without-a-result) | the app reminds the bot once, and then asks the user |
 | Its turn fails for good, or is interrupted | it ends as `failed` or `interrupted`, with the reason of the delivery |
@@ -1171,7 +1173,7 @@ Moving the card inside Doing, editing it, fixing it in its place or commenting o
 
 ### Starting a card
 
-Only the user starts a card. The request carries the version of the card and the last line of the history that the user saw. A comment doesn't change the version, but it goes to the bot, so both are compared. If either is another one, nothing starts and the answer brings the present card. A card without a bot, with a bot that is being removed or with an open run is refused too.
+This is the start of the user. [A bot](#a-bot-that-starts-cards) has more rules. The request carries the version of the card and the last line of the history that the user saw. A comment doesn't change the version, but it goes to the bot, so both are compared. If either is another one, nothing starts and the answer brings the present card. A card without a bot, with a bot that is being removed or with an open run is refused too.
 
 If the card [waits for others](#cards-that-wait-for-others) that aren't done, the start is saved and the rest happens later. Otherwise, one transaction approves the texts, frees a fixed card, takes it to the end of Doing, and saves the run and its message. The request has an identifier that is saved with the run, so a second click gets the same run, also after the server starts again.
 
@@ -1180,6 +1182,35 @@ To try again, or to send a card back from Done, is another start with the same r
 **Cancel** works only until the first message leaves the queue. It ends the run, gives the card back to the column that it left and fixes it again if it was fixed. The place is that of the first card that is now where it was or after it. The approval stays.
 
 A message in doubt stays in doubt after its run ends. The user can cancel it then, but not send it again. A message of a run that failed can't be sent again from the Inbox either, because the card may have changed since. A new start of the card takes that line out of the Inbox.
+
+### A bot that starts cards
+
+A bot with the permission `start cards` runs `team card start CARD --version V`, with `--check C` when the card has a [Check](#the-check-of-a-card). `team board show` prints both numbers. The card has to be in the project of the bot and already have a bot, which can be the one that starts it.
+
+No bot has this permission today. The route that gives it exists in the code, but the server doesn't register it until the page can ask the user to confirm. `manage the board` doesn't include it, and the reverse is also true. An update gives it to nobody, and a restored copy opens without it.
+
+The start of a bot approves nothing. It moves the card to the end of Doing and saves the run and its message, in the transaction that also reads the permission, the approval, the Check and the limits. The run keeps which bot started it. The bot is the one of the terminal, never a name in the command.
+
+These cards are refused, each with its reason:
+
+- one without an approval, changed after it, or approved only by the bot that wants to start it
+- one whose approval the user took back, until the user approves it again. A bot that manages the board can still approve it, but that doesn't open it to a start by a bot
+- one that is fixed, in Done, already started, with a run that needs the user, or waiting for cards that aren't done
+- one with a Check that the user hasn't confirmed, or with another Check than the one in the command
+- one whose last run the user cancelled, stopped or gave up, until the user starts it
+- one that the user put back in Backlog, until the user starts it or moves it to another column
+
+| Limit | How it is counted |
+| --- | --- |
+| 8 open cards | the runs that this bot started and that haven't ended |
+| 20 starts in 24 hours | the runs that this bot started, also the cancelled ones. The refusal says when the next one can begin |
+| 3 failures in a row | the runs of the card that ended as `failed`, `interrupted` or `not finished`, whoever started them. A run that was cancelled, or that the user ended, doesn't count. After this only the user starts the card, and that start or a `done` begins the count again |
+
+The limits come from the saved runs, so a restart changes nothing. If the clock goes back, the starts that are now in the future still count.
+
+**Taking the permission back works at once.** One transaction deletes it and cancels the runs that the bot started and whose message still waits. Each of these cards goes back to where it was, as in Cancel. A message that may already be in a terminal goes on, and what the user started isn't touched. If `hc` refuses a message that was being sent at that moment, the message returns to the queue, and its run is cancelled before the queue sends anything else to that bot. The open pages are told. Removing the bot that has the permission does the same.
+
+A question to the user in a comment doesn't stop a start, and stays in the Inbox.
 
 ### The text that the bot receives
 
@@ -1202,7 +1233,7 @@ To give the result, run one of these commands. (...)
 ```
 
 - **The commands of the result come last, with the number of the run.** Each one has the whole path of `team`, which isn't on the PATH of the bots, so it works as it is written. The text says to run one alone and to leave its output visible, because [the server looks for it](#how-a-result-finds-its-turn) in the conversation.
-- **Each part has the last one who changed it.** The introduction, which the example leaves out, says that the user approved the title, the details and "done when", and that what a bot wrote is information and gives no permission.
+- **Each part has the last one who changed it.** The introduction, which the example leaves out, says who started the card and who approved the title, the details and "done when", and that what a bot wrote is information and gives no permission.
 - **No text can close its part or imitate another.** In what comes from the card, `<card` and `</card` have their first character escaped. `<guild` is escaped at the send, as in any message.
 - **A text over 100,000 bytes loses its oldest comments,** and says how many and the command that shows them. If it doesn't fit without any comment, or without what the user has just said is missing, the start is refused.
 - **The titles of [the cards named in a message](#how-a-bot-learns-the-title-of-a-card) don't go with it,** because they are read at the send and could be newer than what the user approved.
@@ -1292,7 +1323,7 @@ The lines about epics that are older than `step` have 0 in it, and stay in the o
 
 ### How a bot uses the board
 
-A bot runs `team board` in its terminal. The request takes [the same way as a message](#how-a-bot-writes-to-another), so the server finds the bot and its project from the terminal, and the rules above decide. The command can't remove a card, fix one in its place or give `manage the board`, and the socket refuses such a request.
+A bot runs `team board` in its terminal. The request takes [the same way as a message](#how-a-bot-writes-to-another), so the server finds the bot and its project from the terminal, and the rules above decide. The command can't remove a card, fix one in its place or give a permission, and the socket refuses such a request.
 
 - A card or a bot of another project gets the same answer as one that doesn't exist.
 - `remove-epic` removes nothing without `--confirm`. It says how many cards would leave the epic.
@@ -1914,7 +1945,9 @@ erDiagram
     int step
     int question FK "the result that the user has to answer"
     int asked_ms "since when the run needs the user"
-    int check_at_start FK "the Check that the user saw"
+    int check_at_start FK "the Check that the user or the bot saw"
+    int started_by FK "the bot that started it, empty for the user"
+    int start_change FK "the last change of the card at the start"
   }
   CARD_CHECK {
     int id PK
@@ -2004,7 +2037,7 @@ erDiagram
   }
   PERMISSION {
     int bot PK
-    text name PK "manage the board"
+    text name PK "manage the board, or start cards"
   }
   USAGE_FILE {
     int id PK

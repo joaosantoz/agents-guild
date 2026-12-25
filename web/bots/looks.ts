@@ -2,6 +2,7 @@ import { computed, type ComputedRef, inject, type InjectionKey, provide, shallow
 import type { TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import { changeLook } from "../team/requests.ts";
+import { cssColorOf } from "./colors.ts";
 import { createLookChoices, type Look, lookOf } from "./choice.ts";
 
 export type Looks = ReturnType<typeof createLookChoices>;
@@ -32,4 +33,9 @@ export function useLook(bot: () => number): ComputedRef<Look> {
     const next = looks?.lookOf(bot()) ?? lookOf(bot(), null);
     return previous?.class === next.class && previous.color === next.color ? previous : next;
   });
+}
+
+export function useColors(): (bot: number) => string {
+  const looks = useLooks();
+  return (bot) => cssColorOf((looks?.lookOf(bot) ?? lookOf(bot, null)).color);
 }

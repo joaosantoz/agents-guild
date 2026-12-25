@@ -21,6 +21,7 @@ const isSeen = computed(() => isShown && isActive.value && isPageVisible.value);
 const view = computed(() => reading.value.view);
 const usage = computed(() => view.value?.usage ?? null);
 const readUsage = computed(() => (usage.value?.kind === "ready" || usage.value?.kind === "old" ? usage.value : null));
+const removed = computed(() => new Set(readUsage.value?.bots.filter(({ isRemoved }) => isRemoved).map(({ bot }) => bot)));
 const table = computed(() => readUsage.value && tableOf(readUsage.value, period.value, reading.value.now));
 const failure = computed(() => readUsage.value && table.value && failureText(readUsage.value, table.value, reading.value.now));
 
@@ -49,25 +50,33 @@ watch(isSeen, (isNowSeen, _, onCleanup) => {
 <template>
   <template v-if="view">
     <LimitList :limits="view.limits" :now="reading.now" />
-    <h3>Tokens of each bot</h3>
+    <h3 class="second">Tokens of each bot</h3>
     <p v-if="usage?.kind === 'noProject'" class="empty">Create a project in Team first.</p>
     <p v-else-if="usage?.kind === 'firstReading'" class="empty" role="status">Reading what the agents saved. The first time can take some minutes.</p>
     <p v-else-if="usage?.kind === 'neverRead'" class="problem since" role="status">The app couldn't read the numbers.</p>
     <p v-else-if="readUsage && hasNoBots(readUsage)" class="empty">No bots in this project.</p>
     <template v-else-if="readUsage && table">
       <p v-if="failure" class="problem since" role="status">{{ failure }}</p>
-      <div class="periods" role="group" aria-label="Period">
-        <button v-for="(name, key) in periods" :key="key" type="button" :aria-pressed="period === key" @click="period = key">{{ name }}</button>
+      <div class="choose">
+        <div class="periods" role="group" aria-label="Period">
+          <button v-for="(name, key) in periods" :key="key" type="button" :aria-pressed="period === key" @click="period = key">{{ name }}</button>
+        </div>
+        <p class="details since">{{ periodText(readUsage, period, reading.now) }}</p>
       </div>
-      <p class="details since">{{ periodText(readUsage, period, reading.now) }}</p>
-      <TokenTable v-if="table.rows.length" v-model:opened="opened" :table="table" />
+      <TokenTable v-if="table.rows.length" v-model:opened="opened" :table="table" :removed="removed" />
       <p v-else class="empty">No bots in this project.</p>
       <template v-if="table.rows.length">
-        <p v-if="usesClaudeCode(readUsage)" class="empty">Claude Code can count more tokens than this page shows.</p>
-        <p class="empty">The highest input plus output comes first, and the line under a name is its part of the team. Input is what the model read for the first time. Cached is what it read again. The numbers of a bot include its subagents and the conversations that you open in its folder.</p>
+        <p v-if="usesClaudeCode(readUsage)" class="details explains">Claude Code can count more tokens than this page shows.</p>
+        <p class="details explains">The highest input plus output comes first, and the line under a name is its part of the team. Input is what the model read for the first time. Cached is what it read again. The numbers of a bot include its subagents and the conversations that you open in its folder.</p>
       </template>
     </template>
   </template>
+  <div v-else-if="!reading.problem" aria-hidden="true">
+    <div class="shape title"></div>
+    <div class="shape limit"></div>
+    <div class="shape title"></div>
+    <div v-for="row in 5" :key="row" class="shape row"></div>
+  </div>
   <template v-if="reading.problem">
     <p class="problem since" role="alert">{{ reading.problem }}</p>
     <div class="actions">

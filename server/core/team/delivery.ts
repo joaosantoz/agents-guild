@@ -19,6 +19,7 @@ export type DeliveryEvent =
   | { readonly kind: "sendDoubted" }
   | { readonly kind: "sentAgain" }
   | { readonly kind: "triedNow" }
+  | { readonly kind: "startTakenBack" }
   | { readonly kind: "gaveUp" }
   | { readonly kind: "roomClosed"; readonly because: RoomClosing }
   | { readonly kind: "waitEnded" }
@@ -137,6 +138,7 @@ const rules: Rules = {
   triedNow: (delivery, _event, now) => (isWaitingToTryAgain(delivery) || delivery.state === "waiting" ? { delivery: { ...delivery, ...triedNow(delivery, now), reason: delivery.state === "waiting" ? null : delivery.reason } } : null),
   gaveUp: (delivery, _event, now) => (isWaitingToTryAgain(delivery) ? { delivery: ended(delivery, "failed", because("gaveUp", delivery.reason?.detail), now) } : null),
   roomClosed: (delivery, { because: kind }, now) => (delivery.state === "waiting" ? { delivery: ended(delivery, "cancelled", because(kind), now) } : null),
+  startTakenBack: (delivery, _event, now) => (delivery.state === "waiting" ? { delivery: ended(delivery, "cancelled", because("startTakenBack"), now) } : null),
   waitEnded: (delivery, _event, now) => (delivery.state === "waiting" ? { delivery: ended(delivery, "cancelled", because("waitEnded"), now) } : null),
   limitEnded: (delivery, _event, now) => {
     const { limit, retries } = delivery;
