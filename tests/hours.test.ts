@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { globSync, readFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
 import { hourText, longText, stampText } from "../web/list/time.ts";
 import { timeText } from "../web/team/queue-text.ts";
@@ -39,4 +40,10 @@ test("on the days that the clock changes, the hour is the one of the clock", (co
   assert.deepEqual([hourText(spring), hourText(spring + hour)], ["01:30", "03:30"]);
   const autumn = Date.UTC(2026, 10, 1, 5, 30);
   assert.deepEqual([hourText(autumn), hourText(autumn + hour), hourText(autumn + 2 * hour)], ["01:30", "01:30", "02:30"]);
+});
+
+test("no page has its own way to write an hour", () => {
+  const ways = /toLocaleTimeString|timeStyle|toLocaleString\(\)|DateTimeFormat|getHours/;
+  const files = globSync("web/**/*.{ts,vue}").filter((file) => ways.test(readFileSync(file, "utf8")));
+  assert.deepEqual(files, ["web/list/time.ts"]);
 });
