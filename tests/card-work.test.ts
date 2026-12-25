@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { CardAnswer, CardChangeView, CardDetailsView } from "../contract/board.ts";
 import type { BotView } from "../contract/team.ts";
+import type { CheckAnswer, CheckView } from "../contract/checks.ts";
 import type { CardWork, LineWork } from "../contract/work.ts";
+import { checkText, nextCheck, savedText } from "../web/board/check-text.ts";
 import { createBoardModel } from "../web/board/model.ts";
 import type { BoardRequests, Sent } from "../web/board/requests.ts";
+import { afterRefusal } from "../web/board/saved-check.ts";
 import { reasonOf } from "../web/board/text.ts";
-import { changeBotText, lineText, obstacleOf, questionOf, removalText, startNotes, statusOf, stepOf, workOfBot } from "../web/board/work.ts";
+import { changeBotText, isRunGoingOn, lineText, nextCommand, obstacleOf, questionOf, removalText, startNotes, statusOf, statusOfCard, stepOf, workOfBot } from "../web/board/work.ts";
 import { noModel } from "./models.ts";
 
 const minute = 60_000;
@@ -94,13 +97,21 @@ test("the history shows the text of the bot, a reason of the app, and nothing th
 });
 
 const done = <Answer>(answer: Answer): Sent<Answer> => ({ kind: "done", answer });
+const place = { kind: "folder", folder: "/work/maple", identity: "7 /work/maple", touchesTeamData: false, path: "/bin" } as const;
+const noCheck: CheckAnswer = { check: null, place };
+const withCheck = (changes: Partial<CheckView> = {}): CheckAnswer => ({ check: { id: 5, command: "npm test", folder: "/work/maple", createdAtMilliseconds: 1, state: "ready", ...changes }, place });
 
 async function opened(work: CardWork | null, history: readonly CardChangeView[] = [line(4)]) {
   const sent: { readonly action: string; readonly body: Readonly<Record<string, unknown>> }[] = [];
-  const server = { answer: { card: card(), history, work, nowMilliseconds: now } as CardAnswer, next: done({ card: null }) as Sent<{ readonly card: null }>, identifiers: 0 };
+  const server = { answer: { card: card(), history, work, nowMilliseconds: now } as CardAnswer, next: done({ card: null }) as Sent<{ readonly card: null }>, check: done(noCheck) as Sent<CheckAnswer>, change: done(noCheck) as Sent<CheckAnswer>, identifiers: 0 };
   const requests = {
     list: async () => ({ kind: "noAnswer" }),
     card: async () => done(server.answer),
+    check: async () => server.check,
+    changeCheck: async (_project: number, _number: number, action: string, body: Readonly<Record<string, unknown>>) => {
+      sent.push({ action: `check/${action}`, body });
+      return server.change;
+    },
     act: async (_project: number, _number: number, action: string, body: Readonly<Record<string, unknown>>) => {
       sent.push({ action, body });
       return server.next;
@@ -205,9 +216,9 @@ test("after a Check that failed the bot has the card again, and its question can
   assert.equal(lineText({ kind: "afterFailedCheck", now: { kind: "waitsForBot" } }, 0)?.text, "Check failed, waits for the bot");
 });
 
-test("a card whose Check needs the user has no step of its own, keeps its bot, and says so in its line", () => {
+test("a card whose Check needs the user can be tried again, keeps its bot, and says so in its line", () => {
   assert.equal(workOfBot(checkFailed), null);
-  assert.equal(stepOf({ place: "doing", bot: by.bot.id }, checkFailed), null);
+  assert.equal(stepOf({ place: "doing", bot: by.bot.id }, checkFailed), "Try again");
   assert.equal(changeBotText(checkFailed), "The bot can change when this run ends.");
   assert.equal(lineText({ kind: "checkFailed" }, 0)?.text, "Check failed");
 });
@@ -220,4 +231,96 @@ test("a card whose Check passed shows its result, and its bot can change", () =>
 test("what waits without needing the user is quiet, and what is done has its own look", () => {
   assert.deepEqual([lineText({ kind: "waitsForBot" }, 0)?.tone, lineText({ kind: "checkWaits" }, 0)?.tone], ["waits", "waits"]);
   assert.equal(statusOf(finished, null, now).tone, "done");
+});
+
+const said = (answer: CheckAnswer) => {
+  const { text, review, command, place: where, change } = savedText(answer, "maple");
+  return [text ?? review, command, where, change];
+};
+const next = (check: CheckAnswer, work: CardWork | null) => nextCommand(nextCheck({ kind: "read", ...check }), work, "maple")?.text ?? null;
+
+test("a card whose bot is being removed starts nothing", () => {
+  const removing = bot({ kind: "removing" });
+  assert.deepEqual([null, finished, checkFailed].map((work) => obstacleOf({ bot: 1 }, removing, work)?.canTurnOn), [false, false, false]);
+});
+
+test("a start carries the Check that the user saw, and nothing starts while it isn't confirmed or can't be read", async () => {
+  const { model, sent, server, arrives, shown: opens } = await opened(null);
+  server.check = done(withCheck());
+  await arrives({});
+  server.next = { kind: "refused", code: "check_changed", message: "no" };
+  await model.start("Start");
+  assert.deepEqual([sent.at(-1)?.body["check"], opens().problem], [5, "The Check changed. Read it and start again."]);
+  for (const check of [done(withCheck({ state: "notConfirmed" })), done(withCheck({ state: "folderChanged" })), { kind: "noAnswer" } as const]) {
+    server.check = check;
+    await arrives({});
+    await model.start("Start");
+    await model.runCheck();
+  }
+  assert.equal(sent.length, 1);
+});
+
+test("the Check runs again with the version of the card and the command on the screen, and stops by its run", async () => {
+  const { model, sent, server, shown: opens } = await opened(checkFailed);
+  await model.runCheck();
+  assert.deepEqual(sent, []);
+  server.check = done(withCheck({ id: 6 }));
+  await model.refresh();
+  await model.runCheck();
+  server.next = { kind: "noAnswer" };
+  await model.stopCheck(3);
+  assert.deepEqual(sent, [{ action: "check/run", body: { version: 1, check: 6 } }, { action: "check/stop", body: { run: 3 } }]);
+  assert.match(opens().problem, /doesn't know if the Check stopped/);
+});
+
+test("a save gives its refusal to the dialog, and a removal says it on the card", async () => {
+  const { model, sent, server, shown: opens } = await opened(null);
+  const body = { command: "npm test", folderIdentity: place.identity, seen: null, isTeamDataConfirmed: false };
+  server.change = { kind: "refused", code: "check_changed", message: "It changed." };
+  const saving = model.saveCheck(body);
+  assert.equal(await model.saveCheck(body), null);
+  assert.deepEqual([await saving, opens().problem], [server.change, ""]);
+  await model.removeCheck(5);
+  assert.deepEqual([sent, opens().problem], [[{ action: "check/save", body }, { action: "check/remove", body: { seen: 5 } }], "It changed."]);
+});
+
+test("the dialog of the Check goes on from what is on the card now, except when nobody knows if it was saved", () => {
+  const refused = { kind: "refused", code: "check_changed", message: "It changed." } as const;
+  const other = withCheck({ id: 6, command: "npm run all" });
+  const moved: CheckAnswer = { check: null, place: { ...place, identity: "8 /work/maple", touchesTeamData: true } };
+  assert.deepEqual(afterRefusal(refused, withCheck(), other), { problem: "It changed.", seen: other, nowOnCard: "npm run all", isOtherFolder: false });
+  assert.deepEqual(afterRefusal(refused, withCheck(), noCheck), { problem: "The Check was removed from the card.", seen: noCheck, nowOnCard: null, isOtherFolder: false });
+  assert.deepEqual(afterRefusal(refused, noCheck, moved), { problem: "It changed.", seen: moved, nowOnCard: null, isOtherFolder: true });
+  const unknown = afterRefusal({ kind: "noAnswer" }, withCheck(), other);
+  assert.deepEqual([unknown.seen.check?.id, unknown.nowOnCard], [5, null]);
+  assert.match(unknown.problem, /doesn't know if the Check was saved/);
+});
+
+test("the section Check always shows the command, and says why it can't run", () => {
+  const check = withCheck().check;
+  assert.deepEqual(said(noCheck), ["A command that runs when maple says that the card is done, to prove it.", null, null, "Add a Check…"]);
+  assert.deepEqual(said(withCheck()), [null, "npm test", "In /work/maple, the folder of maple. Work in a worktree isn't checked.", "Change…"]);
+  assert.deepEqual(said({ check, place: { kind: "noBot" } }), ["Choose a bot first. The Check runs in the folder of the bot.", "npm test", "Saved for /work/maple.", null]);
+  assert.deepEqual(said({ check, place: { kind: "folderNotFound" } }), ["The folder of maple isn't there, so a Check can't run.", "npm test", "Saved for /work/maple.", null]);
+  assert.match(String(said(withCheck({ state: "notConfirmed" }))[0]), /^Not confirmed: the team came back/);
+  assert.match(String(said(withCheck({ state: "folderChanged" }))[0]), /^Not confirmed: the folder of maple isn't the one that you saw/);
+});
+
+test("the command that runs next is shown, unless it is the one that just failed", () => {
+  assert.deepEqual([next(withCheck(), null), next(withCheck(), finished)], Array(2).fill("When maple says that it is done, this command runs:"));
+  assert.deepEqual([next(withCheck(), checkFailed), next(withCheck({ id: 6 }), checkFailed), next(noCheck, checkFailed)], [null, "Run the Check again uses the command that is saved now:", null]);
+  assert.equal(next(withCheck({ state: "notConfirmed" }), null), null);
+});
+
+test("a Check says how it ended, what the bot received, and what may still be open", () => {
+  const failure = checkText({ ...checkFailed, last: { ...checkRun, mayBeOpen: true } }, now);
+  assert.deepEqual([failure?.notes, failure?.isOutputOpen], [["The last time, the command ended with 1, after 48 s. maple received the first 3 failures."], true]);
+  assert.match(String(failure?.warning), /can't say that everything/);
+  assert.deepEqual(checkText({ ...checkFailed, wasRunByUser: true, last: { ...checkRun, ending: { kind: "timeLimit" } } }, now)?.notes, ["The command was stopped at the limit of 10 minutes.", "You ran it again, so this failure didn't go to maple."]);
+  const checking = { ...by, kind: "checking", check: { ...checkRun, startedAtMilliseconds: now - 2 * minute }, limitMilliseconds: 10 * minute, result: "Done." } as const;
+  assert.deepEqual([checkText(checking, now)?.title, checkText(checking, now)?.time, step(checking), isRunGoingOn(checking), isRunGoingOn(checkFailed)], ["Checking", "2 min of at most 10", null, true, false]);
+  assert.equal(statusOfCard(afterFailedCheck({ kind: "waitsForBot", canCancel: false }), null, now)?.text, "Check failed, waits for the bot");
+  assert.match(String(startNotes(card(), "Try again", "maple", checkFailed).first), /^Try again sends the card and this output to maple\./);
+  const passed = { ...by, kind: "donePassed", endedAtMilliseconds: 1, check: checkRun, result: "Done." } as const;
+  assert.deepEqual([step(passed, { place: "done" }), step(passed), step({ ...by, kind: "doneWithoutCheck", endedAtMilliseconds: 1, result: "Done." }, { place: "done" })], ["Send back", "Start", "Send back"]);
 });

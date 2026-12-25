@@ -21,6 +21,7 @@ onMounted(() => dialog.value?.showModal());
       <WorkList :lines="work.first" />
       <p v-if="work.more" class="details moreWorks">and {{ work.more }} more</p>
     </template>
+    <slot />
     <p>{{ text }}</p>
     <template v-if="openCards?.kind === 'list'">
       <p>{{ openCards.sentence }}</p>

@@ -26,7 +26,8 @@ function board() {
           calls.push({ name, given, answer: (sent) => (resolve(sent), settle()) });
         }),
     ]),
-  ) as unknown as BoardRequests;
+  ) as unknown as { -readonly [Name in keyof BoardRequests]: BoardRequests[Name] };
+  requests.check = async () => done({ check: null, place: { kind: "noBot" } });
   let identifiers = 0;
   const model = createBoardModel(requests, () => `id${(identifiers += 1)}`, (value) => ({ value }));
   const last = (name: keyof BoardRequests) => calls.findLast((call) => call.name === name) ?? assert.fail(`no ${name}`);

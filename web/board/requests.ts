@@ -1,4 +1,5 @@
 import type { BoardListAnswer, CardAnswer, CardDetailsView, CardLabelsAnswer, EpicAnswer, NewEpicRequest, RenameEpicRequest } from "../../contract/board.ts";
+import type { CheckAnswer } from "../../contract/checks.ts";
 import type { ErrorAnswer } from "../../contract/requests.ts";
 import type { Ask } from "../connection.ts";
 
@@ -28,6 +29,8 @@ export function boardRequests(ask: Ask) {
     list: (project: number, doneShown: number) => request<BoardListAnswer>(ask, `${project}?done=${doneShown}`),
     labels: (keys: readonly string[]) => request<CardLabelsAnswer>(ask, `labels?${new URLSearchParams(keys.slice(0, 100).map((key): [string, string] => ["key", key]))}`),
     card: (project: number, number: number) => request<CardAnswer>(ask, `${project}/cards/${number}`),
+    check: (project: number, number: number) => request<CheckAnswer>(ask, `${project}/cards/${number}/check`),
+    changeCheck: (project: number, number: number, action: "save" | "remove", body: object) => request<CheckAnswer>(ask, `${project}/cards/${number}/check/${action}`, body),
     create: (project: number, body: object) => request<{ readonly card: CardDetailsView }>(ask, `${project}/cards`, body),
     act: (project: number, number: number, action: string, body: object) => request<{ readonly card: CardDetailsView | null }>(ask, `${project}/cards/${number}/${action}`, body),
     comment: (project: number, number: number, body: object) => request<null>(ask, `${project}/cards/${number}/comment`, body),
