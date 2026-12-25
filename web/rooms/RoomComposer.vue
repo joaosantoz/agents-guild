@@ -90,8 +90,10 @@ onUnmounted(() => {
     <QuoteLine v-if="draft.quote" :quote="draft.quote" @remove="reply(null)" />
     <SuggestingField ref="field" :value="draft.text" :project="project" :ask="ask" aria-label="Message to the room" rows="3" maxlength="20000" @input="write(($event.target as HTMLTextAreaElement).value)" @keydown.meta.enter="send" @keydown.ctrl.enter="send" />
     <p v-if="!isKept" class="details" role="status">{{ notKeptText }}</p>
-    <p v-if="preview" class="details" role="status">{{ preview }}</p>
+    <div class="sendLine">
+      <p class="details" role="status">{{ preview || "" }}</p>
+      <button type="submit" :disabled="!canSend">Send</button>
+    </div>
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
-    <button type="submit" :disabled="!canSend">Send</button>
   </form>
 </template>

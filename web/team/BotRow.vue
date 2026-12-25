@@ -5,7 +5,7 @@ import type { AgentRow } from "../agents/rows.ts";
 import { showConversationOf } from "../conversation/chosen.ts";
 import { oldestWork } from "./background.ts";
 import type { Refusal } from "./requests.ts";
-import { botText, canRemove, canTurnOff, canTurnOn } from "./text.ts";
+import { botText, canRemove, canTurnOff, canTurnOn, isProblem } from "./text.ts";
 
 const { bot, now, rows, refusal } = defineProps<{ readonly bot: BotView; readonly now: number; readonly rows: readonly AgentRow[]; readonly refusal: Refusal | null; readonly isSending: boolean }>();
 const emit = defineEmits<{ open: [row: AgentRow]; turnOn: []; turnOff: []; closeOld: []; write: []; edit: []; remove: [] }>();
@@ -30,7 +30,7 @@ const other = computed(() => rowAt(otherAddress.value));
         {{ " " }}
         <span class="oldest"><span class="name" :title="work.name">{{ work.name }}</span>{{ " " }}<span class="since">{{ work.since }}</span></span>
       </p>
-      <p v-if="problem" class="problem" role="alert">
+      <p v-if="problem" :class="refusal || isProblem(shown) ? 'problem' : 'whatToDo'" role="alert">
         {{ problem }}
         <button v-if="other" type="button" class="link" @click="emit('open', other)">Open {{ other.title }}</button>
         <template v-else-if="otherAddress">It is in the terminal {{ otherAddress }}.</template>
