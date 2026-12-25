@@ -10,6 +10,7 @@ import { type Choice, entriesOf, entryOf, firstChoice, hasUnknownEffort, lostMod
 import { hasUnseenWork, mayCostMore, planOf } from "./plan.ts";
 import { modelRequests, readModels, worksChanged, worksChangedText } from "./requests.ts";
 import { presentText, usedText } from "./texts.ts";
+import { closeAtOnce } from "../close-at-once.ts";
 
 const { bot, model, wanted, situation, now, ask } = defineProps<{ readonly bot: BotView; readonly model: BotModel; readonly wanted: ModelAndEffort | null; readonly situation: BotText; readonly now: number; readonly ask: Ask }>();
 const emit = defineEmits<{ close: [] }>();
@@ -76,7 +77,7 @@ async function change(kind: AcceptedBackground["kind"]): Promise<void> {
   isSending.value = true;
   const sent = await requests.change(bot.id, { ...chosen.value, background: acceptedOf(kind) });
   isSending.value = false;
-  if (sent.kind === "done") return dialog.value?.close();
+  if (sent.kind === "done") return closeAtOnce(dialog.value);
   if (sent.refusal.code === worksChanged) return look();
   problem.value = sent.refusal.message;
 }
@@ -88,7 +89,7 @@ async function undo(): Promise<void> {
   isSending.value = true;
   const sent = await requests.undo(before.change);
   isSending.value = false;
-  if (sent.kind === "done") return dialog.value?.close();
+  if (sent.kind === "done") return closeAtOnce(dialog.value);
   if (sent.refusal.code !== "would_stop_work" || typeof options.value === "string") {
     problem.value = sent.refusal.message;
     return;
@@ -98,7 +99,7 @@ async function undo(): Promise<void> {
 </script>
 
 <template>
-  <dialog ref="dialog" aria-labelledby="model-title" @close="emit('close')">
+  <dialog ref="dialog" aria-labelledby="model-title" @cancel.prevent="closeAtOnce(dialog)" @close="emit('close')">
     <h2 id="model-title">Model of {{ bot.name }}</h2>
     <template v-if="!canChange">
       <p v-if="model.case.kind === 'notSupported'">{{ bot.agent }} doesn't tell its model or which ones it accepts, so the app can't change it.</p>
@@ -107,7 +108,7 @@ async function undo(): Promise<void> {
         <p v-if="situation.reason" class="details">{{ situation.reason }}</p>
       </template>
       <div class="actions">
-        <button type="button" autofocus @click="dialog?.close()">Close</button>
+        <button type="button" autofocus @click="closeAtOnce(dialog)">Close</button>
       </div>
     </template>
     <form v-else @submit.prevent="change(plan.accepted)">
@@ -160,7 +161,7 @@ async function undo(): Promise<void> {
       </p>
       <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
       <div class="actions">
-        <button ref="cancel" type="button" autofocus @click="dialog?.close()">Cancel</button>
+        <button ref="cancel" type="button" autofocus @click="closeAtOnce(dialog)">Cancel</button>
         <button v-if="plan.stop && verdict === 'another'" type="button" class="danger" :disabled="isSending" @click="change('stop')">{{ plan.stop }}</button>
         <button type="submit" class="main" :disabled="isSending || verdict !== 'another'">{{ verdict === "another" ? plan.change : "Change" }}</button>
       </div>

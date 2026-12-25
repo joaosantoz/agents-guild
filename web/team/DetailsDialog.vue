@@ -3,6 +3,7 @@ import { onMounted, reactive, ref, useTemplateRef } from "vue";
 import type { BotView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import { saveDetails } from "./requests.ts";
+import { closeAtOnce } from "./close-at-once.ts";
 
 const { bot, ask } = defineProps<{ readonly bot: BotView; readonly ask: Ask }>();
 const emit = defineEmits<{ close: [] }>();
@@ -19,12 +20,12 @@ async function save(): Promise<void> {
   const sent = await saveDetails(ask, bot.id, before, { ...fields });
   isSending.value = false;
   problem.value = sent.kind === "refused" ? sent.refusal.message : "";
-  if (sent.kind === "done") dialog.value?.close();
+  if (sent.kind === "done") closeAtOnce(dialog.value);
 }
 </script>
 
 <template>
-  <dialog ref="dialog" aria-labelledby="details-title" @close="emit('close')">
+  <dialog ref="dialog" aria-labelledby="details-title" @cancel.prevent="closeAtOnce(dialog)" @close="emit('close')">
     <h2 id="details-title">Edit {{ before.name }}</h2>
     <form @submit.prevent="save">
       <fieldset :disabled="isSending">
@@ -40,7 +41,7 @@ async function save(): Promise<void> {
       </fieldset>
       <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
       <div class="actions">
-        <button type="button" @click="dialog?.close()">Cancel</button>
+        <button type="button" @click="closeAtOnce(dialog)">Cancel</button>
         <button type="submit" class="main" :disabled="isSending">Save</button>
       </div>
     </form>

@@ -5,6 +5,7 @@ import type { QueueView } from "../../contract/queue.ts";
 import type { BotView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import StillPicture from "../list/StillPicture.vue";
+import { closeAtOnce } from "../team/close-at-once.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import CheckSection from "./CheckSection.vue";
 import type { Field } from "./draft.ts";
@@ -88,10 +89,10 @@ onMounted(() => dialog.value?.showModal());
 </script>
 
 <template>
-  <dialog ref="dialog" class="opened" :data-card="`${model.project.value} ${card.number}`" :data-loses="card.isGone && hasText" :aria-label="`Card ${key}`" @close="model.close()">
+  <dialog ref="dialog" class="opened" :data-card="`${model.project.value} ${card.number}`" :data-loses="card.isGone && hasText" :aria-label="`Card ${key}`" @cancel.prevent="closeAtOnce(dialog)" @close="model.close()">
     <header>
       <h2>{{ key }}</h2>
-      <button type="button" @click="dialog?.close()">Close</button>
+      <button type="button" @click="closeAtOnce(dialog)">Close</button>
     </header>
     <p v-if="card.isGone" class="problem" role="alert">This card isn't on the board anymore. What you wrote is still here.</p>
     <template v-else>

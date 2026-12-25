@@ -59,9 +59,10 @@ test("a question that has just closed opens again with the next key", async ({ p
       this.addEventListener("close", (event) => {
         if (!event.isTrusted) return;
         event.stopImmediatePropagation();
+        document.body.dataset.lateClose = "held";
         document.addEventListener("change", () => setTimeout(() => {
           this.dispatchEvent(new Event("close"));
-          document.body.dataset.lateCloses = String(Number(document.body.dataset.lateCloses ?? 0) + 1);
+          document.body.dataset.lateClose = "told";
         }), { once: true });
       }, { capture: true });
       showModal.call(this);
@@ -70,14 +71,14 @@ test("a question that has just closed opens again with the next key", async ({ p
   const question = page.getByRole("dialog", { name: "Let maple start cards?" });
   await box(page, "Start cards").focus();
   await page.keyboard.press("Space");
-  for (const [index, key] of ["Enter", "Escape"].entries()) {
+  for (const key of ["Enter", "Escape"]) {
     await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
     await page.keyboard.press(key);
     await expect(question).toHaveCount(0);
     await expect(box(page, "Start cards")).toBeFocused();
-    await page.waitForTimeout(50);
+    await expect(page.locator("body")).toHaveAttribute("data-late-close", "held");
     await page.keyboard.press("Space");
-    await expect(page.locator("body")).toHaveAttribute("data-late-closes", String(index + 1));
+    await expect(page.locator("body")).toHaveAttribute("data-late-close", "told");
     await expect(question).toBeVisible();
   }
   await expect(box(page, "Start cards")).not.toBeChecked();

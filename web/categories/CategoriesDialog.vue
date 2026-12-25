@@ -7,6 +7,7 @@ import BotPicture from "../list/BotPicture.vue";
 import { moved, noCategory } from "./groups.ts";
 import { countText, goneText, noConnection, removalText } from "./text.ts";
 import { useCategories } from "./useCategories.ts";
+import { closeAtOnce } from "../team/close-at-once.ts";
 
 const { view, project, bots, isFromBot, isConnected, ask } = defineProps<{ readonly view: ProjectCategoriesView; readonly project: string; readonly bots: readonly BotView[]; readonly isFromBot: boolean; readonly isConnected: boolean; readonly ask: Ask }>();
 const emit = defineEmits<{ close: [] }>();
@@ -119,7 +120,7 @@ async function choose(bot: number, event: Event): Promise<void> {
 </script>
 
 <template>
-  <dialog ref="dialog" class="categoriesDialog" aria-labelledby="categories-title" @close="emit('close')">
+  <dialog ref="dialog" class="categoriesDialog" aria-labelledby="categories-title" @cancel.prevent="closeAtOnce(dialog)" @close="emit('close')">
     <h2 id="categories-title">Categories of {{ project }}</h2>
     <p class="details">They only group the bots in the list. Nothing changes in the work of a bot.</p>
     <ul v-if="view.categories.length" class="categories">
@@ -165,6 +166,6 @@ async function choose(bot: number, event: Event): Promise<void> {
       </ul>
     </template>
     <p v-if="!isConnected" class="problem" role="status">{{ noConnection }}</p>
-    <div class="actions"><button type="button" @click="dialog?.close()">Done</button></div>
+    <div class="actions"><button type="button" @click="closeAtOnce(dialog)">Done</button></div>
   </dialog>
 </template>
