@@ -488,6 +488,26 @@ test("the usage follows the period and new numbers, and asks again only while it
   await expect.poll(() => asked).toBe(before + 1);
 });
 
+test("a note of a bot has its picture, and its buttons go below it in a narrow section", async ({ page, team }) => {
+  await team.project("website", "WEB");
+  await team.open();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  const field = page.getByRole("textbox", { name: "New note" });
+  await field.fill("The button is blue.");
+  await field.press("Enter");
+  const note = page.getByRole("list", { name: "Notes of the project" }).getByRole("listitem");
+  await expect(note).toContainText("You");
+  await expect(note.locator(".picture")).toHaveCount(0);
+  const above = async () => {
+    const [line, button] = await Promise.all([note.getByText("You").boundingBox(), note.getByRole("button", { name: /^Remove/ }).boundingBox()]);
+    return (button?.y ?? 0) - (line?.y ?? 0);
+  };
+  expect(Math.abs(await above())).toBeLessThan(10);
+  await page.setViewportSize({ width: 420, height: 800 });
+  await expect.poll(above).toBeGreaterThan(15);
+});
+
 test("the list of # writes the key of a card, and the button to send stays in its place", async ({ page, team }) => {
   const project = await team.project("website", "WEB");
   await team.bot(project, "maple");

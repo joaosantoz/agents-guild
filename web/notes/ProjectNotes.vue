@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import type { CommandNote } from "../../contract/notes.ts";
+import type { BotView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
+import BotPicture from "../list/BotPicture.vue";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import { createNoteList, unreadList } from "./list.ts";
 import { noteRequests } from "./requests.ts";
 import { decisionText, noteTitle, removalText, savedText } from "./text.ts";
 
-const { project, draft, version, isShown, ask } = defineProps<{ readonly project: number; readonly draft: { text: string; isDecision: boolean }; readonly version: string; readonly isShown: boolean; readonly now: number; readonly ask: Ask }>();
+const { project, draft, bots, version, isShown, ask } = defineProps<{ readonly project: number; readonly draft: { text: string; isDecision: boolean }; readonly bots: readonly BotView[]; readonly version: string; readonly isShown: boolean; readonly now: number; readonly ask: Ask }>();
 
 const requests = noteRequests(ask, project);
 const list = shallowRef(unreadList);
@@ -39,6 +41,12 @@ async function save(): Promise<void> {
   await actions.refresh();
 }
 
+// The note says only the name of its author, and no two bots of a project have the same one.
+function botOf({ author }: CommandNote): number | null {
+  if (author.kind === "user" || author.isRemoved) return null;
+  return bots.find((bot) => bot.name === author.name)?.id ?? null;
+}
+
 function show(kind: "remove" | "decide", note: CommandNote): void {
   questionRefusal.value = null;
   question.value = { kind, note };
@@ -64,29 +72,29 @@ watch(() => [version, isShown] as const, () => {
 <template>
   <form @submit.prevent="save">
     <fieldset :disabled="isSending">
-      <label class="wide">
-        New note
-        <input v-model="draft.text" required autocomplete="off" />
-      </label>
-      <label class="check wide">
-        <input v-model="draft.isDecision" type="checkbox" />
-        This is a decision
-      </label>
+      <label class="new" :for="`new-note-${project}`">New note</label>
+      <div class="newNote">
+        <input :id="`new-note-${project}`" v-model="draft.text" required autocomplete="off" />
+        <div class="under">
+          <label class="check">
+            <input v-model="draft.isDecision" type="checkbox" />
+            This is a decision
+          </label>
+          <button type="submit">Save note</button>
+        </div>
+      </div>
     </fieldset>
-    <p v-if="refusal" class="problem" role="alert">{{ refusal }}</p>
-    <p class="details" role="status">{{ saved }}</p>
-    <div class="actions">
-      <button type="submit" :disabled="isSending">Save note</button>
+    <div class="answer">
+      <p v-if="refusal" class="problem" role="alert">{{ refusal }}</p>
+      <p class="details" role="status">{{ saved }}</p>
     </div>
   </form>
-  <ul v-if="list.notes.length" class="list" aria-label="Notes of the project">
-    <li v-for="note in list.notes" :key="note.id" class="row note">
-      <div class="what">
-        <p class="text">{{ note.text }}</p>
-        <p class="details">{{ note.id }} · {{ noteTitle(note, now) }}</p>
-      </div>
-      <div class="state">
-        <p v-if="note.isDecision" class="situation">Decision</p>
+  <ul v-if="list.notes.length" class="savedNotes" aria-label="Notes of the project">
+    <li v-for="note in list.notes" :key="note.id" class="note">
+      <p class="text">{{ note.text }}</p>
+      <div class="line">
+        <p class="details">{{ note.id }} · <BotPicture v-if="botOf(note) !== null" :bot="botOf(note) ?? 0" :size="18" />{{ noteTitle(note, now) }}</p>
+        <p v-if="note.isDecision" class="decision">Decision</p>
         <div class="actions">
           <button v-if="!note.isDecision" type="button" :aria-label="`Make the note ${note.id} a decision`" @click="show('decide', note)">Make it a decision</button>
           <button type="button" :aria-label="`Remove the note ${note.id}`" @click="show('remove', note)">Remove</button>
@@ -95,6 +103,9 @@ watch(() => [version, isShown] as const, () => {
     </li>
   </ul>
   <p v-else-if="list.isRead" class="empty">This project has no notes.</p>
+  <div v-else-if="!list.problem" aria-hidden="true">
+    <div v-for="shape in 3" :key="shape" class="shape"><div></div><div></div></div>
+  </div>
   <p v-if="list.problem" class="problem" role="alert">{{ list.problem }}</p>
   <div class="actions">
     <button v-if="list.problem" type="button" @click="actions.refresh">Try again</button>
