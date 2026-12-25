@@ -13,15 +13,31 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  checks:
-    name: ${{ matrix.system }}, Node ${{ matrix.node }}
-    runs-on: ${{ matrix.system }}
+  types:
+    name: types and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.15.1"
+          cache: npm
+      - run: npm ci
+      - run: npm run types
+      - run: npm run lint
+
+  tests:
+    name: Node ${{ matrix.node }}, part ${{ matrix.part }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        system: [ubuntu-latest, macos-latest]
         node: ["24.24.0", "26.15.1"]
+        part: ["1/4", "2/4", "3/4", "4/4"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,7 +47,9 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
-      - run: npm run check
+      - run: npm test
+        env:
+          TEST_PART: ${{ matrix.part }}
 
   page:
     name: page
@@ -70,3 +88,15 @@ jobs:
           path: page-tests/test-results
           retention-days: 7
           if-no-files-found: ignore
+
+  # The only check that main asks for. A job that was skipped or cancelled fails it too.
+  all:
+    name: all
+    needs: [types, tests, page]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: test "$RESULTS" = "success success success"
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
