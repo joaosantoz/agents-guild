@@ -18,8 +18,8 @@ export type InboxLineView =
   | (LineOfBot & { readonly kind: "waitedCardRemoved" | "confirmDone"; readonly card: { readonly number: number; readonly title: string }; readonly cards: readonly number[] })
   // The bot may be removed, so `owner` has what the page shows of it.
   | (LineOfBot & { readonly kind: "waitEnded"; readonly card: { readonly number: number; readonly title: string }; readonly reason: EndedWaitReason; readonly owner: { readonly name: string; readonly project: number } })
-  | (LineOfBot & { readonly kind: "question"; readonly address: string; readonly isKnown: boolean })
-  | (LineOfBot & { readonly kind: "off"; readonly reason: "terminal closed" | "opened too often" })
+  | (LineOfBot & { readonly kind: "question"; readonly address: string; readonly isKnown: boolean; readonly limit?: { readonly untilMilliseconds: number | null; readonly hasEnded: boolean } })
+  | (LineOfBot & { readonly kind: "off"; readonly reason: "terminal closed" | "opened too often" | "not opened after a limit" })
   | (LineOfBot & { readonly kind: "oldTerminal"; readonly address: string; readonly createdAtMilliseconds: number })
   | (LineOfBot & { readonly kind: "stopped"; readonly inDoubt: readonly number[]; readonly interrupted: readonly EndedMessage[]; readonly box: HeldBox | null; readonly waiting: number })
   | (LineOfBot & { readonly kind: "failed"; readonly failures: readonly EndedMessage[]; readonly lastFailureAtMilliseconds: number | null })

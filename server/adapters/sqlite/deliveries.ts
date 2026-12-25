@@ -1,5 +1,5 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
-import { type Author, type Change, type Choice, type Decide, type Delivery, deliveryStates, type Held, type Letter, type Line, type LongWaitChanges, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent } from "../../core/ports/deliveries.ts";
+import { type Author, type Change, type Choice, type Decide, type Delivery, deliveryStates, type Held, isWaitingAtLimit, type Letter, type Line, type LongWaitChanges, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent } from "../../core/ports/deliveries.ts";
 import { runStartTakenBack } from "../../core/ports/runs.ts";
 import type { OffReason } from "../../core/ports/sessions.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
@@ -28,7 +28,7 @@ export type Deliveries = {
   readonly tellOff: (bot: number, reason: OffReason, nowMilliseconds: number) => void;
   readonly rooms: RoomQueue;
   readonly userCalls: UserCalls;
-  readonly queue: QueueStore;
+  readonly queue: Omit<QueueStore, "giveUpLostStarts">;
   readonly quotes: Quotes;
 };
 
@@ -70,6 +70,9 @@ function sentOf(row: Row): Sent {
     ...(row["reason"] === reasonTexts.gaveUp && row["limit_of"] !== null && { waitCancelledAtMilliseconds: Number(row["ended_ms"]) }),
   };
 }
+
+// A turn that waits for a limit is still the one of the bot when its terminal ended.
+const openIn = (open: readonly Delivery[], session: number | null): Delivery | null => open.find((delivery) => delivery.session === session) ?? open.find(isWaitingAtLimit) ?? null;
 
 export function createDeliveries(database: DatabaseSync, rules: TeamRules, folder: string): Deliveries {
   const quotes = createQuotes(database, rules);
@@ -263,7 +266,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       isPaused: one("select 1 from team where paused_ms is not null") !== undefined,
       isBotOn: row?.["is_on"] === 1 && row["removing_ms"] === null,
       session: session ? { id: Number(session["id"]), held: known(helds, session["held"]) } : null,
-      open: openOf(bot).find((delivery) => delivery.session === session?.["id"]) ?? null,
+      open: openIn(openOf(bot), numberOrNull(session?.["id"])),
       waiting,
       lastTurns: all("select state, ended_ms from delivery where bot = ? and ended_ms is not null and state <> 'cancelled' order by ended_ms desc, id desc limit 2", bot).map((turn) => ({ hasFailed: turn["state"] === "failed", endedAtMilliseconds: Number(turn["ended_ms"]) })),
       wentOnAtMilliseconds: numberOrNull(row?.["went_on_ms"]),
@@ -351,6 +354,8 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     return letterOf(claimed.delivery, instructions);
   }
 
+  const isChangingModel = (bot: number) => one("select 1 from model_change where bot = ? and state in ('asking', 'closing', 'opening')", bot) !== undefined;
+
   const releasePairsOf = (bot: number, nowMilliseconds: number) => write("update pair_hold set released_ms = ?1 where released_ms is null and ?2 in (first_bot, second_bot)", nowMilliseconds, bot);
 
   return {
@@ -394,7 +399,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
       claim: (bot, choose, nowMilliseconds, instructions = null) =>
         inTransaction(database, () => {
-          if (one("select 1 from model_change where bot = ? and state in ('asking', 'closing', 'opening')", bot)) return null;
+          if (isChangingModel(bot)) return null;
           rooms.undeliverableOf(bot).forEach(({ delivery, because }) => changeAll("delivery.id = ?", delivery, rules.rooms.closed(because), nowMilliseconds));
           const line = lineOf(bot, nowMilliseconds);
           return claim(bot, choose(line), line, instructions, nowMilliseconds);
@@ -405,6 +410,22 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       busy: () => all("select distinct bot from delivery where ended_ms is null order by bot").map((row) => Number(row["bot"])),
 
       limits: usageLimits.all,
+
+      atLimit: () =>
+        all("select id, bot, exists (select 1 from session where session.id = delivery.session and held is not null) or exists (select 1 from delivery as other where other.bot = delivery.bot and other.id <> delivery.id and other.ended_ms is null and other.state <> 'waiting') as is_held from delivery where ended_ms is null and state = 'arrived' and limit_of is not null and next_ms is not null order by bot").flatMap((row) =>
+          deliveriesWhere("delivery.id = ?", Number(row["id"])).map((delivery) => ({ bot: Number(row["bot"]), delivery, isHeld: row["is_held"] === 1 })),
+        ),
+
+      askToClose: (bot, choose, nowMilliseconds) =>
+        inTransaction(database, () => {
+          if (isChangingModel(bot)) return false;
+          const [open, other] = openOf(bot);
+          const change = open && !other ? choose(lineOf(bot, nowMilliseconds)) : null;
+          if (!open || change?.delivery.id !== open.id) return false;
+          save(open, change, nowMilliseconds);
+          usageLimits.woke(bot, nowMilliseconds);
+          return true;
+        }),
 
       botOf: (delivery) => numberOrNull(one("select bot from delivery where id = ?", delivery)?.["bot"]),
 

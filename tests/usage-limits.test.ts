@@ -388,7 +388,7 @@ test("a cancelled wait is never sent again by itself, says when, and leaves the 
 
 test("a run whose wait was cancelled ends as interrupted, and one that failed three times as failed", () => {
   const delivery = { ...newDelivery(1, { kind: "app" }), state: "failed", reason: { kind: "gaveUp", detail: null } } as const;
-  const limit = { of: "account", model: null, untilMilliseconds: 9, sinceMilliseconds: 1, refusedAtMilliseconds: 1, next: "hour" } as const;
+  const limit = { of: "account", model: null, untilMilliseconds: 9, sinceMilliseconds: 1, refusedAtMilliseconds: 1, next: "hour", question: null } as const;
   assert.equal(runRules.endAfter({ delivery: { ...delivery, limit } })?.state, "interrupted");
   assert.equal(runRules.endAfter({ delivery })?.state, "failed");
   assert.equal(runRules.endAfter({ delivery: { ...delivery, limit, reason: { kind: "terminalEnded", detail: null } } })?.state, "failed");

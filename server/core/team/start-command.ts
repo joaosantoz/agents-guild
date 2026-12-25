@@ -19,6 +19,7 @@ const reasons = {
   waitsForCards: "This card waits for other cards that aren't done.",
   withoutApproval: "This card isn't approved. The user, or a bot that manages the board, approves it first.",
   changedAfterApproval: "This card changed after its approval, so its present text needs a new one.",
+  approvalTakenByUser: "The user took back the approval of this card, so it needs a new approval of the user.",
   approvedByStarter: "Only you approved this card. A bot can't start a card with its own approval.",
   checkNotConfirmed: "The user has to confirm the Check of this card first.",
   cardTooLong: "This card is too long for one message, even without its comments.",

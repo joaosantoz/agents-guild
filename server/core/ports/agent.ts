@@ -16,5 +16,7 @@ export const typedText = (agents: readonly Agent[], text: string): string => age
 export interface TeamAgent extends Agent {
   readonly instructionFiles: readonly { readonly name: string; readonly text: string }[];
   beginCommand(conversation: string, choice?: ChosenModel | null): readonly string[];
+  // Says if this screen has the question about a limit, with nothing chosen yet.
+  isLimitQuestion?(screen: string): boolean;
   resumeCommand(conversation: string, choice?: ChosenModel | null): readonly string[];
 }

@@ -16,7 +16,7 @@ export type BotStartRefusal =
   | { readonly kind: "stale"; readonly card: Card }
   | { readonly kind: "botNotFound" | "botBeingRemoved"; readonly bot: number }
   | { readonly kind: "tooManyInADay"; readonly endsAtMilliseconds: number }
-  | { readonly kind: "mayNotStart" | "tooManyOpen" | "tooManyFailures" | "onlyUserStarts" | "asksUser" | "alreadyStarted" | "alreadyDone" | "fixed" | "noBot" | "waitsForCards" | "withoutApproval" | "changedAfterApproval" | "approvedByStarter" | "checkChanged" | "checkNotConfirmed" | "cardTooLong" };
+  | { readonly kind: "mayNotStart" | "tooManyOpen" | "tooManyFailures" | "onlyUserStarts" | "asksUser" | "alreadyStarted" | "alreadyDone" | "fixed" | "noBot" | "waitsForCards" | "withoutApproval" | "changedAfterApproval" | "approvalTakenByUser" | "approvedByStarter" | "checkChanged" | "checkNotConfirmed" | "cardTooLong" };
 
 const failures: readonly string[] = ["failed", "interrupted", "not finished"];
 
@@ -35,10 +35,13 @@ function isOnlyForUser({ endedRuns, history }: BotStartView): boolean {
   return move?.value === "backlog" && !endedRuns.some(({ isStartedByUser, startChange }) => isStartedByUser && startChange !== null && startChange >= move.id);
 }
 
-function problemWithApproval({ card: { approval }, starter }: BotStartView): BotStartRefusal | null {
+function problemWithApproval({ card: { approval }, history, starter }: BotStartView): BotStartRefusal | null {
   if (!approval) return { kind: "withoutApproval" };
   if (approval.changedSince.length) return { kind: "changedAfterApproval" };
-  return approval.author.kind === "bot" && approval.author.bot === starter ? { kind: "approvedByStarter" } : null;
+  if (approval.author.kind !== "bot") return null;
+  if (approval.author.bot === starter) return { kind: "approvedByStarter" };
+  const lastOfUser = history.findLast(({ field, author }) => field === "approval" && author.kind === "user");
+  return lastOfUser?.value === null ? { kind: "approvalTakenByUser" } : null;
 }
 
 function problemWithCard(view: BotStartView): BotStartRefusal | null {

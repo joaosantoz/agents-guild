@@ -219,14 +219,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       sessions: createSessionStore(database, deliveries, rules),
       background: createBackgroundStore(database),
       said: createSaidStore(database),
-      queue: {
-        ...deliveries.queue,
-        // A message that was being sent when the permission was taken back can return to the queue.
-        claim: (bot, choose, nowMilliseconds, instructions) => {
-          board.giveUpLostStarts(nowMilliseconds);
-          return deliveries.queue.claim(bot, choose, nowMilliseconds, instructions);
-        },
-      },
+      queue: { ...deliveries.queue, giveUpLostStarts: board.giveUpLostStarts },
       board,
       boardPage: createBoardPageStore(database),
       works: createWorkStore(database),

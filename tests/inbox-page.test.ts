@@ -100,6 +100,15 @@ test("an open question opens the terminal, has no Done, and says when it isn't k
   assert.match(show({ ...question, isKnown: false }).notes[0] ?? "", /may be answered already/);
 });
 
+test("a question about a limit says until when, and that the limit ended", () => {
+  const question = { ...base, kind: "question", address: "t9", isKnown: true } as const;
+  const notes = (untilMilliseconds: number | null, hasEnded: boolean) => show({ ...question, limit: { untilMilliseconds, hasEnded } }).notes[0] ?? "";
+  assert.match(notes(1, false), /^Claude Code asks what to do until .+\. Choose to wait there, and maple goes on by itself\.$/);
+  assert.match(notes(1, true), /^The limit ended at .+, but maple still has a question open about it\. Answer in its terminal, and it goes on\.$/);
+  assert.match(notes(null, false), /^Claude Code asks what to do\. /);
+  assert.equal(show({ ...question, limit: { untilMilliseconds: 1, hasEnded: false } }).state, "Needs you");
+});
+
 test("a bot that the app turned off says why, and Turn on starts it", async () => {
   const line = show({ ...base, kind: "off", reason: "terminal closed" }, knownWith({ bots: [bot(1, "maple", { state: { kind: "off", reason: "terminal closed" } })] }));
   assert.deepEqual(line.notes, ["Its terminal was closed."]);

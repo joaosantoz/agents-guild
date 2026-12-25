@@ -63,8 +63,11 @@ export type Mark = {
 
 export type Reason = { readonly kind: ReasonKind; readonly detail: string | null };
 
+// The question that the agent opened at this refusal. `closing` is saved before the app closes its terminal, and `left` says that the question stays.
+export type LimitQuestion = { readonly session: number; readonly state: "closing" | "left" };
+
 // `next` says what decides the next try: the hour of the limit, a click or an earlier try, or the limit that ended for the whole agent.
-export type SavedLimit = UsageLimit & { readonly sinceMilliseconds: number; readonly refusedAtMilliseconds: number; readonly next: "hour" | "now" | "ended" };
+export type SavedLimit = UsageLimit & { readonly sinceMilliseconds: number; readonly refusedAtMilliseconds: number; readonly next: "hour" | "now" | "ended"; readonly question: LimitQuestion | null };
 
 // What the bots of one agent share: they use the same account. `woke` is when the last of them went on.
 export type AgentLimit = {
@@ -87,6 +90,10 @@ export type Delivery = {
   readonly retries: Retries;
   readonly limit: SavedLimit | null;
 };
+
+export const isWaitingAtLimit = ({ state, limit, retries }: Delivery): boolean => state === "arrived" && limit !== null && retries.nextAtMilliseconds !== null;
+
+export type AtLimit = { readonly bot: number; readonly delivery: Delivery; readonly isHeld: boolean };
 
 export type Notice = {
   readonly bot: number;
@@ -206,6 +213,8 @@ export type LongWaitChanges = {
 };
 
 export interface QueueStore {
+  // A card started by a bot that lost the permission while its message was being sent, when the message is in the queue again. Says if there was one.
+  giveUpLostStarts(nowMilliseconds: number): boolean;
   sentWith(bot: number, marks: readonly string[]): readonly Sent[];
   answersOf(bot: number, between: { readonly from: number; readonly to: number }): readonly SavedAnswer[];
   quotesOf(messages: readonly number[]): ReadonlyMap<number, ShownQuote>;
@@ -216,6 +225,9 @@ export interface QueueStore {
   change(delivery: number, decide: Decide, nowMilliseconds: number): SavedChange | null;
   busy(): readonly number[];
   limits(): ReadonlyMap<string, AgentLimit>;
+  // `isHeld` says that something else needs the user first: the box of that session, or another delivery that didn't end.
+  atLimit(): readonly AtLimit[];
+  askToClose(bot: number, choose: (line: Line) => Change | null, nowMilliseconds: number): boolean;
   botOf(delivery: number): number | null;
   waitingAfter(delivery: number): readonly { readonly delivery: number; readonly bot: number; readonly isFromUser: boolean }[];
   line(bot: number, nowMilliseconds: number): Line;

@@ -1,5 +1,5 @@
 import type { RoomClosing } from "../ports/rooms.ts";
-import type { Author, Change, Delivery, Mark, Reason, Retries, SavedLimit } from "../ports/deliveries.ts";
+import { type Author, type Change, type Delivery, isWaitingAtLimit, type Mark, type Reason, type Retries, type SavedLimit } from "../ports/deliveries.ts";
 import type { SendReport } from "../ports/terminals.ts";
 import { noticeOf } from "./notices.ts";
 import { afterFailure, noRetries } from "./retries.ts";
@@ -24,6 +24,9 @@ export type DeliveryEvent =
   | { readonly kind: "roomClosed"; readonly because: RoomClosing }
   | { readonly kind: "waitEnded" }
   | { readonly kind: "limitEnded" }
+  | { readonly kind: "moved"; readonly session: number }
+  | { readonly kind: "questionClosing"; readonly session: number }
+  | { readonly kind: "questionLeft" }
   | { readonly kind: "botRemoved" };
 
 type Step = Pick<Change, "delivery"> & Partial<Pick<Change, "holds" | "sendsAgain" | "arrivedLate">>;
@@ -67,7 +70,7 @@ type FailedTurn = Extract<Turn, { readonly kind: "failed" }>;
 function limitAfter({ limit: before }: Delivery, { limit, atMilliseconds }: FailedTurn, now: number): SavedLimit | null {
   if (!limit) return null;
   const refusedAtMilliseconds = atMilliseconds ?? now;
-  return { ...limit, sinceMilliseconds: before?.sinceMilliseconds ?? refusedAtMilliseconds, refusedAtMilliseconds, next: "hour" };
+  return { ...limit, sinceMilliseconds: before?.sinceMilliseconds ?? refusedAtMilliseconds, refusedAtMilliseconds, next: "hour", question: null };
 }
 
 function failed(delivery: Delivery, turn: FailedTurn, now: number): Delivery {
@@ -141,6 +144,17 @@ const rules: Rules = {
     const { limit, retries } = delivery;
     if (!isWaitingToTryAgain(delivery) || limit?.of !== "account" || limit.next !== "hour") return null;
     return { delivery: { ...delivery, retries: { ...retries, nextAtMilliseconds: now }, limit: { ...limit, next: "ended" } } };
+  },
+  // The bot opened again in the same conversation, so its turn goes on there.
+  moved: (delivery, { session }) => (isWaitingAtLimit(delivery) && session !== delivery.session ? { delivery: { ...delivery, session } } : null),
+  questionClosing: (delivery, { session }) => {
+    const { limit } = delivery;
+    if (!limit || limit.question || !isWaitingAtLimit(delivery) || session !== delivery.session) return null;
+    return { delivery: { ...delivery, limit: { ...limit, question: { session, state: "closing" } } } };
+  },
+  questionLeft: (delivery) => {
+    const { limit } = delivery;
+    return limit?.question?.state === "closing" ? { delivery: { ...delivery, limit: { ...limit, question: { ...limit.question, state: "left" } } } } : null;
   },
   botRemoved: (delivery, _event, now) => {
     if (delivery.state === "waiting") return { delivery: ended(delivery, "cancelled", because("botRemoved"), now) };

@@ -40,6 +40,13 @@ export function turnOfReceipt(entries: readonly Entry[], receipt: string): Recei
   return { turn, receipts: part.flatMap((entry) => (entry.kind === "receipt" ? [entry.receipt] : [])), isPast };
 }
 
+// Says if nobody wrote anything after the end of this turn.
+export function isLastTurn(entries: readonly Entry[], mark: string): boolean {
+  const start = entries.findIndex((entry) => marksOf(entry).includes(mark));
+  const end = entries.findIndex(({ kind }, index) => index > start && kind === "ended");
+  return start !== -1 && end !== -1 && !entries.slice(end).some(({ kind }) => kind === "received" || kind === "began");
+}
+
 export function outcomeOf(part: readonly Entry[]): Turn {
   const end = part.findLastIndex(({ kind }) => kind === "ended");
   const ending = part[end];

@@ -86,7 +86,7 @@ function endingOf({ isLate, isInCheck }: SavedResult, ending: Ending): Ending {
 // The cards that wait for one that changed, or the only one whose list changed.
 type Freed = { readonly waited: number } | { readonly waiting: number };
 
-export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: Pick<Deliveries, "userCalls" | "endRun">, rules: Pick<RunRules, "letGo" | "goBack" | "endNotStarted">): BoardStore & ResultStore & CheckRunStore & { readonly letGo: (of: Freed, nowMilliseconds: number) => void; readonly takeStartsBack: (bot: number, nowMilliseconds: number) => void; readonly giveUpLostStarts: (nowMilliseconds: number) => void } {
+export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: Pick<Deliveries, "userCalls" | "endRun">, rules: Pick<RunRules, "letGo" | "goBack" | "endNotStarted">): BoardStore & ResultStore & CheckRunStore & { readonly letGo: (of: Freed, nowMilliseconds: number) => void; readonly takeStartsBack: (bot: number, nowMilliseconds: number) => void; readonly giveUpLostStarts: (nowMilliseconds: number) => boolean } {
   const waitedCardsOf = waitedCardReader(database);
   const one = (sql: string, ...values: readonly Value[]) => database.prepare(sql).get(...values);
   const all = (sql: string, ...values: readonly Value[]) => database.prepare(sql).all(...values);
@@ -280,13 +280,15 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: 
   const startsWithoutPermission = () => all("select id from card_run where started_by is not null and ended_ms is null and not exists (select 1 from permission where bot = card_run.started_by and name = ?) order by left_position, id desc", startCards);
 
   // What may already be in a terminal goes on. The first of the column goes back first, so each card finds the place that it left.
-  function giveUpStarts(nowMilliseconds: number): void {
-    startsWithoutPermission().forEach(({ id }) => {
+  function giveUpStarts(nowMilliseconds: number): boolean {
+    const waiting = startsWithoutPermission().flatMap(({ id }) => {
       const row = rowOfRun(Number(id));
       const saved = savedRun(database, "id", Number(id));
       const place = oneOf(places, saved?.leftPlace ?? undefined);
-      if (row && saved && place && openRunOf(database, saved.card)?.canCancel) giveUpRun(row, saved, place, { kind: "app" }, runStartTakenBack, nowMilliseconds);
+      return row && saved && place && openRunOf(database, saved.card)?.canCancel ? [{ row, saved, place }] : [];
     });
+    waiting.forEach(({ row, saved, place }) => giveUpRun(row, saved, place, { kind: "app" }, runStartTakenBack, nowMilliseconds));
+    return waiting.length > 0;
   }
 
   function takeStartsBack(bot: number, nowMilliseconds: number): void {
@@ -298,9 +300,7 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: 
     ...checkRows(database),
     letGo,
     takeStartsBack,
-    giveUpLostStarts: (nowMilliseconds) => {
-      if (startsWithoutPermission().length) inTransaction(database, () => giveUpStarts(nowMilliseconds));
-    },
+    giveUpLostStarts: (nowMilliseconds) => startsWithoutPermission().length > 0 && inTransaction(database, () => giveUpStarts(nowMilliseconds)),
 
     placeOf: (session) => {
       const row = one("select bot.id, bot.project, project.card_prefix from session join bot on bot.id = session.bot join project on project.id = bot.project where session.id = ? and session.ended_ms is null and bot.removed_ms is null", session);

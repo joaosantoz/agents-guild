@@ -106,7 +106,7 @@ Dotted lines are the team, which comes after version 1. `development` runs only 
 
 | Port | What the core asks of it | Adapter |
 | --- | --- | --- |
-| Terminals | the live list and its changes, which machines are reachable, [if a terminal can receive a message](#which-terminals-receive-messages), open, close, how a terminal ended, attach, type a message, interrupt, run a command on a machine | `hc` |
+| Terminals | the live list and its changes, which machines are reachable, [if a terminal can receive a message](#which-terminals-receive-messages), open, close, how a terminal ended, attach, read the screen, type a message, interrupt, run a command on a machine | `hc` |
 | Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to begin a conversation with a chosen id and how to resume it | `droid`, `devin`, and `claude` for the team |
 | Conversations | which conversation received a message and where in it, what was written since a position, in parts, the last part and the ones before it for the page, and if a conversation exists | `claude`, `droid`, `devin` |
 | Background | the end of a conversation before its session opens, which work began and ended since a position, and the conversations created after a time. It is optional: an agent without it is shown as not known | `claude` |
@@ -563,11 +563,33 @@ Claude Code can also go on by itself. In version 2.1.358, with made-up limits, i
 - **"Try now" moves one bot.** If its turn finishes, the limit of the account is over: the others go on too, 20 s apart, without waiting for the hour. If it is refused, the hour of the new error counts for all of them.
 - **After the hour, an answer of one bot doesn't make the others skip the 3 minutes.** Claude Code may be about to go on in each of their terminals.
 - **Before a try, the conversation and the terminal are read again.** A newer error replaces the saved one, and an old error read late changes nothing for the other bots. If the agent wrote something after the error, the try waits until the conversation has been quiet for 3 minutes.
-- **While the question of Claude Code about the limit is open, nothing is typed.** The queue still reads how the turn ended, so the page can say the hour. The user answers the question in the terminal.
+- **While the question of Claude Code about the limit is open, nothing is typed.** The queue still reads how the turn ended, so the page can say the hour. After the hour, [the app closes that terminal](#the-question-about-a-limit) and opens the bot again.
+- **A turn that waits for a limit outlives its terminal.** If the terminal ends, or the user turns the bot off, the delivery stays `arrived`. It moves to the next session of the bot when that one is ready, but only if it opened the same conversation and the last turn there is still the refusal. If somebody wrote in the conversation meanwhile, the delivery ends as `failed` and nothing is sent.
 - **"Give up" ends the wait, and a run of a card ends as `interrupted`,** so it can be tried again.
 - **Timers don't count the time that the computer sleeps.** A clock that ticks every 10 s takes a gap of more than a minute as a sleep, and then every bot is looked at.
 
 The page receives one entry for each agent at a limit of the account, with the hour, the bots that wait and whether the limit ended. Droid and Devin have no limit here, because the errors that they write at theirs aren't known.
+
+#### The question about a limit
+
+At a limit that ends in days, Claude Code usually asks what to do and waits for a key, also after the hour. `core/team/limit-questions.ts` looks every 5 s at the bots that wait for a limit. When the hour and the 3 minutes have passed, it closes the terminal, and the bot opens again with `--resume`, in the same conversation and with the same model and effort. There the question doesn't exist, so the queue sends "go on".
+
+Right before the close, the server reads everything again, and it needs all of this:
+
+- the terminal is the one that the app opened for this bot, and `hc` says `blocked`, without calling it a permission
+- the screen ends with the question about the limit, with the first answer still marked. The adapter of Claude Code knows its text, and any other text is a doubt
+- the last turn of the conversation is the refusal that the delivery saved
+- no key was typed in the page since that refusal. `session.used_ms` keeps the last one, so a restart doesn't forget it
+- no work runs in the background, and the server knows that
+- the bot is the next one to go on: the team isn't paused, no change of model is running, and 20 s have passed since the last bot of that agent
+
+In doubt the question stays, and [the Inbox](#lines-of-the-inbox) has a line for that bot. A Stop on the question, or another message of the bot in doubt, is a doubt too. A paused team, a change of model and the 20 s only delay the close, so they bring no line. "Try now" never brings the close forward.
+
+**The app closes once for each refusal.** It saves `limit_closing` in the same transaction that compares the database with what was read, and closes after that. If the server stops between the two, or `hc` doesn't close the terminal in 30 s, the question stays for the user. If the server stops after the close, the bot opens when it returns, because the end of that session isn't the user turning the bot off.
+
+**The bot also opens only once.** If its terminal ends before the bot is ready, its agent doesn't start in 90 s, or it can't open, the bot is turned off with a line in the Inbox. If the new terminal opens with another question, that question has its line. Its message goes on waiting: turning the bot on goes on with it, and "Give up" ends it.
+
+`hc` doesn't tell which keys were typed in a terminal outside the page. There the app sees only what changed on the screen, so an arrow pressed down and up again isn't noticed.
 
 ### When a message waits too long
 
@@ -1169,6 +1191,7 @@ The start of a bot approves nothing. It moves the card to the end of Doing and s
 These cards are refused, each with its reason:
 
 - one without an approval, changed after it, or approved only by the bot that wants to start it
+- one whose approval the user took back, until the user approves it again. A bot that manages the board can still approve it, but that doesn't open it to a start by a bot
 - one that is fixed, in Done, already started, with a run that needs the user, or waiting for cards that aren't done
 - one with a Check that the user hasn't confirmed, or with another Check than the one in the command
 - one whose last run the user cancelled, stopped or gave up, until the user starts it
@@ -1182,7 +1205,7 @@ These cards are refused, each with its reason:
 
 The limits come from the saved runs, so a restart changes nothing. If the clock goes back, the starts that are now in the future still count.
 
-**Taking the permission back works at once.** One transaction deletes it and cancels the runs that the bot started and whose message still waits. Each of these cards goes back to where it was, as in Cancel. A message that may already be in a terminal goes on, and what the user started isn't touched. If `hc` refuses a message that was being sent at that moment, the message returns to the queue, and its run is cancelled before the queue sends anything else to that bot. Removing the bot that has the permission does the same.
+**Taking the permission back works at once.** One transaction deletes it and cancels the runs that the bot started and whose message still waits. Each of these cards goes back to where it was, as in Cancel. A message that may already be in a terminal goes on, and what the user started isn't touched. If `hc` refuses a message that was being sent at that moment, the message returns to the queue, and its run is cancelled before the queue sends anything else to that bot. The open pages are told. Removing the bot that has the permission does the same.
 
 A question to the user in a comment doesn't stop a start, and stays in the Inbox.
 
@@ -1494,7 +1517,7 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 | `waitedCardRemoved` | a card that [waits for others](#cards-that-wait-for-others) has a removed one in its list | the user takes it out of the list, or the run ends |
 | `confirmDone` | only the confirmation of a Done given by a bot is missing for a card to start | the card starts, waits for another one, or its run ends |
 | `waitEnded` | the app or a bot ended the wait of a card | the user changes the card or comments on it, or it is started again |
-| `question` | the terminal of a bot has a question open | it is answered |
+| `question` | the terminal of a bot has a question open. One about a limit appears only when the app [can't close it](#the-question-about-a-limit), with the hour and whether the limit ended | it is answered |
 | `off` | the server turned the bot off | the bot is turned on or removed |
 | `oldTerminal` | a terminal of the bot from before a restored copy is still open | that terminal closes |
 | `stopped` | a message is in doubt or was interrupted, or a message waits because the box may have text | the doubt is solved, the box is released, or the user presses "Done" on the interrupted message |
