@@ -82,8 +82,6 @@ const screens: Readonly<Record<string, (page: Page, team: Team) => Promise<void>
     await at.getByRole("button", { name: "New", exact: true }).click();
     await at.getByRole("menuitem", { name: "New bot" }).click();
     await expect(at.getByRole("button", { name: "Create bot" })).toBeVisible();
-    // The menu still fades for a moment, over the form.
-    await expect(at.locator(".menu")).toHaveCount(0);
   },
 };
 
@@ -102,6 +100,8 @@ for (const [screen, show] of Object.entries(screens)) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await team.open();
     await show(page, team);
+    // A menu or the profile that still fades has less contrast than it will have, and one that leaves is over the rest.
+    await expect(page.locator('.menu[inert], .profile[inert], :is(.menu, .profile, .conversation):is([style*="opacity"], [style*="transform"])')).toHaveCount(0);
 
     const found = new Map<string, string>();
     for (const theme of themes) {
