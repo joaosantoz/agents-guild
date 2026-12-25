@@ -14,6 +14,7 @@ const texts: Readonly<Record<Exclude<WaitReason["kind"], "terminal" | "boxMayHav
   inLine: "other messages go first",
   waitsTurn: "another bot has the turn in the room",
   tooEarly: "the app tries again soon",
+  limit: "its agent reached its usage limit, and the app sends it when the limit ends",
   limitOfPair: "you two wrote too many messages in the last hour, and it goes out later",
   pairHeld: "you two wrote too many messages, and the user decides when they go on",
 };

@@ -238,3 +238,11 @@ test("questions that were hidden when the page opened, or when the team changed,
   wait();
   assert.equal(shown.length, 1);
 });
+
+test("the limit of an agent makes no notice, because there is nothing to do", () => {
+  const { see, wait, shown } = tab();
+  see([]);
+  see([{ ...common, kind: "limit", agent: "claude", bots: [1], nextTryAtMilliseconds: null }]);
+  wait();
+  assert.deepEqual(shown, []);
+});

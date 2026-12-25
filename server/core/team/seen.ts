@@ -12,10 +12,11 @@ export type SightOptions = {
   readonly programs: ReadonlyMap<string, TeamProgram>;
   readonly boxOf: (session: Session) => { readonly wasStopped: boolean; readonly hasTypedText: boolean; readonly uses: number };
   readonly isAtRest?: (bot: number, session: number) => boolean;
+  readonly awakeSince?: () => number;
   readonly rooms?: () => Pick<RoomClock, "isConnected" | "workOf">;
 };
 
-export function seenIn({ team, live, programs, boxOf, isAtRest, rooms }: SightOptions, { id, agent, session }: SessionBot, terminal: Terminal | null): Seen | null {
+export function seenIn({ team, live, programs, boxOf, isAtRest, rooms, awakeSince }: SightOptions, { id, agent, session }: SessionBot, terminal: Terminal | null): Seen | null {
   const program = programs.get(agent);
   if (!program || !terminal || !session?.terminal || !isSameTerminal(terminal, session.terminal)) return null;
   const { wasStopped, hasTypedText } = boxOf(terminal.session);
@@ -28,6 +29,7 @@ export function seenIn({ team, live, programs, boxOf, isAtRest, rooms }: SightOp
     hasTypedText,
     terminal: hasLabelsOf(terminal, team, session.id) ? whyNoMessageBox({ ...terminal, labels: {} }, true, [program.agent]) : "anotherTerminal",
     status: hasOnlyBackground ? "done" : status,
+    ...(awakeSince && { awakeSinceMilliseconds: awakeSince() }),
     ...rooms?.(),
   };
 }
@@ -40,4 +42,4 @@ export function terminalOf({ session }: SessionBot, terminals: readonly Terminal
 }
 
 export const sightNow = (options: SightOptions, bot: SessionBot, terminals: readonly Terminal[]): Omit<Seen, "session"> =>
-  seenIn(options, bot, terminalOf(bot, terminals)) ?? { ...nothingSeen, isReady: Boolean(bot.session?.terminal) };
+  seenIn(options, bot, terminalOf(bot, terminals)) ?? { ...nothingSeen, isReady: Boolean(bot.session?.terminal), ...(options.awakeSince && { awakeSinceMilliseconds: options.awakeSince() }) };

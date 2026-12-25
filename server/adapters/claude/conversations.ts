@@ -1,6 +1,7 @@
 import type { WorkChange } from "../../core/ports/background.ts";
 import { type Conversations, type Entry, receiptsIn, receiptStart } from "../../core/ports/conversations.ts";
 import { workChangesIn, worksEndedIn } from "./background.ts";
+import { limitOf } from "./refusals.ts";
 import { withoutPasteMarks } from "./pasted.ts";
 import { placingOf } from "./places.ts";
 import { createConversations } from "../lines/conversations.ts";
@@ -54,7 +55,10 @@ export function entriesOf(line: Fields, atMilliseconds: number): readonly Entry[
   const { content, stop_reason: stopReason } = fieldsOf(line.message);
   const blocks = blocksOf(content);
   const ended = (how: "complete" | "failed", reason: string | null, temporary: boolean | "unknown" = false): Entry => ({ kind: "ended", id: `${id}/end`, atMilliseconds, how, reason, isTemporary: temporary });
-  if (line.isApiErrorMessage === true) return [ended("failed", textIn(blocks) || null, isTemporary(line))];
+  if (line.isApiErrorMessage === true) {
+    const limit = limitOf(line, atMilliseconds);
+    return [{ ...ended("failed", textIn(blocks) || null, isTemporary(line)), ...(limit && { limit }) }];
+  }
   const parts = blocks.flatMap((block, index) => partOf(block, `${id}/${index}`, atMilliseconds));
   const reason = textOf(stopReason);
   if (reason === null || goesOn.includes(reason)) return parts;

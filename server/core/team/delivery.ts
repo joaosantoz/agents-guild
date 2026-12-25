@@ -1,5 +1,5 @@
 import type { RoomClosing } from "../ports/rooms.ts";
-import type { Author, Change, Delivery, Mark, Reason, Retries } from "../ports/deliveries.ts";
+import type { Author, Change, Delivery, Mark, Reason, Retries, SavedLimit } from "../ports/deliveries.ts";
 import type { SendReport } from "../ports/terminals.ts";
 import { noticeOf } from "./notices.ts";
 import { afterFailure, noRetries } from "./retries.ts";
@@ -22,6 +22,7 @@ export type DeliveryEvent =
   | { readonly kind: "gaveUp" }
   | { readonly kind: "roomClosed"; readonly because: RoomClosing }
   | { readonly kind: "waitEnded" }
+  | { readonly kind: "limitEnded" }
   | { readonly kind: "botRemoved" };
 
 type Step = Pick<Change, "delivery"> & Partial<Pick<Change, "holds" | "sendsAgain" | "arrivedLate">>;
@@ -37,7 +38,7 @@ export function isWaitingToTryAgain({ state, retries }: Delivery): boolean {
 }
 
 function ended(delivery: Delivery, state: "finished" | "failed" | "interrupted" | "cancelled", reason: Reason | null, now: number): Delivery {
-  return { ...delivery, state, reason, endedAtMilliseconds: now, retries: withoutNext(delivery.retries) };
+  return { ...delivery, state, reason, endedAtMilliseconds: now, retries: withoutNext(delivery.retries), limit: state === "finished" ? null : delivery.limit };
 }
 
 function doubted(delivery: Delivery, reason: Reason): Delivery {
@@ -49,17 +50,39 @@ function arrived(delivery: Delivery, now: number): Delivery {
   return { ...delivery, state: "arrived", reason: null, marks, arrivedAtMilliseconds: delivery.arrivedAtMilliseconds ?? now };
 }
 
+// Before the hour, only a click sends, and it stays asked for. After it, the try takes its turn again.
+function limitAfterRefusedSend({ limit }: Delivery, now: number): SavedLimit | null {
+  return limit && { ...limit, next: limit.untilMilliseconds !== null && now < limit.untilMilliseconds ? "now" : "hour" };
+}
+
 function refused(delivery: Delivery, reason: Reason, now: number): Delivery {
   const isFirstSend = delivery.marks.length === 1;
   const retries = { ...delivery.retries, nextAtMilliseconds: now + refusedMilliseconds };
-  return { ...delivery, state: isFirstSend ? "waiting" : "arrived", session: isFirstSend ? null : delivery.session, marks: delivery.marks.slice(0, -1), reason, retries };
+  return { ...delivery, state: isFirstSend ? "waiting" : "arrived", session: isFirstSend ? null : delivery.session, marks: delivery.marks.slice(0, -1), reason, retries, limit: limitAfterRefusedSend(delivery, now) };
 }
 
-function failed(delivery: Delivery, { reason, isTemporary }: Extract<Turn, { readonly kind: "failed" }>, now: number): Delivery {
-  const { end, retries } = afterFailure(delivery.retries, isTemporary, now);
-  const next = { ...delivery, retries };
+type FailedTurn = Extract<Turn, { readonly kind: "failed" }>;
+
+function limitAfter({ limit: before }: Delivery, { limit, atMilliseconds }: FailedTurn, now: number): SavedLimit | null {
+  if (!limit) return null;
+  const refusedAtMilliseconds = atMilliseconds ?? now;
+  return { ...limit, sinceMilliseconds: before?.sinceMilliseconds ?? refusedAtMilliseconds, refusedAtMilliseconds, next: "hour" };
+}
+
+function failed(delivery: Delivery, turn: FailedTurn, now: number): Delivery {
+  const { reason, isTemporary } = turn;
+  const limit = limitAfter(delivery, turn, now);
+  // A limit with an hour isn't a try that failed: the app knows when the next one works.
+  if (limit && limit.untilMilliseconds !== null) return { ...delivery, limit, retries: { ...delivery.retries, nextAtMilliseconds: limit.untilMilliseconds }, reason: because("modelError", reason) };
+  const { end, retries } = afterFailure(delivery.retries, limit ? true : isTemporary, now);
+  const next = { ...delivery, retries, limit };
   return end ? ended(next, "failed", because(end, reason), now) : { ...next, reason: because("modelError", reason) };
 }
+
+// The agent went on by itself and failed again, so what is saved is old.
+const isNewer = ({ limit }: Delivery, { atMilliseconds }: FailedTurn): boolean => limit !== null && atMilliseconds !== undefined && atMilliseconds > limit.refusedAtMilliseconds;
+
+const triedNow = ({ retries, limit }: Delivery, now: number): Pick<Delivery, "retries" | "limit"> => ({ retries: { ...retries, nextAtMilliseconds: now }, limit: limit && { ...limit, next: "now" } });
 
 const rules: Rules = {
   claimed: (delivery, { session, mark }, now) => {
@@ -67,7 +90,7 @@ const rules: Rules = {
     const isTry = isWaitingToTryAgain(delivery);
     if ((state !== "waiting" && !isTry) || now < (retries.nextAtMilliseconds ?? 0) || (isTry && session !== delivery.session)) return null;
     const next: Mark = { text: mark, kind: isTry ? "goOn" : "message", sendingAtMilliseconds: now, arrivedAtMilliseconds: null };
-    return { delivery: { ...delivery, state: "sending", session, marks: [...marks, next], reason: null, retries: withoutNext(retries) } };
+    return { delivery: { ...delivery, state: "sending", session, marks: [...marks, next], reason: null, retries: withoutNext(retries), limit: delivery.limit && { ...delivery.limit, next: "now" } } };
   },
   sendAnswered: (delivery, { mark, report }, now) => {
     if (delivery.state !== "sending" || !isPresent(delivery, mark) || report.kind !== "refused") return null;
@@ -87,7 +110,7 @@ const rules: Rules = {
   turnRead: (delivery, { mark, turn }, now) => {
     if (delivery.state !== "arrived" || !isPresent(delivery, mark) || turn.kind === "absent") return null;
     if (turn.kind === "finished") return { delivery: ended(delivery, "finished", null, now) };
-    if (turn.kind === "failed") return isWaitingToTryAgain(delivery) ? null : { delivery: failed(delivery, turn, now) };
+    if (turn.kind === "failed") return isWaitingToTryAgain(delivery) && !isNewer(delivery, turn) ? null : { delivery: failed(delivery, turn, now) };
     return { delivery: ended(delivery, "interrupted", because(turn.kind === "stopped" ? "stopped" : "withoutEnd"), now), holds: "stopped" };
   },
   terminalEnded: (delivery, { mark, turn }, now) => {
@@ -108,10 +131,16 @@ const rules: Rules = {
     if (delivery.state !== "unconfirmed") return null;
     return { delivery: ended(delivery, "cancelled", because("sentAgain"), now), holds: "unconfirmed message", sendsAgain: true };
   },
-  triedNow: (delivery, _event, now) => (isWaitingToTryAgain(delivery) ? { delivery: { ...delivery, retries: { ...delivery.retries, nextAtMilliseconds: now } } } : null),
+  triedNow: (delivery, _event, now) => (isWaitingToTryAgain(delivery) || delivery.state === "waiting" ? { delivery: { ...delivery, ...triedNow(delivery, now), reason: delivery.state === "waiting" ? null : delivery.reason } } : null),
   gaveUp: (delivery, _event, now) => (isWaitingToTryAgain(delivery) ? { delivery: ended(delivery, "failed", because("gaveUp", delivery.reason?.detail), now) } : null),
   roomClosed: (delivery, { because: kind }, now) => (delivery.state === "waiting" ? { delivery: ended(delivery, "cancelled", because(kind), now) } : null),
   waitEnded: (delivery, _event, now) => (delivery.state === "waiting" ? { delivery: ended(delivery, "cancelled", because("waitEnded"), now) } : null),
+  limitEnded: (delivery, _event, now) => {
+    const { limit, retries } = delivery;
+    // After the hour, the agent may be about to go on by itself, so its try keeps waiting for that.
+    if (!isWaitingToTryAgain(delivery) || limit?.of !== "account" || limit.next !== "hour" || (limit.untilMilliseconds !== null && now >= limit.untilMilliseconds)) return null;
+    return { delivery: { ...delivery, retries: { ...retries, nextAtMilliseconds: now }, limit: { ...limit, next: "ended" } } };
+  },
   botRemoved: (delivery, _event, now) => {
     if (delivery.state === "waiting") return { delivery: ended(delivery, "cancelled", because("botRemoved"), now) };
     if (delivery.state === "unconfirmed") return { delivery: ended(delivery, "cancelled", because("botRemovedInDoubt"), now) };
@@ -120,7 +149,7 @@ const rules: Rules = {
 };
 
 export function newDelivery(id: number, author: Author): Delivery {
-  return { id, room: null, author, state: "waiting", session: null, marks: [], reason: null, arrivedAtMilliseconds: null, endedAtMilliseconds: null, retries: noRetries };
+  return { id, room: null, author, state: "waiting", session: null, marks: [], reason: null, arrivedAtMilliseconds: null, endedAtMilliseconds: null, retries: noRetries, limit: null };
 }
 
 export function afterEvent<Kind extends DeliveryEvent["kind"]>(delivery: Delivery, event: EventOf<Kind> & { readonly kind: Kind }, now: number): Change | null {

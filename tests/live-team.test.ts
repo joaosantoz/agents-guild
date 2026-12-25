@@ -121,7 +121,7 @@ test("each action and each look tells the page, also when the action is refused 
 test("a database that can't be read shows only the team as unavailable, and the looks go on", async (context) => {
   const { live, team, tick, timers } = await liveTeam(context);
   const logged: string[] = [];
-  const read = createTeamReader("team", live, { view: () => ({ pause: null, bots: [] }) }, { list: () => [] }, ["claude"], (text) => void logged.push(text));
+  const read = createTeamReader("team", live, { view: () => ({ pause: null, limits: [], bots: [] }) }, { list: () => [] }, ["claude"], (text) => void logged.push(text));
   const state = read();
   assert.deepEqual([state?.kind, state?.kind === "ready" && [state.id, state.projects.length, state.bots.length, state.agents]], ["ready", ["team", 1, 2, ["claude"]]]);
   const failing = [context.mock.method(team.store, "projects"), context.mock.method(team.sessions, "bots")];

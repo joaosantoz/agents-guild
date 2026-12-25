@@ -545,6 +545,26 @@ sequenceDiagram
 - A bot waits for its current turn to end before it receives the next message, also from the user. To interrupt, the user types in the terminal or presses Stop.
 - The app says that a bot stopped only after its status leaves `working`.
 
+### When the plan reaches its limit
+
+When Claude Code reaches a limit of the plan, it ends the turn with an error that has the type of the limit and, most of the time, the hour when it ends. The delivery stays `arrived` with that hour in `next_ms`, and the app sends "go on" after it.
+
+Claude Code can also go on by itself. In version 2.1.358, with made-up limits, it did so 60 to 95 s after the hour for a limit that ended soon. For one that ended three days later it usually opened a question in the terminal instead. If the app typed first, its text took the place of what Claude Code was going to do. The app therefore waits 3 minutes after the hour, and counts them from the moment when the server started or the computer woke, if that came later. A turn that went on by itself has no new mark, so the queue follows it as the same turn.
+
+- **An hour that can't be right counts as no hour:** one that isn't a number, isn't after the error, or is more than an hour beyond the period of its limit, which is 5 hours or 7 days. A type of limit that the app doesn't know has no hour either.
+- **Without an hour, the tries are the ones of any temporary error,** after 1, 5 and then each 15 minutes.
+- **Only a refusal makes a bot wait.** The numbers of [Usage](#limits-of-the-account) are never read here, because they can be old.
+- **A limit of the account holds all bots of that agent,** since they share the account. Their new messages wait for the hour and the 3 minutes without being tried. A limit of one model holds only the bots that got it.
+- **The bots go on 20 s apart.** `agent_limit` has one row for each agent, with the time when the last one went on, written in the transaction of the claim.
+- **"Try now" moves one bot.** If its turn finishes, the limit of the account is over: the others go on too, 20 s apart, without waiting for the hour. If it is refused, the hour of the new error counts for all of them.
+- **After the hour, an answer of one bot doesn't make the others skip the 3 minutes.** Claude Code may be about to go on in each of their terminals.
+- **Before a try, the conversation and the terminal are read again.** A newer error replaces the saved one, and an old error read late changes nothing for the other bots. If the agent wrote something after the error, the try waits until the conversation has been quiet for 3 minutes.
+- **While the question of Claude Code about the limit is open, nothing is typed.** The queue still reads how the turn ended, so the page can say the hour. The user answers the question in the terminal.
+- **"Give up" ends the wait, and a run of a card ends as `interrupted`,** so it can be tried again.
+- **Timers don't count the time that the computer sleeps.** A clock that ticks every 10 s takes a gap of more than a minute as a sleep, and then every bot is looked at.
+
+The page receives one entry for each agent at a limit of the account, with the hour, the bots that wait and whether the limit ended. Droid and Devin have no limit here, because the errors that they write at theirs aren't known.
+
 ### When a message waits too long
 
 A bot that wrote to another bot gets a notice of the app when its message is stopped for 15 minutes by something that doesn't end by itself. The notice has the reason and the time since when, and asks the bot to leave the message in the queue and go on with something else if it can. The 15 minutes are a guess.
@@ -554,7 +574,7 @@ A bot that wrote to another bot gets a notice of the app when its message is sto
 | the team is paused, or the bot is off | no |
 | the bot is working, or waits for another try after an error of the model | no |
 | the turn of the bot ended in its conversation, and `hc` still shows it as working | yes. The server reads the conversation once a minute, only while a message waits. It doesn't send the message because of this |
-| the two bots reached their limit of messages for the hour | no, because it ends by itself |
+| the two bots reached their limit of messages for the hour, or the agent reached the limit of its plan | no, because it ends by itself |
 | it is a call of a room | no |
 | the box may have text, a question is open, or an earlier message is in doubt | yes |
 | the terminal can't receive messages, keeps refusing them, or its state isn't known | yes |
@@ -582,7 +602,7 @@ The state of the team that the page receives has the pause and, for each bot wit
 - **After a key, the queue waits 2 s before it types.** An Enter of the user begins a turn, and `hc` may still say `idle` when the queue reads it.
 - **A message in doubt says how to leave it:** cancel it and look at the box, send it again, or open a new terminal.
 - **"Send again" looks for the mark once more.** If the message had arrived, or the conversation can't be read, nothing is sent. Otherwise the old delivery ends as cancelled and one new delivery waits. The terminal stays held until the box is empty, because the old text may still be there. A message that arrived but isn't in the conversation yet can still go out twice, so only the user decides, and the request must say that the page gave this warning.
-- **A message that waits for another try can be tried now or given up.** "Try now" removes only the time, so a pause or a held terminal still stops it. "Give up" ends the message as failed.
+- **A message that waits for another try can be tried now or given up.** "Try now" removes only the time, so a pause or a held terminal still stops it. "Give up" ends the message as failed. A new message that only the limit of the account holds can be tried now too.
 - **After two failed turns in a row, "Go on" lets the messages of bots reach that bot again.** It carries the time of the failure that the page showed, so a newer failure refuses it.
 - **"Release" lets the two bots of a held pair write again.** It carries the time of the hold, for the same reason.
 - **A call that waits for its [turn in a room](#whose-turn-it-is-in-a-room)** lets the direct messages behind it pass.
@@ -1321,6 +1341,7 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 | `failed` | messages to a bot failed | the user presses "Done" or "Send again" |
 | `pair` | two bots wrote too many messages to each other | the user lets them go on |
 | `waits` | a message has been stuck for 15 minutes, and no other line of that bot gives the reason | the wait ends |
+| `limit` | an agent reached a [limit of the account](#when-the-plan-reaches-its-limit) without an hour. One line for each agent, with the bots that wait. It asks for nothing, so it isn't counted and makes no notice | a turn of one of its bots finishes, or a new error brings the hour |
 
 The page makes the notices of the system with the `Notification` of the browser, so they need an open tab and no push service. It compares each state with the one before and looks for new calls, messages and problems of a bot, because a line that was already there can get a new one. The tabs share in `localStorage` which items were told. If two tabs show the same items at the same moment, the notices have the same tag and the browser keeps one.
 
@@ -1599,6 +1620,12 @@ erDiagram
     int next_ms
     int permanent_failures
     int unknown_ms "the first unknown error"
+    text limit_of "account or model, of the last error"
+    text limit_model
+    int limit_until_ms "null when the agent didn't say"
+    int limit_since_ms "the first refusal in a row"
+    int limit_refused_ms "the last one"
+    text limit_next "hour, now or ended: what decides the next try"
     int answer FK
     int room FK
     int read_from "seen by the bot at the claim"
@@ -1608,6 +1635,13 @@ erDiagram
     int stuck_notice FK
     int inbox_done_ms "closed after it ended badly"
     int repeated_as FK "the message sent again"
+  }
+  AGENT_LIMIT {
+    text agent PK
+    int since_ms "the last refusal of the account"
+    int until_ms
+    int over_ms "when an answer proved that it ended"
+    int woke_ms "when the last bot went on"
   }
   NOTICE {
     int delivery PK
