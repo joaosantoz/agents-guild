@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from "vue";
 import type { CardLineView } from "../../contract/board.ts";
-import BotPicture from "../list/BotPicture.vue";
+import StillPicture from "../list/StillPicture.vue";
 import { authorName, type Names } from "./text.ts";
 import { waitLineText } from "./wait-text.ts";
 import { lineText } from "./work.ts";
@@ -33,7 +33,7 @@ const epicOf = ({ epic }: CardLineView) => (epic === null ? undefined : epicName
         <span class="name">{{ line.title }}</span>
         <span v-if="texts.get(line.number)" class="run situation" :class="texts.get(line.number)?.tone">{{ texts.get(line.number)?.text }}</span>
         <span v-if="epicOf(line)" class="details epic">Epic: {{ epicOf(line) }}</span>
-        <span class="details by"><BotPicture v-if="line.bot !== null" :bot="line.bot" :size="20" /><span>{{ line.bot === null ? "No bot" : botName(line.bot) }}<span class="more"><template v-if="line.priority">, {{ line.priority }}</template><template v-if="line.isFixed">, fixed</template></span></span></span>
+        <span class="details by"><StillPicture v-if="line.bot !== null" :bot="line.bot" :size="20" /><span>{{ line.bot === null ? "No bot" : botName(line.bot) }}<span class="more"><template v-if="line.priority">, {{ line.priority }}</template><template v-if="line.isFixed">, fixed</template></span></span></span>
         <span v-if="line.approval" :class="['details', 'approved', { review: line.approval.hasChangedSince }]">Approved by {{ authorName(line.approval.author, botName) }}<template v-if="line.approval.hasChangedSince">, changed after that</template></span>
       </button>
     </li>
