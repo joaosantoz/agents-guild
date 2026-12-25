@@ -58,15 +58,19 @@ test("a message sent with the button comes from behind the field, and with Enter
 
 test("an answer moves also after Enter, and not while the user reads above", async ({ page, team }) => {
   await withMaple(page, team);
-  // An answer that comes together with the message appears in its place, so each one waits for the message to be seen.
+  // An answer that comes while the message still waits below it appears in its place, so each one waits for the conversation to have the message.
   team.willAnswer("maple", { result: "done", text: "one", waitsFor: "first" }, "a long line of the answer\n\n".repeat(60), { result: "done", text: "three", waitsFor: "third" });
   const frames = await watchFrames(page);
   const send = async (text: string) => {
     await field(page).fill(text);
     await field(page).press("Enter");
   };
+  const received = async (text: string) => {
+    await expect(conversationOf(page, "maple").getByRole("article").filter({ hasText: text })).toBeVisible();
+    await expect(page.locator(".waitingOne")).toHaveCount(0);
+  };
   await send("Paint the button");
-  await expect(conversationOf(page, "maple")).toContainText("Paint the button");
+  await received("Paint the button");
   await page.waitForTimeout(300);
   expect(isMoving(await frames())).toBe(false);
   team.goOn("first");
@@ -77,7 +81,7 @@ test("an answer moves also after Enter, and not while the user reads above", asy
   await page.waitForTimeout(700);
   expect(Math.max(...(await frames()).map(({ down }) => down))).toBeLessThanOrEqual(160);
   await send("And now");
-  await expect(conversationOf(page, "maple")).toContainText("And now");
+  await received("And now");
   await ended(page);
   await frames();
   // The page knows of a scroll one frame later. What changes in that frame can take it to the end again.
