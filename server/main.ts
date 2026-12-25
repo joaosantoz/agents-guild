@@ -86,7 +86,7 @@ import { createCheckRuns, type CheckRuns } from "./core/team/check-runs.ts";
 import { checkRoutes } from "./http/checks.ts";
 import { waitRoutes } from "./http/waits.ts";
 import { boardRoutes } from "./http/board.ts";
-import { botPermissionRoutes, botStartRoutes } from "./http/bot-starts.ts";
+import { botOperatorRoutes, botPermissionRoutes, botStartRoutes } from "./http/bot-starts.ts";
 import { modelRoutes } from "./http/models.ts";
 import { usageRoute } from "./http/usage.ts";
 import { createClaudeLimits } from "./adapters/claude/limits.ts";
@@ -379,7 +379,7 @@ async function start(path: string, development: Development | null): Promise<voi
     (await openCommandSocket({
       folder: configuration.team.folder,
       client: fileURLToPath(new URL("command/team.ts", import.meta.url)),
-      command: createTeamCommand({ team: teamCommand, store: team.store, sessions: team.sessions, terminals, processes: createProcesses(), board, notes, rooms, starts: createBotStarts(board, Date.now, checkRunner.identityOf, teamCommand), usage: createUsageCommand({ usage, store: team.usage, now: Date.now }), worktrees: checkWorktrees, results: createResults({ store: board, team: teamCommand, hasReceipts: (agent) => programs.get(agent)?.conversations?.findReceipt !== undefined, newReceipt: () => randomBytes(16).toString("hex"), now: Date.now }), now: Date.now, ...(runningTeam && { queue: { whyWaits: runningTeam.queue.whyWaits, changed: () => teamMessageSaved() } }) }),
+      command: createTeamCommand({ team: teamCommand, store: team.store, sessions: team.sessions, terminals, processes: createProcesses(), board, notes, rooms, starts: createBotStarts(board, Date.now, checkRunner.identityOf, teamCommand), usage: createUsageCommand({ usage, store: team.usage, now: Date.now }), worktrees: checkWorktrees, results: createResults({ store: board, team: teamCommand, hasReceipts: (agent) => programs.get(agent)?.conversations?.findReceipt !== undefined, newReceipt: () => randomBytes(16).toString("hex"), now: Date.now }), now: Date.now, ...(runningTeam && { live: runningTeam.live, queue: { whyWaits: runningTeam.queue.whyWaits, changed: () => teamMessageSaved() } }) }),
       permissions: runningTeam ? runningTeam.permissions : null,
       log: writeLog,
     }).catch((error: unknown) => {
@@ -389,7 +389,7 @@ async function start(path: string, development: Development | null): Promise<voi
     port: development ? 0 : configuration.port,
     access,
     page,
-    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? [...teamRoutes(runningTeam.live, runningTeam.queue), ...modelRoutes(runningTeam.models), ...permissionRoutes(runningTeam.permissions)] : []), ...(restores ? restoreRoutes(restores) : []), ...(inbox ? inboxRoutes(inbox) : []), ...(checks && runningTeam ? checkRoutes(checks, runningTeam.checkRuns) : []), ...(waits ? waitRoutes(waits) : []), ...(boardPage ? [...boardRoutes(boardPage), ...botPermissionRoutes(boardPage), ...botStartRoutes(boardPage)] : []), ...(notesPage ? noteRoutes(notesPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs })), fileRoute(createOpenFile({ store: team.store, files: createFiles() }))] : []), ...(search ? searchRoutes(search) : []), ...(usage ? [usageRoute(usage)] : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
+    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? [...teamRoutes(runningTeam.live, runningTeam.queue), ...modelRoutes(runningTeam.models), ...permissionRoutes(runningTeam.permissions)] : []), ...(restores ? restoreRoutes(restores) : []), ...(inbox ? inboxRoutes(inbox) : []), ...(checks && runningTeam ? checkRoutes(checks, runningTeam.checkRuns) : []), ...(waits ? waitRoutes(waits) : []), ...(boardPage ? [...boardRoutes(boardPage), ...botPermissionRoutes(boardPage), ...botStartRoutes(boardPage), ...botOperatorRoutes(boardPage)] : []), ...(notesPage ? noteRoutes(notesPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs })), fileRoute(createOpenFile({ store: team.store, files: createFiles() }))] : []), ...(search ? searchRoutes(search) : []), ...(usage ? [usageRoute(usage)] : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
     sockets: [source.route, attached.route],
     log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
   }).catch((error: unknown) => {

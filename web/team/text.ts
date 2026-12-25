@@ -24,6 +24,7 @@ const simple: Readonly<Record<Simple, Omit<BotText, "address">>> = {
 };
 
 const offReasons: Readonly<Record<NonNullable<Extract<BotState, { kind: "off" }>["reason"]>, string>> = {
+  "stopped by a bot": "Another bot turned it off.",
   "terminal closed": "Its terminal was closed.",
   "not opened after a limit": "The app closed the question about the limit, and its terminal didn't open again. Turn it on, and it goes on.",
   "conversation not opened": "The conversation that you chose didn't open. Choose again, or begin a new one.",

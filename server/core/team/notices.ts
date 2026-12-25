@@ -1,4 +1,4 @@
-import type { OffReason } from "../ports/sessions.ts";
+import type { AppOffReason } from "../ports/sessions.ts";
 import { type Delivery, type DeliveryState, type Notice, reasonTexts, type StartEnd } from "../ports/deliveries.ts";
 
 const toldStates = ["unconfirmed", "failed", "interrupted", "cancelled"] as const satisfies readonly DeliveryState[];
@@ -25,7 +25,7 @@ const whatHappened: Readonly<Record<Notice["kind"], string>> = {
   arrivedLate: "arrived late, after it was cancelled. If it was sent again, it arrived twice",
 };
 
-const whyOff: Readonly<Record<OffReason, string>> = {
+const whyOff: Readonly<Record<AppOffReason, string>> = {
   "terminal closed": "somebody closed its terminal",
   "not opened after a limit": "its terminal didn't open again after a limit of the plan",
   "conversation not opened": "the conversation that the user chose didn't open",
@@ -33,7 +33,10 @@ const whyOff: Readonly<Record<OffReason, string>> = {
   "opened too often": "its terminal opened 3 times in 10 minutes and didn't stay open",
 };
 
-export const textOfOff = (name: string, reason: OffReason): string => `The app turned ${name} off, because ${whyOff[reason]}. Your messages to ${name} wait until the user turns it on.`;
+export const textOfOff = (name: string, reason: AppOffReason): string => `The app turned ${name} off, because ${whyOff[reason]}. Your messages to ${name} wait until the user turns it on.`;
+
+// The reason is the text of another bot, so it goes only to the user.
+export const textOfStop = (name: string, author: string): string => `${author} stopped ${name}. Your messages to ${name} wait until it is turned on again.`;
 
 const howItEnded: Readonly<Record<string, string>> = {
   done: "is done",

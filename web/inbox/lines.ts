@@ -182,7 +182,8 @@ function showOff(bot: BotView): Shown {
   const { reason } = botText(bot, null);
   const choice = bot.state.kind === "off" && bot.state.reason !== null ? choiceAfter[bot.state.reason] : undefined;
   if (choice) return { ...plain, state: "Turned off by the app", tone: "error", notes: reason ? [reason] : [], ...conversationOf(bot.id), placeText: choice };
-  return { ...plain, state: "Turned off by the app", tone: "error", notes: reason ? [reason] : [], actions: [simple("Turn on", `Turn on ${bot.name}`, (ask) => changeBot(ask, bot.id, "start"))], ...conversationOf(bot.id) };
+  const state = bot.state.kind === "off" && bot.state.reason === "stopped by a bot" ? "Turned off by another bot" : "Turned off by the app";
+  return { ...plain, state, tone: "error", notes: reason ? [reason] : [], actions: [simple("Turn on", `Turn on ${bot.name}`, (ask) => changeBot(ask, bot.id, "start"))], ...conversationOf(bot.id) };
 }
 
 function showOldTerminal({ address, createdAtMilliseconds }: Line<"oldTerminal">, bot: BotView): Shown {

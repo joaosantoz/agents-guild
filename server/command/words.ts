@@ -1,6 +1,7 @@
 import { type AskedOnBoard, boardActionOf, boardText, visible } from "./board-words.ts";
 import { type AskedResult, resultActionOf, resultText } from "./result-words.ts";
 import { startActionOf, startText } from "./start-words.ts";
+import { stopActionOf, stopText } from "./stop-words.ts";
 import { noteActionOf, noteText } from "./note-words.ts";
 import { type AskedInRoom, roomActionOf, roomText } from "./room-words.ts";
 import { usageActionOf, usageText } from "./usage-words.ts";
@@ -19,6 +20,7 @@ export const usage = `Usage:
   guild note add "TEXT"
   guild note remove NOTE
   guild usage             (shows the tokens of the bots and the limits. More: guild usage --help)
+  guild stop BOT --reason "TEXT"
   guild board             (shows how to use the board)
   guild card              (shows how to give the result of a card, and how to start one)
 `;
@@ -42,6 +44,7 @@ export function actionOf(words: readonly string[]): Asked | null {
   if (command === "note") return noteActionOf(words.slice(1));
   if (command === "room") return roomActionOf(words.slice(1));
   if (command === "usage") return usageActionOf(words.slice(1));
+  if (command === "stop") return stopActionOf(words.slice(1));
   if (others.length) return null;
   if (command === "bots") return first === undefined ? { kind: "bots" } : null;
   if (command !== "message" || first === undefined) return null;
@@ -64,6 +67,7 @@ const messageText = ({ id, text, createdAtMilliseconds, deliveries }: CommandMes
 export function textOf(answer: CommandAnswer, words: readonly string[] = []): string {
   if (answer.kind === "usage" || answer.kind === "usageOfPeriod") return visible(usageText(answer, words));
   if (answer.kind === "cardStarted") return startText(answer);
+  if (answer.kind === "botStopped") return stopText(answer);
   if (answer.kind === "refused") return visible(answer.reason);
   if (answer.kind === "saved") return `Message ${answer.message} is saved. ${answer.deliveries.map(deliveryText).join(", ")}`;
   if (answer.kind === "cancelled") return `Cancelled for ${answer.bots.join(", ")}.`;

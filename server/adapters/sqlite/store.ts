@@ -11,6 +11,7 @@ import { createCategories } from "./categories.ts";
 import { createMessages } from "./messages.ts";
 import { inTransaction } from "./rows.ts";
 import { endRuns } from "./runs.ts";
+import { startAndStopBots } from "./sessions.ts";
 
 const isTooLong = (description: string): boolean => [...description].length > longestDescription;
 
@@ -108,6 +109,7 @@ export function createStore(database: DatabaseSync, teamFolder: string, copies: 
         if (!exists("select 1 from bot where id = ? and removed_ms is null", id)) return "notFound";
         if (exists("select 1 from delivery where bot = ? and state = 'sending'", id)) return "sending";
         takeStartsBack(id, nowMilliseconds);
+        database.prepare("delete from permission where bot = ? and name = ?").run(id, startAndStopBots);
         deliveries.changeAll("delivery.bot = ? and delivery.ended_ms is null", id, rules.botRemoved, nowMilliseconds);
         database.prepare("update session set ended_ms = ? where bot = ? and ended_ms is null").run(nowMilliseconds, id);
         endRuns(database, "bot", id, rules.runs.endWithBot, nowMilliseconds);

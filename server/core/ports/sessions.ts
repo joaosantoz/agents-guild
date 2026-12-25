@@ -1,7 +1,10 @@
+import type { BotOrder, BotStop, BotStopRefusal, StoppedBy } from "./bot-orders.ts";
 import type { ChosenModel } from "./models.ts";
 import type { Session } from "./terminals.ts";
 
-export type OffReason = "terminal closed" | "opened too often" | "not opened after a limit" | "conversation not opened" | "conversation not chosen";
+// The app turned the bot off by itself.
+export type AppOffReason = "terminal closed" | "opened too often" | "not opened after a limit" | "conversation not opened" | "conversation not chosen";
+export type OffReason = AppOffReason | "stopped by a bot";
 
 // What the app gave to the agent about the command "guild" when it opened, beside its instructions.
 export type ToldCommand = { readonly kind: "given"; readonly text: string } | { readonly kind: "inInstructions" | "ownOption" };
@@ -28,6 +31,7 @@ export type SessionBot = {
   readonly folder: string;
   readonly isOn: boolean;
   readonly offReason: OffReason | null;
+  readonly stoppedBy: StoppedBy | null;
   readonly removingSinceMilliseconds: number | null;
   readonly choice: ChosenModel | null;
   readonly session: BotSession | null;
@@ -57,8 +61,12 @@ export interface SessionStore {
   // Null, with nothing saved, when a message began to go to the bot before this.
   beginUnused(bot: number, conversation: string, nowMilliseconds: number, instructions: string, isChosen: boolean, opening: OpeningSaved): number | null;
   locate(session: number, terminal: Session): void;
-  end(session: number, nowMilliseconds: number, offReason: OffReason | null): void;
-  turnOff(bot: number, reason: OffReason | null, nowMilliseconds: number): void;
+  end(session: number, nowMilliseconds: number, offReason: AppOffReason | null): void;
+  turnOff(bot: number, reason: AppOffReason | null, nowMilliseconds: number): void;
+  // Reads the permission and the two bots in the transaction that turns the bot off. "isChanging" is asked there, after the rules.
+  stopAsBot(stop: BotStop, isChanging: () => boolean, nowMilliseconds: number): { readonly kind: "stopped" } | BotStopRefusal;
+  // The newest first.
+  ordersOf(bot: number, count: number): readonly BotOrder[] | null;
   startRemoval(bot: number, nowMilliseconds: number): void;
   saveBox(terminal: Session, held: "stopped" | "typed text" | null): void;
   saveKeys(terminal: Session, nowMilliseconds: number): void;

@@ -1,4 +1,5 @@
 import { formatAddress } from "../ports/address.ts";
+import type { BotStop, BotStopRefusal } from "../ports/bot-orders.ts";
 import type { Agent, TeamAgent } from "../ports/agent.ts";
 import type { Background } from "../ports/background.ts";
 import type { Conversations, Found } from "../ports/conversations.ts";
@@ -40,6 +41,9 @@ export type SessionsOptions = {
 
 export type TurnedOn = { readonly kind: "turnedOn" | "alreadyOn" | "notFound" | "beingRemoved" | "stillClosing" | "agentNotConfigured" } | Obstacle | ChoiceRefusal;
 
+// "isClosed" is false when the bot is off and its terminal is still open: the app goes on closing it.
+export type StoppedAsBot = { readonly kind: "stopped"; readonly isClosed: boolean } | BotStopRefusal;
+
 type NotOpened = Obstacle | { readonly kind: "conversationNotChosen" } | { readonly kind: "conversationNotOffered" };
 
 // "isChoice": the user chose now, also a new conversation. "isFirst": no message began to go to the bot, and none may before this opening.
@@ -51,6 +55,7 @@ export type Sessions = {
   readonly canChoose: (bot: number) => boolean;
   readonly refusalOf: (bot: number, choice?: Choice) => Promise<ChoiceRefusal | null>;
   readonly turnOff: (bot: number) => Promise<"turnedOff" | "notFound" | "beingRemoved">;
+  readonly stopAsBot: (stop: BotStop, isChanging: () => boolean) => Promise<StoppedAsBot>;
   readonly remove: (bot: number) => Promise<"removed" | "removing" | "notFound">;
   readonly look: (bot: number) => Promise<void>;
   readonly closeOfChange: (bot: number, session: number) => Promise<void>;
@@ -316,6 +321,13 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     return "turnedOff";
   }
 
+  async function stopAsBot(stop: BotStop, isBeingChanged: () => boolean): Promise<StoppedAsBot> {
+    const result = sessions.stopAsBot(stop, isBeingChanged, now());
+    if (result.kind !== "stopped") return result;
+    await settle(stop.bot).catch(() => undefined);
+    return { kind: "stopped", isClosed: !sessions.bot(stop.bot)?.session };
+  }
+
   async function turnOffAtLimit(id: number): Promise<void> {
     if (!sessions.bot(id)?.isOn || !sessions.closedAtLimit(id)?.openedAfter) return;
     sessions.turnOff(id, "not opened after a limit", now());
@@ -361,6 +373,7 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     canChoose: choices.canChooseNow,
     refusalOf: (id, choice) => inTurn(id, () => refusalOf(id, choice)),
     turnOff: (id) => inTurn(id, () => turnOff(id)),
+    stopAsBot: (stop, isBeingChanged) => inTurn(stop.bot, () => stopAsBot(stop, isBeingChanged)),
     remove: (id) => inTurn(id, () => remove(id)),
     look,
     needsLook: (id, terminal) => {

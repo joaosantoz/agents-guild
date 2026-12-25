@@ -9,8 +9,15 @@ export type BotProblem =
   | { readonly kind: "agentInFolder" | "nameInUse" | "oldTerminal"; readonly address: string }
   | ({ readonly kind: "conversationOpen" } & ConversationHolder);
 
+// `name` is the one of now, or the last one of a bot that was removed. `reason` is the text of that bot.
+export type StoppedBy = { readonly order: number; readonly bot: number; readonly name: string; readonly reason: string; readonly atMilliseconds: number };
+
+// The newest first. Only a stop has a reason.
+export type BotOrdersAnswer = { readonly orders: readonly { readonly id: number; readonly kind: "start" | "stop"; readonly author: { readonly bot: number; readonly name: string }; readonly reason: string | null; readonly atMilliseconds: number }[] };
+
 export type BotState =
-  | { readonly kind: "off"; readonly reason: "terminal closed" | "opened too often" | "not opened after a limit" | "conversation not opened" | "conversation not chosen" | null }
+  // `stoppedBy` comes only with "stopped by a bot".
+  | { readonly kind: "off"; readonly reason: "stopped by a bot" | "terminal closed" | "opened too often" | "not opened after a limit" | "conversation not opened" | "conversation not chosen" | null; readonly stoppedBy?: StoppedBy }
   | { readonly kind: "removing" | "turningOff" | "waiting" | "opening" | "starting" | "notStarted" | "asking" | "ready" }
   | { readonly kind: "stuck"; readonly problem: BotProblem };
 

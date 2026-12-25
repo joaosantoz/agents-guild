@@ -727,6 +727,24 @@ The command had the name `team` before. At each start, the server looks for the 
 
 A socket path can have 103 bytes. A longer `team.folder` is refused before the database is created.
 
+### A bot that stops another
+
+A bot with the permission `start and stop bots` runs `guild stop BOT --reason "TEXT"` to turn off another bot of its project. So far the permission only covers stopping.
+
+Only a request with the token and the origin of the page gives this permission, `POST /api/board/bots/:id/operator`, and the page has no button for it yet. No command gives it. `manage the board` and `start cards` don't include it. It stays through a restart and an update, a restored copy opens without it, and a bot that is being removed can't receive it.
+
+The bot that stops is the one of the terminal, never a name in the command. One transaction reads that it is on and its session is open, that it has the permission, and that the other bot is in the same project, is on and isn't being removed. The same transaction saves the stop in `bot_order` and turns the bot off. If the user takes the permission back or turns one of the two bots off while the stop waits for its turn, the stop is refused and nothing is saved. A bot can't stop itself.
+
+After that, it is the Stop of the user: the server closes the terminal at once, also in the middle of a turn, the conversation goes on at the next start, and messages that wait stay in the queue. A message that was being typed is in doubt and isn't sent again by itself. If the terminal doesn't close, or `hc` doesn't answer, the command says that the bot is off and may still be working, and the server goes on trying, also after a restart.
+
+While [the model of the bot changes](#model-of-a-bot), a stop can't close the terminal. The server tries again every 500 ms for 20 s, and then the command says that nothing was stopped.
+
+- **The reason is required** and has up to 500 characters. Only the user reads it, as plain text. The bots with a message waiting for the stopped one are told once who stopped it, without the reason.
+- **`bot.off_by` has the stop that turned the bot off.** The state of the bot then brings who stopped it, when and why, and the Inbox has an `off` line. The column is cleared when the bot is turned on, when the user turns it off, also if it was already off, when the app turns it off and when its removal starts.
+- **`GET /api/team/bots/:id/orders` gives the last 5 stops of a bot.** They stay when one of the two bots is removed, with the last name that it had.
+
+There is no limit on how many bots a bot can stop, because a stop may be an emergency. As for every command, a program of the same user can [speak as another bot](#how-a-bot-writes-to-another): the permission prevents mistakes, and doesn't hold a program that lies.
+
 ### How the app answers a permission
 
 With `team.answersPermissions`, the app opens Claude Code with a `PermissionRequest` hook in `--settings`. For each permission, Claude Code runs `bin/guild permission`, which sends the request to `team.sock` and waits on that connection. If the user answers in the app, the hook writes `allow` or `deny`. In every other case it writes nothing, and the question stays in the terminal: the server is off or stopped, the connection closed, or the answer is one that the hook doesn't know.
@@ -1195,7 +1213,7 @@ Every change says the `version` of the card that it read, except a comment and a
 | Take back an approval | the user. A bot with `manage the board` takes back only the ones that bots gave |
 | Create, rename or remove an epic, put a card in one or take it out | the user, and a bot with `manage the board` |
 | Start a card | the user, and a bot with `start cards`, within [its limits](#a-bot-that-starts-cards) |
-| Fix a card in its place, remove one, or give `manage the board` or `start cards` | only the user |
+| Fix a card in its place, remove one, or give `manage the board`, `start cards` or `start and stop bots` | only the user |
 | Save or remove [the Check of a card](#the-check-of-a-card), or move a card that has one to Done | only the user |
 | Change [the cards that a card waits for](#cards-that-wait-for-others), or confirm the Done of a bot | only the user |
 
@@ -1605,7 +1623,7 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 | `confirmDone` | only the confirmation of a Done given by a bot is missing for a card to start | the card starts, waits for another one, or its run ends |
 | `waitEnded` | the app or a bot ended the wait of a card | the user changes the card or comments on it, or it is started again |
 | `question` | the terminal of a bot has a question open. One about a limit appears only when the app [can't close it](#the-question-about-a-limit), with the hour and whether the limit ended | it is answered |
-| `off` | the server turned the bot off | the bot is turned on or removed |
+| `off` | the server or another bot turned the bot off | the bot is turned on or removed |
 | `oldTerminal` | a terminal of the bot from before a restored copy is still open | that terminal closes |
 | `stopped` | a message is in doubt or was interrupted, or a message waits because the box may have text | the doubt is solved, the box is released, or the user presses "Done" on the interrupted message |
 | `failed` | messages to a bot failed | the user presses "Done" or "Send again" |
@@ -1795,6 +1813,7 @@ erDiagram
   CARD |o--o| CARD_CHANGE : "is approved by"
   BOT |o--o{ CARD_CHANGE : makes
   BOT ||--o{ PERMISSION : has
+  BOT ||--o{ BOT_ORDER : "is stopped by another in"
   BOT ||--o{ USER_CALL : "calls the user in"
   DELIVERY |o--o{ USER_CALL : "asks in its answer"
   CARD_CHANGE |o--o| USER_CALL : "asks in a comment"
@@ -1840,6 +1859,7 @@ erDiagram
     text description "how the other bots see it"
     int removed_ms
     int went_on_ms "failures after it count"
+    int off_by FK "the stop of another bot, or null"
     text model "chosen by the user, null without a choice"
     text effort "chosen with the model"
     text class "chosen by the user, null without a choice"
@@ -2174,7 +2194,15 @@ erDiagram
   }
   PERMISSION {
     int bot PK
-    text name PK "manage the board, or start cards"
+    text name PK "manage the board, start cards, or start and stop bots"
+  }
+  BOT_ORDER {
+    int id PK
+    int bot FK "the one that was stopped"
+    int author FK "the bot that stopped it"
+    text kind "stop. start isn't used yet"
+    text reason "of a stop"
+    int created_ms
   }
   USAGE_FILE {
     int id PK

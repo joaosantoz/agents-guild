@@ -1,4 +1,5 @@
 import type { AcceptedWorks, BeforeClosing, ChangeEnd, ChosenModel, ModelAndEffort, Models, ModelState, ModelStore, SavedModelChange } from "../ports/models.ts";
+import type { BotStop } from "../ports/bot-orders.ts";
 import type { SessionBot, SessionStore } from "../ports/sessions.ts";
 import type { Terminal, Terminals } from "../ports/terminals.ts";
 import type { BackgroundFollower } from "./background.ts";
@@ -7,7 +8,7 @@ import { beforeOf, caseOf, type ChangeRefusal, isChanging, isSamePair, type Mode
 import type { Choice } from "./old-conversations.ts";
 import { type BotState, isSameTerminal } from "./rules.ts";
 import { terminalOf } from "./seen.ts";
-import type { Sessions, TeamProgram, TurnedOn } from "./sessions.ts";
+import type { Sessions, StoppedAsBot, TeamProgram, TurnedOn } from "./sessions.ts";
 
 const lookInterval = 1000;
 const answerIsGoodFor = 5 * 60_000;
@@ -15,11 +16,13 @@ const longestClosing = 30_000;
 const longestOpening = 90_000;
 const longestReturn = 30_000;
 const quietAfterKeys = 2000;
+const stopTries = 40;
+const stopTryInterval = 500;
 
 export type ModelChangesOptions = {
   readonly models: ModelStore;
   readonly sessions: Pick<SessionStore, "bot">;
-  readonly live: Pick<Sessions, "stateOf" | "look" | "turnOn" | "refusalOf" | "turnOff" | "remove" | "closeOfChange">;
+  readonly live: Pick<Sessions, "stateOf" | "look" | "turnOn" | "refusalOf" | "turnOff" | "stopAsBot" | "remove" | "closeOfChange">;
   readonly programs: ReadonlyMap<string, TeamProgram>;
   readonly background: Pick<BackgroundFollower, "viewOf" | "isAtRest" | "lookForRest" | "lookNow">;
   readonly terminals: Pick<Terminals, "read">;
@@ -57,6 +60,8 @@ export type ModelChanges = {
   readonly hide: (change: number) => ReturnType<ModelStore["hide"]>;
   readonly turnOn: (bot: number, choice?: Choice) => Promise<TurnedOn | { readonly kind: "modelChanging" }>;
   readonly turnOff: (bot: number) => Promise<Awaited<ReturnType<Sessions["turnOff"]>> | "modelChanging">;
+  // Tries again for up to 20 s while the model changes.
+  readonly stopAsBot: (stop: BotStop) => Promise<StoppedAsBot>;
   readonly remove: (bot: number) => Promise<Awaited<ReturnType<Sessions["remove"]>> | "modelChanging">;
   readonly start: () => void;
   readonly stop: () => void;
@@ -339,6 +344,13 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
     }
   }
 
+  async function stopAsBot(stop: BotStop, triesLeft = stopTries): Promise<StoppedAsBot> {
+    const result = await live.stopAsBot(stop, () => isChanging(models.state(stop.bot)?.open ?? null));
+    if (result.kind !== "modelChanging" || triesLeft === 0) return result;
+    await new Promise<void>((resolve) => void after(stopTryInterval, resolve));
+    return stopAsBot(stop, triesLeft - 1);
+  }
+
   const unlessChanging = <Value>(action: (id: number) => Promise<Value>) => async (id: number): Promise<Value | "modelChanging"> => (isChanging(models.state(id)?.open ?? null) ? "modelChanging" : action(id));
 
   return {
@@ -366,6 +378,7 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
     },
     turnOn,
     turnOff: unlessChanging(live.turnOff),
+    stopAsBot: (stop) => stopAsBot(stop),
     remove: unlessChanging(live.remove),
     start: lookAtAll,
     stop: () => {

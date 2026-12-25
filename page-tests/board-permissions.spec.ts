@@ -6,7 +6,7 @@ const lost = (route: Route): Promise<void> => route.abort();
 const box = (page: Page, name: string) => page.getByRole("checkbox", { name });
 const starts = { open: 0, mostOpen: 8, inADay: 0, mostInADay: 20, nextStartAtMilliseconds: null, waiting: 0, running: 0 };
 const readings = /\/api\/board\/bots\/\d+\/permissions$/;
-const answered = (changes: Partial<BotPermissionsAnswer>) => (route: Route): Promise<void> => route.fulfill({ json: { isManager: false, isStarter: false, starts, ...changes } });
+const answered = (changes: Partial<BotPermissionsAnswer>) => (route: Route): Promise<void> => route.fulfill({ json: { isManager: false, isStarter: false, isOperator: false, starts, ...changes } });
 
 async function openProfile(page: Page, team: Team) {
   const bot = await team.bot(await team.project("Orchard", "ORC"), "maple");

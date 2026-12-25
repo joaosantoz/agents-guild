@@ -191,6 +191,8 @@ export type CardLabelsAnswer = { readonly labels: readonly CardLabel[] };
 export type BotPermissionsAnswer = {
   readonly isManager: boolean;
   readonly isStarter: boolean;
+  // It may start and stop the other bots of its project.
+  readonly isOperator: boolean;
   readonly starts: { readonly open: number; readonly mostOpen: number; readonly inADay: number; readonly mostInADay: number; readonly nextStartAtMilliseconds: number | null; readonly waiting: number; readonly running: number };
 };
 

@@ -12,9 +12,11 @@ import { createCallers } from "./callers.ts";
 import type { CheckWorktrees } from "./check-worktrees.ts";
 import { createResultCommand, type ResultAction, type ResultAnswer } from "./result-command.ts";
 import type { createResults } from "./run-results.ts";
+import { createStopCommand, type StopAction, type StopAnswer } from "./stop-command.ts";
 import { createStartCommand, type StartAction, type StartAnswer } from "./start-command.ts";
 import { createNoteCommand, type NoteAction, type NoteAnswer } from "./notes.ts";
 import { createRoomCommand, type RoomAction, type RoomAnswer } from "./room-command.ts";
+import type { LiveTeam } from "./live.ts";
 import type { TeamQueue } from "./team-queue.ts";
 import { problemWithText } from "./text.ts";
 import type { UsageAction, UsageCommand, UsageCommandAnswer } from "./usage-command.ts";
@@ -26,7 +28,7 @@ type MessageAction =
   | { readonly kind: "list" }
   | { readonly kind: "cancel"; readonly message: number };
 
-export type Action = MessageAction | BoardAction | ResultAction | StartAction | NoteAction | RoomAction | UsageAction;
+export type Action = MessageAction | BoardAction | ResultAction | StartAction | StopAction | NoteAction | RoomAction | UsageAction;
 
 export type Answer =
   | { readonly kind: "bots"; readonly bots: readonly { readonly name: string; readonly agent: string; readonly description: string; readonly isOn: boolean }[] }
@@ -36,6 +38,7 @@ export type Answer =
   | BoardAnswer
   | ResultAnswer
   | StartAnswer
+  | StopAnswer
   | NoteAnswer
   | RoomAnswer
   | UsageCommandAnswer;
@@ -55,6 +58,8 @@ export type CommandParts = {
   // The command as a bot runs it, with its path in quotes.
   readonly team: string;
   readonly now: () => number;
+  // Without it, no bot stops another.
+  readonly live?: Pick<LiveTeam, "stopAsBot">;
   readonly queue?: Pick<TeamQueue, "whyWaits"> & { readonly changed: () => void };
 };
 
@@ -65,10 +70,11 @@ const refused = (reason: string): Answer => ({ kind: "refused", reason });
 const notABot = refused("This command works only in the terminal of a bot of this team that is on.");
 const unknownCaller = refused("The server couldn't find out which bot is calling. Nothing was saved. Try again.");
 
-export function createTeamCommand({ store, sessions, terminals, processes, board, notes, rooms, results, starts, usage, team, worktrees, now, queue }: CommandParts): TeamCommand {
+export function createTeamCommand({ store, sessions, terminals, processes, board, notes, rooms, results, starts, usage, team, worktrees, now, live, queue }: CommandParts): TeamCommand {
   const onBoard = createBoardCommand(board, createBoard(board, now));
   const onResult = createResultCommand(board, results, worktrees);
   const onStart = createStartCommand(board, starts, team);
+  const onStop = live ? createStopCommand({ store, live }) : null;
   const onNotes = createNoteCommand(notes, now, team);
   const inRooms = createRoomCommand(rooms, now, team);
 
@@ -114,6 +120,7 @@ export function createTeamCommand({ store, sessions, terminals, processes, board
     if (action.kind === "listNotes" || action.kind === "addNote" || action.kind === "removeNote") return onNotes(session, action) ?? notABot;
     if (action.kind === "giveResult") return (await onResult(session, action)) ?? notABot;
     if (action.kind === "startCard") return startCard(session, action);
+    if (action.kind === "stopBot") return onStop ? ((await onStop(session, action)) ?? notABot) : refused("The server doesn't follow the bots now. Nothing was stopped.");
     if (action.kind === "listRooms" || action.kind === "writeInRoom") return inRooms(session, action) ?? notABot;
     if (action.kind === "readUsage") return (await usage(session, action)) ?? notABot;
     return action.kind === "message" ? send(session, action.to, action.text) : (onBoard(session, action) ?? notABot);

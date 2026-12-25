@@ -1,3 +1,4 @@
+import type { OperatorChange } from "./bot-orders.ts";
 import type { Author } from "./deliveries.ts";
 import type { SavedCheck } from "./card-checks.ts";
 import type { WaitedCard } from "./card-waits.ts";
@@ -151,5 +152,7 @@ export interface BoardStore {
   permissions(bot: number): SavedPermissions | null;
   // Taking the permission back cancels what the bot started and still waits, and says how many.
   setStarter(bot: number, isStarter: boolean, nowMilliseconds: number): StarterChange;
+  // The permission to start and stop other bots.
+  setOperator(bot: number, isOperator: boolean, nowMilliseconds: number): OperatorChange;
   setManager(bot: number, isManager: boolean, nowMilliseconds: number): "changed" | "notFound";
 }

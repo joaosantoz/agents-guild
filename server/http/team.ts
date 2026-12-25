@@ -1,4 +1,4 @@
-import { type BotLook, type BotLookAnswer, type BotLookRequest, botClasses, botColors, type CategoriesAnswer, type ChooseCategoryRequest, type CreatedAnswer, type NameCategoryRequest, type NewCategoryAnswer, type OrderCategoriesRequest, type NewBotAnswer, type NewBotRequest, type NewProjectRequest, type RemovalAnswer, type SeenAnswerRequest, type FailedCopy, type TeamState } from "../../contract/team.ts";
+import { type BotLook, type BotLookAnswer, type BotLookRequest, type BotOrdersAnswer, botClasses, botColors, type CategoriesAnswer, type ChooseCategoryRequest, type CreatedAnswer, type NameCategoryRequest, type NewCategoryAnswer, type OrderCategoriesRequest, type NewBotAnswer, type NewBotRequest, type NewProjectRequest, type RemovalAnswer, type SeenAnswerRequest, type FailedCopy, type TeamState } from "../../contract/team.ts";
 import type { EmptyBoxRequest, NewMessageRequest, ReleasePairRequest, SavedMessageAnswer, SendAgainAnswer, SendAgainRequest } from "../../contract/queue.ts";
 import type { ConversationHolder, OldConversationsAnswer, StartBotRequest } from "../../contract/old-conversations.ts";
 import type { LeftOver, LiveTeam } from "../core/team/live.ts";
@@ -18,6 +18,7 @@ const mostReceivers = 100;
 export const knownLooks = { classes: new Set<string>(botClasses), colors: new Set<string>(botColors) };
 export const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 export const wholeNumber = /^[1-9]\d{0,14}$/;
+const ordersShown = 5;
 const done: Answer = { status: 204 };
 export const botNotFound = failure(404, "bot_not_found", "This bot doesn't exist anymore.");
 const nameTaken = failure(409, "name_taken", "Another bot of this project has this name.");
@@ -324,6 +325,14 @@ export function teamRoutes(team: LiveTeam, queue: TeamQueue): readonly Route[] {
       answer: ({ parameters: { id = "" } }) => (wholeNumber.test(id) ? offeredTo(team, Number(id)) : botNotFound),
     },
     botRoute("stop", async (id) => ({ turnedOff: { status: 202 }, notFound: botNotFound, beingRemoved, modelChanging })[await team.turnOff(id)]),
+    {
+      method: "GET",
+      pattern: "/api/team/bots/:id/orders",
+      answer: ({ parameters: { id = "" } }) => {
+        const orders = wholeNumber.test(id) ? team.ordersOf(Number(id), ordersShown) : null;
+        return orders ? { status: 200, body: { orders } satisfies BotOrdersAnswer } : botNotFound;
+      },
+    },
     botRoute("remove", async (id) => {
       const result = await team.remove(id);
       if (result === "modelChanging") return modelChanging;

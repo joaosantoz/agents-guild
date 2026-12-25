@@ -644,3 +644,25 @@ test("the address of the bot is a new one after the change", async (context) => 
   await place.pass(2000);
   assert.equal(place.addressOf(), formatAddress(place.terminals.live()[0]?.session.address ?? assert.fail()));
 });
+
+test("a stop of another bot waits up to 20 seconds for a change of model, and is never said as done before", async (context) => {
+  for (const [closesLater, kind] of [[true, "stopped"], [false, "modelChanging"]] as const) {
+    const place = await working(context);
+    place.write("insert into session (bot, opened_ms) values (2, 1); update bot set is_on = 1 where id = 2");
+    assert.equal(place.team().board.setOperator(2, true, 1), "changed");
+    const { id } = place.team().sessions.bot(2)?.session ?? assert.fail();
+    place.terminals.ignoresClose = true;
+    place.ask(sonnet);
+    await place.pass(2000);
+    const asked = place.current().stopAsBot({ session: id, bot: 1, reason: "Example" });
+    await place.pass(3000);
+    assert.deepEqual(place.rows("select count(*) from bot_order"), [[0]]);
+    if (closesLater) place.terminals.ignoresClose = false;
+    await place.pass(5000);
+    if (closesLater) await place.ready();
+    await place.pass(18_000);
+    assert.equal((await asked).kind, kind);
+    assert.deepEqual(place.rows("select count(*) from bot_order"), [[closesLater ? 1 : 0]]);
+    assert.deepEqual(place.rows("select is_on from bot where id = 1"), [[closesLater ? 0 : 1]]);
+  }
+});
