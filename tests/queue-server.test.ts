@@ -238,7 +238,7 @@ test("real hc: a started card reaches Done on an open page, and a bot that says 
   context.after(() => clearInterval(timer));
   const lineOf = (number: number) => shown.find((line) => line.number === number);
   await within(20_000, () => lineOf(1)?.place === "done");
-  assert.deepEqual(lineOf(1)?.work, { kind: "done", result: "It works" });
+  assert.deepEqual(lineOf(1)?.work, { kind: "donePassed", result: "It works" });
   assert.equal(received("maple", "This is failure 1."), 1);
   assert.deepEqual([lineOf(2)?.place, received("biscuit", "without a result")], ["doing", 0]);
   await within(80_000, () => lineOf(2)?.place === "done");
