@@ -17,6 +17,7 @@ import type { AcceptedWorks } from "../server/core/ports/models.ts";
 import type { Terminal } from "../server/core/ports/terminals.ts";
 import { followBackground } from "../server/core/team/background.ts";
 import { createDelivering } from "../server/core/team/delivering.ts";
+import { createOpeningMenus } from "../server/core/team/opening-menus.ts";
 import { createModelChanges } from "../server/core/team/model-changes.ts";
 import { turnOfBot } from "../server/core/team/bot-turn.ts";
 import { createSaid } from "../server/core/team/said.ts";
@@ -121,6 +122,7 @@ export async function claudeTeam(context: TestContext) {
       team: team.id, live: sessions, programs, sessions: team.sessions, queue: team.queue, terminals, folders: createFolders(),
       boxOf: () => ({ wasStopped: false, hasTypedText: false, uses: 0 }), isAtRest: background.isAtRest, lookForRest: background.lookForRest,
       now: Date.now, newMark: () => randomUUID().slice(0, 12), onError: (_bot, error) => assert.fail(String(error)),
+      menus: createOpeningMenus(Date.now),
       after: (milliseconds, run) => {
         const timer = setTimeout(run, milliseconds);
         return () => clearTimeout(timer);

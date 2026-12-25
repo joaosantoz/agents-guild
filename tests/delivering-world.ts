@@ -11,6 +11,7 @@ import type { ReportedStatus, SendReport, Session, Terminal } from "../server/co
 import type { BackgroundView } from "../server/core/team/background.ts";
 import { createDelivering, type Delivering, type DeliveringOptions } from "../server/core/team/delivering.ts";
 import { createRoomLoop, type RoomLoop } from "../server/core/team/room-loop.ts";
+import { createOpeningMenus } from "../server/core/team/opening-menus.ts";
 import type { TeamRules } from "../server/core/ports/rooms.ts";
 import { followLaterTexts, type LaterTexts } from "../server/core/team/later-texts.ts";
 import type { Follower } from "../server/core/team/follower.ts";
@@ -38,14 +39,24 @@ const settleOnce = async () => {
   for (let count = 0; count < 30; count += 1) await new Promise((resolve) => setImmediate(resolve));
 };
 
+export const emptyBox = "⏺ an old answer\n────────\n❯\n────────\n  ? for shortcuts\n";
+
 class TypingTerminals extends FakeTerminals {
   sent: readonly Sent[] = [];
   reads = 0;
+  screensRead = 0;
+  onScreen: () => void = () => undefined;
   onSend: (sent: Sent) => Promise<SendReport> = async () => ({ kind: "started" });
 
   override async read(address: Address): Promise<Terminal | null> {
     this.reads += 1;
     return super.read(address);
+  }
+
+  override async screen(address: Address): Promise<string> {
+    this.screensRead += 1;
+    this.onScreen();
+    return this.screens.get(formatAddress(address)) ?? emptyBox;
   }
 
   async send(address: Address, text: string, { onlyIfIdle }: { readonly onlyIfIdle: boolean }): Promise<SendReport> {
@@ -59,6 +70,8 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   const folder = temporaryFolder(context);
   const clock = { now: 1_000_000_000 };
   const terminals = new TypingTerminals();
+  const menus = createOpeningMenus(() => clock.now);
+  const shown = () => menus.shownIn(terminals.live());
   const talks = new Map<string, Entry[]>();
   const errors: string[] = [];
   const typed = new Set<string>();
@@ -162,11 +175,11 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     const programs = new Map([["claude", { agent, conversations }]]);
     const live = createSessions({ team: id, store, sessions, terminals, folders, agents: [agent], programs, now: () => clock.now, newConversation: () => assert.fail() });
     liveSessions = live;
-    const rooms = createRoomLoop({ store: team.roomTurns, isPaused: () => queue.paused() !== null, bot: sessions.bot, terminals: () => terminals.live(), isConnected: () => link.isConnected, isAtRest, now: () => clock.now, after, wake: (bot) => delivering?.look(bot), onChange: () => void (changes += 1), onError: (error) => void errors.push(String(error)) });
+    const rooms = createRoomLoop({ store: team.roomTurns, isPaused: () => queue.paused() !== null, bot: sessions.bot, terminals: shown, isConnected: () => link.isConnected, isAtRest, now: () => clock.now, after, wake: (bot) => delivering?.look(bot), onChange: () => void (changes += 1), onError: (error) => void errors.push(String(error)) });
     roomLoop = rooms;
     const sight = { team: id, live, programs, isAtRest, rooms: rooms.sight, awakeSince: () => awake.since, boxOf: (session: Session) => boxes.of(session) };
     delivering = createDelivering({
-      ...sight, live, sessions, queue, terminals, folders,
+      ...sight, live, sessions, queue, terminals, menus, folders,
       lookForRest: (bot) => resting.look(bot),
       now: () => clock.now,
       after,
@@ -176,7 +189,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     });
     actions = createTeamQueue({
       sight, sessions, queue, delivering,
-      terminals: () => terminals.live(),
+      terminals: shown,
       release: (address, createdAtMilliseconds) => {
         released.push(address);
         boxes.release(address, createdAtMilliseconds);
@@ -187,11 +200,11 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
       after,
     });
     const { changed: queueChanged } = actions;
-    limitQuestions = followLimitQuestions({ sight, queue, sessions, live, background: { viewOf, lookNow: async () => undefined }, terminals, listed: () => terminals.live(), isConnected: () => link.isConnected, now: () => clock.now, after, onChange: changed, onSettled: (bot) => delivering?.look(bot), onError: (bot, error) => void errors.push(`limit ${bot} ${error instanceof Error ? error.message : String(error)}`) });
-    laterTexts = followLaterTexts({ store: team.laterTexts, sessions, programs, background: { viewOf, isAtRest }, terminals: () => terminals.live(), isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`later ${bot} ${error instanceof Error ? error.message : String(error)}`) });
-    results = followResults({ store: team.board, sessions, programs, background: { isAtRest }, terminals: () => terminals.live(), isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`result ${bot} ${error instanceof Error ? error.message : String(error)}`) });
-    reminders = followReminders({ store: team.board, team: "/t/bin/team", sessions, background: { isAtRest, viewOf }, terminals: () => terminals.live(), isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`reminder ${bot} ${error instanceof Error ? error.message : String(error)}`) });
-    followWaits = () => followLongWaits({ sight, sessions, queue, terminals: () => terminals.live(), isConnected: () => link.isConnected, hasEnded: (bot) => {
+    limitQuestions = followLimitQuestions({ sight, queue, sessions, live, background: { viewOf, lookNow: async () => undefined }, terminals, listed: shown, isConnected: () => link.isConnected, now: () => clock.now, after, onChange: changed, onSettled: (bot) => delivering?.look(bot), onError: (bot, error) => void errors.push(`limit ${bot} ${error instanceof Error ? error.message : String(error)}`) });
+    laterTexts = followLaterTexts({ store: team.laterTexts, sessions, programs, background: { viewOf, isAtRest }, terminals: shown, isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`later ${bot} ${error instanceof Error ? error.message : String(error)}`) });
+    results = followResults({ store: team.board, sessions, programs, background: { isAtRest }, terminals: shown, isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`result ${bot} ${error instanceof Error ? error.message : String(error)}`) });
+    reminders = followReminders({ store: team.board, team: "/t/bin/team", sessions, background: { isAtRest, viewOf }, terminals: shown, isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`reminder ${bot} ${error instanceof Error ? error.message : String(error)}`) });
+    followWaits = () => followLongWaits({ sight, sessions, queue, terminals: shown, isConnected: () => link.isConnected, hasEnded: (bot) => {
       ended.asked += 1;
       return ended.look(bot);
     }, now: () => clock.now, after, onTold: queueChanged, onLate: () => void (lates += 1), onError: (error) => void errors.push(String(error)) });
@@ -236,7 +249,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   const status = (bot: number, state: State) => terminals.change(terminalOf(bot), { status: { state, program: "claude", blockedKind: null, message: null }, statusChangedAtMilliseconds: clock.now });
 
   return {
-    placeOf, after, awake, clock, resting, ended, terminals, conversations, errors, typed, uses, boxes, broken, during, files, timers, start, stop, settle, look, tell, status, openBot, terminalOf, path,
+    placeOf, menus, shown, after, awake, clock, resting, ended, terminals, conversations, errors, typed, uses, boxes, broken, during, files, timers, start, stop, settle, look, tell, status, openBot, terminalOf, path,
     askRooms: async () => {
       roomLoop?.ask();
       await settle();

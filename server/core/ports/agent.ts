@@ -18,5 +18,7 @@ export interface TeamAgent extends Agent {
   beginCommand(conversation: string, choice?: ChosenModel | null): readonly string[];
   // Says if this screen has the question about a limit, with nothing chosen yet.
   isLimitQuestion?(screen: string): boolean;
+  // Says if the last thing on this screen is a menu that waits for a choice.
+  hasOpenMenu?(screen: string): boolean;
   resumeCommand(conversation: string, choice?: ChosenModel | null): readonly string[];
 }

@@ -9,6 +9,12 @@ const statusMark = /^[✳⠀-⣿]\s+/u;
 const limitQuestion = /^What do you want to do\?\n❯ 1\. Stop and wait for limit to reset\n(?:\d\. .+\n)*enter to confirm · esc to cancel$/iu;
 const separator = /^[─▔━]+$/u;
 
+// The last words of the menus of Claude Code 2.1.358, without spaces, because a narrow terminal breaks the line anywhere.
+const endOfMenu = "entertoconfirm·esctocancel";
+const spacesAndLines = /[\s\u2500-\u259f]+/gu;
+
+const hasOpenMenu = (screen: string): boolean => screen.replaceAll(spacesAndLines, "").toLowerCase().endsWith(endOfMenu);
+
 function isLimitQuestion(screen: string): boolean {
   const lines = screen.split("\n").map((line) => line.trim()).filter((line) => line && !separator.test(line));
   const start = lines.findLastIndex((line) => line === "What do you want to do?");
@@ -32,6 +38,7 @@ export function createClaude(command: readonly string[], hook: string | null = n
     beginCommand: (conversation, choice) => [...command, ...settings, "--session-id", conversation, ...optionsFor(choice)],
     resumeCommand: (conversation, choice) => [...command, ...settings, "--resume", conversation, ...optionsFor(choice)],
     isLimitQuestion,
+    hasOpenMenu,
     asTyped: (text) => (text.startsWith(startsShellCommand) ? ` ${text}` : text),
     isProgramOf: (terminal) => isStartedAs(terminal, program),
     recognizes: (terminal) => isRunning(terminal, program),

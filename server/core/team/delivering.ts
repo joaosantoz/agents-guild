@@ -6,6 +6,7 @@ import type { SessionBot, SessionStore } from "../ports/sessions.ts";
 import type { Session, Terminal, Terminals } from "../ports/terminals.ts";
 import { afterEvent, type DeliveryEvent } from "./delivery.ts";
 import { instructionsFile } from "./instructions-file.ts";
+import { type OpeningMenus, seenOn } from "./opening-menus.ts";
 import { pairLimitOf } from "./pairs.ts";
 import { chooseDelivery, nextLookOfLimit } from "./queue.ts";
 import { isSameTerminal } from "./rules.ts";
@@ -25,10 +26,11 @@ const freshFor = 1000;
 const quietAfterKeys = 2000;
 
 export type DeliveringOptions = SightOptions & {
-  readonly sessions: Pick<SessionStore, "bots" | "bot">;
-  readonly queue: Pick<QueueStore, "openOf" | "cancelledInDoubt" | "hasWaiting" | "waitingAfter" | "busy" | "giveUpLostStarts" | "claim" | "change">;
+  readonly sessions: Pick<SessionStore, "bots" | "bot" | "isResumed">;
+  readonly queue: Pick<QueueStore, "openOf" | "cancelledInDoubt" | "hasWaiting" | "waitingAfter" | "busy" | "giveUpLostStarts" | "line" | "claim" | "change">;
   readonly live: Pick<Sessions, "stateOf" | "followConversation">;
-  readonly terminals: Pick<Terminals, "read" | "send">;
+  readonly terminals: Pick<Terminals, "read" | "screen" | "send">;
+  readonly menus: OpeningMenus;
   readonly folders: Pick<Folders, "digestOf">;
   readonly lookForRest?: (bot: number) => Promise<boolean>;
   readonly now: () => number;
@@ -66,7 +68,7 @@ function timeOfNextTry({ waiting, open, pairs }: Line, now: number): number | nu
 const isStillAtLimit = ({ turn, entries }: ReadTurn, { state }: Delivery, mark: string): boolean => state === "arrived" && turn.kind === "failed" && turn.limit !== undefined && !turn.hasGoneOn && isLastTurn(entries, mark);
 
 export function createDelivering(options: DeliveringOptions): Delivering {
-  const { sessions, queue, live, terminals, folders, programs, boxOf, lookForRest, now, after, newMark, onError, onChange } = options;
+  const { sessions, queue, live, terminals, menus, folders, programs, boxOf, lookForRest, now, after, newMark, onError, onChange } = options;
   const reader = createTurnReader(now);
   const works = new Map<number, Work>();
   const readings = new Set<(error: Error) => void>();
@@ -173,11 +175,42 @@ export function createDelivering(options: DeliveringOptions): Delivering {
 
   const canSendNew = ({ id, session }: SessionBot, open: readonly Delivery[]) => session !== null && queue.hasWaiting(id) && !open.some((delivery) => delivery.session === session.id);
 
+  async function lookForMenu({ bot, program }: Place, { session }: Terminal): Promise<boolean> {
+    const { hasOpenMenu } = program.agent;
+    if (!hasOpenMenu) return false;
+    const screen = await reading(longestCall, "hc read", () => terminals.screen(session.address)).catch(() => null);
+    const seen = seenOn(screen, hasOpenMenu);
+    menus.saw(bot.id, session, seen);
+    onChange?.();
+    return seen !== "clear";
+  }
+
+  // Reading the screen takes a moment, so what allowed the send is read again after it.
+  async function canStillSend(place: Place, known: Terminal): Promise<boolean> {
+    const { bot, wasUsed } = place;
+    const terminal = await readTerminal(known.session).catch(() => null);
+    const present = sessions.bot(bot.id);
+    const seen = present && terminal?.isLive ? seenIn({ ...options, isAtRest: () => place.isAtRest }, present, terminal) : null;
+    const { isPaused, isBotOn, session } = queue.line(bot.id, now());
+    if (!seen || isStopped || isPaused || !isBotOn || session?.held || wasUsed()) return false;
+    return seen.isReady && seen.terminal === null && !seen.hasTypedText && !seen.wasStopped && terminal?.status?.state === known.status?.state;
+  }
+
+  // Only the first message of a conversation that opened again: a menu can be open there with the agent "idle", and Enter would choose in it.
+  async function isHeldByMenu(place: Place, terminal: Terminal): Promise<boolean> {
+    const { session } = place.bot;
+    if (!session || session.hasReceived || !place.program.agent.hasOpenMenu || !sessions.isResumed(session.id)) return false;
+    return (await lookForMenu(place, terminal)) || !(await canStillSend(place, terminal));
+  }
+
   async function send(place: Place, hasReadInstructions: boolean, instructions: string | null): Promise<number | null> {
     const { bot, terminal } = place;
     const seen = seenIn({ ...options, isAtRest: () => place.isAtRest }, bot, terminal);
     if (!terminal || !seen || isStopped) return null;
     if (place.wasUsed() || wasJustUsed(seen.session, terminal.session)) return now() + soon;
+    const nextLook = menus.nextLook(bot.id, terminal.session);
+    if (nextLook !== null && now() < nextLook) return nextLook;
+    if (nextLook !== null) return (await lookForMenu(place, terminal)) ? menus.nextLook(bot.id, terminal.session) : now();
     if (!hasReadInstructions && canSendNew(bot, queue.openOf(bot.id))) return now();
     if (queue.giveUpLostStarts(now())) onChange?.();
     let next: number | null = null;
@@ -188,6 +221,10 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     }, now(), instructions);
     if (!letter) return next;
     onChange?.();
+    if (await isHeldByMenu(place, terminal)) {
+      save(letter.delivery, { kind: "sendAnswered", mark: letter.delivery.marks.at(-1)?.text ?? "", report: { kind: "refused", reason: "blocked" } });
+      return menus.nextLook(bot.id, terminal.session) ?? now();
+    }
     await type(place.program, terminal, letter);
     return now() + soon;
   }
@@ -199,7 +236,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     const session = bot.session?.terminal ?? null;
     const [open, late] = [queue.openOf(id), cause === "change" ? queue.cancelledInDoubt(id) : []];
     reader.keepOnly(id, open.map((delivery) => delivery.id));
-    if (!open.length && !late.length && !queue.hasWaiting(id)) return null;
+    if (!open.length && !late.length && !queue.hasWaiting(id) && menus.nextLook(id, session) === null) return null;
     const readPlace = async (): Promise<Place> => {
       const uses = session && boxOf(session).uses;
       const first = await readTerminal(session);
