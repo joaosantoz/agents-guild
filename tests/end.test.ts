@@ -27,6 +27,17 @@ test("a list taken to its end by the button stays at the end", () => {
   assert.deepEqual([isAtEnd(), hasNewBelow.value, area.scrollTop], [true, false, 1000]);
 });
 
+test("a list taken to its top while it is hidden comes back at the top", () => {
+  const { area, measure, toTop, resized } = areaOf(600);
+  measure();
+  Object.assign(area, { clientHeight: 0, scrollHeight: 0 });
+  resized();
+  toTop();
+  Object.assign(area, { clientHeight: 400, scrollHeight: 1700, scrollTop: 600 });
+  resized();
+  assert.equal(area.scrollTop, 0);
+});
+
 test("a list left above its end stays there after it was hidden, with its notice of new text", () => {
   const { area, isAtEnd, measure, resized, hasNewBelow } = areaOf(100);
   measure();

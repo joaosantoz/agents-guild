@@ -90,7 +90,7 @@ const stand = computed(() => {
 const area = useTemplateRef("area");
 const letter = useTemplateRef("letter");
 const permission = useTemplateRef("permission");
-const { hasNewBelow, isAtEnd, toEnd, measure, placed } = followEnd(area);
+const { hasNewBelow, isAtEnd, toEnd, toTop, measure, placed } = followEnd(area);
 provideArea(area, { isAtEnd, toEnd, measure });
 const found = ref<string | null>(null);
 const isMissing = ref(false);
@@ -209,8 +209,8 @@ watch(
 );
 watch(isChoosing, async (isShown) => {
   await nextTick();
-  if (!isShown) toEnd();
-  else if (area.value) area.value.scrollTop = 0;
+  if (isShown) toTop();
+  else toEnd();
 }, { immediate: true });
 
 async function chooseAgain(): Promise<void> {

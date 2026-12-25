@@ -119,8 +119,12 @@ test("Keep it off makes the choice of the user, and a message that waits makes t
     await expect(row(page, "walter")).not.toContainText("Turned off by");
     await route.abort();
   });
+  const lostAnswer = page.waitForEvent("requestfailed", (request) => request.url().endsWith("/keep-off"));
   await keep.click();
   await expect(keep).toHaveCount(0);
+  await lostAnswer;
+  // The page has to draw what it does with the error.
+  await page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); }));
   await expect(field).toBeFocused();
   await expect(page.getByText("The server didn't answer.")).toHaveCount(0);
   await expect(row(page, "walter")).not.toContainText("Turned off by");
@@ -131,7 +135,7 @@ test("a bot that has to choose a conversation says first who turned it off, and 
   const project = await team.project("Orchard", "ORC");
   await team.bot(project, "maple");
   await team.offBot(project, "walter");
-  team.oldConversation("walter", "The prices are right now");
+  for (const text of ["The prices are right now", "The boxes", "The labels", "The trucks", "The fences"]) team.oldConversation("walter", text);
   team.willAnswer("maple", { turnsOff: "walter", reason: "It deletes files" });
   await team.open();
   await openProfile(page, "maple");
@@ -152,6 +156,8 @@ test("a bot that has to choose a conversation says first who turned it off, and 
   await expect(box).toContainText("It deletes files");
   await expect(box.getByRole("button")).toHaveText(["Keep it off"]);
   await expect(page.getByText("Off. Choose a conversation above.")).toBeVisible();
+  // The list is longer than the window, and it was turned off while another conversation was open.
+  await expect.poll(() => conversationOf(page, "walter").evaluate((element) => [element.scrollTop, element.scrollHeight > element.clientHeight])).toEqual([0, true]);
   const [above, below] = [await box.boundingBox(), await page.locator("#old-conversations .asks").boundingBox()];
   expect((below?.y ?? 0) - (above?.y ?? 0) - (above?.height ?? 0)).toBeCloseTo(24, 0);
 
