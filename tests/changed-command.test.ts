@@ -1,0 +1,104 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { suite, test, type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
+import { realHc } from "./sessions.ts";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const passes = `import test from "node:test";\nimport { value } from "../server/value.ts";\ntest("maple", () => void value);\n`;
+const real = `test("real hc: biscuit", { skip: process.env.AGENTS_GUILD_WITHOUT_REAL ? "left out" : false }, () => { throw new Error("it ran"); });\n`;
+
+function repository(context: TestContext) {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "agents-guild-changed-")));
+  context.after(() => rmSync(folder, { recursive: true }));
+  const write = (path: string, text: string) => {
+    mkdirSync(dirname(join(folder, path)), { recursive: true });
+    writeFileSync(join(folder, path), text);
+  };
+  const git = (...words: readonly string[]) => execFileSync("git", ["-c", "user.name=maple", "-c", "user.email=maple@example.com", "-c", "commit.gpgsign=false", ...words], { cwd: folder, stdio: "ignore" });
+  ["scripts/changed.ts", "scripts/changed", "package.json", "tsconfig.json", "web/tsconfig.json", ".oxlintrc.json", "vite.config.ts"].forEach((path) => cpSync(join(root, path), join(folder, path), { recursive: true }));
+  symlinkSync(join(root, "node_modules"), join(folder, "node_modules"));
+  write(".gitignore", "node_modules\ndist\n.local\n");
+  write("web/index.html", "<title>Page</title>\n");
+  write("web/page.ts", "export const page = 1;\n");
+  write("server/value.ts", "export const value = 1;\n");
+  write("tests/value.test.ts", passes);
+  git("init", "--quiet");
+  git("add", ".");
+  git("commit", "--quiet", "--message=first");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  const run = (...files: readonly string[]) =>
+    new Promise<{ code: number | null; answer: string }>((resolve) => {
+      const { NODE_TEST_CONTEXT: _, ...environment } = process.env;
+      const child = spawn(process.execPath, [join(folder, "scripts/changed.ts"), ...files], { cwd: folder, env: environment, stdio: ["ignore", "pipe", "pipe"] });
+      let answer = "";
+      [child.stdout, child.stderr].forEach((stream) => stream.on("data", (data) => void (answer += data)));
+      child.on("close", (code) => resolve({ code, answer }));
+    });
+  return { write, run, whole: () => readFileSync(join(folder, ".local/changed.txt"), "utf8") };
+}
+
+suite("npm run changed", { concurrency: 3, timeout: 60_000 }, () => {
+  test("a change that isn't committed runs its tests, leaves the real ones out and answers in a few lines", async (context) => {
+    const { write, run, whole } = repository(context);
+    write("server/value.ts", "export const value = 2;\n");
+    write("tests/new.test.ts", `${passes}${real}test("later", { skip: true }, () => {});\n`);
+    const { code, answer } = await run();
+    assert.equal(answer, "passed: types, lint, build, tests\n2 tests passed, 0 failed, 1 skipped, in 2 files. 1 real test left out.\nWhole output: .local/changed.txt\n");
+    assert.equal(code, 0);
+    ["$ tsc", "$ vue-tsc", "$ oxlint", "$ vite build", "maple"].forEach((text) => assert.ok(whole().includes(text), text));
+  });
+
+  test("a failure in the types of each side, in the lint and in a test appear in one run, each with its place", async (context) => {
+    const { write, run } = repository(context);
+    write("server/value.ts", `export const value: number = "one";\n`);
+    write("web/page.ts", `export const page: number = "one";\n`);
+    write("server/other.ts", "export var other = 1;\n");
+    write("tests/value.test.ts", `import assert from "node:assert/strict";\n${passes}test("group", async (context) => {\n  await context.test("inside", () => {\n    assert.equal(value, 3);\n  });\n});\n`);
+    write("tests/broken.test.ts", `throw new Error("it doesn't load");\n`);
+    write("tests/empty.test.ts", "export const nothing = 1;\n");
+    const { code, answer } = await run();
+    const expected = [/^failed: types, lint, tests$/m, /^types: server\/value\.ts\(1,14\): error/m, /^types: web\/page\.ts\(1,14\): error/m, /^lint: server\/other\.ts:1:8: /m, /^tests: tests\/value\.test\.ts:7 inside$/m, /^tests: tests\/broken\.test\.ts$/m, /it doesn't load/, /^tests: tests\/empty\.test\.ts has no test$/m, /^1 test passed, 2 failed/m];
+    expected.forEach((line) => assert.match(answer, line));
+    assert.doesNotMatch(answer, /subtest failed/);
+    assert.equal(code, 2);
+  });
+
+  test("a run without any test fails", async (context) => {
+    const { code, answer } = await repository(context).run();
+    assert.match(answer, /^failed: tests\n0 tests passed[^]*No test was chosen/);
+    assert.equal(code, 1);
+  });
+
+  test("a run whose only tests are real fails", async (context) => {
+    const { write, run } = repository(context);
+    write("tests/value.test.ts", `import test from "node:test";\n${real}`);
+    const { code, answer } = await run();
+    assert.match(answer, /^failed: tests\n0 tests passed[^]*nothing was tested/);
+    assert.equal(code, 1);
+  });
+
+  test("the files that are named take the place of the choice, and a name that isn't a test file runs nothing", async (context) => {
+    const { write, run } = repository(context);
+    write("tests/other.test.ts", `throw new Error("not named");\n`);
+    const named = await run("tests/value.test.ts");
+    assert.match(named.answer, /^passed: [^\n]+\n1 test passed, 0 failed, 0 skipped, in 1 file\./);
+    for (const wrong of ["", "tests/gone.test.ts", "tests", "server/value.ts", "tests/*.test.ts"]) {
+      const { code, answer } = await run("tests/value.test.ts", wrong);
+      assert.deepEqual([code, answer], [2, `failed: These aren't test files, such as tests/state.test.ts: ${JSON.stringify(wrong)}\n`]);
+    }
+  });
+});
+
+test("the real hc isn't found while the real tests are left out", (context) => {
+  const before = process.env.AGENTS_GUILD_WITHOUT_REAL;
+  context.after(() => {
+    delete process.env.AGENTS_GUILD_WITHOUT_REAL;
+    if (before !== undefined) process.env.AGENTS_GUILD_WITHOUT_REAL = before;
+  });
+  process.env.AGENTS_GUILD_WITHOUT_REAL = "1";
+  assert.equal(realHc(), null);
+});
