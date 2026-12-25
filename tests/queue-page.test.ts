@@ -35,6 +35,7 @@ const reasons: readonly (readonly [WaitReason, string])[] = [
   [{ kind: "terminal", because: "unknown" }, "The app doesn't know enough about its terminal."],
   [{ kind: "terminal", because: "anotherTerminal" }, "Its terminal isn't the one that the app opened."],
   [{ kind: "tooEarly", untilMilliseconds: later }, "The app tries again at 2:30 PM."],
+  [{ kind: "limit", untilMilliseconds: later, nextAtMilliseconds: later }, "Its agent reached its limit. It goes out at 2:30 PM."],
   [{ kind: "limitOfPair", untilMilliseconds: later }, "These two bots wrote too many messages in the last hour. It can go out at 2:30 PM."],
   [{ kind: "pairHeld", sinceMilliseconds: now }, 'These two bots wrote too many messages, so the app holds what they write to each other since 2:00 PM. Write to one of them or press "Release", and they go on.'],
 ];
@@ -51,6 +52,17 @@ const shown = (changes: Partial<OpenDelivery>) => {
   const { state, notes } = deliveryText({ ...waiting, waitsBecause: null, ...changes }, now);
   return [state, notes.map(plain)];
 };
+
+test("a turn at a limit says of what, until when, and what comes after it", () => {
+  const at = { of: "account", model: null, moment: "waits", untilMilliseconds: later, sinceMilliseconds: now, triedAtMilliseconds: null } as const;
+  const notes = (limit: OpenDelivery["limit"]) => shown({ state: "arrived", nextTryAtMilliseconds: later, ...(limit && { limit }) })[1];
+  assert.deepEqual(notes(at), ["The bot reached the limit of its agent and goes on at 2:30 PM."]);
+  assert.deepEqual(notes({ ...at, of: "model", model: "Opus" }), ["The bot reached the limit of Opus and goes on at 2:30 PM."]);
+  assert.deepEqual(notes({ ...at, untilMilliseconds: null }), ["The bot reached the limit of its agent, which didn't say when it ends.", "The app tries again at 2:30 PM."]);
+  assert.deepEqual(notes({ ...at, moment: "soon" }), ["The limit ended. The bot goes on soon."]);
+  assert.deepEqual(notes({ ...at, moment: "trying" }), ["Trying again now."]);
+  assert.match(waitText({ kind: "limit", untilMilliseconds: null, nextAtMilliseconds: later }, now), /ended, and the bots go on one at a time/);
+});
 
 test("each state of a message has its words", () => {
   assert.deepEqual(shown({ waitsBecause: { kind: "botOff" } }), ["Waiting", ["The bot is off."]]);

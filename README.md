@@ -118,6 +118,8 @@ A bot gets a line when it:
 - was turned off by the app, or was held with another bot because the two wrote too much to each other
 - has messages that can't go out for more than 15 minutes
 
+When Claude Code reaches a limit of your plan, its bots wait for the hour when the limit ends and go on by themselves a few minutes later, one at a time. The messages that you send meanwhile wait too. `Try now` makes one bot try before that, and if it works the others follow. When Claude Code doesn't say the hour, the app tries at most every 15 minutes, and the list has one line for the agent, which isn't counted because you have nothing to do. If Claude Code asks in its terminal what to do about the limit, answer there: the app types nothing over a question.
+
 `Conversation` opens the conversation at the question, with the answer outlined. If the question is far back, the page looks through the last ten parts of the conversation and then says that it didn't find it. A question on a card opens the card. One in a room opens the room at the question, also when it is far back, and if the message isn't in the room anymore, the page says so and shows the newest ones. If the question belongs to another [project](#projects), the page changes to that project first.
 
 A question leaves the list when you answer in the same place, or when you press `Done`. The app doesn't see what you type in a terminal, so press `Done` after you answer there. For the same reason, a question that a bot asks in the answer to something you typed in its terminal isn't listed. A message that failed or was interrupted in a room has a button with the name of the room, which opens it at that message. `Send again` on a message that failed or was interrupted asks you first, because the bot may have done part of the work and may do it twice.
@@ -349,7 +351,7 @@ To see if a test notices a broken rule, write a list. Each item has a file, the 
 npm run proof -- rules rules.json
 ```
 
-Each rule is broken alone, in its own copy of the code, and only its test runs. The answer has the number of rules that were noticed, then the ones that no test noticed, then the errors. These are errors, and never count as noticed: a text that isn't in the file exactly once, a name without a test, a test that is skipped or already fails without the change, a changed file that isn't valid code, a change that stops the test file from loading, and a run that doesn't end in 45 seconds. A test inside another one, made with `context.test`, counts as a name without a test: give the name of the outer one.
+Each rule is broken alone, in its own copy of the code, and only its test runs. The answer has the number of rules that were noticed, then the ones that no test noticed, then the errors. These are errors, and never count as noticed: a text that isn't in the file exactly once, a name without a test, a test that is skipped or already fails without the change, a changed file that isn't valid code, a change that stops the test file from loading, and a run that doesn't end in 45 seconds. A test inside another one, made with `context.test`, counts as a name without a test: give the name of the outer one. The code is checked only in `.ts`, `.js` and `.vue` files, so a mistake in a `.sql` or `.json` file can count as noticed.
 
 To see how often a test fails, give its file, its name and how many times to run it, up to 100. A test of `page-tests/` works too:
 

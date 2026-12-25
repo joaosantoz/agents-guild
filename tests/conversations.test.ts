@@ -8,10 +8,14 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { limitOf } from "../server/adapters/claude/refusals.ts";
 import { receivedIn } from "../server/core/team/received.ts";
 import { textToSend } from "../server/core/team/text.ts";
 import { turnOf } from "../server/core/team/turn.ts";
 import { claude, claudeLine, devin, droid, droidLine, entriesOf, filesOf, fixture, header, type Line, short, since, text, time, world } from "./conversation-kinds.ts";
+
+const five = (resetsAt: unknown) => ({ resetsAt, rateLimitType: "five_hour" });
+const account = (untilMilliseconds: number | null) => ({ of: "account", model: null, untilMilliseconds }) as const;
 
 [claude, droid, devin].forEach((kind) => {
   test(`${kind.name}: only the header in a text that the agent received is a proof`, async (context) => {
@@ -175,6 +179,30 @@ test("Claude Code: an error of the API without a status is told apart by its nam
     const line = claudeLine("assistant", { content: text("API Error"), stop_reason: "stop_sequence" }, { isApiErrorMessage: true, error, apiErrorStatus: status });
     const [ending] = await entriesOf(context, claude, [line]);
     assert.equal(ending?.kind === "ended" && ending.isTemporary, isTemporary, `${error} ${status}`);
+  }
+});
+
+test("Claude Code: a limit of the plan says of what it is and when it ends, and a time that can't be right is no time", async (context) => {
+  const at = since + 5000;
+  const hours = (count: number) => (at + count * 3_600_000) / 1000;
+  const cases: readonly [object, object | undefined, ReturnType<typeof limitOf>][] = [
+    [five(hours(3)), { limit_kind: "session" }, account(at + 3 * 3_600_000)],
+    [{ resetsAt: hours(72), rateLimitType: "seven_day" }, { limit_kind: "weekly" }, account(at + 72 * 3_600_000)],
+    [{ resetsAt: hours(72), rateLimitType: "seven_day_opus" }, { limit_kind: "model", limit_model: "Opus" }, { of: "model", model: "Opus", untilMilliseconds: at + 72 * 3_600_000 }],
+    [five(hours(3)), { limit_kind: "model" }, { of: "model", model: null, untilMilliseconds: at + 3 * 3_600_000 }],
+    [five(undefined), { limit_kind: "session" }, account(null)],
+    [five(String(hours(3))), undefined, account(null)],
+    [five(NaN), undefined, account(null)],
+    [five(hours(0)), undefined, account(null)],
+    [five(hours(-1)), undefined, account(null)],
+    [five(hours(7)), undefined, account(null)],
+    [{ resetsAt: hours(200), rateLimitType: "seven_day" }, undefined, account(null)],
+    [{ resetsAt: hours(3), rateLimitType: "new_type" }, undefined, account(null)],
+    [{ resetsAt: hours(3) }, undefined, account(null)],
+  ];
+  for (const [quotaLimits, apiErrorParams, limit] of cases) {
+    const line = claudeLine("assistant", { content: text("Limit"), stop_reason: "stop_sequence" }, { isApiErrorMessage: true, apiError: "usage_limit_reached", apiErrorStatus: 429, quotaLimits, apiErrorParams });
+    assert.deepEqual(await entriesOf(context, claude, [line]), [{ kind: "ended", id: "u/end", atMilliseconds: at, how: "failed", reason: "Limit", isTemporary: true, limit }], JSON.stringify(quotaLimits));
   }
 });
 

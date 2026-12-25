@@ -2,7 +2,7 @@ import type { InboxView } from "../../contract/inbox.ts";
 import type { RoomView } from "../../contract/rooms.ts";
 import type { BotView } from "../../contract/team.ts";
 import type { Place } from "../inbox/lines.ts";
-import { waitsText } from "../inbox/tabs.ts";
+import { asksUser, waitsText } from "../inbox/tabs.ts";
 
 type Bots = readonly Pick<BotView, "id" | "project">[];
 type Rooms = readonly Pick<RoomView, "id" | "project" | "lastMessage">[];
@@ -13,11 +13,11 @@ export type Elsewhere = { readonly where: string; readonly waits: string | null;
 
 export function inboxOf(inbox: InboxView | null, bots: Bots, project: number | null): InboxView | null {
   const own = new Set(bots.filter((bot) => bot.project === project).map(({ id }) => id));
-  return inbox && { ...inbox, lines: inbox.lines.filter(({ bot }) => own.has(bot)) };
+  return inbox && { ...inbox, lines: inbox.lines.filter((line) => (line.kind === "limit" ? line.bots : [line.bot]).some((bot) => own.has(bot))) };
 }
 
 export function marksOf(project: number, inbox: InboxView | null, bots: Bots, newRooms: Rooms): Marks {
-  return { waits: inboxOf(inbox, bots, project)?.lines.length ?? 0, hasNew: newRooms.some((room) => room.project === project) };
+  return { waits: inboxOf(inbox, bots, project)?.lines.filter(asksUser).length ?? 0, hasNew: newRooms.some((room) => room.project === project) };
 }
 
 export function optionText(name: string, { waits, hasNew }: Marks): string {
