@@ -70,7 +70,9 @@ function teamOf(page: Page, folder: string, url: string) {
       const saved = { accountUuid: "made-up", fetchedAtMs: Date.now(), utilization: { limits: [{ kind: "session", percent, resets_at: new Date(Date.now() + 3_600_000).toISOString() }] } };
       writeFileSync(`${folder}/home/.claude.json`, JSON.stringify({ oauthAccount: { accountUuid: "made-up" }, cachedUsageUtilization: saved }));
     },
-    willAnswer: (bot: string, ...answers: readonly string[]) => appendFileSync(`${folder}/answers-${bot}`, answers.map((answer) => `${JSON.stringify(answer)}\n`).join("")),
+    // A result is given with the command of the team, and "waitsFor" is a file that lets the turn go on.
+    willAnswer: (bot: string, ...answers: readonly (string | { readonly result: "done" | "not-finished" | "needs-user"; readonly text: string; readonly waitsFor?: string })[]) => appendFileSync(`${folder}/answers-${bot}`, answers.map((answer) => `${JSON.stringify(answer)}\n`).join("")),
+    goOn: (file: string) => writeFileSync(`${folder}/${file}`, ""),
     received: (bot: string): readonly string[] => readFileSync(`${folder}/received-${bot}`, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)),
   };
 }

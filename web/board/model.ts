@@ -1,7 +1,9 @@
-import type { BoardListAnswer, CardAnswer, CardDetailsView, CardLabel } from "../../contract/board.ts";
+import type { BoardListAnswer, CardAnswer, CardChangeView, CardDetailsView, CardLabel } from "../../contract/board.ts";
+import type { AnswerRunRequest, CancelRunRequest, StartCardRequest } from "../../contract/work.ts";
 import { changesOf, type Draft, draftOf, type Field, type Fields, followed, seen, taken, touched, written } from "./draft.ts";
 import type { Move } from "./moves.ts";
 import type { BoardRequests, Sent } from "./requests.ts";
+import { questionOf, type Step } from "./work.ts";
 
 const doneShownFirst = 20;
 const doneShownMore = 50;
@@ -23,12 +25,20 @@ type CardNotes = {
   readonly comment: string;
   readonly reason: string;
   readonly sentComment: Written | null;
+  // The question is the one that was open when the text was written.
+  readonly answer: { readonly text: string; readonly question: string | null };
+  readonly missing: string;
+  readonly isSendingBack: boolean;
+  readonly sentToBot: Written | null;
   readonly problem: string;
   readonly isSending: boolean;
 };
 
-export type Opened = CardAnswer & CardNotes & { readonly number: number; readonly isGone: boolean; readonly readProblem: string };
+export type Opened = CardAnswer & CardNotes & { readonly number: number; readonly lastReadChange: number; readonly isGone: boolean; readonly readProblem: string };
 
+const nothingWritten = { comment: "", reason: "", sentComment: null, answer: { text: "", question: null }, missing: "", isSendingBack: false, sentToBot: null, problem: "", isSending: false } as const;
+
+const lastChangeOf = (history: readonly CardChangeView[]) => Math.max(0, ...history.filter(({ source }) => source === "change").map(({ id }) => id));
 const textsOf = ({ title, details, doneWhen }: CardDetailsView) => JSON.stringify([title, details, doneWhen]);
 const hasTextChanges = (draft: Draft) => touched(draft).some((name) => name === "title" || name === "details" || name === "doneWhen");
 
@@ -69,7 +79,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
   const sentCards = new Map<number, Written>();
 
   const isOpen = (ofProject: number, number: number) => project.value === ofProject && opened.value?.number === number;
-  const notesOf = ({ draft, read, comment, reason, sentComment, problem, isSending }: Opened): CardNotes => ({ draft, read, comment, reason, sentComment, problem, isSending });
+  const notesOf = ({ draft, read, comment, reason, sentComment, answer, missing, isSendingBack, sentToBot, problem, isSending }: Opened): CardNotes => ({ draft, read, comment, reason, sentComment, answer, missing, isSendingBack, sentToBot, problem, isSending });
 
   function keep(ofProject: number): void {
     if (opened.value) kept.set(keyOf(ofProject, opened.value.number), notesOf(opened.value));
@@ -91,7 +101,8 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     const notes = current ? notesOf(current) : kept.get(keyOf(ofProject, number));
     const draft = notes ? followed(notes.draft, answer.card) : draftOf(answer.card);
     const read = current?.read ?? textsOf(answer.card);
-    opened.value = { comment: "", reason: "", sentComment: null, problem: "", isSending: false, ...notes, ...answer, draft, read, number, isGone: false, readProblem: "" };
+    const lastReadChange = current?.lastReadChange ?? lastChangeOf(answer.history);
+    opened.value = { ...nothingWritten, ...notes, ...answer, draft, read, lastReadChange, number, isGone: false, readProblem: "" };
   }
 
   async function readCard(ofProject: number, number: number): Promise<void> {
@@ -196,6 +207,27 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     if (project.value === ofProject) await refresh();
   }
 
+  function note(notes: Partial<CardNotes>): void {
+    if (opened.value) opened.value = { ...opened.value, ...notes };
+  }
+
+  // A request that had no answer goes again with the same identifier, so the server does it once.
+  function identified(ofProject: number, number: number, body: object, earlier: Written | null): string {
+    const content = JSON.stringify(body);
+    const next = earlier?.content === content ? earlier : { content, id: newIdentifier() };
+    change(ofProject, number, () => ({ sentToBot: next }));
+    return next.id;
+  }
+
+  const newComments = (): readonly CardChangeView[] => (opened.value?.history ?? []).filter(({ source, id, field, author }) => source === "change" && field === "comment" && author.kind !== "user" && id > (opened.value?.lastReadChange ?? 0));
+  const needsReading = (): boolean => Boolean(opened.value && textsOf(opened.value.card) !== opened.value.read);
+  const hasUnsavedText = (): boolean => Boolean(opened.value && hasTextChanges(opened.value.draft));
+
+  function startHeldBy(): string | null {
+    if (opened.value?.comment.trim()) return "Add or clear your comment first.";
+    return hasUnsavedText() ? "Save or drop your changes before you start." : null;
+  }
+
   return {
     project,
     list,
@@ -217,9 +249,11 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
       }
       await open(number, isLastChoice);
     },
-    needsReading: (): boolean => Boolean(opened.value && textsOf(opened.value.card) !== opened.value.read),
+    needsReading,
+    newComments,
+    startHeldBy,
     hasChanges: (): boolean => Boolean(opened.value && touched(opened.value.draft).length),
-    hasUnsavedText: (): boolean => Boolean(opened.value && hasTextChanges(opened.value.draft)),
+    hasUnsavedText,
 
     dropChanges: (): void => {
       if (opened.value) opened.value = { ...opened.value, draft: draftOf(opened.value.card) };
@@ -241,6 +275,50 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
 
     markRead: (): void => {
       if (opened.value) opened.value = { ...opened.value, read: textsOf(opened.value.card) };
+    },
+
+    markCommentsRead: (): void => {
+      if (opened.value) opened.value = { ...opened.value, lastReadChange: lastChangeOf(opened.value.history) };
+    },
+
+    writeAnswer: (text: string): void => note({ answer: { text, question: questionOf(opened.value?.work ?? null)?.key ?? opened.value?.answer.question ?? null } }),
+    writeMissing: (missing: string): void => note({ missing }),
+    sendBack: (isSendingBack: boolean): void => note({ isSendingBack }),
+
+    start: (step: Step): Promise<void> => {
+      const missing = step === "Send back" ? (opened.value?.missing ?? "") : null;
+      if (needsReading() || newComments().length || startHeldBy() || missing?.trim() === "") return Promise.resolve();
+      return send(
+        (ofProject, { number, card, history, sentToBot }) => {
+          const last = history.at(-1);
+          const body: Omit<StartCardRequest, "request"> = { version: card.version, lastLine: { source: last?.source ?? "change", id: last?.id ?? 0 }, check: null, missing };
+          return requests.act(ofProject, number, "start", { request: identified(ofProject, number, body, sentToBot), ...body } satisfies StartCardRequest);
+        },
+        (sent) => (sent.kind === "done" ? { sentToBot: null, ...(missing !== null && { missing: "", isSendingBack: false }) } : { problem: problemOf(sent, changedSince) }),
+      );
+    },
+
+    cancelRun: (): Promise<void> => {
+      const work = opened.value?.work;
+      if (work?.kind !== "waitsForBot") return Promise.resolve();
+      return send(
+        (ofProject, { number }) => requests.act(ofProject, number, "cancel", { run: work.run } satisfies CancelRunRequest),
+        (sent) => ({ problem: sent.kind === "refused" && sent.code === "run_not_waiting" ? `${work.bot.name} already received this card.` : problemOf(sent, changedSince) }),
+      );
+    },
+
+    answerRun: (): Promise<void> => {
+      const question = questionOf(opened.value?.work ?? null);
+      const text = opened.value?.answer.text ?? "";
+      if (!question || question.hasNewerResult || !text.trim()) return Promise.resolve();
+      return send(
+        (ofProject, { number, sentToBot }) => {
+          const body: Omit<AnswerRunRequest, "request"> = { run: question.run, question: question.question, text };
+          return requests.act(ofProject, number, "answer", { request: identified(ofProject, number, body, sentToBot), ...body } satisfies AnswerRunRequest);
+        },
+        // The section says why it can't be sent now, beside the button.
+        (sent) => (sent.kind === "done" ? { answer: nothingWritten.answer, sentToBot: null } : { problem: sent.kind === "refused" && sent.code === "result_waits" ? "" : problemOf(sent, changedSince) }),
+      );
     },
 
     write: <Name extends Field>(name: Name, value: Fields[Name]): void => {

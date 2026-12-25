@@ -53,6 +53,14 @@ function runText({ value, reason, author, runBot = 0 }: CardChangeView, botName:
   return closed[reason ?? ""] ?? "You cancelled the run";
 }
 
+// The text of the bot is told apart from a reason of the app. What the line already says isn't repeated.
+export function reasonOf({ field, value, author, reason }: CardChangeView): { readonly isOfBot: boolean; readonly text: string } | null {
+  if (!reason) return null;
+  if (field !== "run") return { isOfBot: false, text: reason };
+  if (author.kind === "bot") return { isOfBot: true, text: reason };
+  return author.kind === "app" && value !== "not finished" ? { isOfBot: false, text: reason } : null;
+}
+
 function checkText({ previous, value }: CardChangeView): string {
   if (value === "failed") return previous === null ? "The Check failed" : `The Check failed, ${previous} of ${mostCheckFailures}`;
   const texts: Readonly<Record<string, string>> = { passed: "The Check passed", cut: "The Check was interrupted", stopped: "You stopped the Check", "did not run": "The Check didn't run" };

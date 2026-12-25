@@ -898,6 +898,68 @@ button.card {
   color: var(--review);
 }
 
+.situation.review {
+  color: var(--review);
+}
+
+.card .run {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card .run.result {
+  color: var(--quiet);
+  font-weight: 400;
+}
+
+.opened .work {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.work .situation,
+.work .details,
+.work .problem {
+  margin-top: 4px;
+}
+
+.work .situation .details {
+  margin-left: 6px;
+  font-weight: 400;
+}
+
+.work p:empty,
+.work .situation:has(> [role="status"]:only-child:empty) {
+  display: none;
+}
+
+.work .said {
+  max-height: 40vh;
+  margin-top: 6px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.work label,
+.work .actions {
+  margin-top: 10px;
+}
+
+.work .actions:empty {
+  display: none;
+}
+
+button.main {
+  border-color: var(--active);
+  color: var(--active);
+  font-weight: 600;
+}
+
 .managers {
   display: flex;
   flex-wrap: wrap;
@@ -906,6 +968,7 @@ button.card {
 }
 
 dialog.opened {
+  overflow-anchor: none;
   width: min(760px, calc(100vw - 32px));
 }
 

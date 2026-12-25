@@ -11,7 +11,7 @@ import { callAgainAfterWarning, closeCall, closeMessage, closeMessages, repeatAf
 
 export const mostItems = 10;
 
-export type Place = { readonly kind: "conversation"; readonly bot: number; readonly target: Target | null } | { readonly kind: "card"; readonly project: number; readonly number: number } | { readonly kind: "room"; readonly room: number; readonly message: number } | { readonly kind: "terminal"; readonly address: string };
+export type Place = { readonly kind: "conversation"; readonly bot: number; readonly target: Target | null } | { readonly kind: "card"; readonly project: number; readonly number: number; readonly isToAnswer?: true } | { readonly kind: "room"; readonly room: number; readonly message: number } | { readonly kind: "terminal"; readonly address: string };
 
 export type Action = {
   readonly text: string;
@@ -105,7 +105,8 @@ function placeOnCard(number: number, bot: BotView, { team }: Known): { readonly 
 }
 
 function showNeedsUser({ number, text }: Line<"needsUser">, bot: BotView, known: Known): Shown {
-  return { ...plain, ...placeOnCard(number, bot, known), tone: "needsYou", text, notes: text === null ? [`${bot.name} ended twice without giving a result.`] : [] };
+  const { state, placeText } = placeOnCard(number, bot, known);
+  return { ...plain, state, placeText, place: { kind: "card", project: bot.project, number, isToAnswer: true }, tone: "needsYou", text, notes: text === null ? [`${bot.name} ended twice without giving a result.`] : [] };
 }
 
 function showAsks(line: Line<"asks">, bot: BotView, known: Known): Shown {

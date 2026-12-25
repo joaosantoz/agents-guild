@@ -53,7 +53,7 @@ test("a call on a card opens the card, and one in a room opens the room", () => 
   const card = show({ ...asks, place: { kind: "card", number: 5 } });
   assert.deepEqual([card.state, card.place], ["Asks you on ONE-5", { kind: "card", project: 1, number: 5 }]);
   const run = show({ ...base, kind: "needsUser", number: 5, run: 2, question: 3, text: "Which one?" });
-  assert.deepEqual([run.state, run.text, run.place, run.actions], [card.state, "Which one?", card.place, []]);
+  assert.deepEqual([run.state, run.text, run.place, run.actions], [card.state, "Which one?", { ...card.place, isToAnswer: true }, []]);
   const silent = show({ ...base, kind: "needsUser", number: 5, run: 2, question: 3, text: null });
   assert.deepEqual([run.notes, silent.text, silent.notes], [[], null, ["maple ended twice without giving a result."]]);
   const inRoom = show({ ...asks, place: { kind: "room", room: 7, delivery: 1, message: 41 } });

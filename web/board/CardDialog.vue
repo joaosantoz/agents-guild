@@ -1,22 +1,29 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useTemplateRef, watch } from "vue";
 import { cardPlaces, cardPriorities, cardTypes, type CardLabel, type CardPlace, type CardPriority, type CardType, type EpicView } from "../../contract/board.ts";
+import type { QueueView } from "../../contract/queue.ts";
+import type { BotView } from "../../contract/team.ts";
+import type { Ask } from "../connection.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import type { Field } from "./draft.ts";
 import { mentioned } from "./mentions.ts";
 import MentionText from "./MentionText.vue";
 import type { BoardModel, Opened } from "./model.ts";
 import { stepped } from "./moves.ts";
-import { authorName, changeAnchor, changeText, fieldNames, type Names, placeNames } from "./text.ts";
+import { authorName, changeAnchor, changeText, fieldNames, type Names, placeNames, reasonOf } from "./text.ts";
+import { changeBotText, removalText } from "./work.ts";
+import WorkSection from "./WorkSection.vue";
 
-const { model, card, prefix, prefixes, bots, epics, botName } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly prefix: string; readonly prefixes: readonly string[]; readonly bots: readonly { readonly id: number; readonly name: string }[]; readonly epics: readonly EpicView[]; readonly botName: Names }>();
+const { model, card, prefix, prefixes, bots, queue, ask, epics, botName } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly prefix: string; readonly prefixes: readonly string[]; readonly bots: readonly BotView[]; readonly queue: QueueView; readonly ask: Ask; readonly epics: readonly EpicView[]; readonly botName: Names }>();
 const emit = defineEmits<{ openCard: [label: CardLabel] }>();
 
 const needsReading = computed(() => model.needsReading());
 const hasChanges = computed(() => model.hasChanges());
 const hasUnsavedText = computed(() => model.hasUnsavedText());
 const dialog = useTemplateRef("dialog");
+const botSelect = useTemplateRef("botSelect");
 const isRemoving = ref(false);
+const whyBotStays = computed(() => changeBotText(card.work));
 const key = computed(() => `${prefix}-${card.number}`);
 const isLocked = computed(() => card.isSending || card.isGone);
 const labels = computed(() => model.labels.value);
@@ -79,6 +86,7 @@ onMounted(() => dialog.value?.showModal());
       <p v-if="card.problem" class="problem" role="alert">{{ card.problem }}</p>
       <p v-if="card.readProblem" class="problem" role="alert">{{ card.readProblem }}</p>
     </template>
+    <WorkSection :model="model" :card="card" :bots="bots" :queue="queue" :ask="ask" @choose-bot="botSelect?.focus()" />
     <form aria-label="Texts of the card" @submit.prevent="model.save()">
       <fieldset :disabled="isLocked">
         <label class="wide">
@@ -130,10 +138,11 @@ onMounted(() => dialog.value?.showModal());
       </label>
       <label>
         Bot
-        <select :value="card.card.bot ?? ''" @change="assign">
+        <select ref="botSelect" aria-label="Bot" :value="card.card.bot ?? ''" :disabled="whyBotStays !== null" :aria-describedby="whyBotStays ? 'why-bot-stays' : undefined" @change="assign">
           <option value="">No bot</option>
           <option v-for="{ id, name } in bots" :key="id" :value="id">{{ name }}</option>
         </select>
+        <span v-if="whyBotStays" id="why-bot-stays" class="details">{{ whyBotStays }}</span>
       </label>
       <label v-if="epics.length">
         Epic
@@ -183,10 +192,10 @@ onMounted(() => dialog.value?.showModal());
     <section aria-label="History">
       <h3>History and comments</h3>
       <ol class="history">
-        <li v-for="change in card.history" :id="changeAnchor(change.source, change.id)" :key="changeAnchor(change.source, change.id)">
+        <li v-for="change in card.history" :id="changeAnchor(change.source, change.id)" :key="changeAnchor(change.source, change.id)" tabindex="-1">
           <p>{{ changeText(change, botName) }} <span class="details">{{ new Date(change.createdAtMilliseconds).toLocaleString() }}</span></p>
           <p v-if="change.field === 'comment'" class="text"><MentionText :text="change.value ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></p>
-          <p v-if="change.reason" class="text">Reason: <MentionText :text="change.reason" :prefixes="prefixes" :labels="labels" @open="follow" /></p>
+          <p v-if="reasonOf(change)" class="text">{{ reasonOf(change)?.isOfBot ? "" : "Reason: " }}<MentionText :text="reasonOf(change)?.text ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></p>
         </li>
       </ol>
       <form aria-label="New comment" @submit.prevent="model.comment()">
@@ -204,7 +213,7 @@ onMounted(() => dialog.value?.showModal());
       v-if="isRemoving"
       :title="`Remove ${key}, ${card.card.title}?`"
       :warning="null"
-      text="It leaves the board. Its history is kept."
+      :text="['It leaves the board. Its history is kept.', removalText(card.work)].filter(Boolean).join(' ')"
       action="Remove"
       :refusal="null"
       :is-sending="card.isSending"
