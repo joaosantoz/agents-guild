@@ -134,7 +134,7 @@ test("the same text in the last hour is written once, and again only on purpose"
   assert.equal(write(1, "The tests pass").kind, "saved");
   await restart();
   clock.now += 2 * 60_000;
-  assert.deepEqual(write(1, "The tests pass"), { kind: "alreadyThere", message: 1, createdAtMilliseconds: 10 * hour });
+  assert.deepEqual(write(1, "The tests pass"), { kind: "alreadyThere", message: 1, createdAtMilliseconds: 10 * hour, isInThread: false });
   assert.deepEqual([write(2, "The tests pass").kind, write(1, "The tests fail").kind], ["saved", "saved"]);
   assert.equal(write(1, "The tests pass", { after: 1 }).kind, "saved");
   const again = write(1, "The tests pass", { after: 1 });

@@ -216,7 +216,7 @@ test("a call of a bot that is interrupted in a room is a trouble, because nobody
   world.fromBot(1, 2, "two");
   await world.end(2, interrupted);
   assert.deepEqual(world.troubles().ended, []);
-  world.write("pragma foreign_keys = off; update delivery set room = 7 where id = 1");
+  world.write("insert into room (id, project, name, created_ms) values (7, 1, 'plans', 1); update delivery set room = 7 where id = 1");
   assert.deepEqual(world.troubles().ended.map(({ delivery, room }) => [delivery, room]), [[1, 7]]);
 });
 

@@ -1,7 +1,7 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import type { Work } from "../../core/ports/background.ts";
 import type { DeliveryState } from "../../core/ports/deliveries.ts";
-import type { RoomCallState, RoomPlace, RoomsPageStore, SavedRoomLine } from "../../core/ports/rooms-page.ts";
+import type { OpenRoomCall, RoomCallState, RoomPlace, RoomsPageStore, SavedRoomLine } from "../../core/ports/rooms-page.ts";
 import { shownQuotes } from "./quotes.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
@@ -37,6 +37,10 @@ function authorOf(row: Row): SavedRoomLine["author"] {
   return { kind: row["author"] === "user" ? "user" : "app", name: null };
 }
 
+const openCallOf = (row: Row): OpenRoomCall => ({
+  bot: Number(row["bot"]), delivery: Number(row["id"]), message: Number(row["message"]), state: String(row["state"]) as DeliveryState, reason: textOrNull(row["reason"]), detail: textOrNull(row["reason_detail"]), waitingMessages: Number(row["waiting_messages"]),
+});
+
 // Which later text of its answer a message is, from 1. A silent turn has no message and doesn't count.
 const placeOfContinuation = "(select (select count(*) from later_answer as earlier where earlier.delivery = later_answer.delivery and earlier.message is not null and earlier.id <= later_answer.id) from later_answer where later_answer.message = message.id)";
 
@@ -57,8 +61,13 @@ export function createRoomsPageStore(database: DatabaseSync, mostLaterTexts: num
       ids,
     );
     const quotes = shownQuotes(database, rows.filter(({ quoted }) => quoted !== null).map(({ id }) => Number(id)));
+    const threads = new Map(all(
+      `select room.first_message, count(*) as messages, max(message.created_ms) as last_ms, (select max(id) from message where message.room = room.id) as last_message
+        from room join message on message.room = room.id and message.author <> 'app' where room.first_message in (select value from json_each(?)) group by room.id`,
+      ids,
+    ).map((row) => [Number(row["first_message"]), { messages: Number(row["messages"]), lastMessage: Number(row["last_message"]), lastAtMilliseconds: Number(row["last_ms"]) }]));
     const byMessage = Map.groupBy(calls, ({ message }) => Number(message));
-    return rows.map((row) => ({ id: Number(row["id"]), atMilliseconds: Number(row["created_ms"]), author: authorOf(row), text: String(row["text"]), quote: quotes.get(Number(row["id"])) ?? null, isContinuation: row["continuation"] !== null, isLastContinuation: row["continuation"] === mostLaterTexts, calls: (byMessage.get(Number(row["id"])) ?? []).map(callOf), leftWork: (works.get(Number(row["id"])) ?? []).map(workOf) }));
+    return rows.map((row) => ({ id: Number(row["id"]), atMilliseconds: Number(row["created_ms"]), author: authorOf(row), text: String(row["text"]), quote: quotes.get(Number(row["id"])) ?? null, isContinuation: row["continuation"] !== null, isLastContinuation: row["continuation"] === mostLaterTexts, calls: (byMessage.get(Number(row["id"])) ?? []).map(callOf), leftWork: (works.get(Number(row["id"])) ?? []).map(workOf), thread: threads.get(Number(row["id"])) ?? null }));
   }
 
   function linesIn(room: number, place: RoomPlace, limit: number): readonly SavedRoomLine[] {
@@ -70,10 +79,12 @@ export function createRoomsPageStore(database: DatabaseSync, mostLaterTexts: num
       const open = Map.groupBy(all(`select id, room, bot, message, state, reason, reason_detail,
         (select count(*) from mention join message on message.id = mention.message where delivery.state = 'waiting' and mention.bot = delivery.bot and mention.waits = 1 and message.room = delivery.room) as waiting_messages
         from delivery indexed by delivery_open where ended_ms is null and room is not null order by id`), ({ room }) => Number(room));
+      const threads = Map.groupBy(all("select id, parent, first_message from room where parent is not null and id in (select value from json_each(?)) order by id", JSON.stringify([...open.keys()])), ({ parent }) => Number(parent));
       return all(
         `select room.id, room.project, room.name,
           (select json_group_array(bot order by position) from member where room = room.id) as members,
           (select coalesce(max(id), 0) from message where message.room = room.id) as last_message,
+          (select coalesce(max((select max(id) from message where message.room = thread.id)), 0) from room as thread where thread.parent = room.id) as last_thread_message,
           (select coalesce(max((select max(id) from delivery where delivery.room = member.room and delivery.bot = member.bot)), 0) from member where member.room = room.id) as last_call
           from room where removed_ms is null and parent is null order by id`,
       ).map((room) => ({
@@ -83,9 +94,9 @@ export function createRoomsPageStore(database: DatabaseSync, mostLaterTexts: num
         members: numbersIn(room["members"]),
         lastMessage: Number(room["last_message"]),
         lastCall: Number(room["last_call"]),
-        openCalls: (open.get(Number(room["id"])) ?? []).map((row) => ({
-          bot: Number(row["bot"]), delivery: Number(row["id"]), message: Number(row["message"]), state: String(row["state"]) as DeliveryState, reason: textOrNull(row["reason"]), detail: textOrNull(row["reason_detail"]), waitingMessages: Number(row["waiting_messages"]),
-        })),
+        openCalls: (open.get(Number(room["id"])) ?? []).map(openCallOf),
+        lastThreadMessage: Number(room["last_thread_message"]),
+        openThreads: (threads.get(Number(room["id"])) ?? []).map((thread) => ({ thread: Number(thread["id"]), first: Number(thread["first_message"]), openCalls: (open.get(Number(thread["id"])) ?? []).map(openCallOf) })),
       }));
     },
 

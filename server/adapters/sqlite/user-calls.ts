@@ -8,6 +8,7 @@ const openCalls = {
   chat: "bot = ?1 and exists (select 1 from delivery where delivery.id = user_call.delivery and delivery.room is null)",
   room: "(exists (select 1 from delivery where delivery.id = user_call.delivery and delivery.room = ?1) or exists (select 1 from message where message.id = user_call.message and message.room = ?1))",
   removedRoom: `(exists (select 1 from delivery where delivery.id = user_call.delivery and delivery.room in ${withThreads("?1")}) or exists (select 1 from message where message.id = user_call.message and message.room in ${withThreads("?1")}))`,
+  message: "coalesce(user_call.message, (select coalesce(message, continues) from later_answer where later_answer.id = user_call.later), (select answer from delivery where delivery.id = user_call.delivery)) = ?1",
   card: "exists (select 1 from card_change where card_change.id = user_call.card_change and card_change.card = ?1)",
   bot: "bot = ?1",
 };
