@@ -28,9 +28,9 @@ function drawPart(part: Part, isInLink: boolean): VNodeChild {
   if (part.kind === "strong") return h("strong", drawParts(part.parts, isInLink));
   if (part.kind === "emphasis") return h("em", drawParts(part.parts, isInLink));
   const link = h("a", { href: part.href, target: "_blank", rel: "noopener noreferrer" }, drawParts(part.parts, true));
-  if (!part.address) return link;
+  if (!part.address) return h("span", { class: "outside" }, link);
   const short = shortened(part.address);
-  return [link, " ", short === null ? h("span", { class: "address" }, part.address.shown) : h(LinkAddress, { short, whole: part.address.shown })];
+  return h("span", { class: "outside" }, [link, " ", short === null ? h("span", { class: "address" }, part.address.shown) : h(LinkAddress, { short, whole: part.address.shown })]);
 }
 
 const drawParts = (parts: readonly Part[], isInLink = false): VNodeChild[] => parts.map((part) => drawPart(part, isInLink));

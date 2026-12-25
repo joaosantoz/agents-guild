@@ -179,6 +179,7 @@ export function partsOf(text: string): readonly Part[] {
   const tokens: Token[] = [];
   const brackets: number[] = [];
   const codeEnd = codeEnds(text);
+  let hasLink = false;
   let from = 0;
   let at = 0;
 
@@ -186,6 +187,7 @@ export function partsOf(text: string): readonly Part[] {
   const add = (token: Token, end: number): void => {
     if (at > from) tokens.push({ kind: "text", text: text.slice(from, at) });
     tokens.push(token);
+    hasLink ||= token.kind === "link" || token.kind === "address";
     at = end;
     from = end;
   };
@@ -242,7 +244,18 @@ export function partsOf(text: string): readonly Part[] {
   }
   at = text.length;
   if (at > from) tokens.push({ kind: "text", text: text.slice(from) });
-  return treeOf(tokens);
+  // What is before a link could turn it, and enough of these characters pass over the isolation of the browser.
+  const parts = treeOf(tokens);
+  return hasLink ? withoutTurnsIn(parts) : parts;
+}
+
+// How many elements the page draws for these parts.
+export function elementsOf(parts: readonly Part[]): number {
+  return parts.reduce((total, part) => {
+    if (part.kind === "text") return total;
+    if (part.kind === "code") return total + 1;
+    return total + elementsOf(part.parts) + (part.kind === "link" ? 4 : 1);
+  }, 0);
 }
 
 function withoutTurnsIn(parts: readonly Part[]): readonly Part[] {

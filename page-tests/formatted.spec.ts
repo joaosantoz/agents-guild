@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { code, formatted } from "./formatted.ts";
 import { conversationOf, expect, messagesOf, openRow, row, test, type Team, writeTo } from "./team.ts";
 
@@ -69,7 +69,7 @@ test("a wide code or table scrolls inside and is a stop of the keyboard, and one
   await page.setViewportSize({ width: 420, height: 900 });
   const { message } = await answered(page, team, formatted);
   const table = message.getByRole("group", { name: "Table" });
-  await expect(message.getByRole("group", { name: "Code, ts" })).toHaveAttribute("tabindex", "0");
+  await expect(message.getByRole("group", { name: "Code" }).first()).toHaveAttribute("tabindex", "0");
   await table.focus();
   await page.keyboard.press("ArrowRight");
   await expect.poll(() => table.evaluate(({ scrollLeft }) => scrollLeft)).toBeGreaterThan(0);
@@ -107,6 +107,63 @@ test("a hostile text runs nothing, asks for nothing outside, and shows its words
   await expect(message).toContainText("xn--pple-43d.example/");
   expect(await page.evaluate(() => "ran" in window)).toBe(false);
   expect(outside).toEqual([]);
+});
+
+// The text of the page stays right when the letters are drawn backwards, so this looks at where each letter is.
+const isInOrder = (link: Locator) => link.evaluate((element) => {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  const places: { readonly left: number; readonly top: number }[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    for (let at = 0; at < (node.textContent ?? "").length; at += 1) {
+      const range = document.createRange();
+      range.setStart(node, at);
+      range.setEnd(node, at + 1);
+      const { left, top, width } = range.getBoundingClientRect();
+      if (width) places.push({ left, top });
+    }
+  }
+  return places.length > 5 && places.every(({ left, top }, index) => {
+    const before = places[index - 1];
+    return !before || top > before.top + 5 || left > before.left;
+  });
+});
+
+test("nothing before a link turns it or its address", async ({ page, team }) => {
+  const turn = "\u202E";
+  const address = "https://example.net/moc.elpmaxe.knab//:sptth";
+  const texts = [
+    `${turn}${address}`,
+    `${turn}[the guide](${address})`,
+    `**bold ${turn}** ${address}`,
+    `[a ${turn}first](https://example.org/a) ${address}`,
+    `\`${turn}code\` [the guide](${address})`,
+    `${turn.repeat(130)}${address}`,
+    `\u2067${"\u202B".repeat(130)}[the guide](${address})`,
+    `\u05D0\u05D1\u05D2 [1.2 \u2067guide](${address}) \u05D0\u05D1`,
+  ];
+  const { message } = await answered(page, team, texts.join("\n\n"));
+  const links = message.locator(".outside");
+  await expect(links).toHaveCount(texts.length + 1);
+  for (const link of await links.all()) expect(await isInOrder(link), (await link.textContent()) ?? "").toBe(true);
+});
+
+test("an address that begins with a number stays after its link, also when the text of the link is read from the right", async ({ page, team }) => {
+  const { message } = await answered(page, team, "[\u05D0\u05D1\u05D2](https://192.0.2.1/guide)");
+  const link = (await message.getByRole("link").boundingBox()) ?? { x: 0, width: 0 };
+  const first = await message.locator(".address").evaluate((element) => {
+    const range = document.createRange();
+    range.setStart(element.firstChild ?? element, 0);
+    range.setEnd(element.firstChild ?? element, 1);
+    return range.getBoundingClientRect().left;
+  });
+  expect(first).toBeGreaterThanOrEqual(link.x + link.width);
+});
+
+test("the spaces that a bot wrote outside a block of code stay", async ({ page, team }) => {
+  const { message } = await answered(page, team, "Name      Size\ndoor      2 m\n\n| a |\n|---|\n| b      c |");
+  const [paragraph, cell] = [message.getByText(/^Name/), message.getByRole("cell")];
+  expect(await paragraph.evaluate((element) => (element as HTMLElement).innerText)).toBe("Name      Size\ndoor      2 m");
+  expect(await cell.evaluate((element) => (element as HTMLElement).innerText)).toBe("b      c");
 });
 
 test("in a room, only the text of a bot is formatted", async ({ page, team }) => {

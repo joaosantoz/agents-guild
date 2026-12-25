@@ -1,4 +1,4 @@
-import { type Part, partsOf, plainText, runLength } from "./inline.ts";
+import { elementsOf, type Part, partsOf, plainText, runLength } from "./inline.ts";
 
 export type Side = "start" | "center" | "end";
 export type Item = { readonly number: string | null; readonly isDone: boolean | null; readonly blocks: readonly Block[] };
@@ -15,8 +15,24 @@ const longestText = 200_000;
 const deepest = 6;
 const mostColumns = 30;
 const mostRows = 500;
+// Of the whole message, because a short text can have many small tables.
+const mostElements = 5000;
+const elementsOfCode = 7;
 
 class OverLimit extends Error {}
+
+type Elements = { left: number };
+
+function spend(elements: Elements, count: number): void {
+  elements.left -= count;
+  if (elements.left < 0) throw new OverLimit();
+}
+
+function spentParts(text: string, elements: Elements): readonly Part[] {
+  const parts = partsOf(text);
+  spend(elements, elementsOf(parts));
+  return parts;
+}
 
 const isBlank = (line: string): boolean => line.trim() === "";
 
@@ -103,7 +119,7 @@ function sidesOf(line: string | undefined): readonly Side[] | null {
   });
 }
 
-function tableAt(lines: readonly string[], start: number): { readonly table: Block; readonly end: number } | null {
+function tableAt(lines: readonly string[], start: number, elements: Elements): { readonly table: Block; readonly end: number } | null {
   const line = lines[start] ?? "";
   const sides = line.includes("|") ? sidesOf(lines[start + 1]) : null;
   const head = sides && cellsOf(line);
@@ -113,15 +129,16 @@ function tableAt(lines: readonly string[], start: number): { readonly table: Blo
   const rows = lines.slice(start + 2, end).map(cellsOf);
   const columns = Math.max(head.length, ...rows.map((row) => row.length));
   if (columns > mostColumns || rows.length > mostRows) throw new OverLimit();
+  spend(elements, (rows.length + 1) * (columns + 1) + 4);
   const all = Array.from({ length: columns }, (_, column) => column);
-  const drawn = (row: readonly string[]) => all.map((column) => partsOf(row[column] ?? ""));
+  const drawn = (row: readonly string[]) => all.map((column) => spentParts(row[column] ?? "", elements));
   return { table: { kind: "table", sides: all.map((column) => sides[column] ?? "start"), head: drawn(head), rows: rows.map(drawn) }, end };
 }
 
 const withoutIndent = (line: string, width: number): string => line.slice(Math.min(indentOf(line), width));
 const isQuoted = (line: string): boolean => line.trimStart().startsWith(">");
 
-function listAt(lines: readonly string[], start: number, first: Marker, depth: number): { readonly list: Block; readonly end: number } {
+function listAt(lines: readonly string[], start: number, first: Marker, depth: number, elements: Elements): { readonly list: Block; readonly end: number } {
   const isOrdered = first.number !== null;
   const items: Item[] = [];
   let at = start;
@@ -140,26 +157,31 @@ function listAt(lines: readonly string[], start: number, first: Marker, depth: n
     }
     const task = /^\[([ xX])\]\s/.exec(own[0]?.trimStart().slice(0, 4) ?? "");
     const text = own[0]?.trimStart() ?? "";
-    items.push({ number, isDone: task ? task[1] !== " " : null, blocks: blocksOf([task ? text.slice(4) : text, ...own.slice(1)], depth + 1) });
+    spend(elements, 3);
+    items.push({ number, isDone: task ? task[1] !== " " : null, blocks: blocksOf([task ? text.slice(4) : text, ...own.slice(1)], depth + 1, elements) });
     marker = markerOf(lines[at] ?? "");
   }
   return { list: { kind: "list", isOrdered, items }, end: at };
 }
 
-function blocksOf(lines: readonly string[], depth: number): readonly Block[] {
+function blocksOf(lines: readonly string[], depth: number, elements: Elements): readonly Block[] {
   if (depth > deepest) throw new OverLimit();
   const blocks: Block[] = [];
   let written: string[] = [];
   let at = 0;
 
   function flush(): void {
-    const text = written.join("\n").trim();
-    if (text) blocks.push({ kind: "paragraph", parts: partsOf(text) });
+    const text = written.join("\n").trimEnd();
+    if (text) {
+      spend(elements, 1);
+      blocks.push({ kind: "paragraph", parts: spentParts(text, elements) });
+    }
     written = [];
   }
 
   function add(block: Block, end: number): void {
     flush();
+    spend(elements, block.kind === "code" ? elementsOfCode : 1);
     blocks.push(block);
     at = end;
   }
@@ -169,7 +191,7 @@ function blocksOf(lines: readonly string[], depth: number): readonly Block[] {
     const fence = fenceOf(line);
     const title = titleOf(line);
     const marker = markerOf(line);
-    const table = fence || title ? null : tableAt(lines, at);
+    const table = fence || title || isRule(line) || isQuoted(line) ? null : tableAt(lines, at, elements);
     if (isBlank(line)) {
       flush();
       at += 1;
@@ -177,16 +199,16 @@ function blocksOf(lines: readonly string[], depth: number): readonly Block[] {
       let end = at + 1;
       while (end < lines.length && !closes(lines[end] ?? "", fence)) end += 1;
       add({ kind: "code", language: fence.language, text: lines.slice(at + 1, end).map((one) => withoutIndent(one, fence.indent)).join("\n") }, end + 1);
-    } else if (title) add({ kind: "title", level: title.level, parts: partsOf(title.text) }, at + 1);
+    } else if (title) add({ kind: "title", level: title.level, parts: spentParts(title.text, elements) }, at + 1);
     else if (isRule(line)) add({ kind: "line" }, at + 1);
     else if (isQuoted(line)) {
       let end = at;
       while (end < lines.length && isQuoted(lines[end] ?? "")) end += 1;
-      add({ kind: "quote", blocks: blocksOf(lines.slice(at, end).map((one) => one.trimStart().replace(/^> ?/, "")), depth + 1) }, end);
+      add({ kind: "quote", blocks: blocksOf(lines.slice(at, end).map((one) => one.trimStart().replace(/^> ?/, "")), depth + 1, elements) }, end);
     } else if (table) add(table.table, table.end);
     // A year at the beginning of a line, such as 1986., doesn't begin a list in the middle of a paragraph.
     else if (marker && (!written.length || marker.number === null || /^1[.)]$/.test(marker.number))) {
-      const { list, end } = listAt(lines, at, marker, depth);
+      const { list, end } = listAt(lines, at, marker, depth, elements);
       add(list, end);
     } else {
       written.push(line);
@@ -201,7 +223,7 @@ function blocksOf(lines: readonly string[], depth: number): readonly Block[] {
 export function readFormatted(text: string): readonly Block[] | null {
   if (text.length > longestText) return null;
   try {
-    return blocksOf(text.split("\n"), 0);
+    return blocksOf(text.split("\n"), 0, { left: mostElements });
   } catch (error) {
     if (error instanceof OverLimit) return null;
     throw error;

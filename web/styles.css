@@ -1190,7 +1190,7 @@ dialog.opened {
   margin: 0;
 }
 .formatted :is(p, h3, h4, h5, h6) {
-  white-space: pre-line;
+  white-space: pre-wrap;
 }
 .formatted > * + *,
 .formatted :is(li:not(.numbered), .numbered > div, blockquote) > :not(.hidden) + * {
@@ -1213,6 +1213,11 @@ dialog.opened {
 }
 .formatted hr + * {
   margin-top: 16px;
+}
+/* Nothing around a link changes the direction of its text or of its address. */
+.formatted :is(.outside, .outside a, .address) {
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 .formatted strong {
   font-weight: 650;
@@ -1386,7 +1391,7 @@ dialog.opened {
   border-bottom: 1px solid var(--on);
   text-align: left;
   vertical-align: top;
-  white-space: pre-line;
+  white-space: pre-wrap;
   overflow-wrap: break-word;
 }
 .tableBox :is(th, td):last-child {

@@ -67,6 +67,7 @@ test("titles, lines, quotes and paragraphs with their line breaks are read", () 
   assert.deepEqual(read("# One\ntext\nmore\n\n### Two ###\n---\n> a\n> > b\n\n#no title\n####### seven"), [["h1", "One"], "text\nmore", ["h3", "Two ###"], "line", ["quote", "a", ["quote", "b"]], "#no title\n####### seven"]);
   assert.deepEqual(read("a\r\nb\r\n\r\nc"), ["a\r\nb", "c"]);
   assert.deepEqual(read(""), []);
+  assert.deepEqual(read("    Name    Size\n    door    2 m  \n\n- one  two\n  three    four"), ["    Name    Size\n    door    2 m", ["list", ["one  two\nthree    four"]]]);
 });
 
 test("lists keep their numbers, their tasks and what is inside each item", () => {
@@ -98,7 +99,12 @@ test("a text over the limits is shown whole, as it was written", () => {
   assert.notEqual(read(nested(6)), null);
   assert.equal(read(nested(7)), null);
   assert.equal(read(`${"> ".repeat(7)}a`), null);
-  assert.deepEqual([[30, 500], [31, 1], [1, 501]].map(([columns = 0, rows = 0]) => read(table(columns, rows)) === null), [false, true, true]);
+  assert.deepEqual([[8, 500], [31, 1], [1, 501]].map(([columns = 0, rows = 0]) => read(table(columns, rows)) === null), [false, true, true]);
+  // The limit of elements is of the whole message, so many small tables count together.
+  const small = `${table(30, 1).split("\n").slice(0, 2).join("\n")}\n${"|\n".repeat(100)}\n`;
+  assert.deepEqual([read(small) === null, read(small.repeat(2)) === null], [false, true]);
+  assert.deepEqual([read("*a* ".repeat(4999)) === null, read("*a* ".repeat(5000)) === null], [false, true]);
+  for (const one of ["- a\n", "> a\n\n", "# a\n", "`a` ", "~~~\n~~~\n", "---\n", "a\n\n", "https://a.com "]) assert.equal(read(one.repeat(5001)), null, one);
   assert.deepEqual([read("a".repeat(200_000)) === null, read("a".repeat(200_001)) === null], [false, true]);
 });
 
@@ -132,6 +138,11 @@ test("100,000 signs that repeat are read in less than 50 ms", () => {
     }
     assert.ok(best < 50, `${JSON.stringify(one)}: ${best} ms`);
   }
+  const tables = `${table(30, 1).split("\n").slice(0, 2).join("\n")}\n${"|\n".repeat(500)}\n`.repeat(90);
+  const start = process.threadCpuUsage();
+  assert.equal(readFormatted(tables), null);
+  const { user, system } = process.threadCpuUsage(start);
+  assert.ok((user + system) / 1000 < 50);
   const around = `${"*a ".repeat(16_000)}${"a* ".repeat(16_000)}`;
   assert.ok(JSON.stringify(readFormatted(around)).length < 10_000_000);
 });

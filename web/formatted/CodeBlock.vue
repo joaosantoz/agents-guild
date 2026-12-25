@@ -25,7 +25,7 @@ onUnmounted(() => clearTimeout(timer));
 <template>
   <div class="codeBlock" :class="{ isOneLine }">
     <span v-if="!isOneLine" class="language">{{ language }}</span>
-    <ScrollBox class="code" :label="language ? `Code, ${language}` : 'Code'"><pre><code>{{ text }}</code></pre></ScrollBox>
+    <ScrollBox class="code" label="Code"><pre><code>{{ text }}</code></pre></ScrollBox>
     <button type="button" class="copy" aria-label="Copy the code" @click="copy">{{ result ?? "Copy" }}</button>
     <span class="hidden" role="status">{{ result }}</span>
   </div>
