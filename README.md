@@ -325,7 +325,7 @@ To see your changes in the open page, run `npm run dev` in the place of `npm sta
 
 To see whether a workspace has what the app needs, run `sh scripts/check-workspace` there. It changes nothing and prints only `passed` or `failed` for each check of [gate G0](docs/plan.md#g0-what-the-workspace-has), so you can share the result.
 
-GitHub runs the same checks on Linux and macOS for each pull request, and again after the merge. It has no `hc`, so it skips the tests that need it. Before you open a pull request, run those on a Mac with `hc`: `node --test --test-name-pattern='^real ' $(grep -lE 'real (hc|Claude Code)' tests/*.test.ts)`.
+GitHub runs the same checks on Linux for each pull request, and on Linux and macOS after the merge. If you change how the app deals with processes, terminals or files, run them on macOS before the merge too, with the name of your branch: `gh workflow run checks.yml --ref BRANCH`. GitHub has no `hc`, so it skips the tests that need it. Before you open a pull request, run those on a Mac with `hc`: `node --test --test-name-pattern='^real ' $(grep -lE 'real (hc|Claude Code)' tests/*.test.ts)`.
 
 ### Proving a test on GitHub
 
