@@ -67,7 +67,7 @@ const cases: readonly (readonly [string, boolean, TeamWork])[] = [
 cases.forEach(([title, expected, work]) => test(`${title} ${expected ? "keeps" : "doesn't keep"} the computer awake`, () => assert.equal(needsAwake(work, now), expected)));
 
 function world() {
-  const state = { time: 0, isNeeded: true as boolean | "unreadable", battery: null as Battery | null, fails: false, changes: 0 };
+  const state = { time: 0, isNeeded: true as boolean | "unreadable", battery: null as Battery | null, fails: false as boolean | "throws", changes: 0 };
   const requests: { readonly at: number; isReleased: boolean; readonly end: (how: "ended" | "failed") => void }[] = [];
   const batteryReads: number[] = [];
   const problems: string[] = [];
@@ -75,6 +75,7 @@ function world() {
   const keeping = createKeepAwake({
     system: {
       request: () => {
+        if (state.fails === "throws") throw new Error("no memory");
         const { promise, resolve } = Promise.withResolvers<"ended" | "failed">();
         const request = { at: state.time, isReleased: false, end: resolve };
         requests.push(request);
@@ -177,6 +178,17 @@ test("a request that fails is told once, tried again, and told again only after 
   state.fails = true;
   await pass(6);
   assert.deepEqual(problems, ["requestFailed", "requestFailed"]);
+});
+
+test("a request that can't even begin stops nothing", async () => {
+  const { problems, keeping, pass, start, state } = world();
+  state.fails = "throws";
+  await start();
+  await pass(2);
+  assert.deepEqual([problems, keeping.view()], [["requestFailed"], { kind: "off", because: "failed" }]);
+  state.fails = false;
+  await pass(2);
+  assert.deepEqual(keeping.view(), { kind: "on" });
 });
 
 test("work that can't be read is told once and stops nothing", async () => {

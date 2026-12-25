@@ -71,17 +71,27 @@ export function createKeepAwake({ system, needsAwake, now, after, onChange, onPr
     latest = null;
   }
 
-  function ask(): void {
-    const request = system.request();
+  function fail(): void {
+    hasFailed = true;
+    tell("requestFailed");
+    show({ kind: "off", because: "failed" });
+  }
+
+  function follow(request: AwakeRequest): void {
     requests.add(request);
     latest = request;
-    requestedAt = now();
     void request.ended.then((how) => {
-      if (!requests.delete(request) || how === "ended") return;
-      hasFailed = true;
-      tell("requestFailed");
-      show({ kind: "off", because: "failed" });
+      if (requests.delete(request) && how === "failed") fail();
     });
+  }
+
+  function ask(): void {
+    requestedAt = now();
+    try {
+      follow(system.request());
+    } catch {
+      fail();
+    }
   }
 
   function hold(): void {
