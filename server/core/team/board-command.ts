@@ -24,7 +24,7 @@ type EpicAction =
   | { readonly kind: "removeEpic"; readonly epic: string; readonly isConfirmed: boolean }
   | { readonly kind: "putInEpic"; readonly card: string; readonly epic: string | null };
 
-type ShownChange = Omit<CardChange, "id" | "source" | "author"> & { readonly author: string };
+type ShownChange = Omit<CardChange, "id" | "source" | "author" | "startedBy"> & { readonly author: string; readonly startedBy?: string };
 
 type ShownLine = Pick<Card, "version" | "title" | "place" | "priority"> & { readonly key: string; readonly bot: string | null; readonly type: CardKind | null; readonly epic: string | null };
 
@@ -119,13 +119,14 @@ export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" |
 
     const valueOf = (field: CardChange["field"], value: string | null) => (field === "bot" && value !== null ? nameOf(Number(value)) : value);
 
-    const changeOf = ({ author, field, previous, value, reason, createdAtMilliseconds, runBot }: CardChange): ShownChange => ({
+    const changeOf = ({ author, field, previous, value, reason, createdAtMilliseconds, runBot, startedBy }: CardChange): ShownChange => ({
       author: author.kind === "bot" ? nameOf(author.bot) : author.kind,
       field,
       previous: runBot === undefined ? valueOf(field, previous) : nameOf(runBot),
       value: valueOf(field, value),
       reason,
       createdAtMilliseconds,
+      ...(startedBy !== undefined && { startedBy: nameOf(startedBy) }),
     });
 
     const epicNames = () => new Map(store.epics(project).map(({ id, name }) => [id, name]));

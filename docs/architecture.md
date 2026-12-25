@@ -1192,7 +1192,7 @@ These cards are refused, each with its reason:
 
 - one without an approval, changed after it, or approved only by the bot that wants to start it
 - one whose approval the user took back, until the user approves it again. A bot that manages the board can still approve it, but that doesn't open it to a start by a bot
-- one that is fixed, in Done, already started, with a run that needs the user, or waiting for cards that aren't done
+- one that is fixed, in Done, already started, or with a run that needs the user
 - one with a Check that the user hasn't confirmed, or with another Check than the one in the command
 - one whose last run the user cancelled, stopped or gave up, until the user starts it
 - one that the user put back in Backlog, until the user starts it or moves it to another column
@@ -1201,9 +1201,15 @@ These cards are refused, each with its reason:
 | --- | --- |
 | 8 open cards | the runs that this bot started and that haven't ended |
 | 20 starts in 24 hours | the runs that this bot started, also the cancelled ones. The refusal says when the next one can begin |
-| 3 failures in a row | the runs of the card that ended as `failed`, `interrupted` or `not finished`, whoever started them. A run that was cancelled, or that the user ended, doesn't count. After this only the user starts the card, and that start or a `done` begins the count again |
+| 3 failures in a row | the runs of the card that ended as `failed`, `interrupted` or `not finished`, whoever started them. A wait for other cards that ended before the bot received anything doesn't count. A run that was cancelled, or that the user ended, doesn't count. After this only the user starts the card, and that start or a `done` begins the count again |
 
 The limits come from the saved runs, so a restart changes nothing. If the clock goes back, the starts that are now in the future still count.
+
+**A card that [waits for others](#cards-that-wait-for-others) can be started too.** It stays in its column, and the run keeps which bot started it. When the other cards are done, the server reads the permission, the approval, the limits and the place of the card again, without counting this run. If one of them would refuse the start now, or if the title, the details or "done when" changed after the start, the run is cancelled and its reason says why. The user's own start doesn't have this second reading.
+
+**The bot that started a card receives one message from the app,** when the run ends in any way or when it needs the user, whichever comes first. A run that asked the user and ends later sends nothing more. The message has the key of the card, the name of its bot, how the run ended, the reason of the app if there is one, and the command that shows the card. The text that the other bot wrote stays on the card. The message is saved in the transaction that changes the run, and `starter_told_ms` in the run keeps a second one from being made. A bot that starts its own card isn't told. Neither is anyone about a run that a restored copy cancelled.
+
+The history of the card and its work bring which bot started the run, and `team board show` prints it.
 
 **Taking the permission back works at once.** One transaction deletes it and cancels the runs that the bot started and whose message still waits. Each of these cards goes back to where it was, as in Cancel. A message that may already be in a terminal goes on, and what the user started isn't touched. If `hc` refuses a message that was being sent at that moment, the message returns to the queue, and its run is cancelled before the queue sends anything else to that bot. The open pages are told. Removing the bot that has the permission does the same.
 
@@ -1945,6 +1951,7 @@ erDiagram
     int check_at_start FK "the Check that the user or the bot saw"
     int started_by FK "the bot that started it, empty for the user"
     int start_change FK "the last change of the card at the start"
+    int starter_told_ms "when the bot that started it was told"
   }
   CARD_CHECK {
     int id PK

@@ -4,7 +4,7 @@ import { type BotStartRefusal, type BotStarts, mostFailuresInARow, mostOpenStart
 
 export type StartAction = { readonly kind: "startCard"; readonly card: string; readonly version: number; readonly check: number | null };
 
-export type StartAnswer = { readonly kind: "cardStarted"; readonly key: string; readonly bot: string; readonly version: number } | { readonly kind: "refused"; readonly reason: string };
+export type StartAnswer = { readonly kind: "cardStarted"; readonly key: string; readonly bot: string; readonly version: number; readonly waits: boolean } | { readonly kind: "refused"; readonly reason: string };
 
 const reasons = {
   mayNotStart: "Your bot doesn't have the permission to start cards, which only the user gives.",
@@ -16,7 +16,6 @@ const reasons = {
   alreadyDone: "This card is in Done, so only the user starts it again.",
   fixed: "The user fixed this card in its place, so a bot can't start it.",
   noBot: "This card has no bot. Assign it first.",
-  waitsForCards: "This card waits for other cards that aren't done.",
   withoutApproval: "This card isn't approved. The user, or a bot that manages the board, approves it first.",
   changedAfterApproval: "This card changed after its approval, so its present text needs a new one.",
   approvalTakenByUser: "The user took back the approval of this card, so it needs a new approval of the user.",
@@ -51,6 +50,6 @@ export function createStartCommand(store: Pick<BoardStore, "placeOf">, { start }
     if (started.kind === "callerNotFound") return null;
     if (started.kind === "cardNotFound") return refused(`There is no card ${card} in this project.`);
     if (started.kind !== "started") return refused(reasonOf(started));
-    return { kind: "cardStarted", key: `${place.cardPrefix}-${digits}`, bot: nameOf(started.bot), version: started.card?.version ?? version };
+    return { kind: "cardStarted", key: `${place.cardPrefix}-${digits}`, bot: nameOf(started.bot), version: started.card?.version ?? version, waits: started.waits };
   };
 }

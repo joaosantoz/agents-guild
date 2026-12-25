@@ -20,6 +20,7 @@ export function endedWaitText(reason: EndedWaitReason, bot: string): string {
     botRemoved: `${bot} was removed while this card waited.`,
     botBeingRemoved: `${bot} was being removed when the other cards were done.`,
     botChanged: `The card was given to another bot while it waited, so ${bot} doesn't receive it.`,
+    startNotAllowed: "A bot started this card, and could no longer start it when the other cards were done. The history says why.",
     approvalTaken: "The approval was taken back while this card waited.",
     notStarted: "The other cards were done, and the app couldn't start this one.",
   } as const;

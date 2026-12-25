@@ -1,6 +1,7 @@
+import { reasonTexts } from "../ports/deliveries.ts";
+import { runReasons, type StartToLetGo } from "../ports/runs.ts";
 import type { BoardStore, Card, CardKey, RunStart } from "../ports/board.ts";
 import { type BotStartView, type EndedRun, mostStartsInADay } from "../ports/bot-starts.ts";
-import { reasonTexts } from "../ports/deliveries.ts";
 import { problemWithBot, valuesOf, written } from "./board.ts";
 import { stateOfWaited } from "./card-waits.ts";
 import { problemWithCheckAtStart } from "./run-start.ts";
@@ -16,16 +17,19 @@ export type BotStartRefusal =
   | { readonly kind: "stale"; readonly card: Card }
   | { readonly kind: "botNotFound" | "botBeingRemoved"; readonly bot: number }
   | { readonly kind: "tooManyInADay"; readonly endsAtMilliseconds: number }
-  | { readonly kind: "mayNotStart" | "tooManyOpen" | "tooManyFailures" | "onlyUserStarts" | "asksUser" | "alreadyStarted" | "alreadyDone" | "fixed" | "noBot" | "waitsForCards" | "withoutApproval" | "changedAfterApproval" | "approvalTakenByUser" | "approvedByStarter" | "checkChanged" | "checkNotConfirmed" | "cardTooLong" };
+  | { readonly kind: "mayNotStart" | "tooManyOpen" | "tooManyFailures" | "onlyUserStarts" | "asksUser" | "alreadyStarted" | "alreadyDone" | "fixed" | "noBot" | "withoutApproval" | "changedAfterApproval" | "approvalTakenByUser" | "approvedByStarter" | "checkChanged" | "checkNotConfirmed" | "cardTooLong" };
 
 const failures: readonly string[] = ["failed", "interrupted", "not finished"];
 
 // A turn that the user stopped, or a wait that the user gave up, is saved as ended by the app.
 const isEndedByUser = ({ endedBy, reason }: EndedRun): boolean => endedBy === "user" || [reasonTexts.stopped, reasonTexts.gaveUp].some((text) => reason === text || reason?.startsWith(`${text}: `));
 
+// The bot of the card never received these.
+const neverBegan: readonly (string | null)[] = [runReasons.approvalTaken, runReasons.botChanged, runReasons.botBeingRemoved, runReasons.notStarted];
+
 function failuresInARow(runs: BotStartView["endedRuns"]): number {
   const cleared = runs.findIndex(({ state, isStartedByUser }) => state === "done" || isStartedByUser);
-  return (cleared === -1 ? runs : runs.slice(0, cleared + 1)).filter((run) => failures.includes(run.state) && !isEndedByUser(run)).length;
+  return (cleared === -1 ? runs : runs.slice(0, cleared + 1)).filter((run) => failures.includes(run.state) && !isEndedByUser(run) && !neverBegan.includes(run.reason)).length;
 }
 
 // What the user stopped or put back in Backlog goes on only when the user says so.
@@ -45,13 +49,11 @@ function problemWithApproval({ card: { approval }, history, starter }: BotStartV
 }
 
 function problemWithCard(view: BotStartView): BotStartRefusal | null {
-  const { card, run, waitsFor } = view;
-  if (run) return { kind: run.needsUser || run.check === "needs user" ? "asksUser" : "alreadyStarted" };
+  const { card } = view;
   if (card.place === "done") return { kind: "alreadyDone" };
   if (card.isFixed) return { kind: "fixed" };
   if (isOnlyForUser(view)) return { kind: "onlyUserStarts" };
-  if (failuresInARow(view.endedRuns) >= mostFailuresInARow) return { kind: "tooManyFailures" };
-  return waitsFor.every((waited) => stateOfWaited(waited).state === "done") ? null : { kind: "waitsForCards" };
+  return failuresInARow(view.endedRuns) >= mostFailuresInARow ? { kind: "tooManyFailures" } : null;
 }
 
 // The starts are the newest first. One that is after now, because the clock went back, counts too.
@@ -61,11 +63,36 @@ function problemWithLimits({ openStarts, lastStarts }: BotStartView, nowMillisec
   return endsAtMilliseconds > nowMilliseconds ? { kind: "tooManyInADay", endsAtMilliseconds } : null;
 }
 
+const whyNot: Readonly<Partial<Record<BotStartRefusal["kind"], string>>> = {
+  mayNotStart: "the bot lost the permission",
+  botBeingRemoved: "the bot that started it is being removed",
+  alreadyDone: "the card is in Done",
+  fixed: "the user fixed the card in its place",
+  onlyUserStarts: "the user put the card back in Backlog",
+  withoutApproval: "the card has no approval",
+  changedAfterApproval: "the card changed after its approval",
+  approvalTakenByUser: "the user took back the approval",
+  approvedByStarter: "only the bot that started it approved it",
+  tooManyOpen: `the bot has ${mostOpenStarts} open cards`,
+  tooManyInADay: `the bot started ${mostStartsInADay} cards in the last 24 hours`,
+};
+
+const approvedTexts: readonly string[] = ["title", "details", "done_when"];
+
+// The same rules as at the start, read again. The text of the message is the one of the start.
+export function problemToLetGo({ view, startChange, nowMilliseconds }: StartToLetGo): string | null {
+  const hasChanged = view.history.some(({ source, id, field }) => source === "change" && id > startChange && approvedTexts.includes(field));
+  if (hasChanged) return "the card changed while it waited";
+  const problem = view.mayStart ? (problemWithBot(view.starter, view) ?? problemWithCard(view) ?? problemWithApproval(view) ?? problemWithLimits(view, nowMilliseconds)) : ({ kind: "mayNotStart" } as const);
+  return problem && (whyNot[problem.kind] ?? problem.kind);
+}
+
 export function decideBotStart(view: BotStartView, { version, check }: BotStartRequest, nowMilliseconds: number, identityOf: (folder: string) => string | null, team: string): RunStart | BotStartRefusal {
   const { card, history, nameOf, cardPrefix, column, nextRun, starter } = view;
   if (!view.mayStart) return { kind: "mayNotStart" };
   if (card.version !== version) return { kind: "stale", card };
   if (card.bot === null) return { kind: "noBot" };
+  if (view.run) return { kind: view.run.needsUser || view.run.check === "needs user" ? "asksUser" : "alreadyStarted" };
   const problem =
     problemWithBot(starter, view) ??
     problemWithBot(card.bot, view) ??
@@ -77,12 +104,13 @@ export function decideBotStart(view: BotStartView, { version, check }: BotStartR
 
   const text = runText({ team, key: `${cardPrefix}-${card.number}`, run: nextRun, card, history, nameOf, lastCheck: view.lastCheck, allowsWorktree: view.check?.allowsWorktree ?? false, start: { starter, isItself: starter === card.bot, approvedBy: card.approval?.author ?? { kind: "app" } } });
   if (text === null) return { kind: "cardTooLong" };
-  const isMoving = card.place !== "doing";
+  const waits = !view.waitsFor.every((waited) => stateOfWaited(waited).state === "done");
+  const isMoving = !waits && card.place !== "doing";
   const write = written(card, isMoving ? [{ field: "place", previous: card.place, value: "doing" }] : [], {
-    card: { ...valuesOf(card), place: "doing" },
+    card: waits ? valuesOf(card) : { ...valuesOf(card), place: "doing" },
     order: isMoving ? [...column("doing").map(({ number }) => number), card.number] : null,
   });
-  return { kind: "startRun", write, bot: card.bot, check, text, waits: false };
+  return { kind: "startRun", write, bot: card.bot, check, text, waits };
 }
 
 export type BotStarts = ReturnType<typeof createBotStarts>;

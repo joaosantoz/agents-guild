@@ -52,7 +52,7 @@ export type CommandAnswer =
   | { readonly kind: "messages"; readonly messages: readonly CommandMessage[] }
   | { readonly kind: "cancelled"; readonly bots: readonly string[] }
   | { readonly kind: "refused"; readonly reason: string }
-  | { readonly kind: "cardStarted"; readonly key: string; readonly bot: string; readonly version: number }
+  | { readonly kind: "cardStarted"; readonly key: string; readonly bot: string; readonly version: number; readonly waits: boolean }
   | { readonly kind: "resultSaved"; readonly receipt: string }
   | BoardAnswer
   | NoteAnswer
