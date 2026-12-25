@@ -21,7 +21,7 @@ const textOf = (turn: Turn) => (turn.kind === "finished" ? turn.answer : turn.ki
 const textsOf = (works: readonly string[], ...entries: readonly Entry[]) => laterTurnsOf([...first, ...entries], works).map(({ isOfAnswer, turn }) => (isOfAnswer ? textOf(turn) : "of nobody"));
 
 test("a turn that begins with the end of a work belongs to the answer that left it", () => {
-  assert.deepEqual(laterTurnsOf([...first, began("a"), step, reply("the tests passed"), ended()], ["a", "b"]), [{ id: "began a", works: ["a"], isOfAnswer: true, turn: { kind: "finished", answer: "the tests passed" } }]);
+  assert.deepEqual(laterTurnsOf([...first, began("a"), step, reply("the tests passed"), ended()], ["a", "b"]), [{ id: "began a", works: ["a"], isOfAnswer: true, isLast: true, turn: { kind: "finished", answer: "the tests passed" } }]);
   assert.deepEqual(textsOf(["b"], began("a"), reply("other"), ended()), []);
   assert.deepEqual(textsOf([], began("a"), reply("other"), ended()), []);
 });
@@ -41,6 +41,11 @@ test("a turn that was told anything else belongs to nobody", () => {
 
 test("the end of a work in the middle of the turn of a message belongs to that turn", () => {
   for (const told of [began("a"), notice("a")]) for (const message of [received("two"), typed]) assert.deepEqual(textsOf(["a"], message, step, told, reply("to the message"), ended()), ["of nobody"], `${told.kind} ${message.id}`);
+});
+
+test("only the last turn can still go on", () => {
+  const isLast = (...entries: readonly Entry[]) => laterTurnsOf([...first, began("a"), reply("later"), ended(), ...entries], ["a"])[0]?.isLast;
+  assert.deepEqual([isLast(), isLast(command), isLast(reply("more")), isLast(typed), isLast(received("two")), isLast(began("other"))], [true, true, true, false, false, false]);
 });
 
 test("a message before or after the later turn doesn't touch it", () => {

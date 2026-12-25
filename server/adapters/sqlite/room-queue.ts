@@ -9,6 +9,9 @@ export const keepingFailed = (delivery: string): string => `carried_by = case wh
 
 export type SavedAnswer = { readonly message: number | null; readonly because: Reason | null; readonly told: { readonly bots: readonly number[]; readonly text: string } | null };
 
+// With `isOnlyChecked`, the text could enter the room and doesn't.
+export type Continuation = { readonly continues: number; readonly depth: number; readonly isOnlyChecked: boolean };
+
 export type SentRestoredCall = { readonly kind: "called"; readonly delivery: number } | { readonly kind: "notInRoom" | "anotherCallOpen" | "calledAgain" };
 
 // `asked` has the messages that the bot has to answer, as they were written.
@@ -27,7 +30,7 @@ export type RoomQueue = {
   readonly sendAgain: (delivery: number, room: number) => Resent;
   readonly deliver: (room: number, bot: number) => NewCall;
   readonly pass: (delivery: number, nowMilliseconds: number) => void;
-  readonly answer: (delivery: number, room: number, text: string, nowMilliseconds: number) => SavedAnswer;
+  readonly answer: (delivery: number, room: number, text: string, nowMilliseconds: number, later?: Continuation) => SavedAnswer;
 };
 
 export function createRoomQueue(database: DatabaseSync, rules: RoomRules, quotes: Pick<Quotes, "quoteOf">): RoomQueue {
@@ -78,12 +81,12 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules, quotes
     return { message, ...calls };
   }
 
-  function answer(delivery: number, room: number, text: string, nowMilliseconds: number): SavedAnswer {
+  function answer(delivery: number, room: number, text: string, nowMilliseconds: number, later?: Continuation): SavedAnswer {
     const row = one("select delivery.bot, delivery.answer_depth, bot.name as bot_name, room.name as room_name, member.bot as member from delivery join bot on bot.id = delivery.bot join room on room.id = delivery.room left join member on member.room = delivery.room and member.bot = delivery.bot where delivery.id = ?", delivery);
     if (!row || row["member"] === null) return { message: null, because: { kind: closingOf(room), detail: null }, told: null };
-    const [bot, depth] = [Number(row["bot"]), Number(row["answer_depth"])];
+    const [bot, depth] = [Number(row["bot"]), later?.depth ?? Number(row["answer_depth"])];
     const given = rules.answerOf(text);
-    if (given.kind === "posted") return { message: post({ room, author: { kind: "bot", bot }, text: given.text, depth }, nowMilliseconds).message, because: null, told: null };
+    if (given.kind === "posted") return { message: later?.isOnlyChecked ? null : post({ room, author: { kind: "bot", bot }, text: given.text, depth, quoted: later?.continues ?? null }, nowMilliseconds).message, because: null, told: null };
     if (given.because.kind !== "answerRefused") return { message: null, because: given.because, told: null };
     const notice = rules.refusedAnswerText({ bot: String(row["bot_name"]), room: String(row["room_name"]), problem: given.because.detail ?? "" });
     post({ room, author: { kind: "app" }, text: notice, depth }, nowMilliseconds);

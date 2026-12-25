@@ -2,6 +2,8 @@ import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import { type Author, type Change, type Choice, type Decide, type Delivery, type DeliveryState, type Held, type Letter, type Line, type LongWaitChanges, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent } from "../../core/ports/deliveries.ts";
 import type { OffReason } from "../../core/ports/sessions.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
+import type { LaterTextStore } from "../../core/ports/later-texts.ts";
+import { createLaterTextStore, saveLeftWorks } from "./later-texts.ts";
 import { createNoteStore } from "./notes.ts";
 import { createRoomQueue, type RoomQueue, type Written } from "./room-queue.ts";
 import type { RoomTurnsStore } from "../../core/ports/room-turns.ts";
@@ -15,6 +17,7 @@ import { endRuns } from "./runs.ts";
 type Row = Readonly<Record<string, SQLOutputValue>>;
 
 export type Deliveries = {
+  readonly laterTexts: LaterTextStore;
   readonly roomTurns: RoomTurnsStore;
   readonly endRun: (run: number, end: RunEnd, nowMilliseconds: number) => void;
   readonly changeAll: (where: string, value: number, decide: Decide, nowMilliseconds: number) => readonly SavedChange[];
@@ -119,6 +122,8 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     return message;
   }
 
+  const tellBots = (bots: readonly number[], text: string, nowMilliseconds: number) => bots.forEach((bot) => writeAsApp(projectOf(bot), bot, text, nowMilliseconds));
+
   function tellOff(bot: number, reason: OffReason, nowMilliseconds: number): void {
     const name = String(one("select name from bot where id = ?", bot)?.["name"]);
     all(
@@ -161,8 +166,8 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     before.marks.filter(({ text }) => !marks.some((other) => other.text === text)).forEach(({ text }) => write("update mark set refused_ms = ? where text = ?", nowMilliseconds, text));
     if (before.state === "arrived" && state === "unconfirmed") write("update mark set notes = null, instructions_hash = null where delivery = ?", id);
     if (inRoom) write("update delivery set answer = ? where id = ?", inRoom.message, id);
-    if (inRoom?.message) works.forEach(({ key, kind, name, startedAtMilliseconds }, position) => write("insert into left_work (message, position, key, kind, name, started_ms) values (?, ?, ?, ?, ?, ?)", inRoom.message, position, key, kind, name, startedAtMilliseconds));
-    inRoom?.told?.bots.forEach((bot) => writeAsApp(projectOf(bot), bot, inRoom.told?.text ?? "", nowMilliseconds));
+    if (inRoom?.message) saveLeftWorks(database, { message: inRoom.message, delivery: id, works });
+    if (inRoom?.told) tellBots(inRoom.told.bots, inRoom.told.text, nowMilliseconds);
     if (answer !== null && room === null) write("update delivery set answer = ? where id = ?", insert("insert into message (project, author, author_bot, text, created_ms) select project, 'bot', bot, ?, ? from delivery where id = ?", answer, nowMilliseconds, id), id);
     if (answer !== null && (room === null || inRoom?.message)) userCalls.save(botOf(id), answer, { delivery: id }, nowMilliseconds);
     if (holds) write("update session set held = ? where id = ? and ended_ms is null", holds, session);
@@ -321,6 +326,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
   return {
     endRun,
+    laterTexts: createLaterTextStore(database, { rooms, userCalls, rules: rules.later, tellBots }),
     changeAll,
     releasePairsOf,
     tellOff,

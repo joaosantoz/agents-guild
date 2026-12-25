@@ -1,5 +1,6 @@
 import type { Choice, Delivery, Line } from "../ports/deliveries.ts";
 import type { TeamRules } from "../ports/rooms.ts";
+import { mostLaterTexts, textOfLastLater } from "./later-texts.ts";
 import { afterEvent, isWaitingToTryAgain } from "./delivery.ts";
 import { cardsNamedIn, cardsPartOf } from "./cards-text.ts";
 import { commandFileOf } from "./command-file.ts";
@@ -39,6 +40,7 @@ export const deliveryRules: TeamRules = {
   longestWaitMilliseconds: longestWait,
   user: withoutUser,
   runs: runRules,
+  later: { most: mostLaterTexts, textOfLast: textOfLastLater },
   rooms: {
     callsOf,
     roomTextOf,

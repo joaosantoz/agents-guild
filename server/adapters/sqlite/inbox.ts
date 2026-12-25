@@ -46,7 +46,7 @@ export function createInboxStore(database: DatabaseSync, longestWaitMilliseconds
 
     calls: () =>
       database
-        .prepare("select user_call.*, delivery.room, delivery.answer, card.number as card from user_call left join delivery on delivery.id = user_call.delivery left join card_change on card_change.id = user_call.card_change left join card on card.id = card_change.card where user_call.done_ms is null order by user_call.id")
+        .prepare("select user_call.*, delivery.room, coalesce(later_answer.message, later_answer.continues, delivery.answer) as answer, card.number as card from user_call left join later_answer on later_answer.id = user_call.later left join delivery on delivery.id = user_call.delivery left join card_change on card_change.id = user_call.card_change left join card on card.id = card_change.card where user_call.done_ms is null order by user_call.id")
         .all()
         .map((row) => ({ id: Number(row["id"]), project: Number(row["project"]), bot: Number(row["bot"]), place: placeOf(row), paragraph: String(row["paragraph"]), createdAtMilliseconds: Number(row["created_ms"]) })),
 

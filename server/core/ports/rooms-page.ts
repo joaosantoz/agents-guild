@@ -19,6 +19,7 @@ export type SavedRoomLine = {
   readonly author: { readonly kind: "user" | "app"; readonly name: null } | { readonly kind: "bot"; readonly bot: number; readonly name: string };
   readonly text: string;
   readonly quote: ShownQuote | null;
+  readonly isContinuation: boolean;
   readonly calls: readonly RoomCallState[];
   readonly leftWork: readonly Work[];
 };
