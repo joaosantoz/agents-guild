@@ -2240,6 +2240,69 @@ The server can't tell when a second server, in another folder, has opened the ol
 
 A terminal that isn't known still stops the bot, as any agent in its folder does.
 
+### The file of a team
+
+A team that exists in another place can be written in one JSON file, in a format of this app. The app knows no other program by its name, so whoever has the data writes the file. `readTeamFile`, in `core/team/team-file.ts`, reads and checks it, and changes nothing. No command uses the file yet.
+
+```json
+{
+  "format": "agents-guild-team",
+  "version": 1,
+  "projects": [{ "id": "garden", "name": "Garden", "cardPrefix": "GARDEN", "lastCard": 2, "categories": [{ "name": "Builders", "bots": ["maple"] }] }],
+  "bots": [{ "id": "maple", "project": "garden", "name": "maple", "agent": "claude", "folder": "/bots/maple", "description": "Plants the roses", "createdAt": "2026-03-01T10:00:00.000Z", "removedAt": null, "model": { "name": "large", "effort": "high" }, "class": "druid", "color": "green" }],
+  "epics": [{ "id": "roses", "project": "garden", "name": "Roses", "createdAt": "2026-03-01T10:00:00.000Z" }],
+  "cards": [
+    {
+      "project": "garden", "number": 1, "title": "Plant the roses", "details": "", "doneWhen": "", "column": "doing", "priority": "high", "type": "task",
+      "bot": "maple", "createdBy": null, "ideaOf": null, "epic": "roses", "waitsFor": [],
+      "check": { "command": "npm test", "folder": "/bots/maple", "allowsWorktree": false },
+      "history": [{ "at": "2026-03-01T10:01:00.000Z", "author": "maple", "kind": "comment", "text": "I start now." }],
+      "runs": [{ "bot": "maple", "state": "open", "result": null, "reason": null, "startedAt": "2026-03-01T10:02:00.000Z", "endedAt": null }]
+    }
+  ],
+  "rooms": [{ "id": "shed", "project": "garden", "name": "The shed", "createdAt": "2026-03-01T10:00:00.000Z", "removedAt": null, "bots": ["maple"] }],
+  "messages": [{ "id": "one", "author": "user", "room": null, "to": [{ "bot": "maple", "isDelivered": true }], "text": "Hello", "createdAt": "2026-03-01T10:00:00.000Z", "quotes": null }],
+  "notes": [{ "project": "garden", "author": "user", "text": "Water in the morning", "isDecision": true, "createdAt": "2026-03-01T10:00:00.000Z", "removedAt": null, "removedBy": null }],
+  "leftOut": [{ "kind": "attachment", "count": 3, "why": "The format has no files." }]
+}
+```
+
+Every field is required, and one without a value is null. The types are in `core/ports/team-file.ts`.
+
+- **An `id` is valid only inside the file.** Projects, bots, epics, rooms and messages have one, and the rest of the file points to them with it.
+- **An author is `user`, `app` or the `id` of a bot.** In `createdBy`, null is the user.
+- **A date is in UTC,** as in the example. The history and the runs of a card, and the list of messages, go from the oldest to the newest.
+- **The cards of a column are in the order of the file.** `lastCard` is the highest number that the project already used, also by a card that isn't in the file.
+- **A message has `room` or `to`,** and null in the other one. `to` says for each bot if it received the message.
+- **`leftOut` has what the program that wrote the file couldn't put in it,** with the number and the reason.
+
+Each line of `history` has `at`, `author`, `kind` and the fields of its kind:
+
+| `kind` | Other fields |
+| --- | --- |
+| `created`, `ordered` | none |
+| `comment` | `text` |
+| `approval` | `isApproved`, `reason` |
+| `moved` | `from`, `to`, which are `backlog`, `todo`, `doing` or `done` |
+| `assigned` | `from`, `to`, which are bots |
+| `edited` | `field`, which is `title`, `details`, `doneWhen`, `priority` or `type`, and `from`, `to` |
+
+The state of a run is `open`, `done`, `notFinished`, `failed`, `interrupted` or `cancelled`. A card has at most one open run.
+
+The format has no permissions, tokens, terminals or ids of conversations.
+
+A file with one problem is refused whole. The reader looks for these:
+
+- **The file:** more than 64 MB, cut, not in UTF-8, or of another version of the format.
+- **The fields:** one that isn't known, is missing, or is written twice in the same object.
+- **The texts:** they follow the limits and the characters that the page accepts. A long text can have new lines and tabs, but no other control character.
+- **The names:** the `id`, the name or the number of something that is already in the file, by the same comparison as the page. The folder of a bot can't be the one of another bot, or be inside it. Removed bots and rooms don't count for names and folders.
+- **The references:** to something that isn't in the file or is of another project, and cards that wait for each other in a circle.
+
+The answer has the first 20 problems and how many there are. Each one says its place, such as `cards[3].title`, and never repeats a text of the file. The name of an unknown field appears only if it has nothing but letters, digits and `_`.
+
+A class or a color of a bot that this version doesn't know is accepted, as in the database, and the page shows the bot without it.
+
 ## Tokens and limits
 
 `GET /api/usage?project=PROJECT` gives the tokens of each bot of the project for today, the last 7 days and all time, and the limits of the account, which are the same in all projects. Without a project it gives only the limits. Everything comes from files that the agent already saves on this computer. The app asks no service and shows no price.
