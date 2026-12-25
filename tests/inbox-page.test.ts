@@ -17,7 +17,7 @@ const room: RoomView = { id: 7, project: 1, name: "plans", members: [1, 2], last
 const knownWith = (changes: Partial<Known["team"]> = {}): Known => ({
   now,
   rooms: [room],
-  team: { kind: "ready", id: "team", projects: [{ id: 1, name: "one", cardPrefix: "ONE" }], agents: [], categories: [], bots: [bot(1, "maple"), bot(2, "pebble")], leftOver: [], queue: { pause: null, bots: [] }, restores: [], ...changes },
+  team: { kind: "ready", id: "team", projects: [{ id: 1, name: "one", cardPrefix: "ONE" }], agents: [], categories: [], bots: [bot(1, "maple"), bot(2, "pebble")], failedCopy: null, leftOver: [], queue: { pause: null, bots: [] }, restores: [], ...changes },
 });
 const view = (...lines: readonly InboxLineView[]) => ({ lines, areQuestionsKnown: true, botsWithNameOfUser: [] });
 const show = (line: InboxLineView, known = knownWith()): ShownLine => shownLines(view(line), known)[0] ?? assert.fail("the line isn't shown");

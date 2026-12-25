@@ -15,7 +15,7 @@ export type Target = {
 };
 
 const noBoxTexts: Readonly<Record<NonNullable<AgentView["noMessageBoxBecause"]>, string>> = {
-  unreachable: "No message box: the workspace isn't connected.",
+  unreachable: "No message box: the computer of this terminal isn't connected.",
   notStartedAsAgent: "No message box: the terminal didn't start as an agent.",
   ownedByAnotherServer: "No message box: another server owns this terminal.",
   outlivesItsProgram: "No message box: this terminal stays open after its agent ends.",

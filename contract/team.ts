@@ -51,8 +51,8 @@ export type BotLookRequest = { readonly version: number; readonly class?: BotCla
 export type BotLookAnswer = { readonly version: number };
 
 // How the bot learned the command "guild" when its terminal opened. "given": the app gave it this text, beside its instructions and without a message of the user.
-// "inInstructions": its AGENTS.md has the command. "ownOption": the command of the configuration already gives a text to the agent, so the app added none and the bot may not know the command.
-export type BotCommand = { readonly kind: "given"; readonly text: string } | { readonly kind: "inInstructions" | "ownOption" };
+// "inInstructions": its AGENTS.md has the command. "ownOption": the command of the configuration already gives a text to the agent, so the app added none and the bot may not know the command. Its text is the one that the user can give to the bot.
+export type BotCommand = { readonly kind: "given" | "ownOption"; readonly text: string } | { readonly kind: "inInstructions" };
 
 export type BotView = {
   readonly id: number;
@@ -93,6 +93,10 @@ export type ChooseCategoryRequest = { readonly version: number; readonly categor
 export type CategoriesAnswer = { readonly version: number };
 export type NewCategoryAnswer = CategoriesAnswer & { readonly id: number };
 
+// The daily copy failed, and no copy of today was made since then. The server tries again every 30 minutes.
+// "lastGoodDay" is the day of the newest copy of this team that opens and passes the check, as 2026-01-31. Null when none is known.
+export type FailedCopy = { readonly reason: string; readonly lastGoodDay: string | null };
+
 export type TeamView = {
   readonly kind: "ready";
   readonly id: string;
@@ -103,6 +107,7 @@ export type TeamView = {
   readonly leftOver: readonly LeftOverTerminal[];
   readonly queue: QueueView;
   readonly restores: readonly RestoreView[];
+  readonly failedCopy: FailedCopy | null;
 };
 
 export type TeamState = TeamView | { readonly kind: "unavailable" } | null;

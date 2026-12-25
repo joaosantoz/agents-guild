@@ -1731,7 +1731,7 @@ This part comes right after the header, before the notice of the instructions, a
 - The text goes again when it changes, such as after the folder of the team moves or the bot has a new name.
 - A message that `hc` refused takes the text in the next try. One in doubt isn't sent again because of the text, which goes in the next message.
 - **The app adds nothing beside a text of the user.** If the command in the configuration has `--append-system-prompt`, `--append-system-prompt-file` or `--system-prompt-snapshot`, the bot receives none, also in its messages. The app can't see these options inside a script.
-- For each open terminal, the page receives the text that was given, or why there was none.
+- For each open terminal, the page receives the text that was given, or why there was none. When an option of the user is the reason, it also receives the text that the app would give, with the present name and path, so the user can put it in `AGENTS.md`.
 
 The text gives no permission. It has about 45 tokens, estimated from its length.
 
@@ -2269,7 +2269,9 @@ The database and its daily copies are in the folder that `team.folder` names. On
 
 After a good copy of today, the server deletes the daily copies of the same team that are older than the last 7. It deletes none if one of them has more rows than today's in any table, has a date after today or can't be read, because the database may have lost data. Lost rows aren't noticed when as many new ones were written before the next copy. The copies made before a migration are never deleted, so the user removes them by hand.
 
-To go back to a copy, stop the server, move `team.db`, `team.db-wal` and `team.db-shm` out of the folder, and put the copy there with the name `team.db`. For a copy made before a migration, start the older version of the app. What was written after the copy isn't in it.
+When a copy fails, the server tries again every 30 minutes, and the state of the page has `failedCopy` until a copy works, with the reason and the day of the newest copy of this team that opens and passes the check. If the folder can't be read either, it is the day of the last copy since the server started. The server reads the old copies one at a time and answers the page between two of them.
+
+The [README](../README.md#going-back-to-a-copy-of-the-team) has the steps with their commands. To go back to a copy, stop the server, move `team.db`, `team.db-wal` and `team.db-shm` out of the folder, and put the copy there with the name `team.db`. For a copy made before a migration, start the older version of the app. What was written after the copy isn't in it.
 
 **When a copy is put back,** what was waiting in it may have gone out already, and the next ids repeat. Every copy has a mark. A server that opens one gives the team a new id, ends the sessions and cancels what was waiting, with the reason. A [change of model](#model-of-a-bot) that was open is cancelled too. What was being sent becomes unconfirmed. The [runs](#runs) that hadn't ended are cancelled, and so are all their messages.
 
