@@ -8,16 +8,16 @@ import QuoteLine from "../QuoteLine.vue";
 import type { SuggestedProject } from "../suggestions/model.ts";
 import WriteField from "../suggestions/WriteField.vue";
 import { createRoomDraft, type Draft } from "./draft.ts";
-import type { RoomRequests } from "./requests.ts";
+import type { TalkPlace } from "./place.ts";
 import { callsText, type NameOf } from "./text.ts";
 
-const { team, room, isConnected, project, ask, members, nameOf, isOff, requests } = defineProps<{ readonly team: string; readonly isConnected: boolean; readonly room: number; readonly project: SuggestedProject; readonly ask: Ask; readonly members: string; readonly nameOf: NameOf; readonly isOff: (bot: number) => boolean; readonly requests: RoomRequests }>();
+const { team, place, isConnected, project, ask, members, nameOf, isOff } = defineProps<{ readonly team: string; readonly isConnected: boolean; readonly place: TalkPlace; readonly project: SuggestedProject; readonly ask: Ask; readonly members: string; readonly nameOf: NameOf; readonly isOff: (bot: number) => boolean }>();
 const emit = defineEmits<{ sent: [] }>();
 
 const millisecondsAfterAKey = 150;
 
 const isKept = ref(true);
-const kept = keptDraft({ team, kind: "room", id: room }, () => localStorage, Date.now, (next) => (isKept.value = next));
+const kept = keptDraft({ team, kind: place.kind, id: place.id }, () => localStorage, Date.now, (next) => (isKept.value = next));
 const actions = createRoomDraft(kept, () => crypto.randomUUID(), (next) => (draft.value = next));
 const draft = shallowRef<Draft>(actions.first);
 const calls = shallowRef<{ readonly text: string; readonly answer: RoomCallsAnswer } | null>(null);
@@ -28,7 +28,7 @@ let asked = 0;
 let newestAsk = Promise.resolve();
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-const preview = computed(() => calls.value?.text === draft.value.text && callsText(calls.value.answer, nameOf, isOff));
+const preview = computed(() => calls.value?.text === draft.value.text && callsText(calls.value.answer, nameOf, isOff, place.kind === "thread"));
 const canSend = computed(() => isConnected && !isSending.value && draft.value.text.trim() !== "");
 
 // Who waits for an answer finds the one of the newest question.
@@ -45,7 +45,7 @@ async function askForCalls(): Promise<void> {
     calls.value = null;
     return;
   }
-  const sent = await requests.calls(room, text);
+  const sent = await place.calls(text);
   if (current !== asked) return newestAsk;
   problem.value = sent.kind === "done" ? "" : sent.message;
   if (sent.kind === "done") calls.value = { text, answer: sent.answer };
@@ -85,7 +85,7 @@ async function send(): Promise<void> {
   isSending.value = true;
   problem.value = "";
   const message = draft.value;
-  const sent = await requests.send(room, { id: message.id, text: message.text, bots: expected.answer.bots, quoted: message.quote?.message ?? null });
+  const sent = await place.send({ id: message.id, text: message.text, bots: expected.answer.bots, quoted: message.quote?.message ?? null });
   isSending.value = false;
   if (sent.kind === "done") {
     actions.saved(message);
@@ -109,6 +109,6 @@ onUnmounted(() => {
     <QuoteLine v-if="draft.quote" :quote="draft.quote" @remove="reply(null)" />
     <p v-if="!isKept" class="details" role="status">{{ notKeptText }}</p>
     <p v-if="problem || notSent" class="problem" role="alert">{{ problem || notSent }}</p>
-    <WriteField ref="field" :value="draft.text" :project="project" :ask="ask" name="Message to the room" :placeholder="isConnected ? 'Message the room' : 'Nothing is sent until the connection is back'" :can-send="canSend" :longest="20000" @write="write" @send="send" />
+    <WriteField ref="field" :value="draft.text" :project="project" :ask="ask" :name="`Message to the ${place.kind}`" :placeholder="isConnected ? `Message the ${place.kind}` : 'Nothing is sent until the connection is back'" :can-send="canSend" :longest="20000" @write="write" @send="send" />
   </form>
 </template>

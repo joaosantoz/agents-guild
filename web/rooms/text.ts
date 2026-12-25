@@ -51,11 +51,12 @@ export function turnLine(turn: RoomTurnView, nameOf: NameOf): string {
   return turn.for === null ? `${name} waits.` : `${name} waits for ${nameOf(turn.for)}.`;
 }
 
-export function callsText({ bots, absent }: RoomCallsAnswer, nameOf: NameOf, isOff: (bot: number) => boolean): string {
+export function callsText({ bots, absent }: RoomCallsAnswer, nameOf: NameOf, isOff: (bot: number) => boolean, isInThread = false): string {
   const gone = absent ? ` ${absent.name} ${absent.because === "left" ? "left the room" : "was removed"}.` : "";
   if (!bots.length) return `No bot will answer.${gone}`;
   const names = bots.map((bot) => (isOff(bot) ? `${nameOf(bot)} (off)` : nameOf(bot))).join(", ");
   const count = bots.length === 1 ? "" : ` This calls ${bots.length} bots, and each one spends a turn.`;
+  if (isInThread) return `Will answer here: ${names}. ${bots.length === 1 ? "It receives" : "They receive"} only this thread.${count}${gone}`;
   return `Will answer: ${names}.${count}${gone}`;
 }
 
@@ -76,5 +77,5 @@ function openText(count: number): string {
 
 export function removeText({ openCalls }: Pick<RoomView, "openCalls">): string {
   const calls = openText(openCalls.length);
-  return `The room and its messages can't be read again.${calls}`;
+  return `The room, its threads and its messages can't be read again.${calls}`;
 }

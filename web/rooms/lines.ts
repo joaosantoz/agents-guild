@@ -10,7 +10,7 @@ const isTroubled = ({ state, delivery }: RoomCallView): boolean => delivery === 
 
 const writerOf = ({ author }: RoomMessageView): string => (author.kind === "bot" ? `bot ${author.bot} ${author.name}` : author.kind);
 
-// The calls of a message are between it and the next one, so the next one begins a new group.
+// The calls and the thread of a message are between it and the next one, so the next one begins a new group.
 export function roomLines(messages: readonly RoomMessageView[], now: number): readonly RoomLine[] {
   return messages.map((message, index) => {
     const before = messages[index - 1];
@@ -22,7 +22,7 @@ export function roomLines(messages: readonly RoomMessageView[], now: number): re
       by: message.author.kind,
       name: authorName(message),
       day: isNewDay ? day : null,
-      isSameWriter: !isNewDay && !message.isContinuation && !before.calls.length && writerOf(before) === writerOf(message),
+      isSameWriter: !isNewDay && !message.isContinuation && !before.calls.length && !before.thread && writerOf(before) === writerOf(message),
       calm: calls.filter(({ call }) => !isTroubled(call)),
       troubled: calls.filter(({ call }) => isTroubled(call)),
     };

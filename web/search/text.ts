@@ -19,7 +19,7 @@ function authorName(author: SearchAuthor): string {
 function placeText({ kind, place }: SearchResult): string {
   if (kind === "bot") return "Bot";
   if (kind === "room") return "Room";
-  if (place.kind === "room") return `Room ${place.name}`;
+  if (place.kind === "room") return place.thread === undefined ? `Room ${place.name}` : `Thread in ${place.name}`;
   if (place.kind === "conversation") return `Conversation of ${place.name}`;
   return `${kind === "comment" ? "Comment on " : ""}${place.key} ${place.title}`;
 }
