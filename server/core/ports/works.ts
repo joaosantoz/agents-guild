@@ -15,6 +15,7 @@ export type SavedWork = {
   readonly place: Card["place"];
   readonly run: number;
   readonly bot: { readonly id: number; readonly name: string; readonly isRemoved: boolean };
+  readonly startedBy: { readonly id: number; readonly name: string } | null;
   readonly state: RunState;
   readonly canCancel: boolean;
   readonly result: string | null;

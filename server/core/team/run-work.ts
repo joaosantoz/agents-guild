@@ -47,7 +47,7 @@ const endedWaits: Readonly<Record<string, "botRemoved" | "botBeingRemoved" | "bo
   [runReasons.approvalTaken]: "approvalTaken",
 };
 
-export const reasonOfEndedWait = (reason: string) => endedWaits[reason] ?? "notStarted";
+export const reasonOfEndedWait = (reason: string) => endedWaits[reason] ?? (reason.startsWith(runReasons.startNotAllowed) ? "startNotAllowed" : "notStarted");
 
 // The run made no message yet, or ended before it made one.
 function waitStateOf({ waitsFor, changedAfterStart, reason, endedAtMilliseconds }: SavedWork) {
@@ -59,9 +59,10 @@ function waitStateOf({ waitsFor, changedAfterStart, reason, endedAtMilliseconds 
 }
 
 export function workOf(saved: SavedWork, viewOf: ViewOfBackground, sight: CheckSight) {
-  const { run, bot, last, endedAtMilliseconds } = saved;
-  if (last === null) return { run, bot, delivery: null, ...waitStateOf(saved) };
-  return { run, bot, delivery: last.delivery, ...(endedAtMilliseconds === null ? stateWithCheck({ ...saved, last }, viewOf, sight) : endStateOf(saved, endedAtMilliseconds, sight)) };
+  const { run, bot, startedBy, last, endedAtMilliseconds } = saved;
+  const about = { run, bot, ...(startedBy && { startedBy }) };
+  if (last === null) return { ...about, delivery: null, ...waitStateOf(saved) };
+  return { ...about, delivery: last.delivery, ...(endedAtMilliseconds === null ? stateWithCheck({ ...saved, last }, viewOf, sight) : endStateOf(saved, endedAtMilliseconds, sight)) };
 }
 
 export type CardWork = ReturnType<typeof workOf>;

@@ -192,7 +192,7 @@ function deedOf(change: CommandCardChange): string {
   if (field === "approval") return value === null ? "took the approval back" : "approved the card";
   if (field === "fixed") return value === "true" ? "fixed the card in its place" : "freed the place of the card";
   if (field === "order") return `changed the place in the column from ${previous} to ${value}`;
-  if (field === "run") return isResult(change) ? `gave a result: ${value}` : `ended the run of ${previous}: ${value}`;
+  if (field === "run") return `${isResult(change) ? `gave a result: ${value}` : `ended the run of ${previous}: ${value}`}${change.startedBy === undefined ? "" : `, started by ${change.startedBy}`}`;
   if (field === "check_run") return `ended the Check: ${value}`;
   if (field === "check") return value === null ? "removed the Check" : `saved the Check ${quoted(value)}`;
   if (field === "wait") return value === null ? `stopped it from waiting for ${previous}` : `made it wait for ${value}`;
