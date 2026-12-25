@@ -276,7 +276,7 @@ function createTeam({ folder, team, teamCommand, permissionReaders, checkRunner,
     background,
     models,
     enterProof: createEnterProof({ sessions: team.sessions, background, now: Date.now, after }),
-    live: createLiveTeam({ background, said, models, permissions, store: team.store, sessionStore: team.sessions, sessions, create, terminals: live, onChange, onBot: delivering.look, after }), delivering, queue,
+    live: createLiveTeam({ background, said, models, permissions, store: team.store, sessionStore: team.sessions, sessions, command: commandFileOf(folder), create, terminals: live, onChange, onBot: delivering.look, after }), delivering, queue,
     laterTexts: followLaterTexts({ store: team.laterTexts, sessions: team.sessions, programs, background, terminals: live, isConnected, now: Date.now, after, onSettled: queue.changed, onError: (bot, error) => writeLog(`The later texts of the bot ${bot} weren't read: ${problemOf(error)}`) }),
     results: followResults({ store: team.board, sessions: team.sessions, programs, background, terminals: live, isConnected, now: Date.now, after, onSettled: () => {
       queue.changed();
