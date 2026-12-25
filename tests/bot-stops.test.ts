@@ -216,6 +216,8 @@ test("Keep it off puts the mark of the user in the place of the stop that the pa
   const ask = async (id: string, body: unknown) => ((await route?.answer({ parameters: { id }, body } as never)) as Answer | undefined)?.status;
   assert.deepEqual([await ask("2", {}), await ask("2", { order: "1" }), await ask("2", { order: 9 }), await ask("9", { order: 1 })], [400, 400, 409, 404]);
   assert.deepEqual([await ask("2", { order: 1 }), await ask("2", { order: 1 })], [204, 204]);
+  team().sessions.turnOff(cedar, null, 5);
+  assert.equal(keep(1, cedar), "changed");
   assert.deepEqual([state(biscuit), orders().length], [{ kind: "off", reason: null }, 1]);
 });
 
