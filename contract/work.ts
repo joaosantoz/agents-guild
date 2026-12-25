@@ -1,6 +1,6 @@
 export type Work = { readonly run: number; readonly bot: { readonly id: number; readonly name: string; readonly isRemoved: boolean } };
 
-export type RunMessage = "card" | "answer" | "reminder";
+export type RunMessage = "card" | "answer" | "reminder" | "check";
 
 export type RunWorkView = { readonly kind: "command" | "subagent"; readonly name: string | null; readonly startedAtMilliseconds: number };
 

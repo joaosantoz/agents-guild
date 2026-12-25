@@ -1,6 +1,6 @@
 import type { DeliveryState } from "./deliveries.ts";
 
-export type RunPart = "card" | "answer" | "reminder";
+export type RunPart = "card" | "answer" | "reminder" | "check";
 
 export type RunState = "open" | "needs user" | "done" | "not finished" | "failed" | "interrupted" | "cancelled";
 

@@ -1,0 +1,199 @@
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+import type { BoardListAnswer, CardAnswer } from "../contract/board.ts";
+import type { CardWork } from "../contract/work.ts";
+import type { ErrorAnswer } from "../contract/requests.ts";
+import { announced, createBoardPage } from "../server/core/team/board-page.ts";
+import { createResults } from "../server/core/team/run-results.ts";
+import { boardRoutes } from "../server/http/board.ts";
+import { findRoutes } from "../server/http/routes.ts";
+import { openCardsText } from "../web/team/open-cards.ts";
+import { began, started, toTodo } from "./card-world.ts";
+import { complete, interrupted } from "./delivering-world.ts";
+
+const identifier = (number: number) => `00000000-0000-4000-8000-${String(number).padStart(12, "0")}`;
+type Answered = Partial<ErrorAnswer & CardAnswer & BoardListAnswer>;
+
+// Card 1 of maple is started and in its turn. The routes are the ones of the server.
+async function served(context: TestContext, options: Parameters<typeof started>[2] & { readonly cards?: number } = {}) {
+  const world = await started(context, options.cards ?? 1, options);
+  const told = { page: 0, queue: 0 };
+  const { board, boardPage, works, store } = world.team();
+  const announcing = announced(board, () => void (told.page += 1));
+  const viewOf = (bot: number) => {
+    const names = world.works.running.get(bot) ?? [];
+    return { kind: "known", total: names.length, keys: names, works: names.map((name) => ({ kind: "command" as const, name, startedAtMilliseconds: world.works.startedAtMilliseconds })) } as const;
+  };
+  const page = createBoardPage({ store: announcing, works, viewOf, onMessage: () => void (told.queue += 1), pageStore: boardPage, projects: store.projects, botsOf: store.bots, now: () => world.clock.now });
+  const routes = boardRoutes(page);
+  const send = async (method: "GET" | "POST", path: string, body: unknown = undefined) => {
+    const [found] = findRoutes(routes.filter((route) => route.method === method), `/api/board/${path}`);
+    const { status, body: answer } = await (found ?? assert.fail(path)).route.answer({ parameters: found?.parameters ?? {}, query: new URLSearchParams(), body } as never);
+    return { status, answer: (answer ?? {}) as Answered };
+  };
+  const post = async (path: string, body: object, number = 1) => {
+    const { status, answer } = await send("POST", `1/cards/${number}/${path}`, body);
+    return `${status}${answer.error ? ` ${answer.error.code}` : ""}`;
+  };
+  const open = async (number = 1) => (await send("GET", `1/cards/${number}`)).answer;
+  const work = async (number = 1): Promise<CardWork | null> => (await open(number)).work ?? null;
+  const line = async (number = 1) => (await send("GET", "1")).answer.lines?.find((one) => one.number === number)?.work;
+  const list = async () => ({ kind: "done", answer: (await send("GET", "1")).answer as BoardListAnswer }) as const;
+  const toStart = async (number = 1) => {
+    const { card, history } = await open(number);
+    const { source, id } = history?.at(-1) ?? assert.fail();
+    return { request: crypto.randomUUID(), version: card?.version ?? 0, lastLine: { source, id }, missing: null };
+  };
+  return { ...world, told, page, post, open, work, line, list, toStart };
+}
+
+const kindOf = (work: { readonly kind: string } | null | undefined) => work?.kind ?? null;
+
+test("the user starts a card, cancels it while it waits, starts it again, and a repeated request starts nothing", async (context) => {
+  const world = await served(context);
+  world.ask({ kind: "move", place: "done", before: null });
+  world.write("update delivery set state = 'cancelled', ended_ms = 1; update card_run set state = 'cancelled', reason = 'cancelled by the user', ended_by = 'user', ended_ms = 1, after_change = 1, step = 1");
+  assert.equal(await world.work(), null, "a run that the user cancelled isn't shown");
+  const first = await world.toStart();
+  assert.deepEqual([await world.post("start", first), await world.post("start", first)], ["200", "200"]);
+  assert.deepEqual([world.rows("select count(*) from card_run").flat(), world.told.queue], [[2], 2]);
+  const work = await world.work();
+  assert.deepEqual([work, await world.line(), (await world.open()).nowMilliseconds], [{ run: 2, bot: { id: 1, name: "maple", isRemoved: false }, kind: "waitsForBot", delivery: 2, canCancel: true }, { kind: "waitsForBot" }, world.clock.now]);
+  assert.equal(await world.post("start", await world.toStart()), "409 run_waiting");
+  assert.deepEqual([await world.post("cancel", { run: 9 }), await world.post("cancel", { run: 2 }), await world.post("cancel", { run: 2 })], ["404 run_not_found", "200", "200"]);
+  assert.deepEqual([(await world.open()).card?.place, await world.work()], ["done", null]);
+  assert.equal(await world.post("start", { ...(await world.toStart()), missing: "Also the footer" }), "200");
+  assert.deepEqual([(await world.open()).card?.place, (await world.open()).history?.some(({ value }) => value === "Also the footer")], ["doing", true]);
+});
+
+test("a start that isn't of the card on the screen, or has no bot, is refused with its own code", async (context) => {
+  const world = await served(context, { cards: 2 });
+  world.gives("done");
+  await world.ends(complete);
+  const good = await world.toStart();
+  assert.equal(await world.post("start", { ...good, version: 1 }), "409 stale");
+  assert.equal(await world.post("start", { ...good, lastLine: { ...good.lastLine, id: 1 } }), "409 stale");
+  assert.equal(await world.post("start", { ...good, missing: " " }), "400 text_refused");
+  assert.equal(await world.post("start", good, 9), "404 card_not_found");
+  world.ask({ kind: "assign", bot: null });
+  assert.equal(await world.post("start", await world.toStart()), "409 no_bot");
+});
+
+test("a body with another form, or an identifier that the database wouldn't take, is a 400 and changes nothing", async (context) => {
+  const world = await served(context);
+  const start = await world.toStart();
+  const wrongIdentifiers = [undefined, "", "x".repeat(36), identifier(1).slice(1), `${identifier(1)}0`, 1];
+  for (const request of wrongIdentifiers) {
+    assert.equal(await world.post("start", { ...start, request }), "400 invalid_body");
+    assert.equal(await world.post("answer", { request, run: 1, question: 1, text: "x" }), "400 invalid_body");
+  }
+  for (const wrong of [{ version: 0 }, { lastLine: null }, { lastLine: { source: "x", id: 1 } }, { lastLine: { source: "change", id: "1" } }, { missing: undefined }]) assert.equal(await world.post("start", { ...start, ...wrong }), "400 invalid_body");
+  for (const wrong of [{ run: "1" }, { question: null }, { text: 1 }]) assert.equal(await world.post("answer", { request: identifier(1), run: 1, question: 1, text: "x", ...wrong }), "400 invalid_body");
+  assert.equal(await world.post("cancel", {}), "400 invalid_body");
+  assert.equal(world.told.queue, 0);
+});
+
+test("the page sees each moment of the work, and the revision changes with each one", async (context) => {
+  const world = await served(context, { reminds: true });
+  const revisions = [world.page.revision()];
+  const next = async () => {
+    revisions.push(world.page.revision());
+    return world.work();
+  };
+  const since = world.rows("select arrived_ms from mark").flat()[0];
+  assert.deepEqual([kindOf(await world.work()), await world.line()], ["working", { kind: "working", sinceMilliseconds: since }]);
+  world.works.startedAtMilliseconds = world.clock.now;
+  world.works.running.set(1, ["tests"]);
+  await world.ends(complete);
+  const ended = Number(world.rows("select ended_ms from delivery").flat()[0]);
+  const inBackground = await next();
+  assert.deepEqual(inBackground?.kind === "inBackground" && [inBackground.works, inBackground.untilMilliseconds], [[{ kind: "command", name: "tests", startedAtMilliseconds: world.works.startedAtMilliseconds }], ended + 3_600_000]);
+  assert.deepEqual(await world.line(), { kind: "inBackground", oldestWork: "tests" });
+  world.works.running.delete(1);
+  assert.equal(kindOf(await next()), "working");
+  world.typed.add(world.terminalOf(1));
+  await world.advance(26_000);
+  assert.deepEqual([kindOf(await next()), (await world.work())?.run], ["reminderWaits", 1]);
+  world.typed.delete(world.terminalOf(1));
+  await world.look(1);
+  world.receives(1);
+  await world.look(1);
+  const working = await next();
+  assert.equal(working?.kind === "working" && working.sinceMilliseconds, since, "the time counts from the message of the user");
+  await world.ends(complete);
+  await world.advance(26_000);
+  const asks = await next();
+  assert.deepEqual(asks?.kind === "needsUser" && [asks.text, asks.hasNewerResult, asks.sinceMilliseconds], [null, false, world.rows("select asked_ms from card_run").flat()[0]]);
+  assert.equal(await world.post("answer", { request: identifier(2), run: 1, question: asks?.kind === "needsUser" ? asks.question : 0, text: "Go on" }), "200");
+  assert.deepEqual([kindOf(await next()), world.told.queue], ["answerWaits", 1]);
+  assert.ok(revisions.every((revision, index) => revision !== revisions[index - 1]), revisions.join("\n"));
+});
+
+test("while a newer result waits, the page is told, the answer is refused, and both end if the result is dropped", async (context) => {
+  const world = await served(context);
+  world.gives("needs user", "Which one?");
+  await world.ends(complete);
+  const { board } = world.team();
+  const question = async () => {
+    const work = await world.work();
+    return work?.kind === "needsUser" ? work : assert.fail();
+  };
+  const first = await question();
+  assert.deepEqual([first.text, first.hasNewerResult], ["Which one?", false]);
+  world.goesOn(began);
+  const before = { told: world.told.page, revision: world.page.revision() };
+  const results = createResults({ store: announced(board, () => void (world.told.page += 1)), hasReceipts: () => true, newReceipt: () => "9".repeat(32), now: () => world.clock.now });
+  assert.equal(results.give(1, { card: 1, run: 1, kind: "done", text: "x" }).kind, "saved");
+  assert.deepEqual([world.told.page, world.page.revision() === before.revision, (await question()).hasNewerResult], [before.told + 1, false, true]);
+  const answer = { request: identifier(3), run: 1, question: first.question, text: "The first" };
+  assert.equal(await world.post("answer", answer), "409 result_waits");
+  const waiting = world.page.revision();
+  world.tell(1, { kind: "receipt", receipt: "9".repeat(32) });
+  await world.ends(interrupted);
+  assert.deepEqual([(await question()).hasNewerResult, world.page.revision() === waiting, await world.post("answer", answer), await world.post("answer", { ...answer, request: identifier(4) })], [false, false, "200", "409 question_closed"]);
+});
+
+const giving = (kind: "done" | "not finished") => async (world: Awaited<ReturnType<typeof served>>) => {
+  world.gives(kind, "All of it");
+  await world.ends(complete);
+};
+
+test("each end of a run has its own state, also after the bot was removed", async (context) => {
+  const ended = async (change: (world: Awaited<ReturnType<typeof served>>) => unknown) => {
+    const world = await served(context);
+    await change(world);
+    const work = await world.work();
+    const { run: _run, bot: _bot, endedAtMilliseconds, ...state } = (work ?? assert.fail()) as CardWork & { readonly endedAtMilliseconds: number };
+    assert.ok(endedAtMilliseconds > 0);
+    return { state, line: await world.line() };
+  };
+  assert.deepEqual(await ended(giving("done")), { state: { kind: "done", result: "All of it" }, line: { kind: "done", result: "All of it" } });
+  assert.deepEqual(await ended(giving("not finished")), { state: { kind: "notFinished", result: "All of it" }, line: { kind: "notFinished" } });
+  assert.equal((await ended((world) => world.ends(interrupted))).state.kind, "interrupted");
+  assert.deepEqual((await ended((world) => world.write("update card_run set state = 'failed', reason = 'why', ended_by = 'app', ended_ms = 1, after_change = 1, step = 1"))).state, { kind: "failed", reason: "why" });
+  assert.deepEqual((await ended((world) => world.write("update card_run set state = 'cancelled', reason = 'restored from a copy', ended_by = 'app', ended_ms = 1, after_change = 1, step = 1"))).state, { kind: "cancelledByCopy" });
+  assert.deepEqual((await ended((world) => world.team().store.removeBot(1, 5))).state, { kind: "interrupted", reason: "bot removed", wasBotRemoved: true });
+  const closed = await ended(async (world) => {
+    world.gives("needs user", "Which one?");
+    await world.ends(complete);
+    world.ask(toTodo);
+  });
+  assert.deepEqual(closed.state, { kind: "closedByMove", text: "Which one?" });
+});
+
+test("a message in doubt says which one it is", async (context) => {
+  const world = await served(context);
+  world.write("update delivery set state = 'unconfirmed'");
+  assert.deepEqual(await world.work(), { run: 1, bot: { id: 1, name: "maple", isRemoved: false }, kind: "notConfirmed", delivery: 1, message: "card" });
+});
+
+test("the question that removes a bot names the cards that it hasn't finished", async (context) => {
+  const world = await served(context, { cards: 2 });
+  const text = (id: number, list: Parameters<typeof openCardsText>[0] = world.list) => openCardsText(list, { id, project: 1 }, "ONE");
+  assert.equal(await text(1), "It hasn't finished ONE-1 and ONE-2. Their runs end as interrupted, and the cards stay on the board.");
+  assert.equal(await text(2), null);
+  world.gives("done");
+  await world.ends(complete);
+  assert.equal(await text(1), "It hasn't finished ONE-2. Its run ends as interrupted, and the card stays on the board.");
+  assert.equal(await text(1, async () => ({ kind: "noAnswer" })), "It isn't known if it has started cards.");
+});

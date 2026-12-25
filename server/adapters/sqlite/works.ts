@@ -12,7 +12,7 @@ const deliveriesOfRun = "from delivery as other join message on message.id = oth
 const query = (where: string) => `select card.id as card_id, card.number, card_run.*, bot.name, bot.removed_ms, card_result.text as question_text,
     last.id as last_id, last.state as last_state, last.session as last_session, last.ended_ms as last_ended, last_message.run_part,
     (select min(mark.sending_ms) from mark where mark.delivery = last.id and mark.refused_ms is null) as last_sent,
-    (select min(coalesce(mark.arrived_ms, mark.sending_ms)) from mark where mark.refused_ms is null and mark.delivery = (select max(other.id) ${deliveriesOfRun} and message.run_part <> 'reminder')) as received_ms
+    (select min(coalesce(mark.arrived_ms, mark.sending_ms)) from mark where mark.refused_ms is null and mark.delivery = (select max(other.id) ${deliveriesOfRun} and message.run_part in ('card', 'answer'))) as received_ms
   from card join card_run on card_run.id = (select max(shown.id) from card_run as shown where shown.card = card.id and not (shown.state = 'cancelled' and shown.reason = '${runReasons.cancelledByUser}'))
     join bot on bot.id = card_run.bot left join card_result on card_result.id = card_run.question
     join delivery as last on last.id = (select max(other.id) ${deliveriesOfRun}) join message as last_message on last_message.id = last.message

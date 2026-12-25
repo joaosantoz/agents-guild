@@ -63,7 +63,7 @@ export function createBoardPage({ store, works, viewOf, onMessage, pageStore, pr
   return {
     revision: (): string | null => {
       try {
-        return `${pageStore.revision()}:${openWorks().join(",")}`;
+        return [pageStore.revision(), ...openWorks()].join(" ");
       } catch {
         return null;
       }
