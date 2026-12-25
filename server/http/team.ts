@@ -15,6 +15,7 @@ type CategoryResult = ReturnType<LiveTeam["createCategory" | "renameCategory" | 
 type OpeningRefusal = Exclude<Awaited<ReturnType<LiveTeam["turnOn"]>>["kind"], "turnedOn">;
 
 const mostReceivers = 100;
+export const knownLooks = { classes: new Set<string>(botClasses), colors: new Set<string>(botColors) };
 export const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 export const wholeNumber = /^[1-9]\d{0,14}$/;
 const done: Answer = { status: 204 };

@@ -143,7 +143,7 @@ The ports are drawn from what `hc`, Coder, Droid and Devin do today. Another pro
 ```text
 contract/    types shared by server and web
 server/
-  main.ts  configuration.ts
+  main.ts  configuration.ts  import.ts
   http/  security/
   command/                              (after version 1)
   core/
@@ -2258,7 +2258,7 @@ A terminal that isn't known still stops the bot, as any agent in its folder does
 
 ### The file of a team
 
-A team that exists in another place can be written in one JSON file, in a format of this app. The app knows no other program by its name, so whoever has the data writes the file. `readTeamFile`, in `core/team/team-file.ts`, reads and checks it, and changes nothing. No command uses the file yet.
+A team that exists in another place can be written in one JSON file, in a format of this app. The app knows no other program by its name, so whoever has the data writes the file. `readTeamFile`, in `core/team/team-file.ts`, reads and checks it, and changes nothing. [The import](#how-a-team-enters-from-a-file) uses what it read.
 
 ```json
 {
@@ -2318,6 +2318,32 @@ A file with one problem is refused whole. The reader looks for these:
 The answer has the first 20 problems and how many there are. Each one says its place, such as `cards[3].title`, and never repeats a text of the file. The name of an unknown field appears only if it has nothing but letters, digits and `_`.
 
 A class or a color of a bot that this version doesn't know is accepted, as in the database, and the page shows the bot without it.
+
+### How a team enters from a file
+
+`npm run import -- FILE [CONFIGURATION]` runs `server/import.ts`, with the server stopped. The server has no route for it, and the page has no button. The command takes the same lock as the server, `owner.db`, so only one of them has the team.
+
+1. It reads and checks the file, and looks at the folders of the bots on this computer. It refuses two bots whose real folders are the same or one inside the other, because of a link or of a disk that ignores capitals. It also refuses the folder of the team, and a bot with the name of the user. Until here nothing on the disk changed.
+2. It opens the team as the server does. This can create an empty team, or update one without data to this version. A team with any project, bot, card, room, message or note is refused.
+3. One transaction saves everything. The numbers of the report come from the database, inside this transaction. If one of them differs from the file, nothing is saved.
+4. It shows the report and asks. Only the word `import`, typed in a terminal, saves the team. Another answer, Ctrl+C, an input that isn't a terminal or the end of the process leaves the team without data.
+
+The report has how many of each kind enter, what changes, what the file says that was left out, the agents, classes and colors that aren't known here, and the folder of each bot. The import writes nothing in these folders.
+
+**Everything enters stopped:**
+
+- The bots are off and have no permission.
+- An open run is cancelled, with the reason `imported while it was open`.
+- A message that didn't arrive is cancelled, so the queue never sends it.
+- A Check has the word `imported` in the place of the team that saved it. By [the rule of a Check](#the-check-of-a-card), it isn't confirmed and doesn't run.
+- The rooms call nobody, because each member has already seen the last message of the file.
+
+**The import makes up what the database requires and the file doesn't have:**
+
+- A line `created` for a card whose history doesn't begin with one, and a move to its column when the last move of the history doesn't end there. The author of both is the app, and the reason is `imported`.
+- An ended session for each bot that received a message, because a delivery that arrived needs one. It has no conversation and `was_ready` is 0, so it doesn't take from the user [the choice of an old conversation](#an-old-conversation-of-a-bot).
+
+The history shows the waits and the Check as saved by the user, on the newest date of the card, because the file doesn't say who made them. No date comes from the clock, so the same file gives the same rows. Only the id of the team is another one.
 
 ## Tokens and limits
 

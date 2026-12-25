@@ -127,7 +127,7 @@ type TeamParts = {
 export type Development = { readonly token: string; readonly onListening: (port: number) => void };
 type RunningTeam = { readonly permissions: Permissions; readonly limitQuestions: LimitQuestions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
 
-const teamKind = "claude";
+export const teamKind = "claude";
 const adapters = new Map<string, (command: readonly string[]) => Agent>([
   ["droid", createDroid],
   ["devin", createDevin],
@@ -167,7 +167,7 @@ async function builtPage(): Promise<Page> {
   return page;
 }
 
-function agentsOf(commands: Configuration["agents"]): readonly ConfiguredAgent[] {
+export function agentsOf(commands: Configuration["agents"]): readonly ConfiguredAgent[] {
   return Object.entries(commands).map(([entry, command]) => {
     const kind = [entry, basename(command[0] ?? "")].find((name) => adapters.has(name)) ?? "";
     const create = adapters.get(kind);
@@ -176,12 +176,12 @@ function agentsOf(commands: Configuration["agents"]): readonly ConfiguredAgent[]
   });
 }
 
-function startErrorOf(error: unknown): unknown {
+export function startErrorOf(error: unknown): unknown {
   const isKnown = error instanceof TeamDatabaseError || error instanceof CommandSocketError;
   return isKnown ? new StartError(`team.folder: ${error.message}`) : error;
 }
 
-async function teamOf(team: Configuration["team"]): Promise<OpenTeam | null> {
+export async function teamOf(team: Configuration["team"]): Promise<OpenTeam | null> {
   if (!team) return null;
   try {
     socketPathOf(team.folder);

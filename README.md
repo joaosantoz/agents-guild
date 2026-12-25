@@ -64,6 +64,20 @@ The server creates the folder of the team. Use a folder of its own, never the fo
 
 The page also shows the other agents of the same `hc`. `Stop` and the message box act on them for real.
 
+## Bringing a team from a file
+
+A team that exists in another place can enter the app from one JSON file. [The architecture](docs/architecture.md#the-file-of-a-team) has the format. The app has no program that writes this file from another app.
+
+The team in the app must have no data, and the server must be stopped. In the folder of the repository, run:
+
+```sh
+npm run import -- /path/to/team.json
+```
+
+The command reads the same configuration as `npm start`. To use another one, give its path after the file. It first shows a report with what enters, what changes and what was left out, and the folder of each bot. Type `import` to save the team. Any other answer saves nothing of the file.
+
+The bots enter off and without permissions, open runs and messages that didn't arrive enter as cancelled, and you confirm each Check before it runs. If the file has a problem, the command says where, and nothing is saved.
+
 ## Starting a task
 
 "New task" asks for a repository of the [configuration](#configuration), a base, the name of a new branch, an agent and a prompt. The app creates the branch and a worktree for it, then starts the agent there. The task runs in a workspace that accepts tasks, or on the same computer as the server if the configuration has no `coder` section. It needs `git`, `realpath` and `test` there. A task doesn't start yet on a computer that is only reached over SSH.
