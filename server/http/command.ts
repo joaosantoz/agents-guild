@@ -56,11 +56,20 @@ function replaceFile(path: string, content: string): void {
   renameSync(unfinished, path);
 }
 
+// The user can have a file of their own there, also one that the server can't read.
+function isOldCommand(path: string): boolean {
+  if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) return false;
+  try {
+    const present = readFileSync(path, "utf8");
+    return oldCommand.test(present) || present.startsWith(oldNameStart);
+  } catch {
+    return false;
+  }
+}
+
 function replaceOldCommand(folder: string): void {
   const path = oldCommandFileOf(folder);
-  if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) return;
-  const present = readFileSync(path, "utf8");
-  if (!oldCommand.test(present) && !present.startsWith(oldNameStart)) return;
+  if (!isOldCommand(path)) return;
   const command = commandFileOf(folder);
   const moved = `The command team is now guild. This one did nothing. Run the same line with: ${inShell(command)}`;
   replaceFile(path, `${oldNameStart}${[command, moved].map(inShell).join(" ")} "$@"\n`);

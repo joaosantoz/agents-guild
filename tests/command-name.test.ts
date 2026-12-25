@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { globSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, globSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { text } from "node:stream/consumers";
 import test, { type TestContext } from "node:test";
@@ -96,6 +96,11 @@ test("a new folder has only the new name, and a file that the app didn't write s
     await (await openCommandSocket({ ...refusing, folder })).close();
     assert.equal(readFileSync(path, "utf8"), own);
   }
+  const closed = temporaryFolder(context);
+  const unreadable = write(closed, oldFile(closed));
+  chmodSync(unreadable, 0o100);
+  await (await openCommandSocket({ ...refusing, folder: closed })).close();
+  assert.equal(statSync(unreadable).mode & 0o777, 0o100);
   const folder = temporaryFolder(context);
   const target = join(folder, "mine");
   writeFileSync(target, oldFile(folder));
