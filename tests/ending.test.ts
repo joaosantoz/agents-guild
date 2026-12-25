@@ -47,6 +47,23 @@ test("hangs", { timeout: 1500 }, async (context) => {
   assert.deepEqual([started.length, started.filter(isAlive)], [2, []]);
 });
 
+test("a command whose end is never told doesn't keep the file open", async () => {
+  // The program waits for a "close" that never comes, with the command still held.
+  const program = `import { spawn } from "node:child_process";
+import { endGroup } from ${JSON.stringify(fileURLToPath(new URL("ending.ts", import.meta.url)))};
+const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30_000)"], { detached: true, stdio: ["ignore", "pipe", "pipe"] });
+const { emit } = child;
+child.emit = (name, ...rest) => (name === "close" ? false : emit.call(child, name, ...rest));
+await endGroup(child);
+console.log("let go");
+`;
+  const run = spawn(process.execPath, ["--input-type=module", "-e", program], { detached: true, stdio: ["ignore", "pipe", "pipe"], timeout: 10_000 });
+  let output = "";
+  run.stdout.on("data", (data) => void (output += data));
+  const code = await new Promise((resolve) => run.on("close", resolve));
+  assert.deepEqual([output, code], ["let go\n", 0]);
+});
+
 test("a command that already ended has nothing to end", async () => {
   const child = spawn(process.execPath, ["-e", ""], { detached: true, stdio: ["ignore", "pipe", "pipe"] });
   await new Promise((resolve) => child.on("close", resolve));

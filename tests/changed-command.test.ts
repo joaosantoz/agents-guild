@@ -15,7 +15,7 @@ const real = `test("real hc: biscuit", { skip: process.env.AGENTS_GUILD_WITHOUT_
 function repository(context: TestContext) {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), "agents-guild-changed-")));
   const started: ChildProcess[] = [];
-  // A test that reaches its limit leaves its command alive, and that would keep this file open and stop the ones after it.
+  // A test that reaches its limit still waits for its command, and that would keep this file open and stop the ones after it.
   context.after(async () => {
     await Promise.all(started.map(endGroup));
     rmSync(folder, { recursive: true });
@@ -49,6 +49,7 @@ function repository(context: TestContext) {
         clearInterval(look);
         child.kill("SIGTERM");
       }, 20);
+      look.unref();
       child.on("close", (code) => {
         clearInterval(look);
         resolve({ code, answer });
