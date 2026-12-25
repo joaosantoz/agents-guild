@@ -4,6 +4,7 @@ import type { InboxStore, UserCall } from "../../core/ports/inbox.ts";
 import { checkOfRun } from "./check-runs.ts";
 import { inTransaction } from "./rows.ts";
 import { shownRoom, threadOf } from "./threads.ts";
+import type { WaitingFor } from "../../core/ports/bot-orders.ts";
 import { offReasonOf } from "./sessions.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
@@ -21,6 +22,13 @@ export function createInboxStore(database: DatabaseSync, longestWaitMilliseconds
   const run = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).run(...values);
 
   const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
+
+  function waitingFor(bot: number): WaitingFor {
+    const row = database
+      .prepare("select count(distinct card_run.card) as cards, count(*) filter (where delivery.room is null and message.run is null) as messages, count(distinct delivery.room) as rooms from delivery join message on message.id = delivery.message left join card_run on card_run.id = message.run where delivery.bot = ? and delivery.state = 'waiting'")
+      .get(bot);
+    return { cards: Number(row?.["cards"]), messages: Number(row?.["messages"]), rooms: Number(row?.["rooms"]) };
+  }
 
   return {
     troubles: (nowMilliseconds) => ({
@@ -41,7 +49,7 @@ export function createInboxStore(database: DatabaseSync, longestWaitMilliseconds
         endedAtMilliseconds: Number(row["ended_ms"]),
       })),
       off: all("select id, off_reason, off_by, off_at_limit, off_at_choice, off_without_choice, coalesce((select created_ms from bot_order where bot_order.id = bot.off_by), (select max(ended_ms) from session where session.bot = bot.id), created_ms) as since from bot where (off_reason is not null or off_by is not null) and is_on = 0 and removed_ms is null and removing_ms is null order by id")
-        .map((row) => ({ bot: Number(row["id"]), reason: offReasonOf(row) ?? "opened too often", sinceMilliseconds: Number(row["since"]) })),
+        .map((row) => ({ bot: Number(row["id"]), reason: offReasonOf(row) ?? "opened too often", ...(row["off_by"] !== null && { waiting: waitingFor(Number(row["id"])) }), sinceMilliseconds: Number(row["since"]) })),
       pairs: all("select first_bot, second_bot, held_ms from pair_hold join bot as first on first.id = first_bot join bot as second on second.id = second_bot where released_ms is null and first.removed_ms is null and second.removed_ms is null order by pair_hold.id")
         .map((row) => ({ bot: Number(row["first_bot"]), other: Number(row["second_bot"]), sinceMilliseconds: Number(row["held_ms"]) })),
       longWaits: all("select id, bot, stuck_ms from delivery where ended_ms is null and state in ('waiting', 'sending') and stuck_ms <= ? order by bot, id", nowMilliseconds - longestWaitMilliseconds)

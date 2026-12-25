@@ -23,7 +23,7 @@ export type InboxLine =
   | PendingCheck
   | WaitLine
   | (Common & { readonly kind: "question"; readonly address: string; readonly isKnown: boolean; readonly limit?: { readonly untilMilliseconds: number | null; readonly hasEnded: boolean } })
-  | (Common & { readonly kind: "off"; readonly reason: SavedTroubles["off"][number]["reason"] })
+  | (Common & { readonly kind: "off"; } & Pick<SavedTroubles["off"][number], "reason" | "waiting">)
   | (Common & { readonly kind: "oldTerminal"; readonly address: string; readonly createdAtMilliseconds: number })
   | (Common & { readonly kind: "stopped"; readonly inDoubt: readonly number[]; readonly interrupted: readonly Ended[]; readonly box: HeldBox | null; readonly waiting: number })
   | (Common & { readonly kind: "failed"; readonly failures: readonly Ended[]; readonly lastFailureAtMilliseconds: number | null })
