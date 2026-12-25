@@ -188,7 +188,7 @@ test("real Claude Code: a command in the background appears until it ends, passe
   assert.equal(await sessions.turnOff(1), "turnedOff");
 });
 
-test("real Claude Code: the turn that the end of a command begins doesn't replace the answer", { skip, timeout: 60_000 }, async (context) => {
+test("real Claude Code: the turn that the end of a command begins doesn't replace the answer, and a message of several lines arrives without marks", { skip, timeout: 60_000 }, async (context) => {
   const { sessions, ready, send, textOf, entriesOf } = await claudeTeam(context);
   assert.deepEqual(await sessions.turnOn(1), { kind: "turnedOn" });
   const { conversation } = await send("one", "in the background: sleep 3");
@@ -197,6 +197,8 @@ test("real Claude Code: the turn that the end of a command begins doesn't replac
   const entries = await entriesOf(conversation);
   assert.deepEqual(entries.flatMap((entry) => (entry.kind === "reply" ? [entry.text] : [])), ["made-up answer", "the command ended"]);
   assert.deepEqual(turnOf(entries, "one"), { kind: "finished", answer: "made-up answer" });
+  await send("two", "line 1\nline 2");
+  assert.deepEqual((await entriesOf(conversation)).flatMap((entry) => (entry.kind === "received" ? [entry.text] : [])).at(-1), '<guild id="two" from="user">\nline 1\nline 2\n</guild>');
   assert.equal(await sessions.turnOff(1), "turnedOff");
 });
 

@@ -52,9 +52,9 @@ export function configure(session: Session, configuration: object): string {
   return path;
 }
 
-export async function run(context: TestContext, session: Session, configuration: object = {}) {
+export async function run(context: TestContext, session: Session, configuration: object = {}, program = `${root}server/main.ts`) {
   const path = configure(session, { port: await freePort(), ...configuration });
-  const child = spawn(process.execPath, [`${root}server/main.ts`, path], { env: { ...session.options.environment, FAKE_CODER_FOLDER: session.folder }, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(process.execPath, [program, path], { env: { ...session.options.environment, FAKE_CODER_FOLDER: session.folder }, stdio: ["ignore", "pipe", "pipe"] });
   const exited = once(child, "exit");
   let output = "";
   let log = "";
