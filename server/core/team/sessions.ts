@@ -272,10 +272,11 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     if (rest && rest.removingSinceMilliseconds !== null) store.removeBot(id, now());
   }
 
+  // After the first message the choice is over, so nothing could be confirmed.
   // The confirmation was for the first opening. If the bot wasn't ready then, the user may have opened the conversation elsewhere since.
   function unconfirmedOf({ id }: SessionBot): ChoiceRefusal | null {
     const last = sessions.lastConversation(id);
-    return last !== null && sessions.isChosen(id, last) && !sessions.wasReady(id, last) ? { kind: "confirmationNeeded" } : null;
+    return last !== null && sessions.isChosen(id, last) && !sessions.wasReady(id, last) && !sessions.wasUsed(id) ? { kind: "confirmationNeeded" } : null;
   }
 
   // Null also for a bot that is on, closing or gone, because turning it on says why.
@@ -300,7 +301,10 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     const isFirst = !sessions.wasUsed(id);
     const refusal = choice ? await choices.refusalOf(bot, choice) : unconfirmedOf(bot);
     if (refusal) return refusal;
-    return (await open(bot, program, choice && { conversation: choice.conversation, isChosen: choice.conversation !== null, isChoice: true, isFirst })) ?? { kind: "turnedOn" };
+    const problem = await open(bot, program, choice && { conversation: choice.conversation, isChosen: choice.conversation !== null, isChoice: true, isFirst });
+    // The reason says to the page that the user can choose again, also after a message.
+    if (problem?.kind === "conversationMissing") sessions.turnOff(id, "conversation not opened", now());
+    return problem ?? { kind: "turnedOn" };
   }
 
   async function turnOff(id: number): Promise<"turnedOff" | "notFound" | "beingRemoved"> {

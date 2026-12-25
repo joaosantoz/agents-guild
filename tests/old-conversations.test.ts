@@ -428,6 +428,22 @@ test("a chosen conversation whose file disappeared is never replaced alone, and 
   assert.deepEqual(commands()[1], ["--session-id", "conversation-1"]);
 });
 
+test("a bot that is off, whose chosen file disappeared after a message, says that the user can choose", async (context) => {
+  const { start: begin, files: kept, write } = await world(context);
+  const sessions = await begin();
+  await sessions.turnOn(1, confirmed(one));
+  write(deliveryIn(1));
+  await sessions.turnOff(1);
+  assert.equal(sessions.canChoose(1), false);
+  kept.clear();
+  for (const _ of ["first", "after another turn off"]) {
+    assert.deepEqual(await sessions.turnOn(1), { kind: "conversationMissing" });
+    assert.deepEqual([sessions.stateOf(1, null), sessions.canChoose(1), (await sessions.offerConversations(1)).kind], [{ kind: "off", reason: "conversation not opened" }, true, "offered"]);
+    await sessions.turnOff(1);
+  }
+  assert.deepEqual(await sessions.turnOn(1, confirmed(null)), { kind: "turnedOn" });
+});
+
 test("the server dies between saving the choice and opening it: the next one opens it once", async (context) => {
   const { start: begin, terminals, clock, commands } = await world(context);
   terminals.onOpen = () => new Promise<never>(() => undefined);
