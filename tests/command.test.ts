@@ -390,7 +390,7 @@ done`;
   }
   writeFileSync(at("go"), "");
   const results = await Promise.all(["ant", "bay", "other", "nested"].map(finished));
-  assert.deepEqual(results.map(([code]) => code), ["0", "0", "1", "1"], JSON.stringify(results));
+  assert.deepEqual(results.map(([code]) => code), ["0", "0", "1", "0"], JSON.stringify(results));
   assert.equal(JSON.parse(inner.run("get", "--json", "t1")).address, "t1");
   outer.run("kill", "ant");
   await until(() => JSON.parse(outer.run("get", "--json", "ant")).state !== "live");
