@@ -1210,7 +1210,7 @@ A message in doubt stays in doubt after its run ends. The user can cancel it the
 
 A bot with the permission `start cards` runs `team card start CARD --version V`, with `--check C` when the card has a [Check](#the-check-of-a-card). `team board show` prints both numbers. The card has to be in the project of the bot and already have a bot, which can be the one that starts it.
 
-No bot has this permission today. The route that gives it exists in the code, but the server doesn't register it until the page can ask the user to confirm. `manage the board` doesn't include it, and the reverse is also true. An update gives it to nobody, and a restored copy opens without it.
+No bot has this permission today. The route that gives it exists in the code, but the server doesn't register it until the page can ask the user to confirm. `manage the board` doesn't include it, and the reverse is also true. The first version that has it gives it to nobody. After that it stays through a restart and an update, and a restored copy opens without it. A bot that is being removed can't receive it.
 
 The start of a bot approves nothing. It moves the card to the end of Doing and saves the run and its message, in the transaction that also reads the permission, the approval, the Check and the limits. The run keeps which bot started it. The bot is the one of the terminal, never a name in the command.
 
@@ -1231,13 +1231,15 @@ These cards are refused, each with its reason:
 
 The limits come from the saved runs, so a restart changes nothing. If the clock goes back, the starts that are now in the future still count.
 
+`GET /api/board/bots/:id/permissions` tells the page what one bot may do: if it manages the board, if it starts cards, its open starts and those of the last 24 hours with their limits, the hour when the next one can begin if the day is full, and how many of the open ones wait or go on. The numbers come from `startLimitsOf`, the function that also refuses a start. The page asks when it needs them, so they aren't in the state that every open page receives. No command of a bot reads them.
+
 **A card that [waits for others](#cards-that-wait-for-others) can be started too.** It stays in its column, and the run keeps which bot started it. When the other cards are done, the server reads the permission, the approval, the limits and the place of the card again, without counting this run. If one of them would refuse the start now, or if the title, the details or "done when" changed after the start, the run is cancelled and its reason says why. The Check isn't read again, because only the user changes it. The user's own start doesn't have this second reading.
 
 **The bot that started a card receives one message from the app,** when the run ends in any way or when it needs the user, whichever comes first. A run that asked the user and ends later sends nothing more. The message has the key of the card, the name of its bot, how the run ended, the reason of the app if there is one, and the command that shows the card, or that the card was removed. The text that the other bot wrote stays on the card. The message is saved in the transaction that changes the run, and `starter_told_ms` in the run keeps a second one from being made. A bot that starts its own card isn't told. Neither is anyone about a run that a restored copy cancelled.
 
 The history of the card and its work bring which bot started the run, and `team board show` prints it.
 
-**Taking the permission back works at once.** One transaction deletes it and cancels the runs that the bot started and whose message still waits. Each of these cards goes back to where it was, as in Cancel. A message that may already be in a terminal goes on, and what the user started isn't touched. If `hc` refuses a message that was being sent at that moment, the message returns to the queue, and its run is cancelled before the queue sends anything else to that bot. The open pages are told. Removing the bot that has the permission does the same.
+**Taking the permission back works at once.** One transaction deletes it and cancels the runs that the bot started and whose message still waits. Each of these cards goes back to where it was, as in Cancel. A message that may already be in a terminal goes on, and what the user started isn't touched. If `hc` refuses a message that was being sent at that moment, the message returns to the queue, and its run is cancelled before the queue sends anything else to that bot. The answer says how many were cancelled and how many go on, read in the same transaction, and a second request changes nothing and says none. The open pages are told. Removing the bot that has the permission does the same.
 
 A question to the user in a comment doesn't stop a start, and stays in the Inbox.
 

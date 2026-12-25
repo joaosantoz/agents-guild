@@ -256,7 +256,7 @@ test("taking the permission back cancels what waits, and leaves what the bot rec
   started(1);
   arrive(started(3));
   startByUser(4);
-  assert.equal(team().board.setStarter(biscuit, false, 7), "changed");
+  assert.equal(team().board.setStarter(biscuit, false, 7).kind, "changed");
   assert.deepEqual([line("todo"), line("doing")], [[1, 2], [3, 4]]);
   assert.deepEqual(runs(), [[1, 1, 2, "cancelled"], [3, 1, 2, "open"], [4, 1, null, "open"]]);
   assert.deepEqual(rowsIn(path, "select state, reason from delivery where bot = 1 order by id"), [["cancelled", "the bot that started the card lost the permission"], ["arrived", null], ["waiting", null]]);
@@ -335,7 +335,7 @@ test("a start by the command and taking the permission back wake the queue", asy
   const changed = () => void (told.queue += 1);
   const command = createTeamCommand({ team: "/t/bin/team", store, sessions: open, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, rooms, terminals: world.terminals, processes: { parents: async (id) => [id] }, now: () => 1, queue: { whyWaits: world.queue().whyWaits, changed } });
   const page = createBoardPage({ team: "/t/bin/team", store: board, works, waits: { open: () => assert.fail() }, viewOf: () => assert.fail(), onMessage: changed, identityOf: () => null, command: { path: "/bin", limitMilliseconds: 1 }, pageStore: boardPage, projects: store.projects, botsOf: store.bots, now: () => 1 });
-  assert.equal(page.setStarter(1, biscuit, true), "changed");
+  assert.equal(page.setStarter(1, biscuit, true).kind, "changed");
   page.create({ project: 1, title: "Example", details: "", doneWhen: "", priority: null, cardKind: null, bot: maple, ideaOf: null });
   told.queue = 0;
   const start = (version: number) => command(process.pid, { kind: "startCard", card: "ONE-1", version, check: null });
@@ -343,7 +343,7 @@ test("a start by the command and taking the permission back wake the queue", asy
   page.change(key(1), 1, { kind: "approve" });
   told.queue = 0;
   assert.deepEqual([(await start(2)).kind, told.queue], ["cardStarted", 1]);
-  assert.deepEqual([page.setStarter(1, biscuit, false), told.queue], ["changed", 2]);
+  assert.deepEqual([page.setStarter(1, biscuit, false).kind, told.queue], ["changed", 2]);
 });
 
 test("removing the bot that has the permission cancels what it started and still waits", async (context) => {
@@ -383,7 +383,7 @@ test("the route of the permission asks for the token, needs a bot of the project
   const { team, clock, start, create, runs } = await place(context, { starters: [] });
   let told = 0;
   const { board } = team();
-  const page = { setStarter: (project: number, bot: number, isStarter: boolean) => (project === 1 && bot <= cedar ? ((told += 1), board.setStarter(bot, isStarter, clock.now)) : "notFound") };
+  const page = { setStarter: (project: number, bot: number, isStarter: boolean) => (project === 1 && bot <= cedar ? ((told += 1), board.setStarter(bot, isStarter, clock.now)) : ({ kind: "notFound" } as const)) };
   const token = "t".repeat(43);
   const origin = "http://127.0.0.1:4317";
   const server = await startServer({ port: 0, access: { allowedOrigins: [origin], token }, page: new Map(), routes: botStartRoutes(page), sockets: [], log: () => undefined });
@@ -398,9 +398,9 @@ test("the route of the permission asks for the token, needs a bot of the project
   const given = { project: 1, isStarter: true };
   assert.deepEqual([await ask("2", given, { Origin: origin }), await ask("2", given, { Authorization: `Bearer ${token}` }), told], [401, 403, 0]);
   assert.deepEqual([await ask("2", { project: 1 }), await ask("x", given), await ask("9", given), told], [400, 404, 404, 0]);
-  assert.equal(await ask("2", given), 204);
+  assert.equal(await ask("2", given), 200);
   assert.equal(start(create()).kind, "started");
-  assert.equal(await ask("2", { ...given, isStarter: false }), 204);
+  assert.equal(await ask("2", { ...given, isStarter: false }), 200);
   assert.deepEqual(runs(), [[1, 1, 2, "cancelled"]]);
   assert.doesNotMatch(readFileSync(new URL("../server/main.ts", import.meta.url), "utf8"), /botStartRoutes/);
 });

@@ -1,7 +1,7 @@
 import { reasonTexts } from "../ports/deliveries.ts";
 import type { StartToLetGo } from "../ports/runs.ts";
 import type { BoardStore, Card, CardKey, RunStart } from "../ports/board.ts";
-import { type BotStartView, type EndedRun, mostStartsInADay } from "../ports/bot-starts.ts";
+import { type BotStartView, type EndedRun, mostStartsInADay, type SavedStarts } from "../ports/bot-starts.ts";
 import { problemWithBot, valuesOf, written } from "./board.ts";
 import { stateOfWaited } from "./card-waits.ts";
 import { problemWithCheckAtStart } from "./run-start.ts";
@@ -53,11 +53,17 @@ function problemWithCard(view: BotStartView): BotStartRefusal | null {
   return failuresInARow(view.endedRuns) >= mostFailuresInARow ? { kind: "tooManyFailures" } : null;
 }
 
-// The starts are the newest first. One that is after now, because the clock went back, counts too.
-function problemWithLimits({ openStarts, lastStarts }: BotStartView, nowMilliseconds: number): BotStartRefusal | null {
-  if (openStarts >= mostOpenStarts) return { kind: "tooManyOpen" };
-  const endsAtMilliseconds = (lastStarts[mostStartsInADay - 1] ?? -Infinity) + day;
-  return endsAtMilliseconds > nowMilliseconds ? { kind: "tooManyInADay", endsAtMilliseconds } : null;
+// The page shows these numbers, and a start is refused by them. A start that is after now, because the clock went back, counts too.
+export function startLimitsOf({ openStarts, lastStarts }: SavedStarts, nowMilliseconds: number) {
+  const inADay = lastStarts.filter((startedAtMilliseconds) => startedAtMilliseconds + day > nowMilliseconds);
+  const oldest = inADay[mostStartsInADay - 1];
+  return { open: openStarts, mostOpen: mostOpenStarts, inADay: inADay.length, mostInADay: mostStartsInADay, nextStartAtMilliseconds: oldest === undefined ? null : oldest + day };
+}
+
+function problemWithLimits(starts: SavedStarts, nowMilliseconds: number): BotStartRefusal | null {
+  const { open, mostOpen, nextStartAtMilliseconds } = startLimitsOf(starts, nowMilliseconds);
+  if (open >= mostOpen) return { kind: "tooManyOpen" };
+  return nextStartAtMilliseconds === null ? null : { kind: "tooManyInADay", endsAtMilliseconds: nextStartAtMilliseconds };
 }
 
 const whyNot: Readonly<Partial<Record<BotStartRefusal["kind"], string>>> = {

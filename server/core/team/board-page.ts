@@ -1,8 +1,10 @@
 import type { ResultStore } from "../ports/results.ts";
 import type { BoardStore, Caller, Card, CardChange, CardKey, CardLine, LineKey } from "../ports/board.ts";
+import type { StarterChange } from "../ports/bot-starts.ts";
 import type { BoardPageStore } from "../ports/board-page.ts";
 import type { CheckRunner } from "../ports/checks.ts";
 import type { SavedWork, WorkStore } from "../ports/works.ts";
+import { startLimitsOf } from "./bot-starts.ts";
 import { createResults } from "./run-results.ts";
 import type { AnswerRequest } from "./run-results.ts";
 import type { CardWaits } from "./card-waits.ts";
@@ -125,7 +127,11 @@ export function createBoardPage({ store, team, works, waits, viewOf, onMessage, 
     putInEpic: (key: CardKey, epic: number | null) => board.putInEpic(user, key, epic),
     comment: (key: CardKey, text: string) => board.comment(user, key, text),
 
-    setStarter: (project: number, bot: number, isStarter: boolean): "changed" | "notFound" => (botsOf(project).some(({ id }) => id === bot) ? toldQueue(store.setStarter(bot, isStarter, now())) : "notFound"),
+    setStarter: (project: number, bot: number, isStarter: boolean): StarterChange => (botsOf(project).some(({ id }) => id === bot) ? toldQueue(store.setStarter(bot, isStarter, now())) : { kind: "notFound" }),
+    permissions: (bot: number) => {
+      const saved = store.permissions(bot);
+      return saved && { isManager: saved.isManager, isStarter: saved.isStarter, starts: { ...startLimitsOf(saved, now()), waiting: saved.waiting, running: saved.openStarts - saved.waiting } };
+    },
     setManager: (project: number, bot: number, isManager: boolean): "changed" | "notFound" => (botsOf(project).some(({ id }) => id === bot) ? store.setManager(bot, isManager, now()) : "notFound"),
   };
 }
