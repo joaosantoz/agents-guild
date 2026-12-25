@@ -769,7 +769,7 @@ Droid and Devin: not tested. [Gate G2](plan.md#g2-messages-survive-a-stop-of-the
 
 A card that the app starts gets [its result](#the-result-of-a-run) from a command that the bot runs. The result may count only if the turn in which the command ran ends well, and that turn can be one that the server didn't begin: a bot that leaves its tests running gives the result in the turn that the end of the tests begins. For about 2 seconds after a turn ends, its delivery is also still open while another turn may be running. So neither the open delivery nor the time says which turn it was.
 
-The command therefore prints a receipt, `guild-receipt-` and 32 random hexadecimal digits, and Claude Code writes the output of its tools in the conversation. The server looks for that receipt and reads on until the end of the turn. The core already gives the receipt, but bots have no command for it yet.
+The command therefore prints a receipt, `guild-receipt-` and 32 random hexadecimal digits, and Claude Code writes the output of its tools in the conversation. The server looks for that receipt and reads on until the end of the turn.
 
 - **Only the output of a tool counts,** in the exact form. The receipt is the only part of the output that leaves the reader, and the page doesn't receive it.
 - **The first one decides.** A bot can print the same receipt again later, in a turn that says nothing about the result.
@@ -1049,7 +1049,7 @@ An epic is a name that groups cards of one project. It has no order, bot or prio
 
 ### Runs
 
-A run is the work of one bot on a card, from the moment when the user starts it until it ends. It is a row of `card_run`, and each message that the app sends for it has its number in `message.run`. The server has the rules below, but no command or route starts a card yet.
+A run is the work of one bot on a card, from the moment when the user starts it until it ends. It is a row of `card_run`, and each message that the app sends for it has its number in `message.run`.
 
 A run is `open` or `needs user` until it ends as `done`, `not finished`, `failed`, `interrupted` or `cancelled`. The database accepts one run without an end for each card. Whether the bot has the message already comes from the delivery, so it isn't saved in the run.
 
@@ -1139,6 +1139,28 @@ When the turn of the last message of an open run ends well and no result waits, 
 - After the user answers, the bot can get one more reminder.
 - A reminder that still waits in the queue is cancelled if the bot asks the user something.
 - After a start, the server waits 30 s before the first look. If the session of the turn has ended, the reminder goes without the other waits, and the queue keeps it until the bot is on.
+
+### What the page sees of a run
+
+The answer with an open card has `work`, the last run of the card that the user didn't cancel or start again, and each line of the board has a short form of it. `core/team/run-work.ts` works it out at each read from the run, its last message and the [open works](#work-in-the-background) of the bot. Nothing of this is saved. `contract/work.ts` has the fields. In every state, `delivery` is the last message that the run sent to the bot.
+
+| While the run is open | When |
+| --- | --- |
+| `waitsForBot`, `answerWaits`, `reminderWaits` | the last message waits in the queue |
+| `notConfirmed` | the last message is in doubt |
+| `working` | the bot has it. The time counts from the last message of the user, so a reminder doesn't start it again |
+| `inBackground` | the turn ended, and works of the run still run |
+| `needsUser` | the user has to answer. `hasNewerResult` says that an answer would be refused now |
+
+After the end it is `done`, `notFinished`, `failed`, `interrupted`, `cancelledByCopy` or `closedByMove`. The last one keeps the question that the user closed by taking the card out of Doing.
+
+The page reads the board again when its mark in the state changes. The mark counts the writes, including a result that is saved or dropped, and has the state and the works of each open run, because a work in the background can end without a write.
+
+The page starts, cancels and answers with three routes under `/api/board/:project/cards/:number`, only with the token and the origin of the page: `start`, `cancel` and `answer`. The identifier of `start` and `answer` has to be a UUID, and any other is a 400.
+
+A bot gives its result with `team card result CARD --run RUN`. The request takes [the same way as a message](#how-a-bot-writes-to-another). A refusal never says the number of the run, because the bot could then use a run that it didn't receive. If the answer of the server is lost, the bot can run the command again, since the last result of the turn is the one that counts.
+
+The question that removes a bot lists its cards with an open run, at most five. It reads the board before it opens, and says so when it can't.
 
 ### The order of the history
 

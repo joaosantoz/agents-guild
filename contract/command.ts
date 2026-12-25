@@ -4,12 +4,17 @@ import type { RoomAction, RoomAnswer } from "./room-command.ts";
 
 export const commandPath = "/command";
 
+export type CommandResultKind = "done" | "not finished" | "needs user";
+
+export type ResultAction = { readonly kind: "giveResult"; readonly card: string; readonly run: number; readonly result: CommandResultKind; readonly text: string };
+
 export type CommandAction =
   | { readonly kind: "bots" }
   | { readonly kind: "message"; readonly to: readonly string[]; readonly text: string }
   | { readonly kind: "list" }
   | { readonly kind: "cancel"; readonly message: number }
   | BoardAction
+  | ResultAction
   | NoteAction
   | RoomAction;
 
@@ -44,6 +49,7 @@ export type CommandAnswer =
   | { readonly kind: "messages"; readonly messages: readonly CommandMessage[] }
   | { readonly kind: "cancelled"; readonly bots: readonly string[] }
   | { readonly kind: "refused"; readonly reason: string }
+  | { readonly kind: "resultSaved"; readonly receipt: string }
   | BoardAnswer
   | NoteAnswer
   | RoomAnswer;

@@ -149,7 +149,7 @@ test("each wrong request about an epic has its answer, and writes nothing", asyn
   ];
   const before = await list();
   assert.deepEqual(await Promise.all(asked.map(([path, body]) => statusOf(`board/${path}`, body))), asked.map(([, , status]) => status));
-  assert.deepEqual(await list(), before);
+  assert.deepEqual({ ...(await list()), nowMilliseconds: before.nowMilliseconds }, before);
 });
 
 test("every write of the store, from the page or from a command, says that the board changed, and a read doesn't", () => {
