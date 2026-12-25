@@ -26,6 +26,9 @@ type Drag = {
   hand: Point;
   samples: readonly Sample[];
   columns: readonly ColumnBox[];
+  // Where the columns are seen, and where the page that scrolls is.
+  area: Box;
+  page: Box;
   spot: Spot | null;
 };
 
@@ -189,11 +192,14 @@ export function useCardDrag({ area, outline, list, canBegin, send }: Options) {
 
   function look(now: Drag): void {
     const [left, top] = [now.hand.x - now.grip.x, now.hand.y - now.grip.y];
-    const spot = isIn(now.hand, { left: 0, top: 0, right: innerWidth, bottom: innerHeight }) ? spotOf(now.columns, areaBox(), now.held, { x: left + now.width / 2, y: top + now.held.height / 2 }) : null;
+    const spot = isIn(now.hand, { left: 0, top: 0, right: innerWidth, bottom: innerHeight }) ? spotOf(now.columns, now.area, now.held, { x: left + now.width / 2, y: top + now.held.height / 2 }) : null;
     if (isSameSpot(spot, now.spot)) return;
     const wasIn = now.spot?.place ?? null;
     now.spot = spot;
-    if (wasIn !== (spot?.place ?? null)) markTarget(spot && spot.place !== now.held.from ? spot.place : null, now.held.height + 8);
+    const isElsewhere = wasIn !== (spot?.place ?? null);
+    if (isElsewhere) markTarget(spot && spot.place !== now.held.from ? spot.place : null, now.held.height + 8);
+    // The column that receives the card grows, and the area with it.
+    if (isElsewhere) now.area = areaBox();
     makeRoom(now);
     showOutline(now, wasIn);
   }
@@ -242,9 +248,7 @@ export function useCardDrag({ area, outline, list, canBegin, send }: Options) {
     }
 
     return {
-      look: ({ hand: { x, y }, scroller }: Drag): void => {
-        const around = areaBox();
-        const page = scroller === document.scrollingElement ? { left: 0, right: innerWidth, top: 0, bottom: innerHeight } : scroller.getBoundingClientRect();
+      look: ({ hand: { x, y }, area: around, page }: Drag): void => {
         const next = { across: y >= around.top && y <= around.bottom ? edgeOf(x, around.left, around.right) : 0, along: x >= page.left && x <= page.right ? edgeOf(y, page.top, page.bottom) : 0 };
         if (next.across !== side.across || next.along !== side.along) since = last = performance.now();
         side = next;
@@ -260,6 +264,7 @@ export function useCardDrag({ area, outline, list, canBegin, send }: Options) {
     const again = (): void => {
       if (!drag) return;
       drag.columns = measure();
+      drag.area = areaBox();
       const before = drag.spot;
       look(drag);
       if (drag.spot === before) makeRoom(drag);
@@ -283,17 +288,20 @@ export function useCardDrag({ area, outline, list, canBegin, send }: Options) {
     const from = seen ?? { left, top };
     // A card on its way is taken where it is seen now, and one in its place where it was pressed.
     const taken = seen ? { x: event.clientX, y: event.clientY } : pressed;
+    const scroller = scrollerOf(around);
     frozen.value = current;
     drag = {
       held: { number, from: card.place, height },
       version: card.version,
       grip: { x: taken.x - from.left, y: taken.y - from.top },
       width,
-      scroller: scrollerOf(around),
+      scroller,
       pointer: event.pointerId,
       hand: { x: event.clientX, y: event.clientY },
       samples: [],
       columns: measure(),
+      area: areaBox(),
+      page: scroller === document.scrollingElement ? { left: 0, right: innerWidth, top: 0, bottom: innerHeight } : scroller.getBoundingClientRect(),
       spot: null,
     };
     landingOf = null;
