@@ -12,7 +12,9 @@ export type SaidView = { readonly lastMessage: SaidMessage | null; readonly unse
 
 export type SaidByBots = {
   readonly viewOf: (bot: number) => SaidView;
-  readonly heard: (bot: number, news: News & { readonly isAnotherConversation: boolean }) => boolean;
+  readonly heard: (bot: number, news: News & { readonly conversation: string }) => boolean;
+  // The conversation can't be followed anymore, so what the bot said before may be old.
+  readonly lost: (bot: number) => boolean;
   readonly save: (bot: number) => void;
   readonly see: (bot: number, answerAtMilliseconds: number) => void;
 };
@@ -58,22 +60,32 @@ export function createSaid({ store, sentWith }: SaidOptions): SaidByBots {
     unsaved.delete(bot);
   }
 
+  // An answer is saved at once. A message in the middle of a turn waits for the next save of the position.
+  function keep(bot: number, before: Said, next: Said): boolean {
+    if (JSON.stringify(next) === JSON.stringify(before)) return false;
+    known.set(bot, next);
+    unsaved.add(bot);
+    if (next.answer?.entry !== before.answer?.entry || !next.message) save(bot);
+    return true;
+  }
+
   return {
     viewOf: (bot) => {
       const { message, answer, seenAtMilliseconds } = known.get(bot) ?? nothing;
-      return { lastMessage: message, unseenAnswer: answer && answer.atMilliseconds > seenAtMilliseconds ? answer : null };
+      const isUnseen = answer !== null && answer.atMilliseconds > seenAtMilliseconds;
+      return { lastMessage: message, unseenAnswer: isUnseen ? { entry: answer.entry, atMilliseconds: answer.atMilliseconds } : null };
     },
 
-    // An answer is saved at once. A message in the middle of a turn waits for the next save of the position.
-    heard: (bot, { written, answer, isAnotherConversation }) => {
+    heard: (bot, { written, answer, conversation }) => {
       const before = known.get(bot) ?? nothing;
       const message = written.flatMap((one) => messagesIn(bot, one)).at(-1) ?? before.message;
-      const next = { ...before, message, answer: answer ?? (isAnotherConversation ? null : before.answer) };
-      if (JSON.stringify(next) === JSON.stringify(before)) return false;
-      known.set(bot, next);
-      unsaved.add(bot);
-      if (next.answer?.entry !== before.answer?.entry) save(bot);
-      return true;
+      const answerBefore = before.answer?.conversation === conversation ? before.answer : null;
+      return keep(bot, before, { ...before, message, answer: answer ? { ...answer, conversation } : answerBefore });
+    },
+
+    lost: (bot) => {
+      const before = known.get(bot) ?? nothing;
+      return keep(bot, before, { ...before, message: null, answer: null });
     },
 
     save,

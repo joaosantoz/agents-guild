@@ -210,7 +210,7 @@ test("the last message has its author, and a text of the app or of a room doesn'
   const said = createSaid({ store: team.said, sentWith: (_bot, marks) => marks.map((mark) => ({ mark, kind: "message", text: `text ${mark}`, parts: null, ...(sent.get(mark) as object) })) as never });
   const hear = (mark: string) => {
     const place = mark === "r" ? "room" : "from";
-    said.heard(1, { written: [{ kind: "received", atMilliseconds: 1, text: `<guild id="${mark}" ${place}="x">\n${mark === "g" ? goOnText : `text ${mark}`}\n</guild>` }], answer: null, isAnotherConversation: false });
+    said.heard(1, { written: [{ kind: "received", atMilliseconds: 1, text: `<guild id="${mark}" ${place}="x">\n${mark === "g" ? goOnText : `text ${mark}`}\n</guild>` }], answer: null, conversation: "one" });
     return said.viewOf(1).lastMessage;
   };
   assert.deepEqual(hear("b"), { author: { kind: "bot", bot: 2, name: "pebble" }, atMilliseconds: 1, text: "text b" });
@@ -222,8 +222,8 @@ test("the last message has its author, and a text of the app or of a room doesn'
 test("another conversation takes the answer not seen away, and keeps the last message", async (context) => {
   const { team } = await world(context);
   const said = createSaid({ store: team.said, sentWith: () => [] });
-  said.heard(1, { written: [{ kind: "reply", atMilliseconds: 5, text: "done" }], answer: { entry: "r", atMilliseconds: 5 }, isAnotherConversation: false });
-  said.heard(1, { written: [], answer: null, isAnotherConversation: true });
+  said.heard(1, { written: [{ kind: "reply", atMilliseconds: 5, text: "done" }], answer: { entry: "r", atMilliseconds: 5 }, conversation: "one" });
+  said.heard(1, { written: [], answer: null, conversation: "two" });
   assert.deepEqual(said.viewOf(1), { lastMessage: { author: { kind: "self" }, atMilliseconds: 5, text: "done" }, unseenAnswer: null });
 });
 
@@ -234,6 +234,87 @@ async function eventually(what: string, isTrue: () => boolean): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 2));
   }
 }
+
+test("a conversation that can't be followed anymore leaves no old message and no mark, also after a restart", async (context) => {
+  const { start, begin, add, team, reopen } = await world(context);
+  const live = start();
+  const session = await begin(live, "one");
+  add("one", reply("old answer", 6));
+  await live.look();
+  assert.ok(live.said.viewOf(1).unseenAnswer);
+  const told = live.changes();
+  add("three", typed("in the terminal"));
+  add("two", typed("from the page"));
+  team.sessions.saveConversation(session, "two", Date.now() + 60_000);
+  await live.look();
+  assert.deepEqual([live.said.viewOf(1), live.step()], [{ lastMessage: null, unseenAnswer: null }, { kind: "notKnown" }]);
+  assert.ok(live.changes() > told);
+  add("two", reply("new answer", 8));
+  await live.look();
+  assert.deepEqual((await reopen()).said.viewOf(1), { lastMessage: null, unseenAnswer: null });
+});
+
+test("a bot that opens in another conversation loses the mark, and in the same one keeps it", async (context) => {
+  const { start, begin, add, team, clock } = await world(context);
+  const live = start();
+  const open = async (conversation: string) => {
+    team.sessions.end(team.sessions.bot(1)?.session?.id ?? 0, clock.now, null);
+    await begin(live, conversation);
+    await live.look();
+    return live.said.viewOf(1);
+  };
+  await begin(live, "one");
+  add("one", reply("answer", 6));
+  await live.look();
+  assert.equal((await open("one")).unseenAnswer?.entry, "reply-6/0");
+  add("two", { type: "progress" });
+  const { lastMessage, unseenAnswer } = await open("two");
+  assert.deepEqual([lastMessage?.text, unseenAnswer], ["answer", null]);
+});
+
+test("a message that was lost stays lost after a restart, also when there was no answer", async (context) => {
+  const { team } = await world(context);
+  const open = () => createSaid({ store: team.said, sentWith: () => [] });
+  const said = open();
+  said.heard(1, { written: [{ kind: "reply", atMilliseconds: 5, text: "half" }], answer: null, conversation: "one" });
+  said.save(1);
+  assert.equal(open().viewOf(1).lastMessage?.text, "half");
+  assert.deepEqual([said.lost(1), said.lost(1)], [true, false]);
+  assert.equal(open().viewOf(1).lastMessage, null);
+});
+
+test("after a /clear the step of the old conversation isn't the one of the new", async (context) => {
+  const { start, begin, add, team } = await world(context);
+  const live = start();
+  const session = await begin(live, "one");
+  add("one", typed("go"), started("a", "Bash"));
+  await live.look();
+  add("two", { type: "progress" });
+  team.sessions.saveConversation(session, "two", Date.now() + 60_000);
+  await live.look();
+  assert.deepEqual(live.step(), { kind: "notKnown" });
+});
+
+test("the last message is saved before the position, so a failure between the two loses nothing", async (context) => {
+  const { start, begin, add, team, clock, path } = await world(context);
+  const live = start();
+  await begin(live, "one");
+  add("one", typed("remember this"));
+  await live.look();
+  clock.now += 30_000;
+  context.mock.method(team.background, "save", () => assert.fail("disk I/O error"));
+  add("one", { type: "progress" });
+  await live.look();
+  assert.deepEqual(rowsIn(path, "select text from said where bot = 1"), [["remember this"]]);
+});
+
+test("the database keeps the latest time that was seen", async (context) => {
+  const { team } = await world(context);
+  team.said.save(1, { message: null, answer: { entry: "a", atMilliseconds: 9, conversation: "one" } });
+  team.said.see(1, 9);
+  team.said.see(1, 5);
+  assert.equal(team.said.all().get(1)?.seenAtMilliseconds, 9);
+});
 
 test("a turn is read each second while it runs and 3 seconds more, and nothing is told when no step changed", async (context) => {
   const { start, begin, add, clock, working, timers } = await world(context);
@@ -252,13 +333,19 @@ test("a turn is read each second while it runs and 3 seconds more, and nothing i
   add("one", typed("go"), started("a", "Bash"));
   await second();
   assert.deepEqual(live.step(), { kind: "step", doing: "command" });
+  const before = live.changes();
+  add("one", started("b", "Read"));
+  await second();
+  assert.deepEqual([live.step(), live.changes()], [{ kind: "step", doing: "reading" }, before + 1]);
+  add("one", result("b"), started("c", "Bash"));
+  await second();
   const told = live.changes();
   await second();
   live.follower.terminalsChanged();
   assert.equal(live.changes(), told);
   working.clear();
   live.follower.terminalsChanged();
-  add("one", result("a"), reply("done"));
+  add("one", result("a"), result("c"), reply("done"));
   await second();
   assert.equal(live.said.viewOf(1).lastMessage?.text, "done");
   await second();
@@ -294,9 +381,9 @@ test("an old database opens with nothing not seen and no last message, and an an
   context.after(team.close);
   const said = createSaid({ store: team.said, sentWith: () => [] });
   assert.deepEqual(said.viewOf(1), { lastMessage: null, unseenAnswer: null });
-  said.heard(1, { written: [], answer: { entry: "old", atMilliseconds: Date.now() - 60_000 }, isAnotherConversation: false });
+  said.heard(1, { written: [], answer: { entry: "old", atMilliseconds: Date.now() - 60_000 }, conversation: "one" });
   assert.equal(said.viewOf(1).unseenAnswer, null);
-  said.heard(1, { written: [], answer: { entry: "new", atMilliseconds: Date.now() + 60_000 }, isAnotherConversation: false });
+  said.heard(1, { written: [], answer: { entry: "new", atMilliseconds: Date.now() + 60_000 }, conversation: "one" });
   assert.equal(said.viewOf(1).unseenAnswer?.entry, "new");
 });
 

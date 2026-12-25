@@ -963,7 +963,9 @@ While the agent works, and for 3 seconds after, the server looks at its file eve
 
 **The last message** is the beginning of the last text of the user, of the bot or of another bot, in one line of up to 200 characters, without control characters or characters that change the direction. Messages of the app, commands of the terminal and texts received from a room don't count. It is saved in `said`, with the position of the reading or with a new answer.
 
-**An answer not seen** is the last one that ended a turn well, until the page shows it. The page then sends its time to `POST /api/team/bots/ID/seen`. The server keeps the latest time, and never one after the last answer, so a late request brings no mark back and a wrong one hides no future answer. Another conversation takes the mark away, because the page can't show that answer anymore.
+**An answer not seen** is the last one that ended a turn well, until the page shows it. The page then sends its time to `POST /api/team/bots/ID/seen`. The server keeps the latest time, and never one after the last answer, so a late request brings no mark back and a wrong one hides no future answer. The answer is saved with its conversation. Another one takes the mark away, because the page can't show that answer anymore.
+
+When [the conversation can't be followed](#work-in-the-background) until the bot opens again, the server forgets the last message and the mark, because both could be old.
 
 A database from before this table opens with every old answer seen and no last message until something new is written. A restored copy forgets both.
 
@@ -1591,6 +1593,7 @@ erDiagram
     int at_ms
     text answer "the id in the conversation"
     int answer_ms
+    text answer_conversation
     int seen_ms "the latest answer that the page showed"
   }
   BACKGROUND {

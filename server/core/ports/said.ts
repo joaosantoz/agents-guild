@@ -6,7 +6,7 @@ export type SaidMessage = {
   readonly text: string;
 };
 
-export type Said = { readonly message: SaidMessage | null; readonly answer: Answer | null; readonly seenAtMilliseconds: number };
+export type Said = { readonly message: SaidMessage | null; readonly answer: (Answer & { readonly conversation: string }) | null; readonly seenAtMilliseconds: number };
 
 export interface SaidStore {
   all(): ReadonlyMap<number, Said>;

@@ -149,7 +149,8 @@ export function followBackground({ store, programs, said, working = () => new Se
       const others = reading ? (await files.createdAfter(session.folder, session.provenAtMilliseconds)).filter(({ conversation }) => conversation !== session.conversation) : [];
       const rest = reading && (await restIn(session, reading, known.rest));
       if (isStopped) return null;
-      if (read && said?.heard(session.bot, { ...read, isAnotherConversation: read.reading.conversation !== known.reading?.conversation })) onChange();
+      const hasNews = read ? said?.heard(session.bot, { ...read, conversation: read.reading.conversation }) : said?.lost(session.bot);
+      if (hasNews) onChange();
       const next = { ...known, reading, rest, view: reading && !others.length ? viewOfWorks(reading.works) : notKnown };
       keep(session.bot, next);
       const saved = { ...saveWhenNeeded(session.bot, next), isFailing: false };
