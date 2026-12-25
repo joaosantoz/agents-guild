@@ -73,6 +73,8 @@ export interface Store extends CategoryStore {
   renameBot(id: number, name: string): "renamed" | "invalidName" | "nameOfUser" | "nameTaken" | "notFound";
   describeBot(id: number, description: string): "described" | "descriptionTooLong" | "notFound";
   chooseLook(id: number, version: number, look: ChosenLook): { readonly kind: "chosen"; readonly version: number } | { readonly kind: "lookChanged" | "notFound" };
+  // Also of a removed bot, because its messages stay in the rooms.
+  folderOf(bot: number): string | null;
   removeBot(id: number, nowMilliseconds: number): "removed" | "sending" | "notFound";
   saveMessage(message: NewMessage, nowMilliseconds: number): SavedMessage;
   messagesOf(session: number, limit: number): readonly BotMessage[];
