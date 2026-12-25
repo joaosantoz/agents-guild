@@ -27,17 +27,19 @@ export type Moment = {
   // The user has text selected here, or scrolls.
   readonly isReading: boolean;
   readonly isSentByHand: boolean;
+  // The box of a permission is in the conversation, or was there until this change. Its buttons never leave their place.
+  readonly hasPermission: boolean;
 };
 
-export function riseOf(news: readonly Item[], { way, isAtEnd, isSettled, isReading, isSentByHand }: Moment): Rise {
+export function riseOf(news: readonly Item[], { way, isAtEnd, isSettled, isReading, isSentByHand, hasPermission }: Moment): Rise {
   const [item, second] = news;
-  if (!item || second || !isAtEnd || !isSettled || isReading || item.by === "app") return still;
+  if (!item || second || !isAtEnd || !isSettled || isReading || hasPermission || item.by === "app") return still;
   if (item.by === "user") return isSentByHand ? { way, seconds: ofUser, fades: false } : still;
   return { way, seconds: ofBot, fades: true };
 }
 
-export function riseOfQuestion({ way, isAtEnd, isSettled, isReading }: Moment, tookPlaceOfPermission: boolean): Rise {
-  return isAtEnd && isSettled && !isReading && !tookPlaceOfPermission ? { way, seconds: ofQuestion, fades: false } : still;
+export function riseOfQuestion({ way, isAtEnd, isSettled, isReading, hasPermission }: Moment): Rise {
+  return isAtEnd && isSettled && !isReading && !hasPermission ? { way, seconds: ofQuestion, fades: false } : still;
 }
 
 // The box of a question that comes with a message only moves with it. The message is the one that fades.

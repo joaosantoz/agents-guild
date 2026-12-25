@@ -15,7 +15,8 @@ type Press = { readonly request: string; readonly input: string; readonly decisi
 
 // The requests are made here, so that each case can be shown at once. The server has its own tests of what it accepts.
 async function withPermissions(page: Page, team: Team) {
-  const bot = await team.bot(await team.project("website", "WEB"), "maple");
+  const project = await team.project("website", "WEB");
+  const bot = await team.bot(project, "maple");
   const presses: Press[] = [];
   const commands = new Map<string, PermissionContent>();
   let permissions: BotPermissions = { place: "here", open: null, last: null };
@@ -49,6 +50,7 @@ async function withPermissions(page: Page, team: Team) {
   await openRow(page, "maple");
   await expect(conversationOf(page, "maple")).toBeVisible();
   return {
+    writeToBot: (text: string) => team.writeToBot(project, bot, text),
     presses,
     show: (next: Partial<BotPermissions>, ...contents: readonly PermissionContent[]) => {
       commands.clear();
@@ -218,4 +220,67 @@ test("the list and the Inbox lead to the box, and never have the command", async
   await inbox(page).getByRole("button", { name: /^Read and answer/ }).click();
   await expect(page.getByRole("heading", { name: "maple asks to run a command" })).toBeFocused();
   expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href, document.title]))).not.toContain("secret-name");
+});
+
+// The top of the button in each frame, from now on, and whether the mouse is still over it.
+async function watchAllow(page: Page): Promise<() => Promise<readonly { readonly top: number; readonly isUnderMouse: boolean }[]>> {
+  await page.evaluate(() => {
+    const seen: object[] = [];
+    Object.assign(window, { seen });
+    const look = () => {
+      const button = [...document.querySelectorAll(".conversation section.permission button")].find(({ textContent }) => textContent?.trim() === "Allow once");
+      if (button) seen.push({ top: Math.round(button.getBoundingClientRect().top), isUnderMouse: button.matches(":hover") });
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  return () => page.evaluate(() => (window as unknown as { readonly seen: { top: number; isUnderMouse: boolean }[] }).seen.splice(0));
+}
+
+// Longer than the time in which a conversation that was just opened appears without movement.
+const settling = 2800;
+
+test("a message that arrives over an open permission never takes its button from under the mouse", async ({ page, team }) => {
+  const { show, writeToBot } = await withPermissions(page, team);
+  team.willAnswer("maple", { result: "done", text: "one", waitsFor: "go" });
+  await writeToBot("Paint the button");
+  await expect(conversationOf(page, "maple").getByRole("article")).toHaveCount(1);
+  await page.waitForTimeout(settling);
+  show({ open: openOf(one) }, contentOf(one, "touch one"));
+  await expect(allow(page)).toBeEnabled();
+  await allow(page).hover();
+  const seen = await watchAllow(page);
+  team.goOn("go");
+  await expect(conversationOf(page, "maple")).toContainText("I gave the result.");
+  await page.waitForTimeout(700);
+  const frames = await seen();
+  expect(frames.length).toBeGreaterThan(0);
+  expect(new Set(frames.map(({ top }) => top)).size).toBe(1);
+  expect(frames.every(({ isUnderMouse }) => isUnderMouse)).toBe(true);
+});
+
+test("a permission that opens while a message moves is in its place at once", async ({ page, team }) => {
+  const { show, writeToBot } = await withPermissions(page, team);
+  team.willAnswer("maple", { result: "done", text: "one", waitsFor: "go" });
+  await writeToBot("Paint the button");
+  await expect(conversationOf(page, "maple").getByRole("article")).toHaveCount(1);
+  await page.waitForTimeout(settling);
+  const seen = await watchAllow(page);
+  // The permission opens as soon as the movement begins.
+  await page.evaluate(() => {
+    const talk = document.querySelector<HTMLElement>(".talk");
+    const look = new MutationObserver(() => {
+      if (!talk?.style.transform) return;
+      look.disconnect();
+      Object.assign(window, { hasMoved: true });
+    });
+    if (talk) look.observe(talk, { attributes: true, attributeFilter: ["style"] });
+  });
+  team.goOn("go");
+  await page.waitForFunction(() => (window as unknown as { readonly hasMoved?: boolean }).hasMoved);
+  show({ open: openOf(one) }, contentOf(one, "touch one"));
+  await expect(allow(page)).toBeEnabled();
+  await page.waitForTimeout(700);
+  expect(await page.locator(".talk").evaluate((talk) => talk.style.transform)).toBe("");
+  expect(new Set((await seen()).map(({ top }) => top)).size).toBe(1);
 });

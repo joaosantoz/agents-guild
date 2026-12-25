@@ -18,6 +18,7 @@ type Options = {
 const settling = 2500;
 const scrolling = 200;
 const news = ".said, .waitingOne, .asks";
+const openPermission = "section.permission";
 const keysOf = (all: readonly Item[]) => all.map(({ key }) => key);
 const isQuestion = (one: HTMLElement): boolean => one.matches(".asks");
 
@@ -44,6 +45,11 @@ export function useArrivals({ area, items, place, question = () => "", isConnect
   const selects = (): void => {
     if (isSelecting()) riser.finish();
   };
+  // The scroll bar and the keys leave no other sign. What the page scrolls by itself ends at the end.
+  const leavesEnd = ({ currentTarget }: Event): void => {
+    const { scrollHeight, scrollTop, clientHeight } = currentTarget as HTMLElement;
+    if (scrollHeight - scrollTop - clientHeight > 1) scrolls();
+  };
   const seen = (): void => {
     if (document.visibilityState === "visible") unsettle();
   };
@@ -52,6 +58,7 @@ export function useArrivals({ area, items, place, question = () => "", isConnect
   onActivated(unsettle);
   onMounted(() => {
     for (const name of ["wheel", "touchmove"] as const) area.value?.addEventListener(name, scrolls, { passive: true });
+    area.value?.addEventListener("scroll", leavesEnd, { passive: true });
     document.addEventListener("selectionchange", selects);
     document.addEventListener("visibilitychange", seen);
   });
@@ -72,12 +79,15 @@ export function useArrivals({ area, items, place, question = () => "", isConnect
     const before = new Set(element.querySelectorAll<HTMLElement>(news));
     const above = [...before].at(-1);
     const top = above?.getBoundingClientRect().top ?? 0;
-    const hadPermission = element.querySelector(".permission") !== null;
+    const hadPermission = element.querySelector(openPermission) !== null;
     const isSentByHand = added.some(({ by }) => by === "user") && takeSending();
-    const moment = { way: wayOf(true), isAtEnd: isAtEnd(), isSettled: wasThere && isConnected() && performance.now() > settledAt, isReading: isSelecting() || performance.now() - scrolledAt < scrolling, isSentByHand };
+    const beforeDrawing = { way: wayOf(true), isAtEnd: isAtEnd(), isSettled: wasThere && isConnected() && performance.now() > settledAt, isReading: isSelecting() || performance.now() - scrolledAt < scrolling, isSentByHand };
     await nextTick();
+    const hasNow = element.querySelector(openPermission) !== null;
+    if (hasNow) riser.finish();
+    const moment = { ...beforeDrawing, hasPermission: hadPermission || hasNow };
     const fresh = [...element.querySelectorAll<HTMLElement>(news)].filter((one) => !before.has(one));
-    const rise: Rise = fresh.some(isQuestion) && !added.length ? riseOfQuestion(moment, hadPermission) : riseOf(added, moment);
+    const rise: Rise = fresh.some(isQuestion) && !added.length ? riseOfQuestion(moment) : riseOf(added, moment);
     const shown = shownOf(fresh, isQuestion);
     if (!shown || rise.way === "still") return;
     toEnd();

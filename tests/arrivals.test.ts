@@ -5,7 +5,7 @@ import { createMover } from "../web/motion/mover.ts";
 
 const isQuestion = (one: string) => one === "box";
 const item = (key: string, by: Item["by"] = "bot"): Item => ({ key, by });
-const now: Moment = { way: "moves", isAtEnd: true, isSettled: true, isReading: false, isSentByHand: false };
+const now: Moment = { way: "moves", isAtEnd: true, isSettled: true, isReading: false, isSentByHand: false, hasPermission: false };
 const ofBot: Rise = { way: "moves", seconds: 0.45, fades: true };
 const stillRise: Rise = { way: "still", seconds: 0, fades: false };
 
@@ -25,18 +25,17 @@ test("one message of a bot moves with a fade, and one of the user only when the 
   assert.deepEqual(riseOf([item("a", "app")], now), stillRise);
 });
 
-test("two at once, or in a conversation that isn't at its end, just opened or being read, appear in their place", () => {
+test("two at once, or in a conversation that isn't at its end, just opened, being read or with a permission open, appear in their place", () => {
   assert.deepEqual(riseOf([item("a"), item("b")], now), stillRise);
   assert.deepEqual(riseOf([], now), stillRise);
-  for (const change of [{ isAtEnd: false }, { isSettled: false }, { isReading: true }]) {
+  for (const change of [{ isAtEnd: false }, { isSettled: false }, { isReading: true }, { hasPermission: true }]) {
     assert.deepEqual(riseOf([item("a")], { ...now, ...change }), stillRise);
-    assert.deepEqual(riseOfQuestion({ ...now, ...change }, false), stillRise);
+    assert.deepEqual(riseOfQuestion({ ...now, ...change }), stillRise);
   }
 });
 
-test("the box of a question moves, unless it takes the place of the one of a permission", () => {
-  assert.deepEqual(riseOfQuestion(now, false), { way: "moves", seconds: 0.42, fades: false });
-  assert.deepEqual(riseOfQuestion(now, true), stillRise);
+test("the box of a question moves", () => {
+  assert.deepEqual(riseOfQuestion(now), { way: "moves", seconds: 0.42, fades: false });
 });
 
 test("a message that comes with the box of a question is the one that fades", () => {
