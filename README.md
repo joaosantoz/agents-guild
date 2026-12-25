@@ -327,7 +327,7 @@ To see your changes in the open page, run `npm run dev` in the place of `npm sta
 
 To see whether a workspace has what the app needs, run `sh scripts/check-workspace` there. It changes nothing and prints only `passed` or `failed` for each check of [gate G0](docs/plan.md#g0-what-the-workspace-has), so you can share the result.
 
-GitHub runs the same checks on Linux and macOS for each pull request, and again after the merge. It has no `hc`, so it skips the tests that need it. Before you open a pull request, run those on a Mac with `hc`: `node --test --test-name-pattern='^real ' $(grep -lE 'real (hc|Claude Code)' tests/*.test.ts)`.
+GitHub runs the same checks on Linux for each pull request, with the tests in 4 parts at the same time, and on Linux and macOS after the merge. The check `all` passes only if every other one of the pull request did. If you change how the app deals with processes, terminals or files, run the checks on macOS before the merge too, with the name of your branch: `gh workflow run macos.yml --ref BRANCH`. GitHub has no `hc`, so it skips the tests that need it. Before you open a pull request, run those on a Mac with `hc`: `node --test --test-name-pattern='^real ' $(grep -lE 'real (hc|Claude Code)' tests/*.test.ts)`.
 
 ### Proving a test on GitHub
 
@@ -351,7 +351,7 @@ To see if a test notices a broken rule, write a list. Each item has a file, the 
 npm run proof -- rules rules.json
 ```
 
-Each rule is broken alone, in its own copy of the code, and only its test runs. The answer has the number of rules that were noticed, then the ones that no test noticed, then the errors. These are errors, and never count as noticed: a text that isn't in the file exactly once, a name without a test, a test that is skipped or already fails without the change, a changed file that isn't valid code, a change that stops the test file from loading, and a run that doesn't end in 45 seconds. A test inside another one, made with `context.test`, counts as a name without a test: give the name of the outer one.
+Each rule is broken alone, in its own copy of the code, and only its test runs. The answer has the number of rules that were noticed, then the ones that no test noticed, then the errors. These are errors, and never count as noticed: a text that isn't in the file exactly once, a name without a test, a test that is skipped or already fails without the change, a changed file that isn't valid code, a change that stops the test file from loading, and a run that doesn't end in 45 seconds. A test inside another one, made with `context.test`, counts as a name without a test: give the name of the outer one. The code is checked only in `.ts`, `.js` and `.vue` files, so a mistake in a `.sql` or `.json` file can count as noticed.
 
 To see how often a test fails, give its file, its name and how many times to run it, up to 100. A test of `page-tests/` works too:
 
