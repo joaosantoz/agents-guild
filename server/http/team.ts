@@ -1,4 +1,4 @@
-import type { CreatedAnswer, NewBotAnswer, NewBotRequest, NewProjectRequest, RemovalAnswer, SeenAnswerRequest, TeamState } from "../../contract/team.ts";
+import { type BotLook, type BotLookAnswer, type BotLookRequest, botClasses, botColors, type CreatedAnswer, type NewBotAnswer, type NewBotRequest, type NewProjectRequest, type RemovalAnswer, type SeenAnswerRequest, type TeamState } from "../../contract/team.ts";
 import type { EmptyBoxRequest, NewMessageRequest, ReleasePairRequest, SavedMessageAnswer, SendAgainAnswer, SendAgainRequest } from "../../contract/queue.ts";
 import type { LeftOver, LiveTeam } from "../core/team/live.ts";
 import type { TeamRestores } from "../core/team/restores.ts";
@@ -75,11 +75,30 @@ function projectOf(body: unknown): NewProjectRequest | null {
   return name && cardPrefix ? { name, cardPrefix } : null;
 }
 
+const oneOf = <Name extends string>(names: readonly Name[], value: unknown): Name | null => names.find((name) => name === value) ?? null;
+
+// Null when a name isn't in its list.
+function chosenLookOf({ class: givenClass, color: givenColor }: Fields): Omit<BotLookRequest, "version"> | null {
+  const [chosenClass, color] = [oneOf(botClasses, givenClass), oneOf(botColors, givenColor)];
+  if ((givenClass !== undefined && !chosenClass) || (givenColor !== undefined && !color)) return null;
+  return { ...(chosenClass && { class: chosenClass }), ...(color && { color }) };
+}
+
+function lookIn(body: unknown): BotLookRequest | null {
+  const fields = fieldsOf(body);
+  const look = chosenLookOf(fields);
+  const { version } = fields;
+  return look && Object.keys(look).length && Number.isSafeInteger(version) ? { version: Number(version), ...look } : null;
+}
+
+const shownLook = ({ version, class: savedClass, color }: ReturnType<LiveTeam["bots"]>[number]["look"]): BotLook => ({ version, class: oneOf(botClasses, savedClass), color: oneOf(botColors, color) });
+
 function botOf(body: unknown): NewBotRequest | null {
-  const { project, name: givenName, agent, folder, description, reusesFolder } = fieldsOf(body);
-  const name = nameOf(givenName);
-  if (!name || !Number.isSafeInteger(project) || typeof agent !== "string" || typeof folder !== "string" || typeof description !== "string" || typeof reusesFolder !== "boolean") return null;
-  return { project: Number(project), name, agent, folder, description, reusesFolder };
+  const fields = fieldsOf(body);
+  const { project, name: givenName, agent, folder, description, reusesFolder } = fields;
+  const [name, look] = [nameOf(givenName), chosenLookOf(fields)];
+  if (!name || !look || !Number.isSafeInteger(project) || typeof agent !== "string" || typeof folder !== "string" || typeof description !== "string" || typeof reusesFolder !== "boolean") return null;
+  return { project: Number(project), name, agent, folder, description, reusesFolder, ...look };
 }
 
 function messageOf(body: unknown): NewMessageRequest | null {
@@ -152,7 +171,7 @@ export function createTeamReader(id: string, team: LiveTeam, queue: Pick<TeamQue
   let isFailing = false;
   return () => {
     try {
-      const state: TeamState = { kind: "ready", id, projects: team.projects(), agents, bots: team.bots(), leftOver: team.leftOver(), queue: queue.view(), restores: restores.list() };
+      const state: TeamState = { kind: "ready", id, projects: team.projects(), agents, bots: team.bots().map((bot) => ({ ...bot, look: shownLook(bot.look) })), leftOver: team.leftOver(), queue: queue.view(), restores: restores.list() };
       isFailing = false;
       return state;
     } catch (error) {
@@ -193,6 +212,14 @@ export function teamRoutes(team: LiveTeam, queue: TeamQueue): readonly Route[] {
     botRoute("describe", (id, body) => {
       const { description } = fieldsOf(body);
       return typeof description === "string" ? { described: done, descriptionTooLong, notFound: botNotFound }[team.describe(id, description)] : failures.invalidBody;
+    }),
+    botRoute("look", (id, body) => {
+      const request = lookIn(body);
+      if (!request) return failures.invalidBody;
+      const { version, ...look } = request;
+      const result = team.chooseLook(id, version, look);
+      if (result.kind === "chosen") return { status: 200, body: { version: result.version } satisfies BotLookAnswer };
+      return result.kind === "notFound" ? botNotFound : failure(409, "look_changed", "The class or the color of this bot changed after the page showed it.");
     }),
     botRoute("seen", (id, body) => {
       const seen = seenIn(body);

@@ -6,14 +6,14 @@ import { rowsOf } from "../web/agents/rows.ts";
 import { changeBot, closeLeftOver, closeOldTerminal, createBot, saveDetails } from "../web/team/requests.ts";
 import { openTerminals, stillRefused, type Refused } from "../web/team/refused.ts";
 import { botText, botWarning, canRemove, canTurnOff, canTurnOn, instructionsText, interruptionText, oldTerminalQuestion, isProblem } from "../web/team/text.ts";
-import { nothingSaid, noModel } from "./models.ts";
+import { noLook, noModel, nothingSaid } from "./models.ts";
 
 const now = 100_000_000;
 const agent: AgentView = {
   address: "t1", createdAtMilliseconds: now, machine: null, isReachable: true, agent: "claude", title: "Example", hasReportedStatus: true, status: "working", blockedKind: null, statusMessage: null,
   statusChangedAtMilliseconds: now, noMessageBoxBecause: null, heldBecause: null, turn: 1, turnSeenInHerdr: 1, location: null, repository: null, branch: null,
 };
-const bot = (state: BotState): BotView => ({ id: 1, project: 1, name: "ant", agent: "claude", folder: "/work/ant", description: "", state, address: "t1", background: { kind: "notKnown" }, model: noModel, ...nothingSaid, oldTerminal: null });
+const bot = (state: BotState): BotView => ({ id: 1, project: 1, name: "ant", agent: "claude", folder: "/work/ant", description: "", look: noLook, state, address: "t1", background: { kind: "notKnown" }, model: noModel, ...nothingSaid, oldTerminal: null });
 const rowOf = (changes: Partial<AgentView>) => rowsOf([{ ...agent, ...changes }], new Map(), now + 10_000)[0] ?? assert.fail();
 const shown = (state: BotState, row: ReturnType<typeof rowOf> | null = null) => {
   const { text, reason, address } = botText(bot(state), row);
@@ -135,7 +135,7 @@ test("a request says what the server refused, and a lost answer asks to look fir
   assert.match(lost.kind === "refused" ? lost.refusal.message : "", /Look at the team before/);
   assert.deepEqual(await closeLeftOver(ask, { address: "t2", createdAtMilliseconds: 5 }), { kind: "done", answer: null });
   assert.deepEqual(asked, [["/api/team/bots/1/start", {}], ["/api/team/bots/1/stop", {}], ["/api/team/left-over/close", { address: "t2", createdAtMilliseconds: 5 }]]);
-  const request = { project: 1, name: "ant", agent: "claude", folder: "/work/ant", description: "", reusesFolder: false };
+  const request = { project: 1, name: "ant", agent: "claude", folder: "/work/ant", description: "", look: noLook, reusesFolder: false };
   assert.deepEqual(await createBot(ask, request), { kind: "done", answer: { id: 3, instructions: "kept" } });
 });
 
