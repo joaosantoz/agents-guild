@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { CardLineView } from "../contract/board.ts";
-import { everything, filtered, isFiltering, typedText } from "../web/board/filter.ts";
+import { everything, filtered, isFiltering, typedText, withPresentEpic } from "../web/board/filter.ts";
 import { mentioned, segments } from "../web/board/mentions.ts";
 import { dropped, neighbour, stepped } from "../web/board/moves.ts";
 
@@ -35,6 +35,15 @@ test("the arrows go to the card beside, over an empty column", () => {
 test("the filter looks at the title or key, the bot and the priority", () => {
   assert.deepEqual([found({ text: " login " }), found({ text: "web-4" }), found({ bot: 7 }), found({ priority: "high" })], [[3], [4], [3], [3]]);
   assert.deepEqual([found({ bot: "none" }), found({}), isFiltering(everything), isFiltering({ ...everything, bot: "none" })], [[1, 2, 4, 5, 6], [1, 2, 3, 4, 5, 6], false, true]);
+});
+
+test("the filter of an epic works with the others, and leaves with its epic", () => {
+  const cards = [line(1, "todo", { epic: 5, bot: 7 }), line(2, "todo", { epic: 5 }), line(3, "todo")];
+  const foundIn = (changes: object) => filtered(cards, { ...everything, ...changes }, "WEB").map(({ number }) => number);
+  assert.deepEqual([foundIn({ epic: 5 }), foundIn({ epic: 5, bot: 7 }), foundIn({ epic: "none" }), isFiltering({ ...everything, epic: "none" })], [[1, 2], [1], [3], true]);
+  const epics = [{ id: 5, name: "Invoices", cardCount: 2, doneCount: 0 }];
+  const chosen = (epic: number | "none", present: typeof epics) => withPresentEpic({ ...everything, bot: 7, epic }, present);
+  assert.deepEqual([chosen(5, epics).epic, chosen("none", epics).epic, chosen(6, epics), chosen("none", [])], [5, "none", { ...everything, bot: 7 }, { ...everything, bot: 7 }]);
 });
 
 test("a key of a project is found in a text, and not in code or links", () => {

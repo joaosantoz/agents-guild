@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useTemplateRef, watch } from "vue";
-import { cardPlaces, cardPriorities, cardTypes, type CardLabel, type CardPlace, type CardPriority, type CardType } from "../../contract/board.ts";
+import { cardPlaces, cardPriorities, cardTypes, type CardLabel, type CardPlace, type CardPriority, type CardType, type EpicView } from "../../contract/board.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import type { Field } from "./draft.ts";
 import { mentioned } from "./mentions.ts";
@@ -9,7 +9,7 @@ import type { BoardModel, Opened } from "./model.ts";
 import { stepped } from "./moves.ts";
 import { authorName, changeAnchor, changeText, fieldNames, type Names, placeNames } from "./text.ts";
 
-const { model, card, prefix, prefixes, bots, botName } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly prefix: string; readonly prefixes: readonly string[]; readonly bots: readonly { readonly id: number; readonly name: string }[]; readonly botName: Names }>();
+const { model, card, prefix, prefixes, bots, epics, botName } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly prefix: string; readonly prefixes: readonly string[]; readonly bots: readonly { readonly id: number; readonly name: string }[]; readonly epics: readonly EpicView[]; readonly botName: Names }>();
 const emit = defineEmits<{ openCard: [label: CardLabel] }>();
 
 const needsReading = computed(() => model.needsReading());
@@ -45,6 +45,10 @@ function chosen(event: Event, onCard: string): string {
 
 function assign(event: Event): void {
   void model.act("assign", { bot: Number(chosen(event, String(card.card.bot ?? ""))) || null });
+}
+
+function putInEpic(event: Event): void {
+  void model.act("epic", { epic: Number(chosen(event, String(card.card.epic ?? ""))) || null });
 }
 
 function move(event: Event): void {
@@ -129,6 +133,13 @@ onMounted(() => dialog.value?.showModal());
         <select :value="card.card.bot ?? ''" @change="assign">
           <option value="">No bot</option>
           <option v-for="{ id, name } in bots" :key="id" :value="id">{{ name }}</option>
+        </select>
+      </label>
+      <label v-if="epics.length">
+        Epic
+        <select :value="card.card.epic ?? ''" @change="putInEpic">
+          <option value="">No epic</option>
+          <option v-for="{ id, name } in epics" :key="id" :value="id">{{ name }}</option>
         </select>
       </label>
       <div class="actions">
