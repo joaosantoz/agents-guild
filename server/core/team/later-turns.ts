@@ -5,6 +5,7 @@ export type LaterTurn = {
   readonly id: string;
   readonly works: readonly string[];
   readonly isOfAnswer: boolean;
+  readonly isLast: boolean;
   readonly turn: Turn;
 };
 
@@ -29,7 +30,7 @@ function startsOf(entries: readonly Entry[]): readonly number[] {
   return starts;
 }
 
-function laterTurnIn(part: readonly Entry[], works: readonly string[]): LaterTurn | null {
+function laterTurnIn(part: readonly Entry[], works: readonly string[], isLast: boolean): LaterTurn | null {
   const end = part.findLastIndex(({ kind }) => kind === "ended");
   const inside = part.slice(0, end === -1 ? undefined : end);
   const [first] = part;
@@ -38,11 +39,11 @@ function laterTurnIn(part: readonly Entry[], works: readonly string[]): LaterTur
   if (!first || !own.length) return null;
   const isOfOthers = told.some((keys) => !keys?.every((key) => works.includes(key)));
   const hasMessage = inside.some(({ kind }) => kind === "received");
-  return { id: first.id, works: own, isOfAnswer: !isOfOthers && !hasMessage, turn: outcomeOf(part) };
+  return { id: first.id, works: own, isOfAnswer: !isOfOthers && !hasMessage, isLast, turn: outcomeOf(part) };
 }
 
 // The turns that were told the end of one of the works that an answer left. The text of a turn belongs to that answer only if nothing else entered the turn.
 export function laterTurnsOf(entries: readonly Entry[], works: readonly string[]): readonly LaterTurn[] {
   const starts = startsOf(entries);
-  return starts.flatMap((start, index) => laterTurnIn(entries.slice(start, starts[index + 1]), works) ?? []);
+  return starts.flatMap((start, index) => laterTurnIn(entries.slice(start, starts[index + 1]), works, index === starts.length - 1) ?? []);
 }
