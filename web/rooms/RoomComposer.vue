@@ -4,6 +4,7 @@ import type { RoomCallsAnswer } from "../../contract/rooms.ts";
 import type { Ask } from "../connection.ts";
 import { keptDraft, notKeptText } from "../drafts.ts";
 import type { Quoted } from "../quote.ts";
+import { noteSending } from "../motion/page.ts";
 import QuoteLine from "../QuoteLine.vue";
 import type { SuggestedProject } from "../suggestions/model.ts";
 import WriteField from "../suggestions/WriteField.vue";
@@ -69,6 +70,7 @@ defineExpose({ preview, reply, focus: () => field.value?.focus() });
 
 async function send(): Promise<void> {
   if (!canSend.value) return;
+  noteSending();
   notSent.value = "";
   const { text } = draft.value;
   // Enter can come before the page knows who answers this text.

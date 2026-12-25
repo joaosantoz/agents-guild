@@ -11,6 +11,7 @@ import { provideArea } from "../files/area.ts";
 import { followEnd } from "../following.ts";
 import { hold, holdPlace } from "../holding.ts";
 import { lastChoice } from "../last-choice.ts";
+import { useArrivals } from "../motion/useArrivals.ts";
 import { quotedOf } from "../quote.ts";
 import type { BotRow } from "../list/bot-row.ts";
 import { keepSame } from "../same.ts";
@@ -165,6 +166,15 @@ watch([works, messages], async ([, next], [, previous]) => {
   if (area.value && next === previous) await holdPlace(area.value, isAtEnd(), toEnd, () => nextTick());
 });
 
+useArrivals({
+  area,
+  items: () => messages.value.map(({ id, author }) => ({ key: `message-${id}`, by: author.kind })),
+  place: () => (history.value?.isLoaded && !history.value.hasNewer ? "newest" : null),
+  isConnected: () => isConnected,
+  isAtEnd,
+  toEnd,
+});
+
 async function goTo(opened: OpenedRoom, target: number): Promise<void> {
   finding.value = null;
   found.value = null;
@@ -212,16 +222,18 @@ watch(
 <template>
   <section class="roomPanel conversation" :class="{ isLost: !isConnected }" :style="{ '--bot': 'var(--on)' }" :aria-label="thread === null ? `Room ${room.name}` : `Thread in ${room.name}`">
     <div ref="area" class="entries" tabindex="0" :aria-label="thread === null ? `Messages of ${room.name}` : `Messages of a thread in ${room.name}`" @scroll.passive="scrolled">
-      <div class="talk">
-        <ThreadFirst v-if="first" v-slot="{ isCut, showAll }" @cut="holdNow" @whole="shownWhole">
-          <RoomMessages :lines="firstLines" :found="found" :left-work="leftWork" :prefixes="shownPrefixes" :labels="labels" :threads="null" @open-card="(label) => emit('openCard', label)" @open-message="(message) => emit('openMessage', message)" @open-conversation="(bot) => emit('openConversation', bot)" @reply="reply" @call="call">
-            <button v-if="isCut" type="button" class="link showAll" @click="showAll">Show all</button>
-          </RoomMessages>
-        </ThreadFirst>
-        <button v-if="history?.hasOlder" type="button" class="link atStart" @click="model.readOlder()">Show what came before</button>
-        <div v-if="!history?.isLoaded" class="bones"><p class="hidden" role="status">Reading the {{ place.kind }}…</p><span /><span /><span /></div>
-        <p v-else-if="!messages.length" class="empty inRoom">{{ thread === null ? "No messages in this room." : "No replies yet." }}</p>
-        <RoomMessages :lines="shownLines" :found="found" :left-work="leftWork" :prefixes="shownPrefixes" :labels="labels" :threads="threads" @open-thread="(message) => emit('openThread', message)" @open-card="(label) => emit('openCard', label)" @open-message="(message) => emit('openMessage', message)" @open-conversation="(bot) => emit('openConversation', bot)" @reply="reply" @call="call" />
+      <div class="talkCover">
+        <div class="talk">
+          <ThreadFirst v-if="first" v-slot="{ isCut, showAll }" @cut="holdNow" @whole="shownWhole">
+            <RoomMessages :lines="firstLines" :found="found" :left-work="leftWork" :prefixes="shownPrefixes" :labels="labels" :threads="null" @open-card="(label) => emit('openCard', label)" @open-message="(message) => emit('openMessage', message)" @open-conversation="(bot) => emit('openConversation', bot)" @reply="reply" @call="call">
+              <button v-if="isCut" type="button" class="link showAll" @click="showAll">Show all</button>
+            </RoomMessages>
+          </ThreadFirst>
+          <button v-if="history?.hasOlder" type="button" class="link atStart" @click="model.readOlder()">Show what came before</button>
+          <div v-if="!history?.isLoaded" class="bones"><p class="hidden" role="status">Reading the {{ place.kind }}…</p><span /><span /><span /></div>
+          <p v-else-if="!messages.length" class="empty inRoom">{{ thread === null ? "No messages in this room." : "No replies yet." }}</p>
+          <RoomMessages :lines="shownLines" :found="found" :left-work="leftWork" :prefixes="shownPrefixes" :labels="labels" :threads="threads" @open-thread="(message) => emit('openThread', message)" @open-card="(label) => emit('openCard', label)" @open-message="(message) => emit('openMessage', message)" @open-conversation="(bot) => emit('openConversation', bot)" @reply="reply" @call="call" />
+        </div>
       </div>
     </div>
     <div class="foot">

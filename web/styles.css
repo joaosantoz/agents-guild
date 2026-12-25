@@ -3483,15 +3483,21 @@ button.cap {
   outline-offset: -4px;
 }
 
+.talkCover {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 100%;
+}
+
 /* A short conversation sits just above the field. */
 .talk {
+  width: 100%;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   justify-content: flex-end;
   max-width: 680px;
-  min-height: 100%;
   margin: 0 auto;
 }
 
