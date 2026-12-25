@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, rmSync, writeFileSync } from "node:fs";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
-import { configure, freePort, root } from "./running.ts";
-import { until } from "./sessions.ts";
+import { configure, onFreePort, outputWith, root } from "./running.ts";
+import { type Session, until } from "./sessions.ts";
 import { rowsIn } from "./team-folders.ts";
 import { request, serve, skip, states, teamOf } from "./queue-team.ts";
 
@@ -68,6 +68,17 @@ test("real hc: after a restored copy, the old terminals of three bots have a lin
   assert.deepEqual(rowsIn(path, "select bot, count(*) from session where ended_ms is null group by bot"), [[1, 1], [2, 1]]);
 });
 
+async function runNpm(context: TestContext, session: Session, command: readonly string[], configuration: { readonly port: number; readonly [key: string]: unknown }) {
+  const path = configure(session, configuration);
+  const npm = spawn("npm", [...command, "--silent", "--", path], { cwd: root, env: session.options.environment, stdio: ["ignore", "pipe", "pipe"], detached: true });
+  const group = npm.pid ?? assert.fail("npm didn't start");
+  const members = () => execFileSync("ps", ["-A", "-o", "pid=,pgid="], { encoding: "utf8" }).split("\n").map((line) => line.trim().split(/\s+/).map(Number)).filter(([, id]) => id === group).map(([pid = 0]) => pid);
+  const end = async () => members().forEach((pid) => process.kill(pid, "SIGKILL"));
+  session.servers.push(end);
+  context.after(end);
+  return { group, members, origin: `http://127.0.0.1:${configuration.port}`, output: await outputWith(npm, "#token=") };
+}
+
 for (const [name, command] of [["npm start", ["start"]], ["npm run dev", ["run", "dev"]]] as const) {
   test(`real hc: Ctrl+C sent to the whole group of ${name} lets a send finish, and the message isn't sent again`, { skip }, async (context) => {
     const { session, folder, server, received, path } = await teamOf(context, ["ant"]);
@@ -75,18 +86,7 @@ for (const [name, command] of [["npm start", ["start"]], ["npm run dev", ["run",
     const slowHc = `${folder}/slow-hc`;
     writeFileSync(slowHc, `#!/bin/sh\nif [ "$1" != send ]; then exec '${session.options.command}' "$@"; fi\ntouch '${folder}/began'\nsleep 1\n'${session.options.command}' "$@"\ncode=$?\ntouch '${folder}/sent'\nexit $code\n`);
     chmodSync(slowHc, 0o700);
-    const port = await freePort();
-    const origin = `http://127.0.0.1:${port}`;
-    const configuration = configure(session, { hc: slowHc, port, allowedOrigins: [origin], team: { folder: `${folder}/team` }, agents: { claude: [`${folder}/bin/claude`, folder] } });
-    const npm = spawn("npm", [...command, "--silent", "--", configuration], { cwd: root, env: session.options.environment, stdio: ["ignore", "pipe", "ignore"], detached: true });
-    const group = npm.pid ?? assert.fail("npm didn't start");
-    const members = () => execFileSync("ps", ["-A", "-o", "pid=,pgid="], { encoding: "utf8" }).split("\n").map((line) => line.trim().split(/\s+/).map(Number)).filter(([, id]) => id === group).map(([pid = 0]) => pid);
-    const end = async () => members().forEach((pid) => process.kill(pid, "SIGKILL"));
-    session.servers.push(end);
-    context.after(end);
-    let output = "";
-    npm.stdout.on("data", (data) => void (output += data));
-    await until(() => output.includes("#token="));
+    const { group, members, origin, output } = await onFreePort((port) => runNpm(context, session, command, { hc: slowHc, port, allowedOrigins: [`http://127.0.0.1:${port}`], team: { folder: `${folder}/team` }, agents: { claude: [`${folder}/bin/claude`, folder] } }));
     const headers = { Authorization: `Bearer ${/#token=(\S+)/.exec(output)?.[1]}`, Origin: origin, "Content-Type": "application/json" };
     for (let tries = 0; (await fetch(`${origin}/api/session`, { headers })).status !== 204; tries += 1) {
       assert.ok(tries < 100);

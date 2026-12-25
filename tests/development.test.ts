@@ -6,7 +6,7 @@ import { createServer, request } from "node:http";
 import type { AddressInfo } from "node:net";
 import test, { type TestContext } from "node:test";
 import { WebSocket } from "ws";
-import { configure, endChild, endLeftovers, freePort, isAlive, root } from "./running.ts";
+import { configure, endChild, endLeftovers, isAlive, onFreePort, outputWith, root } from "./running.ts";
 import { fakeSession, type Session, until } from "./sessions.ts";
 
 function copyOf(session: Session): string {
@@ -22,10 +22,13 @@ const childrenOf = (pid: number | undefined) => execFileSync("ps", ["-A", "-o", 
 async function develop(context: TestContext) {
   const session = fakeSession(context);
   const app = copyOf(session);
+  return onFreePort((port) => developOn(context, session, app, port));
+}
+
+async function developOn(context: TestContext, session: Session, app: string, port: number) {
   const wrapper = `${session.folder}/hc-seen`;
   writeFileSync(wrapper, `#!/bin/bash\nenv > "${session.folder}/environment.$$"\nfor fd in 3 4 5 6 7 8 9; do [ -S /dev/fd/$fd ] && echo "socket $fd" >> "${session.folder}/sockets"; done\nexec "${session.options.command}" "$@"\n`);
   chmodSync(wrapper, 0o755);
-  const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
   const path = configure(session, { port, allowedOrigins: [origin], hc: wrapper });
   const parent = spawn(process.execPath, [`${app}/development/main.ts`, path], { env: session.options.environment, stdio: ["ignore", "pipe", "pipe"] });
@@ -47,7 +50,7 @@ async function develop(context: TestContext) {
   };
   session.servers.push(end);
   context.after(end);
-  await until(() => output.includes("Open "), () => log);
+  await outputWith(parent, "Open ");
   const token = /#token=(\S+)/.exec(output)?.[1] ?? assert.fail(output);
   const status = (address: string, headers: Record<string, string> = {}, method = "GET") =>
     new Promise<number>((resolve, reject) => {
@@ -170,6 +173,21 @@ test("the page changes without a reload, the server starts again with the same a
   await until(() => !events.some(isAlive));
 });
 
+async function runDev(context: TestContext, session: Session, app: string, port: number) {
+  const origin = `http://127.0.0.1:${port}`;
+  const path = configure(session, { port, allowedOrigins: [origin] });
+  const npm = spawn("npm", ["run", "dev", "--", path], { cwd: app, env: { ...session.options.environment, HOME: session.folder }, stdio: ["ignore", "pipe", "pipe"], detached: true });
+  const exited = once(npm, "exit");
+  const group = () => execFileSync("ps", ["-A", "-o", "pid=,pgid=,args="], { encoding: "utf8" }).split("\n").map((line) => line.trim().split(/\s+/)).filter(([, id]) => id === String(npm.pid)).map(([pid, , ...command]) => ({ pid: Number(pid), command: command.join(" ") }));
+  const end = async () => {
+    group().forEach(({ pid }) => process.kill(pid, "SIGKILL"));
+    await exited;
+  };
+  session.servers.push(end);
+  context.after(end);
+  return { npm, origin, group, output: await outputWith(npm, "#token=") };
+}
+
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   test(`${signal} sent to npm, the command and the server together lets the server finish its stop`, async (context) => {
     const session = fakeSession(context);
@@ -179,21 +197,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     const slow = text.replace("    process.exit(0);\n", `    await new Promise((resolve) => setTimeout(resolve, 700));\n    (await import("node:fs")).writeFileSync(${JSON.stringify(mark)}, "yes");\n    process.exit(0);\n`);
     assert.notEqual(slow, text);
     writeFileSync(`${app}/server/main.ts`, slow);
-    const port = await freePort();
-    const origin = `http://127.0.0.1:${port}`;
-    const path = configure(session, { port, allowedOrigins: [origin] });
-    const npm = spawn("npm", ["run", "dev", "--", path], { cwd: app, env: { ...session.options.environment, HOME: session.folder }, stdio: ["ignore", "pipe", "ignore"], detached: true });
-    const exited = once(npm, "exit");
-    let output = "";
-    npm.stdout.on("data", (data) => void (output += data));
-    const group = () => execFileSync("ps", ["-A", "-o", "pid=,pgid=,args="], { encoding: "utf8" }).split("\n").map((line) => line.trim().split(/\s+/)).filter(([, id]) => id === String(npm.pid)).map(([pid, , ...command]) => ({ pid: Number(pid), command: command.join(" ") }));
-    const end = async () => {
-      group().forEach(({ pid }) => process.kill(pid, "SIGKILL"));
-      await exited;
-    };
-    session.servers.push(end);
-    context.after(end);
-    await until(() => output.includes("#token="));
+    const { npm, origin, output, group } = await onFreePort((port) => runDev(context, session, app, port));
     const token = /#token=(\S+)/.exec(output)?.[1] ?? "";
     for (let tries = 0; (await fetch(`${origin}/api/session`, { headers: { Authorization: `Bearer ${token}` } })).status !== 204; tries += 1) {
       assert.ok(tries < 100);
@@ -232,10 +236,7 @@ test("a port in use stops the command, and no server starts", async (context) =>
   assert.equal(existsSync(`${session.folder}/arguments`), false);
 });
 
-test("npm start makes its own token, whatever it receives", async (context) => {
-  const session = fakeSession(context);
-  const given = "x".repeat(43);
-  const port = await freePort();
+async function startWithToken(context: TestContext, session: Session, given: string, port: number) {
   const origin = `http://127.0.0.1:${port}`;
   const path = configure(session, { port, allowedOrigins: [origin] });
   const child = fork(`${root}server/main.ts`, [path, given, `--token=${given}`], { env: { ...session.options.environment, TOKEN: given, AGENTS_GUILD_TOKEN: given }, stdio: ["ignore", "pipe", "pipe", "ipc"] });
@@ -244,8 +245,14 @@ test("npm start makes its own token, whatever it receives", async (context) => {
   context.after(end);
   child.send(given);
   child.send({ token: given });
-  const [output] = await once(child.stdout ?? assert.fail(), "data");
-  assert.match(String(output), /^Open \S+#token=[\w-]{43}\n$/);
-  assert.ok(!String(output).includes(given));
+  return { origin, output: await outputWith(child, "\n") };
+}
+
+test("npm start makes its own token, whatever it receives", async (context) => {
+  const session = fakeSession(context);
+  const given = "x".repeat(43);
+  const { origin, output } = await onFreePort((port) => startWithToken(context, session, given, port));
+  assert.match(output, /^Open \S+#token=[\w-]{43}\n$/);
+  assert.ok(!output.includes(given));
   assert.equal((await fetch(`${origin}/api/session`, { headers: { Authorization: `Bearer ${given}` } })).status, 401);
 });
