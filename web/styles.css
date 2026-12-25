@@ -421,8 +421,13 @@ dialog .actions {
 .delivery {
   display: flex;
   gap: 16px;
+  align-items: flex-start;
   padding: 8px 0 8px 12px;
   border-left: 3px solid var(--line);
+}
+
+.delivery > .actions {
+  margin-top: 0;
 }
 
 .delivery + .delivery {
@@ -465,16 +470,27 @@ dialog .actions {
 
   .queue {
     align-self: stretch;
+  }
+}
+
+@media (max-width: 760px) {
+  .queue {
     padding: 0;
   }
 
   .delivery {
     flex-direction: column;
     gap: 6px;
+    align-items: stretch;
   }
 
-  .delivery > .actions {
-    margin-top: 0;
+  .delivery .state {
+    max-width: none;
+    text-align: left;
+  }
+
+  .delivery .state .actions {
+    justify-content: flex-start;
   }
 }
 
