@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { UserRules } from "../../core/ports/inbox.ts";
 
-export type CallSource = { readonly delivery: number } | { readonly cardChange: number };
+export type CallSource = { readonly delivery: number; readonly later?: number } | { readonly cardChange: number };
 
 const openCalls = {
   chat: "bot = ?1 and exists (select 1 from delivery where delivery.id = user_call.delivery and delivery.room is null)",
@@ -24,8 +24,8 @@ export function createUserCalls(database: DatabaseSync, { isUserName, callIn }: 
       const names = database.prepare("select name from bot where removed_ms is null and project = (select project from bot where id = ?)").all(bot).map(({ name }) => String(name));
       const paragraph = callIn(text, names);
       if (paragraph === null) return;
-      const [delivery, change] = "delivery" in source ? [source.delivery, null] : [null, source.cardChange];
-      database.prepare("insert into user_call (project, bot, delivery, card_change, paragraph, created_ms) select project, id, ?, ?, ?, ? from bot where id = ?").run(delivery, change, paragraph, nowMilliseconds, bot);
+      const [delivery, later, change] = "delivery" in source ? [source.delivery, source.later ?? null, null] : [null, null, source.cardChange];
+      database.prepare("insert into user_call (project, bot, delivery, later, card_change, paragraph, created_ms) select project, id, ?, ?, ?, ?, ? from bot where id = ?").run(delivery, later, change, paragraph, nowMilliseconds, bot);
     },
 
     close: (from, id, nowMilliseconds) => void database.prepare(`update user_call set done_ms = ?2 where done_ms is null and ${openCalls[from]}`).run(id, nowMilliseconds),

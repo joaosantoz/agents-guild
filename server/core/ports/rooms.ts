@@ -65,7 +65,9 @@ export type RoomRules = {
   readonly refusedAnswerText: (refused: { readonly bot: string; readonly room: string; readonly problem: string }) => string;
 };
 
-export type TeamRules = DeliveryRules & { readonly rooms: RoomRules; readonly user: UserRules; readonly runs: { readonly endWithBot: RunEnd; readonly endWithRestore: RunEnd } };
+export type LaterRules = { readonly most: number; readonly textOfLast: (bot: string) => string };
+
+export type TeamRules = DeliveryRules & { readonly rooms: RoomRules; readonly later: LaterRules; readonly user: UserRules; readonly runs: { readonly endWithBot: RunEnd; readonly endWithRestore: RunEnd } };
 
 export type Room = { readonly id: number; readonly project: number; readonly name: string; readonly members: readonly Member[] };
 

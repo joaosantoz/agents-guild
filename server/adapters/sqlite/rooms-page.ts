@@ -66,7 +66,7 @@ export function createRoomsPageStore(database: DatabaseSync): RoomsPageStore {
 
     lines: (room, place, limit) => {
       if (!all("select 1 from room where id = ? and removed_ms is null", room).length) return null;
-      const rows = all(`select message.id, message.created_ms, message.author, message.author_bot, message.text, message.quoted, bot.name from message left join bot on bot.id = message.author_bot where message.room = ?1 and ${ranges[place.kind]} limit ?3`, room, place.kind === "newest" ? 0 : place.message, limit);
+      const rows = all(`select message.id, message.created_ms, message.author, message.author_bot, message.text, message.quoted, exists (select 1 from later_answer where later_answer.message = message.id) as is_continuation, bot.name from message left join bot on bot.id = message.author_bot where message.room = ?1 and ${ranges[place.kind]} limit ?3`, room, place.kind === "newest" ? 0 : place.message, limit);
       const ids = JSON.stringify(rows.map(({ id }) => id));
       const works = Map.groupBy(all("select * from left_work where message in (select value from json_each(?)) order by message, position", ids), ({ message }) => Number(message));
       const calls = all(
@@ -79,7 +79,7 @@ export function createRoomsPageStore(database: DatabaseSync): RoomsPageStore {
       );
       const quotes = shownQuotes(database, rows.filter(({ quoted }) => quoted !== null).map(({ id }) => Number(id)));
       const byMessage = Map.groupBy(calls, ({ message }) => Number(message));
-      return rows.map((row) => ({ id: Number(row["id"]), atMilliseconds: Number(row["created_ms"]), author: authorOf(row), text: String(row["text"]), quote: quotes.get(Number(row["id"])) ?? null, calls: (byMessage.get(Number(row["id"])) ?? []).map(callOf), leftWork: (works.get(Number(row["id"])) ?? []).map(workOf) }));
+      return rows.map((row) => ({ id: Number(row["id"]), atMilliseconds: Number(row["created_ms"]), author: authorOf(row), text: String(row["text"]), quote: quotes.get(Number(row["id"])) ?? null, isContinuation: row["is_continuation"] === 1, calls: (byMessage.get(Number(row["id"])) ?? []).map(callOf), leftWork: (works.get(Number(row["id"])) ?? []).map(workOf) }));
     },
   };
 }

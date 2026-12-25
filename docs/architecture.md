@@ -729,7 +729,7 @@ Not tested: a summary that Claude Code begins by itself. The reader finds no rec
 
 ### Which answer a later turn belongs to
 
-A bot can answer "I started the tests" and end its turn. When the tests end, Claude Code gives it a notice, and the bot writes the result in a turn that no message began. `laterTurnsOf`, in `core/team/later-turns.ts`, says if that turn belongs to the answer that left the work running. Nothing uses it yet: the later text still stays only in the conversation of the bot.
+A bot can answer "I started the tests" and end its turn. When the tests end, Claude Code gives it a notice, and the bot writes the result in a turn that no message began. `laterTurnsOf`, in `core/team/later-turns.ts`, says if that turn belongs to the answer that left the work running. For an answer in a room, [the text enters the room](#how-a-later-text-enters-the-room). For a direct message, it stays only in the conversation of the bot.
 
 The notice has the identifier of the work, and the reader gives it with the entry. The rest of the notice stays out. Time is never used, because two answers can leave work that ends together.
 
@@ -755,7 +755,45 @@ The notice has the identifier of the work, and the reader gives it with the entr
 | A reader that begins in the middle of the later turn | 2 of 2: open, and then finished |
 | After a `/clear` | the later turn is in the new file, and the old one has none |
 
-Not tested: a later turn that fails or is stopped, which only the unit tests cover. The works of Droid and Devin aren't known, so no turn of theirs belongs to an answer.
+A later turn that fails or is interrupted is in the table of the next section. The works of Droid and Devin aren't known, so no turn of theirs belongs to an answer.
+
+### How a later text enters the room
+
+A room answer that left work running has a wait for each work, in `left_work`. While the work runs, nothing reads the conversation. Every 5 s, `core/team/later-texts.ts` compares the waits with the [open work](#work-in-the-background) of each bot. When a work has left that list, the server reads the conversation from the mark of the message and looks for the later turn, whose end follows [the rules of any other turn](#when-a-turn-ends).
+
+The text is a message of the bot that quotes the first answer, also for the bots that it calls, because the messages between the two can be many. The page receives it with `isContinuation`. It takes no turn in the room. Its calls and its question to the user go out as in any answer, with these limits:
+
+- **Its depth is one more than the depth of the message that it continues.** A bot that leaves new work in each later turn stops calling others after the third text.
+- **An answer has at most 10 later texts.** The app says in the room that the tenth was the last. After it, only a question to the user goes out.
+- **The rules of an answer count again.** `PASS` posts nothing, and neither does a bot that left the room.
+
+The message, its calls, the question and the end of the wait are saved in one transaction. `later_answer` keeps the first line of each turn beside its delivery and accepts each pair once, so a restart repeats no text. The waits are in the database, and a server that starts reads again from the mark.
+
+A subagent that receives another message works again with the same identifier. So the server skips the turn of the first answer and the ones up to the last text saved, whose notices are about earlier work.
+
+A wait ends without a text in these cases:
+
+| Case | When the wait ends |
+| --- | --- |
+| The later turn failed, was interrupted or has no text | when the turn ends |
+| The bot read the notice in the turn of a message, or with the end of work of another answer | when that turn ends |
+| The work ended and began no turn | after the bot has been stopped for 20 s. During another turn the notice can still be in line, so that time doesn't count |
+| The session ended | after one last reading, which still posts a complete text |
+| A new conversation, after a `/clear` | when the server knows it |
+| A copy was restored | when the copy opens |
+
+There is no limit of time for work that runs. While `hc` is disconnected, or the open work of the bot isn't known, the wait goes on. In a paused team the text enters the room and its calls wait. A reading that fails is tried again at the next look. One that takes more than 12 s goes on alone, and the other bots don't wait for it.
+
+[probes/later-texts-with-claude-code.mjs](probes/later-texts-with-claude-code.mjs) runs the whole server with two bots in the real Claude Code 2.1.358 and a made-up API:
+
+| Case | Result |
+| --- | --- |
+| A direct message between the answer and the later text | the later text entered once and quoted the answer. Its call and its question went out, and the answer to the direct message didn't enter |
+| Two works that end together | two turns, and each text entered once |
+| The later turn fails | nothing entered |
+| The later turn is interrupted with Esc | nothing entered |
+| The server stops with `SIGTERM`, and the turn ends without it | the text entered once, after the start |
+| The server stops with `SIGKILL` in the middle of the turn, and again after the text | the text entered once |
 
 ### How the page reads a conversation
 
@@ -1197,7 +1235,7 @@ erDiagram
   BOT |o--o{ CARD_CHANGE : makes
   BOT ||--o{ PERMISSION : has
   BOT ||--o{ USER_CALL : "calls the user in"
-  DELIVERY |o--o| USER_CALL : "asks in its answer"
+  DELIVERY |o--o{ USER_CALL : "asks in its answer"
   CARD_CHANGE |o--o| USER_CALL : "asks in a comment"
   MESSAGE ||--o{ DELIVERY : "goes out as"
   MESSAGE ||--o{ MENTION : names
@@ -1427,6 +1465,7 @@ erDiagram
     int id PK
     int bot FK
     int delivery FK "the answer, or"
+    int later FK "its later text"
     int card_change FK "the comment"
     text paragraph
     int done_ms
@@ -1671,7 +1710,7 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 
 ## Repeating the tests
 
-The files are in [probes](probes/). Each one starts a private `hc` in a temporary folder and stops it at the end. The ones that use `hc` ran on macOS with `hc` 0.1.23 and Node 26.15. `claude-code.mjs`, `claude-conversations.mjs`, `queue-with-claude-code.mjs`, `rooms-with-claude-code.mjs`, `receipts-with-claude-code.mjs` and `later-turns-with-claude-code.mjs` need Claude Code, and use no account: they have their own home folder and a made-up API on the same computer. The terminal also ran on Debian with Node 24.24, with an earlier version of the same file.
+The files are in [probes](probes/). Each one starts a private `hc` in a temporary folder and stops it at the end. The ones that use `hc` ran on macOS with `hc` 0.1.23 and Node 26.15. `claude-code.mjs`, `claude-conversations.mjs`, `queue-with-claude-code.mjs`, `rooms-with-claude-code.mjs`, `receipts-with-claude-code.mjs`, `later-turns-with-claude-code.mjs` and `later-texts-with-claude-code.mjs` need Claude Code, and use no account: they have their own home folder and a made-up API on the same computer. The terminal also ran on Debian with Node 24.24, with an earlier version of the same file.
 
 ```sh
 cd docs/probes
@@ -1688,6 +1727,7 @@ node queue-with-claude-code.mjs
 node rooms-with-claude-code.mjs
 node receipts-with-claude-code.mjs
 node later-turns-with-claude-code.mjs different 5
+node later-texts-with-claude-code.mjs
 node refusals.mjs
 node one-owner.mjs
 ```
