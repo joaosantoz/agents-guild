@@ -291,7 +291,7 @@ async function start(path: string, development: Development | null): Promise<voi
     runningTeam?.checkRuns.look();
   });
   const checks = team && configuration.team && createCardChecks({ board: team.board, store: team.checks, botsOf: team.store.bots, runner: checkRunner, teamFolder: configuration.team.folder, onChange: source.changed, now: Date.now });
-  const boardPage = team && board && createBoardPage({ store: board, works: team.works, viewOf: (bot, session) => runningTeam?.background.viewOf(bot, session) ?? { kind: "notKnown" }, onMessage: () => teamMessageSaved(), identityOf: checkRunner.identityOf, pageStore: team.boardPage, projects: team.store.projects, botsOf: team.store.bots, now: Date.now });
+  const boardPage = team && board && createBoardPage({ store: board, works: team.works, viewOf: (bot, session) => runningTeam?.background.viewOf(bot, session) ?? { kind: "notKnown" }, onMessage: () => teamMessageSaved(), identityOf: checkRunner.identityOf, command: checkRunner, pageStore: team.boardPage, projects: team.store.projects, botsOf: team.store.bots, now: Date.now });
   const rooms = team && announcedRooms(team.rooms, runningTeam ? runningTeam.queue.changed : source.changed);
   const roomsPage = team && rooms && runningTeam && createRoomsPage(rooms, { ...team.roomsPage, ...team.roomTurns }, runningTeam.rooms.clock, Date.now);
   const notes = team && announcedNotes(team.notes, source.changed);
