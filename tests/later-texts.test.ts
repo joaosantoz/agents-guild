@@ -462,6 +462,7 @@ test("a direct answer has no limit of later texts, and the app says nothing in a
   const world = await direct(context, "Started", "w0");
   for (let index = 0; index < mostLaterTexts + 1; index += 1) await world.goesOn(1, began(`w${index}`), work(`w${index + 1}`), reply(`Text ${index + 1}`), complete);
   assert.deepEqual([world.saved().length, world.rows("select 1 from message where author = 'app'")], [2 + mostLaterTexts, []]);
+  assert.deepEqual(world.rows("select count(distinct continues) from later_answer"), [[mostLaterTexts + 1]], "each text continues the one before it");
 });
 
 test("the answer of a run of a card waits for no later text", async (context) => {
