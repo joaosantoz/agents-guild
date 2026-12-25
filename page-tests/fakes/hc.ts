@@ -32,7 +32,7 @@ function send(address: string, text: string): void {
   appendFileSync(`${folder}/received-${bot}`, `${JSON.stringify(text)}\n`);
   say(address, "working");
   write("user", { content: text });
-  write("assistant", { content: [{ type: "text", text: answer }], stop_reason: "end_turn" });
+  write("assistant", { id: `answer-${bot}-${number}`, model: "model-of-the-tests", usage: { input_tokens: 200, cache_creation_input_tokens: 1000, cache_read_input_tokens: 40_000, output_tokens: 30 }, content: [{ type: "text", text: answer }], stop_reason: "end_turn" });
   say(address, "done");
   console.log(JSON.stringify({ started: true }));
 }

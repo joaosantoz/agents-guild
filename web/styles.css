@@ -947,13 +947,14 @@ dialog.opened {
   margin-left: 0;
 }
 
+header:where(:has(> .headerActions)) {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 .withProjects {
   flex-wrap: wrap;
   gap: 10px 20px;
-}
-
-.withProjects .headerActions {
-  flex-wrap: wrap;
 }
 
 .withProjects ~ .tabs {
@@ -1002,7 +1003,239 @@ dialog.opened {
 
 .headerActions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
+}
+
+.usage h3 {
+  margin-top: 20px;
+}
+
+.usage .periods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.usage .since {
+  margin-top: 8px;
+}
+
+.bar {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+  background: var(--quiet);
+}
+
+.bar.high span {
+  background: var(--review);
+}
+
+.bar.reached span {
+  background: var(--alert);
+}
+
+.limits {
+  flex: 0 1 580px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.limits li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 90px 136px 180px;
+  align-items: center;
+  gap: 0 14px;
+  font-size: 13px;
+}
+
+.limits li + li {
+  margin-top: 4px;
+}
+
+.limits .name {
+  overflow-wrap: anywhere;
+}
+
+.limits .used,
+.numbers td {
+  font-variant-numeric: tabular-nums;
+}
+
+.limits .used {
+  text-align: right;
+}
+
+.numbers {
+  width: 100%;
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  border-spacing: 0;
+  background: var(--panel);
+  font-size: 13px;
+}
+
+.numbers th,
+.numbers td {
+  padding: 8px 14px 8px 0;
+  font-weight: 400;
+  text-align: right;
+  vertical-align: top;
+}
+
+.numbers th:first-child {
+  width: 36%;
+  padding-left: 14px;
+  text-align: left;
+}
+
+.numbers thead th {
+  color: var(--quiet);
+}
+
+.numbers tbody tr > * {
+  border-top: 1px solid var(--line);
+}
+
+.numbers .name {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.numbers .main {
+  font-weight: 600;
+}
+
+.numbers .opener {
+  padding: 0 0 0 18px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.numbers .opener::before {
+  content: "▸" / "";
+  display: inline-block;
+  width: 18px;
+  margin-left: -18px;
+  color: var(--quiet);
+  font-weight: 400;
+}
+
+.numbers .opener[aria-expanded="true"]::before {
+  content: "▾" / "";
+}
+
+.numbers .model > * {
+  padding-top: 0;
+  border-top: 0;
+  color: var(--quiet);
+}
+
+.numbers tbody .model th {
+  padding-left: 32px;
+  overflow-wrap: anywhere;
+}
+
+.numbers .bar {
+  max-width: 220px;
+  margin-top: 6px;
+}
+
+.numbers .none {
+  color: var(--quiet);
+}
+
+@media (max-width: 760px) {
+  .limits {
+    flex-basis: 100%;
+  }
+
+  .limits li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .limits li + li {
+    margin-top: 10px;
+  }
+
+  .limits .bar {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    margin: 4px 0;
+  }
+
+  .limits .resets {
+    grid-column: 1 / -1;
+  }
+
+  .numbers,
+  .numbers tbody {
+    display: block;
+  }
+
+  .numbers thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .numbers tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 10px;
+    padding: 10px 14px;
+  }
+
+  .numbers tbody tr + tr:not(.model) {
+    border-top: 1px solid var(--line);
+  }
+
+  .numbers tbody tr > * {
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .numbers tbody .model {
+    padding: 0 14px 10px 32px;
+  }
+
+  .numbers tbody .model th {
+    padding: 0;
+  }
+
+  .numbers tbody th:first-child {
+    grid-column: 1 / -1;
+    width: auto;
+    padding: 0;
+  }
+
+  .numbers .none {
+    grid-column: 1 / -1;
+  }
+
+  .numbers td[data-kind]::before {
+    content: attr(data-kind);
+    display: block;
+    color: var(--quiet);
+    font-weight: 400;
+  }
 }
 
 .entries {
