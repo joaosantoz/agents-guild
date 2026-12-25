@@ -28,6 +28,8 @@ import { beginsToWrite, lastChoice } from "./last-choice.ts";
 import { type BotRow, botRow, type Line } from "./list/bot-row.ts";
 import BotList from "./list/BotList.vue";
 import BotPicture from "./list/BotPicture.vue";
+import { limitCalls, limitOfBot } from "./limits/text.ts";
+import { keepSame } from "./same.ts";
 import ListNotices from "./list/ListNotices.vue";
 import MenuButton from "./list/MenuButton.vue";
 import { closesByItself, isNarrow, isStoredClosed, saveClosed, type Side } from "./list/order.ts";
@@ -126,7 +128,8 @@ const inboxLines = computed<readonly Line[]>(() => {
   });
 });
 const linesOfBots = computed(() => Map.groupBy(inboxLines.value, ({ line }) => line.bot));
-const rowOfBots = computed<ReadonlyMap<number, BotRow>>(() => new Map(bots.value.map((bot) => [bot.id, botRow(bot, { agent: rowAt(bot.address), lines: linesOfBots.value.get(bot.id) ?? [], areAgentsLive: areAgentsLive.value, now: now.value })])));
+const callsAtLimit = computed((before?: ReadonlyMap<number, string>) => keepSame(before, known.value ? limitCalls(known.value, noon.value) : new Map()));
+const rowOfBots = computed<ReadonlyMap<number, BotRow>>(() => new Map(bots.value.map((bot) => [bot.id, botRow(bot, { agent: rowAt(bot.address), lines: linesOfBots.value.get(bot.id) ?? [], areAgentsLive: areAgentsLive.value, now: now.value, limit: known.value && limitOfBot(known.value.queue, bot.id) })])));
 const waits = computed(() => state.value?.inbox?.lines.filter(asksUser).length ?? 0);
 const marksOfProject = (id: number) => {
   const marks = marksOf(id, state.value?.inbox ?? null, bots.value, newRooms.value);
@@ -393,6 +396,7 @@ function openPlace(place: Place): void {
     if (row) void openTerminal(row);
     return;
   }
+  if (place.kind === "usage") return openPage("usage");
   if (place.kind === "room") return place.thread === undefined ? showRoom(place.room, place.message, true) : showThread(place.room, place.thread, place.message);
   if (place.kind === "conversation") return showBot(place.bot, place.target, null, { isToWrite: true, isToAnswer: place.isToAnswer ?? false });
   enter(projectOfPlace(place, bots.value, rooms.value));
@@ -529,7 +533,7 @@ onUnmounted(() => {
         <p class="hidden" role="status">{{ connection === "connecting" ? "Reading the bots…" : "" }}</p>
         <template v-if="connection !== 'refused'"><span v-for="row in 5" :key="row" /></template>
       </div>
-      <ListNotices :texts="notices" :team="known" :created="createdTexts" :now="noon" :is-closed="isSmall" :ask="ask" @see="(id) => { wantedRestore = { id }; if (!isShown('others')) openPage('others'); }" @drop="(text) => (createdTexts = createdTexts.filter((one) => one !== text))" @open-list="toggleList" />
+      <ListNotices @open-usage="openPage('usage')" :texts="notices" :team="known" :created="createdTexts" :now="noon" :is-closed="isSmall" :ask="ask" @see="(id) => { wantedRestore = { id }; if (!isShown('others')) openPage('others'); }" @drop="(text) => (createdTexts = createdTexts.filter((one) => one !== text))" @open-list="toggleList" />
       <div v-if="state?.team" class="dock">
         <button type="button" class="named" :aria-pressed="isShown('board')" title="Board" @click="openPage('board')"><Icon name="board" /><span>Board</span></button>
         <button type="button" class="round" :aria-pressed="isShown('notes')" aria-label="Notes" title="Notes" @click="openPage('notes')"><Icon name="notes" /></button>
@@ -557,7 +561,7 @@ onUnmounted(() => {
       </div>
       <KeepAlive :max="mostKeptConversations">
         <ConversationSection v-if="middle.kind === 'conversation' && !isWithoutMiddle && known && openedBot && opened?.kind === 'bot' && suggested.has(openedBot.project)" :key="`${known.id} bot ${openedBot.id}`" :team="known" :bot="openedBot" :project="suggested.get(openedBot.project)!" :chosen="opened" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :rows="rows" :are-agents-live="areAgentsLive" :is-connected="isConnected" :now="now" :noon="noon" :mark="state?.board ?? null" :ask="ask" @open-card="openCard" @open-quote="openQuote" @open-terminal="openTerminal" @show-work="showWork" />
-        <RoomPanel v-else-if="middle.kind === 'conversation' && !isWithoutMiddle && known && openedRoom && opened?.kind === 'room' && suggested.has(openedRoom.project)" :key="`${known.id} room ${openedRoom.id} ${openedThread ?? ''}`" :team="known.id" :room="openedRoom" :chosen="opened" :bots="bots" :rows="rowOfBots" :noon="noon" :are-agents-live="areAgentsLive" :is-connected="isConnected" :requests="requestsOfRooms" :prefixes="prefixes" :mark="state?.board ?? null" :project="suggested.get(openedRoom.project)!" :ask="ask" @open-card="openCard" @open-conversation="(bot) => showBot(bot, null, null, {})" :is-visible="isVisible" :inbox="state?.inbox?.lines ?? []" @open-message="(message) => openedRoom && (openedThread === null ? showRoom(openedRoom.id, message) : showThread(openedRoom.id, openedThread, message, false))" @open-thread="(first) => openedRoom && showThread(openedRoom.id, first)" @gone="(first) => openedRoom && showRoom(openedRoom.id, first)" />
+        <RoomPanel v-else-if="middle.kind === 'conversation' && !isWithoutMiddle && known && openedRoom && opened?.kind === 'room' && suggested.has(openedRoom.project)" :key="`${known.id} room ${openedRoom.id} ${openedThread ?? ''}`" :team="known.id" :room="openedRoom" :chosen="opened" :bots="bots" :rows="rowOfBots" :limits="callsAtLimit" :noon="noon" :are-agents-live="areAgentsLive" :is-connected="isConnected" :requests="requestsOfRooms" :prefixes="prefixes" :mark="state?.board ?? null" :project="suggested.get(openedRoom.project)!" :ask="ask" @open-card="openCard" @open-conversation="(bot) => showBot(bot, null, null, {})" :is-visible="isVisible" :inbox="state?.inbox?.lines ?? []" @open-message="(message) => openedRoom && (openedThread === null ? showRoom(openedRoom.id, message) : showThread(openedRoom.id, openedThread, message, false))" @open-thread="(first) => openedRoom && showThread(openedRoom.id, first)" @gone="(first) => openedRoom && showRoom(openedRoom.id, first)" />
       </KeepAlive>
       <div v-if="middle.kind === 'conversation' && !openedName && known && !opened" class="blank first">
         <template v-if="projects.length">
@@ -574,7 +578,7 @@ onUnmounted(() => {
       <div v-if="state" v-show="middle.kind !== 'conversation'" class="page">
         <InboxSection v-if="state.team" ref="inboxSection" v-show="isShown('inbox')" class="narrowPage" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAtInbox" />
         <OthersSection v-if="usedPages.has('others')" v-show="isShown('others')" :state="state" :team="known" :rows="otherRows" :are-agents-live="areAgentsLive" :now="now" :wanted-restore="wantedRestore" :ask="ask" @open="openTerminal" />
-        <BoardSection v-if="usedPages.has('board') && state.team" v-show="isShown('board')" :team="state.team" :project="project" :mark="state.board" :is-shown="isShown('board')" :wanted="wantedCard" :ask="ask" @open-card="openCard" />
+        <BoardSection v-if="usedPages.has('board') && state.team" v-show="isShown('board')" :team="state.team" :project="project" :mark="state.board" :is-shown="isShown('board')" :wanted="wantedCard" :is-connected="isConnected" :ask="ask" @open-card="openCard" />
         <NotesSection v-if="usedPages.has('notes') && state.team" v-show="isShown('notes')" class="narrowPage" :team="state.team" :project="project" :mark="state.notes" :is-shown="isShown('notes')" :now="now" :ask="ask" />
         <UsageSection v-if="usedPages.has('usage') && state.team" v-show="isShown('usage')" class="narrowPage" :project="project" :mark="state.usage" :is-shown="isShown('usage')" :ask="ask" />
         <div v-for="one in forms" v-show="isFormShown(one)" :key="`${one.form} ${one.project}`" class="narrowPage form">

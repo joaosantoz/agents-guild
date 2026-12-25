@@ -3955,6 +3955,11 @@ button.cap {
   text-align: right;
 }
 
+.waitingOne .problem {
+  font-size: 13px;
+  text-align: right;
+}
+
 .waitingOne .actions {
   justify-content: flex-end;
   gap: 6px;

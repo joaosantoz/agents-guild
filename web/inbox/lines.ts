@@ -7,6 +7,9 @@ import type { Ask } from "../connection.ts";
 import type { Target } from "../conversation/target.ts";
 import { boxText, cancelText, emptyText, messagesText, sendAgainText, timeText } from "../team/queue-text.ts";
 import { cancelDelivery, changeBot, closeOldTerminal, goOnAfterFailures, releasePair, sayBoxIsEmpty, sendAgainAfterWarning, type Sent } from "../team/requests.ts";
+import { goingOn } from "../limits/text.ts";
+import { atText, momentText } from "../list/time.ts";
+import { agentName } from "../usage/names.ts";
 import { listedKeys } from "../board/wait-list.ts";
 import { endedWaitText } from "../board/wait-text.ts";
 import { askedText } from "../permissions/text.ts";
@@ -14,8 +17,9 @@ import { botText, oldTerminalQuestion, type Tone } from "../team/text.ts";
 import { callAgainAfterWarning, closeCall, closeMessage, closeMessages, repeatAfterWarning } from "./requests.ts";
 
 export const mostItems = 10;
+const mostNames = 3;
 
-export type Place = { readonly kind: "conversation"; readonly bot: number; readonly target: Target | null; readonly isToAnswer?: true } | { readonly kind: "card"; readonly project: number; readonly number: number; readonly isToAnswer?: true } | { readonly kind: "room"; readonly room: number; readonly thread?: number; readonly message: number } | { readonly kind: "terminal"; readonly address: string };
+export type Place = { readonly kind: "conversation"; readonly bot: number; readonly target: Target | null; readonly isToAnswer?: true } | { readonly kind: "card"; readonly project: number; readonly number: number; readonly isToAnswer?: true } | { readonly kind: "room"; readonly room: number; readonly thread?: number; readonly message: number } | { readonly kind: "terminal"; readonly address: string } | { readonly kind: "usage" };
 
 export type Action = {
   readonly text: string;
@@ -153,11 +157,9 @@ function showAsks(line: Line<"asks">, bot: BotView, known: Known): Shown {
   };
 }
 
-function limitQuestionText(name: string, { untilMilliseconds, hasEnded }: NonNullable<Line<"question">["limit"]>, now: number): string {
-  const hour = untilMilliseconds === null ? "" : ` at ${timeText(untilMilliseconds, now)}`;
-  if (hasEnded) return `The limit ended${hour}, but ${name} still has a question open about it. Answer in its terminal, and it goes on.`;
-  const until = untilMilliseconds === null ? "" : ` until ${timeText(untilMilliseconds, now)}`;
-  return `Claude Code asks what to do${until}. Choose to wait there, and ${name} goes on by itself.`;
+function limitQuestionText(name: string, { untilMilliseconds: until, hasEnded }: NonNullable<Line<"question">["limit"]>, now: number): string {
+  if (hasEnded) return `The limit ended${until === null ? "" : ` ${atText(until, now)}`}, but ${name} still has a question open about it. Answer in its terminal, and it goes on.`;
+  return `Claude Code asks what to do${until === null ? "" : ` until ${momentText(until, now)}`}. Choose to wait there, and ${name} goes on by itself.`;
 }
 
 // The command is never here, only in the conversation. What only the terminal answers leads to it.
@@ -168,7 +170,7 @@ function showPermission(bot: BotView, open: OpenPermission, address: string): Sh
 
 function showQuestion({ address, isKnown, limit }: Line<"question">, bot: BotView, { now }: Known): Shown {
   const { name, permissions: { open } } = bot;
-  if (limit && isKnown) return { ...plain, state: "Needs you", tone: "needsYou", notes: [limitQuestionText(name, limit, now)], ...at(address) };
+  if (limit && isKnown) return { ...plain, state: "Needs you", tone: "needsYou", notes: [limitQuestionText(name, limit, now)], place: { kind: "terminal", address }, placeText: "Open the terminal" };
   if (open && isKnown) return showPermission(bot, open, address);
   return { ...plain, state: "Question open", tone: "needsYou", notes: [isKnown ? "Answer in its terminal." : "The app can't see the terminals now, so this may be answered already."], ...at(address) };
 }
@@ -236,10 +238,19 @@ function showWaits({ messages, why }: Line<"waits">, bot: BotView): Shown {
   return { ...plain, state: "Waits too long", tone: "review", notes: [`${messagesText(messages)} to this bot can't go out: ${why}.`], ...at(bot.address) };
 }
 
-function showLimit({ agent, bots, nextTryAtMilliseconds: next }: Line<"limit">, { team, now }: Known): Shown {
+function showLimit({ bots, nextTryAtMilliseconds: next }: Line<"limit">, { team, now }: Known): Shown {
   const names = team.bots.filter(({ id }) => bots.includes(id)).map(({ name }) => name);
-  const when = next === null ? "" : ` Next: ${timeText(next, now)}.`;
-  return { ...plain, state: "At its limit", tone: "stopped", notes: [`${agent} didn't say when its limit ends. The app tries again by itself, at most every 15 minutes.${when}`, `${names.length === 1 ? "1 bot waits" : `${names.length} bots wait`}: ${names.join(", ")}.`] };
+  const more = names.length - mostNames;
+  const listed = [names.slice(0, mostNames).join(", "), ...(more > 0 ? [`${more} more`] : [])].join(" and ");
+  const when = next === null ? "" : ` Next: ${momentText(next, now)}.`;
+  return {
+    ...plain,
+    state: "At its limit",
+    tone: "limit",
+    notes: [`It didn't say when the limit ends.${goingOn(team, bots) ? ` The app tries again by itself, at most every 15 minutes.${when}` : ""}`, `${names.length === 1 ? "1 bot waits" : `${names.length} bots wait`}: ${listed}.`],
+    place: { kind: "usage" },
+    placeText: "Usage",
+  };
 }
 
 function shownOf(line: Exclude<InboxLineView, { readonly kind: "waitEnded" }>, bot: BotView, known: Known): Shown {
@@ -293,7 +304,7 @@ export function shownLines({ lines }: InboxView, known: Known): readonly ShownLi
     if (line.kind === "waitEnded") return [{ key: keyOf(line), bot: line.owner.name, details: `${projects.get(line.owner.project) ?? ""} · since ${timeText(line.sinceMilliseconds, known.now)}`, ...showWaitEnded(line, known) }];
     const bot = bots.get(line.bot);
     if (!bot) return [];
-    return [{ key: keyOf(line), bot: line.kind === "limit" ? line.agent : bot.name, details: `${line.kind === "limit" ? "" : `${projects.get(bot.project) ?? ""} · `}since ${timeText(line.sinceMilliseconds, known.now)}`, ...shownOf(line, bot, known) }];
+    return [{ key: keyOf(line), bot: line.kind === "limit" ? agentName(line.agent) : bot.name, details: `${line.kind === "limit" ? "" : `${projects.get(bot.project) ?? ""} · `}since ${timeText(line.sinceMilliseconds, known.now)}`, ...shownOf(line, bot, known) }];
   });
 }
 

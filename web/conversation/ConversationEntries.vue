@@ -37,7 +37,8 @@ const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [quote: Show
           <button v-if="canWrite && entry.message !== null" type="button" class="link" :aria-label="`Reply to ${entry.from}`" @click="emit('reply', entry)">Reply</button>
         </p>
       </div>
-      <p v-if="entry.state" class="details state">{{ entry.state }}</p>
+      <p v-if="entry.state" class="details state"><component :is="entry.note ? 'strong' : 'span'">{{ entry.state }}</component></p>
+      <p v-if="entry.note" class="details state">{{ entry.note }}</p>
     </article>
   </template>
 </template>
