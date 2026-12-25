@@ -291,6 +291,21 @@ test("an agent that doesn't tell is not known, in the tokens and in the limits",
   assert.deepEqual((await view()).limits, [{ agent: "claude", kind: "nothingSaved" }, { agent: "droid", kind: "notTold" }]);
 });
 
+test("a bot that changed to an agent that doesn't tell keeps what is known, without a failure", async (context) => {
+  const { add, answer, write, start, change, clock } = await place(context);
+  const [maple, pebble] = [add("maple"), add("pebble")];
+  write("maple", "one", answer("a", { at: noon + day }));
+  const { readAll, ready } = start();
+  await readAll();
+  const readAtMilliseconds = clock.now;
+  change("update bot set agent = 'devin' where id = 1");
+  clock.now += day;
+  await readAll();
+  const { bots, today } = await ready();
+  assert.deepEqual([bots[0]?.reading, bots[0]?.agentsThatDoNotTell], [{ kind: "read", readAtMilliseconds }, ["devin"]]);
+  assert.deepEqual([tokensOf(today, maple), tokensOf(today, pebble)], [tokens(1, 10, 100, 1000), tokens(0, 0, 0, 0)]);
+});
+
 test("the sum of the team is the sum of its bots, with a removed one, and a new bot in its folder begins at zero", async (context) => {
   const { add, answer, write, start, team, clock } = await place(context);
   const [maple, pebble] = [add("maple"), add("pebble")];

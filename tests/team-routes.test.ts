@@ -3,6 +3,7 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFi
 import test, { type TestContext } from "node:test";
 import type { ConversationAnswer } from "../contract/conversation.ts";
 import type { NewBotAnswer, TeamView } from "../contract/team.ts";
+import type { UsageView } from "../contract/usage.ts";
 import type { ErrorAnswer } from "../contract/requests.ts";
 import { run } from "./running.ts";
 import { writeIn } from "./team-folders.ts";
@@ -190,4 +191,25 @@ test("the server sends the lines of the inbox with its own data, and each one le
   await seen("off", "waits", "pair");
   assert.equal((await post("bots/1/release-pair", { other: 2, heldAtMilliseconds: now + 1 })).status, 204);
   await seen("off", "waits");
+});
+
+test("the server gives the tokens of a bot and the limits, and the state has a new mark after the reading", async (context) => {
+  const { folder, post, get, bot, states } = await teamServer(context, fakeSession(context));
+  await post("bots", bot("ant"));
+  const home = `${folder}/home`;
+  const place = `${home}/.claude/projects/${`${folder}/ant`.replace(/[^a-zA-Z0-9]/g, "-")}`;
+  mkdirSync(place, { recursive: true });
+  const usage = { input_tokens: 1, cache_creation_input_tokens: 2, cache_read_input_tokens: 3, output_tokens: 4 };
+  writeFileSync(`${place}/one.jsonl`, `${JSON.stringify({ type: "assistant", timestamp: new Date().toISOString(), cwd: `${folder}/ant`, message: { id: "a", model: "model-a", usage } })}\n`);
+  const first = (await get("/api/usage?project=1")) as UsageView;
+  assert.deepEqual([first.usage, first.limits], [{ kind: "firstReading" }, [{ agent: "claude-small", kind: "nothingSaved" }]]);
+  const mark = states.at(-1)?.usage;
+  const last: UsageView[] = [];
+  for (const limit = Date.now() + 10_000; last.at(-1)?.usage.kind !== "ready"; await new Promise((resolve) => setTimeout(resolve, 50))) {
+    assert.ok(Date.now() < limit, "the reading didn't end");
+    last.push((await get("/api/usage?project=1")) as UsageView);
+  }
+  const read = last.at(-1)?.usage;
+  assert.deepEqual(read?.kind === "ready" && read.allTime.kind === "known" && read.allTime.team, { input: 1, cacheWritten: 2, cacheRead: 3, output: 4 });
+  await until(() => states.at(-1)?.usage !== mark);
 });
