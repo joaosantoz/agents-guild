@@ -377,3 +377,74 @@ test("the choice of a project changes its bots, its rooms and its board", async 
   await expect(page.getByRole("button", { name: "seeds", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "plans", exact: true })).toBeHidden();
 });
+
+const reed = { model: "reed-2", effort: "high" };
+const moss = { model: "moss-1", effort: "medium" };
+const modelOf = (changes: object = {}) => ({ now: { kind: "answered", ...reed }, chosen: null, before: null, change: null, case: { kind: "free" }, ...changes });
+const worksOf = (...names: readonly string[]) => ({ kind: "known", total: names.length, keys: names, works: names.map((name) => ({ kind: "command", name, startedAtMilliseconds: Date.now() - 180_000 })) });
+
+test("the model of a bot is changed and undone, and a work is stopped only after its name was on the screen", async ({ page, team }) => {
+  await team.bot(await team.project("website", "WEB"), "maple");
+  let shown: object = { model: modelOf(), background: worksOf() };
+  let last = "";
+  let push: (() => void) | null = null;
+  // The state and the routes of the model are made here, so each state of a change can be shown.
+  await page.routeWebSocket(/\/api\/state/, (socket) => {
+    const server = socket.connectToServer();
+    push = () => {
+      const state = JSON.parse(last);
+      socket.send(JSON.stringify({ ...state, team: { ...state.team, bots: state.team.bots.map((bot: object) => ({ ...bot, ...shown })) } }));
+    };
+    server.onMessage((text) => {
+      last = String(text);
+      push?.();
+    });
+  });
+  const show = (next: object) => {
+    shown = { ...shown, ...next };
+    push?.();
+  };
+  const asked: { readonly path: string; readonly body: { readonly background?: object } | null }[] = [];
+  await page.route(/\/api\/team\/bots\/\d+\/models$/, (route) => route.fulfill({ json: { options: [{ model: "reed-2", efforts: ["low", "high"], defaultEffort: "low" }, { model: "moss-1", efforts: ["low", "medium"], defaultEffort: "medium" }], present: 0 } }));
+  await page.route(/\/api\/team\/(bots\/\d+\/model|model-changes\/\d+\/\w+)$/, async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    asked.push({ path: path.slice("/api/team/".length), body: route.request().postDataJSON() });
+    const isRefused = path.endsWith("/undo") && asked.filter((one) => one.path.endsWith("/undo")).length > 1;
+    await route.fulfill(isRefused ? { status: 409, json: { error: { code: "would_stop_work", message: "It would stop work." } } } : { status: 202, json: { change: 7 } });
+  });
+  await team.open();
+  const link = page.getByRole("button", { name: /^Model of maple/ });
+  const dialog = page.getByRole("dialog", { name: "Model of maple" });
+  await expect(link).toHaveText("reed-2, high effort");
+  await link.click();
+  await expect(dialog.getByLabel("Model")).toBeFocused();
+  await expect(dialog.getByText("maple already uses this.")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Change" })).toBeDisabled();
+  await dialog.getByLabel("Model").selectOption("moss-1");
+  await expect(dialog.getByLabel("Effort")).toHaveValue("medium");
+  show({ background: worksOf("build"), model: modelOf({ case: { kind: "waits", waitsFor: "background" } }) });
+  await dialog.getByRole("button", { name: "Stop it and change" }).click();
+  await expect(dialog.getByText("The work in the background changed. Look at it again.")).toBeVisible();
+  await expect(dialog.getByLabel("Model")).toHaveValue("moss-1");
+  expect(asked).toHaveLength(0);
+  await dialog.getByRole("button", { name: "Stop it and change" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(link).toBeFocused();
+  expect(asked[0]?.body).toMatchObject({ ...moss, background: { kind: "stop", keys: ["build"] } });
+
+  show({ model: modelOf({ change: { id: 7, to: moss, from: reed, kind: "changing" } }) });
+  await expect(page.getByText("Changing to moss-1, medium effort…")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Turn off maple" })).toHaveCount(0);
+  const done = modelOf({ now: { kind: "willUse", ...moss }, before: { ...reed, change: 7 }, change: { id: 7, to: moss, from: reed, kind: "done", confirmation: "nextAnswer", endedAtMilliseconds: Date.now() } });
+  show({ model: done, background: worksOf() });
+  const undo = page.getByRole("button", { name: "Undo: maple returns to reed-2, high effort" });
+  await undo.click();
+  await expect(link).toBeFocused();
+  expect(asked.at(-1)?.path).toBe("model-changes/7/undo");
+  show({ background: worksOf("tests"), model: { ...done, case: { kind: "waits", waitsFor: "background" } } });
+  await undo.click();
+  await expect(dialog.getByLabel("Model")).toHaveValue("reed-2");
+  await expect(dialog.getByText("tests", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(link).toBeFocused();
+});

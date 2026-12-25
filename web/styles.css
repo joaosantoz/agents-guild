@@ -260,6 +260,12 @@ summary h2 {
   margin-top: 6px;
 }
 
+button.main {
+  border-color: var(--active);
+  color: var(--active);
+  font-weight: 600;
+}
+
 button.danger {
   border-color: var(--alert);
   color: var(--alert);
@@ -331,6 +337,59 @@ button.danger {
 .works .name {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.part {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.details .link,
+.change .link {
+  font-size: 13px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.change {
+  margin-top: 4px;
+  color: var(--quiet);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.change p {
+  display: inline;
+}
+
+.change .link {
+  margin-left: 10px;
+}
+
+.change.active {
+  color: var(--active);
+}
+
+.change.review {
+  color: var(--review);
+}
+
+.change.alert {
+  color: var(--alert);
+}
+
+.plan,
+.unread,
+.before {
+  margin-top: 14px;
+}
+
+.plan > * + * {
+  margin-top: 6px;
+}
+
+.plan .lost {
+  font-size: 13px;
 }
 
 .underEntries {
@@ -533,6 +592,14 @@ dialog .actions {
 }
 
 @media (max-width: 560px) {
+  .change p {
+    display: block;
+  }
+
+  .change .link {
+    margin: 0 10px 0 0;
+  }
+
   .background {
     flex-direction: column;
     gap: 0;

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from "vue";
+import type { ModelAndEffort } from "../../contract/model.ts";
 import type { OpenDelivery } from "../../contract/queue.ts";
 import type { RestoredLineView } from "../../contract/restores.ts";
 import type { RoomView } from "../../contract/rooms.ts";
@@ -12,6 +13,7 @@ import BotQueue from "./BotQueue.vue";
 import BotRow from "./BotRow.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import DetailsDialog from "./DetailsDialog.vue";
+import ModelDialog from "./model/ModelDialog.vue";
 import { wantedReply } from "../reply.ts";
 import LetterForm from "./LetterForm.vue";
 import ProjectForm from "./ProjectForm.vue";
@@ -20,7 +22,7 @@ import { cancelText, deliveryText, giveUpText, goOnText, pauseText, sendAgainTex
 import { openTerminals, stillRefused, type Refused } from "./refused.ts";
 import { cancelDelivery, changeBot, changePause, changeTry, closeLeftOver, closeOldTerminal, closeRestore, goOnAfterFailures, releasePair, sayBoxIsEmpty, sendAgainAfterWarning, sendRestored, type Sent } from "./requests.ts";
 import { noticeText, restoreTitle, sendRestoredText, teamKey } from "./restored.ts";
-import { botWarning, interruptionText, oldTerminalQuestion } from "./text.ts";
+import { botText, botWarning, interruptionText, oldTerminalQuestion } from "./text.ts";
 
 type DeliveryQuestion = "cancel" | "sendAgain" | "giveUp";
 type Question = { readonly kind: "turnOff" | "remove"; readonly bot: BotView } | { readonly kind: "close"; readonly terminal: LeftOverTerminal } | { readonly kind: "closeOld"; readonly bot: BotView; readonly terminal: OldTerminalView } | { readonly kind: DeliveryQuestion; readonly bot: BotView; readonly delivery: OpenDelivery } | { readonly kind: "sendRestored"; readonly line: RestoredLineView };
@@ -43,6 +45,8 @@ const newBot = useTemplateRef("newBot");
 const createdProject = ref<number | null>(null);
 const edited = shallowRef<BotView | null>(null);
 const question = shallowRef<Question | null>(null);
+const askedModel = shallowRef<{ readonly bot: number; readonly wanted: ModelAndEffort | null } | null>(null);
+const botRows = useTemplateRef("botRows");
 const work = shallowRef<AskedWork | null>(null);
 const letters = shallowRef<ReadonlyMap<number, boolean>>(new Map());
 const openRestores = ref<ReadonlySet<number>>(new Set());
@@ -61,6 +65,17 @@ const rowAt = (address: string | null) => rows.find((row) => row.address === add
 const queueOf = (bot: number) => known.value?.queue.bots.find((queue) => queue.bot === bot) ?? null;
 const projects = computed(() => (known.value?.projects ?? []).map((project) => ({ ...project, rooms: rooms.filter((room) => room.project === project.id) })));
 const botsOf = (project: number) => known.value?.bots.filter((bot) => bot.project === project) ?? [];
+
+const modelOf = computed(() => {
+  const bot = known.value?.bots.find(({ id }) => id === askedModel.value?.bot);
+  return bot?.model && askedModel.value ? { bot, model: bot.model, wanted: askedModel.value.wanted, situation: botText(bot, rowAt(bot.address)) } : null;
+});
+
+function closeModel(): void {
+  const closed = askedModel.value?.bot;
+  askedModel.value = null;
+  botRows.value?.find((row) => row?.bot === closed)?.focusModel();
+}
 
 const asked = computed(() => {
   const current = question.value;
@@ -201,9 +216,11 @@ watch([createdProject, () => chosenProject], ([next, chosen]) => {
           <BotRow
             v-for="bot in botsOf(project.id)"
             :key="bot.id"
+            ref="botRows"
             :bot="bot"
             :now="now"
             :rows="rows"
+            :ask="ask"
             :refusal="refusalOf(`bot ${bot.id}`)"
             :is-sending="sending !== null"
             @open="(row) => emit('open', row)"
@@ -212,6 +229,7 @@ watch([createdProject, () => chosenProject], ([next, chosen]) => {
             @close-old="bot.oldTerminal && show({ kind: 'closeOld', bot, terminal: bot.oldTerminal })"
             @write="showLetter(bot.id, true)"
             @edit="edited = bot"
+            @model="(wanted) => (askedModel = { bot: bot.id, wanted })"
             @remove="show({ kind: 'remove', bot })"
           >
             <LetterForm v-if="letters.has(bot.id)" :key="known.id" :team="known.id" :bot="bot" :project="project" :ask="ask" :is-open="letters.get(bot.id) === true" @close="showLetter(bot.id, false)" />
@@ -252,6 +270,7 @@ watch([createdProject, () => chosenProject], ([next, chosen]) => {
         </details>
       </section>
     </template>
+    <ModelDialog v-if="modelOf" :key="modelOf.bot.id" :bot="modelOf.bot" :model="modelOf.model" :wanted="modelOf.wanted" :situation="modelOf.situation" :now="now" :ask="ask" @close="closeModel" />
     <DetailsDialog v-if="edited" :key="edited.id" :bot="edited" :ask="ask" @close="edited = null" />
     <ConfirmDialog
       v-if="question && asked"
