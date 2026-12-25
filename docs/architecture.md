@@ -150,6 +150,8 @@ web/
   team/  board/  conversation/  notes/  inbox/  rooms/  search/  projects/  (after version 1)
 tests/
   fakes/  fixtures/
+page-tests/  the tests of the page in a browser
+  fakes/
 ```
 
 ## Libraries
@@ -169,6 +171,8 @@ There is no state library, router or set of components for Vue, and no framework
 | Package | Used only in | Why |
 | --- | --- | --- |
 | `vite` | `development` | it already builds the page, and it also changes an open one |
+
+`@playwright/test` is only in `page-tests/`, which has its own `package.json` and lock. In the ones of the root, `npm ci` would install it for everybody, because `npm run build` needs the packages of development.
 
 The server is TypeScript that Node runs without a build: Node 26.15 ran a file with types and refused one with an `enum`. The code uses only types that can be erased, and the check of types runs apart. Vite builds the page.
 
@@ -193,6 +197,16 @@ The parent listens on `127.0.0.1` and stays up until Ctrl+C, so the address neve
 - If the parent dies, the channel closes and the child stops.
 
 The command doesn't read or write `dist/`.
+
+## Tests of the page
+
+`page-tests/` opens the built page in Chromium, against the real server. Each test starts its own server, with a temporary folder and a false `hc`, so the tests run at the same time and in any order.
+
+- **The false `hc` is the one of `tests/fakes`, with `send` added.** It writes the message and the next answer of the test in a conversation with the format of Claude Code, and then says that the agent is done. A question in the terminal, or an agent that stops in the middle of a turn, needs the tests with the real programs.
+- They find each part by its role and name, and check what it says and does. No test compares pictures.
+- A failed test isn't repeated and no test waits for a fixed time. A test that fails without a known cause leaves until the cause is known.
+- An error of JavaScript in the page fails the test that was open.
+- GitHub runs them in a job of their own, on Linux with one version of Node, and keeps Chromium in the cache. When a test fails, the job keeps its trace for 7 days.
 
 ## Live state
 
