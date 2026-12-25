@@ -174,3 +174,10 @@ test("a room shows its last message with who wrote it, and its members while nob
   assert.equal(written({ kind: "bot", bot: 1, name: "maple" }, "").text, "maple sent a message");
   assert.deepEqual([[1, 2], []].map((members) => roomRow({ members, lastLine: null }, nameOf, now)), [{ text: "maple, pebble", when: "" }, { text: "No bots", when: "" }]);
 });
+
+test("the row shows what a bot wrote without the signs, and what the user wrote as it was typed", () => {
+  const text = "## Done: **a** and `b`";
+  const last = (author: LastMessage["author"]) => row({ lastMessage: { author, atMilliseconds: now, text } }).text;
+  assert.deepEqual([{ kind: "self" } as const, { kind: "bot", bot: 2, name: "pebble" } as const, { kind: "user" } as const].map(last), ["Done: a and b", "pebble: Done: a and b", `You: ${text}`]);
+  assert.deepEqual([written({ kind: "bot", bot: 1, name: "maple" }, text).text, written({ kind: "user", name: null }, text).text], ["maple: Done: a and b", `You: ${text}`]);
+});

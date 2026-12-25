@@ -1,6 +1,7 @@
 import type { InboxLineView } from "../../contract/inbox.ts";
 import type { BotDoing, BotView, LastMessage } from "../../contract/team.ts";
 import { type AgentRow, elapsedText } from "../agents/rows.ts";
+import { oneLine } from "../formatted/blocks.ts";
 import type { ShownLine } from "../inbox/lines.ts";
 import { botText } from "../team/text.ts";
 import { whenText } from "./time.ts";
@@ -36,8 +37,8 @@ const changing: readonly BotView["state"]["kind"][] = ["removing", "turningOff",
 const calm = { mark: null, elapsed: null, when: null, isStrong: false, isOff: false, isStep: false } as const;
 
 function lastText({ author, text }: LastMessage): string {
-  if (author.kind === "bot") return `${author.name}: ${text}`;
-  return author.kind === "user" ? `You: ${text}` : text;
+  if (author.kind === "bot") return `${author.name}: ${oneLine(text)}`;
+  return author.kind === "user" ? `You: ${text}` : oneLine(text);
 }
 
 function reasonOf({ line, shown: { text, notes, items, state } }: Line): string {
