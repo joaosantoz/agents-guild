@@ -409,6 +409,6 @@ const callerOfTwo = (line: readonly number[]) =>
 test("a process that opens another hc speaks as the bot that started it, then as nobody, and never as another bot", async () => {
   // 40 is the program of the first bot, and 20 is the hc of the team, the parent of both. 48 is the new hc, and 45 the command that opened it.
   assert.deepEqual([await callerOfTwo([50, 48, 45, 40, 20]), await callerOfTwo([50, 48])], [{ bot: 1, session: 7, isDirect: false }, null]);
-  // The program of a bot that was started by another bot speaks as itself.
-  assert.equal((await callerOfTwo([50, 60, 48, 45, 40, 20]))?.bot, 2);
+  // The program of a bot that was started by another bot speaks as itself, whichever of them comes first in the team.
+  assert.deepEqual([(await callerOfTwo([50, 60, 48, 45, 40, 20]))?.bot, (await callerOfTwo([50, 40, 48, 45, 60, 20]))?.bot], [2, 1]);
 });
