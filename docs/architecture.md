@@ -119,6 +119,7 @@ Dotted lines are the team, which comes after version 1. `development` runs only 
 | Checks | run a command of the user in a folder, with a limit of time, say how it ended and give the end of its output, and end every process of it | `checks` |
 | Repository links | if a folder is a worktree of a repository, for [a Check](#a-check-in-a-worktree) | `git`, which runs directly |
 | Folders | the real path of the folder of a bot, and a new file in it that never replaces one that exists | `files` |
+| Files | the bytes of a file in the folder of a bot, up to a limit, or why it wasn't read | `files` |
 
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
 - **An adapter may answer `unknown`.** Agents don't all show the same things, and the screen never turns `unknown` into "nothing".
@@ -2274,6 +2275,25 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 **Answering permissions does too.** With `team.answersPermissions`, whoever has the token can allow a command that a bot asked to run. This includes a bot that finds the token, which could then allow its own.
 
 **The token doesn't protect the app from the bots.** In the workspace they can have the same access as the user, and then they can read its file and the database. Bots talk to the team through a command on a Unix socket, and everything that comes from there is signed as a bot. That prevents mistakes. A bot that goes looking for the token can still speak as the user, and only another user or another machine would change that.
+
+### Files that a message names
+
+`GET /api/team/bots/:id/file?path=` opens a file so that the page can show it. It needs the token, like every route of the API, and the socket of the bots has no action for it. The path is relative to the folder of the bot, or whole and inside it. The files of a removed bot open while its folder exists, because its messages stay in the rooms.
+
+A bot can change its folder at any time, also between a check and the opening of the file:
+
+1. A path with `..`, or outside the folder by its text, is refused before the server touches the disk.
+2. The folder has to be the same real path that was saved with the bot. The real path of the file has to be inside it and lead to a regular file.
+3. The server opens that real path without following links and without waiting, so a pipe doesn't hold it.
+4. The open file has to have the device and the number of the one that was checked. Its bytes come from the open file, never from the path again.
+
+`O_NOFOLLOW` refuses a link only in the last part of a path, so a folder in the middle could still be changed for a link. On macOS the server uses `O_NOFOLLOW_ANY`, which looks at every part. Node has no name for it, and macOS answers `EINVAL` if both are given. Linux doesn't have it, so there the server reads the real path of the open file in `/proc/self/fd` and compares it with the checked one.
+
+A second name of an outside file, made with a hard link, does open: it is the same file, and nothing in it tells which name came first.
+
+The first bytes decide the type, and the name doesn't count. PNG, JPEG, GIF and WebP go as pictures, up to 10 MB. Valid UTF-8 without a zero byte goes as `text/plain`, up to 1 MB, so an HTML, an SVG or a script arrives as text. The answer also has a policy of its own, `default-src 'none'; sandbox`, and `nosniff`. Everything else is refused, with the reason in one line.
+
+Two files are read at a time. The others wait up to 10 seconds and are then refused. A reading in a disk that doesn't answer can't be cancelled, so it keeps its place until it ends. The log has the pattern of the route and never the path.
 
 ## When something fails
 
