@@ -24,11 +24,11 @@ const terminal = computed(() => (otherAddress.value === null ? own.value : rowAt
   <div v-if="isQuestion" class="needs">
     <p class="question">{{ question ?? `${bot.name} has a question open.` }}</p>
     <p class="details">Answer in its terminal.</p>
-    <button v-if="own" type="button" class="small" @click="emit('openTerminal', own)">Open the terminal</button>
+    <button v-if="own" type="button" class="small toTerminal" @click="emit('openTerminal', own)">Open the terminal</button>
   </div>
   <div v-else-if="reason" class="needs" role="alert">
     <p class="problem">{{ reason }}</p>
-    <button v-if="terminal" type="button" class="small" @click="emit('openTerminal', terminal)">{{ otherAddress === null ? "Open the terminal" : `Open ${terminal.title}` }}</button>
+    <button v-if="terminal" type="button" class="small toTerminal" @click="emit('openTerminal', terminal)">{{ otherAddress === null ? "Open the terminal" : `Open ${terminal.title}` }}</button>
     <p v-else-if="otherAddress" class="details">It is in the terminal {{ otherAddress }}.</p>
   </div>
 </template>

@@ -118,6 +118,18 @@ Press the name above a conversation to open the profile. It has the job of the b
 
 `Terminal` opens the terminal of the bot beside the conversation. It stays there when you open another bot. With `2` or `4` terminals at once, they take the place of the conversation until you go back to `1`.
 
+## Model of a bot
+
+In the profile of a bot, `Model` says which model and effort it used in its last answer. Press it to choose others. The bot goes on in the same conversation, and only you can make this change: the bots have no command for it.
+
+Before it closes the terminal of the bot, the app asks the new model for one word, which spends a little of your plan. If the model is refused, the bot keeps the one that it had, and the line below `Model` says why. Claude Code only tells its model in an answer, so after a change the line says that the next answer confirms it. That answer can cost more when the model is another one, because it reads the whole conversation again.
+
+A change never stops a turn. While the bot works, has a question or a permission request open, has text in its message box or has a message that isn't confirmed, the change waits, and you can press `Cancel` in the profile or at the end of the conversation. A bot that is off changes when you turn it on.
+
+Work in the background ends with the terminal. The page lists it before the change, and you choose between stopping it and waiting for it. If the app can't tell whether there is any, the page says so.
+
+`Undo` returns to the model and effort of before, by the same rules. It isn't there when the app doesn't know the earlier model or doesn't have it in its list. Droid and Devin don't tell their model, so the page can't change it.
+
 ## Projects
 
 With two or more projects, each one has a heading in the list, which you can fold. A folded heading says how many rows it has, how many lines of the Inbox wait for you there, and if something is new.
@@ -144,6 +156,10 @@ When Claude Code reaches a limit of your plan, its bots wait for the hour when t
 
 A question leaves the list when you answer in the same place, or when you press `Done`. The app doesn't see what you type in a terminal, so press `Done` after you answer there. For the same reason, a question that a bot asks in the answer to something you typed in its terminal isn't listed. A message that failed or was interrupted in a room has a button with the name of the room, which opens it at that message. `Send again` on a message that failed or was interrupted asks you first, because the bot may have done part of the work and may do it twice.
 
+While you are in a conversation or on another page, a line at the top shows who else waits for you. With one, it has the name and the reason. With more, it has the pictures of up to three bots and the count, which opens the list. What the open conversation already shows isn't counted there. A click opens the place where you answer, and for a question in a terminal it opens the conversation of the bot, with the focus on the button that opens the terminal.
+
+On a Mac, `⌘J` goes to the next one that waits, also from a terminal. On other systems it is `Ctrl+J`, except in a terminal, where the key goes to the program. In some browsers `Ctrl+J` opens the downloads, and in this page it doesn't. What you were writing stays there. If a card is open, the shortcut closes it first, and with any other dialog open it does nothing.
+
 Press `Notify me of new items` to get a notice of the system when something new reaches the Inbox. The browser asks for permission only then, and the Inbox works the same without it. The notice says which bot needs you and why, never the text of a message, and a click on it takes you to the line in the Inbox. Items that arrive within three seconds share one notice with their number, and two open tabs still show only one. Nothing appears while you are using the page, or for what was already in the Inbox when it opened. You turn the notices off in the settings of the browser.
 
 ## Conversation
@@ -152,7 +168,9 @@ In a server with a team, the conversation of a bot shows what was said in the la
 
 New text appears within a few seconds. If you are reading above the end, the page doesn't move and shows a `New text below` button.
 
-Each text says where it came from: typed in the terminal, sent by you, by the app or by another bot, from a room, or written by the bot itself. A message that didn't finish also says its state, such as `Not confirmed` or `Failed`. A message that left the last part of the conversation keeps the state it had when it was read. The steps of a turn are closed in one line that you can open. The page shows it as plain text, so HTML and links in it do nothing. It shows only the start of a text over 64 KB and says how long the whole text is.
+Each text says where it came from: typed in the terminal, sent by you, by the app or by another bot, from a room, or written by the bot itself. A message that didn't finish also says its state, such as `Not confirmed` or `Failed`. A message that left the last part of the conversation keeps the state it had when it was read. The steps of a turn are closed in one line that you can open. Your own texts appear as you typed them. The page shows only the start of a text over 64 KB and says how long the whole text is.
+
+What a bot wrote appears formatted, in a conversation, in a room, and in the question or the result that it gives in a card: titles, bold, italic, lists, tasks, tables, quotes, code and links. A block of code has a `Copy` button. HTML stays as text, and the page never loads an image of a message: it shows a link to it. Only `http` and `https` addresses become links. They open in a new tab, and when the text of a link isn't its address, the address comes after it. A text with more than 200,000 characters, 6 levels of lists and quotes, a table with more than 30 columns or 500 rows, or enough parts to need more than 5,000 elements in the page appears without format.
 
 Enter sends what you wrote and Shift+Enter makes a new line. On a phone or tablet, Enter makes a new line and the button sends. A message that waits for the bot stays below the conversation, with the reason and the buttons to change that. The line above the field says what the bot is doing.
 
@@ -302,7 +320,7 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
       "defaultBase": "origin/main"
     }
   ],
-  "team": { "folder": "/home/me/agents-guild-team", "user": "zoe" }
+  "team": { "folder": "/home/me/agents-guild-team", "user": "zoe", "answersPermissions": false }
 }
 ```
 
@@ -317,6 +335,17 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
 | `team` | folder of the database of the team. The server creates it and makes one copy a day in it. It refuses a folder that other users can open. Its path has at most 93 bytes. The page then shows the team, where you create its projects and bots and turn the bots on and off. Under each bot are its open messages, with the reason why each one waits. You can write to a bot, cancel a message, send one again when the app doesn't know if it arrived, pause and continue the team, and say that the message box of a bot is empty. After you put back a copy, the page lists the messages that it cancelled, and you can send each one again. The server types the messages of the team in the terminals of its bots, one turn at a time. A team that already had messages waiting starts paused. `user` is your name in the team, and you can leave it out. When a bot writes `@` and this name in an answer or in a comment on a card, the server saves that paragraph as a question for you. The page doesn't show these questions yet. No bot can have this name | the server has no database |
 
 An invalid value stops the reading, and the error begins with the field, such as `repositories[0].path`. So does a field with a wrong name.
+
+### Answering permissions in the app
+
+Set `"answersPermissions": true` in `team` to let the app answer when a bot asks to run a command in Bash. The question also stays in the terminal, and the first answer counts. A bot that is already on needs to be turned off and on again. Edits, other tools and subagents are answered only in the terminal.
+
+For now, only the server has this. The page doesn't show the request yet, so go on answering in the terminal.
+
+- If the command of Claude Code in `agents` has its own `--settings`, the app leaves it as it is and answers nothing.
+- If the command is a script that uses `--settings`, don't turn this on. Claude Code reads only the last `--settings`, so the one of the app would replace yours, with any rules that it has.
+- A script has to start Claude Code with `exec`. Otherwise the app can't prove who asks, and leaves the answer to the terminal.
+- Whoever has the address with the token can then allow commands of your bots.
 
 ## Development
 

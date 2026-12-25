@@ -17,7 +17,7 @@ export type Configuration = {
   readonly coder: { readonly url: string; readonly command: string } | null;
   readonly agents: Readonly<Record<string, readonly string[]>>;
   readonly repositories: readonly Repository[];
-  readonly team: { readonly folder: string; readonly user: string | null } | null;
+  readonly team: { readonly folder: string; readonly user: string | null; readonly answersPermissions: boolean } | null;
 };
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -118,8 +118,9 @@ function userOf(value: unknown): string {
 }
 
 function teamOf(value: unknown): Configuration["team"] {
-  const { folder, user } = fieldsOf(value, "team", ["folder", "user"]);
-  return { folder: folderOf(folder, "team.folder"), user: user === undefined ? null : userOf(user) };
+  const { folder, user, answersPermissions = false } = fieldsOf(value, "team", ["folder", "user", "answersPermissions"]);
+  if (typeof answersPermissions !== "boolean") throw new ConfigurationError("team.answersPermissions", "must be true or false");
+  return { folder: folderOf(folder, "team.folder"), user: user === undefined ? null : userOf(user), answersPermissions };
 }
 
 export function parseConfiguration(value: unknown): Configuration {

@@ -46,6 +46,7 @@ test("the day appears when it changes, the first new answer has its line, and th
 test("the bubble knows who wrote it", () => {
   const typed: ConversationEntry = { kind: "typed", id: "t", atMilliseconds: now, text: "t", cutFrom: null };
   const ofBot: ConversationEntry = { ...message(4), author: { kind: "bot", bot: 2, name: "pebble" } } as ConversationEntry;
+  assert.deepEqual(shownOf([message(1), typed, reply("a"), ofBot], "maple").map((one) => one.kind === "said" && one.isFromBot), [false, false, true, true]);
   assert.deepEqual(shownOf([message(1), typed, reply("a"), ofBot], "maple").map((one) => one.kind === "said" && [one.by, one.from]), [["user", "You"], ["user", "Typed in the terminal"], ["self", "maple"], ["other", "pebble"]]);
 });
 

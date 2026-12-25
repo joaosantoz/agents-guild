@@ -12,6 +12,7 @@ import { createBoardModel } from "./model.ts";
 import NewCardDialog from "./NewCardDialog.vue";
 import OpenedCard from "./OpenedCard.vue";
 import { boardRequests } from "./requests.ts";
+import { focusWork } from "./open-dialog.ts";
 import { changeAnchor } from "./text.ts";
 
 const { team, project: chosenProject, mark, ask, isShown, wanted } = defineProps<{ readonly team: NonNullable<TeamState>; readonly project: number | null; readonly mark: string | null; readonly ask: Ask; readonly isShown: boolean; readonly wanted: { readonly project: number; readonly number: number; readonly comment?: number | null; readonly isToAnswer?: boolean; readonly isLast: () => boolean } | null }>();
@@ -53,8 +54,7 @@ async function openWanted(card: { readonly project: number; readonly number: num
   await model.follow(card.project, card.number, card.isLast);
   await nextTick();
   if (!card.isLast()) return;
-  const confirmation = model.opened.value?.work?.kind === "waitsForCards" ? document.querySelector<HTMLElement>(".work .confirmDone") : null;
-  if (card.isToAnswer) (document.getElementById("work-answer") ?? confirmation ?? document.getElementById("work-title"))?.focus();
+  if (card.isToAnswer) focusWork(model.opened.value?.work?.kind === "waitsForCards");
   if (!card.comment) return;
   document.getElementById(changeAnchor("change", card.comment))?.scrollIntoView({ block: "center" });
 }

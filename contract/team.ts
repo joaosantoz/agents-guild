@@ -1,4 +1,5 @@
 import type { BotModel } from "./model.ts";
+import type { BotPermissions } from "./permission.ts";
 import type { QueueView } from "./queue.ts";
 import type { RestoreView } from "./restores.ts";
 
@@ -62,6 +63,7 @@ export type BotView = {
   readonly lastMessage: LastMessage | null;
   readonly unseenAnswer: UnseenAnswer | null;
   readonly model: BotModel;
+  readonly permissions: BotPermissions;
   readonly oldTerminal: OldTerminalView | null;
 };
 
@@ -69,11 +71,24 @@ export type OldTerminalView = LeftOverTerminal & { readonly restoredAtMillisecon
 
 export type LeftOverTerminal = { readonly address: string; readonly createdAtMilliseconds: number };
 
+// A category only groups the bots of the list. A bot has one of its project, or none, and "bots" has the ones that aren't removed.
+export type CategoryView = { readonly id: number; readonly name: string; readonly bots: readonly number[] };
+
+// The categories in their order. "version" is one for the whole project: each request sends the one that the page showed, and each answer has the next one.
+export type ProjectCategoriesView = { readonly project: number; readonly version: number; readonly categories: readonly CategoryView[] };
+export type NameCategoryRequest = { readonly version: number; readonly name: string };
+export type OrderCategoriesRequest = { readonly version: number; readonly order: readonly number[] };
+export type RemoveCategoryRequest = { readonly version: number };
+export type ChooseCategoryRequest = { readonly version: number; readonly category: number | null };
+export type CategoriesAnswer = { readonly version: number };
+export type NewCategoryAnswer = CategoriesAnswer & { readonly id: number };
+
 export type TeamView = {
   readonly kind: "ready";
   readonly id: string;
   readonly projects: readonly { readonly id: number; readonly name: string; readonly cardPrefix: string }[];
   readonly agents: readonly string[];
+  readonly categories: readonly ProjectCategoriesView[];
   readonly bots: readonly BotView[];
   readonly leftOver: readonly LeftOverTerminal[];
   readonly queue: QueueView;

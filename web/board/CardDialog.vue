@@ -14,7 +14,7 @@ import { stepped } from "./moves.ts";
 import { authorName, changeAnchor, changeText, fieldNames, type Names, placeNames, reasonOf } from "./text.ts";
 import { waitedByText } from "./wait-list.ts";
 import WaitsSection from "./WaitsSection.vue";
-import { changeBotText, removalText } from "./work.ts";
+import { changeBotText, removalText, textsOfBot } from "./work.ts";
 import WorkSection from "./WorkSection.vue";
 
 const { model, card, prefix, prefixes, bots, queue, ask, epics, botName } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly prefix: string; readonly prefixes: readonly string[]; readonly bots: readonly BotView[]; readonly queue: QueueView; readonly ask: Ask; readonly epics: readonly EpicView[]; readonly botName: Names }>();
@@ -23,6 +23,7 @@ const emit = defineEmits<{ openCard: [label: CardLabel] }>();
 const needsReading = computed(() => model.needsReading());
 const hasChanges = computed(() => model.hasChanges());
 const hasUnsavedText = computed(() => model.hasUnsavedText());
+const hasText = computed(() => model.hasChanges() || [card.comment, card.reason, card.answer.text, card.wait.text].some((text) => text.trim()));
 const dialog = useTemplateRef("dialog");
 const botSelect = useTemplateRef("botSelect");
 const checkSection = useTemplateRef("checkSection");
@@ -36,7 +37,7 @@ const lines = computed(() => model.list.value?.lines ?? []);
 const up = computed(() => stepped(lines.value, lines.value, card.number, "up"));
 const down = computed(() => stepped(lines.value, lines.value, card.number, "down"));
 const inTexts = computed(() => mentioned([card.card.title, card.card.details, card.card.doneWhen], prefixes));
-const allMentioned = computed(() => mentioned([...inTexts.value, ...card.history.flatMap(({ value, reason }) => [value ?? "", reason ?? ""])], prefixes));
+const allMentioned = computed(() => mentioned([...inTexts.value, ...textsOfBot(card.work), ...card.history.flatMap(({ value, reason }) => [value ?? "", reason ?? ""])], prefixes));
 const askedFor = computed(() => JSON.stringify(allMentioned.value));
 
 function follow(label: CardLabel): void {
@@ -81,7 +82,7 @@ onMounted(() => dialog.value?.showModal());
 </script>
 
 <template>
-  <dialog ref="dialog" class="opened" :aria-label="`Card ${key}`" @close="model.close()">
+  <dialog ref="dialog" class="opened" :data-card="`${model.project.value} ${card.number}`" :data-loses="card.isGone && hasText" :aria-label="`Card ${key}`" @close="model.close()">
     <header>
       <h2>{{ key }}</h2>
       <button type="button" @click="dialog?.close()">Close</button>
@@ -91,7 +92,7 @@ onMounted(() => dialog.value?.showModal());
       <p v-if="card.problem" class="problem" role="alert">{{ card.problem }}</p>
       <p v-if="card.readProblem" class="problem" role="alert">{{ card.readProblem }}</p>
     </template>
-    <WorkSection :model="model" :card="card" :prefix="prefix" :bot-name="botName" :bots="bots" :queue="queue" :ask="ask" @choose-bot="botSelect?.focus()" @show-check="checkSection?.focusFirst()" @open-card="follow" />
+    <WorkSection :model="model" :card="card" :prefix="prefix" :bot-name="botName" :bots="bots" :queue="queue" :ask="ask" :prefixes="prefixes" :labels="labels" @open-card="follow" @choose-bot="botSelect?.focus()" @show-check="checkSection?.focusFirst()" />
     <form aria-label="Texts of the card" @submit.prevent="model.save()">
       <fieldset :disabled="isLocked">
         <label class="wide">

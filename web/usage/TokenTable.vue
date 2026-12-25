@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { onBeforeUpdate, onUpdated, useTemplateRef } from "vue";
+import Icon from "../Icon.vue";
+import BotPicture from "../list/BotPicture.vue";
+import { colorOf } from "../list/color.ts";
 import type { UsageTable } from "./table.ts";
 import TokenCells from "./TokenCells.vue";
 
-defineProps<{ readonly table: UsageTable }>();
+defineProps<{ readonly table: UsageTable; readonly removed: ReadonlySet<number> }>();
 
 const columns = ["Bot", "Input", "Output", "Cached", "Total"];
 const area = useTemplateRef("area");
@@ -34,7 +37,7 @@ onUpdated(() => {
       </tr>
     </thead>
     <tbody role="rowgroup">
-      <tr role="row">
+      <tr role="row" class="team">
         <th role="rowheader" scope="row">
           <span class="name">Team</span>
           <p v-if="table.teamNote" class="details">{{ table.teamNote }}</p>
@@ -42,13 +45,19 @@ onUpdated(() => {
         <TokenCells :cells="table.team" />
       </tr>
       <template v-for="row in table.rows" :key="row.bot">
-        <tr role="row">
+        <tr role="row" :class="{ gone: removed.has(row.bot), isOpen: opened.has(row.bot) }" :style="{ '--bot': colorOf(row.bot) }">
           <th role="rowheader" scope="row">
-            <button v-if="row.models.length" type="button" class="name opener" :aria-expanded="opened.has(row.bot)" @click="toggle(row.bot)">{{ row.name }}</button>
-            <span v-else class="name">{{ row.name }}</span>
-            <p v-for="note in row.notes" :key="note" class="details">{{ note }}</p>
-            <p v-if="row.readAt" class="details review">{{ row.readAt }}</p>
-            <span v-if="row.part !== null" class="bar" aria-hidden="true"><span :style="{ width: `${row.part}%` }"></span></span>
+            <div class="bot">
+              <span v-if="removed.has(row.bot)" class="gonePicture" aria-hidden="true"></span>
+              <BotPicture v-else :bot="row.bot" :size="30" />
+              <div>
+                <button v-if="row.models.length" type="button" class="name opener" :aria-expanded="opened.has(row.bot)" @click="toggle(row.bot)"><span>{{ row.name }}</span><Icon name="forward" /></button>
+                <span v-else class="name">{{ row.name }}</span>
+                <p v-for="note in row.notes" :key="note" class="details">{{ note }}</p>
+                <p v-if="row.readAt" class="details review">{{ row.readAt }}</p>
+                <span v-if="row.part !== null" class="bar" aria-hidden="true"><span :style="{ width: `${row.part}%` }"></span></span>
+              </div>
+            </div>
           </th>
           <TokenCells :cells="row.cells" />
         </tr>

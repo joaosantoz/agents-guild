@@ -2,6 +2,7 @@ import { once } from "node:events";
 import { request } from "node:http";
 import { buffer, text } from "node:stream/consumers";
 import { type CommandAction, type CommandAnswer, commandPath, type CommandRequest } from "../../contract/command.ts";
+import { askPermission } from "./permission.ts";
 import { boardUsage } from "./board-words.ts";
 import { team } from "./path.ts";
 import { resultUsage } from "./result-words.ts";
@@ -93,6 +94,7 @@ async function ask(socketPath: string, action: CommandAction): Promise<CommandAn
 }
 
 async function run([socketPath = "", _team, ...words]: readonly string[]): Promise<void> {
+  if (words.length === 1 && words[0] === "permission") return askPermission(socketPath);
   const asked = actionOf(words);
   if (!asked) throw new Ending(codes.wrongUse, usageOf(words[0]));
   const answer = await ask(socketPath, await complete(asked));

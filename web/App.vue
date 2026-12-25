@@ -5,6 +5,7 @@ import type { RoomView } from "../contract/rooms.ts";
 import type { SearchResult } from "../contract/search.ts";
 import type { ApplicationState } from "../contract/state.ts";
 import type { TeamView } from "../contract/team.ts";
+import { closeOpenCard, focusWork, isOpenCard } from "./board/open-dialog.ts";
 import { attentionText, receivedTimes, rowsOf, type AgentRow, type ReceivedTimes } from "./agents/rows.ts";
 import { saveSeenTurns, storedTurns, type SeenTurns } from "./agents/seen.ts";
 import { askServer, followServer, serverAt, type Connection } from "./connection.ts";
@@ -16,6 +17,9 @@ import { dropOldDrafts, type LiveOwners } from "./drafts.ts";
 import Icon from "./Icon.vue";
 import InboxSection from "./inbox/InboxSection.vue";
 import { keyOf, type Place, shownLines } from "./inbox/lines.ts";
+import { destinationOf, isIn, isNextKey, type LastOpened, type Need, nextOf, steadyNeeds } from "./inbox/needs.ts";
+import NeedsLine from "./inbox/NeedsLine.vue";
+import SpokenItems from "./inbox/SpokenItems.vue";
 import { asksUser } from "./inbox/waits.ts";
 import { beginsToWrite, lastChoice } from "./last-choice.ts";
 import { type BotRow, botRow, type Line } from "./list/bot-row.ts";
@@ -107,15 +111,16 @@ const notices = computed(() => [
   ...(state.value?.team?.kind === "unavailable" ? [`The app can't read the team now. ${known.value ? "The page shows the last known state." : "The rest of the page still works."}`] : []),
 ]);
 
-const linesOfBots = computed(() => {
+const inboxLines = computed<readonly Line[]>(() => {
   const inbox = state.value?.inbox;
-  if (!inbox || !known.value) return new Map<number, readonly Line[]>();
+  if (!inbox || !known.value) return [];
   const shown = new Map(shownLines(inbox, { team: known.value, rooms: rooms.value, now: noon.value }).map((line) => [line.key, line]));
-  return Map.groupBy(inbox.lines.flatMap((line) => {
+  return inbox.lines.flatMap((line) => {
     const own = shown.get(keyOf(line));
     return own ? [{ line, shown: own }] : [];
-  }), ({ line }) => line.bot);
+  });
 });
+const linesOfBots = computed(() => Map.groupBy(inboxLines.value, ({ line }) => line.bot));
 const rowOfBots = computed<ReadonlyMap<number, BotRow>>(() => new Map(bots.value.map((bot) => [bot.id, botRow(bot, { agent: rowAt(bot.address), lines: linesOfBots.value.get(bot.id) ?? [], areAgentsLive: areAgentsLive.value, now: now.value })])));
 const waits = computed(() => state.value?.inbox?.lines.filter(asksUser).length ?? 0);
 const marksOfProject = (id: number) => {
@@ -127,6 +132,8 @@ const teamActions = provideTeamActions({ ask, team: () => known.value, rows: () 
 
 const openedBot = computed(() => (opened.value?.kind === "bot" ? (bots.value.find(({ id }) => id === opened.value?.id) ?? null) : null));
 const openedRoom = computed(() => (opened.value?.kind === "room" ? (rooms.value.find(({ id }) => id === opened.value?.id) ?? null) : null));
+const readyTeam = computed(() => (state.value?.team?.kind === "ready" ? state.value.team : null));
+const needs = computed<readonly Need[]>(() => (readyTeam.value ? inboxLines.value.filter(({ line }) => asksUser(line)).map(({ line, shown }) => ({ key: shown.key, bot: line.bot, sinceMilliseconds: line.sinceMilliseconds, shown })) : []));
 const openedName = computed(() => openedBot.value?.name ?? openedRoom.value?.name ?? null);
 const ownTerminal = computed(() => rowAt(openedBot.value?.address ?? null));
 const shownSide = computed<Side>(() => {
@@ -135,6 +142,13 @@ const shownSide = computed<Side>(() => {
 });
 const isOwnTerminalOpen = computed(() => shownSide.value === "terminal" && terminals.value.some(({ key }) => key === ownTerminal.value?.key));
 const isWithoutMiddle = computed(() => shownSide.value === "terminal" && layout.value > 1);
+const shownConversation = computed(() => (middle.value.kind === "conversation" && !isWithoutMiddle.value ? opened.value : null));
+const isOverNames = ref(false);
+const isNamePressed = ref(false);
+const heldNeeds = shallowRef<ReadonlySet<string> | null>(null);
+watch(() => isOverNames.value || isNamePressed.value, (isHeld) => (heldNeeds.value = isHeld ? new Set(needs.value.map(({ key }) => key)) : null));
+const steady = computed(() => steadyNeeds(needs.value, heldNeeds.value));
+const elsewhere = computed(() => steady.value.filter((need) => !isIn(need, shownConversation.value)));
 const isSmall = computed(() => (isNarrow(width.value) ? !isListOver.value : isListClosed.value || closesByItself(width.value, shownSide.value)));
 const shownPage = computed(() => (middle.value.kind === "conversation" || middle.value.kind === "form" ? null : middle.value.kind));
 const isShown = (page: PageKind) => middle.value.kind === page;
@@ -382,8 +396,40 @@ function lookAtInbox(): void {
   if (!document.querySelector("dialog[open]") && !isShown("inbox")) openPage("inbox");
 }
 
+const inboxSection = useTemplateRef("inboxSection");
+let lastNeed: LastOpened | null = null;
+
+function openNeed(need: Need): void {
+  lastNeed = { key: need.key, at: needs.value.findIndex(({ key }) => key === need.key) };
+  isListOver.value = false;
+  // With two or four terminals the middle has no room, and each terminal comes back with its button.
+  if (isWithoutMiddle.value) side.value = null;
+  const next = destinationOf(need, { bots: bots.value, rooms: rooms.value }, (address) => rowAt(address) !== null);
+  if (next.kind === "inbox") return void inboxSection.value?.goTo(need.key);
+  if (next.kind === "conversation") return showBot(next.bot, null, null, { isToWrite: true, isToTerminal: next.isToTerminal });
+  openPlace(next.place);
+}
+
+const isCardShown = ({ shown: { place } }: Need) => place?.kind === "card" && isOpenCard(place);
+
+async function openNextNeed(): Promise<void> {
+  const next = nextOf(needs.value, (need) => isCardShown(need) || isIn(need, shownConversation.value), lastNeed);
+  if (!next) return;
+  if (!isCardShown(next)) {
+    if (await closeOpenCard()) openNeed(next);
+  } else if (next.shown.place?.kind === "card" && next.shown.place.isToAnswer) focusWork(true);
+}
+
+const releaseName = () => (isNamePressed.value = false);
+
 function press(event: KeyboardEvent): void {
   const isInTerminal = event.target instanceof Element && event.target.closest(".screen") !== null;
+  if (isNextKey(event, { isApple: onApple, isInTerminal })) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) void openNextNeed();
+    return;
+  }
   if (!opensSearch(event, { isApple: onApple, isInTerminal }) || !projects.value.length || document.querySelector("dialog[open]")) return;
   event.preventDefault();
   event.stopPropagation();
@@ -414,6 +460,7 @@ watch(
 const writes = (event: Event) => beginsToWrite(event) && lastChoice.write();
 for (const type of ["keydown", "input", "pointerdown"]) document.addEventListener(type, writes, { capture: true });
 document.addEventListener("keydown", press, { capture: true });
+for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, releaseName, { capture: true });
 document.addEventListener("keydown", leave);
 document.addEventListener("visibilitychange", look);
 window.addEventListener("resize", measure);
@@ -424,6 +471,7 @@ onUnmounted(() => {
   clearInterval(clock);
   for (const type of ["keydown", "input", "pointerdown"]) document.removeEventListener(type, writes, { capture: true });
   document.removeEventListener("keydown", press, { capture: true });
+  for (const type of ["pointerup", "pointercancel"]) document.removeEventListener(type, releaseName, { capture: true });
   document.removeEventListener("keydown", leave);
   document.removeEventListener("visibilitychange", look);
   window.removeEventListener("resize", measure);
@@ -455,15 +503,18 @@ onUnmounted(() => {
     <div v-if="isListOver" class="scrim" @click="isListOver = false" />
     <main v-show="!isWithoutMiddle">
       <div class="head">
-        <button v-if="middle.kind === 'conversation' && openedName !== null" ref="pill" type="button" class="cap" :aria-expanded="shownSide === 'profile'" :aria-label="`${openedName}, profile`" @click="toggleProfile">
-          <BotPicture v-if="openedBot" :bot="openedBot.id" :size="26" /><RoomPicture v-else-if="openedRoom" :members="openedRoom.members" :size="28" /><span class="cut">{{ openedName }}</span>
-        </button>
-        <MenuButton v-else-if="shownPage && pagesOfProject.includes(shownPage) && projects.length > 1" button-class="cap" :items="projects.map(({ id, name }) => ({ id, text: name }))" :chosen="project" @choose="(id) => enter(Number(id))"><Icon :name="shownPage as 'board' | 'notes' | 'usage'" /><span class="cut">{{ pageNames[shownPage] }} · {{ projectNamed(project)?.name }}</span><Icon name="down" /></MenuButton>
-        <p v-else-if="shownPage" class="cap"><Icon :name="shownPage === 'others' ? 'terminal' : shownPage" /><span class="cut">{{ pageNames[shownPage] }}</span></p>
-        <p v-else-if="middle.kind === 'form'" class="cap"><Icon name="plus" /><span class="cut">{{ formTitle(middle.form) }}</span></p>
+        <div class="names" @pointerenter="isOverNames = true" @pointerleave="isOverNames = false" @pointerdown="isNamePressed = true">
+          <button v-if="middle.kind === 'conversation' && openedName !== null" ref="pill" type="button" class="cap" :aria-expanded="shownSide === 'profile'" :aria-label="`${openedName}, profile`" @click="toggleProfile">
+            <BotPicture v-if="openedBot" :bot="openedBot.id" :size="26" /><RoomPicture v-else-if="openedRoom" :members="openedRoom.members" :size="28" /><span class="cut">{{ openedName }}</span>
+          </button>
+          <MenuButton v-else-if="shownPage && pagesOfProject.includes(shownPage) && projects.length > 1" button-class="cap" :items="projects.map(({ id, name }) => ({ id, text: name }))" :chosen="project" @choose="(id) => enter(Number(id))"><Icon :name="shownPage as 'board' | 'notes' | 'usage'" /><span class="cut">{{ pageNames[shownPage] }} · {{ projectNamed(project)?.name }}</span><Icon name="down" /></MenuButton>
+          <p v-else-if="shownPage" class="cap"><Icon :name="shownPage === 'others' ? 'terminal' : shownPage" /><span class="cut">{{ pageNames[shownPage] }}</span></p>
+          <p v-else-if="middle.kind === 'form'" class="cap"><Icon name="plus" /><span class="cut">{{ formTitle(middle.form) }}</span></p>
+          <NeedsLine v-if="!isShown('inbox')" :needs="elsewhere" :has-one-here="elsewhere.length < steady.length" :now="now" :is-apple="onApple" @open="openNeed" @inbox="lookAtInbox" @lost="pill?.focus()" />
+        </div>
         <div class="atEnd">
           <button v-if="middle.kind !== 'conversation'" type="button" class="round" :aria-label="openedName === null ? 'Close' : `Close and go back to ${openedName}`" title="Close" @click="goTo({ kind: 'conversation' })"><Icon name="close" /></button>
-          <button v-else-if="ownTerminal && !isOwnTerminalOpen" ref="terminalButton" type="button" class="named" :aria-label="`Open the terminal of ${openedName}`" title="Terminal" :disabled="!ownTerminal.isReachable" @click="openTerminal(ownTerminal)"><Icon name="terminal" /><span>Terminal</span></button>
+          <button v-else-if="ownTerminal && !isOwnTerminalOpen && openedBot?.model.change?.kind !== 'changing'" ref="terminalButton" type="button" class="named" :aria-label="`Open the terminal of ${openedName}`" title="Terminal" :disabled="!ownTerminal.isReachable" @click="openTerminal(ownTerminal)"><Icon name="terminal" /><span>Terminal</span></button>
         </div>
       </div>
       <KeepAlive :max="mostKeptConversations">
@@ -482,7 +533,7 @@ onUnmounted(() => {
         </template>
       </div>
       <div v-if="state" v-show="middle.kind !== 'conversation'" class="page">
-        <InboxSection v-if="state.team" v-show="isShown('inbox')" class="narrowPage" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAtInbox" />
+        <InboxSection v-if="state.team" ref="inboxSection" v-show="isShown('inbox')" class="narrowPage" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAtInbox" />
         <OthersSection v-if="usedPages.has('others')" v-show="isShown('others')" :state="state" :team="known" :rows="otherRows" :are-agents-live="areAgentsLive" :now="now" :wanted-restore="wantedRestore" :ask="ask" @open="openTerminal" />
         <BoardSection v-if="usedPages.has('board') && state.team" v-show="isShown('board')" :team="state.team" :project="project" :mark="state.board" :is-shown="isShown('board')" :wanted="wantedCard" :ask="ask" @open-card="openCard" />
         <NotesSection v-if="usedPages.has('notes') && state.team" v-show="isShown('notes')" class="narrowPage" :team="state.team" :project="project" :mark="state.notes" :is-shown="isShown('notes')" :now="now" :ask="ask" />
@@ -504,6 +555,7 @@ onUnmounted(() => {
     </aside>
     <TerminalGrid v-if="token !== null && shownSide === 'terminal'" ref="grid" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" :rows="rows" :other="isWithoutMiddle && !isOwnTerminalOpen ? ownTerminal : null" @close="closeTerminal" @replace="replace" @layout="arrange" @open="openTerminal" />
   </div>
+  <SpokenItems :inbox="state?.inbox ?? null" :team="readyTeam" />
   <SearchDialog v-if="isSearching" v-model:project="searchedProject" :projects="projects" :ask="ask" :shortcut="shortcutText(onApple)" @open="openResult" @close="isSearching = false" />
   <TeamQuestion v-if="known" :team="known" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
 </template>

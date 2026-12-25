@@ -299,3 +299,41 @@ test("a double click in Remove takes one card out, and a later click takes the n
   await waits.getByRole("button", { name: "Remove WEB-2" }).click();
   await expect(waits.getByRole("listitem")).toHaveCount(1);
 });
+
+test("an undo that is refused late never opens its question over a message that began after it", async ({ page, team }) => {
+  await team.bot(await team.project("website", "WEB"), "maple");
+  const before = { model: "reed-2", effort: "high" };
+  const change = { id: 7, to: { model: "moss-1", effort: "low" }, from: before, kind: "done", confirmation: "confirmed", endedAtMilliseconds: Date.now() };
+  // The server of the tests has no work in the background, so its state and its refusal are made here.
+  await page.routeWebSocket(/\/api\/state/, (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((text) => {
+      const state = JSON.parse(String(text));
+      const bots = state.team?.bots.map((bot: { readonly model: object }) => ({ ...bot, model: { ...bot.model, before: { ...before, change: 7 }, change } }));
+      socket.send(JSON.stringify(bots ? { ...state, team: { ...state.team, bots } } : state));
+    });
+  });
+  let answers = Promise.resolve();
+  await page.route(/\/undo$/, async (route) => {
+    await answers;
+    await route.fulfill({ status: 409, json: { error: { code: "would_stop_work", message: "It would stop work." } } });
+  });
+  await team.open();
+  await openRow(page, "maple");
+  await page.getByRole("button", { name: "maple, profile" }).click();
+  const undo = page.getByRole("button", { name: /^Undo: maple/ });
+  await undo.click();
+  await expect(page.getByRole("dialog", { name: "Model of maple" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  const { promise, resolve } = Promise.withResolvers<void>();
+  answers = promise;
+  const asked = page.waitForRequest(/\/undo$/);
+  await undo.click();
+  await asked;
+  await letterTo(page, "maple").click();
+  await page.keyboard.type("Draw the sea");
+  resolve();
+  await expect(page.getByRole("alert").filter({ hasText: "It would stop work." })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Model of maple" })).toHaveCount(0);
+  await expect(letterTo(page, "maple")).toBeFocused();
+});
