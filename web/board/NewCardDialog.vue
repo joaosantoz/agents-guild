@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { computed, onMounted, useTemplateRef } from "vue";
-import { cardPriorities, cardTypes, type CardPriority, type CardType } from "../../contract/board.ts";
+import { computed, nextTick, onMounted, useTemplateRef } from "vue";
+import { cardPriorities, cardTypes, type CardPriority, type CardType, type EpicView } from "../../contract/board.ts";
 import type { BoardModel, NewCard } from "./model.ts";
 import { fieldNames } from "./text.ts";
 
-const { model, bots } = defineProps<{ readonly model: BoardModel; readonly bots: readonly { readonly id: number; readonly name: string }[] }>();
+const { model, bots, epics } = defineProps<{ readonly model: BoardModel; readonly bots: readonly { readonly id: number; readonly name: string }[]; readonly epics: readonly EpicView[] }>();
 const emit = defineEmits<{ close: [] }>();
 
 const newCard = computed(() => model.newCard.value);
 const newProblem = computed(() => model.newProblem.value);
 const isCreating = computed(() => model.isCreating.value);
 const dialog = useTemplateRef("dialog");
+const epicSelect = useTemplateRef("epicSelect");
+const submit = useTemplateRef("submit");
 
 const valueIn = (event: Event) => (event.target as HTMLInputElement | HTMLSelectElement).value;
 
@@ -19,7 +21,10 @@ function write(changes: Partial<NewCard>): void {
 }
 
 async function send(): Promise<void> {
-  if (await model.create()) dialog.value?.close();
+  const hadEpic = newCard.value.epic !== null;
+  if (await model.create()) return dialog.value?.close();
+  await nextTick();
+  if (hadEpic && newCard.value.epic === null) (epicSelect.value ?? submit.value)?.focus();
 }
 
 onMounted(() => dialog.value?.showModal());
@@ -64,10 +69,17 @@ onMounted(() => dialog.value?.showModal());
             <option v-for="{ id, name } in bots" :key="id" :value="id">{{ name }}</option>
           </select>
         </label>
+        <label v-if="epics.length">
+          Epic
+          <select ref="epicSelect" :value="newCard.epic ?? ''" @change="write({ epic: Number(valueIn($event)) || null })">
+            <option value="">No epic</option>
+            <option v-for="{ id, name } in epics" :key="id" :value="id">{{ name }}</option>
+          </select>
+        </label>
       </fieldset>
       <div class="actions">
         <button type="button" @click="dialog?.close()">Close</button>
-        <button type="submit" :disabled="isCreating">Create card</button>
+        <button ref="submit" type="submit" :disabled="isCreating">Create card</button>
       </div>
     </form>
   </dialog>

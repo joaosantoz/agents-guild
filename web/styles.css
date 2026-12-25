@@ -807,6 +807,61 @@ body:has(.board:not([style*="display: none"])) {
   margin-left: 6px;
 }
 
+.filters select {
+  max-width: min(280px, 100%);
+  text-overflow: ellipsis;
+}
+
+.sum {
+  margin-top: 6px;
+}
+
+.epics {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.epics li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.epics .what {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.epics .name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.epics .tools {
+  margin: 0;
+}
+
+.oneLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.oneLine label {
+  flex: 1 1 220px;
+}
+
+.epics .oneLine {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
 .column ul,
 .history {
   margin: 8px 0;
@@ -831,6 +886,12 @@ button.card {
 .card .name {
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.card .epic {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .review {

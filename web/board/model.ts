@@ -8,10 +8,12 @@ const doneShownMore = 50;
 const noAnswer = "The server didn't answer, so the app doesn't know if it was saved. Look at the card before you try again.";
 const changedSince = "This card changed since you read it. Nothing was done. Look at it, and try again.";
 const changedWhileWriting = "This card changed since you read it. Nothing was saved. Look at the present text, and save again to write yours over it.";
+const chooseAnotherEpic = "This epic was removed. Choose another one, or create the card without an epic.";
+const noEpicLeft = "This epic was removed. You can create the card without an epic.";
 
-export type NewCard = Fields & { readonly bot: number | null };
+export type NewCard = Fields & { readonly bot: number | null; readonly epic: number | null };
 
-export const emptyCard: NewCard = { title: "", details: "", doneWhen: "", priority: null, cardKind: null, bot: null };
+export const emptyCard: NewCard = { title: "", details: "", doneWhen: "", priority: null, cardKind: null, bot: null, epic: null };
 
 type Written = { readonly content: string; readonly id: string };
 
@@ -309,8 +311,14 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
       if (project.value !== ofProject) return false;
       if (sent.kind === "done") {
         newCard.value = emptyCard;
-      } else newProblem.value = problemOf(sent, changedSince);
+      }
+      const isEpicGone = sent.kind === "refused" && sent.code === "epic_not_found";
+      if (!isEpicGone) newProblem.value = problemOf(sent, changedSince);
       await readList();
+      if (isEpicGone && project.value === ofProject) {
+        newCard.value = { ...newCard.value, epic: null };
+        newProblem.value = list.value?.epics.some(({ id }) => id !== fields.epic) ? chooseAnotherEpic : noEpicLeft;
+      }
       return sent.kind === "done";
     },
 

@@ -1,22 +1,27 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, useTemplateRef } from "vue";
-import { type BoardListAnswer, type CardPlace, cardPlaces, cardPriorities } from "../../contract/board.ts";
+import { computed, nextTick, onUnmounted, ref, useTemplateRef, watch } from "vue";
+import { type BoardListAnswer, type CardPlace, cardPlaces, cardPriorities, type EpicView } from "../../contract/board.ts";
 import { lastChoice } from "../last-choice.ts";
 import ColumnCards from "./ColumnCards.vue";
-import { everything, type Filter, filtered, isFiltering, typedText } from "./filter.ts";
+import { progress } from "./epics.ts";
+import { everything, type Filter, filtered, isFiltering, typedText, withPresentEpic } from "./filter.ts";
 import type { BoardModel } from "./model.ts";
 import { type Direction, dropped, type Move, neighbour, stepped } from "./moves.ts";
 import { type Names, placeNames } from "./text.ts";
 
-const { model, list, prefix, bots, botName } = defineProps<{ readonly model: BoardModel; readonly list: BoardListAnswer; readonly prefix: string; readonly bots: readonly { readonly id: number; readonly name: string }[]; readonly botName: Names }>();
+const { model, list, epics, prefix, bots, botName } = defineProps<{ readonly model: BoardModel; readonly list: BoardListAnswer; readonly epics: readonly EpicView[]; readonly prefix: string; readonly bots: readonly { readonly id: number; readonly name: string }[]; readonly botName: Names }>();
 
 const directions: Readonly<Record<string, Direction>> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
 
 const area = useTemplateRef("area");
 const filter = ref<Filter>(everything);
 const search = useTemplateRef("search");
+const epicSelect = useTemplateRef("epicSelect");
 const typed = typedText((text) => narrow({ text }));
 onUnmounted(typed.reset);
+watch(() => epics, () => {
+  filter.value = withPresentEpic(filter.value, epics);
+});
 let dragged: number | null = null;
 
 const shown = computed(() => filtered(list.lines, filter.value, prefix));
@@ -29,6 +34,8 @@ const columns = computed(() =>
     return { place, all, lines, count: isFiltering(filter.value) ? `${lines.length} of ${total}` : String(total) };
   }),
 );
+const epicNames = computed(() => new Map(epics.map(({ id, name }) => [id, name])));
+const chosenEpic = computed(() => epics.find(({ id }) => id === filter.value.epic));
 const doneLeft = computed(() => list.doneCount - list.lines.filter((line) => line.place === "done").length);
 
 function narrow(changes: Partial<Filter>): void {
@@ -41,9 +48,18 @@ function clear(): void {
   filter.value = everything;
 }
 
+async function showEpic(epic: number): Promise<void> {
+  clear();
+  narrow({ epic });
+  await nextTick();
+  epicSelect.value?.focus();
+}
+
+defineExpose({ showEpic });
+
 const cardOf = (number: number) => area.value?.querySelector<HTMLButtonElement>(`[data-card="${number}"]`);
 const valueIn = (event: Event) => (event.target as HTMLInputElement | HTMLSelectElement).value;
-const botIn = (value: string) => (value === "any" || value === "none" ? value : Number(value));
+const idIn = (value: string) => (value === "any" || value === "none" ? value : Number(value));
 
 function open(number: number): void {
   lastChoice.choose();
@@ -87,7 +103,7 @@ function drop(event: DragEvent, place: CardPlace, before: number | null): void {
   <div ref="area">
     <div class="filters" role="search">
       <input ref="search" type="search" aria-label="Filter by title or key" placeholder="Title or key" @input="typed.write(valueIn($event))" @keydown.enter="typed.flush()" />
-      <select :value="filter.bot" aria-label="Filter by bot" @change="narrow({ bot: botIn(valueIn($event)) })">
+      <select :value="filter.bot" aria-label="Filter by bot" @change="narrow({ bot: idIn(valueIn($event)) })">
         <option value="any">Any bot</option>
         <option value="none">No bot</option>
         <option v-for="{ id, name } in bots" :key="id" :value="id">{{ name }}</option>
@@ -96,14 +112,20 @@ function drop(event: DragEvent, place: CardPlace, before: number | null): void {
         <option value="any">Any priority</option>
         <option v-for="priority in cardPriorities" :key="priority">{{ priority }}</option>
       </select>
+      <select v-if="epics.length" ref="epicSelect" :value="filter.epic" aria-label="Filter by epic" @change="narrow({ epic: idIn(valueIn($event)) })">
+        <option value="any">Any epic</option>
+        <option value="none">No epic</option>
+        <option v-for="{ id, name } in epics" :key="id" :value="id">{{ name }}</option>
+      </select>
       <button v-if="isFiltering(filter)" type="button" class="link" @click="clear">Clear</button>
     </div>
+    <p class="details sum" role="status">{{ chosenEpic ? `${chosenEpic.name}: ${progress(chosenEpic)}` : "" }}</p>
     <p v-if="isFiltering(filter) && doneLeft > 0" class="details">The filter doesn't look at the older cards of Done that aren't loaded.</p>
     <div class="columns">
       <section v-for="{ place, all, lines, count } in columns" :key="place" :aria-label="placeNames[place]" class="column" @dragover="hover" @drop="drop($event, place, null)">
         <h3>{{ placeNames[place] }} ({{ count }})</h3>
         <p v-if="!lines.length" class="empty">No cards.</p>
-        <ColumnCards :lines="all" :visible="visible" :prefix="prefix" :bot-name="botName" @open="open" @press="press" @drag="drag" @drag-end="dragged = null" @drop-on="(event, before) => drop(event, place, before)" />
+        <ColumnCards :lines="all" :visible="visible" :prefix="prefix" :bot-name="botName" :epic-names="epicNames" @open="open" @press="press" @drag="drag" @drag-end="dragged = null" @drop-on="(event, before) => drop(event, place, before)" />
         <button v-if="place === 'done' && doneLeft > 0" type="button" class="link" @click="model.showMoreDone()">Show more ({{ doneLeft }} older)</button>
       </section>
     </div>

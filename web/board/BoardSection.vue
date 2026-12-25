@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from "vue";
 import type { CardLabel } from "../../contract/board.ts";
 import type { TeamState, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import BoardColumns from "./BoardColumns.vue";
+import { byName } from "./epics.ts";
+import EpicsDialog from "./EpicsDialog.vue";
 import { createBoardModel } from "./model.ts";
 import NewCardDialog from "./NewCardDialog.vue";
 import OpenedCard from "./OpenedCard.vue";
@@ -14,9 +16,13 @@ import { changeAnchor } from "./text.ts";
 const { team, project: chosenProject, mark, ask, isShown, wanted } = defineProps<{ readonly team: NonNullable<TeamState>; readonly project: number | null; readonly mark: string | null; readonly ask: Ask; readonly isShown: boolean; readonly wanted: { readonly project: number; readonly number: number; readonly comment?: number | null; readonly isLast: () => boolean } | null }>();
 const emit = defineEmits<{ openCard: [label: CardLabel] }>();
 
-const model = createBoardModel(boardRequests(ask), () => crypto.randomUUID(), shallowRef);
+const requests = boardRequests(ask);
+const model = createBoardModel(requests, () => crypto.randomUUID(), shallowRef);
 const project = computed(() => model.project.value);
 const list = computed(() => model.list.value);
+const epics = computed(() => byName(list.value?.epics ?? []));
+const columns = useTemplateRef("columns");
+const isListingEpics = ref(false);
 const listProblem = computed(() => model.listProblem.value);
 const moveProblem = computed(() => model.moveProblem.value);
 const prefixes = computed(() => projects.value.map(({ cardPrefix }) => cardPrefix));
@@ -63,6 +69,7 @@ watch(() => wanted, (card) => {
     <header>
       <h2 id="board-title">Board</h2>
       <div v-if="project !== null" class="tools">
+        <button type="button" @click="isListingEpics = true">Epics</button>
         <button type="button" @click="isCreating = true">New card</button>
       </div>
     </header>
@@ -72,7 +79,7 @@ watch(() => wanted, (card) => {
     <template v-if="list">
       <p v-if="!list.lines.length" class="empty">This project has no cards.</p>
       <p v-if="moveProblem" class="problem" role="alert">{{ moveProblem }}</p>
-      <BoardColumns :key="project ?? 0" :model="model" :list="list" :prefix="prefix" :bots="bots" :bot-name="botName" />
+      <BoardColumns ref="columns" :key="project ?? 0" :model="model" :list="list" :epics="epics" :prefix="prefix" :bots="bots" :bot-name="botName" />
       <fieldset v-if="bots.length" class="managers">
         <legend>Who manages the board</legend>
         <label v-for="bot in bots" :key="bot.id" class="check">
@@ -81,8 +88,9 @@ watch(() => wanted, (card) => {
         </label>
       </fieldset>
     </template>
-    <OpenedCard :model="model" :prefix="prefix" :prefixes="prefixes" :bots="bots" :bot-name="botName" @open-card="(label) => emit('openCard', label)" />
-    <NewCardDialog v-if="isCreating" :model="model" :bots="bots" @close="isCreating = false" />
+    <OpenedCard :model="model" :prefix="prefix" :prefixes="prefixes" :bots="bots" :epics="epics" :bot-name="botName" @open-card="(label) => emit('openCard', label)" />
+    <EpicsDialog v-if="isListingEpics && project !== null" :key="project" :project="project" :requests="requests" :epics="epics" :refresh="model.refresh" @show="columns?.showEpic($event)" @close="isListingEpics = false" />
+    <NewCardDialog v-if="isCreating" :model="model" :bots="bots" :epics="epics" @close="isCreating = false" />
     <ConfirmDialog
       v-if="candidate"
       :title="`Let ${candidate.name} manage the board?`"

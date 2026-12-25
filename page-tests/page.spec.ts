@@ -176,6 +176,61 @@ test("a card moves with the keyboard and with the mouse, and stays there", async
   await expect(column("Done").getByRole("button", { name: /Draw the lighthouse/ })).toBeVisible();
 });
 
+test("cards are put in an epic, found by it, and stay on the board when it is removed", async ({ page, team }) => {
+  const project = await team.project("website", "WEB");
+  await team.card(project, "Paint the button");
+  await team.card(project, "Draw the lighthouse");
+  await team.open();
+  await page.getByRole("button", { name: "Board" }).click();
+  const card = (title: RegExp) => page.getByRole("region", { name: /^(Backlog|Done)$/ }).getByRole("button", { name: title });
+  const epics = page.getByRole("dialog", { name: "Epics", exact: true });
+  await page.getByRole("button", { name: "Epics" }).click();
+  await epics.getByLabel("New epic").fill("Summer");
+  await epics.getByLabel("New epic").press("Enter");
+  await expect(epics.getByText("No cards")).toBeVisible();
+  await expect(epics.getByLabel("New epic")).toBeFocused();
+  await epics.getByLabel("New epic").fill("summer");
+  await epics.getByRole("button", { name: "Create" }).click();
+  await expect(epics.getByRole("alert")).toHaveText("This project already has an epic with this name.");
+  await expect(epics.getByLabel("New epic")).toHaveValue("summer");
+  await epics.getByRole("button", { name: "Rename Summer" }).click();
+  await epics.getByLabel("Name", { exact: true }).press("Escape");
+  await expect(epics.getByRole("button", { name: "Rename Summer" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Summer sale");
+  await page.keyboard.press("Enter");
+  await expect(epics.getByRole("button", { name: "Rename Summer sale" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(epics).toBeHidden();
+
+  await card(/Paint the button/).click();
+  const opened = page.getByRole("dialog", { name: "Card WEB-1" });
+  await opened.getByLabel("Epic").selectOption("Summer sale");
+  await expect(opened.getByText("You put it in the epic Summer sale")).toBeVisible();
+  await opened.getByLabel("Column").selectOption("Done");
+  await expect(opened.getByLabel("Column")).toHaveValue("done");
+  await opened.getByRole("button", { name: "Close" }).click();
+  await expect(card(/Paint the button/)).toContainText("Epic: Summer sale");
+
+  await page.getByRole("button", { name: "Epics" }).click();
+  await epics.getByRole("button", { name: "Show cards of Summer sale" }).click();
+  await expect(page.getByLabel("Filter by epic")).toBeFocused();
+  await expect(page.getByText("Summer sale: 1 of 1 done")).toBeVisible();
+  await expect(card(/Paint the button/)).toBeVisible();
+  await expect(card(/Draw the lighthouse/)).toBeHidden();
+
+  await page.getByRole("button", { name: "Epics" }).click();
+  await epics.getByRole("button", { name: "Remove Summer sale" }).click();
+  const question = page.getByRole("dialog", { name: "Remove the epic Summer sale?" });
+  await expect(question).toContainText("1 card leaves it. It stays on the board.");
+  await question.getByRole("button", { name: "Remove" }).click();
+  await expect(epics.getByText("No epics.")).toBeVisible();
+  await expect(epics.getByLabel("New epic")).toBeFocused();
+  await epics.getByRole("button", { name: "Close" }).click();
+  await expect(card(/Draw the lighthouse/)).toBeVisible();
+  await expect(card(/Paint the button/)).not.toContainText("Epic");
+});
+
 test("the list of # writes the key of a card, and the button to send stays in its place", async ({ page, team }) => {
   const project = await team.project("website", "WEB");
   await team.bot(project, "maple");
