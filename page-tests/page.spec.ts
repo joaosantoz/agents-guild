@@ -127,6 +127,8 @@ test("a room comes back at the message that was in view, when a line above it gr
   await read.evaluate((entry) => entry.scrollIntoView({ block: "start" }));
   const before = await place();
   await renameWhileHidden();
+  // The page comes back at its top, and the room begins near the bottom of the window, lower or higher with the font.
+  await messages.evaluate((area) => area.scrollIntoView({ block: "start" }));
   await expect(read).toBeInViewport();
   await expect.poll(async () => Math.abs((await place()) - before)).toBeLessThanOrEqual(1);
 });
