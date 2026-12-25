@@ -1,0 +1,24 @@
+import type { DeliveryState } from "./deliveries.ts";
+
+export type RunPart = "card" | "answer" | "reminder";
+
+export type RunState = "open" | "needs user" | "done" | "not finished" | "failed" | "interrupted" | "cancelled";
+
+// The last run of a card that the user didn't cancel, as the database has it.
+export type SavedWork = {
+  readonly card: number;
+  readonly run: number;
+  readonly bot: { readonly id: number; readonly name: string; readonly isRemoved: boolean };
+  readonly state: RunState;
+  readonly canCancel: boolean;
+  readonly result: string | null;
+  readonly reason: string | null;
+  readonly endedAtMilliseconds: number | null;
+  readonly question: { readonly number: number; readonly text: string | null; readonly askedAtMilliseconds: number; readonly hasNewerResult: boolean };
+  readonly receivedAtMilliseconds: number;
+  readonly last: { readonly delivery: number; readonly part: RunPart; readonly state: DeliveryState; readonly session: number | null; readonly sentAtMilliseconds: number; readonly endedAtMilliseconds: number };
+};
+
+export interface WorkStore {
+  works(of: { readonly project: number; readonly card?: number } | "open"): readonly SavedWork[];
+}

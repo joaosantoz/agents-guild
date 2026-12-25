@@ -271,7 +271,7 @@ async function start(path: string, development: Development | null): Promise<voi
   const readInbox = team && createInboxReader(createInboxLines({ store: team.inbox, user: user === null ? null : { name: user, isUserName: userRules(user).isUserName }, isConnected: () => liveAgents.connection() === "connected", agents: () => liveAgents.agents(), hasEnded: (bot) => longWaits?.hasEnded(bot) ?? false, now: Date.now }), writeLog);
   const readTeam = team && runningTeam && restores && createTeamReader(team.id, runningTeam.live, runningTeam.queue, restores, [...programs.keys()], writeLog);
   const board = team && announced(team.board, source.changed);
-  const boardPage = team && board && createBoardPage({ store: board, pageStore: team.boardPage, projects: team.store.projects, botsOf: team.store.bots, now: Date.now });
+  const boardPage = team && board && createBoardPage({ store: board, works: team.works, viewOf: (bot, session) => runningTeam?.background.viewOf(bot, session) ?? { kind: "notKnown" }, onMessage: () => teamMessageSaved(), pageStore: team.boardPage, projects: team.store.projects, botsOf: team.store.bots, now: Date.now });
   const rooms = team && announcedRooms(team.rooms, runningTeam ? runningTeam.queue.changed : source.changed);
   const roomsPage = team && rooms && runningTeam && createRoomsPage(rooms, { ...team.roomsPage, ...team.roomTurns }, runningTeam.rooms.clock, Date.now);
   const notes = team && announcedNotes(team.notes, source.changed);

@@ -1,10 +1,10 @@
 import type { BoardListAnswer, EpicAnswer, CardLabelsAnswer, CardAnswer, ChangedCardAnswer, StaleCardAnswer } from "../../contract/board.ts";
-import { type BoardPage, cardKinds, type CardKey, type CardRequest, type EpicRequest, places, priorities } from "../core/team/board-page.ts";
+import { type BoardPage, cardKinds, type CardKey, type CardRequest, type EpicRequest, type LineKey, places, priorities, changeSources } from "../core/team/board-page.ts";
 import { failure, failures } from "./answers.ts";
 import type { Answer, Route } from "./routes.ts";
 
 type Fields = Readonly<Record<string, unknown>>;
-type Refusal = Exclude<ReturnType<BoardPage["change"]> | ReturnType<BoardPage["create"]> | ReturnType<BoardPage["comment"]> | ReturnType<BoardPage["changeEpic"]> | ReturnType<BoardPage["putInEpic"]>, { readonly kind: "changed" | "created" | "commented" | "epicChanged" | "epicUnchanged" }>;
+type Refusal = Exclude<ReturnType<BoardPage["change"]> | ReturnType<BoardPage["create"]> | ReturnType<BoardPage["comment"]> | ReturnType<BoardPage["changeEpic"]> | ReturnType<BoardPage["putInEpic"]> | ReturnType<BoardPage["start"]> | ReturnType<BoardPage["cancel"]> | ReturnType<BoardPage["answer"]>, { readonly kind: "started" | "cancelled" | "answered" | "changed" | "created" | "commented" | "epicChanged" | "epicUnchanged" }>;
 
 const doneShownFirst = 20;
 const mostLabels = 100;
@@ -37,6 +37,13 @@ const refusals: Readonly<Record<Exclude<Refusal["kind"], "stale" | "unchanged" |
   approvedByUser: failure(403, "approved_by_user", "The user approved this card."),
   hasCheck: failure(403, "card_has_check", "Only the user moves a card with a Check to Done."),
   cardFixed: failure(409, "card_fixed", "This card is fixed in its place."),
+  noBot: failure(409, "no_bot", "Choose a bot for this card first."),
+  cardTooLong: failure(409, "card_too_long", "The card is too long for one message, even without its comments."),
+  requestReused,
+  runNotFound: failure(404, "run_not_found", "This card has no such run."),
+  runNotWaiting: failure(409, "run_not_waiting", "The message already left the queue, so it can't be cancelled here."),
+  questionClosed: failure(409, "question_closed", "This question isn't open anymore."),
+  resultWaits: failure(409, "result_waits", "The bot has given a newer result, which counts when its turn ends."),
   overFixedCard: failure(409, "over_fixed_card", "A card doesn't pass a fixed one."),
 };
 
@@ -52,6 +59,8 @@ const fieldsOf = (body: unknown): Fields => (typeof body === "object" && body !=
 const numberIn = (text: string): number | null => (/^[1-9]\d{0,14}$/.test(text) ? Number(text) : null);
 const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) > 0;
 const isText = (value: unknown): value is string => typeof value === "string";
+// The database takes only identifiers of this length.
+const isIdentifier = (value: unknown): value is string => isText(value) && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
 const isOneOf = <Known extends string>(known: readonly Known[], value: unknown): value is Known => known.some((item) => item === value);
 const isOrNull = <Value>(is: (value: unknown) => value is Value, value: unknown): value is Value | null => value === null || is(value);
 const isPriority = (value: unknown) => isOneOf(priorities, value);
@@ -63,6 +72,11 @@ function editOf({ title, details, doneWhen, priority, cardKind }: Fields): CardR
   if (priority !== undefined && !isOrNull(isPriority, priority)) return null;
   if (cardKind !== undefined && !isOrNull(isCardKind, cardKind)) return null;
   return { kind: "edit", ...(title !== undefined && { title }), ...(details !== undefined && { details }), ...(doneWhen !== undefined && { doneWhen }), ...(priority !== undefined && { priority }), ...(cardKind !== undefined && { cardKind }) };
+}
+
+function lastLineOf(value: unknown): LineKey | null {
+  const { source, id } = fieldsOf(value);
+  return isOneOf(changeSources, source) && isCount(id) ? { source, id } : null;
 }
 
 const requests: Readonly<Record<string, (given: Fields) => CardRequest | null>> = {
@@ -88,6 +102,10 @@ function createOnce() {
     if (answers.size > rememberedRequests) answers.delete(answers.keys().next().value ?? "");
     return answer;
   };
+}
+
+function changed(result: ReturnType<BoardPage["start"]> | ReturnType<BoardPage["cancel"]> | ReturnType<BoardPage["answer"]>): Answer {
+  return result.kind === "started" || result.kind === "cancelled" || result.kind === "answered" ? { status: 200, body: { card: result.card } satisfies ChangedCardAnswer } : refusalOf(result);
 }
 
 function cardRoute(method: Route["method"], end: string, answer: (key: CardKey, body: unknown, parameters: Readonly<Record<string, string>>) => Answer): Route {
@@ -167,6 +185,20 @@ export function boardRoutes(page: BoardPage): readonly Route[] {
     cardRoute("GET", "", (key) => {
       const open = page.open(key);
       return open ? { status: 200, body: open satisfies CardAnswer } : cardNotFound;
+    }),
+    cardRoute("POST", "/start", (key, body) => {
+      const { request, version, lastLine: given, missing } = fieldsOf(body);
+      const lastLine = lastLineOf(given);
+      if (!isIdentifier(request) || !isCount(version) || !lastLine || !isOrNull(isText, missing)) return failures.invalidBody;
+      return changed(page.start(key, { request, version, lastLine, missing }));
+    }),
+    cardRoute("POST", "/cancel", (key, body) => {
+      const { run } = fieldsOf(body);
+      return isCount(run) ? changed(page.cancel(key, run)) : failures.invalidBody;
+    }),
+    cardRoute("POST", "/answer", (key, body) => {
+      const { request, run, question, text } = fieldsOf(body);
+      return isIdentifier(request) && isCount(run) && isCount(question) && isText(text) ? changed(page.answer(key, run, { request, question, text })) : failures.invalidBody;
     }),
     cardRoute("POST", "/comment", comment),
     cardRoute("POST", "/epic", (key, body) => {

@@ -5,11 +5,11 @@ import type { Sent } from "../web/board/requests.ts";
 import { createSuggestions, suggested, tokenAt } from "../web/suggestions/model.ts";
 import { placeOf, scrolledTo } from "../web/suggestions/place.ts";
 
-const card = (number: number, title: string, place: CardLineView["place"] = "todo"): CardLineView => ({ project: 1, number, title, place, isFixed: false, priority: null, kind: null, bot: null, createdBy: null, ideaOf: null, epic: null, version: 1, approval: null });
+const card = (number: number, title: string, place: CardLineView["place"] = "todo"): CardLineView => ({ project: 1, number, title, place, isFixed: false, priority: null, kind: null, bot: null, createdBy: null, ideaOf: null, epic: null, version: 1, approval: null, work: null });
 const project = { id: 1, cardPrefix: "WEB", rooms: [{ id: 1, name: "design" }, { id: 2, name: "release week" }] };
 const cards = [card(1, "Fix the login page"), card(12, "Write the release notes"), card(2, "Release the login", "done")];
 const written = (query: string, among: readonly CardLineView[] = cards, of = project) => suggested(query, among, of).map(({ written: text }) => text);
-const listed = (lines: readonly CardLineView[]): Sent<BoardListAnswer> => ({ kind: "done", answer: { epics: [], lines, doneCount: 0, managers: [] } });
+const listed = (lines: readonly CardLineView[]): Sent<BoardListAnswer> => ({ kind: "done", answer: { nowMilliseconds: 1, epics: [], lines, doneCount: 0, managers: [] } });
 const field = (top: number) => ({ top, bottom: top + 80 });
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
