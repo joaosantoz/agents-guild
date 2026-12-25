@@ -26,6 +26,7 @@ import { beginsToWrite, lastChoice } from "./last-choice.ts";
 import { type BotRow, botRow, type Line } from "./list/bot-row.ts";
 import BotList from "./list/BotList.vue";
 import BotPicture from "./list/BotPicture.vue";
+import { limitOfBot } from "./limits/text.ts";
 import ListNotices from "./list/ListNotices.vue";
 import MenuButton from "./list/MenuButton.vue";
 import { closesByItself, isNarrow, isStoredClosed, saveClosed, type Side } from "./list/order.ts";
@@ -122,7 +123,7 @@ const inboxLines = computed<readonly Line[]>(() => {
   });
 });
 const linesOfBots = computed(() => Map.groupBy(inboxLines.value, ({ line }) => line.bot));
-const rowOfBots = computed<ReadonlyMap<number, BotRow>>(() => new Map(bots.value.map((bot) => [bot.id, botRow(bot, { agent: rowAt(bot.address), lines: linesOfBots.value.get(bot.id) ?? [], areAgentsLive: areAgentsLive.value, now: now.value })])));
+const rowOfBots = computed<ReadonlyMap<number, BotRow>>(() => new Map(bots.value.map((bot) => [bot.id, botRow(bot, { agent: rowAt(bot.address), lines: linesOfBots.value.get(bot.id) ?? [], areAgentsLive: areAgentsLive.value, now: now.value, limit: known.value && limitOfBot(known.value.queue, bot.id) })])));
 const waits = computed(() => state.value?.inbox?.lines.filter(asksUser).length ?? 0);
 const marksOfProject = (id: number) => {
   const marks = marksOf(id, state.value?.inbox ?? null, bots.value, newRooms.value);
@@ -495,7 +496,7 @@ onUnmounted(() => {
         <p class="hidden" role="status">{{ connection === "connecting" ? "Reading the bots…" : "" }}</p>
         <template v-if="connection !== 'refused'"><span v-for="row in 5" :key="row" /></template>
       </div>
-      <ListNotices :texts="notices" :team="known" :created="createdTexts" :now="noon" :is-closed="isSmall" :ask="ask" @see="(id) => { wantedRestore = { id }; if (!isShown('others')) openPage('others'); }" @drop="(text) => (createdTexts = createdTexts.filter((one) => one !== text))" @open-list="toggleList" />
+      <ListNotices @open-usage="openPage('usage')" :texts="notices" :team="known" :created="createdTexts" :now="noon" :is-closed="isSmall" :ask="ask" @see="(id) => { wantedRestore = { id }; if (!isShown('others')) openPage('others'); }" @drop="(text) => (createdTexts = createdTexts.filter((one) => one !== text))" @open-list="toggleList" />
       <div v-if="state?.team" class="dock">
         <button type="button" class="named" :aria-pressed="isShown('board')" title="Board" @click="openPage('board')"><Icon name="board" /><span>Board</span></button>
         <button type="button" class="round" :aria-pressed="isShown('notes')" aria-label="Notes" title="Notes" @click="openPage('notes')"><Icon name="notes" /></button>

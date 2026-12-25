@@ -4,6 +4,7 @@ import { type AgentRow, elapsedText } from "../agents/rows.ts";
 import { oneLine } from "../formatted/blocks.ts";
 import type { ShownLine } from "../inbox/lines.ts";
 import type { Face } from "../bots/motion.ts";
+import { type BotLimit, limitRowText } from "../limits/text.ts";
 import { askedText } from "../permissions/text.ts";
 import { botText } from "../team/text.ts";
 import { whenText } from "./time.ts";
@@ -19,10 +20,11 @@ export type BotRow = {
   readonly when: string | null;
   readonly isStrong: boolean;
   readonly isStep: boolean;
+  readonly limit?: BotLimit;
 };
 
 export type Line = { readonly line: InboxLineView; readonly shown: ShownLine };
-export type Around = { readonly agent: AgentRow | null; readonly lines: readonly Line[]; readonly areAgentsLive: boolean; readonly now: number };
+export type Around = { readonly agent: AgentRow | null; readonly lines: readonly Line[]; readonly areAgentsLive: boolean; readonly now: number; readonly limit?: BotLimit | null };
 
 const doingTexts: Readonly<Record<BotDoing, string>> = {
   thinking: "Thinking",
@@ -58,30 +60,33 @@ function questionOf({ permissions: { open } }: BotView, agent: AgentRow | null):
   return agent?.situation === "needsYou" ? agent.message : null;
 }
 
+const askedIn = ({ limit, isKnown }: Extract<InboxLineView, { readonly kind: "question" }>, bot: BotView, agent: AgentRow | null): string | null => (limit && isKnown ? "Asks about the limit" : questionOf(bot, agent));
+
 function waitingFor(bot: BotView, { agent, lines, now }: Around): BotRow | null {
   const line = lines.find(({ shown }) => shown.tone === "needsYou");
   if (line) {
-    const asked = line.line.kind === "question" ? questionOf(bot, agent) : null;
+    const asked = line.line.kind === "question" ? askedIn(line.line, bot, agent) : null;
     return { ...calm, state: "Needs you", text: asked ?? reasonOf(line), mark: "asks", face: "asks", elapsed: elapsedText(now - line.line.sinceMilliseconds), isStrong: true };
   }
   if (bot.state.kind !== "asking" && agent?.situation !== "needsYou") return null;
   return { ...calm, state: "Needs you", text: questionOf(bot, agent) ?? agent?.message ?? "Answer in its terminal.", mark: "asks", face: "asks", elapsed: agent?.situation === "needsYou" ? agent.elapsed : null, isStrong: true };
 }
 
-function problemOf(bot: BotView, { agent, lines, now }: Around): BotRow | null {
+function problemOf(bot: BotView, { agent, lines, now, limit }: Around): BotRow | null {
   const shown = botText(bot, agent);
   const line = lines.find((one) => one.shown.tone === "error");
   const problem = { ...calm, state: "Has a problem", mark: "problem", face: "problem", isStrong: true } as const;
   const elapsed = line ? elapsedText(now - line.line.sinceMilliseconds) : null;
   if (bot.state.kind === "stuck" || bot.state.kind === "notStarted") return { ...problem, state: shown.text, text: shown.reason ?? shown.text, elapsed };
   if (line) return { ...problem, text: reasonOf(line), elapsed };
-  if (agent?.situation === "error") return { ...problem, text: agent.message ?? "Its agent stopped with an error.", elapsed: agent.elapsed };
+  // An agent that stopped at its limit says that it has an error, and it goes on by itself.
+  if (agent?.situation === "error" && !limit) return { ...problem, text: agent.message ?? "Its agent stopped with an error.", elapsed: agent.elapsed };
   return agent?.situation === "didNotStart" ? { ...problem, state: "Didn't start", text: "Open its terminal to see why.", elapsed: agent.elapsed } : null;
 }
 
 // Without the server or without hc nobody knows what an agent does now, so only what was already said remains.
 export function botRow(bot: BotView, around: Around): BotRow {
-  const { agent, areAgentsLive, now } = around;
+  const { agent, areAgentsLive, now, limit } = around;
   const { state, turn, background, unseenAnswer, lastMessage } = bot;
   if (!areAgentsLive) return state.kind === "off" ? { ...calm, state: "Off", text: "Off", face: "off" } : { ...rested(bot, now), state: "Not known", face: "unknown" };
   const urgent = waitingFor(bot, around) ?? problemOf(bot, around);
@@ -89,6 +94,7 @@ export function botRow(bot: BotView, around: Around): BotRow {
   const mark = unseenAnswer ? "new" : null;
   if (state.kind === "off") return { ...calm, state: "Off", text: "Off", mark, face: "off" };
   if (changing.includes(state.kind)) return { ...calm, state: botText(bot, agent).text, text: botText(bot, agent).text, mark, face: "awake" };
+  if (limit && !unseenAnswer) return { ...calm, state: limitRowText(limit, now), text: limitRowText(limit, now), limit };
   if (turn.kind === "running") {
     const doing = turn.doing === null ? "Working" : doingTexts[turn.doing];
     return { ...calm, state: doing, text: doing, isStep: true, mark, face: turn.doing === "thinking" ? "thinks" : "works", elapsed: agent?.situation === "working" ? agent.elapsed : null };
