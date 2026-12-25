@@ -41,7 +41,7 @@ import { createTeamRestores } from "./core/team/restores.ts";
 import { createSessions } from "./core/team/sessions.ts";
 import { createEnterProof, type EnterProof } from "./core/team/enter-proof.ts";
 import { createDelivering, type Delivering } from "./core/team/delivering.ts";
-import { followLongWaits } from "./core/team/long-waits.ts";
+import { followLongWaits, type LongWaits } from "./core/team/long-waits.ts";
 import { createInboxLines } from "./core/team/inbox-lines.ts";
 import { createInbox } from "./core/team/inbox.ts";
 import { userRules } from "./core/team/user-calls.ts";
@@ -85,7 +85,7 @@ type TeamParts = {
   readonly onChange: () => void;
 };
 export type Development = { readonly token: string; readonly onListening: (port: number) => void };
-type RunningTeam = { readonly rooms: RoomLoop; readonly live: LiveTeam; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly followLongWaits: () => { readonly stop: () => void } };
+type RunningTeam = { readonly rooms: RoomLoop; readonly live: LiveTeam; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly followLongWaits: () => LongWaits };
 
 const teamKind = "claude";
 const adapters = new Map<string, (command: readonly string[]) => Agent>([
@@ -204,7 +204,7 @@ function createTeam({ folder, team, terminals, agents, programs, live, messages,
     background,
     enterProof: createEnterProof({ sessions: team.sessions, background, now: Date.now, after }),
     live: createLiveTeam({ background, store: team.store, sessionStore: team.sessions, sessions, create, terminals: live, onChange, onBot: delivering.look, after }), delivering, queue,
-    followLongWaits: () => followLongWaits({ sight, sessions: team.sessions, queue: team.queue, terminals: live, isConnected, now: Date.now, after, onTold: queue.changed, onLate: onChange, onError: (error) => writeLog(`The long waits of the queue weren't looked at: ${problemOf(error)}`) }),
+    followLongWaits: () => followLongWaits({ sight, sessions: team.sessions, queue: team.queue, terminals: live, isConnected, hasEnded: background.hasEnded, now: Date.now, after, onTold: queue.changed, onLate: onChange, onError: (error) => writeLog(`The long waits of the queue weren't looked at: ${problemOf(error)}`) }),
   };
 }
 
@@ -249,7 +249,8 @@ async function start(path: string, development: Development | null): Promise<voi
   const restores = team && runningTeam && createTeamRestores({ store: team.restores, onChange: runningTeam.queue.changed, now: Date.now });
   const inbox = team && runningTeam && createInbox({ store: team.inbox, onChange: runningTeam.queue.changed, now: Date.now });
   const user = configuration.team?.user ?? null;
-  const readInbox = team && createInboxReader(createInboxLines({ store: team.inbox, user: user === null ? null : { name: user, isUserName: userRules(user).isUserName }, isConnected: () => liveAgents.connection() === "connected", agents: () => liveAgents.agents(), now: Date.now }), writeLog);
+  let longWaits: LongWaits | null = null;
+  const readInbox = team && createInboxReader(createInboxLines({ store: team.inbox, user: user === null ? null : { name: user, isUserName: userRules(user).isUserName }, isConnected: () => liveAgents.connection() === "connected", agents: () => liveAgents.agents(), hasEnded: (bot) => longWaits?.hasEnded(bot) ?? false, now: Date.now }), writeLog);
   const readTeam = team && runningTeam && restores && createTeamReader(team.id, runningTeam.live, runningTeam.queue, restores, [...programs.keys()], writeLog);
   const board = team && announced(team.board, source.changed);
   const boardPage = team && board && createBoardPage({ store: board, pageStore: team.boardPage, projects: team.store.projects, botsOf: team.store.bots, now: Date.now });
@@ -306,7 +307,7 @@ async function start(path: string, development: Development | null): Promise<voi
     runningTeam.rooms.ask();
   }
   search?.start();
-  const longWaits = runningTeam?.followLongWaits();
+  longWaits = runningTeam?.followLongWaits() ?? null;
   const dailyCopy = team && followDailyCopy({ copy: team.store.copyDaily, now: Date.now, after, tell: (notice) => console.error(textOf(notice)) });
 
   const stop = async () => {

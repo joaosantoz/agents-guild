@@ -683,3 +683,24 @@ test("a server that starts again knows that the bot is at rest", async (context)
   await look();
   assert.deepEqual([first.isAtRest(), isAtRest(), rests], [false, true, [1]]);
 });
+
+test("the end of a turn is known also without work in the background, and not when the bot may be in another conversation", async (context) => {
+  const { clock, start, open, add, restingSince } = await world(context);
+  past(clock);
+  const { follower } = start();
+  assert.equal(await follower.hasEnded(1), false);
+  await open(follower, "one");
+  add("one", answered(5));
+  assert.equal(await follower.hasEnded(1), true);
+  add("one", asked);
+  assert.equal(await follower.hasEnded(1), false);
+  const justNow = new Date(clock.now - 1999).toISOString();
+  add("one", { ...answered(9), timestamp: justNow });
+  assert.equal(await follower.hasEnded(1), false);
+  clock.now += 1;
+  assert.equal(await follower.hasEnded(1), true);
+  const readings = restingSince.mock.callCount();
+  add("two", answered(9));
+  assert.equal(await follower.hasEnded(1), false);
+  assert.equal(restingSince.mock.callCount(), readings);
+});

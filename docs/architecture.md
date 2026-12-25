@@ -489,6 +489,7 @@ A bot that wrote to another bot gets a notice of the app when its message is sto
 | --- | --- |
 | the team is paused, or the bot is off | no |
 | the bot is working, or waits for another try after an error of the model | no |
+| the turn of the bot ended in its conversation, and `hc` still shows it as working | yes. The server reads the conversation once a minute, only while a message waits. It doesn't send the message because of this |
 | the two bots reached their limit of messages for the hour | no, because it ends by itself |
 | it is a call of a room | no |
 | the box may have text, a question is open, or an earlier message is in doubt | yes |

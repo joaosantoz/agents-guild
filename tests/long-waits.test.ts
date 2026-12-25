@@ -4,6 +4,7 @@ import type { Delivery } from "../server/core/ports/deliveries.ts";
 import { newDelivery } from "../server/core/team/delivery.ts";
 import { textOfLongWait, whyStuck } from "../server/core/team/long-waits.ts";
 import type { Obstacle } from "../server/core/team/obstacles.ts";
+import { endedText } from "../server/core/team/wait-text.ts";
 import { complete, deliveringWorld, failed } from "./delivering-world.ts";
 
 const minute = 60_000;
@@ -21,8 +22,8 @@ async function worldWith(context: TestContext) {
     world.typed.delete(world.terminalOf(bot));
     await world.look(bot);
   };
-  world.followWaits();
-  return { ...world, notices, since, hold, free };
+  const waits = world.followWaits();
+  return { ...world, waits: () => waits, notices, since, hold, free };
 }
 
 test("only a wait that doesn't end by itself is stuck", () => {
@@ -37,6 +38,8 @@ test("only a wait that doesn't end by itself is stuck", () => {
   assert.equal(isStuck(null), true);
   const inTurn = { kind: "inAnotherTurn" } as const;
   assert.deepEqual([isStuck(inTurn, arrived, working), isStuck(inTurn, retrying), isStuck(inTurn, arrived), isStuck(inTurn, arrived, asking), isStuck(inTurn, delivery({ state: "unconfirmed" }), working)], [false, false, true, true, true]);
+  const endedWhy = (obstacle: Obstacle, open: Delivery | null, hasEnded: boolean) => whyStuck(obstacle, { open }, working, hasEnded)?.why ?? null;
+  assert.deepEqual([endedWhy({ kind: "working" }, null, true), endedWhy(inTurn, arrived, true), endedWhy({ kind: "working" }, null, false), endedWhy(inTurn, retrying, true)], [endedText, endedText, null, null]);
   assert.match(whyStuck(inTurn, { open: arrived }, asking)?.why ?? "", /question open/);
   assert.match(whyStuck(inTurn, { open: delivery({ state: "unconfirmed" }) }, done)?.why ?? "", /in doubt/);
 });
@@ -214,4 +217,59 @@ test("a call of a room, and a bot that was removed, get no notice", async (conte
   await world.advance(hour);
   assert.deepEqual([world.notices(), world.errors, world.since()[0]], [[], [], null]);
   assert.notEqual(world.since()[1], null);
+});
+
+test("a bot that still shows as working 15 minutes after its turn ended is told, and nothing is sent to it", async (context) => {
+  const world = await worldWith(context);
+  world.status(bay, "working");
+  world.fromBot(ant, bay);
+  await world.look(bay);
+  await world.advance(hour);
+  assert.deepEqual([world.notices(), world.since()], [[], [null]]);
+  world.ended.bots.add(bay);
+  await world.advance(15 * minute);
+  assert.deepEqual(world.notices(), []);
+  await world.advance(minute);
+  assert.deepEqual(world.notices().map(([bot]) => bot), [ant]);
+  assert.match(world.notices()[0]?.[1] ?? "", /Reason: its turn ended, but its terminal still shows it as working\./);
+  assert.deepEqual(world.terminals.sent.map(({ to }) => to), [world.terminalOf(ant)]);
+  assert.deepEqual([world.waits().hasEnded(bay), world.waits().hasEnded(ant)], [true, false]);
+});
+
+test("a turn that begins again within the 15 minutes starts the count again, also when its end can't be read", async (context) => {
+  const world = await worldWith(context);
+  world.status(bay, "working");
+  world.ended.bots.add(bay);
+  world.fromBot(ant, bay);
+  await world.look(bay);
+  await world.advance(10 * minute);
+  assert.notEqual(world.since()[0], null);
+  world.ended.bots.delete(bay);
+  await world.advance(minute);
+  assert.equal(world.since()[0], null);
+  world.ended.look = () => Promise.reject(new Error("a moment"));
+  await world.advance(hour);
+  assert.deepEqual([world.notices(), world.since()], [[], [null]]);
+});
+
+test("the end of a turn is read only for a bot that shows as working with a message waiting", async (context) => {
+  const world = await worldWith(context);
+  world.status(bay, "working");
+  await world.advance(5 * minute);
+  world.hold(cod);
+  world.fromBot(ant, cod);
+  await world.look(cod);
+  await world.advance(5 * minute);
+  world.status(bay, "idle");
+  world.fromUser("one", bay);
+  await world.look(bay);
+  world.receives(bay);
+  await world.look(bay);
+  world.status(bay, "working");
+  await world.advance(5 * minute);
+  assert.equal(world.ended.asked, 0);
+  world.fromBot(ant, bay);
+  await world.look(bay);
+  await world.advance(minute);
+  assert.equal(world.ended.asked, 1);
 });
