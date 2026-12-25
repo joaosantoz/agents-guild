@@ -25,6 +25,9 @@ import NeedsLine from "./inbox/NeedsLine.vue";
 import SpokenItems from "./inbox/SpokenItems.vue";
 import { asksUser } from "./inbox/waits.ts";
 import { beginsToWrite, lastChoice } from "./last-choice.ts";
+import { createOpening, type Way } from "./motion/opening.ts";
+import { isByHand, mover, wayOf } from "./motion/page.ts";
+import { createSlide, type Slid } from "./motion/slide.ts";
 import { type BotRow, botRow, type Line } from "./list/bot-row.ts";
 import BotList from "./list/BotList.vue";
 import BotPicture from "./list/BotPicture.vue";
@@ -366,8 +369,47 @@ async function closeTerminal(key: string): Promise<void> {
 
 const pill = useTemplateRef("pill");
 
+// The profile moves only when the user opens or closes it with the hand. When another page or a file takes its place, it changes at once.
+const profileOpens = 0.38;
+const profileCloses = 0.32;
+const middlePart = useTemplateRef("middlePart");
+const conversationSlide = createSlide(mover, 2);
+let profileWay: Way = "still";
+const profileOpening = createOpening({
+  piece: mover.piece(),
+  way: () => {
+    const way = profileWay;
+    profileWay = "still";
+    if (way !== "moves") conversationSlide.stop();
+    return way;
+  },
+  away: (element: HTMLElement) => ({ right: element.offsetWidth }),
+  opens: profileOpens,
+  closes: profileCloses,
+});
+
+// The names at the top, and the messages with the field.
+function partsOfConversation(): readonly Slid[] {
+  return [[".names", ".names"], [".conversation", ".talk"]].flatMap(([moved = "", inside = ""]) => {
+    const element = middlePart.value?.querySelector<HTMLElement>(moved);
+    const text = middlePart.value?.querySelector<HTMLElement>(inside);
+    return element && text ? [{ element, left: () => text.getBoundingClientRect().left }] : [];
+  });
+}
+
+// The conversation has its new width at once, and what is inside goes to its new place together with the profile.
+async function showProfile(isShowing: boolean): Promise<void> {
+  const way = wayOf(isByHand());
+  profileWay = way;
+  if (way === "moves") conversationSlide.hold(partsOfConversation());
+  side.value = isShowing ? "profile" : null;
+  await nextTick();
+  profileWay = "still";
+  conversationSlide.go(way, isShowing ? profileOpens : profileCloses);
+}
+
 function toggleProfile(): void {
-  side.value = shownSide.value === "profile" ? null : "profile";
+  void showProfile(shownSide.value !== "profile");
   files.closeText();
 }
 
@@ -386,7 +428,7 @@ function closePicture(): void {
 }
 
 function closeProfile(): void {
-  side.value = null;
+  void showProfile(false);
   pill.value?.focus();
 }
 
@@ -574,7 +616,7 @@ onUnmounted(() => {
       </div>
     </aside>
     <div v-if="isListOver" class="scrim" @click="isListOver = false" />
-    <main v-show="!isWithoutMiddle">
+    <main v-show="!isWithoutMiddle" ref="middlePart">
       <div class="head" :class="{ hasBack: middle.kind === 'conversation' && openedThread !== null }">
         <button v-if="middle.kind === 'conversation' && openedRoom && openedThread !== null" type="button" class="back" :aria-label="`Back to ${openedRoom.name}`" :title="`Back to ${openedRoom.name}`" @click="leaveThread(openedRoom.id, openedThread)"><Icon name="back" /><span class="cut">{{ openedRoom.name }}</span></button>
         <div class="names" @pointerenter="isOverNames = true" @pointerleave="isOverNames = false" @pointerdown="isNamePressed = true">
@@ -623,11 +665,13 @@ onUnmounted(() => {
         </div>
       </div>
     </main>
-    <aside v-if="shownSide === 'profile'" class="profile" :aria-label="`Profile of ${openedName}`">
-      <div class="atEnd"><button type="button" class="round" aria-label="Close the profile" title="Close the profile" @click="closeProfile"><Icon name="close" /></button></div>
-      <BotProfile v-if="openedBot" :categories="categoriesOf(openedBot.project)" @categories="shownCategories = { project: openedBot.project, isFromBot: true }" @choose="chooseConversation" :mark="state?.board ?? null" :is-connected="isConnected" :key="openedBot.id" :bot="openedBot" :project="projectNamed(openedBot.project)?.name ?? ''" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
-      <RoomProfile v-else-if="openedRoom" :key="openedRoom.id" :room="openedRoom" :bots="bots" :requests="requestsOfRooms" />
-    </aside>
+    <Transition :css="false" @enter="(element, done) => profileOpening.enter(element as HTMLElement, done)" @leave="(element, done) => profileOpening.leave(element as HTMLElement, done)">
+      <aside v-if="shownSide === 'profile'" class="profile" :aria-label="`Profile of ${openedName}`">
+        <div class="atEnd"><button type="button" class="round" aria-label="Close the profile" title="Close the profile" @click="closeProfile"><Icon name="close" /></button></div>
+        <BotProfile v-if="openedBot" :categories="categoriesOf(openedBot.project)" @categories="shownCategories = { project: openedBot.project, isFromBot: true }" @choose="chooseConversation" :mark="state?.board ?? null" :is-connected="isConnected" :key="openedBot.id" :bot="openedBot" :project="projectNamed(openedBot.project)?.name ?? ''" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
+        <RoomProfile v-else-if="openedRoom" :key="openedRoom.id" :room="openedRoom" :bots="bots" :requests="requestsOfRooms" />
+      </aside>
+    </Transition>
     <FilePane v-if="shownSide === 'file' && openedFile" :key="openedFile.id" :opened="openedFile" @again="files.readAgain" @close="closeFile" />
     <TerminalGrid v-if="token !== null && isGridKept" v-show="shownSide === 'terminal'" ref="grid" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" :rows="rows" :other="isWithoutMiddle && !isOwnTerminalOpen ? ownTerminal : null" @close="closeTerminal" @replace="replace" @layout="arrange" @open="openTerminal" />
   </div>

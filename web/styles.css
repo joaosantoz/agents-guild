@@ -2314,6 +2314,8 @@ kbd {
 /* The page has the height of the window, and each part scrolls inside. */
 .app {
   position: relative;
+  /* The profile comes from outside of the right edge. */
+  overflow: clip;
   display: flex;
   height: 100%;
 }
@@ -2386,6 +2388,7 @@ button.seek {
 }
 
 .menu {
+  transform-origin: 0 0;
   position: absolute;
   z-index: 5;
   top: calc(100% + 8px);
@@ -2404,6 +2407,7 @@ button.seek {
 }
 
 .top .menu {
+  transform-origin: 100% 0;
   right: 0;
   left: auto;
 }
@@ -2907,6 +2911,7 @@ button.listRow.last {
 }
 
 .isSmall .top .menu {
+  transform-origin: 0 0;
   right: auto;
   left: 0;
 }
@@ -4410,6 +4415,15 @@ button.cap {
   overflow-wrap: anywhere;
 }
 
+/* It leaves over the conversation, which already has its new width. */
+.profile[inert] {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  bottom: 0;
+}
+
 .profile > .atEnd {
   display: flex;
   justify-content: flex-end;
@@ -4746,6 +4760,7 @@ button.cap {
 }
 
 .categoryRow .menu {
+  transform-origin: 100% 100%;
   top: auto;
   right: 0;
   bottom: calc(100% + 8px);
@@ -5087,5 +5102,32 @@ button.cap {
 @media (max-width: 380px) {
   .ofBots select {
     width: 100%;
+  }
+}
+
+/* A round button goes back a little under the finger. The boxes and the lists keep only the color. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(.top, .dock, .atEnd, .top > .menuPlace) > button.round,
+  .isSmall :is(.top > .seek, .dock > .named),
+  .write .send {
+    transition:
+      background-color 120ms ease,
+      scale 120ms ease;
+  }
+
+  :is(.top, .dock, .atEnd, .top > .menuPlace) > button.round:active:not(:disabled, :focus-visible),
+  .isSmall :is(.top > .seek, .dock > .named):active:not(:disabled, :focus-visible),
+  .write .send:active:not(:disabled, :focus-visible) {
+    scale: 0.95;
+  }
+
+  /* The click at the very edge still counts. */
+  :is(.top, .dock, .atEnd, .top > .menuPlace) > button.round:active:not(:disabled, :focus-visible)::after,
+  .isSmall :is(.top > .seek, .dock > .named):active:not(:disabled, :focus-visible)::after,
+  .write .send:active:not(:disabled, :focus-visible)::after {
+    position: absolute;
+    inset: -2px;
+    border-radius: inherit;
+    content: "";
   }
 }

@@ -82,6 +82,8 @@ const screens: Readonly<Record<string, (page: Page, team: Team) => Promise<void>
     await at.getByRole("button", { name: "New", exact: true }).click();
     await at.getByRole("menuitem", { name: "New bot" }).click();
     await expect(at.getByRole("button", { name: "Create bot" })).toBeVisible();
+    // The menu still fades for a moment, over the form.
+    await expect(at.locator(".menu")).toHaveCount(0);
   },
 };
 
