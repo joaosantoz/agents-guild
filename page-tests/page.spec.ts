@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import { conversationOf, expect, inbox, messagesOf, openInbox, openRow, row, test, type Team, writeTo } from "./team.ts";
 
 test("a project and a bot are created in the page, and the bot turns on", async ({ page, team }) => {
@@ -102,15 +102,18 @@ async function roomWithCard(page: Page, team: Team) {
   await team.card(project, "Paint the button");
   const plans = await team.room(project, "plans", []);
   await team.writeInRoom(plans, "look at WEB-1", []);
+  // Long enough to take more lines in a narrower window.
+  await team.writeInRoom(plans, "a step of the plan and then another one ".repeat(20).trim(), []);
   for (let number = 1; number <= 30; number += 1) await team.writeInRoom(plans, `line ${number} of the plan`, []);
   await page.setViewportSize({ width: 500, height: 600 });
   await team.open();
   await openRow(page, "plans");
   const messages = messagesOf(page, "plans");
   await expect(messages).toContainText("WEB-1 · Paint the button · Backlog");
-  const renameWhileHidden = async () => {
+  const renameWhileHidden = async (whileHidden = async () => {}) => {
     await openInbox(page);
     await expect(messages).toBeHidden();
+    await whileHidden();
     await team.rename(project, 1, longTitle);
     await openRow(page, "plans");
     await expect(messages).toContainText(longTitle);
@@ -124,7 +127,8 @@ test("a room comes back at the message that was in view, when a line above it gr
   const place = async () => Math.round(((await read.boundingBox())?.y ?? 0) - ((await messages.boundingBox())?.y ?? 0));
   await read.evaluate((entry) => entry.scrollIntoView({ block: "start" }));
   const before = await place();
-  await renameWhileHidden();
+  // A room that is out of the page hears nothing, so only the width of the window makes its lines grow meanwhile.
+  await renameWhileHidden(() => page.setViewportSize({ width: 360, height: 600 }));
   await expect(read).toBeInViewport();
   await expect.poll(async () => Math.abs((await place()) - before)).toBeLessThanOrEqual(1);
 });
@@ -269,19 +273,106 @@ test("a card that waits for another says it in the column and in the card, and n
   await line.click();
   const card = page.getByRole("dialog", { name: "Card WEB-2" });
   const work = card.getByRole("region", { name: "Work" });
-  await expect(work).toContainText("maple receives this card when all of them are done.");
-  await expect(work).toContainText("WEB-1 Draw the lighthouse: in Backlog");
+  await expect(work).toContainText("maple receives this card when it is done.");
+  await expect(work.getByRole("listitem")).toContainText(["WEB-1 Draw the lighthouse"]);
   await card.getByRole("button", { name: "Close" }).click();
   await removeFirst();
   await expect(line).toContainText("Needs you");
   await openInbox(page);
   const waiting = inbox(page).getByRole("listitem").filter({ hasText: "WEB-2 needs you" });
-  await expect(waiting).toContainText("It waits for WEB-1, removed before the work was done.");
+  await expect(waiting).toContainText("It waits for WEB-1, which was removed.");
   await waiting.getByRole("button", { name: "Open WEB-2: maple" }).click();
   await expect(work).toContainText("This card needs you");
   await work.getByRole("button", { name: "Cancel" }).click();
-  await expect(work).toContainText("maple receives this card when WEB-1 is done.");
-  await expect(work.getByRole("button", { name: "Start" })).toBeVisible();
+  await expect(work).toContainText("This card waits for WEB-1. After Start, maple receives it when it is done.");
+  await work.getByRole("button", { name: "Start" }).click();
+  await expect(work).toContainText("WEB-1 was removed before it was done.");
+  await work.getByRole("button", { name: "Start without it" }).click();
+  await expect.poll(() => team.received("maple").length).toBe(1);
+  await expect(card.getByRole("region", { name: "Waits for" })).toContainText("No other card. Start sends it at once.");
+});
+
+test("the cards that a card waits for are chosen with the keyboard, and a refused one stays in the field", async ({ page, team }) => {
+  const project = await team.project("website", "WEB");
+  for (const title of ["Draw the lighthouse", "Paint the button", "Paint the door"]) await team.card(project, title);
+  await team.open();
+  await page.getByRole("button", { name: "Board" }).click();
+  await page.getByRole("button", { name: /Paint the button/ }).click();
+  const card = page.getByRole("dialog", { name: "Card WEB-2" });
+  const waits = card.getByRole("region", { name: "Waits for" });
+  const field = waits.getByRole("combobox", { name: "Add a card" });
+  await field.pressSequentially("paint");
+  await expect(waits.getByRole("option")).toHaveText([/WEB-3 · Paint the door/]);
+  await page.keyboard.press("Escape");
+  await expect(waits.getByRole("option")).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(waits.getByRole("alert")).toHaveText("No card of this project has this key or title.");
+  await expect(field).toHaveValue("paint");
+  await page.keyboard.type(" the d");
+  await expect(waits.getByRole("alert")).toHaveCount(0);
+  await expect(waits.getByRole("option")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(waits.getByRole("listitem")).toHaveText([/WEB-3 Paint the door\s*Backlog\s*Remove/]);
+  await expect(field).toHaveValue("");
+  await expect(field).toBeFocused();
+  await page.keyboard.type("web-2");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(waits.getByRole("alert")).toHaveText("A card can't wait for itself.");
+  await waits.getByRole("button", { name: "WEB-3", exact: true }).click();
+  const other = page.getByRole("dialog", { name: "Card WEB-3" }).getByRole("region", { name: "Waits for" });
+  await other.getByRole("combobox").fill("WEB-2");
+  await other.getByRole("combobox").press("Enter");
+  await expect(other.getByRole("alert")).toHaveText("WEB-2 already waits for this card, directly or through others. Neither would start.");
+  await expect(other.getByRole("combobox")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /Paint the button/ }).click();
+  await expect(field).toHaveValue("web-2");
+  await waits.getByRole("button", { name: "Remove WEB-3" }).click();
+  await expect(waits).toContainText("No other card. Start sends it at once.");
+  await expect(field).toBeFocused();
+});
+
+test("the Inbox leads to the confirmation of a card that a bot moved to Done, and the click starts the other once", async ({ page, team }) => {
+  const project = await team.project("website", "WEB");
+  const maple = await team.bot(project, "maple");
+  await team.waitingCard(project, maple, "Draw the lighthouse", "Paint the button");
+  team.movedToDoneBy(project, maple, 1);
+  await team.open();
+  await openInbox(page);
+  const line = inbox(page).getByRole("listitem").filter({ hasText: "Confirm that WEB-1 is done" });
+  await expect(line).toContainText("WEB-2 starts when you confirm it.");
+  await line.getByRole("button", { name: "Open WEB-2: maple" }).click();
+  const card = page.getByRole("dialog", { name: "Card WEB-2" });
+  const work = card.getByRole("region", { name: "Work" });
+  await expect(work).toContainText("maple moved it to Done");
+  await expect(work).toContainText("This card starts at once if you confirm or remove WEB-1.");
+  await expect(work.getByRole("button", { name: "Confirm Done of WEB-1" })).toBeFocused();
+  expect(team.received("maple")).toEqual([]);
+  await page.keyboard.press("Enter");
+  await expect.poll(() => team.received("maple").length).toBe(1);
+  await expect(card.getByRole("button", { name: "Confirm Done of WEB-1" })).toHaveCount(0);
+  await expect(work.getByRole("heading", { name: "Work" })).toBeFocused();
+});
+
+test("a Check that the server refuses after its dialog was closed says it on the card", async ({ page, team }) => {
+  const project = await team.project("website", "WEB");
+  const maple = await team.bot(project, "maple");
+  await team.failedCheck(project, maple, "Paint the button", "");
+  await team.open();
+  await page.getByRole("button", { name: "Board" }).click();
+  await page.getByRole("region", { name: "Doing", exact: true }).getByRole("button", { name: /Paint the button/ }).click();
+  const card = page.getByRole("dialog", { name: "Card WEB-1" });
+  await card.getByRole("button", { name: "Change…" }).click();
+  const held: Route[] = [];
+  await page.route("**/check/save", (route) => void held.push(route));
+  const isSent = page.waitForRequest("**/check/save");
+  await page.getByRole("dialog", { name: "Check of WEB-1" }).getByLabel("Command", { exact: true }).press("Enter");
+  await isSent;
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Check of WEB-1" })).toHaveCount(0);
+  await held[0]?.fulfill({ status: 409, json: { error: { code: "check_changed", message: "The Check of this card changed since you read it." } } });
+  await expect(card.getByRole("alert")).toHaveText("The Check of this card changed since you read it.");
 });
 
 test("cards are put in an epic, found by it, and stay on the board when it is removed", async ({ page, team }) => {

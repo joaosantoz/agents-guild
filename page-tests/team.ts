@@ -123,6 +123,15 @@ export function teamOf(page: Page, folder: string, url: string) {
       await post(`${at}/start`, { request: randomUUID(), version: card.version, lastLine: { source, id }, check: null, missing: null });
       return { removeFirst: () => post(`board/${project}/cards/${waited}/remove`, { version: 1 }) };
     },
+    // A bot that manages the board moved the card to Done. It is written in the database, because no bot of these tests has a turn for it.
+    movedToDoneBy: (project: number, bot: number, number: number): void => {
+      const database = new DatabaseSync(`${folder}/team/team.db`);
+      database.exec(`pragma busy_timeout = 5000; begin immediate;
+        insert into card_change (card, project, author, author_bot, field, previous, value, created_ms) select id, project, 'bot', ${bot}, 'place', place, 'done', 1 from card where project = ${project} and number = ${number};
+        update card set place = 'done', version = version + 1 where project = ${project} and number = ${number};
+        commit`);
+      database.close();
+    },
     saveCheck: async (project: number, card: number, command: string): Promise<void> => {
       const at = `board/${project}/cards/${card}/check`;
       const { check, place } = await (await page.request.get(`${origin}/api/${at}`, { headers })).json();

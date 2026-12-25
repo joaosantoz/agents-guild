@@ -14,7 +14,7 @@ import type { Sessions } from "./sessions.ts";
 const lookInterval = 5000;
 
 export type LiveTeamOptions = {
-  readonly store: Pick<Store, "projects" | "bots" | "createProject" | "renameBot" | "describeBot">;
+  readonly store: Pick<Store, "projects" | "bots" | "createProject" | "renameBot" | "describeBot" | "chooseLook">;
   readonly sessionStore: Pick<SessionStore, "bots" | "bot">;
   readonly sessions: Sessions;
   readonly background: Pick<BackgroundFollower, "viewOf" | "stepOf">;
@@ -28,7 +28,7 @@ export type LiveTeamOptions = {
   readonly after: (milliseconds: number, run: () => void) => () => void;
 };
 
-export type LiveBot = Pick<Bot, "id" | "project" | "name" | "agent" | "folder" | "description"> & SaidView & { readonly turn: TurnView; readonly state: BotState; readonly address: string | null; readonly permissions: PermissionsView; readonly background: BackgroundView; readonly model: ModelView; readonly oldTerminal: (LeftOver & { readonly restoredAtMilliseconds: number }) | null };
+export type LiveBot = Pick<Bot, "id" | "project" | "name" | "agent" | "folder" | "description" | "look"> & SaidView & { readonly turn: TurnView; readonly state: BotState; readonly address: string | null; readonly permissions: PermissionsView; readonly background: BackgroundView; readonly model: ModelView; readonly oldTerminal: (LeftOver & { readonly restoredAtMilliseconds: number }) | null };
 
 export type LeftOver = { readonly address: string; readonly createdAtMilliseconds: number };
 
@@ -40,6 +40,7 @@ export type LiveTeam = Pick<ModelChanges, "turnOn" | "turnOff" | "remove"> & {
   readonly create: LiveTeamOptions["create"];
   readonly rename: Store["renameBot"];
   readonly describe: Store["describeBot"];
+  readonly chooseLook: Store["chooseLook"];
   readonly see: (bot: number, answerAtMilliseconds: number) => "seen" | "notFound";
   readonly closeLeftOver: (terminal: LeftOver) => Promise<"closed" | "notLeftOver">;
   readonly closeOldTerminal: (bot: number, terminal: LeftOver) => Promise<"closed" | "notOldTerminal" | "notFound">;
@@ -101,12 +102,12 @@ export function createLiveTeam({ store, sessionStore, sessions, background, said
     return { lastMessage: lastMessage && author?.kind === "bot" ? { ...lastMessage, author: { ...author, name: names.get(author.bot) ?? author.name } } : lastMessage, unseenAnswer };
   }
 
-  function viewOf({ id, project, name, agent, folder, description }: Bot, names: ReadonlyMap<number, string>): readonly LiveBot[] {
+  function viewOf({ id, project, name, agent, folder, description, look: savedLook }: Bot, names: ReadonlyMap<number, string>): readonly LiveBot[] {
     const terminal = terminalOf(id);
     const state = sessions.stateOf(id, terminal);
     const model = models.viewOf(id);
     const session = sessionStore.bot(id)?.session?.id ?? null;
-    return state && model ? [{ id, project, name, agent, folder, description, state, address: terminal && formatAddress(terminal.session.address), background: background.viewOf(id, session), turn: turnOfBot(session !== null, terminal, background.stepOf(id, session)), ...saidBy(id, names), model, permissions: permissions.viewOf(id, session, agent, terminal), oldTerminal: oldTerminalOf(id) }] : [];
+    return state && model ? [{ id, project, name, agent, folder, description, look: savedLook, state, address: terminal && formatAddress(terminal.session.address), background: background.viewOf(id, session), turn: turnOfBot(session !== null, terminal, background.stepOf(id, session)), ...saidBy(id, names), model, permissions: permissions.viewOf(id, session, agent, terminal), oldTerminal: oldTerminalOf(id) }] : [];
   }
 
   return {
@@ -121,6 +122,7 @@ export function createLiveTeam({ store, sessionStore, sessions, background, said
     create: tellingLater(create),
     rename: telling(store.renameBot),
     describe: telling(store.describeBot),
+    chooseLook: telling(store.chooseLook),
     see: telling((id: number, answerAtMilliseconds: number) => {
       if (!sessionStore.bot(id)) return "notFound";
       said.see(id, answerAtMilliseconds);

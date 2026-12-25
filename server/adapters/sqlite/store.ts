@@ -18,6 +18,8 @@ function realFolder(folder: string): string | null {
   return isFolder ? realpathSync.native(folder) : null;
 }
 
+const nameIn = (value: unknown): string | null => (value === null ? null : String(value));
+
 const botOf = (row: Readonly<Record<string, unknown>>): Bot => ({
   id: Number(row["id"]),
   project: Number(row["project"]),
@@ -25,13 +27,14 @@ const botOf = (row: Readonly<Record<string, unknown>>): Bot => ({
   agent: String(row["agent"]),
   folder: String(row["folder"]),
   description: String(row["description"]),
+  look: { version: Number(row["look_version"]), class: nameIn(row["class"]), color: nameIn(row["color"]) },
   isOn: row["is_on"] === 1,
   createdAtMilliseconds: Number(row["created_ms"]),
 });
 
 export function createStore(database: DatabaseSync, teamFolder: string, copyDaily: Store["copyDaily"], deliveries: Deliveries, rules: TeamRules): Store {
   const exists = (sql: string, ...values: readonly (string | number)[]) => database.prepare(sql).get(...values) !== undefined;
-  const insert = (sql: string, ...values: readonly (string | number)[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
+  const insert = (sql: string, ...values: readonly (string | number | null)[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
   const isNameTaken = (project: number, name: string, except: number) => exists("select 1 from bot where project = ? and name = ? and id <> ? and removed_ms is null", project, name, except);
 
   return {
@@ -52,7 +55,7 @@ export function createStore(database: DatabaseSync, teamFolder: string, copyDail
         .all(session)
         .map(botOf),
 
-    createBot: ({ project, name: givenName, agent, folder, description, reusesFolder }: NewBot, nowMilliseconds) =>
+    createBot: ({ project, name: givenName, agent, folder, description, reusesFolder, class: chosenClass, color }: NewBot, nowMilliseconds) =>
       inTransaction(database, () => {
         const name = normalName(givenName);
         if (!exists("select 1 from project where id = ?", project)) return { kind: "projectNotFound" };
@@ -66,7 +69,7 @@ export function createStore(database: DatabaseSync, teamFolder: string, copyDail
         if (exists("select 1 from bot where folder = ? and removed_ms is null", place)) return { kind: "folderTaken" };
         if (database.prepare("select folder from bot where removed_ms is null").all().some((row) => areNested(place, String(row["folder"])))) return { kind: "folderOverlapsBot" };
         if (!reusesFolder && exists("select 1 from bot where folder = ?", place)) return { kind: "folderOfRemovedBot" };
-        return { kind: "created", id: insert("insert into bot (project, name, agent, folder, description, created_ms) values (?, ?, ?, ?, ?, ?)", project, name, agent, place, description, nowMilliseconds) };
+        return { kind: "created", id: insert("insert into bot (project, name, agent, folder, description, created_ms, class, color) values (?, ?, ?, ?, ?, ?, ?, ?)", project, name, agent, place, description, nowMilliseconds, chosenClass ?? null, color ?? null) };
       }),
 
     renameBot: (id, givenName) =>
@@ -86,6 +89,13 @@ export function createStore(database: DatabaseSync, teamFolder: string, copyDail
       const { changes } = database.prepare("update bot set description = ? where id = ? and removed_ms is null").run(description, id);
       return changes ? "described" : "notFound";
     },
+
+    chooseLook: (id, version, { class: chosenClass, color }) =>
+      inTransaction(database, () => {
+        if (!exists("select 1 from bot where id = ? and removed_ms is null", id)) return { kind: "notFound" };
+        const { changes } = database.prepare("update bot set class = coalesce(?, class), color = coalesce(?, color), look_version = look_version + 1 where id = ? and look_version = ?").run(chosenClass ?? null, color ?? null, id, version);
+        return changes ? { kind: "chosen", version: version + 1 } : { kind: "lookChanged" };
+      }),
 
     removeBot: (id, nowMilliseconds) =>
       inTransaction(database, () => {

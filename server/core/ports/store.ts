@@ -4,6 +4,10 @@ export type Project = {
   readonly cardPrefix: string;
 };
 
+// Names that only the page understands, so an unknown one stays saved.
+export type SavedLook = { readonly version: number; readonly class: string | null; readonly color: string | null };
+export type ChosenLook = { readonly class?: string; readonly color?: string };
+
 export type Bot = {
   readonly id: number;
   readonly project: number;
@@ -11,6 +15,7 @@ export type Bot = {
   readonly agent: string;
   readonly folder: string;
   readonly description: string;
+  readonly look: SavedLook;
   readonly isOn: boolean;
   readonly createdAtMilliseconds: number;
 };
@@ -24,7 +29,7 @@ export type NewBot = {
   readonly folder: string;
   readonly description: string;
   readonly reusesFolder: boolean;
-};
+} & ChosenLook;
 
 export const longestDescription = 300;
 
@@ -65,6 +70,7 @@ export interface Store {
   ): { readonly kind: "created"; readonly id: number } | { readonly kind: "projectNotFound" | "invalidName" | "nameOfUser" | "nameTaken" | "descriptionTooLong" | "folderNotFound" | "folderOfTeam" | "folderTaken" | "folderOverlapsBot" | "folderOfRemovedBot" };
   renameBot(id: number, name: string): "renamed" | "invalidName" | "nameOfUser" | "nameTaken" | "notFound";
   describeBot(id: number, description: string): "described" | "descriptionTooLong" | "notFound";
+  chooseLook(id: number, version: number, look: ChosenLook): { readonly kind: "chosen"; readonly version: number } | { readonly kind: "lookChanged" | "notFound" };
   removeBot(id: number, nowMilliseconds: number): "removed" | "sending" | "notFound";
   saveMessage(message: NewMessage, nowMilliseconds: number): SavedMessage;
   messagesOf(session: number, limit: number): readonly BotMessage[];
