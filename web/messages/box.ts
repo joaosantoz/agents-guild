@@ -1,5 +1,6 @@
 import type { MessageAnswer, StopAnswer } from "../../contract/requests.ts";
 import type { AgentView } from "../../contract/state.ts";
+import type { BotView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import type { KeptDraft, KeyChange } from "../drafts.ts";
 
@@ -13,7 +14,7 @@ export type Target = {
   readonly createdAtMilliseconds: number;
 };
 
-export const noBoxTexts: Readonly<Record<NonNullable<AgentView["noMessageBoxBecause"]>, string>> = {
+const noBoxTexts: Readonly<Record<NonNullable<AgentView["noMessageBoxBecause"]>, string>> = {
   unreachable: "No message box: the workspace isn't connected.",
   notStartedAsAgent: "No message box: the terminal didn't start as an agent.",
   ownedByAnotherServer: "No message box: another server owns this terminal.",
@@ -21,6 +22,13 @@ export const noBoxTexts: Readonly<Record<NonNullable<AgentView["noMessageBoxBeca
   programNotRunning: "No message box: the agent isn't running.",
   unknown: "No message box: Herdr doesn't say enough about this terminal.",
 };
+
+// The server labels the terminals of its bots, and it can't tell its own label from the one of another server.
+export function noBoxText({ address, noMessageBoxBecause }: AgentView, bots: readonly Pick<BotView, "name" | "address">[]): string {
+  if (noMessageBoxBecause === null) return "";
+  const bot = noMessageBoxBecause === "ownedByAnotherServer" ? bots.find((one) => one.address === address) : undefined;
+  return bot ? `No message box: this is the terminal of ${bot.name}, a bot of this team. Use Write to send it a message.` : noBoxTexts[noMessageBoxBecause];
+}
 
 export const heldTexts: Readonly<Record<NonNullable<AgentView["heldBecause"]>, string>> = {
   unconfirmedMessage: "A message wasn't confirmed. Look at the terminal.",

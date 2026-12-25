@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, shallowRef, watch } from "vue";
 import type { AgentView } from "../../contract/state.ts";
+import type { BotView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import { keptDraft, notKeptText } from "../drafts.ts";
-import { type Box, createBox, heldTexts, noBoxTexts, type Target } from "./box.ts";
+import { type Box, createBox, heldTexts, noBoxText, type Target } from "./box.ts";
 
-const { ask, target, agent = undefined } = defineProps<{ readonly ask: Ask; readonly target: Target; readonly agent?: AgentView | undefined }>();
+const { ask, target, bots, agent = undefined } = defineProps<{ readonly ask: Ask; readonly target: Target; readonly bots: readonly BotView[]; readonly agent?: AgentView | undefined }>();
 
 const isKept = ref(true);
 const kept = keptDraft({ kind: "terminal", address: target.address, createdAtMilliseconds: target.createdAtMilliseconds }, () => localStorage, Date.now, (next) => (isKept.value = next));
@@ -46,7 +47,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <p v-if="agent?.noMessageBoxBecause" class="details">{{ noBoxTexts[agent.noMessageBoxBecause] }}</p>
+  <p v-if="agent?.noMessageBoxBecause" class="details">{{ noBoxText(agent, bots) }}</p>
   <form v-else-if="agent" class="box" @submit.prevent="actions.send(draft)">
     <textarea v-model="draft" rows="2" aria-label="Message" :readonly="box.kind === 'sending' || box.kind === 'waiting'" @input="actions.write(draft)" @keydown.meta.enter.prevent="actions.send(draft)" @keydown.ctrl.enter.prevent="actions.send(draft)" />
     <div class="boxActions">
