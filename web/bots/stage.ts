@@ -1,4 +1,4 @@
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import type { Theme } from "./colors.ts";
 import { createMotions } from "./motion.ts";
 
@@ -6,14 +6,17 @@ const dark = window.matchMedia("(prefers-color-scheme: dark)");
 const lessMovement = window.matchMedia("(prefers-reduced-motion: reduce)");
 const themeNow = (): Theme => (dark.matches ? "dark" : "light");
 const isInTerminal = (): boolean => Boolean(document.activeElement?.closest(".screen"));
-const isStillNow = (): boolean => lessMovement.matches || document.visibilityState === "hidden" || isInTerminal();
+const isFrozenNow = (): boolean => document.visibilityState === "hidden" || isInTerminal();
 
 export const theme = ref<Theme>(themeNow());
-export const isPageStill = ref(isStillNow());
+// Nothing moves on a hidden page, or while the cursor is in a terminal. With less movement, things may still fade.
+export const isPageFrozen = ref(isFrozenNow());
+export const hasLessMovement = ref(lessMovement.matches);
+export const isPageStill = computed(() => isPageFrozen.value || hasLessMovement.value);
 
-const look = () => (isPageStill.value = isStillNow());
+const look = () => (isPageFrozen.value = isFrozenNow());
 dark.addEventListener("change", () => (theme.value = themeNow()));
-lessMovement.addEventListener("change", look);
+lessMovement.addEventListener("change", () => (hasLessMovement.value = lessMovement.matches));
 document.addEventListener("visibilitychange", look);
 document.addEventListener("focusin", look);
 // The next element has the focus only after this event.

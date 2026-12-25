@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { nextTick, ref, useId, useTemplateRef } from "vue";
 import Icon from "../Icon.vue";
+import { createOpening, type Opened } from "../motion/opening.ts";
+import { isByHand, mover, wayOf } from "../motion/page.ts";
 
 type Item = { readonly id: number | string; readonly text: string; readonly isApart?: boolean };
 
@@ -13,6 +15,7 @@ const isOpen = ref(false);
 const root = useTemplateRef("root");
 const button = useTemplateRef("button");
 const menu = useTemplateRef("menu");
+const opening = createOpening({ piece: mover.piece(), way: () => wayOf(isByHand()), away: () => ({ size: 0.9, opacity: 0 }), opens: 0.25, closes: 0.18 });
 const lines = () => [...(menu.value?.querySelectorAll<HTMLElement>("[role^=menuitem]") ?? [])];
 
 async function open(): Promise<void> {
@@ -51,13 +54,15 @@ function left({ relatedTarget }: FocusEvent): void {
 <template>
   <div ref="root" class="menuPlace" v-bind="$attrs" @focusout="left">
     <button ref="button" type="button" :class="buttonClass" :aria-label="label" :title="label" :aria-disabled="isLocked || undefined" aria-haspopup="menu" :aria-expanded="isOpen" :aria-controls="isOpen ? id : undefined" @click="isOpen ? close() : open()" @keydown.down.prevent="open"><slot /></button>
-    <div v-if="isOpen" :id="id" ref="menu" class="menu" role="menu" @keydown="press">
-      <template v-for="item in items" :key="item.id">
-        <hr v-if="item.isApart" />
-        <button type="button" :role="chosen === null || item.isApart ? 'menuitem' : 'menuitemradio'" tabindex="-1" :aria-checked="chosen === null || item.isApart ? undefined : item.id === chosen" @click="choose(item)">
-          <span class="cut">{{ item.text }}</span><Icon v-if="item.id === chosen" name="check" />
-        </button>
-      </template>
-    </div>
+    <Transition :css="false" @enter="(element, done) => opening.enter(element as Element & Opened, done)" @leave="(element, done) => opening.leave(element as Element & Opened, done)">
+      <div v-if="isOpen" :id="id" ref="menu" class="menu" role="menu" @keydown="press">
+        <template v-for="item in items" :key="item.id">
+          <hr v-if="item.isApart" />
+          <button type="button" :role="chosen === null || item.isApart ? 'menuitem' : 'menuitemradio'" tabindex="-1" :aria-checked="chosen === null || item.isApart ? undefined : item.id === chosen" @click="choose(item)">
+            <span class="cut">{{ item.text }}</span><Icon v-if="item.id === chosen" name="check" />
+          </button>
+        </template>
+      </div>
+    </Transition>
   </div>
 </template>
