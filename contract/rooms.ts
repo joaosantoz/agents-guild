@@ -32,6 +32,9 @@ export type RoomTurnView = { readonly bot: number; readonly message: number } & 
   | { readonly kind: "passed"; readonly because: "botOff" | "botHeld" | "inAnotherTurn" | "questionOpen" | "noAnswer" }
 );
 
+type OpenCallView = CallReason & { readonly bot: number; readonly delivery: number; readonly message: number; readonly state: RoomCallState; readonly waitingMessages: number };
+
+// `first` is the first message of a thread. `lastThreadMessage` is the newest in all the threads of the room, or 0. `openThreads` has only the threads with an open call.
 export type RoomView = {
   readonly id: number;
   readonly project: number;
@@ -39,8 +42,10 @@ export type RoomView = {
   readonly members: readonly number[];
   readonly lastMessage: number;
   readonly lastCall: number;
-  readonly openCalls: readonly (CallReason & { readonly bot: number; readonly delivery: number; readonly message: number; readonly state: RoomCallState; readonly waitingMessages: number })[];
+  readonly openCalls: readonly OpenCallView[];
   readonly turns: readonly RoomTurnView[];
+  readonly lastThreadMessage: number;
+  readonly openThreads: readonly { readonly first: number; readonly openCalls: readonly OpenCallView[]; readonly turns: readonly RoomTurnView[] }[];
 };
 
 export type RoomCallView = CallReason & {
@@ -61,6 +66,8 @@ export type RoomMessageView = {
   readonly isLastContinuation: boolean;
   readonly calls: readonly RoomCallView[];
   readonly leftWork: readonly (BackgroundWorkView & { readonly key: string })[];
+  // Only a message of a room can have one. `messages` leaves out the ones of the app, and `lastMessage` has them too.
+  readonly thread: { readonly messages: number; readonly lastMessage: number; readonly lastAtMilliseconds: number } | null;
 };
 
 export type RoomMessagesAnswer = { readonly messages: readonly RoomMessageView[]; readonly hasMore: boolean };

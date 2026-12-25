@@ -7,6 +7,8 @@ import { mentioned } from "./mentions.ts";
 import MentionText from "./MentionText.vue";
 import type { BoardModel, Opened } from "./model.ts";
 import { stepped } from "./moves.ts";
+import CheckResult from "./CheckResult.vue";
+import { checkText } from "./check-text.ts";
 import { authorName, changeAnchor, changeText, fieldNames, type Names, placeNames } from "./text.ts";
 
 const { model, card, prefix, prefixes, bots, epics, botName } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly prefix: string; readonly prefixes: readonly string[]; readonly bots: readonly { readonly id: number; readonly name: string }[]; readonly epics: readonly EpicView[]; readonly botName: Names }>();
@@ -21,6 +23,7 @@ const key = computed(() => `${prefix}-${card.number}`);
 const isLocked = computed(() => card.isSending || card.isGone);
 const labels = computed(() => model.labels.value);
 const lines = computed(() => model.list.value?.lines ?? []);
+const check = computed(() => checkText(card.work, card.nowMilliseconds));
 const up = computed(() => stepped(lines.value, lines.value, card.number, "up"));
 const down = computed(() => stepped(lines.value, lines.value, card.number, "down"));
 const inTexts = computed(() => mentioned([card.card.title, card.card.details, card.card.doneWhen], prefixes));
@@ -79,6 +82,7 @@ onMounted(() => dialog.value?.showModal());
       <p v-if="card.problem" class="problem" role="alert">{{ card.problem }}</p>
       <p v-if="card.readProblem" class="problem" role="alert">{{ card.readProblem }}</p>
     </template>
+    <CheckResult v-if="check" :shown="check" :bot="card.work?.bot.name ?? ''" />
     <form aria-label="Texts of the card" @submit.prevent="model.save()">
       <fieldset :disabled="isLocked">
         <label class="wide">

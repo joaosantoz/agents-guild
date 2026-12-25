@@ -25,7 +25,7 @@ async function served(context: TestContext, options: Parameters<typeof started>[
     const names = world.works.running.get(bot) ?? [];
     return { kind: "known", total: names.length, keys: names, works: names.map((name) => ({ kind: "command" as const, name, startedAtMilliseconds: world.works.startedAtMilliseconds })) } as const;
   };
-  const page = createBoardPage({ store: announcing, works, viewOf, onMessage: () => void (told.queue += 1), identityOf: (path) => (folder.hasChanged ? "1 /other" : world.identityOf(path)), pageStore: boardPage, projects: store.projects, botsOf: store.bots, now: () => world.clock.now });
+  const page = createBoardPage({ store: announcing, works, viewOf, onMessage: () => void (told.queue += 1), identityOf: (path) => (folder.hasChanged ? "1 /other" : world.identityOf(path)), command: { path: "/bin", limitMilliseconds: 600_000 }, pageStore: boardPage, projects: store.projects, botsOf: store.bots, now: () => world.clock.now });
   const routes = boardRoutes(page);
   const send = async (method: "GET" | "POST", path: string, body: unknown = undefined) => {
     const [found] = findRoutes(routes.filter((route) => route.method === method), `/api/board/${path}`);

@@ -5,7 +5,7 @@ import { namesIn } from "./written-names.ts";
 
 export type RoomAction =
   | { readonly kind: "listRooms" }
-  | { readonly kind: "writeInRoom"; readonly room: string; readonly text: string; readonly after: number | null };
+  | { readonly kind: "writeInRoom"; readonly room: string; readonly text: string; readonly after: number | null; readonly inRoom?: true };
 
 type ShownMember = Pick<MemberOfRoom, "name" | "isOn">;
 
@@ -14,32 +14,34 @@ export type RoomAnswer =
   | {
       readonly kind: "writtenInRoom";
       readonly message: number;
+      readonly isInThread: boolean;
       readonly called: readonly ShownMember[];
       readonly callsUser: boolean;
       readonly notCalled: { readonly names: readonly string[]; readonly because: "limit" | "unknownTurn" } | null;
       readonly namesEveryone: boolean;
     }
-  | { readonly kind: "alreadyInRoom"; readonly message: number; readonly createdAtMilliseconds: number }
+  | { readonly kind: "alreadyInRoom"; readonly message: number; readonly createdAtMilliseconds: number; readonly isInThread: boolean }
   | { readonly kind: "refused"; readonly reason: string };
 
 const shown = ({ name, isOn }: MemberOfRoom): ShownMember => ({ name, isOn });
 const shownRoom = ({ name, members }: OwnRoom) => ({ name, members: members.map(shown) });
 
 export function createRoomCommand(store: Pick<RoomStore, "roomsOf" | "writeAsBot">, now: () => number): (session: number, action: RoomAction) => RoomAnswer | null {
-  function write(session: number, { room, text: given, after }: Extract<RoomAction, { readonly kind: "writeInRoom" }>): RoomAnswer | null {
+  function write(session: number, { room, text: given, after, inRoom }: Extract<RoomAction, { readonly kind: "writeInRoom" }>): RoomAnswer | null {
     const problem = problemWithText(given);
     if (problem) return { kind: "refused", reason: `${problem} Nothing was saved.` };
     const text = given.toWellFormed();
-    const saved = store.writeAsBot({ session, room, text, after }, now());
+    const saved = store.writeAsBot({ session, room, text, after, inRoom: inRoom === true }, now());
     if (saved.kind === "notMember") return { kind: "refused", reason: "You aren't in a room with this name. Nothing was saved. To see your rooms, run: team room list" };
-    if (saved.kind === "alreadyThere") return { kind: "alreadyInRoom", message: saved.message, createdAtMilliseconds: saved.createdAtMilliseconds };
+    if (saved.kind === "alreadyThere") return { kind: "alreadyInRoom", message: saved.message, createdAtMilliseconds: saved.createdAtMilliseconds, isInThread: saved.isInThread };
     if (saved.kind !== "saved") return null;
-    const { message, members, mentions, callsUser, isTurnKnown } = saved;
+    const { message, members, mentions, callsUser, isTurnKnown, isInThread } = saved;
     const named = (kind: "call" | "over the limit") => mentions.filter((mention) => mention.kind === kind).flatMap(({ bot }) => members.find((member) => member.bot === bot) ?? []);
     const ignored = named("over the limit").map(({ name }) => name);
     return {
       kind: "writtenInRoom",
       message,
+      isInThread,
       called: named("call").map(shown),
       callsUser,
       notCalled: ignored.length ? { names: ignored, because: isTurnKnown ? "limit" : "unknownTurn" } : null,

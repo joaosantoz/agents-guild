@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { test as base, expect, type Page } from "@playwright/test";
 
@@ -88,6 +89,26 @@ export function teamOf(page: Page, folder: string, url: string) {
     },
     room: async (project: number, name: string, members: readonly number[]): Promise<number> => (await post("rooms", { project, name, members })).id,
     card: (project: number, title: string) => post(`board/${project}/cards`, { id: randomUUID(), title, details: "", doneWhen: "", priority: null, cardKind: null, bot: null }),
+    // A card whose Check failed and needs the user. The run is written in the database, because no bot of these tests gives a result.
+    failedCheck: async (project: number, bot: number, title: string, output: string): Promise<void> => {
+      const { card } = await post(`board/${project}/cards`, { id: randomUUID(), title, details: "", doneWhen: "", priority: null, cardKind: null, bot });
+      const at = `board/${project}/cards/${card.number}`;
+      await post(`${at}/move`, { version: card.version, place: "doing", before: null });
+      const { place } = await (await page.request.get(`${origin}/api/${at}/check`, { headers })).json();
+      await post(`${at}/check/save`, { command: "npm test", folderIdentity: place.identity, seen: null, isTeamDataConfirmed: false });
+      const database = new DatabaseSync(`${folder}/team/team.db`);
+      database.exec(`pragma busy_timeout = 5000; begin immediate;
+        insert into session (id, bot, opened_ms, ended_ms) values (900, ${bot}, 1, 1);
+        insert into card_run (id, card, project, bot, card_version, started_ms, check_at_start, state, asked_ms) select 900, card, project, ${bot}, 1, 1, id, 'needs user', 2 from card_check;
+        insert into message (id, project, author, text, created_ms, run, run_part) values (900, ${project}, 'app', 'go', 1, 900, 'card');
+        insert into delivery (message, project, bot, state, ended_ms) values (900, ${project}, ${bot}, 'cancelled', 1);
+        insert into card_result (id, run, session, kind, text, receipt, given_ms, settled_ms, outcome) values (900, 900, 900, 'done', 'The button is blue now', '${"1".repeat(32)}', 1, 1, 'counted');`);
+      database
+        .prepare("insert into check_run (run, card, saved_check, result, state, ending, code, output, left_open, started_ms, ended_ms, ended_by, after_change, step, created_ms) select 900, card, id, 900, 'failed', 'exit code', 1, ?, 0, 1000, 49000, 'app', (select max(id) from card_change where card = card_check.card), 9, 1 from card_check")
+        .run(output);
+      database.exec("commit");
+      database.close();
+    },
     rename: (project: number, card: number, title: string) => post(`board/${project}/cards/${card}/edit`, { version: 1, title }),
     writeInRoom: (room: number, text: string, bots: readonly number[]) => post(`rooms/${room}/messages`, { id: randomUUID(), text, bots }),
     messagesIn: async (room: number): Promise<number> => (await (await page.request.get(`${origin}/api/rooms/${room}/messages`, { headers })).json()).messages.length,

@@ -25,6 +25,7 @@ export async function checking(context: TestContext, cards = 1, options: Paramet
       store: world.team().board,
       runner: {
         path: "/bin",
+        limitMilliseconds: 600_000,
         identityOf: world.identityOf,
         isAlive: ({ number }) => {
           looks += 1;

@@ -53,7 +53,7 @@ export async function world(context: TestContext) {
     letter.arrive();
     return letter;
   };
-  const write = (bot: number, text: string, { room = "plans", after = null }: { readonly room?: string; readonly after?: number | null } = {}) => team.rooms.writeAsBot({ session: bot, room, text, after }, clock.now);
+  const write = (bot: number, text: string, { room = "plans", after = null, inRoom = false }: { readonly room?: string; readonly after?: number | null; readonly inRoom?: boolean } = {}) => team.rooms.writeAsBot({ session: bot, room, text, after, inRoom }, clock.now);
   return {
     path, clock, claim, receive, write,
     team: () => team,

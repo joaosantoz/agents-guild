@@ -6,7 +6,7 @@ export type Inbox = {
   readonly repeat: (delivery: number) => ReturnType<InboxStore["repeat"]>;
 };
 
-export type InboxOptions = { readonly store: Omit<InboxStore, "calls" | "questions" | "troubles">; readonly onChange: () => void; readonly now: () => number };
+export type InboxOptions = { readonly store: Omit<InboxStore, "calls" | "questions" | "pendingChecks" | "troubles">; readonly onChange: () => void; readonly now: () => number };
 
 export function createInbox({ store, onChange, now }: InboxOptions): Inbox {
   const telling = <Value>(action: (id: number, nowMilliseconds: number) => Value) => (id: number): Value => {
