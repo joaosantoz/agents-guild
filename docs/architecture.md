@@ -120,7 +120,7 @@ Dotted lines are the team, which comes after version 1. `development` runs only 
 
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
 - **An adapter may answer `unknown`.** Agents don't all show the same things, and the screen never turns `unknown` into "nothing".
-- **`adapters/lines` fulfils no port by itself.** Claude Code and Droid write one JSON text on each line of a file. This module has what the two readers share, and only they import it. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory. The page reads 256 KB at a time and lets the queue of the team go first between two of these steps. The reading of the [work in the background](#work-in-the-background) goes after both.
+- **`adapters/lines` fulfils no port by itself.** Claude Code and Droid write one JSON text on each line of a file. This module has what the two readers share, and only they import it. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory. The page reads 256 KB at a time and lets the queue of the team go first between two of these steps. The readings of the [work in the background](#work-in-the-background) and of the [tokens](#tokens-and-limits) go after both.
 - **`adapters/devin` also uses `node:sqlite`,** because Devin keeps its conversations in a database. It opens the file only for reading, on each request, and closes it at the end.
 - `main` builds the core with the adapters and gives it to `http`, which receives everything from the core and never imports a port.
 - The rules are pure functions without Node: how an event changes the state, why a terminal has no message box, and the next state of a delivery. They take the time as an argument.
@@ -1250,6 +1250,9 @@ erDiagram
   BOT |o--o{ NOTE : "writes or removes"
   BOT ||--o{ SESSION : "runs in"
   SESSION ||--o| BACKGROUND : "has its work in"
+  BOT ||--o{ USAGE_FILE : "spends tokens in"
+  USAGE_FILE ||--o{ USAGE_DAY : "is summed in"
+  BOT ||--o| USAGE_READING : "was last read in"
   BOT ||--o{ MEMBER : is
   BOT |o--o{ MESSAGE : writes
   ROOM ||--o{ MEMBER : has
@@ -1512,6 +1515,33 @@ erDiagram
     int bot PK
     text name PK "manage the board"
   }
+  USAGE_FILE {
+    int id PK
+    text path "of a conversation or a subagent"
+    int bot FK
+    text position "where the reading goes on"
+  }
+  USAGE_DAY {
+    int file PK
+    text day PK "in the time zone of the reading"
+    text model PK
+    int input
+    int cache_written
+    int cache_read
+    int output
+  }
+  USAGE_ANSWER {
+    int digest PK "of the id of an answer that was counted"
+  }
+  USAGE_READING {
+    int bot PK
+    int read_ms "the last one without a failure"
+  }
+  USAGE_LIMITS {
+    text agent PK
+    int read_ms "when the agent saved them"
+    text limits "empty after a change of account"
+  }
 ```
 
 The database refuses these errors itself: a message without an author, a message that goes from one project to another, two open turns in one session, and a delivery in a session of another bot. A new bot with the name of a removed one gets another id, so it inherits no message. The folder of a removed bot is refused for a new one, unless the user chooses to reuse it.
@@ -1575,6 +1605,49 @@ These old terminals aren't known either:
 The server can't tell when a second server, in another folder, has opened the old `team.db` or a copy of the whole folder made by hand. That server uses the same terminals, so the user has to turn it off before restoring a copy here.
 
 A terminal that isn't known still stops the bot, as any agent in its folder does.
+
+## Tokens and limits
+
+`GET /api/usage?project=PROJECT` gives the tokens of each bot of the project for today, the last 7 days and all time, and the limits of the account, which are the same in all projects. Without a project it gives only the limits. Everything comes from files that the agent already saves on this computer. The app asks no service and shows no price.
+
+The answer uses what the database has and never waits for a conversation. Behind it, a reading of the files begins if the last one began more than a minute ago. The server also reads once a day without the page, because the agent deletes its old files. If the server stays off for longer than the agent keeps them, those tokens are lost. The state of the page has a mark that changes with each reading.
+
+### What counts
+
+These facts come from the names of the fields and the numbers of 455 files of Claude Code 2.1.358:
+
+| Fact | Rule |
+| --- | --- |
+| One answer had one or more lines, always with the same id and the same numbers | the id counts once, in all files. The first line gives the day |
+| Each subagent had a file in `subagents`, inside the folder of its conversation | it counts in the bot of that conversation |
+| Two folders can have the same name in `~/.claude/projects`, such as `a-b` and `a/b` | the first folder written in the conversation has to be the one of the bot |
+| A failed request left a message with the model `<synthetic>` and zeros | it isn't an answer |
+
+- **A conversation that the user opened by hand in the folder of a bot counts in that bot,** because it spends the same limit. One opened in a subfolder doesn't count.
+- **A file stays with the bot that had the folder when the file was first read.** A new bot in the folder of a removed one begins without its numbers. A removed bot stays in the sums.
+- **Claude Code counts more than this sum.** In the 8 largest conversations, its own total had 5% to 10% more output and 3% to 36% more cache read. The reason isn't known. That total has no day, so the app can't use it for the periods.
+- **An agent that doesn't tell its tokens is "not known", never zero.** Nobody has looked at the files of Droid and Devin for this yet.
+
+The day is the one of this computer when the file is read, from the hour of the answer. A change of time zone doesn't move the days already saved, and the total stays the same.
+
+### How the files are read
+
+A file is read in parts of 256 KB, with a pause of 20 ms between them. `usage_file` has the position of the next part, with the same digest as the [conversations](#how-the-page-reads-a-conversation). The sums, the ids that were counted and the position are saved in one transaction, at the end of the file or after 8 MB. After a crash or a restored copy, the reading goes on from the saved position.
+
+- **A file that got shorter or was written again is read from the beginning.** The ids that were already counted add nothing. The database keeps 52 bits of a digest of each id.
+- **An answer in a format that the app doesn't know stops the reading of that file just before it.** The bot keeps its last numbers with their hour, and a version that knows the format goes on from there. A line that isn't valid JSON is skipped.
+- **A failure in the files of one bot doesn't stop the others.** Its numbers are `old`, with the hour of its last good reading. What was read from its other files is already in the sum. If that hour is of another day, today isn't known for that bot.
+- The hours of all the bots are saved together at the end, so the page never shows a part of the first reading as if it were the whole.
+
+No text of a conversation is saved or sent, only the name of the model and the numbers.
+
+### Limits of the account
+
+Claude Code saves the last limits that it received in `~/.claude.json`, in the field `cachedUsageUtilization`. That file also has the account of the user, so one function reads it and gives only the kind of each limit, the percentage, the model, the hour of the reset and the hour when it was saved. An error of that reading carries no detail, because the message of a JSON error can have a part of the text.
+
+- **The limits have to be of the present account.** If the account of the field isn't the one in the rest of the file, it is the same as nothing saved, and the limits in the database are erased.
+- **If the file can't be read, the last good limits stay, with their hour,** also after the server starts again. The server can't tell then if the account changed.
+- **A kind of limit that the app doesn't know is `other`.** Its internal name isn't sent.
 
 ## Search
 
@@ -1643,6 +1716,7 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 | Agent without a status for 90 s | "Didn't start, open the terminal" | nothing |
 | Agent doesn't start after the worktree was made | the path of the worktree | keeps the worktree |
 | Server stops | the page reconnects | ends its own `attach`, `events` and `coder`, and the commands of `hc` that only read. If it dies suddenly, one `hc events`, which only reads, can stay alive for up to 15 s. Each short command of `hc` runs in a group of its own, so a Ctrl+C in the terminal doesn't cut a send. More signals change nothing, but one that comes more than 10 seconds after the first ends the server at once. It never ends an agent, or a command that is creating a worktree or starting an agent. Coder goes on with a start or stop that it already accepted. When it returns, it follows the turns that were open |
+| Files of a conversation can't be read for the [tokens](#tokens-and-limits) | the last numbers of that bot, with their hour | reads them again when the page asks, and each 10 minutes if the bot has no good reading of today |
 | Index of the search damaged, without space or without permission | the search says why | makes a damaged index again. Messages, rooms and the board go on |
 | Workspace stops | bots return in new terminals, with interrupted work marked | the recovery above |
 

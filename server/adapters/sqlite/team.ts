@@ -17,6 +17,7 @@ import type { OldTeam, RestoreStore } from "../../core/ports/restores.ts";
 import type { SearchStore } from "../../core/ports/search.ts";
 import type { SessionStore } from "../../core/ports/sessions.ts";
 import type { Store } from "../../core/ports/store.ts";
+import type { UsageStore } from "../../core/ports/usage.ts";
 import { createBackgroundStore } from "./background.ts";
 import { createBoardStore } from "./board.ts";
 import { createCheckStore } from "./card-checks.ts";
@@ -36,6 +37,7 @@ import { createRestoreStore, oldTeamsOf, saveRestore } from "./restores.ts";
 import { inTransaction, numberOf, requireIntact, tablesOf, textOf } from "./rows.ts";
 import { endRuns } from "./runs.ts";
 import { createSearchStore } from "./search.ts";
+import { createUsageStore } from "./usage.ts";
 import { createSessionStore } from "./sessions.ts";
 import { createStore } from "./store.ts";
 
@@ -64,6 +66,7 @@ export type OpenTeam = {
   readonly notes: NoteStore;
   readonly inbox: InboxStore;
   readonly search: SearchStore;
+  readonly usage: UsageStore;
   readonly close: () => Promise<void>;
 };
 
@@ -210,6 +213,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       notes: createNoteStore(database),
       inbox: createInboxStore(database, rules.longestWaitMilliseconds),
       search,
+      usage: createUsageStore(database),
       close: async () => {
         search.close();
         await waitAtMost(copyLimitAtTheEnd, lastCopy);
