@@ -9,6 +9,7 @@ import QuotedMessage from "../QuotedMessage.vue";
 import type { LeftWork } from "./left-work.ts";
 import LeftWorkLine from "./LeftWorkLine.vue";
 import type { RoomLine } from "./lines.ts";
+import ThreadLine from "./ThreadLine.vue";
 import type { ThreadLink } from "./threads.ts";
 
 // `threads` is null inside a thread. Apart from the room, so that a change of who answers doesn't draw every message again.
@@ -35,7 +36,7 @@ const emit = defineEmits<{ openCard: [label: CardLabel]; openMessage: [message: 
           <button v-if="threads && !message.thread" type="button" class="link" :data-thread="message.id" :aria-label="`Reply to ${name} in a thread`" @click="emit('openThread', message.id)">Reply in thread</button>
         </p>
       </div>
-      <slot />
+      <slot v-if="$slots.default" />
       <ul v-if="message.calls.length" class="called">
         <li v-for="{ call, line } in calm" :key="`${call.bot} ${call.delivery}`">{{ line.text }}</li>
         <li v-for="{ call, line } in troubled" :key="`${call.bot} ${call.delivery}`" class="problem">
@@ -43,13 +44,7 @@ const emit = defineEmits<{ openCard: [label: CardLabel]; openMessage: [message: 
           <button v-if="line.action" type="button" @click="emit('call', message, call)">{{ line.action === "call" ? `Call ${call.name}` : "Call again" }}</button>
         </li>
       </ul>
-      <template v-for="thread in [threads?.get(message.id)]" :key="message.id">
-        <p v-if="thread" class="threadLine">
-          <button type="button" class="link" :data-thread="message.id" :aria-label="thread.label" @click="emit('openThread', message.id)">{{ thread.text }}</button>
-          <strong v-if="thread.isNew">new</strong>
-          <span v-if="thread.state" :class="[thread.state.kind, { pill: thread.state.kind === 'asks' }]">{{ thread.state.text }}</span>
-        </p>
-      </template>
+      <ThreadLine v-if="threads?.has(message.id)" :link="threads.get(message.id)!" :message="message.id" @open="emit('openThread', message.id)" />
     </article>
   </template>
 </template>
