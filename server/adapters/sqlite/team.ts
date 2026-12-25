@@ -7,6 +7,7 @@ import type { ResultStore } from "../../core/ports/results.ts";
 import type { BoardStore } from "../../core/ports/board.ts";
 import type { CheckRunStore } from "../../core/ports/check-runs.ts";
 import type { CheckStore } from "../../core/ports/card-checks.ts";
+import type { WaitStore } from "../../core/ports/card-waits.ts";
 import type { InboxStore } from "../../core/ports/inbox.ts";
 import type { BoardPageStore } from "../../core/ports/board-page.ts";
 import type { QueueStore } from "../../core/ports/deliveries.ts";
@@ -24,6 +25,7 @@ import type { UsageStore } from "../../core/ports/usage.ts";
 import { createBackgroundStore } from "./background.ts";
 import { createBoardStore } from "./board.ts";
 import { createCheckStore } from "./card-checks.ts";
+import { createWaitStore } from "./card-waits.ts";
 import { createBoardPageStore } from "./board-page.ts";
 import { copyBeforeMigration, copyDaily, hasCopies, removeUnfinishedCopies } from "./copies.ts";
 import { createDeliveries } from "./deliveries.ts";
@@ -64,6 +66,7 @@ export type OpenTeam = {
   readonly boardPage: BoardPageStore;
   readonly works: WorkStore;
   readonly checks: CheckStore;
+  readonly waits: WaitStore;
   readonly rooms: RoomStore;
   readonly roomsPage: RoomsPageStore;
   readonly roomTurns: RoomTurnsStore;
@@ -214,6 +217,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       boardPage: createBoardPageStore(database),
       works: createWorkStore(database),
       checks: createCheckStore(database),
+      waits: createWaitStore(database),
       rooms: createRooms(database, deliveries, rules.rooms),
       roomsPage: createRoomsPageStore(database, rules.later.most),
       roomTurns: deliveries.roomTurns,
