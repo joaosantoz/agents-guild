@@ -1,5 +1,5 @@
 import type { Stats } from "node:fs";
-import { lstat, readFile, realpath, stat } from "node:fs/promises";
+import { lstat, readFile, readlink, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join } from "node:path";
 import { nameForUser } from "./core/team/user-calls.ts";
@@ -188,15 +188,45 @@ export function localPathOf(path: string): string {
   return join(dirname(path), `${basename(path, extension)}.local${extension}`);
 }
 
-// Who can write in one of these places can change the configuration: the file, its folder, and the folder of a link to it.
+// As the limit of Linux. Only a link that changes during the walk gets here, because realpath refuses a circle.
+const mostLinks = 40;
+
+// Every link that the system follows to reach the file, also one in the place of a folder. A ".." counts from where the link led.
+async function linksTo(path: string): Promise<readonly string[]> {
+  const links: string[] = [];
+  let folder = "/";
+  let names = (isAbsolute(path) ? path : `${process.cwd()}/${path}`).split("/");
+  while (names.length) {
+    const [name = "", ...rest] = names;
+    const place = join(folder, name);
+    const target = (await lstat(place)).isSymbolicLink() ? await readlink(place) : null;
+    if (target === null) folder = place;
+    else {
+      links.push(place);
+      if (isAbsolute(target)) folder = "/";
+    }
+    if (links.length > mostLinks) throw new StartError(`${path} has too many links.`);
+    names = target === null ? rest : [...target.split("/"), ...rest];
+  }
+  return links;
+}
+
+// Who can write in one of these places can change the configuration: the file, its folder, and the folder of each link on the way.
 async function writersOf(path: string): Promise<string | null> {
   const real = await realpath(path);
-  const places = [...new Set([real, dirname(real), dirname(path)])];
-  const entries = [{ place: path, ...ownerOf(await lstat(path)), isOpen: false }, ...(await Promise.all(places.map(async (place) => ({ place, ...ownerOf(await stat(place)) }))))];
+  const links = await linksTo(path);
+  const places = [...new Set([real, dirname(real), ...links.map((link) => dirname(link))])];
+  const ofLinks = links.map(async (place) => ({ place, ...ownerOf(await lstat(place)), isOpen: false }));
+  const entries = await Promise.all([...ofLinks, ...places.map(async (place) => ({ place, ...ownerOf(await stat(place)) }))]);
   const foreign = entries.find(({ uid }) => uid !== 0 && uid !== process.getuid?.());
   if (foreign) return `${foreign.place} belongs to another user of this computer.`;
   const open = entries.filter(({ isOpen }) => isOpen).map(({ place }) => place);
   return open.length ? `Other users of this computer can change ${open.join(" and ")}. Run: chmod go-w ${open.map(quoted).join(" ")}` : null;
+}
+
+async function refuseWriters(path: string): Promise<void> {
+  const writers = await writersOf(path);
+  if (writers) throw new StartError(`${path} isn't read. ${writers}`);
 }
 
 // In a folder such as /tmp, the system lets nobody rename or delete the file of another user.
@@ -207,10 +237,13 @@ function ownerOf(entry: Stats): { readonly uid: number; readonly isOpen: boolean
 
 const isLink = async (path: string): Promise<boolean> => (await lstat(path).catch(() => null))?.isSymbolicLink() ?? false;
 
-async function fileAt(path: string): Promise<File | null> {
+// The places are checked before the reading. After it, someone could have put the right file back.
+async function fileAt(path: string, check: (path: string) => Promise<void> = async () => undefined): Promise<File | null> {
   try {
+    await check(path);
     return { path, fields: fieldsIn(jsonOf(await readFile(path, "utf8"))) };
   } catch (error) {
+    if (error instanceof StartError) throw error;
     if (error instanceof ConfigurationError) throw new StartError(`${path}: ${error.message}`);
     if (codeOf(error) === "ENOENT" && !(await isLink(path))) return null;
     if (codeOf(error) === "ENOENT") throw new StartError(`${path} is a link to a file that doesn't exist.`);
@@ -231,9 +264,7 @@ export async function configurationAt(path: string): Promise<ReadConfiguration> 
   const localPath = localPathOf(path);
   const misplaced = onlyLocal.find((name) => Object.hasOwn(shared.fields, name));
   if (misplaced !== undefined) throw new StartError(`${path}: ${misplaced}: opens access by the network, so it is accepted only in the file of this computer, ${localPath}`);
-  const local = await fileAt(localPath);
-  const localWriters = local && (await writersOf(localPath));
-  if (localWriters) throw new StartError(`${localPath} isn't read. ${localWriters}`);
+  const local = await fileAt(localPath, refuseWriters);
   const missing = onlyLocal.find((name) => local && Object.hasOwn(local.fields, name));
   if (missing !== undefined) throw new StartError(`${localPath}: ${missing}: this version of the app doesn't have this option`);
   // A path such as /dev/fd/3 has no place to look at.

@@ -219,6 +219,40 @@ test("a local file that others can change stops the start, by the file, its fold
   assert.equal((await configurationAt(shared)).configuration.port, 6000);
 });
 
+test("each link on the way to a file follows the same rule, also the link of a folder", async (context) => {
+  const { folder, shared, local, stops } = placeOf(context);
+  const [middle, end, start] = ["middle", "end", "start"].map((name) => join(folder, name)) as [string, string, string];
+  [middle, end, start].forEach((path) => mkdirSync(path, { mode: 0o700 }));
+  write(join(end, "x.json"), { ...smallest, port: 6000 });
+  symlinkSync("../end/x.json", join(middle, "x.json"));
+  symlinkSync("../end", join(middle, "folder"));
+  symlinkSync("../middle/folder/../end/x.json", join(start, "dots.json"));
+  const problem = `Other users of this computer can change ${middle}. Run: chmod go-w '${middle}'`;
+  for (const target of ["middle/x.json", "middle/folder/x.json", join(middle, "x.json"), "start/dots.json"]) {
+    write(shared, smallest);
+    symlinkSync(target, local);
+    assert.equal((await configurationAt(shared)).configuration.port, 6000);
+    chmodSync(middle, 0o777);
+    await stops(`${local} isn't read. ${problem}`);
+    rmSync(local);
+    rmSync(shared);
+    symlinkSync(target, shared);
+    const { configuration, warning } = await configurationAt(shared);
+    assert.deepEqual([configuration.port, warning], [6000, `${shared}: who writes in this file chooses the programs that the app runs. ${problem}`]);
+    chmodSync(middle, 0o700);
+    assert.equal((await configurationAt(shared)).warning, null);
+    rmSync(shared);
+  }
+});
+
+test("the places of the local file are checked before it is read", async (context) => {
+  const { shared, local, stops } = placeOf(context);
+  write(shared, smallest);
+  write(local, "{");
+  chmodSync(local, 0o666);
+  await stops(`${local} isn't read. Other users of this computer can change ${local}. Run: chmod go-w '${local}'`);
+});
+
 test("a file of another user is refused as the local one, and only told as the shared one", async (context) => {
   const { shared, local, stops } = placeOf(context);
   write(shared, smallest);

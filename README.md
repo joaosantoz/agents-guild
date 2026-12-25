@@ -440,7 +440,7 @@ EOF
 )
 ```
 
-Whoever writes in these files chooses the programs that the app runs. The server doesn't start if another user of the computer can change `config.local.json`, its folder or the folder of a link to it. For `config.json` it starts and warns in the terminal, because a repository cloned with `umask 002` lets the group write in every file. Both messages have the `chmod` that corrects it.
+Whoever writes in these files chooses the programs that the app runs. The server doesn't start if another user of the computer can change `config.local.json`, its folder or the folder of any link on the way to it. For `config.json` it starts and warns in the terminal, because a repository cloned with `umask 002` lets the group write in every file. Both messages have the `chmod` that corrects it.
 
 ### Keeping the computer awake
 
