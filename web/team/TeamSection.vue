@@ -3,9 +3,10 @@ import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from "vue"
 import type { OpenDelivery } from "../../contract/queue.ts";
 import type { RestoredLineView } from "../../contract/restores.ts";
 import type { RoomView } from "../../contract/rooms.ts";
-import type { BotView, LeftOverTerminal, TeamState, TeamView } from "../../contract/team.ts";
+import type { BotView, LeftOverTerminal, OldTerminalView, TeamState, TeamView } from "../../contract/team.ts";
 import type { AgentRow } from "../agents/rows.ts";
 import type { Ask } from "../connection.ts";
+import { type AskedWork, askedWork } from "./background.ts";
 import BotForm from "./BotForm.vue";
 import BotQueue from "./BotQueue.vue";
 import BotRow from "./BotRow.vue";
@@ -16,12 +17,13 @@ import LetterForm from "./LetterForm.vue";
 import ProjectForm from "./ProjectForm.vue";
 import RestoredList from "./RestoredList.vue";
 import { cancelText, deliveryText, giveUpText, goOnText, pauseText, sendAgainText } from "./queue-text.ts";
-import { cancelDelivery, changeBot, changePause, changeTry, closeLeftOver, closeRestore, goOnAfterFailures, releasePair, sayBoxIsEmpty, sendAgainAfterWarning, sendRestored, type Refusal, type Sent } from "./requests.ts";
+import { openTerminals, stillRefused, type Refused } from "./refused.ts";
+import { cancelDelivery, changeBot, changePause, changeTry, closeLeftOver, closeOldTerminal, closeRestore, goOnAfterFailures, releasePair, sayBoxIsEmpty, sendAgainAfterWarning, sendRestored, type Sent } from "./requests.ts";
 import { noticeText, restoreTitle, sendRestoredText, teamKey } from "./restored.ts";
-import { botWarning, interruptionText } from "./text.ts";
+import { botWarning, interruptionText, oldTerminalQuestion } from "./text.ts";
 
 type DeliveryQuestion = "cancel" | "sendAgain" | "giveUp";
-type Question = { readonly kind: "turnOff" | "remove"; readonly bot: BotView } | { readonly kind: "close"; readonly terminal: LeftOverTerminal } | { readonly kind: DeliveryQuestion; readonly bot: BotView; readonly delivery: OpenDelivery } | { readonly kind: "sendRestored"; readonly line: RestoredLineView };
+type Question = { readonly kind: "turnOff" | "remove"; readonly bot: BotView } | { readonly kind: "close"; readonly terminal: LeftOverTerminal } | { readonly kind: "closeOld"; readonly bot: BotView; readonly terminal: OldTerminalView } | { readonly kind: DeliveryQuestion; readonly bot: BotView; readonly delivery: OpenDelivery } | { readonly kind: "sendRestored"; readonly line: RestoredLineView };
 
 const { team, project: chosenProject, rooms, rows, areAgentsLive, now, ask } = defineProps<{ readonly team: NonNullable<TeamState>; readonly project: number | null; readonly rooms: readonly RoomView[]; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly now: number; readonly ask: Ask }>();
 const emit = defineEmits<{ open: [row: AgentRow]; created: [project: number] }>();
@@ -41,15 +43,17 @@ const newBot = useTemplateRef("newBot");
 const createdProject = ref<number | null>(null);
 const edited = shallowRef<BotView | null>(null);
 const question = shallowRef<Question | null>(null);
+const work = shallowRef<AskedWork | null>(null);
 const letters = shallowRef<ReadonlyMap<number, boolean>>(new Map());
 const openRestores = ref<ReadonlySet<number>>(new Set());
 const copies = useTemplateRef("copies");
 const sending = ref<string | null>(null);
-const refused = shallowRef<{ readonly key: string; readonly refusal: Refusal } | null>(null);
+const refused = shallowRef<Refused | null>(null);
 
 const keyOf = (asked: Question) => {
   if (asked.kind === "close") return `terminal ${asked.terminal.address}`;
   if (asked.kind === "sendRestored") return `restored ${asked.line.delivery}`;
+  if (asked.kind === "closeOld") return `old terminal ${asked.bot.id}`;
   return "delivery" in asked ? `delivery ${asked.delivery.id}` : `bot ${asked.bot.id}`;
 };
 const refusalOf = (key: string) => (refused.value?.key === key ? refused.value.refusal : null);
@@ -69,6 +73,10 @@ const asked = computed(() => {
     const { line } = current;
     return { title: `Send this message to ${line.bot} again?`, warning: sendRestoredText(known.value?.bots.find(({ id }) => id === line.botId) ?? null), text: line.text, action: "Send again", back: "Keep it" };
   }
+  if (current.kind === "closeOld") {
+    const { address } = current.terminal;
+    return { ...oldTerminalQuestion(known.value?.bots.find(({ id }) => id === current.bot.id) ?? current.bot, address), warning: interruptionText(rowAt(address), areAgentsLive) };
+  }
   const { id, name } = current.bot;
   if ("delivery" in current) {
     const { title, warning, action } = deliveryQuestions[current.kind];
@@ -86,7 +94,7 @@ async function send(key: string, request: () => Promise<Sent<null>>): Promise<vo
   refused.value = null;
   const sent = await request();
   sending.value = null;
-  if (sent.kind === "refused") refused.value = { key, refusal: sent.refusal };
+  if (sent.kind === "refused") refused.value = { key, refusal: sent.refusal, wasOpen: false };
   if (sent.kind === "done") question.value = null;
 }
 
@@ -95,6 +103,7 @@ function confirm(): void {
   if (!current) return;
   void send(keyOf(current), () => {
     if (current.kind === "close") return closeLeftOver(ask, current.terminal);
+    if (current.kind === "closeOld") return closeOldTerminal(ask, current.bot.id, current.terminal);
     if (current.kind === "sendRestored") return sendRestored(ask, current.line.delivery);
     if ("delivery" in current) return deliveryQuestions[current.kind].request(ask, current.delivery.id);
     return changeBot(ask, current.bot.id, current.kind === "turnOff" ? "stop" : "remove");
@@ -104,11 +113,17 @@ function confirm(): void {
 function show(next: Question): void {
   refused.value = null;
   question.value = next;
+  // It stays as it was when the question opened, so the buttons never move under the mouse.
+  work.value = next.kind === "turnOff" || next.kind === "remove" ? askedWork(next.bot, areAgentsLive, now) : null;
 }
 
 function showLetter(bot: number, isOpen: boolean): void {
   letters.value = new Map([...letters.value, [bot, isOpen]]);
 }
+
+watch(() => refused.value && stillRefused(refused.value, openTerminals(rows, known.value?.bots ?? []), areAgentsLive), (still) => {
+  refused.value = still;
+});
 
 watch(wantedReply, (wanted) => {
   if (wanted) showLetter(wanted.bot, true);
@@ -187,12 +202,14 @@ watch([createdProject, () => chosenProject], ([next, chosen]) => {
             v-for="bot in botsOf(project.id)"
             :key="bot.id"
             :bot="bot"
+            :now="now"
             :rows="rows"
             :refusal="refusalOf(`bot ${bot.id}`)"
             :is-sending="sending !== null"
             @open="(row) => emit('open', row)"
             @turn-on="send(`bot ${bot.id}`, () => changeBot(ask, bot.id, 'start'))"
             @turn-off="show({ kind: 'turnOff', bot })"
+            @close-old="bot.oldTerminal && show({ kind: 'closeOld', bot, terminal: bot.oldTerminal })"
             @write="showLetter(bot.id, true)"
             @edit="edited = bot"
             @remove="show({ kind: 'remove', bot })"
@@ -241,6 +258,7 @@ watch([createdProject, () => chosenProject], ([next, chosen]) => {
       :key="`${question.kind} ${keyOf(question)}`"
       :title="asked.title"
       :warning="asked.warning"
+      :work="work"
       :text="asked.text"
       :action="asked.action"
       :back="asked.back"

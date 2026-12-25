@@ -145,7 +145,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
   function save(before: Delivery, asked: Change, nowMilliseconds: number): SavedChange {
     const room = roomOf(before.id);
     const change = room === null ? asked : rooms.settled(before, asked, room, nowMilliseconds);
-    const { delivery, answer, holds, sendsAgain, notice } = change;
+    const { delivery, answer, works = [], holds, sendsAgain, notice } = change;
     const inRoom = room !== null && before.state !== "finished" && delivery.state === "finished" ? rooms.answer(delivery.id, room, answer ?? "", nowMilliseconds) : null;
     const reason = inRoom ? inRoom.because : delivery.reason;
     const { id, state, session, marks, arrivedAtMilliseconds, endedAtMilliseconds, retries } = delivery;
@@ -158,6 +158,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     before.marks.filter(({ text }) => !marks.some((other) => other.text === text)).forEach(({ text }) => write("update mark set refused_ms = ? where text = ?", nowMilliseconds, text));
     if (before.state === "arrived" && state === "unconfirmed") write("update mark set notes = null, instructions_hash = null where delivery = ?", id);
     if (inRoom) write("update delivery set answer = ? where id = ?", inRoom.message, id);
+    if (inRoom?.message) works.forEach(({ key, kind, name, startedAtMilliseconds }, position) => write("insert into left_work (message, position, key, kind, name, started_ms) values (?, ?, ?, ?, ?, ?)", inRoom.message, position, key, kind, name, startedAtMilliseconds));
     inRoom?.told?.bots.forEach((bot) => writeAsApp(projectOf(bot), bot, inRoom.told?.text ?? "", nowMilliseconds));
     if (answer !== null && room === null) write("update delivery set answer = ? where id = ?", insert("insert into message (project, author, author_bot, text, created_ms) select project, 'bot', bot, ?, ? from delivery where id = ?", answer, nowMilliseconds, id), id);
     if (answer !== null && (room === null || inRoom?.message)) userCalls.save(botOf(id), answer, { delivery: id }, nowMilliseconds);

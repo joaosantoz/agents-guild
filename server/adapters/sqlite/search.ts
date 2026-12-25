@@ -75,8 +75,7 @@ const comments = `select card_change.id, card_change.value, card_change.created_
   order by comment_text.rowid desc limit ?`;
 
 const savedMessage = `select message.text from message join bot on bot.id = ?2 and bot.project = message.project and bot.removed_ms is null
-  left join bot as author on author.id = message.author_bot
-  where message.project = ?1 and message.id = ?3 and message.room is null and message.author <> 'app' and author.removed_ms is null
+  where message.project = ?1 and message.id = ?3 and message.room is null
     and (message.author_bot = ?2 or exists (select 1 from delivery where delivery.message = ?3 and delivery.bot = ?2))`;
 
 const targetOfMessage = `select id, message from delivery where bot = ?1 and (message = ?2 or answer = ?2) order by id desc limit 1`;

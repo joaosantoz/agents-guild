@@ -3,23 +3,36 @@ import { computed, onUnmounted, ref, shallowRef, useTemplateRef, watch, watchEff
 import type { InboxView } from "../../contract/inbox.ts";
 import type { RoomView } from "../../contract/rooms.ts";
 import type { TeamState } from "../../contract/team.ts";
+import type { AgentRow } from "../agents/rows.ts";
 import type { Ask } from "../connection.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
+import { openTerminals, stillRefused, type Refused } from "../team/refused.ts";
+import { interruptionText } from "../team/text.ts";
 import InboxLine from "./InboxLine.vue";
 import { createNotices, type Notice } from "./new-items.ts";
 import { inboxNotices, pageTitle, shownLines, textsBelow, keyOf, type Action, type Place } from "./lines.ts";
 
-const { inbox, team, rooms, now, ask } = defineProps<{ readonly inbox: InboxView | null; readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[]; readonly now: number; readonly ask: Ask; readonly canOpen: (place: Place) => boolean }>();
+const { inbox, team, rooms, rows, areAgentsLive, now, ask } = defineProps<{ readonly inbox: InboxView | null; readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[]; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly now: number; readonly ask: Ask; readonly canOpen: (place: Place) => boolean }>();
 const emit = defineEmits<{ open: [place: Place]; look: [bot: number] }>();
 
 const sending = ref(false);
 const question = shallowRef<{ readonly line: string; readonly action: Action } | null>(null);
-const refused = shallowRef<{ readonly line: string; readonly message: string } | null>(null);
+const refused = shallowRef<Refused | null>(null);
 
 const noon = computed(() => new Date(now).setHours(12, 0, 0, 0));
 const known = computed(() => (inbox && team.kind === "ready" ? { inbox, about: { team, rooms, now: noon.value } } : null));
 const lines = computed(() => (known.value ? shownLines(known.value.inbox, known.value.about) : []));
 const notices = computed(() => (known.value ? inboxNotices(known.value.inbox, known.value.about) : []));
+
+const warning = computed(() => {
+  const asked = question.value?.action.question?.warning ?? null;
+  if (asked === null || typeof asked === "string") return asked;
+  return interruptionText(rows.find(({ address }) => address === asked.closes) ?? null, areAgentsLive);
+});
+
+watch(() => refused.value && stillRefused(refused.value, openTerminals(rows, team.kind === "ready" ? team.bots : []), areAgentsLive), (still) => {
+  refused.value = still;
+});
 
 async function send(line: string, action: Action): Promise<void> {
   if (sending.value) return;
@@ -28,7 +41,7 @@ async function send(line: string, action: Action): Promise<void> {
   const sent = await action.send(ask);
   sending.value = false;
   if (sent.kind === "done") question.value = null;
-  if (sent.kind === "refused") refused.value = { line, message: sent.refusal.message };
+  if (sent.kind === "refused") refused.value = { key: line, refusal: sent.refusal, wasOpen: false };
 }
 
 function start(line: string, action: Action): void {
@@ -82,18 +95,18 @@ onUnmounted(() => (document.title = pageTitle(0)));
     <p v-if="!known" class="problem" role="alert">The app can't read the Inbox now.</p>
     <p v-for="notice in notices" :key="notice" class="notice">{{ notice }}</p>
     <ul v-if="lines.length" class="list">
-      <InboxLine v-for="line in lines" :key="line.key" :line="line" :refusal="refused?.line === line.key && !question ? refused.message : null" :is-sending="sending" :can-open="line.place !== null && canOpen(line.place)" @act="(action) => start(line.key, action)" @open="(place) => emit('open', place)" />
+      <InboxLine v-for="line in lines" :key="line.key" :line="line" :refusal="refused?.key === line.key && !question ? refused.refusal.message : null" :is-sending="sending" :can-open="line.place !== null && canOpen(line.place)" @act="(action) => start(line.key, action)" @open="(place) => emit('open', place)" />
     </ul>
     <p v-for="text in known ? textsBelow(lines.length) : []" :key="text" class="empty">{{ text }}</p>
     <ConfirmDialog
       v-if="question?.action.question"
       :key="question.action.label"
       :title="question.action.question.title"
-      :warning="question.action.question.warning"
+      :warning="warning"
       :text="question.action.question.text"
       :action="question.action.question.action"
       back="Keep it"
-      :refusal="refused?.message ?? null"
+      :refusal="refused?.refusal.message ?? null"
       :is-sending="sending"
       @confirm="send(question.line, question.action)"
       @close="question = null"

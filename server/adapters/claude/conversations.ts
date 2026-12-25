@@ -1,4 +1,6 @@
+import type { WorkChange } from "../../core/ports/background.ts";
 import type { Conversations, Entry } from "../../core/ports/conversations.ts";
+import { workChangesIn } from "./background.ts";
 import { withoutPasteMarks } from "./pasted.ts";
 import { placingOf } from "./places.ts";
 import { createConversations } from "../lines/conversations.ts";
@@ -30,7 +32,7 @@ function receivedText(line: Fields): string {
   return blocks.some(({ type }) => type === "tool_result") ? "" : withoutPasteMarks(textIn(blocks));
 }
 
-function entriesOf(line: Fields, atMilliseconds: number): readonly Entry[] {
+export function entriesOf(line: Fields, atMilliseconds: number): readonly Entry[] {
   const id = textOf(line.uuid) ?? "";
   if (line.isSidechain === true) return [];
   if (line.type === "user" && line.interruptedMessageId !== undefined) return [{ kind: "ended", id, atMilliseconds, how: "interrupted", reason: null, isTemporary: false }];
@@ -55,11 +57,19 @@ function partOf({ type, text, fields }: Block, id: string, atMilliseconds: numbe
   return [];
 }
 
+const isTelling = (change: WorkChange): boolean => change.kind !== "answered" || change.work !== null || change.stopped.length > 0;
+
+// An answer of a tool that left nothing running says nothing about the works.
+function worksOf(line: Fields, atMilliseconds: number): readonly Entry[] {
+  return workChangesIn(line).filter(isTelling).map((change): Entry => ({ kind: "work", id: `${textOf(line.uuid) ?? ""}/work`, atMilliseconds, change }));
+}
+
 export function createClaudeConversations(home: string): Conversations {
   return createConversations({
     ...placingOf(home),
     uselessWhenLong: [`"type":"tool_result"`, `"type":"api-request-blob"`],
     isSubagent: () => false,
     entriesOf,
+    worksOf,
   });
 }

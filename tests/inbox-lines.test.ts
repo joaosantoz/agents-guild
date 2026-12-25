@@ -3,6 +3,7 @@ import test, { type TestContext } from "node:test";
 import type { SavedTroubles, UserCall } from "../server/core/ports/inbox.ts";
 import { createInboxLines, linesOf, longestShown, type TeamSeen } from "../server/core/team/inbox-lines.ts";
 import type { BotQueue } from "../server/core/team/team-queue.ts";
+import { endedText } from "../server/core/team/wait-text.ts";
 import { createInboxReader } from "../server/http/inbox.ts";
 import { deliveringWorld, failed, interrupted } from "./delivering-world.ts";
 
@@ -11,7 +12,7 @@ const nothing: SavedTroubles = { ended: [], off: [], pairs: [], longWaits: [] };
 type OpenDelivery = BotQueue["deliveries"][number];
 type Given = Parameters<typeof linesOf>[0];
 
-const bot = (id: number, name = `bot${id}`, kind: "ready" | "asking" = "ready"): TeamSeen["bots"][number] => ({ id, project: 1, name, agent: "claude", folder: "/t", description: "", state: { kind }, address: `t${id}`, background: { kind: "notKnown" } });
+const bot = (id: number, name = `bot${id}`, kind: "ready" | "asking" = "ready"): TeamSeen["bots"][number] => ({ id, project: 1, name, agent: "claude", folder: "/t", description: "", state: { kind }, address: `t${id}`, background: { kind: "notKnown" }, oldTerminal: null });
 const open = (id: number, changes: Partial<OpenDelivery>): OpenDelivery => ({ id, state: "waiting", createdAtMilliseconds: id, waitsBecause: null, ...changes }) as OpenDelivery;
 const queueOf = (changes: Partial<BotQueue>): BotQueue => ({ bot: 1, waiting: 0, deliveries: [], box: null, stoppedByFailures: null, ...changes });
 const box: BotQueue["box"] = { because: "typed text", address: "t1", createdAtMilliseconds: 1, seen: "x" };
@@ -62,6 +63,14 @@ test("a stop made by the user counts while a message waits for the box that it h
   assert.deepEqual([kinds({ queue: queueOf({ box }) }), kinds({ queue: queueOf({ box, waiting: 1, deliveries: [open(8, {})] }) })], [[], ["stopped"]]);
 });
 
+test("the old terminal of a bot is one line, since the copy was restored, which also tells why the messages wait", () => {
+  const old = { address: "t7", createdAtMilliseconds: 3, restoredAtMilliseconds: 5 };
+  const queue = queueOf({ waiting: 1, deliveries: [open(8, { waitsBecause: { kind: "botStarting" } })] });
+  const seen = (oldTerminal: typeof old | null) => linesOf({ team: { bots: [{ ...bot(1), oldTerminal }, bot(2)], queue: { bots: [queue] } }, calls: [], troubles: late(8), questions: [], areQuestionsKnown: true, shown: () => "" });
+  assert.deepEqual(seen(old), [{ kind: "oldTerminal", bot: 1, sinceMilliseconds: 5, address: "t7", createdAtMilliseconds: 3 }]);
+  assert.deepEqual(seen(null).map(({ kind }) => kind), ["waits"]);
+});
+
 test("a message in doubt has a line, since it was written", () => {
   const [line] = lines({ queue: queueOf({ box, deliveries: [open(4, { state: "unconfirmed" })] }) });
   assert.ok(line?.kind === "stopped");
@@ -83,6 +92,13 @@ test("a long wait has its own line only when no other line tells its reason", ()
   const pairs = [{ bot: 2, other: 1, sinceMilliseconds: 1 }];
   assert.deepEqual(kinds({ troubles: { ...late(8), pairs }, queue: waiting({ kind: "pairHeld", sinceMilliseconds: 1 }) }), ["pair"]);
   assert.deepEqual(kinds({ troubles: { ...late(8), ended: [ended(3, { state: "failed" })] }, queue: waiting({ kind: "twoFailedTurns" }) }), ["failed"]);
+});
+
+const whyWaits = (kind: "working" | "inAnotherTurn" | "botStarting", hasEnded: boolean) => lines({ troubles: late(8), queue: waiting({ kind }), hasEnded: (id) => hasEnded && id === 1 }).map((line) => line.kind === "waits" && line.why);
+
+test("a long wait for a bot whose turn ended says so, and any other reason stays", () => {
+  assert.deepEqual([whyWaits("working", true), whyWaits("inAnotherTurn", true)], [[endedText], [endedText]]);
+  assert.deepEqual([whyWaits("working", false), whyWaits("botStarting", true)], [["it is working"], ["it is starting"]]);
 });
 
 test("messages that the queue doesn't list have the reason of the bot, and never the reason of another message", () => {

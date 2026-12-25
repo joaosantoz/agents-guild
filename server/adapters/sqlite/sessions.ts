@@ -21,7 +21,8 @@ function terminalOf(row: Row): Session | null {
 
 function sessionOf(row: Row): BotSession {
   const conversation = row["conversation"];
-  return { id: Number(row["id"]), openedAtMilliseconds: Number(row["opened_ms"]), terminal: terminalOf(row), conversation: typeof conversation === "string" ? conversation : null };
+  const openedAtMilliseconds = Number(row["opened_ms"]);
+  return { id: Number(row["id"]), openedAtMilliseconds, terminal: terminalOf(row), conversation: typeof conversation === "string" ? conversation : null, hasReceived: Number(row["conversation_ms"]) > openedAtMilliseconds };
 }
 
 export function createSessionStore(database: DatabaseSync, { changeAll, tellOff }: Deliveries, rules: DeliveryRules): SessionStore {

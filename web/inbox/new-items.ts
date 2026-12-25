@@ -21,6 +21,7 @@ const texts: Readonly<Record<InboxLineView["kind"], string>> = {
   asks: "Asks you",
   question: "Has a question open",
   off: "Was turned off by the app",
+  oldTerminal: "Has an old terminal open",
   stopped: "Has a message that needs you",
   failed: "Has a message that failed",
   pair: "Is held by the app",

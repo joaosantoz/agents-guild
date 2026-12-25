@@ -11,7 +11,7 @@ import { roomRequests } from "../web/rooms/requests.ts";
 import { closeMessages } from "../web/inbox/requests.ts";
 
 const now = new Date(2026, 0, 5, 14, 0).getTime();
-const bot = (id: number, name: string, changes: Partial<BotView> = {}): BotView => ({ id, project: 1, name, agent: "claude", folder: "/t", description: "", state: { kind: "ready" }, address: `t${id}`, background: { kind: "notKnown" }, ...changes });
+const bot = (id: number, name: string, changes: Partial<BotView> = {}): BotView => ({ id, project: 1, name, agent: "claude", folder: "/t", description: "", state: { kind: "ready" }, address: `t${id}`, background: { kind: "notKnown" }, oldTerminal: null, ...changes });
 const room: RoomView = { id: 7, project: 1, name: "plans", members: [1, 2], lastMessage: 1, lastCall: 1, openCalls: [], turns: [] };
 const knownWith = (changes: Partial<Known["team"]> = {}): Known => ({
   now,
@@ -75,6 +75,14 @@ test("a question far back in a room opens the room at the question, with what ca
   assert.deepEqual([shown[0]?.id, shown.at(-1)?.id, hasNewer], [1, 90, true]);
 });
 
+test("an old terminal says why the bot can't turn on, opens it, and closes the one that the user saw after a question", async () => {
+  const line = show({ ...base, kind: "oldTerminal", address: "t9", createdAtMilliseconds: 3 });
+  assert.deepEqual([line.state, line.place, line.placeText], ["Old terminal open", { kind: "terminal", address: "t9" }, "Open terminal"]);
+  assert.match(line.actions[0]?.question?.title ?? "", /old terminal of maple/);
+  assert.deepEqual(await press(line.actions, "Close…"), { path: "/api/team/bots/1/close-old-terminal", body: { address: "t9", createdAtMilliseconds: 3 }, warning: { closes: "t9" } });
+  assert.match(line.notes.join(), /before the copy was restored\. While it is open, maple can't turn on/);
+});
+
 test("the calls of one bot in two places are two rows of the list", () => {
   const places = [{ kind: "chat", delivery: 1 }, { kind: "room", room: 7, delivery: 2, message: 42 }, { kind: "room", room: 8, delivery: 3, message: 43 }, { kind: "card", number: 7 }] as const;
   const keys = shownLines(view(...places.map((place) => ({ ...asks, place })), { ...base, kind: "pair", other: 2 }, { ...base, kind: "pair", other: 3 }), knownWith()).map(({ key }) => key);
@@ -99,10 +107,10 @@ test("an interrupted message is sent again after a warning, or called again in i
   assert.deepEqual(items.map(({ text, note }) => [text, note]), [["text 3", "Interrupted: why"], ["text 4", "Interrupted in plans: why"]]);
   const again = await press(items[0]?.actions ?? [], "Send again…");
   assert.deepEqual([again.path, again.body], ["/api/team/inbox/deliveries/3/send-again", { mayRepeatWork: true }]);
-  assert.match(again.warning ?? "", /do that part twice/);
+  assert.match(String(again.warning), /do that part twice/);
   const called = await press(items[1]?.actions ?? [], "Call again…");
   assert.equal(called.path, "/api/rooms/deliveries/4/call-again");
-  assert.match(called.warning ?? "", /do that part twice/);
+  assert.match(String(called.warning), /do that part twice/);
   assert.equal((await press(items[1]?.actions ?? [], "Done")).path, "/api/team/inbox/deliveries/4/done");
 });
 
@@ -175,4 +183,14 @@ test("each tab counts the lines of the bots that wait there, and a line can wait
   assert.deepEqual([{ interrupted: [ended(1, 7)] }, { interrupted: [ended(1)] }, { box }, { inDoubt: [1] }, { waiting: 1 }, { interrupted: [ended(1, 7)], box }].map((changes) => tabsOf({ ...stopped, ...changes })), [rooms, chats, chats, chats, chats, both]);
   assert.deepEqual([tabsOf({ ...base, kind: "question", address: "t1", isKnown: true }), tabsOf({ ...base, kind: "pair", other: 2 })], [chats, chats]);
   assert.deepEqual([tabsOf(asks, onCard, inRoom), tabsOf(), waitingText(null, "chats")], [["2 wait for you", "1 waits for you"], [null, null], null]);
+});
+
+const places = (line: ShownLine) => line.items.map(({ place, placeText }) => [place, placeText]);
+
+test("a message that failed or was interrupted in a room opens the room at that message, and a removed room has no button", () => {
+  const messages = [ended(1), ended(2, 7), ended(3, 9), { ...ended(4, 7), message: null }];
+  const none = [null, ""];
+  const expected = [none, [{ kind: "room", room: 7, message: 1 }, "Open plans"], none, none];
+  assert.deepEqual(places(show({ ...base, kind: "failed", failures: messages, lastFailureAtMilliseconds: null })), expected);
+  assert.deepEqual(places(show({ ...base, kind: "stopped", inDoubt: [], interrupted: messages, box: null, waiting: 0 })), expected);
 });

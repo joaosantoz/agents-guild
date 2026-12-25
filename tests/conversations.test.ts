@@ -74,7 +74,8 @@ import { claude, claudeLine, devin, droid, droidLine, entriesOf, filesOf, fixtur
   test(`${kind.name}: a recorded conversation gives its entries in order, with their times`, async (context) => {
     const { pathOf, conversations, folder } = filesOf(context, kind);
     writeFileSync(pathOf("one"), fixture(kind.fixture));
-    const { entries, startsAgain, hasMore } = await conversations.read(folder, "one", null);
+    const { entries: all, startsAgain, hasMore } = await conversations.read(folder, "one", null);
+    const entries = all.filter((entry) => entry.kind !== "work");
     assert.deepEqual(short(entries), [`received ${header("one")}`, "step Create a test file", "reply Hello", "ended complete", `received ${header("two")}`, "ended interrupted"]);
     assert.deepEqual(entries.map(({ atMilliseconds }) => (atMilliseconds - since) / 1000), [3, 4, 6, 6, 7, 8].map((second, index) => (kind === droid && index === 5 ? 7 : second)));
     assert.equal(new Set(entries.map(({ id }) => id)).size, entries.length);

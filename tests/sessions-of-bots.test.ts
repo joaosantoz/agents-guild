@@ -431,6 +431,25 @@ test("the state of a bot comes from its session and its terminal", async (contex
   assert.equal(sessions.stateOf(9, null), null);
 });
 
+test("a bot that works in its first turn is ready once a message arrived in this session, and not one of before", async (context) => {
+  const { start, terminals, clock, found, rows } = await world(context);
+  const sessions = await start();
+  const works = () => terminals.change(String(rows("select address from session where ended_ms is null").flat()[0]), { status: { state: "working", program: "claude-code", blockedKind: null, message: null } });
+  const state = () => sessions.stateOf(1, terminals.live()[0] ?? null)?.kind;
+  await sessions.turnOn(1);
+  works();
+  assert.equal(state(), "starting");
+  found.conversation = "conversation-1";
+  found.arrivedAtMilliseconds = clock.now + 1;
+  await sessions.followConversation(1, "mark", 0);
+  assert.equal(state(), "ready");
+  clock.now += 10;
+  terminals.finish("t1", crash);
+  await sessions.look(1);
+  works();
+  assert.equal(state(), "starting");
+});
+
 test("a conversation that can't be read opens nothing, and the state says why, without its text", async (context) => {
   const { start, terminals, unreadable, folder } = await world(context);
   const sessions = await start();

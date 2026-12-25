@@ -7,6 +7,7 @@ export type BotSession = {
   readonly openedAtMilliseconds: number;
   readonly terminal: Session | null;
   readonly conversation: string | null;
+  readonly hasReceived: boolean;
 };
 
 export type SessionBot = {

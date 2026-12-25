@@ -3,6 +3,7 @@ import { appendFileSync, mkdirSync, rmSync, statSync, truncateSync, utimesSync, 
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { afterLine, createClaudeBackground } from "../server/adapters/claude/background.ts";
+import { createClaudeRest } from "../server/adapters/claude/rest.ts";
 import { inTurn } from "../server/adapters/lines/turns.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import type { Background, BackgroundReading } from "../server/core/ports/background.ts";
@@ -21,7 +22,7 @@ const notice = (keys: readonly string[], status: string | null, summary = "x"): 
 const stopped = (key: string) => result("stop", { message: "Stopped", task_id: key, task_type: "local_bash", command: "SECRET" });
 const textOf = (lines: readonly Line[]) => lines.map((line) => `${JSON.stringify(line)}\n`).join("");
 type Found = Pick<BackgroundReading, "calls" | "works">;
-const fold = (lines: readonly Line[], from: Found = { calls: [], works: [] }) => lines.reduce<Found>((found, line) => afterLine(found, line), from);
+const fold = (lines: readonly Line[], from: Found = { calls: [], works: [] }) => lines.reduce<Found>((found, line) => afterLine(found, line) ?? assert.fail("not known"), from);
 const keysAfter = (...lines: readonly Line[]) => fold(lines).works.map(({ key }) => key);
 
 test("a command and a subagent begin with their kind, their name and their time", () => {
@@ -98,14 +99,17 @@ async function world(context: TestContext, change: (files: Background) => Backgr
   const saves = context.mock.method(team.background, "save");
   const errors: unknown[] = [];
   const files = change(createClaudeBackground(root));
+  const rest = createClaudeRest(root);
+  const restingSince = context.mock.method(rest, "restingSince");
   const start = () => {
     let next: (() => void) | null = null;
     let changes = 0;
     const waits: number[] = [];
+    const rests: number[] = [];
     let looked = Promise.withResolvers<void>();
     const follower = followBackground({
       store: team.background,
-      programs: new Map([["claude", { background: files }], ["other", {}]]),
+      programs: new Map([["claude", { background: files, rest }], ["other", {}]]),
       now: () => clock.now,
       after: (milliseconds, run) => {
         waits.push(milliseconds);
@@ -114,6 +118,7 @@ async function world(context: TestContext, change: (files: Background) => Backgr
         return () => void (next = null);
       },
       onChange: () => void (changes += 1),
+      onRest: (id) => void rests.push(id),
       onError: (_bot, error) => void errors.push(error),
     });
     const look = async () => {
@@ -128,7 +133,8 @@ async function world(context: TestContext, change: (files: Background) => Backgr
       const seen = view();
       return seen.kind === "known" ? seen.works.map(({ name }) => name) : "not known";
     };
-    return { follower, look, view, names, waits, changes: () => changes, isWaiting: () => next !== null };
+    const isAtRest = () => follower.isAtRest(1, team.sessions.bot(1)?.session?.id ?? 0);
+    return { follower, look, view, names, waits, rests, isAtRest, changes: () => changes, isWaiting: () => next !== null };
   };
   const open = async (follower: ReturnType<typeof start>["follower"], conversation: string, id = 1) => {
     const known = team.sessions.bot(id) ?? assert.fail();
@@ -142,7 +148,7 @@ async function world(context: TestContext, change: (files: Background) => Backgr
     clock.now = Date.now() + 120_000;
     team.sessions.saveConversation(session, conversation, clock.now);
   };
-  return { root, team, clock, addBot, pathOf, saves, errors, start, open, add, arrives };
+  return { root, team, clock, addBot, pathOf, saves, errors, restingSince, start, open, add, arrives };
 }
 
 // The files are created now, so a session that begins in the past is older than each new file, as in a real one.
@@ -154,10 +160,10 @@ test("a work appears until it ends, and the time that passes changes nothing", a
   const { follower, look, view, changes, waits } = start();
   await open(follower, "one");
   await look();
-  assert.deepEqual([view(), changes()], [{ kind: "known", total: 0, works: [] }, 1]);
+  assert.deepEqual([view(), changes()], [{ kind: "known", total: 0, works: [], keys: [] }, 1]);
   add("one", ...command("a", 3));
   await look();
-  assert.deepEqual([view(), changes()], [{ kind: "known", total: 1, works: [{ kind: "command", name: "work a", startedAtMilliseconds: at(3) }] }, 2]);
+  assert.deepEqual([view(), changes()], [{ kind: "known", total: 1, works: [{ kind: "command", name: "work a", startedAtMilliseconds: at(3) }], keys: ["a"] }, 2]);
   const written = saves.mock.callCount();
   clock.now += 600_000;
   await look();
@@ -165,7 +171,7 @@ test("a work appears until it ends, and the time that passes changes nothing", a
   assert.deepEqual([changes(), saves.mock.callCount(), new Set(waits)], [2, written, new Set([5000])]);
   add("one", notice(["a"], "completed"));
   await look();
-  assert.deepEqual([view(), changes()], [{ kind: "known", total: 0, works: [] }, 3]);
+  assert.deepEqual([view(), changes()], [{ kind: "known", total: 0, works: [], keys: [] }, 3]);
 });
 
 test("the page receives the 20 oldest works and how many there are", async (context) => {
@@ -179,6 +185,7 @@ test("the page receives the 20 oldest works and how many there are", async (cont
   assert.ok(seen.kind === "known");
   assert.deepEqual([seen.total, seen.works.length, seen.works[0]?.name, seen.works.at(-1)?.name], [25, 20, "work k24", "work k5"]);
   assert.deepEqual(Object.keys(seen.works[0] ?? {}).toSorted(), ["kind", "name", "startedAtMilliseconds"]);
+  assert.deepEqual(seen.keys.toSorted(), Array.from({ length: 25 }, (_, index) => `k${index}`).toSorted());
 });
 
 test("a conversation that returns shows nothing of before, also when its last line was cut", async (context) => {
@@ -367,12 +374,12 @@ test("the end of the session clears its list, also in the database", async (cont
   add("one", ...command("a"), call("late", "x"));
   await look();
   team.sessions.end(session, clock.now, null);
-  assert.deepEqual(view(), { kind: "known", total: 0, works: [] });
+  assert.deepEqual(view(), { kind: "known", total: 0, works: [], keys: [] });
   assert.deepEqual(rowsIn(join(root, "team", "team.db"), "select calls, works, conversation from background"), [["[]", "[]", null]]);
   team.background.save(session, { conversation: "one", position: null, provenAtMilliseconds: 1, calls: [], works: [] });
   assert.equal(team.background.saved(session), null);
   await open(follower, "one");
-  assert.deepEqual(view(), { kind: "known", total: 0, works: [] });
+  assert.deepEqual(view(), { kind: "known", total: 0, works: [], keys: [] });
 });
 
 test("not known: a session of before this change, and an agent that doesn't tell it", async (context) => {
@@ -597,5 +604,104 @@ test("a look of the session before that ends late doesn't take the place of the 
   await open(follower, "one");
   late.resolve();
   await looking;
-  assert.deepEqual(view(), { kind: "known", total: 0, works: [] });
+  assert.deepEqual(view(), { kind: "known", total: 0, works: [], keys: [] });
+});
+
+const answered = (second: number): Line => ({ type: "assistant", timestamp: time(second), message: { content: [{ type: "text", text: "answer" }], stop_reason: "end_turn" } });
+const asked: Line = { type: "user", timestamp: time(8), message: { content: "go" } };
+
+test("a bot with only work in the background is at rest, and each look tells it again", async (context) => {
+  const { clock, start, open, add, restingSince } = await world(context);
+  past(clock);
+  const { follower, look, rests, isAtRest } = start();
+  await open(follower, "one");
+  add("one", answered(1));
+  await look();
+  assert.deepEqual([isAtRest(), restingSince.mock.callCount()], [false, 0]);
+  add("one", ...command("a"));
+  await look();
+  assert.equal(isAtRest(), false);
+  add("one", answered(5));
+  await look();
+  await look();
+  assert.deepEqual([isAtRest(), rests, restingSince.mock.callCount(), follower.isAtRest(1, 99)], [true, [1, 1], 2, false]);
+  add("one", asked, answered(9));
+  await look();
+  assert.deepEqual([isAtRest(), rests], [true, [1, 1, 1]]);
+  add("one", asked);
+  await look();
+  assert.equal(isAtRest(), false);
+  add("one", answered(9), notice(["a"], "completed"));
+  await look();
+  assert.deepEqual([isAtRest(), rests], [false, [1, 1, 1]]);
+});
+
+test("the end of a turn needs 2 s without anything after it", async (context) => {
+  const { clock, start, open, add } = await world(context);
+  past(clock);
+  const { follower, look, rests, isAtRest } = start();
+  await open(follower, "one");
+  add("one", ...command("a"), { ...answered(5), timestamp: new Date(clock.now).toISOString() });
+  clock.now += 1999;
+  await look();
+  assert.deepEqual([isAtRest(), rests], [false, []]);
+  clock.now += 1;
+  await look();
+  assert.deepEqual([isAtRest(), rests], [true, [1]]);
+});
+
+test("the look before a send reads the present file, and a reading that fails says no", async (context) => {
+  let isBroken = false;
+  const { clock, start, open, add } = await world(context, (files) => ({ ...files, read: (folder, from) => (isBroken ? Promise.reject(new Error("a moment")) : files.read(folder, from)) }));
+  past(clock);
+  const { follower, look, isAtRest } = start();
+  await open(follower, "one");
+  assert.equal(await follower.lookForRest(1), false);
+  add("one", ...command("a"), answered(5));
+  await look();
+  assert.equal(await follower.lookForRest(1), true);
+  add("one", asked);
+  assert.equal(await follower.lookForRest(1), false);
+  add("one", answered(9));
+  assert.equal(await follower.lookForRest(1), true);
+  isBroken = true;
+  assert.deepEqual([await follower.lookForRest(1), isAtRest()], [false, false]);
+  isBroken = false;
+  assert.equal(await follower.lookForRest(1), true);
+  add("one", notice(["a"], "completed"));
+  assert.equal(await follower.lookForRest(1), false);
+});
+
+test("a server that starts again knows that the bot is at rest", async (context) => {
+  const { clock, start, open, add } = await world(context);
+  past(clock);
+  const first = start();
+  await open(first.follower, "one");
+  add("one", ...command("a"), answered(5));
+  await first.look();
+  first.follower.stop();
+  const { look, isAtRest, rests } = start();
+  await look();
+  assert.deepEqual([first.isAtRest(), isAtRest(), rests], [false, true, [1]]);
+});
+
+test("the end of a turn is known also without work in the background, and not when the bot may be in another conversation", async (context) => {
+  const { clock, start, open, add, restingSince } = await world(context);
+  past(clock);
+  const { follower } = start();
+  assert.equal(await follower.hasEnded(1), false);
+  await open(follower, "one");
+  add("one", answered(5));
+  assert.equal(await follower.hasEnded(1), true);
+  add("one", asked);
+  assert.equal(await follower.hasEnded(1), false);
+  const justNow = new Date(clock.now - 1999).toISOString();
+  add("one", { ...answered(9), timestamp: justNow });
+  assert.equal(await follower.hasEnded(1), false);
+  clock.now += 1;
+  assert.equal(await follower.hasEnded(1), true);
+  const readings = restingSince.mock.callCount();
+  add("two", answered(9));
+  assert.equal(await follower.hasEnded(1), false);
+  assert.equal(restingSince.mock.callCount(), readings);
 });

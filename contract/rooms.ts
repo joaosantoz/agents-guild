@@ -1,4 +1,5 @@
 import type { ShownQuote } from "./quotes.ts";
+import type { BackgroundWorkView } from "./team.ts";
 
 export type RoomCallsRequest = { readonly text: string };
 
@@ -57,6 +58,7 @@ export type RoomMessageView = {
   readonly text: string;
   readonly quote: ShownQuote | null;
   readonly calls: readonly RoomCallView[];
+  readonly leftWork: readonly (BackgroundWorkView & { readonly key: string })[];
 };
 
 export type RoomMessagesAnswer = { readonly messages: readonly RoomMessageView[]; readonly hasMore: boolean };

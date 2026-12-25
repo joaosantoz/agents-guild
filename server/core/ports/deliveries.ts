@@ -1,3 +1,4 @@
+import type { Work } from "./background.ts";
 import type { Note } from "./notes.ts";
 import type { QuoteRules, ShownQuote } from "./quotes.ts";
 import type { OffReason } from "./sessions.ts";
@@ -81,6 +82,7 @@ export type Notice = {
 export type Change = {
   readonly delivery: Delivery;
   readonly answer: string | null;
+  readonly works?: readonly Work[];
   readonly holds: "stopped" | "unconfirmed message" | null;
   readonly sendsAgain: boolean;
   readonly arrivedLate: boolean;
