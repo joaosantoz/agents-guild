@@ -3,6 +3,7 @@ import { computed, reactive, ref, shallowRef, watch } from "vue";
 import type { TeamView } from "../../contract/team.ts";
 import { type Choice, lookOf } from "../bots/choice.ts";
 import LookChoice from "../bots/LookChoice.vue";
+import BotPicture from "../list/BotPicture.vue";
 import type { Ask } from "../connection.ts";
 import { createBot } from "./requests.ts";
 import { instructionsText } from "./text.ts";
@@ -62,7 +63,10 @@ async function send(): Promise<void> {
         Use the folder of the removed bot again, with the files that are there
       </label>
     </fieldset>
-    <LookChoice :bot="nextNumber" :look="look" :is-locked="isSending" @choose="(choice) => (chosen = { ...chosen, ...choice })" />
+    <div class="newLook">
+      <BotPicture :bot="nextNumber" :size="52" :look="look" />
+      <LookChoice :bot="nextNumber" :look="look" :is-locked="isSending" @choose="(choice) => (chosen = { ...chosen, ...choice })" />
+    </div>
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
     <div class="actions">
       <button type="submit" :disabled="isSending">Create bot</button>

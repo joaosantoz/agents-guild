@@ -3003,9 +3003,16 @@ button.cap {
 }
 
 @media (hover: hover) {
-  .lookChoice > summary:hover,
-  .classes > label:hover {
+  .lookChoice > summary:hover {
     background: var(--hover);
+  }
+
+  .classes > label:not(:has(:checked)):hover {
+    background: color-mix(in srgb, var(--chosen) 50%, transparent);
+  }
+
+  .lookChoice > fieldset:disabled .classes > label:hover:not(:has(:checked)) {
+    background: none;
   }
 }
 
@@ -3113,6 +3120,44 @@ button.cap {
 
 .lookChoice > .problem {
   margin-top: 12px;
+}
+
+.lookChoice > .problem .link {
+  font-size: 13px;
+}
+
+/* The button is beside the picture, and the groups begin below it, with the fields of the form. */
+.newLook {
+  position: relative;
+  min-height: 52px;
+  margin-top: 14px;
+}
+
+.newLook > .picture {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.newLook > .lookChoice {
+  margin-top: 0;
+  padding-top: 9px;
+}
+
+.newLook > .lookChoice > summary {
+  margin: 0 0 0 64px;
+}
+
+.newLook > .lookChoice > fieldset {
+  margin-left: 0;
+}
+
+.newLook > .lookChoice > summary + fieldset {
+  margin-top: 29px;
+}
+
+.newLook legend {
+  text-align: left;
 }
 
 .profile .actions {
