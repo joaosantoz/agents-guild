@@ -215,7 +215,8 @@ export function keyOf(line: InboxLineView): string {
   if (line.kind !== "asks") return `${line.kind} ${line.bot}`;
   const { place } = line;
   if (place.kind === "chat") return `asks ${line.bot} chat`;
-  return `asks ${line.bot} ${place.kind} ${place.kind === "room" ? place.room : place.number}`;
+  if (place.kind === "card") return `asks ${line.bot} card ${place.number}`;
+  return `asks ${line.bot} room ${place.room}${place.thread === undefined ? "" : ` thread ${place.thread}`}`;
 }
 
 export function shownLines({ lines }: InboxView, known: Known): readonly ShownLine[] {

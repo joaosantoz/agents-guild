@@ -327,6 +327,37 @@ test("a bot writes by itself in the thread of its turn, and in the room in any o
   assert.deepEqual(placeOf("four"), inRoom);
 });
 
+test("while the app doubts that a delivery of a thread arrived, the bot writes in the room", async (context) => {
+  const { reply, receive, write, placeOf } = await threads(context);
+  reply("@biscuit look");
+  receive(2).lose();
+  assert.equal(write(2, "typed in the terminal").kind, "saved");
+  assert.deepEqual(placeOf("typed in the terminal"), inRoom);
+});
+
+test("a question of the command, repeated in the answer of the turn, closes in the thread of that answer or with it", async (context) => {
+  const { ask, reply, receive, write, asked, rows, clock } = await threads(context);
+  const numberOf = (text: string) => Number(rows(`select id from message where text = '${text}'`).flat()[0]);
+  ask("@biscuit x");
+  const turn = receive(2);
+  write(2, "@zoe which one?");
+  turn.end("Done\n\n@zoe which one?");
+  assert.equal(asked().length, 1);
+  reply("another subject");
+  assert.equal(asked().length, 1);
+  reply("the first", numberOf("Done\n\n@zoe which one?"));
+  assert.equal(asked().length, 0);
+  receive(2).end("PASS");
+  clock.now += 60_000;
+  reply("@biscuit y");
+  const other = receive(2);
+  write(2, "@zoe and now?", { inRoom: true });
+  other.end("Ready\n\n@zoe and now?");
+  assert.equal(asked().length, 1);
+  reply("yes");
+  assert.equal(asked().length, 0);
+});
+
 test("the Inbox gives the thread of a question and of a failed call, with one line for each place", async (context) => {
   const { reply, ask, receive, team, rows } = await threads(context);
   reply("@biscuit x");

@@ -72,7 +72,7 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
     write("update message set request = ? where id = ?", request, message);
     calls.bots.forEach((bot) => releasePairsOf(bot, nowMilliseconds));
     userCalls.close("room", id, nowMilliseconds);
-    if (first !== null) userCalls.close("message", first, nowMilliseconds);
+    if (first !== null) userCalls.close("first", first, nowMilliseconds);
     return { kind: "saved", message, bots: calls.bots };
   }
 
@@ -84,8 +84,9 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
       .all(room)
       .map((row) => ({ bot: Number(row["id"]), name: String(row["name"]), isOn: row["is_on"] === 1 }));
 
+  // A delivery in doubt may not be in the conversation, so what the bot writes then goes to the room.
   function threadOfTurn(delivery: number, room: number): number | null {
-    const row = one("select room.id from delivery join room on room.id = delivery.room where delivery.id = ? and room.parent = ?", delivery, room);
+    const row = one("select room.id from delivery join room on room.id = delivery.room where delivery.id = ? and delivery.state in ('sending', 'arrived') and room.parent = ?", delivery, room);
     return row ? Number(row["id"]) : null;
   }
 
