@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import type { TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
-import { accountNotice } from "../limits/text.ts";
+import { accountNotice, goingOn } from "../limits/text.ts";
 import { useTeamActions } from "../team/actions.ts";
 import { goOnText, pauseText } from "../team/queue-text.ts";
 import { changePause, closeRestore } from "../team/requests.ts";
@@ -14,8 +14,13 @@ const emit = defineEmits<{ see: [restore: number]; drop: [text: string]; openLis
 const { isSending, refusalOf, send } = useTeamActions();
 const pause = computed(() => team?.queue.pause ?? null);
 const restores = computed(() => (team?.restores ?? []).filter(({ isSeen }) => !isSeen));
-const limits = computed(() => (team?.queue.limits ?? []).map((limit) => ({ agent: limit.agent, key: `${limit.agent} ${limit.hasEnded}`, text: accountNotice(limit, now) })));
-// The hour and the number of bots change by themselves, so a screen reader hears a limit only when it appears and when it ends.
+const limits = computed(() =>
+  (team?.queue.limits ?? []).map((limit) => {
+    const going = team ? goingOn(team, limit.bots) : 0;
+    return { agent: limit.agent, key: `${limit.agent} ${limit.hasEnded} ${going > 0}`, text: accountNotice(limit, going, now) };
+  }),
+);
+// The hour and the number of bots change by themselves, so a screen reader hears a limit only when it appears, when it ends, and when the bots stop or start to go on by themselves.
 const spoken = computed((before?: ReadonlyMap<string, string>): ReadonlyMap<string, string> => new Map(limits.value.map(({ key, text }) => [key, before?.get(key) ?? text])));
 const all = computed(() => [...texts, ...limits.value.map(({ text }) => text), ...(pause.value ? ["Messages are paused."] : []), ...restores.value.map((restore) => noticeText(restore, now)), ...created]);
 </script>

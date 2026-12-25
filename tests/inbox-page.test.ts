@@ -203,6 +203,8 @@ test("an agent at its limit has its own name in the list, the bots that wait and
   const line = show({ ...base, kind: "limit", agent: "claude", bots: [1, 2], nextTryAtMilliseconds: now });
   assert.deepEqual([line.bot, line.state, line.actions], ["Claude Code", "At its limit", []]);
   assert.deepEqual(line.notes.map((note) => note.replaceAll("\u202f", " ")), ["It didn't say when the limit ends. The app tries again by itself, at most every 15 minutes. Next: 14:00.", "2 bots wait: maple, pebble."]);
+  const paused = show({ ...base, kind: "limit", agent: "claude", bots: [1, 2], nextTryAtMilliseconds: now }, knownWith({ queue: { pause: { sinceMilliseconds: now, because: "user", willGoOut: 0 }, bots: [] } }));
+  assert.deepEqual(paused.notes, ["It didn't say when the limit ends.", "2 bots wait: maple, pebble."]);
 });
 
 test("a Check that needs the user names its card, opens it and has no button of its own", () => {

@@ -1,7 +1,8 @@
 import type { Page, Route } from "@playwright/test";
 import type { LimitOfDelivery, OpenDelivery, QueueView } from "../contract/queue.ts";
+import type { UnseenAnswer } from "../contract/team.ts";
 import type { AgentView } from "../contract/state.ts";
-import { conversationOf, expect, inbox, openInbox, openRow, row, test, type Team } from "./team.ts";
+import { conversationOf, expect, inbox, messagesOf, openInbox, openRow, row, test, type Team } from "./team.ts";
 
 const nothing = (): void => {};
 const accept = (route: Route): Promise<void> => route.fulfill({ status: 200, body: "" });
@@ -12,13 +13,13 @@ const deliveryOf = (changes: Partial<OpenDelivery> = {}): OpenDelivery => ({ id:
 
 const blocked: AgentView = { address: "t1", createdAtMilliseconds: 1, machine: null, isReachable: true, agent: "claude", title: "maple", hasReportedStatus: true, status: "blocked", blockedKind: "question", statusMessage: "What do you want to do?", statusChangedAtMilliseconds: Date.now(), noMessageBoxBecause: null, heldBecause: null, turn: 1, turnSeenInHerdr: 1, location: null, repository: null, branch: null };
 
-type Shown = { readonly isAsking: boolean; readonly deliveries: readonly OpenDelivery[]; readonly limits: NonNullable<QueueView["limits"]>; readonly lines: readonly object[] };
+type Shown = { readonly isAsking: boolean; readonly isPaused: boolean; readonly isOff: boolean; readonly unseenAnswer: UnseenAnswer | null; readonly deliveries: readonly OpenDelivery[]; readonly limits: NonNullable<QueueView["limits"]>; readonly lines: readonly object[] };
 
 // The limits are made here, so that each moment can be shown at once. The server has its own tests of what it does at a limit.
 async function withLimits(page: Page, team: Team) {
   const bot = await team.bot(await team.project("website", "WEB"), "maple");
   const presses: string[] = [];
-  let shown: Shown = { isAsking: false, deliveries: [deliveryOf()], limits: [{ agent: "claude", sinceMilliseconds: 1, untilMilliseconds: until, nextTryAtMilliseconds: null, hasEnded: false, bots: [bot] }], lines: [] };
+  let shown: Shown = { isAsking: false, isPaused: false, isOff: false, unseenAnswer: null, deliveries: [deliveryOf()], limits: [{ agent: "claude", sinceMilliseconds: 1, untilMilliseconds: until, nextTryAtMilliseconds: null, hasEnded: false, bots: [bot] }], lines: [] };
   let last = "";
   let push = nothing;
   let reply = accept;
@@ -26,9 +27,9 @@ async function withLimits(page: Page, team: Team) {
     const server = socket.connectToServer();
     push = () => {
       const state = JSON.parse(last);
-      const { isAsking, deliveries, limits, lines } = shown;
-      const bots = state.team?.bots?.map((view: { readonly id: number }) => (view.id === bot ? { ...view, address: "t1", state: { kind: isAsking ? "asking" : "ready" }, turn: { kind: "none" } } : view));
-      const queue = { ...state.team?.queue, bots: [{ bot, waiting: 0, deliveries, box: null, stoppedByFailures: null }], limits };
+      const { isAsking, isPaused, isOff, unseenAnswer, deliveries, limits, lines } = shown;
+      const bots = state.team?.bots?.map((view: { readonly id: number }) => (view.id === bot ? { ...view, address: "t1", state: isOff ? { kind: "off", reason: null } : { kind: isAsking ? "asking" : "ready" }, turn: { kind: "none" }, unseenAnswer } : view));
+      const queue = { ...state.team?.queue, bots: [{ bot, waiting: 0, deliveries, box: null, stoppedByFailures: null }], limits, pause: isPaused ? { sinceMilliseconds: Date.now(), because: "user", willGoOut: 1 } : null };
       socket.send(JSON.stringify({ ...state, terminals: "connected", agents: isAsking ? [blocked] : [], team: { ...state.team, bots, queue }, inbox: { ...state.inbox, lines } }));
     };
     server.onMessage((text) => {
@@ -177,4 +178,32 @@ test("giving up a message that failed without a limit says that its card fails",
   show({ deliveries: [failed], limits: [] });
   await page.getByRole("button", { name: "Give up the message 3 to maple" }).click();
   await expect(page.getByRole("dialog", { name: "Give up this message to maple?" })).toContainText("the message ends as failed. WEB-4 ends as failed, and you can try again there.");
+});
+
+for (const [name, held, after] of [["the team is paused", { isPaused: true }, "continue the messages"], ["the bot is off", { isOff: true }, "turn it on"]] as const) {
+  test(`while ${name}, nothing says that the bot goes on by itself`, async ({ page, team }) => {
+    const { bot, show } = await withLimits(page, team);
+    const conversation = conversationOf(page, "maple");
+    show(held);
+    await expect(conversation).toContainText(`The limit ends at 23:58. maple goes on only after you ${after}.`);
+    await expect(notice(page).filter({ hasText: "Claude Code" })).toContainText("Claude Code reached its limit until 23:58.");
+    await expect(goOn(page)).toHaveCount(0);
+    show({ deliveries: [deliveryOf({ limit: limitOf({ moment: "soon" }) })], limits: [{ agent: "claude", sinceMilliseconds: 1, untilMilliseconds: until, nextTryAtMilliseconds: null, hasEnded: true, bots: [bot] }] });
+    await expect(conversation).toContainText("The limit ended");
+    await expect(conversation).toContainText(`maple goes on only after you ${after}.`);
+    await expect(notice(page).filter({ hasText: "Claude Code" })).toContainText("The limit of Claude Code ended.");
+    await expect(page.getByText(/on soon|goes on at/)).toHaveCount(0);
+  });
+}
+
+test("the call of a room says the limit also when the bot has an answer that nobody saw", async ({ page, team }) => {
+  const { bot, show } = await withLimits(page, team);
+  await team.room(1, "Harvest", [bot]);
+  const call = { bot, name: "maple", kind: "call", delivery: 7, state: "arrived", reason: null, detail: null };
+  await page.route(/\/api\/rooms\/\d+\/messages/, (route) => route.fulfill({ json: { messages: [{ id: 1, atMilliseconds: Date.now(), author: { kind: "user", name: null }, text: "Move the photos", quote: null, isContinuation: false, isLastContinuation: false, calls: [call], leftWork: [], thread: null }], hasMore: false } }));
+  await openRow(page, "Harvest");
+  await expect(messagesOf(page, "Harvest")).toContainText("maple waits for the limit until 23:58.");
+  show({ unseenAnswer: { atMilliseconds: Date.now(), entry: "1" } });
+  await expect(row(page, "maple")).not.toContainText("Waits until");
+  await expect(messagesOf(page, "Harvest")).toContainText("maple waits for the limit until 23:58.");
 });

@@ -26,7 +26,8 @@ import { beginsToWrite, lastChoice } from "./last-choice.ts";
 import { type BotRow, botRow, type Line } from "./list/bot-row.ts";
 import BotList from "./list/BotList.vue";
 import BotPicture from "./list/BotPicture.vue";
-import { limitOfBot } from "./limits/text.ts";
+import { limitCalls, limitOfBot } from "./limits/text.ts";
+import { keepSame } from "./same.ts";
 import ListNotices from "./list/ListNotices.vue";
 import MenuButton from "./list/MenuButton.vue";
 import { closesByItself, isNarrow, isStoredClosed, saveClosed, type Side } from "./list/order.ts";
@@ -123,6 +124,7 @@ const inboxLines = computed<readonly Line[]>(() => {
   });
 });
 const linesOfBots = computed(() => Map.groupBy(inboxLines.value, ({ line }) => line.bot));
+const callsAtLimit = computed((before?: ReadonlyMap<number, string>) => keepSame(before, known.value ? limitCalls(known.value, noon.value) : new Map()));
 const rowOfBots = computed<ReadonlyMap<number, BotRow>>(() => new Map(bots.value.map((bot) => [bot.id, botRow(bot, { agent: rowAt(bot.address), lines: linesOfBots.value.get(bot.id) ?? [], areAgentsLive: areAgentsLive.value, now: now.value, limit: known.value && limitOfBot(known.value.queue, bot.id) })])));
 const waits = computed(() => state.value?.inbox?.lines.filter(asksUser).length ?? 0);
 const marksOfProject = (id: number) => {
@@ -526,7 +528,7 @@ onUnmounted(() => {
       </div>
       <KeepAlive :max="mostKeptConversations">
         <ConversationSection v-if="middle.kind === 'conversation' && !isWithoutMiddle && known && openedBot && opened?.kind === 'bot' && suggested.has(openedBot.project)" :key="`${known.id} bot ${openedBot.id}`" :team="known" :bot="openedBot" :project="suggested.get(openedBot.project)!" :chosen="opened" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :rows="rows" :are-agents-live="areAgentsLive" :is-connected="isConnected" :now="now" :noon="noon" :mark="state?.board ?? null" :ask="ask" @open-card="openCard" @open-quote="openQuote" @open-terminal="openTerminal" @show-work="showWork" />
-        <RoomPanel v-else-if="middle.kind === 'conversation' && !isWithoutMiddle && known && openedRoom && opened?.kind === 'room' && suggested.has(openedRoom.project)" :key="`${known.id} room ${openedRoom.id} ${openedThread ?? ''}`" :team="known.id" :room="openedRoom" :chosen="opened" :bots="bots" :rows="rowOfBots" :noon="noon" :are-agents-live="areAgentsLive" :is-connected="isConnected" :requests="requestsOfRooms" :prefixes="prefixes" :mark="state?.board ?? null" :project="suggested.get(openedRoom.project)!" :ask="ask" @open-card="openCard" @open-conversation="(bot) => showBot(bot, null, null, {})" :is-visible="isVisible" :inbox="state?.inbox?.lines ?? []" @open-message="(message) => openedRoom && (openedThread === null ? showRoom(openedRoom.id, message) : showThread(openedRoom.id, openedThread, message, false))" @open-thread="(first) => openedRoom && showThread(openedRoom.id, first)" @gone="(first) => openedRoom && showRoom(openedRoom.id, first)" />
+        <RoomPanel v-else-if="middle.kind === 'conversation' && !isWithoutMiddle && known && openedRoom && opened?.kind === 'room' && suggested.has(openedRoom.project)" :key="`${known.id} room ${openedRoom.id} ${openedThread ?? ''}`" :team="known.id" :room="openedRoom" :chosen="opened" :bots="bots" :rows="rowOfBots" :limits="callsAtLimit" :noon="noon" :are-agents-live="areAgentsLive" :is-connected="isConnected" :requests="requestsOfRooms" :prefixes="prefixes" :mark="state?.board ?? null" :project="suggested.get(openedRoom.project)!" :ask="ask" @open-card="openCard" @open-conversation="(bot) => showBot(bot, null, null, {})" :is-visible="isVisible" :inbox="state?.inbox?.lines ?? []" @open-message="(message) => openedRoom && (openedThread === null ? showRoom(openedRoom.id, message) : showThread(openedRoom.id, openedThread, message, false))" @open-thread="(first) => openedRoom && showThread(openedRoom.id, first)" @gone="(first) => openedRoom && showRoom(openedRoom.id, first)" />
       </KeepAlive>
       <div v-if="middle.kind === 'conversation' && !openedName && known && !opened" class="blank first">
         <template v-if="projects.length">

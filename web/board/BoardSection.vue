@@ -37,7 +37,7 @@ const candidate = shallowRef<{ readonly id: number; readonly name: string } | nu
 
 const bots = computed(() => (known.value?.bots ?? []).filter((bot) => bot.project === project.value));
 // The state comes whole many times a second, and the cards are drawn again only when this changes.
-const limited = computed((before?: readonly number[]) => keepSame(before, known.value ? limitedCards(known.value.queue, bots.value.map(({ id }) => id)) : []));
+const limited = computed((before?: ReadonlyMap<number, string>) => keepSame(before, known.value ? limitedCards(known.value, project.value) : new Map()));
 const prefix = computed(() => projects.value.find(({ id }) => id === project.value)?.cardPrefix ?? "");
 const botName = (id: number) => known.value?.bots.find((bot) => bot.id === id)?.name ?? "a removed bot";
 

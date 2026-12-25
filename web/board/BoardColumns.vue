@@ -9,7 +9,7 @@ import type { BoardModel } from "./model.ts";
 import { type Direction, dropped, type Move, neighbour, stepped } from "./moves.ts";
 import { type Names, placeNames } from "./text.ts";
 
-const { model, list, epics, prefix, bots, botName } = defineProps<{ readonly model: BoardModel; readonly list: BoardListAnswer; readonly epics: readonly EpicView[]; readonly prefix: string; readonly bots: readonly { readonly id: number; readonly name: string }[]; readonly botName: Names; readonly limited: readonly number[] }>();
+const { model, list, epics, prefix, bots, botName } = defineProps<{ readonly model: BoardModel; readonly list: BoardListAnswer; readonly epics: readonly EpicView[]; readonly prefix: string; readonly bots: readonly { readonly id: number; readonly name: string }[]; readonly botName: Names; readonly limited: ReadonlyMap<number, string> }>();
 
 const directions: Readonly<Record<string, Direction>> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
 
