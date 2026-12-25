@@ -101,6 +101,18 @@ test("a move inside Doing, an edit, a fix and a comment leave the run as it is",
   assert.deepEqual([runs(), deliveries()], [going, ["waiting"]]);
 });
 
+test("a card that goes back to Doing while a message of its run waits keeps the run", async (context) => {
+  const { create, start, send, ask, runs, deliveries, path } = await place(context);
+  create();
+  start(1);
+  send(1, "arrived");
+  ask(1, move("todo"));
+  writeIn(path, "update delivery set state = 'finished', ended_ms = 9");
+  send(1);
+  ask(1, move("doing"));
+  assert.deepEqual([runs(), deliveries()], [going, ["finished", "waiting"]]);
+});
+
 test("the end of a run cancels only its own message", async (context) => {
   const { create, start, send, ask, deliveries, runs, path } = await place(context);
   [create(), create()].forEach((card) => start(card));
@@ -184,14 +196,14 @@ test("the history keeps the order in which epics and runs were written after the
     assert.equal(team.store.removeBot(bot, clock.now), "removed");
   };
   put(1);
-  interrupt(1);
   put(null);
+  interrupt(1);
   put(1);
   interrupt(2);
   clock.now -= 1;
   board.changeEpic(user, 1, { kind: "remove", epic: 1 });
   assert.deepEqual(history(1).slice(2), [
-    "You put it in the epic Invoices", "The run of maple was interrupted", "You took it out of the epic Invoices", "You put it in the epic Invoices", "The run of biscuit was interrupted", "You removed the epic Invoices, and this card left it",
+    "You put it in the epic Invoices", "You took it out of the epic Invoices", "The run of maple was interrupted", "You put it in the epic Invoices", "The run of biscuit was interrupted", "You removed the epic Invoices, and this card left it",
   ]);
 });
 
