@@ -1,4 +1,4 @@
-import type { CardAuthor, CardChangeView, CardPlace } from "../../contract/board.ts";
+import { type CardAuthor, type CardChangeView, type CardPlace, closedQuestion } from "../../contract/board.ts";
 
 export type Names = (bot: number) => string;
 
@@ -34,9 +34,18 @@ const actions: Readonly<Record<CardChangeView["field"], (change: CardChangeView,
   comment: () => "commented",
   removed: () => "removed it",
   epic: ({ previous, value }) => epicText(previous, value),
+  run: () => "ended the run",
   epic_removed: ({ previous }) => `removed the epic ${previous}, and this card left it`,
 };
 
 export const changeAnchor = (source: CardChangeView["source"], id: number): string => `card-${source}-${id}`;
 
-export const changeText = (change: CardChangeView, botName: Names): string => `${authorName(change.author, botName)} ${actions[change.field](change, botName)}`;
+function runText({ value, reason, author, runBot = 0 }: CardChangeView, botName: Names): string {
+  const bot = botName(runBot);
+  if (value === "failed") return `The run of ${bot} failed`;
+  if (value !== "cancelled" && value !== "interrupted") return `${bot} gave a result: ${value}`;
+  if (author.kind !== "user") return `The run of ${bot} was ${value}`;
+  return reason === closedQuestion ? `You closed the question of ${bot}` : "You cancelled the run";
+}
+
+export const changeText = (change: CardChangeView, botName: Names): string => change.field === "run" ? runText(change, botName) : `${authorName(change.author, botName)} ${actions[change.field](change, botName)}`;

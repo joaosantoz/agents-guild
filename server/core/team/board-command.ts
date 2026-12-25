@@ -64,6 +64,7 @@ const reasons = {
   approvedByUser: "The user has already approved this card.",
   notApproved: "This card isn't approved.",
   cardFixed: "The user fixed this card in its place, so a bot can't move it.",
+  runOpen: "This card was started and its run hasn't ended, so a bot can't move it, and nobody can change its bot.",
 } as const;
 
 const epicReasons = {
@@ -116,10 +117,10 @@ export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" |
 
     const valueOf = (field: CardChange["field"], value: string | null) => (field === "bot" && value !== null ? nameOf(Number(value)) : value);
 
-    const changeOf = ({ author, field, previous, value, reason, createdAtMilliseconds }: CardChange): ShownChange => ({
+    const changeOf = ({ author, field, previous, value, reason, createdAtMilliseconds, runBot }: CardChange): ShownChange => ({
       author: author.kind === "bot" ? nameOf(author.bot) : author.kind,
       field,
-      previous: valueOf(field, previous),
+      previous: runBot === undefined ? valueOf(field, previous) : nameOf(runBot),
       value: valueOf(field, value),
       reason,
       createdAtMilliseconds,

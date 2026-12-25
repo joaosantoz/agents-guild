@@ -183,12 +183,15 @@ const lineOf = ({ key, version, place, bot, priority, type, epic, approval, titl
 const names: Readonly<Record<string, string>> = { done_when: "done when", place: "column", kind: "type" };
 const quoted = (value: string | null) => (value === null ? "none" : `"${value}"`);
 
+const isResult = (value: string | null) => value === "done" || value === "not finished";
+
 function deedOf({ field, previous, value }: CommandCardChange): string {
   if (field === "created") return "created the card";
   if (field === "comment") return "commented";
   if (field === "approval") return value === null ? "took the approval back" : "approved the card";
   if (field === "fixed") return value === "true" ? "fixed the card in its place" : "freed the place of the card";
   if (field === "order") return `changed the place in the column from ${previous} to ${value}`;
+  if (field === "run") return isResult(value) ? `gave a result: ${value}` : `ended the run of ${previous}: ${value}`;
   if (field === "epic_removed") return `removed the epic ${quoted(previous)}, and the card left it`;
   if (field === "details" || field === "done_when") return `changed ${names[field] ?? field}`;
   return `changed ${names[field] ?? field} from ${quoted(previous)} to ${quoted(value)}`;
@@ -196,7 +199,7 @@ function deedOf({ field, previous, value }: CommandCardChange): string {
 
 function historyOf(change: CommandCardChange): readonly string[] {
   const { author, field, value, reason, createdAtMilliseconds } = change;
-  return [`  ${dateOf(createdAtMilliseconds)}  ${author} ${deedOf(change)}`, ...(field === "comment" ? block(value ?? "", "    ") : []), ...(reason === null ? [] : ["    Reason:", ...block(reason, "    ")])];
+  return [`  ${dateOf(createdAtMilliseconds)}  ${author} ${deedOf(change)}`, ...(field === "comment" ? block(value ?? "", "    ") : []), ...(reason === null ? [] : [field === "run" && isResult(value) ? "    Text:" : "    Reason:", ...block(reason, "    ")])];
 }
 
 const changedOf = ({ author, field, previous, value, createdAtMilliseconds }: CommandCardChange) => [`  ${dateOf(createdAtMilliseconds)}  ${author} changed ${names[field] ?? field}`, "    Before:", ...block(previous ?? "", "    "), "    After:", ...block(value ?? "", "    ")];

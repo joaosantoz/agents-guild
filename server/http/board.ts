@@ -20,7 +20,7 @@ const requestReused = failure(409, "request_reused", "This request was already u
 const fields = { title: "title", details: "details", doneWhen: '"done when"', comment: "comment", reason: "reason", epicName: "name of the epic" } as const;
 const problems = { empty: "is empty", tooLong: "is too long", invisibleCharacter: "has an invisible character", controlCharacter: "has a control character" } as const;
 
-const refusals: Readonly<Record<Exclude<Refusal["kind"], "stale" | "unchanged" | "textRefused">, Answer>> = {
+const refusals: Readonly<Record<Exclude<Refusal["kind"], "stale" | "unchanged" | "textRefused" | "runOpen">, Answer>> = {
   callerNotFound: failures.unexpected,
   projectNotFound,
   cardNotFound,
@@ -41,6 +41,7 @@ const refusals: Readonly<Record<Exclude<Refusal["kind"], "stale" | "unchanged" |
 
 function refusalOf(refusal: Refusal): Answer {
   if (refusal.kind === "textRefused") return failure(400, "text_refused", `The ${fields[refusal.field]} ${problems[refusal.problem]}.`);
+  if (refusal.kind === "runOpen") return refusal.canCancel ? failure(409, "run_waiting", "This card was started and still waits. Cancel it first.") : failure(409, "run_open", "The bot of this card hasn't finished with it.");
   if (refusal.kind === "stale") return { status: 409, body: { error: { code: "stale", message: "This card changed since you read it." }, card: refusal.card } satisfies StaleCardAnswer };
   if (refusal.kind === "unchanged") return { status: 200, body: { card: refusal.card } satisfies ChangedCardAnswer };
   return refusals[refusal.kind];

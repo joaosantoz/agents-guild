@@ -899,7 +899,30 @@ An epic is a name that groups cards of one project. It has no order, bot or prio
 - **Removing an epic** takes its cards out and writes a line in the history of each one, in one transaction. The cards stay on the board.
 - **The database counts the cards** of each epic and how many are in Done, so the count includes the ones that the page hasn't loaded. Removed cards don't count.
 
-`card_change` accepts a fixed list of fields, and a new one would need the whole table written again. The lines about epics are in `card_epic_change`, and each says which line of `card_change` was the last one of its card. The history joins the two tables by that number, so its order doesn't depend on the clock. Lines of different tables can have the same number, so the page tells them apart by the table and the number.
+`card_change` accepts a fixed list of fields, and a new one would need the whole table written again. The lines about epics are in `card_epic_change`, and [the history joins them](#the-order-of-the-history) with the others.
+
+### Runs
+
+A run is the work of one bot on a card, from the moment when the user starts it until it ends. It is a row of `card_run`, and each message that the app sends for it has its number in `message.run`. Nothing creates a run yet: the server has the table and the rules below, and no command or route starts one.
+
+A run is `open` or `needs user` until it ends as `done`, `not finished`, `failed`, `interrupted` or `cancelled`. The database accepts one run without an end for each card. Whether the bot has the message already comes from the delivery, so it isn't saved in the run.
+
+| While the run hasn't ended | What happens to it |
+| --- | --- |
+| The user takes the card out of Doing, or removes it, and the message still waits | the run and its message are cancelled |
+| The user does the same while the run needs an answer | it ends, because the user has already decided |
+| The user does the same at any other moment, also with a message in doubt | it goes on, because the bot may be working |
+| A bot moves the card, or anybody changes its bot | refused, and the answer to the page says if the run can still be cancelled |
+| The user removes the bot | it ends as `interrupted` |
+| A copy of the database is put back | it is cancelled with its messages, and the notice of the restore counts it |
+
+Moving the card inside Doing, editing it, fixing it in its place or commenting on it doesn't change the run. The change of the card and the end of the run are one transaction.
+
+### The order of the history
+
+The history of a card has lines of three tables: `card_change`, `card_epic_change` and the runs that ended. The clock can go back, so the order doesn't use it. A line of the last two tables keeps the number of the last `card_change` of its card in `after_change`, and in `step` its place among the lines that came after that same change. Both are read in the transaction that writes the line.
+
+The lines about epics that are older than `step` have 0 in it, and stay in the order of their numbers. Lines of different tables can have the same number, so the page tells them apart by the table and the number.
 
 ### How a bot uses the board
 
@@ -1103,6 +1126,10 @@ erDiagram
   CARD ||--o{ CARD_EPIC_CHANGE : "keeps every"
   BOT |o--o{ CARD_EPIC_CHANGE : makes
   CARD_CHANGE ||--o{ CARD_EPIC_CHANGE : "comes before"
+  CARD ||--o{ CARD_RUN : "is started in"
+  BOT ||--o{ CARD_RUN : "works in"
+  CARD_CHANGE |o--o{ CARD_RUN : "comes before the end of"
+  CARD_RUN |o--o{ MESSAGE : sends
   CARD ||--o{ CARD_CHANGE : "keeps every"
   CARD |o--o| CARD_CHANGE : "is approved by"
   BOT |o--o{ CARD_CHANGE : makes
@@ -1191,6 +1218,7 @@ erDiagram
     int depth "answers since the user wrote"
     text request "of the page, unique"
     int quoted FK "the message it replies to"
+    int run FK "of the messages of a run"
   }
   DELIVERY {
     int id PK
@@ -1224,6 +1252,7 @@ erDiagram
     int restored_ms
     int seen_ms "when the user closed the notice"
     text old_team "id of the team before, if the copy came back to its folder"
+    int cancelled_runs
   }
   RESTORED_DELIVERY {
     int delivery PK
@@ -1292,6 +1321,21 @@ erDiagram
     text value
     text reason
   }
+  CARD_RUN {
+    int id PK
+    int card FK
+    int bot FK
+    int card_version "the one that was started"
+    text state
+    text result_text "written by the bot"
+    text reason "written by the app"
+    int version
+    int started_ms
+    int ended_ms
+    text ended_by "user, bot or app"
+    int after_change FK
+    int step
+  }
   EPIC {
     int id PK
     int project FK
@@ -1314,6 +1358,7 @@ erDiagram
     text value "the name at that time"
     int is_removal "the epic was removed"
     int after_change FK "the last CARD_CHANGE of the card"
+    int step "its place after that change"
     int created_ms
   }
   USER_CALL {
@@ -1350,11 +1395,11 @@ After a good copy of today, the server deletes the daily copies of the same team
 
 To go back to a copy, stop the server, move `team.db`, `team.db-wal` and `team.db-shm` out of the folder, and put the copy there with the name `team.db`. For a copy made before a migration, start the older version of the app. What was written after the copy isn't in it.
 
-**When a copy is put back,** what was waiting in it may have gone out already, and the next ids repeat. Every copy has a mark. A server that opens one gives the team a new id, ends the sessions and cancels what was waiting, with the reason. What was being sent becomes unconfirmed.
+**When a copy is put back,** what was waiting in it may have gone out already, and the next ids repeat. Every copy has a mark. A server that opens one gives the team a new id, ends the sessions and cancels what was waiting, with the reason. What was being sent becomes unconfirmed. The [runs](#runs) that hadn't ended are cancelled, and so are all their messages.
 
 The same transaction saves the restore: its time, the deliveries that it cancelled and the ones that it left in doubt. A delivery that was already in doubt when the copy was made isn't part of it. The migrations run before, so a copy of an older version is saved the same way, and if the server stops between the two, the next start does it. Restores made before this list existed aren't in it.
 
-The page shows one notice for each restore that cancelled something or left it in doubt, until the user closes it. The notice has the time and the two counts, and the list stays in "Restored copies" after that. The state of the page has only the counts. The list comes from the server in parts of 50.
+The page shows one notice for each restore that cancelled something or left it in doubt, until the user closes it. The notice has the time, the two counts of messages and the number of cancelled runs, whose messages aren't in the list, and the list stays in "Restored copies" after that. The state of the page has only the counts. The list comes from the server in parts of 50.
 
 - **A cancelled message can be sent again, one at a time.** It may have gone out after the copy was made, so the page warns that it can arrive twice, and the server refuses a request without that warning. The number of the new delivery is saved with the old one, in the same transaction, so a second press gets the same delivery.
 - **After that, the list shows the state of the new delivery.** It follows the message also when the user sends it again from the list of the bot. If the last one fails or is cancelled, this list doesn't send it a second time, and the user writes to the bot. If a later copy cancelled it, it is in the list of that copy.

@@ -1,10 +1,11 @@
 import type { Author } from "./deliveries.ts";
+import type { OpenRun, RunEnd } from "./runs.ts";
 
 export const places = ["backlog", "todo", "doing", "done"] as const;
 export const priorities = ["urgent", "high", "medium", "low"] as const;
 export const cardKinds = ["bug", "feature", "improvement", "task", "discovery", "tech-debt"] as const;
-export const cardFields = ["created", "title", "details", "done_when", "place", "order", "fixed", "priority", "kind", "bot", "approval", "comment", "removed", "epic", "epic_removed"] as const;
-export const changeSources = ["change", "epic"] as const;
+export const cardFields = ["created", "title", "details", "done_when", "place", "order", "fixed", "priority", "kind", "bot", "approval", "comment", "removed", "epic", "epic_removed", "run"] as const;
+export const changeSources = ["change", "epic", "run"] as const;
 
 export type Place = (typeof places)[number];
 export type Priority = (typeof priorities)[number];
@@ -20,6 +21,7 @@ export type CardChange = {
   readonly value: string | null;
   readonly reason: string | null;
   readonly createdAtMilliseconds: number;
+  readonly runBot?: number;
 };
 
 export type CardKey = { readonly project: number; readonly number: number };
@@ -63,6 +65,7 @@ export type NewCardView = BoardView & EpicsView;
 export type CardView = BoardView & {
   readonly card: Card;
   readonly column: (place: Place) => readonly Pick<Card, "number" | "isFixed">[];
+  readonly run: OpenRun | null;
 };
 
 export type NewCardChange = Pick<CardChange, "field" | "previous" | "value"> & { readonly reason?: string };
@@ -74,6 +77,7 @@ export type CardWrite = {
   readonly isRemoved: boolean;
   readonly order: readonly number[] | null;
   readonly changes: readonly NewCardChange[];
+  readonly run: { readonly run: number; readonly end: RunEnd } | null;
 };
 
 export type NewCard = Omit<CardWrite["card"], "place" | "isFixed">;

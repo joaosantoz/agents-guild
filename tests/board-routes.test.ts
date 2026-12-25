@@ -7,6 +7,7 @@ import type { BoardStore } from "../server/core/ports/board.ts";
 import { announced } from "../server/core/team/board-page.ts";
 import { run } from "./running.ts";
 import { fakeSession, until } from "./sessions.ts";
+import { writeIn } from "./team-folders.ts";
 
 type Answered = Partial<ErrorAnswer> & { readonly card?: CardDetailsView | null };
 
@@ -36,7 +37,7 @@ async function boardServer(context: TestContext) {
   for (const [name, project] of [["ant", 1], ["bay", 2]] as const) await send("team/bots", { project, name, agent: "claude", folder: `${folder}/${name}`, description: "", reusesFolder: false });
   const list = async (project = 1, query = "") => (await send(`board/${project}${query}`)).body as unknown as BoardListAnswer;
   const open = async (number: number) => (await send(`board/1/cards/${number}`)).body as unknown as CardAnswer;
-  return { ...server, send, statusOf, list, open };
+  return { ...server, folder, send, statusOf, list, open };
 }
 
 test("a card and a comment sent twice are written once, and another with the same identifier is refused", async (context) => {
@@ -179,4 +180,15 @@ test("the labels take each key whole, commas and spaces included, and at most 10
   const asked = async (keys: readonly string[]) => ((await send(`board/labels?${new URLSearchParams(keys.map((key): [string, string] => ["key", key]))}`)).body as unknown as { labels: { key: string }[] }).labels.map(({ key }) => key);
   const unknown = Array.from({ length: 100 }, (_, index) => `ONE-${index + 1}`);
   assert.deepEqual([await asked(["A,B C-1"]), await asked([...unknown.slice(1), "A,B C-1"]), await asked([...unknown, "A,B C-1"])], [["A,B C-1"], ["A,B C-1"], []]);
+});
+
+test("the change of the bot of a card with an open run is refused, and the code says if the run still waits", async (context) => {
+  const { send, statusOf, folder } = await boardServer(context);
+  await send("board/1/cards", proposal({ bot: 1 }));
+  const path = `${folder}/team/team.db`;
+  writeIn(path, "insert into card_run (card, project, bot, card_version, started_ms) values (1, 1, 1, 1, 1); insert into message (project, author, text, created_ms, run) values (1, 'app', 'x', 1, 1)");
+  const assign = { version: 1, bot: null };
+  assert.equal(await statusOf("board/1/cards/1/assign", assign), "409 run_open");
+  writeIn(path, "insert into delivery (message, project, bot) values (1, 1, 1)");
+  assert.equal(await statusOf("board/1/cards/1/assign", assign), "409 run_waiting");
 });

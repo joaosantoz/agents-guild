@@ -45,7 +45,7 @@ async function teamWith(context: TestContext, sql: string, time = 9) {
 test("a restored copy counts only what it changed, once, and sends nothing", async (context) => {
   const { path, open } = await teamWith(context, `${people}${messages}${asCopy}`);
   const team = await open();
-  assert.deepEqual(team.restored.list(), [{ id: 1, restoredAtMilliseconds: 9, cancelled: 2, inDoubt: 1, isSeen: false }]);
+  assert.deepEqual(team.restored.list(), [{ id: 1, restoredAtMilliseconds: 9, cancelled: 2, inDoubt: 1, cancelledRuns: 0, isSeen: false }]);
   assert.deepEqual(team.restored.part(1, null)?.messages.map(({ text, outcome, authorName, cannotSendBecause, now }) => [text, outcome, authorName, cannotSendBecause, now.state]), [
     ["going", "inDoubt", null, "inDoubt", "unconfirmed"],
     ["second", "cancelled", "bay", null, "cancelled"],
@@ -73,7 +73,7 @@ test("a copy of an older version is migrated first, and a failure after that kee
   writeIn(path, "drop trigger broken");
   const team = await openTeam({ rules: deliveryRules, folder, now: () => 12 });
   context.after(team.close);
-  assert.deepEqual(team.restores.restores(), [{ id: 1, restoredAtMilliseconds: 12, cancelled: 2, inDoubt: 1, isSeen: false }]);
+  assert.deepEqual(team.restores.restores(), [{ id: 1, restoredAtMilliseconds: 12, cancelled: 2, inDoubt: 1, cancelledRuns: 0, isSeen: false }]);
 });
 
 test("two presses make one new delivery, and the list shows what happened to it, without a second send", async (context) => {
@@ -249,7 +249,7 @@ test("a list that can't be read keeps what it had and can be tried again", async
 });
 
 const now = new Date(2026, 0, 5, 14, 0).getTime();
-const restore: RestoreView = { id: 1, restoredAtMilliseconds: now, cancelled: 2, inDoubt: 1, isSeen: false };
+const restore: RestoreView = { id: 1, restoredAtMilliseconds: now, cancelled: 2, inDoubt: 1, cancelledRuns: 0, isSeen: false };
 const line: RestoredLineView = { delivery: 1, outcome: "cancelled", author: "user", authorName: null, bot: "ant", botId: 1, room: null, text: "x", createdAtMilliseconds: now, now: { state: "cancelled", reason: "restored from a copy, may have been sent" }, isSentAgain: false, cannotSendBecause: null };
 const plain = (text: string) => text.replaceAll("\u202f", " ");
 

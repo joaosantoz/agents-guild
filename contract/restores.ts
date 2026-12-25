@@ -5,6 +5,7 @@ export type RestoreView = {
   readonly restoredAtMilliseconds: number;
   readonly cancelled: number;
   readonly inDoubt: number;
+  readonly cancelledRuns: number;
   readonly isSeen: boolean;
 };
 

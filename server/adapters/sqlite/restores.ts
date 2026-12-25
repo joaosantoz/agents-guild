@@ -9,10 +9,10 @@ type Row = Readonly<Record<string, SQLOutputValue>>;
 const longestListed = 300;
 const textOrNull = (value: SQLOutputValue | undefined): string | null => (typeof value === "string" ? value : null);
 
-export function saveRestore(database: DatabaseSync, nowMilliseconds: number, oldTeam: string | null): void {
-  const { lastInsertRowid } = database.prepare("insert into restore (restored_ms, old_team) values (?, ?)").run(nowMilliseconds, oldTeam);
+export function saveRestore(database: DatabaseSync, nowMilliseconds: number, oldTeam: string | null, cancelledRuns: number): void {
+  const { lastInsertRowid } = database.prepare("insert into restore (restored_ms, old_team, cancelled_runs) values (?, ?, ?)").run(nowMilliseconds, oldTeam, cancelledRuns);
   database
-    .prepare("insert into restored_delivery (delivery, restore, outcome) select id, ?, case state when 'waiting' then 'cancelled' else 'in doubt' end from delivery where state in ('waiting', 'sending') and ended_ms is null")
+    .prepare("insert into restored_delivery (delivery, restore, outcome) select delivery.id, ?, case state when 'waiting' then 'cancelled' else 'in doubt' end from delivery join message on message.id = delivery.message where message.run is null and state in ('waiting', 'sending') and ended_ms is null")
     .run(lastInsertRowid);
 }
 
@@ -43,9 +43,10 @@ export function createRestoreStore(database: DatabaseSync, rooms: Pick<RoomQueue
   return {
     restores: () =>
       all(
-        `select restore.id, restore.restored_ms, restore.seen_ms, count(*) filter (where outcome = 'cancelled') as cancelled, count(*) filter (where outcome = 'in doubt') as in_doubt
-          from restore join restored_delivery on restored_delivery.restore = restore.id group by restore.id order by restore.id desc`,
-      ).map((row) => ({ id: Number(row["id"]), restoredAtMilliseconds: Number(row["restored_ms"]), cancelled: Number(row["cancelled"]), inDoubt: Number(row["in_doubt"]), isSeen: row["seen_ms"] !== null })),
+        `select restore.id, restore.restored_ms, restore.seen_ms, restore.cancelled_runs, count(*) filter (where outcome = 'cancelled') as cancelled, count(*) filter (where outcome = 'in doubt') as in_doubt
+          from restore left join restored_delivery on restored_delivery.restore = restore.id
+          where restored_delivery.delivery is not null or restore.cancelled_runs > 0 group by restore.id order by restore.id desc`,
+      ).map((row) => ({ id: Number(row["id"]), restoredAtMilliseconds: Number(row["restored_ms"]), cancelled: Number(row["cancelled"]), inDoubt: Number(row["in_doubt"]), cancelledRuns: Number(row["cancelled_runs"]), isSeen: row["seen_ms"] !== null })),
 
     restoredMessages: (restore, before, most) => {
       if (!one("select 1 from restore where id = ?", restore)) return null;
