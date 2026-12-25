@@ -349,7 +349,7 @@ To see if a test notices a broken rule, write a list. Each item has a file, the 
 npm run proof -- rules rules.json
 ```
 
-Each rule is broken alone, in its own copy of the code, and only its test runs. The answer has the number of rules that were noticed, then the ones that no test noticed, then the errors. These are errors, and never count as noticed: a text that isn't in the file exactly once, a name without a test, a test that is skipped or already fails without the change, a changed file that isn't valid code, a change that stops the test file from loading, and a run that doesn't end in 45 seconds. A test inside another one, made with `context.test`, counts as a name without a test: give the name of the outer one.
+Each rule is broken alone, in its own copy of the code, and only its test runs. The answer has the number of rules that were noticed, then the ones that no test noticed, then the errors. These are errors, and never count as noticed: a text that isn't in the file exactly once, a name without a test, a test that is skipped or already fails without the change, a changed file that isn't valid code, a change that stops the test file from loading, and a run that doesn't end in 45 seconds. A test inside another one, made with `context.test`, counts as a name without a test: give the name of the outer one. The code is checked only in `.ts`, `.js` and `.vue` files, so a mistake in a `.sql` or `.json` file can count as noticed.
 
 To see how often a test fails, give its file, its name and how many times to run it, up to 100. A test of `page-tests/` works too:
 
