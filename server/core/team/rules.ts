@@ -1,7 +1,7 @@
 import { formatAddress } from "../ports/address.ts";
 import type { Agent } from "../ports/agent.ts";
 import { areNested } from "../ports/folders.ts";
-import type { SessionBot } from "../ports/sessions.ts";
+import type { BotSession, SessionBot } from "../ports/sessions.ts";
 import type { Session, Terminal, TerminalEnd } from "../ports/terminals.ts";
 import { labels } from "../agents/view.ts";
 
@@ -40,10 +40,10 @@ export function agentIn(folder: string, terminals: readonly Terminal[], agents: 
   return terminals.find((terminal) => isHere(terminal) && isAgent(terminal) && foldersOf(terminal).some((place) => areNested(folder, realPaths.get(place) ?? place))) ?? null;
 }
 
-function startOf({ status, turn }: Terminal, openedAtMilliseconds: number, nowMilliseconds: number): BotState {
+function startOf({ status, turn }: Terminal, { openedAtMilliseconds, hasReceived }: BotSession, nowMilliseconds: number): BotState {
   if (status === null) return { kind: nowMilliseconds - openedAtMilliseconds < longestStart ? "starting" : "notStarted" };
   if (status.state === "blocked") return { kind: "asking" };
-  if (turn > 0 || ["idle", "done", "error"].includes(status.state)) return { kind: "ready" };
+  if (turn > 0 || hasReceived || ["idle", "done", "error"].includes(status.state)) return { kind: "ready" };
   return { kind: "starting" };
 }
 
@@ -53,5 +53,5 @@ export function botStateOf({ isOn, offReason, removingSinceMilliseconds, session
   if (!isOn) return session ? { kind: "turningOff" } : { kind: "off", reason: offReason };
   if (!session) return { kind: "waiting" };
   if (!session.terminal || !isSameTerminal(terminal, session.terminal)) return { kind: "opening" };
-  return startOf(terminal, session.openedAtMilliseconds, nowMilliseconds);
+  return startOf(terminal, session, nowMilliseconds);
 }
