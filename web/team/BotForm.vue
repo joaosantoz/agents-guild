@@ -5,11 +5,12 @@ import { type Choice, lookOf } from "../bots/choice.ts";
 import LookChoice from "../bots/LookChoice.vue";
 import BotPicture from "../list/BotPicture.vue";
 import type { Ask } from "../connection.ts";
+import { lastChoice } from "../last-choice.ts";
 import { createBot } from "./requests.ts";
 import { instructionsText } from "./text.ts";
 
 const { project, agents, nextNumber, ask } = defineProps<{ readonly project: TeamView["projects"][number]; readonly agents: TeamView["agents"]; readonly nextNumber: number; readonly ask: Ask }>();
-const emit = defineEmits<{ close: [notice: string | null] }>();
+const emit = defineEmits<{ close: [notice: string | null, created?: { readonly bot: number; readonly isLastChoice: boolean }] }>();
 
 const fields = reactive({ name: "", agent: agents[0] ?? "", folder: "", description: "", reusesFolder: false });
 // Without a choice nothing is sent, and the server follows the number of the bot.
@@ -25,10 +26,11 @@ watch(() => fields.folder, () => {
 });
 
 async function send(): Promise<void> {
+  const isLast = lastChoice.hold();
   isSending.value = true;
   const sent = await createBot(ask, { ...fields, ...chosen.value, project: project.id });
   isSending.value = false;
-  if (sent.kind === "done") return emit("close", instructionsText(fields.name, sent.answer.instructions));
+  if (sent.kind === "done") return emit("close", instructionsText(fields.name, sent.answer.instructions), { bot: sent.answer.id, isLastChoice: isLast() });
   problem.value = sent.refusal.message;
   wasRemovedBot.value ||= sent.refusal.code === "folder_of_removed_bot";
 }

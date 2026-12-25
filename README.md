@@ -147,6 +147,14 @@ Every bot reads the [board](#board) of its project, creates cards and changes it
 
 To take `Start cards` back, unmark it. The cards that this bot started and that still wait are cancelled, and the ones that run go on.
 
+## Old conversations of a bot
+
+If you already used Claude Code in the folder of a bot, the bot can go on with one of those conversations. Before it turns on for the first time, its place in the middle of the page lists them, with the day, the hour and the beginning of the last message. Choose one, or `New conversation`. Until you choose, the bot stays off, and its messages wait.
+
+Close the conversation in other programs before you continue it here. Two programs can write in the same conversation, and then the bot loses a part of it. If the app sees that it is open, it gives the number and the folder of the process, and doesn't close it. The app can't always see this, so it also asks you to confirm.
+
+If you chose the wrong one, press `Choose another` above the field. It is there until the first message begins to go to the bot, except while the bot works. The app then turns the bot off and starts it with your new choice. The conversation that you leave isn't deleted.
+
 ## Projects
 
 With two or more projects, each one has a heading in the list, which you can fold. A folded heading says how many rows it has, how many lines of the Inbox wait for you there, and if something is new.
