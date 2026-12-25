@@ -1,3 +1,5 @@
+import type { ModelAndEffort } from "./models.ts";
+
 export type Work = {
   readonly key: string;
   readonly kind: "command" | "subagent";
@@ -40,6 +42,8 @@ export type BackgroundReading = {
   readonly provenAtMilliseconds: number;
   readonly calls: readonly WorkCall[];
   readonly works: readonly Work[];
+  // What the last answer that was read says. Null until there is one in this session.
+  readonly used?: ModelAndEffort | null;
 };
 
 export type BackgroundStep = { readonly kind: "read"; readonly reading: BackgroundReading; readonly hasMore: boolean } | { readonly kind: "notKnown" };
