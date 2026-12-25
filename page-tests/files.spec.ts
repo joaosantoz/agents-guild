@@ -384,3 +384,27 @@ test("a picture that the browser closes late takes no focus from the user, and d
   await letGo();
   await expect(dialog.getByRole("heading")).toHaveText("docs/b.png");
 });
+
+test("a picture opened with a click gives the focus back, also in a browser that gives none to what is clicked", async ({ page, team }) => {
+  await answered(page, team, "See docs/a.png", { "docs/a.png": png(100, 280) });
+  await page.evaluate(() => {
+    document.addEventListener("mousedown", (event) => {
+      event.preventDefault();
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    }, { capture: true });
+    // When the event comes, some browsers still have the focus in the dialog that closed.
+    document.addEventListener("close", ({ target }) => {
+      const inside = target instanceof HTMLElement && target.querySelector("[aria-label='Close the picture']");
+      Object.defineProperty(document, "activeElement", { configurable: true, get: () => inside });
+      setTimeout(() => Reflect.deleteProperty(document, "activeElement"));
+    }, { capture: true });
+  });
+  const dialog = page.getByRole("dialog");
+  for (const opener of [path(page, "docs/a.png"), small(page, "docs/a.png")]) {
+    await opener.click();
+    await expect(dialog.getByRole("button", { name: "Close the picture" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".largePicture")).toHaveCount(0);
+    await expect(opener).toBeFocused();
+  }
+});

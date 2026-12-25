@@ -421,9 +421,10 @@ async function closeFile(): Promise<void> {
   (anchor?.isConnected ? anchor : pill.value)?.focus({ preventScroll: true });
 }
 
-// A browser that gives no focus to a button that was clicked has none to give back when the dialog closes. It can also say late that the dialog closed, when the user is already in another place.
+// A browser that gives no focus to a button that was clicked has none to give back, and leaves it in the closed dialog. It can also say late that the dialog closed, when the user is already in another place.
 function closePicture(): void {
-  if (!document.activeElement || document.activeElement === document.body) openedPicture.value?.asked.anchor.focus({ preventScroll: true });
+  const { activeElement } = document;
+  if (!activeElement || activeElement === document.body || activeElement.closest("dialog:not([open])")) openedPicture.value?.asked.anchor.focus({ preventScroll: true });
   files.closePicture();
 }
 
