@@ -3,17 +3,20 @@ import { computed } from "vue";
 import type { BotQueue } from "../../contract/queue.ts";
 import type { BotView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
+import LimitActions from "../limits/LimitActions.vue";
+import { holdOf, limitedMessage } from "../limits/text.ts";
 import { useTeamActions } from "../team/actions.ts";
 import { boxText, deliveryText, emptyText, heldPairOf, hiddenText } from "../team/queue-text.ts";
 import { changeTry, goOnAfterFailures, releasePair, sayBoxIsEmpty } from "../team/requests.ts";
 import type { Waiting } from "./waiting.ts";
 
-const { queue, waiting, bot, now, ask } = defineProps<{ readonly queue: BotQueue; readonly waiting: readonly Waiting[]; readonly bot: BotView; readonly now: number; readonly ask: Ask }>();
+const { queue, waiting, bot, now, isPaused, ask } = defineProps<{ readonly queue: BotQueue; readonly waiting: readonly Waiting[]; readonly bot: BotView; readonly now: number; readonly isConnected: boolean; readonly isPaused: boolean; readonly ask: Ask }>();
 
 const { isSending, refusalOf, send: sendTo, show } = useTeamActions();
 const key = computed(() => `queue ${bot.id}`);
 const send = (request: Parameters<typeof sendTo>[1]) => sendTo(key.value, request);
-const lines = computed(() => waiting.map((one) => ({ ...one, shown: deliveryText(one.delivery, now), pair: heldPairOf(one.delivery) })));
+const hold = computed(() => holdOf(isPaused, bot));
+const lines = computed(() => waiting.map((one) => ({ ...one, limited: limitedMessage(one.delivery, bot.name, now, hold.value), shown: deliveryText(one.delivery, now), pair: heldPairOf(one.delivery) })));
 const hidden = computed(() => hiddenText(queue));
 </script>
 
@@ -28,9 +31,16 @@ const hidden = computed(() => hiddenText(queue));
   </div>
   <p v-if="refusalOf(key)" class="problem" role="alert">{{ refusalOf(key)?.message }}</p>
   <ul v-if="lines.length" class="waitingList" :aria-label="`Messages to ${bot.name}`">
-    <li v-for="{ delivery, text, hasArrived, shown, pair } in lines" :key="delivery.id" class="waitingOne" :class="{ hasArrived }">
+    <li v-for="{ delivery, text, hasArrived, limited, shown, pair } in lines" :key="delivery.id" class="waitingOne" :class="{ hasArrived: hasArrived || (limited && delivery.state !== 'waiting') }">
       <p class="bubble text">{{ text }}</p>
-      <template v-if="!hasArrived">
+      <template v-if="limited">
+        <div class="details" role="status">
+          <p><strong>{{ limited.state }}</strong></p>
+          <p v-if="limited.note">{{ limited.note }}</p>
+        </div>
+        <LimitActions is-small :delivery="delivery" :bot="bot" :is-connected="isConnected" :is-paused="isPaused" :ask="ask" />
+      </template>
+      <template v-else-if="!hasArrived">
         <p class="details"><template v-if="delivery.author.kind !== 'user' || delivery.roomName !== null">{{ shown.author }} · </template><span :class="shown.tone">{{ shown.state }}</span><template v-for="note in shown.notes" :key="note">. {{ note.replace(/\.$/, "") }}</template>.</p>
         <div class="actions">
           <button v-if="pair" type="button" class="small" :disabled="isSending" :aria-label="`Release ${bot.name} and the author of the message ${delivery.message}`" @click="send(() => releasePair(ask, bot.id, pair))">Release</button>

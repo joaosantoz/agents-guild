@@ -2,18 +2,27 @@
 import { computed } from "vue";
 import type { TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
+import { accountNotice, goingOn } from "../limits/text.ts";
 import { useTeamActions } from "../team/actions.ts";
 import { goOnText, pauseText } from "../team/queue-text.ts";
 import { changePause, closeRestore } from "../team/requests.ts";
 import { noticeText } from "../team/restored.ts";
 
 const { texts, team, created, now, isClosed } = defineProps<{ readonly texts: readonly string[]; readonly team: TeamView | null; readonly created: readonly string[]; readonly now: number; readonly isClosed: boolean; readonly ask: Ask }>();
-const emit = defineEmits<{ see: [restore: number]; drop: [text: string]; openList: [] }>();
+const emit = defineEmits<{ see: [restore: number]; drop: [text: string]; openList: []; openUsage: [] }>();
 
 const { isSending, refusalOf, send } = useTeamActions();
 const pause = computed(() => team?.queue.pause ?? null);
 const restores = computed(() => (team?.restores ?? []).filter(({ isSeen }) => !isSeen));
-const all = computed(() => [...texts, ...(pause.value ? ["Messages are paused."] : []), ...restores.value.map((restore) => noticeText(restore, now)), ...created]);
+const limits = computed(() =>
+  (team?.queue.limits ?? []).map((limit) => {
+    const going = team ? goingOn(team, limit.bots) : 0;
+    return { agent: limit.agent, key: `${limit.agent} ${limit.hasEnded} ${going > 0}`, text: accountNotice(limit, going, now) };
+  }),
+);
+// The hour and the number of bots change by themselves, so a screen reader hears a limit only when it appears, when it ends, and when the bots stop or start to go on by themselves.
+const spoken = computed((before?: ReadonlyMap<string, string>): ReadonlyMap<string, string> => new Map(limits.value.map(({ key, text }) => [key, before?.get(key) ?? text])));
+const all = computed(() => [...texts, ...limits.value.map(({ text }) => text), ...(pause.value ? ["Messages are paused."] : []), ...restores.value.map((restore) => noticeText(restore, now)), ...created]);
 </script>
 
 <template>
@@ -21,6 +30,13 @@ const all = computed(() => [...texts, ...(pause.value ? ["Messages are paused."]
   <div class="listNotices" :class="{ hidden: isClosed }">
     <div role="status">
       <p v-for="text in texts" :key="text" class="notice">{{ text }}</p>
+    </div>
+    <div class="hidden" role="status" aria-atomic="false">
+      <p v-for="[key, text] in spoken" :key="key">{{ text }}</p>
+    </div>
+    <div v-for="{ agent, text } in limits" :key="agent" class="notice">
+      <p>{{ text }}</p>
+      <button type="button" class="link" @click="emit('openUsage')">Usage</button>
     </div>
     <div v-if="pause && !isClosed" class="notice">
       <p role="status">{{ pauseText(pause, now) }}</p>

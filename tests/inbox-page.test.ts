@@ -104,7 +104,7 @@ test("a question about a limit says until when, and that the limit ended", () =>
   const question = { ...base, kind: "question", address: "t9", isKnown: true } as const;
   const notes = (untilMilliseconds: number | null, hasEnded: boolean) => show({ ...question, limit: { untilMilliseconds, hasEnded } }).notes[0] ?? "";
   assert.match(notes(1, false), /^Claude Code asks what to do until .+\. Choose to wait there, and maple goes on by itself\.$/);
-  assert.match(notes(1, true), /^The limit ended at .+, but maple still has a question open about it\. Answer in its terminal, and it goes on\.$/);
+  assert.match(notes(1, true), /^The limit ended at\s.+, but maple still has a question open about it\. Answer in its terminal, and it goes on\.$/);
   assert.match(notes(null, false), /^Claude Code asks what to do\. /);
   assert.equal(show({ ...question, limit: { untilMilliseconds: 1, hasEnded: false } }).state, "Needs you");
 });
@@ -201,8 +201,10 @@ test("a message that failed or was interrupted in a room opens the room at that 
 
 test("an agent at its limit has its own name in the list, the bots that wait and the next try", () => {
   const line = show({ ...base, kind: "limit", agent: "claude", bots: [1, 2], nextTryAtMilliseconds: now });
-  assert.deepEqual([line.bot, line.state, line.actions], ["claude", "At its limit", []]);
-  assert.deepEqual(line.notes.map((note) => note.replaceAll("\u202f", " ")), ["claude didn't say when its limit ends. The app tries again by itself, at most every 15 minutes. Next: 2:00 PM.", "2 bots wait: maple, pebble."]);
+  assert.deepEqual([line.bot, line.state, line.actions], ["Claude Code", "At its limit", []]);
+  assert.deepEqual(line.notes.map((note) => note.replaceAll("\u202f", " ")), ["It didn't say when the limit ends. The app tries again by itself, at most every 15 minutes. Next: 14:00.", "2 bots wait: maple, pebble."]);
+  const paused = show({ ...base, kind: "limit", agent: "claude", bots: [1, 2], nextTryAtMilliseconds: now }, knownWith({ queue: { pause: { sinceMilliseconds: now, because: "user", willGoOut: 0 }, bots: [] } }));
+  assert.deepEqual(paused.notes, ["It didn't say when the limit ends.", "2 bots wait: maple, pebble."]);
 });
 
 test("a Check that needs the user names its card, opens it and has no button of its own", () => {

@@ -4,8 +4,8 @@ import type { BotQueue, OpenDelivery } from "../../contract/queue.ts";
 export type Waiting = { readonly delivery: OpenDelivery; readonly text: string; readonly hasArrived: boolean };
 export type Parted = { readonly entries: readonly ConversationEntry[]; readonly waiting: readonly Waiting[] };
 
-// A message that arrived and failed on the way to its answer still has buttons, so it still waits.
-const hasEnded = ({ state, waysOut }: OpenDelivery): boolean => state === "arrived" && !waysOut.length;
+// A message that arrived and failed on the way to its answer still has buttons, so it still waits. One of a limit has none only while the app tries.
+const hasEnded = ({ state, waysOut, limit }: OpenDelivery): boolean => state === "arrived" && !waysOut.length && !limit;
 const deliveryOf = (entry: ConversationEntry): number | null => ("delivery" in entry ? entry.delivery : null);
 
 // A message that waits is at the end, with its buttons. One that arrived stays there until the conversation has it, so it never leaves the screen.
