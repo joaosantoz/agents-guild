@@ -3149,15 +3149,13 @@ button.cap {
 }
 
 .commandLine code {
+  display: block;
   min-height: 20px;
+  direction: ltr;
+  unicode-bidi: bidi-override;
   font: inherit;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-.permission :is(.commandLine code, .tabMark, .lookalike) {
-  direction: ltr;
-  unicode-bidi: bidi-override;
 }
 
 .commandEnd {

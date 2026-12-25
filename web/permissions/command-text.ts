@@ -2,6 +2,9 @@ type Marked = { readonly kind: "hidden" | "lookalike"; readonly text: string; re
 export type Piece = { readonly kind: "text" | "tab" | "endSpaces"; readonly text: string } | Marked;
 export type ShownCommand = { readonly lines: readonly (readonly Piece[])[]; readonly notices: readonly string[] };
 
+// Each line and each mark is an element, and the time to draw them grows faster than their number.
+export const mostLines = 1000;
+export const mostMarks = 1000;
 const codesInNotice = 5;
 const plain = /^[ -~]*$/;
 const emoji = /^\p{RGI_Emoji}$/v;
@@ -56,6 +59,14 @@ function lookalikeNotice(marked: readonly Marked[]): readonly string[] {
   const more = codes.length > codesInNotice ? ` and ${codes.length - codesInNotice} more` : "";
   const start = marked.length === 1 ? "1 character that can look like another is" : `${marked.length} characters that can look like others are`;
   return [`${start} marked above: ${codes.slice(0, codesInNotice).join(", ")}${more}.`];
+}
+
+const marksOf = (pieces: readonly Piece[]): number => pieces.reduce((count, { kind, text }) => count + (kind === "text" ? 0 : text.length), 0);
+
+// A command that would block the page while it is drawn is never shown in part.
+export function isTooLongToRead(command: string, folder: string): boolean {
+  if (command.split("\n", mostLines + 1).length > mostLines) return true;
+  return marksOf(command.split("\n").flatMap(lineOf)) + marksOf(shownPath(folder)) > mostMarks;
 }
 
 // Only a line feed ends a line in Bash. Any other sign that breaks lines is marked, and stays in its line.

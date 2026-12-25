@@ -19,13 +19,15 @@ function isUnsure(answer: OpenPermission["answer"]): boolean {
   return answer.kind === "terminal" && (answer.reason === "notProved" || answer.reason === "anotherRequest");
 }
 
+export const tooLongToRead = (name: string): OnlyTerminal => ({ title: titleOf(name), text: "It is too long to show here whole." });
+
 // The time to answer can end while the command is on the screen, so that case keeps the box of the command.
 export function onlyTerminal(name: string, { tool, answer }: OpenPermission): OnlyTerminal | null {
   if (answer.kind !== "terminal" || answer.reason === "waitEnded") return null;
   const cases: Readonly<Record<Exclude<TerminalOnly, "waitEnded">, OnlyTerminal>> = {
     notACommand: { title: `${name} asks for a permission`, text: `${tool === null ? "" : `It is about: ${tool}. `}This page can only answer commands.` },
     subagent: { title: `A subagent of ${name} asks for a permission`, text: `This page can only answer commands of ${name} itself.` },
-    tooLong: { title: titleOf(name), text: "It is too long to show here whole." },
+    tooLong: tooLongToRead(name),
     unknownField: { title: titleOf(name), text: "It has an option that this page doesn't know." },
     unreadable: { title: `${name} asks for something`, text: "The app doesn't know what it asks. Read it in the terminal." },
     notProved: { title: `${name} asks for a permission`, text: "The app can't be sure that what it received is what the terminal asks. Read it there." },

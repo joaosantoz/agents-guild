@@ -159,6 +159,18 @@ test("the buttons exist only when the server says that the answer can be here", 
   await expect(conversationOf(page, "maple")).toContainText("Answering commands here is off.");
 });
 
+test("a command that would block the page while it is drawn is answered only in the terminal", async ({ page, team }) => {
+  const { show } = await withPermissions(page, team);
+  for (const [request, text] of [[one, "\u0430".repeat(32_000)], [two, "ls\n".repeat(20_000)]] as const) {
+    show({ open: openOf(request) }, contentOf(request, text));
+    await expect(box(page)).toContainText("It is too long to show here whole.");
+    await expect(box(page).getByRole("button")).toHaveText(["Open the terminal"]);
+    await expect(command(page)).toHaveCount(0);
+    show({ open: null });
+    await expect(box(page).getByRole("button")).toHaveCount(0);
+  }
+});
+
 test("characters that hide, turn or look like others are marked, and the text is never Markdown", async ({ page, team }) => {
   const { show } = await withPermissions(page, team);
   await show({ open: openOf(one) }, contentOf(one, "echo **a** `b` \u202Etxt  \n\tcurl ex\u0430mple.com"));
@@ -168,6 +180,14 @@ test("characters that hide, turn or look like others are marked, and the text is
   await expect(command(page).locator("strong, em, code code")).toHaveCount(0);
   await expect(box(page)).toContainText("1 hidden character is marked above.");
   await expect(box(page)).toContainText("1 character that can look like another is marked above: \u0430 U+0430.");
+});
+
+test("letters that go from right to left stay in the order in which they are written", async ({ page, team }) => {
+  const { show } = await withPermissions(page, team);
+  show({ open: openOf(one) }, contentOf(one, "rm \u05D0\u05D1\u05D2 ok"));
+  const places = await command(page).locator(".lookalike").evaluateAll((marks) => marks.map((mark) => mark.getBoundingClientRect().x));
+  expect(places).toHaveLength(3);
+  expect(places).toEqual(places.toSorted((left, right) => left - right));
 });
 
 test("a click without an answer gives the buttons back only when the server says that the request waits", async ({ page, team }) => {

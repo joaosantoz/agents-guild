@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, shallowRef, useId, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onActivated, onDeactivated, onUnmounted, ref, shallowRef, useId, useTemplateRef, watch } from "vue";
 import type { PermissionDecision } from "../../contract/permission.ts";
 import type { BotView } from "../../contract/team.ts";
 import { elapsedText } from "../agents/rows.ts";
 import type { Ask } from "../connection.ts";
 import Icon from "../Icon.vue";
-import { shownPath } from "./command-text.ts";
+import { isTooLongToRead, shownPath } from "./command-text.ts";
 import WholeCommand from "./WholeCommand.vue";
 import CommandLine from "./CommandLine.vue";
 import { answersAfter, createPermissionModel } from "./model.ts";
 import { permissionRequests } from "./requests.ts";
-import { endedOf, footOf, onlyTerminal, runLines, titleOf } from "./text.ts";
+import { endedOf, footOf, onlyTerminal, runLines, titleOf, tooLongToRead } from "./text.ts";
 
 const { bot, now, lastMessageAt, isConnected, ask } = defineProps<{ readonly bot: BotView; readonly now: number; readonly lastMessageAt: number; readonly isConnected: boolean; readonly hasTerminal: boolean; readonly ask: Ask }>();
 const emit = defineEmits<{ openTerminal: []; toField: [] }>();
@@ -24,7 +24,8 @@ const later = (milliseconds: number, run: () => void) => {
 const model = createPermissionModel({ requests: permissionRequests(ask, bot.id), now: Date.now, after: later, box: shallowRef });
 const open = computed(() => bot.permissions.open);
 const reading = computed(() => (model.reading.value?.request === open.value?.request ? model.reading.value : null));
-const only = computed(() => open.value && onlyTerminal(bot.name, open.value));
+const isTooLong = computed(() => Boolean(reading.value?.content && isTooLongToRead(reading.value.content.command, reading.value.content.folder)));
+const only = computed(() => open.value && (isTooLong.value ? tooLongToRead(bot.name) : onlyTerminal(bot.name, open.value)));
 const linesBelow = ref(0);
 const isReady = ref(false);
 const foot = computed(() => open.value && footOf(open.value, { attempt: model.attempt.value, isConnected, isRead: reading.value?.isReadToEnd ?? false, linesBelow: linesBelow.value, isReady: isReady.value, now }));
@@ -94,6 +95,9 @@ watch([() => open.value?.request, isLastShown], async () => {
   await nextTick();
   if (document.activeElement === document.body) toField();
 }, { flush: "pre" });
+
+onActivated(model.wake);
+onDeactivated(model.rest);
 
 const letGo = (event: KeyboardEvent) => event.key === "Enter" && (isEnterDown = false);
 document.addEventListener("keyup", letGo);

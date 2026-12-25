@@ -36,6 +36,7 @@ export function createPermissionModel({ requests, now, after, box }: Options) {
   const watched = box<Watched | null>(null);
   let open: OpenPermission | null = null;
   let isStopped = false;
+  let isResting = false;
   let cancelWait = nothing;
 
   const isOpen = (request: string): boolean => !isStopped && open?.request === request;
@@ -71,7 +72,7 @@ export function createPermissionModel({ requests, now, after, box }: Options) {
   // The server gives the text only while the request still waits for an answer, so this says if the click arrived.
   async function askAgain(lost: Attempt): Promise<void> {
     const sent = await requests.read(lost.request);
-    if (attempt.value !== lost || !isOpen(lost.request)) return;
+    if (attempt.value !== lost || !isOpen(lost.request) || isResting) return;
     if (sent.kind === "done" && sent.answer.input === reading.value?.content?.input) return void settle(lost, "mayAnswerAgain");
     wait(asksAgainAfter, () => void askAgain(lost));
   }
@@ -123,6 +124,16 @@ export function createPermissionModel({ requests, now, after, box }: Options) {
       if (open) return;
       reading.value = null;
       attempt.value = null;
+    },
+    // A conversation out of the page hears nothing about its request, so it asks nothing until it comes back.
+    rest: (): void => {
+      isResting = true;
+      if (attempt.value?.kind === "lost") cancelWait();
+    },
+    wake: (): void => {
+      if (!isResting) return;
+      isResting = false;
+      if (attempt.value?.kind === "lost") void askAgain(attempt.value);
     },
     stop: (): void => {
       isStopped = true;

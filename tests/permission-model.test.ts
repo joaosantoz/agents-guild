@@ -150,6 +150,26 @@ test("an answer that comes after ten seconds still says what happened", async ()
   assert.equal(kind(), "sent");
 });
 
+test("a conversation out of the page asks nothing about a lost click until it comes back", async () => {
+  const { model, sent, reads, show, pass, kind } = world();
+  await show("one");
+  let asked = 0;
+  reads.answer = async () => {
+    asked += 1;
+    return refused("no_answer");
+  };
+  void model.answer("one", "allow");
+  sent[0]?.reply(refused("no_answer"));
+  await settled();
+  model.rest();
+  await pass(longestAnswer);
+  assert.deepEqual([kind(), asked], ["lost", 1]);
+  reads.answer = async (request) => done(contentOf(request));
+  model.wake();
+  await settled();
+  assert.equal(kind(), "mayAnswerAgain");
+});
+
 test("the command leaves the memory with the conversation and with the next request", async () => {
   const { model, show } = world();
   const shown = () => model.reading.value?.content?.command ?? null;

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { shownCommand } from "../web/permissions/command-text.ts";
+import { isTooLongToRead, mostLines, mostMarks, shownCommand } from "../web/permissions/command-text.ts";
 
+const tooLong = (command: string, folder = "/t") => isTooLongToRead(command, folder);
 const kinds = (command: string) => shownCommand(command).lines.map((line) => line.map((piece) => ("code" in piece ? piece.code : `${piece.kind}:${piece.text}`)));
 const textOf = (command: string) => shownCommand(command).lines.map((line) => line.map(({ text }) => text).join("")).join("\n");
 
@@ -33,4 +34,11 @@ test("the notice says each code once, and only five of them", () => {
   assert.deepEqual(shownCommand("\u0430").notices, ["1 character that can look like another is marked above: \u0430 U+0430."]);
   assert.deepEqual(shownCommand("\u0430\u0430\u043E").notices, ["3 characters that can look like others are marked above: \u0430 U+0430, \u043E U+043E."]);
   assert.match(shownCommand("абвгдежз").notices[0] ?? "", /^8 characters .* д U\+0434 and 3 more\.$/);
+});
+
+test("a command with too many lines or marks isn't shown, and a common one of the same size is", () => {
+  assert.deepEqual([tooLong(`${"ls\n".repeat(mostLines - 1)}ls`), tooLong("ls\n".repeat(mostLines))], [false, true]);
+  for (const mark of ["\u0430", "\u200B", "\t"]) assert.deepEqual([tooLong(mark.repeat(mostMarks)), tooLong(mark.repeat(mostMarks + 1))], [false, true]);
+  assert.deepEqual([tooLong(" ".repeat(mostMarks + 1)), tooLong("ls", "\u0430".repeat(mostMarks + 1))], [true, true]);
+  assert.equal(tooLong("x".repeat(64_000)), false);
 });
