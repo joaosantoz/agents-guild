@@ -1169,7 +1169,7 @@ The start of a bot approves nothing. It moves the card to the end of Doing and s
 These cards are refused, each with its reason:
 
 - one without an approval, changed after it, or approved only by the bot that wants to start it
-- one that is fixed, in Done, already started, with a question to the user, or waiting for cards that aren't done
+- one that is fixed, in Done, already started, with a run that needs the user, or waiting for cards that aren't done
 - one with a Check that the user hasn't confirmed, or with another Check than the one in the command
 - one whose last run the user cancelled, stopped or gave up, until the user starts it
 - one that the user put back in Backlog, until the user starts it or moves it to another column
@@ -1182,7 +1182,9 @@ These cards are refused, each with its reason:
 
 The limits come from the saved runs, so a restart changes nothing. If the clock goes back, the starts that are now in the future still count.
 
-**Taking the permission back works at once.** One transaction deletes it and cancels the runs that the bot started and whose message still waits. Each of these cards goes back to where it was, as in Cancel. A message that may already be in a terminal goes on, and what the user started isn't touched. Removing the bot does the same.
+**Taking the permission back works at once.** One transaction deletes it and cancels the runs that the bot started and whose message still waits. Each of these cards goes back to where it was, as in Cancel. A message that may already be in a terminal goes on, and what the user started isn't touched. If `hc` refuses a message that was being sent at that moment, the message returns to the queue, and its run is cancelled before the queue sends anything else to that bot. Removing the bot that has the permission does the same.
+
+A question to the user in a comment doesn't stop a start, and stays in the Inbox.
 
 ### The text that the bot receives
 
@@ -1917,7 +1919,9 @@ erDiagram
     int step
     int question FK "the result that the user has to answer"
     int asked_ms "since when the run needs the user"
-    int check_at_start FK "the Check that the user saw"
+    int check_at_start FK "the Check that the user or the bot saw"
+    int started_by FK "the bot that started it, empty for the user"
+    int start_change FK "the last change of the card at the start"
   }
   CARD_CHECK {
     int id PK

@@ -121,6 +121,7 @@ test("each refusal has its own reason and writes nothing", async (context) => {
   assert.equal(start(open).kind, "started");
   refused(open, "alreadyStarted");
   const stopped = create();
+  ask(stopped, { kind: "move", place: "todo", before: null });
   cancelByUser(stopped, startByUser(stopped));
   refused(stopped, "onlyUserStarts");
   assert.equal(team().waits.change(key(1), 2, () => ({ kind: "add" }), 1), "changed");
@@ -305,13 +306,45 @@ test("taking the permission back cancels what waits, and leaves what the bot rec
   assert.equal(start(1).kind, "started");
 });
 
+test("cards that a bot started in any order go back to the places that they left", async (context) => {
+  const { team, create, ask, started, line } = await place(context);
+  [1, 2, 3, 4].forEach(() => ask(create(), { kind: "move", place: "todo", before: null }));
+  for (const order of [[3, 2, 1], [1, 2, 3], [2, 4, 1]]) {
+    order.forEach((number) => started(number));
+    team().board.setStarter(biscuit, false, 7);
+    assert.deepEqual(line("todo"), [1, 2, 3, 4], order.join(" "));
+    team().board.setStarter(biscuit, true, 8);
+  }
+});
+
+test("a message that was being sent when the permission was taken back is never typed after it returns to the queue", async (context) => {
+  const { path, team, create, started, arrive, line, runs } = await place(context);
+  arrive(started(create()));
+  writeIn(path, "update delivery set state = 'sending', arrived_ms = null; update mark set arrived_ms = null");
+  const waiting = () => {
+    const seen: number[] = [];
+    team().queue.claim(maple, (queued) => {
+      seen.push(...queued.waiting.map(({ id }) => id));
+      return { claimed: null, holdsPairsWith: [], passes: [], startsCount: false };
+    }, 8);
+    return seen;
+  };
+  team().board.setStarter(biscuit, false, 7);
+  assert.deepEqual(runs(), [[1, 1, 2, "open"]]);
+  writeIn(path, "update delivery set state = 'waiting', session = null, mark = null, sending_ms = null; update mark set refused_ms = 8");
+  assert.deepEqual(waiting(), []);
+  assert.deepEqual([runs(), line("backlog")], [[[1, 1, 2, "cancelled"]], [1]]);
+});
+
 test("removing the bot that has the permission cancels what it started and still waits", async (context) => {
   const { path, team, create, started, arrive, line, runs } = await place(context);
   [1, 2].forEach(() => create());
+  create({ bot: biscuit });
   started(1);
   arrive(started(2));
+  started(3);
   assert.equal(team().store.removeBot(biscuit, 7), "removed");
-  assert.deepEqual([line("backlog"), line("doing"), runs()], [[1], [2], [[1, 1, 2, "cancelled"], [2, 1, 2, "open"]]]);
+  assert.deepEqual([line("backlog"), line("doing"), runs()], [[1, 3], [2], [[1, 1, 2, "cancelled"], [2, 1, 2, "open"], [3, 2, 2, "cancelled"]]]);
   assert.deepEqual(rowsIn(path, "select * from permission"), []);
 });
 
