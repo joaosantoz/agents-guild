@@ -7,6 +7,7 @@ import type { TeamRules } from "../../core/ports/rooms.ts";
 import { type Bot, longestDescription, type NewBot, type NewProject, type Store } from "../../core/ports/store.ts";
 import type { Deliveries } from "./deliveries.ts";
 import { leaveCards } from "./board.ts";
+import { createCategories } from "./categories.ts";
 import { createMessages } from "./messages.ts";
 import { inTransaction } from "./rows.ts";
 import { endRuns } from "./runs.ts";
@@ -112,6 +113,7 @@ export function createStore(database: DatabaseSync, teamFolder: string, copyDail
         return "removed";
       }),
 
+    ...createCategories(database),
     ...createMessages(database, deliveries, rules),
     copyDaily,
   };

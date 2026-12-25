@@ -1,5 +1,6 @@
 import { formatAddress, parseAddress } from "../ports/address.ts";
 import type { SessionStore } from "../ports/sessions.ts";
+import type { CategoryStore } from "../ports/categories.ts";
 import type { Bot, Project, Store } from "../ports/store.ts";
 import type { Terminal } from "../ports/terminals.ts";
 import type { createBotCreation } from "./bots.ts";
@@ -14,7 +15,7 @@ import type { Sessions } from "./sessions.ts";
 const lookInterval = 5000;
 
 export type LiveTeamOptions = {
-  readonly store: Pick<Store, "projects" | "bots" | "createProject" | "renameBot" | "describeBot" | "chooseLook">;
+  readonly store: Pick<Store, keyof CategoryStore | "projects" | "bots" | "createProject" | "renameBot" | "describeBot" | "chooseLook">;
   readonly sessionStore: Pick<SessionStore, "bots" | "bot">;
   readonly sessions: Sessions;
   readonly background: Pick<BackgroundFollower, "viewOf" | "stepOf">;
@@ -32,7 +33,7 @@ export type LiveBot = Pick<Bot, "id" | "project" | "name" | "agent" | "folder" |
 
 export type LeftOver = { readonly address: string; readonly createdAtMilliseconds: number };
 
-export type LiveTeam = Pick<ModelChanges, "turnOn" | "turnOff" | "remove"> & {
+export type LiveTeam = Pick<ModelChanges, "turnOn" | "turnOff" | "remove"> & CategoryStore & {
   readonly projects: () => readonly Project[];
   readonly bots: () => readonly LiveBot[];
   readonly leftOver: () => readonly LeftOver[];
@@ -123,6 +124,12 @@ export function createLiveTeam({ store, sessionStore, sessions, background, said
     rename: telling(store.renameBot),
     describe: telling(store.describeBot),
     chooseLook: telling(store.chooseLook),
+    categories: store.categories,
+    createCategory: telling(store.createCategory),
+    renameCategory: telling(store.renameCategory),
+    orderCategories: telling(store.orderCategories),
+    removeCategory: telling(store.removeCategory),
+    chooseCategory: telling(store.chooseCategory),
     see: telling((id: number, answerAtMilliseconds: number) => {
       if (!sessionStore.bot(id)) return "notFound";
       said.see(id, answerAtMilliseconds);
