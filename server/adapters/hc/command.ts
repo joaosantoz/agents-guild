@@ -1,4 +1,5 @@
-import { execFile } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
+import type { Readable } from "node:stream";
 import { TerminalsError } from "../../core/ports/terminals.ts";
 import { fieldsOf, textOf } from "./fields.ts";
 
@@ -36,14 +37,47 @@ function reportedKind(errorOutput: string): HcErrorKind {
   return kinds.find((known) => known === kind) ?? "unknown";
 }
 
+const mostOutput = 64 * 1024 * 1024;
+
+// Each command has a group of its own, so Ctrl+C in the terminal of the server doesn't cut a send.
 export function runHc({ command, environment }: HcOptions, options: readonly string[], timeoutMilliseconds: number, signal?: AbortSignal): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    const child = execFile(command, options, { env: environment, timeout: timeoutMilliseconds, killSignal: "SIGKILL", ...(signal && { signal }), maxBuffer: 64 * 1024 * 1024 }, (error, output, errorOutput) => {
-      if (!error) return resolve(jsonOf(output));
-      if (child.pid === undefined) return reject(new HcError("not_started"));
-      return reject(new HcError(error.killed ? "timeout" : reportedKind(errorOutput)));
+    const child: ChildProcess = spawn(command, options, { env: environment, detached: true, stdio: ["ignore", "pipe", "pipe"], killSignal: "SIGKILL", ...(signal && { signal }) });
+    const { stdout, stderr } = child;
+    const timer = setTimeout(() => end("timeout"), timeoutMilliseconds);
+    let endedFor: "timeout" | "unknown" | null = null;
+    const output: string[] = [];
+    const errors: string[] = [];
+    const close = () => {
+      clearTimeout(timer);
+      stdout?.destroy();
+      stderr?.destroy();
+    };
+    const end = (reason: "timeout" | "unknown") => {
+      endedFor ??= reason;
+      child.kill("SIGKILL");
+      close();
+    };
+    child.on("error", () => {
+      close();
+      reject(new HcError(child.pid === undefined ? "not_started" : reportedKind(errors.join(""))));
     });
-    child.stdin?.on("error", () => undefined);
-    child.stdin?.end();
+    // Without a free descriptor, Node gives a child without its streams.
+    if (!stdout || !stderr) return;
+    const read = (stream: Readable, parts: string[]) => {
+      let size = 0;
+      stream.setEncoding("utf8").on("data", (part: string) => {
+        size += Buffer.byteLength(part);
+        if (size > mostOutput) return end("unknown");
+        return parts.push(part);
+      });
+    };
+    read(stdout, output);
+    read(stderr, errors);
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      if (code === 0 && endedFor !== "unknown") return resolve(jsonOf(output.join("")));
+      return reject(new HcError(endedFor ?? reportedKind(errors.join(""))));
+    });
   });
 }

@@ -69,6 +69,7 @@ type ConfiguredAgent = { readonly entry: string; readonly command: readonly stri
 
 const coderTimeout = 20_000;
 const turnTimeout = 10 * 60_000;
+const longestStop = 10_000;
 type Programs = Parameters<typeof createSessions>[0]["programs"];
 type TeamParts = {
   readonly folder: string;
@@ -319,8 +320,18 @@ async function start(path: string, development: Development | null): Promise<voi
     await team?.close();
     process.exit(0);
   };
-  let stopping: Promise<void> | null = null;
-  (["SIGINT", "SIGTERM", "SIGHUP"] as const).forEach((signal) => process[development ? "on" : "once"](signal, () => void (stopping ??= stop())));
+  let stoppingSince: number | null = null;
+  const askToStop = () => {
+    if (stoppingSince === null) {
+      stoppingSince = performance.now();
+      void stop();
+      return;
+    }
+    if (performance.now() - stoppingSince <= longestStop) return;
+    console.error(`The server didn't stop in ${longestStop / 1000} seconds and was ended. A message that it was sending can be left as not confirmed.`);
+    process.exit(1);
+  };
+  (["SIGINT", "SIGTERM", "SIGHUP"] as const).forEach((signal) => process.on(signal, askToStop));
   if (development) development.onListening(server.port);
   if (!development) console.log(`Open ${configuration.allowedOrigins[0]}/#token=${access.token}`);
 }

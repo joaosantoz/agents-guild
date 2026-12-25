@@ -37,7 +37,7 @@ The terminal shows an address that ends with a token. Open it in the browser. Wh
 
 The page puts the agents that need you at the top. Agents that run on the same computer as the server are in a closed group below the others, with the number that need attention. If Coder doesn't answer, the page says what to do and keeps showing the agents.
 
-Ctrl+C stops the server and leaves the agents running. The terminal also shows one line for each request, with the method, the route and the result.
+Ctrl+C stops the server and leaves the agents running. A message that is being sent goes out first. If the server is still there after 10 seconds, press Ctrl+C again to end it. The terminal also shows one line for each request, with the method, the route and the result.
 
 ## Trying a team with Claude Code
 
@@ -88,7 +88,7 @@ The answer is one of these:
 
 The app holds a terminal when its box may have text that it doesn't know about: after a message that isn't confirmed, after `Stop` or an Esc or Ctrl+C typed in the terminal of the page, while it may have typed text or an open menu, and for a terminal that the server didn't see start, such as one that was already there when the server started. Look at the terminal and press `The box is empty`.
 
-A terminal has a message box only if it started as a configured agent, ends when the agent ends and has no label of another server. Otherwise the page says which of these is missing.
+A terminal has a message box only if it started as a configured agent, ends when the agent ends and has no label of another server. Otherwise the page says which of these is missing. The terminal of a bot of the team has no box either: use `Write`.
 
 If a workspace or the connection stops answering, the app doesn't send what you type in a terminal, and the page shows which keys were left out. Keys typed in the two seconds before it noticed may still arrive. To find out, the app checks a workspace only around typing, a message or `Stop`.
 
