@@ -10,7 +10,7 @@ import { follow, isPageStill, theme, watchSeen } from "../bots/stage.ts";
 import Icon from "../Icon.vue";
 import type { Mark } from "./bot-row.ts";
 
-// A picture that doesn't live is straight and still: the ones of a room, of who waits and of the choice of a class.
+// A picture that doesn't live is straight and still: the ones of the messages of a room, of who waits and of the choice of a class.
 const { bot, size, mark = null, face = "awake", isLive = false, look = null } = defineProps<{ readonly bot: number; readonly size: number; readonly mark?: Mark | null; readonly face?: Face; readonly isLive?: boolean; readonly look?: Look | null }>();
 
 const gradient = useId();
