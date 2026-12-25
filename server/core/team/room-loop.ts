@@ -14,6 +14,7 @@ export type RoomLoopOptions = {
   readonly bot: (id: number) => SessionBot | null;
   readonly terminals: () => readonly Terminal[];
   readonly isConnected: () => boolean;
+  readonly isAtRest?: (bot: number, session: number) => boolean;
   readonly now: () => number;
   readonly after: (milliseconds: number, run: () => void) => () => void;
   readonly wake: (bot: number) => void;
@@ -28,7 +29,7 @@ export type RoomLoop = {
   readonly stop: () => void;
 };
 
-export function createRoomLoop({ store, isPaused, bot, terminals, isConnected, now, after, wake, onChange, onError }: RoomLoopOptions): RoomLoop {
+export function createRoomLoop({ store, isPaused, bot, terminals, isConnected, isAtRest, now, after, wake, onChange, onError }: RoomLoopOptions): RoomLoop {
   let lastLook: { readonly atMilliseconds: number; readonly wasConnected: boolean; readonly hadCalls: boolean } | null = null;
   let connectedAt: number | null = null;
   let sentToLook: ReadonlySet<number> = new Set();
@@ -44,6 +45,7 @@ export function createRoomLoop({ store, isPaused, bot, terminals, isConnected, n
     const known = bot(id);
     const status = known && terminalOf(known, terminals())?.status?.state;
     if (status === "blocked") return "asking";
+    if (known?.session && isAtRest?.(id, known.session.id)) return null;
     return status === "working" ? "working" : null;
   }
 

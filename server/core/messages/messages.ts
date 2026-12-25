@@ -39,6 +39,7 @@ export type MessagesOptions = {
   readonly listed: (session: Session) => Terminal | null;
   readonly now: () => number;
   readonly savedHeld?: (session: Session) => SavedHeld | null;
+  readonly enterProof?: (session: Session) => (() => Promise<boolean>) | null;
   readonly onBox?: (session: Session, held: SavedHeld | null) => void;
 };
 
@@ -106,7 +107,7 @@ function summaryOf(text: string): string {
 
 const keyOf = ({ address, createdAtMilliseconds }: Session) => `${formatAddress(address)} ${createdAtMilliseconds}`;
 
-export function createMessages({ terminals, agents, isReachable, answers, onChange, listed, now, savedHeld = () => null, onBox }: MessagesOptions): Messages {
+export function createMessages({ terminals, agents, isReachable, answers, onChange, listed, now, savedHeld = () => null, enterProof, onBox }: MessagesOptions): Messages {
   const states = new Map<string, State>();
   const enters = new Map<string, Enter>();
   const sending = new Set<string>();
@@ -164,6 +165,12 @@ export function createMessages({ terminals, agents, isReachable, answers, onChan
     const earlier = enters.get(key);
     if (isSent && (earlier?.isLastKey ?? true)) return void enters.set(key, { session, atMilliseconds: now(), turn, isLastKey: true });
     if (earlier) enters.set(key, { ...earlier, isLastKey: false });
+  }
+
+  async function releaseWhenProved(session: Session, isProved: () => Promise<boolean>): Promise<void> {
+    const key = keyOf(session);
+    const { uses } = stateOf(key);
+    if ((await isProved().catch(() => false)) && stateOf(key).uses === uses) changeBox(session, withoutText);
   }
 
   async function readAgentTerminal(address: string, createdAtMilliseconds: number): Promise<Terminal | string> {
@@ -257,10 +264,14 @@ export function createMessages({ terminals, agents, isReachable, answers, onChan
       const key = keyOf(session);
       followEnter(key);
       const terminal = shown(session);
-      const moment = momentOf(terminal);
+      const shownMoment = momentOf(terminal);
+      const isProved = shownMoment === "working" ? (enterProof?.(session) ?? null) : null;
+      const moment = isProved ? "stopped" : shownMoment;
       const before = stateOf(key);
       changeBox(session, (state) => ({ ...afterKeys(state, keys, moment), uses: state.uses + 1 }));
-      rememberKey(session, moment === "stopped" && hasText(stateOf(key)) && isSending(before, keys), terminal?.turn ?? 0);
+      const isSent = moment === "stopped" && hasText(stateOf(key)) && isSending(before, keys);
+      rememberKey(session, isSent && !isProved, terminal?.turn ?? 0);
+      if (isSent && isProved) void releaseWhenProved(session, isProved);
     },
     terminalsChanged: () => [...enters.keys()].forEach(followEnter),
     created: (session) => change(keyOf(session), () => ({ isKnownBox: true })),

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { createMessages } from "../server/core/messages/messages.ts";
 import { parseAddress } from "../server/core/ports/address.ts";
 import { type SendReport, type Session, TerminalsError } from "../server/core/ports/terminals.ts";
@@ -204,6 +204,81 @@ test("a direct message keeps its answer when the end of a command begins another
   await look(1);
   await advance(3000);
   assert.deepEqual([states(), rows("select message.text from delivery join message on message.id = delivery.answer").flat()], [["finished"], ["The answer"]]);
+});
+
+async function leavesWork(context: TestContext) {
+  const world = await deliveringWorld(context);
+  const { fromUser, look, receives, tell, resting } = world;
+  fromUser("first", 1);
+  await look(1);
+  receives(1);
+  await look(1);
+  tell(1, { kind: "reply", text: "Started" }, complete);
+  fromUser("second", 1);
+  await look(1);
+  return {
+    ...world,
+    rests: async () => {
+      resting.cached.add(1);
+      await look(1);
+      await world.advance(3000);
+    },
+    answers: () => world.rows("select message.text from delivery join message on message.id = delivery.answer order by delivery.id").flat(),
+  };
+}
+
+test("with only work in the background the answer is saved and the next message goes, while hc says working", async (context) => {
+  const { states, answers, terminals, rests, receives, look, tell, advance, resting, errors } = await leavesWork(context);
+  await advance(60_000);
+  assert.deepEqual([states(), terminals.sent.length], [["arrived", "waiting"], 1]);
+  await rests();
+  assert.deepEqual([states(), answers(), terminals.sent.length, terminals.sent[1]?.onlyIfIdle], [["finished", "sending"], ["Started"], 2, false]);
+  resting.cached.clear();
+  receives(1);
+  await look(1);
+  tell(1, { kind: "began" }, { kind: "reply", text: "Second" }, complete);
+  resting.cached.add(1);
+  await look(1);
+  await advance(3000);
+  assert.deepEqual([states(), answers(), terminals.sent.length, errors], [["finished", "finished"], ["Started", "Second"], 2, []]);
+});
+
+test("a message that enters the turn of an ended command gets its answer, and the one before keeps its own", async (context) => {
+  const { states, answers, terminals, rests, tell, look, advance } = await leavesWork(context);
+  await rests();
+  tell(1, { kind: "began" }, { kind: "step", title: "Look" }, { kind: "received", text: terminals.sent[1]?.text ?? "" }, { kind: "reply", text: "Both" }, complete);
+  await look(1);
+  await advance(3000);
+  assert.deepEqual([states(), answers(), terminals.sent.length], [["finished", "finished"], ["Started", "Both"], 2]);
+});
+
+test("the look before the send decides: a turn that began, an error or no answer in time hold the message", async (context) => {
+  const looks: Readonly<Record<string, () => Promise<boolean>>> = {
+    "a turn began": async () => false,
+    "an error": () => Promise.reject(new Error("example")),
+    "no answer": () => new Promise(() => undefined),
+  };
+  for (const [name, look] of Object.entries(looks)) {
+    const { resting, terminals, states, rests, advance } = await leavesWork(context);
+    resting.look = look;
+    await rests();
+    await advance(20_000);
+    assert.deepEqual([terminals.sent.length, states()], [1, ["arrived", "waiting"]], name);
+  }
+});
+
+test("typed text, a question and a stop hold the message also with only work in the background", async (context) => {
+  const holds: Readonly<Record<string, (world: Awaited<ReturnType<typeof leavesWork>>) => void>> = {
+    "typed text": ({ typed, terminalOf }) => void typed.add(terminalOf(1)),
+    "a question": ({ status }) => status(1, "blocked"),
+    "a stop": ({ boxes }) => void (boxes.of = () => ({ wasStopped: true, hasTypedText: false, uses: 0 })),
+  };
+  for (const [name, hold] of Object.entries(holds)) {
+    const world = await leavesWork(context);
+    hold(world);
+    await world.rests();
+    assert.equal(world.terminals.sent.length, 1, name);
+  }
 });
 
 test("an error of the model tries again after 1, 5 and 15 minutes with the text of the app, also after a restart", async (context) => {

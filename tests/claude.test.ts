@@ -5,17 +5,20 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
 import { createClaude } from "../server/adapters/claude/agent.ts";
 import { createClaudeBackground } from "../server/adapters/claude/background.ts";
+import { createClaudeRest } from "../server/adapters/claude/rest.ts";
 import { createClaudeConversations } from "../server/adapters/claude/conversations.ts";
 import { createFolders } from "../server/adapters/files/folders.ts";
 import { createTerminals } from "../server/adapters/hc/terminals.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import type { Terminal } from "../server/core/ports/terminals.ts";
 import { followBackground } from "../server/core/team/background.ts";
+import { createDelivering } from "../server/core/team/delivering.ts";
 import { createSessions } from "../server/core/team/sessions.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { turnOf } from "../server/core/team/turn.ts";
 import { madeUpApi, madeUpKey } from "./fakes/claude-api.ts";
 import { privateSession, realHc } from "./sessions.ts";
+import { rowsIn } from "./team-folders.ts";
 
 function realClaude(): string | null {
   try {
@@ -60,8 +63,8 @@ async function claudeTeam(context: TestContext) {
   const agent = createClaude([command]);
   const conversations = createClaudeConversations(home);
   mkdirSync(`${home}/.claude`);
-  writeFileSync(`${home}/.claude/settings.json`, JSON.stringify({ permissions: { allow: ["Bash(sleep:*)"] } }));
-  const programs = new Map([["claude", { agent, conversations, background: createClaudeBackground(home) }]]);
+  writeFileSync(`${home}/.claude/settings.json`, JSON.stringify({ permissions: { allow: ["Bash(sleep:*)", "Agent"] } }));
+  const programs = new Map([["claude", { agent, conversations, background: createClaudeBackground(home), rest: createClaudeRest(home) }]]);
   const background = followBackground({
     store: team.background, programs, now: Date.now, onChange: () => undefined, onError: (_bot, error) => assert.fail(String(error)),
     after: (_milliseconds, run) => {
@@ -95,7 +98,25 @@ async function claudeTeam(context: TestContext) {
   const textOf = (conversation: string) => readFileSync(`${home}/.claude/projects/${folder.replace(/[^a-zA-Z0-9]/g, "-")}/${conversation}.jsonl`, "utf8");
   const pidOf = ({ session: { address } }: Terminal) => Number(JSON.parse(session.run("get", "--json", address.terminal)).pid);
   const entriesOf = async (conversation: string) => (await conversations.read(folder, conversation, null)).entries;
-  return { sessions, team, terminals, terminal, ready, type, typeWhileItWorks, send, written, textOf, entriesOf, pidOf, background, works };
+  const startQueue = () => {
+    const delivering = createDelivering({
+      team: team.id, live: sessions, programs, sessions: team.sessions, queue: team.queue, terminals, folders: createFolders(),
+      boxOf: () => ({ wasStopped: false, hasTypedText: false, uses: 0 }), isAtRest: background.isAtRest, lookForRest: background.lookForRest,
+      now: Date.now, newMark: () => randomUUID().slice(0, 12), onError: (_bot, error) => assert.fail(String(error)),
+      after: (milliseconds, run) => {
+        const timer = setTimeout(run, milliseconds);
+        return () => clearTimeout(timer);
+      },
+    });
+    const looks = setInterval(() => delivering.look(1), 300);
+    context.after(() => {
+      clearInterval(looks);
+      return delivering.stop();
+    });
+    return { write: (text: string) => team.queue.saveUserMessage({ project: 1, to: [1], text }, Date.now()) };
+  };
+  const answers = () => rowsIn(`${session.folder}/team/team.db`, "select state || ': ' || coalesce((select text from message where message.id = delivery.answer), '') from delivery order by id").flat();
+  return { startQueue, answers, sessions, team, terminals, terminal, ready, type, typeWhileItWorks, send, written, textOf, entriesOf, pidOf, background, works };
 }
 
 test("real Claude Code: a bot receives /clear, is killed and returns in its last conversation", { skip, timeout: 90_000 }, async (context) => {
@@ -177,4 +198,26 @@ test("real Claude Code: the turn that the end of a command begins doesn't replac
   assert.deepEqual(entries.flatMap((entry) => (entry.kind === "reply" ? [entry.text] : [])), ["made-up answer", "the command ended"]);
   assert.deepEqual(turnOf(entries, "one"), { kind: "finished", answer: "made-up answer" });
   assert.equal(await sessions.turnOff(1), "turnedOff");
+});
+
+const leftRunning: Readonly<Record<string, readonly [readonly string[], number]>> = {
+  "two commands": [["in the background: sleep 70", "in the background: sleep 71"], 2],
+  "a subagent": [["with a subagent: 70"], 1],
+};
+Object.entries(leftRunning).forEach(([name, [starts, total]]) => {
+  test(`real Claude Code: five messages arrive and are answered while the bot has ${name} in the background`, { skip, timeout: 90_000 }, async (context) => {
+    const { sessions, ready, terminal, background, works, startQueue, answers } = await claudeTeam(context);
+    assert.deepEqual(await sessions.turnOn(1), { kind: "turnedOn" });
+    background.start();
+    await ready();
+    const { write } = startQueue();
+    const messages = [...starts, ...Array.from({ length: 5 }, (_, index) => `message ${index}`)];
+    for (const [index, message] of messages.entries()) {
+      write(message);
+      await eventually(`the answer to ${message}, and not ${JSON.stringify(answers())}`, async () => (String(answers()[index]).startsWith("finished") ? true : null));
+    }
+    assert.deepEqual(answers(), messages.map(() => "finished: made-up answer"));
+    assert.deepEqual([works().length, (await terminal())?.status?.state], [total, "working"]);
+    assert.equal(await sessions.turnOff(1), "turnedOff");
+  });
 });

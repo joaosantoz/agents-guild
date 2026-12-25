@@ -27,6 +27,7 @@ export type DeliveringOptions = SightOptions & {
   readonly live: Pick<Sessions, "stateOf" | "followConversation">;
   readonly terminals: Pick<Terminals, "read" | "send">;
   readonly folders: Pick<Folders, "digestOf">;
+  readonly lookForRest?: (bot: number) => Promise<boolean>;
   readonly now: () => number;
   readonly after: (milliseconds: number, run: () => void) => () => void;
   readonly newMark: () => string;
@@ -42,7 +43,7 @@ export type Delivering = {
   readonly stop: () => Promise<void>;
 };
 
-type Place = { readonly bot: SessionBot; readonly program: TeamProgram; readonly terminal: Terminal | null; readonly readAtMilliseconds: number; readonly wasUsed: () => boolean };
+type Place = { readonly bot: SessionBot; readonly program: TeamProgram; readonly terminal: Terminal | null; readonly isAtRest: boolean; readonly readAtMilliseconds: number; readonly wasUsed: () => boolean };
 type Cause = "change" | "time";
 type Work = { asked: Cause | null; errorsInRow: number; running: Promise<void> | null; cancel: (() => void) | null };
 
@@ -60,7 +61,7 @@ function timeOfNextTry({ waiting, open, pairs }: Line, now: number): number | nu
 }
 
 export function createDelivering(options: DeliveringOptions): Delivering {
-  const { sessions, queue, live, terminals, folders, programs, boxOf, now, after, newMark, onError, onChange } = options;
+  const { sessions, queue, live, terminals, folders, programs, boxOf, lookForRest, now, after, newMark, onError, onChange } = options;
   const reader = createTurnReader(now);
   const works = new Map<number, Work>();
   const readings = new Set<(error: Error) => void>();
@@ -83,6 +84,11 @@ export function createDelivering(options: DeliveringOptions): Delivering {
 
   const readTerminal = async (session: Session | null): Promise<Terminal | null> => session && reading(longestCall, "hc get", () => terminals.read(session.address));
 
+  async function hasOnlyBackground(bot: number, terminal: Terminal | null): Promise<boolean> {
+    if (!lookForRest || terminal?.status?.state !== "working") return false;
+    return reading(longestCall, "the work in the background", () => lookForRest(bot)).catch(() => false);
+  }
+
   function save(delivery: Delivery, event: DeliveryEvent): SavedChange | null {
     const change = queue.change(delivery.id, (saved, time) => afterEvent(saved, event, time), now());
     if (change) onChange?.();
@@ -103,7 +109,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
   async function follow(place: Place, delivery: Delivery): Promise<number | null> {
     const { bot, terminal } = place;
     const mark = delivery.marks.at(-1)?.text ?? "";
-    const status = terminal?.status?.state ?? null;
+    const status = place.isAtRest ? "done" : (terminal?.status?.state ?? null);
     const hasEnded = endedIn(bot, terminal, delivery);
     if (!hasEnded && delivery.state === "arrived" && !hasStopped(status)) return null;
     const read = await readTurn(place, delivery);
@@ -148,7 +154,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
 
   async function send(place: Place, hasReadInstructions: boolean, instructions: string | null): Promise<number | null> {
     const { bot, terminal } = place;
-    const seen = seenIn(options, bot, terminal);
+    const seen = seenIn({ ...options, isAtRest: () => place.isAtRest }, bot, terminal);
     if (!terminal || !seen || isStopped) return null;
     if (place.wasUsed() || wasJustUsed(seen.session, terminal.session)) return now() + soon;
     if (!hasReadInstructions && canSendNew(bot, queue.openOf(bot.id))) return now();
@@ -175,7 +181,8 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     const readPlace = async (): Promise<Place> => {
       const uses = session && boxOf(session).uses;
       const terminal = await readTerminal(session);
-      return { bot, program, terminal, readAtMilliseconds: now(), wasUsed: () => session !== null && boxOf(session).uses !== uses };
+      const isAtRest = await hasOnlyBackground(id, terminal);
+      return { bot, program, terminal, isAtRest, readAtMilliseconds: now(), wasUsed: () => session !== null && boxOf(session).uses !== uses };
     };
     const canSend = canSendNew(bot, open);
     const readInstructions = () => reading(longestCall, instructionsFile, () => folders.digestOf(bot.folder, instructionsFile));
