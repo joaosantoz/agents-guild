@@ -263,6 +263,51 @@ test("cards are put in an epic, found by it, and stay on the board when it is re
   await expect(card(/Paint the button/)).not.toContainText("Epic");
 });
 
+const spent = (input: number) => ({ input, cacheWritten: 0, cacheRead: 5, output: 10 });
+const used = (bot: number, input: number) => ({ kind: "known", bot, tokens: spent(input), models: [{ model: `model-${bot}`, tokens: spent(input) }] });
+
+test("the usage follows the period and new numbers, and asks again only while it is seen", async ({ page, team }) => {
+  await team.project("website", "WEB");
+  const period = (...bots: readonly ReturnType<typeof used>[]) => ({ kind: "known", firstDay: "2026-12-19", team: spent(4000), bots });
+  const reading = { kind: "read", readAtMilliseconds: Date.now() };
+  const bots = ["maple", "cedar"].map((name, index) => ({ bot: index + 1, name, isRemoved: false, reading, agentsThatDoNotTell: [] }));
+  let today = period(used(1, 3000), used(2, 1000));
+  let asked = 0;
+  await page.route(/\/api\/usage/, async (route) => {
+    asked += 1;
+    const usage = { kind: "ready", readAtMilliseconds: Date.now(), bots, today, lastSevenDays: period(used(2, 4000)), allTime: { kind: "noAnswers" } };
+    await route.fulfill({ json: { nowMilliseconds: Date.now(), limits: [{ agent: "droid", kind: "notTold" }], usage } });
+  });
+  await page.clock.install();
+  await team.open();
+  const button = page.getByRole("button", { name: "Usage" });
+  const names = page.getByRole("table", { name: "Tokens of each bot" }).getByRole("rowheader");
+  await button.click();
+  await expect(page.getByText("Droid doesn't tell its limits.")).toBeVisible();
+  await expect(names).toHaveText(["Team", "maple", "cedar"]);
+  await page.getByRole("button", { name: "cedar" }).press("Enter");
+  await expect(names).toHaveText(["Team", "maple", "cedar", "model-2"]);
+
+  today = period(used(2, 3500), used(1, 500));
+  await page.clock.fastForward(60_000);
+  await expect(names).toHaveText(["Team", "cedar", "model-2", "maple"]);
+  await expect(page.getByRole("button", { name: "cedar" })).toBeFocused();
+
+  await page.getByRole("button", { name: "Last 7 days" }).click();
+  await expect(page.getByText("Since Dec 19, 2026, today included.")).toBeVisible();
+  await expect(names).toHaveText(["Team", "cedar", "model-2"]);
+
+  await button.click();
+  await expect(names.first()).toBeHidden();
+  const before = asked;
+  await page.clock.fastForward(180_000);
+  await page.evaluate(() => fetch("/"));
+  expect(asked).toBe(before);
+  await button.click();
+  await expect(names.first()).toBeVisible();
+  await expect.poll(() => asked).toBe(before + 1);
+});
+
 test("the list of # writes the key of a card, and the button to send stays in its place", async ({ page, team }) => {
   const project = await team.project("website", "WEB");
   await team.bot(project, "maple");

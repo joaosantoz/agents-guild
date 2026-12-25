@@ -196,6 +196,16 @@ You can remove any note, and the page asks you to confirm first. After that, no 
 
 A bot receives the notes of its project with its next message, and again when they change. The part with the notes has up to 4,000 characters: decisions go in first, then the newest notes, and it says how many were left out. The notes wait for the message after that when they don't fit beside a long one. A bot can read all of them with `team note list`.
 
+## Usage
+
+In a server with a team, the `Usage` button shows how much of the account's limits is used, and how many tokens each bot of the [project](#projects) used today, in the last 7 days and since the first answer that the app found. The app reads what the agents already saved on the computer of the server. It asks no service and shows no price.
+
+The limits belong to the account, so they are the same in all projects. Claude Code saves them from time to time, and the page says the hour of that reading. After 1 hour it says "at least", because the use may have gone up since then. Once the hour of the reset passes, the old number is no longer shown.
+
+`Input` is what the model read for the first time, with what it wrote to the cache. `Cached` is what it read again. The bot with the highest input plus output comes first. Press the name of a bot to see each model that it used. Its numbers include its subagents and the conversations that you open in its folder, and a removed bot stays in the periods in which it used tokens. Claude Code can count more tokens than this page shows.
+
+`Not known` means that the app has no number, as with Droid and Devin, which don't tell theirs. When a reading fails, the last numbers stay on the page with their hour.
+
 ## Configuration
 
 The configuration is one JSON file, in `~/.config/agents-guild/config.json`:

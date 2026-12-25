@@ -35,6 +35,7 @@ import WorkspaceList from "./workspaces/WorkspaceList.vue";
 const TerminalGrid = defineAsyncComponent(() => import("./terminals/TerminalGrid.vue"));
 const BoardSection = defineAsyncComponent(() => import("./board/BoardSection.vue"));
 const NotesSection = defineAsyncComponent(() => import("./notes/NotesSection.vue"));
+const UsageSection = defineAsyncComponent(() => import("./usage/UsageSection.vue"));
 const RoomsSection = defineAsyncComponent(() => import("./rooms/RoomsSection.vue"));
 const ConversationSection = defineAsyncComponent(() => import("./conversation/ConversationSection.vue"));
 
@@ -53,6 +54,7 @@ const isTaskOpen = ref(false);
 const board = ref<"closed" | "shown" | "hidden">("closed");
 const wantedCard = shallowRef<{ readonly project: number; readonly number: number; readonly comment?: number | null; readonly isLast: () => boolean } | null>(null);
 const notes = ref<"closed" | "shown" | "hidden">("closed");
+const usage = ref<"closed" | "shown" | "hidden">("closed");
 const tab = ref<Tab>(storedTab(localStorage));
 const hasOpenedRooms = ref(tab.value === "rooms");
 const wantedRoom = shallowRef<WantedRoom | null>(null);
@@ -262,6 +264,7 @@ onUnmounted(() => {
       <button v-if="projects.length" type="button" :title="shortcutText(onApple)" @click="openSearch">Search <kbd>{{ shortcutName(onApple) }}</kbd></button>
       <button v-if="state?.team" type="button" :aria-pressed="board === 'shown' && tab === 'chats'" @click="board = toggled(board)">Board</button>
       <button v-if="state?.team" type="button" :aria-pressed="notes === 'shown' && tab === 'chats'" @click="notes = toggled(notes)">Notes</button>
+      <button v-if="state?.team" type="button" :aria-pressed="usage === 'shown' && tab === 'chats'" @click="usage = toggled(usage)">Usage</button>
       <button v-if="state && (!isTaskOpen || (state.team && tab === 'rooms'))" type="button" @click="openTask">New task</button>
     </div>
   </header>
@@ -292,6 +295,7 @@ onUnmounted(() => {
       </section>
       <BoardSection v-if="board !== 'closed' && state.team" v-show="board === 'shown'" :team="state.team" :project="project" :mark="state.board" :is-shown="board === 'shown' && tab === 'chats'" :wanted="wantedCard" :ask="ask" @open-card="openCard" />
       <NotesSection v-if="notes !== 'closed' && state.team" v-show="notes === 'shown'" :team="state.team" :project="project" :mark="state.notes" :is-shown="notes === 'shown'" :now="now" :ask="ask" />
+      <UsageSection v-if="usage !== 'closed' && state.team" v-show="usage === 'shown'" :team="state.team" :project="project" :mark="state.usage" :is-shown="usage === 'shown' && tab === 'chats'" :ask="ask" />
       <KeepAlive :max="mostKeptConversations">
         <ConversationSection v-if="state.team && project !== null && conversation" :key="conversation.opening" :team="state.team" :are-agents-live="areAgentsLive" :project="project" :chosen="conversation" :mark="state.board" :ask="ask" @open-card="openCard" @open-quote="openQuote" />
       </KeepAlive>
