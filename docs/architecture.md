@@ -1171,13 +1171,14 @@ These cards are refused, each with its reason:
 - one without an approval, changed after it, or approved only by the bot that wants to start it
 - one that is fixed, in Done, already started, with a question to the user, or waiting for cards that aren't done
 - one with a Check that the user hasn't confirmed, or with another Check than the one in the command
-- one whose last run the user ended, or that the user put back in Backlog. A start by the user, or a move by the user to another column, opens it to the bots again
+- one whose last run the user cancelled, stopped or gave up, until the user starts it
+- one that the user put back in Backlog, until the user starts it or moves it to another column
 
 | Limit | How it is counted |
 | --- | --- |
 | 8 open cards | the runs that this bot started and that haven't ended |
 | 20 starts in 24 hours | the runs that this bot started, also the cancelled ones. The refusal says when the next one can begin |
-| 3 failures in a row | the runs of the card that ended as `failed`, `interrupted` or `not finished`, whoever started them. A cancelled run doesn't count. After this only the user starts the card, and that start or a `done` begins the count again |
+| 3 failures in a row | the runs of the card that ended as `failed`, `interrupted` or `not finished`, whoever started them. A run that was cancelled, or that the user ended, doesn't count. After this only the user starts the card, and that start or a `done` begins the count again |
 
 The limits come from the saved runs, so a restart changes nothing. If the clock goes back, the starts that are now in the future still count.
 

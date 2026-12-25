@@ -1,5 +1,6 @@
 import type { BoardStore, Card, CardKey, RunStart } from "../ports/board.ts";
-import { type BotStartView, mostStartsInADay } from "../ports/bot-starts.ts";
+import { type BotStartView, type EndedRun, mostStartsInADay } from "../ports/bot-starts.ts";
+import { reasonTexts } from "../ports/deliveries.ts";
 import { problemWithBot, valuesOf, written } from "./board.ts";
 import { stateOfWaited } from "./card-waits.ts";
 import { problemWithCheckAtStart } from "./run-start.ts";
@@ -19,14 +20,17 @@ export type BotStartRefusal =
 
 const failures: readonly string[] = ["failed", "interrupted", "not finished"];
 
+// A turn that the user stopped, or a wait that the user gave up, is saved as ended by the app.
+const isEndedByUser = ({ endedBy, reason }: EndedRun): boolean => endedBy === "user" || [reasonTexts.stopped, reasonTexts.gaveUp].some((text) => reason === text || reason?.startsWith(`${text}: `));
+
 function failuresInARow(runs: BotStartView["endedRuns"]): number {
   const cleared = runs.findIndex(({ state, isStartedByUser }) => state === "done" || isStartedByUser);
-  return (cleared === -1 ? runs : runs.slice(0, cleared + 1)).filter(({ state, endedBy }) => failures.includes(state) && endedBy !== "user").length;
+  return (cleared === -1 ? runs : runs.slice(0, cleared + 1)).filter((run) => failures.includes(run.state) && !isEndedByUser(run)).length;
 }
 
 // What the user stopped or put back in Backlog goes on only when the user says so.
 function isOnlyForUser({ endedRuns, history }: BotStartView): boolean {
-  if (endedRuns[0]?.endedBy === "user") return true;
+  if (endedRuns[0] && isEndedByUser(endedRuns[0])) return true;
   const move = history.findLast(({ field, author }) => field === "place" && author.kind === "user");
   return move?.value === "backlog" && !endedRuns.some(({ isStartedByUser, startChange }) => isStartedByUser && startChange !== null && startChange >= move.id);
 }

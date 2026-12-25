@@ -66,8 +66,8 @@ async function place(context: TestContext, { starters = [biscuit], migrations = 
   };
   const cancelByUser = (number: number, run: number) => assert.equal(team.board.cancelRun(key(number), run, clock.now).kind, "cancelled");
   // The run ends as it would by the app or by the bot, without the terminal.
-  const end = (run: number, state: string, by = "app") =>
-    writeIn(path, `update card_run set state = '${state}', ended_by = '${by}', reason = 'example', ended_ms = 1, after_change = (select max(id) from card_change where card = card_run.card), step = 1000 + id where id = ${run}; update delivery set state = 'cancelled', ended_ms = 1 where state = 'waiting' and message in (select id from message where run = ${run})`);
+  const end = (run: number, state: string, by = "app", reason = "example") =>
+    writeIn(path, `update card_run set state = '${state}', ended_by = '${by}', reason = '${reason}', ended_ms = 1, after_change = (select max(id) from card_change where card = card_run.card), step = 1000 + id where id = ${run}; update delivery set state = 'cancelled', ended_ms = 1 where state = 'waiting' and message in (select id from message where run = ${run})`);
   const arrive = (run: number) => writeIn(path, `insert into mark (text, delivery, kind, sending_ms, arrived_ms) select 'm' || delivery.id, delivery.id, 'message', 1, 2 from delivery join message on message.id = delivery.message where message.run = ${run}; update delivery set state = 'arrived', session = bot, mark = 'm' || id, sending_ms = 1, arrived_ms = 2 where message in (select id from message where run = ${run})`);
   const line = (column: "backlog" | "todo" | "doing" | "done") => team.board.cards(1, { place: column }).map(({ number }) => number);
   const runs = () => rowsIn(path, "select card, bot, started_by, state from card_run order by id");
@@ -187,6 +187,19 @@ test("a card that the user put back in Backlog starts by a bot only after the us
   ask(2, { kind: "move", place: "backlog", before: null });
   ask(2, { kind: "move", place: "todo", before: null });
   assert.equal(start(2).kind, "started");
+});
+
+test("a turn that the user stopped, or a wait that the user gave up, leaves the card to the user and isn't a failure", async (context) => {
+  const { create, start, started, startByUser, end } = await place(context);
+  [["interrupted", "stopped"], ["failed", "the user gave up: the limit of the plan"]].forEach(([state = "", reason = ""]) => {
+    const number = create();
+    end(started(number), "failed");
+    end(started(number), "failed");
+    end(started(number), state, "app", reason);
+    assert.equal(start(number).kind, "onlyUserStarts");
+    end(startByUser(number), "done", "bot");
+    assert.equal(start(number).kind, "started");
+  });
 });
 
 test("a run that was open when the user put the card back in Backlog doesn't let a bot start it", async (context) => {
