@@ -82,6 +82,8 @@ export type CardWrite = {
   readonly order: readonly number[] | null;
   readonly changes: readonly NewCardChange[];
   readonly run: { readonly run: number; readonly end: RunEnd } | null;
+  // The card goes back to where it was before a cancelled run.
+  readonly isReturn: boolean;
 };
 
 export type NewCard = Omit<CardWrite["card"], "place" | "isFixed">;

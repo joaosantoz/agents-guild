@@ -99,7 +99,7 @@ function placeOfCall({ place }: Line<"asks">, bot: BotView, known: Known): { rea
   return placeOnCard(place.number, bot, known);
 }
 
-function placeOnCard(number: number, bot: BotView, { team }: Known, stateOn = (card: string) => `Asks you on ${card}`): { readonly state: string } & Pick<Shown, "place" | "placeText"> {
+function placeOnCard(number: number, bot: Pick<BotView, "project">, { team }: Known, stateOn = (card: string) => `Asks you on ${card}`): { readonly state: string } & Pick<Shown, "place" | "placeText"> {
   const prefix = team.projects.find(({ id }) => id === bot.project)?.cardPrefix;
   const card = `${prefix ? `${prefix}-` : ""}${number}`;
   return { state: stateOn(card), place: { kind: "card", project: bot.project, number }, placeText: `Open ${card}` };
@@ -123,8 +123,8 @@ function showWaitedCards({ kind, card: { number, title }, cards }: Line<"waitedC
   return { ...plain, ...place("waits for your confirmation"), tone: "needsYou", text: title, notes: [`A bot moved ${keys} to Done. ${bot.name} receives this card after you confirm it.`] };
 }
 
-function showWaitEnded({ card: { number, title }, reason }: Line<"waitEnded">, bot: BotView, known: Known): Shown {
-  return { ...plain, ...placeOnCard(number, bot, known, (card) => `${card} didn't start`), tone: "error", text: title, notes: [endedWaitText(reason, bot.name)] };
+function showWaitEnded({ card: { number, title }, reason, owner }: Line<"waitEnded">, known: Known): Shown {
+  return { ...plain, ...placeOnCard(number, owner, known, (card) => `${card} didn't start`), tone: "error", text: title, notes: [endedWaitText(reason, owner.name)] };
 }
 
 function showAsks(line: Line<"asks">, bot: BotView, known: Known): Shown {
@@ -205,7 +205,7 @@ function showWaits({ messages, why }: Line<"waits">, bot: BotView): Shown {
   return { ...plain, state: "Waits too long", tone: "stopped", notes: [`${messagesText(messages)} to this bot can't go out: ${why}.`], ...at(bot.address) };
 }
 
-function shownOf(line: InboxLineView, bot: BotView, known: Known): Shown {
+function shownOf(line: Exclude<InboxLineView, { readonly kind: "waitEnded" }>, bot: BotView, known: Known): Shown {
   switch (line.kind) {
     case "asks":
       return showAsks(line, bot, known);
@@ -217,8 +217,6 @@ function shownOf(line: InboxLineView, bot: BotView, known: Known): Shown {
     case "waitedCardRemoved":
     case "confirmDone":
       return showWaitedCards(line, bot, known);
-    case "waitEnded":
-      return showWaitEnded(line, bot, known);
     case "question":
       return showQuestion(line);
     case "off":
@@ -252,9 +250,10 @@ export function shownLines({ lines }: InboxView, known: Known): readonly ShownLi
   const bots = new Map(known.team.bots.map((bot) => [bot.id, bot]));
   const projects = new Map(known.team.projects.map(({ id, name }) => [id, name]));
   return lines.flatMap((line) => {
+    const namesOf = ({ name, project }: Pick<BotView, "name" | "project">) => ({ key: keyOf(line), bot: name, details: `${projects.get(project) ?? ""} · since ${timeText(line.sinceMilliseconds, known.now)}` });
+    if (line.kind === "waitEnded") return [{ ...namesOf(line.owner), ...showWaitEnded(line, known) }];
     const bot = bots.get(line.bot);
-    if (!bot) return [];
-    return [{ key: keyOf(line), bot: bot.name, details: `${projects.get(bot.project) ?? ""} · since ${timeText(line.sinceMilliseconds, known.now)}`, ...shownOf(line, bot, known) }];
+    return bot ? [{ ...namesOf(bot), ...shownOf(line, bot, known) }] : [];
   });
 }
 

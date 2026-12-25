@@ -1,6 +1,7 @@
 import type { CardKey, Place } from "./board.ts";
 
-export type WaitedCard = { readonly number: number; readonly title: string; readonly version: number; readonly isRemoved: boolean; readonly place: Place; readonly lastDone: LastDone | null };
+// `isStartedAgain` is a card in Done that the user started again, and that didn't go yet.
+export type WaitedCard = { readonly number: number; readonly title: string; readonly version: number; readonly isRemoved: boolean; readonly place: Place; readonly isStartedAgain: boolean; readonly lastDone: LastDone | null };
 
 export type LastDone = { readonly change: number; readonly byBot: number | null; readonly isConfirmed: boolean };
 
@@ -16,7 +17,8 @@ export type DoneWrite = { readonly kind: "confirm"; readonly change: number };
 export type WaitingCard = { readonly project: number; readonly number: number; readonly title: string; readonly bot: number; readonly startedAtMilliseconds: number; readonly waitsFor: readonly WaitedCard[] };
 
 // The app or a bot ended the wait, and the user hasn't touched the card after that.
-export type EndedWait = { readonly number: number; readonly title: string; readonly bot: number; readonly reason: string; readonly endedAtMilliseconds: number };
+// `owner` is the bot, which may be removed.
+export type EndedWait = { readonly number: number; readonly title: string; readonly bot: number; readonly reason: string; readonly endedAtMilliseconds: number; readonly owner: { readonly name: string; readonly project: number } };
 
 export interface WaitStore {
   waitsFor(key: CardKey): readonly WaitedCard[];

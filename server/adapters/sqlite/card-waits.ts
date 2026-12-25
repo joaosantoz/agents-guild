@@ -8,7 +8,14 @@ type Row = Readonly<Record<string, SQLOutputValue>>;
 
 const { afterChange, step } = placeInHistory("?1");
 const doneColumns = "last.id as done_change, last.author_bot, exists (select 1 from done_confirmation where done_change = last.id) as is_confirmed";
-const lastMove = "left join card_change as last on last.id = (select max(id) from card_change where card_change.card = card.id and field = 'place') and last.value = 'done'";
+const lastMove = `left join card_change as moved on moved.id = (select max(id) from card_change where card_change.card = card.id and field = 'place')
+  left join done_return on done_return.change = moved.id
+  left join card_change as last on last.id = coalesce(done_return.done_change, moved.id) and last.value = 'done'`;
+// The user started it again, and neither ended that wait nor moved the card after it.
+const isStartedAgain = `exists (
+  select 1 from card_run join run_wait on run_wait.run = card_run.id
+  where card_run.id = (select max(id) from card_run where card_run.card = card.id) and run_wait.let_go_ms is null
+    and card_run.state in ('open', 'interrupted') and card_run.ended_by is not 'user' and run_wait.last_change >= moved.id)`;
 // A card that was removed can't start, so it closes no circle.
 const makesCircle = `exists (
   with recursive ahead (id) as (select ?2 union select card_wait.waits_for from ahead join card_wait on card_wait.card = ahead.id join card on card.id = card_wait.waits_for where card.removed_ms is null)
@@ -19,10 +26,10 @@ const placeOf = (row: Row) => places.find((place) => place === row["place"]) ?? 
 const lastDoneOf = (row: Row): LastDone | null =>
   typeof row["done_change"] === "number" ? { change: row["done_change"], byBot: typeof row["author_bot"] === "number" ? row["author_bot"] : null, isConfirmed: row["is_confirmed"] === 1 } : null;
 
-const waitedCardOf = (row: Row): WaitedCard => ({ number: Number(row["number"]), title: String(row["title"]), version: Number(row["version"]), isRemoved: row["removed_ms"] !== null, place: placeOf(row), lastDone: lastDoneOf(row) });
+const waitedCardOf = (row: Row): WaitedCard => ({ number: Number(row["number"]), title: String(row["title"]), version: Number(row["version"]), isRemoved: row["removed_ms"] !== null, place: placeOf(row), isStartedAgain: row["is_started_again"] === 1, lastDone: lastDoneOf(row) });
 
 export function waitedCardReader(database: DatabaseSync): (card: number) => readonly WaitedCard[] {
-  const query = database.prepare(`select card.number, card.title, card.version, card.place, card.removed_ms, ${doneColumns} from card_wait join card on card.id = card_wait.waits_for ${lastMove} where card_wait.card = ? order by card_wait.id`);
+  const query = database.prepare(`select card.number, card.title, card.version, card.place, card.removed_ms, ${isStartedAgain} as is_started_again, ${doneColumns} from card_wait join card on card.id = card_wait.waits_for ${lastMove} where card_wait.card = ? order by card_wait.id`);
   return (card) => query.all(card).map(waitedCardOf);
 }
 
@@ -46,13 +53,13 @@ export function createWaitStore(database: DatabaseSync, letGo: (of: { readonly w
     endedWaits: () =>
       database
         .prepare(
-          `select card.number, card.title, card_run.bot, card_run.reason, card_run.ended_ms from run_wait join card_run on card_run.id = run_wait.run join card on card.id = card_run.card
+          `select card.number, card.title, card_run.bot, card_run.reason, card_run.ended_ms, bot.name as bot_name, bot.project as bot_project from run_wait join card_run on card_run.id = run_wait.run join card on card.id = card_run.card join bot on bot.id = card_run.bot
           where run_wait.let_go_ms is null and card_run.state = 'interrupted' and card_run.ended_by = 'app' and card.removed_ms is null
             and not exists (select 1 from card_run as later where later.card = card.id and later.id > card_run.id)
             and not exists (select 1 from card_change where card_change.card = card.id and card_change.id > card_run.after_change and card_change.author = 'user') order by card_run.id`,
         )
         .all()
-        .map((row) => ({ number: Number(row["number"]), title: String(row["title"]), bot: Number(row["bot"]), reason: String(row["reason"]), endedAtMilliseconds: Number(row["ended_ms"]) })),
+        .map((row) => ({ number: Number(row["number"]), title: String(row["title"]), bot: Number(row["bot"]), reason: String(row["reason"]), endedAtMilliseconds: Number(row["ended_ms"]), owner: { name: String(row["bot_name"]), project: Number(row["bot_project"]) } })),
 
     change: (key, other, decide, nowMilliseconds) =>
       inTransaction(database, () => {

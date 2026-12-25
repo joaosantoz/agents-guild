@@ -28,6 +28,7 @@ export function endedWaitText(reason: EndedWaitReason, bot: string): string {
 const changedText = (bot: string): string => `The card changed after Start, and ${bot} will receive the text of Start. To send the new one, cancel and start again.`;
 
 function stateText(card: WaitedCardView, botName: Names): string {
+  if (card.state === "missing" && card.place === "done") return "in Done, but started again";
   if (card.state === "missing") return `in ${placeNames[card.place]}`;
   return card.state === "toConfirm" ? `moved to Done by ${botName(card.doneBy)}, waits for your confirmation` : card.state;
 }

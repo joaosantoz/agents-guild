@@ -91,7 +91,7 @@ export const valuesOf = ({ title, details, doneWhen, place, isFixed, priority, k
 
 const textOfValue = (value: Values[keyof Values]): string | null => (value === null ? null : String(value));
 
-export const written = (card: Card, changes: readonly NewCardChange[], parts: Partial<CardWrite>): CardWrite => ({ kind: "write", card: valuesOf(card), approval: "kept", isRemoved: false, order: null, changes, run: null, ...parts });
+export const written = (card: Card, changes: readonly NewCardChange[], parts: Partial<CardWrite>): CardWrite => ({ kind: "write", card: valuesOf(card), approval: "kept", isRemoved: false, order: null, changes, run: null, isReturn: false, ...parts });
 
 export function movedToDone({ card, column }: CardView): CardWrite | null {
   if (card.isFixed || card.place !== "doing") return null;

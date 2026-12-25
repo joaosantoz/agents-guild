@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import type { InboxView } from "../contract/inbox.ts";
 import type { CardWork } from "../contract/work.ts";
 import type { Caller } from "../server/core/ports/board.ts";
 import { announced, createBoardPage } from "../server/core/team/board-page.ts";
 import { type CardRequest, createBoard } from "../server/core/team/board.ts";
 import { createCardWaits } from "../server/core/team/card-waits.ts";
 import { createInboxLines } from "../server/core/team/inbox-lines.ts";
+import { shownLines } from "../web/inbox/lines.ts";
 import { waitLineText, waitText } from "../web/board/wait-text.ts";
 import { reply, started } from "./card-world.ts";
 import { passed, checking } from "./check-world.ts";
@@ -172,7 +174,7 @@ test("the user cancels the wait, and the card keeps its place", async (context) 
   world.waitFor(2, 4);
   world.change(2, { kind: "fix", isFixed: true });
   world.startCard(2);
-  assert.equal(world.read(2).isFixed, true);
+  assert.deepEqual([world.read(2).isFixed, world.rows("select count(*) from card_change where card = 2 and field = 'fixed'").flat()], [true, [1]]);
   const run = world.work(2)?.run ?? 0;
   assert.equal(world.runs().length, 1);
   assert.equal(world.page().cancel(key(2), run).kind, "cancelled");
@@ -188,7 +190,7 @@ test("a card that went and still waits in the queue can be cancelled, and goes b
   world.startCard(2);
   world.change(2, move("backlog"));
   world.change(4, move("done"));
-  assert.deepEqual([world.place(2), world.read(2).isFixed], ["doing", false]);
+  assert.deepEqual([world.place(2), world.read(2).isFixed, world.rows("select author, value from card_change where card = 2 and field = 'fixed' order by id")], ["doing", false, [["user", "true"], ["app", "false"]]]);
   assert.equal(world.page().cancel(key(2), world.work(2)?.run ?? 0).kind, "cancelled");
   assert.deepEqual([world.read(2).isFixed, world.team().board.cards(1, { place: "backlog" }).map(({ number }) => number)], [true, [3, 2]]);
 });
@@ -219,7 +221,7 @@ test("a bot being removed can't receive the card: the Done of the other stays, a
   });
   world.write("update bot set removing_ms = 1 where id = 2; update card_run set bot = 1 where card = 3");
   assert.equal(world.change(4, move("done")), "changed");
-  const line = { kind: "waitEnded", bot: 2, card: { number: 2, title: "Example" }, reason: "botBeingRemoved" };
+  const line = { kind: "waitEnded", bot: 2, card: { number: 2, title: "Example" }, reason: "botBeingRemoved", owner: { name: "biscuit", project: 1 } };
   assert.deepEqual([world.place(4), world.place(2), world.messages(), world.inbox()], ["done", "backlog", [[3, 1]], [line]]);
   world.change(2, { kind: "edit", title: "Other" });
   assert.deepEqual(world.inbox(), []);
@@ -245,6 +247,10 @@ test("a removed bot ends the wait, and the Inbox and the card say it", async (co
   assert.equal(world.team().store.removeBot(2, world.clock.now), "removed");
   const work = world.work(2);
   assert.deepEqual([work?.kind === "waitEnded" && work.reason, world.inbox().map(({ kind }) => kind)], ["botRemoved", ["waitEnded"]]);
+  const lines = world.inbox().map((line) => ({ ...line, sinceMilliseconds: 1 })) as InboxView["lines"];
+  const known = { team: { bots: world.team().store.bots(1), projects: world.team().store.projects() }, rooms: [], now: 1 } as unknown as Parameters<typeof shownLines>[1];
+  const shown = shownLines({ lines, areQuestionsKnown: true, botsWithNameOfUser: [] }, known);
+  assert.deepEqual(shown.map(({ bot, state, notes }) => [bot, state, notes]), [["biscuit", "ONE-2 didn't start", ["biscuit was removed while this card waited. Start it again when it is ready."]]]);
 });
 
 test("a restored copy never starts a card that waited in it", async (context) => {
@@ -338,4 +344,80 @@ test("the column and the card say what is missing, in words", async (context) =>
   assert.deepEqual(shown().slice(0, 3), ["Needs you", "This card needs you", "It waits for ONE-4, removed before the work was done."]);
   world.change(2, { kind: "assign", bot: 1 });
   assert.deepEqual([shown()[0], shown()[2]], ["Didn't start", "The card was given to another bot while it waited, so biscuit doesn't receive it. Start it again when it is ready."]);
+});
+
+test("a card that goes back to Done after a cancelled start is as done as it was before", async (context) => {
+  const world = await waiting(context, 3);
+  world.waitFor(2, 3);
+  world.startCard(2);
+  world.change(3, move("done"), { kind: "bot", bot: 2 });
+  const startAndCancel = () => {
+    world.startCard(3);
+    assert.equal(world.place(3), "doing");
+    assert.equal(world.page().cancel(key(3), world.work(3)?.run ?? 0).kind, "cancelled");
+  };
+  startAndCancel();
+  startAndCancel();
+  assert.deepEqual([world.place(3), world.rows("select id from message where run = 2"), world.line(2)], ["done", [], { kind: "waitsForCards", missing: [], toConfirm: [3] }]);
+  world.confirm(3);
+  assert.equal(world.place(2), "doing");
+  world.waitFor(4, 3);
+  world.startCard(3);
+  world.startCard(4);
+  assert.equal(world.place(4), "backlog");
+  world.page().cancel(key(3), world.work(3)?.run ?? 0);
+  assert.equal(world.place(4), "doing");
+});
+
+test("a card in Done that was started again and waits isn't done, until the user ends that", async (context) => {
+  const world = await waiting(context, 4);
+  world.change(3, move("done"));
+  world.waitFor(3, 4);
+  world.waitFor(2, 3);
+  world.waitFor(2, 4);
+  world.startCard(2);
+  world.startCard(3);
+  const text = waitText(world.page().open(key(2)) ?? assert.fail(), "ONE", names);
+  assert.deepEqual([world.place(3), world.line(2), text?.notes[1]], ["done", { kind: "waitsForCards", missing: [3, 4], toConfirm: [] }, "ONE-3 Example: in Done, but started again"]);
+  world.change(4, move("done"));
+  assert.deepEqual([world.messages(), world.place(3), world.place(2)], [[[3, 2]], "doing", "backlog"]);
+  world.change(3, move("done"));
+  assert.equal(world.place(2), "doing");
+});
+
+test("a cancelled second start of a card in Done lets go the one that waited for it", async (context) => {
+  const world = await waiting(context, 4);
+  world.change(3, move("done"));
+  world.waitFor(3, 4);
+  world.waitFor(2, 3);
+  world.startCard(3);
+  world.startCard(2);
+  assert.equal(world.place(2), "backlog");
+  world.page().cancel(key(3), world.work(3)?.run ?? 0);
+  assert.deepEqual([world.place(3), world.messages()], ["done", [[2, 2]]]);
+});
+
+test("a second start that the app ended still isn't done, and a new move of the user to Done is", async (context) => {
+  const world = await waiting(context, 4);
+  world.change(3, move("done"));
+  world.waitFor(3, 4);
+  world.waitFor(2, 3);
+  world.startCard(3);
+  world.startCard(2);
+  world.write("create trigger broken before insert on message when new.run = 2 begin select raise(abort, 'no'); end");
+  world.change(4, move("done"));
+  assert.deepEqual([world.work(3)?.kind, world.place(2)], ["waitEnded", "backlog"]);
+  world.change(3, move("doing"));
+  world.change(3, move("done"));
+  assert.equal(world.place(2), "doing");
+});
+
+test("a cancelled wait leaves a card free that the user freed after Start", async (context) => {
+  const world = await waiting(context);
+  world.waitFor(2, 3);
+  world.change(2, { kind: "fix", isFixed: true });
+  world.startCard(2);
+  world.change(2, { kind: "fix", isFixed: false });
+  world.page().cancel(key(2), world.work(2)?.run ?? 0);
+  assert.equal(world.read(2).isFixed, false);
 });

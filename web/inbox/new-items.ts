@@ -47,7 +47,7 @@ function idsOf(line: InboxLineView): readonly string[] {
 function itemsOf({ inbox, nameOf }: Seen): Items {
   return new Map(
     inbox.lines.flatMap((line) => {
-      const bot = nameOf(line.bot);
+      const bot = line.kind === "waitEnded" ? line.owner.name : nameOf(line.bot);
       return bot === null ? [] : idsOf(line).map((id) => [id, { line: keyOf(line), bot, what: texts[line.kind] }] as const);
     }),
   );

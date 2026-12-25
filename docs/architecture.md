@@ -1270,14 +1270,15 @@ A confirmation, `confirm-done`, is a row of `done_confirmation` with the number 
 
 **Start with a card missing** has the rules of [any start](#starting-a-card) and saves the run, its text and the approval. It makes no message and leaves the card in its column. `run_wait` keeps the text, and the run stays `open`.
 
-**Only what the user started goes by itself, and only once.** `letGo` looks at the cards that wait at the end of four actions, in the same transaction:
+**Only what the user started goes by itself, and only once.** `letGo` looks at the cards that wait at the end of five actions, in the same transaction:
 
 - the user moves a card to Done
 - a result, or the Check after it, takes a card to Done
 - the user confirms a Done
 - the user takes a card out of the list
+- the user cancels a run, and the card is in Done again
 
-A bot that moves a card to Done starts nothing. When nothing is missing, `letGo` takes the card to the end of Doing, makes its message and writes `let_go_ms`, which keeps it from going again. Several cards go in the order of their column, Doing first, then To do and Backlog. The queue looks at the messages after the transaction.
+A bot that moves a card to Done starts nothing, and the user who starts that card again and cancels didn't confirm it: `done_return` points to the move to Done from before the run. A card in Done that was started again and still waits isn't done either, until the user ends that wait or moves it. When nothing is missing, `letGo` takes the card to the end of Doing, makes its message and writes `let_go_ms`, which keeps it from going again. Several cards go in the order of their column, Doing first, then To do and Backlog. The queue looks at the messages after the transaction.
 
 The bot receives the text that the user saw at Start. If the title, the details or "done when" changed after that, the card says so, and the user has to cancel and start again to send the new text.
 
@@ -1285,7 +1286,7 @@ The bot receives the text that the user saw at Start. If the title, the details 
 | --- | --- |
 | the user moves it to another column, or cancels | the run is cancelled. A move leaves the card in its new place |
 | the user gives it to another bot, or its approval is taken back | the run ends, and the card says why |
-| its bot is removed, or is being removed when nothing is missing | the run ends, and the Inbox says why |
+| its bot is removed, or is being removed when nothing is missing | the run ends, and the Inbox says why, also without the bot |
 | a card of its list is removed | it goes on waiting, and the Inbox has a line until the user takes that card out of the list |
 | a copy of the team is restored | the run is cancelled, as every open run |
 

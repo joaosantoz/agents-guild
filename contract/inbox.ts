@@ -16,7 +16,8 @@ export type InboxLineView =
   | (LineOfBot & { readonly kind: "checkFailed" | "checkNeedsUser"; readonly card: { readonly number: number; readonly title: string } })
   // `cards` are the ones that need the user: removed, or taken to Done by a bot.
   | (LineOfBot & { readonly kind: "waitedCardRemoved" | "confirmDone"; readonly card: { readonly number: number; readonly title: string }; readonly cards: readonly number[] })
-  | (LineOfBot & { readonly kind: "waitEnded"; readonly card: { readonly number: number; readonly title: string }; readonly reason: EndedWaitReason })
+  // The bot may be removed, so `owner` has what the page shows of it.
+  | (LineOfBot & { readonly kind: "waitEnded"; readonly card: { readonly number: number; readonly title: string }; readonly reason: EndedWaitReason; readonly owner: { readonly name: string; readonly project: number } })
   | (LineOfBot & { readonly kind: "question"; readonly address: string; readonly isKnown: boolean })
   | (LineOfBot & { readonly kind: "off"; readonly reason: "terminal closed" | "opened too often" })
   | (LineOfBot & { readonly kind: "oldTerminal"; readonly address: string; readonly createdAtMilliseconds: number })

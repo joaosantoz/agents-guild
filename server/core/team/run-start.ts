@@ -60,7 +60,7 @@ export function decideCancel({ card, column, left }: CancelView): CardWrite | nu
   return written(
     card,
     [...(isMoving ? [{ field: "place", previous: card.place, value: left.place } as const] : []), ...(isFixing ? [{ field: "fixed", previous: "false", value: "true" } as const] : [])],
-    { card: { ...valuesOf(card), place: left.place, isFixed: card.isFixed || left.wasFixed }, order: isMoving ? others.toSpliced(index, 0, card.number) : null },
+    { card: { ...valuesOf(card), place: left.place, isFixed: card.isFixed || left.wasFixed }, order: isMoving ? others.toSpliced(index, 0, card.number) : null, isReturn: isMoving },
   );
 }
 

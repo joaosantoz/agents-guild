@@ -15,7 +15,7 @@ type Common = { readonly bot: number; readonly sinceMilliseconds: number };
 type Ended = Pick<EndedBadly, "delivery" | "room" | "thread" | "message" | "reason" | "text">;
 
 type CardName = Pick<WaitingCard, "number" | "title">;
-type WaitLine = Common & { readonly card: CardName } & ({ readonly kind: "waitedCardRemoved" | "confirmDone"; readonly cards: readonly number[] } | { readonly kind: "waitEnded"; readonly reason: ReturnType<typeof reasonOfEndedWait> });
+type WaitLine = Common & { readonly card: CardName } & ({ readonly kind: "waitedCardRemoved" | "confirmDone"; readonly cards: readonly number[] } | { readonly kind: "waitEnded"; readonly reason: ReturnType<typeof reasonOfEndedWait>; readonly owner: EndedWait["owner"] });
 
 export type InboxLine =
   | (Common & { readonly kind: "asks"; readonly call: number; readonly calls: number; readonly place: UserCall["place"]; readonly paragraph: string })
@@ -113,7 +113,7 @@ function linesOfWaiting({ number, title, bot, startedAtMilliseconds, waitsFor }:
   return toConfirm.length && !missing.length ? [{ kind: "confirmDone", ...line, cards: toConfirm }] : [];
 }
 
-const lineOfEndedWait = ({ number, title, bot, reason, endedAtMilliseconds }: EndedWait): WaitLine => ({ kind: "waitEnded", bot, sinceMilliseconds: endedAtMilliseconds, card: { number, title }, reason: reasonOfEndedWait(reason) });
+const lineOfEndedWait = ({ number, title, bot, reason, endedAtMilliseconds, owner }: EndedWait): WaitLine => ({ kind: "waitEnded", bot, sinceMilliseconds: endedAtMilliseconds, card: { number, title }, reason: reasonOfEndedWait(reason), owner });
 
 const order: Readonly<Record<InboxLine["kind"], number>> = { asks: 0, needsUser: 0, checkFailed: 0, checkNeedsUser: 0, waitedCardRemoved: 0, confirmDone: 0, waitEnded: 0, question: 1, off: 1, oldTerminal: 1, stopped: 1, failed: 2, pair: 2, waits: 2 };
 const rankOf = (line: InboxLine): number => (line.kind === "failed" && line.lastFailureAtMilliseconds !== null ? 1 : order[line.kind]);

@@ -17,9 +17,9 @@ export type WaitResult = { readonly kind: "changed" | "stale"; readonly card: Ca
 
 export type CardWaits = ReturnType<typeof createCardWaits>;
 
-export function stateOfWaited({ isRemoved, place, lastDone }: Pick<WaitedCard, "isRemoved" | "place" | "lastDone">): WaitedState {
+export function stateOfWaited({ isRemoved, place, isStartedAgain, lastDone }: Pick<WaitedCard, "isRemoved" | "place" | "isStartedAgain" | "lastDone">): WaitedState {
   if (isRemoved) return { state: "removed" };
-  if (place !== "done" || lastDone === null) return { state: "missing", place };
+  if (place !== "done" || isStartedAgain || lastDone === null) return { state: "missing", place };
   return lastDone.byBot === null || lastDone.isConfirmed ? { state: "done" } : { state: "toConfirm", doneBy: lastDone.byBot };
 }
 
@@ -40,7 +40,7 @@ export function decideRemove(version: number, view: Pick<WaitView, "version" | "
 export function decideConfirm(version: number, view: DoneView): DoneWrite | ConfirmRefusal {
   if (view.version !== version) return "stale";
   if (view.lastDone === null) return "notDone";
-  return stateOfWaited({ ...view, isRemoved: false }).state === "done" ? "alreadyConfirmed" : { kind: "confirm", change: view.lastDone.change };
+  return stateOfWaited({ ...view, isRemoved: false, isStartedAgain: false }).state === "done" ? "alreadyConfirmed" : { kind: "confirm", change: view.lastDone.change };
 }
 
 const isDone = (card: WaitedCard): boolean => stateOfWaited(card).state === "done";

@@ -164,7 +164,7 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: 
     return Number(run("insert into card_change (card, project, author, author_bot, field, previous, value, reason, created_ms) values (?, ?, ?, ?, ?, ?, ?, ?, ?)", id, project, caller.kind, bot, field, previous, value, reason ?? null, nowMilliseconds).lastInsertRowid);
   }
 
-  function write(id: number, project: number, caller: Author, { card: next, approval, isRemoved, order, changes, run: ended }: CardWrite, nowMilliseconds: number): void {
+  function write(id: number, project: number, caller: Author, { card: next, approval, isRemoved, order, changes, run: ended, isReturn }: CardWrite, nowMilliseconds: number): void {
     const last = changes.map((change) => addChange(id, project, caller, change, nowMilliseconds)).at(-1) ?? null;
     run(
       "update card set title = ?, details = ?, done_when = ?, place = ?, is_fixed = ?, priority = ?, kind = ?, bot = ?, version = version + 1, removed_ms = ? where id = ?",
@@ -175,7 +175,15 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: 
     if (ended) endRun(ended.run, ended.end, nowMilliseconds);
     const place = database.prepare("update card set position = ?1 where project = ?2 and number = ?3 and position <> ?1");
     order?.forEach((number, index) => place.run(index + 1, project, number));
-    if (next.place === "done" && caller.kind !== "bot") letGo({ waited: id }, nowMilliseconds);
+    if (isReturn && next.place === "done") {
+      run(
+        `insert into done_return (change, done_change)
+        select max(id), (select max(done.id) from card_change as done where done.card = ?1 and done.field = 'place' and done.value = 'done' and done.id < max(card_change.id) and not exists (select 1 from done_return where change = done.id))
+        from card_change where card = ?1 and field = 'place'`,
+        id,
+      );
+    }
+    if (next.place === "done") letGo({ waited: id }, nowMilliseconds);
   }
 
   const rowOfRun = (id: number) => one(`select ${cardColumns} from ${cardTables} join card_run on card_run.card = card.id where card_run.id = ? and card.removed_ms is null`, id);
@@ -362,6 +370,7 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: 
         endRun(id, runCancelledByUser, nowMilliseconds);
         const decision = decide({ ...view, left: { place, before: numberOrNull(next?.["number"]), wasFixed: saved.wasFixed } });
         if (decision) write(Number(row["id"]), key.project, { kind: "user" }, decision, nowMilliseconds);
+        if (!decision) letGo({ waited: Number(row["id"]) }, nowMilliseconds);
         return { kind: "cancelled", card: card(key) };
       }),
 

@@ -54,7 +54,7 @@ export function saveRun(database: DatabaseSync, card: number, { request, bot, ch
   const insert = (sql: string, ...values: readonly (string | number | null)[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
   const run = insert(
     "insert into card_run (card, project, bot, card_version, request, left_place, left_position, was_fixed, started_ms, check_at_start) select id, project, ?, version, ?, ?, ?, ?, ?, ? from card where id = ?",
-    bot, request, left.place, left.position, Number(left.isFixed), nowMilliseconds, check, card,
+    bot, request, left.place, left.position, Number(left.isFixed && !waits), nowMilliseconds, check, card,
   );
   if (waits) insert("insert into run_wait (run, text, last_change, started_ms) values (?, ?, (select max(id) from card_change where card = ?), ?)", run, text, card, nowMilliseconds);
   if (!waits) saveRunMessage(database, { run, part: "card", text }, nowMilliseconds);
