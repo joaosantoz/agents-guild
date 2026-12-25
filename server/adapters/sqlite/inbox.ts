@@ -72,9 +72,10 @@ export function createInboxStore(database: DatabaseSync, longestWaitMilliseconds
 
     repeat: (delivery, nowMilliseconds) =>
       inTransaction(database, () => {
-        const row = one("select delivery.*, bot.removed_ms, bot.removing_ms from delivery join bot on bot.id = delivery.bot where delivery.id = ?", delivery);
+        const row = one("select delivery.*, message.run, bot.removed_ms, bot.removing_ms from delivery join message on message.id = delivery.message join bot on bot.id = delivery.bot where delivery.id = ?", delivery);
         if (!row) return { kind: "notFound" };
         if (row["room"] !== null) return { kind: "inRoom" };
+        if (row["run"] !== null) return { kind: "ofRun" };
         if (!hasFailed(row)) return { kind: "notEnded" };
         if (row["repeated_as"] !== null) return { kind: "sent", message: Number(row["repeated_as"]) };
         if (row["removed_ms"] !== null || row["removing_ms"] !== null) return { kind: "botRemoved" };
