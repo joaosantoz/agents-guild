@@ -536,6 +536,21 @@ test("the usage shows gray shapes until it is read, and follows the width of its
   expect(await sideways()).toBeLessThanOrEqual(0);
 });
 
+const noteOfMaple = (id: number, isRemoved: boolean) => ({ id, text: `note ${id}`, author: { kind: "bot", name: "maple", isRemoved }, isDecision: false, createdAtMilliseconds: Date.now() });
+
+test("only a note of a bot that is still there has a picture, also when a removed one had its name", async ({ page, team }) => {
+  const project = await team.project("website", "WEB");
+  await team.bot(project, "maple");
+  await page.route(/\/api\/notes\//, (route) => route.fulfill({ json: { notes: [noteOfMaple(2, false), noteOfMaple(1, true)], left: 0 } }));
+  await team.open();
+  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  const notes = page.getByRole("list", { name: "Notes of the project" }).getByRole("listitem");
+  await expect(notes).toHaveCount(2);
+  await expect(notes.nth(0).locator(".picture")).toHaveCount(1);
+  await expect(notes.nth(1)).toContainText("maple (removed)");
+  await expect(notes.nth(1).locator(".picture")).toHaveCount(0);
+});
+
 test("the list of # writes the key of a card, and the button to send stays in its place", async ({ page, team }) => {
   const project = await team.project("website", "WEB");
   await team.bot(project, "maple");
