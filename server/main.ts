@@ -16,6 +16,7 @@ import { createFiles } from "./adapters/files/files.ts";
 import { createFolders } from "./adapters/files/folders.ts";
 import { createWorktrees } from "./adapters/git/worktrees.ts";
 import { createTerminals } from "./adapters/hc/terminals.ts";
+import { createMacAwake } from "./adapters/macos/awake.ts";
 import { createProcesses } from "./adapters/ps/processes.ts";
 import { TeamDatabaseError } from "./adapters/sqlite/files.ts";
 import { openTeam, type OpenTeam } from "./adapters/sqlite/team.ts";
@@ -23,6 +24,8 @@ import { configurationAt, defaultConfigurationPath, explainAndExit, StartError, 
 import { followAgents } from "./core/agents/live.ts";
 import { createChanges } from "./core/tasks/changes.ts";
 import { createTasks } from "./core/tasks/tasks.ts";
+import { needsAwake, type TeamWork } from "./core/team/awake-reason.ts";
+import { createKeepAwake, type KeepAwake } from "./core/team/keep-awake.ts";
 import { type BackgroundFollower, followBackground } from "./core/team/background.ts";
 import { createBotStarts } from "./core/team/bot-starts.ts";
 import { announced, createBoardPage } from "./core/team/board-page.ts";
@@ -287,6 +290,24 @@ function createTeam({ folder, team, teamCommand, permissionReaders, checkRunner,
   };
 }
 
+const never = (because: "turnedOff" | "otherSystem"): KeepAwake => ({ view: () => ({ kind: "off", because }), start: nothing, stop: nothing });
+
+const awakeProblems = {
+  requestFailed: "The system didn't accept the request to stay awake, and the server tries again.",
+  workNotRead: "The server couldn't see if the team works, so it doesn't ask the system to stay awake.",
+};
+
+export function keepAwakeOf(isWanted: boolean, needed: () => boolean, onChange: () => void, platform: NodeJS.Platform = process.platform): KeepAwake {
+  if (platform !== "darwin") return never("otherSystem");
+  if (!isWanted) return never("turnedOff");
+  return createKeepAwake({ system: createMacAwake({ server: process.pid }), needsAwake: needed, now: Date.now, after, onChange, onProblem: (problem) => writeLog(awakeProblems[problem]) });
+}
+
+function workOf({ board }: OpenTeam, { live, queue, limitQuestions, wake }: RunningTeam): TeamWork {
+  const { pause, bots: queues, limits } = queue.view();
+  return { isPaused: pause !== null, bots: live.bots(), queues, limits, runsCheck: board.runningChecks().length > 0, awakeSinceMilliseconds: wake.since(), willCloseQuestion: limitQuestions.willClose };
+}
+
 async function start(path: string, development: Development | null): Promise<void> {
   const configuration = await configurationAt(path);
   const configured = agentsOf(configuration.agents);
@@ -297,7 +318,7 @@ async function start(path: string, development: Development | null): Promise<voi
   const access = createAccess(configuration.allowedOrigins, development?.token);
   const readState = () => {
     const seen = readTeam?.() ?? null;
-    return applicationStateOf(liveAgents, liveWorkspaces, seen, boardPage?.revision(), roomsPage?.summaries(), notesPage?.revision(), readInbox?.(seen?.kind === "ready" ? seen : null), usage?.revision());
+    return applicationStateOf(liveAgents, liveWorkspaces, seen, boardPage?.revision(), roomsPage?.summaries(), notesPage?.revision(), readInbox?.(seen?.kind === "ready" ? seen : null), usage?.revision(), awake?.view());
   };
   const source = createStateSource({ read: readState, after });
   const terminals = createTerminals({ command: configuration.hc, environment: process.env });
@@ -338,6 +359,7 @@ async function start(path: string, development: Development | null): Promise<voi
   const hook = configuration.team?.answersPermissions ? permissionHookOf(configuration.team.folder) : null;
   const programs = programsOf(configured, hook);
   const runningTeam = configuration.team && team && checkWorktrees && createTeam({ permissionReaders: permissionReadersOf(configured, hook), checkRunner, checkWorktrees, folder: configuration.team.folder, team, teamCommand, terminals, agents, programs, menus, live: shownTerminals, messages, isConnected: () => isConnected(), onChange: source.changed });
+  const awake = team && runningTeam && configuration.team && keepAwakeOf(configuration.team.keepsAwake, () => needsAwake(workOf(team, runningTeam), Date.now()), source.changed);
   const restores = team && runningTeam && createTeamRestores({ store: team.restores, onChange: runningTeam.queue.changed, now: Date.now });
   const inbox = team && runningTeam && createInbox({ store: team.inbox, onChange: runningTeam.queue.changed, now: Date.now });
   const user = configuration.team?.user ?? null;
@@ -433,7 +455,10 @@ async function start(path: string, development: Development | null): Promise<voi
   longWaits = runningTeam?.followLongWaits() ?? null;
   dailyCopy = team && followDailyCopy({ copy: team.store.copyDaily, lastGoodCopy: team.store.lastGoodCopy, now: Date.now, after, tell: (notice) => console.error(textOf(notice)), onChange: source.changed });
 
+  awake?.start();
+
   const stop = async () => {
+    awake?.stop();
     longWaits?.stop();
     search?.stop();
     usageReader?.stop();

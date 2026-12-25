@@ -36,6 +36,9 @@ export type WorkspaceView = {
   readonly mayBeWorking: readonly AgentReference[];
 };
 
+// If the server asks the system not to sleep while the team works, and why not. `failed` is the request that the system refused, and the server tries again.
+export type AwakeView = { readonly kind: "on" } | { readonly kind: "off"; readonly because: "notNeeded" | "lowBattery" | "failed" | "turnedOff" | "otherSystem" };
+
 export type ApplicationState = {
   readonly terminals: "connected" | "reconnecting";
   readonly coder: { readonly kind: "off" } | { readonly kind: "checking" } | { readonly kind: "ready" } | { readonly kind: "unavailable"; readonly instruction: string };
@@ -47,4 +50,6 @@ export type ApplicationState = {
   readonly usage: string | null;
   readonly inbox: InboxView | null;
   readonly rooms: readonly RoomView[] | null;
+  // Null without a team.
+  readonly awake: AwakeView | null;
 };
