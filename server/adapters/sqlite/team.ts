@@ -7,6 +7,7 @@ import type { BoardStore } from "../../core/ports/board.ts";
 import type { InboxStore } from "../../core/ports/inbox.ts";
 import type { BoardPageStore } from "../../core/ports/board-page.ts";
 import type { QueueStore } from "../../core/ports/deliveries.ts";
+import type { LaterTextStore } from "../../core/ports/later-texts.ts";
 import type { RoomStore, TeamRules } from "../../core/ports/rooms.ts";
 import type { RoomsPageStore } from "../../core/ports/rooms-page.ts";
 import type { RoomTurnsStore } from "../../core/ports/room-turns.ts";
@@ -23,6 +24,7 @@ import { createDeliveries } from "./deliveries.ts";
 import { byteAt, entryAt, messageOf, preparePrivateFile, preparePrivateFolder, TeamDatabaseError } from "./files.ts";
 import { migrate, readMigrations, versionOf, type Migration } from "./migrations.ts";
 import { createInboxStore } from "./inbox.ts";
+import { endAllWaits } from "./later-texts.ts";
 import { createNoteStore } from "./notes.ts";
 import { becomeOwner } from "./owner.ts";
 import { keepingFailed } from "./room-queue.ts";
@@ -53,6 +55,7 @@ export type OpenTeam = {
   readonly rooms: RoomStore;
   readonly roomsPage: RoomsPageStore;
   readonly roomTurns: RoomTurnsStore;
+  readonly laterTexts: LaterTextStore;
   readonly oldTeams: readonly OldTeam[];
   readonly restores: RestoreStore;
   readonly notes: NoteStore;
@@ -140,6 +143,7 @@ function startCopy(database: DatabaseSync, folder: string, nowMilliseconds: numb
     database.prepare("update delivery set state = 'cancelled', reason = 'restored from a copy, may have been sent', ended_ms = ? where state = 'waiting' or (ended_ms is null and message in (select id from message where run is not null))").run(nowMilliseconds);
     database.exec("update delivery set state = 'unconfirmed', reason = 'restored from a copy' where state = 'sending'");
     database.prepare("update session set ended_ms = ? where ended_ms is null").run(nowMilliseconds);
+    endAllWaits(database, nowMilliseconds);
     database.prepare("update team set id = ?, is_copy = 0").run(randomUUID());
     saveFolder(database, folder);
   });
@@ -196,6 +200,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       rooms: createRooms(database, deliveries, rules.rooms),
       roomsPage: createRoomsPageStore(database),
       roomTurns: deliveries.roomTurns,
+      laterTexts: deliveries.laterTexts,
       oldTeams: oldTeamsOf(database),
       restores: createRestoreStore(database, deliveries.rooms),
       notes: createNoteStore(database),

@@ -24,11 +24,15 @@ async function madeUpApi(teamCommand, answerTo) {
   const held = new Set();
   const seen = [];
   const textOf = (content) => (typeof content === "string" ? content : content.map(({ text = "" }) => text).join("\n"));
+  // answerTo gives a text, or the block of a tool, or null for an answer that fails.
   const plain = (text) => ({ start: { type: "text", text: "" }, delta: { type: "text_delta", text }, reason: "end_turn" });
-  const blockFor = ({ messages, tools = [] }) => {
+  const blockFor = async ({ messages, tools = [] }) => {
     const { content } = messages.findLast(({ role }) => role === "user");
-    if (answerTo && tools.length) return plain(answerTo(textOf(content)));
     const hasResult = Array.isArray(content) && content.some(({ type }) => type === "tool_result");
+    if (answerTo && tools.length) {
+      const answer = await answerTo(textOf(content), hasResult);
+      return typeof answer === "string" ? plain(answer) : answer;
+    }
     const [, to, text] = /ask (ant|bay) (\S+)/.exec(textOf(content)) ?? [];
     if (hasResult || !to || !tools.some(({ name }) => name === "Bash")) return plain("made-up answer");
     const answer = text.startsWith("question") ? `ask ${to === "bay" ? "ant" : "bay"} ${text.replace("question", "reply")}` : text;
@@ -42,7 +46,10 @@ async function madeUpApi(teamCommand, answerTo) {
     seen.push(last);
     const word = [...held].find((each) => last.includes(each));
     while (word && held.has(word) && !response.destroyed) await pause(50);
-    const { start, delta, reason } = blockFor(body);
+    const block = await blockFor(body);
+    if (response.destroyed) return;
+    if (!block) return response.writeHead(400, { "content-type": "application/json" }).end('{"type":"error","error":{"type":"invalid_request_error","message":"made-up failure"}}');
+    const { start, delta, reason } = block;
     const message = { id: `msg_${randomUUID()}`, type: "message", role: "assistant", model: body.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } };
     const events = [["message_start", { message }], ["content_block_start", { index: 0, content_block: start }], ["content_block_delta", { index: 0, delta }], ["content_block_stop", { index: 0 }], ["message_delta", { delta: { stop_reason: reason, stop_sequence: null }, usage: { output_tokens: 1 } }], ["message_stop", {}]];
     response.writeHead(200, { "content-type": "text/event-stream" });
@@ -51,20 +58,20 @@ async function madeUpApi(teamCommand, answerTo) {
   return { port: await listen(server), held, seen, close: () => (server.close(), server.closeAllConnections()) };
 }
 
-export async function openWorld(hc, names, answerTo = null) {
+export async function openWorld(hc, names, answerTo = null, { user, allow = [] } = {}) {
   const session = privateSession(hc);
   const { root } = session;
   const api = await madeUpApi(`${root}/team/bin/team`, answerTo);
   [...names, "bin", "home/.claude"].forEach((name) => mkdirSync(`${root}/${name}`));
   const trusted = { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true };
   writeFileSync(`${root}/home/.claude.json`, JSON.stringify({ hasCompletedOnboarding: true, theme: "dark", customApiKeyResponses: { approved: [key.slice(-20)], rejected: [] }, projects: Object.fromEntries(names.map((name) => [`${root}/${name}`, trusted])) }));
-  writeFileSync(`${root}/home/.claude/settings.json`, JSON.stringify({ permissions: { allow: [`Bash(${root}/team/bin/team message:*)`] } }));
+  writeFileSync(`${root}/home/.claude/settings.json`, JSON.stringify({ permissions: { disableAutoMode: "disable", allow: [`Bash(${root}/team/bin/team message:*)`, ...allow] } }));
   writeFileSync(`${root}/bin/claude`, `#!/bin/sh\nexport ANTHROPIC_API_KEY=${key} ANTHROPIC_BASE_URL=http://127.0.0.1:${api.port} CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 DISABLE_AUTOUPDATER=1\nexec '${claude}' "$@"\n`);
   chmodSync(`${root}/bin/claude`, 0o700);
   const free = createServer();
   const port = await listen(free);
   free.close();
-  writeFileSync(`${root}/config.json`, JSON.stringify({ port, hc, agents: { claude: [`${root}/bin/claude`] }, team: { folder: `${root}/team` } }));
+  writeFileSync(`${root}/config.json`, JSON.stringify({ port, hc, agents: { claude: [`${root}/bin/claude`] }, team: { folder: `${root}/team`, ...(user && { user }) } }));
 
   const rows = (sql) => {
     const database = new DatabaseSync(`${root}/team/team.db`, { readOnly: true });

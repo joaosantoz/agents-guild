@@ -8,8 +8,11 @@ import { openTeam, type OpenTeam } from "../server/adapters/sqlite/team.ts";
 import { type Address, formatAddress } from "../server/core/ports/address.ts";
 import { type Conversations, type Entry, marksIn } from "../server/core/ports/conversations.ts";
 import type { ReportedStatus, SendReport, Session, Terminal } from "../server/core/ports/terminals.ts";
+import type { BackgroundView } from "../server/core/team/background.ts";
 import { createDelivering, type Delivering, type DeliveringOptions } from "../server/core/team/delivering.ts";
 import { createRoomLoop, type RoomLoop } from "../server/core/team/room-loop.ts";
+import type { TeamRules } from "../server/core/ports/rooms.ts";
+import { followLaterTexts, type LaterTexts } from "../server/core/team/later-texts.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { labelsOf } from "../server/core/team/rules.ts";
 import { followLongWaits, type LongWaits } from "../server/core/team/long-waits.ts";
@@ -47,7 +50,7 @@ class TypingTerminals extends FakeTerminals {
   }
 }
 
-export async function deliveringWorld(context: TestContext, names: readonly string[] = ["ant", "bay", "cod"]) {
+export async function deliveringWorld(context: TestContext, names: readonly string[] = ["ant", "bay", "cod"], rules: TeamRules = deliveryRules) {
   const folder = temporaryFolder(context);
   const clock = { now: 1_000_000_000 };
   const terminals = new TypingTerminals();
@@ -66,10 +69,16 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   let actions: TeamQueue | null = null;
   let followWaits: (() => LongWaits) | null = null;
   let roomLoop: RoomLoop | null = null;
+  let laterTexts: LaterTexts | null = null;
   const link = { isConnected: true };
   const resting = { cached: new Set<number>(), look: async (bot: number): Promise<boolean> => resting.cached.has(bot) };
   const isAtRest = (bot: number) => resting.cached.has(bot);
   const ended = { bots: new Set<number>(), asked: 0, look: async (bot: number): Promise<boolean> => ended.bots.has(bot) };
+  const works = { running: new Map<number, readonly string[] | null>() };
+  const viewOf = (bot: number): BackgroundView => {
+    const keys = works.running.get(bot);
+    return keys === null ? { kind: "notKnown" } : { kind: "known", total: 0, works: [], keys: keys ?? [] };
+  };
   const released: string[] = [];
   let changes = 0;
   let runs = 0;
@@ -113,7 +122,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   };
 
   async function start(): Promise<void> {
-    team = await openTeam({ rules: deliveryRules, folder: join(folder, "team"), now: () => clock.now });
+    team = await openTeam({ rules, folder: join(folder, "team"), now: () => clock.now });
     const { id, store, sessions, queue } = team;
     const agent = createClaude(["claude"]);
     const folders = { ...createFolders(), digestOf: async (place: string) => files.digestOf(place) };
@@ -144,6 +153,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
       after,
     });
     const { changed: queueChanged } = actions;
+    laterTexts = followLaterTexts({ store: team.laterTexts, sessions, programs, background: { viewOf, isAtRest }, terminals: () => terminals.live(), isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`later ${bot} ${error instanceof Error ? error.message : String(error)}`) });
     followWaits = () => followLongWaits({ sight, sessions, queue, terminals: () => terminals.live(), isConnected: () => link.isConnected, hasEnded: (bot) => {
       ended.asked += 1;
       return ended.look(bot);
@@ -152,6 +162,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
 
   async function stop(): Promise<void> {
     roomLoop?.stop();
+    laterTexts?.stop();
     await loop().stop();
     timers.clear();
     await opened().close();
@@ -191,6 +202,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
       await settle();
     },
     roomClock: () => (roomLoop ?? assert.fail()).clock(),
+    works, followLater: () => (laterTexts ?? assert.fail()).start(),
     link, followWaits: () => (followWaits ?? assert.fail())(), team: opened, loop, released, changes: () => changes, lates: () => lates, queue: () => actions ?? assert.fail(), talk: (bot: number) => talk(placeOf(bot)),
     lookAtAll: async () => {
       loop().lookAtAll();
