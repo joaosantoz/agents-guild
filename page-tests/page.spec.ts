@@ -424,7 +424,7 @@ test("a card is started with one message, asks the user, goes on with the answer
   await expect(dialog.getByRole("listitem").filter({ hasText: "maple gave a result: done" })).toContainText("It is white now.");
   await work.getByRole("button", { name: "Conversation" }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(conversationOf(page, "maple")).toBeVisible();
+  await expect(conversationOf(page, "maple").getByRole("article").filter({ hasText: "The door too" })).toBeInViewport();
 });
 
 test("a field in use stays in its place while the work of the card changes, and an answer to an earlier question isn't lost", async ({ page, team }) => {

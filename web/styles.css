@@ -946,8 +946,17 @@ button.card {
 }
 
 .work label,
-.work .actions {
+.opened .work .actions {
   margin-top: 10px;
+}
+
+.opened .work .actions {
+  justify-content: flex-start;
+}
+
+.work h3 + .situation:not(:has(> [role="status"]:empty)),
+.work .receives {
+  margin-top: 4px;
 }
 
 .work .actions:empty {

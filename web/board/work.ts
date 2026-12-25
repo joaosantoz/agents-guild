@@ -106,18 +106,19 @@ export function obstacleOf({ bot: id }: Pick<CardDetailsView, "bot">, bot: BotVi
 }
 
 // What a start does besides sending the card. The warning is about a text that changed after somebody approved it.
-export function startNotes({ approval, isFixed }: Pick<CardDetailsView, "approval" | "isFixed">, step: Step, name: string): { readonly warning: string | null; readonly notes: readonly string[] } {
-  const first: Readonly<Record<Step, readonly string[]>> = {
-    Start: [`${name} receives this card, and begins when it is free.`],
-    "Try again": [`Try again sends the card to ${name} with this text. A comment that you add before goes too.`],
-    "Send back": [],
+export function startNotes({ approval, isFixed }: Pick<CardDetailsView, "approval" | "isFixed">, step: Step, name: string): { readonly first: string | null; readonly warning: string | null; readonly notes: readonly string[] } {
+  const first: Readonly<Record<Step, string | null>> = {
+    Start: `${name} receives this card, and begins when it is free.`,
+    "Try again": `Try again sends the card to ${name} with this text. A comment that you add before goes too.`,
+    "Send back": null,
   };
   const changed = [...new Set((approval?.changedSince ?? []).map(({ field }) => fieldNames[field]).filter((field) => field !== undefined))];
   const [them, are] = changed.length === 1 && changed[0] !== fieldNames.details ? ["it", "it is"] : ["them", "they are"];
   const isApproved = approval?.author.kind === "user" && !approval.changedSince.length;
   return {
+    first: first[step],
     warning: changed.length ? `The ${listed(changed)} changed after this card was approved. Read ${them} below: ${step} approves ${them} as ${are} now.` : null,
-    notes: [...first[step], ...(isApproved || changed.length ? [] : [`${step} also approves the texts below.`]), ...(isFixed ? [`This card is fixed. ${step} lets it move, because it goes to Doing.`] : [])],
+    notes: [...(isApproved || changed.length ? [] : [`${step} also approves the texts below.`]), ...(isFixed ? [`This card is fixed. ${step} lets it move, because it goes to Doing.`] : [])],
   };
 }
 

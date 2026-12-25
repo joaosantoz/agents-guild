@@ -150,8 +150,9 @@ onUpdated(() => {
         <textarea ref="missingField" :value="card.missing" :disabled="isLocked" rows="3" aria-describedby="work-missing" @input="model.writeMissing(($event.target as HTMLTextAreaElement).value)"></textarea>
       </label>
       <p v-if="nextStep === 'Send back'" id="work-missing" class="details">{{ bot?.name }} receives this with the card and its result.</p>
+      <p v-if="before.first" :class="nextStep === 'Start' ? 'receives' : 'details'">{{ before.first }}</p>
       <p v-if="before.warning" class="problem">{{ before.warning }}</p>
-      <p v-for="(note, index) in before.notes" :key="note" :class="{ details: index || nextStep !== 'Start' }">{{ note }}</p>
+      <p v-for="note in before.notes" :key="note" class="details">{{ note }}</p>
       <p v-if="needsReading" class="problem">The text changed while the card was open. <button type="button" @click="model.markRead()">I read it</button></p>
       <p v-if="newComments.length" class="problem">
         {{ newCommentsText(newComments.length) }}

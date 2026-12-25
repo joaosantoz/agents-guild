@@ -10,11 +10,11 @@ import { changeBotText, lineText, obstacleOf, removalText, startNotes, statusOf,
 
 const minute = 60_000;
 const now = new Date(2026, 4, 6, 14, 32).getTime();
-const by = { run: 3, bot: { id: 1, name: "maple", isRemoved: false } } as const;
+const by = { run: 3, delivery: 9, bot: { id: 1, name: "maple", isRemoved: false } } as const;
 const works = [{ kind: "command", name: "npm test", startedAtMilliseconds: now - 2 * minute }, { kind: "subagent", name: null, startedAtMilliseconds: now - minute }] as const;
 const ended = { endedAtMilliseconds: now } as const;
 const asks = { ...by, kind: "needsUser", sinceMilliseconds: now, question: 5, text: "Red?", hasNewerResult: false } as const;
-const waits = { ...by, kind: "waitsForBot", delivery: 9, canCancel: true } as const;
+const waits = { ...by, kind: "waitsForBot", canCancel: true } as const;
 const working = { ...by, kind: "working", sinceMilliseconds: now - 12 * minute } as const;
 const finished = { ...by, kind: "done", result: "It works", ...ended } as const;
 const failed = { ...by, kind: "failed", reason: "the agent ended", ...ended } as const;
@@ -42,9 +42,9 @@ test("the line of a card in its column says each state, and nothing before a run
 test("the section says who works, since when, what the bot wrote and what happens next", () => {
   assert.deepEqual(shown(working), ["maple is working", "12 min", null, "What changes on the card now doesn't reach maple in this run."]);
   assert.deepEqual(statusOf(waits, { kind: "inAnotherTurn" }, now).notes, ["The bot hasn't finished an earlier message.", "What changes on the card now doesn't reach maple in this run."]);
-  assert.deepEqual(statusOf({ ...by, kind: "answerWaits", delivery: 9 }, { kind: "botOff" }, now).notes, ["The bot is off."]);
-  assert.deepEqual(shown({ ...by, kind: "reminderWaits", delivery: 9 }), ["Waits for the result", null, null, "The app asks maple for it when the bot is free."]);
-  assert.deepEqual(shown({ ...by, kind: "notConfirmed", delivery: 9, message: "answer" }).at(-1), "maple may not have received your answer. Solve it in the Inbox.");
+  assert.deepEqual(statusOf({ ...by, kind: "answerWaits" }, { kind: "botOff" }, now).notes, ["The bot is off."]);
+  assert.deepEqual(shown({ ...by, kind: "reminderWaits" }), ["Waits for the result", null, null, "The app asks maple for it when the bot is free."]);
+  assert.deepEqual(shown({ ...by, kind: "notConfirmed", message: "answer" }).at(-1), "maple may not have received your answer. Solve it in the Inbox.");
   assert.deepEqual(shown(asks), ["maple needs you", "since 2:32 PM", "Red?"]);
   assert.match(String(shown({ ...asks, text: null })[2]), /^maple ended its turn twice without saying the result/);
   assert.deepEqual([shown(finished), shown({ ...finished, kind: "notFinished" }), shown(failed), shown(removed)], [["Done by maple", "2:32 PM", "It works"], ["maple didn't finish", "2:32 PM", "It works"], ["Failed", "2:32 PM", "the agent ended"], ["Interrupted", "2:32 PM", null]]);
@@ -69,10 +69,10 @@ test("a card without a bot that can receive it says so and what to do", () => {
 
 test("before a start, the section says what it approves and that a fixed card moves", () => {
   const receives = "maple receives this card, and begins when it is free.";
-  assert.deepEqual(startNotes(card(), "Start", "maple"), { warning: null, notes: [receives, "Start also approves the texts below."] });
-  assert.deepEqual(startNotes(card({ approval: approval("bot") }), "Start", "maple").notes.length, 2);
-  assert.deepEqual(startNotes(card({ approval: approval("user"), isFixed: true }), "Start", "maple"), { warning: null, notes: [receives, "This card is fixed. Start lets it move, because it goes to Doing."] });
-  assert.deepEqual(startNotes(card({ approval: approval("user", "details", "details") }), "Start", "maple"), { warning: "The details changed after this card was approved. Read them below: Start approves them as they are now.", notes: [receives] });
+  assert.deepEqual(startNotes(card(), "Start", "maple"), { first: receives, warning: null, notes: ["Start also approves the texts below."] });
+  assert.deepEqual(startNotes(card({ approval: approval("bot") }), "Start", "maple").notes.length, 1);
+  assert.deepEqual(startNotes(card({ approval: approval("user"), isFixed: true }), "Start", "maple"), { first: receives, warning: null, notes: ["This card is fixed. Start lets it move, because it goes to Doing."] });
+  assert.deepEqual(startNotes(card({ approval: approval("user", "details", "details") }), "Start", "maple"), { first: receives, warning: "The details changed after this card was approved. Read them below: Start approves them as they are now.", notes: [] });
   assert.equal(startNotes(card({ approval: approval("user", "title") }), "Try again", "maple").warning, "The title changed after this card was approved. Read it below: Try again approves it as it is now.");
   assert.equal(startNotes(card({ approval: approval("user", "title", "details", "done_when") }), "Send back", "maple").warning, 'The title, details and "done when" changed after this card was approved. Read them below: Send back approves them as they are now.');
 });
