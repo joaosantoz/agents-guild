@@ -388,7 +388,7 @@ test("the Inbox gives the thread of a question and of a failed call, with one li
   assert.deepEqual([first?.place, second?.place].map((place) => place?.kind === "room" && [place.room, place.thread, place.message]), [[1, 2, numberOf("@zoe in the thread?")], [1, undefined, numberOf("@zoe in the room?")]]);
   assert.ok(second && !("thread" in second.place));
   const pebble = { id: 3, project: 1, name: "pebble", agent: "claude", folder: "/t", state: { kind: "ready" }, address: "t3", oldTerminal: null } as unknown as LiveBot;
-  const lines = () => linesOf({ team: { bots: [pebble], queue: { bots: [] } }, calls: team().inbox.calls(), runQuestions: [], pendingChecks: [], troubles: team().inbox.troubles(1), questions: [], areQuestionsKnown: true, shown: ({ paragraph }) => paragraph });
+  const lines = () => linesOf({ team: { bots: [pebble], queue: { bots: [] } }, calls: team().inbox.calls(), runQuestions: [], pendingChecks: [], waiting: [], endedWaits: [], troubles: team().inbox.troubles(1), questions: [], areQuestionsKnown: true, shown: ({ paragraph }) => paragraph });
   assert.equal(lines().length, 2);
   assert.equal(team().inbox.closeCall(first?.id ?? 0, 1), "closed");
   assert.deepEqual(team().inbox.calls().map(({ id }) => id), [second.id]);

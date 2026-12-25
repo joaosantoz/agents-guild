@@ -1,4 +1,4 @@
-import { type CardAuthor, type CardChangeView, type CardPlace, closedQuestion, leftBeforeCheck, startedAgain } from "../../contract/board.ts";
+import { approvalTakenWhileWaiting, botChangedWhileWaiting, type CardAuthor, type CardChangeView, type CardPlace, closedQuestion, leftBeforeCheck, startedAgain } from "../../contract/board.ts";
 import { mostCheckFailures } from "../../contract/checks.ts";
 
 export type Names = (bot: number) => string;
@@ -38,7 +38,7 @@ const actions: Readonly<Record<CardChangeView["field"], (change: CardChangeView,
   run: () => "ended the run",
   check: ({ value }) => (value === null ? "removed the Check" : `saved the Check: ${value}`),
   check_run: () => "ended the Check",
-  wait: ({ previous, value }) => (value === null ? `took ${previous} out of the cards that it waits for` : `added ${value} to the cards that it waits for`),
+  wait: ({ previous, value }) => (value === null ? `stopped it from waiting for ${previous}` : `made it wait for ${value}`),
   done_confirmation: () => "confirmed that it is done",
   epic_removed: ({ previous }) => `removed the epic ${previous}, and this card left it`,
 };
@@ -51,7 +51,7 @@ function runText({ value, reason, author, runBot = 0 }: CardChangeView, botName:
   if (value === "not finished" && author.kind === "app") return `The run of ${bot} ended without a result`;
   if (value !== "cancelled" && value !== "interrupted") return `${bot} gave a result: ${value}`;
   if (author.kind !== "user") return `The run of ${bot} was ${value}`;
-  const closed: Readonly<Record<string, string>> = { [closedQuestion]: `You closed the question of ${bot}`, [leftBeforeCheck]: `You took it out of Doing before the Check of ${bot} passed`, [startedAgain]: "You started it again" };
+  const closed: Readonly<Record<string, string>> = { [closedQuestion]: `You closed the question of ${bot}`, [leftBeforeCheck]: `You took it out of Doing before the Check of ${bot} passed`, [startedAgain]: "You started it again", [botChangedWhileWaiting]: `It no longer waits for ${bot}, because you gave it to another bot`, [approvalTakenWhileWaiting]: "It no longer waits, because you took back the approval" };
   return closed[reason ?? ""] ?? "You cancelled the run";
 }
 

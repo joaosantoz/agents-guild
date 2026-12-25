@@ -89,7 +89,7 @@ onMounted(() => dialog.value?.showModal());
       <p v-if="card.problem" class="problem" role="alert">{{ card.problem }}</p>
       <p v-if="card.readProblem" class="problem" role="alert">{{ card.readProblem }}</p>
     </template>
-    <WorkSection :model="model" :card="card" :bots="bots" :queue="queue" :ask="ask" @choose-bot="botSelect?.focus()" @show-check="checkSection?.focusFirst()" />
+    <WorkSection :model="model" :card="card" :prefix="prefix" :bot-name="botName" :bots="bots" :queue="queue" :ask="ask" @choose-bot="botSelect?.focus()" @show-check="checkSection?.focusFirst()" />
     <form aria-label="Texts of the card" @submit.prevent="model.save()">
       <fieldset :disabled="isLocked">
         <label class="wide">

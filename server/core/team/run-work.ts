@@ -1,12 +1,15 @@
 import { runReasons } from "../ports/runs.ts";
-import type { SavedWork } from "../ports/works.ts";
+import type { LastMessage, SavedWork } from "../ports/works.ts";
 import type { BackgroundView } from "./background.ts";
+import { stateOfWaited } from "./card-waits.ts";
 import { afterFailedCheck, type CheckSight, stateOfCheckRun } from "./check-work.ts";
 import { longestWorkWait, worksOfRun } from "./reminders.ts";
 
 export type ViewOfBackground = (bot: number, session: number | null) => BackgroundView;
 
-function openStateOf({ bot, state, canCancel, question, receivedAtMilliseconds, last }: SavedWork, viewOf: ViewOfBackground) {
+type SentWork = SavedWork & { readonly last: LastMessage };
+
+function openStateOf({ bot, state, canCancel, question, receivedAtMilliseconds, last }: SentWork, viewOf: ViewOfBackground) {
   const { part } = last;
   if (state === "needs user") return { kind: "needsUser", sinceMilliseconds: question.askedAtMilliseconds, question: question.number, text: question.text, hasNewerResult: question.hasNewerResult } as const;
   if (last.state === "waiting" && part === "card") return { kind: "waitsForBot", canCancel } as const;
@@ -19,7 +22,7 @@ function openStateOf({ bot, state, canCancel, question, receivedAtMilliseconds, 
   return { kind: "working", sinceMilliseconds: receivedAtMilliseconds } as const;
 }
 
-function stateWithCheck(saved: SavedWork, viewOf: ViewOfBackground, sight: CheckSight) {
+function stateWithCheck(saved: SentWork, viewOf: ViewOfBackground, sight: CheckSight) {
   const { check } = saved;
   if (check === null) return openStateOf(saved, viewOf);
   return check.wasReturned ? afterFailedCheck(check, openStateOf(saved, viewOf)) : stateOfCheckRun(check, sight);
@@ -37,9 +40,28 @@ function endStateOf({ state, result, reason, question, place, hadCheckAtStart, c
   return { kind: "notFinished", endedAtMilliseconds, result } as const;
 }
 
+const endedWaits: Readonly<Record<string, "botRemoved" | "botBeingRemoved" | "botChanged" | "approvalTaken">> = {
+  [runReasons.botRemoved]: "botRemoved",
+  [runReasons.botBeingRemoved]: "botBeingRemoved",
+  [runReasons.botChanged]: "botChanged",
+  [runReasons.approvalTaken]: "approvalTaken",
+};
+
+export const reasonOfEndedWait = (reason: string) => endedWaits[reason] ?? "notStarted";
+
+// The run made no message yet, or ended before it made one.
+function waitStateOf({ waitsFor, changedAfterStart, reason, endedAtMilliseconds }: SavedWork) {
+  if (endedAtMilliseconds !== null) return reason === runReasons.restored ? ({ kind: "cancelledByCopy", endedAtMilliseconds } as const) : ({ kind: "waitEnded", endedAtMilliseconds, reason: reasonOfEndedWait(reason ?? "") } as const);
+  const removed = waitsFor.filter(({ isRemoved }) => isRemoved).map(({ number, title }) => ({ number, title }));
+  if (removed.length) return { kind: "waitedCardRemoved", removed, changedAfterStart } as const;
+  const inState = (wanted: "missing" | "toConfirm") => waitsFor.filter((card) => stateOfWaited(card).state === wanted).map(({ number }) => number);
+  return { kind: "waitsForCards", missing: inState("missing"), toConfirm: inState("toConfirm"), changedAfterStart } as const;
+}
+
 export function workOf(saved: SavedWork, viewOf: ViewOfBackground, sight: CheckSight) {
   const { run, bot, last, endedAtMilliseconds } = saved;
-  return { run, bot, delivery: last.delivery, ...(endedAtMilliseconds === null ? stateWithCheck(saved, viewOf, sight) : endStateOf(saved, endedAtMilliseconds, sight)) };
+  if (last === null) return { run, bot, delivery: null, ...waitStateOf(saved) };
+  return { run, bot, delivery: last.delivery, ...(endedAtMilliseconds === null ? stateWithCheck({ ...saved, last }, viewOf, sight) : endStateOf(saved, endedAtMilliseconds, sight)) };
 }
 
 export type CardWork = ReturnType<typeof workOf>;
@@ -55,6 +77,7 @@ export function lineOfWork(work: CardWork) {
   if (work.kind === "checking") return { kind: work.kind, startedAtMilliseconds: work.check.startedAtMilliseconds };
   if (work.kind === "donePassed") return { kind: work.kind, result: work.result };
   if (work.kind === "done") return { kind: work.kind, result: work.result ?? "" };
+  if (work.kind === "waitsForCards") return { kind: work.kind, missing: work.missing, toConfirm: work.toConfirm };
   return { kind: work.kind };
 }
 
