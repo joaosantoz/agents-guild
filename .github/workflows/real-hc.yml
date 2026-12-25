@@ -40,7 +40,7 @@ jobs:
     needs: choose
     if: needs.choose.outputs.needed == 'true'
     runs-on: ${{ needs.choose.outputs.system == 'macos' && 'macos-latest' || 'ubuntu-latest' }}
-    timeout-minutes: 20
+    timeout-minutes: 10
     # GitHub runs few macOS jobs at once, so these tests take one of them at most.
     concurrency:
       group: real-hc-${{ github.event_name == 'pull_request' && github.ref || needs.choose.outputs.system }}

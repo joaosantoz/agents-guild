@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { globSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { relative } from "node:path";
 import { run } from "node:test";
 import { spec } from "node:test/reporters";
@@ -24,9 +24,11 @@ async function testsIn(files: readonly string[], isShown: boolean): Promise<read
 }
 
 async function runAll(): Promise<number> {
+  // A file whose tests are all left out may never end: tests/server.test.ts opens its server before them and closes it after them.
+  const files = globSync("tests/*.test.ts", { cwd: root }).filter((file) => readFileSync(`${root}${file}`, "utf8").includes("real hc")).toSorted();
   // Without hc each of them is skipped, so this only gives their names.
   process.env.AGENTS_GUILD_WITHOUT_REAL = "1";
-  const inTheCode = await testsIn(globSync("tests/*.test.ts", { cwd: root }).toSorted(), false);
+  const inTheCode = await testsIn(files, false);
   delete process.env.AGENTS_GUILD_WITHOUT_REAL;
   const ran = await testsIn([...new Set(inTheCode.map(({ file }) => file))], true);
   const problems = problemsOf(inTheCode, ran);
