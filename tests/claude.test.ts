@@ -83,7 +83,8 @@ async function claudeTeam(context: TestContext) {
       return () => clearTimeout(timer);
     },
   });
-  context.after(background.stop);
+  // The session ends these before it deletes its folder. A context.after of this test would run later.
+  session.servers.push(background.stop);
   const works = () => {
     const view = background.viewOf(1, team.sessions.bot(1)?.session?.id ?? null);
     return view.kind === "known" ? view.works.map(({ name }) => name) : view.kind;
@@ -124,7 +125,7 @@ async function claudeTeam(context: TestContext) {
       },
     });
     const looks = setInterval(() => delivering.look(1), 300);
-    context.after(() => {
+    session.servers.push(() => {
       clearInterval(looks);
       return delivering.stop();
     });
@@ -147,7 +148,7 @@ async function claudeTeam(context: TestContext) {
       },
     });
     models.start();
-    context.after(() => {
+    session.servers.push(async () => {
       clearInterval(reads);
       models.stop();
     });

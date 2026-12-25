@@ -74,13 +74,13 @@ async function main(): Promise<number> {
     part("types", scripts.types.split(" && ").map((words: string) => `${words} --pretty false`), /^\S.*\(\d+,\d+\): error |^error /),
     part("lint", [`${scripts.lint} --format=unix`], /^\S.*:\d+:\d+: /),
     built,
-    built.then(() => runTests(root, files, whole, stop.signal)),
+    built.then(() => (rest.hasNoTestToRun ? null : runTests(root, files, whole, stop.signal))),
   ]);
   const parts = [types, lint, build];
   whole.end();
   await finished(whole);
   console.log(answerOf(parts, tests, rest, output));
-  return worstOf([...parts, tests]);
+  return worstOf(tests ? [...parts, tests] : parts);
 }
 
 process.exitCode = await main().catch((error: Error) => {
