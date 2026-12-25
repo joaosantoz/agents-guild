@@ -1,7 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
+import { places } from "../../core/ports/board.ts";
 import { deliveryStates } from "../../core/ports/deliveries.ts";
 import { runReasons } from "../../core/ports/runs.ts";
 import type { RunPart, RunState, SavedWork, WorkStore } from "../../core/ports/works.ts";
+import { checkRows, checkRunReader } from "./check-runs.ts";
 import { hasWaitingResult } from "./results.ts";
 import { openRunOf } from "./runs.ts";
 
@@ -11,7 +13,7 @@ const deliveriesOfRun = "from delivery as other join message on message.id = oth
 
 const lastRun = `(select max(shown.id) from card_run as shown where shown.card = card.id and not (shown.state = 'cancelled' and shown.reason in ('${runReasons.cancelledByUser}', '${runReasons.startedAgain}')))`;
 
-const query = (runs: string, where: string) => `select card.id as card_id, card.number, card_run.*, bot.name, bot.removed_ms, card_result.text as question_text,
+const query = (runs: string, where: string) => `select card.id as card_id, card.number, card.place, card_run.*, (select max(id) from check_run where check_run.run = card_run.id) as last_check, bot.name, bot.removed_ms, card_result.text as question_text,
     last.id as last_id, last.state as last_state, last.session as last_session, last.ended_ms as last_ended, last_message.run_part,
     (select min(mark.sending_ms) from mark where mark.delivery = last.id and mark.refused_ms is null) as last_sent,
     (select min(coalesce(mark.arrived_ms, mark.sending_ms)) from mark where mark.refused_ms is null and mark.delivery = (select max(other.id) ${deliveriesOfRun} and message.run_part in ('card', 'answer'))) as received_ms
@@ -21,11 +23,14 @@ const query = (runs: string, where: string) => `select card.id as card_id, card.
   where card.removed_ms is null and ${where} order by card.number`;
 
 export function createWorkStore(database: DatabaseSync): WorkStore {
+  const checkRunOf = checkRunReader(database);
+
   function workOf(row: Readonly<Record<string, unknown>>): SavedWork {
     const run = Number(row["id"]);
     const endedAtMilliseconds = numberOrNull(row["ended_ms"]);
     return {
       card: Number(row["number"]),
+      place: places.find((place) => place === row["place"]) ?? "backlog",
       run,
       bot: { id: Number(row["bot"]), name: String(row["name"]), isRemoved: row["removed_ms"] !== null },
       state: String(row["state"]) as RunState,
@@ -35,6 +40,7 @@ export function createWorkStore(database: DatabaseSync): WorkStore {
       endedAtMilliseconds,
       question: { number: Number(row["version"]), text: textOrNull(row["question_text"]), askedAtMilliseconds: Number(row["asked_ms"]), hasNewerResult: endedAtMilliseconds === null && hasWaitingResult(database, run) },
       receivedAtMilliseconds: Number(row["received_ms"]),
+      check: typeof row["last_check"] === "number" ? checkRunOf(row["last_check"]) : null,
       last: {
         delivery: Number(row["last_id"]),
         part: String(row["run_part"]) as RunPart,
@@ -50,5 +56,11 @@ export function createWorkStore(database: DatabaseSync): WorkStore {
   // An open run is always the last one of its card.
   const open = database.prepare(query("card_run join card on card.id = card_run.card", "card_run.ended_ms is null"));
 
-  return { works: (of) => (of === "open" ? open.all() : inProject.all(of.project, of.card ?? null)).map(workOf) };
+  const doneWithCheck = database.prepare("select card.number from card join card_check on card_check.id = (select max(id) from card_check where card = card.id) where card.project = ? and card.place = 'done' and card.removed_ms is null and card_check.command is not null");
+
+  return {
+    oldProcesses: checkRows(database).oldProcesses,
+    doneWithCheck: (project) => doneWithCheck.all(project).map(({ number }) => Number(number)),
+    works: (of) => (of === "open" ? open.all() : inProject.all(of.project, of.card ?? null)).map(workOf),
+  };
 }

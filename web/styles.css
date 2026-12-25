@@ -898,6 +898,16 @@ button.card {
   color: var(--review);
 }
 
+.card .alert,
+.opened .alert {
+  color: var(--alert);
+}
+
+.card .active,
+.opened .active {
+  color: var(--active);
+}
+
 .managers {
   display: flex;
   flex-wrap: wrap;

@@ -1152,7 +1152,20 @@ The answer with an open card has `work`, the last run of the card that the user 
 | `inBackground` | the turn ended, and works of the run still run |
 | `needsUser` | the user has to answer. `hasNewerResult` says that an answer would be refused now |
 
-After the end it is `done`, `notFinished`, `failed`, `interrupted`, `cancelledByCopy` or `closedByMove`. The last one keeps the question that the user closed by taking the card out of Doing.
+After the end it is `done`, `notFinished`, `failed`, `interrupted`, `cancelledByCopy` or `closedByMove`. The last one keeps the question that the user closed by taking the card out of Doing, or the result that the Check hadn't proved.
+
+A run with [a Check](#when-a-check-runs) has states of its own. `core/team/check-work.ts` works them out from the last row of the run in `check_run`.
+
+| With a Check | When |
+| --- | --- |
+| `checkWaits`, `oldCommandOpen` | the bot said `done`, and the command waits for another Check or for the process of an earlier one |
+| `checking` | the command runs |
+| `afterFailedCheck` | the failure went to the bot. `now` has the state of the bot, from the table above |
+| `checkFailed`, `checkCut`, `checkStopped`, `checkDidNotRun` | the user has to decide |
+| `donePassed` | the command passed |
+| `doneWithoutCheck` | the user moved the card to Done before the command passed. A card with a Check that never ran has it only in its line of the board |
+
+`mayBeOpen` says that the command began and the server doesn't know that everything it opened has ended. The output is only in the open card. The page shows these states in the card and in its line, and has no text for the others yet.
 
 The page reads the board again when its mark in the state changes. The mark counts the writes, including a result that is saved or dropped, and has the state and the works of each open run, because a work in the background can end without a write.
 

@@ -1,3 +1,5 @@
+import type { Card } from "./board.ts";
+import type { OldProcess, SavedCheckRun } from "./check-runs.ts";
 import type { DeliveryState } from "./deliveries.ts";
 
 export type RunPart = "card" | "answer" | "reminder" | "check";
@@ -7,6 +9,7 @@ export type RunState = "open" | "needs user" | "done" | "not finished" | "failed
 // The last run of a card that the user didn't cancel or start again, as the database has it.
 export type SavedWork = {
   readonly card: number;
+  readonly place: Card["place"];
   readonly run: number;
   readonly bot: { readonly id: number; readonly name: string; readonly isRemoved: boolean };
   readonly state: RunState;
@@ -16,9 +19,13 @@ export type SavedWork = {
   readonly endedAtMilliseconds: number | null;
   readonly question: { readonly number: number; readonly text: string | null; readonly askedAtMilliseconds: number; readonly hasNewerResult: boolean };
   readonly receivedAtMilliseconds: number;
+  readonly check: SavedCheckRun | null;
   readonly last: { readonly delivery: number; readonly part: RunPart; readonly state: DeliveryState; readonly session: number | null; readonly sentAtMilliseconds: number; readonly endedAtMilliseconds: number };
 };
 
 export interface WorkStore {
   works(of: { readonly project: number; readonly card?: number } | "open"): readonly SavedWork[];
+  oldProcesses(): readonly OldProcess[];
+  // The cards in Done that have a Check now.
+  doneWithCheck(project: number): readonly number[];
 }
