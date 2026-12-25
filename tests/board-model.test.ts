@@ -410,3 +410,19 @@ test("a label forgets the card left open in its project, so closing the new one 
   void model.show(1);
   assert.deepEqual([model.opened.value, last("card").given], [null, [1, 3]]);
 });
+
+test("a new card whose epic was removed keeps its texts, loses the epic and says what to do", async () => {
+  const { model, last, sent } = await opened();
+  const refuse = async (epics: BoardListAnswer["epics"]) => {
+    model.newCard.value = { ...model.newCard.value, title: "mine", epic: 5 };
+    const creating = model.create();
+    await last("create").answer({ kind: "refused", code: "epic_not_found", message: "no" });
+    await last("list").answer(done({ ...lines, epics }));
+    assert.equal(await creating, false);
+    return [model.newCard.value.title, model.newCard.value.epic, model.newProblem.value];
+  };
+  assert.deepEqual(await refuse([{ id: 6, name: "Help", cardCount: 0, doneCount: 0 }]), ["mine", null, "This epic was removed. Choose another one, or create the card without an epic."]);
+  assert.deepEqual(await refuse([]), ["mine", null, "This epic was removed. You can create the card without an epic."]);
+  void model.create();
+  assert.deepEqual(sent("create").map(([, body]) => (body as { epic: number | null }).epic), [5, 5, null]);
+});

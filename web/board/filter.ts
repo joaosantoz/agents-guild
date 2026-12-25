@@ -1,20 +1,27 @@
-import type { CardLineView, CardPriority } from "../../contract/board.ts";
+import type { CardLineView, CardPriority, EpicView } from "../../contract/board.ts";
 
 export type Filter = {
   readonly text: string;
   readonly bot: number | "any" | "none";
   readonly priority: CardPriority | "any";
+  readonly epic: number | "any" | "none";
 };
 
-export const everything: Filter = { text: "", bot: "any", priority: "any" };
+export const everything: Filter = { text: "", bot: "any", priority: "any", epic: "any" };
 
-export const isFiltering = ({ text, bot, priority }: Filter): boolean => text.trim() !== "" || bot !== "any" || priority !== "any";
+export const isFiltering = ({ text, bot, priority, epic }: Filter): boolean => text.trim() !== "" || bot !== "any" || priority !== "any" || epic !== "any";
 
-export function filtered(lines: readonly CardLineView[], { text, bot, priority }: Filter, prefix: string): readonly CardLineView[] {
+export function withPresentEpic(filter: Filter, epics: readonly EpicView[]): Filter {
+  const isPresent = filter.epic === "none" ? epics.length > 0 : epics.some(({ id }) => id === filter.epic);
+  return filter.epic === "any" || isPresent ? filter : { ...filter, epic: "any" };
+}
+
+export function filtered(lines: readonly CardLineView[], { text, bot, priority, epic }: Filter, prefix: string): readonly CardLineView[] {
   const wanted = text.trim().toLowerCase();
   const wantedBot = bot === "none" ? null : bot;
+  const wantedEpic = epic === "none" ? null : epic;
   return lines.filter(
-    (line) => `${prefix}-${line.number} ${line.title}`.toLowerCase().includes(wanted) && (bot === "any" || line.bot === wantedBot) && (priority === "any" || line.priority === priority),
+    (line) => `${prefix}-${line.number} ${line.title}`.toLowerCase().includes(wanted) && (bot === "any" || line.bot === wantedBot) && (priority === "any" || line.priority === priority) && (epic === "any" || line.epic === wantedEpic),
   );
 }
 

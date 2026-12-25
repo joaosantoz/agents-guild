@@ -1,10 +1,12 @@
 import type { WorkChange } from "./background.ts";
 
 export type Entry =
-  | { readonly kind: "received"; readonly id: string; readonly atMilliseconds: number; readonly text: string }
+  | { readonly kind: "received"; readonly id: string; readonly atMilliseconds: number; readonly text: string; readonly isCommand?: true }
   | { readonly kind: "reply"; readonly id: string; readonly atMilliseconds: number; readonly text: string }
   | { readonly kind: "step"; readonly id: string; readonly atMilliseconds: number; readonly title: string }
-  | { readonly kind: "began"; readonly id: string; readonly atMilliseconds: number }
+  // The end of works in the background, in a notice that begins a turn or that enters in the middle of one. Without works, nobody knows what it tells.
+  | { readonly kind: "began"; readonly id: string; readonly atMilliseconds: number; readonly works?: readonly string[] }
+  | { readonly kind: "notice"; readonly id: string; readonly atMilliseconds: number; readonly works?: readonly string[] }
   | { readonly kind: "receipt"; readonly id: string; readonly atMilliseconds: number; readonly receipt: string }
   | { readonly kind: "work"; readonly id: string; readonly atMilliseconds: number; readonly change: WorkChange }
   | { readonly kind: "ended"; readonly id: string; readonly atMilliseconds: number; readonly how: "complete" | "interrupted" | "failed"; readonly reason: string | null; readonly isTemporary: boolean | "unknown" };

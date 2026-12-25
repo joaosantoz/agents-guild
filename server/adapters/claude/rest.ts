@@ -4,17 +4,16 @@ import { endOfLines, linesBefore, pointInSameFile } from "../lines/file.ts";
 import { timeIn } from "../lines/page.ts";
 import { createPlaces } from "../lines/places.ts";
 import { inTurn } from "../lines/turns.ts";
-import { entriesOf } from "./conversations.ts";
+import { entriesOf, isCommand } from "./conversations.ts";
 import { placingOf } from "./places.ts";
 
 const useless = [{ content: `"type":"api-request-blob"` }];
 const mostRead = 4 * 1024 * 1024;
-const command = /^\s*<(?:command-|local-command-)/;
 
 // A thought comes in a line of its own, before the text, and already has the end of the turn.
 const isThought = (line: Fields): boolean => line.type === "assistant" && !textIn(blocksOf(fieldsOf(line.message).content));
 
-const isCommand = (line: Fields): boolean => command.test(textIn(blocksOf(fieldsOf(line.message).content)));
+const isOfCommand = (line: Fields): boolean => isCommand(textIn(blocksOf(fieldsOf(line.message).content)));
 
 async function* linesBack(path: string): AsyncIterable<Fields> {
   const end = await inTurn("background", () => endOfLines(path));
@@ -41,7 +40,7 @@ export function createClaudeRest(home: string): Rest {
       for await (const line of linesBack(await fileOf(folder, conversation))) {
         if (line.isSidechain === true) continue;
         if (beginsTurn(line)) return null;
-        if (line.type !== "assistant" && (line.type !== "user" || isCommand(line))) continue;
+        if (line.type !== "assistant" && (line.type !== "user" || isOfCommand(line))) continue;
         return !isThought(line) && entriesOf(line, 0).at(-1)?.kind === "ended" ? timeIn(line) : null;
       }
       return null;
@@ -52,7 +51,7 @@ export function createClaudeRest(home: string): Rest {
       for await (const line of linesBack(await fileOf(folder, conversation))) {
         const time = timeIn(line);
         if (time !== null && time < milliseconds) break;
-        if (time !== null && !isCommand(line)) received.push(...entriesOf(line, time).flatMap((entry) => (entry.kind === "received" ? [entry.text] : [])));
+        if (time !== null && !isOfCommand(line)) received.push(...entriesOf(line, time).flatMap((entry) => (entry.kind === "received" ? [entry.text] : [])));
       }
       return received;
     },

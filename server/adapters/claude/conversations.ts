@@ -1,11 +1,12 @@
 import type { WorkChange } from "../../core/ports/background.ts";
 import { type Conversations, type Entry, receiptsIn, receiptStart } from "../../core/ports/conversations.ts";
-import { workChangesIn } from "./background.ts";
+import { workChangesIn, worksEndedIn } from "./background.ts";
 import { withoutPasteMarks } from "./pasted.ts";
 import { placingOf } from "./places.ts";
 import { createConversations } from "../lines/conversations.ts";
 import { type Block, blocksOf, type Fields, fieldsOf, textIn, textOf } from "../lines/fields.ts";
 
+const command = /^\s*<(?:command-|local-command-)/;
 const complete = ["end_turn", "stop_sequence"];
 const goesOn = ["tool_use", "pause_turn"];
 const temporaryStatuses = [401, 403, 408, 429];
@@ -32,13 +33,22 @@ function receivedText(line: Fields): string {
   return blocks.some(({ type }) => type === "tool_result") ? "" : withoutPasteMarks(textIn(blocks));
 }
 
+export const isCommand = (text: string): boolean => command.test(text);
+
+const isNotice = ({ origin }: Fields): boolean => fieldsOf(origin).kind === "task-notification";
+
+function noticeOf(kind: "began" | "notice", id: string, atMilliseconds: number, content: unknown): Entry {
+  const works = worksEndedIn(content);
+  return { kind, id, atMilliseconds, ...(works && { works }) };
+}
+
 export function entriesOf(line: Fields, atMilliseconds: number): readonly Entry[] {
   const id = textOf(line.uuid) ?? "";
   if (line.isSidechain === true) return [];
   if (line.type === "user" && line.interruptedMessageId !== undefined) return [{ kind: "ended", id, atMilliseconds, how: "interrupted", reason: null, isTemporary: false }];
   const received = receivedText(line);
-  if (received) return [{ kind: "received", id, atMilliseconds, text: received }];
-  if (line.type === "user" && fieldsOf(line.origin).kind === "task-notification") return [{ kind: "began", id, atMilliseconds }];
+  if (received) return [{ kind: "received", id, atMilliseconds, text: received, ...(isCommand(received) && { isCommand: true }) }];
+  if (line.type === "user" && isNotice(line)) return [noticeOf("began", id, atMilliseconds, fieldsOf(line.message).content)];
   if (line.type !== "assistant") return [];
 
   const { content, stop_reason: stopReason } = fieldsOf(line.message);
@@ -61,7 +71,10 @@ const isTelling = (change: WorkChange): boolean => change.kind !== "answered" ||
 
 // An answer of a tool that left nothing running says nothing about the works.
 function worksOf(line: Fields, atMilliseconds: number): readonly Entry[] {
-  return workChangesIn(line).filter(isTelling).map((change): Entry => ({ kind: "work", id: `${textOf(line.uuid) ?? ""}/work`, atMilliseconds, change }));
+  const id = textOf(line.uuid) ?? "";
+  const attachment = fieldsOf(line.attachment);
+  if (attachment.type === "queued_command" && isNotice(attachment) && line.isSidechain !== true) return [noticeOf("notice", id, atMilliseconds, attachment.prompt)];
+  return workChangesIn(line).filter(isTelling).map((change): Entry => ({ kind: "work", id: `${id}/work`, atMilliseconds, change }));
 }
 
 // Of the output of a tool, only the receipts leave this file.

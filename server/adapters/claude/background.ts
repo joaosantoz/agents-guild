@@ -54,6 +54,11 @@ function toldIn(content: unknown): readonly WorkChange[] {
   return told(keys, /<status>([^<]*)<\/status>/.exec(head)?.[1] ?? null);
 }
 
+export function worksEndedIn(notice: unknown): readonly string[] | null {
+  const [change] = toldIn(notice);
+  return change?.kind === "told" && change.hasEnded && change.keys.length ? change.keys : null;
+}
+
 function answeredIn(line: Fields): readonly WorkChange[] {
   const calls = blocksOf(fieldsOf(line.message).content).flatMap(({ type, fields }) => (type === "tool_result" ? [textOf(fields.tool_use_id) ?? ""] : []));
   const result = fieldsOf(line.toolUseResult);

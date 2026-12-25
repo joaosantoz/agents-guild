@@ -204,7 +204,6 @@ test("Claude Code: what it writes by itself with the role of the user isn't rece
     claudeLine("user", { content }, { isMeta: true }),
     claudeLine("user", { content }, { isSidechain: true }),
     claudeLine("user", { content }, { origin: { kind: "peer" } }),
-    { type: "attachment", uuid: "a", timestamp: time(5), attachment: { type: "queued_command", origin: { kind: "task-notification" }, prompt: content } },
     { type: "attachment", uuid: "a", timestamp: time(5), attachment: { type: "queued_command", isMeta: true, prompt: content } },
     { type: "attachment", uuid: "a", timestamp: time(5), attachment: { type: "other", prompt: content } },
   ];
@@ -217,6 +216,29 @@ test("Claude Code: the notice of the end of a work begins a turn, and its text i
   assert.deepEqual(await entriesOf(context, claude, [{ ...notice, isSidechain: true }]), []);
   const entries = await entriesOf(context, claude, [claude.received(header("one")), ...claude.reply("answer"), notice, ...claude.reply("the command ended")]);
   assert.deepEqual(turnOf(entries, "one"), { kind: "finished", answer: "answer" });
+});
+
+const noticeText = (status: string | null, ...keys: readonly string[]) => `<task-notification>\n${keys.map((key) => `<task-id>${key}</task-id>\n`).join("")}${status === null ? "" : `<status>${status}</status>\n`}<summary>SECRET <task-id>quoted</task-id></summary>\n</task-notification>`;
+const noticeLines = (content: string): readonly Line[] => [
+  claudeLine("user", { content }, { origin: { kind: "task-notification" } }),
+  { type: "attachment", uuid: "a", timestamp: time(5), attachment: { type: "queued_command", origin: { kind: "task-notification" }, prompt: content } },
+];
+
+test("Claude Code: a notice says which works ended, when it begins a turn and in the middle of one", async (context) => {
+  const read = async (content: string) => short(await entriesOf(context, claude, noticeLines(content)));
+  for (const status of ["completed", "failed", "killed", "stopped"]) assert.deepEqual(await read(noticeText(status, "one")), ["began one", "notice one"], status);
+  assert.deepEqual(await read(noticeText("completed", "one", "two")), ["began one+two", "notice one+two"]);
+  assert.equal(JSON.stringify(await entriesOf(context, claude, noticeLines(noticeText("completed", "one")))).includes("SECRET"), false);
+  assert.deepEqual(await entriesOf(context, claude, noticeLines(noticeText("completed", "one")).map((line) => ({ ...line, isSidechain: true }))), []);
+});
+
+test("Claude Code: a notice without an end, without a work or in another format is of nobody", async (context) => {
+  for (const content of [noticeText(null, "one"), noticeText("running", "one"), noticeText("completed"), "other text", ""]) assert.deepEqual(short(await entriesOf(context, claude, noticeLines(content))), ["began", "notice"], content);
+});
+
+test("Claude Code: a command of the terminal is told apart from a message", async (context) => {
+  const entries = await entriesOf(context, claude, ["<command-name>/model</command-name>", "<local-command-stdout>x</local-command-stdout>", "about <command-name>"].map((content) => claudeLine("user", { content })));
+  assert.deepEqual(entries.map((entry) => entry.kind === "received" && entry.isCommand === true), [true, true, false]);
 });
 
 test("Droid: each reason ends the turn in its own way", async (context) => {
