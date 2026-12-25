@@ -1,13 +1,13 @@
 import type { DatabaseSync } from "node:sqlite";
 import { normalName } from "../../core/ports/names.ts";
-import type { DeliveryRules } from "../../core/ports/deliveries.ts";
+import type { TeamRules } from "../../core/ports/rooms.ts";
 import type { BotMessage, Store } from "../../core/ports/store.ts";
 import type { Deliveries } from "./deliveries.ts";
 import { inTransaction } from "./rows.ts";
 
 type Author = { readonly bot: number; readonly project: number };
 
-export function createMessages(database: DatabaseSync, { changeAll }: Deliveries, rules: DeliveryRules): Pick<Store, "saveMessage" | "messagesOf" | "cancelMessage"> {
+export function createMessages(database: DatabaseSync, { changeAll, rooms }: Deliveries, rules: TeamRules): Pick<Store, "saveMessage" | "messagesOf" | "cancelMessage"> {
   function authorOf(session: number): Author | null {
     const row = database.prepare("select bot.id, bot.project from session join bot on bot.id = session.bot where session.id = ? and session.ended_ms is null and bot.removed_ms is null").get(session);
     return row ? { bot: Number(row["id"]), project: Number(row["project"]) } : null;
@@ -30,7 +30,7 @@ export function createMessages(database: DatabaseSync, { changeAll }: Deliveries
         const missing = receivers.find(({ id }) => id === undefined);
         if (missing) return { kind: "botNotFound", name: missing.name };
         if (receivers.some(({ id }) => id === author.bot)) return { kind: "itself" };
-        const message = Number(database.prepare("insert into message (project, author, author_bot, text, created_ms) values (?, 'bot', ?, ?, ?)").run(author.project, author.bot, text, nowMilliseconds).lastInsertRowid);
+        const message = Number(database.prepare("insert into message (project, author, author_bot, text, created_ms, depth) values (?, 'bot', ?, ?, ?, ?)").run(author.project, author.bot, text, nowMilliseconds, rules.rooms.depthInTurn(rooms.turnOf(session))).lastInsertRowid);
         const deliver = database.prepare("insert into delivery (message, project, bot) values (?, ?, ?)");
         receivers.forEach(({ id }) => deliver.run(message, author.project, Number(id)));
         return { kind: "saved", message, deliveries: deliveriesOf(message) };

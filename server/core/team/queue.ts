@@ -11,7 +11,7 @@ import { quotePartOf } from "./quote-text.ts";
 import { goOnText, textToSend, withPart } from "./text.ts";
 import { firstInLine, nextDelivery, type Obstacle, obstacleOf, type Situation } from "./obstacles.ts";
 import { limitOfAll, type PairLimit, pairLimitOf, pairWindowMilliseconds } from "./pairs.ts";
-import { callsOf, refusalOfCallAgain } from "./room-calls.ts";
+import { callsOf, depthInTurn, refusalOfCallAgain } from "./room-calls.ts";
 import { answerOf, refusedAnswerText } from "./room-answers.ts";
 import { roomTextOf } from "./room-text.ts";
 import { runRules } from "./runs.ts";
@@ -43,6 +43,7 @@ export const deliveryRules: TeamRules = {
   later: { most: mostLaterTexts, textOfLast: textOfLastLater },
   rooms: {
     callsOf,
+    depthInTurn,
     roomTextOf,
     refusalOfCallAgain,
     answerOf,

@@ -1,6 +1,6 @@
 import { everyone, normalName } from "../ports/names.ts";
 import type { Author, DeliveryState } from "../ports/deliveries.ts";
-import type { CallAgainRefusal, LastWriter, Member, NewRoomMessage, RoomCalls } from "../ports/rooms.ts";
+import type { CallAgainRefusal, LastWriter, Member, NewRoomMessage, RoomCalls, TurnBeginning } from "../ports/rooms.ts";
 import { namesIn, type WrittenName } from "./written-names.ts";
 
 export const deepestAnswer = 3;
@@ -28,6 +28,12 @@ export function callsOf({ author, text, depth, members, lastWriter }: NewRoomMes
 }
 
 export const depthOfAnswer = (depthsOfCalls: readonly number[]): number => Math.max(...depthsOfCalls) + 1;
+
+// Without a message of the user or of a bot, the app can't know the chain, and it must not begin the count again.
+export function depthInTurn(beginning: TurnBeginning | null): number {
+  if (beginning === null || (beginning.author === "app" && !beginning.isOfRun && beginning.answerDepth === null)) return deepestAnswer;
+  return beginning.answerDepth ?? depthOfAnswer([beginning.depth]);
+}
 
 export function refusalOfCallAgain({ state, hasCallsToBring, hasOpenCall }: { readonly state: DeliveryState; readonly hasCallsToBring: boolean; readonly hasOpenCall: boolean }): CallAgainRefusal | null {
   if (state !== "failed" && state !== "interrupted") return "turnNotFailed";
