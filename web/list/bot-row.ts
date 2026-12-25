@@ -93,10 +93,6 @@ export function botRow(bot: BotView, around: Around): BotRow {
   return rested(bot, now);
 }
 
-export const isBold = ({ mark }: BotRow): boolean => mark !== null;
-
 export const shortElapsed = (elapsed: string): string => (elapsed === "under 1 min" ? "< 1 min" : elapsed);
 
-export function spokenName(name: string, { state }: BotRow): string {
-  return `${name}, ${state.charAt(0).toLowerCase()}${state.slice(1)}`;
-}
+export const spokenState = ({ state }: BotRow): string => `${state.charAt(0).toLowerCase()}${state.slice(1)}`;

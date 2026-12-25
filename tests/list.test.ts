@@ -7,7 +7,7 @@ import type { AgentRow } from "../web/agents/rows.ts";
 import type { Situation } from "../web/agents/situation.ts";
 import { standOf } from "../web/conversation/stand.ts";
 import { shownLines } from "../web/inbox/lines.ts";
-import { type Around, type BotRow, botRow, isBold, shortElapsed, spokenName } from "../web/list/bot-row.ts";
+import { type Around, type BotRow, botRow, shortElapsed, spokenState } from "../web/list/bot-row.ts";
 import { colorOf } from "../web/list/color.ts";
 import { nextKey } from "../web/list/keys.ts";
 import { closesByItself, groupsOf, isStoredClosed, saveClosed, saveFolded, storedFolded } from "../web/list/order.ts";
@@ -95,9 +95,8 @@ test("without the server nothing says what a bot does now, and its last message 
   assert.deepEqual([row({ turn: running("command") }, lost).state, row({ state: { kind: "off", reason: null } }, lost).text], ["Not known", "Off"]);
 });
 
-test("a row is bold only with a mark, and its name for a screen reader has the state", () => {
-  assert.deepEqual([isBold(row()), isBold(row({}, { lines: lines(asks) }))], [false, true]);
-  assert.equal(spokenName("maple", row({}, { lines: lines(asks) })), "maple, needs you");
+test("a screen reader hears the state and the whole time, and the row shows a short one", () => {
+  assert.equal(spokenState(row({}, { lines: lines(asks) })), "needs you");
   assert.deepEqual([shortElapsed("under 1 min"), shortElapsed("4 min")], ["< 1 min", "4 min"]);
 });
 

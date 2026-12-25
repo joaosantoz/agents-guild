@@ -5,13 +5,11 @@ import type { BotView } from "../../contract/team.ts";
 import Icon from "../Icon.vue";
 import { waitsText } from "../inbox/waits.ts";
 import type { Marks } from "../projects/marks.ts";
-import { type BotRow, isBold, shortElapsed, spokenName } from "./bot-row.ts";
-import BotPicture from "./BotPicture.vue";
+import { type BotRow, shortElapsed, spokenState } from "./bot-row.ts";
 import { nextKey } from "./keys.ts";
 import ListRow from "./ListRow.vue";
 import { type Group, groupsOf, saveFolded, storedFolded } from "./order.ts";
 import type { PageKind } from "./places.ts";
-import RoomPicture from "./RoomPicture.vue";
 import { roomRow } from "./room-row.ts";
 import { steady } from "./steady.ts";
 
@@ -41,6 +39,10 @@ const folded = ref(storedFolded(localStorage));
 const groups = computed(() => groupsOf(projects, rooms, bots));
 const hasHeadings = computed(() => projects.length > 1);
 const isFolded = ({ project }: Group): boolean => hasHeadings.value && !isClosed && folded.value.has(project.id);
+const iconOf = ({ isStep }: BotRow, text: string) => {
+  if (!isStep) return null;
+  return text === "Thinking" ? "thinking" : "terminal";
+};
 const nameOf = (bot: number): string => bots.find(({ id }) => id === bot)?.name ?? "A removed bot";
 
 // The step of a turn is held for a second. The end of a turn and a question arrive at once.
@@ -157,13 +159,8 @@ defineExpose({ focusChosen });
         </span>
       </button>
       <template v-if="!group.isFolded">
-        <ListRow v-for="{ room, text, when } in group.rooms" :key="`room ${room.id}`" :data-key="`room ${room.id}`" :tabindex="tabindexOf(`room ${room.id}`)" :name="room.name" :state="newRooms.has(room.id) ? 'new' : ''" :text="text" :right="when" :right-spoken="when" :is-chosen="chosen?.kind === 'room' && chosen.id === room.id" :is-current="page === null" :is-bold="newRooms.has(room.id)" :is-strong="false" :is-closed="isClosed" @open="emit('open', { kind: 'room', id: room.id })">
-          <RoomPicture :members="room.members" :size="38" :is-new="newRooms.has(room.id)" />
-        </ListRow>
-        <ListRow v-for="{ bot, row, text, right, rightSpoken } in group.bots" :key="`bot ${bot.id}`" :data-key="`bot ${bot.id}`" :tabindex="tabindexOf(`bot ${bot.id}`)" :name="bot.name" :state="spokenName('', row).slice(2)" :text="text" :right="right" :right-spoken="rightSpoken" :is-chosen="chosen?.kind === 'bot' && chosen.id === bot.id" :is-current="page === null" :is-bold="isBold(row)" :is-strong="row.isStrong" :is-closed="isClosed" @open="emit('open', { kind: 'bot', id: bot.id })">
-          <BotPicture :bot="bot.id" :size="38" :mark="row.mark" :is-off="row.isOff" />
-          <template #before><Icon v-if="row.isStep" :name="text === 'Thinking' ? 'thinking' : 'terminal'" /></template>
-        </ListRow>
+        <ListRow v-for="{ room, text, when } in group.rooms" :key="`room ${room.id}`" :data-key="`room ${room.id}`" :tabindex="tabindexOf(`room ${room.id}`)" :name="room.name" :state="newRooms.has(room.id) ? 'new' : ''" :text="text" :right="when" :right-spoken="when" :icon="null" :bot="null" :members="room.members.join(' ')" :mark="newRooms.has(room.id) ? 'new' : null" :is-off="false" :is-chosen="chosen?.kind === 'room' && chosen.id === room.id" :is-current="page === null" :is-strong="false" :is-closed="isClosed" @open="emit('open', { kind: 'room', id: room.id })" />
+        <ListRow v-for="{ bot, row, text, right, rightSpoken } in group.bots" :key="`bot ${bot.id}`" :data-key="`bot ${bot.id}`" :tabindex="tabindexOf(`bot ${bot.id}`)" :name="bot.name" :state="spokenState(row)" :text="text" :right="right" :right-spoken="rightSpoken" :icon="iconOf(row, text)" :bot="bot.id" members="" :mark="row.mark" :is-off="row.isOff" :is-chosen="chosen?.kind === 'bot' && chosen.id === bot.id" :is-current="page === null" :is-strong="row.isStrong" :is-closed="isClosed" @open="emit('open', { kind: 'bot', id: bot.id })" />
       </template>
     </div>
     <button type="button" class="listRow short last" data-key="others" :tabindex="tabindexOf('others')" :aria-current="page === 'others' ? 'true' : undefined" @click="emit('page', 'others')">
