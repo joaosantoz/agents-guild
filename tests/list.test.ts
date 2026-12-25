@@ -166,9 +166,9 @@ test("a bot keeps its color, and the menu offers only what can be created", () =
 });
 
 const nameOf = (id: number) => ["", "maple", "pebble"][id] ?? "";
+const written = (author: RoomLastLine["author"], text: string) => roomRow({ members: [1, 2], lastLine: { author, atMilliseconds: now, text } }, nameOf, now);
 
 test("a room shows its last message with who wrote it, and its members while nobody wrote", () => {
-  const written = (author: RoomLastLine["author"], text: string) => roomRow({ members: [1, 2], lastLine: { author, atMilliseconds: now, text } }, nameOf, now);
   assert.deepEqual([written({ kind: "user", name: null }, "Is it ready?"), written({ kind: "bot", bot: 1, name: "maple" }, "Yes")], [{ text: "You: Is it ready?", when: "14:32" }, { text: "maple: Yes", when: "14:32" }]);
   assert.equal(written({ kind: "bot", bot: 1, name: "maple" }, "").text, "maple sent a message");
   assert.deepEqual([[1, 2], []].map((members) => roomRow({ members, lastLine: null }, nameOf, now)), [{ text: "maple, pebble", when: "" }, { text: "No bots", when: "" }]);
