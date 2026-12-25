@@ -76,6 +76,9 @@ jobs:
           export HOME="$RUNNER_TEMP/home"
           mkdir "$HOME"
           node scripts/real-hc.ts run
+      - name: Count the folders left
+        if: always()
+        run: echo "folders left in /tmp: $(find /tmp/ -maxdepth 1 -name 'agents-guild-??????' | wc -l)"
 
   # It also answers when the tests aren't needed. A job that failed, or that was cancelled or skipped without that reason, fails it.
   answer:
