@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { createBoardPage } from "../server/core/team/board-page.ts";
@@ -81,4 +81,10 @@ test("the page reads the open card again when a bot is removed, and the list of 
   remove(cedar);
   assert.notEqual(page().revision(), before[0]);
   assert.deepEqual(page().list(1, 20), before[1]);
+});
+
+test("an open card writes every name with the ones of the removed bots", () => {
+  const [, template = ""] = readFileSync(new URL("../web/board/CardDialog.vue", import.meta.url), "utf8").split("<template>");
+  assert.match(template, /changeText\(change, nameIn\)/);
+  assert.doesNotMatch(template, /botName/);
 });
