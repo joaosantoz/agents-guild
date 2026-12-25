@@ -274,6 +274,7 @@ test("a card that waits for another says it in the column and in the card, and n
   await card.getByRole("button", { name: "Close" }).click();
   await removeFirst();
   await expect(line).toContainText("Needs you");
+  await openInbox(page);
   const waiting = inbox(page).getByRole("listitem").filter({ hasText: "WEB-2 needs you" });
   await expect(waiting).toContainText("It waits for WEB-1, removed before the work was done.");
   await waiting.getByRole("button", { name: "Open WEB-2: maple" }).click();

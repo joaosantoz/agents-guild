@@ -290,9 +290,9 @@ test("who opens a card waits for its newest read, also when the board is read ag
   void model.follow(1, 2).then(() => (hasEnded = true));
   const first = last("card");
   void model.refresh();
-  await first.answer(done<CardAnswer>({ card: card(2), history: [], work: null, nowMilliseconds: 1 }));
+  await first.answer(done<CardAnswer>({ card: card(2), history: [], work: null, waitsFor: [], startedWaitingForIt: 0, nowMilliseconds: 1 }));
   assert.equal(hasEnded, false);
-  await last("card").answer(done<CardAnswer>({ card: card(2), history: [], work: null, nowMilliseconds: 1 }));
+  await last("card").answer(done<CardAnswer>({ card: card(2), history: [], work: null, waitsFor: [], startedWaitingForIt: 0, nowMilliseconds: 1 }));
   assert.deepEqual([hasEnded, model.opened.value?.number], [true, 2]);
 });
 
