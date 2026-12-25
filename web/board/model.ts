@@ -67,7 +67,14 @@ export type BoardModel = ReturnType<typeof createBoardModel>;
 
 const alwaysLast = () => true;
 
-export function createBoardModel(requests: BoardRequests, newIdentifier: () => string, box: <Value>(value: Value) => Box<Value>) {
+const longestReading = 5000;
+
+function afterTime(milliseconds: number, work: () => void): () => void {
+  const timer = setTimeout(work, milliseconds);
+  return () => clearTimeout(timer);
+}
+
+export function createBoardModel(requests: BoardRequests, newIdentifier: () => string, box: <Value>(value: Value) => Box<Value>, after = afterTime) {
   const project = box<number | null>(null);
   const list = box<BoardListAnswer | null>(null);
   const listProblem = box("");
@@ -223,14 +230,30 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     else if (sent.kind === "done") labels.value = new Map(sent.answer.labels.map((label) => [label.key, label]));
   }
 
-  async function send<Answer>(request: (ofProject: number, card: Opened) => Promise<Sent<Answer>>, after: (sent: Sent<Answer>, notes: CardNotes, card: CardDetailsView) => Partial<CardNotes>, takesAway = false): Promise<void> {
+  // The request can stay without an answer, and the buttons can't wait for it forever.
+  async function endOf(reading: Promise<void>): Promise<void> {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const stop = after(longestReading, resolve);
+    await Promise.race([reading, promise]);
+    stop();
+  }
+
+  async function send<Answer>(request: (ofProject: number, card: Opened) => Promise<Sent<Answer>>, changed: (sent: Sent<Answer>, notes: CardNotes, card: CardDetailsView) => Partial<CardNotes>, takesAway = false): Promise<void> {
     const [ofProject, card] = [project.value, opened.value];
     if (ofProject === null || !card || card.isSending || card.isGone) return;
     change(ofProject, card.number, () => ({ isSending: true, problem: "" }));
     const sent = await request(ofProject, card);
-    change(ofProject, card.number, (notes) => ({ ...after(sent, notes, card.card), isSending: false }));
+    // The page still has the version from before the change, and with it the server would refuse the next button.
+    const isOld = sent.kind === "done" && !takesAway && project.value === ofProject && openingNumber.value === card.number;
+    change(ofProject, card.number, (notes) => ({ ...changed(sent, notes, card.card), isSending: isOld }));
     if (takesAway && sent.kind === "done" && isOpen(ofProject, card.number)) close();
-    if (project.value === ofProject) await refresh();
+    if (project.value !== ofProject) return;
+    const reading = refresh();
+    if (isOld) {
+      await endOf(newestCardRead);
+      change(ofProject, card.number, () => ({ isSending: false }));
+    }
+    await reading;
   }
 
   function note(notes: Partial<CardNotes>): void {

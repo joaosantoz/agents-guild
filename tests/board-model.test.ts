@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import type { BoardListAnswer, CardAnswer, CardDetailsView } from "../contract/board.ts";
+import type { BoardListAnswer, CardAnswer, CardChangeView, CardDetailsView } from "../contract/board.ts";
 import { createBoardModel } from "../web/board/model.ts";
 import { boardRequests, type BoardRequests, type Sent } from "../web/board/requests.ts";
 import { changeText } from "../web/board/text.ts";
@@ -29,7 +29,17 @@ function board() {
   ) as unknown as { -readonly [Name in keyof BoardRequests]: BoardRequests[Name] };
   requests.check = async () => done({ check: null, place: { kind: "noBot" } });
   let identifiers = 0;
-  const model = createBoardModel(requests, () => `id${(identifiers += 1)}`, (value) => ({ value }));
+  const timers = new Set<() => void>();
+  const after = (milliseconds: number, work: () => void) => {
+    assert.equal(milliseconds, 5000);
+    timers.add(work);
+    return () => void timers.delete(work);
+  };
+  const model = createBoardModel(requests, () => `id${(identifiers += 1)}`, (value) => ({ value }), after);
+  const later = () => {
+    for (const work of timers) work();
+    return settle();
+  };
   const last = (name: keyof BoardRequests) => calls.findLast((call) => call.name === name) ?? assert.fail(`no ${name}`);
   const sent = (name: keyof BoardRequests) => calls.filter((call) => call.name === name).map(({ given }) => given);
   const open = async (number: number, changes: Partial<CardDetailsView> = {}) => {
@@ -41,7 +51,7 @@ function board() {
     await last("card").answer(done<CardAnswer>({ card: card(number, changes), history: [], work: null, waitsFor: [], startedWaitingForIt: 0, nowMilliseconds: 1 }));
   };
   const shown = () => model.opened.value ?? assert.fail("no card is open");
-  return { model, calls, last, sent, open, arrives, shown };
+  return { model, calls, last, sent, open, arrives, shown, timers, later };
 }
 
 async function opened() {
@@ -65,6 +75,84 @@ test("a change that arrives keeps what was written, and the fields that weren't 
   await last("card").answer(done<CardAnswer>({ card: card(1, { title: "theirs", details: "other", version: 2 }), history: [], work: null, waitsFor: [], startedWaitingForIt: 0, nowMilliseconds: 1 }));
   void model.save();
   assert.deepEqual(sent("act").at(-1), [1, 1, "edit", { version: 2, details: "mine" }]);
+});
+
+const comment = (id: number, isOfUser: boolean): CardChangeView => ({ source: "change", id, author: isOfUser ? { kind: "user" } : { kind: "bot", bot: 1 }, field: "comment", previous: null, value: "x", reason: null, createdAtMilliseconds: 1 });
+const readAs = (version: number, history: readonly CardChangeView[] = [], number = 1) => done<CardAnswer>({ card: card(number, { version }), history, work: null, waitsFor: [], startedWaitingForIt: 0, nowMilliseconds: 1 });
+
+async function commented() {
+  const world = await opened();
+  world.model.writeComment("the last detail");
+  void world.model.comment();
+  assert.equal(world.shown().isSending, true);
+  await world.last("comment").answer(done(null));
+  return world;
+}
+
+test("after a comment, Start waits until the card is read again, and goes with its last line", async () => {
+  const { model, shown, last, sent, timers } = await commented();
+  assert.deepEqual([shown().isSending, shown().comment], [true, ""]);
+  void model.start("Start");
+  void model.act("move", { place: "doing", before: null });
+  assert.equal(sent("act").length, 0);
+  // The list has no part in this wait.
+  await last("card").answer(readAs(2, [comment(7, true)]));
+  assert.deepEqual([shown().isSending, timers.size, sent("act").length], [false, 0, 0]);
+  void model.start("Start");
+  void model.start("Start");
+  assert.deepEqual(sent("act"), [[1, 1, "start", { request: "id2", version: 2, lastLine: { source: "change", id: 7 }, check: null, missing: null }]]);
+});
+
+test("a comment of somebody else that arrives in this reading still holds Start", async () => {
+  const { model, last, sent, shown } = await commented();
+  await last("card").answer(readAs(2, [comment(7, true), comment(8, false)]));
+  void model.start("Start");
+  assert.deepEqual([shown().isSending, model.newComments().length, sent("act").length], [false, 1, 0]);
+});
+
+test("the wait ends with a reading that fails, and after 5 s with one that has no answer", async () => {
+  const failed = await commented();
+  await failed.last("card").answer({ kind: "noAnswer" });
+  assert.deepEqual([failed.shown().isSending, failed.shown().readProblem], [false, "The card can't be read now."]);
+  const silent = await commented();
+  await silent.later();
+  assert.equal(silent.shown().isSending, false);
+});
+
+test("a newer reading replaces the one of the wait, which ends with it", async () => {
+  const { model, last, shown } = await commented();
+  const first = last("card");
+  void model.refresh();
+  await first.answer(readAs(2));
+  assert.equal(shown().isSending, true);
+  await last("card").answer(readAs(3));
+  assert.deepEqual([shown().isSending, shown().card.version], [false, 3]);
+});
+
+test("another card opened during the wait has its buttons, and the first one has them when it comes back", async () => {
+  const { last, open, shown, model } = await commented();
+  const first = last("card");
+  await open(2);
+  assert.equal(shown().isSending, false);
+  await first.answer(readAs(2));
+  await open(1, { version: 2 });
+  assert.equal(shown().isSending, false);
+  // A card that closed before the server accepted has nothing to wait for.
+  model.writeComment("one more");
+  void model.comment();
+  await open(2);
+  await last("comment").answer(done(null));
+  await open(1, { version: 3 });
+  assert.deepEqual([shown().isSending, shown().comment], [false, ""]);
+});
+
+test("a change that the server didn't accept gives the buttons back at once", async () => {
+  const { model, last, shown } = await opened();
+  for (const refusal of [{ kind: "noAnswer" }, { kind: "refused", code: "x", message: "no" }, { kind: "stale", card: card(1, { version: 2 }) }] as const) {
+    void model.act("fix", { isFixed: true });
+    await last("act").answer(refusal);
+    assert.equal(shown().isSending, false, refusal.kind);
+  }
 });
 
 test("the text of the card can be taken instead of what was written", async () => {
