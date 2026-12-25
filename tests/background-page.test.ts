@@ -4,13 +4,13 @@ import type { ApplicationState } from "../contract/state.ts";
 import type { BackgroundView, BackgroundWorkView, BotState, BotView } from "../contract/team.ts";
 import { knowsAgents } from "../web/notices.ts";
 import { askedWork, oldestWork, shownWork } from "../web/team/background.ts";
-import { noModel } from "./models.ts";
+import { nothingSaid, noModel } from "./models.ts";
 
 const now = 100_000_000;
 const minute = 60_000;
 const work = (name: string | null, minutes: number, kind: BackgroundWorkView["kind"] = "command"): BackgroundWorkView => ({ kind, name, startedAtMilliseconds: now - minutes * minute });
 const running = (total: number, ...works: readonly BackgroundWorkView[]): BackgroundView => ({ kind: "known", total, works, keys: [] });
-const bot = (background: BackgroundView, state: BotState = { kind: "ready" }): BotView => ({ id: 1, project: 1, name: "ant", agent: "claude", folder: "/work/ant", description: "", state, address: "t1", background, model: noModel, oldTerminal: null });
+const bot = (background: BackgroundView, state: BotState = { kind: "ready" }): BotView => ({ id: 1, project: 1, name: "ant", agent: "claude", folder: "/work/ant", description: "", state, address: "t1", background, model: noModel, ...nothingSaid, oldTerminal: null });
 const many = (count: number) => Array.from({ length: count }, (_, index) => work(`work ${index + 1}`, 200 - index));
 const off: BotState = { kind: "off", reason: null };
 

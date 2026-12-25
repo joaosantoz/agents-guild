@@ -57,7 +57,7 @@ starts.forEach(({ name, skip, start }) => {
     const listed = () => team().bots[0];
     await until(() => listed()?.address === address);
     const { state, ...view } = listed() ?? assert.fail();
-    assert.deepEqual(view, { id: 1, project: 1, name: "ant", agent: "claude-small", folder: `${folder}/ant`, description: "SECRET", address: "t1", background: { kind: "known", total: 0, works: [], keys: [] }, model: view.model, oldTerminal: null });
+    assert.deepEqual(view, { id: 1, project: 1, name: "ant", agent: "claude-small", folder: `${folder}/ant`, description: "SECRET", address: "t1", background: { kind: "known", total: 0, works: [], keys: [] }, model: view.model, turn: view.turn, lastMessage: null, unseenAnswer: null, oldTerminal: null });
     assert.deepEqual({ ...view.model, case: noModel.case }, noModel);
     assert.ok(["starting", "ready"].includes(state.kind));
     assert.deepEqual(JSON.parse(session.run("get", "--json", "t1")).argv.slice(0, 4), [`${folder}/bin/claude`, "--model", "small", "--session-id"]);
@@ -123,8 +123,8 @@ test("each refusal has its own code, and the one of a folder in use says where t
   ]);
   assert.equal(existsSync(`${folder}/bay/AGENTS.md`), false);
   await post("bots", bot("bay"));
-  assert.deepEqual([await refusal("bots/1/rename", { name: "bay" }), await refusal("bots/1/rename", { name: "a;b" }), await refusal("bots/1/rename"), await refusal("bots/9/rename", { name: "x" }), await refusal("bots/1/describe"), await refusal("bots/1/describe", { description: "x".repeat(301) })], ["409 name_taken", "400 invalid_name", "400 invalid_body", "404 bot_not_found", "400 invalid_body", "400 description_too_long"]);
-  assert.deepEqual([(await post("bots/1/rename", { name: "cod" })).status, (await post("bots/1/describe", { description: "writes" })).status], [204, 204]);
+  assert.deepEqual([await refusal("bots/1/rename", { name: "bay" }), await refusal("bots/1/rename", { name: "a;b" }), await refusal("bots/1/rename"), await refusal("bots/9/rename", { name: "x" }), await refusal("bots/1/seen", { atMilliseconds: "1" }), await refusal("bots/1/seen", { atMilliseconds: -1 }), await refusal("bots/9/seen", { atMilliseconds: 1 }), await refusal("bots/1/describe"), await refusal("bots/1/describe", { description: "x".repeat(301) })], ["409 name_taken", "400 invalid_name", "400 invalid_body", "404 bot_not_found", "400 invalid_body", "400 invalid_body", "404 bot_not_found", "400 invalid_body", "400 description_too_long"]);
+  assert.deepEqual([(await post("bots/1/rename", { name: "cod" })).status, (await post("bots/1/describe", { description: "writes" })).status, (await post("bots/1/seen", { atMilliseconds: 1 })).status], [204, 204, 204]);
   await until(() => team().bots[0]?.description === "writes" && team().bots.length === 2);
   assert.deepEqual(team().bots.map(({ name, description }) => [name, description]), [["cod", "writes"], ["bay", ""]]);
   assert.deepEqual([await refusal("bots/x/start"), await refusal("bots/9/start"), await refusal("bots/9/stop"), await refusal("bots/9/remove"), await refusal("bots/01/stop")], Array.from({ length: 5 }, () => "404 bot_not_found"));

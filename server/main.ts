@@ -27,7 +27,8 @@ import { createTeamCommand } from "./core/team/command.ts";
 import { createModelChanges, type ModelChanges } from "./core/team/model-changes.ts";
 import { createMessages } from "./core/messages/messages.ts";
 import { deliveryRules } from "./core/team/queue.ts";
-import { isSameTerminal } from "./core/team/rules.ts";
+import { isSameTerminal, workingSessions } from "./core/team/rules.ts";
+import { createSaid } from "./core/team/said.ts";
 import { createLinks } from "./core/terminals/links.ts";
 import { viewsOf } from "./core/terminals/views.ts";
 import { followDailyCopy, type CopyNotice } from "./core/team/daily-copy.ts";
@@ -190,7 +191,8 @@ function usageSourcesOf(configured: readonly ConfiguredAgent[]): Parameters<type
 
 function createTeam({ folder, team, checkRunner, terminals, agents, programs, live, messages, isConnected, onChange: tellPage }: TeamParts): RunningTeam {
   const folders = createFolders();
-  const background = followBackground({ store: team.background, programs, now: Date.now, after, onChange: tellPage, onRest: (bot) => {
+  const said = createSaid({ store: team.said, sentWith: team.queue.sentWith });
+  const background = followBackground({ store: team.background, programs, said, working: () => workingSessions(live(), team.id), now: Date.now, after, onChange: tellPage, onRest: (bot) => {
     delivering.look(bot);
     onChange();
   }, onError: (bot, error) => writeLog(`The work in the background of the bot ${bot} isn't known: ${problemOf(error)}`) });
@@ -230,7 +232,7 @@ function createTeam({ folder, team, checkRunner, terminals, agents, programs, li
     background,
     models,
     enterProof: createEnterProof({ sessions: team.sessions, background, now: Date.now, after }),
-    live: createLiveTeam({ background, models, store: team.store, sessionStore: team.sessions, sessions, create, terminals: live, onChange, onBot: delivering.look, after }), delivering, queue,
+    live: createLiveTeam({ background, said, models, store: team.store, sessionStore: team.sessions, sessions, create, terminals: live, onChange, onBot: delivering.look, after }), delivering, queue,
     laterTexts: followLaterTexts({ store: team.laterTexts, sessions: team.sessions, programs, background, terminals: live, isConnected, now: Date.now, after, onSettled: queue.changed, onError: (bot, error) => writeLog(`The later texts of the bot ${bot} weren't read: ${problemOf(error)}`) }),
     results: followResults({ store: team.board, sessions: team.sessions, programs, background, terminals: live, isConnected, now: Date.now, after, onSettled: () => {
       queue.changed();
@@ -327,6 +329,7 @@ async function start(path: string, development: Development | null): Promise<voi
   });
   const terminalsChanged = () => {
     messages.terminalsChanged();
+    runningTeam?.background.terminalsChanged();
     source.changed();
     logged("The queue couldn't look at the terminals", () => runningTeam?.queue.terminalsChanged(), undefined);
     runningTeam?.rooms.ask();
