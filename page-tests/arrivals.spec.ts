@@ -97,3 +97,32 @@ test("in a room the message of a bot moves, and with less movement it only fades
     expect(seen.at(-1)).toMatchObject({ down: 0, opacity: 1 });
   }
 });
+
+test("the box of a question pushes the conversation up, and leaves at once", async ({ page, team }) => {
+  const changes: ((isAsking: boolean) => void)[] = [];
+  await page.routeWebSocket(/\/api\/state/, (socket) => {
+    const server = socket.connectToServer();
+    let last = "";
+    changes.push((isAsking) => {
+      const state = JSON.parse(last);
+      socket.send(JSON.stringify({ ...state, team: { ...state.team, bots: state.team.bots.map((bot: object) => ({ ...bot, ...(isAsking ? { state: { kind: "asking" } } : {}) })) } }));
+    });
+    server.onMessage((message) => {
+      last = String(message);
+      socket.send(last);
+    });
+  });
+  await withMaple(page, team);
+  const frames = await watchFrames(page);
+  changes.at(-1)?.(true);
+  const box = page.locator(".needs");
+  await expect(box).toBeVisible();
+  await page.waitForTimeout(600);
+  const seen = await frames();
+  expect(isMoving(seen)).toBe(true);
+  expect(seen.at(-1)?.down).toBe(0);
+  changes.at(-1)?.(false);
+  await expect(box).toHaveCount(0);
+  await page.waitForTimeout(200);
+  expect(isMoving(await frames())).toBe(false);
+});

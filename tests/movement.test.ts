@@ -218,3 +218,36 @@ test("a conversation that the profile covers doesn't move, and without the hand 
     assert.equal(asked.length, 0);
   }
 });
+
+test("a movement that begins after a pause doesn't skip its first frame", () => {
+  const { mover, run } = world();
+  const one = element();
+  const piece = mover.piece();
+  const open = () => {
+    piece.stop({ ...inPlace, right: 300 });
+    piece.showIn(one);
+    piece.move({ to: inPlace, seconds: 0.38, ended: () => {} });
+  };
+  open();
+  run(200);
+  open();
+  run(1, 5000);
+  assert.equal(rightOf(one), 300);
+});
+
+test("another conversation doesn't take the place of the one before, which ends in its own", () => {
+  const { mover, run } = world();
+  const slide = createSlide(mover, 1);
+  const [first, second] = [element(), element()];
+  let far = 0;
+  const slidOf = (one: ReturnType<typeof element>) => ({ element: one, left: () => far + rightOf(one) });
+  slide.hold([slidOf(first)]);
+  far = -150;
+  slide.go("moves", 0.38);
+  run(6);
+  assert.ok(rightOf(first) > 0);
+  slide.hold([slidOf(second)]);
+  far = -100;
+  slide.go("moves", 0.38);
+  assert.deepEqual([rightOf(first), rightOf(second)], [0, -50]);
+});
