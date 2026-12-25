@@ -107,6 +107,33 @@ test("the first message goes whole once in a session, and then only its beginnin
   assert.ok(wholeIn(sendTo("@biscuit three").text));
 });
 
+test("a first message that the conversation lost goes whole again", async (context) => {
+  const { ask, reply, receive, path } = await threads(context);
+  const first = ask(`begins ${"x".repeat(1000)} ends`);
+  receive(1).end("PASS");
+  reply("@biscuit one", first.kind === "saved" ? first.message : assert.fail(first.kind));
+  const lost = receive(2);
+  assert.ok(wholeIn(lost.text));
+  lost.lose();
+  lost.sendAgain();
+  assert.equal(rowsIn(path, "select count(*) from mark where has_first_message = 1").flat()[0], 0);
+});
+
+test("a text of a bot in a thread isn't written again in the room, also after a restart, until an hour passes", async (context) => {
+  const { reply, receive, write, restart, clock } = await threads(context);
+  reply("@biscuit why?");
+  receive(2).end("because");
+  await restart();
+  const again = write(2, "because");
+  assert.equal(again.kind, "alreadyThere");
+  assert.equal(write(1, "because").kind, "saved");
+  assert.equal(write(2, "because", { after: again.kind === "alreadyThere" ? again.message : assert.fail() }).kind, "saved");
+  reply("@biscuit and then?");
+  receive(2).end("later");
+  clock.now += 3_600_000;
+  assert.equal(write(2, "later").kind, "saved");
+});
+
 test("without a name, the last bot of the thread answers, and before it the author of the first message", async (context) => {
   const { reply, receive, ask, team, saveIn } = await threads(context);
   assert.deepEqual(reply("why?").bots, [1]);

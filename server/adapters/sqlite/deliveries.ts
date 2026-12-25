@@ -168,7 +168,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       state, session, mark?.text ?? null, mark?.sendingAtMilliseconds ?? null, reason && reasonTexts[reason.kind], reason?.detail ?? null, arrivedAtMilliseconds, endedAtMilliseconds, retries.tries, retries.nextAtMilliseconds, retries.permanentFailures, retries.unknownSinceMilliseconds, id,
     );
     before.marks.filter(({ text }) => !marks.some((other) => other.text === text)).forEach(({ text }) => write("update mark set refused_ms = ? where text = ?", nowMilliseconds, text));
-    if (before.state === "arrived" && state === "unconfirmed") write("update mark set notes = null, instructions_hash = null where delivery = ?", id);
+    if (before.state === "arrived" && state === "unconfirmed") write("update mark set notes = null, instructions_hash = null, has_first_message = null where delivery = ?", id);
     if (inRoom) write("update delivery set answer = ? where id = ?", inRoom.message, id);
     if (inRoom?.message) saveLeftWorks(database, { message: inRoom.message, delivery: id, works });
     if (inRoom?.told) tellBots(inRoom.told.bots, inRoom.told.text, nowMilliseconds);

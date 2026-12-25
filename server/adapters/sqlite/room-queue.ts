@@ -91,7 +91,7 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules, quotes
     const row = one("select message.author, message.text, message.quoted, bot.name from message left join bot on bot.id = message.author_bot where message.id = ?", message);
     const known = one(
       `select 1 from delivery as now join delivery as earlier on earlier.room = now.room and earlier.bot = now.bot and earlier.session = now.session join mark on mark.delivery = earlier.id
-        where now.id = ? and mark.has_first_message = 1 and mark.arrived_ms is not null and mark.refused_ms is null limit 1`,
+        where now.id = ? and mark.has_first_message = 1 and mark.arrived_ms is not null limit 1`,
       delivery,
     );
     return { from: String(row?.["name"] ?? row?.["author"]), text: String(row?.["text"]), quote: row?.["quoted"] === null ? null : quotes.quoteOf(message), isKnown: known !== undefined };

@@ -83,11 +83,11 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
       .all(room)
       .map((row) => ({ bot: Number(row["id"]), name: String(row["name"]), isOn: row["is_on"] === 1 }));
 
-  // Only the messages of the last hour are read, so a long room costs the same.
+  // It looks in the room and in all its threads. Only the messages of the last hour are read, so a long room costs the same.
   function sameTextIn(room: number, bot: number, text: string, nowMilliseconds: number) {
     const since = nowMilliseconds - sameTextMilliseconds;
     const old = one("select id from message where room = ? and created_ms <= ? order by id desc limit 1", room, since)?.["id"] ?? 0;
-    return one("select id, created_ms from message where room = ? and id > ? and author_bot = ? and text = ? order by id desc limit 1", room, old, bot, text);
+    return one(`select id, created_ms from message where room in ${withThreads("?1")} and id > ?2 and created_ms > ?3 and author_bot = ?4 and text = ?5 order by id desc limit 1`, room, old, since, bot, text);
   }
 
   return {

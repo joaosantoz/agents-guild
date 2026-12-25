@@ -676,7 +676,7 @@ Two bots that call each other have to stop, so every message of a bot has a dept
 
 If the app ties a turn to the wrong open delivery, the message is still deeper than that delivery, so the calls still end.
 
-The same text of the same bot in the same room, less than one hour later, isn't written again. The answer has the number of the first message, because a command whose answer was lost is usually repeated as it was. To write the text again on purpose, the bot gives that number with `--after`. If a newer equal message exists, the second one was already written, and nothing is saved.
+The same text of the same bot in the same room or in one of its threads, less than one hour later, isn't written again. The answer has the number of the first message, because a command whose answer was lost is usually repeated as it was. To write the text again on purpose, the bot gives that number with `--after`. If a newer equal message exists, the second one was already written, and nothing is saved.
 
 A bot that writes in the room where it is answering keeps its turn, and its message comes before its answer. The bots that it called wait for the end of that turn, or for the [2 minutes](#whose-turn-it-is-in-a-room), so they normally receive both in one delivery.
 
