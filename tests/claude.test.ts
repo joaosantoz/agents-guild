@@ -89,8 +89,8 @@ async function claudeTeam(context: TestContext) {
     return view.kind === "known" ? view.works.map(({ name }) => name) : view.kind;
   };
   const turn = async () => {
-    const session = team.sessions.bot(1)?.session?.id ?? null;
-    return turnOfBot(session !== null, await terminal(), background.stepOf(1, session));
+    const open = team.sessions.bot(1)?.session?.id ?? null;
+    return turnOfBot(open !== null, await terminal(), background.stepOf(1, open));
   };
   const sessions = createSessions({ background, team: team.id, store: team.store, sessions: team.sessions, models: team.models, terminals, folders: createFolders(), agents: [agent], programs, now: Date.now, newConversation: randomUUID });
   const terminal = async (): Promise<Terminal | null> => {
