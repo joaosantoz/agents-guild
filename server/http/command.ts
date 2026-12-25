@@ -9,7 +9,7 @@ import { resultActionOf } from "./result-command.ts";
 import { noteActionOf } from "./note-command.ts";
 import { roomActionOf } from "./room-command.ts";
 import type { TeamCommand } from "../core/team/command.ts";
-import { commandFileOf } from "../core/team/command-file.ts";
+import { commandFileOf, inShell } from "../core/team/command-file.ts";
 
 export class CommandSocketError extends Error {}
 
@@ -34,8 +34,6 @@ export function socketPathOf(folder: string): string {
   return path;
 }
 
-const quoted = (text: string) => `'${text.replaceAll("'", String.raw`'\''`)}'`;
-
 const commandStart = "#!/bin/sh\nexec ";
 
 const notCreatedHere = (path: string) => new CommandSocketError(`${path} isn't what the server created. Move it away, and start again`);
@@ -49,7 +47,7 @@ function writeCommandFile(folder: string, client: string): void {
   if (entry && !(entry.isFile() && readFileSync(path, "utf8").startsWith(commandStart))) throw notCreatedHere(path);
   const unfinished = `${path}.new`;
   rmSync(unfinished, { force: true });
-  writeFileSync(unfinished, `${commandStart}${[process.execPath, client, socketPathOf(folder)].map(quoted).join(" ")} "$@"\n`, { flag: "wx", mode: 0o700 });
+  writeFileSync(unfinished, `${commandStart}${[process.execPath, client, socketPathOf(folder), inShell(path)].map(inShell).join(" ")} "$@"\n`, { flag: "wx", mode: 0o700 });
   renameSync(unfinished, path);
 }
 

@@ -22,7 +22,7 @@ export async function checking(context: TestContext, cards = 1, options: Paramet
 
   function createChecks() {
     return createCheckRuns({
-      store: world.team().board,
+      store: world.team().board, team: "/t/bin/team",
       runner: {
         path: "/bin",
         limitMilliseconds: 600_000,
