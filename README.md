@@ -352,6 +352,8 @@ The request is at the end of the conversation of the bot, with the whole command
 
 The page marks characters that can't be seen, and shows the code of each one in its place. Characters that can look like others, such as a Cyrillic `а` in an address, have a line around them.
 
+A command with more than 1,000 lines, or with more than 1,000 marked characters, isn't shown in the page. Answer it in the terminal.
+
 After you press a button, wait for `You allowed this command` or `You denied this command`, which appear when Claude Code leaves the question. If the page says that it doesn't know what happened, look at the terminal.
 
 - If the command of Claude Code in `agents` has its own `--settings`, the app leaves it as it is and answers nothing.
