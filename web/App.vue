@@ -410,13 +410,14 @@ function openNeed(need: Need): void {
   openPlace(next.place);
 }
 
+const isCardShown = ({ shown: { place } }: Need) => place?.kind === "card" && isOpenCard(place);
+
 async function openNextNeed(): Promise<void> {
-  const next = nextOf(needs.value, shownConversation.value, lastNeed);
+  const next = nextOf(needs.value, (need) => isCardShown(need) || isIn(need, shownConversation.value), lastNeed);
   if (!next) return;
-  const { place } = next.shown;
-  if (place?.kind === "card" && isOpenCard(place)) {
-    if (place.isToAnswer) focusWork(true);
-  } else if (await closeOpenCard()) openNeed(next);
+  if (!isCardShown(next)) {
+    if (await closeOpenCard()) openNeed(next);
+  } else if (next.shown.place?.kind === "card" && next.shown.place.isToAnswer) focusWork(true);
 }
 
 const releaseName = () => (isNamePressed.value = false);

@@ -27,12 +27,12 @@ export function destinationOf({ bot, shown: { place } }: Need, { bots, rooms }: 
   return { kind: "conversation", bot, isToTerminal: place !== null && hasTerminal(place.address) };
 }
 
-// The one after the last that was opened. When that one left, another has its place.
-export function nextOf(needs: readonly Need[], open: Conversation | null, last: LastOpened | null): Need | null {
+// The one after the last that was opened, past what is on the screen already. When the last one left, another has its place.
+export function nextOf(needs: readonly Need[], isShown: (need: Need) => boolean, last: LastOpened | null): Need | null {
   const found = needs.findIndex(({ key }) => key === last?.key);
   const start = found === -1 ? (last?.at ?? 0) : found + 1;
   const turned = [...needs.slice(start), ...needs.slice(0, start)];
-  return turned.find((need) => !isIn(need, open)) ?? turned[0] ?? null;
+  return turned.find((need) => !isShown(need)) ?? turned[0] ?? null;
 }
 
 // What enters while the pointer is there waits. What was solved leaves at once.

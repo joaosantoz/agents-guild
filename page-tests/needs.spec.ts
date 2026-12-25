@@ -255,3 +255,50 @@ test("a new item is read once, together with what arrives in the same three seco
   await page.waitForTimeout(3500);
   await expect(heard).toHaveCount(0);
 });
+
+test("the shortcut goes on from a card that was opened by hand, also when two lines lead to it", async ({ page, team }) => {
+  const { project, ids: [maple, pebble, walnut] } = await fourBots(team);
+  const { card: { number } } = await team.card(project, "Paint the door");
+  const show = await withLines(page);
+  await team.open();
+  await openRow(page, "maple");
+  show([onCard(maple, number), { ...asks(maple), place: { kind: "card", number } }, asks(pebble), asks(walnut)]);
+  const card = page.getByRole("dialog", { name: `Card WEB-${number}` });
+  await openInbox(page);
+  await inbox(page).getByRole("button", { name: `Open WEB-${number}: maple` }).first().click();
+  await expect(card).toBeVisible();
+  await page.keyboard.press("Control+j");
+  await expect(card).toBeHidden();
+  await expect(letterTo(page, "pebble")).toBeFocused();
+  await page.keyboard.press("Control+j");
+  await expect(letterTo(page, "walnut")).toBeFocused();
+  await page.keyboard.press("Control+j");
+  await expect(card).toBeVisible();
+  await page.keyboard.press("Control+j");
+  await expect(card).toBeHidden();
+  await expect(letterTo(page, "pebble")).toBeFocused();
+  show([onCard(maple, number)]);
+  await page.keyboard.press("Control+j");
+  await expect(card).toBeVisible();
+  await page.keyboard.press("Control+j");
+  await drawn(page);
+  await expect(card).toBeVisible();
+});
+
+test("the name of a room that is being written stays when the shortcut leads to another conversation", async ({ page, team }) => {
+  const { project, ids: [maple, pebble] } = await fourBots(team);
+  await team.room(project, "plans", [maple]);
+  const show = await withLines(page);
+  await team.open();
+  await openRow(page, "plans");
+  show([asks(pebble)]);
+  await page.getByRole("button", { name: "plans, profile" }).click();
+  await page.getByRole("button", { name: "Rename", exact: true }).click();
+  await page.getByLabel("Name of the room").fill("old plans");
+  await page.keyboard.press("Control+j");
+  await expect(letterTo(page, "pebble")).toBeFocused();
+  await openRow(page, "plans");
+  await expect(page.getByLabel("Name of the room")).toHaveValue("old plans");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByLabel("Name of the room")).toBeHidden();
+});

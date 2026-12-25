@@ -34,7 +34,7 @@ test("a line about a terminal opens the conversation of its bot, and a place tha
 
 test("the next one follows the order, skips the open conversation, turns at the end and goes on from the place of one that left", () => {
   const needs = [need("a", 1), need("b", 2), need("c", 3)];
-  const next = (open: number, last: { readonly key: string; readonly at: number } | null, from = needs) => nextOf(from, ofBot(open), last)?.key;
+  const next = (open: number, last: { readonly key: string; readonly at: number } | null, from = needs) => nextOf(from, (one) => isIn(one, ofBot(open)), last)?.key;
   assert.deepEqual([next(9, null), next(1, null), next(2, { key: "b", at: 1 }), next(3, { key: "c", at: 2 }), next(3, { key: "b", at: 1 })], ["a", "b", "c", "a", "a"]);
   assert.equal(next(9, { key: "gone", at: 1 }), "b");
   assert.equal(next(9, { key: "gone", at: 3 }), "a");
