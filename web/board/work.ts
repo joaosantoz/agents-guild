@@ -104,7 +104,7 @@ export function statusOf(work: BotWork, waitsBecause: WaitReason | null, now: nu
     case "cancelledByCopy":
       return { ...plain, text: "Cancelled by a restored copy", tone: "stopped", time: timeText(work.endedAtMilliseconds, now) };
     case "closedByMove":
-      return { ...plain, text: "You moved this card, so the question is closed.", tone: "stopped", said: work.text };
+      return { ...plain, text: "You moved this card, so this run ended.", tone: "stopped", said: work.text };
   }
 }
 
