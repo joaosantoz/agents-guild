@@ -295,7 +295,7 @@ onUnmounted(() => {
       </section>
       <BoardSection v-if="board !== 'closed' && state.team" v-show="board === 'shown'" :team="state.team" :project="project" :mark="state.board" :is-shown="board === 'shown' && tab === 'chats'" :wanted="wantedCard" :ask="ask" @open-card="openCard" />
       <NotesSection v-if="notes !== 'closed' && state.team" v-show="notes === 'shown'" :team="state.team" :project="project" :mark="state.notes" :is-shown="notes === 'shown'" :now="now" :ask="ask" />
-      <UsageSection v-if="usage !== 'closed' && state.team" v-show="usage === 'shown'" :team="state.team" :project="project" :mark="state.usage" :is-shown="usage === 'shown' && tab === 'chats'" :ask="ask" />
+      <UsageSection v-if="usage !== 'closed' && state.team" v-show="usage === 'shown'" :project="project" :mark="state.usage" :is-shown="usage === 'shown' && tab === 'chats'" :ask="ask" />
       <KeepAlive :max="mostKeptConversations">
         <ConversationSection v-if="state.team && project !== null && conversation" :key="conversation.opening" :team="state.team" :are-agents-live="areAgentsLive" :project="project" :chosen="conversation" :mark="state.board" :ask="ask" @open-card="openCard" @open-quote="openQuote" />
       </KeepAlive>

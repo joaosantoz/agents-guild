@@ -5,7 +5,7 @@ import { dayText, hourText, whenText } from "../web/usage/hours.ts";
 import { limitRow } from "../web/usage/limits.ts";
 import { createReading, type Reading } from "../web/usage/reading.ts";
 import { askUsage, type Sent } from "../web/usage/requests.ts";
-import { failureText, hasNoBots, periodText, tableOf, type ReadUsage } from "../web/usage/table.ts";
+import { failureText, hasNoBots, periodText, tableOf, type ReadUsage, usesClaudeCode } from "../web/usage/table.ts";
 
 const minute = 60_000;
 const hour = 60 * minute;
@@ -31,6 +31,7 @@ const failure = (bots: UsageBot[], changes: Partial<ReadUsage> = {}) => {
   return [plain(failureText(usage, table, now)), table.rows.map(({ readAt }) => plain(readAt))];
 };
 const view = (nowMilliseconds: number): UsageView => ({ nowMilliseconds, limits: [], usage: { kind: "noProject" } });
+const uses = (...bots: UsageBot[]) => usesClaudeCode(usageOf(bots, period(tokens(0, 0))));
 
 test("the hours say the day only when it isn't today, and the year only when it isn't this one", () => {
   assert.deepEqual([at(25, 10, 42), at(23, 7, 40), at(23, 7, 40, 2025)].map((moment) => plain(hourText(moment, now))), ["10:42 AM", "Dec 23, 7:40 AM", "Dec 23, 2025, 7:40 AM"]);
@@ -111,6 +112,11 @@ test("a failure names the bots that are in the table", () => {
   assert.deepEqual(failure([bot(1, "ant", old(25)), bot(2, "bee")]), ["The app couldn't read the numbers of ant. The ones shown for it are from 9:10 AM.", ["Read at 9:10 AM", null]]);
   assert.deepEqual(failure([bot(1, "ant", old(23)), bot(2, "bee", old(25)), bot(3, "cat", old(25))]), ["The app couldn't read the numbers of ant, bee and cat. The ones shown for them are older.", ["Read on Dec 23, 9:10 AM", "Read at 9:10 AM", "Read at 9:10 AM"]]);
   assert.deepEqual(failure([bot(1, "ant", old(25))], { kind: "old", readAtMilliseconds: at(25, 9, 10) }), ["The app couldn't read the numbers. The ones below are from 9:10 AM.", [null]]);
+});
+
+test("a bot that is there and tells its tokens uses Claude Code, with any name of its agent", () => {
+  const without = { agentsThatDoNotTell: ["devin"] };
+  assert.deepEqual([uses(bot(1, "ant", without), bot(2, "bee")), uses(bot(1, "ant", without), bot(2, "bee", { isRemoved: true })), uses()], [true, false, false]);
 });
 
 test("a project has no bots only when no period has a removed one", () => {

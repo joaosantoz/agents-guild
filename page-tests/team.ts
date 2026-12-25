@@ -66,6 +66,10 @@ function teamOf(page: Page, folder: string, url: string) {
     rename: (project: number, card: number, title: string) => post(`board/${project}/cards/${card}/edit`, { version: 1, title }),
     writeInRoom: (room: number, text: string, bots: readonly number[]) => post(`rooms/${room}/messages`, { id: randomUUID(), text, bots }),
     messagesIn: async (room: number): Promise<number> => (await (await page.request.get(`${origin}/api/rooms/${room}/messages`, { headers })).json()).messages.length,
+    saveLimits: (percent: number) => {
+      const saved = { accountUuid: "made-up", fetchedAtMs: Date.now(), utilization: { limits: [{ kind: "session", percent, resets_at: new Date(Date.now() + 3_600_000).toISOString() }] } };
+      writeFileSync(`${folder}/home/.claude.json`, JSON.stringify({ oauthAccount: { accountUuid: "made-up" }, cachedUsageUtilization: saved }));
+    },
     willAnswer: (bot: string, ...answers: readonly string[]) => appendFileSync(`${folder}/answers-${bot}`, answers.map((answer) => `${JSON.stringify(answer)}\n`).join("")),
     received: (bot: string): readonly string[] => readFileSync(`${folder}/received-${bot}`, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)),
   };

@@ -263,6 +263,20 @@ test("cards are put in an epic, found by it, and stay on the board when it is re
   await expect(card(/Paint the button/)).not.toContainText("Epic");
 });
 
+test("the tokens of an answer and the limits that the agent saved appear in the usage", async ({ page, team }) => {
+  const project = await team.project("website", "WEB");
+  await team.bot(project, "maple");
+  team.saveLimits(84.6);
+  await team.open();
+  await page.getByRole("button", { name: "Show the conversation of maple" }).click();
+  await writeTo(page, "maple", "Draw a lighthouse");
+  await expect(conversationOf(page, "maple").getByText("Done", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Usage" }).click();
+  await expect(page.getByText("84% used")).toBeVisible();
+  await expect(page.getByRole("row", { name: /^maple/ }).getByRole("cell")).toHaveText(["1,200", "30", "40,000", "41,230"]);
+  await expect(page.getByText("Claude Code can count more tokens than this page shows.")).toBeVisible();
+});
+
 const spent = (input: number) => ({ input, cacheWritten: 0, cacheRead: 5, output: 10 });
 const used = (bot: number, input: number) => ({ kind: "known", bot, tokens: spent(input), models: [{ model: `model-${bot}`, tokens: spent(input) }] });
 
