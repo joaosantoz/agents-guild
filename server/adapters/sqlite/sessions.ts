@@ -65,7 +65,7 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
   }
 
   function stopAsBot({ session, bot, reason }: BotStop, isChanging: () => boolean, nowMilliseconds: number): ReturnType<SessionStore["stopAsBot"]> {
-    const author = one("select bot.id, bot.project, bot.name from session join bot on bot.id = session.bot where session.id = ? and session.ended_ms is null and bot.removed_ms is null", session);
+    const author = one("select bot.id, bot.project, bot.name from session join bot on bot.id = session.bot where session.id = ? and session.ended_ms is null and bot.is_on = 1 and bot.removing_ms is null and bot.removed_ms is null", session);
     if (!author) return { kind: "callerNotFound" };
     if (!one("select 1 from permission where bot = ? and name = ?", Number(author["id"]), startAndStopBots)) return { kind: "mayNotStop" };
     const other = one("select is_on, removing_ms from bot where id = ? and project = ? and removed_ms is null", bot, Number(author["project"]));

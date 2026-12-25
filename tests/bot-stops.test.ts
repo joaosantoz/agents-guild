@@ -45,6 +45,9 @@ test("each refusal of a stop changes nothing", async (context) => {
     ["notFound", ({ stopBot }) => stopBot(9)],
     ["notFound", ({ stopBot, team, write }) => (team().store.createProject({ name: "two", cardPrefix: "TWO" }), write("update bot set project = 2 where id = 3"), stopBot(cedar))],
     ["callerNotFound", ({ stopBot, write }) => (write("update session set ended_ms = 1 where id = 1"), stopBot(biscuit))],
+    // Its terminal can take long to close after it was turned off.
+    ["callerNotFound", ({ stopBot, write }) => (write("update bot set is_on = 0 where id = 1"), stopBot(biscuit))],
+    ["callerNotFound", ({ stopBot, write }) => (write("update bot set removing_ms = 1 where id = 1"), stopBot(biscuit))],
     ["beingRemoved", ({ stopBot, write }) => (write("update bot set removing_ms = 1 where id = 2"), stopBot(biscuit))],
     ["alreadyOff", ({ stopBot, team }) => (team().sessions.turnOff(biscuit, null, 1), stopBot(biscuit))],
     ["modelChanging", ({ stopBot }) => stopBot(biscuit, { isChanging: () => true })],
@@ -75,6 +78,13 @@ test("two bots that stop the same one at once make one stop", async (context) =>
   team().board.setOperator(cedar, true, 1);
   const results = await Promise.all([stopBot(biscuit), stopBot(biscuit, { session: cedar })]);
   assert.deepEqual([results.map(({ kind }) => kind), orders()], [["stopped", "alreadyOff"], [[biscuit, maple, "stop", reason]]]);
+});
+
+test("of two bots that stop each other at once, only the first does it", async (context) => {
+  const { stopBot, team, isOn } = await stopping(context);
+  team().board.setOperator(biscuit, true, 1);
+  const results = await Promise.all([stopBot(biscuit), stopBot(maple, { session: biscuit })]);
+  assert.deepEqual([results.map(({ kind }) => kind), isOn(maple), isOn(biscuit)], [["stopped", "callerNotFound"], true, false]);
 });
 
 test("what the user or the app does later replaces the stop of a bot, and its history stays", async (context) => {
@@ -162,12 +172,17 @@ test("each bot with a message that waits for the stopped one is told once who st
   assert.deepEqual(saved().slice(0, 3), ["waiting", "waiting", "waiting"]);
 });
 
-test("the Inbox has a line since the stop, until the user does something", async (context) => {
-  const { stopBot, team, clock, sessions } = await stopping(context);
+test("the Inbox has a line since the stop, also when the terminal closed later, until the user does something", async (context) => {
+  const { stopBot, team, clock, sessions, terminals } = await stopping(context);
   clock.now += 5000;
+  const sinceMilliseconds = clock.now;
+  terminals.ignoresClose = true;
   await stopBot(biscuit);
+  terminals.ignoresClose = false;
+  clock.now += 5000;
+  await sessions().look(biscuit);
   const off = () => team().inbox.troubles(clock.now).off;
-  assert.deepEqual(off(), [{ bot: biscuit, reason: "stopped by a bot", sinceMilliseconds: clock.now }]);
+  assert.deepEqual([team().sessions.bot(biscuit)?.session, off()], [null, [{ bot: biscuit, reason: "stopped by a bot", sinceMilliseconds }]]);
   await sessions().turnOff(biscuit);
   assert.deepEqual(off(), []);
 });
