@@ -6,6 +6,7 @@ import type { Ask } from "../connection.ts";
 import type { Target } from "../conversation/target.ts";
 import { boxText, cancelText, emptyText, messagesText, sendAgainText, timeText } from "../team/queue-text.ts";
 import { cancelDelivery, changeBot, closeOldTerminal, goOnAfterFailures, releasePair, sayBoxIsEmpty, sendAgainAfterWarning, type Sent } from "../team/requests.ts";
+import { endedWaitText } from "../board/wait-text.ts";
 import { botText, oldTerminalQuestion, type Tone } from "../team/text.ts";
 import { callAgainAfterWarning, closeCall, closeMessage, closeMessages, repeatAfterWarning } from "./requests.ts";
 
@@ -98,7 +99,7 @@ function placeOfCall({ place }: Line<"asks">, bot: BotView, known: Known): { rea
   return placeOnCard(place.number, bot, known);
 }
 
-function placeOnCard(number: number, bot: BotView, { team }: Known, stateOn = (card: string) => `Asks you on ${card}`): { readonly state: string } & Pick<Shown, "place" | "placeText"> {
+function placeOnCard(number: number, bot: Pick<BotView, "project">, { team }: Known, stateOn = (card: string) => `Asks you on ${card}`): { readonly state: string } & Pick<Shown, "place" | "placeText"> {
   const prefix = team.projects.find(({ id }) => id === bot.project)?.cardPrefix;
   const card = `${prefix ? `${prefix}-` : ""}${number}`;
   return { state: stateOn(card), place: { kind: "card", project: bot.project, number }, placeText: `Open ${card}` };
@@ -113,6 +114,19 @@ function showCheck({ kind, card: { number, title } }: Line<"checkFailed" | "chec
   const end = kind === "checkFailed" ? "failed" : "needs you";
   const { state, placeText } = placeOnCard(number, bot, known, (card) => `The Check of ${card} ${end}`);
   return { ...plain, state, placeText, place: { kind: "card", project: bot.project, number, isToAnswer: true }, tone: "error", text: title };
+}
+
+const prefixOf = (bot: BotView, { team }: Known): string => team.projects.find(({ id }) => id === bot.project)?.cardPrefix ?? "";
+
+function showWaitedCards({ kind, card: { number, title }, cards }: Line<"waitedCardRemoved" | "confirmDone">, bot: BotView, known: Known): Shown {
+  const keys = cards.map((card) => `${prefixOf(bot, known)}-${card}`).join(", ");
+  const place = (what: string) => placeOnCard(number, bot, known, (card) => `${card} ${what}`);
+  if (kind === "waitedCardRemoved") return { ...plain, ...place("needs you"), tone: "error", text: title, notes: [`It waits for ${keys}, removed before the work was done.`] };
+  return { ...plain, ...place("waits for your confirmation"), tone: "needsYou", text: title, notes: [`A bot moved ${keys} to Done. ${bot.name} receives this card after you confirm it.`] };
+}
+
+function showWaitEnded({ card: { number, title }, reason, owner }: Line<"waitEnded">, known: Known): Shown {
+  return { ...plain, ...placeOnCard(number, owner, known, (card) => `${card} didn't start`), tone: "error", text: title, notes: [endedWaitText(reason, owner.name)] };
 }
 
 function showAsks(line: Line<"asks">, bot: BotView, known: Known): Shown {
@@ -207,7 +221,7 @@ function showLimit({ agent, bots, nextTryAtMilliseconds: next }: Line<"limit">, 
   return { ...plain, state: "At its limit", tone: "stopped", notes: [`${agent} didn't say when its limit ends. The app tries again by itself, at most every 15 minutes.${when}`, `${names.length === 1 ? "1 bot waits" : `${names.length} bots wait`}: ${names.join(", ")}.`] };
 }
 
-function shownOf(line: InboxLineView, bot: BotView, known: Known): Shown {
+function shownOf(line: Exclude<InboxLineView, { readonly kind: "waitEnded" }>, bot: BotView, known: Known): Shown {
   switch (line.kind) {
     case "asks":
       return showAsks(line, bot, known);
@@ -216,6 +230,9 @@ function shownOf(line: InboxLineView, bot: BotView, known: Known): Shown {
     case "checkFailed":
     case "checkNeedsUser":
       return showCheck(line, bot, known);
+    case "waitedCardRemoved":
+    case "confirmDone":
+      return showWaitedCards(line, bot, known);
     case "question":
       return showQuestion(line, bot, known);
     case "off":
@@ -240,6 +257,7 @@ export function keyOf(line: InboxLineView): string {
   if (line.kind === "limit") return `limit ${line.agent}`;
   if (line.kind === "needsUser") return `needsUser ${line.bot} ${line.number}`;
   if (line.kind === "checkFailed" || line.kind === "checkNeedsUser") return `check ${line.bot} ${line.card.number}`;
+  if (line.kind === "waitedCardRemoved" || line.kind === "confirmDone" || line.kind === "waitEnded") return `${line.kind} ${line.bot} ${line.card.number}`;
   if (line.kind !== "asks") return `${line.kind} ${line.bot}`;
   const { place } = line;
   if (place.kind === "chat") return `asks ${line.bot} chat`;
@@ -251,6 +269,7 @@ export function shownLines({ lines }: InboxView, known: Known): readonly ShownLi
   const bots = new Map(known.team.bots.map((bot) => [bot.id, bot]));
   const projects = new Map(known.team.projects.map(({ id, name }) => [id, name]));
   return lines.flatMap((line) => {
+    if (line.kind === "waitEnded") return [{ key: keyOf(line), bot: line.owner.name, details: `${projects.get(line.owner.project) ?? ""} · since ${timeText(line.sinceMilliseconds, known.now)}`, ...showWaitEnded(line, known) }];
     const bot = bots.get(line.bot);
     if (!bot) return [];
     return [{ key: keyOf(line), bot: line.kind === "limit" ? line.agent : bot.name, details: `${line.kind === "limit" ? "" : `${projects.get(bot.project) ?? ""} · `}since ${timeText(line.sinceMilliseconds, known.now)}`, ...shownOf(line, bot, known) }];

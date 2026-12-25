@@ -1,10 +1,13 @@
 import type { Card } from "./board.ts";
+import type { WaitedCard } from "./card-waits.ts";
 import type { OldProcess, SavedCheckRun } from "./check-runs.ts";
 import type { DeliveryState } from "./deliveries.ts";
 
 export type RunPart = "card" | "answer" | "reminder" | "check";
 
 export type RunState = "open" | "needs user" | "done" | "not finished" | "failed" | "interrupted" | "cancelled";
+
+export type LastMessage = { readonly delivery: number; readonly part: RunPart; readonly state: DeliveryState; readonly session: number | null; readonly sentAtMilliseconds: number; readonly endedAtMilliseconds: number };
 
 // The last run of a card that the user didn't cancel or start again, as the database has it.
 export type SavedWork = {
@@ -21,7 +24,10 @@ export type SavedWork = {
   readonly receivedAtMilliseconds: number;
   readonly hadCheckAtStart: boolean;
   readonly check: SavedCheckRun | null;
-  readonly last: { readonly delivery: number; readonly part: RunPart; readonly state: DeliveryState; readonly session: number | null; readonly sentAtMilliseconds: number; readonly endedAtMilliseconds: number };
+  // Null while the card waits for others, because no message was made yet.
+  readonly last: LastMessage | null;
+  readonly waitsFor: readonly WaitedCard[];
+  readonly changedAfterStart: boolean;
 };
 
 export interface WorkStore {

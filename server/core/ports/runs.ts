@@ -1,3 +1,5 @@
+import type { CardView, CardWrite } from "./board.ts";
+import type { WaitedCard } from "./card-waits.ts";
 import type { SavedChange } from "./deliveries.ts";
 
 export const runReasons = {
@@ -8,9 +10,13 @@ export const runReasons = {
   botRemoved: "bot removed",
   restored: "restored from a copy",
   withoutResult: "ended without a result",
+  botChanged: "given to another bot while it waited for other cards",
+  approvalTaken: "approval taken back while it waited for other cards",
+  botBeingRemoved: "the bot was being removed when the other cards were done",
+  notStarted: "the app couldn't start it when the other cards were done",
 } as const;
 
-export type OpenRun = { readonly id: number; readonly needsUser: boolean; readonly isWaiting: boolean; readonly canCancel: boolean; readonly checkAtStart: number | null; readonly check: "open" | "needs user" | null };
+export type OpenRun = { readonly id: number; readonly needsUser: boolean; readonly isWaiting: boolean; readonly canCancel: boolean; readonly waitsForCards: boolean; readonly checkAtStart: number | null; readonly check: "open" | "needs user" | null };
 
 export type RunEnd =
   | { readonly state: "failed" | "interrupted" | "cancelled" | "not finished"; readonly reason: string; readonly by: "user" | "app" }
@@ -18,7 +24,13 @@ export type RunEnd =
 
 export const runCancelledByUser: RunEnd = { state: "cancelled", reason: runReasons.cancelledByUser, by: "user" };
 
+// A run that waits for other cards. With nothing missing it goes, or it ends if it can't start anymore.
+export type LetGoView = { readonly card: CardView; readonly bot: number; readonly waitsFor: readonly WaitedCard[] };
+export type LetGo = { readonly kind: "wait" } | { readonly kind: "go"; readonly write: CardWrite } | { readonly kind: "end"; readonly end: RunEnd };
+
 export type RunRules = {
+  readonly letGo: (view: LetGoView) => LetGo;
+  readonly endNotStarted: RunEnd;
   readonly endWithBot: RunEnd;
   readonly endWithRestore: RunEnd;
   readonly endAfter: (change: Pick<SavedChange, "delivery">) => RunEnd | null;
