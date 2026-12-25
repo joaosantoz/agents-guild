@@ -31,4 +31,5 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
-      - run: node trial/repeat.mjs 480 ${{ matrix.part == 2 && 'plain' || 'report' }}
+      - run: npm run build
+      - run: sh trial/${{ matrix.part == 2 && 'pids' || 'ten' }}.sh
