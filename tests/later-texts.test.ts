@@ -74,6 +74,7 @@ test("the later text enters the room once, as a quote of the answer, with its ca
   await world.advance(60_000);
   assert.deepEqual(world.messages(), ["Started", "Passed, @bay look\n\n@zoe may I merge?"]);
   assert.deepEqual(world.rows("select quoted, depth from message where author = 'bot' and room = 1 order by id"), [[null, 1], [2, 2]]);
+  assert.deepEqual(world.team().roomsPage.lines(1, { kind: "newest" }, 50)?.filter(({ isContinuation }) => isContinuation).map(({ id, quote }) => [id, quote?.message]), [[3, 2]]);
   assert.deepEqual([world.calls(), world.questions(), world.waits()], [["bay,call"], [["@zoe may I merge?", 3]], []]);
   assert.match(world.terminals.sent.at(-1)?.text ?? "", /<guild-quote bot="ant">\nStarted\n<\/guild-quote>\nPassed, @bay look/);
   assert.deepEqual(world.errors, []);
