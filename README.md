@@ -198,6 +198,26 @@ If the turn of the bot ends without a result, the app waits for its work in the 
 
 You can move a card while its bot works. The card stays where you put it, and the result still appears in it. If you move a card that has a question to you, the question closes. The bot of a card can't change while it works.
 
+### Checking a result
+
+A Check is a command that has to end without an error before the card goes to Done. Open a card that has a bot and press `Add a Check…`. Only you can save, change or remove one.
+
+The command runs in the folder of the bot each time that the bot says that the card is done, for at most 10 minutes. The card shows it before you press `Start`. A command that you save while the bot works is for the next run.
+
+- **It passed:** the card goes to Done. This proves only that the command ended without an error.
+- **It failed:** the bot receives the end of the output and goes on working. At the fourth failure the card stops and waits for you, in the [Inbox](#inbox) too.
+- **It was interrupted, you stopped it, or it couldn't begin:** the card waits for you, because the app doesn't know the result.
+
+When the card waits for you, `Run the Check again` runs the command that is saved now, without the bot, and `Try again` sends the card to the bot once more.
+
+Read these before you save one:
+
+- The command runs files that bots can change, with your access to this computer, and asks nothing.
+- It looks only at the folder of the bot. What a bot does in a worktree isn't checked.
+- The end of the output is saved in the app and goes to the bot, also if it shows a password or a key.
+
+If you put back a copy of the team, or the folder of the bot changes, the page asks you to read and confirm the command again. Until then the card can't start.
+
 ## Search
 
 In a server with a team, the `Search` button opens a popup that searches the bots, rooms, messages, cards and comments of one project. It starts with the project that you see, and a result of another project changes the page to that one. On a Mac, `⌘K` opens it too, also from a terminal. On other systems it is `Ctrl+K`, except in a terminal, where the key goes to the program. The shortcut does nothing while another dialog is open.
