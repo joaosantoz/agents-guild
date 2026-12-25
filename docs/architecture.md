@@ -143,7 +143,7 @@ The ports are drawn from what `hc`, Coder, Droid and Devin do today. Another pro
 ```text
 contract/    types shared by server and web
 server/
-  main.ts  configuration.ts
+  main.ts  configuration.ts  import.ts
   http/  security/
   command/                              (after version 1)
   core/
@@ -1017,7 +1017,7 @@ There is no limit of time for work that runs. While `hc` is disconnected, or the
 - **The marks of a pasted text are taken out.** Claude Code 2.1.358 saved every text of ours with more than one line, and one of 900 characters in a single line, between `<pasted_content id="4cc9">` and `</pasted_content id="4cc9">`. Its reader removes the two lines when the number is the same and they have nothing else. If a message quotes these two lines with the number of the conversation itself, the page shows it as typed.
 - **The text of a room isn't checked.** The server puts it together when it sends it and doesn't keep it, so there is nothing to compare. When the mark is of a room delivery to this bot, the page gets the room and the state of the delivery, with the text exactly as the agent received it, header included. That entry has no author, because its words could be of someone who copied the header.
 - **The page formats what a bot wrote without a library.** `web/formatted/blocks.ts` turns the text into a tree with a closed list of kinds, and `FormattedText.vue` draws each kind with its own element. A room entry of a conversation isn't formatted, because its words can be of the user.
-- **A path in a message of a bot is a button.** `web/formatted/path.ts` says only if a text looks like a path. The page asks nothing about it before the click, so opening a conversation costs no more requests. A name alone counts only in code and with an ending of a closed list, because `Math.max` has a dot too.
+- **A path in a message of a bot is a button.** `web/formatted/path.ts` says only if a text looks like a path. The page asks nothing about it before the click, except for a picture near the view, so opening a conversation costs no more requests. A name alone counts only in code and with an ending of a closed list, because `Math.max` has a dot too.
 - **An opened text draws only the lines near the view.** `web/files/rows.ts` splits it into lines, and a longer line into parts of 1,000 characters. It guesses the height of each one, and corrects it when the line is drawn. The search of the browser and `Select all` see only the drawn lines.
 - **One entry can hold several messages,** because a stopped message may go out together with the next one. Each message keeps its own author and state, and the text between them is shown as typed.
 - **The page asks for new text every 2 seconds** while a conversation is open and the tab is visible. No event tells it that the file grew.
@@ -2273,7 +2273,7 @@ A terminal that isn't known still stops the bot, as any agent in its folder does
 
 ### The file of a team
 
-A team that exists in another place can be written in one JSON file, in a format of this app. The app knows no other program by its name, so whoever has the data writes the file. `readTeamFile`, in `core/team/team-file.ts`, reads and checks it, and changes nothing. No command uses the file yet.
+A team that exists in another place can be written in one JSON file, in a format of this app. The app knows no other program by its name, so whoever has the data writes the file. `readTeamFile`, in `core/team/team-file.ts`, reads and checks it, and changes nothing. [The import](#how-a-team-enters-from-a-file) uses what it read.
 
 ```json
 {
@@ -2333,6 +2333,32 @@ A file with one problem is refused whole. The reader looks for these:
 The answer has the first 20 problems and how many there are. Each one says its place, such as `cards[3].title`, and never repeats a text of the file. The name of an unknown field appears only if it has nothing but letters, digits and `_`.
 
 A class or a color of a bot that this version doesn't know is accepted, as in the database, and the page shows the bot without it.
+
+### How a team enters from a file
+
+`npm run import -- FILE [CONFIGURATION]` runs `server/import.ts`, with the server stopped. The server has no route for it, and the page has no button. The command takes the same lock as the server, `owner.db`, so only one of them has the team.
+
+1. It reads and checks the file, and looks at the folders of the bots on this computer. It refuses two bots whose real folders are the same or one inside the other, because of a link or of a disk that ignores capitals. It also refuses the folder of the team, and a bot with the name of the user. Until here nothing on the disk changed.
+2. It opens the team as the server does. This can create an empty team, or update one without data to this version. A team with any project, bot, card, room, message or note is refused.
+3. One transaction saves everything. The numbers of the report come from the database, inside this transaction. If one of them differs from the file, nothing is saved.
+4. It shows the report and asks. Only the word `import`, typed in a terminal, saves the team. Another answer, Ctrl+C, an input that isn't a terminal or the end of the process leaves the team without data.
+
+The report has how many of each kind enter, what changes, what the file says that was left out, the agents, classes and colors that aren't known here, and the folder of each bot. The import writes nothing in these folders.
+
+**Everything enters stopped:**
+
+- The bots are off and have no permission.
+- An open run is cancelled, with the reason `imported while it was open`.
+- A message that didn't arrive is cancelled, so the queue never sends it.
+- A Check has the word `imported` in the place of the team that saved it. By [the rule of a Check](#the-check-of-a-card), it isn't confirmed and doesn't run.
+- The rooms call nobody, because each member has already seen the last message of the file.
+
+**The import makes up what the database requires and the file doesn't have:**
+
+- A line `created` for a card whose history doesn't begin with one, and a move to its column when the last move of the history doesn't end there. The author of both is the app, and the reason is `imported`.
+- An ended session for each bot that received a message, because a delivery that arrived needs one. It has no conversation, so it doesn't count as a use of the bot. If the folder of the bot has old conversations, the bot isn't turned on until the user [chooses one of them or a new one](#an-old-conversation-of-a-bot).
+
+The history shows the waits and the Check as saved by the user, on the newest date of the card, because the file doesn't say who made them. No date comes from the clock, so the same file gives the same rows. Only the id of the team is another one.
 
 ## Tokens and limits
 
@@ -2455,6 +2481,8 @@ The first bytes decide the type, and the name doesn't count. PNG, JPEG, GIF and 
 A picture goes with its width and height in the headers `Picture-Width` and `Picture-Height`, so the page knows them before the bytes. The server reads them in the first 1 MB and never decodes the picture. A picture with a wrong or incomplete header is refused, and so is one with more than 50 million points: a small file can hold one that takes 200 MB of the page when it opens.
 
 The page never writes a file as HTML. A text enters as text, and characters that can't be seen or that turn it appear as their code, with the function that shows the command of a permission. Inside an opened `.md`, links work as in a message, and paths and pictures stay as text. A picture comes with the same request, because an `<img>` can't send the token, and the page shows it from memory. For this the policy of the page has `blob:` in `img-src`, and in nothing else. The page gives it the type that the server sent, never opens it in another tab, and frees it when it closes.
+
+A message asks by itself only for the pictures that it names, when they are less than 400 px from the view, and two at a time in the whole page. The first 12 of a message count. The page reads the headers first, and stops the reading of a picture with more than 16 million points or 5 MB. The others become a small `<canvas>`, which leaves the memory far from the view and keeps its place. All the places that open at the same time open in one step (`web/files/lasting.ts`), so the text that is read stays where it is.
 
 The size is the one that the user sees. The browser turns a JPEG by the orientation in its EXIF, and also a PNG whose EXIF comes before the pixels, so the server changes the width for the height in both. A GIF grows to fit its first frame. This was seen in Chromium 156, which doesn't turn a WebP. Other browsers weren't tried. A JPEG can also give its density in the EXIF, and then Chromium shows it with fewer points than the headers say.
 

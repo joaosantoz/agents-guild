@@ -1,13 +1,14 @@
 import type { FilePath } from "../formatted/path.ts";
 import type { lastChoice } from "../last-choice.ts";
 import type { Picture, ReadFile } from "./requests.ts";
-import type { Refused } from "./texts.ts";
+import { notPicture, type Refused } from "./texts.ts";
 
-// `anchor` is the button of the path. The box of a refusal appears beside it, and the focus goes back to it.
-export type AskedFrom<Anchor> = { readonly bot: { readonly id: number; readonly name: string }; readonly file: FilePath; readonly anchor: Anchor };
+// `anchor` is what was clicked. The box of a refusal appears beside it, and the focus goes back to it. `among` has every picture of the same message.
+export type AskedFrom<Anchor> = { readonly bot: { readonly id: number; readonly name: string }; readonly file: FilePath; readonly anchor: Anchor; readonly among: readonly FilePath[] };
 // `id` is another one each time that a file is opened, and stays when it is read again.
 export type TextFrom<Anchor> = { readonly id: number; readonly asked: AskedFrom<Anchor>; readonly text: string; readonly readAtMilliseconds: number; readonly isReading: boolean; readonly problem: string | null };
-export type PictureFrom<Anchor> = Picture & { readonly asked: AskedFrom<Anchor> };
+// `file` is the one on the screen, and `shown` is null while it is read.
+export type PictureFrom<Anchor> = { readonly asked: AskedFrom<Anchor>; readonly file: FilePath; readonly shown: Picture | null; readonly problem: string | null };
 export type NoteFrom<Anchor> = { readonly asked: AskedFrom<Anchor>; readonly refused: Refused | null };
 
 type Box<Value> = { value: Value };
@@ -51,8 +52,23 @@ export function createFiles<Anchor>({ read, after, now, box, choices }: Tools) {
     if (opening !== asked) return;
     forget();
     if (answer?.kind === "text") text.value = { id: openings, asked, text: answer.text, readAtMilliseconds: now(), isReading: false, problem: null };
-    else if (answer?.kind === "picture") picture.value = { asked, blob: answer.blob, width: answer.width, height: answer.height };
+    else if (answer?.kind === "picture") picture.value = { asked, file: asked.file, shown: answer, problem: null };
     else if (answer) note.value = { asked, refused: answer };
+  }
+
+  // To the next picture of the message, or to the previous one.
+  async function turn(step: 1 | -1): Promise<void> {
+    const before = picture.value;
+    if (!before) return;
+    const { asked } = before;
+    const file = asked.among[asked.among.findIndex(({ path }) => path === before.file.path) + step];
+    if (!file) return;
+    const turned: PictureFrom<Anchor> = { asked, file, shown: null, problem: null };
+    picture.value = turned;
+    const answer = await read(asked.bot, file.path);
+    if (picture.value !== turned) return;
+    if (answer.kind === "picture") picture.value = { ...turned, shown: answer };
+    else picture.value = { ...turned, problem: answer.kind === "refused" ? answer.message : notPicture };
   }
 
   async function readAgain(): Promise<void> {
@@ -71,6 +87,7 @@ export function createFiles<Anchor>({ read, after, now, box, choices }: Tools) {
     picture,
     note,
     open,
+    turn,
     readAgain,
     hideNote,
     forget,

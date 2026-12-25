@@ -28,6 +28,11 @@ const isKnown = (code: string): code is FileRefusal => Object.hasOwn(refusals, c
 
 export const refusedBy = (code: string, bot: string): Refused => (isKnown(code) ? refusals[code] : refusals.file_unreadable)(bot);
 
+export const notPicture = "This file isn't a picture now.";
+
+// The same size of MB as in the limits of the server.
+export const sizeText = ({ width, height, bytes }: { readonly width: number; readonly height: number; readonly bytes: number }): string => `${width} × ${height}, ${(bytes / 1024 / 1024).toFixed(1)} MB`;
+
 export const linesText = (count: number): string => `${count.toLocaleString("en")} ${count === 1 ? "line" : "lines"}`;
 
 export const missingLineText = (count: number, wanted: number): string => `This file has ${linesText(count)}, and the message names line ${wanted}.`;

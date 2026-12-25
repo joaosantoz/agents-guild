@@ -3,12 +3,15 @@ import { computed, h, type VNodeChild } from "vue";
 import type { CardLabel } from "../../contract/board.ts";
 import { mentioned } from "../board/mentions.ts";
 import MentionText from "../board/MentionText.vue";
+import MessagePictures from "../files/MessagePictures.vue";
 import { useFiles } from "../files/provided.ts";
 import { shortened } from "./address.ts";
 import { type Block, type Item, readFormatted } from "./blocks.ts";
 import CodeBlock from "./CodeBlock.vue";
 import type { Part } from "./inline.ts";
 import LinkAddress from "./LinkAddress.vue";
+import type { FilePath } from "./path.ts";
+import { picturesIn } from "./pictures.ts";
 import ScrollBox from "./ScrollBox.vue";
 
 // Every letter of the message goes in as text. The address of a link is the only value of it that enters an attribute that opens something.
@@ -18,6 +21,7 @@ const emit = defineEmits<{ open: [label: CardLabel] }>();
 
 const files = useFiles();
 const tree = computed(() => readFormatted(text, files !== null && bot !== null));
+const pictures = computed(() => (files !== null && bot !== null && tree.value ? picturesIn(tree.value) : null));
 const open = (label: CardLabel): void => emit("open", label);
 
 function drawText(written: string, isInLink: boolean): VNodeChild {
@@ -25,11 +29,12 @@ function drawText(written: string, isInLink: boolean): VNodeChild {
   return hasMention ? h(MentionText, { text: written, prefixes, labels, onOpen: open }) : written;
 }
 
+function openFile(file: FilePath, anchor: EventTarget | null): void {
+  if (bot !== null && anchor instanceof HTMLElement) void files?.open({ bot: { id: bot, name: botName }, file, anchor, among: pictures.value?.all ?? [] });
+}
+
 function drawPath({ file, written, parts }: Extract<Part, { readonly kind: "path" }>): VNodeChild {
-  const openFile = ({ currentTarget }: MouseEvent): void => {
-    if (bot !== null && currentTarget instanceof HTMLElement) void files?.open({ bot: { id: bot, name: botName }, file, anchor: currentTarget });
-  };
-  const button = h("button", { type: "button", class: "path", "aria-label": `Open ${file.path}${file.line === null ? "" : `, line ${file.line}`}`, onClick: openFile }, drawParts(parts, true));
+  const button = h("button", { type: "button", class: "path", "aria-label": `Open ${file.path}${file.line === null ? "" : `, line ${file.line}`}`, onClick: ({ currentTarget }: MouseEvent) => openFile(file, currentTarget) }, drawParts(parts, true));
   return h("span", { class: "outside" }, written === null ? button : [button, " ", h("span", { class: "address" }, written)]);
 }
 
@@ -56,7 +61,11 @@ function drawItem({ number, isDone, blocks }: Item): VNodeChild {
 const titles = ["h3", "h4", "h5", "h6"] as const;
 
 function drawBlock(block: Block): VNodeChild {
-  if (block.kind === "paragraph") return h("p", drawParts(block.parts));
+  if (block.kind === "paragraph") {
+    const below = pictures.value?.below.get(block);
+    const paragraph = h("p", drawParts(block.parts));
+    return below && bot !== null ? [paragraph, h(MessagePictures, { key: `${bot} ${below.map(({ file }) => file.path).join("\n")}`, bot, pictures: below, onOpen: ({ file }, anchor) => openFile(file, anchor) })] : paragraph;
+  }
   if (block.kind === "title") return h(titles[Math.min(block.level, titles.length) - 1] ?? "h6", drawParts(block.parts));
   if (block.kind === "list") return h(block.isOrdered ? "ol" : "ul", { role: "list" }, block.items.map(drawItem));
   if (block.kind === "quote") return h("blockquote", block.blocks.map(drawBlock));

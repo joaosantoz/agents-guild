@@ -50,6 +50,8 @@ import { createUsageStore } from "./usage.ts";
 import { createSessionStore } from "./sessions.ts";
 import { cancelModelChanges, createModelStore } from "./models.ts";
 import { createStore } from "./store.ts";
+import { createTeamImport } from "./team-import.ts";
+import type { TeamImport } from "../../core/ports/team-import.ts";
 
 export type TeamOptions = {
   readonly folder: string;
@@ -81,6 +83,7 @@ export type OpenTeam = {
   readonly search: SearchStore;
   readonly usage: UsageStore;
   readonly models: ModelStore;
+  readonly teamImport: TeamImport;
   readonly close: () => Promise<void>;
 };
 
@@ -237,6 +240,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       search,
       usage: createUsageStore(database),
       models: createModelStore(database),
+      teamImport: createTeamImport(database),
       close: async () => {
         search.close();
         await waitAtMost(copyLimitAtTheEnd, lastCopy);

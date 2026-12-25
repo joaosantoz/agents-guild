@@ -64,6 +64,20 @@ The server creates the folder of the team. Use a folder of its own, never the fo
 
 The page also shows the other agents of the same `hc`. `Stop` and the message box act on them for real.
 
+## Bringing a team from a file
+
+A team that exists in another place can enter the app from one JSON file. [The architecture](docs/architecture.md#the-file-of-a-team) has the format. The app has no program that writes this file from another app.
+
+The team in the app must have no data, and the server must be stopped. In the folder of the repository, run:
+
+```sh
+npm run import -- /path/to/team.json
+```
+
+The command reads the same configuration as `npm start`. To use another one, give its path after the file. It first shows a report with what enters, what changes and what was left out, and the folder of each bot. Type `import` to save the team. Any other answer saves nothing of the file.
+
+The bots enter off and without permissions, open runs and messages that didn't arrive enter as cancelled, and you confirm each Check before it runs. If the file has a problem, the command says where, and nothing is saved.
+
 ## Starting a task
 
 "New task" asks for a repository of the [configuration](#configuration), a base, the name of a new branch, an agent and a prompt. The app creates the branch and a worktree for it, then starts the agent there. The task runs in a workspace that accepts tasks, or on the same computer as the server if the configuration has no `coder` section. It needs `git`, `realpath` and `test` there. A task doesn't start yet on a computer that is only reached over SSH.
@@ -203,9 +217,9 @@ New text appears within a few seconds. If you are reading above the end, the pag
 
 Each text says where it came from: typed in the terminal, sent by you, by the app or by another bot, from a room, or written by the bot itself. A message that didn't finish also says its state, such as `Not confirmed` or `Failed`. A message that left the last part of the conversation keeps the state it had when it was read. The steps of a turn are closed in one line that you can open. Your own texts appear as you typed them. The page shows only the start of a text over 64 KB and says how long the whole text is.
 
-What a bot wrote appears formatted, in a conversation, in a room, and in the question or the result that it gives in a card: titles, bold, italic, lists, tasks, tables, quotes, code and links. A block of code has a `Copy` button. HTML stays as text, and the page never loads an image of a message: it shows a link to it. Only `http` and `https` addresses become links. They open in a new tab, and when the text of a link isn't its address, the address comes after it. A text with more than 200,000 characters, 6 levels of lists and quotes, a table with more than 30 columns or 500 rows, or enough parts to need more than 5,000 elements in the page appears without format.
+What a bot wrote appears formatted, in a conversation, in a room, and in the question or the result that it gives in a card: titles, bold, italic, lists, tasks, tables, quotes, code and links. A block of code has a `Copy` button. HTML stays as text, and the page never loads an image from the internet: it shows a link to it. Only `http` and `https` addresses become links. They open in a new tab, and when the text of a link isn't its address, the address comes after it. A text with more than 200,000 characters, 6 levels of lists and quotes, a table with more than 30 columns or 500 rows, or enough parts to need more than 5,000 elements in the page appears without format.
 
-In a conversation or a room, a path that a bot wrote, such as `docs/report.md` or `src/prices.ts:12`, has a line under it, and a click opens the file. A text opens beside the conversation, at its line, and a picture opens over the page. Both are only to look at: the page never changes a file, and shows HTML, SVG and scripts as text. A file `.md` opens formatted, with a button to see it as it was written. `Read again` brings what the file has now, because it doesn't change by itself.
+In a conversation or a room, a path that a bot wrote, such as `docs/report.md` or `src/prices.ts:12`, has a line under it, and a click opens the file. A text opens beside the conversation, at its line, and a picture opens over the page. The picture also appears small below the paragraph that names it, up to 12 in each message. One with more than 16 million points or 5 MB shows its name, its size and the button `Show`. Both are only to look at: the page never changes a file, and shows HTML, SVG and scripts as text. A file `.md` opens formatted, with a button to see it as it was written. `Read again` brings what the file has now, because it doesn't change by itself.
 
 Only the files in the folder of the bot that wrote the message open. A click on any other path says why it doesn't open, and offers to copy it. A text can have up to 1 MB. A picture is a PNG, a JPEG, a GIF or a WebP, up to 10 MB and 50 million points.
 

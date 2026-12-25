@@ -27,7 +27,7 @@ export function rulesFrom(architecture: string): Rules {
 const placeOf = (module: string) => (outsideServer.includes(module) ? `${module}/` : `server/${module}/`);
 
 export function moduleOf(path: string, { modules }: Rules): string | null {
-  if (path === "server/main.ts" || path === "server/configuration.ts") return "main";
+  if (path === "server/main.ts" || path === "server/import.ts" || path === "server/configuration.ts") return "main";
   const name = [...modules].filter((module) => path.startsWith(placeOf(module))).toSorted((first, second) => second.length - first.length)[0];
   return name ?? null;
 }
