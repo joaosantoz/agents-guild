@@ -3135,6 +3135,14 @@ button.listRow.last {
   padding-bottom: 12px;
 }
 
+.failedCopy p + p {
+  margin-top: 4px;
+}
+
+.failedCopy .problem {
+  font-weight: 600;
+}
+
 .listNotices button:where(:not(.link)) {
   margin-top: 8px;
 }
