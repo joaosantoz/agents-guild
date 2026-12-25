@@ -9,7 +9,7 @@ const textOrNull = (value: unknown) => (typeof value === "string" ? value : null
 const numberOrNull = (value: unknown) => (typeof value === "number" ? value : null);
 const deliveriesOfRun = "from delivery as other join message on message.id = other.message where message.run = card_run.id";
 
-const lastRun = `(select max(shown.id) from card_run as shown where shown.card = card.id and not (shown.state = 'cancelled' and shown.reason = '${runReasons.cancelledByUser}'))`;
+const lastRun = `(select max(shown.id) from card_run as shown where shown.card = card.id and not (shown.state = 'cancelled' and shown.reason in ('${runReasons.cancelledByUser}', '${runReasons.startedAgain}')))`;
 
 const query = (runs: string, where: string) => `select card.id as card_id, card.number, card_run.*, bot.name, bot.removed_ms, card_result.text as question_text,
     last.id as last_id, last.state as last_state, last.session as last_session, last.ended_ms as last_ended, last_message.run_part,

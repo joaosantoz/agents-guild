@@ -35,6 +35,7 @@ export function announcedRooms(store: RoomStore, onChange: () => void): RoomStor
     addMember: (...given) => telling(store.addMember(...given)),
     removeMember: (...given) => telling(store.removeMember(...given)),
     saveMessage: (...given) => telling(store.saveMessage(...given)),
+    writeAsBot: (...given) => telling(store.writeAsBot(...given)),
     callAgain: (...given) => telling(store.callAgain(...given)),
     callOverLimit: (...given) => telling(store.callOverLimit(...given)),
   };

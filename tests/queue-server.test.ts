@@ -5,6 +5,7 @@ import test, { type TestContext } from "node:test";
 import type { BoardListAnswer, CardAnswer } from "../contract/board.ts";
 import type { ConversationAnswer } from "../contract/conversation.ts";
 import type { QueueView } from "../contract/queue.ts";
+import type { RoomMessagesAnswer } from "../contract/rooms.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { configure, freePort, root, run } from "./running.ts";
@@ -39,9 +40,11 @@ process.stdin.on("data", (keys) => {
     const output = spawnSync(root + "/team/bin/team", [...result[0].trim().split(" ").slice(1), "It works"], { encoding: "utf8" });
     write("user", { content: [{ type: "tool_result", tool_use_id: "x", content: output.stdout + output.stderr }] });
   }
+  const other = process.cwd().endsWith("/ant") ? "bay" : "ant";
+  if (text.includes("call each other")) spawnSync(root + "/team/bin/team", ["room", "write", "plans", "@" + other + " call each other, " + process.pid + " " + count]);
   const end = () => {
     if (text.includes("wait here") && !existsSync(root + "/finish")) return setTimeout(end, 50);
-    write("assistant", { content: [{ type: "text", text: "Done" }], stop_reason: "end_turn" });
+    write("assistant", { content: [{ type: "text", text: text.includes("call each other") ? "PASS" : "Done" }], stop_reason: "end_turn" });
     say("done");
   };
   setTimeout(end, 200);
@@ -100,6 +103,19 @@ test("real hc: the user writes to a bot, which writes to another, and each messa
   assert.match(readFileSync(`${folder}/answer`, "utf8"), /bay: waiting/);
   await until(() => server.queue().bots.length === 0);
   assert.ok(!server.log().includes("SECRET") && !server.log().includes(folder), server.log());
+});
+
+test("real hc: two bots that call each other with the room command stop at the limit, and the room says it", { skip }, async (context) => {
+  const { server, path } = await teamOf(context, ["ant", "bay"]);
+  const headers = { Authorization: `Bearer ${server.token}`, Origin: server.origin, "Content-Type": "application/json" };
+  const at = async (place: string, body?: object) => (await fetch(`${server.origin}/api/${place}`, { headers, ...(body && { method: "POST", body: JSON.stringify(body) }) })).json();
+  await at("rooms", { project: 1, name: "plans", members: [1, 2] });
+  await at("rooms/1/messages", { id: request(1), text: "@ant call each other", bots: [1] });
+  for (const turns of [1, 2, 3]) await until(() => states(path).filter((state) => state === "finished").length === turns);
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+  assert.deepEqual(states(path), ["finished", "finished", "finished"]);
+  const { messages } = (await at("rooms/1/messages")) as RoomMessagesAnswer;
+  assert.deepEqual(messages.map(({ author, calls }) => [author.name, calls.map(({ name, kind }) => `${name}: ${kind}`)]), [[null, ["ant: call"]], ["ant", ["bay: call"]], ["bay", ["ant: call"]], ["ant", ["bay: over the limit"]]]);
 });
 
 test("real hc: a reply to the last answer of a bot arrives with its quote, and the page shows only the reply", { skip }, async (context) => {

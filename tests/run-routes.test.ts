@@ -7,7 +7,7 @@ import { announced, createBoardPage } from "../server/core/team/board-page.ts";
 import { createResults } from "../server/core/team/run-results.ts";
 import { boardRoutes } from "../server/http/board.ts";
 import { findRoutes } from "../server/http/routes.ts";
-import { openCardsText } from "../web/team/open-cards.ts";
+import { openCardsOf } from "../web/team/open-cards.ts";
 import { began, started, toTodo } from "./card-world.ts";
 import { complete, interrupted } from "./delivering-world.ts";
 
@@ -18,13 +18,14 @@ type Answered = Partial<ErrorAnswer & CardAnswer & BoardListAnswer>;
 async function served(context: TestContext, options: Parameters<typeof started>[2] & { readonly cards?: number } = {}) {
   const world = await started(context, options.cards ?? 1, options);
   const told = { page: 0, queue: 0 };
+  const folder = { hasChanged: false };
   const { board, boardPage, works, store } = world.team();
   const announcing = announced(board, () => void (told.page += 1));
   const viewOf = (bot: number) => {
     const names = world.works.running.get(bot) ?? [];
     return { kind: "known", total: names.length, keys: names, works: names.map((name) => ({ kind: "command" as const, name, startedAtMilliseconds: world.works.startedAtMilliseconds })) } as const;
   };
-  const page = createBoardPage({ store: announcing, works, viewOf, onMessage: () => void (told.queue += 1), identityOf: world.identityOf, pageStore: boardPage, projects: store.projects, botsOf: store.bots, now: () => world.clock.now });
+  const page = createBoardPage({ store: announcing, works, viewOf, onMessage: () => void (told.queue += 1), identityOf: (path) => (folder.hasChanged ? "1 /other" : world.identityOf(path)), pageStore: boardPage, projects: store.projects, botsOf: store.bots, now: () => world.clock.now });
   const routes = boardRoutes(page);
   const send = async (method: "GET" | "POST", path: string, body: unknown = undefined) => {
     const [found] = findRoutes(routes.filter((route) => route.method === method), `/api/board/${path}`);
@@ -44,7 +45,7 @@ async function served(context: TestContext, options: Parameters<typeof started>[
     const { source, id } = history?.at(-1) ?? assert.fail();
     return { request: crypto.randomUUID(), version: card?.version ?? 0, lastLine: { source, id }, check: world.team().board.check({ project: 1, number })?.id ?? null, missing: null };
   };
-  return { ...world, told, page, post, open, work, line, list, toStart };
+  return { ...world, told, folder, page, post, open, work, line, list, toStart };
 }
 
 const kindOf = (work: { readonly kind: string } | null | undefined) => work?.kind ?? null;
@@ -54,6 +55,8 @@ test("the user starts a card, cancels it while it waits, starts it again, and a 
   world.ask({ kind: "move", place: "done", before: null });
   world.write("update delivery set state = 'cancelled', ended_ms = 1; update card_run set state = 'cancelled', reason = 'cancelled by the user', ended_by = 'user', ended_ms = 1, after_change = 1, step = 1");
   assert.equal(await world.work(), null, "a run that the user cancelled isn't shown");
+  world.write("update card_run set reason = 'started again by the user'");
+  assert.equal(await world.work(), null, "nor one that the user started again");
   const first = await world.toStart();
   assert.deepEqual([await world.post("start", first), await world.post("start", first)], ["200", "200"]);
   assert.deepEqual([world.rows("select count(*) from card_run").flat(), world.told.queue], [[2], 2]);
@@ -76,7 +79,7 @@ test("a start that isn't of the card on the screen, or has no bot, is refused wi
   assert.equal(await world.post("start", { ...good, missing: " " }), "400 text_refused");
   world.saveCheck("true");
   assert.equal(await world.post("start", { ...(await world.toStart()), check: null }), "409 check_changed");
-  world.write("update card_check set folder_identity = '1 /other'");
+  world.folder.hasChanged = true;
   assert.equal(await world.post("start", await world.toStart()), "409 check_not_confirmed");
   world.saveCheck(null);
   assert.equal(await world.post("start", good, 9), "404 card_not_found");
@@ -108,9 +111,11 @@ test("the page sees each moment of the work, and the revision changes with each 
   const since = world.rows("select arrived_ms from mark").flat()[0];
   assert.deepEqual([kindOf(await world.work()), await world.line()], ["working", { kind: "working", sinceMilliseconds: since }]);
   world.works.startedAtMilliseconds = world.clock.now;
-  world.works.running.set(1, ["tests"]);
+  world.works.running.set(1, ["build", "tests"]);
   await world.ends(complete);
   const ended = Number(world.rows("select ended_ms from delivery").flat()[0]);
+  assert.equal(kindOf(await next()), "inBackground");
+  world.works.running.set(1, ["tests"]);
   const inBackground = await next();
   assert.deepEqual(inBackground?.kind === "inBackground" && [inBackground.works, inBackground.untilMilliseconds], [[{ kind: "command", name: "tests", startedAtMilliseconds: world.works.startedAtMilliseconds }], ended + 3_600_000]);
   assert.deepEqual(await world.line(), { kind: "inBackground", oldestWork: "tests" });
@@ -118,7 +123,7 @@ test("the page sees each moment of the work, and the revision changes with each 
   assert.equal(kindOf(await next()), "working");
   world.typed.add(world.terminalOf(1));
   await world.advance(26_000);
-  assert.deepEqual([kindOf(await next()), (await world.work())?.run], ["reminderWaits", 1]);
+  assert.deepEqual([kindOf(await next()), (await world.work())?.run, (await world.work())?.delivery], ["reminderWaits", 1, 2]);
   world.typed.delete(world.terminalOf(1));
   await world.look(1);
   world.receives(1);
@@ -130,7 +135,7 @@ test("the page sees each moment of the work, and the revision changes with each 
   const asks = await next();
   assert.deepEqual(asks?.kind === "needsUser" && [asks.text, asks.hasNewerResult, asks.sinceMilliseconds], [null, false, world.rows("select asked_ms from card_run").flat()[0]]);
   assert.equal(await world.post("answer", { request: identifier(2), run: 1, question: asks?.kind === "needsUser" ? asks.question : 0, text: "Go on" }), "200");
-  assert.deepEqual([kindOf(await next()), world.told.queue], ["answerWaits", 1]);
+  assert.deepEqual([kindOf(await next()), (await world.work())?.delivery, world.told.queue], ["answerWaits", 3, 1]);
   assert.ok(revisions.every((revision, index) => revision !== revisions[index - 1]), revisions.join("\n"));
 });
 
@@ -168,8 +173,8 @@ test("each end of a run has its own state, also after the bot was removed", asyn
     const world = await served(context);
     await change(world);
     const work = await world.work();
-    const { run: _run, bot: _bot, endedAtMilliseconds, ...state } = (work ?? assert.fail()) as CardWork & { readonly endedAtMilliseconds: number };
-    assert.ok(endedAtMilliseconds > 0);
+    const { run: _run, bot: _bot, delivery, endedAtMilliseconds, ...state } = (work ?? assert.fail()) as CardWork & { readonly endedAtMilliseconds: number };
+    assert.deepEqual([endedAtMilliseconds > 0, delivery], [true, world.rows("select max(id) from delivery").flat()[0]]);
     return { state, line: await world.line() };
   };
   assert.deepEqual(await ended(giving("done")), { state: { kind: "done", result: "All of it" }, line: { kind: "done", result: "All of it" } });
@@ -192,13 +197,18 @@ test("a message in doubt says which one it is", async (context) => {
   assert.deepEqual(await world.work(), { run: 1, bot: { id: 1, name: "maple", isRemoved: false }, kind: "notConfirmed", delivery: 1, message: "card" });
 });
 
-test("the question that removes a bot names the cards that it hasn't finished", async (context) => {
+test("the question that removes a bot lists the cards with open work, at most five", async (context) => {
   const world = await served(context, { cards: 2 });
-  const text = (id: number, list: Parameters<typeof openCardsText>[0] = world.list) => openCardsText(list, { id, project: 1 }, "ONE");
-  assert.equal(await text(1), "It hasn't finished ONE-1 and ONE-2. Their runs end as interrupted, and the cards stay on the board.");
-  assert.equal(await text(2), null);
+  const cards = (id: number, list: Parameters<typeof openCardsOf>[0] = world.list) => openCardsOf(list, { id, project: 1 }, "ONE");
+  const { lines } = (await world.list()).answer;
+  const named = lines.map(({ number, title }) => ({ key: `ONE-${number}`, title }));
+  assert.deepEqual(await cards(1), { kind: "list", sentence: "The work on these cards stops:", first: named, more: 0 });
+  assert.equal(await cards(2), null);
+  const [line] = lines;
+  const many = await cards(1, async () => ({ kind: "done", answer: { ...(await world.list()).answer, lines: Array.from({ length: 9 }, (_, index) => ({ ...(line ?? assert.fail()), number: index + 1 })) } }));
+  assert.deepEqual(many?.kind === "list" && [many.first.map(({ key }) => key), many.more], [["ONE-1", "ONE-2", "ONE-3", "ONE-4", "ONE-5"], 4]);
   world.gives("done");
   await world.ends(complete);
-  assert.equal(await text(1), "It hasn't finished ONE-2. Its run ends as interrupted, and the card stays on the board.");
-  assert.equal(await text(1, async () => ({ kind: "noAnswer" })), "It isn't known if it has started cards.");
+  assert.deepEqual(await cards(1), { kind: "list", sentence: "The work on this card stops:", first: named.filter(({ key }) => key === "ONE-2"), more: 0 });
+  assert.deepEqual(await cards(1, async () => ({ kind: "noAnswer" })), { kind: "notKnown" });
 });

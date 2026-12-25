@@ -59,7 +59,11 @@ export function createBoardPage({ store, works, viewOf, onMessage, identityOf, p
   }
 
   // What the bots do in the background changes the work of a card without a write in the database.
-  const openWorks = () => works.works("open").map((saved) => `${saved.run} ${workOf(saved, viewOf).kind}`);
+  const openWorks = () =>
+    works.works("open").map((saved) => {
+      const work = workOf(saved, viewOf);
+      return `${work.run} ${work.kind}${work.kind === "inBackground" ? JSON.stringify(work.works) : ""}`;
+    });
 
   return {
     revision: (): string | null => {

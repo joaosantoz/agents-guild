@@ -4,7 +4,7 @@ export type RunPart = "card" | "answer" | "reminder" | "check";
 
 export type RunState = "open" | "needs user" | "done" | "not finished" | "failed" | "interrupted" | "cancelled";
 
-// The last run of a card that the user didn't cancel, as the database has it.
+// The last run of a card that the user didn't cancel or start again, as the database has it.
 export type SavedWork = {
   readonly card: number;
   readonly run: number;
