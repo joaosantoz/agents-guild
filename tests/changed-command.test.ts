@@ -12,7 +12,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const passes = `import test from "node:test";\nimport { value } from "../server/value.ts";\ntest("maple", () => void value);\n`;
 const real = `test("real hc: biscuit", { skip: process.env.AGENTS_GUILD_WITHOUT_REAL ? "left out" : false }, () => { throw new Error("it ran"); });\n`;
 
-// The real tools take most of the time of a run, so only the tests about them use them. These end at once, and their names show in the whole output.
+// The real tools take most of the time of a run, so only one test uses them. These end at once, and their names show in the whole output.
 const quick = { types: "true types-of-the-server && true types-of-the-page", lint: "true lint", build: "true build" };
 
 function repository(context: TestContext, tools: Partial<typeof quick> = {}) {
@@ -28,8 +28,11 @@ function repository(context: TestContext, tools: Partial<typeof quick> = {}) {
     writeFileSync(join(folder, path), text);
   };
   const git = (...words: readonly string[]) => execFileSync("git", ["-c", "user.name=maple", "-c", "user.email=maple@example.com", "-c", "commit.gpgsign=false", ...words], { cwd: folder, stdio: "ignore" });
-  ["scripts/changed.ts", "scripts/changed", "tsconfig.json", "web/tsconfig.json", ".oxlintrc.json", "vite.config.ts"].forEach((path) => cpSync(join(root, path), join(folder, path), { recursive: true }));
+  ["scripts/changed.ts", "scripts/changed", "web/tsconfig.json", ".oxlintrc.json", "vite.config.ts"].forEach((path) => cpSync(join(root, path), join(folder, path), { recursive: true }));
   const settings = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const types = JSON.parse(readFileSync(join(root, "tsconfig.json"), "utf8"));
+  // The types of the packages take most of the time of tsc, and no failure here is in them.
+  write("tsconfig.json", JSON.stringify({ ...types, compilerOptions: { ...types.compilerOptions, skipLibCheck: true } }));
   write("package.json", JSON.stringify({ ...settings, scripts: { ...settings.scripts, ...tools } }));
   symlinkSync(join(root, "node_modules"), join(folder, "node_modules"));
   write(".gitignore", "node_modules\ndist\n.local\n");
@@ -110,8 +113,7 @@ suite("npm run changed", { concurrency: 3, timeout: 60_000 }, () => {
 
   for (const changed of ["page-tests/team.ts", "docs/plan.md"]) {
     test(`a change only in ${changed} passes without a test and says why`, async (context) => {
-      // One of the two proves that the real tools pass.
-      const { write, run } = repository(context, changed.endsWith(".ts") ? {} : quick);
+      const { write, run } = repository(context, quick);
       write(changed, changed.endsWith(".ts") ? "export const changed = 1;\n" : "changed\n");
       const passed = await run();
       assert.match(passed.answer, /^passed: types, lint, build\nNo test of tests\/ was chosen\. The tests of page-tests\/ run on GitHub/);
@@ -139,7 +141,9 @@ suite("npm run changed", { concurrency: 3, timeout: 60_000 }, () => {
     test(`a run that is stopped ${moment} fails, says it and ends its test`, async (context) => {
       const { write, stoppedAt, exists } = repository(context, tools);
       write("tests/value.test.ts", `import { writeFileSync } from "node:fs";\nimport test from "node:test";\ntest("slow", async () => {\n  writeFileSync("started", "");\n  await new Promise((resolve) => setTimeout(resolve, 4000));\n  writeFileSync("ended", "");\n});\n`);
+      const from = performance.now();
       const { code, answer } = await stoppedAt(file);
+      assert.ok(performance.now() - from < 15_000, "it waited for the build");
       assert.match(answer, /^failed: [^]*^tests: Stopped before the end$/m);
       assert.equal(code, 1);
       await new Promise((resolve) => setTimeout(resolve, 4500));
