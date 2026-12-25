@@ -12,11 +12,12 @@ import ListRow from "./ListRow.vue";
 import { type Group, groupsOf, saveFolded, storedFolded } from "./order.ts";
 import type { PageKind } from "./places.ts";
 import RoomPicture from "./RoomPicture.vue";
+import { roomRow } from "./room-row.ts";
 import { steady } from "./steady.ts";
 
 type Place = { readonly kind: "bot" | "room"; readonly id: number };
 
-const { projects, rooms, bots, rowOf, chosen, page, isClosed, hasTeam } = defineProps<{
+const { projects, rooms, bots, rowOf, chosen, page, now, isClosed, hasTeam } = defineProps<{
   readonly projects: readonly { readonly id: number; readonly name: string }[];
   readonly rooms: readonly RoomView[];
   readonly bots: readonly BotView[];
@@ -26,6 +27,7 @@ const { projects, rooms, bots, rowOf, chosen, page, isClosed, hasTeam } = define
   readonly chosen: Place | null;
   readonly page: PageKind | null;
   readonly waits: number;
+  readonly now: number;
   readonly others: string | null;
   readonly isClosed: boolean;
   readonly hasTeam: boolean;
@@ -55,7 +57,7 @@ watch(() => rowOf, settle, { immediate: true });
 const drawn = computed(() => groups.value.map((group) => ({
   ...group,
   isFolded: isFolded(group),
-  rooms: group.rooms.map((room) => ({ room, text: room.members.map(nameOf).join(", ") || "No bots" })),
+  rooms: group.rooms.map((room) => ({ room, ...roomRow(room, nameOf, now) })),
   bots: group.bots.flatMap((bot) => {
     const row = rowOf.get(bot.id);
     if (!row) return [];
@@ -155,7 +157,7 @@ defineExpose({ focusChosen });
         </span>
       </button>
       <template v-if="!group.isFolded">
-        <ListRow v-for="{ room, text } in group.rooms" :key="`room ${room.id}`" :data-key="`room ${room.id}`" :tabindex="tabindexOf(`room ${room.id}`)" :name="room.name" :state="newRooms.has(room.id) ? 'new' : ''" :text="text" right="" right-spoken="" :is-chosen="chosen?.kind === 'room' && chosen.id === room.id" :is-current="page === null" :is-bold="newRooms.has(room.id)" :is-strong="false" :is-closed="isClosed" @open="emit('open', { kind: 'room', id: room.id })">
+        <ListRow v-for="{ room, text, when } in group.rooms" :key="`room ${room.id}`" :data-key="`room ${room.id}`" :tabindex="tabindexOf(`room ${room.id}`)" :name="room.name" :state="newRooms.has(room.id) ? 'new' : ''" :text="text" :right="when" :right-spoken="when" :is-chosen="chosen?.kind === 'room' && chosen.id === room.id" :is-current="page === null" :is-bold="newRooms.has(room.id)" :is-strong="false" :is-closed="isClosed" @open="emit('open', { kind: 'room', id: room.id })">
           <RoomPicture :members="room.members" :size="38" :is-new="newRooms.has(room.id)" />
         </ListRow>
         <ListRow v-for="{ bot, row, text, right, rightSpoken } in group.bots" :key="`bot ${bot.id}`" :data-key="`bot ${bot.id}`" :tabindex="tabindexOf(`bot ${bot.id}`)" :name="bot.name" :state="spokenName('', row).slice(2)" :text="text" :right="right" :right-spoken="rightSpoken" :is-chosen="chosen?.kind === 'bot' && chosen.id === bot.id" :is-current="page === null" :is-bold="isBold(row)" :is-strong="row.isStrong" :is-closed="isClosed" @open="emit('open', { kind: 'bot', id: bot.id })">

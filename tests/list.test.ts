@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { InboxLineView } from "../contract/inbox.ts";
+import type { RoomLastLine } from "../contract/rooms.ts";
 import type { BotDoing, BotState, BotView, LastMessage } from "../contract/team.ts";
 import type { AgentRow } from "../web/agents/rows.ts";
 import type { Situation } from "../web/agents/situation.ts";
@@ -11,6 +12,7 @@ import { colorOf } from "../web/list/color.ts";
 import { nextKey } from "../web/list/keys.ts";
 import { closesByItself, groupsOf, isStoredClosed, saveClosed, saveFolded, storedFolded } from "../web/list/order.ts";
 import { formChoices } from "../web/list/places.ts";
+import { roomRow } from "../web/list/room-row.ts";
 import { steady } from "../web/list/steady.ts";
 import { dayText, hourText, whenText } from "../web/list/time.ts";
 import { memory } from "./memory-storage.ts";
@@ -161,4 +163,13 @@ const kinds = (...given: readonly [boolean, boolean]) => formChoices(...given).m
 test("a bot keeps its color, and the menu offers only what can be created", () => {
   assert.deepEqual([colorOf(1), colorOf(7), colorOf(8)], ["var(--bot-1)", "var(--bot-7)", "var(--bot-1)"]);
   assert.deepEqual([kinds(true, true), kinds(true, false), kinds(false, false)], [["bot", "room", "project", "task"], ["project", "task"], ["task"]]);
+});
+
+const nameOf = (id: number) => ["", "maple", "pebble"][id] ?? "";
+
+test("a room shows its last message with who wrote it, and its members while nobody wrote", () => {
+  const written = (author: RoomLastLine["author"], text: string) => roomRow({ members: [1, 2], lastLine: { author, atMilliseconds: now, text } }, nameOf, now);
+  assert.deepEqual([written({ kind: "user", name: null }, "Is it ready?"), written({ kind: "bot", bot: 1, name: "maple" }, "Yes")], [{ text: "You: Is it ready?", when: "14:32" }, { text: "maple: Yes", when: "14:32" }]);
+  assert.equal(written({ kind: "bot", bot: 1, name: "maple" }, "").text, "maple sent a message");
+  assert.deepEqual([[1, 2], []].map((members) => roomRow({ members, lastLine: null }, nameOf, now)), [{ text: "maple, pebble", when: "" }, { text: "No bots", when: "" }]);
 });

@@ -2357,6 +2357,7 @@ button.cap {
 
 .blank button {
   margin-top: 16px;
+  color: var(--text);
 }
 
 .bones {

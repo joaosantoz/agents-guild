@@ -100,7 +100,7 @@ What you write to a bot of the team or to a room is kept in the same way until t
 
 ## List of bots and rooms
 
-In a server with a team, the list at the left has the rooms and the bots of every [project](#projects). Press one to open its conversation. The second line of a bot says what it does now, the question that it asks you, its problem or its last message, and at the right is for how long or since when. The order never changes by itself.
+In a server with a team, the list at the left has the rooms and the bots of every [project](#projects). Press one to open its conversation. The second line of a bot says what it does now, the question that it asks you, its problem or its last message, and at the right is for how long or since when. A room shows its last message. The order never changes by itself.
 
 | Mark on the picture | Meaning |
 | --- | --- |
