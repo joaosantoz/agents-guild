@@ -39,6 +39,7 @@ function tab(storage = shared()) {
   const wait = () => timers.splice(0).forEach((work) => work());
   return { see, wait, shown, page, timers };
 }
+const check = (sinceMilliseconds: number) => ({ kind: "checkFailed", bot: 1, sinceMilliseconds, card: { number: 5, title: "One" } }) as const;
 
 test("a new item makes one notice with the bot and never the text, and what was there when the page opened makes none", () => {
   const { see, wait, shown } = tab();
@@ -85,6 +86,17 @@ test("a second question in the same line, and a question opened again, are new i
   see([asks(2), question()]);
   wait();
   assert.deepEqual(shown.map(({ body }) => body), ["Asks you", "Has a question open", "Has a question open"]);
+});
+
+test("a Check that fails again after the user ran it is a new item, and one that is still there isn't", () => {
+  const { see, wait, shown } = tab();
+  see([]);
+  see([check(1)]);
+  see([check(1)]);
+  wait();
+  see([check(2)]);
+  wait();
+  assert.deepEqual(shown.map(({ body }) => body), ["Has a Check that failed", "Has a Check that failed"]);
 });
 
 test("a question that disappears only because the terminals can't be seen isn't new when it comes back", () => {

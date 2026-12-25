@@ -205,3 +205,11 @@ test("an agent at its limit has its own name in the list, the bots that wait and
   assert.deepEqual([line.bot, line.state, line.actions], ["claude", "At its limit", []]);
   assert.deepEqual(line.notes.map((note) => note.replaceAll("\u202f", " ")), ["claude didn't say when its limit ends. The app tries again by itself, at most every 15 minutes. Next: 2:00 PM.", "2 bots wait: maple, pebble."]);
 });
+
+test("a Check that needs the user names its card, opens it and has no button of its own", () => {
+  const card = { number: 5, title: "Export the list" };
+  const failed = show({ ...base, kind: "checkFailed", card });
+  assert.deepEqual([failed.state, failed.text, failed.tone, failed.place, failed.placeText, failed.actions], ["The Check of ONE-5 failed", "Export the list", "error", { kind: "card", project: 1, number: 5 }, "Open ONE-5", []]);
+  assert.equal(show({ ...base, kind: "checkNeedsUser", card }).state, "The Check of ONE-5 needs you");
+  assert.notEqual(failed.key, show({ ...base, kind: "checkFailed", card: { ...card, number: 6 } }).key);
+});

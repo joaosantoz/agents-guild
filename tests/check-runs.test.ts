@@ -448,3 +448,26 @@ test("a bot can't move, or take to another bot, a card whose Check runs", async 
   const board = createBoard(world.team().board, () => 5);
   assert.deepEqual([board.change({ kind: "bot", bot: 1 }, cardKey(), world.read(1).version, toTodo).kind, board.change({ kind: "user" }, cardKey(), world.read(1).version, { kind: "assign", bot: 2 }).kind], ["runOpen", "runOpen"]);
 });
+
+test("the Inbox has a Check only while it needs the user, and says if it failed", async (context) => {
+  const world = await checking(context);
+  const pending = () => world.team().inbox.pendingChecks().map(({ kind, bot, card }) => [kind, bot, card.number]);
+  await world.failsAndReturns(3);
+  assert.deepEqual(pending(), [], "a failure that goes to the bot");
+  await world.failsAndReturns(1);
+  assert.deepEqual([pending(), world.questions()], [[["checkFailed", 1, 1]], []]);
+  world.runAgain();
+  assert.deepEqual(pending(), [], "while it runs again");
+  await world.last().end({ kind: "cut" });
+  assert.deepEqual(pending(), [["checkNeedsUser", 1, 1]]);
+  assert.equal(startAgain(world).kind, "started");
+  assert.deepEqual(pending(), [], "after another start");
+});
+
+test("a question that comes after a returned failure isn't a Check that needs the user", async (context) => {
+  const world = await checking(context);
+  await world.failsAndReturns(1);
+  world.gives("needs user", "Which one?");
+  await world.ends(complete);
+  assert.deepEqual([world.team().inbox.pendingChecks(), world.questions().length], [[], 1]);
+});
