@@ -5,8 +5,8 @@ import type { BotView, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import type { Target } from "../conversation/target.ts";
 import { boxText, cancelText, emptyText, messagesText, sendAgainText, timeText } from "../team/queue-text.ts";
-import { cancelDelivery, changeBot, goOnAfterFailures, releasePair, sayBoxIsEmpty, sendAgainAfterWarning, type Sent } from "../team/requests.ts";
-import { botText, type Tone } from "../team/text.ts";
+import { cancelDelivery, changeBot, closeOldTerminal, goOnAfterFailures, releasePair, sayBoxIsEmpty, sendAgainAfterWarning, type Sent } from "../team/requests.ts";
+import { botText, oldTerminalQuestion, type Tone } from "../team/text.ts";
 import { callAgainAfterWarning, closeCall, closeMessage, closeMessages, repeatAfterWarning } from "./requests.ts";
 
 export const mostItems = 10;
@@ -16,7 +16,7 @@ export type Place = { readonly kind: "conversation"; readonly bot: number; reado
 export type Action = {
   readonly text: string;
   readonly label: string;
-  readonly question: { readonly title: string; readonly warning: string; readonly text: string; readonly action: string } | null;
+  readonly question: { readonly title: string; readonly warning: string | { readonly closes: string }; readonly text: string; readonly action: string } | null;
   readonly send: (ask: Ask) => Promise<Sent<null>>;
 };
 
@@ -110,8 +110,15 @@ function showOff(bot: BotView): Shown {
   return { ...plain, state: "Turned off by the app", tone: "error", notes: reason ? [reason] : [], actions: [simple("Turn on", `Turn on ${bot.name}`, (ask) => changeBot(ask, bot.id, "start"))], ...conversationOf(bot.id) };
 }
 
-function showOldTerminal({ address }: Line<"oldTerminal">, bot: BotView): Shown {
-  return { ...plain, state: "Old terminal open", tone: "error", notes: [`This terminal is from before the copy was restored. While it is open, ${bot.name} can't turn on. End the program in it.`], ...at(address) };
+function showOldTerminal({ address, createdAtMilliseconds }: Line<"oldTerminal">, bot: BotView): Shown {
+  return {
+    ...plain,
+    state: "Old terminal open",
+    tone: "error",
+    notes: [`This terminal is from before the copy was restored. While it is open, ${bot.name} can't turn on.`],
+    actions: [{ text: "Close…", label: `Close the old terminal of ${bot.name}`, question: { ...oldTerminalQuestion(bot, address), warning: { closes: address } }, send: (ask) => closeOldTerminal(ask, bot.id, { address, createdAtMilliseconds }) }],
+    ...at(address),
+  };
 }
 
 function showStopped({ inDoubt, interrupted, box, waiting }: Line<"stopped">, bot: BotView, known: Known): Shown {

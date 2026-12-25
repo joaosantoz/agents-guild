@@ -37,7 +37,7 @@ const problems: Readonly<Record<BotProblem["kind"], string>> = {
   terminalsUnavailable: "The terminals didn't answer.",
   unexpected: "Something failed in the server.",
   agentInFolder: "Another agent is open in its folder, inside it or in one that contains it.",
-  oldTerminal: "Its old terminal is still open, from before the copy was restored. End the program in it, and this bot can turn on.",
+  oldTerminal: "Its old terminal is still open, from before the copy was restored. Close it, and this bot turns on.",
   nameInUse: "Another terminal has the name that this bot uses.",
 };
 
@@ -69,6 +69,11 @@ export function interruptionText(row: AgentRow | null, areAgentsLive: boolean): 
   if (row?.situation === "working") return "Its agent is working now, and will be interrupted.";
   if (row?.situation === "needsYou") return "Its agent is waiting for your answer, and will be interrupted.";
   return row?.situation === "withoutStatus" ? "The app doesn't know if its agent is working now." : null;
+}
+
+export function oldTerminalQuestion({ name, state }: BotView, address: string): { readonly title: string; readonly text: string; readonly action: string } {
+  const next = state.kind === "off" ? `${name} stays off until you turn it on.` : `Then ${name} turns on by itself.`;
+  return { title: `Close the old terminal of ${name}?`, text: `The terminal ${address} is from before the copy was restored. A turn may still be running in it, and closing the terminal ends it. ${next}`, action: "Close terminal" };
 }
 
 export function botWarning({ state, address }: BotView, rows: readonly AgentRow[], areAgentsLive: boolean): string | null {
