@@ -1,8 +1,10 @@
+import { hourText as clockText } from "../list/time.ts";
+
 const isSameDay = (one: Date, other: Date) => one.toDateString() === other.toDateString();
 
 function momentOf(milliseconds: number, now: number): { readonly isToday: boolean; readonly text: string } {
   const [moment, present] = [new Date(milliseconds), new Date(now)];
-  const hour = moment.toLocaleTimeString("en", { timeStyle: "short" });
+  const hour = clockText(milliseconds);
   if (isSameDay(moment, present)) return { isToday: true, text: hour };
   const isThisYear = moment.getFullYear() === present.getFullYear();
   return { isToday: false, text: `${moment.toLocaleDateString("en", { month: "short", day: "numeric", ...(!isThisYear && { year: "numeric" }) })}, ${hour}` };

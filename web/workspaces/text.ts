@@ -1,4 +1,5 @@
 import type { AgentView, WorkspaceView } from "../../contract/state.ts";
+import { longText } from "../list/time.ts";
 
 const texts: Readonly<Record<WorkspaceView["state"], string>> = {
   starting: "Starting",
@@ -31,7 +32,7 @@ export function problemText({ name, problem }: WorkspaceView): string | null {
 export function deletionText({ deletionAtMilliseconds: time }: WorkspaceView, now: number): string | null {
   if (time === null) return null;
   if (time <= now) return "Coder can delete it at any moment";
-  return `Coder deletes it on ${new Date(time).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" })}`;
+  return `Coder deletes it on ${longText(time)}`;
 }
 
 export function agentsToShow({ mayBeWorking }: WorkspaceView, agents: readonly AgentView[]): readonly AgentView[] {

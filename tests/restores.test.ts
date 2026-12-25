@@ -255,14 +255,14 @@ const line: RestoredLineView = { delivery: 1, outcome: "cancelled", author: "use
 const plain = (text: string) => text.replaceAll("\u202f", " ");
 
 test("the notice says how many were cancelled and how many are in doubt", () => {
-  assert.equal(plain(noticeText(restore, now)), "Copy restored at 2:00 PM: 2 messages cancelled, 1 message in doubt. The app didn't send them again. They may have gone out after the copy was made.");
-  assert.equal(plain(restoreTitle({ ...restore, cancelled: 1, inDoubt: 0 }, now)), "Copy restored at 2:00 PM: 1 message cancelled");
+  assert.equal(plain(noticeText(restore, now)), "Copy restored at 14:00: 2 messages cancelled, 1 message in doubt. The app didn't send them again. They may have gone out after the copy was made.");
+  assert.equal(plain(restoreTitle({ ...restore, cancelled: 1, inDoubt: 0 }, now)), "Copy restored at 14:00: 1 message cancelled");
 });
 
 test("each message of a restored copy says its state and what the user can do", () => {
   const notes = (change: Partial<RestoredLineView>) => restoredText({ ...line, ...change }, now).notes;
   assert.deepEqual(notes({}), []);
-  assert.equal(plain(restoredText({ ...line, author: "bot", authorName: "bay", room: "plans" }, now).title), "bay to ant in plans · 2:00 PM");
+  assert.equal(plain(restoredText({ ...line, author: "bot", authorName: "bay", room: "plans" }, now).title), "bay to ant in plans · 14:00");
   assert.deepEqual(notes({ cannotSendBecause: "botRemoved" }), ["This bot was removed."]);
   assert.deepEqual(notes({ cannotSendBecause: "leftRoom" }), ["The bot isn't in this room anymore."]);
   assert.deepEqual(notes({ outcome: "inDoubt", cannotSendBecause: "inDoubt", now: { state: "unconfirmed", reason: null } }), ["It is in the list of the bot, where you can send it again or cancel it."]);

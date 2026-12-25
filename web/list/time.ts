@@ -4,6 +4,12 @@ const midnight = (milliseconds: number): number => new Date(milliseconds).setHou
 
 export const hourText = (milliseconds: number): string => new Date(milliseconds).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
+// The date and the hour of a moment of any day.
+export const longText = (milliseconds: number): string => `${new Date(milliseconds).toLocaleDateString("en", { dateStyle: "medium" })}, ${hourText(milliseconds)}`;
+
+// The same, with the date as the browser of the reader writes it.
+export const stampText = (milliseconds: number): string => `${new Date(milliseconds).toLocaleDateString()}, ${hourText(milliseconds)}`;
+
 // The days are counted from midnight to midnight, and a day of 23 or 25 hours is still one day.
 export function dayText(milliseconds: number, now: number): string {
   const days = Math.round((midnight(now) - midnight(milliseconds)) / 86_400_000);

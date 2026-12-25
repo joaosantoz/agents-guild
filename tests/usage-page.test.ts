@@ -34,23 +34,23 @@ const view = (nowMilliseconds: number): UsageView => ({ nowMilliseconds, limits:
 const uses = (...bots: UsageBot[]) => usesClaudeCode(usageOf(bots, period(tokens(0, 0))));
 
 test("the hours say the day only when it isn't today, and the year only when it isn't this one", () => {
-  assert.deepEqual([at(25, 10, 42), at(23, 7, 40), at(23, 7, 40, 2025)].map((moment) => plain(hourText(moment, now))), ["10:42 AM", "Dec 23, 7:40 AM", "Dec 23, 2025, 7:40 AM"]);
-  assert.deepEqual([plain(whenText("Read", at(25, 1), now)), plain(whenText("Resets", at(26, 1), now))], ["Read at 1:00 AM", "Resets on Dec 26, 1:00 AM"]);
+  assert.deepEqual([at(25, 10, 42), at(23, 7, 40), at(23, 7, 40, 2025)].map((moment) => plain(hourText(moment, now))), ["10:42", "Dec 23, 07:40", "Dec 23, 2025, 07:40"]);
+  assert.deepEqual([plain(whenText("Read", at(25, 1), now)), plain(whenText("Resets", at(26, 1), now))], ["Read at 01:00", "Resets on Dec 26, 01:00"]);
   assert.equal(dayText("2026-12-19"), "Dec 19, 2026");
 });
 
 test("a limit is rounded down, and its color follows the number that is shown", () => {
   const read = at(25, 10, 42);
   assert.deepEqual([79.9, 80, 99.7, 100, 104].map((percent) => lineOf(read, limit(percent))?.slice(0, 3)), [[79, "normal", "79% used"], [80, "high", "80% used"], [99, "high", "99% used"], [100, "reached", "Reached"], [100, "reached", "Reached"]]);
-  assert.deepEqual([lineOf(read, limit(null)), lineOf(read, limit(5, null))], [[null, "normal", "Not known", "Resets on Dec 28, 9:00 AM"], [5, "normal", "5% used", null]]);
+  assert.deepEqual([lineOf(read, limit(null)), lineOf(read, limit(5, null))], [[null, "normal", "Not known", "Resets on Dec 28, 09:00"], [5, "normal", "5% used", null]]);
 });
 
 test("an old reading is the least that the use can be, and nothing is known after the reset", () => {
   const read = now - 3 * hour;
   assert.deepEqual([lineOf(read, limit(84)), lineOf(read, limit(100)), lineOf(read, limit(84, null))].map((line) => line?.[2]), ["At least 84% used", "Reached", "84% used"]);
-  assert.deepEqual(lineOf(now - minute, limit(100, at(25, 10))), [null, "normal", "Not known", "Reset at 10:00 AM"]);
+  assert.deepEqual(lineOf(now - minute, limit(100, at(25, 10))), [null, "normal", "Not known", "Reset at 10:00"]);
   const row = (readAt: number) => limitRow(limitsAt(readAt), now);
-  assert.deepEqual([now - hour, read, at(23, 7, 40)].map((readAt) => [plain(row(readAt).details), row(readAt).isOld]), [["Read at 9:45 AM", false], ["Read at 7:45 AM, 3 h ago", true], ["Read on Dec 23, 7:40 AM, 2 d ago", true]]);
+  assert.deepEqual([now - hour, read, at(23, 7, 40)].map((readAt) => [plain(row(readAt).details), row(readAt).isOld]), [["Read at 09:45", false], ["Read at 07:45, 3 h ago", true], ["Read on Dec 23, 07:40, 2 d ago", true]]);
 });
 
 test("the limits have an order, and the ones without a name come last, the most used first", () => {
@@ -94,24 +94,24 @@ test("a day that wasn't read is not known, and all time without answers is zero"
   const allTime = tableOf(usage, "allTime", now);
   assert.deepEqual([today.team, today.teamNote, today.rows.map(({ bot: id, cells }) => [id, cells])], [null, null, [[1, null], [2, null]]]);
   assert.deepEqual([allTime.team?.[3]?.text, allTime.teamNote, allTime.rows.map(({ cells }) => cells?.[3]?.text)], ["0", "Without 1 bot whose tokens are not known.", ["0", undefined]]);
-  assert.equal(plain(periodText(usage, "allTime", now)), "No answers found yet. Read at 10:44 AM.");
+  assert.equal(plain(periodText(usage, "allTime", now)), "No answers found yet. Read at 10:44.");
 });
 
 test("the line of the period says when it begins, and loses its hour when nothing could be read", () => {
   const usage = usageOf([], period(tokens(0, 0)));
   assert.deepEqual((["today", "lastSevenDays", "allTime"] as const).map((chosen) => plain(periodText(usage, chosen, now))), [
-    "Since midnight. Read at 10:44 AM.",
-    "Since Dec 19, 2026, today included. Read at 10:44 AM.",
-    "Since Dec 19, 2026, the day of the first answer that the app found. Read at 10:44 AM.",
+    "Since midnight. Read at 10:44.",
+    "Since Dec 19, 2026, today included. Read at 10:44.",
+    "Since Dec 19, 2026, the day of the first answer that the app found. Read at 10:44.",
   ]);
   assert.equal(periodText({ ...usage, kind: "old" }, "today", now), "Since midnight.");
 });
 
 test("a failure names the bots that are in the table", () => {
   assert.deepEqual(failure([bot(1, "ant"), bot(2, "bee", { ...old(25), isRemoved: true })]), [null, [null]]);
-  assert.deepEqual(failure([bot(1, "ant", old(25)), bot(2, "bee")]), ["The app couldn't read the numbers of ant. The ones shown for it are from 9:10 AM.", ["Read at 9:10 AM", null]]);
-  assert.deepEqual(failure([bot(1, "ant", old(23)), bot(2, "bee", old(25)), bot(3, "cat", old(25))]), ["The app couldn't read the numbers of ant, bee and cat. The ones shown for them are older.", ["Read on Dec 23, 9:10 AM", "Read at 9:10 AM", "Read at 9:10 AM"]]);
-  assert.deepEqual(failure([bot(1, "ant", old(25))], { kind: "old", readAtMilliseconds: at(25, 9, 10) }), ["The app couldn't read the numbers. The ones below are from 9:10 AM.", [null]]);
+  assert.deepEqual(failure([bot(1, "ant", old(25)), bot(2, "bee")]), ["The app couldn't read the numbers of ant. The ones shown for it are from 09:10.", ["Read at 09:10", null]]);
+  assert.deepEqual(failure([bot(1, "ant", old(23)), bot(2, "bee", old(25)), bot(3, "cat", old(25))]), ["The app couldn't read the numbers of ant, bee and cat. The ones shown for them are older.", ["Read on Dec 23, 09:10", "Read at 09:10", "Read at 09:10"]]);
+  assert.deepEqual(failure([bot(1, "ant", old(25))], { kind: "old", readAtMilliseconds: at(25, 9, 10) }), ["The app couldn't read the numbers. The ones below are from 09:10.", [null]]);
 });
 
 test("a bot that is there and tells its tokens uses Claude Code, with any name of its agent", () => {
