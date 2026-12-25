@@ -141,7 +141,7 @@ test("without hc nobody loses the turn, and its return begins the 2 minutes agai
   assert.deepEqual(passed(), [1]);
 });
 
-test("after the Mac wakes nobody loses the turn, also when a bot looks before the room does", async (context) => {
+test("after the computer wakes nobody loses the turn, also when a bot looks before the room does", async (context) => {
   const { clock, look, passed, since, askRooms, sentTo } = await room(context);
   clock.now += 9 * turnMilliseconds;
   await look(2);
