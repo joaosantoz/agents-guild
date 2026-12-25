@@ -6,7 +6,8 @@ export type OldConversation = {
 };
 
 // "unreadable" counts the files that the app couldn't read. "hasMore" says that the folder has more files than the app looks at.
-export type OldConversationsAnswer = { readonly conversations: readonly OldConversation[]; readonly unreadable: number; readonly hasMore: boolean };
+// "present" is the conversation that is open in the bot now. When the app began it, it is the answer "new conversation", and isn't in the list.
+export type OldConversationsAnswer = { readonly present: { readonly id: string; readonly isNew: boolean } | null; readonly conversations: readonly OldConversation[]; readonly unreadable: number; readonly hasMore: boolean };
 
 // The body of the start of a bot, only when the user chose. Null begins a new conversation.
 // "isConfirmed" says that the user was asked to close the conversation in other programs.

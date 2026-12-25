@@ -19,7 +19,7 @@ type Call = { readonly name: keyof BoardRequests; readonly given: readonly unkno
 function board() {
   const calls: Call[] = [];
   const requests = Object.fromEntries(
-    (["list", "card", "labels", "create", "act", "comment", "setManager"] as const).map((name) => [
+    (["list", "card", "labels", "create", "act", "comment"] as const).map((name) => [
       name,
       (...given: unknown[]) =>
         new Promise((resolve) => {
@@ -87,7 +87,7 @@ test("a text that changed with the card open isn't approved before it is read", 
 });
 
 test("a late answer never shows on another card or project, and a late save goes to its own card", async () => {
-  const { model, shown, last, open, calls } = await opened();
+  const { model, shown, last, open } = await opened();
   void model.open(2);
   const late = last("card");
   await open(3);
@@ -107,7 +107,6 @@ test("a late answer never shows on another card or project, and a late save goes
   await oldList.answer(done({ ...lines, doneCount: 9 }));
   await oldCard.answer(done<CardAnswer>({ card: card(3), history: [], work: null, waitsFor: [], startedWaitingForIt: 0, nowMilliseconds: 1 }));
   assert.deepEqual([model.opened.value, model.list.value], [null, null]);
-  assert.equal(calls.at(-1)?.name === "setManager", false);
 });
 
 test("a card and a comment are sent once, with the same identifier if nothing changed", async () => {
@@ -469,15 +468,4 @@ test("a move ends when the project changes, without waiting for the board of the
   await moving;
   assert.equal(calls.at(-1)?.given[0], 2);
   assert.equal(model.list.value, null);
-});
-
-test("the reason why a manager wasn't changed stays when a notice of the server reads the board again", async () => {
-  const { model, calls, last } = board();
-  void model.show(1);
-  await last("list").answer(done(lines));
-  void model.setManager(3, true);
-  await last("setManager").answer({ kind: "refused", code: "bot_not_found", message: "This bot was removed." });
-  void model.show(1);
-  for (const { answer: answerList } of calls.filter(({ name }) => name === "list").slice(-2)) await answerList(done(lines));
-  assert.equal(model.listProblem.value, "This bot was removed.");
 });

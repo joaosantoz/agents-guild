@@ -446,6 +446,17 @@ test("a bot that is off begins with the choice, and one that is refused opens wi
   assert.deepEqual([place.view().change?.kind, optionsIn(place.terminals.opened.at(-1)?.command)], ["done", asOptions(sonnet)]);
 });
 
+test("a waiting change of model doesn't open a bot that needs a choice, and goes on waiting", async (context) => {
+  const place = await modelWorld(context);
+  place.old.ids = ["one"];
+  place.ask(sonnet);
+  await place.pass(5000);
+  assert.deepEqual(await place.current().turnOn(1), { kind: "conversationNotChosen" });
+  assert.deepEqual([place.view().change?.kind, place.asked, place.terminals.opened.length], ["waiting", [], 0]);
+  assert.deepEqual(await place.current().turnOn(1, { conversation: null, isConfirmed: false }), { kind: "turnedOn" });
+  assert.deepEqual(optionsIn(place.terminals.opened.at(-1)?.command), asOptions(sonnet));
+});
+
 test("a bot that is turned off while a change waits keeps it for its start", async (context) => {
   const place = await working(context);
   place.status("working");

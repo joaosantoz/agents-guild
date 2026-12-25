@@ -75,6 +75,6 @@ function checkText({ previous, value }: CardChangeView): string {
 }
 
 export function changeText(change: CardChangeView, botName: Names): string {
-  if (change.field === "run") return runText(change, botName);
+  if (change.field === "run") return `${runText(change, botName)}${change.startedBy === undefined ? "" : ` · Started by ${botName(change.startedBy)}`}`;
   return change.field === "check_run" ? checkText(change) : `${authorName(change.author, botName)} ${actions[change.field](change, botName)}`;
 }

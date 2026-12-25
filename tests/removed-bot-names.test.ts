@@ -47,7 +47,7 @@ test("each line by two removed bots has the name of its bot, and a present bot a
     "biscuit (removed) commented",
     "cedar commented",
     "maple (removed) moved it from Backlog to Doing",
-    "maple (removed) gave a result: done",
+    "maple (removed) gave a result: done · Started by maple (removed)",
     "You changed the bot from maple (removed) to cedar",
   ]);
 });

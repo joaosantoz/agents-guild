@@ -95,7 +95,7 @@ export type World = {
   readonly files: Set<string>;
   readonly unreadable: Set<string>;
   readonly found: { conversation: string | null; arrivedAtMilliseconds: number };
-  readonly old: { ids: readonly string[]; holder: Holder | null; failsHolder: boolean; onHolder: () => void };
+  readonly old: { ids: readonly string[]; holder: Holder | null; failsHolder: boolean; onHolder: () => void; unreadable: number; hasMore: boolean; lists: number };
   readonly clock: { now: number };
   readonly start: () => Promise<Sessions>;
   readonly open: () => Promise<{ readonly team: OpenTeam; readonly sessions: Sessions }>;
@@ -111,11 +111,12 @@ export async function world(context: TestContext, terminals = new FakeTerminals(
   const files = new Set<string>();
   const unreadable = new Set<string>();
   const found: World["found"] = { conversation: null, arrivedAtMilliseconds: 0 };
-  const old: World["old"] = { ids: [], holder: null, failsHolder: false, onHolder: () => undefined };
+  const old: World["old"] = { ids: [], holder: null, failsHolder: false, onHolder: () => undefined, unreadable: 0, hasMore: false, lists: 0 };
   const oldConversations: OldConversations = {
     list: async (place) => {
       if (unreadable.has(place)) throw new Error("SECRET");
-      return { conversations: old.ids.map((id) => ({ id, lastMessage: null })), unreadable: 0, hasMore: false };
+      old.lists += 1;
+      return { conversations: old.ids.map((id) => ({ id, lastMessage: null })), unreadable: old.unreadable, hasMore: old.hasMore };
     },
     holderOf: async () => {
       const { holder } = old;
