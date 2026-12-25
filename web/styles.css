@@ -2773,7 +2773,7 @@ button.cap {
 }
 
 .terminal .layouts {
-  flex: 0 1 auto;
+  flex: 0 20 auto;
   min-width: 0;
 }
 
