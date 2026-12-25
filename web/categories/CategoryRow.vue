@@ -4,7 +4,7 @@ import type { BotView, ProjectCategoriesView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import Icon from "../Icon.vue";
 import MenuButton from "../list/MenuButton.vue";
-import { categoryOf, noCategory } from "./groups.ts";
+import { noCategory } from "./groups.ts";
 import { useCategories } from "./useCategories.ts";
 
 const { bot, view, isConnected, ask } = defineProps<{ readonly bot: BotView; readonly view: ProjectCategoriesView; readonly isConnected: boolean; readonly ask: Ask }>();
@@ -12,7 +12,8 @@ const emit = defineEmits<{ change: [] }>();
 
 const all = "all";
 const model = useCategories(ask, () => view);
-const chosen = computed(() => categoryOf(view.categories, bot.id));
+const shown = computed(() => model.shownOf(bot.id));
+const chosen = computed(() => view.categories.find(({ id }) => id === shown.value) ?? null);
 const items = computed(() => [...view.categories.map(({ id, name }) => ({ id, text: name })), { id: noCategory, text: "None" }, { id: all, text: "Change the categories…", isApart: true }]);
 
 function choose(id: number | string): void {

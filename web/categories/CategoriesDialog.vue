@@ -4,7 +4,7 @@ import type { BotView, CategoryView, ProjectCategoriesView } from "../../contrac
 import type { Ask } from "../connection.ts";
 import Icon from "../Icon.vue";
 import BotPicture from "../list/BotPicture.vue";
-import { categoryOf, moved, noCategory } from "./groups.ts";
+import { moved, noCategory } from "./groups.ts";
 import { countText, goneText, noConnection, removalText } from "./text.ts";
 import { useCategories } from "./useCategories.ts";
 
@@ -33,6 +33,12 @@ async function focus(...names: readonly string[]): Promise<void> {
   all[0]?.focus();
 }
 
+// While a change is on its way the user can go on to the bots, and its answer never takes the focus from there.
+function focusKeeper(): () => boolean {
+  const from = document.activeElement;
+  return () => [from, dialog.value, document.body].includes(document.activeElement);
+}
+
 onMounted(() => {
   dialog.value?.showModal();
   const [first] = view.categories;
@@ -49,16 +55,18 @@ watch(() => view.categories, (categories) => {
 
 async function add(): Promise<void> {
   if (!added.value.trim() || model.isBusy()) return;
+  const isStill = focusKeeper();
   if (await model.create(added.value.trim())) added.value = "";
-  await focus("new");
+  if (isStill()) await focus("new");
 }
 
 async function move({ id, name }: CategoryView, step: -1 | 1): Promise<void> {
   const order = moved(view.categories, id, step);
   if (!order || model.isBusy()) return;
+  const isStill = focusKeeper();
   const isDone = await model.order(id, order);
   if (isDone) status.value = `${name} is now ${order.indexOf(id) + 1} of ${order.length}.`;
-  await focus(...(step === -1 ? [`up ${id}`, `down ${id}`] : [`down ${id}`, `up ${id}`]));
+  if (isStill()) await focus(...(step === -1 ? [`up ${id}`, `down ${id}`] : [`down ${id}`, `up ${id}`]));
 }
 
 function startRename({ id, name }: CategoryView): void {
@@ -79,9 +87,10 @@ function goBack(id: number): void {
 async function rename({ id, name }: CategoryView): Promise<void> {
   if (!renamed.value.trim() || model.isBusy()) return;
   if (renamed.value.trim() === name) return goBack(id);
-  if (!(await model.rename(id, renamed.value.trim()))) return focus("name", "new");
-  open.value = null;
-  await focus(`rename ${id}`);
+  const isStill = focusKeeper();
+  const isDone = await model.rename(id, renamed.value.trim());
+  if (isDone) open.value = null;
+  if (isStill()) await focus(isDone ? `rename ${id}` : "name", "new");
 }
 
 async function remove({ id, bots: own }: CategoryView): Promise<void> {
@@ -91,19 +100,21 @@ async function remove({ id, bots: own }: CategoryView): Promise<void> {
     open.value = { id, kind: "remove" };
     return focus("keep");
   }
+  const isStill = focusKeeper();
   const isDone = await model.remove(id);
   if (open.value?.id === id) open.value = null;
-  await focus(isDone ? "new" : `rename ${id}`, "new");
+  if (isStill()) await focus(isDone ? "new" : `rename ${id}`, "new");
 }
 
-const valueOf = (bot: number): string => String(categoryOf(view.categories, bot)?.id ?? noCategory);
+const valueOf = (bot: number): string => String(model.shownOf(bot) ?? noCategory);
 
+let lastSelect: HTMLSelectElement | null = null;
 async function choose(bot: number, event: Event): Promise<void> {
-  const select = event.target as HTMLSelectElement;
-  const category = Number(select.value);
-  const isDone = !model.isBusy() && (await model.choose(bot, category === noCategory ? null : category));
-  if (!isDone) select.value = valueOf(bot);
-  if (document.activeElement === dialog.value || document.activeElement === document.body) select.focus();
+  lastSelect = event.target as HTMLSelectElement;
+  const category = Number(lastSelect.value);
+  await model.choose(bot, category === noCategory ? null : category);
+  await nextTick();
+  if (document.activeElement === dialog.value || document.activeElement === document.body) lastSelect.focus();
 }
 </script>
 

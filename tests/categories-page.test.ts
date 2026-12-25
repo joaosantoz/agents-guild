@@ -103,6 +103,48 @@ test("a refusal is said at what caused it, isn't tried again, and leaves with th
   assert.equal(sent.length, 2);
 });
 
+const choicesOf = (sent: readonly { readonly path: string; readonly body: object }[]) => sent.map(({ path, body }) => [path, (body as { readonly category: number | null }).category, (body as { readonly version: number }).version]);
+const turn = () => new Promise(setImmediate);
+
+test("the categories of the bots wait for their turn, and only the last choice of each bot is sent", async () => {
+  const { model, state, sent, answer } = world();
+  const first = model.choose(3, 2);
+  await model.choose(4, 1);
+  await model.choose(1, null);
+  await model.choose(4, 2);
+  assert.deepEqual([3, 4, 1].map(model.shownOf), [2, 2, null]);
+  assert.equal(sent.length, 1);
+  answer(5);
+  await turn();
+  answer(6);
+  await turn();
+  state.onWait = () => (state.view = { project: 7, version: 7, categories: [{ ...pages, bots: [] }, { ...shop, bots: [3, 4] }] });
+  answer(7);
+  await first;
+  assert.deepEqual(choicesOf(sent), [["bots/3/category", 2, 4], ["bots/1/category", null, 5], ["bots/4/category", 2, 6]]);
+  assert.deepEqual([[3, 4, 1].map(model.shownOf), model.isBusy()], [[2, 2, null], false]);
+});
+
+test("a choice waits for a change of another kind, and its answer doesn't wait for the choice", async () => {
+  const { model, state, sent, answer } = world();
+  state.onWait = () => (state.view = { ...state.view, version: 5 });
+  const first = model.create("Review");
+  await model.choose(3, 2);
+  answer(5);
+  assert.equal(await first, true);
+  assert.deepEqual([sent.length, model.isBusy()], [2, true]);
+});
+
+test("after a refusal the choices that wait aren't sent, go back, and the text says so", async () => {
+  const { model, sent, refuse } = world();
+  const first = model.choose(3, 2);
+  await model.choose(1, null);
+  refuse("categories_changed");
+  await first;
+  assert.deepEqual([[3, 1].map(model.shownOf), sent.length, model.isBusy()], [[1, 1], 1, false]);
+  assert.deepEqual(model.problem.value, { at: "bot 3", text: "The categories changed in another tab. Look at them and try again. The changes after it weren't made." });
+});
+
 test("only a request that takes a second says that it is slow", async () => {
   const { model, answer, slow } = world();
   const first = model.create("Review");

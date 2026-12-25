@@ -9,6 +9,7 @@ export const countText = ({ bots }: CategoryView): string => {
 export const removalText = ({ name, bots }: CategoryView): string => `Remove ${name}? ${bots.length === 1 ? "Its bot stays" : `Its ${bots.length} bots stay`}, without a category.`;
 
 export const goneText = "This category doesn't exist anymore.";
+export const notMadeText = "The changes after it weren't made.";
 export const noConnection = "No connection. Nothing can be changed now.";
 
 const texts: ReadonlyMap<string, string> = new Map([

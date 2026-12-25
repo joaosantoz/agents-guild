@@ -44,10 +44,8 @@ test("the user makes, orders, renames and removes categories by the keyboard", a
 
   await dialog(page).getByLabel("maple").selectOption("Pages");
   await expect(heading(page, "Pages")).toBeAttached();
-  await untilDone(async () => {
-    await dialog(page).getByLabel("birch").selectOption("Pages");
-    await expect(dialog(page).getByText("· 2 bots")).toBeVisible({ timeout: 500 });
-  });
+  await dialog(page).getByLabel("birch").selectOption("Pages");
+  await expect(dialog(page).getByText("· 2 bots")).toBeVisible();
 
   const name = dialog(page).getByLabel("Name of Pages");
   await untilDone(async () => {
@@ -150,6 +148,32 @@ test("the profile changes the category of its bot, and says when another tab was
   await expect(choice).toBeFocused();
   await team.chooseCategory(maple, 5, null);
   await expect(heading(page, "Shop")).toHaveCount(0);
+});
+
+test("bots that change one after the other all keep the choice, and a refusal takes back the ones that wait", async ({ page, team }) => {
+  const { project } = await withBots(team);
+  await team.category(project, 1, "Pages");
+  let isRefused = false;
+  await page.route(/\/bots\/\d+\/category$/, async (route) => {
+    await new Promise((resolve) => void setTimeout(resolve, 300));
+    if (isRefused) return route.fulfill({ status: 409, json: { error: { code: "categories_changed", message: "changed" } } });
+    return route.continue();
+  });
+  await team.open();
+  await openDialog(page);
+  const selects = ["maple", "birch", "cedar"].map((name) => dialog(page).getByLabel(name, { exact: true }));
+  for (const select of selects) await select.selectOption("Pages");
+  for (const select of selects) await expect(select.locator("option:checked")).toHaveText("Pages", { timeout: 1 });
+  await expect(dialog(page).getByText("· 3 bots")).toBeVisible();
+  isRefused = true;
+  await expect(async () => {
+    await dialog(page).getByRole("button", { name: "Remove Pages" }).click();
+    await expect(dialog(page).getByRole("button", { name: "Keep it" })).toBeVisible({ timeout: 100 });
+  }).toPass({ intervals: [100] });
+  await dialog(page).getByRole("button", { name: "Keep it" }).click();
+  for (const select of selects) await select.selectOption("None");
+  await expect(dialog(page).getByRole("alert")).toHaveText("The categories changed in another tab. Look at them and try again. The changes after it weren't made.");
+  for (const select of selects) await expect(select.locator("option:checked")).toHaveText("Pages");
 });
 
 test("a category that is removed in another tab while it is renamed leaves the dialog and says so", async ({ page, team }) => {
