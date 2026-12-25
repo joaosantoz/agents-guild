@@ -3020,7 +3020,7 @@ button.cap {
 
 .called button {
   min-height: 26px;
-  margin: 2px 0 2px 4px;
+  margin: 2px 0;
   padding: 0 10px;
   font-size: 12px;
 }

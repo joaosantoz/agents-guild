@@ -11,13 +11,14 @@ const troubled: RowOf = (bot) => (bot === 1 ? { mark: "asks", text: "Which one?"
 const answering = (bot: number, message = 1): RoomTurnView => ({ bot, message, kind: "answering", untilMilliseconds: null });
 const waits = (bot: number, message = 1): RoomTurnView => ({ bot, message, kind: "waits", for: null, untilMilliseconds: null });
 const passed = (bot: number, because: Extract<RoomTurnView, { readonly kind: "passed" }>["because"]): RoomTurnView => ({ bot, message: 1, kind: "passed", because });
+const of = (turns: readonly RoomTurnView[], rowOf = calm) => queueOf(turns, nameOf, rowOf);
 const picturesOf = (turns: readonly RoomTurnView[], rowOf = calm) => queueOf(turns, nameOf, rowOf).pictures.map(({ bot, mark }) => (mark ? `${bot} ${mark}` : `${bot}`));
 
 test("the one that answers has the first text, and the others are counted", () => {
   const queue = queueOf([answering(1), waits(2), waits(3)], nameOf, calm);
   assert.deepEqual([queue.first, queue.needs, queue.hidden, queue.bots], ["Barnaby is answering.", [], 2, 3]);
   assert.deepEqual(queue.pictures.map(({ bot, isAnswering }) => [bot, isAnswering]), [[1, true], [2, false], [3, false]]);
-  assert.deepEqual(queueOf([], nameOf, calm), { pictures: [], first: null, needs: [], hidden: 0, bots: 0, list: [] });
+  assert.deepEqual(queueOf([], nameOf, calm), { pictures: [], first: null, needs: [], hidden: 0, hasMore: false, bots: 0, list: [] });
   assert.equal(queueOf([waits(2), answering(1)], nameOf, calm).first, "Barnaby is answering.");
 });
 
@@ -40,6 +41,15 @@ test("three or more that need the user share the second line, and every name is 
   assert.deepEqual([needs[1], needs.length, hidden], [{ mark: "problem", text: "Humphrey and Fern also need you." }, 2, 0]);
   assert.equal(queueOf([1, 2, 3, 4].map((bot) => passed(bot, "questionOpen")), nameOf, calm).needs[1]?.text, "Juniper, Odette and Walter also need you.");
   assert.equal(queueOf([1, 2, 3].map((bot) => passed(bot, "questionOpen")), nameOf, calm).needs[1]?.mark, "asks");
+});
+
+test("a text that isn't visible is always in the list, and a mark there has its reason", () => {
+  assert.deepEqual([of([answering(1)]).hasMore, of([answering(1), passed(4, "botOff")]).hasMore, of([answering(1), waits(2)]).hasMore], [false, false, true]);
+  const three = of([passed(4, "questionOpen"), passed(5, "botOff"), passed(6, "noAnswer")]);
+  assert.deepEqual([three.hidden, three.hasMore, three.list[1]?.text], [0, true, "Humphrey was passed over: it is off."]);
+  assert.deepEqual([of([answering(1, 1), waits(1, 2)]).hidden, of([answering(1, 1), waits(1, 2)]).hasMore], [0, true]);
+  assert.deepEqual(of([answering(1), waits(2)], troubled).list.map(({ text }) => text), ["Barnaby is answering. Barnaby needs you.", "Juniper waits. Juniper has a problem: Its agent stopped with an error."]);
+  assert.equal(of([answering(1)], troubled).hasMore, false);
 });
 
 test("a bot that is busy with something else has no picture, and one with two turns has one", () => {

@@ -11,7 +11,9 @@ export type Queue = {
   readonly pictures: readonly QueuePicture[];
   readonly first: string | null;
   readonly needs: readonly { readonly text: string; readonly mark: Need }[];
+  // Bots whose name isn't visible, and if any text is only in the list.
   readonly hidden: number;
+  readonly hasMore: boolean;
   readonly bots: number;
   readonly list: readonly Listed[];
 };
@@ -32,6 +34,9 @@ function needOf(turn: RoomTurnView, nameOf: NameOf, rowOf: RowOf): Turn["need"] 
 }
 
 const joined = (names: readonly string[]): string => (names.length === 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+// The mark of a row in the list has its own reason, apart from the turn.
+const textsOf = ({ text, need }: Turn): readonly string[] => (need && need.text !== text ? [text, need.text] : [text]);
 
 // Never more than two lines, and nobody who needs the user is only in the list.
 function needLines(needy: readonly (Turn & { readonly need: NonNullable<Turn["need"]> })[], nameOf: NameOf): Queue["needs"] {
@@ -59,12 +64,15 @@ export function queueOf(turns: readonly RoomTurnView[], nameOf: NameOf, rowOf: R
   const hasPicture = first !== null && (first.need !== null || first.turn.kind !== "passed");
   const shown = [...(first && hasPicture ? [first] : []), ...calm.filter((one) => !isFirst(one))].slice(0, mostPictures);
   const visible = new Set([...(first ? [first.turn.bot] : []), ...needy.map(({ turn }) => turn.bot)]);
+  const needs = needLines(needy, nameOf);
+  const seen = new Set([first?.text, ...needs.map(({ text }) => text)]);
   return {
     pictures: [...shown, ...needy.filter((one) => !isFirst(one))].map(({ turn, need }) => ({ bot: turn.bot, mark: need?.mark ?? null, isAnswering: turn.kind === "answering" })),
     first: first?.text ?? null,
-    needs: needLines(needy, nameOf),
+    needs,
     hidden: own.filter(({ turn }) => !visible.has(turn.bot)).length,
+    hasMore: all.some((one) => textsOf(one).some((text) => !seen.has(text))),
     bots: own.length,
-    list: all.map(({ turn, text, need }) => ({ key: `${turn.bot} ${turn.message}`, bot: turn.bot, text, mark: need?.mark ?? null })),
+    list: all.map((one) => ({ key: `${one.turn.bot} ${one.turn.message}`, bot: one.turn.bot, text: textsOf(one).join(" "), mark: one.need?.mark ?? null })),
   };
 }

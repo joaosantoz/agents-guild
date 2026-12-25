@@ -76,6 +76,17 @@ test("the queue says who answers and who needs the user, and the list has all of
   show({ turns: [answering(maple)] });
   await expect(list).toHaveCount(0);
   await expect(field(page)).toBeFocused();
+  show({ turns: [passed(maple, "questionOpen"), passed(pebble, "botOff"), passed(walnut, "noAnswer")] });
+  await expect(queueOf(page)).toContainText("pebble and walnut also need you.");
+  await page.getByRole("button", { name: "Show all 3 bots" }).click();
+  await expect(list.getByRole("listitem")).toHaveText([/question open/, /pebble was passed over: it is off\.$/, /walnut was passed over: it took too long\.$/]);
+  await list.focus();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Show all 3 bots" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await list.focus();
+  show({ turns: [answering(maple)] });
+  await expect(field(page)).toBeFocused();
   show({ turns: [] });
   await expect(queueOf(page).locator(".picture")).toHaveCount(0);
   expect(await field(page).boundingBox()).toEqual(before);
