@@ -63,6 +63,7 @@ function teamOf(page: Page, folder: string, url: string) {
     },
     room: async (project: number, name: string, members: readonly number[]): Promise<number> => (await post("rooms", { project, name, members })).id,
     card: (project: number, title: string) => post(`board/${project}/cards`, { id: randomUUID(), title, details: "", doneWhen: "", priority: null, cardKind: null, bot: null }),
+    rename: (project: number, card: number, title: string) => post(`board/${project}/cards/${card}/edit`, { version: 1, title }),
     writeInRoom: (room: number, text: string, bots: readonly number[]) => post(`rooms/${room}/messages`, { id: randomUUID(), text, bots }),
     messagesIn: async (room: number): Promise<number> => (await (await page.request.get(`${origin}/api/rooms/${room}/messages`, { headers })).json()).messages.length,
     willAnswer: (bot: string, ...answers: readonly string[]) => appendFileSync(`${folder}/answers-${bot}`, answers.map((answer) => `${JSON.stringify(answer)}\n`).join("")),

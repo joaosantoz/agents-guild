@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
-import { conversationOf, expect, inbox, messagesOf, test, writeTo } from "./team.ts";
+import type { Page } from "@playwright/test";
+import { conversationOf, expect, inbox, messagesOf, test, type Team, writeTo } from "./team.ts";
 
 test("a project and a bot are created in the page, and the bot turns on", async ({ page, team }) => {
   mkdirSync(`${team.folder}/maple`);
@@ -77,19 +78,65 @@ test("a reply with a quote answers the question of a bot, which leaves the Inbox
   expect(team.received("maple").at(-1)).toContain("which color should the button have?");
 });
 
-test("the search opens a message in its place", async ({ page, team }) => {
+test("the search opens a message in its place, far from the end of a long conversation", async ({ page, team }) => {
   await team.bot(await team.project("website", "WEB"), "maple");
-  team.willAnswer("maple", "The lighthouse is ready.");
+  team.willAnswer("maple", `The lighthouse is ready.${"\none more line".repeat(60)}`);
   await team.open();
   await writeTo(page, "maple", "Draw the lighthouse");
   await page.getByRole("button", { name: "Show the conversation of maple" }).click();
-  await expect(conversationOf(page, "maple")).toContainText("The lighthouse is ready.");
+  const conversation = conversationOf(page, "maple");
+  const message = conversation.getByRole("article").filter({ hasText: "Draw the lighthouse" });
+  await expect(conversation).toContainText("The lighthouse is ready.");
+  await expect(message).not.toBeInViewport();
   await page.getByRole("region", { name: "Conversation" }).getByRole("button", { name: "Close" }).click();
-  await expect(conversationOf(page, "maple")).toHaveCount(0);
+  await expect(conversation).toHaveCount(0);
   await page.keyboard.press("Control+k");
   await page.getByRole("combobox", { name: /^Search/ }).fill("lighthouse");
   await page.getByRole("option").filter({ hasText: "Draw the" }).click();
-  await expect(conversationOf(page, "maple").getByRole("article").filter({ hasText: "Draw the lighthouse" })).toBeInViewport();
+  await expect(message).toBeInViewport();
+});
+
+const longTitle = "Paint the button of the first page and of every other page ".repeat(3).trim();
+
+async function roomWithCard(page: Page, team: Team) {
+  const project = await team.project("website", "WEB");
+  await team.card(project, "Paint the button");
+  const plans = await team.room(project, "plans", []);
+  await team.writeInRoom(plans, "look at WEB-1", []);
+  for (let number = 1; number <= 30; number += 1) await team.writeInRoom(plans, `line ${number} of the plan`, []);
+  await page.setViewportSize({ width: 500, height: 600 });
+  await team.open();
+  await page.getByRole("button", { name: "Rooms" }).click();
+  await page.getByRole("button", { name: /^plans/ }).click();
+  const messages = messagesOf(page, "plans");
+  await expect(messages).toContainText("WEB-1 · Paint the button · Backlog");
+  const renameWhileHidden = async () => {
+    await page.getByRole("button", { name: "Chats" }).click();
+    await expect(messages).toBeHidden();
+    await team.rename(project, 1, longTitle);
+    await expect(messages).toContainText(longTitle);
+    await page.getByRole("button", { name: "Rooms" }).click();
+  };
+  return { messages, renameWhileHidden };
+}
+
+test("a room comes back at the message that was in view, when a line above it grew while the room was hidden", async ({ page, team }) => {
+  const { messages, renameWhileHidden } = await roomWithCard(page, team);
+  const read = messages.getByRole("article").filter({ hasText: "line 12 of the plan" });
+  const place = async () => Math.round(((await read.boundingBox())?.y ?? 0) - ((await messages.boundingBox())?.y ?? 0));
+  await read.evaluate((entry) => entry.scrollIntoView({ block: "start" }));
+  const before = await place();
+  await renameWhileHidden();
+  await expect(read).toBeInViewport();
+  await expect.poll(async () => Math.abs((await place()) - before)).toBeLessThanOrEqual(1);
+});
+
+test("a room that was at its end comes back at the new end", async ({ page, team }) => {
+  const { messages, renameWhileHidden } = await roomWithCard(page, team);
+  const belowTheView = () => messages.evaluate((area) => Math.round(area.scrollHeight - area.scrollTop - area.clientHeight));
+  await expect.poll(belowTheView).toBeLessThanOrEqual(1);
+  await renameWhileHidden();
+  await expect.poll(belowTheView).toBeLessThanOrEqual(1);
 });
 
 // Without the correction, Chromium loses the caret in most of the searches typed at the pace of a person, and in few of the fast ones.

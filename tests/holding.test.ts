@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { holdPlace, type Scrolled } from "../web/holding.ts";
+import { createEnd } from "../web/end.ts";
+import { hold, holdPlace, type Scrolled } from "../web/holding.ts";
 
 // Entries one below the other in an area that starts at 100 px of the screen.
 function screen(scrollTop: number, heights: number[]) {
@@ -9,7 +10,7 @@ function screen(scrollTop: number, heights: number[]) {
     getBoundingClientRect: () => ({ top: 100 }),
     querySelectorAll: () => entries,
   };
-  const entries = heights.map((_, index) => ({ getBoundingClientRect: () => ({ top: 100 - area.scrollTop + heights.slice(0, index).reduce((sum, height) => sum + height, 0) }) }));
+  const entries = heights.map((_, index) => ({ isConnected: true, getBoundingClientRect: () => ({ top: 100 - area.scrollTop + heights.slice(0, index).reduce((sum, height) => sum + height, 0) }) }));
   const grow = async () => void (heights[0] = (heights[0] ?? 0) + 30);
   return { area, entries, grow };
 }
@@ -21,9 +22,62 @@ test("who reads in the middle keeps the same line when an entry above grows", as
   assert.deepEqual([entries[1]?.getBoundingClientRect().top, area.scrollTop], [before, 120]);
 });
 
+test("a long list measures only a few entries", () => {
+  const { area, entries } = screen(25_050, Array.from({ length: 500 }, () => 100));
+  const measured = new Set<number>();
+  const counted = entries.map(({ getBoundingClientRect }, index) => ({ isConnected: true, getBoundingClientRect: () => (measured.add(index), getBoundingClientRect()) }));
+  hold({ ...area, querySelectorAll: () => counted });
+  assert.ok(measured.has(251) && measured.size <= 10, `${measured.size} entries`);
+});
+
 test("who is at the end stays at the end", async () => {
   const { area, grow } = screen(90, [100, 100]);
   let isAtEnd = false;
   await holdPlace(area, true, () => void (isAtEnd = true), grow);
   assert.deepEqual([isAtEnd, area.scrollTop], [true, 90]);
+});
+
+function hidden(scrollTop: number) {
+  const { area, entries, grow } = screen(scrollTop, [100, 100, 100, 1000]);
+  const shown = Object.assign(area, { clientHeight: 400, scrollHeight: 1300 });
+  const end = createEnd(() => shown, (value) => ({ value }), hold);
+  end.measure();
+  const leave = () => {
+    Object.assign(shown, { clientHeight: 0, scrollTop: 0 });
+    end.resized();
+  };
+  const comeBack = () => {
+    Object.assign(shown, { clientHeight: 400 });
+    end.resized();
+  };
+  return { area: shown, entries, grow, leave, comeBack };
+}
+
+test("who reads in the middle finds the same line when an entry above grew while the list was hidden", async () => {
+  const { area, entries, grow, leave, comeBack } = hidden(90);
+  const before = entries[1]?.getBoundingClientRect().top;
+  for (const scrollTop of [120, 150]) {
+    leave();
+    await grow();
+    comeBack();
+    assert.deepEqual([entries[1]?.getBoundingClientRect().top, area.scrollTop], [before, scrollTop]);
+  }
+});
+
+test("a list that changed its width in view comes back as it was after that", async () => {
+  const { area, grow, leave, comeBack: resize } = hidden(90);
+  await grow();
+  resize();
+  leave();
+  resize();
+  assert.equal(area.scrollTop, 90);
+});
+
+test("a list whose entry in view was taken away while it was hidden comes back where it was", async () => {
+  const { area, entries, grow, leave, comeBack } = hidden(90);
+  leave();
+  await grow();
+  Object.assign(entries[1] ?? assert.fail(), { isConnected: false });
+  comeBack();
+  assert.equal(area.scrollTop, 90);
 });

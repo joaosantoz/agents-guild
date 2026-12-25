@@ -4,7 +4,7 @@ import { createEnd } from "../web/end.ts";
 
 const areaOf = (scrollTop: number) => {
   const area = { scrollTop, scrollHeight: 1000, clientHeight: 400 };
-  return { area, ...createEnd(() => area, (value) => ({ value })) };
+  return { area, ...createEnd(() => area, (value) => ({ value }), () => () => 0) };
 };
 
 test("a list at its end goes to the new end when it is shown again after text arrived", () => {
