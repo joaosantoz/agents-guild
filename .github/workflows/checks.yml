@@ -52,9 +52,13 @@ jobs:
           TEST_PART: ${{ matrix.part }}
 
   page:
-    name: page
+    name: page, part ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1/2", "2/2"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -79,12 +83,14 @@ jobs:
           key: chromium-${{ runner.os }}-${{ hashFiles('page-tests/package-lock.json') }}
       - run: npx playwright install --only-shell chromium
         working-directory: page-tests
-      - run: npm test
+      - run: npm test -- --shard="$TEST_PART"
         working-directory: page-tests
+        env:
+          TEST_PART: ${{ matrix.part }}
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: page-traces
+          name: page-traces-${{ strategy.job-index }}
           path: page-tests/test-results
           retention-days: 7
           if-no-files-found: ignore

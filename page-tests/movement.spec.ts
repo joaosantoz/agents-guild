@@ -39,12 +39,12 @@ test("pressed with the hand, the profile comes from the right and leaves by it",
   await withMaple(page, team);
   const frames = await watchFrames(page, "aside.profile");
   await pill(page).click();
-  await expect.poll(async () => profile(page).evaluate((element) => element.style.transform)).toBe("");
-  const opened = await frames();
+  // A frame is read before the page moves in it, so the last place is only in the next one.
+  const opened: Frame[] = [];
+  await expect.poll(async () => opened.push(...(await frames())) && opened.at(-1)).toEqual({ right: 0, size: 1, opacity: 1 });
   expect(opened[0]?.right).toBeGreaterThan(200);
   expect(await conversation(page).evaluate((element) => element.style.transform)).toBe("");
   expect(opened.some(({ right }) => right > 5 && right < 200)).toBe(true);
-  expect(opened.at(-1)).toEqual({ right: 0, size: 1, opacity: 1 });
   await page.getByRole("button", { name: "Close the profile" }).click();
   await expect(pill(page)).toBeFocused();
   await expect(profile(page)).toHaveCount(0);
