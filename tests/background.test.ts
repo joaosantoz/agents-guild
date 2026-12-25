@@ -532,6 +532,47 @@ test("a session that another run of the server prepared is followed from its own
   assert.deepEqual(names(), ["work b"]);
 });
 
+test("a stop waits for the look that began, and nothing reads the files or tells an error after it", async (context) => {
+  const reading = Promise.withResolvers<void>();
+  const slow = Promise.withResolvers<void>();
+  let isSlow = false;
+  let reads = 0;
+  const { root, clock, start, open, errors } = await world(context, (files) => ({
+    ...files,
+    createdAfter: async (...given) => {
+      reads += 1;
+      return files.createdAfter(...given);
+    },
+    read: async (...given) => {
+      reads += 1;
+      if (isSlow) {
+        reading.resolve();
+        await slow.promise;
+      }
+      return files.read(...given);
+    },
+  }));
+  past(clock);
+  const { follower, look, waits } = start();
+  await open(follower, "one");
+  await look();
+  isSlow = true;
+  void look();
+  await reading.promise;
+  const looks = waits.length;
+  let isOver = false;
+  const stopping = follower.stop().then(() => void (isOver = true));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(isOver, false);
+  slow.resolve();
+  await stopping;
+  const readBefore = reads;
+  rmSync(join(root, ".claude"), { recursive: true });
+  await follower.lookNow(1);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual([errors, reads, waits.length], [[], readBefore, looks]);
+});
+
 test("nothing is looked at after a stop in the middle of a look", async (context) => {
   const { clock, start, open } = await world(context);
   past(clock);

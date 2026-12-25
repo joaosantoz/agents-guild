@@ -204,7 +204,7 @@ onUpdated(() => {
       <button v-if="canRunCheck && !isRunFirst" type="button" :disabled="isLocked" @click="model.runCheck()">Run the Check again</button>
       <button v-if="step === 'Send back' && !obstacle && !card.isSendingBack && (saved.kind === 'none' || saved.kind === 'ready')" ref="sendBackButton" type="button" :disabled="isLocked" @click="sendBack(true)">Send back…</button>
       <button v-if="nextStep === 'Send back'" type="button" :disabled="isLocked" @click="sendBack(false)">Cancel</button>
-      <button v-for="(removed, index) in removedCards" :key="removed.number" type="button" :class="{ main: index === 0 }" :disabled="isLocked" @click="model.removeWait(removed.number)">{{ withoutText(removed, removedCards.length, prefix) }}</button>
+      <button v-for="removed in removedCards" :key="removed.number" type="button" :class="{ main: removedCards.length === 1 }" :disabled="isLocked" @click="model.removeWait(removed.number)">{{ withoutText(removed, removedCards.length, prefix) }}</button>
       <button v-if="canCancel(card.work)" type="button" :disabled="isLocked" @click="model.cancelRun()">Cancel</button>
       <button v-if="card.work && isCheckRunning(card.work)" type="button" :disabled="isLocked" @click="model.stopCheck(card.work.run)">Stop the Check</button>
       <button v-if="offBot" type="button" :disabled="isTurningOn" @click="turnOn">Turn on {{ offBot.name }}</button>

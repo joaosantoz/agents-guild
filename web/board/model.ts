@@ -182,11 +182,11 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     newProblem.value = "";
   }
 
-  function show(next: number): Promise<void> {
+  function show(next: number, isLastChoice = alwaysLast): Promise<void> {
     if (project.value === next) return refresh();
     changeTo(next);
     openingNumber.value = leftOpen.get(next) ?? null;
-    isLast = alwaysLast;
+    isLast = isLastChoice;
     leftOpen.delete(next);
     return refresh();
   }

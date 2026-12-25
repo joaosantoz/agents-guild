@@ -27,6 +27,10 @@ test("a button smaller than 24 px is found, and a link in a sentence isn't one",
   expect(await found(page, `<button style="width:40px;height:23.99px;padding:0">x</button>`)).toEqual([]);
   expect(await found(page, `<label class="check" style="display:block"><input type="checkbox"> one choice</label>`)).toEqual(["small button: input in label.check"]);
   expect(await found(page, `<p>See <a href="/">the notes</a> first.</p>`)).toEqual([]);
+  const label = `<button class="mention" style="height:20px;padding:0;border:0">WEB-1</button>`;
+  expect(await found(page, `<p>look at ${label} today</p>`)).toEqual([]);
+  expect(await found(page, `<p>${label}</p>`)).toEqual([`small button: button.mention "WEB-1"`]);
+  expect(await found(page, `<p>look at <button style="height:20px;padding:0">this</button></p>`)).toEqual([`small button: button "this"`]);
 });
 
 test("a page that scrolls sideways is found", async ({ page }) => {
@@ -36,4 +40,17 @@ test("a page that scrolls sideways is found", async ({ page }) => {
 test("a movement that stays with less movement is found", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await found(page, `<p class="slow" style="transition:color 1s">words</p>`)).toEqual(["moves with less movement: p.slow"]);
+});
+
+test("a text cut at the bottom by its box is found", async ({ page }) => {
+  expect(await found(page, `<p class="low" style="height:6px;overflow:hidden">words</p>`)).toEqual(["text out of its place: p.low"]);
+});
+
+test("the opacity of a parent counts in the contrast", async ({ page }) => {
+  expect(await found(page, `<div style="opacity:0.3"><p class="faded">words</p></div>`)).toEqual(["low contrast: p.faded"]);
+});
+
+test("an animation that stays with less movement is found", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await found(page, `<style>@keyframes fade { to { opacity: 0.9 } }</style><p class="spin" style="animation:fade 9s infinite">words</p>`)).toEqual(["moves with less movement: p.spin"]);
 });

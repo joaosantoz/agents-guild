@@ -33,7 +33,7 @@ test("a refusal of the server names the card that was wanted, and an unknown one
 test("the section says before the click what starts at once, also the other cards", () => {
   assert.deepEqual(next(missing(4), missing(5)), []);
   assert.deepEqual(next(missing(4, true)), ["This card starts at once if you remove ONE-4."]);
-  assert.deepEqual(next(removed(4, true)), ["This card starts at once if you remove ONE-4."]);
+  assert.deepEqual(next(removed(4, true)), ["This card starts at once if you take ONE-4 out of this list."]);
   assert.deepEqual(next(toConfirm(2, [9], true)), ["This card starts at once if you confirm or remove ONE-2."]);
   assert.deepEqual(next(toConfirm(2, [9, 7], true)), ["This card starts at once if you confirm or remove ONE-2. If you confirm it, ONE-7 also starts."]);
   assert.deepEqual(next(toConfirm(2, [7, 8]), missing(4)), ["ONE-7 and ONE-8 start at once if you confirm ONE-2."]);

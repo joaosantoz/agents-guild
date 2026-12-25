@@ -47,8 +47,13 @@ function repository(context: TestContext) {
         resolve({ code, answer });
       });
     });
+  const commitAsMain = () => {
+    git("add", ".");
+    git("commit", "--quiet", "--message=second");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+  };
   const exists = (path: string) => existsSync(join(folder, path));
-  return { write, run, stoppedAt, exists, whole: () => readFileSync(join(folder, ".local/changed.txt"), "utf8") };
+  return { write, run, commitAsMain, stoppedAt, exists, whole: () => readFileSync(join(folder, ".local/changed.txt"), "utf8") };
 }
 
 suite("npm run changed", { concurrency: 3, timeout: 60_000 }, () => {
@@ -81,6 +86,26 @@ suite("npm run changed", { concurrency: 3, timeout: 60_000 }, () => {
     const { code, answer } = await repository(context).run();
     assert.match(answer, /^failed: tests\n0 tests passed[^]*No test was chosen/);
     assert.equal(code, 1);
+  });
+
+  for (const changed of ["page-tests/team.ts", "docs/plan.md"]) {
+    test(`a change only in ${changed} passes without a test and says why, and a broken type still fails it`, async (context) => {
+      const { write, run } = repository(context);
+      write(changed, changed.endsWith(".ts") ? "export const changed = 1;\n" : "changed\n");
+      const passed = await run();
+      assert.match(passed.answer, /^passed: types, lint, build\nNo test of tests\/ was chosen\. The tests of page-tests\/ run on GitHub/);
+      assert.equal(passed.code, 0);
+    });
+  }
+
+  test("with a change only in documents, a broken type still fails the command", async (context) => {
+    const { write, run, commitAsMain } = repository(context);
+    write("server/value.ts", `export const value: number = "one";\n`);
+    commitAsMain();
+    write("docs/plan.md", "changed\n");
+    const { code, answer } = await run();
+    assert.match(answer, /^failed: types\nNo test of tests/);
+    assert.equal(code, 2);
   });
 
   test("a run whose only tests are real fails", async (context) => {

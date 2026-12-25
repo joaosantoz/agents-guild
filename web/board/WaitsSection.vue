@@ -29,7 +29,7 @@ async function confirm(waited: WaitedCardView): Promise<void> {
 </script>
 
 <template>
-  <section class="waits" aria-labelledby="waits-title">
+  <section class="waitList" aria-labelledby="waits-title">
     <h3 id="waits-title" ref="title" tabindex="-1">Waits for</h3>
     <p v-if="!card.waitsFor.length" class="details">No other card. Start sends it at once.</p>
     <WaitedCards :cards="card.waitsFor" :project="project" :prefix="prefix" :bot-name="botName" :is-locked="isLocked" can-remove :note="notes.length ? 'waits-next' : undefined" @open="(label) => emit('open', label)" @confirm="confirm" @remove="remove" />

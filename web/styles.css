@@ -569,6 +569,7 @@ dialog .actions {
 
 .suggesting li {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
   gap: 12px;
   padding: 6px 10px;
@@ -1036,12 +1037,19 @@ button.card:active {
   overflow-wrap: anywhere;
 }
 
-.waitedCards .where {
+.opened .waitedCards .where {
+  margin: 0;
   overflow-wrap: anywhere;
 }
 
-.waitedCards .actions {
+.opened section .waitedCards .actions {
   margin: 0;
+}
+
+@media (max-width: 560px) {
+  .waitedCards .what {
+    flex-basis: 100%;
+  }
 }
 
 .waitedCards .actions:empty {
@@ -1060,8 +1068,8 @@ button.card:active {
   grid-column: 1 / -1;
 }
 
-.waits .problem,
-.waits .details,
+.waitList .problem,
+.waitList .details,
 .savedCheck .details,
 .savedCheck .error,
 .work .review {

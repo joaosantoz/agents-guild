@@ -8,6 +8,7 @@ import { useCardLabels } from "../board/useCardLabels.ts";
 import type { Ask } from "../connection.ts";
 import { followEnd } from "../following.ts";
 import { holdPlace } from "../holding.ts";
+import { lastChoice } from "../last-choice.ts";
 import type { BotRow } from "../list/bot-row.ts";
 import { colorOf } from "../list/color.ts";
 import { useActive } from "../projects/active.ts";
@@ -125,7 +126,7 @@ watch(
     void model.show(bot.id);
     if (target) void goTo(target);
     await nextTick();
-    if (isToWrite) letter.value?.focus();
+    if (isToWrite && lastChoice.canTakeFocus()) letter.value?.focus();
   },
   { immediate: true },
 );

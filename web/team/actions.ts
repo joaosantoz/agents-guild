@@ -5,6 +5,7 @@ import type { BotView, LeftOverTerminal, OldTerminalView, TeamView } from "../..
 import type { AgentRow } from "../agents/rows.ts";
 import { boardRequests } from "../board/requests.ts";
 import type { Ask } from "../connection.ts";
+import { lastChoice } from "../last-choice.ts";
 import { type AskedWork, askedWork } from "./background.ts";
 import { type OpenCards, openCardsOf } from "./open-cards.ts";
 import { type Refused, openTerminals, stillRefused } from "./refused.ts";
@@ -70,8 +71,9 @@ export function provideTeamActions({ ask, team, rows, areAgentsLive }: Around): 
   // The question opens only after the answer, so the buttons never move under the mouse.
   async function askToRemove(bot: BotView): Promise<void> {
     const prefix = team()?.projects.find(({ id }) => id === bot.project)?.cardPrefix ?? "";
+    const isLast = lastChoice.hold();
     const cards = await openCardsOf(boardRequests(ask).list, bot, prefix);
-    if (question.value) return;
+    if (question.value || !isLast()) return;
     show({ kind: "remove", bot });
     openCards.value = cards;
   }

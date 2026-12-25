@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import { conversationOf, expect, inbox, messagesOf, openInbox, openRow, row, test, type Team, writeTo } from "./team.ts";
 
 test("a project and a bot are created in the page, and the bot turns on", async ({ page, team }) => {
@@ -315,7 +315,7 @@ test("the cards that a card waits for are chosen with the keyboard, and a refuse
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await expect(waits.getByRole("alert")).toHaveText("A card can't wait for itself.");
-  await waits.getByRole("button", { name: "WEB-3" }).click();
+  await waits.getByRole("button", { name: "WEB-3", exact: true }).click();
   const other = page.getByRole("dialog", { name: "Card WEB-3" }).getByRole("region", { name: "Waits for" });
   await other.getByRole("combobox").fill("WEB-2");
   await other.getByRole("combobox").press("Enter");
@@ -357,17 +357,17 @@ test("a Check that the server refuses after its dialog was closed says it on the
   await team.failedCheck(project, maple, "Paint the button", "");
   await team.open();
   await page.getByRole("button", { name: "Board" }).click();
-  await page.getByRole("button", { name: /Paint the button/ }).click();
+  await page.getByRole("region", { name: "Doing", exact: true }).getByRole("button", { name: /Paint the button/ }).click();
   const card = page.getByRole("dialog", { name: "Card WEB-1" });
   await card.getByRole("button", { name: "Change…" }).click();
-  let refuse = async () => {};
-  await page.route("**/check/save", (route) => void (refuse = () => route.fulfill({ status: 409, json: { error: { code: "check_changed", message: "The Check of this card changed since you read it." } } })));
+  const held: Route[] = [];
+  await page.route("**/check/save", (route) => void held.push(route));
   const isSent = page.waitForRequest("**/check/save");
   await page.getByRole("dialog", { name: "Check of WEB-1" }).getByLabel("Command", { exact: true }).press("Enter");
   await isSent;
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Check of WEB-1" })).toHaveCount(0);
-  await refuse();
+  await held[0]?.fulfill({ status: 409, json: { error: { code: "check_changed", message: "The Check of this card changed since you read it." } } });
   await expect(card.getByRole("alert")).toHaveText("The Check of this card changed since you read it.");
 });
 

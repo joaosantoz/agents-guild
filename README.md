@@ -164,7 +164,7 @@ Claude Code can end its answer and leave a command or a subagent running. While 
 
 A room belongs to a [project](#projects) and has some of its bots. Write to it and read what they answer. In its profile you can rename it and change its bots, and removing it asks you to confirm.
 
-Before you send, the page says which bots will answer. Each one spends a turn. If you press `Send` before that, nothing is sent yet, so read who will answer and press it again. Under the messages it says which bot is answering, which is next and which was passed over, with the reason.
+Before you send, the page says which bots will answer. Each one spends a turn. If you send before that, the message goes as soon as the page knows who will answer. If you change the text in the meantime, nothing is sent and the page says so. Under the messages it says which bot is answering, which is next and which was passed over, with the reason.
 
 `Reply` on a message quotes it in your next one. A name inside the quote calls nobody, so write the name of the bot that should answer.
 
@@ -239,6 +239,14 @@ Read these before you save one:
 - The end of the output is saved in the app and goes to the bot, also if it shows a password or a key.
 
 If you put back a copy of the team, or the folder of the bot changes, the page asks you to read and confirm the command again. Until then the card can't start.
+
+### Waiting for other cards
+
+A card can wait for up to 20 other cards of its project. Open it and write a key or part of a title under `Waits for`. Only you can change this list.
+
+`Start` then approves the card and keeps it in its column. The bot receives it by itself when all the others are done, once, with the text that the card had when you pressed `Start`. To send a newer text, cancel and start again.
+
+If a bot moved one of the others to Done, nothing starts until you press `Confirm Done`. If one is removed, the card needs you: `Start without it` takes it out of the list. The [Inbox](#inbox) shows both cases, and the card says before the click what will start at once.
 
 ## Search
 
@@ -324,7 +332,7 @@ While you work on a change, `npm run changed` runs the types, the lint, the buil
 - What changed is your branch against `origin/main`, with what you didn't commit. It doesn't run `git fetch`.
 - It runs the changed tests and the ones that import a changed file, also through other files. If they are more than 15 files, it runs the changed ones and those that name the changed file themselves, and says how many are left to GitHub. A file that many tests import, such as `tests/sessions.ts`, can still take some minutes, because the test files run one at a time.
 - To choose the tests yourself, name them: `npm run changed -- tests/state.test.ts tests/turn.test.ts`.
-- A run without any test fails, and so does a name that isn't a test file.
+- A change only in documents or in `page-tests/` passes when the other checks pass, and says that no test was chosen. Any other run without a test fails, and so does a name that isn't a test file.
 - It never runs the tests with the real `hc` or Claude Code, or the ones in `page-tests/`. It also can't see that a test starts the whole server, so a pass here doesn't replace the checks on GitHub.
 
 The main paths of the page have tests of their own in `page-tests/`, with [Playwright](https://playwright.dev) and the real server over a false `hc`. GitHub runs them in each pull request. They have their own `package.json`, so `npm ci` doesn't install Playwright. To run them on your computer, after `npm ci` and `npm run build`:

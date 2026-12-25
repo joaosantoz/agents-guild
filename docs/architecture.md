@@ -1302,7 +1302,7 @@ The Check looks at the folder of the bot and never at a worktree. `team board sh
 
 ### Cards that wait for others
 
-A card can have a list of up to 20 cards of its project that it waits for. If the user starts it while one of them is missing, it starts by itself when all of them are done. The page shows the wait, and has no way to change the list yet.
+A card can have a list of up to 20 cards of its project that it waits for. If the user starts it while one of them is missing, it starts by itself when all of them are done. The user changes the list and confirms a Done in the open card.
 
 Only the user writes the list. Its routes, `waits/add` and `waits/remove` under `/api/board/:project/cards/:number`, need the token and the origin of the page, and `team board` has no action for it. A change carries the version of the card that waits and raises it.
 
@@ -2098,7 +2098,7 @@ The index is in `search.db`, apart from `team.db`. Triggers in `team.db` would r
 
 The page asks for one search at a time. If the text changed when the answer arrives, it drops the answer and searches the new text. After 5 s without an answer it says so, and an answer that comes later is dropped too.
 
-The last choice of the user wins. If the user opens a page, a card, a conversation, a terminal, another project or another result while the page still waits for a message or a card, the page drops that answer when it arrives. A message that opens never takes the focus from a terminal or from a text that the user is writing.
+The last choice of the user wins. If the user opens a page, a card, a conversation, a terminal, another project or another result while the page still waits for a message or a card, the page drops that answer when it arrives. Writing counts as a choice too: a key, a text or a press in a field or in a terminal. So what arrives late, such as a message, a card, a new room or a new project, never changes the conversation or takes the cursor from a user who began to write.
 
 A room opens at a message with the 50 messages before it and the 49 after it, and reads more on both sides as the user scrolls. Until it reaches the newest one, a new message doesn't enter the list, so the list never has a hole that nobody sees.
 

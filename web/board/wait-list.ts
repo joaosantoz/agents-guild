@@ -58,7 +58,8 @@ export function nextStartTexts(waitsFor: readonly WaitedCardView[], number: numb
     const key = `${prefix}-${card.number}`;
     const others = card.state === "toConfirm" ? card.startsIfConfirmed.filter((other) => other !== number) : [];
     const start = others.length === 1 ? "starts" : "start";
-    const own = card.startsIfRemoved && card.state !== "done" ? `This card starts at once if you ${card.state === "toConfirm" ? "confirm or remove" : "remove"} ${key}.` : "";
+    const clicks = { missing: `remove ${key}`, toConfirm: `confirm or remove ${key}`, removed: `take ${key} out of this list`, done: null }[card.state];
+    const own = card.startsIfRemoved && clicks ? `This card starts at once if you ${clicks}.` : "";
     if (!others.length) return own ? [own] : [];
     const names = listedKeys(others, prefix);
     return [own ? `${own} If you confirm it, ${names} also ${start}.` : `${names} ${start} at once if you confirm ${key}.`];
