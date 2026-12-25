@@ -33,7 +33,8 @@ jobs:
           curl --fail --silent --show-error --location --output hc.tar.gz "https://releases.herdr.dev/core/$VERSION/herdr-core-linux-x86_64.tar.gz"
           echo "$SHA256  hc.tar.gz" | sha256sum --check
           tar --extract --gzip --file hc.tar.gz herdr-core
-          mv herdr-core hc
+          # hc looks for herdr-core, its other name, on the machine that it links to.
+          ln -s herdr-core hc
           ./hc --version
           echo "$RUNNER_TEMP/hc" >> "$GITHUB_PATH"
       - run: npm ci
