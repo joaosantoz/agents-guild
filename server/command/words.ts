@@ -3,6 +3,7 @@ import { type AskedResult, resultActionOf, resultText } from "./result-words.ts"
 import { startActionOf, startText } from "./start-words.ts";
 import { noteActionOf, noteText } from "./note-words.ts";
 import { type AskedInRoom, roomActionOf, roomText } from "./room-words.ts";
+import { usageActionOf, usageText } from "./usage-words.ts";
 import type { CommandAction, CommandAnswer, CommandDelivery, CommandMessage } from "../../contract/command.ts";
 
 export const usage = `Usage:
@@ -17,6 +18,7 @@ export const usage = `Usage:
   team note list [--after NOTE]
   team note add "TEXT"
   team note remove NOTE
+  team usage             (shows the tokens of the bots and the limits. More: team usage --help)
   team board             (shows how to use the board)
   team card              (shows how to give the result of a card, and how to start one)
 `;
@@ -39,6 +41,7 @@ export function actionOf(words: readonly string[]): Asked | null {
   }
   if (command === "note") return noteActionOf(words.slice(1));
   if (command === "room") return roomActionOf(words.slice(1));
+  if (command === "usage") return usageActionOf(words.slice(1));
   if (others.length) return null;
   if (command === "bots") return first === undefined ? { kind: "bots" } : null;
   if (command !== "message" || first === undefined) return null;
@@ -58,7 +61,8 @@ const firstWords = (text: string) => {
 
 const messageText = ({ id, text, createdAtMilliseconds, deliveries }: CommandMessage) => `${id}  ${new Date(createdAtMilliseconds).toISOString()}  ${deliveries.map(deliveryText).join(", ")}  "${firstWords(text)}"`;
 
-export function textOf(answer: CommandAnswer): string {
+export function textOf(answer: CommandAnswer, words: readonly string[] = []): string {
+  if (answer.kind === "usage" || answer.kind === "usageOfPeriod") return visible(usageText(answer, words));
   if (answer.kind === "cardStarted") return startText(answer);
   if (answer.kind === "refused") return visible(answer.reason);
   if (answer.kind === "saved") return `Message ${answer.message} is saved. ${answer.deliveries.map(deliveryText).join(", ")}`;

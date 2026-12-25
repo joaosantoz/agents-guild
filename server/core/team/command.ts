@@ -17,6 +17,7 @@ import { createNoteCommand, type NoteAction, type NoteAnswer } from "./notes.ts"
 import { createRoomCommand, type RoomAction, type RoomAnswer } from "./room-command.ts";
 import type { TeamQueue } from "./team-queue.ts";
 import { problemWithText } from "./text.ts";
+import type { UsageAction, UsageCommand, UsageCommandAnswer } from "./usage-command.ts";
 import { waitText } from "./wait-text.ts";
 
 type MessageAction =
@@ -25,7 +26,7 @@ type MessageAction =
   | { readonly kind: "list" }
   | { readonly kind: "cancel"; readonly message: number };
 
-export type Action = MessageAction | BoardAction | ResultAction | StartAction | NoteAction | RoomAction;
+export type Action = MessageAction | BoardAction | ResultAction | StartAction | NoteAction | RoomAction | UsageAction;
 
 export type Answer =
   | { readonly kind: "bots"; readonly bots: readonly { readonly name: string; readonly agent: string; readonly description: string; readonly isOn: boolean }[] }
@@ -36,7 +37,8 @@ export type Answer =
   | ResultAnswer
   | StartAnswer
   | NoteAnswer
-  | RoomAnswer;
+  | RoomAnswer
+  | UsageCommandAnswer;
 
 export type CommandParts = {
   readonly store: Pick<Store, "botsBeside" | "saveMessage" | "messagesOf" | "cancelMessage">;
@@ -49,6 +51,7 @@ export type CommandParts = {
   readonly starts: BotStarts;
   readonly worktrees: Pick<CheckWorktrees, "find">;
   readonly rooms: Pick<RoomStore, "roomsOf" | "writeAsBot">;
+  readonly usage: UsageCommand;
   // The command as a bot runs it, with its path in quotes.
   readonly team: string;
   readonly now: () => number;
@@ -62,7 +65,7 @@ const refused = (reason: string): Answer => ({ kind: "refused", reason });
 const notABot = refused("This command works only in the terminal of a bot of this team that is on.");
 const unknownCaller = refused("The server couldn't find out which bot is calling. Nothing was saved. Try again.");
 
-export function createTeamCommand({ store, sessions, terminals, processes, board, notes, rooms, results, starts, team, worktrees, now, queue }: CommandParts): TeamCommand {
+export function createTeamCommand({ store, sessions, terminals, processes, board, notes, rooms, results, starts, usage, team, worktrees, now, queue }: CommandParts): TeamCommand {
   const onBoard = createBoardCommand(board, createBoard(board, now));
   const onResult = createResultCommand(board, results, worktrees);
   const onStart = createStartCommand(board, starts, team);
@@ -112,6 +115,7 @@ export function createTeamCommand({ store, sessions, terminals, processes, board
     if (action.kind === "giveResult") return (await onResult(session, action)) ?? notABot;
     if (action.kind === "startCard") return startCard(session, action);
     if (action.kind === "listRooms" || action.kind === "writeInRoom") return inRooms(session, action) ?? notABot;
+    if (action.kind === "readUsage") return (await usage(session, action)) ?? notABot;
     return action.kind === "message" ? send(session, action.to, action.text) : (onBoard(session, action) ?? notABot);
   }
 

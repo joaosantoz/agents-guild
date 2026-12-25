@@ -9,7 +9,7 @@ import type { Store } from "../server/core/ports/store.ts";
 import type { Terminal } from "../server/core/ports/terminals.ts";
 import { createTeamCommand } from "../server/core/team/command.ts";
 import { openCommandSocket } from "../server/http/command.ts";
-import { noWorktrees, resultsOf, startsOf } from "./command-team.ts";
+import { noUsage, noWorktrees, resultsOf, startsOf } from "./command-team.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 
 const [folder = "", terminalsPath = "", dies = ""] = process.argv.slice(2);
@@ -41,7 +41,7 @@ const read = async (address: Terminal["session"]["address"]) => JSON.parse(readF
 await openCommandSocket({
   folder,
   client: fileURLToPath(new URL("../server/command/team.ts", import.meta.url)),
-  command: createTeamCommand({ team: "/t/bin/team", store: { ...store, saveMessage }, sessions, terminals: { read }, processes: createProcesses(), board: { ...board, create }, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, rooms: { ...rooms, writeAsBot }, now: Date.now }),
+  command: createTeamCommand({ team: "/t/bin/team", store: { ...store, saveMessage }, sessions, terminals: { read }, processes: createProcesses(), board: { ...board, create }, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms: { ...rooms, writeAsBot }, now: Date.now }),
   log: () => undefined,
 });
 process.stdin.on("end", () => process.exit()).resume();

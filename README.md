@@ -357,6 +357,8 @@ The limits belong to the account, so they are the same in all projects. Claude C
 
 `Input` is what the model read for the first time, with what it wrote to the cache. `Cached` is what it read again. The bot with the highest input plus output comes first. Press the name of a bot to see each model that it used. Its numbers include its subagents and the conversations that you open in its folder, and a removed bot stays in the periods in which it used tokens. Claude Code can count more tokens than this page shows.
 
+A bot reads the same numbers of its own project with `team usage` in its terminal. `team usage --from "2026-01-30 18:00" --to "2026-01-31 06:15"` gives the tokens of a period that ended, at quarters of an hour of the server's clock, and `--json` gives them to a program.
+
 `Not known` means that the app has no number, as with Droid and Devin, which don't tell theirs. When a reading fails, the last numbers stay on the page with their hour.
 
 ## Configuration
@@ -453,9 +455,11 @@ To see your changes in the open page, run `npm run dev` in the place of `npm sta
 
 To see whether a workspace has what the app needs, run `sh scripts/check-workspace` there. It changes nothing and prints only `passed` or `failed` for each check of [gate G0](docs/plan.md#g0-what-the-workspace-has), so you can share the result.
 
-GitHub runs the same checks on Linux for each pull request, with the tests in 4 parts and the ones of the page in 2, all at the same time, and on Linux and macOS after the merge. The check `all` passes only if every other one of the pull request did. If you change how the app deals with processes, terminals or files, run the checks on macOS before the merge too, with the name of your branch: `gh workflow run macos.yml --ref BRANCH`. The check `all` has no `hc`, so it skips the tests that need it. Before you open a pull request, run those on a Mac with `hc`: `node --test --test-name-pattern='^real ' $(grep -lE 'real (hc|Claude Code)' tests/*.test.ts)`.
+GitHub runs the same checks on Linux for each pull request, with the tests in 4 parts and the ones of the page in 2, all at the same time, and on Linux and macOS after the merge. The check `all` passes only if every other one of the pull request did. If you change how the app deals with processes, terminals or files, run the checks on macOS before the merge too, with the name of your branch: `gh workflow run macos.yml --ref BRANCH`. The check `all` has no `hc` and no Claude Code, so it skips the tests that need them.
 
-GitHub also runs the tests with the real `hc`, on Linux for a pull request and on macOS after the merge, unless only the documents, the tools or `page-tests/` changed. These checks aren't required and don't replace the run on a Mac. If one is red, look for the cause.
+The check `real hc` runs the tests with the real `hc` on Linux for each pull request. It also passes, without them, if only the documents, the tools or `page-tests/` changed. The same tests run on macOS after the merge. If you change how the app deals with processes, terminals or files, run them on macOS before it, and look at the result, because it doesn't hold the merge: `gh workflow run real-hc.yml --ref BRANCH --field system=macos`.
+
+The tests with the real Claude Code don't run on GitHub. Before you open a pull request, run them on a Mac with `hc` and Claude Code: `node --test --test-name-pattern='^real Claude Code' $(grep -l 'real Claude Code' tests/*.test.ts)`.
 
 ### Proving a test on GitHub
 

@@ -15,6 +15,7 @@ import { createBotStarts } from "../server/core/team/bot-starts.ts";
 import { createTeamCommand } from "../server/core/team/command.ts";
 import { createResults } from "../server/core/team/run-results.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
+import type { UsageCommand } from "../server/core/team/usage-command.ts";
 import { type CommandSocket, openCommandSocket } from "../server/http/command.ts";
 import { commandFileOf, inShell } from "../server/core/team/command-file.ts";
 import { temporaryFolder } from "./team-folders.ts";
@@ -26,6 +27,8 @@ export type Team = OpenTeam & { readonly folder: string; readonly path: string; 
 export const receiptOfTests = "0".repeat(32);
 export const startsOf = (board: OpenTeam["board"], now = () => 5) => createBotStarts(board, now, () => null, "/t/bin/team");
 export const noWorktrees: Pick<CheckWorktrees, "find"> = { find: async () => ({ kind: "notAWorktree" }) };
+
+export const noUsage: UsageCommand = async () => null;
 
 export const resultsOf = (store: OpenTeam["board"]) => createResults({ store, team: "/t/bin/team", hasReceipts: () => true, newReceipt: () => receiptOfTests, now: () => 5 });
 
@@ -46,7 +49,7 @@ export const addBots = (store: OpenTeam["store"], place: string) => {
 
 export const sessions = "insert into session (bot, opened_ms, address, terminal_created_ms) values (1, 1, 't1', 10), (2, 1, 't2', 20), (4, 1, 't4', 40)";
 
-export async function teamIn(context: TestContext, place = temporaryFolder(context), terminals?: Pick<Terminals, "read">, rules = deliveryRules): Promise<Team> {
+export async function teamIn(context: TestContext, place = temporaryFolder(context), terminals?: Pick<Terminals, "read">, rules = deliveryRules, usageOf: (team: OpenTeam) => UsageCommand = () => noUsage): Promise<Team> {
   const folder = join(place, "team");
   const team = await openTeam({ rules, folder, now: () => 1 });
   const path = join(folder, "team.db");
@@ -56,7 +59,7 @@ export async function teamIn(context: TestContext, place = temporaryFolder(conte
     const program = programs.get(formatAddress(address));
     return program ? terminalWith(address, program) : null;
   };
-  const command = createTeamCommand({ team: commandOf(folder), store: team.store, sessions: team.sessions, terminals: terminals ?? { read }, processes: createProcesses(), board: team.board, notes: team.notes, results: resultsOf(team.board), starts: startsOf(team.board), worktrees: noWorktrees, rooms: team.rooms, now: () => 5 });
+  const command = createTeamCommand({ team: commandOf(folder), store: team.store, sessions: team.sessions, terminals: terminals ?? { read }, processes: createProcesses(), board: team.board, notes: team.notes, results: resultsOf(team.board), starts: startsOf(team.board), worktrees: noWorktrees, usage: usageOf(team), rooms: team.rooms, now: () => 5 });
   const socket = await openCommandSocket({ folder, client, command, log: (line) => void log.push(line) });
   context.after(async () => {
     await socket.close().catch(() => undefined);

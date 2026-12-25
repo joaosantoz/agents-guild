@@ -43,7 +43,7 @@ export type UsedBot = {
 
 export type KnownFile = { readonly bot: number; readonly position: string | null };
 
-export type DatedAnswer = Omit<UsageAnswer, "atMilliseconds"> & { readonly day: string };
+export type DatedAnswer = Omit<UsageAnswer, "atMilliseconds"> & { readonly day: string; readonly quarterMilliseconds: number };
 
 export type UsageSum = { readonly bot: number; readonly model: string; readonly tokens: UsageTokens };
 
@@ -54,7 +54,14 @@ export interface UsageStore {
   save(path: string, bot: number, position: string | null, answers: readonly DatedAnswer[]): void;
   saveReadings(readings: ReadonlyMap<number, number>): void;
   firstDay(project: number): string | null;
-  sums(project: number, firstDay: string): readonly UsageSum[];
+  // The days from the first one, and before the other when there is one.
+  sums(project: number, firstDay: string, beforeDay?: string): readonly UsageSum[];
+  // The quarters of an hour that begin in the period.
+  sumsBetween(project: number, fromMilliseconds: number, toMilliseconds: number): readonly UsageSum[];
+  // Before it, only the days are known. Null when every answer has its quarter.
+  quartersSince(): number | null;
+  // Null when the session ended.
+  projectOf(session: number): number | null;
   limits(agent: string): SavedLimits | null;
   saveLimits(agent: string, saved: SavedLimits | null): void;
 }
