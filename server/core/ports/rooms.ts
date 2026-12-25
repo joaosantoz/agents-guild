@@ -116,11 +116,13 @@ export type NewBotWriting = {
   readonly room: string;
   readonly text: string;
   readonly after: number | null;
+  // In a turn that began in a thread of the room, the text goes to the thread without this.
+  readonly inRoom?: boolean;
 };
 
 export type SavedBotWriting =
-  | { readonly kind: "saved"; readonly message: number; readonly members: readonly MemberOfRoom[]; readonly mentions: readonly Mention[]; readonly callsUser: boolean; readonly isTurnKnown: boolean }
-  | { readonly kind: "alreadyThere"; readonly message: number; readonly createdAtMilliseconds: number }
+  | { readonly kind: "saved"; readonly message: number; readonly members: readonly MemberOfRoom[]; readonly mentions: readonly Mention[]; readonly callsUser: boolean; readonly isTurnKnown: boolean; readonly isInThread: boolean }
+  | { readonly kind: "alreadyThere"; readonly message: number; readonly createdAtMilliseconds: number; readonly isInThread: boolean }
   | { readonly kind: "sessionEnded" | "notMember" };
 
 export type NewCall = { readonly kind: "called" | "joinedWaitingCall"; readonly delivery: number };
