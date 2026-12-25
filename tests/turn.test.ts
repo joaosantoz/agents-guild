@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { type Entry, marksIn } from "../server/core/ports/conversations.ts";
-import { turnOf } from "../server/core/team/turn.ts";
+import { turnOf, turnOfReceipt } from "../server/core/team/turn.ts";
 
 const base = { id: "id", atMilliseconds: 1 };
 const received = (...marks: readonly string[]): Entry => ({ ...base, kind: "received", text: marks.map((mark) => `<guild id="${mark}" from="user">\ntext\n</guild>`).join("\n") });
@@ -66,4 +66,24 @@ test("in a room, text typed after the end of the turn is another turn", () => {
   assert.deepEqual(turnOf([received("one"), ended("interrupted"), typed, reply("private"), ended("complete")], "one", true), { kind: "stopped" });
   assert.deepEqual(turnOf([received("one"), typed, reply("answer"), ended("complete")], "one", true), { kind: "finished", answer: "answer" });
   assert.deepEqual(turnOf([received("one"), ended("complete"), received("one"), reply("answer"), ended("complete")], "one", true), { kind: "finished", answer: "answer" });
+});
+
+const kindOfReceipt = (...entries: readonly Entry[]) => turnOfReceipt(entries, "one").kind;
+
+test("the turn that has the receipt decides, whoever began it", () => {
+  const receipt: Entry = { ...base, kind: "receipt", receipt: "one" };
+  const typed: Entry = { ...base, kind: "received", text: "go on" };
+  assert.equal(kindOfReceipt(received("mark"), { ...receipt, receipt: "two" }, ended("complete")), "absent");
+  assert.equal(kindOfReceipt(received("mark"), ended("complete"), began, receipt), "open");
+  assert.equal(kindOfReceipt(received("mark"), receipt, reply("done"), ended("complete")), "finished");
+  assert.equal(kindOfReceipt(receipt, began, typed, ended("complete")), "finished", "a notice or a text of the user in the middle");
+  assert.equal(kindOfReceipt(receipt, ended("failed")), "failed");
+  assert.equal(kindOfReceipt(receipt, ended("failed", "max_tokens"), ended("complete")), "finished", "the agent went on by itself");
+  assert.equal(kindOfReceipt(receipt, ended("interrupted")), "stopped");
+  [began, typed, received("other")].forEach((next) => {
+    assert.equal(kindOfReceipt(receipt, ended("interrupted"), next, ended("complete")), "stopped");
+    assert.equal(kindOfReceipt(receipt, ended("complete"), next, ended("failed")), "finished");
+  });
+  assert.equal(kindOfReceipt(receipt, received("other"), ended("complete")), "open", "the end can be of the other message");
+  assert.equal(kindOfReceipt(receipt, ended("complete"), received("other"), receipt, ended("failed")), "finished", "shown again");
 });

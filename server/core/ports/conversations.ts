@@ -5,6 +5,7 @@ export type Entry =
   | { readonly kind: "reply"; readonly id: string; readonly atMilliseconds: number; readonly text: string }
   | { readonly kind: "step"; readonly id: string; readonly atMilliseconds: number; readonly title: string }
   | { readonly kind: "began"; readonly id: string; readonly atMilliseconds: number }
+  | { readonly kind: "receipt"; readonly id: string; readonly atMilliseconds: number; readonly receipt: string }
   | { readonly kind: "work"; readonly id: string; readonly atMilliseconds: number; readonly change: WorkChange }
   | { readonly kind: "ended"; readonly id: string; readonly atMilliseconds: number; readonly how: "complete" | "interrupted" | "failed"; readonly reason: string | null; readonly isTemporary: boolean | "unknown" };
 
@@ -39,6 +40,8 @@ export function charactersOf(entries: readonly Entry[]): number {
 
 export interface Conversations {
   find(folder: string, mark: string, sinceMilliseconds: number): Promise<Found | null>;
+  // Only for an agent whose conversation has the output of its commands.
+  findReceipt?(folder: string, receipt: string, givenAtMilliseconds: number): Promise<Found | null>;
   exists(folder: string, conversation: string): Promise<boolean>;
   read(folder: string, conversation: string, position: string | null): Promise<Reading>;
   readPage(folder: string, conversation: string, position: string | null, direction: Direction): Promise<Page>;
@@ -46,4 +49,12 @@ export interface Conversations {
 
 export function marksIn(text: string): readonly string[] {
   return [...text.matchAll(/<guild id="([^"]*)"/g)].map(([, mark = ""]) => mark);
+}
+
+export const receiptStart = "guild-receipt-";
+
+const receiptForm = new RegExp(`(?<![\\w-])${receiptStart}([0-9a-f]{32})(?![\\w-])`, "g");
+
+export function receiptsIn(text: string): readonly string[] {
+  return [...text.matchAll(receiptForm)].map(([, receipt = ""]) => receipt);
 }

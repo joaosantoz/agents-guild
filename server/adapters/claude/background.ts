@@ -10,7 +10,7 @@ import { placingOf } from "./places.ts";
 
 const longestName = 200;
 const settledMilliseconds = 1000;
-const useless = [`"type":"api-request-blob"`];
+const useless = [{ content: `"type":"api-request-blob"` }];
 const telling = [`"tool_use"`, `"toolUseResult"`, "<task-notification>", `"task_status"`];
 const ends = ["completed", "failed", "killed", "stopped"];
 

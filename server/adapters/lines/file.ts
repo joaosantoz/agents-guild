@@ -7,6 +7,9 @@ const longLine = step / 16;
 const pageStep = step / 4;
 const proofLength = 4096;
 
+// A long line with one of these contents isn't read, unless it has the other one.
+export type Useless = { readonly content: string; readonly unless?: string };
+
 export type Line = { readonly text: string; readonly start: number };
 
 export type Point = { readonly offset: number; readonly proof: string };
@@ -43,16 +46,18 @@ async function withFile<Result>(path: string, use: (file: FileHandle, size: numb
   }
 }
 
-function* placedLines(bytes: Buffer, start: number, uselessWhenLong: readonly string[]): Iterable<Line> {
+const isUseless = (line: Buffer, uselessWhenLong: readonly Useless[]): boolean => line.length >= longLine && uselessWhenLong.some(({ content, unless }) => line.includes(content) && !(unless && line.includes(unless)));
+
+function* placedLines(bytes: Buffer, start: number, uselessWhenLong: readonly Useless[]): Iterable<Line> {
   let from = 0;
   for (let end = bytes.indexOf(lineBreak); end !== -1; end = bytes.indexOf(lineBreak, from)) {
     const line = bytes.subarray(from, end);
-    if (line.length < longLine || !uselessWhenLong.some((content) => line.includes(content))) yield { text: line.toString("utf8"), start: start + from };
+    if (!isUseless(line, uselessWhenLong)) yield { text: line.toString("utf8"), start: start + from };
     from = end + 1;
   }
 }
 
-function* linesIn(bytes: Buffer, uselessWhenLong: readonly string[]): Iterable<string> {
+function* linesIn(bytes: Buffer, uselessWhenLong: readonly Useless[]): Iterable<string> {
   for (const { text } of placedLines(bytes, 0, uselessWhenLong)) yield text;
 }
 
@@ -73,7 +78,7 @@ async function completeLines(file: FileHandle, start: number, size: number, leng
   return { bytes: end === -1 ? Buffer.alloc(0) : Buffer.concat(parts, end + 1), hasMore: end !== -1 && start + end + 1 < size };
 }
 
-export function readLines(path: string, position: number, uselessWhenLong: readonly string[]): Promise<Part> {
+export function readLines(path: string, position: number, uselessWhenLong: readonly Useless[]): Promise<Part> {
   return withFile(path, async (file, size) => {
     const isBetweenLines = position === 0 || (await bytesAt(file, position - 1, 1))[0] === lineBreak;
     const start = isBetweenLines ? position : 0;
@@ -90,33 +95,47 @@ export function readFirstLine(path: string): Promise<string | null> {
   });
 }
 
-export function findLastLine(path: string, content: string, accepts: (text: string) => boolean): Promise<Line | null> {
+function eachLineBack(path: string, isLast: (bytes: Buffer, start: number) => boolean): Promise<void> {
   return withFile(path, async (file, size) => {
     let start = size;
     let isComplete = false;
     let after: readonly Buffer[] = [];
-    const lineFrom = (first: Buffer, offset: number): Line | null => {
-      if (!isComplete) return null;
-      const bytes = after.length ? Buffer.concat([first, ...after]) : first;
-      const text = bytes.includes(content) ? bytes.toString("utf8") : null;
-      return text !== null && accepts(text) ? { text, start: offset } : null;
-    };
+    const endsAt = (first: Buffer, offset: number) => isComplete && isLast(after.length ? Buffer.concat([first, ...after]) : first, offset);
     while (start > 0) {
       const length = Math.min(step, start);
       start -= length;
       const bytes = await bytesAt(file, start, length);
       let end = bytes.length;
       for (let found = bytes.lastIndexOf(lineBreak); found !== -1; found = end === 0 ? -1 : bytes.lastIndexOf(lineBreak, end - 1)) {
-        const line = lineFrom(bytes.subarray(found + 1, end), start + found + 1);
-        if (line) return line;
+        if (endsAt(bytes.subarray(found + 1, end), start + found + 1)) return;
         isComplete = true;
         after = [];
         end = found;
       }
       after = isComplete ? [bytes.subarray(0, end), ...after] : [];
     }
-    return lineFrom(Buffer.alloc(0), 0);
+    endsAt(Buffer.alloc(0), 0);
   });
+}
+
+export async function findLastLine(path: string, content: string, accepts: (text: string) => boolean): Promise<Line | null> {
+  const found: Line[] = [];
+  await eachLineBack(path, (bytes, start) => {
+    const text = bytes.includes(content) ? bytes.toString("utf8") : null;
+    if (text === null || !accepts(text)) return false;
+    return found.push({ text, start }) > 0;
+  });
+  return found[0] ?? null;
+}
+
+export async function findFirstLine(path: string, content: string, accepts: (text: string) => boolean, isTooOld: (text: string) => boolean): Promise<Line | null> {
+  const found: Line[] = [];
+  await eachLineBack(path, (bytes, start) => {
+    const text = bytes.toString("utf8");
+    if (text.includes(content) && accepts(text)) found.push({ text, start });
+    return isTooOld(text);
+  });
+  return found.at(-1) ?? null;
 }
 
 export const startOfFile: Point = { offset: 0, proof: createHash("sha256").digest("base64url").slice(0, 16) };
@@ -147,7 +166,7 @@ export function pointInSameFile(path: string, known: Point, offset: number): Pro
   return withPoint(path, known, (file) => pointAt(file, offset));
 }
 
-export function linesBefore(path: string, point: Point, uselessWhenLong: readonly string[]): Promise<LinesBack | null> {
+export function linesBefore(path: string, point: Point, uselessWhenLong: readonly Useless[]): Promise<LinesBack | null> {
   return withPoint(path, point, async (file) => {
     let start = point.offset;
     let after: readonly Buffer[] = [];
@@ -166,7 +185,7 @@ export function linesBefore(path: string, point: Point, uselessWhenLong: readonl
   });
 }
 
-export function linesAfter(path: string, point: Point, uselessWhenLong: readonly string[]): Promise<LinesOn | null> {
+export function linesAfter(path: string, point: Point, uselessWhenLong: readonly Useless[]): Promise<LinesOn | null> {
   return withPoint(path, point, async (file, size) => {
     const { bytes, hasMore } = await completeLines(file, point.offset, size, pageStep);
     return { lines: [...placedLines(bytes, point.offset, uselessWhenLong)], end: point.offset + bytes.length, hasMore };

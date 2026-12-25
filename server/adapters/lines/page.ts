@@ -1,10 +1,10 @@
 import { charactersOf, type Direction, type Entry, type Page, pageLimits } from "../../core/ports/conversations.ts";
 import { type Fields, parsed, textOf } from "./fields.ts";
-import { endOfLines, linesAfter, type Line, linesBefore, type Point, pointInSameFile } from "./file.ts";
+import { endOfLines, linesAfter, type Line, linesBefore, type Point, pointInSameFile, type Useless } from "./file.ts";
 import { inTurn } from "./turns.ts";
 
 export type PageFormat = {
-  readonly uselessWhenLong: readonly string[];
+  readonly uselessWhenLong: readonly Useless[];
   readonly entriesOf: (line: Fields, atMilliseconds: number) => readonly Entry[];
 };
 

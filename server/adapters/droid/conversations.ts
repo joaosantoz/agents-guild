@@ -36,7 +36,7 @@ export function createDroidConversations(home: string): Conversations {
   return createConversations({
     root: join(home, ".factory", "sessions"),
     folderName: (folder) => folder.replaceAll("/", "-"),
-    uselessWhenLong: [`"type":"tool_result"`],
+    uselessWhenLong: [{ content: `"type":"tool_result"` }],
     isSubagent: ({ callingSessionId }) => Boolean(callingSessionId),
     entriesOf,
   });
