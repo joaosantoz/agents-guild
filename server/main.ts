@@ -22,6 +22,7 @@ import { followAgents } from "./core/agents/live.ts";
 import { createChanges } from "./core/tasks/changes.ts";
 import { createTasks } from "./core/tasks/tasks.ts";
 import { type BackgroundFollower, followBackground } from "./core/team/background.ts";
+import { createBotStarts } from "./core/team/bot-starts.ts";
 import { announced, createBoardPage } from "./core/team/board-page.ts";
 import { createBotCreation } from "./core/team/bots.ts";
 import { createTeamCommand } from "./core/team/command.ts";
@@ -363,7 +364,7 @@ async function start(path: string, development: Development | null): Promise<voi
     (await openCommandSocket({
       folder: configuration.team.folder,
       client: fileURLToPath(new URL("command/team.ts", import.meta.url)),
-      command: createTeamCommand({ team: teamCommand, store: team.store, sessions: team.sessions, terminals, processes: createProcesses(), board, notes, rooms, worktrees: checkWorktrees, results: createResults({ store: board, team: teamCommand, hasReceipts: (agent) => programs.get(agent)?.conversations?.findReceipt !== undefined, newReceipt: () => randomBytes(16).toString("hex"), now: Date.now }), now: Date.now, ...(runningTeam && { queue: { whyWaits: runningTeam.queue.whyWaits, changed: () => teamMessageSaved() } }) }),
+      command: createTeamCommand({ team: teamCommand, store: team.store, sessions: team.sessions, terminals, processes: createProcesses(), board, notes, rooms, starts: createBotStarts(board, Date.now, checkRunner.identityOf, teamCommand), worktrees: checkWorktrees, results: createResults({ store: board, team: teamCommand, hasReceipts: (agent) => programs.get(agent)?.conversations?.findReceipt !== undefined, newReceipt: () => randomBytes(16).toString("hex"), now: Date.now }), now: Date.now, ...(runningTeam && { queue: { whyWaits: runningTeam.queue.whyWaits, changed: () => teamMessageSaved() } }) }),
       permissions: runningTeam ? runningTeam.permissions : null,
       log: writeLog,
     }).catch((error: unknown) => {

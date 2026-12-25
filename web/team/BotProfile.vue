@@ -8,6 +8,7 @@ import BotPicture from "../list/BotPicture.vue";
 import { useTeamActions } from "./actions.ts";
 import { shownWork } from "./background.ts";
 import DetailsDialog from "./DetailsDialog.vue";
+import ModelRow from "./model/ModelRow.vue";
 import { changeBot } from "./requests.ts";
 import { canRemove, canTurnOff, canTurnOn } from "./text.ts";
 import WorkList from "./WorkList.vue";
@@ -18,6 +19,7 @@ const { isSending, refusalOf, send, show, askToRemove } = useTeamActions();
 const isEditing = ref(false);
 const work = computed(() => shownWork(bot, areAgentsLive, now));
 const isWithoutWork = computed(() => areAgentsLive && bot.state.kind !== "off" && bot.background.kind === "known" && !bot.background.total);
+const isChangingModel = computed(() => bot.model.change?.kind === "changing");
 const refusal = computed(() => refusalOf(`bot ${bot.id}`) ?? refusalOf(`old terminal ${bot.id}`));
 </script>
 
@@ -29,10 +31,10 @@ const refusal = computed(() => refusalOf(`bot ${bot.id}`) ?? refusalOf(`old term
   </div>
   <div class="actions">
     <button type="button" class="small" :aria-label="`Edit ${bot.name}`" @click="isEditing = true">Edit…</button>
-    <button v-if="canTurnOn(bot)" type="button" class="small" :disabled="isSending" :aria-label="`Turn on ${bot.name}`" @click="send(`bot ${bot.id}`, () => changeBot(ask, bot.id, 'start'))">Turn on</button>
-    <button v-if="canTurnOff(bot)" type="button" class="small" :disabled="isSending" :aria-label="`Turn off ${bot.name}`" @click="show({ kind: 'turnOff', bot })">Turn off…</button>
+    <button v-if="canTurnOn(bot) && !isChangingModel" type="button" class="small" :disabled="isSending" :aria-label="`Turn on ${bot.name}`" @click="send(`bot ${bot.id}`, () => changeBot(ask, bot.id, 'start'))">Turn on</button>
+    <button v-if="canTurnOff(bot) && !isChangingModel" type="button" class="small" :disabled="isSending" :aria-label="`Turn off ${bot.name}`" @click="show({ kind: 'turnOff', bot })">Turn off…</button>
     <button v-if="bot.oldTerminal" type="button" class="small" :disabled="isSending" :aria-label="`Close the old terminal of ${bot.name}`" @click="show({ kind: 'closeOld', bot, terminal: bot.oldTerminal })">Close old terminal…</button>
-    <button v-if="canRemove(bot)" type="button" class="small" :disabled="isSending" :aria-label="`Remove ${bot.name}`" @click="askToRemove(bot)">Remove…</button>
+    <button v-if="canRemove(bot) && !isChangingModel" type="button" class="small" :disabled="isSending" :aria-label="`Remove ${bot.name}`" @click="askToRemove(bot)">Remove…</button>
   </div>
   <p v-if="refusal" class="problem" role="alert">{{ refusal.message }}</p>
   <template v-if="bot.description">
@@ -50,8 +52,12 @@ const refusal = computed(() => refusalOf(`bot ${bot.id}`) ?? refusalOf(`old term
   <h3>Runs on</h3>
   <dl class="part facts">
     <div><dt>Agent</dt><dd>{{ bot.agent }}</dd></div>
+    <ModelRow :bot="bot" :row="agent" :now="now" :ask="ask" />
     <div><dt>Folder</dt><dd>{{ bot.folder }}</dd></div>
     <div><dt>Project</dt><dd>{{ project }}</dd></div>
   </dl>
-  <DetailsDialog v-if="isEditing" :bot="bot" :ask="ask" @close="isEditing = false" />
+  <!-- The styles of the profile never reach the dialog. -->
+  <Teleport to="body">
+    <DetailsDialog v-if="isEditing" :bot="bot" :ask="ask" @close="isEditing = false" />
+  </Teleport>
 </template>

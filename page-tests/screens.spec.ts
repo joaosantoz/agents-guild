@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { formatted } from "./formatted.ts";
 import { known } from "./known.ts";
 import { measure } from "./measure.ts";
 import { conversationOf, expect, inbox, messagesOf, openRow, test, type Team, writeTo } from "./team.ts";
@@ -16,6 +17,11 @@ const screens: Readonly<Record<string, (page: Page, team: Team) => Promise<void>
   Conversation: async (at) => {
     await writeTo(at, "maple", "How is the page?");
     await expect(conversationOf(at, "maple")).toContainText("The page is ready.");
+  },
+  "Formatted answer": async (at, team) => {
+    team.willAnswer("maple", formatted);
+    await writeTo(at, "maple", "How is the page?");
+    await expect(conversationOf(at, "maple").getByRole("heading", { name: "What I found" })).toBeVisible();
   },
   Profile: async (at) => {
     await openRow(at, "maple");

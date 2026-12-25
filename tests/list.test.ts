@@ -112,6 +112,8 @@ test("the line above the field has the state in words, with the time apart", () 
   assert.deepEqual(stand({ unseenAnswer: { entry: "a", atMilliseconds: now } }), ["Stopped", "12 min ago", false, false]);
   assert.deepEqual(stand({ background: work }), ["In the background · npm test", "3 min", true, false]);
   assert.deepEqual(stand({ state: { kind: "off", reason: null } }, { agent: null }), ["maple is off.", null, false, true]);
+  const changing = { id: 1, to: { model: "moss-1", effort: "low" }, from: null, kind: "changing" } as const;
+  assert.equal(stand({ state: { kind: "off", reason: null }, model: { ...noModel, change: changing } }, { agent: null })[3], false);
 });
 
 const steps = (text: string) => new Map([[1, text]]);
@@ -171,4 +173,11 @@ test("a room shows its last message with who wrote it, and its members while nob
   assert.deepEqual([written({ kind: "user", name: null }, "Is it ready?"), written({ kind: "bot", bot: 1, name: "maple" }, "Yes")], [{ text: "You: Is it ready?", when: "14:32" }, { text: "maple: Yes", when: "14:32" }]);
   assert.equal(written({ kind: "bot", bot: 1, name: "maple" }, "").text, "maple sent a message");
   assert.deepEqual([[1, 2], []].map((members) => roomRow({ members, lastLine: null }, nameOf, now)), [{ text: "maple, pebble", when: "" }, { text: "No bots", when: "" }]);
+});
+
+test("the row shows what a bot wrote without the signs, and what the user wrote as it was typed", () => {
+  const text = "## Done: **a** and `b`";
+  const last = (author: LastMessage["author"]) => row({ lastMessage: { author, atMilliseconds: now, text } }).text;
+  assert.deepEqual([{ kind: "self" } as const, { kind: "bot", bot: 2, name: "pebble" } as const, { kind: "user" } as const].map(last), ["Done: a and b", "pebble: Done: a and b", `You: ${text}`]);
+  assert.deepEqual([written({ kind: "bot", bot: 1, name: "maple" }, text).text, written({ kind: "user", name: null }, text).text], ["maple: Done: a and b", `You: ${text}`]);
 });

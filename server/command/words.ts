@@ -1,5 +1,6 @@
 import { type AskedOnBoard, boardActionOf, boardText, visible } from "./board-words.ts";
 import { type AskedResult, resultActionOf, resultText } from "./result-words.ts";
+import { startActionOf, startText } from "./start-words.ts";
 import { noteActionOf, noteText } from "./note-words.ts";
 import { type AskedInRoom, roomActionOf, roomText } from "./room-words.ts";
 import type { CommandAction, CommandAnswer, CommandDelivery, CommandMessage } from "../../contract/command.ts";
@@ -17,7 +18,7 @@ export const usage = `Usage:
   team note add "TEXT"
   team note remove NOTE
   team board             (shows how to use the board)
-  team card              (shows how to give the result of a card)
+  team card              (shows how to give the result of a card, and how to start one)
 `;
 
 type AskedMessage = CommandAction | AskedInRoom | { readonly kind: "readText"; readonly to: readonly string[] };
@@ -31,6 +32,8 @@ export function actionOf(words: readonly string[]): Asked | null {
     return asked && { kind: "board", ...asked };
   }
   if (command === "card") {
+    const start = startActionOf(words.slice(1));
+    if (start) return start;
     const asked = resultActionOf(words.slice(1));
     return asked && { kind: "result", ...asked };
   }
@@ -56,6 +59,7 @@ const firstWords = (text: string) => {
 const messageText = ({ id, text, createdAtMilliseconds, deliveries }: CommandMessage) => `${id}  ${new Date(createdAtMilliseconds).toISOString()}  ${deliveries.map(deliveryText).join(", ")}  "${firstWords(text)}"`;
 
 export function textOf(answer: CommandAnswer): string {
+  if (answer.kind === "cardStarted") return startText(answer);
   if (answer.kind === "refused") return visible(answer.reason);
   if (answer.kind === "saved") return `Message ${answer.message} is saved. ${answer.deliveries.map(deliveryText).join(", ")}`;
   if (answer.kind === "cancelled") return `Cancelled for ${answer.bots.join(", ")}.`;
