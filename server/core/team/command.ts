@@ -1,4 +1,3 @@
-import { setTimeout } from "node:timers/promises";
 import type { BoardStore } from "../ports/board.ts";
 import type { NoteStore } from "../ports/notes.ts";
 import type { Processes } from "../ports/processes.ts";
@@ -61,7 +60,7 @@ export type CommandParts = {
   // The command as a bot runs it, with its path in quotes.
   readonly team: string;
   readonly now: () => number;
-  // Without it, no bot starts or stops another.
+  // Without them, no bot starts another, and without the first one none stops another.
   readonly live?: Pick<LiveTeam, "startAsBot" | "stopAsBot" | "bots">;
   readonly wait?: (milliseconds: number) => Promise<void>;
   readonly queue?: Pick<TeamQueue, "whyWaits"> & { readonly changed: () => void };
@@ -74,11 +73,11 @@ const refused = (reason: string): Answer => ({ kind: "refused", reason });
 const notABot = refused("This command works only in the terminal of a bot of this team that is on.");
 const unknownCaller = refused("The server couldn't find out which bot is calling. Nothing was saved. Try again.");
 
-export function createTeamCommand({ store, sessions, terminals, processes, board, notes, rooms, results, starts, usage, team, worktrees, now, live, queue, wait = (milliseconds) => setTimeout(milliseconds) }: CommandParts): TeamCommand {
+export function createTeamCommand({ store, sessions, terminals, processes, board, notes, rooms, results, starts, usage, team, worktrees, now, live, queue, wait }: CommandParts): TeamCommand {
   const onBoard = createBoardCommand(board, createBoard(board, now));
   const onResult = createResultCommand(board, results, worktrees);
   const onStart = createStartCommand(board, starts, team);
-  const onStartBot = live ? createStartBotCommand({ store, live, wait }) : null;
+  const onStartBot = live && wait ? createStartBotCommand({ store, live, wait }) : null;
   const onStop = live ? createStopCommand({ store, live }) : null;
   const onNotes = createNoteCommand(notes, now, team);
   const inRooms = createRoomCommand(rooms, now, team);
