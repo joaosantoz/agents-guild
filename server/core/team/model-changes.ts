@@ -4,6 +4,7 @@ import type { Terminal, Terminals } from "../ports/terminals.ts";
 import type { BackgroundFollower } from "./background.ts";
 import type { DeliveringOptions } from "./delivering.ts";
 import { beforeOf, caseOf, type ChangeRefusal, isChanging, isSamePair, type ModelCase, type ModelNow, nowOf, optionOf, presentOf, refusalOfWorks, type SeenBot, type TurnWait, waitOf } from "./model-rules.ts";
+import type { Choice } from "./old-conversations.ts";
 import { type BotState, isSameTerminal } from "./rules.ts";
 import { terminalOf } from "./seen.ts";
 import type { Sessions, TeamProgram, TurnedOn } from "./sessions.ts";
@@ -18,7 +19,7 @@ const quietAfterKeys = 2000;
 export type ModelChangesOptions = {
   readonly models: ModelStore;
   readonly sessions: Pick<SessionStore, "bot">;
-  readonly live: Pick<Sessions, "stateOf" | "look" | "turnOn" | "turnOff" | "remove" | "closeOfChange">;
+  readonly live: Pick<Sessions, "stateOf" | "look" | "turnOn" | "refusalOf" | "turnOff" | "remove" | "closeOfChange">;
   readonly programs: ReadonlyMap<string, TeamProgram>;
   readonly background: Pick<BackgroundFollower, "viewOf" | "isAtRest" | "lookForRest" | "lookNow">;
   readonly terminals: Pick<Terminals, "read">;
@@ -54,7 +55,7 @@ export type ModelChanges = {
   readonly undo: (change: number, request: string) => Asked;
   readonly cancel: (change: number) => ReturnType<ModelStore["cancel"]>;
   readonly hide: (change: number) => ReturnType<ModelStore["hide"]>;
-  readonly turnOn: (bot: number) => Promise<TurnedOn | { readonly kind: "modelChanging" }>;
+  readonly turnOn: (bot: number, choice?: Choice) => Promise<TurnedOn | { readonly kind: "modelChanging" }>;
   readonly turnOff: (bot: number) => Promise<Awaited<ReturnType<Sessions["turnOff"]>> | "modelChanging">;
   readonly remove: (bot: number) => Promise<Awaited<ReturnType<Sessions["remove"]>> | "modelChanging">;
   readonly start: () => void;
@@ -315,13 +316,16 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
     if (await askModel(waiting)) models.chooseForStart(waiting.id, now());
   }
 
-  async function turnOn(id: number): Promise<TurnedOn | { readonly kind: "modelChanging" }> {
+  async function turnOn(id: number, choice?: Choice): Promise<TurnedOn | { readonly kind: "modelChanging" }> {
     if (running.has(id) || isChanging(models.state(id)?.open ?? null)) return { kind: "modelChanging" };
-    if (sessions.bot(id)?.isOn !== false) return live.turnOn(id);
+    if (sessions.bot(id)?.isOn !== false) return live.turnOn(id, choice);
     running.add(id);
     try {
+      // A choice that is refused says nothing about the model, which goes on waiting.
+      const refusal = choice && (await live.refusalOf(id, choice));
+      if (refusal) return refusal;
       await chooseBeforeStart(id);
-      const result = await live.turnOn(id);
+      const result = await live.turnOn(id, choice);
       const open = models.state(id)?.open;
       if (result.kind !== "turnedOn" && open?.kind === "opening") fail(open, "notOpened");
       return result;

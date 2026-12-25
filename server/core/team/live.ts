@@ -34,6 +34,7 @@ export type LiveBot = Pick<Bot, "id" | "project" | "name" | "agent" | "folder" |
 export type LeftOver = { readonly address: string; readonly createdAtMilliseconds: number };
 
 export type LiveTeam = Pick<ModelChanges, "turnOn" | "turnOff" | "remove"> & CategoryStore & {
+  readonly offerConversations: Sessions["offerConversations"];
   readonly projects: () => readonly Project[];
   readonly bots: () => readonly LiveBot[];
   readonly leftOver: () => readonly LeftOver[];
@@ -112,6 +113,7 @@ export function createLiveTeam({ store, sessionStore, sessions, background, said
   }
 
   return {
+    offerConversations: sessions.offerConversations,
     projects: store.projects,
     bots: () => {
       const bots = store.projects().flatMap(({ id }) => store.bots(id));
@@ -135,7 +137,7 @@ export function createLiveTeam({ store, sessionStore, sessions, background, said
       said.see(id, answerAtMilliseconds);
       return "seen";
     }),
-    turnOn: changingBot(models.turnOn),
+    turnOn: (id, choice) => changingBot((bot) => models.turnOn(bot, choice))(id),
     turnOff: changingBot(models.turnOff),
     remove: changingBot(models.remove),
     closeLeftOver: tellingLater(async ({ address: text, createdAtMilliseconds }) => {

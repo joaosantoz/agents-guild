@@ -26,12 +26,15 @@ const simple: Readonly<Record<Simple, Omit<BotText, "address">>> = {
 const offReasons: Readonly<Record<NonNullable<Extract<BotState, { kind: "off" }>["reason"]>, string>> = {
   "terminal closed": "Its terminal was closed.",
   "not opened after a limit": "The app closed the question about the limit, and its terminal didn't open again. Turn it on, and it goes on.",
+  "conversation not opened": "The conversation that you chose didn't open. Choose again, or begin a new one.",
   "opened too often": "Its agent ended 3 times in 10 minutes, so the app stopped opening it.",
 };
 
 const problems: Readonly<Record<BotProblem["kind"], string>> = {
   folderMissing: "Its folder isn't there anymore, or became a link.",
   conversationUnreadable: "Its last conversation can't be read.",
+  conversationMissing: "The conversation that you chose isn't there anymore.",
+  conversationOpen: "Its conversation is open in another program. Close it there first.",
   notOpened: "Its terminal didn't open.",
   agentNotConfigured: "Its agent isn't in the configuration.",
   notOurTerminal: "Its terminal lost the marks of this app, so the app doesn't close it. Close it yourself.",

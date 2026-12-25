@@ -109,6 +109,7 @@ Dotted lines are the team, which comes after version 1. `development` runs only 
 | Terminals | the live list and its changes, which machines are reachable, [if a terminal can receive a message](#which-terminals-receive-messages), open, close, how a terminal ended, attach, read the screen, type a message, interrupt, run a command on a machine | `hc` |
 | Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to begin a conversation with a chosen id and how to resume it | `droid`, `devin`, and `claude` for the team |
 | Conversations | which conversation received a message and where in it, what was written since a position, in parts, the last part and the ones before it for the page, and if a conversation exists | `claude`, `droid`, `devin` |
+| Old conversations | the conversations that began in a folder, with their last message, and which program has one of them open. It is optional: a bot of an agent without it always begins a new one | `claude` |
 | Background | the end of a conversation before its session opens, which work began and ended since a position, and the conversations created after a time. It is optional: an agent without it is shown as not known | `claude` |
 | Models | the models and efforts that an agent offers, and if the service accepts one of them. It is optional: the model of an agent without it can't change | `claude` |
 | Machines | the list, turn on, turn off, the date of deletion | `coder` |
@@ -441,9 +442,27 @@ A bot has at most one live terminal, because two agents in one folder would writ
 - **Another agent in the folder stops the opening**, also in a folder inside it or in one that contains it. The comparison uses real paths, without links. A shell without an agent doesn't count. An agent outside `hc` isn't seen.
 - **The server closes only its own terminals,** and [the old ones of a restored copy](#old-terminals-of-a-restored-copy) when the user asks. Before that, it reads the terminal again and compares `address`, `created_ms` and both labels with the session. `hc kill` takes no condition, so a change between the reading and the `kill` isn't seen.
 - **Only a proof ends a session**: `hc` says that the terminal finished or doesn't exist, or the address has another `created_ms`. An `hc` that doesn't answer proves nothing.
-- **A bot goes back only to its own conversation**, the one saved in its last session, and only if the file exists. The server never takes the newest conversation of the folder. When a mark is found in another conversation of the bot, as after `/clear`, that one is saved only if its message is newer than the last one known. An old mark still proves that its message arrived.
+- **A bot goes back only to its own conversation**, the one saved in its last session, and only if the file exists. Without the file it begins a new one, except after [a choice of the user](#an-old-conversation-of-a-bot). The server never takes the newest conversation of the folder. When a mark is found in another conversation of the bot, as after `/clear`, that one is saved only if its message is newer than the last one known. An old mark still proves that its message arrived.
 
 Until [gate G2](plan.md#g2-messages-survive-a-stop-of-the-workspace), only Claude Code can be a bot.
+
+### An old conversation of a bot
+
+A bot that worked outside the app has its conversations in the folder of Claude Code. The user can choose one of them when the bot is turned on for the first time. The choice exists only in the server for now, and the page doesn't show it.
+
+`GET /api/team/bots/ID/old-conversations` lists them by the time of the last message, newest first. `POST /api/team/bots/ID/start` then takes `conversation`, an id of that list or `null` for a new conversation, and `isConfirmed`. The server makes the list again and refuses an id that isn't in it.
+
+- **Claude Code lets two programs write in one conversation.** Version 2.1.358 gave no warning. Each program added its own branch to the same file, and the next `--resume` knew only one of the two.
+- **`~/.claude/sessions/PID.json` proves that a conversation is open.** It has the process, the conversation and the hour of the start, and follows `/clear`. After a `SIGKILL` the file stays, so the server also asks `ps` when that process began. Another program that received the same number began after the hour in the file.
+- **Claude Code doesn't document this file, so it can only refuse.** Without it, or with another form, the answer is `confirmation_needed` and the user closes the other programs. A confirmation never passes over the proof, which the server looks for again just before it opens the terminal. A program that opens the conversation after that look isn't seen. After the bot was ready once, the app opens the conversation as [it does for any bot](#terminal-of-a-bot), without looking for another program.
+- **Two folders can share one place.** Claude Code replaces each sign of the path with `-`, so `ant-one` and `ant/one` are the same there. The first `cwd` of the file has to be the real folder of the bot.
+- **The date of the file isn't used for the order,** because opening a conversation changes it. It only chooses the 50 files that are read. The server reads up to 8 MB from the start of each one and up to 8 MB from its end, never follows a link, and gives a conversation without its text when no message is in that part.
+- **The choice and its session are saved in one transaction,** before the terminal opens, so a server that stops there finds the terminal by its label or opens it once.
+- **A chosen conversation is never replaced by a new one alone.** If the program ends by itself before the bot was ready, or the file disappears, the bot is off with `conversation not opened`. The user can then choose again. Turning the bot on without a choice asks for the confirmation once more if the conversation was never ready. Once a session of the bot was ready, the list is offered only if the file of the choice disappeared.
+
+With 20 files of 50 MB, already in the memory of a Mac, the list took 13 to 37 ms with the last message at the end of each file, and up to 417 ms when all the 8 MB were read.
+
+A conversation of 250,000 tokens, stopped for 5 days, opened without a question in the tests with a made-up service. Claude Code 2.1.358 has a question about going on from a summary, and what makes it appear isn't known. If `hc` reports it as `blocked`, the bot needs the user and its messages wait. If `hc` said `idle` there, the queue would type over the question.
 
 ### Model of a bot
 
@@ -1773,6 +1792,8 @@ erDiagram
     text used_model "of the last answer"
     text used_effort "of the last answer"
     int model_change FK "that opened it"
+    int is_chosen "1 if the user chose the conversation"
+    int was_ready "1 after the agent was ready once"
     int ended_ms
   }
   MODEL_CHANGE {
@@ -2312,6 +2333,7 @@ Two files are read at a time. The others wait up to 10 seconds and are then refu
 | `coder` fails or points to another URL | notice with `coder login <url>` | the list of agents goes on |
 | Turning a workspace on or off fails, or takes more than 10 minutes | the reason and the command to run, on the workspace | doesn't try again by itself |
 | Agent asks for a permission | "Needs you" | leads to the terminal. With `team.answersPermissions`, it can [send the answer of the user](#how-the-app-answers-a-permission) to a Bash command, and never answers by itself |
+| The conversation that the user chose doesn't open | off, with the reason | [doesn't begin another](#an-old-conversation-of-a-bot) by itself |
 | Agent without a status for 90 s | "Didn't start, open the terminal" | nothing |
 | Agent doesn't start after the worktree was made | the path of the worktree | keeps the worktree |
 | Server stops | the page reconnects | ends its own `attach`, `events` and `coder`, and the commands of `hc` that only read. If it dies suddenly, one `hc events`, which only reads, can stay alive for up to 15 s. Each short command of `hc` runs in a group of its own, so a Ctrl+C in the terminal doesn't cut a send. More signals change nothing, but one that comes more than 10 seconds after the first ends the server at once. It never ends an agent, or a command that is creating a worktree or starting an agent. Coder goes on with a start or stop that it already accepted. When it returns, it follows the turns that were open |
