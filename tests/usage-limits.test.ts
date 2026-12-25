@@ -296,13 +296,13 @@ test("a send that the terminal refused isn't a click, so the limit still holds t
 });
 
 test("a try after the hour that the terminal refuses takes its turn again, and a click before it stays asked for", async (context) => {
-  const { world, until } = await atLimit(context, [1], hour);
+  const { world, until } = await atLimit(context, [1], 2 * minute);
   world.terminals.onSend = async () => ({ kind: "refused", reason: "notIdle" });
   world.queue().tryNow(1);
   await world.settle();
   await world.advance(6 * second);
   assert.equal(sentTo(world, 1), 3);
-  await advanceTo(world, until + 10 * minute);
+  await advanceTo(world, until + 4 * minute);
   assert.deepEqual(world.rows("select limit_next from delivery"), [["hour"]]);
 });
 
