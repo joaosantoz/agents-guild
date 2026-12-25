@@ -10,7 +10,7 @@ The server runs on macOS and Linux, for one person. The app:
 - keeps a team of Claude Code bots, with rooms, a board, messages and notes, if you give it a folder for the team;
 - turns Coder workspaces on and off, if you use Coder.
 
-The bots of a team run on the computer of the server, and work while that computer is awake.
+The bots of a team run on the computer of the server, and work while that computer is awake. On macOS, the app [keeps it awake](#keeping-the-computer-awake) while the team works.
 
 ## How it works
 
@@ -385,7 +385,7 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
       "defaultBase": "origin/main"
     }
   ],
-  "team": { "folder": "/home/me/agents-guild-team", "user": "zoe", "answersPermissions": false }
+  "team": { "folder": "/home/me/agents-guild-team", "user": "zoe", "answersPermissions": false, "keepsAwake": true }
 }
 ```
 
@@ -400,6 +400,14 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
 | `team` | folder of the database of the team. The server creates it and makes one copy a day in it. It refuses a folder that other users can open. Its path has at most 93 bytes. The page then shows the team, where you create its projects and bots and turn the bots on and off. Under each bot are its open messages, with the reason why each one waits. You can write to a bot, cancel a message, send one again when the app doesn't know if it arrived, pause and continue the team, and say that the message box of a bot is empty. After you put back a copy, the page lists the messages that it cancelled, and you can send each one again. The server types the messages of the team in the terminals of its bots, one turn at a time. A team that already had messages waiting starts paused. `user` is your name in the team, and you can leave it out. When a bot writes `@` and this name in an answer or in a comment on a card, the server saves that paragraph as a question for you. No bot can have this name | the server has no database |
 
 An invalid value stops the reading, and the error begins with the field, such as `repositories[0].path`. So does a field with a wrong name.
+
+### Keeping the computer awake
+
+On macOS, the server of a team asks the system not to sleep while a bot works, a Check runs, a message waits to go out by itself, or a limit of the plan ends within 24 hours. It stops asking two minutes after the last of these. What waits only for you doesn't count, such as a question, a paused team or a bot that is off.
+
+The screen can still turn off, and closing the lid still puts the computer to sleep. On battery, the server stops asking below 20%. No setting of the system changes. To turn this off, set `"keepsAwake": false` in `team` and start the server again.
+
+On Linux, the app doesn't do this.
 
 ### Answering permissions in the app
 

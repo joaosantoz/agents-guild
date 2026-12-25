@@ -40,7 +40,7 @@ flowchart LR
 | New task | yes, without a `coder` section | only in a workspace of Coder |
 | Can be a bot of the team | yes, with Claude Code | no |
 
-Agents go on while the computer that they are on is awake. The queue, the rooms and the board stop when the computer of the server sleeps.
+Agents go on while the computer that they are on is awake. The queue, the rooms and the board stop when the computer of the server sleeps. On macOS, the server [keeps it awake](#keeping-the-computer-awake) while the team works.
 
 The server that runs the team owns its database. Without the `team` section, a server opens no database. Two servers can run together, each with its own team or without one, because a queue types only in the terminals that its own server opened, and [their label](#which-terminals-receive-messages) tells the other server to leave them alone.
 
@@ -81,6 +81,7 @@ flowchart TD
   sqlite["adapters/sqlite"] -.->|implements| ports
   ps["adapters/ps"] -.->|implements| ports
   checks["adapters/checks"] -.->|implements| ports
+  macos["adapters/macos"] -.->|implements| ports
   command["command: what a bot runs in its terminal"] -.-> contract
   files["adapters/files"] -.->|implements| ports
   development["development: the page and the server while the code changes"] --> main
@@ -97,6 +98,7 @@ flowchart TD
   main -.-> sqlite
   main -.-> ps
   main -.-> checks
+  main -.-> macos
   main -.-> files
 ```
 
@@ -116,6 +118,7 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 | Search | the texts and names that have some words, and an index that follows the database | `node:sqlite` |
 | Processes | the parents of a process, to know which bot runs the command | `ps` |
 | Checks | run a command of the user in a folder, with a limit of time, say how it ended and give the end of its output, and end every process of it | `checks` |
+| Awake | ask the system not to sleep for a minute, and read the battery | `macos` |
 | Repository links | if a folder is a worktree of a repository, for [a Check](#a-check-in-a-worktree) | `git`, which runs directly |
 | Folders | the real path of the folder of a bot, and a new file in it that never replaces one that exists | `files` |
 | Files | the bytes of a file in the folder of a bot, up to a limit, or why it wasn't read | `files` |
@@ -154,7 +157,7 @@ server/
   adapters/
     coder/  devin/  droid/  git/  hc/
     claude/  lines/  sqlite/            (team)
-    files/  ps/  checks/                (team)
+    files/  ps/  checks/  macos/        (team)
 development/ the command npm run dev
 scripts/     the commands npm run changed and npm run proof, and the run of the tests with the real hc on GitHub
 web/
@@ -663,6 +666,27 @@ A bot that wrote to another bot gets a notice of the app when its message is sto
 - All messages of one author to the same bot make one notice. While one of them still waits, its later messages to that bot make none. `stuck_notice` is saved together with the notice, so a restart doesn't repeat it.
 - When every message of a notice has left the queue, a notice that still waits is cancelled. It would cost its bot a turn for something already solved.
 - The clock doesn't count while `hc` is disconnected. After that, after a restart or after the computer sleeps, its first look tells nobody, and the queue has a minute to send what it can.
+
+### Keeping the computer awake
+
+On macOS, the server of a team runs `/usr/bin/caffeinate -i -t 60 -w <its own process>` while the team has something to do. `-i` stops only the sleep of a computer that nobody uses, so the screen turns off as before and closing the lid still sleeps. `team.keepsAwake` turns it off, and on another system the server starts nothing.
+
+`awake-reason.ts` is the rule, a pure function of the state that the page also gets:
+
+| Keeps the computer awake | Doesn't |
+| --- | --- |
+| a bot in a turn, also while the team is paused | a bot with a question open |
+| work in the background that began less than 1 hour ago | older work, because a command such as a server may never end |
+| a Check that runs | a Check that waits for the user |
+| a message that goes now, is being sent, or waits for another try, for the limit of a pair or for a turn in a room | a message for a paused team, for a bot that is off or didn't start, behind a box that may have text, after two failed turns, for a pair that is held, or in doubt |
+| a limit of the plan with an hour in the next 24 hours, if a bot of that agent is on and the team isn't paused | a limit without an hour, or with a later one |
+
+- A message behind another one, or behind the turn of its bot, has no reason of its own. A card that waits for others doesn't either: the bots that work on those cards are the reason.
+- **The server looks every 15 s and renews the request every 30 s,** so two requests overlap and there is no moment without one. After the last reason it goes on for 2 minutes, because a bot takes a moment to begin its next turn and Claude Code goes on up to 95 s after a limit.
+- **Each request ends by itself.** `-w` ends it when the server dies, also with `kill -9`, and `-t` after 60 s in any case. When the server stops, or the reason ends, it ends the processes that it started, by their numbers.
+- `pmset -g batt` is read at most once a minute, and only while there is a reason. Below 20% on battery the server stops asking. If the battery can't be read, it goes on.
+- If `caffeinate` fails, the log says so once and the server tries at each look. The queue doesn't depend on it.
+- The state of the page has `awake`: if the server is asking now, and why not.
 
 ### How the page uses the queue
 

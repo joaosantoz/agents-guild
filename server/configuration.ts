@@ -17,7 +17,7 @@ export type Configuration = {
   readonly coder: { readonly url: string; readonly command: string } | null;
   readonly agents: Readonly<Record<string, readonly string[]>>;
   readonly repositories: readonly Repository[];
-  readonly team: { readonly folder: string; readonly user: string | null; readonly answersPermissions: boolean } | null;
+  readonly team: { readonly folder: string; readonly user: string | null; readonly answersPermissions: boolean; readonly keepsAwake: boolean } | null;
 };
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -118,9 +118,10 @@ function userOf(value: unknown): string {
 }
 
 function teamOf(value: unknown): Configuration["team"] {
-  const { folder, user, answersPermissions = false } = fieldsOf(value, "team", ["folder", "user", "answersPermissions"]);
+  const { folder, user, answersPermissions = false, keepsAwake = true } = fieldsOf(value, "team", ["folder", "user", "answersPermissions", "keepsAwake"]);
   if (typeof answersPermissions !== "boolean") throw new ConfigurationError("team.answersPermissions", "must be true or false");
-  return { folder: folderOf(folder, "team.folder"), user: user === undefined ? null : userOf(user), answersPermissions };
+  if (typeof keepsAwake !== "boolean") throw new ConfigurationError("team.keepsAwake", "must be true or false");
+  return { folder: folderOf(folder, "team.folder"), user: user === undefined ? null : userOf(user), answersPermissions, keepsAwake };
 }
 
 export function parseConfiguration(value: unknown): Configuration {
