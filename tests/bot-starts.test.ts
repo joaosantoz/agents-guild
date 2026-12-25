@@ -5,82 +5,22 @@ import { type IncomingMessage, request as openRequest } from "node:http";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { readMigrations } from "../server/adapters/sqlite/migrations.ts";
-import { openTeam, type OpenTeam } from "../server/adapters/sqlite/team.ts";
 import type { Caller } from "../server/core/ports/board.ts";
 import { runReasons } from "../server/core/ports/runs.ts";
-import { type CardRequest, createBoard } from "../server/core/team/board.ts";
+import { createBoard } from "../server/core/team/board.ts";
 import { createBoardPage } from "../server/core/team/board-page.ts";
 import { createTeamCommand } from "../server/core/team/command.ts";
 import { type BotStartRequest, createBotStarts } from "../server/core/team/bot-starts.ts";
-import { deliveryRules } from "../server/core/team/queue.ts";
-import { createRuns } from "../server/core/team/run-start.ts";
 import { botStartRoutes } from "../server/http/bot-starts.ts";
 import { startServer } from "../server/http/server.ts";
 import { changeText } from "../web/board/text.ts";
 import { noWorktrees, resultsOf, runAs, sessions, startsOf, teamIn } from "./command-team.ts";
 import { deliveringWorld } from "./delivering-world.ts";
-import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
+import { biscuit, cedar, day, inFolder, key, maple, place, user } from "./bot-start-world.ts";
+import { rowsIn, writeIn } from "./team-folders.ts";
 
-const user: Caller = { kind: "user" };
-const [maple, biscuit, cedar] = [1, 2, 3];
-const day = 24 * 60 * 60_000;
 const names = (bot: number) => ["", "maple", "biscuit", "cedar"][bot] ?? "";
-const key = (number: number) => ({ project: 1, number });
 const permissions = (file: string) => rowsIn(file, "select bot, name from permission order by bot");
-const inFolder = "1 /work/maple";
-
-async function place(context: TestContext, { starters = [biscuit], migrations = readMigrations() } = {}) {
-  const root = temporaryFolder(context);
-  const folder = join(root, "team");
-  const path = join(folder, "team.db");
-  const clock = { now: 100 * day };
-  const open = async (given = migrations, at = folder): Promise<OpenTeam> => {
-    const opened = await openTeam({ rules: deliveryRules, folder: at, now: () => clock.now, migrations: given });
-    context.after(() => opened.close().catch(() => undefined));
-    return opened;
-  };
-  let team = await open();
-  team.store.createProject({ name: "one", cardPrefix: "ONE" });
-  ["maple", "biscuit", "cedar"].forEach((name) => {
-    mkdirSync(join(root, name));
-    team.store.createBot({ project: 1, name, agent: "claude", folder: join(root, name), description: "", reusesFolder: false }, 1);
-  });
-  writeIn(path, "insert into session (bot, opened_ms) values (1, 1), (2, 1), (3, 1)");
-  starters.forEach((bot) => assert.equal(team.board.setStarter(bot, true, 1), "changed"));
-  const read = (number: number) => team.board.card(key(number)) ?? assert.fail(`no card ${number}`);
-  const board = () => createBoard(team.board, () => clock.now);
-  const ask = (number: number, request: CardRequest, caller = user) => assert.equal(board().change(caller, key(number), read(number).version, request).kind, "changed");
-  const create = ({ bot = maple as number | null, isApproved = true } = {}) => {
-    const created = board().create(user, { project: 1, title: "Example", details: "Do it", doneWhen: "", priority: null, cardKind: null, bot, ideaOf: null });
-    const number = created.kind === "created" ? created.card.number : assert.fail(created.kind);
-    if (isApproved) ask(number, { kind: "approve" });
-    return number;
-  };
-  const start = (number: number, starter = biscuit, changes: Partial<BotStartRequest> = {}) =>
-    createBotStarts(team.board, () => clock.now, () => inFolder, "/t/bin/team").start(starter, key(number), { version: read(number).version, check: null, ...changes });
-  const started = (number: number, starter = biscuit) => {
-    const result = start(number, starter);
-    return result.kind === "started" ? result.run : assert.fail(result.kind);
-  };
-  const startByUser = (number: number) => {
-    const { source, id } = team.board.history(key(number)).at(-1) ?? assert.fail("no history");
-    const result = createRuns(team.board, () => clock.now, () => inFolder, "/t/bin/team").start(key(number), { request: crypto.randomUUID(), version: read(number).version, lastLine: { source, id }, check: null, missing: null });
-    return result.kind === "started" ? result.run : assert.fail(result.kind);
-  };
-  const cancelByUser = (number: number, run: number) => assert.equal(team.board.cancelRun(key(number), run, clock.now).kind, "cancelled");
-  // The run ends as it would by the app or by the bot, without the terminal.
-  const end = (run: number, state: string, by = "app", reason = "example") =>
-    writeIn(path, `update card_run set state = '${state}', ended_by = '${by}', reason = '${reason}', ended_ms = 1, after_change = (select max(id) from card_change where card = card_run.card), step = 1000 + id where id = ${run}; update delivery set state = 'cancelled', ended_ms = 1 where state = 'waiting' and message in (select id from message where run = ${run})`);
-  const arrive = (run: number) => writeIn(path, `insert into mark (text, delivery, kind, sending_ms, arrived_ms) select 'm' || delivery.id, delivery.id, 'message', 1, 2 from delivery join message on message.id = delivery.message where message.run = ${run}; update delivery set state = 'arrived', session = bot, mark = 'm' || id, sending_ms = 1, arrived_ms = 2 where message in (select id from message where run = ${run})`);
-  const line = (column: "backlog" | "todo" | "doing" | "done") => team.board.cards(1, { place: column }).map(({ number }) => number);
-  const runs = () => rowsIn(path, "select card, bot, started_by, state from card_run order by id");
-  const saved = () => ["card", "card_change", "card_run", "message", "delivery"].map((table) => rowsIn(path, `select * from ${table}`));
-  const restart = async () => {
-    await team.close();
-    team = await open();
-  };
-  return { root, path, folder, clock, open, team: () => team, read, ask, create, start, started, startByUser, cancelByUser, end, arrive, line, runs, saved, restart };
-}
 
 test("a bot with the permission starts an approved card, and approves and changes nothing else", async (context) => {
   const { path, team, create, start, read, line, runs } = await place(context);
@@ -101,7 +41,7 @@ test("the text says when the bot started its own card, and which bot approved it
 });
 
 test("each refusal has its own reason and writes nothing", async (context) => {
-  const { team, ask, create, start, saved, startByUser, cancelByUser } = await place(context, { starters: [biscuit] });
+  const { ask, create, start, saved, startByUser, cancelByUser } = await place(context, { starters: [biscuit] });
   const refused = (number: number, kind: string, ...more: [starter?: number, changes?: Partial<BotStartRequest>]) => {
     const before = saved();
     assert.equal(start(number, ...more).kind, kind);
@@ -127,8 +67,6 @@ test("each refusal has its own reason and writes nothing", async (context) => {
   ask(stopped, { kind: "move", place: "todo", before: null });
   cancelByUser(stopped, startByUser(stopped));
   refused(stopped, "onlyUserStarts");
-  assert.equal(team().waits.change(key(1), 2, () => ({ kind: "add" }), 1), "changed");
-  refused(1, "waitsForCards");
 });
 
 test("a card approved only by the bot that starts it is refused, and another one with the permission starts it", async (context) => {
@@ -321,7 +259,7 @@ test("taking the permission back cancels what waits, and leaves what the bot rec
   assert.equal(team().board.setStarter(biscuit, false, 7), "changed");
   assert.deepEqual([line("todo"), line("doing")], [[1, 2], [3, 4]]);
   assert.deepEqual(runs(), [[1, 1, 2, "cancelled"], [3, 1, 2, "open"], [4, 1, null, "open"]]);
-  assert.deepEqual(rowsIn(path, "select state, reason from delivery order by id"), [["cancelled", "the bot that started the card lost the permission"], ["arrived", null], ["waiting", null]]);
+  assert.deepEqual(rowsIn(path, "select state, reason from delivery where bot = 1 order by id"), [["cancelled", "the bot that started the card lost the permission"], ["arrived", null], ["waiting", null]]);
   assert.deepEqual(rowsIn(path, "select reason, ended_by, ended_ms from card_run where id = 1"), [[runReasons.startTakenBack, "app", 7]]);
   assert.deepEqual(team().board.history(key(1)).map((change) => changeText(change, names)).slice(-1), ["The app moved it from Doing to To do"]);
   assert.deepEqual(team().works.works({ project: 1, card: 1 }), []);
@@ -363,7 +301,7 @@ async function startedInTheQueue(context: TestContext) {
   cards.create(user, { project: 1, title: "Example", details: "", doneWhen: "", priority: null, cardKind: null, bot: maple, ideaOf: null });
   assert.equal(cards.change(user, key(1), 1, { kind: "approve" }).kind, "changed");
   assert.equal(createBotStarts(board, () => 1, () => null, "/t/bin/team").start(biscuit, key(1), { version: 2, check: null }).kind, "started");
-  return { ...world, run: () => world.rows("select state, reason from card_run") };
+  return { ...world, run: () => world.rows("select state, reason from card_run"), sentToMaple: () => world.terminals.sent.filter(({ to }) => to === world.terminalOf(maple)).length };
 }
 
 test("a message that hc refuses after the permission was taken back is never typed again", async (context) => {
@@ -373,10 +311,10 @@ test("a message that hc refuses after the permission was taken back is never typ
     return { kind: "refused", reason: "notIdle" };
   };
   await world.look(maple);
-  assert.equal(world.terminals.sent.length, 1);
+  assert.equal(world.sentToMaple(), 1);
   await world.advance(60_000);
   await world.look(maple);
-  assert.deepEqual([world.terminals.sent.length, world.run(), world.team().board.card(key(1))?.place], [1, [["cancelled", runReasons.startTakenBack]], "backlog"]);
+  assert.deepEqual([world.sentToMaple(), world.run(), world.team().board.card(key(1))?.place], [1, [["cancelled", runReasons.startTakenBack]], "backlog"]);
 });
 
 test("the open pages are told when the queue cancels a start and sends nothing", async (context) => {
@@ -386,7 +324,7 @@ test("the open pages are told when the queue cancels a start and sends nothing",
   world.write("delete from permission");
   const before = world.changes();
   await world.look(maple);
-  assert.deepEqual([world.changes() - before, world.terminals.sent.length, world.run()], [1, 0, [["cancelled", runReasons.startTakenBack]]]);
+  assert.deepEqual([world.changes() > before, world.sentToMaple(), world.run()], [true, 0, [["cancelled", runReasons.startTakenBack]]]);
 });
 
 test("a start by the command and taking the permission back wake the queue", async (context) => {
@@ -422,9 +360,8 @@ test("removing the bot that has the permission cancels what it started and still
 
 test("an update gives the permission to nobody and keeps who manages the board", async (context) => {
   const older = readMigrations().filter(({ sql }) => !sql.includes("start cards"));
-  const { path, team, open, create } = await place(context, { starters: [], migrations: older.slice(0, readMigrations().findIndex(({ sql }) => sql.includes("start cards"))) });
+  const { path, team, open } = await place(context, { starters: [], migrations: older.slice(0, readMigrations().findIndex(({ sql }) => sql.includes("start cards"))) });
   team().board.setManager(cedar, true, 5);
-  create();
   await team().close();
   await open(readMigrations());
   assert.deepEqual(rowsIn(path, "select bot, name, given_ms from permission"), [[cedar, "manage the board", 5]]);

@@ -1,7 +1,7 @@
 import type { CardChangeSource } from "./board.ts";
 
 // `delivery` is the last message that the run sent to the bot, or null if it waited for other cards and sent none.
-export type Work = { readonly run: number; readonly delivery: number | null; readonly bot: { readonly id: number; readonly name: string; readonly isRemoved: boolean } };
+export type Work = { readonly run: number; readonly delivery: number | null; readonly bot: { readonly id: number; readonly name: string; readonly isRemoved: boolean }; readonly startedBy?: { readonly id: number; readonly name: string } };
 
 export type RunMessage = "card" | "answer" | "reminder" | "check";
 
@@ -52,7 +52,7 @@ export type WaitState =
   | { readonly kind: "waitedCardRemoved"; readonly removed: readonly { readonly number: number; readonly title: string }[]; readonly changedAfterStart: boolean }
   | { readonly kind: "waitEnded"; readonly endedAtMilliseconds: number; readonly reason: EndedWaitReason };
 
-export type EndedWaitReason = "botRemoved" | "botBeingRemoved" | "botChanged" | "approvalTaken" | "notStarted";
+export type EndedWaitReason = "botRemoved" | "botBeingRemoved" | "botChanged" | "approvalTaken" | "startNotAllowed" | "notStarted";
 
 export type CardWork = Work & (BotState | EndState | CheckState | WaitState);
 
