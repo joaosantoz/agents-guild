@@ -86,7 +86,10 @@ async function teamOf(context: TestContext, names: readonly string[], prepare: (
   const { folder } = session;
   ["bin", ...names].forEach((name) => mkdirSync(`${folder}/${name}`));
   writeFileSync(`${folder}/agent.mjs`, standIn);
-  writeFileSync(`${folder}/bin/claude`, `#!/bin/sh\nexec '${process.execPath}' '${folder}/agent.mjs' "$@"\n`);
+  // hc doesn't give its environment to the programs that it opens.
+  const { environment } = session.options;
+  const clock = ["LATE_CLOCK_FILE", "NODE_OPTIONS"].map((name) => (environment[name] ? `export ${name}='${environment[name]}'\n` : "")).join("");
+  writeFileSync(`${folder}/bin/claude`, `#!/bin/sh\n${clock}exec '${process.execPath}' '${folder}/agent.mjs' "$@"\n`);
   chmodSync(`${folder}/bin/claude`, 0o700);
   const server = await serve(context, session, configuration);
   await server.post("projects", { name: "one", cardPrefix: "ONE" });
