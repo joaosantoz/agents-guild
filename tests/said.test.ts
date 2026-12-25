@@ -375,7 +375,7 @@ test("after a restart the step isn't known until the next line", async (context)
 test("an old database opens with nothing not seen and no last message, and an answer from before stays seen", async (context) => {
   const root = temporaryFolder(context);
   const folder = join(root, "team");
-  const path = createOldTeam(folder, readMigrations().slice(0, 33));
+  const path = createOldTeam(folder, readMigrations().slice(0, 34));
   writeIn(path, "insert into project (name, card_prefix) values ('one', 'ONE'); insert into bot (project, name, agent, folder, created_ms) values (1, 'maple', 'claude', '/a', 1)");
   const team = await openTeam({ rules: deliveryRules, folder, now: Date.now });
   context.after(team.close);

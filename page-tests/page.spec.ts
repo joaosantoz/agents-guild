@@ -211,6 +211,38 @@ test("a card moves with the keyboard and with the mouse, and stays there", async
   await expect(column("Done").getByRole("button", { name: /Draw the lighthouse/ })).toBeVisible();
 });
 
+test("a card moved with the keyboard keeps the focus when the board is read twice, unless the user went to another field", async ({ page, team }) => {
+  const project = await team.project("website", "WEB");
+  await team.card(project, "Paint the button");
+  await team.open();
+  await page.getByRole("button", { name: "Board" }).click();
+  const cardIn = (column: string) => page.getByRole("region", { name: column, exact: true }).getByRole("button", { name: /Paint the button/ });
+  const search = page.getByRole("searchbox", { name: "Filter by title or key" });
+  const moveWithTwoReads = async (from: string, whileItReads: () => Promise<void>) => {
+    await expect(cardIn(from)).toBeVisible();
+    const reads: (() => Promise<void>)[] = [];
+    let areHeld = true;
+    await page.route(/\/api\/board\/\d+\?/, async (route) => {
+      const answer = async () => route.fulfill({ response: await route.fetch() });
+      if (!areHeld) return answer();
+      reads.push(answer);
+    });
+    await cardIn(from).press("Alt+ArrowRight");
+    await expect.poll(() => reads.length).toBeGreaterThan(0);
+    const before = reads.length;
+    await team.card(project, `Card made after ${from}`);
+    await expect.poll(() => reads.length).toBeGreaterThan(before);
+    await whileItReads();
+    areHeld = false;
+    for (const answer of reads) await answer();
+  };
+  await moveWithTwoReads("Backlog", async () => {});
+  await expect(cardIn("To do")).toBeFocused();
+  await moveWithTwoReads("To do", () => search.focus());
+  await expect(cardIn("Doing")).toBeVisible();
+  await expect(search).toBeFocused();
+});
+
 test("a Check that needs the user is in the Inbox, in the column and in the card that the Inbox opens", async ({ page, team }) => {
   const project = await team.project("website", "WEB");
   const maple = await team.bot(project, "maple");
