@@ -328,7 +328,7 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
       "defaultBase": "origin/main"
     }
   ],
-  "team": { "folder": "/home/me/agents-guild-team", "user": "zoe" }
+  "team": { "folder": "/home/me/agents-guild-team", "user": "zoe", "answersPermissions": false }
 }
 ```
 
@@ -343,6 +343,17 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
 | `team` | folder of the database of the team. The server creates it and makes one copy a day in it. It refuses a folder that other users can open. Its path has at most 93 bytes. The page then shows the team, where you create its projects and bots and turn the bots on and off. Under each bot are its open messages, with the reason why each one waits. You can write to a bot, cancel a message, send one again when the app doesn't know if it arrived, pause and continue the team, and say that the message box of a bot is empty. After you put back a copy, the page lists the messages that it cancelled, and you can send each one again. The server types the messages of the team in the terminals of its bots, one turn at a time. A team that already had messages waiting starts paused. `user` is your name in the team, and you can leave it out. When a bot writes `@` and this name in an answer or in a comment on a card, the server saves that paragraph as a question for you. The page doesn't show these questions yet. No bot can have this name | the server has no database |
 
 An invalid value stops the reading, and the error begins with the field, such as `repositories[0].path`. So does a field with a wrong name.
+
+### Answering permissions in the app
+
+Set `"answersPermissions": true` in `team` to let the app answer when a bot asks to run a command in Bash. The question also stays in the terminal, and the first answer counts. A bot that is already on needs to be turned off and on again. Edits, other tools and subagents are answered only in the terminal.
+
+For now, only the server has this. The page doesn't show the request yet, so go on answering in the terminal.
+
+- If the command of Claude Code in `agents` has its own `--settings`, the app leaves it as it is and answers nothing.
+- If the command is a script that uses `--settings`, don't turn this on. Claude Code reads only the last `--settings`, so the one of the app would replace yours, with any rules that it has.
+- A script has to start Claude Code with `exec`. Otherwise the app can't prove who asks, and leaves the answer to the terminal.
+- Whoever has the address with the token can then allow commands of your bots.
 
 ## Development
 

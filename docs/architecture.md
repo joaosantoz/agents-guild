@@ -678,6 +678,28 @@ A bot runs `bin/team` in its terminal, and the command sends one request to `tea
 
 A socket path can have 103 bytes. A longer `team.folder` is refused before the database is created.
 
+### How the app answers a permission
+
+With `team.answersPermissions`, the app opens Claude Code with a `PermissionRequest` hook in `--settings`. For each permission, Claude Code runs `bin/team permission`, which sends the request to `team.sock` and waits on that connection. If the user answers in the app, the hook writes `allow` or `deny`. In every other case it writes nothing, and the question stays in the terminal: the server is off or stopped, the connection closed, or the answer is one that the hook doesn't know.
+
+The terminal shows its question while the hook waits, so the user can answer in either place. The exception is a subagent, whose question comes to the terminal only after the hook ends.
+
+- **Only a Bash command of the bot itself can be answered in the app.** For an edit, another tool, a subagent, a field that the app doesn't know or a request over 64 KB, the server ends the hook at once and gives the page the reason.
+- **The hook has to be a direct child of the program of the terminal.** The app finds the bot [as for any other command](#how-a-bot-writes-to-another), and then compares the parent. The line of the hook begins with `exec`, because in dash, the `sh` of Debian, the shell would stay between the two. If the command in the configuration is a script that starts Claude Code without `exec`, no request passes.
+- **The request appears only when `hc` says `permission` for that terminal,** in a reading that began after the request arrived. A question that the last answer had already left behind doesn't count.
+- **The question in `hc` has to be about the same command.** `hc` 0.1.23 gives its text, as in `approve Bash: touch a`, with the lines joined. In a probe, a command of 400 characters came whole, and one of 900 came as `permission prompt`. If the text isn't the beginning of the command, with spaces and line breaks counted as equal, only the terminal answers. The generic text is accepted, unless the question of an earlier request can still be in the terminal. After each request, the server has to see `hc` show a question and leave it before it accepts the generic text again. When the server starts, it has to see the terminal without a question once.
+- **An answer has the number of the request and its whole text,** and the server compares both with what it received. The number is a new UUID, so a page left open can't answer a later request. The second of two clicks gets the first answer back.
+
+The request closes when `hc` leaves that question or shows another one, when a newer request arrives, or when the session ends. Only `allowed` and `denied` are answers of the app, and they mean that Claude Code left the question after one was sent. If the user answers in the terminal in the same moment, that answer may be the one that counted. After a "no" in the terminal Claude Code ends the hook, and after a "yes" it doesn't. The server waits 500 ms to tell them apart, and says that it doesn't know when the hook had ended for another reason.
+
+Claude Code ends the hook after one hour, the time written in the settings. The request then stays on the page without an answer there until the terminal leaves the question.
+
+Requests are only in memory. The command goes to the page in the answer of `GET /api/team/bots/:id/permission`, and never into the log, the database, the Inbox or the `permissions` of the bot in the state. The list of terminals in the state still has the words that `hc` reports, which can be the beginning of the command. `team.sock` has no action that lists, reads or answers a request.
+
+**A bot can still send a false request.** A command that it runs with `exec` is a direct child of Claude Code too. Alone, it never appears, because `hc` doesn't say `permission`. Beside a real request, it appears without buttons, or with the same words that the terminal shows. The answer goes only to the connection that asked, so it can't allow the real command. It does close the real request on the page, and the user answers that one in the terminal.
+
+Claude Code reads only the last `--settings`. If the command in the configuration has one, the app doesn't add the hook, so that the rules of the user stay. It can't see a `--settings` inside a script. That is why the hook is off unless the configuration turns it on.
+
 ### How a room calls its bots
 
 A message in a room makes a delivery only for the bots that it calls. `@name` calls one member, and `@everyone`, which only the user can write, calls all of them. `@@name` calls nobody, and neither does a name in code, a link or a quote. If the user writes no name, the last bot that wrote is called. When that bot was removed or left the room, nobody is called and the user is told why.
@@ -1639,6 +1661,9 @@ erDiagram
   PROJECT ||--o{ ROOM : has
   PROJECT ||--o{ CARD : has
   PROJECT ||--o{ NOTE : has
+  PROJECT ||--o{ CATEGORY : has
+  CATEGORY ||--o{ BOT_CATEGORY : groups
+  BOT ||--o| BOT_CATEGORY : "is in a category by"
   BOT |o--o{ NOTE : "writes or removes"
   BOT ||--o{ SESSION : "runs in"
   SESSION ||--o| BACKGROUND : "has its work in"
@@ -1701,6 +1726,19 @@ erDiagram
     int id PK
     text name
     text card_prefix
+    int categories_version "changes with every category of the project"
+  }
+  CATEGORY {
+    int id PK
+    int project FK
+    text name
+    text same_as "the name in lowercase, once in each project"
+    int position
+  }
+  BOT_CATEGORY {
+    int bot PK, FK
+    int project FK "the same for the bot and the category"
+    int category FK
   }
   BOT {
     int id PK "never used again"
@@ -2072,6 +2110,10 @@ The database refuses these errors itself: a message without an author, a message
 
 The class and the color of a bot only help the user to recognize it. The user chooses them when the bot is created or with `POST /api/team/bots/ID/look`. The `team` command has no action for them, and no text for a bot names them. Both lists are in `contract/team.ts`, and the server refuses a name outside them. The database checks only the length, so a new class needs no migration. A saved name that this version doesn't know stays in the database, and the page receives null, the same as without a choice. Each request has the version of the look that the page showed. If it is an old one, the server refuses with `look_changed`, so a request that arrives late never replaces a newer choice.
 
+A category groups the bots of a project in the list, and does nothing else. It gives no permission, no text for a bot names it, and the `team` command can't read or change it. The requests are only of the page: `POST /api/team/projects/ID/categories` creates one, `.../categories/order` puts them in order, `POST /api/team/categories/ID/rename` and `.../remove` change one, and `POST /api/team/bots/ID/category` chooses the one of a bot, or none. A bot has at most one, always of its own project, and the database refuses another. Removing a category keeps its bots, without one. Two names of a project are the same if they differ only in capitals or in the spaces at the ends.
+
+All of these share one version for each project. A request has the version that the page showed, each change answers with the next one, and the server refuses an old one with `categories_changed`. So two changes made at the same time in two tabs never mix, even when they are about different bots: the second one is made again over the new list.
+
 Instructions and memory stay as files (`AGENTS.md`, `MEMORY.md`) in the folder of each bot, because the agents read them there. A workspace can be deleted with its disk after some time without use, so a daily copy of the database and of those folders goes to a repository outside it.
 
 The database and its daily copies are in the folder that `team.folder` names. Only the user can open it:
@@ -2229,6 +2271,8 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 
 **A Check makes the token worth more.** Its command runs without the permission questions of an agent, and the server knows the user only by the token. A program that runs as the user, and finds the token or writes in `team.db`, can save a Check in the name of the user. A saved Check can also run files that a bot changed, such as the scripts of `package.json`.
 
+**Answering permissions does too.** With `team.answersPermissions`, whoever has the token can allow a command that a bot asked to run. This includes a bot that finds the token, which could then allow its own.
+
 **The token doesn't protect the app from the bots.** In the workspace they can have the same access as the user, and then they can read its file and the database. Bots talk to the team through a command on a Unix socket, and everything that comes from there is signed as a bot. That prevents mistakes. A bot that goes looking for the token can still speak as the user, and only another user or another machine would change that.
 
 ## When something fails
@@ -2240,7 +2284,7 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 | Workspace not connected | its agents as "unreachable" | no tasks and no messages for them |
 | `coder` fails or points to another URL | notice with `coder login <url>` | the list of agents goes on |
 | Turning a workspace on or off fails, or takes more than 10 minutes | the reason and the command to run, on the workspace | doesn't try again by itself |
-| Agent asks for a permission | "Needs you" | leads to the terminal, never answers |
+| Agent asks for a permission | "Needs you" | leads to the terminal. With `team.answersPermissions`, it can [send the answer of the user](#how-the-app-answers-a-permission) to a Bash command, and never answers by itself |
 | Agent without a status for 90 s | "Didn't start, open the terminal" | nothing |
 | Agent doesn't start after the worktree was made | the path of the worktree | keeps the worktree |
 | Server stops | the page reconnects | ends its own `attach`, `events` and `coder`, and the commands of `hc` that only read. If it dies suddenly, one `hc events`, which only reads, can stay alive for up to 15 s. Each short command of `hc` runs in a group of its own, so a Ctrl+C in the terminal doesn't cut a send. More signals change nothing, but one that comes more than 10 seconds after the first ends the server at once. It never ends an agent, or a command that is creating a worktree or starting an agent. Coder goes on with a start or stop that it already accepted. When it returns, it follows the turns that were open |

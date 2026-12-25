@@ -29,7 +29,7 @@ const running = (doing: BotDoing | null) => ({ kind: "running", doing }) as cons
 const lines = (...views: readonly InboxLineView[]) => linesOf(bot(), ...views);
 
 function linesOf(own: BotView, ...views: readonly InboxLineView[]): Around["lines"] {
-  const team = { kind: "ready", id: "team", projects: [{ id: 1, name: "one", cardPrefix: "ONE" }], agents: [], bots: [own], leftOver: [], queue: { pause: null, bots: [] }, restores: [] } as const;
+  const team = { kind: "ready", id: "team", projects: [{ id: 1, name: "one", cardPrefix: "ONE" }], categories: [], agents: [], bots: [own], leftOver: [], queue: { pause: null, bots: [] }, restores: [] } as const;
   const shown = shownLines({ lines: views, areQuestionsKnown: true, botsWithNameOfUser: [] }, { team, rooms: [], now });
   return views.flatMap((line, index) => (shown[index] ? [{ line, shown: shown[index] }] : []));
 }
