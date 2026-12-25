@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, onUnmounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 import type { RoomView } from "../../contract/rooms.ts";
 import type { BotView } from "../../contract/team.ts";
 import Icon from "../Icon.vue";
@@ -137,12 +137,6 @@ onUnmounted(() => {
   clearTimeout(holding);
   hideBox();
 });
-
-async function focusChosen(): Promise<void> {
-  await nextTick();
-  rowsShown().find(({ dataset }) => dataset["key"] === stop.value)?.focus();
-}
-defineExpose({ focusChosen });
 </script>
 
 <template>

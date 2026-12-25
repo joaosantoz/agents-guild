@@ -45,7 +45,6 @@ function press(event: KeyboardEvent): void {
 function left({ relatedTarget }: FocusEvent): void {
   if (!root.value?.contains(relatedTarget as Node | null)) isOpen.value = false;
 }
-defineExpose({ focus: () => button.value?.focus() });
 </script>
 
 <template>
