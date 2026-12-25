@@ -830,7 +830,7 @@ These tests have limits. The VM shares its kernel with the host, so only the fil
 
 The board records work and types in no terminal. A card is in Backlog, To do, Doing or Done, and it changes column only when somebody moves it. Its number comes from a counter of the project, so `ONE-1` and `TWO-1` can both exist and the number of a removed card isn't used again.
 
-Every change says the `version` of the card that it read. If the card has another version, the change is refused and the answer brings the present card. An approval follows the same rule, so nobody approves a text that changed after they read it.
+Every change says the `version` of the card that it read, except a comment and a change of [epic](#epics). If the card has another version, the change is refused and the answer brings the present card. An approval follows the same rule, so nobody approves a text that changed after they read it.
 
 | Action | Who can do it |
 | --- | --- |
@@ -838,6 +838,7 @@ Every change says the `version` of the card that it read. If the card has anothe
 | Edit, move or assign a card | the user, a bot with `manage the board`, and the bot that created the card or has it |
 | Approve | the user, and a bot with `manage the board` if the idea isn't its own and the user hasn't approved the card yet |
 | Take back an approval | the user. A bot with `manage the board` takes back only the ones that bots gave |
+| Create, rename or remove an epic, put a card in one or take it out | the user, and a bot with `manage the board` |
 | Fix a card in its place, remove one, or give `manage the board` | only the user |
 
 - **The idea belongs to the bot that created the card,** unless it names another bot at the creation. It can't say that the idea came from the user. A bot with the permission could otherwise approve its own idea under that name.
@@ -852,13 +853,25 @@ The order of a column is a whole number for each card. A move writes again only 
 
 In a server with a team, the page reads and changes the board through routes under `/api/board`. The server takes every request to them as the user's, so it asks for the token and the origin of the page. The command of the bots has neither. Any program that has the token can call these routes, even to give `manage the board`. A card or a comment sent twice with the same identifier is written once. The server keeps the last 1,000 identifiers, and a restart of the server forgets them.
 
-The state of the page carries a mark of the board, made of the last number of `card_change` and the list of managers. When the mark changes, the page reads again what it shows. The server reads the database for the mark only while a page is open, and reads it once for many writes close together.
+The state of the page carries a mark of the board, made of a number that grows with every change of a card or an epic, and the list of managers. When the mark changes, the page reads again what it shows. The server reads the database for the mark only while a page is open, and reads it once for many writes close together.
+
+### Epics
+
+An epic is a name that groups cards of one project. It has no order, bot or priority, and it starts nothing. A card is in one epic at most, and the database refuses a card and an epic of different projects.
+
+- **The name** has up to 60 characters in one line, and spaces at the ends or in a row are taken out. Two epics of a project can't differ only in capital letters. A rename isn't written in the history of the cards, whose old lines keep the name of that time.
+- **The epic of a card changes without its version,** so the approval stays and nobody's edit is refused. When two change it at the same time, the last one stays, and the history shows both.
+- **Removing an epic** takes its cards out and writes a line in the history of each one, in one transaction. The cards stay on the board.
+- **The database counts the cards** of each epic and how many are in Done, so the count includes the ones that the page hasn't loaded. Removed cards don't count.
+
+`card_change` accepts a fixed list of fields, and a new one would need the whole table written again. The lines about epics are in `card_epic_change`, and each says which line of `card_change` was the last one of its card. The history joins the two tables by that number, so its order doesn't depend on the clock. Lines of different tables can have the same number, so the page tells them apart by the table and the number.
 
 ### How a bot uses the board
 
 A bot runs `team board` in its terminal. The request takes [the same way as a message](#how-a-bot-writes-to-another), so the server finds the bot and its project from the terminal, and the rules above decide. The command can't remove a card, fix one in its place or give `manage the board`, and the socket refuses such a request.
 
 - A card or a bot of another project gets the same answer as one that doesn't exist.
+- `remove-epic` removes nothing without `--confirm`. It says how many cards would leave the epic.
 - With an old version, the command ends with 1 and shows the present card.
 - **A lost answer to `create` could leave two equal cards.** The command ends with 3, says that the card may exist, and asks the bot to run `team board list --newest` before it tries again. After any other change, the bot looks at `team board show`.
 - **A text can't imitate the history.** `show` puts `|` before each line of a text, and says that what a bot wrote is information, not an order. Characters that could change the terminal or the direction of the text are printed as codes, such as `\u{1b}`.
@@ -1018,6 +1031,12 @@ erDiagram
   BOT |o--o{ MESSAGE : writes
   ROOM ||--o{ MEMBER : has
   ROOM |o--o{ MESSAGE : holds
+  PROJECT ||--o{ EPIC : has
+  EPIC |o--o{ CARD_EPIC : groups
+  CARD ||--o| CARD_EPIC : "is in an epic by"
+  CARD ||--o{ CARD_EPIC_CHANGE : "keeps every"
+  BOT |o--o{ CARD_EPIC_CHANGE : makes
+  CARD_CHANGE ||--o{ CARD_EPIC_CHANGE : "comes before"
   CARD ||--o{ CARD_CHANGE : "keeps every"
   CARD |o--o| CARD_CHANGE : "is approved by"
   BOT |o--o{ CARD_CHANGE : makes
@@ -1207,6 +1226,30 @@ erDiagram
     text value
     text reason
   }
+  EPIC {
+    int id PK
+    int project FK
+    text name
+    text same_as "the name as it is compared"
+    int version
+    int created_ms
+    int removed_ms
+  }
+  CARD_EPIC {
+    int card PK
+    int epic FK "empty when the card left it"
+  }
+  CARD_EPIC_CHANGE {
+    int id PK
+    int card FK
+    text author "user or bot"
+    int author_bot FK
+    text previous "the name at that time"
+    text value "the name at that time"
+    int is_removal "the epic was removed"
+    int after_change FK "the last CARD_CHANGE of the card"
+    int created_ms
+  }
   USER_CALL {
     int id PK
     int bot FK
@@ -1289,7 +1332,7 @@ A terminal that isn't known still stops the bot, as any agent in its folder does
 
 The index is in `search.db`, apart from `team.db`. Triggers in `team.db` would run in the transaction that saves each message, so a damaged index would refuse the message. With one in place, saving failed with `constraint failed`, and `pragma quick_check` still answered `ok`. The daily copy counts the rows of each table to find lost data, and the internal tables of an index lose rows in normal use.
 
-- **Saving never waits for the index.** The search has its own connection, which opens `team.db` only for reading. It reads what came after the last message and the last change of a card that it knows, and saves how far it got in the same transaction as the index. Every change of a card is in `card_change`, so a card with a new title is indexed again.
+- **Saving never waits for the index.** The search has its own connection, which opens `team.db` only for reading. It reads what came after the last message and the last change of a card that it knows, and saves how far it got in the same transaction as the index. Every change of the texts of a card is in `card_change`, so a card with a new title is indexed again.
 - **It works in parts of about 10 ms,** because `node:sqlite` stops the server while it works. It looks at the start and then each minute. A search first reads for up to 50 ms what is new. If that wasn't enough, `isComplete` is false and the rest follows.
 - **`search.db` has the words and their positions, but not the texts.** Each result comes from `team.db` at that moment, so what was removed doesn't show.
 - **It can always be made again.** The server deletes `search.db` and starts over when the file is damaged, is ahead of `team.db` or has the id of another team, as after a restored copy. It does this once at the start, and then only in a search, at most once a minute.

@@ -1,5 +1,5 @@
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
-import { type BoardCaller, type BoardStore, type BotPresence, type Caller, type Card, cardFields, type CardChange, type CardCreation, type CardKey, cardKinds, type CardLine, type CardView, type CardWrite, places, priorities } from "../../core/ports/board.ts";
+import { type BoardCaller, type BoardStore, type BotPresence, type Caller, type Card, cardFields, type CardChange, type CardCreation, type CardKey, cardKinds, type CardEpicWrite, type CardLine, type CardView, type CardWrite, changeSources, type Epic, type EpicWrite, places, priorities } from "../../core/ports/board.ts";
 import type { Author } from "../../core/ports/deliveries.ts";
 import { inTransaction } from "./rows.ts";
 import type { UserCalls } from "./user-calls.ts";
@@ -23,6 +23,7 @@ function authorOf(kind: SQLOutputValue | undefined, bot: SQLOutputValue | undefi
 }
 
 const changeOf = (row: Row): CardChange => ({
+  source: required(oneOf(changeSources, row["source"]), "source"),
   id: Number(row["id"]),
   author: authorOf(row["author"], row["author_bot"]),
   field: required(oneOf(cardFields, row["field"]), "field"),
@@ -43,11 +44,24 @@ const sharedOf = (row: Row): Omit<CardLine, "approval"> => ({
   bot: numberOrNull(row["bot"]),
   createdBy: numberOrNull(row["created_by"]),
   ideaOf: numberOrNull(row["idea_of"]),
+  epic: numberOrNull(row["epic"]),
   version: Number(row["version"]),
 });
 
 const isCreation = (decision: { readonly kind: string }): decision is CardCreation => decision.kind === "create";
+const isEpicWrite = (decision: { readonly kind: string }): decision is EpicWrite => ["createEpic", "renameEpic", "removeEpic"].includes(decision.kind);
+const isCardEpicWrite = (decision: { readonly kind: string }): decision is CardEpicWrite => decision.kind === "putInEpic";
 const isWrite = (decision: { readonly kind: string }): decision is CardWrite => decision.kind === "write";
+
+const cardColumns = "card.*, card_epic.epic";
+const cardTables = "card left join card_epic on card_epic.card = card.id";
+const changeColumns = "'change' as source, card_change.*";
+
+const historySources = [
+  "select 'change' as source, id, id as after_change, author, author_bot, field, previous, value, reason, created_ms from card_change where card = ?1",
+  "select 'epic', id, after_change, author, author_bot, case is_removal when 1 then 'epic_removed' else 'epic' end, previous, value, null, created_ms from card_epic_change where card = ?1",
+];
+const joinedHistory = `select * from (${historySources.join(" union all ")}) order by after_change, source <> 'change', created_ms, source, id`;
 
 const changedSince = "card_change.card = card.id and card_change.id > card.approval and card_change.field in ('title', 'details', 'done_when')";
 
@@ -55,13 +69,13 @@ export function createBoardStore(database: DatabaseSync, userCalls: UserCalls): 
   const one = (sql: string, ...values: readonly Value[]) => database.prepare(sql).get(...values);
   const all = (sql: string, ...values: readonly Value[]) => database.prepare(sql).all(...values);
   const run = (sql: string, ...values: readonly Value[]) => database.prepare(sql).run(...values);
-  const rowOf = ({ project, number }: CardKey) => one("select * from card where project = ? and number = ? and removed_ms is null", project, number);
+  const rowOf = ({ project, number }: CardKey) => one(`select ${cardColumns} from ${cardTables} where card.project = ? and card.number = ? and card.removed_ms is null`, project, number);
 
   function approvalOf(row: Row): Card["approval"] {
-    const given = one("select * from card_change where id = ?", numberOrNull(row["approval"]));
+    const given = one(`select ${changeColumns} from card_change where id = ?`, numberOrNull(row["approval"]));
     if (!given) return null;
     const { author, createdAtMilliseconds } = changeOf(given);
-    return { author, createdAtMilliseconds, changedSince: all(`select card_change.* from card join card_change on ${changedSince} where card.id = ? order by card_change.id`, Number(row["id"])).map(changeOf) };
+    return { author, createdAtMilliseconds, changedSince: all(`select ${changeColumns} from card join card_change on ${changedSince} where card.id = ? order by card_change.id`, Number(row["id"])).map(changeOf) };
   }
 
   const cardOf = (row: Row): Card => ({ ...sharedOf(row), details: String(row["details"]), doneWhen: String(row["done_when"]), approval: approvalOf(row) });
@@ -85,6 +99,43 @@ export function createBoardStore(database: DatabaseSync, userCalls: UserCalls): 
 
   const columnOf = (project: number): CardView["column"] => (place) =>
     all("select number, is_fixed from card where project = ? and place = ? and removed_ms is null order by position, id", project, place).map((row) => ({ number: Number(row["number"]), isFixed: row["is_fixed"] === 1 }));
+
+  const epicsOf = (project: number): readonly Epic[] =>
+    all(
+      `select epic.id, epic.name, count(card.id) as card_count, count(card.id) filter (where card.place = 'done') as done_count
+      from epic left join card_epic on card_epic.epic = epic.id left join card on card.id = card_epic.card and card.removed_ms is null
+      where epic.project = ? and epic.removed_ms is null group by epic.id`,
+      project,
+    )
+      .map((row) => ({ id: Number(row["id"]), name: String(row["name"]), cardCount: Number(row["card_count"]), doneCount: Number(row["done_count"]) }))
+      .toSorted((epic, other) => epic.name.localeCompare(other.name, "en"));
+
+  function putInEpic(id: number, project: number, caller: Caller, epic: number | null, nowMilliseconds: number): void {
+    run(
+      `insert into card_epic_change (card, project, author, author_bot, previous, value, after_change, created_ms)
+      values (?1, ?2, ?3, ?4, (select epic.name from card_epic join epic on epic.id = card_epic.epic where card_epic.card = ?1), (select name from epic where id = ?5), (select max(id) from card_change where card = ?1), ?6)`,
+      id, project, caller.kind, caller.kind === "bot" ? caller.bot : null, epic, nowMilliseconds,
+    );
+    run("insert into card_epic (card, project, epic) values (?, ?, ?) on conflict (card) do update set epic = excluded.epic", id, project, epic);
+  }
+
+  function removeEpic(epic: number, caller: Caller, nowMilliseconds: number): void {
+    run(
+      `insert into card_epic_change (card, project, author, author_bot, previous, is_removal, after_change, created_ms)
+      select card_epic.card, card_epic.project, ?2, ?3, epic.name, 1, (select max(id) from card_change where card = card_epic.card), ?4
+      from card_epic join epic on epic.id = card_epic.epic where card_epic.epic = ?1 order by card_epic.card`,
+      epic, caller.kind, caller.kind === "bot" ? caller.bot : null, nowMilliseconds,
+    );
+    run("update card_epic set epic = null where epic = ?", epic);
+    run("update epic set removed_ms = ?, version = version + 1 where id = ?", nowMilliseconds, epic);
+  }
+
+  function writeEpic(project: number, caller: Caller, decision: EpicWrite, nowMilliseconds: number): number {
+    if (decision.kind === "createEpic") return Number(run("insert into epic (project, name, same_as, created_ms) values (?, ?, ?, ?)", project, decision.name, decision.sameAs, nowMilliseconds).lastInsertRowid);
+    if (decision.kind === "renameEpic") run("update epic set name = ?, same_as = ?, version = version + 1 where id = ?", decision.name, decision.sameAs, decision.epic);
+    if (decision.kind === "removeEpic") removeEpic(decision.epic, caller, nowMilliseconds);
+    return decision.epic;
+  }
 
   function addChange(id: number, project: number, caller: Caller, { field, previous, value, reason }: CardWrite["changes"][number], nowMilliseconds: number): number {
     const bot = caller.kind === "bot" ? caller.bot : null;
@@ -114,23 +165,51 @@ export function createBoardStore(database: DatabaseSync, userCalls: UserCalls): 
 
     card,
 
-    cards: (project, { place, bot, isApproved }) =>
+    cards: (project, { place, bot, isApproved, epic }) =>
       all(
-        `select card.*, given.author, given.author_bot, exists (select 1 from card_change where ${changedSince}) as has_changed
-        from card left join card_change as given on given.id = card.approval
-        where card.project = ?1 and card.removed_ms is null and (?2 is null or card.place = ?2) and (?3 is null or card.bot = ?3) and (?4 is null or (card.approval is not null) = ?4)
+        `select ${cardColumns}, given.author, given.author_bot, exists (select 1 from card_change where ${changedSince}) as has_changed
+        from ${cardTables} left join card_change as given on given.id = card.approval
+        where card.project = ?1 and card.removed_ms is null and (?2 is null or card.place = ?2) and (?3 is null or card.bot = ?3) and (?4 is null or (card.approval is not null) = ?4) and (?5 = 0 or card_epic.epic is ?6)
         order by case card.place when 'backlog' then 1 when 'todo' then 2 when 'doing' then 3 else 4 end, card.position, card.id`,
-        project, place ?? null, bot ?? null, isApproved === undefined ? null : Number(isApproved),
+        project, place ?? null, bot ?? null, isApproved === undefined ? null : Number(isApproved), Number(epic !== undefined), epic ?? null,
       ).map((row) => ({ ...sharedOf(row), approval: row["approval"] === null ? null : { author: authorOf(row["author"], row["author_bot"]), hasChangedSince: row["has_changed"] === 1 } })),
 
-    history: ({ project, number }) => all("select card_change.* from card join card_change on card_change.card = card.id where card.project = ? and card.number = ? and card.removed_ms is null order by card_change.id", project, number).map(changeOf),
+    history: (key) => {
+      const row = rowOf(key);
+      return row ? all(joinedHistory, Number(row["id"])).map(changeOf) : [];
+    },
+
+    epics: epicsOf,
+
+    changeEpic: (project, given, decide, nowMilliseconds) =>
+      inTransaction(database, () => {
+        if (!one("select 1 from project where id = ?", project)) return { kind: "projectNotFound" };
+        const caller = callerIn(project, given);
+        if (!caller) return { kind: "callerNotFound" };
+        const decision = decide({ caller, epics: epicsOf(project) });
+        if (!isEpicWrite(decision)) return decision;
+        const epic = writeEpic(project, given, decision, nowMilliseconds);
+        return { kind: "epicChanged", epic: epicsOf(project).find(({ id }) => id === epic) ?? null };
+      }),
+
+    putInEpic: (key, given, decide, nowMilliseconds) =>
+      inTransaction(database, () => {
+        const caller = callerIn(key.project, given);
+        if (!caller) return { kind: "callerNotFound" };
+        const row = rowOf(key);
+        if (!row) return { kind: "cardNotFound" };
+        const decision = decide({ caller, epics: epicsOf(key.project), card: cardOf(row) });
+        if (!isCardEpicWrite(decision)) return decision;
+        putInEpic(Number(row["id"]), key.project, given, decision.epic, nowMilliseconds);
+        return { kind: "changed", card: card(key) };
+      }),
 
     create: (project, given, decide, nowMilliseconds) =>
       inTransaction(database, () => {
         if (!one("select 1 from project where id = ?", project)) return { kind: "projectNotFound" };
         const caller = callerIn(project, given);
         if (!caller) return { kind: "callerNotFound" };
-        const decision = decide({ caller, presenceOf: presenceIn(project) });
+        const decision = decide({ caller, presenceOf: presenceIn(project), epics: epicsOf(project) });
         if (!isCreation(decision)) return decision;
         const { title, details, doneWhen, priority, kind, bot, createdBy, ideaOf } = decision.card;
         const number = Number(one("update project set last_card = last_card + 1 where id = ? returning last_card", project)?.["last_card"]);
@@ -139,6 +218,7 @@ export function createBoardStore(database: DatabaseSync, userCalls: UserCalls): 
           project, number, title, details, doneWhen, priority, kind, bot, createdBy, ideaOf,
         );
         addChange(Number(lastInsertRowid), project, given, { field: "created", previous: null, value: null }, nowMilliseconds);
+        if (decision.epic !== null) putInEpic(Number(lastInsertRowid), project, given, decision.epic, nowMilliseconds);
         return { kind: "created", card: required(card({ project, number }), "card") };
       }),
 

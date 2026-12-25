@@ -5,7 +5,7 @@ import { everything, filtered, isFiltering, typedText } from "../web/board/filte
 import { mentioned, segments } from "../web/board/mentions.ts";
 import { dropped, neighbour, stepped } from "../web/board/moves.ts";
 
-const line = (number: number, place: CardLineView["place"], changes: Partial<CardLineView> = {}): CardLineView => ({ project: 1, number, title: `card ${number}`, place, isFixed: false, priority: null, kind: null, bot: null, createdBy: null, ideaOf: null, version: 1, approval: null, ...changes });
+const line = (number: number, place: CardLineView["place"], changes: Partial<CardLineView> = {}): CardLineView => ({ project: 1, number, title: `card ${number}`, place, isFixed: false, priority: null, kind: null, bot: null, createdBy: null, ideaOf: null, epic: null, version: 1, approval: null, ...changes });
 const lines = [line(1, "todo"), line(2, "todo"), line(3, "todo", { bot: 7, priority: "high", title: "Fix Login" }), line(4, "doing"), line(5, "done"), line(6, "done")];
 const columnTodo = (before: number | null) => ({ place: "todo", before });
 const step = (number: number, direction: "up" | "down" | "left" | "right") => stepped(lines, lines, number, direction);

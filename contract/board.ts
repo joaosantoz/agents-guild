@@ -9,16 +9,23 @@ export type CardType = (typeof cardTypes)[number];
 type Changing = { readonly card: string; readonly version: number };
 
 export type BoardAction =
-  | { readonly kind: "listCards"; readonly place: CardPlace | null; readonly bot: string | null; readonly isApproved: boolean | null; readonly isNewestFirst: boolean }
+  | { readonly kind: "listCards"; readonly place: CardPlace | null; readonly bot: string | null; readonly isApproved: boolean | null; readonly isNewestFirst: boolean; readonly epic?: string | null }
   | { readonly kind: "showCard"; readonly card: string }
-  | { readonly kind: "createCard"; readonly title: string; readonly details: string; readonly doneWhen: string; readonly priority: CardPriority | null; readonly type: CardType | null; readonly bot: string | null; readonly ideaOf: string | null }
+  | { readonly kind: "createCard"; readonly title: string; readonly details: string; readonly doneWhen: string; readonly priority: CardPriority | null; readonly type: CardType | null; readonly bot: string | null; readonly ideaOf: string | null; readonly epic?: string }
   | (Changing & { readonly kind: "editCard"; readonly title?: string; readonly details?: string; readonly doneWhen?: string; readonly priority?: CardPriority | null; readonly type?: CardType | null })
   | (Changing & { readonly kind: "moveCard"; readonly place: CardPlace; readonly before: string | null })
   | (Changing & { readonly kind: "orderCard"; readonly before: string | null })
   | (Changing & { readonly kind: "assignCard"; readonly bot: string | null })
   | (Changing & { readonly kind: "approveCard"; readonly reason: string })
   | (Changing & { readonly kind: "unapproveCard"; readonly reason: string })
-  | { readonly kind: "commentCard"; readonly card: string; readonly text: string };
+  | { readonly kind: "commentCard"; readonly card: string; readonly text: string }
+  | { readonly kind: "listEpics" }
+  | { readonly kind: "createEpic"; readonly name: string }
+  | { readonly kind: "renameEpic"; readonly epic: string; readonly name: string }
+  | { readonly kind: "removeEpic"; readonly epic: string; readonly isConfirmed: boolean }
+  | { readonly kind: "putInEpic"; readonly card: string; readonly epic: string | null };
+
+export type CommandEpic = { readonly name: string; readonly cardCount: number; readonly doneCount: number };
 
 export type CommandCardLine = {
   readonly key: string;
@@ -28,6 +35,7 @@ export type CommandCardLine = {
   readonly bot: string | null;
   readonly priority: CardPriority | null;
   readonly type: CardType | null;
+  readonly epic: string | null;
   readonly approval: "none" | "approved" | "changedSince";
 };
 
@@ -55,13 +63,18 @@ export type BoardAnswer =
   | { readonly kind: "card"; readonly card: CommandCard }
   | { readonly kind: "cardSaved"; readonly change: "created" | "changed" | "unchanged"; readonly key: string; readonly version: number }
   | { readonly kind: "commented"; readonly key: string }
+  | { readonly kind: "epics"; readonly epics: readonly CommandEpic[] }
+  | { readonly kind: "epicSaved"; readonly change: "created" | "renamed" | "removed" | "unchanged"; readonly name: string }
+  | { readonly kind: "cardInEpic"; readonly key: string; readonly epic: string | null; readonly isChanged: boolean }
   | { readonly kind: "stale"; readonly card: CommandCard };
 
-export type CardField = "created" | "title" | "details" | "done_when" | "place" | "order" | "fixed" | "priority" | "kind" | "bot" | "approval" | "comment" | "removed";
+export type CardField = "created" | "title" | "details" | "done_when" | "place" | "order" | "fixed" | "priority" | "kind" | "bot" | "approval" | "comment" | "removed" | "epic" | "epic_removed";
+export type CardChangeSource = "change" | "epic";
 
 export type CardAuthor = { readonly kind: "user" | "app" } | { readonly kind: "bot"; readonly bot: number };
 
 export type CardChangeView = {
+  readonly source: CardChangeSource;
   readonly id: number;
   readonly author: CardAuthor;
   readonly field: CardField;
@@ -82,6 +95,7 @@ type CardShared = {
   readonly bot: number | null;
   readonly createdBy: number | null;
   readonly ideaOf: number | null;
+  readonly epic: number | null;
   readonly version: number;
 };
 
@@ -93,7 +107,9 @@ export type CardDetailsView = CardShared & {
   readonly approval: { readonly author: CardAuthor; readonly createdAtMilliseconds: number; readonly changedSince: readonly CardChangeView[] } | null;
 };
 
-export type BoardListAnswer = { readonly lines: readonly CardLineView[]; readonly doneCount: number; readonly managers: readonly number[] };
+export type EpicView = { readonly id: number; readonly name: string; readonly cardCount: number; readonly doneCount: number };
+
+export type BoardListAnswer = { readonly epics: readonly EpicView[]; readonly lines: readonly CardLineView[]; readonly doneCount: number; readonly managers: readonly number[] };
 export type CardAnswer = { readonly card: CardDetailsView; readonly history: readonly CardChangeView[] };
 export type ChangedCardAnswer = { readonly card: CardDetailsView | null };
 export type StaleCardAnswer = { readonly error: { readonly code: "stale"; readonly message: string }; readonly card: CardDetailsView };
@@ -106,7 +122,13 @@ export type NewCardRequest = {
   readonly priority: CardPriority | null;
   readonly cardKind: CardType | null;
   readonly bot: number | null;
+  readonly epic?: number | null;
 };
+
+export type NewEpicRequest = { readonly id: string; readonly name: string };
+export type RenameEpicRequest = { readonly name: string };
+export type EpicAnswer = { readonly epic: EpicView };
+export type CardEpicRequest = { readonly epic: number | null };
 
 export type NewCommentRequest = { readonly id: string; readonly text: string };
 

@@ -106,13 +106,57 @@ test("the mark of the board changes with every write, and a request that isn't r
   assert.equal(states.at(-1)?.board, "2:");
 });
 
+test("the page creates, renames and removes an epic, and puts cards in it", async (context) => {
+  const { send, statusOf, list, open, states } = await boardServer(context);
+  const sent = { id: "e1", name: " Invoices " };
+  const created = await send("board/1/epics", sent);
+  assert.deepEqual([created.status, created.body, await send("board/1/epics", sent)], [201, { epic: { id: 1, name: "Invoices", cardCount: 0, doneCount: 0 } }, created]);
+  assert.equal((await send("board/1/cards", proposal({ epic: 1 }))).body.card?.epic, 1);
+  await send("board/1/cards", proposal());
+  assert.deepEqual([(await send("board/1/cards/2/epic", { epic: 1 })).body.card?.version, await statusOf("board/1/cards/2/epic", { epic: 1 })], [1, "200"]);
+  await send("board/1/cards/2/move", { version: 1, place: "done", before: null });
+  const board = await list(1, "?done=0");
+  assert.deepEqual([board.epics, board.lines.map(({ epic }) => epic)], [[{ id: 1, name: "Invoices", cardCount: 2, doneCount: 1 }], [1, 1]]);
+  assert.deepEqual([(await send("board/1/epics/1/rename", { name: "Bills" })).body, await statusOf("board/1/epics/1/rename", { name: "Bills" })], [{ epic: { id: 1, name: "Bills", cardCount: 2, doneCount: 1 } }, "200"]);
+  await until(() => states.at(-1)?.board === "7:");
+  assert.equal(await statusOf("board/1/epics/1/remove", {}), "204");
+  assert.deepEqual([(await list()).epics, (await open(1)).card.epic, (await open(1)).history.map(({ source, id, field }) => `${source} ${id} ${field}`)], [[], null, ["change 1 created", "epic 1 epic", "epic 3 epic_removed"]]);
+});
+
+test("each wrong request about an epic has its answer, and writes nothing", async (context) => {
+  const { send, statusOf, list } = await boardServer(context);
+  await send("board/1/cards", proposal());
+  await send("board/1/epics", { id: "e1", name: "Invoices" });
+  await send("board/2/epics", { id: "e2", name: "Other" });
+  const asked: readonly (readonly [string, object, string])[] = [
+    ["1/epics", { id: "e3", name: "INVOICES" }, "409 epic_name_taken"],
+    ["1/epics", { id: "e1", name: "Accounts" }, "409 request_reused"],
+    ["1/epics", { id: "e4", name: " " }, "400 text_refused"],
+    ["1/epics", { id: "e5" }, "400 invalid_body"],
+    ["1/epics", { name: "Accounts" }, "400 invalid_body"],
+    ["9/epics", { id: "e6", name: "Accounts" }, "404 project_not_found"],
+    ["1/epics/2/rename", { name: "Accounts" }, "404 epic_not_found"],
+    ["1/epics/1/rename", {}, "400 invalid_body"],
+    ["1/epics/2/remove", {}, "404 epic_not_found"],
+    ["1/epics/x/remove", {}, "404 epic_not_found"],
+    ["1/cards/1/epic", { epic: 2 }, "404 epic_not_found"],
+    ["1/cards/1/epic", {}, "400 invalid_body"],
+    ["1/cards/9/epic", { epic: 1 }, "404 card_not_found"],
+    ["1/cards", proposal({ epic: 2 }), "404 epic_not_found"],
+    ["1/cards", proposal({ epic: "1" }), "400 invalid_body"],
+  ];
+  const before = await list();
+  assert.deepEqual(await Promise.all(asked.map(([path, body]) => statusOf(`board/${path}`, body))), asked.map(([, , status]) => status));
+  assert.deepEqual(await list(), before);
+});
+
 test("every write of the store, from the page or from a command, says that the board changed, and a read doesn't", () => {
   let told = 0;
-  const store = announced({ create: written, change: written, comment: written, setManager: written, cards: written } as unknown as BoardStore, () => (told += 1));
-  const writes = [store.create, store.change, store.comment, store.setManager] as unknown as readonly (() => string)[];
-  assert.deepEqual([writes.map((write) => write()), told], [["answer", "answer", "answer", "answer"], 4]);
+  const store = announced({ create: written, change: written, comment: written, changeEpic: written, putInEpic: written, setManager: written, cards: written } as unknown as BoardStore, () => (told += 1));
+  const writes = [store.create, store.change, store.comment, store.changeEpic, store.putInEpic, store.setManager] as unknown as readonly (() => string)[];
+  assert.deepEqual([writes.map((write) => write()), told], [Array.from({ length: 6 }, () => "answer"), 6]);
   store.cards(1, {});
-  assert.equal(told, 4);
+  assert.equal(told, 6);
 });
 
 test("the labels say the title and the column of the keys that exist, of any project", async (context) => {
