@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { onMounted, useTemplateRef } from "vue";
+import type { AskedWork } from "./background.ts";
+import WorkList from "./WorkList.vue";
 
-defineProps<{ readonly title: string; readonly warning: string | null; readonly text: string; readonly action: string; readonly back?: string | undefined; readonly refusal: string | null; readonly isSending: boolean }>();
+defineProps<{ readonly title: string; readonly warning: string | null; readonly work?: AskedWork | null; readonly text: string; readonly action: string; readonly back?: string | undefined; readonly refusal: string | null; readonly isSending: boolean }>();
 const emit = defineEmits<{ confirm: []; close: [] }>();
 
 const dialog = useTemplateRef("dialog");
@@ -13,7 +15,13 @@ onMounted(() => dialog.value?.showModal());
     <h2 id="confirm-title">{{ title }}</h2>
     <p v-if="refusal" class="problem" role="alert">{{ refusal }}</p>
     <p v-if="warning" class="problem">{{ warning }}</p>
+    <template v-if="work?.kind === 'list'">
+      <p class="problem">It has work in the background, which may stop or go on without the bot:</p>
+      <WorkList :lines="work.first" />
+      <p v-if="work.more" class="details moreWorks">and {{ work.more }} more</p>
+    </template>
     <p>{{ text }}</p>
+    <p v-if="work?.kind === 'notKnown'" class="details">It isn't known if it has work in the background.</p>
     <div class="actions">
       <button type="button" autofocus @click="dialog?.close()">{{ back ?? "Cancel" }}</button>
       <button type="button" class="danger" :disabled="isSending" @click="emit('confirm')">{{ action }}</button>
