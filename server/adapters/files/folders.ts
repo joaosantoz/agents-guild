@@ -11,7 +11,7 @@ const longestFile = 1024 * 1024;
 const longestReading = 2000;
 const mostReadings = 2;
 
-async function digestOfFile(path: string): Promise<string | null> {
+async function bytesOfFile(path: string): Promise<Buffer | null> {
   const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
     if (!(await file.stat()).isFile()) return null;
@@ -19,7 +19,7 @@ async function digestOfFile(path: string): Promise<string | null> {
     let length = 0;
     while (length <= longestFile) {
       const { bytesRead } = await file.read(bytes, length, bytes.length - length);
-      if (bytesRead === 0) return createHash("sha256").update(bytes.subarray(0, length)).digest("hex");
+      if (bytesRead === 0) return bytes.subarray(0, length);
       length += bytesRead;
     }
     return null;
@@ -28,17 +28,24 @@ async function digestOfFile(path: string): Promise<string | null> {
   }
 }
 
-type Waiting = { readonly path: string; readonly answer: (digest: string | null) => void };
+type Reading = (path: string) => Promise<string | null>;
+type Waiting = { readonly key: string; readonly start: () => Promise<string | null>; readonly answer: (read: string | null) => void };
+
+const digestOfFile: Reading = async (path) => {
+  const bytes = await bytesOfFile(path);
+  return bytes && createHash("sha256").update(bytes).digest("hex");
+};
+const textOfFile: Reading = async (path) => (await bytesOfFile(path))?.toString("utf8") ?? null;
 
 export function createFolders(digest = digestOfFile, waitAtMost = longestReading): Folders {
   const waiting = new Set<Waiting>();
   const readings = new Map<string, Promise<string | null>>();
 
-  function start(path: string): Promise<string | null> {
-    const reading = digest(path).catch(() => null);
-    readings.set(path, reading);
+  function start({ key, start: read }: Waiting): Promise<string | null> {
+    const reading = read().catch(() => null);
+    readings.set(key, reading);
     void reading.then(() => {
-      readings.delete(path);
+      readings.delete(key);
       begin();
     });
     return reading;
@@ -46,25 +53,29 @@ export function createFolders(digest = digestOfFile, waitAtMost = longestReading
 
   function begin(): void {
     waiting.forEach((one) => {
-      const reading = readings.get(one.path) ?? (readings.size < mostReadings ? start(one.path) : null);
+      const reading = readings.get(one.key) ?? (readings.size < mostReadings ? start(one) : null);
       if (!reading) return;
       waiting.delete(one);
       void reading.then(one.answer);
     });
   }
 
+  const reader = (kind: string, read: Reading) => async (folder: string, name: string): Promise<string | null> => {
+    const { promise, resolve } = Promise.withResolvers<string | null>();
+    const path = join(folder, name);
+    const one = { key: `${kind} ${path}`, start: () => read(path), answer: resolve };
+    const timer = setTimeout(() => resolve(null), waitAtMost);
+    waiting.add(one);
+    begin();
+    return promise.finally(() => {
+      clearTimeout(timer);
+      waiting.delete(one);
+    });
+  };
+
   return {
-    digestOf: async (folder, name) => {
-      const { promise, resolve } = Promise.withResolvers<string | null>();
-      const one = { path: join(folder, name), answer: resolve };
-      const timer = setTimeout(() => resolve(null), waitAtMost);
-      waiting.add(one);
-      begin();
-      return promise.finally(() => {
-        clearTimeout(timer);
-        waiting.delete(one);
-      });
-    },
+    digestOf: reader("digest", digest),
+    textOf: reader("text", textOfFile),
     realPath: (folder) =>
       realpath(folder).catch((error: unknown) => {
         if (missing.includes(codeOf(error))) return null;

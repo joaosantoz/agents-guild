@@ -1,7 +1,7 @@
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { formatAddress, parseAddress } from "../../core/ports/address.ts";
 import type { DeliveryRules } from "../../core/ports/deliveries.ts";
-import type { BotSession, OffReason, SessionStore } from "../../core/ports/sessions.ts";
+import type { BotSession, OffReason, SessionStore, ToldCommand } from "../../core/ports/sessions.ts";
 import type { Session } from "../../core/ports/terminals.ts";
 import type { Deliveries } from "./deliveries.ts";
 import { inTransaction } from "./rows.ts";
@@ -27,10 +27,19 @@ function terminalOf(row: Row): Session | null {
   return { address, createdAtMilliseconds };
 }
 
+const leftOutTexts = { inInstructions: "in instructions", ownOption: "own option" } as const;
+
+function commandOf(row: Row): ToldCommand | null {
+  const [text, leftOut] = [row["command_text"], row["command_left_out"]];
+  if (typeof text === "string") return { kind: "given", text };
+  const kind = (["inInstructions", "ownOption"] as const).find((other) => leftOutTexts[other] === leftOut);
+  return kind ? { kind } : null;
+}
+
 function sessionOf(row: Row): BotSession {
   const conversation = row["conversation"];
   const openedAtMilliseconds = Number(row["opened_ms"]);
-  return { id: Number(row["id"]), openedAtMilliseconds, terminal: terminalOf(row), conversation: typeof conversation === "string" ? conversation : null, hasReceived: Number(row["conversation_ms"]) > openedAtMilliseconds, isChosen: row["is_chosen"] === 1, wasReady: row["was_ready"] === 1, usedAtMilliseconds: numberOrNull(row["used_ms"]) };
+  return { id: Number(row["id"]), openedAtMilliseconds, terminal: terminalOf(row), conversation: typeof conversation === "string" ? conversation : null, hasReceived: Number(row["conversation_ms"]) > openedAtMilliseconds, isChosen: row["is_chosen"] === 1, wasReady: row["was_ready"] === 1, usedAtMilliseconds: numberOrNull(row["used_ms"]), command: commandOf(row) };
 }
 
 export function createSessionStore(database: DatabaseSync, { changeAll, tellOff }: Deliveries, rules: DeliveryRules): SessionStore {
@@ -81,11 +90,11 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
 
     ownerOf: (conversation) => numberOrNull(one("select bot from session join bot on bot.id = session.bot where conversation = ? and removed_ms is null order by session.id desc limit 1", conversation)?.["bot"]),
 
-    begin: (bot, conversation, nowMilliseconds, instructions, isChosen = false) =>
+    begin: (bot, conversation, nowMilliseconds, instructions, isChosen = false, { command, isNew } = { command: null, isNew: false }) =>
       inTransaction(database, () => {
         const changes = change("update bot set is_on = 1, off_reason = null where id = ? and removed_ms is null and removing_ms is null", bot);
         if (!changes) throw new Error(`The bot ${bot} can't open, because it is being removed`);
-        const session = Number(database.prepare("insert into session (bot, opened_ms, conversation, conversation_ms, is_chosen, instructions_hash) values (?1, ?2, ?3, coalesce((select max(conversation_ms) from session where bot = ?1 and conversation = ?3), ?2), ?4, ?5)").run(bot, nowMilliseconds, conversation, Number(isChosen), instructions ?? null).lastInsertRowid);
+        const session = Number(database.prepare("insert into session (bot, opened_ms, conversation, conversation_ms, is_chosen, instructions_hash, command_text, command_left_out, began) values (?1, ?2, ?3, coalesce((select max(conversation_ms) from session where bot = ?1 and conversation = ?3), ?2), ?4, ?5, ?6, ?7, ?8)").run(bot, nowMilliseconds, conversation, Number(isChosen), instructions ?? null, command?.kind === "given" ? command.text : null, command && command.kind !== "given" ? leftOutTexts[command.kind] : null, isNew ? conversation : null).lastInsertRowid);
         if (change("update model_change set opens = ? where bot = ? and state = 'opening'", session, bot)) change("update session set model_change = (select id from model_change where opens = ?1) where id = ?1", session);
         return session;
       }),
@@ -122,6 +131,8 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
         if (isOfAnother) return "ofAnotherBot";
         const before = one("select conversation from session where id = ?", session)?.["conversation"];
         if (!change("update session set conversation = ?1, conversation_ms = ?2 where id = ?3 and ended_ms is null and coalesce(conversation_ms, opened_ms) < ?2", conversation, arrivedAtMilliseconds, session)) return "older";
+        // The message that was just found carried the text into this conversation, and not into the one from before.
+        if (before !== conversation) change("update mark set command_in = ?1 where command_in is not null and text in (select mark from delivery where session = ?2 and ended_ms is null)", conversation, session);
         if (before !== conversation) change("update mark set notes = null, instructions_hash = null, has_first_message = null where delivery in (select id from delivery where session = ?1) and text not in (select mark from delivery where session = ?1 and ended_ms is null and mark is not null)", session);
         return "saved";
       }),

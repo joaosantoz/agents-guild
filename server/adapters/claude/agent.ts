@@ -20,17 +20,24 @@ const startsShellCommand = "!";
 // The last option wins, so the choice of the user wins over the command of the configuration.
 const optionsFor = (choice?: ChosenModel | null): readonly string[] => (choice ? ["--model", choice.model, "--effort", choice.effort] : []);
 
+// The last text wins, one in a file is added to it, and the snapshot decides which one a conversation keeps. So the choice of the user stays alone.
+const ownText = ["--append-system-prompt", "--append-system-prompt-file", "--system-prompt-snapshot"];
+const hasOwnText = (command: readonly string[]): boolean => command.some((word) => ownText.some((option) => word === option || word.startsWith(`${option}=`)));
+
 // "hook" is the line that asks the app for each permission. Claude Code reads only its last --settings, so the one of the user stays alone.
 export function createClaude(command: readonly string[], hook: string | null = null): TeamAgent {
   const settings = hook === null || hasOwnSettings(command) ? [] : ["--settings", settingsWithHook(hook)];
+  const takesText = !hasOwnText(command);
+  const withText = (text?: string | null): readonly string[] => (text && takesText ? ["--append-system-prompt", text] : []);
   const program = command[0] ?? "";
   return {
     name: "claude",
     returnsMessageAfterStop: "yes",
     instructionFiles: [{ name: "CLAUDE.md", text: "@AGENTS.md\n" }],
     startCommand: (prompt) => [...command, prompt],
-    beginCommand: (conversation, choice) => [...command, ...settings, "--session-id", conversation, ...optionsFor(choice)],
-    resumeCommand: (conversation, choice) => [...command, ...settings, "--resume", conversation, ...optionsFor(choice)],
+    takesText,
+    beginCommand: (conversation, choice, text) => [...command, ...settings, ...withText(text), "--session-id", conversation, ...optionsFor(choice)],
+    resumeCommand: (conversation, choice, text) => [...command, ...settings, ...withText(text), "--resume", conversation, ...optionsFor(choice)],
     isLimitQuestion,
     asTyped: (text) => (text.startsWith(startsShellCommand) ? ` ${text}` : text),
     isProgramOf: (terminal) => isStartedAs(terminal, program),

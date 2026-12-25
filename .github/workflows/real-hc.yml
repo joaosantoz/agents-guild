@@ -1,8 +1,14 @@
-name: Real hc on Linux
+name: Real hc
 
 # A trial, started by hand. No pull request depends on it, and only one runs at a time.
 on:
   workflow_dispatch:
+    inputs:
+      system:
+        description: The system that runs the tests
+        required: true
+        type: choice
+        options: [linux, macos]
 
 permissions:
   contents: read
@@ -12,9 +18,9 @@ concurrency:
 
 jobs:
   real-hc:
-    name: real hc, Linux
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
+    name: real hc, ${{ inputs.system }}
+    runs-on: ${{ inputs.system == 'macos' && 'macos-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,14 +32,16 @@ jobs:
       - name: Install hc
         env:
           VERSION: "0.1.23"
-          SHA256: c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d
+          TARGET: ${{ inputs.system == 'macos' && 'macos-aarch64' || 'linux-x86_64' }}
+          SHA256: ${{ inputs.system == 'macos' && '42627cb9328d181b80aaa82f64e4f404fd7df12f9f8c723269d7208d5ea76d09' || 'c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d' }}
         run: |
           mkdir "$RUNNER_TEMP/hc"
           cd "$RUNNER_TEMP/hc"
-          curl --fail --silent --show-error --location --output hc.tar.gz "https://releases.herdr.dev/core/$VERSION/herdr-core-linux-x86_64.tar.gz"
-          echo "$SHA256  hc.tar.gz" | sha256sum --check
+          curl --fail --silent --show-error --location --output hc.tar.gz "https://releases.herdr.dev/core/$VERSION/herdr-core-$TARGET.tar.gz"
+          echo "$SHA256  hc.tar.gz" | shasum --algorithm 256 --check
           tar --extract --gzip --file hc.tar.gz herdr-core
-          mv herdr-core hc
+          # hc looks for herdr-core, its other name, on the machine that it links to.
+          ln -s herdr-core hc
           ./hc --version
           echo "$RUNNER_TEMP/hc" >> "$GITHUB_PATH"
       - run: npm ci
@@ -42,4 +50,5 @@ jobs:
         run: |
           export HOME="$RUNNER_TEMP/home"
           mkdir "$HOME"
-          node --test --test-name-pattern='^real hc' $(grep -lE 'real hc' tests/*.test.ts)
+          # Node counts a file without any of these tests as one that passed, so only the files that have them are chosen.
+          node --test --test-name-pattern='^real hc' $(grep -lE '^ *(test\(.|\{ name: ")real hc' tests/*.test.ts)
