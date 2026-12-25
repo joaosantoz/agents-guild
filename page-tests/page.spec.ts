@@ -926,3 +926,17 @@ test("a bot goes on in the same conversation with another model, a refused one c
   await expect(page.getByText(/^Changed to /)).toHaveCount(0);
   await expect(link).toContainText("claude-opus-5-6, high effort");
 });
+
+test("a dialog that opens from the profile has the look of the others", async ({ page, team }) => {
+  await team.bot(await team.project("website", "WEB"), "maple");
+  await team.open();
+  const profile = await openProfile(page, "maple");
+  const place = () => page.getByRole("dialog").locator(".actions").evaluate((actions) => getComputedStyle(actions).justifyContent);
+  for (const name of ["Edit maple", /^Model of maple/]) {
+    const button = profile.getByRole("button", { name });
+    await button.click();
+    expect(await place()).toBe("flex-end");
+    await page.keyboard.press("Escape");
+    await expect(button).toBeFocused();
+  }
+});

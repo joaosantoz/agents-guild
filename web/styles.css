@@ -2723,6 +2723,10 @@ button.cap {
   position: relative;
 }
 
+.modelButton:focus-visible {
+  outline-offset: -2px;
+}
+
 .modelButton .used {
   color: var(--quiet);
   overflow-wrap: anywhere;
@@ -2755,12 +2759,6 @@ button.cap {
   color: var(--quiet);
   font-size: 13px;
   overflow-wrap: anywhere;
-}
-
-.change.active,
-.change.review,
-.change.alert {
-  font-weight: 600;
 }
 
 .change.review,

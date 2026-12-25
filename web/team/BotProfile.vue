@@ -56,5 +56,8 @@ const refusal = computed(() => refusalOf(`bot ${bot.id}`) ?? refusalOf(`old term
     <div><dt>Folder</dt><dd>{{ bot.folder }}</dd></div>
     <div><dt>Project</dt><dd>{{ project }}</dd></div>
   </dl>
-  <DetailsDialog v-if="isEditing" :bot="bot" :ask="ask" @close="isEditing = false" />
+  <!-- The styles of the profile never reach the dialog. -->
+  <Teleport to="body">
+    <DetailsDialog v-if="isEditing" :bot="bot" :ask="ask" @close="isEditing = false" />
+  </Teleport>
 </template>
