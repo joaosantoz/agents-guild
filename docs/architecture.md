@@ -1304,7 +1304,7 @@ The command runs in the folder of the bot, or in [a worktree](#a-check-in-a-work
 
 ### Cards that wait for others
 
-A card can have a list of up to 20 cards of its project that it waits for. If the user starts it while one of them is missing, it starts by itself when all of them are done. The page shows the wait, and has no way to change the list yet.
+A card can have a list of up to 20 cards of its project that it waits for. If the user starts it while one of them is missing, it starts by itself when all of them are done. The user changes the list and confirms a Done in the open card.
 
 Only the user writes the list. Its routes, `waits/add` and `waits/remove` under `/api/board/:project/cards/:number`, need the token and the origin of the page, and `team board` has no action for it. A change carries the version of the card that waits and raises it.
 

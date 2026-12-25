@@ -242,6 +242,14 @@ Read these before you save one:
 
 If you put back a copy of the team, or the folder of the bot changes, the page asks you to read and confirm the command again. Until then the card can't start.
 
+### Waiting for other cards
+
+A card can wait for up to 20 other cards of its project. Open it and write a key or part of a title under `Waits for`. Only you can change this list.
+
+`Start` then approves the card and keeps it in its column. The bot receives it by itself when all the others are done, once, with the text that the card had when you pressed `Start`. To send a newer text, cancel and start again.
+
+If a bot moved one of the others to Done, nothing starts until you press `Confirm Done`. If one is removed, the card needs you: `Start without it` takes it out of the list. The [Inbox](#inbox) shows both cases, and the card says before the click what will start at once.
+
 ## Search
 
 In a server with a team, the `Search` button opens a popup that searches the bots, rooms, messages, cards and comments of one project. It starts with the project that you see, and a result of another project changes the page to that one. On a Mac, `⌘K` opens it too, also from a terminal. On other systems it is `Ctrl+K`, except in a terminal, where the key goes to the program. The shortcut does nothing while another dialog is open.

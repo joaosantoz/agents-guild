@@ -519,7 +519,8 @@ dialog .actions {
   text-underline-offset: 3px;
 }
 
-.suggesting textarea {
+.suggesting textarea,
+.suggesting input {
   width: 100%;
 }
 
@@ -568,6 +569,7 @@ dialog .actions {
 
 .suggesting li {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
   gap: 12px;
   padding: 6px 10px;
@@ -1015,6 +1017,59 @@ button.card:active {
   max-height: 40vh;
 }
 
+.waitedCards {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.waitedCards li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 0;
+}
+
+.waitedCards .what {
+  flex: 1 1 200px;
+  overflow-wrap: anywhere;
+}
+
+.opened .waitedCards .where {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.opened section .waitedCards .actions {
+  margin: 0;
+}
+
+@media (max-width: 560px) {
+  .waitedCards .what {
+    flex-basis: 100%;
+  }
+}
+
+.waitedCards .actions:empty {
+  display: none;
+}
+
+.addWait {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 8px;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.addWait label {
+  grid-column: 1 / -1;
+}
+
+.waitList .problem,
+.waitList .details,
 .savedCheck .details,
 .savedCheck .error,
 .work .review {
