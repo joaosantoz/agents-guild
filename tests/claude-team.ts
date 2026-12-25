@@ -57,7 +57,7 @@ export async function eventually<Value>(what: string, look: () => Promise<Value 
 
 export const refusedModel = "claude-haiku-5-5";
 
-export async function claudeTeam(context: TestContext) {
+export async function claudeTeam(context: TestContext, commandIn?: (home: string) => string) {
   const api = await madeUpApi(context, new Set([refusedModel]));
   const session = privateSession(context, hc ?? "");
   const home = `${session.folder}/home`;
@@ -76,7 +76,7 @@ export async function claudeTeam(context: TestContext) {
   const agent = createClaude([command]);
   const conversations = createClaudeConversations(home);
   mkdirSync(`${home}/.claude`);
-  writeFileSync(`${home}/.claude/settings.json`, JSON.stringify({ permissions: { disableAutoMode: "disable", allow: ["Bash(sleep:*)", "Bash(* card result *)", "Agent"] } }));
+  writeFileSync(`${home}/.claude/settings.json`, JSON.stringify({ permissions: { disableAutoMode: "disable", allow: ["Bash(sleep:*)", "Bash(* card result *)", "Bash(* message biscuit *)", "Agent"] } }));
   const programs = new Map([["claude", { agent, conversations, oldConversations: createClaudeOldConversations(home, createProcesses().startOf), background: createClaudeBackground(home), rest: createClaudeRest(home), models: createClaudeModels([command], { ...process.env, HOME: home }) }]]);
   const said = createSaid({ store: team.said, sentWith: team.queue.sentWith });
   const background = followBackground({
@@ -96,7 +96,7 @@ export async function claudeTeam(context: TestContext) {
     const open = team.sessions.bot(1)?.session?.id ?? null;
     return turnOfBot(open !== null, await terminal(), background.stepOf(1, open));
   };
-  const sessions = createSessions({ background, team: team.id, store: team.store, sessions: team.sessions, models: team.models, terminals, folders: createFolders(), agents: [agent], programs, now: Date.now, newConversation: randomUUID });
+  const sessions = createSessions({ background, team: team.id, store: team.store, sessions: team.sessions, models: team.models, terminals, folders: createFolders(), ...(commandIn && { command: commandIn(home) }), agents: [agent], programs, now: Date.now, newConversation: randomUUID });
   const terminal = async (): Promise<Terminal | null> => {
     const known = team.sessions.bot(1)?.session?.terminal;
     return known ? terminals.read(known.address) : null;

@@ -3,6 +3,9 @@ import type { Session } from "./terminals.ts";
 
 export type OffReason = "terminal closed" | "opened too often" | "not opened after a limit" | "conversation not opened";
 
+// What the app gave to the agent about the command "team" when it opened, beside its instructions.
+export type ToldCommand = { readonly kind: "given"; readonly text: string } | { readonly kind: "inInstructions" | "ownOption" };
+
 export type BotSession = {
   readonly id: number;
   readonly openedAtMilliseconds: number;
@@ -14,6 +17,8 @@ export type BotSession = {
   readonly wasReady: boolean;
   // The last key that was typed in the page.
   readonly usedAtMilliseconds: number | null;
+  // Null in a session from before the app gave it.
+  readonly command: ToldCommand | null;
 };
 
 export type SessionBot = {
@@ -42,7 +47,7 @@ export interface SessionStore {
   saveReady(session: number): void;
   // The bot that has this conversation here. A removed one doesn't count.
   ownerOf(conversation: string): number | null;
-  begin(bot: number, conversation: string, nowMilliseconds: number, instructions?: string, isChosen?: boolean): number;
+  begin(bot: number, conversation: string, nowMilliseconds: number, instructions?: string, isChosen?: boolean, opening?: { readonly command: ToldCommand | null; readonly isNew: boolean }): number;
   locate(session: number, terminal: Session): void;
   end(session: number, nowMilliseconds: number, offReason: OffReason | null): void;
   turnOff(bot: number, reason: OffReason | null, nowMilliseconds: number): void;

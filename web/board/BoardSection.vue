@@ -92,6 +92,9 @@ watch(() => wanted, (card) => {
         </label>
       </fieldset>
     </template>
+    <div v-else-if="project !== null && !listProblem" class="shapes" aria-hidden="true">
+      <div v-for="column in 4" :key="column"><span></span><span></span></div>
+    </div>
     <OpenedCard v-if="known" :queue="known.queue" :ask="ask" :model="model" :prefix="prefix" :prefixes="prefixes" :bots="bots" :epics="epics" :bot-name="botName" @open-card="(label) => emit('openCard', label)" />
     <EpicsDialog v-if="isListingEpics && project !== null" :key="project" :project="project" :requests="requests" :epics="epics" :refresh="model.refresh" @show="columns?.showEpic($event)" @close="isListingEpics = false" />
     <NewCardDialog v-if="isCreating" :model="model" :bots="bots" :epics="epics" @close="isCreating = false" />

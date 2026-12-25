@@ -221,7 +221,7 @@ function createTeam({ folder, team, teamCommand, permissionReaders, checkRunner,
     delivering.look(bot);
     onChange();
   }, onError: (bot, error) => writeLog(`The work in the background of the bot ${bot} isn't known: ${problemOf(error)}`) });
-  const sessions = createSessions({ background, models: team.models, team: team.id, oldTeams: team.oldTeams, store: team.store, sessions: team.sessions, terminals, folders, agents, programs, now: Date.now, newConversation: randomUUID });
+  const sessions = createSessions({ background, models: team.models, team: team.id, oldTeams: team.oldTeams, store: team.store, sessions: team.sessions, terminals, folders, command: commandFileOf(folder), agents, programs, now: Date.now, newConversation: randomUUID });
   const create = createBotCreation({ store: team.store, sessions: team.sessions, folders, programs, instructionsOf: (name) => `# ${name}\n\n${commandInstructions(name, commandFileOf(folder))}`, now: Date.now });
   const rooms: RoomLoop = createRoomLoop({
     store: team.roomTurns, isPaused: () => team.queue.paused() !== null, bot: team.sessions.bot, terminals: live, isConnected, isAtRest: background.isAtRest, now: Date.now, after,

@@ -1,6 +1,7 @@
 export interface Folders {
   realPath(folder: string): Promise<string | null>;
   digestOf(folder: string, name: string): Promise<string | null>;
+  textOf(folder: string, name: string): Promise<string | null>;
   createFile(folder: string, name: string, text: string): Promise<"created" | "alreadyExists">;
 }
 

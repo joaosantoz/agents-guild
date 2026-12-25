@@ -1667,6 +1667,34 @@ It comes after the notes and before the message. It is saved with the mark, as t
 - **The titles never delay or cut a message.** They go all together or not at all. The notice of the instructions takes the space first, then the titles and then the notes, because the notes come again in the next delivery and the titles don't.
 - A title is escaped and goes in one line, so it can't close its mark or imitate a delivery.
 
+### How a bot with its own instructions learns the command
+
+The app writes the whole path of `bin/team` in the `AGENTS.md` of a new bot. It never changes a file that was already in the folder, so a bot with its own instructions receives this text from the app:
+
+```text
+You are maple, a bot of a team. To write to another bot and to use the team, run '/path/of/the/team/bin/team'. Without options it lists what it does.
+```
+
+Each time that the server opens the terminal, it reads `AGENTS.md`. If the file has the present whole path of the command, the bot receives nothing. A file with an old path, or one that can't be read, doesn't count. Otherwise the text goes to Claude Code in `--append-system-prompt`, as one argument and without a shell.
+
+With Claude Code 2.1.358, that option covers a new conversation, `/clear`, and any conversation after it is summarized. Claude Code records the system text at the first request of a conversation and sends the same one until the summary, so a conversation that began before ignores the option. Changing the recorded text with `--system-prompt-snapshot off` works too, but the service would have to read the whole conversation again. The app instead puts the text once in the first message that it delivers there:
+
+```text
+<guild-command>You are maple, a bot of a team. ...</guild-command>
+```
+
+This part comes right after the header, before the notice of the instructions, and takes the space before the others. The page takes it out of the message, as it does with the notes.
+
+- **What was told belongs to the conversation, and not to the terminal.** `session.began` has the conversation that the app began with `session.command_text`. For the others, `mark.command_in` has the conversation that received the text in a message. Only a mark that arrived counts.
+- The text goes again when it changes, such as after the folder of the team moves or the bot has a new name.
+- A message that `hc` refused takes the text in the next try. One in doubt isn't sent again because of the text, which goes in the next message.
+- **The app adds nothing beside a text of the user.** If the command in the configuration has `--append-system-prompt`, `--append-system-prompt-file` or `--system-prompt-snapshot`, the bot receives none, also in its messages. The app can't see these options inside a script.
+- For each open terminal, the page receives the text that was given, or why there was none.
+
+The text gives no permission. It has about 45 tokens, estimated from its length.
+
+A bot from before to which the user only types in the terminal learns the command with its first message from the app, or after a summary. A terminal that was open before the server had this text learns it the next time that it opens. After `/clear` the bot can receive the text once more in a message, because the server can't tell the new conversation from an old one that the user resumed by hand.
+
 ### How a bot learns that its instructions changed
 
 An agent reads `AGENTS.md` when it starts, and a bot can stay open for days. When the file changes in the meantime, the next delivery says it once, in a direct message or in a room:
@@ -1807,6 +1835,9 @@ erDiagram
     text conversation
     text held "why its box can't be trusted"
     text instructions_hash "AGENTS.md when the agent started"
+    text command_text "about the command, given when it opened"
+    text command_left_out "why there was none"
+    text began "the conversation that it began"
     text used_model "of the last answer"
     text used_effort "of the last answer"
     int model_change FK "that opened it"
@@ -1962,6 +1993,8 @@ erDiagram
     text notes_text "what this send carried"
     text instructions_hash "the AGENTS.md that it told"
     text instructions_text "the notice that it carried"
+    text command_text "about the command, in this send"
+    text command_in "the conversation that received it"
     text cards_text "the titles that it carried"
     text quote_text "the quote of a direct message"
     int has_first_message "1 if it carried the first message of a thread"
