@@ -61,6 +61,7 @@ const BoardSection = defineAsyncComponent(() => import("./board/BoardSection.vue
 const NotesSection = defineAsyncComponent(() => import("./notes/NotesSection.vue"));
 const UsageSection = defineAsyncComponent(() => import("./usage/UsageSection.vue"));
 const OthersSection = defineAsyncComponent(() => import("./others/OthersSection.vue"));
+const CategoriesDialog = defineAsyncComponent(() => import("./categories/CategoriesDialog.vue"));
 const RoomPanel = defineAsyncComponent(() => import("./rooms/RoomPanel.vue"));
 const FilePane = defineAsyncComponent(() => import("./files/FilePane.vue"));
 const PictureDialog = defineAsyncComponent(() => import("./files/PictureDialog.vue"));
@@ -85,6 +86,11 @@ const createdTexts = shallowRef<readonly string[]>([]);
 const wantedCard = shallowRef<{ readonly project: number; readonly number: number; readonly comment?: number | null; readonly isToAnswer?: boolean; readonly isLast: () => boolean } | null>(null);
 const wantedRestore = shallowRef<{ readonly id: number } | null>(null);
 const isSearching = ref(false);
+const shownCategories = shallowRef<{ readonly project: number; readonly isFromBot: boolean } | null>(null);
+const openedCategories = computed(() => {
+  const view = shownCategories.value && categoriesOf(shownCategories.value.project);
+  return view && { view, isFromBot: shownCategories.value?.isFromBot === true };
+});
 const searchedProject = ref<number | null>(null);
 const onApple = isApple(navigator);
 const seenRooms = ref(0);
@@ -100,6 +106,8 @@ const requestsOfRooms = roomRequests(ask);
 
 const known = computed<TeamView | null>((previous) => (state.value?.team?.kind === "ready" ? state.value.team : (previous ?? null)));
 const projects = computed(() => known.value?.projects ?? []);
+const categories = computed(() => known.value?.categories ?? []);
+const categoriesOf = (id: number) => categories.value.find((one) => one.project === id) ?? null;
 const bots = computed(() => known.value?.bots ?? []);
 const rooms = computed<readonly RoomView[]>((previous) => state.value?.rooms ?? previous ?? []);
 const newRooms = computed(() => (seenRooms.value >= 0 ? rooms.value.filter((room) => isNew(room, localStorage)) : []));
@@ -132,6 +140,7 @@ const linesOfBots = computed(() => Map.groupBy(inboxLines.value, ({ line }) => l
 const callsAtLimit = computed((before?: ReadonlyMap<number, string>) => keepSame(before, known.value ? limitCalls(known.value, noon.value) : new Map()));
 const rowOfBots = computed<ReadonlyMap<number, BotRow>>(() => new Map(bots.value.map((bot) => [bot.id, botRow(bot, { agent: rowAt(bot.address), lines: linesOfBots.value.get(bot.id) ?? [], areAgentsLive: areAgentsLive.value, now: now.value, limit: known.value && limitOfBot(known.value.queue, bot.id) })])));
 const waits = computed(() => state.value?.inbox?.lines.filter(asksUser).length ?? 0);
+const waitsOfBots = computed(() => new Map([...Map.groupBy((state.value?.inbox?.lines ?? []).filter(asksUser), ({ bot }) => bot)].map(([bot, lines]) => [bot, lines.length])));
 const marksOfProject = (id: number) => {
   const marks = marksOf(id, state.value?.inbox ?? null, bots.value, newRooms.value);
   return { ...marks, hasNew: marks.hasNew || bots.value.some((bot) => bot.project === id && bot.unseenAnswer !== null) };
@@ -257,6 +266,11 @@ function openPage(page: PageKind): void {
 function openForm(form: FormKind, ofForm: number | null = form === "bot" || form === "room" ? project.value : null): void {
   if (!forms.value.some((one) => one.form === form && one.project === ofForm)) forms.value = [...forms.value, { form, project: ofForm }];
   goTo({ kind: "form", form, project: ofForm });
+}
+
+function openNew(chosen: FormKind | "category"): void {
+  if (chosen !== "category") return openForm(chosen);
+  if (project.value !== null) shownCategories.value = { project: project.value, isFromBot: false };
 }
 
 const isFormShown = (one: { readonly form: FormKind; readonly project: number | null }) => middle.value.kind === "form" && middle.value.form === one.form && middle.value.project === one.project;
@@ -544,9 +558,9 @@ onUnmounted(() => {
       <div class="top">
         <button type="button" class="round" :aria-label="isSmall ? 'Open the list' : 'Close the list'" :title="isSmall ? 'Open the list' : 'Close the list'" :aria-expanded="!isSmall" @click="toggleList"><Icon name="list" /></button>
         <button type="button" class="seek" :disabled="!projects.length" aria-label="Search" :title="shortcutText(onApple)" @click="openSearch"><Icon name="search" /><span>Search</span><kbd>{{ shortcutName(onApple) }}</kbd></button>
-        <MenuButton v-if="state" button-class="round" label="New" :items="newForms" :chosen="null" @choose="(form) => openForm(form as FormKind)"><Icon name="plus" /></MenuButton>
+        <MenuButton v-if="state" button-class="round" label="New" :items="newForms" :chosen="null" @choose="(chosen) => openNew(chosen as FormKind | 'category')"><Icon name="plus" /></MenuButton>
       </div>
-      <BotList v-if="state" :projects="projects" :rooms="rooms" :bots="bots" :row-of="rowOfBots" :marks-of="marksOfProject" :new-rooms="newRoomIds" :chosen="opened" :page="shownPage" :is-covered="middle.kind !== 'conversation'" :waits="waits" :now="noon" :others="attentionText(otherRows)" :is-closed="isSmall" :has-team="state.team !== null" @open="openFromList" @page="openPage" />
+      <BotList v-if="state" :projects="projects" :categories="categories" :waits-of="waitsOfBots" :rooms="rooms" :bots="bots" :row-of="rowOfBots" :marks-of="marksOfProject" :new-rooms="newRoomIds" :chosen="opened" :page="shownPage" :is-covered="middle.kind !== 'conversation'" :waits="waits" :now="noon" :others="attentionText(otherRows)" :is-closed="isSmall" :has-team="state.team !== null" @open="openFromList" @page="openPage" />
       <div v-else class="rows bonesOfRows">
         <p class="hidden" role="status">{{ connection === "connecting" ? "Reading the bots…" : "" }}</p>
         <template v-if="connection !== 'refused'"><span v-for="row in 5" :key="row" /></template>
@@ -611,7 +625,7 @@ onUnmounted(() => {
     </main>
     <aside v-if="shownSide === 'profile'" class="profile" :aria-label="`Profile of ${openedName}`">
       <div class="atEnd"><button type="button" class="round" aria-label="Close the profile" title="Close the profile" @click="closeProfile"><Icon name="close" /></button></div>
-      <BotProfile v-if="openedBot" @choose="chooseConversation" :mark="state?.board ?? null" :is-connected="isConnected" :key="openedBot.id" :bot="openedBot" :project="projectNamed(openedBot.project)?.name ?? ''" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
+      <BotProfile v-if="openedBot" :categories="categoriesOf(openedBot.project)" @categories="shownCategories = { project: openedBot.project, isFromBot: true }" @choose="chooseConversation" :mark="state?.board ?? null" :is-connected="isConnected" :key="openedBot.id" :bot="openedBot" :project="projectNamed(openedBot.project)?.name ?? ''" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
       <RoomProfile v-else-if="openedRoom" :key="openedRoom.id" :room="openedRoom" :bots="bots" :requests="requestsOfRooms" />
     </aside>
     <FilePane v-if="shownSide === 'file' && openedFile" :key="openedFile.id" :opened="openedFile" @again="files.readAgain" @close="closeFile" />
@@ -619,6 +633,7 @@ onUnmounted(() => {
   </div>
   <SpokenItems :inbox="state?.inbox ?? null" :team="readyTeam" />
   <PictureDialog v-if="openedPicture" :opened="openedPicture" @close="closePicture" @turn="files.turn" />
+  <CategoriesDialog v-if="openedCategories" :key="openedCategories.view.project" :view="openedCategories.view" :project="projectNamed(openedCategories.view.project)?.name ?? ''" :bots="bots.filter((bot) => bot.project === openedCategories?.view.project)" :is-from-bot="openedCategories.isFromBot" :is-connected="isConnected" :ask="ask" @close="shownCategories = null" />
   <SearchDialog v-if="isSearching" v-model:project="searchedProject" :projects="projects" :ask="ask" :shortcut="shortcutText(onApple)" @open="openResult" @close="isSearching = false" />
   <TeamQuestion v-if="known" :team="known" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
 </template>
