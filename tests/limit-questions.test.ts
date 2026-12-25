@@ -116,6 +116,18 @@ test("a key during the last reading holds the close", async (context) => {
   assert.deepEqual(world.terminals.closed, []);
 });
 
+test("a server that stops during the last reading saves and closes nothing", async (context) => {
+  const { world, until } = await asking(context);
+  await advanceTo(world, until + 3 * minute - second);
+  let hasStopped = false;
+  world.during.read = () => {
+    hasStopped = true;
+    world.limitQuestions().stop();
+  };
+  await advanceTo(world, closesAt(until));
+  assert.deepEqual([hasStopped, world.terminals.closed, world.rows("select limit_closing from delivery")], [true, [], [[null]]]);
+});
+
 test("without an hour, the question is never closed", async (context) => {
   const { world } = await asking(context, [1], null);
   await world.advance(2 * hour);
