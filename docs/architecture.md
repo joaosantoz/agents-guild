@@ -689,7 +689,7 @@ Droid and Devin: not tested. [Gate G2](plan.md#g2-messages-survive-a-stop-of-the
 
 ### Work in the background
 
-Claude Code can end its turn and leave a command or a subagent running. The state of each bot says which of this work is open, with its kind, its name and when it began, or says that it isn't known. The page receives the 20 oldest and the total. It doesn't receive the time that passed, which would change the state every second. 
+Claude Code can end its turn and leave a command or a subagent running. The state of each bot says which of this work is open, with its kind, its name and when it began, or says that it isn't known. The page receives the 20 oldest and the total. It doesn't receive the time that passed, which would change the state every second.
 While a command or a subagent runs in the background, `hc` shows Claude Code 2.1.358 as `working`, and as `done` when it ends. The page shows the same. The queue and the rooms can't wait for that, because a bot that leaves a server running would never receive another message. They treat the bot as stopped when all of this is true:
 
 - `hc` says `working`, and the list of open work is known and isn't empty.
