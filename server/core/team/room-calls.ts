@@ -30,8 +30,10 @@ export function callsOf({ author, text, depth, members, lastWriter }: NewRoomMes
 export const depthOfAnswer = (depthsOfCalls: readonly number[]): number => Math.max(...depthsOfCalls) + 1;
 
 // Without a message of the user or of a bot, the app can't know the chain, and it must not begin the count again.
+export const isChainKnown = (beginning: TurnBeginning | null): beginning is TurnBeginning => beginning !== null && (beginning.author !== "app" || beginning.isOfRun || beginning.answerDepth !== null);
+
 export function depthInTurn(beginning: TurnBeginning | null): number {
-  if (beginning === null || (beginning.author === "app" && !beginning.isOfRun && beginning.answerDepth === null)) return deepestAnswer;
+  if (!isChainKnown(beginning)) return deepestAnswer;
   return beginning.answerDepth ?? depthOfAnswer([beginning.depth]);
 }
 

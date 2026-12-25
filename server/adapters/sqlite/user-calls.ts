@@ -12,7 +12,7 @@ const openCalls = {
 
 export type UserCalls = {
   readonly isUserName: UserRules["isUserName"];
-  readonly save: (bot: number, text: string, source: CallSource, nowMilliseconds: number) => void;
+  readonly save: (bot: number, text: string, source: CallSource, nowMilliseconds: number) => boolean;
   readonly closeAnswer: (bot: number, answer: string, sinceMilliseconds: number, nowMilliseconds: number) => void;
   readonly close: (from: keyof typeof openCalls, id: number, nowMilliseconds: number) => void;
 };
@@ -30,11 +30,12 @@ export function createUserCalls(database: DatabaseSync, { isUserName, callIn }: 
     save: (bot, text, source, nowMilliseconds) => {
       const names = database.prepare("select name from bot where removed_ms is null and project = (select project from bot where id = ?)").all(bot).map(({ name }) => String(name));
       const paragraph = callIn(text, names);
-      if (paragraph === null) return;
+      if (paragraph === null) return false;
       const { delivery = null, later = null, cardChange = null, message = null }: { readonly [Key in "delivery" | "later" | "cardChange" | "message"]?: number | null } = source;
       const turn = "turn" in source ? source.turn : delivery;
-      if (later === null && turn !== null && wasAskedIn(turn, bot, paragraph)) return;
+      if (later === null && turn !== null && wasAskedIn(turn, bot, paragraph)) return true;
       database.prepare("insert into user_call (project, bot, delivery, later, card_change, message, paragraph, created_ms) select project, id, ?, ?, ?, ?, ?, ? from bot where id = ?").run(delivery, later, cardChange, message, paragraph, nowMilliseconds, bot);
+      return true;
     },
 
     closeAnswer: (bot, answer, sinceMilliseconds, nowMilliseconds) =>
