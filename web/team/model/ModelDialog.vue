@@ -50,7 +50,12 @@ watch(canChange, (isPossible) => {
   if (isPossible && options.value === "reading") void read();
 }, { immediate: true });
 
+// The second press of the same gesture, or a key that is held, can't accept a work that the first one just showed.
+const sameGesture = 500;
+let lookedAt = -Infinity;
+
 function look(): void {
+  lookedAt = performance.now();
   haveWorksChanged.value = true;
   seen.value = bot.background;
 }
@@ -61,6 +66,10 @@ function acceptedOf(kind: AcceptedBackground["kind"]): AcceptedBackground {
 
 async function change(kind: AcceptedBackground["kind"]): Promise<void> {
   if (isSending.value || verdict.value !== "another") return;
+  if (kind !== "wait" && performance.now() - lookedAt < sameGesture) {
+    lookedAt = performance.now();
+    return;
+  }
   haveWorksChanged.value = false;
   problem.value = "";
   if (kind !== "wait" && hasUnseenWork(seen.value, bot.background)) return look();
