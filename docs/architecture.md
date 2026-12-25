@@ -2343,7 +2343,7 @@ The report has how many of each kind enter, what changes, what the file says tha
 **The import makes up what the database requires and the file doesn't have:**
 
 - A line `created` for a card whose history doesn't begin with one, and a move to its column when the last move of the history doesn't end there. The author of both is the app, and the reason is `imported`.
-- An ended session for each bot that received a message, because a delivery that arrived needs one. It has no conversation and `was_ready` is 0, so it doesn't take from the user [the choice of an old conversation](#an-old-conversation-of-a-bot).
+- An ended session for each bot that received a message, because a delivery that arrived needs one. It has no conversation, so it doesn't count as a use of the bot. If the folder of the bot has old conversations, the bot isn't turned on until the user [chooses one of them or a new one](#an-old-conversation-of-a-bot).
 
 The history shows the waits and the Check as saved by the user, on the newest date of the card, because the file doesn't say who made them. No date comes from the clock, so the same file gives the same rows. Only the id of the team is another one.
 

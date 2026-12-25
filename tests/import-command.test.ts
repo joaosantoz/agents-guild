@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
 import { spawn } from "node-pty";
 import { countsOf } from "../server/adapters/sqlite/rows.ts";
@@ -185,4 +186,35 @@ test("after the import and two starts of the server, no bot opened, no message l
     assert.equal(await stop("SIGTERM"), 0);
     assert.deepEqual(read(), before, `start ${time}`);
   }
+});
+
+test("an imported bot isn't turned on without a choice, and opens the old conversation that the user chose", async (context) => {
+  const place = placeOf(context);
+  const session = fakeSession(context);
+  const home = `${place.folder}/home`;
+  const folder = `${place.folder}/bots/maple`;
+  const conversation = randomUUID();
+  const projects = `${home}/.claude/projects/${folder.replaceAll(/[^a-zA-Z0-9]/g, "-")}`;
+  [projects, ...["maple", "biscuit", "spoon"].map((name) => `${place.folder}/bots/${name}`)].forEach((path) => mkdirSync(path, { recursive: true }));
+  writeFileSync(`${projects}/${conversation}.jsonl`, `${JSON.stringify({ type: "user", uuid: randomUUID(), cwd: folder, timestamp: at(1), message: { role: "user", content: "Water the roses" } })}\n`);
+  writeFileSync(place.file, JSON.stringify(withFolders(place)));
+  await (await asked(context, place)).answer("import\r");
+
+  const inHome = { ...session, options: { ...session.options, environment: { ...session.options.environment, HOME: home } } };
+  const { origin, token, states } = await run(context, inHome, { agents: { claude: [`${session.folder}/claude`] }, team: { folder: place.team } });
+  await until(() => states.at(-1)?.terminals === "connected");
+  const start = async (body: object) => {
+    const response = await fetch(`${origin}/api/team/bots/1/start`, { method: "POST", headers: { Origin: origin, Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const text = await response.text();
+    return { status: response.status, code: text === "" ? null : JSON.parse(text).error?.code };
+  };
+  assert.deepEqual(await start({}), { status: 409, code: "conversation_not_chosen" });
+  assert.deepEqual(rowsIn(place.database, "select conversation from session where bot = 1"), [[null]]);
+  const chosen = await start({ conversation, isConfirmed: true });
+  assert.ok(chosen.status < 300, JSON.stringify(chosen));
+  assert.deepEqual(rowsIn(place.database, "select conversation, is_chosen from session where bot = 1 order by id"), [[null, 0], [conversation, 1]]);
+  const events = () => (existsSync(`${session.folder}/events`) ? readFileSync(`${session.folder}/events`, "utf8") : "");
+  await until(() => events().includes('"created"'));
+  assert.equal(events().split('"created"').length, 2);
+  assert.ok(events().includes(`"--resume","${conversation}"`), events());
 });
