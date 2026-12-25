@@ -32,8 +32,8 @@ async function waitForPrograms(folder: string): Promise<void> {
   await expect.poll(() => programsOf(folder).filter(isRunning), { message: "programs that the server started and are still running", timeout: 10_000 }).toEqual([]);
 }
 
-async function launch(folder: string, port: number) {
-  writeFileSync(`${folder}/config.json`, JSON.stringify({ port, hc: `${folder}/hc`, agents: { claude: [`${folder}/claude`] }, team: { folder: `${folder}/team`, user: "zoe" } }));
+async function launch(folder: string, port: number, claudeOptions: readonly string[]) {
+  writeFileSync(`${folder}/config.json`, JSON.stringify({ port, hc: `${folder}/hc`, agents: { claude: [`${folder}/claude`, ...claudeOptions] }, team: { folder: `${folder}/team`, user: "zoe" } }));
   const environment = { PATH: process.env.PATH, HOME: `${folder}/home`, FAKE_HC_FOLDER: folder, PROGRAMS_FILE: `${folder}/programs` };
   const options = ["--import", new URL("fakes/children.ts", import.meta.url).href, fileURLToPath(new URL("../server/main.ts", import.meta.url)), `${folder}/config.json`];
   const child = spawn(process.execPath, options, { env: environment, stdio: ["ignore", "pipe", "pipe"] });
@@ -61,11 +61,11 @@ async function launch(folder: string, port: number) {
 }
 
 // Another program can take the port between the moment it is chosen and the moment the server opens it.
-export async function startServer(folder: string, choosePort: () => Promise<number> = freePort, attempts = 3): ReturnType<typeof launch> {
+export async function startServer(folder: string, choosePort: () => Promise<number> = freePort, attempts = 3, claudeOptions: readonly string[] = []): ReturnType<typeof launch> {
   const port = await choosePort();
-  return launch(folder, port).catch((error: Error) => {
+  return launch(folder, port, claudeOptions).catch((error: Error) => {
     if (attempts === 1 || !error.message.includes(`port: ${port} is in use`)) throw error;
-    return startServer(folder, choosePort, attempts - 1);
+    return startServer(folder, choosePort, attempts - 1, claudeOptions);
   });
 }
 
@@ -181,12 +181,14 @@ export function makeFolder(): string {
 
 export type Team = ReturnType<typeof teamOf>;
 
-export const test = base.extend<{ readonly team: Team }>({
-  team: async ({ page }, use, testInfo) => {
+export const test = base.extend<{ readonly team: Team; readonly claudeOptions: readonly string[] }>({
+  // What the command of claude in the configuration has after its name.
+  claudeOptions: [[], { option: true }],
+  team: async ({ page, claudeOptions }, use, testInfo) => {
     const folder = makeFolder();
     const problems: string[] = [];
     page.on("pageerror", ({ message }) => problems.push(message));
-    const server = await startServer(folder);
+    const server = await startServer(folder, freePort, 3, claudeOptions);
     await use(teamOf(page, folder, server.url));
     // The page still reads while the server stops, and a route that a test changed would fail the test without an answer.
     await page.unrouteAll({ behavior: "ignoreErrors" });

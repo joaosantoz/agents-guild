@@ -48,8 +48,8 @@ const problems: Readonly<Record<BotProblem["kind"], string>> = {
 
 const instructions: Readonly<Record<NewBotAnswer["instructions"], string | null>> = {
   written: null,
-  kept: "Its folder already had instructions, and the app didn't change them. The bot may not know the command that writes to the others.",
-  failed: "The app couldn't write its instructions in the folder. The bot doesn't know the command that writes to the others.",
+  kept: "Its folder already had instructions, and the app didn't change them.",
+  failed: "The app couldn't write its instructions in the folder.",
 };
 
 export const instructionsText = (name: string, result: NewBotAnswer["instructions"]): string | null => instructions[result] && `${name} was created. ${instructions[result]}`;

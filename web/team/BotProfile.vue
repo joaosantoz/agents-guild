@@ -14,6 +14,7 @@ import { needsChoice } from "../old/text.ts";
 import { useTeamActions } from "./actions.ts";
 import { shownWork } from "./background.ts";
 import BoardPermissions from "./BoardPermissions.vue";
+import CommandRow from "./CommandRow.vue";
 import DetailsDialog from "./DetailsDialog.vue";
 import ModelRow from "./model/ModelRow.vue";
 import { changeBot } from "./requests.ts";
@@ -84,6 +85,7 @@ async function turnOn(): Promise<void> {
     <ModelRow :bot="bot" :row="agent" :now="now" :ask="ask" />
     <div><dt>Folder</dt><dd>{{ bot.folder }}</dd></div>
     <div><dt>Project</dt><dd>{{ project }}</dd></div>
+    <CommandRow :bot="bot" />
   </dl>
   <template v-if="categories">
     <h3>In the list</h3>
