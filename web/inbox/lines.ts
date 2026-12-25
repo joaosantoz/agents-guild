@@ -13,6 +13,7 @@ import { agentName } from "../usage/names.ts";
 import { listedKeys } from "../board/wait-list.ts";
 import { endedWaitText } from "../board/wait-text.ts";
 import { askedText } from "../permissions/text.ts";
+import { stoppedByOf, turnedOffBy } from "../team/bot-orders.ts";
 import { botText, oldTerminalQuestion, type Tone } from "../team/text.ts";
 import { callAgainAfterWarning, closeCall, closeMessage, closeMessages, repeatAfterWarning } from "./requests.ts";
 
@@ -180,10 +181,12 @@ const choiceAfter: Readonly<Record<string, string>> = { "conversation not chosen
 
 function showOff(bot: BotView): Shown {
   const { reason } = botText(bot, null);
+  const turnOn = simple("Turn on", `Turn on ${bot.name}`, (ask) => changeBot(ask, bot.id, "start"));
+  const by = stoppedByOf(bot);
+  if (by) return { ...plain, state: turnedOffBy(by), tone: "review", text: by.reason, actions: [turnOn], ...conversationOf(bot.id) };
   const choice = bot.state.kind === "off" && bot.state.reason !== null ? choiceAfter[bot.state.reason] : undefined;
   if (choice) return { ...plain, state: "Turned off by the app", tone: "error", notes: reason ? [reason] : [], ...conversationOf(bot.id), placeText: choice };
-  const state = bot.state.kind === "off" && bot.state.reason === "stopped by a bot" ? "Turned off by another bot" : "Turned off by the app";
-  return { ...plain, state, tone: "error", notes: reason ? [reason] : [], actions: [simple("Turn on", `Turn on ${bot.name}`, (ask) => changeBot(ask, bot.id, "start"))], ...conversationOf(bot.id) };
+  return { ...plain, state: "Turned off by the app", tone: "error", notes: reason ? [reason] : [], actions: [turnOn], ...conversationOf(bot.id) };
 }
 
 function showOldTerminal({ address, createdAtMilliseconds }: Line<"oldTerminal">, bot: BotView): Shown {

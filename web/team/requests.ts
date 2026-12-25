@@ -1,6 +1,6 @@
 import type { EmptyBoxRequest, ReleasePairRequest, SendAgainRequest } from "../../contract/queue.ts";
 import type { ErrorAnswer } from "../../contract/requests.ts";
-import type { BotLookAnswer, BotLookRequest, CreatedAnswer, LeftOverTerminal, NewBotAnswer, NewBotRequest, NewProjectRequest } from "../../contract/team.ts";
+import type { BotLookAnswer, BotLookRequest, BotOrdersAnswer, CreatedAnswer, LeftOverTerminal, NewBotAnswer, NewBotRequest, NewProjectRequest } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 
 export type Refusal = { readonly code: string; readonly message: string; readonly address: string | null };
@@ -27,6 +27,15 @@ export const createProject = (ask: Ask, project: NewProjectRequest): Promise<Sen
 export const createBot = (ask: Ask, bot: NewBotRequest): Promise<Sent<NewBotAnswer>> => post(ask, "bots", bot, (response) => response.json() as Promise<NewBotAnswer>);
 
 export const changeBot = (ask: Ask, id: number, action: "start" | "stop" | "remove"): Promise<Sent<null>> => post(ask, `bots/${id}/${action}`, {}, nothing);
+
+export async function ordersOf(ask: Ask, bot: number): Promise<BotOrdersAnswer | null> {
+  try {
+    const response = await ask(`/api/team/bots/${bot}/orders`);
+    return response.ok ? ((await response.json()) as BotOrdersAnswer) : null;
+  } catch {
+    return null;
+  }
+}
 
 export const changeLook = (ask: Ask, id: number, look: BotLookRequest): Promise<Sent<BotLookAnswer>> => post(ask, `bots/${id}/look`, look, (response) => response.json() as Promise<BotLookAnswer>);
 

@@ -152,12 +152,13 @@ Work in the background ends with the terminal. The page lists it before the chan
 
 `Undo` returns to the model and effort of before, by the same rules. It isn't there when the app doesn't know the earlier model or doesn't have it in its list. Devin and Droid don't tell their model, so the page can't change it.
 
-### What a bot can do on the board
+### What a bot can do
 
-Every bot reads the [board](#board) of its project, creates cards and changes its own. In the profile of a bot, you can also allow two things. Only you can give them, and the page asks you to confirm first.
+Every bot reads the [board](#board) of its project, creates cards and changes its own. In the profile of a bot, you can also allow three things. Only you can give them, and the page asks you to confirm first.
 
 - `Manage the board`: the bot approves the ideas of other bots and changes any card of the project.
 - `Start cards`: the bot starts approved cards by itself. Each start spends tokens and runs the Check that you confirmed. The bot can have 8 open cards that it started and make 20 starts in 24 hours, and the profile shows how many it used. After 3 failures in a row, only you can start that card.
+- `Turn other bots on and off`: the bot turns off another bot of its project, also in the middle of its work, and has to say why. The conversation, the profile and the Inbox show who did it, when and why.
 
 To take `Start cards` back, unmark it. The cards that this bot started and that still wait are cancelled, and the ones that run go on.
 

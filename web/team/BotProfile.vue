@@ -13,6 +13,8 @@ import { useOldModels } from "../old/models.ts";
 import { needsChoice } from "../old/text.ts";
 import { useTeamActions } from "./actions.ts";
 import { shownWork } from "./background.ts";
+import { stoppedByOf, turnedOffAt } from "./bot-orders.ts";
+import BotOrders from "./BotOrders.vue";
 import BoardPermissions from "./BoardPermissions.vue";
 import CommandRow from "./CommandRow.vue";
 import DetailsDialog from "./DetailsDialog.vue";
@@ -21,7 +23,7 @@ import { changeBot } from "./requests.ts";
 import { canRemove, canTurnOff, canTurnOn } from "./text.ts";
 import WorkList from "./WorkList.vue";
 
-const { bot, row, areAgentsLive, now, ask } = defineProps<{ readonly bot: BotView; readonly project: string; readonly categories: ProjectCategoriesView | null; readonly mark: string | null; readonly row: BotRow; readonly agent: AgentRow | null; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly now: number; readonly ask: Ask }>();
+const { bot, bots, row, areAgentsLive, now, ask } = defineProps<{ readonly bot: BotView; readonly bots: readonly BotView[]; readonly project: string; readonly categories: ProjectCategoriesView | null; readonly mark: string | null; readonly row: BotRow; readonly agent: AgentRow | null; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly now: number; readonly ask: Ask }>();
 
 const emit = defineEmits<{ choose: []; categories: [] }>();
 
@@ -29,6 +31,7 @@ const { isSending, refusalOf, send, show, askToRemove } = useTeamActions();
 const looks = useLooks();
 const look = useLook(() => bot.id);
 const isEditing = ref(false);
+const stoppedBy = computed(() => stoppedByOf(bot));
 const work = computed(() => shownWork(bot, areAgentsLive, now));
 const isWithoutWork = computed(() => areAgentsLive && bot.state.kind !== "off" && bot.background.kind === "known" && !bot.background.total);
 const oldModels = useOldModels();
@@ -67,6 +70,7 @@ async function turnOn(): Promise<void> {
     <button v-if="canRemove(bot) && !isChangingModel" type="button" class="small" :disabled="isSending" :aria-label="`Remove ${bot.name}`" @click="askToRemove(bot)">Remove…</button>
   </div>
   <p v-if="refusal" class="problem" role="alert">{{ refusal.message }}</p>
+  <p v-if="stoppedBy" class="turnedOff">{{ turnedOffAt(stoppedBy, now) }}</p>
   <template v-if="bot.description">
     <h3>Job</h3>
     <p class="part">{{ bot.description }}</p>
@@ -91,7 +95,8 @@ async function turnOn(): Promise<void> {
     <h3>In the list</h3>
     <CategoryRow :bot="bot" :view="categories" :is-connected="isConnected" :ask="ask" @change="emit('categories')" />
   </template>
-  <BoardPermissions :bot="bot" :project="project" :mark="mark" :is-connected="isConnected" :now="now" :ask="ask" />
+  <BoardPermissions :bot="bot" :bots="bots" :project="project" :mark="mark" :is-connected="isConnected" :now="now" :ask="ask" />
+  <BotOrders :bot="bot" :is-connected="isConnected" :now="now" :ask="ask" />
   <!-- The styles of the profile never reach the dialog. -->
   <Teleport to="body">
     <DetailsDialog v-if="isEditing" :bot="bot" :ask="ask" @close="isEditing = false" />

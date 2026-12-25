@@ -24,6 +24,7 @@ import { useActive } from "../projects/active.ts";
 import { replyInConversation } from "../reply.ts";
 import type { SuggestedProject } from "../suggestions/model.ts";
 import { useTeamActions } from "../team/actions.ts";
+import { stoppedByOf } from "../team/bot-orders.ts";
 import LetterForm from "../team/LetterForm.vue";
 import ModelLine from "../team/model/ModelLine.vue";
 import { changeBot } from "../team/requests.ts";
@@ -80,7 +81,8 @@ const again = computed(() => {
 const stand = computed(() => {
   const own = standOf(bot, row, agent, now);
   if (isReadingFolder.value) return { ...own, canTurnOn: false };
-  if (!isChoosing.value) return own;
+  // The box above has the button.
+  if (!isChoosing.value) return stoppedByOf(bot) ? { ...own, canTurnOn: false } : own;
   if (isOff.value) return { ...own, text: "Off. Choose a conversation above.", time: null, canTurnOn: false };
   return areAgentsLive && isWorking.value ? { ...own, text: worksText(bot.name), time: null, isWork: false } : own;
 });
@@ -233,6 +235,13 @@ async function turnOn(): Promise<void> {
   if (refusal && needsChoice(refusal.code, bot)) void old.read();
 }
 
+// The box leaves with its button, so the focus goes on in the field.
+async function turnOnFromBox(): Promise<void> {
+  const isLast = lastChoice.hold();
+  await turnOn();
+  if (!refusalOf(`bot ${bot.id}`) && isLast() && isActive.value) letter.value?.focus();
+}
+
 const see = createSeen(ask, bot.id);
 watch(
   () => [bot.unseenAnswer?.atMilliseconds, isLooking.value, conversation.value?.entries] as const,
@@ -280,7 +289,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
             </div>
             <p v-else-if="isMissing" class="notice" role="status">This message isn't in the recent part of the conversation. Scroll up to look for it.</p>
           </template>
-          <ProblemBox v-if="!isChoosing || !isOff" :bot="bot" :rows="rows" :are-agents-live="areAgentsLive && !row.limit" :about-limit="row.aboutLimit ?? null" @open-terminal="(own) => emit('openTerminal', own)" />
+          <ProblemBox v-if="!isChoosing || !isOff" :bot="bot" :rows="rows" :are-agents-live="areAgentsLive && !row.limit" :about-limit="row.aboutLimit ?? null" :is-connected="isConnected" :now="now" @open-terminal="(own) => emit('openTerminal', own)" @turn-on="turnOnFromBox" />
           <PermissionBox ref="permission" :bot="bot" :now="now" :last-message-at="lastMessageAt" :is-connected="isConnected" :has-terminal="ownRow !== null" :ask="ask" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
           <ModelLine :bot="bot" :model="bot.model" :row="agent" :now="now" :ask="ask" is-only-urgent @ended="afterModel" />
           <WaitingMessages v-if="queue" :queue="queue" :waiting="parted.waiting" :bot="bot" :now="noon" :is-connected="isConnected" :is-paused="team.queue.pause !== null" :ask="ask" />

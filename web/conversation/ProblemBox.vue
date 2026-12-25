@@ -4,12 +4,13 @@ import type { BotView } from "../../contract/team.ts";
 import type { AgentRow } from "../agents/rows.ts";
 import { useTeamActions } from "../team/actions.ts";
 import { offText } from "../permissions/text.ts";
+import { stoppedByOf, turnedOffText } from "../team/bot-orders.ts";
 import { botText, isProblem } from "../team/text.ts";
 
-const { bot, rows, areAgentsLive } = defineProps<{ readonly bot: BotView; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly aboutLimit: string | null }>();
-const emit = defineEmits<{ openTerminal: [row: AgentRow] }>();
+const { bot, rows, areAgentsLive, isConnected, now } = defineProps<{ readonly bot: BotView; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly aboutLimit: string | null; readonly isConnected: boolean; readonly now: number }>();
+const emit = defineEmits<{ openTerminal: [row: AgentRow]; turnOn: [] }>();
 
-const { refusalOf } = useTeamActions();
+const { refusalOf, isSending } = useTeamActions();
 const rowAt = (address: string | null) => rows.find((row) => row.address === address) ?? null;
 const own = computed(() => rowAt(bot.address));
 const shown = computed(() => botText(bot, areAgentsLive ? own.value : null));
@@ -17,6 +18,7 @@ const refusal = computed(() => refusalOf(`bot ${bot.id}`) ?? refusalOf(`old term
 const isQuestion = computed(() => refusal.value === null && !isProblem(shown.value));
 const question = computed(() => (own.value?.situation === "needsYou" ? own.value.message : null));
 const off = computed(() => (bot.state.kind === "asking" || own.value?.situation === "needsYou" ? offText(bot.permissions, bot.agent) : null));
+const stoppedBy = computed(() => stoppedByOf(bot));
 const reason = computed(() => refusal.value?.message ?? shown.value.reason);
 const otherAddress = computed(() => refusal.value?.address ?? shown.value.address);
 const terminal = computed(() => (otherAddress.value === null ? own.value : rowAt(otherAddress.value)));
@@ -31,6 +33,14 @@ const terminal = computed(() => (otherAddress.value === null ? own.value : rowAt
       <p v-if="off" class="details">{{ off }}</p>
     </template>
     <button v-if="own" type="button" class="small toTerminal" @click="emit('openTerminal', own)">Open the terminal</button>
+  </div>
+  <div v-else-if="stoppedBy" class="needs stoppedBy" role="status">
+    <p class="who">{{ turnedOffText(bot.name, stoppedBy, now) }}</p>
+    <p class="why">{{ stoppedBy.reason }}</p>
+    <p v-if="refusal" class="problem" role="alert">{{ refusal.message }}</p>
+    <div class="actions">
+      <button type="button" class="small" :disabled="isSending || !isConnected" :aria-label="`Turn on ${bot.name}`" @click="emit('turnOn')">Turn on</button>
+    </div>
   </div>
   <div v-else-if="reason && !isQuestion" class="needs" role="alert">
     <p class="problem">{{ reason }}</p>

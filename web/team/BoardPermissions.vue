@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, reactive, ref, shallowRef, useId, watch } from "vue";
-import type { BotPermissionsAnswer } from "../../contract/board.ts";
+import type { BotPermissionsAnswer, StarterChangedAnswer } from "../../contract/board.ts";
 import type { BotView } from "../../contract/team.ts";
 import { failuresText, lostText, starterPoints, startsLines, takenBackText, takenBackUnseenText } from "../board/permissions.ts";
 import { boardRequests, type Sent } from "../board/requests.ts";
 import type { Ask } from "../connection.ts";
+import { operatorQuestion, operatorTakenBackText, operatorText } from "./bot-orders.ts";
 import ConfirmDialog from "./ConfirmDialog.vue";
 
-type Permission = "manager" | "starter";
+type Permission = "manager" | "starter" | "operator";
 
-const { bot, project, mark, isConnected, now, ask } = defineProps<{ readonly bot: BotView; readonly project: string; readonly mark: string | null; readonly isConnected: boolean; readonly now: number; readonly ask: Ask }>();
+const { bot, bots, project, mark, isConnected, now, ask } = defineProps<{ readonly bot: BotView; readonly bots: readonly BotView[]; readonly project: string; readonly mark: string | null; readonly isConnected: boolean; readonly now: number; readonly ask: Ask }>();
 
 const shortestWait = 5000;
 const longestWait = 60 * 60_000;
@@ -18,21 +19,23 @@ const id = useId();
 const requests = boardRequests(ask);
 const known = shallowRef<BotPermissionsAnswer | null>(null);
 const hasFailed = ref(false);
-const isSending = reactive({ manager: false, starter: false });
-const problems = reactive({ manager: "", starter: "" });
-const takenBack = ref("");
+const isSending = reactive({ manager: false, starter: false, operator: false });
+const problems = reactive({ manager: "", starter: "", operator: "" });
+const takenBack = reactive({ manager: "", starter: "", operator: "" });
 const asked = ref<Permission | null>(null);
-const boxes: Record<Permission, HTMLInputElement | null> = { manager: null, starter: null };
+const boxes: Record<Permission, HTMLInputElement | null> = { manager: null, starter: null, operator: null };
 
 const isLocked = computed(() => !isConnected || !known.value || bot.state.kind === "removing");
 const lines = computed(() => (known.value?.isStarter ? startsLines(known.value.starts, now) : []));
 const question = computed(() => {
   if (asked.value === "manager") return { title: `Let ${bot.name} manage the board?`, text: "It will be able to approve the ideas of other bots, and to change any card of the project.", points: [] };
   if (!asked.value || !known.value) return null;
+  if (asked.value === "operator") return operatorQuestion(bot.name, project);
   return { title: `Let ${bot.name} start cards?`, text: `It will be able to start approved cards of ${project} by itself. Each start spends tokens, and runs the Check that you confirmed.`, points: starterPoints(known.value.starts) };
 });
 
-const has = (permission: Permission): boolean => Boolean(permission === "manager" ? known.value?.isManager : known.value?.isStarter);
+const names = { manager: "isManager", starter: "isStarter", operator: "isOperator" } as const;
+const has = (permission: Permission): boolean => Boolean(known.value?.[names[permission]]);
 
 // Only the newest reading counts, and who waits for an older one receives the newest.
 let newest: Promise<void> = Promise.resolve();
@@ -53,17 +56,29 @@ function said(permission: Permission, isWanted: boolean, sent: Sent<unknown>): v
   if (sent.kind === "refused") problems[permission] = sent.message;
   if (sent.kind !== "noAnswer") return;
   if (has(permission) !== isWanted) problems[permission] = lostText;
-  else if (permission === "starter" && !isWanted) takenBack.value = takenBackUnseenText(known.value.starts);
+  else if (permission === "starter" && !isWanted) takenBack.starter = takenBackUnseenText(known.value.starts);
+  else if (permission === "operator" && !isWanted) takenBack.operator = operatorTakenBackText(bot.id, bots);
+}
+
+const setters = {
+  manager: (isWanted: boolean) => requests.setManager(bot.project, bot.id, isWanted),
+  starter: (isWanted: boolean) => requests.setStarter(bot.project, bot.id, isWanted),
+  operator: (isWanted: boolean) => requests.setOperator(bot.project, bot.id, isWanted),
+};
+
+function saidBack(permission: Permission, answer: StarterChangedAnswer | null): string {
+  if (permission === "operator") return operatorTakenBackText(bot.id, bots);
+  return permission === "starter" && answer ? takenBackText(answer) : "";
 }
 
 async function change(permission: Permission, isWanted: boolean): Promise<void> {
   if (isSending[permission]) return;
   isSending[permission] = true;
   problems[permission] = "";
-  if (permission === "starter") takenBack.value = "";
-  const sent = permission === "manager" ? await requests.setManager(bot.project, bot.id, isWanted) : await requests.setStarter(bot.project, bot.id, isWanted);
+  takenBack[permission] = "";
+  const sent = await setters[permission](isWanted);
   await read();
-  if (permission === "starter" && !isWanted && sent.kind === "done" && sent.answer) takenBack.value = takenBackText(sent.answer);
+  if (!isWanted && sent.kind === "done") takenBack[permission] = saidBack(permission, sent.answer);
   said(permission, isWanted, sent);
   isSending[permission] = false;
   await nextTick();
@@ -98,7 +113,7 @@ onUnmounted(() => clearTimeout(timer));
 </script>
 
 <template>
-  <h3 :id="`${id}-title`">On the board</h3>
+  <h3 :id="`${id}-title`">What it can do</h3>
   <div class="part boardPermissions" role="group" :aria-labelledby="`${id}-title`">
     <div>
       <label class="check">
@@ -120,9 +135,18 @@ onUnmounted(() => clearTimeout(timer));
         </template>
       </div>
       <p v-if="problems.starter" class="problem" role="alert">{{ problems.starter }}</p>
-      <div role="status"><p v-if="takenBack && known && !known.isStarter">{{ takenBack }}</p></div>
+      <div role="status"><p v-if="takenBack.starter && known && !known.isStarter">{{ takenBack.starter }}</p></div>
     </div>
-    <p v-if="hasFailed" class="problem" role="alert">It isn't known what {{ bot.name }} can do on the board. <button type="button" class="link" :disabled="!isConnected" @click="read">Try again</button></p>
+    <div>
+      <label class="check">
+        <input :ref="(element) => (boxes.operator = element as HTMLInputElement | null)" type="checkbox" :checked="has('operator')" :indeterminate="!known" :disabled="isLocked || isSending.operator" :aria-describedby="known ? `${id}-operator` : undefined" @change="press('operator', $event)" />
+        Turn other bots on and off
+      </label>
+      <p v-if="known" :id="`${id}-operator`" class="details">{{ operatorText(known.isOperator, project) }}</p>
+      <p v-if="problems.operator" class="problem" role="alert">{{ problems.operator }}</p>
+      <div role="status"><p v-if="takenBack.operator && known && !known.isOperator">{{ takenBack.operator }}</p></div>
+    </div>
+    <p v-if="hasFailed" class="problem" role="alert">It isn't known what {{ bot.name }} can do. <button type="button" class="link" :disabled="!isConnected" @click="read">Try again</button></p>
   </div>
   <!-- The styles of the profile never reach the dialog. -->
   <Teleport to="body">
