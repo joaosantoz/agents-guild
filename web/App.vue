@@ -76,6 +76,7 @@ const rows = computed(() => rowsOf(state.value?.agents ?? [], received.value, no
 const remote = computed(() => rows.value.filter(({ isRemote }) => isRemote));
 const local = computed(() => rows.value.filter(({ isRemote }) => !isRemote));
 const localAttention = computed(() => attentionText(local.value));
+const areAgentsLive = computed(() => connection.value === "connected" && state.value?.terminals === "connected");
 const attention = computed(() => attentionText(rows.value));
 const ownInbox = computed(() => inboxOf(state.value?.inbox ?? null, bots.value, project.value));
 const waitingInChats = computed(() => waitingText(ownInbox.value, "chats"));
@@ -261,7 +262,7 @@ onUnmounted(() => {
     <button type="button" :aria-pressed="tab === 'rooms'" @click="choose('rooms')">Rooms<span v-if="waitingInRooms" class="waiting needsYou"> {{ waitingInRooms }}</span><span v-if="hasNewInRooms" class="attention"> new</span></button>
   </nav>
   <main v-if="state">
-    <InboxSection v-if="state.team" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAt" />
+    <InboxSection v-if="state.team" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAt" />
     <div v-if="hasOpenedRooms && state.team" v-show="tab === 'rooms'">
       <KeepAlive>
         <RoomsSection :key="project ?? 0" :team="state.team" :project="project" :rooms="state.rooms" :mark="state.board" :is-shown="tab === 'rooms'" :wanted="wantedRoomHere" :ask="ask" @seen="seenRooms += 1" @open-card="openCard" />
@@ -271,7 +272,7 @@ onUnmounted(() => {
       <TaskForm v-if="isTaskOpen" :ask="ask" :workspaces="state.workspaces" :now="now" @close="isTaskOpen = false" />
       <section v-if="state.coder.kind !== 'off'">
         <h2>Workspaces</h2>
-        <WorkspaceList v-if="state.workspaces.length" :workspaces="state.workspaces" :agents="state.agents" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :ask="ask" />
+        <WorkspaceList v-if="state.workspaces.length" :workspaces="state.workspaces" :agents="state.agents" :are-agents-live="areAgentsLive" :ask="ask" />
         <p v-else-if="state.coder.kind === 'checking'" class="empty">Asking Coder…</p>
         <p v-else-if="state.coder.kind === 'ready'" class="empty">No workspaces.</p>
         <p v-else class="empty">Unknown while Coder doesn't answer.</p>

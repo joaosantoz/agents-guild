@@ -3,15 +3,16 @@ import test from "node:test";
 import type { AgentView } from "../contract/state.ts";
 import type { BotProblem, BotState, BotView } from "../contract/team.ts";
 import { rowsOf } from "../web/agents/rows.ts";
-import { changeBot, closeLeftOver, createBot, saveDetails } from "../web/team/requests.ts";
-import { botText, botWarning, canRemove, canTurnOff, canTurnOn, instructionsText, interruptionText } from "../web/team/text.ts";
+import { changeBot, closeLeftOver, closeOldTerminal, createBot, saveDetails } from "../web/team/requests.ts";
+import { openTerminals, stillRefused, type Refused } from "../web/team/refused.ts";
+import { botText, botWarning, canRemove, canTurnOff, canTurnOn, instructionsText, interruptionText, oldTerminalQuestion } from "../web/team/text.ts";
 
 const now = 100_000_000;
 const agent: AgentView = {
   address: "t1", createdAtMilliseconds: now, machine: null, isReachable: true, agent: "claude", title: "Example", hasReportedStatus: true, status: "working", blockedKind: null, statusMessage: null,
   statusChangedAtMilliseconds: now, noMessageBoxBecause: null, heldBecause: null, turn: 1, turnSeenInHerdr: 1, location: null, repository: null, branch: null,
 };
-const bot = (state: BotState): BotView => ({ id: 1, project: 1, name: "ant", agent: "claude", folder: "/work/ant", description: "", state, address: "t1", background: { kind: "notKnown" } });
+const bot = (state: BotState): BotView => ({ id: 1, project: 1, name: "ant", agent: "claude", folder: "/work/ant", description: "", state, address: "t1", background: { kind: "notKnown" }, oldTerminal: null });
 const rowOf = (changes: Partial<AgentView>) => rowsOf([{ ...agent, ...changes }], new Map(), now + 10_000)[0] ?? assert.fail();
 const shown = (state: BotState, row: ReturnType<typeof rowOf> | null = null) => {
   const { text, reason, address } = botText(bot(state), row);
@@ -50,6 +51,7 @@ test("each problem says what happened, and where the other terminal is", () => {
     [{ kind: "terminalsUnavailable" }, /didn't answer/],
     [{ kind: "unexpected" }, /failed in the server/],
     [{ kind: "agentInFolder", address: "t7" }, /Another agent is open in its folder/],
+    [{ kind: "oldTerminal", address: "t7" }, /old terminal is still open/],
     [{ kind: "nameInUse", address: "t7" }, /has the name/],
   ];
   cases.forEach(([problem, reason]) => {
@@ -74,6 +76,35 @@ test("the confirmation says if an agent will be interrupted, or that the app doe
   assert.match(String(interruptionText(rowOf({ status: "idle" }), false)), /doesn't know/);
   assert.equal(interruptionText(rowOf({ status: "idle" }), true), null);
   assert.equal(interruptionText(null, true), null);
+});
+
+test("the question about an old terminal names the bot, the terminal and a turn, and says what happens next", () => {
+  const { title, text } = oldTerminalQuestion(bot({ kind: "stuck", problem: { kind: "oldTerminal", address: "t7" } }), "t7");
+  assert.match(title, /old terminal of ant/);
+  assert.match(text, /terminal t7 .*turn may still be running.*ant turns on by itself/);
+  assert.match(oldTerminalQuestion(bot({ kind: "off", reason: null }), "t7").text, /ant stays off/);
+});
+
+const refused = (address: string | null): Refused => ({ key: "bot 1", refusal: { code: "agent_in_folder", message: "Example.", address }, wasOpen: false });
+const lastOf = (address: string | null, seen: readonly (readonly [readonly string[], boolean])[]) => seen.reduce<Refused | null>((last, [open, areLive]) => last && stillRefused(last, new Set(open), areLive), refused(address));
+
+test("a refusal leaves when its terminal closes, and only then", () => {
+  assert.equal(lastOf("t7", [[["t7"], true], [[], true]]), null);
+  assert.ok(lastOf("t7", [[["t7"], true], [["t7", "t8"], true]]));
+  assert.ok(lastOf("t7", [[[], true], [[], true]]), "a terminal that the page never saw");
+  assert.ok(lastOf("t7", [[["t7"], true], [[], false]]), "the terminals aren't known");
+  assert.equal(lastOf("t7", [[["t7"], true], [[], false], [[], true]]), null);
+  assert.ok(lastOf(null, [[["t7"], true], [[], true]]));
+});
+
+test("a refusal that didn't change is the same one, so the page doesn't look again", () => {
+  const seen = { ...refused("t7"), wasOpen: true };
+  assert.equal(stillRefused(seen, new Set(["t7"]), true), seen);
+});
+
+test("the open terminals are the ones of the agents and the old ones of the bots", () => {
+  const old = { ...bot({ kind: "ready" }), oldTerminal: { address: "t7", createdAtMilliseconds: 1, restoredAtMilliseconds: 2 } };
+  assert.deepEqual([...openTerminals([rowOf({})], [old, bot({ kind: "ready" })])], [rowOf({}).address, "t7"]);
 });
 
 test("the page says when the instructions of a new bot weren't written", () => {
@@ -105,6 +136,12 @@ test("a request says what the server refused, and a lost answer asks to look fir
   assert.deepEqual(asked, [["/api/team/bots/1/start", {}], ["/api/team/bots/1/stop", {}], ["/api/team/left-over/close", { address: "t2", createdAtMilliseconds: 5 }]]);
   const request = { project: 1, name: "ant", agent: "claude", folder: "/work/ant", description: "", reusesFolder: false };
   assert.deepEqual(await createBot(ask, request), { kind: "done", answer: { id: 3, instructions: "kept" } });
+});
+
+test("the request to close an old terminal has the bot and the terminal that the user saw", async () => {
+  const { ask, asked } = server(empty());
+  await closeOldTerminal(ask, 4, { address: "t7", createdAtMilliseconds: 5 });
+  assert.deepEqual(asked, [["/api/team/bots/4/close-old-terminal", { address: "t7", createdAtMilliseconds: 5 }]]);
 });
 
 test("only what changed in the details is sent, and a refused name leaves the description", async () => {

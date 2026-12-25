@@ -3,7 +3,7 @@ import type { RestoreView } from "./restores.ts";
 
 export type BotProblem =
   | { readonly kind: "folderMissing" | "conversationUnreadable" | "notOpened" | "agentNotConfigured" | "notOurTerminal" | "terminalsUnavailable" | "unexpected" }
-  | { readonly kind: "agentInFolder" | "nameInUse"; readonly address: string };
+  | { readonly kind: "agentInFolder" | "nameInUse" | "oldTerminal"; readonly address: string };
 
 export type BotState =
   | { readonly kind: "off"; readonly reason: "terminal closed" | "opened too often" | null }
@@ -24,7 +24,10 @@ export type BotView = {
   readonly state: BotState;
   readonly address: string | null;
   readonly background: BackgroundView;
+  readonly oldTerminal: OldTerminalView | null;
 };
+
+export type OldTerminalView = LeftOverTerminal & { readonly restoredAtMilliseconds: number };
 
 export type LeftOverTerminal = { readonly address: string; readonly createdAtMilliseconds: number };
 

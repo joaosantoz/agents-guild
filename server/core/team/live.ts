@@ -21,7 +21,7 @@ export type LiveTeamOptions = {
   readonly after: (milliseconds: number, run: () => void) => () => void;
 };
 
-export type LiveBot = Pick<Bot, "id" | "project" | "name" | "agent" | "folder" | "description"> & { readonly state: BotState; readonly address: string | null; readonly background: BackgroundView };
+export type LiveBot = Pick<Bot, "id" | "project" | "name" | "agent" | "folder" | "description"> & { readonly state: BotState; readonly address: string | null; readonly background: BackgroundView; readonly oldTerminal: (LeftOver & { readonly restoredAtMilliseconds: number }) | null };
 
 export type LeftOver = { readonly address: string; readonly createdAtMilliseconds: number };
 
@@ -34,6 +34,7 @@ export type LiveTeam = Pick<Sessions, "turnOn" | "turnOff" | "remove"> & {
   readonly rename: Store["renameBot"];
   readonly describe: Store["describeBot"];
   readonly closeLeftOver: (terminal: LeftOver) => Promise<"closed" | "notLeftOver">;
+  readonly closeOldTerminal: (bot: number, terminal: LeftOver) => Promise<"closed" | "notOldTerminal" | "notFound">;
   readonly start: () => void;
   readonly stop: () => void;
 };
@@ -80,10 +81,15 @@ export function createLiveTeam({ store, sessionStore, sessions, background, crea
 
   const changingBot = <Value>(action: (id: number) => Promise<Value>) => tellingLater((id: number) => action(id).finally(() => onBot?.(id)));
 
+  function oldTerminalOf(id: number): LiveBot["oldTerminal"] {
+    const old = sessions.oldTerminalOf(id, terminals());
+    return old && { address: formatAddress(old.terminal.session.address), createdAtMilliseconds: old.terminal.session.createdAtMilliseconds, restoredAtMilliseconds: old.restoredAtMilliseconds };
+  }
+
   function viewOf({ id, project, name, agent, folder, description }: Bot): readonly LiveBot[] {
     const terminal = terminalOf(id);
     const state = sessions.stateOf(id, terminal);
-    return state ? [{ id, project, name, agent, folder, description, state, address: terminal && formatAddress(terminal.session.address), background: background.viewOf(id, sessionStore.bot(id)?.session?.id ?? null) }] : [];
+    return state ? [{ id, project, name, agent, folder, description, state, address: terminal && formatAddress(terminal.session.address), background: background.viewOf(id, sessionStore.bot(id)?.session?.id ?? null), oldTerminal: oldTerminalOf(id) }] : [];
   }
 
   return {
@@ -101,6 +107,10 @@ export function createLiveTeam({ store, sessionStore, sessions, background, crea
       const address = parseAddress(text);
       return address ? sessions.closeLeftOver({ address, createdAtMilliseconds }) : "notLeftOver";
     }),
+    closeOldTerminal: (id, { address: text, createdAtMilliseconds }) => {
+      const address = parseAddress(text);
+      return address ? changingBot((bot) => sessions.closeOldTerminal(bot, { address, createdAtMilliseconds }))(id) : Promise.resolve("notOldTerminal");
+    },
     start: lookAtAll,
     stop: () => cancel?.(),
   };

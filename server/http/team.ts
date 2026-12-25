@@ -1,6 +1,6 @@
 import type { CreatedAnswer, NewBotAnswer, NewBotRequest, NewProjectRequest, RemovalAnswer, TeamState } from "../../contract/team.ts";
 import type { EmptyBoxRequest, NewMessageRequest, ReleasePairRequest, SavedMessageAnswer, SendAgainAnswer, SendAgainRequest } from "../../contract/queue.ts";
-import type { LiveTeam } from "../core/team/live.ts";
+import type { LeftOver, LiveTeam } from "../core/team/live.ts";
 import type { TeamRestores } from "../core/team/restores.ts";
 import type { SentAgain, TeamQueue } from "../core/team/team-queue.ts";
 import { failure, failures } from "./answers.ts";
@@ -59,6 +59,7 @@ const openingRefusals: Refusals<OpeningRefusal> = {
   folderMissing: failure(409, "folder_missing", "The folder of this bot isn't there anymore, or became a link."),
   conversationUnreadable: failure(409, "conversation_unreadable", "The last conversation of this bot can't be read, so it wasn't opened."),
   agentInFolder: failure(409, "agent_in_folder", "Another agent is open in the folder of this bot, inside it or in one that contains it."),
+  oldTerminal: failure(409, "old_terminal", "The old terminal of this bot is still open, from before the copy was restored. Close it first."),
   nameInUse: failure(409, "name_in_use", "A terminal that isn't of this bot's session has its name."),
 };
 
@@ -127,6 +128,11 @@ function pairIn(body: unknown): ReleasePairRequest | null {
   return Number.isSafeInteger(other) && typeof heldAtMilliseconds === "number" ? { other: Number(other), heldAtMilliseconds } : null;
 }
 
+function terminalIn(body: unknown): LeftOver | null {
+  const { address, createdAtMilliseconds } = fieldsOf(body);
+  return typeof address === "string" && typeof createdAtMilliseconds === "number" ? { address, createdAtMilliseconds } : null;
+}
+
 async function turnOn(team: LiveTeam, id: number): Promise<Answer> {
   const result = await team.turnOn(id).catch(() => null);
   if (!result) return terminalsUnavailable;
@@ -191,6 +197,12 @@ export function teamRoutes(team: LiveTeam, queue: TeamQueue): readonly Route[] {
       if (!box) return failures.invalidBody;
       return queue.emptyBox(id, box) === "emptied" ? done : failure(409, "box_changed", "This terminal changed after the page showed it. Look at it again.");
     }),
+    botRoute("close-old-terminal", async (id, body) => {
+      const terminal = terminalIn(body);
+      if (!terminal) return failures.invalidBody;
+      const result = await team.closeOldTerminal(id, terminal).catch(() => null);
+      return result ? { closed: done, notFound: botNotFound, notOldTerminal: failure(409, "not_old_terminal", "This terminal closed or changed after the page showed it. Look at it again.") }[result] : terminalsUnavailable;
+    }),
     {
       method: "POST",
       pattern: "/api/team/messages",
@@ -219,9 +231,9 @@ export function teamRoutes(team: LiveTeam, queue: TeamQueue): readonly Route[] {
       method: "POST",
       pattern: "/api/team/left-over/close",
       answer: async ({ body }) => {
-        const { address, createdAtMilliseconds } = fieldsOf(body);
-        if (typeof address !== "string" || typeof createdAtMilliseconds !== "number") return failures.invalidBody;
-        const result = await team.closeLeftOver({ address, createdAtMilliseconds }).catch(() => null);
+        const terminal = terminalIn(body);
+        if (!terminal) return failures.invalidBody;
+        const result = await team.closeLeftOver(terminal).catch(() => null);
         if (!result) return terminalsUnavailable;
         return result === "closed" ? done : failure(409, "not_left_over", "This terminal isn't left over from this team.");
       },

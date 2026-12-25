@@ -13,7 +13,7 @@ import { closeRestore, sendRestored } from "../web/team/requests.ts";
 import { createRestoredList, noticeText, type RestoredList, restoredText, restoreTitle, sendRestoredText, teamKey } from "../web/team/restored.ts";
 import { run } from "./running.ts";
 import { fakeSession, until } from "./sessions.ts";
-import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
+import { createOldTeam, rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 
 const known = readMigrations();
 const people = `
@@ -65,9 +65,7 @@ test("a copy with nothing open is saved and gives no notice", async (context) =>
 
 test("a copy of an older version is migrated first, and a failure after that keeps the notice for the next start", async (context) => {
   const folder = join(temporaryFolder(context), "team");
-  const path = join(folder, "team.db");
-  const old = await openTeam({ rules: deliveryRules, folder, now: () => 1, migrations: known.slice(0, known.findIndex(({ sql }) => sql.includes("create table restore "))) });
-  await old.close();
+  const path = createOldTeam(folder, known.slice(0, known.findIndex(({ sql }) => sql.includes("create table restore "))));
   writeIn(path, `${people}${messages}${asCopy}; create trigger broken before update of id on team begin select raise(abort, 'stopped'); end;`);
   await assert.rejects(openTeam({ rules: deliveryRules, folder, now: () => 9 }), /stopped/);
   assert.deepEqual(rowsIn(path, "pragma user_version"), [[known.length]]);
@@ -271,7 +269,7 @@ test("each message of a restored copy says its state and what the user can do", 
   assert.deepEqual(notes({ isSentAgain: true, cannotSendBecause: "alreadySent", now: { state: "failed", reason: "example" } }), ["You sent it again.", "Write to the bot if it still needs this message.", "Reason: example"]);
 });
 
-const ant: BotView = { id: 1, project: 1, name: "ant", agent: "claude", folder: "/a", description: "", state: { kind: "ready" }, address: "t1", background: { kind: "notKnown" } };
+const ant: BotView = { id: 1, project: 1, name: "ant", agent: "claude", folder: "/a", description: "", state: { kind: "ready" }, address: "t1", background: { kind: "notKnown" }, oldTerminal: null };
 const off: BotView = { ...ant, state: { kind: "off", reason: null }, address: null };
 
 test("sending a restored message again warns that it can arrive twice, and follows what happens to the bot", () => {

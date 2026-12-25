@@ -7,7 +7,7 @@ const now = 100_000_000;
 const minute = 60_000;
 const work = (name: string | null, minutes: number, kind: BackgroundWorkView["kind"] = "command"): BackgroundWorkView => ({ kind, name, startedAtMilliseconds: now - minutes * minute });
 const running = (total: number, ...works: readonly BackgroundWorkView[]): BackgroundView => ({ kind: "known", total, works });
-const bot = (background: BackgroundView, state: BotState = { kind: "ready" }): BotView => ({ id: 1, project: 1, name: "ant", agent: "claude", folder: "/work/ant", description: "", state, address: "t1", background });
+const bot = (background: BackgroundView, state: BotState = { kind: "ready" }): BotView => ({ id: 1, project: 1, name: "ant", agent: "claude", folder: "/work/ant", description: "", state, address: "t1", background, oldTerminal: null });
 const many = (count: number) => Array.from({ length: count }, (_, index) => work(`work ${index + 1}`, 200 - index));
 const off: BotState = { kind: "off", reason: null };
 
