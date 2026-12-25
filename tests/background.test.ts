@@ -609,7 +609,7 @@ test("a look of the session before that ends late doesn't take the place of the 
 const answered = (second: number): Line => ({ type: "assistant", timestamp: time(second), message: { content: [{ type: "text", text: "answer" }], stop_reason: "end_turn" } });
 const asked: Line = { type: "user", timestamp: time(8), message: { content: "go" } };
 
-test("a bot with only work in the background is at rest, and each end of a turn is told once", async (context) => {
+test("a bot with only work in the background is at rest, and each look tells it again", async (context) => {
   const { clock, start, open, add, restingSince } = await world(context);
   past(clock);
   const { follower, look, rests, isAtRest } = start();
@@ -623,16 +623,16 @@ test("a bot with only work in the background is at rest, and each end of a turn 
   add("one", answered(5));
   await look();
   await look();
-  assert.deepEqual([isAtRest(), rests, restingSince.mock.callCount(), follower.isAtRest(1, 99)], [true, [1], 2, false]);
+  assert.deepEqual([isAtRest(), rests, restingSince.mock.callCount(), follower.isAtRest(1, 99)], [true, [1, 1], 2, false]);
   add("one", asked, answered(9));
   await look();
-  assert.deepEqual([isAtRest(), rests], [true, [1, 1]]);
+  assert.deepEqual([isAtRest(), rests], [true, [1, 1, 1]]);
   add("one", asked);
   await look();
   assert.equal(isAtRest(), false);
   add("one", answered(9), notice(["a"], "completed"));
   await look();
-  assert.deepEqual([isAtRest(), rests], [false, [1, 1]]);
+  assert.deepEqual([isAtRest(), rests], [false, [1, 1, 1]]);
 });
 
 test("the end of a turn needs 2 s without anything after it", async (context) => {
@@ -653,7 +653,7 @@ test("the look before a send reads the present file, and a reading that fails sa
   let isBroken = false;
   const { clock, start, open, add } = await world(context, (files) => ({ ...files, read: (folder, from) => (isBroken ? Promise.reject(new Error("a moment")) : files.read(folder, from)) }));
   past(clock);
-  const { follower, look } = start();
+  const { follower, look, isAtRest } = start();
   await open(follower, "one");
   assert.equal(await follower.lookForRest(1), false);
   add("one", ...command("a"), answered(5));
@@ -664,7 +664,7 @@ test("the look before a send reads the present file, and a reading that fails sa
   add("one", answered(9));
   assert.equal(await follower.lookForRest(1), true);
   isBroken = true;
-  assert.equal(await follower.lookForRest(1), false);
+  assert.deepEqual([await follower.lookForRest(1), isAtRest()], [false, false]);
   isBroken = false;
   assert.equal(await follower.lookForRest(1), true);
   add("one", notice(["a"], "completed"));

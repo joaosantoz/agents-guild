@@ -39,6 +39,7 @@ test("Claude Code rests from the end of its last turn, when nothing began after 
     "lines that aren't of a turn": [[...first, { type: "system", timestamp: time(7) }, { type: "queue-operation", operation: "dequeue", timestamp: time(7) }, sidechain], at(5)],
     "a command of the terminal, such as /model": [[...first, claudeLine("user", { content: "<command-name>/model</command-name>" }), claudeLine("user", { content: "<local-command-stdout>x</local-command-stdout>" })], at(5)],
     "an error that ended the turn": [[...first, said(claudeLine("assistant", { content: text("error") }, { isApiErrorMessage: true }), 8)], at(8)],
+    "a thought before the text of the same answer": [[...first, claude.received("go"), claudeLine("assistant", { content: [{ type: "thinking", thinking: "x" }], stop_reason: "end_turn" })], null],
     "a tool that runs": [[...first, claude.received("go"), calls], null],
     "a tool that answered": [[...first, claude.received("go"), calls, claude.toolResult("x")], null],
     "a text of the user": [[...first, claude.received("go")], null],

@@ -200,24 +200,23 @@ test("real Claude Code: the turn that the end of a command begins doesn't replac
   assert.equal(await sessions.turnOff(1), "turnedOff");
 });
 
-const leftRunning: Readonly<Record<string, readonly [readonly string[], number]>> = {
-  "two commands": [["in the background: sleep 70", "in the background: sleep 71"], 2],
-  "a subagent": [["with a subagent: 70"], 1],
+const leavesRunning: Readonly<Record<string, (index: number) => string>> = {
+  commands: (index) => `in the background: sleep ${70 + index}`,
+  subagents: (index) => `with a subagent: ${70 + index}`,
 };
-Object.entries(leftRunning).forEach(([name, [starts, total]]) => {
-  test(`real Claude Code: five messages arrive and are answered while the bot has ${name} in the background`, { skip, timeout: 90_000 }, async (context) => {
+Object.entries(leavesRunning).forEach(([name, messageOf]) => {
+  test(`real Claude Code: a message arrives and is answered while only ${name} run, five times`, { skip, timeout: 90_000 }, async (context) => {
     const { sessions, ready, terminal, background, works, startQueue, answers } = await claudeTeam(context);
     assert.deepEqual(await sessions.turnOn(1), { kind: "turnedOn" });
     background.start();
     await ready();
     const { write } = startQueue();
-    const messages = [...starts, ...Array.from({ length: 5 }, (_, index) => `message ${index}`)];
-    for (const [index, message] of messages.entries()) {
-      write(message);
-      await eventually(`the answer to ${message}, and not ${JSON.stringify(answers())}`, async () => (String(answers()[index]).startsWith("finished") ? true : null));
+    for (const index of Array.from({ length: 7 }).keys()) {
+      write(messageOf(index));
+      await eventually(`the answer to the message ${index}`, async () => (String(answers()[index]).startsWith("finished") ? true : null));
+      assert.deepEqual([works().length, (await terminal())?.status?.state], [index + 1, "working"]);
     }
-    assert.deepEqual(answers(), messages.map(() => "finished: made-up answer"));
-    assert.deepEqual([works().length, (await terminal())?.status?.state], [total, "working"]);
+    assert.deepEqual(new Set(answers()), new Set(["finished: made-up answer"]));
     assert.equal(await sessions.turnOff(1), "turnedOff");
   });
 });

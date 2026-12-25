@@ -11,6 +11,9 @@ const useless = [`"type":"api-request-blob"`];
 const mostRead = 4 * 1024 * 1024;
 const command = /^\s*<(?:command-|local-command-)/;
 
+// A thought comes in a line of its own, before the text, and already has the end of the turn.
+const isThought = (line: Fields): boolean => line.type === "assistant" && line.isApiErrorMessage !== true && !textIn(blocksOf(fieldsOf(line.message).content));
+
 const isCommand = (line: Fields): boolean => command.test(textIn(blocksOf(fieldsOf(line.message).content)));
 
 async function* linesBack(path: string): AsyncIterable<Fields> {
@@ -39,7 +42,7 @@ export function createClaudeRest(home: string): Rest {
         if (line.isSidechain === true) continue;
         if (beginsTurn(line)) return null;
         if (line.type !== "assistant" && (line.type !== "user" || isCommand(line))) continue;
-        return entriesOf(line, 0).at(-1)?.kind === "ended" ? timeIn(line) : null;
+        return !isThought(line) && entriesOf(line, 0).at(-1)?.kind === "ended" ? timeIn(line) : null;
       }
       return null;
     },

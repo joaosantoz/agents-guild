@@ -62,7 +62,6 @@ async function readSession(files: Background, session: OpenSession, from: Backgr
 
 export function followBackground({ store, programs, now, after, onChange, onRest, onError }: BackgroundOptions): BackgroundFollower {
   const followed = new Map<number, Followed>();
-  const told = new Map<number, number>();
   let cancel: (() => void) | null = null;
   let isStopped = false;
   const isWanted = () => !isStopped;
@@ -90,7 +89,7 @@ export function followBackground({ store, programs, now, after, onChange, onRest
 
   const isResting = (known: Followed | undefined): boolean => {
     const since = known?.rest?.sinceMilliseconds ?? null;
-    return !isStopped && known?.view.kind === "known" && known.view.total > 0 && since !== null && now() - since >= quietMilliseconds;
+    return !isStopped && known?.view.kind === "known" && since !== null && now() - since >= quietMilliseconds;
   };
 
   async function restIn({ agent, folder }: OpenSession, { conversation, position, works }: BackgroundReading, before: Resting | null): Promise<Resting | null> {
@@ -100,11 +99,7 @@ export function followBackground({ store, programs, now, after, onChange, onRest
   }
 
   function tellRest(bot: number): void {
-    const known = followed.get(bot);
-    const since = known?.rest?.sinceMilliseconds ?? null;
-    if (since === null || !isResting(known) || told.get(bot) === since) return;
-    told.set(bot, since);
-    onRest?.(bot);
+    if (isResting(followed.get(bot))) onRest?.(bot);
   }
 
   async function look(session: OpenSession): Promise<Followed | null> {

@@ -253,14 +253,18 @@ test("a message that enters the turn of an ended command gets its answer, and th
 });
 
 test("the look before the send decides: a turn that began, an error or no answer in time hold the message", async (context) => {
-  const looks: Readonly<Record<string, () => Promise<boolean>>> = {
+  const looks: Readonly<Record<string, (bot: number) => Promise<boolean>>> = {
     "a turn began": async () => false,
     "an error": () => Promise.reject(new Error("example")),
     "no answer": () => new Promise(() => undefined),
+    "the terminal began to ask": async () => true,
   };
   for (const [name, look] of Object.entries(looks)) {
-    const { resting, terminals, states, rests, advance } = await leavesWork(context);
-    resting.look = look;
+    const { resting, terminals, states, rests, advance, status } = await leavesWork(context);
+    resting.look = async (bot) => {
+      if (name === "the terminal began to ask") status(1, "blocked");
+      return look(bot);
+    };
     await rests();
     await advance(20_000);
     assert.deepEqual([terminals.sent.length, states()], [1, ["arrived", "waiting"]], name);

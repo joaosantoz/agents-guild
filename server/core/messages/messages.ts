@@ -265,9 +265,9 @@ export function createMessages({ terminals, agents, isReachable, answers, onChan
       followEnter(key);
       const terminal = shown(session);
       const shownMoment = momentOf(terminal);
-      const isProved = shownMoment === "working" ? (enterProof?.(session) ?? null) : null;
-      const moment = isProved ? "stopped" : shownMoment;
       const before = stateOf(key);
+      const isProved = shownMoment === "working" && isSending(before, keys) ? (enterProof?.(session) ?? null) : null;
+      const moment = isProved ? "stopped" : shownMoment;
       changeBox(session, (state) => ({ ...afterKeys(state, keys, moment), uses: state.uses + 1 }));
       const isSent = moment === "stopped" && hasText(stateOf(key)) && isSending(before, keys);
       rememberKey(session, isSent && !isProved, terminal?.turn ?? 0);

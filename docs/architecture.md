@@ -692,9 +692,11 @@ Claude Code can end its turn and leave a command or a subagent running. The stat
 While a command or a subagent runs in the background, `hc` shows Claude Code 2.1.358 as `working`, and as `done` when it ends. The page shows the same. The queue and the rooms can't wait for that, because a bot that leaves a server running would never receive another message. They treat the bot as stopped when all of this is true:
 
 - `hc` says `working`, and the list of open work is known and isn't empty.
-- The last turn in the conversation ended at least 2 seconds ago, and nothing began after it. A text of the user, a notice of an end or a message that waits begins a turn. A command of the terminal, such as `/model`, doesn't.
+- The last turn in the conversation ended at least 2 seconds ago, and nothing began after it. A text of the user, a notice of an end or a message that waits begins a turn. A command of the terminal, such as `/model`, doesn't. A line with only the thought of the model isn't the end, although Claude Code marks it as one.
 
-If one of them is missing, the message waits as before. The server looks every 5 seconds, so an answer is saved up to about 10 seconds after its turn ends. Right before it types, it reads the terminal, the list and the end of the conversation again. If that reading fails or takes too long, the message waits.
+If one of them is missing, the message waits as before. The server looks every 5 seconds, so an answer is saved up to about 10 seconds after its turn ends. Right before it types, it reads the terminal, the list and the end of the conversation again. If that reading fails or takes too long, the message waits, and the next look tries again.
+
+A `Stop` hook of Claude Code runs after the end that the conversation shows. With work in the background and a hook that takes more than 2 seconds, the server may save the answer and send the next message before the hook ends. This case wasn't tested.
 
 The work can still end between that reading and the Enter, and Claude Code then begins a turn by itself. In 62 sends, 42 just before the end and 20 in the turn that it began, each message arrived once and got its own answer.
 

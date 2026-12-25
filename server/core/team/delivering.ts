@@ -180,8 +180,10 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     if (!open.length && !late.length && !queue.hasWaiting(id)) return null;
     const readPlace = async (): Promise<Place> => {
       const uses = session && boxOf(session).uses;
-      const terminal = await readTerminal(session);
-      const isAtRest = await hasOnlyBackground(id, terminal);
+      const first = await readTerminal(session);
+      const wasAtRest = await hasOnlyBackground(id, first);
+      const terminal = wasAtRest ? await readTerminal(session) : first;
+      const isAtRest = wasAtRest && terminal?.status?.state === "working";
       return { bot, program, terminal, isAtRest, readAtMilliseconds: now(), wasUsed: () => session !== null && boxOf(session).uses !== uses };
     };
     const canSend = canSendNew(bot, open);
