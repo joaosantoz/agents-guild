@@ -13,7 +13,7 @@ import { announcedRooms } from "../server/core/team/rooms-page.ts";
 import { longestText } from "../server/core/team/text.ts";
 import { userRules } from "../server/core/team/user-calls.ts";
 import { roomActionOf } from "../server/http/room-command.ts";
-import { addBots, runAs, sessions, start, teamIn } from "./command-team.ts";
+import { addBots, commandOf, runAs, sessions, start, teamIn } from "./command-team.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 
 const turn = (depth: number) => `
@@ -71,7 +71,7 @@ test("a room of others, of another project or without this name gets the same re
   const { team, rooms, messages } = await inRoom(context);
   rooms.createRoom({ project: 1, name: "others", members: [2] }, 1);
   rooms.createRoom({ project: 2, name: "far", members: [4] }, 1);
-  const errors = "You aren't in a room with this name. Nothing was saved. To see your rooms, run: team room list\n";
+  const errors = `You aren't in a room with this name. Nothing was saved. To see your rooms, run: ${commandOf(team.folder)} room list\n`;
   for (const name of ["others", "far", "none"]) assert.deepEqual(await runAs(team, "t1", ["room", "write", name, "x"]), { code: 1, output: "", errors });
   writeIn(team.path, "update delivery set state = 'finished', ended_ms = 2; update session set ended_ms = 2 where id = 1");
   for (const words of [["list"], ["write", "big plans", "x"]]) assert.match((await runAs(team, "t1", ["room", ...words])).errors, /works only in the terminal of a bot/);
@@ -81,7 +81,7 @@ test("a room of others, of another project or without this name gets the same re
 
 test("the command says why a call woke nobody, and how to reach one bot", async (context) => {
   const over = await inRoom(context, 2);
-  assert.equal((await over.write("@bay look")).output, "Message 2 is in the room. It calls nobody.\nNot called: bay. After three answers in a row, a bot calls nobody. The user can make the call on the page. To write to one bot, run: team message NAME\n");
+  assert.equal((await over.write("@bay look")).output, `Message 2 is in the room. It calls nobody.\nNot called: bay. After three answers in a row, a bot calls nobody. The user can make the call on the page. To write to one bot, run: ${commandOf(over.team.folder)} message NAME\n`);
   const unknown = await inRoom(context, null);
   assert.match((await unknown.write("@bay look")).output, /^Message 1 .* It calls nobody\.\nNot called: bay\. The app can't tell which message of the user or of a bot began this turn/);
   assert.equal((await unknown.write("@everyone look")).output, "Message 2 is in the room. It calls nobody.\nOnly the user can call @everyone. Write the names of the bots that you need.\n");

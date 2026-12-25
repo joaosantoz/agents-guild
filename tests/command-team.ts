@@ -14,7 +14,7 @@ import { createTeamCommand } from "../server/core/team/command.ts";
 import { createResults } from "../server/core/team/run-results.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { type CommandSocket, openCommandSocket } from "../server/http/command.ts";
-import { commandFileOf } from "../server/core/team/command-file.ts";
+import { commandFileOf, inShell } from "../server/core/team/command-file.ts";
 import { temporaryFolder } from "./team-folders.ts";
 
 export type Program = Pick<Terminal, "isLive" | "processId"> & { readonly created: number };
@@ -23,6 +23,8 @@ export type Team = OpenTeam & { readonly folder: string; readonly path: string; 
 
 export const receiptOfTests = "0".repeat(32);
 export const resultsOf = (store: OpenTeam["board"]) => createResults({ store, team: "/t/bin/team", hasReceipts: () => true, newReceipt: () => receiptOfTests, now: () => 5 });
+
+export const commandOf = (folder: string): string => inShell(commandFileOf(folder));
 
 export const client = fileURLToPath(new URL("../server/command/team.ts", import.meta.url));
 
@@ -49,7 +51,7 @@ export async function teamIn(context: TestContext, place = temporaryFolder(conte
     const program = programs.get(formatAddress(address));
     return program ? terminalWith(address, program) : null;
   };
-  const command = createTeamCommand({ store: team.store, sessions: team.sessions, terminals: terminals ?? { read }, processes: createProcesses(), board: team.board, notes: team.notes, results: resultsOf(team.board), rooms: team.rooms, now: () => 5 });
+  const command = createTeamCommand({ team: commandOf(folder), store: team.store, sessions: team.sessions, terminals: terminals ?? { read }, processes: createProcesses(), board: team.board, notes: team.notes, results: resultsOf(team.board), rooms: team.rooms, now: () => 5 });
   const socket = await openCommandSocket({ folder, client, command, log: (line) => void log.push(line) });
   context.after(async () => {
     await socket.close().catch(() => undefined);
