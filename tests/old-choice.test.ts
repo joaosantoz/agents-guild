@@ -18,6 +18,8 @@ function world({ isOn = false, isWorking = false }: Partial<Facts> = {}) {
     lists: listOf(),
     starts: [] as Answered<null>[],
     onList: () => {},
+    holdList: null as Promise<void> | null,
+    stopRefusal: null as string | null,
   };
   const start = async (_: number, { conversation, isConfirmed }: StartBotRequest) => {
     calls.push(`start ${conversation} ${isConfirmed}`);
@@ -30,11 +32,13 @@ function world({ isOn = false, isWorking = false }: Partial<Facts> = {}) {
       list: async () => {
         calls.push("list");
         state.onList();
+        await state.holdList;
         return state.lists;
       },
       start,
       stop: async () => {
         calls.push("stop");
+        if (state.stopRefusal) return { kind: "refused", refusal: { code: "x", message: state.stopRefusal, address: null } } as const;
         state.facts = { ...state.facts, isOn: false };
         return done;
       },
@@ -151,9 +155,43 @@ test("a second click while the server answers sends nothing, and a lost answer s
 
 test("a list that arrives late never replaces a newer one", async () => {
   const { model, state } = world();
+  const late = Promise.withResolvers<void>();
+  state.holdList = late.promise;
   const first = model.read();
+  state.holdList = null;
   state.lists = listOf({ conversations: [] });
   await model.read();
+  state.lists = listOf();
+  late.resolve();
   await first;
   assert.equal(model.hasChoice(), false);
+});
+
+test("when the server refuses to turn the bot off, no choice is sent", async () => {
+  const { model, state, calls } = world({ isOn: true });
+  state.stopRefusal = "the server says no";
+  model.open();
+  assert.equal(await model.choose(null), false);
+  assert.deepEqual([calls, model.problem.value?.text, state.facts.isOn], [["list", "stop"], "the server says no", true]);
+});
+
+test("the first message closes the choice with the reason, but never a choice that is closed or being sent", async () => {
+  const { model, state, calls } = world({ isOn: true });
+  state.lists = refused("conversation_not_offered");
+  await model.leave();
+  assert.deepEqual([calls, model.problem.value], [[], null]);
+  model.open();
+  const late = Promise.withResolvers<void>();
+  state.lists = listOf();
+  state.holdList = late.promise;
+  const sending = model.choose(null);
+  await model.leave();
+  assert.deepEqual([calls, model.isOpen.value], [["list"], true]);
+  late.resolve();
+  assert.equal(await sending, true);
+  state.holdList = null;
+  state.lists = refused("conversation_not_offered");
+  model.open();
+  await model.leave();
+  assert.deepEqual([model.isOpen.value, model.problem.value?.text], [false, "the server says conversation_not_offered"]);
 });

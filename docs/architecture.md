@@ -467,7 +467,7 @@ The page shows the choice in the conversation of the bot, in the place of the me
 - **It asks for the list only for the bot that the user opens,** or has just created, and only while `canChooseConversation` is true. The list is read again each time that the user opens the bot. A bot whose folder has nothing to choose keeps `Turn on`.
 - **`Turn on` in a card or in the Inbox sends the start without a choice.** If the server answers that a choice is missing, the page opens the conversation of the bot.
 - **To choose again with the bot on, the page turns it off and then sends the choice.** Right before, it asks for the list again, to know if a message began to go, and looks at the last state of the bot. If the bot works, or the page can't see the terminals, nothing is sent.
-- **If the start is refused after that, the bot stays off,** and the choice stays open with the reason. A message can also begin to go between the look and the stop. Then the start gets `conversation_not_offered`, the choice closes and `Turn on` brings the bot back in the same conversation.
+- **If the start is refused after that, the bot stays off,** and the choice stays open with the reason. A message can also begin to go between the look and the stop. Then the start gets `conversation_not_offered`, the choice closes and `Turn on` brings the bot back in the same conversation. The message stays in the queue as in doubt, with a notice.
 
 With 20 files of 50 MB, already in the memory of a Mac, the list took 13 to 37 ms with the last message at the end of each file, and up to 417 ms when all the 8 MB were read.
 
