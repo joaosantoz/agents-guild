@@ -91,6 +91,7 @@ import { modelRoutes } from "./http/models.ts";
 import { usageRoute } from "./http/usage.ts";
 import { createClaudeLimits } from "./adapters/claude/limits.ts";
 import { createClaudeUsage } from "./adapters/claude/usage.ts";
+import { createUsageCommand } from "./core/team/usage-command.ts";
 import { createUsageView } from "./core/team/usage.ts";
 import { createUsageReader } from "./core/team/usage-reading.ts";
 import { changesRoutes } from "./http/changes.ts";
@@ -372,11 +373,12 @@ async function start(path: string, development: Development | null): Promise<voi
     board &&
     rooms &&
     notes &&
+    usage &&
     checkWorktrees &&
     (await openCommandSocket({
       folder: configuration.team.folder,
       client: fileURLToPath(new URL("command/team.ts", import.meta.url)),
-      command: createTeamCommand({ team: teamCommand, store: team.store, sessions: team.sessions, terminals, processes: createProcesses(), board, notes, rooms, starts: createBotStarts(board, Date.now, checkRunner.identityOf, teamCommand), worktrees: checkWorktrees, results: createResults({ store: board, team: teamCommand, hasReceipts: (agent) => programs.get(agent)?.conversations?.findReceipt !== undefined, newReceipt: () => randomBytes(16).toString("hex"), now: Date.now }), now: Date.now, ...(runningTeam && { queue: { whyWaits: runningTeam.queue.whyWaits, changed: () => teamMessageSaved() } }) }),
+      command: createTeamCommand({ team: teamCommand, store: team.store, sessions: team.sessions, terminals, processes: createProcesses(), board, notes, rooms, starts: createBotStarts(board, Date.now, checkRunner.identityOf, teamCommand), usage: createUsageCommand({ usage, store: team.usage, now: Date.now }), worktrees: checkWorktrees, results: createResults({ store: board, team: teamCommand, hasReceipts: (agent) => programs.get(agent)?.conversations?.findReceipt !== undefined, newReceipt: () => randomBytes(16).toString("hex"), now: Date.now }), now: Date.now, ...(runningTeam && { queue: { whyWaits: runningTeam.queue.whyWaits, changed: () => teamMessageSaved() } }) }),
       permissions: runningTeam ? runningTeam.permissions : null,
       log: writeLog,
     }).catch((error: unknown) => {

@@ -1,5 +1,6 @@
 import type { DatedAnswer, UsageFile, UsageSource, UsageStore, UsedBot } from "../ports/usage.ts";
 import { dayOf } from "./usage-days.ts";
+import { quarterOf } from "./usage-period.ts";
 
 const shortestInterval = 60_000;
 const firstLook = 60_000;
@@ -85,7 +86,7 @@ export function createUsageReader({ store, sources, now, after, onChange, onErro
       if (!step) return store.save(path, bot, position, unsaved);
       position = step.position;
       bytes += step.bytes;
-      unsaved = [...unsaved, ...step.answers.map(({ id, model, tokens, atMilliseconds }) => ({ id, model, tokens, day: dayOf(atMilliseconds) }))];
+      unsaved = [...unsaved, ...step.answers.map(({ id, model, tokens, atMilliseconds }) => ({ id, model, tokens, day: dayOf(atMilliseconds), quarterMilliseconds: quarterOf(atMilliseconds) }))];
       if (step.next !== "more" || bytes >= mostUnsaved) {
         store.save(path, bot, position, unsaved);
         unsaved = [];

@@ -1,6 +1,7 @@
 import type { BoardAction, BoardAnswer } from "./board.ts";
 import type { NoteAction, NoteAnswer } from "./notes.ts";
 import type { RoomAction, RoomAnswer } from "./room-command.ts";
+import type { UsageAction, UsageAnswer } from "./usage.ts";
 
 export const commandPath = "/command";
 
@@ -19,7 +20,8 @@ export type CommandAction =
   | ResultAction
   | StartAction
   | NoteAction
-  | RoomAction;
+  | RoomAction
+  | UsageAction;
 
 export type CommandRequest = {
   readonly process: number;
@@ -56,4 +58,5 @@ export type CommandAnswer =
   | { readonly kind: "resultSaved"; readonly receipt: string }
   | BoardAnswer
   | NoteAnswer
-  | RoomAnswer;
+  | RoomAnswer
+  | UsageAnswer;

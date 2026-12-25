@@ -9,7 +9,7 @@ import { announcedRooms } from "../server/core/team/rooms-page.ts";
 import { createRoomMessages } from "../server/core/team/room-messages.ts";
 import { isSameTerminal } from "../server/core/team/rules.ts";
 import { waitText } from "../server/core/team/wait-text.ts";
-import { noWorktrees, resultsOf, startsOf } from "./command-team.ts";
+import { noUsage, noWorktrees, resultsOf, startsOf } from "./command-team.ts";
 import { complete, deliveringWorld } from "./delivering-world.ts";
 
 type World = Awaited<ReturnType<typeof deliveringWorld>>;
@@ -441,7 +441,7 @@ test("the command says why a message waits, and the loop looks after it saves or
   world.terminals.change("t1", { processId: process.pid });
   let changes = 0;
   const { store, sessions, board, notes, rooms } = world.team();
-  const command = createTeamCommand({ team: "/t/bin/team", store, sessions, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, rooms, terminals: world.terminals, processes: { parents: async (id) => [id] }, now: () => 1, queue: { whyWaits: world.queue().whyWaits, changed: () => void (changes += 1) } });
+  const command = createTeamCommand({ team: "/t/bin/team", store, sessions, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms, terminals: world.terminals, processes: { parents: async (id) => [id] }, now: () => 1, queue: { whyWaits: world.queue().whyWaits, changed: () => void (changes += 1) } });
   const deliveries = [{ bot: "bay", state: "waiting", reason: "it is working" }];
   assert.deepEqual([await command(process.pid, { kind: "message", to: ["bay"], text: "hello" }), changes], [{ kind: "saved", message: 1, deliveries }, 1]);
   const list = await command(process.pid, { kind: "list" });
