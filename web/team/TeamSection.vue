@@ -68,7 +68,7 @@ const botsOf = (project: number) => known.value?.bots.filter((bot) => bot.projec
 
 const modelOf = computed(() => {
   const bot = known.value?.bots.find(({ id }) => id === askedModel.value?.bot);
-  return bot?.model && askedModel.value ? { bot, model: bot.model, wanted: askedModel.value.wanted, situation: botText(bot, rowAt(bot.address)) } : null;
+  return bot && askedModel.value ? { bot, model: bot.model, wanted: askedModel.value.wanted, situation: botText(bot, rowAt(bot.address)) } : null;
 });
 
 function closeModel(): void {

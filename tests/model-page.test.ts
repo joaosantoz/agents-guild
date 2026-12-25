@@ -14,7 +14,7 @@ const moss: ModelAndEffort = { model: "moss-1", effort: "medium" };
 const free: BotModel = { now: { kind: "answered", ...reed }, chosen: null, before: null, change: null, case: { kind: "free" } };
 const none: BackgroundView = { kind: "known", total: 0, works: [], keys: [] };
 const working = (...keys: readonly string[]): BackgroundView => ({ kind: "known", total: keys.length, works: keys.map((name) => ({ kind: "command", name, startedAtMilliseconds: 0 })), keys });
-const bot = (changes: Partial<BotView> = {}): BotView => ({ id: 1, project: 1, name: "maple", agent: "claude", folder: "/work/maple", description: "", state: { kind: "ready" }, address: "t1", background: none, oldTerminal: null, ...changes });
+const bot = (changes: Partial<BotView> = {}): BotView => ({ id: 1, project: 1, name: "maple", agent: "claude", folder: "/work/maple", description: "", state: { kind: "ready" }, address: "t1", background: none, model: free, oldTerminal: null, ...changes });
 const off = bot({ state: { kind: "off", reason: null } });
 
 type Part = ModelChange extends infer Kind ? (Kind extends ModelChange ? Omit<Kind, "id" | "to" | "from"> : never) : never;
@@ -23,7 +23,7 @@ const lineOf = (...parts: Parameters<typeof changed>) => changeLine(bot(), chang
 const ended = { endedAtMilliseconds: at };
 const before = { ...reed, change: 7 };
 
-const done = (confirmation: "nextAnswer" | "confirmed" | "notSaid") => ({ kind: "done", confirmation, ...ended }) as const;
+const done = (confirmation: "nextAnswer" | "confirmed") => ({ kind: "done", confirmation, ...ended }) as const;
 const refused = (words: string | null, from: ModelAndEffort | null = reed) => lineOf({ kind: "refused", words, ...ended }, {}, from);
 const failed = (reason: "noAnswer" | "notOpened", words: string | null = null) => lineOf({ kind: "failed", reason, words, ...ended })?.text;
 const plan = (kind: BotModel["case"], background: BackgroundView = none) => planOf(bot({ background }), { ...free, case: kind });
@@ -60,7 +60,6 @@ test("a change that was done says its hour, if an answer confirmed it, and has U
   assert.deepEqual(lineOf(done("nextAnswer"), withBefore), { text: "Changed to moss-1, medium effort, at 10:42 AM. The next answer of maple confirms it.", tone: "quiet", actions: ["undo", "close"] });
   assert.equal(lineOf(done("confirmed"), withBefore)?.text, "Changed from reed-2, high effort, at 10:42 AM.");
   assert.deepEqual(lineOf(done("confirmed"), {}, null), { text: "Changed to moss-1, medium effort, at 10:42 AM.", tone: "quiet", actions: ["close"] });
-  assert.deepEqual([lineOf(done("notSaid"))?.text, lineOf(done("notSaid"))?.tone], ["Changed to moss-1, medium effort, but claude didn't say which model it uses now.", "review"]);
   const tomorrow = changeLine(bot(), changed(done("confirmed")), now + 86_400_000);
   assert.equal(tomorrow?.text, "Changed from reed-2, high effort, on Dec 25, 10:42 AM.");
 });

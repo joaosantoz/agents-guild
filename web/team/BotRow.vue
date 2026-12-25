@@ -25,8 +25,8 @@ const work = computed(() => oldestWork(bot, now));
 const problem = computed(() => refusal?.message ?? shown.value.reason);
 const otherAddress = computed(() => refusal?.address ?? shown.value.address);
 const other = computed(() => rowAt(otherAddress.value));
-const modelText = computed(() => bot.model && listedText(bot.model));
-const isChangingModel = computed(() => bot.model?.change?.kind === "changing");
+const modelText = computed(() => listedText(bot.model));
+const isChangingModel = computed(() => bot.model.change?.kind === "changing");
 </script>
 
 <template>
@@ -36,10 +36,10 @@ const isChangingModel = computed(() => bot.model?.change?.kind === "changing");
       <p v-if="bot.description" class="message">{{ bot.description }}</p>
       <p class="details">
         <span class="part">{{ bot.agent }}</span> ·
-        <template v-if="modelText"><button ref="modelLink" type="button" class="link part" :aria-label="`Model of ${bot.name}: ${modelText}. Change…`" @click="emit('model', null)">{{ modelText }}</button> · </template>
+        <button ref="modelLink" type="button" class="link part" :aria-label="`Model of ${bot.name}: ${modelText}. Change…`" @click="emit('model', null)">{{ modelText }}</button> ·
         {{ bot.folder }}
       </p>
-      <ModelLine v-if="bot.model" :bot="bot" :model="bot.model" :now="now" :ask="ask" @choose="(wanted) => emit('model', wanted)" @ended="focusModel" />
+      <ModelLine :bot="bot" :model="bot.model" :now="now" :ask="ask" @choose="(wanted) => emit('model', wanted)" @ended="focusModel" />
       <p v-if="work" class="background">
         <strong>In the background</strong>
         {{ " " }}

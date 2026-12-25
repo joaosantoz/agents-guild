@@ -448,3 +448,32 @@ test("the model of a bot is changed and undone, and a work is stopped only after
   await page.keyboard.press("Escape");
   await expect(link).toBeFocused();
 });
+
+test("a bot goes on in the same conversation with another model, a refused one changes nothing, and Undo returns", async ({ page, team }) => {
+  await team.bot(await team.project("website", "WEB"), "maple");
+  team.willAnswer("maple", "The first answer.", "The second answer.");
+  await team.open();
+  await page.getByRole("button", { name: "Show the conversation of maple" }).click();
+  await writeTo(page, "maple", "Draw a lighthouse");
+  const link = page.getByRole("button", { name: /^Model of maple/ });
+  await expect(link).toHaveText("claude-opus-5-6, high effort");
+  const choose = async (model: string) => {
+    await page.getByRole("dialog").getByLabel("Model").selectOption(model);
+    await page.getByRole("dialog").getByRole("button", { name: "Change", exact: true }).click();
+  };
+  await link.click();
+  await choose("claude-haiku-5-5");
+  await expect(page.getByText(`Not changed to claude-haiku-5-5, high effort. claude says: "This account can't use this model." maple still uses claude-opus-5-6, high effort.`)).toBeVisible();
+  await page.getByRole("button", { name: "Choose another… model for maple" }).click();
+  await choose("claude-sonnet-5-6");
+  await expect(page.getByText(/^Changed to claude-sonnet-5-6, high effort, at .+ The next answer of maple confirms it\.$/)).toBeVisible();
+  await writeTo(page, "maple", "Draw the sea");
+  await expect(page.getByText(/^Changed from claude-opus-5-6, high effort, at /)).toBeVisible();
+  await expect(conversationOf(page, "maple").getByRole("article")).toContainText(["Draw a lighthouse", "The first answer.", "Draw the sea", "The second answer."]);
+  expect(team.received("maple").filter((text) => text.includes("Draw the sea"))).toHaveLength(1);
+  await page.getByRole("button", { name: "Undo: maple returns to claude-opus-5-6, high effort" }).click();
+  await expect(page.getByText(/^Changed to claude-opus-5-6, high effort, at /)).toBeVisible();
+  await page.getByRole("button", { name: "Close the notice about the model of maple" }).click();
+  await expect(page.getByText(/^Changed to /)).toHaveCount(0);
+  await expect(link).toHaveText("claude-opus-5-6, high effort");
+});

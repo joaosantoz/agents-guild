@@ -81,7 +81,7 @@ export const test = base.extend<{ readonly team: Team }>({
   team: async ({ page }, use, testInfo) => {
     const folder = realpathSync(mkdtempSync("/tmp/agents-guild-page-"));
     mkdirSync(`${folder}/home`);
-    symlinkSync(fileURLToPath(new URL("fakes/hc.ts", import.meta.url)), `${folder}/hc`);
+    for (const program of ["hc", "claude"]) symlinkSync(fileURLToPath(new URL(`fakes/${program}.ts`, import.meta.url)), `${folder}/${program}`);
     const problems: string[] = [];
     page.on("pageerror", ({ message }) => problems.push(message));
     const server = await startServer(folder);

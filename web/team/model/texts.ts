@@ -61,8 +61,7 @@ function endText({ name, agent }: BotView, change: Extract<ModelChange, { readon
   return `Not changed to ${usedText(change.to)}. ${failures[change.reason](agent)}${said} ${change.reason === "notOpened" ? `The app went back to ${earlier}.` : still}`;
 }
 
-function doneText({ name, agent }: BotView, { to, from, confirmation, endedAtMilliseconds }: Extract<ModelChange, { readonly kind: "done" }>, now: number): string {
-  if (confirmation === "notSaid") return `Changed to ${usedText(to)}, but ${agent} didn't say which model it uses now.`;
+function doneText({ name }: BotView, { to, from, confirmation, endedAtMilliseconds }: Extract<ModelChange, { readonly kind: "done" }>, now: number): string {
   const isConfirmed = confirmation === "confirmed";
   const what = isConfirmed && from ? `Changed from ${usedText(from)},` : `Changed to ${usedText(to)},`;
   return `${whenText(what, endedAtMilliseconds, now)}.${isConfirmed ? "" : ` The next answer of ${name} confirms it.`}`;
@@ -76,6 +75,6 @@ export function changeLine(bot: BotView, { change, before }: BotModel, now: numb
     const isForWork = waitsFor === "background" || waitsFor === "backgroundNotKnown";
     return { text: `Changes to ${usedText(to)}, ${waits[waitsFor]}`, tone: waitsFor === "backgroundNotKnown" ? "review" : "active", actions: isForWork ? ["changeNow", "cancel"] : ["cancel"] };
   }
-  if (change.kind === "done") return { text: doneText(bot, change, now), tone: change.confirmation === "notSaid" ? "review" : "quiet", actions: before ? ["undo", "close"] : ["close"] };
+  if (change.kind === "done") return { text: doneText(bot, change, now), tone: "quiet", actions: before ? ["undo", "close"] : ["close"] };
   return { text: endText(bot, change), tone: "alert", actions: ["chooseAnother", "close"] };
 }
