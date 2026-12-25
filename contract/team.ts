@@ -1,4 +1,5 @@
 import type { BotModel } from "./model.ts";
+import type { BotPermissions } from "./permission.ts";
 import type { QueueView } from "./queue.ts";
 import type { RestoreView } from "./restores.ts";
 
@@ -62,6 +63,7 @@ export type BotView = {
   readonly lastMessage: LastMessage | null;
   readonly unseenAnswer: UnseenAnswer | null;
   readonly model: BotModel;
+  readonly permissions: BotPermissions;
   readonly oldTerminal: OldTerminalView | null;
 };
 

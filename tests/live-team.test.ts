@@ -28,6 +28,7 @@ async function liveTeam(context: TestContext) {
     models: { ...sessions, viewOf: () => noModel, optionsOf: () => assert.fail(), change: () => assert.fail(), undo: () => assert.fail(), cancel: () => assert.fail(), hide: () => assert.fail(), start: () => undefined, stop: () => undefined },
     background: { viewOf: () => ({ kind: "notKnown" }), stepOf: () => ({ kind: "notKnown" }) },
     said,
+    permissions: { viewOf: () => ({ place: "off", open: null, last: null }) },
     create: () => assert.fail("nothing is created"),
     terminals: () => place.terminals.live(),
     onChange: () => void (changes += 1),

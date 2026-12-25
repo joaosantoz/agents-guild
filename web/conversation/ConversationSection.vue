@@ -121,13 +121,15 @@ watch(
 );
 watch(
   () => chosen,
-  async ({ target, saved, isToWrite }) => {
+  async ({ target, saved, isToWrite, isToTerminal }) => {
     found.value = null;
     isMissing.value = !target && saved !== null;
     void model.show(bot.id);
     if (target) void goTo(target);
     await nextTick();
-    if (isToWrite && lastChoice.canTakeFocus()) letter.value?.focus();
+    if (!isToWrite || !lastChoice.canTakeFocus()) return;
+    const toTerminal = isToTerminal ? area.value?.querySelector<HTMLElement>(".needs .toTerminal") : null;
+    (toTerminal ?? letter.value)?.focus();
   },
   { immediate: true },
 );

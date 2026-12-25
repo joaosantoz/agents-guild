@@ -156,6 +156,10 @@ When Claude Code reaches a limit of your plan, its bots wait for the hour when t
 
 A question leaves the list when you answer in the same place, or when you press `Done`. The app doesn't see what you type in a terminal, so press `Done` after you answer there. For the same reason, a question that a bot asks in the answer to something you typed in its terminal isn't listed. A message that failed or was interrupted in a room has a button with the name of the room, which opens it at that message. `Send again` on a message that failed or was interrupted asks you first, because the bot may have done part of the work and may do it twice.
 
+While you are in a conversation or on another page, a line at the top shows who else waits for you. With one, it has the name and the reason. With more, it has the pictures of up to three bots and the count, which opens the list. What the open conversation already shows isn't counted there. A click opens the place where you answer, and for a question in a terminal it opens the conversation of the bot, with the focus on the button that opens the terminal.
+
+On a Mac, `⌘J` goes to the next one that waits, also from a terminal. On other systems it is `Ctrl+J`, except in a terminal, where the key goes to the program. In some browsers `Ctrl+J` opens the downloads, and in this page it doesn't. What you were writing stays there. If a card is open, the shortcut closes it first, and with any other dialog open it does nothing.
+
 Press `Notify me of new items` to get a notice of the system when something new reaches the Inbox. The browser asks for permission only then, and the Inbox works the same without it. The notice says which bot needs you and why, never the text of a message, and a click on it takes you to the line in the Inbox. Items that arrive within three seconds share one notice with their number, and two open tabs still show only one. Nothing appears while you are using the page, or for what was already in the Inbox when it opened. You turn the notices off in the settings of the browser.
 
 ## Conversation
@@ -316,7 +320,7 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
       "defaultBase": "origin/main"
     }
   ],
-  "team": { "folder": "/home/me/agents-guild-team", "user": "zoe" }
+  "team": { "folder": "/home/me/agents-guild-team", "user": "zoe", "answersPermissions": false }
 }
 ```
 
@@ -331,6 +335,17 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
 | `team` | folder of the database of the team. The server creates it and makes one copy a day in it. It refuses a folder that other users can open. Its path has at most 93 bytes. The page then shows the team, where you create its projects and bots and turn the bots on and off. Under each bot are its open messages, with the reason why each one waits. You can write to a bot, cancel a message, send one again when the app doesn't know if it arrived, pause and continue the team, and say that the message box of a bot is empty. After you put back a copy, the page lists the messages that it cancelled, and you can send each one again. The server types the messages of the team in the terminals of its bots, one turn at a time. A team that already had messages waiting starts paused. `user` is your name in the team, and you can leave it out. When a bot writes `@` and this name in an answer or in a comment on a card, the server saves that paragraph as a question for you. The page doesn't show these questions yet. No bot can have this name | the server has no database |
 
 An invalid value stops the reading, and the error begins with the field, such as `repositories[0].path`. So does a field with a wrong name.
+
+### Answering permissions in the app
+
+Set `"answersPermissions": true` in `team` to let the app answer when a bot asks to run a command in Bash. The question also stays in the terminal, and the first answer counts. A bot that is already on needs to be turned off and on again. Edits, other tools and subagents are answered only in the terminal.
+
+For now, only the server has this. The page doesn't show the request yet, so go on answering in the terminal.
+
+- If the command of Claude Code in `agents` has its own `--settings`, the app leaves it as it is and answers nothing.
+- If the command is a script that uses `--settings`, don't turn this on. Claude Code reads only the last `--settings`, so the one of the app would replace yours, with any rules that it has.
+- A script has to start Claude Code with `exec`. Otherwise the app can't prove who asks, and leaves the answer to the terminal.
+- Whoever has the address with the token can then allow commands of your bots.
 
 ## Development
 

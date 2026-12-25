@@ -8,6 +8,8 @@ export type CommandResultKind = "done" | "not finished" | "needs user";
 
 export type ResultAction = { readonly kind: "giveResult"; readonly card: string; readonly run: number; readonly result: CommandResultKind; readonly text: string; readonly worktree: string | null };
 
+export type StartAction = { readonly kind: "startCard"; readonly card: string; readonly version: number; readonly check: number | null };
+
 export type CommandAction =
   | { readonly kind: "bots" }
   | { readonly kind: "message"; readonly to: readonly string[]; readonly text: string }
@@ -15,6 +17,7 @@ export type CommandAction =
   | { readonly kind: "cancel"; readonly message: number }
   | BoardAction
   | ResultAction
+  | StartAction
   | NoteAction
   | RoomAction;
 
@@ -49,6 +52,7 @@ export type CommandAnswer =
   | { readonly kind: "messages"; readonly messages: readonly CommandMessage[] }
   | { readonly kind: "cancelled"; readonly bots: readonly string[] }
   | { readonly kind: "refused"; readonly reason: string }
+  | { readonly kind: "cardStarted"; readonly key: string; readonly bot: string; readonly version: number }
   | { readonly kind: "resultSaved"; readonly receipt: string }
   | BoardAnswer
   | NoteAnswer

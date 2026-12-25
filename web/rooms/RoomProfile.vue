@@ -6,11 +6,15 @@ import RoomPicture from "../list/RoomPicture.vue";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import type { RoomRequests, Sent } from "./requests.ts";
 import { removeText } from "./text.ts";
+import { unsavedNames } from "./unsaved-names.ts";
 
 const { room, bots, requests } = defineProps<{ readonly room: RoomView; readonly bots: readonly BotView[]; readonly requests: RoomRequests }>();
 
 const problem = ref("");
-const name = ref<string | null>(null);
+const name = computed({
+  get: () => unsavedNames.get(room.id) ?? null,
+  set: (text) => void (text === null ? unsavedNames.delete(room.id) : unsavedNames.set(room.id, text)),
+});
 const isRemoving = ref(false);
 const projectBots = computed(() => bots.filter((bot) => bot.project === room.project));
 

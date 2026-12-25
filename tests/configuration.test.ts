@@ -46,6 +46,7 @@ test("an invalid value is refused with the name of the field", () => {
   refuses({ team: {} }, "team.folder");
   refuses({ team: { folder: "team" } }, "team.folder");
   refuses({ team: { folder: "/home/me/team", name: "one" } }, "team.name");
+  ["yes", 1, null].forEach((answersPermissions) => refuses({ team: { folder: "/home/me/team", answersPermissions } }, "team.answersPermissions"));
   ["", "two words", "user", "everyone", 1].forEach((user) => refuses({ team: { folder: "/home/me/team", user } }, "team.user"));
   refuses({ repositories: [repository, "example"] }, "repositories[1]");
   refuses({ repositories: [{ ...repository, name: " " }] }, "repositories[0].name");

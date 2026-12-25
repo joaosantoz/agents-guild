@@ -26,7 +26,7 @@ const quietAfterKeys = 2000;
 
 export type DeliveringOptions = SightOptions & {
   readonly sessions: Pick<SessionStore, "bots" | "bot">;
-  readonly queue: Pick<QueueStore, "openOf" | "cancelledInDoubt" | "hasWaiting" | "waitingAfter" | "busy" | "claim" | "change">;
+  readonly queue: Pick<QueueStore, "openOf" | "cancelledInDoubt" | "hasWaiting" | "waitingAfter" | "busy" | "giveUpLostStarts" | "claim" | "change">;
   readonly live: Pick<Sessions, "stateOf" | "followConversation">;
   readonly terminals: Pick<Terminals, "read" | "send">;
   readonly folders: Pick<Folders, "digestOf">;
@@ -179,6 +179,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     if (!terminal || !seen || isStopped) return null;
     if (place.wasUsed() || wasJustUsed(seen.session, terminal.session)) return now() + soon;
     if (!hasReadInstructions && canSendNew(bot, queue.openOf(bot.id))) return now();
+    if (queue.giveUpLostStarts(now())) onChange?.();
     let next: number | null = null;
     const letter = queue.claim(bot.id, (line) => {
       const canSendLater = !line.isPaused && line.isBotOn && seen.isReady && !line.session?.held && !seen.wasStopped && !seen.hasTypedText && !seen.terminal && hasStopped(seen.status);

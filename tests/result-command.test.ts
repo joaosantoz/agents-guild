@@ -4,6 +4,7 @@ import { receiptsIn } from "../server/core/ports/conversations.ts";
 import { createBoard } from "../server/core/team/board.ts";
 import { createRuns } from "../server/core/team/run-start.ts";
 import { resultActionOf as wordsOf, resultUsage } from "../server/command/result-words.ts";
+import { startUsage } from "../server/command/start-words.ts";
 import { resultActionOf } from "../server/http/result-command.ts";
 import { commandOf, receiptOfTests, runAs, sessions, start, teamIn } from "./command-team.ts";
 import { rowsIn, writeIn } from "./team-folders.ts";
@@ -56,7 +57,7 @@ test("a refused result saves nothing, says why, and never tells the number of th
 test("wrong words show how to use the command, without the number of the run", async (context) => {
   const { folder } = await teamIn(context);
   for (const words of [[], ["result"], ["result", "ONE-1", "done", "x"], ["result", "ONE-1", "--run", "0", "done", "x"], ["result", "ONE-1", "--run", "1", "finished", "x"], ["result", "ONE-1", "--run", "1", "done", "x", "y"]]) {
-    assert.deepEqual(await start(folder, ["card", ...words]).result, { code: 2, output: "", errors: `Here, team is ${commandOf(folder)}\n${resultUsage}` }, words.join(" "));
+    assert.deepEqual(await start(folder, ["card", ...words]).result, { code: 2, output: "", errors: `Here, team is ${commandOf(folder)}\n${resultUsage}\n${startUsage}` }, words.join(" "));
   }
 });
 

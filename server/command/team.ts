@@ -2,9 +2,11 @@ import { once } from "node:events";
 import { request } from "node:http";
 import { buffer, text } from "node:stream/consumers";
 import { type CommandAction, type CommandAnswer, commandPath, type CommandRequest } from "../../contract/command.ts";
+import { askPermission } from "./permission.ts";
 import { boardUsage } from "./board-words.ts";
 import { team } from "./path.ts";
 import { resultUsage } from "./result-words.ts";
+import { startUsage } from "./start-words.ts";
 import { actionOf, type Asked, textOf, usage } from "./words.ts";
 
 const timeLimit = 60_000;
@@ -21,7 +23,7 @@ class Ending extends Error {
   }
 }
 
-const usages: Readonly<Record<string, string>> = { board: boardUsage, card: resultUsage };
+const usages: Readonly<Record<string, string>> = { board: boardUsage, card: `${resultUsage}\n${startUsage}` };
 const usageOf = (command = ""): string => `Here, team is ${team}\n${Object.hasOwn(usages, command) ? (usages[command] ?? usage) : usage}`;
 
 async function textFromInput(help: string): Promise<string> {
@@ -67,6 +69,7 @@ const doubts: Readonly<Record<CommandAction["kind"], string>> = {
   renameEpic: epicDoubt,
   removeEpic: epicDoubt,
   putInEpic: cardDoubt,
+  startCard: `The card may have been started. Before you start it again, run: ${team} board show CARD`,
   giveResult: "The result may have been saved. It is safe to run the same command again.",
   listNotes: "Try again.",
   addNote: "The note may have been saved. It is safe to run the same command again.",
@@ -91,6 +94,7 @@ async function ask(socketPath: string, action: CommandAction): Promise<CommandAn
 }
 
 async function run([socketPath = "", _team, ...words]: readonly string[]): Promise<void> {
+  if (words.length === 1 && words[0] === "permission") return askPermission(socketPath);
   const asked = actionOf(words);
   if (!asked) throw new Ending(codes.wrongUse, usageOf(words[0]));
   const answer = await ask(socketPath, await complete(asked));
