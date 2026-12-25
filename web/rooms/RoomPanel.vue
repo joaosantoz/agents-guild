@@ -19,7 +19,7 @@ import { leftWorkOf } from "./left-work.ts";
 import LeftWorkLine from "./LeftWorkLine.vue";
 import RoomComposer from "./RoomComposer.vue";
 import { moveAfter } from "./scroll.ts";
-import { alreadyCalledText, authorName, callLine, notFoundText, removeText, roomNotice, turnLine } from "./text.ts";
+import { alreadyCalledText, authorName, callLine, detailsOf, notFoundText, removeText, roomNotice, turnLine } from "./text.ts";
 
 const { team, room, bots, areAgentsLive, requests, wanted, prefixes, mark: boardMark, project, ask } = defineProps<{ readonly team: string; readonly room: RoomView; readonly wanted: { readonly message: number } | null; readonly bots: readonly BotView[]; readonly areAgentsLive: boolean; readonly requests: RoomRequests; readonly prefixes: readonly string[]; readonly mark: string | null; readonly project: SuggestedProject; readonly ask: Ask }>();
 const emit = defineEmits<{ openCard: [label: CardLabel]; openMessage: [message: number]; openConversation: [bot: number] }>();
@@ -181,7 +181,7 @@ watch(
       <p v-if="!history?.isLoaded" class="empty">Reading the room…</p>
       <p v-else-if="!messages.length" class="empty">No messages in this room.</p>
       <article v-for="message in messages" :key="message.id" :class="['entry', { reply: message.author.kind === 'bot', found: message.id === found }]">
-        <p class="details">{{ authorName(message) }} · {{ new Date(message.atMilliseconds).toLocaleString() }}</p>
+        <p class="details">{{ detailsOf(message, new Date(message.atMilliseconds).toLocaleString()) }}</p>
         <QuotedMessage v-if="message.quote" :quote="message.quote" @open="(quote) => emit('openMessage', quote.message)" />
         <p class="text"><MentionText :text="message.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></p>
         <LeftWorkLine v-if="leftWork.has(message.id)" :left="leftWork.get(message.id)!" @open="(bot) => emit('openConversation', bot)" />
