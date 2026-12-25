@@ -22,6 +22,8 @@ type Row = Readonly<Record<string, SQLOutputValue>>;
 export type Deliveries = {
   readonly laterTexts: LaterTextStore;
   readonly roomTurns: RoomTurnsStore;
+  // Each run tells once, when it ends or needs the user.
+  readonly tellStarters: (nowMilliseconds: number) => void;
   readonly endRun: (run: number, end: RunEnd, nowMilliseconds: number) => void;
   readonly changeAll: (where: string, value: number, decide: Decide, nowMilliseconds: number) => readonly SavedChange[];
   readonly releasePairsOf: (bot: number, nowMilliseconds: number) => void;
@@ -213,10 +215,23 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     if (end && run !== null) endRun(run, end, nowMilliseconds);
   }
 
+  function tellStarters(nowMilliseconds: number): void {
+    all(
+      `select card_run.id, card_run.project, card_run.started_by, card_run.state, card_run.reason, project.card_prefix, card.number, card.removed_ms, bot.name
+      from card_run join bot as starter on starter.id = card_run.started_by join bot on bot.id = card_run.bot join card on card.id = card_run.card join project on project.id = card_run.project
+      where card_run.started_by <> card_run.bot and card_run.starter_told_ms is null and (card_run.ended_ms is not null or card_run.state = 'needs user') and starter.removed_ms is null and starter.removing_ms is null order by card_run.id`,
+    ).forEach((row) => {
+      const end = { key: `${row["card_prefix"]}-${row["number"]}`, isRemoved: row["removed_ms"] !== null, bot: String(row["name"]), state: String(row["state"]), reason: textOrNull(row["reason"]) };
+      writeAsApp(Number(row["project"]), Number(row["started_by"]), rules.textOfStartEnd(end, folder), nowMilliseconds);
+      write("update card_run set starter_told_ms = ? where id = ?", nowMilliseconds, Number(row["id"]));
+    });
+  }
+
   function endRun(run: number, end: RunEnd, nowMilliseconds: number): void {
     endRuns(database, "run", run, end, nowMilliseconds);
     const isTakenBack = end === runStartTakenBack;
     changeAll("delivery.state = 'waiting' and message.run = ?", run, isTakenBack ? rules.startTakenBack : rules.cancelledByUser, nowMilliseconds);
+    tellStarters(nowMilliseconds);
   }
 
   function endLongWait(delivery: number, nowMilliseconds: number): void {
@@ -360,6 +375,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
   return {
     endRun,
+    tellStarters,
     laterTexts: createLaterTextStore(database, { rooms, userCalls, rules: rules.later, tellBots, saveDirectAnswer }),
     changeAll,
     releasePairsOf,

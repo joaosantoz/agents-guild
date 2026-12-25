@@ -16,4 +16,4 @@ export function startActionOf([command, card, option, version = "", ...rest]: re
   return { kind: "startCard", card, version: Number(version), check: rest.length ? Number(check) : null };
 }
 
-export const startText = ({ key, bot, version }: Extract<CommandAnswer, { readonly kind: "cardStarted" }>): string => `${key} is started for ${bot}, in version ${version}.`;
+export const startText = ({ key, bot, version, waits }: Extract<CommandAnswer, { readonly kind: "cardStarted" }>): string => `${key} is started for ${bot}, in version ${version}.${waits ? ` It waits for other cards, and ${bot} receives it when they are done.` : ""}`;
