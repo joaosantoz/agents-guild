@@ -16,6 +16,7 @@ import { replyInConversation } from "../reply.ts";
 import type { SuggestedProject } from "../suggestions/model.ts";
 import { useTeamActions } from "../team/actions.ts";
 import LetterForm from "../team/LetterForm.vue";
+import ModelLine from "../team/model/ModelLine.vue";
 import { changeBot } from "../team/requests.ts";
 import ConversationEntries from "./ConversationEntries.vue";
 import { createConversationModel } from "./model.ts";
@@ -94,7 +95,7 @@ watch(
 );
 
 // A label is longer than its key, and the messages that wait change with their state, so what is above and below grows.
-watch([labels, () => parted.value.waiting, () => row.state], async () => {
+watch([labels, () => parted.value.waiting, () => row.state, () => JSON.stringify(bot.model.change)], async () => {
   if (area.value) await holdPlace(area.value, isAtEnd(), toEnd, () => nextTick());
 });
 
@@ -153,6 +154,7 @@ onUnmounted(() => {
 });
 
 const reply = ({ message, from, text }: Said) => message !== null && replyInConversation(bot.id, { message, from, text });
+const afterModel = () => (document.getElementById("model-of-bot") ?? letter.value)?.focus();
 const openQuote = (quote: ShownQuote) => emit("openQuote", bot.id, quote);
 const openCard = (label: CardLabel) => emit("openCard", label);
 </script>
@@ -175,6 +177,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
         </div>
         <p v-else-if="isMissing" class="notice" role="status">This message isn't in the recent part of the conversation. Scroll up to look for it.</p>
         <ProblemBox :bot="bot" :rows="rows" :are-agents-live="areAgentsLive" @open-terminal="(own) => emit('openTerminal', own)" />
+        <ModelLine :bot="bot" :model="bot.model" :row="agent" :now="now" :ask="ask" is-only-urgent @ended="afterModel" />
         <WaitingMessages v-if="queue" :queue="queue" :waiting="parted.waiting" :bot="bot" :now="noon" :ask="ask" />
       </div>
     </div>
