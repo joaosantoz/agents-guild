@@ -41,7 +41,7 @@ test("Claude Code: a receipt that is shown again is found in its first turn, als
   const found = await conversations.findReceipt?.(folder, one, given);
   assert.deepEqual([found?.conversation, found?.arrivedAtMilliseconds], ["older", given]);
   const { entries } = await conversations.read(folder, "older", found?.position ?? null);
-  assert.equal(turnOfReceipt(entries, one).kind, "failed");
+  assert.equal(turnOfReceipt(entries, one).turn.kind, "failed");
 });
 
 test("Claude Code: a receipt that the conversation doesn't have isn't found", async (context) => {

@@ -14,6 +14,8 @@ export type UserCall = {
   readonly createdAtMilliseconds: number;
 };
 
+export type RunQuestion = { readonly project: number; readonly number: number; readonly run: number; readonly question: number; readonly bot: number; readonly text: string; readonly sinceMilliseconds: number };
+
 export type EndedBadly = {
   readonly bot: number;
   readonly delivery: number;
@@ -37,6 +39,7 @@ export type Repeated = { readonly kind: "sent"; readonly message: number } | { r
 
 export interface InboxStore {
   calls(): readonly UserCall[];
+  questions(): readonly RunQuestion[];
   troubles(nowMilliseconds: number): SavedTroubles;
   closeCall(call: number, nowMilliseconds: number): "closed" | "notFound";
   closeDelivery(delivery: number, nowMilliseconds: number): "closed" | "notFound" | "notEnded";

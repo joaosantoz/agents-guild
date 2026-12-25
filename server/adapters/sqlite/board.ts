@@ -2,11 +2,13 @@ import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { type BoardCaller, type BoardStore, type BotPresence, type Caller, type Card, cardFields, type CardChange, type CardCreation, type CardKey, cardKinds, type CardEpicWrite, type CardLine, type CardView, type CardWrite, changeSources, type Epic, type EpicWrite, places, priorities, type RunStart, type StartView } from "../../core/ports/board.ts";
 import { runCancelledByUser } from "../../core/ports/runs.ts";
 import type { Author } from "../../core/ports/deliveries.ts";
+import type { AnswerToSend, ResultStore, ResultToSave } from "../../core/ports/results.ts";
 import type { Deliveries } from "./deliveries.ts";
 import { checkOf } from "./card-checks.ts";
 import { joinedHistory, placeInHistory } from "./history.ts";
 import { inTransaction } from "./rows.ts";
-import { openRunOf, saveRun, savedRun } from "./runs.ts";
+import { askUser, openResult, questionOf, resultViewOf, saveEnding, saveResult, waitingResults } from "./results.ts";
+import { nextRun, openRunOf, saveRun, savedRun, saveRunMessage } from "./runs.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
 type Value = string | number | null;
@@ -59,13 +61,16 @@ const isCardEpicWrite = (decision: { readonly kind: string }): decision is CardE
 const isStart = (decision: { readonly kind: string }): decision is RunStart => decision.kind === "startRun";
 const isWrite = (decision: { readonly kind: string }): decision is CardWrite => decision.kind === "write";
 
+const isResultToSave = (decision: { readonly kind: string }): decision is ResultToSave => decision.kind === "save";
+const isAnswerToSend = (decision: { readonly kind: string }): decision is AnswerToSend => decision.kind === "send";
+
 const cardColumns = "card.*, card_epic.epic";
 const cardTables = "card left join card_epic on card_epic.card = card.id";
 const changeColumns = "'change' as source, card_change.*";
 
 const changedSince = "card_change.card = card.id and card_change.id > card.approval and card_change.field in ('title', 'details', 'done_when')";
 
-export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: Pick<Deliveries, "userCalls" | "endRun">): BoardStore {
+export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: Pick<Deliveries, "userCalls" | "endRun">): BoardStore & ResultStore {
   const one = (sql: string, ...values: readonly Value[]) => database.prepare(sql).get(...values);
   const all = (sql: string, ...values: readonly Value[]) => database.prepare(sql).all(...values);
   const run = (sql: string, ...values: readonly Value[]) => database.prepare(sql).run(...values);
@@ -140,12 +145,12 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: 
     return decision.epic;
   }
 
-  function addChange(id: number, project: number, caller: Caller, { field, previous, value, reason }: CardWrite["changes"][number], nowMilliseconds: number): number {
+  function addChange(id: number, project: number, caller: Author, { field, previous, value, reason }: CardWrite["changes"][number], nowMilliseconds: number): number {
     const bot = caller.kind === "bot" ? caller.bot : null;
     return Number(run("insert into card_change (card, project, author, author_bot, field, previous, value, reason, created_ms) values (?, ?, ?, ?, ?, ?, ?, ?, ?)", id, project, caller.kind, bot, field, previous, value, reason ?? null, nowMilliseconds).lastInsertRowid);
   }
 
-  function write(id: number, project: number, caller: Caller, { card: next, approval, isRemoved, order, changes, run: ended }: CardWrite, nowMilliseconds: number): void {
+  function write(id: number, project: number, caller: Author, { card: next, approval, isRemoved, order, changes, run: ended }: CardWrite, nowMilliseconds: number): void {
     const last = changes.map((change) => addChange(id, project, caller, change, nowMilliseconds)).at(-1) ?? null;
     run(
       "update card set title = ?, details = ?, done_when = ?, place = ?, is_fixed = ?, priority = ?, kind = ?, bot = ?, version = version + 1, removed_ms = ? where id = ?",
@@ -165,7 +170,7 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: 
   function startViewOf(row: Row): StartView {
     const names = new Map(all("select id, name from bot where project = ?", Number(row["project"])).map((bot) => [Number(bot["id"]), String(bot["name"])]));
     const cardPrefix = String(one("select card_prefix from project where id = ?", Number(row["project"]))?.["card_prefix"]);
-    return { ...viewOf(row, { kind: "user" }), history: historyOf(row), nameOf: (bot) => names.get(bot) ?? "", cardPrefix };
+    return { ...viewOf(row, { kind: "user" }), history: historyOf(row), nameOf: (bot) => names.get(bot) ?? "", cardPrefix, nextRun: nextRun(database) };
   }
 
   return {
@@ -294,6 +299,51 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: 
         const decision = decide({ ...view, left: { place, before: numberOrNull(next?.["number"]), wasFixed: saved.wasFixed } });
         if (decision) write(Number(row["id"]), key.project, { kind: "user" }, decision, nowMilliseconds);
         return { kind: "cancelled", card: card(key) };
+      }),
+
+    giveResult: (result, decide, nowMilliseconds) =>
+      inTransaction(database, () => {
+        const view = resultViewOf(database, result.session, result.run);
+        if (!view) return { kind: "sessionEnded" };
+        const decision = decide(view);
+        if (!isResultToSave(decision)) return decision;
+        saveResult(database, { ...result, text: decision.text }, view.openDelivery, nowMilliseconds);
+        return { kind: "saved" };
+      }),
+
+    waitingResults: () => waitingResults(database),
+
+    settleResult: (id, ending, decide, nowMilliseconds) =>
+      inTransaction(database, () => {
+        const result = openResult(database, id);
+        if (!result) return;
+        const settled = ending.kind === "counted" && result.isLate ? { kind: "replaced" as const } : ending;
+        saveEnding(database, id, settled, nowMilliseconds);
+        if (settled.kind !== "counted") return;
+        const row = one(`select ${cardColumns} from ${cardTables} join card_run on card_run.card = card.id where card_run.id = ? and card.removed_ms is null`, result.run);
+        const { end, write: move } = decide(result, row ? viewOf(row, { kind: "user" }) : null);
+        if (end) endRun(result.run, end, nowMilliseconds);
+        if (row && move) write(Number(row["id"]), Number(row["project"]), { kind: "app" }, move, nowMilliseconds);
+        if (end) return;
+        askUser(database, result.run, id);
+        if (settled.answer) userCalls.closeAnswer(result.bot, settled.answer, result.givenAtMilliseconds, nowMilliseconds);
+      }),
+
+    answerRun: (key, id, request, decide, nowMilliseconds) =>
+      inTransaction(database, () => {
+        const row = rowOf(key);
+        if (!row) return { kind: "cardNotFound" };
+        const saved = savedRun(database, "id", id);
+        if (!saved || saved.card !== row["id"]) return { kind: "runNotFound" };
+        const earlier = one("select run from message where request = ?", request);
+        if (earlier) return earlier["run"] === id ? { kind: "answered", card: card(key) } : { kind: "requestReused" };
+        const open = openRunOf(database, saved.card);
+        const cardPrefix = String(one("select card_prefix from project where id = ?", key.project)?.["card_prefix"]);
+        const decision = decide({ run: { id, bot: saved.bot, needsUser: open?.id === id && open.needsUser }, question: questionOf(database, id), key: `${cardPrefix}-${key.number}`, presenceOf: presenceIn(key.project) });
+        if (!isAnswerToSend(decision)) return decision;
+        askUser(database, id, null);
+        saveRunMessage(database, { run: id, text: decision.text, request }, nowMilliseconds);
+        return { kind: "answered", card: card(key) };
       }),
 
     managers: (project) => all("select bot.id from permission join bot on bot.id = permission.bot where bot.project = ? and bot.removed_ms is null and permission.name = ? order by bot.id", project, manageBoard).map(({ id }) => Number(id)),

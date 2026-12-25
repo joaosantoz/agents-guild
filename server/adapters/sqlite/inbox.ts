@@ -50,6 +50,10 @@ export function createInboxStore(database: DatabaseSync, longestWaitMilliseconds
         .all()
         .map((row) => ({ id: Number(row["id"]), project: Number(row["project"]), bot: Number(row["bot"]), place: placeOf(row), paragraph: String(row["paragraph"]), createdAtMilliseconds: Number(row["created_ms"]) })),
 
+    questions: () =>
+      all("select card.project, card.number, card_run.id, card_run.bot, card_result.id as question, card_result.text, card_result.settled_ms from card_run join card on card.id = card_run.card join card_result on card_result.id = card_run.question where card_run.state = 'needs user' order by card_result.id")
+        .map((row) => ({ project: Number(row["project"]), number: Number(row["number"]), run: Number(row["id"]), question: Number(row["question"]), bot: Number(row["bot"]), text: String(row["text"]), sinceMilliseconds: Number(row["settled_ms"]) })),
+
     closeCall: (call, nowMilliseconds) => {
       const row = one("select user_call.bot, user_call.delivery, delivery.room, card_change.card from user_call left join delivery on delivery.id = user_call.delivery left join card_change on card_change.id = user_call.card_change where user_call.id = ?", call);
       if (!row) return "notFound";

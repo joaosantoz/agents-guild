@@ -77,7 +77,7 @@ const epicReasons = {
 
 const limits = { title: `${longestTitle} characters`, epicName: `${longestEpicName} characters` } as const;
 
-const fieldNames = { title: "title", details: "details", doneWhen: "\"done when\"", comment: "comment", reason: "reason", epicName: "name of the epic" } as const;
+const fieldNames = { title: "title", details: "details", doneWhen: "\"done when\"", comment: "comment", reason: "reason", epicName: "name of the epic", result: "text of the result", answer: "answer" } as const;
 
 function reasonOfText({ field, problem }: TextProblem): string {
   const name = `The ${fieldNames[field]}`;

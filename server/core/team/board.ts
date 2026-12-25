@@ -12,7 +12,7 @@ export const doneWithoutCheck = "Done without its Check";
 const invisible = /[\p{C}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800]/u;
 const emojis = /\p{RGI_Emoji}/gv;
 
-export type TextProblem = { readonly kind: "textRefused"; readonly field: keyof CardTexts | "comment" | "reason" | "epicName"; readonly problem: "empty" | "tooLong" | "invisibleCharacter" | "controlCharacter" };
+export type TextProblem = { readonly kind: "textRefused"; readonly field: keyof CardTexts | "comment" | "reason" | "epicName" | "result" | "answer"; readonly problem: "empty" | "tooLong" | "invisibleCharacter" | "controlCharacter" };
 
 export type BotProblem = { readonly kind: "botNotFound" | "botBeingRemoved"; readonly bot: number };
 
@@ -65,9 +65,9 @@ function problemWithLine(field: "title" | "epicName", text: string, longest: num
 
 export const problemWithTitle = (title: string): TextProblem | null => problemWithLine("title", title, longestTitle);
 
-export function problemWithLongText(field: "details" | "doneWhen" | "comment" | "reason", text: string): TextProblem | null {
+export function problemWithLongText(field: Exclude<TextProblem["field"], "title" | "epicName">, text: string): TextProblem | null {
   if (hasControls(text)) return { kind: "textRefused", field, problem: "controlCharacter" };
-  if ((field === "comment" || field === "reason") && text.trim() === "") return { kind: "textRefused", field, problem: "empty" };
+  if (field !== "details" && field !== "doneWhen" && text.trim() === "") return { kind: "textRefused", field, problem: "empty" };
   return bytesOf(text) > longestCardText ? { kind: "textRefused", field, problem: "tooLong" } : null;
 }
 
@@ -75,7 +75,7 @@ const problemWithTexts = ({ title, details, doneWhen }: CardTexts): TextProblem 
 
 const withPlainTexts = <Texts extends Partial<CardTexts>>(texts: Texts): Texts => ({ ...texts, ...Object.fromEntries(textFields.flatMap((field) => (texts[field] === undefined ? [] : [[field, withPlainLines(texts[field])]]))) });
 
-export function problemWithBot(bot: number | null, { presenceOf }: BoardView): BotProblem | null {
+export function problemWithBot(bot: number | null, { presenceOf }: Pick<BoardView, "presenceOf">): BotProblem | null {
   if (bot === null) return null;
   const presence = presenceOf(bot);
   if (presence === "present") return null;

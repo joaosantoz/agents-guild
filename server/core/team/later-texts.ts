@@ -2,15 +2,12 @@ import type { LaterTextStore, LaterWait, Settled } from "../ports/later-texts.ts
 import type { SessionStore } from "../ports/sessions.ts";
 import type { Terminal } from "../ports/terminals.ts";
 import type { BackgroundFollower } from "./background.ts";
+import { createFollower } from "./follower.ts";
 import { type LaterTurn, laterTurnsOf } from "./later-turns.ts";
-import { isSameTerminal } from "./rules.ts";
 import type { TeamProgram } from "./sessions.ts";
-import { hasStopped, isTurnOver, type Stillness } from "./turn-end.ts";
+import { stillnessIn } from "./stillness.ts";
+import { hasStopped, isTurnOver } from "./turn-end.ts";
 import { createTurnReader, type ReadTurn } from "./turn-reader.ts";
-
-const lookInterval = 5000;
-const soon = 1000;
-const longestReading = 12_000;
 
 export const mostLaterTexts = 10;
 
@@ -54,24 +51,13 @@ export function settledIn({ delivery, open }: LaterWait, turns: readonly LaterTu
 
 export function followLaterTexts({ store, sessions, programs, background, terminals, isConnected, now, after, onSettled, onError }: LaterTextsOptions): LaterTexts {
   const reader = createTurnReader(now);
-  const reading = new Set<number>();
-  const failing = new Set<number>();
-  let followed: readonly number[] = [];
+  const stillnessOf = stillnessIn({ sessions, background, terminals, isConnected, now });
   let isStopped = false;
-  let cancel: (() => void) | null = null;
 
   function runningIn({ bot, session, isSessionOpen }: LaterWait): readonly string[] | null {
     if (!isSessionOpen) return [];
     const view = background.viewOf(bot, session);
     return view.kind === "known" ? view.keys : null;
-  }
-
-  function stillnessOf({ bot, session }: LaterWait, { changedAtMilliseconds }: ReadTurn): Stillness {
-    const saved = sessions.bot(bot)?.session;
-    const known = saved?.id === session && isConnected() ? saved.terminal : null;
-    const terminal = known ? terminals().find((one) => isSameTerminal(one, known)) : undefined;
-    const status = background.isAtRest(bot, session) ? "done" : (terminal?.status?.state ?? null);
-    return { status: terminal ? status : null, statusChangedAtMilliseconds: terminal?.statusChangedAtMilliseconds ?? now(), conversationChangedAtMilliseconds: changedAtMilliseconds };
   }
 
   async function readWait({ delivery, bot, agent, folder, mark, sendingAtMilliseconds }: LaterWait): Promise<ReadTurn | null> {
@@ -84,7 +70,7 @@ export function followLaterTexts({ store, sessions, programs, background, termin
     const read = await readWait(wait);
     if (isStopped) return false;
     const isSameConversation = read !== null && read.conversation === wait.conversation;
-    const still = isSameConversation && wait.isSessionOpen ? stillnessOf(wait, read) : null;
+    const still = isSameConversation && wait.isSessionOpen ? stillnessOf(wait, read.changedAtMilliseconds) : null;
     const turns = isSameConversation ? turnsAfter(wait.lastTurn ?? read.entries[0]?.id, laterTurnsOf(read.entries, wait.works)) : [];
     const settled = settledIn(wait, turns, {
       isOver: ({ isLast, turn }) => !isLast || !still || isTurnOver(turn, still, now()),
@@ -96,28 +82,6 @@ export function followLaterTexts({ store, sessions, programs, background, termin
     return still !== null && hasStopped(still.status);
   }
 
-  async function tryLook(wait: LaterWait, running: readonly string[]): Promise<boolean> {
-    reading.add(wait.delivery);
-    try {
-      const isSoon = await look(wait, running);
-      failing.delete(wait.delivery);
-      return isSoon;
-    } catch (error) {
-      if (!isStopped && !failing.has(wait.delivery)) onError(wait.bot, error);
-      failing.add(wait.delivery);
-      return false;
-    } finally {
-      reading.delete(wait.delivery);
-    }
-  }
-
-  // A reading that takes too long goes on alone, so one bot can't stop the texts of the others.
-  function inTime(work: Promise<boolean>): Promise<boolean> {
-    const { promise, resolve } = Promise.withResolvers<boolean>();
-    const cancelLimit = after(longestReading, () => resolve(false));
-    return Promise.race([work, promise]).finally(cancelLimit);
-  }
-
   function pending(): readonly { readonly wait: LaterWait; readonly running: readonly string[] }[] {
     return store.waiting().flatMap((wait) => {
       const running = runningIn(wait);
@@ -125,26 +89,21 @@ export function followLaterTexts({ store, sessions, programs, background, termin
     });
   }
 
-  async function lookAtAll(): Promise<void> {
-    let isSoon = false;
-    try {
-      const found = pending();
-      const bots = [...new Set(found.map(({ wait }) => wait.bot))];
-      new Set([...followed, ...bots]).forEach((bot) => reader.keepOnly(bot, found.map(({ wait }) => wait.delivery)));
-      followed = bots;
-      const looks = found.filter(({ wait }) => !reading.has(wait.delivery)).map(({ wait, running }) => inTime(tryLook(wait, running)));
-      isSoon = (await Promise.all(looks)).includes(true);
-    } catch (error) {
-      onError(0, error);
-    }
-    if (!isStopped) cancel = after(isSoon ? soon : lookInterval, () => void lookAtAll());
-  }
+  const follower = createFollower({
+    pending,
+    keyOf: ({ wait }) => wait.delivery,
+    botOf: ({ wait }) => wait.bot,
+    keepOnly: reader.keepOnly,
+    look: ({ wait, running }) => look(wait, running),
+    after,
+    onError,
+  });
 
   return {
-    start: () => void lookAtAll(),
+    start: follower.start,
     stop: () => {
       isStopped = true;
-      cancel?.();
+      follower.stop();
     },
   };
 }

@@ -1,5 +1,5 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
-import { type Author, type Change, type Choice, type Decide, type Delivery, type DeliveryState, type Held, type Letter, type Line, type LongWaitChanges, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent } from "../../core/ports/deliveries.ts";
+import { type Author, type Change, type Choice, type Decide, type Delivery, deliveryStates, type Held, type Letter, type Line, type LongWaitChanges, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent } from "../../core/ports/deliveries.ts";
 import type { OffReason } from "../../core/ports/sessions.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
 import type { LaterTextStore } from "../../core/ports/later-texts.ts";
@@ -29,7 +29,6 @@ export type Deliveries = {
   readonly quotes: Quotes;
 };
 
-const states: readonly DeliveryState[] = ["waiting", "sending", "arrived", "unconfirmed", "finished", "failed", "interrupted", "cancelled"];
 const helds: readonly Held[] = ["stopped", "typed text", "unconfirmed message"];
 const kindsByText = new Map<string, string>(Object.entries(reasonTexts).map(([kind, text]) => [text, kind]));
 const isKind = (kind: string | undefined): kind is ReasonKind => kind !== undefined && kind in reasonTexts;
@@ -52,7 +51,7 @@ function authorOf(row: Row): Author {
 }
 
 function sentOf(row: Row): Sent {
-  const state = known(states, row["state"]);
+  const state = known(deliveryStates, row["state"]);
   if (!state) throw new Error(`The delivery ${String(row["delivery"])} has a state that isn't known`);
   const author = authorOf(row);
   return {
@@ -90,7 +89,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
   }
 
   function deliveryOf(row: Row): Delivery {
-    const state = known(states, row["state"]);
+    const state = known(deliveryStates, row["state"]);
     if (!state) throw new Error(`The delivery ${String(row["id"])} has a state that isn't known`);
     return {
       id: Number(row["id"]),

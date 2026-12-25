@@ -68,7 +68,7 @@ test("in a room, text typed after the end of the turn is another turn", () => {
   assert.deepEqual(turnOf([received("one"), ended("complete"), received("one"), reply("answer"), ended("complete")], "one", true), { kind: "finished", answer: "answer" });
 });
 
-const kindOfReceipt = (...entries: readonly Entry[]) => turnOfReceipt(entries, "one").kind;
+const kindOfReceipt = (...entries: readonly Entry[]) => turnOfReceipt(entries, "one").turn.kind;
 
 test("the turn that has the receipt decides, whoever began it", () => {
   const receipt: Entry = { ...base, kind: "receipt", receipt: "one" };

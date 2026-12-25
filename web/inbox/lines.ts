@@ -95,9 +95,17 @@ const roomName = (room: number, { rooms }: Known): string => rooms.find(({ id })
 function placeOfCall({ place }: Line<"asks">, bot: BotView, known: Known): { readonly state: string } & Pick<Shown, "place" | "placeText"> {
   if (place.kind === "chat") return { state: "Asks you", ...conversationOf(bot.id, { delivery: place.delivery, what: "answer" }) };
   if (place.kind === "room") return { state: `Asks you in ${roomName(place.room, known)}`, place: { kind: "room", room: place.room, message: place.message }, placeText: `Open ${roomName(place.room, known)}` };
-  const prefix = known.team.projects.find(({ id }) => id === bot.project)?.cardPrefix;
-  const card = `${prefix ? `${prefix}-` : ""}${place.number}`;
-  return { state: `Asks you on ${card}`, place: { kind: "card", project: bot.project, number: place.number }, placeText: `Open ${card}` };
+  return placeOnCard(place.number, bot, known);
+}
+
+function placeOnCard(number: number, bot: BotView, { team }: Known): { readonly state: string } & Pick<Shown, "place" | "placeText"> {
+  const prefix = team.projects.find(({ id }) => id === bot.project)?.cardPrefix;
+  const card = `${prefix ? `${prefix}-` : ""}${number}`;
+  return { state: `Asks you on ${card}`, place: { kind: "card", project: bot.project, number }, placeText: `Open ${card}` };
+}
+
+function showNeedsUser({ number, text }: Line<"needsUser">, bot: BotView, known: Known): Shown {
+  return { ...plain, ...placeOnCard(number, bot, known), tone: "needsYou", text };
 }
 
 function showAsks(line: Line<"asks">, bot: BotView, known: Known): Shown {
@@ -182,6 +190,8 @@ function shownOf(line: InboxLineView, bot: BotView, known: Known): Shown {
   switch (line.kind) {
     case "asks":
       return showAsks(line, bot, known);
+    case "needsUser":
+      return showNeedsUser(line, bot, known);
     case "question":
       return showQuestion(line);
     case "off":
@@ -201,6 +211,7 @@ function shownOf(line: InboxLineView, bot: BotView, known: Known): Shown {
 
 export function keyOf(line: InboxLineView): string {
   if (line.kind === "pair") return `pair ${line.bot} ${line.other}`;
+  if (line.kind === "needsUser") return `needsUser ${line.bot} ${line.number}`;
   if (line.kind !== "asks") return `${line.kind} ${line.bot}`;
   const { place } = line;
   if (place.kind === "chat") return `asks ${line.bot} chat`;

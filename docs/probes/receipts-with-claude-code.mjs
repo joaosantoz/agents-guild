@@ -101,7 +101,7 @@ async function turnWith(agent, receipt, begun) {
   const before = (await read(null)).filter(({ kind, text }) => kind === "began" || kind === "ended" || kind === "receipt" || (kind === "received" && text.startsWith("case ")));
   const first = before.findIndex((entry) => entry.receipt === receipt);
   const start = before.slice(0, first).findLast(({ kind }) => kind === "began" || kind === "received");
-  return { turn: turnOfReceipt(await read(found.position), receipt).kind, by: start?.kind === "began" ? "work" : start?.text };
+  return { turn: turnOfReceipt(await read(found.position), receipt).turn.kind, by: start?.kind === "began" ? "work" : start?.text };
 }
 
 let number = 0;

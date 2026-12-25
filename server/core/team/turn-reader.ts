@@ -25,6 +25,7 @@ export type ReadTurn = { readonly turn: Turn; readonly conversation: string; rea
 
 export type TurnReader = {
   readonly read: (asked: Asked) => Promise<ReadTurn | null>;
+  readonly isFollowing: (delivery: number) => boolean;
   readonly keepOnly: (bot: number, deliveries: readonly number[]) => void;
 };
 
@@ -62,5 +63,5 @@ export function createTurnReader(now: () => number): TurnReader {
     [...followed].filter(([delivery, known]) => known.bot === bot && !deliveries.includes(delivery)).forEach(([delivery]) => followed.delete(delivery));
   }
 
-  return { read, keepOnly };
+  return { read, isFollowing: (delivery) => followed.has(delivery), keepOnly };
 }
