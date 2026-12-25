@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { checkOfRun, isInCheck } from "./check-runs.ts";
+import { checkOfRun, isInCheck, worktreeBase } from "./check-runs.ts";
 import { type DeliveryState, deliveryStates } from "../../core/ports/deliveries.ts";
 import { type AskedRun, type Ending, type NewResult, resultKinds, type ResultView, type ResultWait, type RunResult, type SilentRun } from "../../core/ports/results.ts";
 
@@ -19,13 +19,13 @@ export function resultViewOf(database: DatabaseSync, session: number, run: numbe
     )
     .get(session);
   if (!row) return null;
-  const asked = database.prepare(`select card.number, card_run.bot, card_run.ended_ms, ${wasSent} as was_sent, ${isInCheck} as is_in_check from card_run join card on card.id = card_run.card where card_run.id = ? and card.project = ?`).get(run, Number(row["project"]));
-  const found: AskedRun | null = asked ? { card: Number(asked["number"]), bot: Number(asked["bot"]), hasEnded: asked["ended_ms"] !== null, wasSent: asked["was_sent"] === 1, isInCheck: asked["is_in_check"] === 1 } : null;
+  const asked = database.prepare(`select card.number, card_run.bot, card_run.ended_ms, ${wasSent} as was_sent, ${isInCheck} as is_in_check, ${worktreeBase} as worktree_base from card_run join card on card.id = card_run.card where card_run.id = ? and card.project = ?`).get(run, Number(row["project"]));
+  const found: AskedRun | null = asked ? { card: Number(asked["number"]), bot: Number(asked["bot"]), hasEnded: asked["ended_ms"] !== null, wasSent: asked["was_sent"] === 1, isInCheck: asked["is_in_check"] === 1, worktreeBase: typeof asked["worktree_base"] === "string" ? asked["worktree_base"] : null } : null;
   return { bot: Number(row["id"]), agent: String(row["agent"]), openDelivery: typeof row["delivery"] === "number" ? row["delivery"] : null, run: found };
 }
 
-export function saveResult(database: DatabaseSync, { run, session, kind, text, receipt }: NewResult, delivery: number | null, nowMilliseconds: number): void {
-  database.prepare("insert into card_result (run, session, delivery, kind, text, receipt, given_ms) values (?, ?, ?, ?, ?, ?, ?)").run(run, session, delivery, kind, text, receipt, nowMilliseconds);
+export function saveResult(database: DatabaseSync, { run, session, kind, text, receipt, worktree }: NewResult, delivery: number | null, nowMilliseconds: number): void {
+  database.prepare("insert into card_result (run, session, delivery, kind, text, receipt, given_ms, worktree, worktree_identity) values (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(run, session, delivery, kind, text, receipt, nowMilliseconds, worktree?.folder ?? null, worktree?.identity ?? null);
 }
 
 export function waitingResults(database: DatabaseSync): readonly ResultWait[] {
@@ -86,7 +86,7 @@ export const endQuestion = (database: DatabaseSync, run: number): void => void d
 export function silentRuns(database: DatabaseSync): readonly SilentRun[] {
   return database
     .prepare(
-      `select card_run.id, project.card_prefix, card.number, card_run.bot, delivery.id as delivery, delivery.session, delivery.ended_ms, message.run_part,
+      `select card_run.id, project.card_prefix, card.number, card_run.bot, delivery.id as delivery, delivery.session, delivery.ended_ms, message.run_part, ${worktreeBase} is not null as allows_worktree,
         (select min(mark.sending_ms) from mark where mark.delivery = delivery.id and mark.refused_ms is null) as sent_ms
       from card_run join card on card.id = card_run.card join project on project.id = card.project join bot on bot.id = card_run.bot
       join delivery on delivery.id = (select max(other.id) from delivery as other join message on message.id = other.message where message.run = card_run.id) join message on message.id = delivery.message
@@ -103,6 +103,7 @@ export function silentRuns(database: DatabaseSync): readonly SilentRun[] {
       sentAtMilliseconds: Number(row["sent_ms"]),
       endedAtMilliseconds: Number(row["ended_ms"]),
       wasReminded: row["run_part"] === "reminder",
+      allowsWorktree: row["allows_worktree"] === 1,
     }));
 }
 

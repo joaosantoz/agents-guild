@@ -181,7 +181,7 @@ onUpdated(() => {
     <template v-if="command">
       <p class="nextCommand">{{ command.text }}</p>
       <CommandBox :text="command.command" label="Command that runs next" />
-      <p class="details">In {{ command.folder }}. Work in a worktree isn't checked.</p>
+      <p class="details">{{ command.place }}</p>
     </template>
     <p v-if="turnOnProblem" class="problem" role="alert">{{ turnOnProblem }}</p>
 

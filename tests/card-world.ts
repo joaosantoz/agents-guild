@@ -21,7 +21,7 @@ const { identityOf } = createCheckRunner({ environment: {} });
 const receiptNumber = (number: number) => String(number).padStart(32, "0");
 
 // Cards of maple, each one started and received by it. The first one is in its turn.
-export async function started(context: TestContext, cards = 1, { hidesOutput = false, reminds = false, check = null as string | null } = {}) {
+export async function started(context: TestContext, cards = 1, { hidesOutput = false, reminds = false, check = null as string | null, allowsWorktree = false } = {}) {
   const world = await deliveringWorld(context, ["maple", "biscuit"], { ...deliveryRules, user: userRules("zoe") });
   if (hidesOutput) delete world.conversations.findReceipt;
   let receipts = 0;
@@ -29,10 +29,10 @@ export async function started(context: TestContext, cards = 1, { hidesOutput = f
   const runs = () => createRuns(world.team().board, () => world.clock.now, identityOf);
   const results = () => createResults({ store: world.team().board, hasReceipts: () => !hidesOutput, newReceipt: () => receiptNumber((receipts += 1)), now: () => world.clock.now });
   const read = (number: number) => world.team().board.card(key(number)) ?? assert.fail(`no card ${number}`);
-  const saveCheck = (command: string | null, number = 1, bot = 1) => {
+  const saveCheck = (command: string | null, number = 1, bot = 1, allows = allowsWorktree) => {
     const folderIdentity = identityOf(world.placeOf(bot)) ?? assert.fail("no folder");
     const seen = world.team().board.check(key(number))?.id ?? null;
-    assert.equal(world.team().checks.save(key(number), seen, command === null ? null : { command, folder: folderIdentity.replace(/^\d+ /, ""), folderIdentity }, world.clock.now), "saved");
+    assert.equal(world.team().checks.save(key(number), seen, command === null ? null : { command, folder: folderIdentity.replace(/^\d+ /, ""), folderIdentity, allowsWorktree: allows }, world.clock.now), "saved");
   };
   const startCard = (number: number) => {
     const last = world.team().board.history(key(number)).at(-1) ?? assert.fail("no history");
@@ -53,7 +53,7 @@ export async function started(context: TestContext, cards = 1, { hidesOutput = f
   world.receives(1);
   await world.look(1);
 
-  const give = (kind: ResultRequest["kind"], text = "It works", { run = 1, card = run, bot = 1 }: { readonly run?: number; readonly card?: number; readonly bot?: number } = {}) => results().give(Number(world.rows(`select id from session where bot = ${bot} order by id desc limit 1`).flat()[0]), { card, run, kind, text });
+  const give = (kind: ResultRequest["kind"], text = "It works", { run = 1, card = run, bot = 1, worktree = null }: { readonly run?: number; readonly card?: number; readonly bot?: number; readonly worktree?: ResultRequest["worktree"] } = {}) => results().give(Number(world.rows(`select id from session where bot = ${bot} order by id desc limit 1`).flat()[0]), { card, run, kind, text, worktree });
   // The bot runs the command and Claude Code writes its output.
   const gives = (...words: Parameters<typeof give>) => {
     const given = give(...words);

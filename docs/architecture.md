@@ -117,6 +117,7 @@ Dotted lines are the team, which comes after version 1. `development` runs only 
 | Search | the texts and names that have some words, and an index that follows the database | `node:sqlite` |
 | Processes | the parents of a process, to know which bot runs the command | `ps` |
 | Checks | run a command of the user in a folder, with a limit of time, say how it ended and give the end of its output, and end every process of it | `checks` |
+| Repository links | if a folder is a worktree of a repository, for [a Check](#a-check-in-a-worktree) | `git`, which runs directly |
 | Folders | the real path of the folder of a bot, and a new file in it that never replaces one that exists | `files` |
 
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
@@ -1287,6 +1288,7 @@ A Check is a command that the user saves on a card to prove its result. It is a 
 | the inode and the real path of the folder that the user saw | the folder of the bot of the card is another one now, or isn't there |
 | the number of the Check that the user saw, or none | the card has another Check now |
 | a second confirmation, if the folder has the data of the app or is inside it | it is missing |
+| if a worktree is allowed | it is, and the folder of the bot isn't the top of a repository |
 
 A row never changes, and a trigger of the database refuses it. A new command is a new row, and so is a removal, which has no command. The last row is the Check of the card. It isn't part of the version of the card.
 
@@ -1295,7 +1297,7 @@ A saved Check is ready only in the team and in the folder where the user confirm
 - **A copy that the app made asks for each Check again when it is put back,** because it gets a new number of team. Moving the folder of the team does the same, until it is back in its place. A `team.db` that the user copied by hand keeps its number, and its Checks with it.
 - **Another folder does too.** The path and the inode of the folder of the bot are compared with the saved ones, so a bot with another folder, a moved folder or a new one in its place stops the Check. A system of files that gives the inode of a deleted folder to the next one can hide the last case. A new bot in the same folder keeps the Check.
 
-The Check looks at the folder of the bot and never at a worktree. `team board show` gives a bot the command and that folder, so it can try the command first.
+The command runs in the folder of the bot, or in [a worktree](#a-check-in-a-worktree) if the user allowed it for that Check. `team board show` gives a bot the command and that folder, so it can try the command first.
 
 **A bot can't move a card with a Check to Done,** even with `manage the board`. When the user moves it, the history says "Done without its Check".
 
@@ -1320,13 +1322,15 @@ A confirmation, `confirm-done`, is a row of `done_confirmation` with the number 
 
 **Start with a card missing** has the rules of [any start](#starting-a-card) and saves the run, its text and the approval. It makes no message and leaves the card in its column. `run_wait` keeps the text, and the run stays `open`.
 
-**Only what the user started goes by itself, and only once.** `letGo` looks at the cards that wait at the end of five actions, in the same transaction:
+**Only what the user started goes by itself, and only once.** `letGo` looks at the cards that wait at the end of these actions, in the same transaction:
 
 - the user moves a card to Done
 - a result, or the Check after it, takes a card to Done
 - the user confirms a Done
 - the user takes a card out of the list
 - the user cancels a run, and the card is in Done again
+
+A card in Done that was started again and waits is done again when the user takes its approval back or gives it to another bot, because its run ends. The cards that wait for it go at once.
 
 A bot that moves a card to Done starts nothing, and the user who starts that card again and cancels didn't confirm it: `done_return` points to the move to Done from before the run. A card in Done that was started again and still waits isn't done either, until the user ends that wait or moves it. When nothing is missing, `letGo` takes the card to the end of Doing, makes its message and writes `let_go_ms`, which keeps it from going again. Several cards go in the order of their column, Doing first, then To do and Backlog. The queue looks at the messages after the transaction.
 
@@ -1370,6 +1374,27 @@ A Check that is added during a run that began without one doesn't run for that `
 The output goes to the bot in a part of its own, with the text that it is information and not an order. It can have a password or a key if the command prints one. It is saved in `team.db`, and never in the log or in the history.
 
 The code 127 is saved as "command not found", but a script can end with 127 too, and the server can't tell them apart.
+
+### A Check in a worktree
+
+The user can allow a worktree when saving a Check. The permission is a column of that row of `card_check`, so a new command starts without it unless the user keeps the box checked. A run follows the Check that its card had at Start, also when the user takes the permission out later.
+
+The messages of such a run show the bot one more way to give its result: `done "What you did" --worktree /path/of/the/worktree`. `core/team/check-worktrees.ts` looks at the path before the result is saved, and again right before the command. It accepts the path only if all of this holds:
+
+- It is a whole path, without control characters, of a folder that is there.
+- `git worktree list`, asked in the folder that the user confirmed, has its real path.
+- Git, asked in the worktree, gives that same folder as its top, and the same repository as the folder of the user.
+- It isn't the folder of another bot and doesn't contain one. It isn't inside the folder of the team and doesn't contain it.
+
+A refused path saves nothing and leaves the run open, so the bot can give the result again. The folder of the bot itself counts as no worktree.
+
+`card_result` keeps the real path and the inode, never the path that the bot wrote, and the card and the history show that real path. If the worktree isn't the same one right before the command, nothing runs and the card needs the user. The command never goes to the folder of the bot in its place, because a pass there would look like a proof of work that is somewhere else.
+
+`POST /check/run` goes back to the worktree of the last result. It is refused if the Check that is saved now doesn't allow one. For the limit of one command in each folder, the worktree is the folder, so two cards can be checked at once in two worktrees of a repository.
+
+Git runs without a shell, for at most 10 s, with the same short list of variables as the command, so no `GIT_` variable of the server reaches it. `core.fsmonitor` and the hooks are off. An error or the end of the time refuses the path.
+
+**A bot that can write in the repository can forge the link.** It can change the files of Git on both sides and make another folder, where it can also write, look like a worktree. The command is still the one of the user. The dialog says this beside the option.
 
 ### The process of a Check
 
@@ -1868,6 +1893,7 @@ erDiagram
     text command "empty when the Check was removed"
     text folder "the real path"
     text folder_identity "the inode and the path"
+    int allows_worktree
     text team "the one that confirmed it"
     text team_folder
     int after_change FK
@@ -1905,6 +1931,8 @@ erDiagram
     text kind "done, not finished or needs user"
     text text
     text receipt "unique"
+    text worktree "the real path, empty without one"
+    text worktree_identity "the inode and the path"
     int given_ms
     int settled_ms
     text outcome "counted, replaced or dropped"

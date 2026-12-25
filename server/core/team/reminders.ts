@@ -26,9 +26,9 @@ export function isTimeToRemind(run: Pick<SilentRun, "sentAtMilliseconds" | "ende
   return !mayStillWork(run, view) && isTurnOver({ kind: "open" }, still, now);
 }
 
-export function effectOfSilence({ run, key, wasReminded }: Pick<SilentRun, "run" | "key" | "wasReminded">, view: CardView | null): SilenceEffect {
+export function effectOfSilence({ run, key, wasReminded, allowsWorktree }: Pick<SilentRun, "run" | "key" | "wasReminded" | "allowsWorktree">, view: CardView | null): SilenceEffect {
   if (view?.card.place !== "doing") return { kind: "end", end: { state: "not finished", reason: runReasons.withoutResult, by: "app" } };
-  return wasReminded ? { kind: "ask" } : { kind: "remind", text: reminderText({ key, run }) };
+  return wasReminded ? { kind: "ask" } : { kind: "remind", text: reminderText({ key, run, allowsWorktree }) };
 }
 
 export type RemindersOptions = Omit<StillnessOptions, "background"> & {

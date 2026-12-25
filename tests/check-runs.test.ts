@@ -8,6 +8,7 @@ import type { CheckEnd } from "../server/core/ports/checks.ts";
 import { createCheckRuns, mostFailures, nextChecks } from "../server/core/team/check-runs.ts";
 import type { StartRequest } from "../server/core/team/run-start.ts";
 import { mostCheckFailures } from "../contract/checks.ts";
+import { noWorktrees } from "./command-team.ts";
 import { reply, toTodo } from "./card-world.ts";
 import { cardKey, checking, failedWith, passed } from "./check-world.ts";
 import { complete, interrupted } from "./delivering-world.ts";
@@ -390,7 +391,7 @@ test("a stop that comes before the command begins leaves it without a beginning,
   const world = await checking(context, 1, { check: "touch began" });
   const problems: string[] = [];
   const runner = createCheckRunner({ environment: process.env, graceMilliseconds: 200 });
-  const checks = createCheckRuns({ store: world.team().board, runner, now: () => 5, after: () => () => undefined, onChange: () => undefined, onError: (error) => void problems.push(String(error)) });
+  const checks = createCheckRuns({ store: world.team().board, runner, worktrees: noWorktrees, now: () => 5, after: () => () => undefined, onChange: () => undefined, onError: (error) => void problems.push(String(error)) });
   world.gives("done");
   await world.ends(complete);
   checks.look();

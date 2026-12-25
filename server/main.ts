@@ -67,7 +67,9 @@ import { applicationStateOf, createStateSource } from "./http/state.ts";
 import { noteRoutes } from "./http/notes.ts";
 import { restoreRoutes } from "./http/restores.ts";
 import { createCheckRunner } from "./adapters/checks/runner.ts";
+import { createRepositoryLinks } from "./adapters/git/repository-links.ts";
 import { createCardChecks } from "./core/team/card-checks.ts";
+import { type CheckWorktrees, createCheckWorktrees } from "./core/team/check-worktrees.ts";
 import { createCardWaits } from "./core/team/card-waits.ts";
 import { createCheckRuns, type CheckRuns } from "./core/team/check-runs.ts";
 import { checkRoutes } from "./http/checks.ts";
@@ -98,6 +100,7 @@ type TeamParts = {
   readonly folder: string;
   readonly team: OpenTeam;
   readonly checkRunner: ReturnType<typeof createCheckRunner>;
+  readonly checkWorktrees: CheckWorktrees;
   readonly terminals: ReturnType<typeof createTerminals>;
   readonly agents: readonly Agent[];
   readonly programs: Programs;
@@ -192,7 +195,7 @@ function usageSourcesOf(configured: readonly ConfiguredAgent[]): Parameters<type
   return new Map(configured.filter(({ kind }) => kind === teamKind).map(({ entry }) => [entry, source]));
 }
 
-function createTeam({ folder, team, checkRunner, terminals, agents, programs, live, messages, isConnected, onChange: tellPage }: TeamParts): RunningTeam {
+function createTeam({ folder, team, checkRunner, checkWorktrees, terminals, agents, programs, live, messages, isConnected, onChange: tellPage }: TeamParts): RunningTeam {
   const folders = createFolders();
   const said = createSaid({ store: team.said, sentWith: team.queue.sentWith });
   const background = followBackground({ store: team.background, programs, said, working: () => workingSessions(live(), team.id), now: Date.now, after, onChange: tellPage, onRest: (bot) => {
@@ -229,7 +232,7 @@ function createTeam({ folder, team, checkRunner, terminals, agents, programs, li
   });
   const queue = createTeamQueue({ sight, sessions: team.sessions, queue: team.queue, delivering, terminals: live, release: messages.release, onChange, now: Date.now, newRun: () => randomBytes(4).toString("hex"), after });
   const models = createModelChanges({ models: team.models, sessions: team.sessions, live: sessions, programs, background, terminals, listed: live, boxOf: messages.boxOf, now: Date.now, after, onChange, onSettled: delivering.look, onError: (bot, error) => writeLog(`The change of model of the bot ${bot} tries again: ${problemOf(error)}`) });
-  const checkRuns = createCheckRuns({ store: team.board, runner: checkRunner, now: Date.now, after, onChange: () => queue.changed(), onError: (error) => writeLog(`A Check of a card had a problem: ${problemOf(error)}`) });
+  const checkRuns = createCheckRuns({ store: team.board, runner: checkRunner, worktrees: checkWorktrees, now: Date.now, after, onChange: () => queue.changed(), onError: (error) => writeLog(`A Check of a card had a problem: ${problemOf(error)}`) });
   return {
     rooms,
     wake,
@@ -286,7 +289,14 @@ async function start(path: string, development: Development | null): Promise<voi
   const options = { runsOnThisComputer: configuration.coder === null, repositories: repositories.map(({ name, defaultBase }) => ({ name, defaultBase })), agents: taskAgents.map(({ name }) => name) };
   const programs = programsOf(configured);
   const checkRunner = createCheckRunner({ environment: process.env });
-  const runningTeam = configuration.team && team && createTeam({ checkRunner, folder: configuration.team.folder, team, terminals, agents, programs, live: () => listedTerminals(), messages, isConnected: () => isConnected(), onChange: source.changed });
+  const checkWorktrees = team && configuration.team && createCheckWorktrees({
+    links: createRepositoryLinks({ environment: process.env }),
+    runner: checkRunner,
+    botFolders: () => team.store.projects().flatMap(({ id }) => team.store.bots(id).map(({ folder }) => folder)),
+    teamFolder: configuration.team.folder,
+    onError: (error) => writeLog(`Git couldn't confirm the worktree of a Check: ${codeOf(error) ?? "unknown error"}`),
+  });
+  const runningTeam = configuration.team && team && checkWorktrees && createTeam({ checkRunner, checkWorktrees, folder: configuration.team.folder, team, terminals, agents, programs, live: () => listedTerminals(), messages, isConnected: () => isConnected(), onChange: source.changed });
   const restores = team && runningTeam && createTeamRestores({ store: team.restores, onChange: runningTeam.queue.changed, now: Date.now });
   const inbox = team && runningTeam && createInbox({ store: team.inbox, onChange: runningTeam.queue.changed, now: Date.now });
   const user = configuration.team?.user ?? null;
@@ -322,10 +332,11 @@ async function start(path: string, development: Development | null): Promise<voi
     board &&
     rooms &&
     notes &&
+    checkWorktrees &&
     (await openCommandSocket({
       folder: configuration.team.folder,
       client: fileURLToPath(new URL("command/team.ts", import.meta.url)),
-      command: createTeamCommand({ store: team.store, sessions: team.sessions, terminals, processes: createProcesses(), board, notes, rooms, results: createResults({ store: board, hasReceipts: (agent) => programs.get(agent)?.conversations?.findReceipt !== undefined, newReceipt: () => randomBytes(16).toString("hex"), now: Date.now }), now: Date.now, ...(runningTeam && { queue: { whyWaits: runningTeam.queue.whyWaits, changed: () => teamMessageSaved() } }) }),
+      command: createTeamCommand({ store: team.store, sessions: team.sessions, terminals, processes: createProcesses(), board, notes, rooms, worktrees: checkWorktrees, results: createResults({ store: board, hasReceipts: (agent) => programs.get(agent)?.conversations?.findReceipt !== undefined, newReceipt: () => randomBytes(16).toString("hex"), now: Date.now }), now: Date.now, ...(runningTeam && { queue: { whyWaits: runningTeam.queue.whyWaits, changed: () => teamMessageSaved() } }) }),
       log: writeLog,
     }).catch((error: unknown) => {
       throw startErrorOf(error);

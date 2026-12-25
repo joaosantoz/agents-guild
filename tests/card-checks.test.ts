@@ -52,7 +52,7 @@ async function place(context: TestContext) {
   const checks = checksOf(team);
   const folder = join(root, "maple");
   const identity = () => createCheckRunner({ environment: {} }).identityOf(folder) ?? "";
-  const save = (changed: Partial<CheckProposal> = {}, of = checks) => of.save(key, { command: "npm test && npm run lint", folderIdentity: identity(), seen: null, isTeamDataConfirmed: false, ...changed });
+  const save = (changed: Partial<CheckProposal> = {}, of = checks) => of.save(key, { command: "npm test && npm run lint", folderIdentity: identity(), seen: null, isTeamDataConfirmed: false, allowsWorktree: false, ...changed });
   const ask = (request: CardRequest, caller = user) => board.change(caller, key, team.board.card(key)?.version ?? 0, request);
   const history = () => team.board.history(key).map((line) => changeText(line, () => "maple"));
   const rows = () => rowsIn(path, "select id, command, folder from card_check order by id");
@@ -61,9 +61,9 @@ async function place(context: TestContext) {
 
 test("the user sees the folder before saving, and the Check has the command exactly as it was written", async (context) => {
   const { checks, identity, save, folder, rows, changes, history, team } = await place(context);
-  assert.deepEqual(checks.open(key), { check: null, place: { kind: "folder", folder, identity: identity(), touchesTeamData: false, path: "/usr/bin:/bin" } });
+  assert.deepEqual(checks.open(key), { check: null, place: { kind: "folder", folder, identity: identity(), touchesTeamData: false, isRepository: false, path: "/usr/bin:/bin" } });
   assert.equal(save(), "saved");
-  assert.deepEqual(checks.open(key)?.check, { id: 1, command: "npm test && npm run lint", folder, createdAtMilliseconds: 7, state: "ready" });
+  assert.deepEqual(checks.open(key)?.check, { id: 1, command: "npm test && npm run lint", folder, allowsWorktree: false, createdAtMilliseconds: 7, state: "ready" });
   assert.deepEqual([rows(), changes, history().at(-1), team.board.card(key)?.version], [[[1, "npm test && npm run lint", folder]], ["changed"], "You saved the Check: npm test && npm run lint", 1]);
 });
 
@@ -97,7 +97,7 @@ test("a command with something that the user can't see is refused, and so is an 
 
 test("nothing is saved without a bot, without its folder, for another folder or for a card that isn't there", async (context) => {
   const { save, checks, folder, identity, root, ask, rows } = await place(context);
-  assert.deepEqual([save({ folderIdentity: identity().replace(folder, root) }), save({ command: "a\nb" }), checks.save({ project: 1, number: 9 }, { command: "a", folderIdentity: identity(), seen: null, isTeamDataConfirmed: false }), checks.open({ project: 2, number: 1 })], ["folderChanged", "hiddenCharacter", "cardNotFound", null]);
+  assert.deepEqual([save({ folderIdentity: identity().replace(folder, root) }), save({ command: "a\nb" }), checks.save({ project: 1, number: 9 }, { command: "a", folderIdentity: identity(), seen: null, isTeamDataConfirmed: false, allowsWorktree: false }), checks.open({ project: 2, number: 1 })], ["folderChanged", "hiddenCharacter", "cardNotFound", null]);
   const seen = identity();
   renameSync(folder, join(root, "before"));
   mkdirSync(folder);
@@ -113,7 +113,7 @@ test("a folder with the data of the app, or inside it, needs a confirmation of i
   for (const data of [folder, join(folder, "data"), join(folder, "..")]) {
     const checks = checksOf(team, data);
     const seen = checks.open(key)?.check?.id ?? null;
-    assert.deepEqual([checks.open(key)?.place, save({ seen }, checks), save({ seen, isTeamDataConfirmed: true }, checks)], [{ kind: "folder", folder, identity: identity(), touchesTeamData: true, path: "/usr/bin:/bin" }, "teamDataNotConfirmed", "saved"], data);
+    assert.deepEqual([checks.open(key)?.place, save({ seen }, checks), save({ seen, isTeamDataConfirmed: true, allowsWorktree: false }, checks)], [{ kind: "folder", folder, identity: identity(), touchesTeamData: true, isRepository: false, path: "/usr/bin:/bin" }, "teamDataNotConfirmed", "saved"], data);
   }
 });
 
@@ -217,11 +217,11 @@ test("the routes write a Check only with the token and the origin of the page, a
     const answer = (await json(response)) as Partial<ErrorAnswer> & Partial<CheckAnswer>;
     return { status: response.statusCode, code: answer.error?.code, answer };
   };
-  const right = { command: "SECRET=1 true", folderIdentity: identity(), seen: null, isTeamDataConfirmed: false };
+  const right = { command: "SECRET=1 true", folderIdentity: identity(), seen: null, isTeamDataConfirmed: false, allowsWorktree: false };
   const { Authorization: _token, ...withoutToken } = page;
   const { Origin: _origin, ...withoutOrigin } = page;
   for (const [headers, status] of [[withoutToken, 401], [{ ...page, Authorization: "Bearer wrong" }, 401], [withoutOrigin, 403], [{ ...page, Origin: "http://example.com" }, 403]] as const) assert.equal((await send("/save", right, headers)).status, status);
-  const wrong = [{}, { ...right, command: 1 }, { ...right, folderIdentity: null }, { ...right, seen: "1" }, { ...right, seen: 0 }, { command: "a", folderIdentity: "x", isTeamDataConfirmed: false }, { ...right, isTeamDataConfirmed: "yes" }];
+  const wrong = [{}, { ...right, command: 1 }, { ...right, folderIdentity: null }, { ...right, seen: "1" }, { ...right, seen: 0 }, { command: "a", folderIdentity: "x", isTeamDataConfirmed: false, allowsWorktree: false }, { ...right, isTeamDataConfirmed: "yes" }];
   for (const body of wrong) assert.equal((await send("/save", body)).code, "invalid_body", JSON.stringify(body));
   const cases = [[{ ...right, command: " " }, "check_refused"], [{ ...right, command: "a\nb" }, "check_refused"], [{ ...right, folderIdentity: "1 /" }, "check_folder_changed"], [{ ...right, seen: 3 }, "check_changed"]] as const;
   for (const [body, code] of cases) assert.equal((await send("/save", body)).code, code);
@@ -232,4 +232,16 @@ test("the routes write a Check only with the token and the origin of the page, a
   ask({ kind: "assign", bot: null });
   assert.equal((await send("/save", { ...right, seen: null })).code, "check_without_bot");
   assert.ok(!log.join("").includes("SECRET"));
+});
+
+test("the user allows a worktree only in the top folder of a repository, and it belongs to that saved Check", async (context) => {
+  const { checks, folder, save, history, team } = await place(context);
+  assert.equal(save({ allowsWorktree: true }), "notARepository");
+  mkdirSync(join(folder, ".git"));
+  const { place: seen } = checks.open(key) ?? assert.fail();
+  assert.ok(seen.kind === "folder" && seen.isRepository);
+  assert.equal(save({ allowsWorktree: true }), "saved");
+  assert.deepEqual([checks.open(key)?.check?.allowsWorktree, team.board.history(key).at(-1)?.reason], [true, "It may run in a worktree of the bot"]);
+  assert.equal(save({ seen: 1, command: "b" }), "saved");
+  assert.deepEqual([checks.open(key)?.check?.allowsWorktree, team.board.check(key)?.id, history().length], [false, 2, 3]);
 });

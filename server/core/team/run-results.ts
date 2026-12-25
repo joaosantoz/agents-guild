@@ -1,23 +1,34 @@
 import type { CardKey, CardView } from "../ports/board.ts";
 import type { AnswerToSend, AnswerView, ResultEffect, ResultKind, ResultStore, ResultToSave, ResultView, RunResult } from "../ports/results.ts";
+import type { WorktreePlace } from "../ports/check-worktrees.ts";
 import { withPlainLines } from "../text.ts";
 import { type BotProblem, movedToDone, problemWithBot, problemWithLongText, type TextProblem } from "./board.ts";
 import { answerText } from "./run-text.ts";
 
-export type ResultRequest = { readonly card: number; readonly run: number; readonly kind: ResultKind; readonly text: string };
+// The worktree that the bot says, before and after the server looked at it.
+export type AskedWorktree = { readonly kind: "notLooked" | "own" } | ({ readonly kind: "worktree" } & WorktreePlace);
 
-export type ResultRefusal = TextProblem | { readonly kind: "notYourRun" | "runEnded" | "runInCheck" | "noOpenMessage" };
+export type ResultRequest = { readonly card: number; readonly run: number; readonly kind: ResultKind; readonly text: string; readonly worktree?: AskedWorktree | null };
+
+export type ResultRefusal = TextProblem | { readonly kind: "notYourRun" | "runEnded" | "runInCheck" | "noOpenMessage" | "worktreeNotAllowed" | "worktreeOnlyWithDone" } | { readonly kind: "lookAtWorktree"; readonly base: string };
 
 export type AnswerRequest = { readonly request: string; readonly question: number; readonly text: string };
 
 export type AnswerRefusal = TextProblem | BotProblem | { readonly kind: "questionClosed" | "resultWaits" };
 
-export function decideResult({ bot, openDelivery, run }: ResultView, { card, text }: Pick<ResultRequest, "card" | "text">, hasReceipts: boolean): ResultToSave | ResultRefusal {
+function problemWithWorktree(worktree: AskedWorktree, kind: ResultKind, base: string | null): ResultRefusal | null {
+  if (base === null) return { kind: "worktreeNotAllowed" };
+  if (kind !== "done") return { kind: "worktreeOnlyWithDone" };
+  return worktree.kind === "notLooked" ? { kind: "lookAtWorktree", base } : null;
+}
+
+export function decideResult({ bot, openDelivery, run }: ResultView, { card, kind, text, worktree = null }: Omit<ResultRequest, "run">, hasReceipts: boolean): ResultToSave | ResultRefusal {
   if (!run || run.bot !== bot || run.card !== card || !run.wasSent) return { kind: "notYourRun" };
   if (run.hasEnded) return { kind: "runEnded" };
   if (run.isInCheck) return { kind: "runInCheck" };
   if (!hasReceipts && openDelivery === null) return { kind: "noOpenMessage" };
-  return problemWithLongText("result", text) ?? { kind: "save", text: withPlainLines(text) };
+  const problem = problemWithLongText("result", text) ?? (worktree && problemWithWorktree(worktree, kind, run.worktreeBase));
+  return problem ?? { kind: "save", text: withPlainLines(text) };
 }
 
 // All that a result does is decided here, in the transaction that ends its turn.
@@ -35,7 +46,7 @@ export function decideAnswer({ run, question, hasNewResult, key, presenceOf }: A
   if (!run.needsUser || question.number !== asked) return { kind: "questionClosed" };
   if (hasNewResult) return { kind: "resultWaits" };
   const problem = problemWithBot(run.bot, { presenceOf }) ?? problemWithLongText("answer", text);
-  return problem ?? { kind: "send", text: answerText({ key, run: run.id, question: question.text, answer: withPlainLines(text) }) };
+  return problem ?? { kind: "send", text: answerText({ key, run: run.id, question: question.text, answer: withPlainLines(text), allowsWorktree: run.allowsWorktree }) };
 }
 
 export type ResultsOptions = {
@@ -47,9 +58,9 @@ export type ResultsOptions = {
 
 export function createResults({ store, hasReceipts, newReceipt, now }: ResultsOptions) {
   return {
-    give: (session: number, { card, run, kind, text }: ResultRequest) => {
+    give: (session: number, { card, run, kind, text, worktree = null }: ResultRequest) => {
       const receipt = newReceipt();
-      const given = store.giveResult({ session, card, run, kind, text, receipt }, (view) => decideResult(view, { card, text }, hasReceipts(view.agent)), now());
+      const given = store.giveResult({ session, card, run, kind, text, receipt, worktree: worktree?.kind === "worktree" ? { folder: worktree.folder, identity: worktree.identity } : null }, (view) => decideResult(view, { card, kind, text, worktree }, hasReceipts(view.agent)), now());
       return given.kind === "saved" ? { ...given, receipt } : given;
     },
     answer: (key: CardKey, run: number, { request, ...asked }: AnswerRequest) => store.answerRun(key, run, request, (view) => decideAnswer(view, asked), now()),

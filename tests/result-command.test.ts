@@ -3,7 +3,7 @@ import test, { type TestContext } from "node:test";
 import { receiptsIn } from "../server/core/ports/conversations.ts";
 import { createBoard } from "../server/core/team/board.ts";
 import { createRuns } from "../server/core/team/run-start.ts";
-import { resultUsage } from "../server/command/result-words.ts";
+import { resultActionOf as wordsOf, resultUsage } from "../server/command/result-words.ts";
 import { resultActionOf } from "../server/http/result-command.ts";
 import { receiptOfTests, runAs, sessions, start, teamIn } from "./command-team.ts";
 import { rowsIn, writeIn } from "./team-folders.ts";
@@ -61,7 +61,26 @@ test("wrong words show how to use the command, without the number of the run", a
 });
 
 test("the socket refuses a result with fields that the command never sends", () => {
-  const good = { kind: "giveResult", card: "ONE-1", run: 1, result: "done", text: "x" };
+  const good = { kind: "giveResult", card: "ONE-1", run: 1, result: "done", text: "x", worktree: null };
   assert.deepEqual(resultActionOf(good), good);
-  for (const wrong of [{ kind: "x" }, { card: 1 }, { run: 0 }, { run: 1.5 }, { run: "1" }, { result: "cancelled" }, { text: null }]) assert.equal(resultActionOf({ ...good, ...wrong }), null);
+  for (const wrong of [{ kind: "x" }, { card: 1 }, { run: 0 }, { run: 1.5 }, { run: "1" }, { result: "cancelled" }, { text: null }, { worktree: 1 }]) assert.equal(resultActionOf({ ...good, ...wrong }), null);
+});
+
+test("a worktree goes from the terminal to the server, and is refused with its reason and without a saved result", async (context) => {
+  const { give, results, path } = await received(context);
+  const refused = await give(["ONE-1", "--run", "1", "done", "It works", "--worktree", "/trees/one"]);
+  assert.deepEqual([refused.code, refused.errors], [1, "The user didn't allow a worktree for the Check of this card, so --worktree isn't accepted. Without it, the Check looks at your folder. Nothing was saved.\n"]);
+  writeIn(path, "insert into card_check (card, project, command, folder, folder_identity, allows_worktree, team, team_folder, after_change, step, created_ms) values (1, 1, 'true', '/base', '1 /base', 1, 'x', 'x', 1, 9, 1); update card_run set check_at_start = 1");
+  assert.match((await give(["ONE-1", "--run", "1", "done", "It works", "--worktree", "/trees/one"])).errors, /couldn't confirm that this folder is a worktree.* Nothing was saved\.\n$/);
+  assert.match((await give(["ONE-1", "--run", "1", "needs-user", "Which?", "--worktree", "/trees/one"])).errors, /^--worktree is only for done\./);
+  assert.deepEqual(results(), []);
+  assert.equal((await give(["ONE-1", "--run", "1", "done", "It works"])).code, 0, "the run is still open");
+});
+
+test("the words of a result can end with a worktree, also when the text comes from a file", () => {
+  const words = ["result", "ONE-1", "--run", "1", "done"];
+  const asked = (...more: readonly string[]) => wordsOf([...words, ...more]);
+  assert.deepEqual([asked("x", "--worktree", "/a")?.action.worktree, asked("x", "--worktree", "/a")?.action.text, asked("x")?.action.worktree], ["/a", "x", null]);
+  assert.deepEqual([asked("--worktree", "/a")?.fieldFromInput, asked("--worktree", "/a")?.action.worktree], ["text", "/a"]);
+  assert.deepEqual([asked("x", "--worktree"), asked("x", "y", "--worktree", "/a")], [null, null]);
 });
