@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { conversationOf, expect, inbox, openInbox, openRow, row, test, type Team, writeTo } from "./team.ts";
 
 const reason = `It deletes files outside its folder.\n<b>Look</b> at the disk. ${"It went on after I asked it to stop. ".repeat(8)}`.trim();
@@ -65,6 +65,31 @@ test("a bot that another one turned off says who, when and why, and turns on in 
   await expect(field).toBeFocused();
   await expect(profile.getByRole("list", { name: "Turned on and off by bots" })).toBeVisible();
   await expect(profile.getByText(/^Turned off by maple at/)).toHaveCount(0);
+});
+
+test("a long reason without a space breaks, also on a narrow page", async ({ page, team }) => {
+  const long = "x".repeat(500);
+  team.willAnswer("maple", { turnsOff: "walter", reason: long });
+  await withOperator(page, team);
+  await writeTo(page, "maple", "look at walter");
+  await openProfile(page, "walter");
+  const history = profileOf(page, "walter").getByRole("list", { name: "Turned on and off by bots" });
+  const box = conversationOf(page, "walter").getByRole("status").filter({ hasText: "maple turned walter off at" });
+  const line = inbox(page).getByRole("listitem").filter({ hasText: "Turned off by maple" });
+  const fits = (part: Locator) => part.evaluate((element) => element.scrollWidth <= element.clientWidth && element.getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth);
+  await expect(history).toContainText(long);
+  await expect(history.getByRole("button", { name: "Show all" })).toBeVisible();
+  await expect.poll(() => fits(history)).toBe(true);
+  await expect.poll(() => fits(box)).toBe(true);
+  await openInbox(page);
+  await expect(line).toContainText(long);
+  await expect.poll(() => fits(line)).toBe(true);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect.poll(() => fits(line)).toBe(true);
+  await line.getByRole("button", { name: "Conversation: walter" }).click();
+  await page.getByRole("button", { name: /^Close .*profile/i }).click();
+  await expect(box.getByRole("button", { name: "Keep walter off" })).toBeVisible();
+  await expect.poll(() => fits(box)).toBe(true);
 });
 
 test("Keep it off makes the choice of the user, and a message that waits makes the line count", async ({ page, team }) => {

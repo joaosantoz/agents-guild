@@ -17,7 +17,7 @@ const room: RoomView = { id: 7, project: 1, name: "plans", members: [1, 2], last
 const knownWith = (changes: Partial<Known["team"]> = {}): Known => ({
   now,
   rooms: [room],
-  team: { kind: "ready", id: "team", projects: [{ id: 1, name: "one", cardPrefix: "ONE" }], agents: [], categories: [], bots: [bot(1, "maple"), bot(2, "pebble")], leftOver: [], queue: { pause: null, bots: [] }, restores: [], ...changes },
+  team: { kind: "ready", id: "team", projects: [{ id: 1, name: "one", cardPrefix: "ONE" }], agents: [], categories: [], bots: [bot(1, "maple"), bot(2, "pebble")], failedCopy: null, leftOver: [], queue: { pause: null, bots: [] }, restores: [], ...changes },
 });
 const view = (...lines: readonly InboxLineView[]) => ({ lines, areQuestionsKnown: true, botsWithNameOfUser: [] });
 const show = (line: InboxLineView, known = knownWith()): ShownLine => shownLines(view(line), known)[0] ?? assert.fail("the line isn't shown");
@@ -121,6 +121,11 @@ test("a bot that another one stopped says who did it and why, and Turn on starts
   assert.deepEqual([line.state, line.tone, line.text, line.notes], ["Turned off by walter", "review", "It deletes files", ["1 message waits for maple."]]);
   assert.deepEqual((({ path, body }) => [path, body])(await press(line.actions, "Keep it off")), ["/api/team/bots/1/keep-off", { order: 1 }]);
   assert.equal((await press(line.actions, "Turn on")).path, "/api/team/bots/1/start");
+});
+
+test("a bot that another one stopped isn't said to be turned off by the app", () => {
+  const line = show({ ...base, kind: "off", reason: "stopped by a bot" }, knownWith({ bots: [bot(1, "maple", { state: { kind: "off", reason: "stopped by a bot" } })] }));
+  assert.deepEqual([line.state, line.notes], ["Turned off by another bot", ["Another bot turned it off."]]);
 });
 
 test("a bot that needs a choice has the way to it in the Inbox, and never Turn on", () => {

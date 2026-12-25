@@ -40,7 +40,7 @@ flowchart LR
 | New task | yes, without a `coder` section | only in a workspace of Coder |
 | Can be a bot of the team | yes, with Claude Code | no |
 
-Agents go on while the computer that they are on is awake. The queue, the rooms and the board stop when the computer of the server sleeps.
+Agents go on while the computer that they are on is awake. The queue, the rooms and the board stop when the computer of the server sleeps. On macOS, the server [keeps it awake](#keeping-the-computer-awake) while the team works.
 
 The server that runs the team owns its database. Without the `team` section, a server opens no database. Two servers can run together, each with its own team or without one, because a queue types only in the terminals that its own server opened, and [their label](#which-terminals-receive-messages) tells the other server to leave them alone.
 
@@ -81,6 +81,7 @@ flowchart TD
   sqlite["adapters/sqlite"] -.->|implements| ports
   ps["adapters/ps"] -.->|implements| ports
   checks["adapters/checks"] -.->|implements| ports
+  macos["adapters/macos"] -.->|implements| ports
   command["command: what a bot runs in its terminal"] -.-> contract
   files["adapters/files"] -.->|implements| ports
   development["development: the page and the server while the code changes"] --> main
@@ -97,6 +98,7 @@ flowchart TD
   main -.-> sqlite
   main -.-> ps
   main -.-> checks
+  main -.-> macos
   main -.-> files
 ```
 
@@ -116,6 +118,7 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 | Search | the texts and names that have some words, and an index that follows the database | `node:sqlite` |
 | Processes | the parents of a process, to know which bot runs the command | `ps` |
 | Checks | run a command of the user in a folder, with a limit of time, say how it ended and give the end of its output, and end every process of it | `checks` |
+| Awake | ask the system not to sleep for a minute, and read the battery | `macos` |
 | Repository links | if a folder is a worktree of a repository, for [a Check](#a-check-in-a-worktree) | `git`, which runs directly |
 | Folders | the real path of the folder of a bot, and a new file in it that never replaces one that exists | `files` |
 | Files | the bytes of a file in the folder of a bot, up to a limit, or why it wasn't read | `files` |
@@ -154,7 +157,7 @@ server/
   adapters/
     coder/  devin/  droid/  git/  hc/
     claude/  lines/  sqlite/            (team)
-    files/  ps/  checks/                (team)
+    files/  ps/  checks/  macos/        (team)
 development/ the command npm run dev
 scripts/     the commands npm run changed and npm run proof, and the run of the tests with the real hc on GitHub
 web/
@@ -664,6 +667,29 @@ A bot that wrote to another bot gets a notice of the app when its message is sto
 - When every message of a notice has left the queue, a notice that still waits is cancelled. It would cost its bot a turn for something already solved.
 - The clock doesn't count while `hc` is disconnected. After that, after a restart or after the computer sleeps, its first look tells nobody, and the queue has a minute to send what it can.
 
+### Keeping the computer awake
+
+On macOS, the server of a team runs `/usr/bin/caffeinate -i -t 60 -w <its own process>` while the team has something to do. `-i` stops only the sleep of a computer that nobody uses, so the screen turns off as before and closing the lid still sleeps. `team.keepsAwake` turns it off, and on another system the server starts nothing.
+
+`awake-reason.ts` is the rule, a pure function of the state that the page also gets:
+
+| Keeps the computer awake | Doesn't |
+| --- | --- |
+| a bot in a turn, also while the team is paused | a bot with a question that waits for the user |
+| work in the background that began less than 1 hour ago | older work, because a command such as a server may never end |
+| a Check that runs | a Check that waits for the user |
+| a message that goes now, is being sent, or waits for another try, for the limit of a pair or for a turn in a room | a message for a paused team, for a bot that is off or didn't start, behind a box that may have text, after two failed turns, for a pair that is held, or in doubt |
+| a limit of the plan with an hour in the next 24 hours, if a bot of that agent is on and the team isn't paused | a limit without an hour, with a later one or with one that passed |
+| [the question about a limit](#the-question-about-a-limit) that the app closes by itself, until the bot goes on | the same question after the user typed in it, or when the app isn't sure |
+
+- A message or a try that should have gone 1 hour ago doesn't count, because something holds it that the queue doesn't solve. The hour begins again when the computer wakes or the server starts.
+- A message behind another one, or behind the turn of its bot, has no reason of its own. A card that waits for others doesn't either: the bots that work on those cards are the reason.
+- **The server looks every 15 s and renews the request every 30 s,** so two requests overlap and there is no moment without one. After the last reason it goes on for 2 minutes, because a bot takes a moment to begin its next turn and Claude Code goes on up to 95 s after a limit.
+- **Each request ends by itself.** `-w` ends it when the server dies, also with `kill -9`, and `-t` after 60 s in any case. When the server stops, or the reason ends, it ends the processes that it started, by their numbers.
+- `pmset -g batt` is read at most once a minute, and only while there is a reason. Below 20% on battery the server stops asking. If the battery can't be read, it goes on.
+- If `caffeinate` fails, the log says so once and the server tries at each look. The queue doesn't depend on it.
+- The state of the page has `awake`: if the server is asking now, and why not.
+
 ### How the page uses the queue
 
 The state of the team that the page receives has the pause and, for each bot with an open message, the number that wait and up to 20 of them. The first 300 characters of each text go to the page.
@@ -729,7 +755,7 @@ A socket path can have 103 bytes. A longer `team.folder` is refused before the d
 
 ### A bot that stops another
 
-A bot with the permission `start and stop bots` runs `guild stop BOT --reason "TEXT"` to turn off another bot of its project. So far the permission only covers stopping.
+A bot with the permission `start and stop bots` runs `guild stop BOT --reason "TEXT"` to turn off another bot of its project. With `guild start BOT` it [turns one on again](#a-bot-that-turns-another-on).
 
 Only a request with the token and the origin of the page gives this permission, `POST /api/board/bots/:id/operator`, and the page has no button for it yet. No command gives it. `manage the board` and `start cards` don't include it. It stays through a restart and an update, a restored copy opens without it, and a bot that is being removed can't receive it.
 
@@ -741,12 +767,34 @@ While [the model of the bot changes](#model-of-a-bot), a stop can't close the te
 
 - **The reason is required** and has up to 500 characters. Only the user reads it, as plain text. The bots with a message waiting for the stopped one are told once who stopped it, without the reason.
 - **`bot.off_by` has the stop that turned the bot off.** The state of the bot then brings who stopped it, when and why, and the Inbox has an `off` line. The column is cleared when the bot is turned on, when the user turns it off, also if it was already off, when the app turns it off and when its removal starts.
-- **`GET /api/team/bots/:id/orders` gives the last 5 stops of a bot.** They stay when one of the two bots is removed, with the last name that it had.
-- **`lastOrder`, in `GET /api/board/bots/:id/permissions`, is the last bot that this one turned off,** with its name of now, or null.
+- **`GET /api/team/bots/:id/orders` gives the last 5 starts and stops of a bot by others.** They stay when one of the two bots is removed, with the last name that it had.
+- **`lastOrder`, in `GET /api/board/bots/:id/permissions`, is the last bot that this one turned on or off,** with its name of now, or null.
 - **`POST /api/team/bots/:id/keep-off` puts the choice of the user in the place of the stop.** Only the page sends it, with the number of the stop that it showed. One transaction reads that the bot is still off because of that stop. If the bot was turned on or stopped again, or the app turned it off, the answer is 409 and nothing changes. The second of two equal requests succeeds too.
 - **The `off` line of the Inbox says how many cards, messages and rooms wait for a bot that another stopped.** It counts the deliveries of its queue in the state `waiting`. Those of a card count as the card, and those of a room as the room. A message in doubt doesn't count.
 
 There is no limit on how many bots a bot can stop, because a stop may be an emergency. As for every command, a program of the same user can [speak as another bot](#how-a-bot-writes-to-another): the permission prevents mistakes, and doesn't hold a program that lies.
+
+### A bot that turns another on
+
+`guild start BOT` needs the same permission. Why the bot is off decides if another one can turn it on:
+
+| Why it is off | Who can turn it on |
+| --- | --- |
+| Another bot stopped it | The bot that stopped it, or the user |
+| Its terminal opened too often and didn't stay open | Any bot with the permission, or the user |
+| The user turned it off, or chose to keep it off | The user |
+| Its terminal was closed, and the app can't tell by whom | The user |
+| Its conversation wasn't chosen or didn't open | The user |
+| It didn't open again after a limit of the plan | The user |
+| No terminal of it ever opened | The user, who hasn't seen it open yet |
+
+The server first looks for what prevents the opening, as when the user turns a bot on. Then one transaction reads the permission, the two bots, the reason in the table and the limits again, saves the start in `bot_order` and begins the session. If something changed meanwhile, no terminal opens. The bot opens with the agent, the model, the folder and the last conversation that it had, and the messages that wait go to it. A pause of the team doesn't hold the start, but it holds those messages.
+
+- **Bots can start the same bot 3 times in 1 hour, and one bot can start others 20 times in 24 hours.** The count comes from `bot_order`, so a restart of the server doesn't clear it. The refusal says when another start fits.
+- **Everything that turns one bot on or off goes through one line for each bot.** Of two starts at once, one opens the terminal and the other hears that the bot is on or being opened. A stop that arrives during the opening closes that terminal.
+- **A refused start leaves a waiting [change of model](#model-of-a-bot) as it was.** The refusals of the table and the limits come before the model is asked. If the start is refused after that, the change goes back to waiting, because the user chose it.
+- **The command waits up to 20 s to say how the bot is.** If the program opened with a question, such as whether to trust the folder, the answer says that the bot waits for the user. The app never answers that question.
+- **`guild bots` says who stopped a bot, why the app turned one off, and which one waits for the user.** The reason of a stop isn't there, because only the user reads it.
 
 ### How the app answers a permission
 
@@ -2276,7 +2324,9 @@ The database and its daily copies are in the folder that `team.folder` names. On
 
 After a good copy of today, the server deletes the daily copies of the same team that are older than the last 7. It deletes none if one of them has more rows than today's in any table, has a date after today or can't be read, because the database may have lost data. Lost rows aren't noticed when as many new ones were written before the next copy. The copies made before a migration are never deleted, so the user removes them by hand.
 
-To go back to a copy, stop the server, move `team.db`, `team.db-wal` and `team.db-shm` out of the folder, and put the copy there with the name `team.db`. For a copy made before a migration, start the older version of the app. What was written after the copy isn't in it.
+When a copy fails, the server tries again every 30 minutes, and the state of the page has `failedCopy` until a copy works, with the reason and the day of the newest copy of this team that opens and passes the check. If the folder can't be read either, it is the day of the last copy since the server started. The server reads the old copies one at a time and answers the page between two of them.
+
+The [README](../README.md#going-back-to-a-copy-of-the-team) has the steps with their commands. To go back to a copy, stop the server, move `team.db`, `team.db-wal` and `team.db-shm` out of the folder, and put the copy there with the name `team.db`. For a copy made before a migration, start the older version of the app. What was written after the copy isn't in it.
 
 **When a copy is put back,** what was waiting in it may have gone out already, and the next ids repeat. Every copy has a mark. A server that opens one gives the team a new id, ends the sessions and cancels what was waiting, with the reason. A [change of model](#model-of-a-bot) that was open is cancelled too. What was being sent becomes unconfirmed. The [runs](#runs) that hadn't ended are cancelled, and so are all their messages.
 

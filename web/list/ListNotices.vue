@@ -7,6 +7,7 @@ import { useTeamActions } from "../team/actions.ts";
 import { goOnText, pauseText } from "../team/queue-text.ts";
 import { changePause, closeRestore } from "../team/requests.ts";
 import { noticeText } from "../team/restored.ts";
+import { failedCopyText, failedCopyTitle } from "./failed-copy.ts";
 
 const { texts, team, created, now, isClosed } = defineProps<{ readonly texts: readonly string[]; readonly team: TeamView | null; readonly created: readonly string[]; readonly now: number; readonly isClosed: boolean; readonly ask: Ask }>();
 const emit = defineEmits<{ see: [restore: number]; drop: [text: string]; openList: []; openUsage: [] }>();
@@ -14,6 +15,8 @@ const emit = defineEmits<{ see: [restore: number]; drop: [text: string]; openLis
 const { isSending, refusalOf, send } = useTeamActions();
 const pause = computed(() => team?.queue.pause ?? null);
 const restores = computed(() => (team?.restores ?? []).filter(({ isSeen }) => !isSeen));
+// A new try that fails again can change only the reason, which a screen reader doesn't hear.
+const copy = computed(() => (team?.failedCopy ? { text: failedCopyText(team.failedCopy, now), reason: team.failedCopy.reason } : null));
 const limits = computed(() =>
   (team?.queue.limits ?? []).map((limit) => {
     const going = team ? goingOn(team, limit.bots) : 0;
@@ -22,7 +25,7 @@ const limits = computed(() =>
 );
 // The hour and the number of bots change by themselves, so a screen reader hears a limit only when it appears, when it ends, and when the bots stop or start to go on by themselves.
 const spoken = computed((before?: ReadonlyMap<string, string>): ReadonlyMap<string, string> => new Map(limits.value.map(({ key, text }) => [key, before?.get(key) ?? text])));
-const all = computed(() => [...texts, ...limits.value.map(({ text }) => text), ...(pause.value ? ["Messages are paused."] : []), ...restores.value.map((restore) => noticeText(restore, now)), ...created]);
+const all = computed(() => [...texts, ...(copy.value ? [`${failedCopyTitle} ${copy.value.text}`] : []), ...limits.value.map(({ text }) => text), ...(pause.value ? ["Messages are paused."] : []), ...restores.value.map((restore) => noticeText(restore, now)), ...created]);
 </script>
 
 <template>
@@ -32,7 +35,13 @@ const all = computed(() => [...texts, ...limits.value.map(({ text }) => text), .
       <p v-for="text in texts" :key="text" class="notice">{{ text }}</p>
     </div>
     <div class="hidden" role="status" aria-atomic="false">
+      <p v-if="copy" :key="copy.text">{{ failedCopyTitle }} {{ copy.text }}</p>
       <p v-for="[key, text] in spoken" :key="key">{{ text }}</p>
+    </div>
+    <div v-if="copy" class="notice failedCopy">
+      <p class="problem">{{ failedCopyTitle }}</p>
+      <p>{{ copy.text }}</p>
+      <p class="details">Reason: {{ copy.reason }}</p>
     </div>
     <div v-for="{ agent, text } in limits" :key="agent" class="notice">
       <p>{{ text }}</p>

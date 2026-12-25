@@ -10,7 +10,7 @@ The server runs on macOS and Linux, for one person. The app:
 - keeps a team of Claude Code bots, with rooms, a board, messages and notes, if you give it a folder for the team;
 - turns Coder workspaces on and off, if you use Coder.
 
-The bots of a team run on the computer of the server, and work while that computer is awake.
+The bots of a team run on the computer of the server, and work while that computer is awake. On macOS, the app [keeps it awake](#keeping-the-computer-awake) while the team works.
 
 ## How it works
 
@@ -158,7 +158,7 @@ Every bot reads the [board](#board) of its project, creates cards and changes it
 
 - `Manage the board`: the bot approves the ideas of other bots and changes any card of the project.
 - `Start cards`: the bot starts approved cards by itself. Each start spends tokens and runs the Check that you confirmed. The bot can have 8 open cards that it started and make 20 starts in 24 hours, and the profile shows how many it used. After 3 failures in a row, only you can start that card.
-- `Turn other bots on and off`: the bot turns off another bot of its project, also in the middle of its work, and has to say why. The conversation, the profile and the Inbox show who did it, when and why. There, `Keep it off` makes the choice yours, and from then on only you turn that bot on.
+- `Turn other bots on and off`: the bot turns the other bots of its project on and off. It can turn one off in the middle of its work, and has to say why. It never turns on a bot that you turned off. The conversation, the profile and the Inbox show who turned a bot off, when and why. In the conversation and the Inbox, `Keep it off` makes the choice yours, and from then on only you turn that bot on.
 
 To take `Start cards` back, unmark it. The cards that this bot started and that still wait are cancelled, and the ones that run go on.
 
@@ -386,7 +386,7 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
       "defaultBase": "origin/main"
     }
   ],
-  "team": { "folder": "/home/me/agents-guild-team", "user": "zoe", "answersPermissions": false }
+  "team": { "folder": "/home/me/agents-guild-team", "user": "zoe", "answersPermissions": false, "keepsAwake": true }
 }
 ```
 
@@ -398,9 +398,17 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
 | `coder` | address of Coder and command of its CLI | the app doesn't use Coder |
 | `agents` | command that starts each agent. The app knows Claude Code, Devin and Droid, by the name `claude`, `devin` or `droid`, or by the program of the command. So `"claude-small": ["claude", "--model", "sonnet"]` works too. For a new task, the prompt goes in as the last argument. Claude Code works only in a team, not in "New task" | required, with at least one |
 | `repositories` | where each repository is on the computer that runs the task, the folder for its worktrees and the branch where a task starts | no repositories |
-| `team` | folder of the database of the team. The server creates it and makes one copy a day in it. It refuses a folder that other users can open. Its path has at most 93 bytes. The page then shows the team, where you create its projects and bots and turn the bots on and off. Under each bot are its open messages, with the reason why each one waits. You can write to a bot, cancel a message, send one again when the app doesn't know if it arrived, pause and continue the team, and say that the message box of a bot is empty. After you put back a copy, the page lists the messages that it cancelled, and you can send each one again. The server types the messages of the team in the terminals of its bots, one turn at a time. A team that already had messages waiting starts paused. `user` is your name in the team, and you can leave it out. When a bot writes `@` and this name in an answer or in a comment on a card, the server saves that paragraph as a question for you. No bot can have this name | the server has no database |
+| `team` | folder of the database of the team. The server creates it and makes [one copy a day](#going-back-to-a-copy-of-the-team) in it. It refuses a folder that other users can open. Its path has at most 93 bytes. The page then shows the team, where you create its projects and bots and turn the bots on and off. Under each bot are its open messages, with the reason why each one waits. You can write to a bot, cancel a message, send one again when the app doesn't know if it arrived, pause and continue the team, and say that the message box of a bot is empty. After you put back a copy, the page lists the messages that it cancelled, and you can send each one again. The server types the messages of the team in the terminals of its bots, one turn at a time. A team that already had messages waiting starts paused. `user` is your name in the team, and you can leave it out. When a bot writes `@` and this name in an answer or in a comment on a card, the server saves that paragraph as a question for you. No bot can have this name | the server has no database |
 
 An invalid value stops the reading, and the error begins with the field, such as `repositories[0].path`. So does a field with a wrong name.
+
+### Keeping the computer awake
+
+On macOS, the server of a team asks the system not to sleep while a bot works, a Check runs, a message waits to go out by itself, or a limit of the plan ends within 24 hours. It stops asking two minutes after the last of these. What waits only for you doesn't count, such as a question, a paused team or a bot that is off.
+
+The screen can still turn off, and closing the lid still puts the computer to sleep. On battery, the server stops asking below 20%. No setting of the system changes. To turn this off, set `"keepsAwake": false` in `team` and start the server again.
+
+On Linux, the app doesn't do this.
 
 ### Answering permissions in the app
 
@@ -418,6 +426,39 @@ After you press a button, wait for `You allowed this command` or `You denied thi
 - If the command is a script that uses `--settings`, don't turn this on. Claude Code reads only the last `--settings`, so the one of the app would replace yours, with any rules that it has.
 - A script has to start Claude Code with `exec`. Otherwise the app can't prove who asks, and leaves the answer to the terminal.
 - Whoever has the address with the token can then allow commands of your bots.
+
+## Going back to a copy of the team
+
+While the server runs, it makes one copy of the data of the team a day, in the folder `copies` inside `team.folder`, and keeps the last 7. It also makes one before a new version of the app changes the database, with a name such as `before-12.db`. If the copy of the day fails, the page says so below the list, with the reason and the day of the last good copy. The server tries again every 30 minutes, and the bots go on working.
+
+A copy has the projects, bots, messages, rooms, notes and cards. It doesn't have the files in the folders of the bots or the conversations of Claude Code. All the copies are on the same disk as the data, so keep one somewhere else if you need to survive the loss of that disk.
+
+The app never goes back by itself. To do it:
+
+1. Stop the server with Ctrl+C, and wait until it ends.
+2. See which copies there are, with `ls` in the folder `copies`.
+3. Run this with your `team.folder` and the copy that you chose. The data of now goes to a new folder beside the copies, and nothing is deleted:
+
+```sh
+(
+  set -e
+  cd "$HOME/guild-trial/team"
+  copy=copies/team-2026-01-31.db
+  test -f "$copy"
+  kept="before-going-back-$(date +%Y%m%d-%H%M%S)"
+  mkdir "$kept"
+  for file in team.db team.db-wal team.db-shm; do
+    if [ -e "$file" ]; then mv "$file" "$kept/"; fi
+  done
+  cp "$copy" team.db
+)
+```
+
+4. Start the server. For a copy with a name that begins with `before-`, start the older version of the app: the present one would change the database again.
+
+What was written after the copy isn't in it. The messages that waited are cancelled, because they may have gone out already, and the page lists them so you can send each one again. A card that a bot was working on is cancelled too. No bot can start cards until you give that permission again, and each Check has to be confirmed again. A bot that was on in the copy opens its terminal again. If its old terminal is still open, the page asks you to close that one first.
+
+To undo it, stop the server, move the files `team.db`, `team.db-wal` and `team.db-shm` out of the folder, and move the ones in `before-going-back-...` to their place.
 
 ## Development
 

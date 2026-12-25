@@ -23,10 +23,12 @@ export function createInboxStore(database: DatabaseSync, longestWaitMilliseconds
 
   const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
 
+  const waitingOfBot = database.prepare(
+    "select count(distinct card_run.card) as cards, count(*) filter (where delivery.room is null and message.run is null) as messages, count(distinct delivery.room) as rooms from delivery join message on message.id = delivery.message left join card_run on card_run.id = message.run where delivery.bot = ? and delivery.state = 'waiting'",
+  );
+
   function waitingFor(bot: number): WaitingFor {
-    const row = database
-      .prepare("select count(distinct card_run.card) as cards, count(*) filter (where delivery.room is null and message.run is null) as messages, count(distinct delivery.room) as rooms from delivery join message on message.id = delivery.message left join card_run on card_run.id = message.run where delivery.bot = ? and delivery.state = 'waiting'")
-      .get(bot);
+    const row = waitingOfBot.get(bot);
     return { cards: Number(row?.["cards"]), messages: Number(row?.["messages"]), rooms: Number(row?.["rooms"]) };
   }
 

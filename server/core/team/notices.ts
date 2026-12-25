@@ -25,7 +25,7 @@ const whatHappened: Readonly<Record<Notice["kind"], string>> = {
   arrivedLate: "arrived late, after it was cancelled. If it was sent again, it arrived twice",
 };
 
-const whyOff: Readonly<Record<AppOffReason, string>> = {
+export const whyOff: Readonly<Record<AppOffReason, string>> = {
   "terminal closed": "somebody closed its terminal",
   "not opened after a limit": "its terminal didn't open again after a limit of the plan",
   "conversation not opened": "the conversation that the user chose didn't open",

@@ -9,7 +9,7 @@ const root = new URL("../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
 const filesIn = (folder: string) => readdirSync(new URL(folder, root), { recursive: true, withFileTypes: true }).filter((entry) => !entry.isDirectory());
 const rules = rulesFrom(read("docs/architecture.md"));
-const adapters = ["adapters/hc", "adapters/coder", "adapters/droid", "adapters/devin", "adapters/claude", "adapters/git", "adapters/sqlite", "adapters/files", "adapters/ps", "adapters/checks"];
+const adapters = ["adapters/hc", "adapters/coder", "adapters/droid", "adapters/devin", "adapters/claude", "adapters/git", "adapters/sqlite", "adapters/files", "adapters/ps", "adapters/checks", "adapters/macos"];
 const arrows = [
   "web -> contract",
   "http -> contract",
@@ -48,7 +48,7 @@ test("the diagram has the arrows that this test knows", () => {
 test("a module imports another one only where there is an arrow", () => {
   const pairs = [...rules.modules].flatMap((from) => [...rules.modules].filter((to) => to !== from).map((to) => ({ from, to })));
   const accepted = pairs.filter(({ from, to }) => importBetween(from, to).length === 0).map(({ from, to }) => `${from} -> ${to}`);
-  assert.equal(rules.modules.size, 20);
+  assert.equal(rules.modules.size, 21);
   assert.deepEqual(accepted.toSorted(), arrows.toSorted());
 });
 

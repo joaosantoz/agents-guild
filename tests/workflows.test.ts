@@ -28,3 +28,10 @@ test("each part of the page runs only its own tests, and keeps its traces under 
   assert.match(page, /npm test -- --shard="\$TEST_PART"/);
   assert.match(page, /name: page-traces-\$\{\{ strategy\.job-index \}\}/);
 });
+
+test("a run of the tests with the real hc is replaced only by a newer one of the same event, branch and system", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/real-hc.yml", import.meta.url), "utf8");
+  const [, group = ""] = /^ {6}group: (.*)$/m.exec(workflow) ?? [];
+  assert.deepEqual([...group.matchAll(/\$\{\{ (.*?) \}\}/g)].map(([, value]) => value), ["github.event_name", "github.ref", "needs.choose.outputs.system"]);
+  assert.match(workflow, /^ {6}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$/m);
+});
