@@ -11,7 +11,7 @@ import { type NextCheck, lineText as checkLine } from "./check-text.ts";
 export type Step = "Start" | "Try again" | "Send back";
 export type WorkTone = "stopped" | "waits" | "done" | "working" | "needsYou" | "error" | "review" | "result";
 export type LineText = { readonly text: string; readonly tone: WorkTone };
-export type Status = { readonly text: string; readonly tone: WorkTone; readonly time: string | null; readonly said: string | null; readonly works: readonly WorkLine[]; readonly notes: readonly string[] };
+export type Status = { readonly text: string; readonly tone: WorkTone; readonly time: string | null; readonly said: string | null; readonly isResult: boolean; readonly works: readonly WorkLine[]; readonly notes: readonly string[] };
 export type Obstacle = { readonly text: string; readonly note: string; readonly canTurnOn: boolean };
 
 type BotWork = Work & (BotState | EndState);
@@ -86,7 +86,7 @@ function listed(names: readonly string[]): string {
 // The time is apart from the text, which a screen reader reads at each change.
 export function statusOf(work: BotWork, waitsBecause: WaitReason | null, now: number): Status {
   const { name } = work.bot;
-  const plain = { time: null, said: null, works: [], notes: [] };
+  const plain = { time: null, said: null, isResult: false, works: [], notes: [] };
   const because = waitsBecause ? [waitText(waitsBecause, now)] : [];
   const keepsText = `What changes on the card now doesn't reach ${name} in this run.`;
   switch (work.kind) {
@@ -105,9 +105,9 @@ export function statusOf(work: BotWork, waitsBecause: WaitReason | null, now: nu
     case "needsUser":
       return { ...plain, text: `${name} needs you`, tone: "needsYou", time: `since ${timeText(work.sinceMilliseconds, now)}`, said: work.text ?? `${name} ended its turn twice without saying the result. Look at the conversation, and tell it what to do.` };
     case "done":
-      return { ...plain, text: `Done by ${name}`, tone: "done", time: timeText(work.endedAtMilliseconds, now), said: work.result };
+      return { ...plain, text: `Done by ${name}`, tone: "done", time: timeText(work.endedAtMilliseconds, now), said: work.result, isResult: true };
     case "notFinished":
-      return { ...plain, text: `${name} didn't finish`, tone: "review", time: timeText(work.endedAtMilliseconds, now), said: work.result };
+      return { ...plain, text: `${name} didn't finish`, tone: "review", time: timeText(work.endedAtMilliseconds, now), said: work.result, isResult: true };
     case "failed":
       return { ...plain, ...text.failed, time: timeText(work.endedAtMilliseconds, now), said: work.reason || null };
     case "interrupted":

@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUpdate, onUnmounted, onUpdated, ref, useTemplateRef } from "vue";
+import type { CardLabel } from "../../contract/board.ts";
 import type { QueueView } from "../../contract/queue.ts";
 import type { BotView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import { showConversationOf } from "../conversation/chosen.ts";
+import FormattedText from "../formatted/FormattedText.vue";
 import { changeBot } from "../team/requests.ts";
 import WorkList from "../team/WorkList.vue";
 import type { BoardModel, Opened } from "./model.ts";
@@ -14,8 +16,8 @@ import { changeAnchor, type Names } from "./text.ts";
 import { startsLaterText, waitText } from "./wait-text.ts";
 import { canCancel, changeBotText, isCheckPending, isCheckRunning, newCommentsText, nextCommand, obstacleOf, openWork, questionOf, startNotes, statusOfCard, stepOf } from "./work.ts";
 
-const { model, card, prefix, botName, bots, queue, ask } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly prefix: string; readonly botName: Names; readonly bots: readonly BotView[]; readonly queue: QueueView; readonly ask: Ask }>();
-const emit = defineEmits<{ chooseBot: []; showCheck: [] }>();
+const { model, card, prefix, botName, bots, queue, ask, prefixes, labels } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly prefix: string; readonly botName: Names; readonly bots: readonly BotView[]; readonly queue: QueueView; readonly ask: Ask; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel> }>();
+const emit = defineEmits<{ chooseBot: []; showCheck: []; openCard: [label: CardLabel] }>();
 
 const section = useTemplateRef("section");
 const title = useTemplateRef("title");
@@ -148,10 +150,13 @@ onUpdated(() => {
   <section v-if="main || step || hasAnswer" ref="section" class="work" aria-labelledby="work-title">
     <h3 id="work-title" ref="title" tabindex="-1">Work</h3>
     <p class="situation"><span role="status" :class="main?.tone">{{ main?.text }}</span> <span v-if="main?.time" class="details">{{ main.time }}</span></p>
-    <p v-if="status?.said" class="said" tabindex="0" role="group" :aria-label="`Text of ${card.work?.bot.name}`">{{ status.said }}</p>
+    <div v-if="status?.said" class="said" tabindex="0" role="group" :aria-label="`Text of ${card.work?.bot.name}`">
+      <FormattedText v-if="status.isResult" :text="status.said" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" />
+      <p v-else class="text">{{ status.said }}</p>
+    </div>
     <WorkList v-if="status?.works.length" :lines="status.works" />
     <p v-for="note in status?.notes" :key="note" class="details">{{ note }}</p>
-    <CheckResult v-if="check" :shown="check" :bot="card.work?.bot.name ?? ''" :has-title="status !== null" />
+    <CheckResult v-if="check" :shown="check" :bot="card.work?.bot.name ?? ''" :has-title="status !== null" :prefixes="prefixes" :labels="labels" @open-card="(label) => emit('openCard', label)" />
 
     <template v-if="obstacle">
       <p class="situation">{{ obstacle.text }}</p>

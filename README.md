@@ -152,7 +152,9 @@ In a server with a team, the conversation of a bot shows what was said in the la
 
 New text appears within a few seconds. If you are reading above the end, the page doesn't move and shows a `New text below` button.
 
-Each text says where it came from: typed in the terminal, sent by you, by the app or by another bot, from a room, or written by the bot itself. A message that didn't finish also says its state, such as `Not confirmed` or `Failed`. A message that left the last part of the conversation keeps the state it had when it was read. The steps of a turn are closed in one line that you can open. The page shows it as plain text, so HTML and links in it do nothing. It shows only the start of a text over 64 KB and says how long the whole text is.
+Each text says where it came from: typed in the terminal, sent by you, by the app or by another bot, from a room, or written by the bot itself. A message that didn't finish also says its state, such as `Not confirmed` or `Failed`. A message that left the last part of the conversation keeps the state it had when it was read. The steps of a turn are closed in one line that you can open. Your own texts appear as you typed them. The page shows only the start of a text over 64 KB and says how long the whole text is.
+
+What a bot wrote appears formatted, in a conversation, in a room and in the result of a card: titles, bold, italic, lists, tasks, tables, quotes, code and links. A block of code has a `Copy` button. HTML stays as text, and the page never loads an image of a message: it shows a link to it. Only `http` and `https` addresses become links. They open in a new tab, and when the text of a link isn't its address, the address comes after it. A text with more than 200,000 characters, 6 levels of lists and quotes, or a table with more than 30 columns or 500 rows appears without format.
 
 Enter sends what you wrote and Shift+Enter makes a new line. On a phone or tablet, Enter makes a new line and the button sends. A message that waits for the bot stays below the conversation, with the reason and the buttons to change that. The line above the field says what the bot is doing.
 

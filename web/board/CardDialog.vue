@@ -34,7 +34,7 @@ const lines = computed(() => model.list.value?.lines ?? []);
 const up = computed(() => stepped(lines.value, lines.value, card.number, "up"));
 const down = computed(() => stepped(lines.value, lines.value, card.number, "down"));
 const inTexts = computed(() => mentioned([card.card.title, card.card.details, card.card.doneWhen], prefixes));
-const allMentioned = computed(() => mentioned([...inTexts.value, ...card.history.flatMap(({ value, reason }) => [value ?? "", reason ?? ""])], prefixes));
+const allMentioned = computed(() => mentioned([...inTexts.value, ...(card.work && "result" in card.work ? [card.work.result ?? ""] : []), ...card.history.flatMap(({ value, reason }) => [value ?? "", reason ?? ""])], prefixes));
 const askedFor = computed(() => JSON.stringify(allMentioned.value));
 
 function follow(label: CardLabel): void {
@@ -89,7 +89,7 @@ onMounted(() => dialog.value?.showModal());
       <p v-if="card.problem" class="problem" role="alert">{{ card.problem }}</p>
       <p v-if="card.readProblem" class="problem" role="alert">{{ card.readProblem }}</p>
     </template>
-    <WorkSection :model="model" :card="card" :prefix="prefix" :bot-name="botName" :bots="bots" :queue="queue" :ask="ask" @choose-bot="botSelect?.focus()" @show-check="checkSection?.focusFirst()" />
+    <WorkSection :model="model" :card="card" :prefix="prefix" :bot-name="botName" :bots="bots" :queue="queue" :ask="ask" :prefixes="prefixes" :labels="labels" @open-card="follow" @choose-bot="botSelect?.focus()" @show-check="checkSection?.focusFirst()" />
     <form aria-label="Texts of the card" @submit.prevent="model.save()">
       <fieldset :disabled="isLocked">
         <label class="wide">
