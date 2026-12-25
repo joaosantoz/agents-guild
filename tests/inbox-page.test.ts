@@ -9,11 +9,11 @@ import { waitingText } from "../web/inbox/tabs.ts";
 import { createRoomModel } from "../web/rooms/model.ts";
 import { roomRequests } from "../web/rooms/requests.ts";
 import { closeMessages } from "../web/inbox/requests.ts";
-import { noModel } from "./models.ts";
+import { nothingSaid, noModel } from "./models.ts";
 
 const now = new Date(2026, 0, 5, 14, 0).getTime();
-const bot = (id: number, name: string, changes: Partial<BotView> = {}): BotView => ({ id, project: 1, name, agent: "claude", folder: "/t", description: "", state: { kind: "ready" }, address: `t${id}`, background: { kind: "notKnown" }, model: noModel, oldTerminal: null, ...changes });
-const room: RoomView = { id: 7, project: 1, name: "plans", members: [1, 2], lastMessage: 1, lastCall: 1, openCalls: [], turns: [], lastThreadMessage: 0, openThreads: [] };
+const bot = (id: number, name: string, changes: Partial<BotView> = {}): BotView => ({ id, project: 1, name, agent: "claude", folder: "/t", description: "", state: { kind: "ready" }, address: `t${id}`, background: { kind: "notKnown" }, model: noModel, ...nothingSaid, oldTerminal: null, ...changes });
+const room: RoomView = { id: 7, project: 1, name: "plans", members: [1, 2], lastMessage: 1, lastLine: null, lastCall: 1, openCalls: [], turns: [], lastThreadMessage: 0, openThreads: [] };
 const knownWith = (changes: Partial<Known["team"]> = {}): Known => ({
   now,
   rooms: [room],
@@ -200,10 +200,16 @@ test("a message that failed or was interrupted in a room opens the room at that 
   assert.deepEqual(places(show({ ...base, kind: "stopped", inDoubt: [], interrupted: messages, box: null, waiting: 0 })), expected);
 });
 
+test("an agent at its limit has its own name in the list, the bots that wait and the next try", () => {
+  const line = show({ ...base, kind: "limit", agent: "claude", bots: [1, 2], nextTryAtMilliseconds: now });
+  assert.deepEqual([line.bot, line.state, line.actions], ["claude", "At its limit", []]);
+  assert.deepEqual(line.notes.map((note) => note.replaceAll("\u202f", " ")), ["claude didn't say when its limit ends. The app tries again by itself, at most every 15 minutes. Next: 2:00 PM.", "2 bots wait: maple, pebble."]);
+});
+
 test("a Check that needs the user names its card, opens it and has no button of its own", () => {
   const card = { number: 5, title: "Export the list" };
   const failed = show({ ...base, kind: "checkFailed", card });
-  assert.deepEqual([failed.state, failed.text, failed.tone, failed.place, failed.placeText, failed.actions], ["The Check of ONE-5 failed", "Export the list", "error", { kind: "card", project: 1, number: 5 }, "Open ONE-5", []]);
+  assert.deepEqual([failed.state, failed.text, failed.tone, failed.place, failed.placeText, failed.actions], ["The Check of ONE-5 failed", "Export the list", "error", { kind: "card", project: 1, number: 5, isToAnswer: true }, "Open ONE-5", []]);
   assert.equal(show({ ...base, kind: "checkNeedsUser", card }).state, "The Check of ONE-5 needs you");
   assert.notEqual(failed.key, show({ ...base, kind: "checkFailed", card: { ...card, number: 6 } }).key);
 });

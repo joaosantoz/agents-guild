@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -39,10 +39,19 @@ function send(address: string, text: string, isInTurn = false): void {
     write("user", { content: text });
     console.log(JSON.stringify({ started: true }));
     // A result comes from a program of the agent, after the message arrived.
-    if (typeof answer !== "string") return void spawn(process.execPath, [fileURLToPath(import.meta.url), "turn", address, text], { detached: true, stdio: "ignore" }).unref();
+    if (typeof answer !== "string") {
+      const turn = spawn(process.execPath, [fileURLToPath(import.meta.url), "turn", address, text], { detached: true, stdio: "ignore" });
+      // The turn goes on after this program ends, so the stop of the server waits for it too.
+      appendFileSync(`${folder}/programs`, `${turn.pid}\n`);
+      return turn.unref();
+    }
   } else if (typeof answer !== "string") {
     say(address, "working", { pid: process.pid });
-    while (answer.waitsFor && !existsSync(`${folder}/${answer.waitsFor}`)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    while (answer.waitsFor && !existsSync(`${folder}/${answer.waitsFor}`)) {
+      // The test ended with this turn open, so what it waits for never comes.
+      if (existsSync(`${folder}/stopped`)) return;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
     const [card = "", run = ""] = /^team card result (\S+) --run (\d+) done/m.exec(text)?.slice(1) ?? [];
     const { stdout, stderr } = spawnSync(`${folder}/team/bin/team`, ["card", "result", card, "--run", run, answer.result, answer.text], { encoding: "utf8" });
     write("user", { content: [{ type: "tool_result", tool_use_id: "result", content: stdout + stderr }] });
@@ -59,6 +68,8 @@ if (command === "send") {
   const [address = "", text = ""] = rest;
   send(address, text, true);
 } else {
+  // A test that holds `run` waits for this to know that it began.
+  if (command === "run") writeFileSync(`${folder}/run-began`, "");
   await import("../../tests/fakes/hc.ts");
   if (command === "run") say(terminals().at(-1)?.address ?? "", "idle");
 }

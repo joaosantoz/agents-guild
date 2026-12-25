@@ -13,7 +13,8 @@ function held() {
   const waiting: { readonly path: string; readonly answer: (body: object) => Promise<unknown> }[] = [];
   const ask: Ask = (path) =>
     new Promise((resolve) => {
-      waiting.push({ path, answer: (body) => (resolve(Response.json(body)), settle()) });
+      if (path.endsWith("/check")) resolve(Response.json({ check: null, place: { kind: "noBot" } }));
+      else waiting.push({ path, answer: (body) => (resolve(Response.json(body)), settle()) });
     });
   const answer = (part: string, body: object) => (waiting.findLast(({ path }) => path.includes(part)) ?? assert.fail(`nobody asked for ${part}`)).answer(body);
   return { ask, answer };

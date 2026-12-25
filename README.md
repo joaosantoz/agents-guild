@@ -118,6 +118,8 @@ A bot gets a line when it:
 - was turned off by the app, or was held with another bot because the two wrote too much to each other
 - has messages that can't go out for more than 15 minutes
 
+When Claude Code reaches a limit of your plan, its bots wait for the hour when the limit ends and go on by themselves a few minutes later, one at a time. The messages that you send meanwhile wait too. `Try now` makes one bot try before that, and if it works the others follow. When Claude Code doesn't say the hour, the app tries at most every 15 minutes, and the list has one line for the agent, which isn't counted because you have nothing to do. If Claude Code asks in its terminal what to do about the limit, answer there: the app types nothing over a question.
+
 `Conversation` opens the conversation at the question, with the answer outlined. If the question is far back, the page looks through the last ten parts of the conversation and then says that it didn't find it. A question on a card opens the card. One in a room opens the room at the question, also when it is far back, and if the message isn't in the room anymore, the page says so and shows the newest ones. If the question belongs to another [project](#projects), the page changes to that project first.
 
 A question leaves the list when you answer in the same place, or when you press `Done`. The app doesn't see what you type in a terminal, so press `Done` after you answer there. For the same reason, a question that a bot asks in the answer to something you typed in its terminal isn't listed. A message that failed or was interrupted in a room has a button with the name of the room, which opens it at that message. `Send again` on a message that failed or was interrupted asks you first, because the bot may have done part of the work and may do it twice.
@@ -197,6 +199,26 @@ The bot ends with a result:
 If the turn of the bot ends without a result, the app waits for its work in the background for up to one hour and then asks the bot for the result. After a second turn without one, the app asks you.
 
 You can move a card while its bot works. The card stays where you put it, and the result still appears in it. If you move a card that has a question to you, the question closes. The bot of a card can't change while it works.
+
+### Checking a result
+
+A Check is a command that has to end without an error before the card goes to Done. Open a card that has a bot and press `Add a Check…`. Only you can save, change or remove one.
+
+The command runs in the folder of the bot each time that the bot says that the card is done, for at most 10 minutes. The card shows it before you press `Start`. A command that you save while the bot works is for the next run.
+
+- **It passed:** the card goes to Done. This proves only that the command ended without an error.
+- **It failed:** the bot receives the end of the output and goes on working. At the fourth failure the card stops and waits for you, in the [Inbox](#inbox) too.
+- **It was interrupted, you stopped it, or it couldn't begin:** the card waits for you, because the app doesn't know the result.
+
+When the card waits for you, `Run the Check again` runs the command that is saved now, without the bot, and `Try again` sends the card to the bot once more.
+
+Read these before you save one:
+
+- The command runs files that bots can change, with your access to this computer, and asks nothing.
+- It looks only at the folder of the bot. What a bot does in a worktree isn't checked.
+- The end of the output is saved in the app and goes to the bot, also if it shows a password or a key.
+
+If you put back a copy of the team, or the folder of the bot changes, the page asks you to read and confirm the command again. Until then the card can't start.
 
 ## Search
 
@@ -306,3 +328,35 @@ To see your changes in the open page, run `npm run dev` in the place of `npm sta
 To see whether a workspace has what the app needs, run `sh scripts/check-workspace` there. It changes nothing and prints only `passed` or `failed` for each check of [gate G0](docs/plan.md#g0-what-the-workspace-has), so you can share the result.
 
 GitHub runs the same checks on Linux and macOS for each pull request, and again after the merge. It has no `hc`, so it skips the tests that need it. Before you open a pull request, run those on a Mac with `hc`: `node --test --test-name-pattern='^real ' $(grep -lE 'real (hc|Claude Code)' tests/*.test.ts)`.
+
+### Proving a test on GitHub
+
+`npm run proof` breaks rules of the code and repeats tests on GitHub, so your computer doesn't have to. It needs [`gh`](https://cli.github.com) with a login that can write in the repository, and a branch whose commits were pushed.
+
+To see if a test notices a broken rule, write a list. Each item has a file, the text to change, the new text, the test file and the name of the test:
+
+```json
+[
+  {
+    "file": "server/core/team/text.ts",
+    "old": "text that appears once in the file",
+    "new": "text that breaks the rule",
+    "test": "tests/quotes.test.ts",
+    "name": "the whole name of the test"
+  }
+]
+```
+
+```sh
+npm run proof -- rules rules.json
+```
+
+Each rule is broken alone, in its own copy of the code, and only its test runs. The answer has the number of rules that were noticed, then the ones that no test noticed, then the errors. These are errors, and never count as noticed: a text that isn't in the file exactly once, a name without a test, a test that is skipped or already fails without the change, a changed file that isn't valid code, a change that stops the test file from loading, and a run that doesn't end in 45 seconds. A test inside another one, made with `context.test`, counts as a name without a test: give the name of the outer one.
+
+To see how often a test fails, give its file, its name and how many times to run it, up to 100. A test of `page-tests/` works too:
+
+```sh
+npm run proof -- repeat tests/state.test.ts "the whole name of the test" 20
+```
+
+The command waits for the end, prints the answer and the address of the run, and ends with an error if anything failed or wasn't noticed. The list and the answer are public when the repository is. It runs on Linux, and it can't run the tests whose names start with `real`. The page is built before the rules are broken, so a change in `web/` doesn't reach a test that opens the built page.

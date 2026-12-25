@@ -7,11 +7,12 @@ import type { TeamProgram } from "./sessions.ts";
 import { startOf } from "./text.ts";
 
 type Common = { readonly id: string; readonly atMilliseconds: number };
+type StateOf = Pick<Sent, "state" | "waitCancelledAtMilliseconds">;
 type Written = Common & { readonly text: string; readonly cutFrom: number | null };
 
 export type PageEntry =
-  | (Written & { readonly kind: "message"; readonly author: Sent["author"]; readonly delivery: number; readonly message: number | null; readonly quote: ShownQuote | null; readonly state: Sent["state"] })
-  | (Written & { readonly kind: "room"; readonly room: number; readonly roomName: string; readonly delivery: number; readonly state: Sent["state"] })
+  | (Written & { readonly kind: "message"; readonly author: Sent["author"]; readonly delivery: number; readonly message: number | null; readonly quote: ShownQuote | null } & StateOf)
+  | (Written & { readonly kind: "room"; readonly room: number; readonly roomName: string; readonly delivery: number } & StateOf)
   | (Written & { readonly kind: "typed" })
   | (Written & { readonly kind: "reply"; readonly message: number | null })
   | (Common & { readonly kind: "step"; readonly title: string })
@@ -72,10 +73,11 @@ export function createConversation({ sessions, queue, programs }: ConversationOp
     return receivedIn(entry.text, (marks) => queue.sentWith(bot, marks)).map(({ text, sent }, index) => {
       const common = { id: index ? `${id}/${index}` : id, atMilliseconds, text, cutFrom: null };
       if (!sent) return { kind: "typed", ...common };
-      const { author, delivery, message, room, state } = sent;
-      if (room && sent.kind === "message") return { kind: "room", ...common, room: room.id, roomName: room.name, delivery, state };
-      if (sent.kind === "goOn") return { kind: "message", ...common, author: { kind: "app" }, delivery, message: null, quote: null, state };
-      return { kind: "message", ...common, author, delivery, message, quote: null, state };
+      const { author, delivery, message, room, waitCancelledAtMilliseconds } = sent;
+      const state: StateOf = { state: sent.state, ...(waitCancelledAtMilliseconds !== undefined && { waitCancelledAtMilliseconds }) };
+      if (room && sent.kind === "message") return { kind: "room", ...common, room: room.id, roomName: room.name, delivery, ...state };
+      if (sent.kind === "goOn") return { kind: "message", ...common, author: { kind: "app" }, delivery, message: null, quote: null, ...state };
+      return { kind: "message", ...common, author, delivery, message, quote: null, ...state };
     });
   }
 

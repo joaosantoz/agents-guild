@@ -3,6 +3,7 @@ import test, { type TestContext } from "node:test";
 import { type Address, formatAddress } from "../server/core/ports/address.ts";
 import { TerminalsError } from "../server/core/ports/terminals.ts";
 import { createLiveTeam } from "../server/core/team/live.ts";
+import { createSaid } from "../server/core/team/said.ts";
 import { createTeamReader } from "../server/http/team.ts";
 import { noModel } from "./models.ts";
 import { world } from "./team-world.ts";
@@ -19,12 +20,14 @@ async function liveTeam(context: TestContext) {
   };
   const timers = new Map<() => void, number>();
   let changes = 0;
+  const said = createSaid({ store: team.said, sentWith: () => [{ mark: "m", kind: "message", text: "hi", parts: null, room: null, author: { kind: "bot", bot: 2, name: "before" } }] as never });
   const live = createLiveTeam({
     store: team.store,
     sessionStore: team.sessions,
     sessions,
     models: { ...sessions, viewOf: () => noModel, optionsOf: () => assert.fail(), change: () => assert.fail(), undo: () => assert.fail(), cancel: () => assert.fail(), hide: () => assert.fail(), start: () => undefined, stop: () => undefined },
-    background: { viewOf: () => ({ kind: "notKnown" }) },
+    background: { viewOf: () => ({ kind: "notKnown" }), stepOf: () => ({ kind: "notKnown" }) },
+    said,
     create: () => assert.fail("nothing is created"),
     terminals: () => place.terminals.live(),
     onChange: () => void (changes += 1),
@@ -40,7 +43,7 @@ async function liveTeam(context: TestContext) {
     run();
     await settled();
   };
-  return { ...place, team, settled, live, changes: () => changes, looksAt: (id: number) => looks.mock.calls.filter(({ arguments: [bot] }) => bot === id).length, timers, tick, state: (id: number) => live.bots().find((bot) => bot.id === id)?.state };
+  return { ...place, team, said, settled, live, changes: () => changes, looksAt: (id: number) => looks.mock.calls.filter(({ arguments: [bot] }) => bot === id).length, timers, tick, state: (id: number) => live.bots().find((bot) => bot.id === id)?.state };
 }
 
 test("a team that is quiet asks nothing of hc", async (context) => {
@@ -99,6 +102,13 @@ test("a bot that couldn't be turned off or removed goes on at the next look", as
   assert.equal(terminals.live().length, 0);
 });
 
+test("the last message has the name that its author has now", async (context) => {
+  const { live, said } = await liveTeam(context);
+  said.heard(1, { written: [{ kind: "received", atMilliseconds: 1, text: '<guild id="m" from="before">\nhi\n</guild>' }], answer: null, conversation: "one" });
+  live.rename(2, "pebble");
+  assert.deepEqual(live.bots()[0]?.lastMessage, { author: { kind: "bot", bot: 2, name: "pebble" }, atMilliseconds: 1, text: "hi" });
+});
+
 test("each action and each look tells the page, also when the action is refused or fails", async (context) => {
   const { live, terminals, changes, tick, settled } = await liveTeam(context);
   const tells = async (action: () => unknown) => {
@@ -107,7 +117,7 @@ test("each action and each look tells the page, also when the action is refused 
     return changes() > before;
   };
   const actions = [
-    () => live.createProject({ name: "two", cardPrefix: "TWO" }), () => live.rename(1, "cod"), () => live.describe(1, "writes"), () => live.turnOn(1), () => live.turnOn(9), () => live.turnOff(1), () => live.remove(2),
+    () => live.createProject({ name: "two", cardPrefix: "TWO" }), () => live.rename(1, "cod"), () => live.describe(1, "writes"), () => live.see(1, 5), () => live.turnOn(1), () => live.turnOn(9), () => live.turnOff(1), () => live.remove(2),
     () => live.closeLeftOver({ address: "t9", createdAtMilliseconds: 1 }),
     () => ((terminals.failsRead = new TerminalsError("timeout", false)), live.closeLeftOver({ address: "t9", createdAtMilliseconds: 1 })),
   ];
@@ -121,7 +131,7 @@ test("each action and each look tells the page, also when the action is refused 
 test("a database that can't be read shows only the team as unavailable, and the looks go on", async (context) => {
   const { live, team, tick, timers } = await liveTeam(context);
   const logged: string[] = [];
-  const read = createTeamReader("team", live, { view: () => ({ pause: null, bots: [] }) }, { list: () => [] }, ["claude"], (text) => void logged.push(text));
+  const read = createTeamReader("team", live, { view: () => ({ pause: null, limits: [], bots: [] }) }, { list: () => [] }, ["claude"], (text) => void logged.push(text));
   const state = read();
   assert.deepEqual([state?.kind, state?.kind === "ready" && [state.id, state.projects.length, state.bots.length, state.agents]], ["ready", ["team", 1, 2, ["claude"]]]);
   const failing = [context.mock.method(team.store, "projects"), context.mock.method(team.sessions, "bots")];

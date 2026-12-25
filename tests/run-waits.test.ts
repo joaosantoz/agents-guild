@@ -9,6 +9,7 @@ import { createCardWaits } from "../server/core/team/card-waits.ts";
 import { createInboxLines } from "../server/core/team/inbox-lines.ts";
 import { shownLines } from "../web/inbox/lines.ts";
 import { waitLineText, waitText } from "../web/board/wait-text.ts";
+import { inboxOf } from "../web/projects/marks.ts";
 import { reply, started } from "./card-world.ts";
 import { passed, checking } from "./check-world.ts";
 import { complete } from "./delivering-world.ts";
@@ -252,7 +253,9 @@ test("a removed bot ends the wait, and the Inbox and the card say it", async (co
   assert.deepEqual([work?.kind === "waitEnded" && work.reason, world.inbox().map(({ kind }) => kind)], ["botRemoved", ["waitEnded"]]);
   const lines = world.inbox().map((line) => ({ ...line, sinceMilliseconds: 1 })) as InboxView["lines"];
   const known = { team: { bots: world.team().store.bots(1), projects: world.team().store.projects() }, rooms: [], now: 1 } as unknown as Parameters<typeof shownLines>[1];
-  const shown = shownLines({ lines, areQuestionsKnown: true, botsWithNameOfUser: [] }, known);
+  const ofProject = (project: number) => inboxOf({ lines, areQuestionsKnown: true, botsWithNameOfUser: [] }, world.team().store.bots(1), project) ?? assert.fail();
+  assert.deepEqual(ofProject(2).lines, []);
+  const shown = shownLines(ofProject(1), known);
   assert.deepEqual(shown.map(({ bot, state, notes }) => [bot, state, notes]), [["biscuit", "ONE-2 didn't start", ["biscuit was removed while this card waited. Start it again when it is ready."]]]);
 });
 

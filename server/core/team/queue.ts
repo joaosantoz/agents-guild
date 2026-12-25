@@ -17,10 +17,11 @@ import { roomTextOf } from "./room-text.ts";
 import { letGo } from "./let-go.ts";
 import { runRules } from "./runs.ts";
 import { longestWait } from "./wait-text.ts";
+import { endsLimit, waitOfLimit } from "./usage-limits.ts";
 import { withoutUser } from "./user-calls.ts";
 import { type OtherWork, type RoomTurns, turnsIn, type TurnWait } from "./room-turns.ts";
 
-export type Seen = Pick<Situation, "hasTypedText" | "terminal" | "status"> & { readonly session: number; readonly isReady: boolean; readonly wasStopped?: boolean; readonly isConnected?: boolean; readonly workOf?: (bot: number) => OtherWork };
+export type Seen = Pick<Situation, "hasTypedText" | "terminal" | "status"> & { readonly session: number; readonly isReady: boolean; readonly wasStopped?: boolean; readonly isConnected?: boolean; readonly awakeSinceMilliseconds?: number; readonly workOf?: (bot: number) => OtherWork };
 
 export const deliveryRules: TeamRules = {
   cancelledByAuthor: (delivery, now) => afterEvent(delivery, { kind: "cancelled", by: "author" }, now),
@@ -39,6 +40,8 @@ export const deliveryRules: TeamRules = {
   withPart,
   pairWindowMilliseconds,
   longestWaitMilliseconds: longestWait,
+  endsLimit,
+  limitEnded: (delivery, now) => afterEvent(delivery, { kind: "limitEnded" }, now),
   user: withoutUser,
   runs: { ...runRules, letGo },
   later: { most: mostLaterTexts, textOfLast: textOfLastLater },
@@ -96,7 +99,7 @@ function obstacleIn(line: Line, seen: Omit<Seen, "session">, limits: ReadonlyMap
     failedTurnsInRow: failedTurnsInRow(line),
   };
   const waits = new Map<number, TurnWait>(turnsOfRooms(line, seen, now).flatMap((turns) => [...turns.waits]));
-  return (delivery) => obstacleOf(delivery, situation, pairLimitIn(line, limits, delivery), now, waits.get(delivery.id) ?? null);
+  return (delivery) => obstacleOf(delivery, situation, pairLimitIn(line, limits, delivery), now, waits.get(delivery.id) ?? null, waitOfLimit(delivery, line, seen.awakeSinceMilliseconds ?? -Infinity, now));
 }
 
 export type WaitReason = Obstacle | { readonly kind: "inLine" };
@@ -111,6 +114,11 @@ export function whatHolds(line: Line, seen: Omit<Seen, "session">, now: number):
   const obstacleFor = obstacleIn(line, seen, limitsOf(line, now), now);
   const first = firstInLine(line.waiting, obstacleFor);
   return (delivery) => obstacleFor(delivery) ?? first?.obstacle ?? null;
+}
+
+export function nextLookOfLimit(line: Line, seen: Seen, now: number): readonly number[] {
+  const obstacleFor = obstacleIn(line, seen, limitsOf(line, now), now);
+  return candidatesOf(line).map(obstacleFor).flatMap((obstacle) => (obstacle?.kind === "limit" ? [obstacle.nextAtMilliseconds] : []));
 }
 
 export function chooseDelivery(line: Line, seen: Seen, mark: string, now: number): Choice {

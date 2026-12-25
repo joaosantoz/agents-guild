@@ -5,11 +5,13 @@ export type ConversationAuthor = { readonly kind: "user" | "app" } | { readonly 
 export type SentState = "waiting" | "sending" | "arrived" | "unconfirmed" | "finished" | "failed" | "interrupted" | "cancelled";
 
 type Common = { readonly id: string; readonly atMilliseconds: number };
+// The user cancelled the wait for a limit of the agent, so the app doesn't go on with the message.
+type OfDelivery = { readonly delivery: number; readonly state: SentState; readonly waitCancelledAtMilliseconds?: number };
 type Written = Common & { readonly text: string; readonly cutFrom: number | null };
 
 export type ConversationEntry =
-  | (Written & { readonly kind: "message"; readonly author: ConversationAuthor; readonly delivery: number; readonly message: number | null; readonly quote: ShownQuote | null; readonly state: SentState })
-  | (Written & { readonly kind: "room"; readonly room: number; readonly roomName: string; readonly delivery: number; readonly state: SentState })
+  | (Written & OfDelivery & { readonly kind: "message"; readonly author: ConversationAuthor; readonly message: number | null; readonly quote: ShownQuote | null })
+  | (Written & OfDelivery & { readonly kind: "room"; readonly room: number; readonly roomName: string })
   | (Written & { readonly kind: "typed" })
   | (Written & { readonly kind: "reply"; readonly message: number | null })
   | (Common & { readonly kind: "step"; readonly title: string })

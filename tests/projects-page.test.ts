@@ -84,3 +84,11 @@ test("each project keeps its own conversation, and one that was closed begins ag
   assert.deepEqual([...closed], [[2, conversation(2, 2)]]);
   assert.equal(withOpen(closed, 1, conversation(1, 4)).get(1)?.opening, 4);
 });
+
+test("the line of an agent at its limit is in the project of each bot that waits, and counts in none", () => {
+  const limit = { kind: "limit", bot: 1, agent: "claude", bots: [1, 3], sinceMilliseconds: 0, nextTryAtMilliseconds: null } as const;
+  const atLimit = { lines: [limit], areQuestionsKnown: true, botsWithNameOfUser: [] };
+  const all = [{ id: 1, project: 1 }, { id: 2, project: 2 }, { id: 3, project: 3 }];
+  assert.deepEqual([1, 2, 3].map((project) => inboxOf(atLimit, all, project)?.lines.length), [1, 0, 1]);
+  assert.deepEqual([marksOf(1, atLimit, all, []).waits, waitingText(atLimit, "chats")], [0, null]);
+});

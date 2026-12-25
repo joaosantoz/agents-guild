@@ -5,6 +5,7 @@ import type { QueueView } from "../../contract/queue.ts";
 import type { BotView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
+import CheckSection from "./CheckSection.vue";
 import type { Field } from "./draft.ts";
 import { mentioned } from "./mentions.ts";
 import MentionText from "./MentionText.vue";
@@ -22,6 +23,8 @@ const hasChanges = computed(() => model.hasChanges());
 const hasUnsavedText = computed(() => model.hasUnsavedText());
 const dialog = useTemplateRef("dialog");
 const botSelect = useTemplateRef("botSelect");
+const checkSection = useTemplateRef("checkSection");
+const nameOfBot = computed(() => bots.find(({ id }) => id === card.card.bot)?.name ?? null);
 const isRemoving = ref(false);
 const whyBotStays = computed(() => changeBotText(card.work));
 const key = computed(() => `${prefix}-${card.number}`);
@@ -86,7 +89,7 @@ onMounted(() => dialog.value?.showModal());
       <p v-if="card.problem" class="problem" role="alert">{{ card.problem }}</p>
       <p v-if="card.readProblem" class="problem" role="alert">{{ card.readProblem }}</p>
     </template>
-    <WorkSection :model="model" :card="card" :prefix="prefix" :bot-name="botName" :bots="bots" :queue="queue" :ask="ask" @choose-bot="botSelect?.focus()" />
+    <WorkSection :model="model" :card="card" :prefix="prefix" :bot-name="botName" :bots="bots" :queue="queue" :ask="ask" @choose-bot="botSelect?.focus()" @show-check="checkSection?.focusFirst()" />
     <form aria-label="Texts of the card" @submit.prevent="model.save()">
       <fieldset :disabled="isLocked">
         <label class="wide">
@@ -160,6 +163,7 @@ onMounted(() => dialog.value?.showModal());
         Fixed in its place, where no bot can move it
       </label>
     </fieldset>
+    <CheckSection ref="checkSection" :model="model" :card="card" :card-key="key" :bot-name="nameOfBot" />
     <section aria-label="Approval">
       <h3>Approval</h3>
       <p v-if="!card.card.approval">Not approved.</p>

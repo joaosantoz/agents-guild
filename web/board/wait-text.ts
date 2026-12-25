@@ -42,8 +42,8 @@ function stateText(card: WaitedCardView, botName: Names): string {
 export function waitText({ work, waitsFor, nowMilliseconds }: Pick<CardAnswer, "work" | "waitsFor" | "nowMilliseconds">, prefix: string, botName: Names): CheckText | null {
   if (!work) return null;
   const { name } = work.bot;
-  const none = { command: null, folder: null, result: null, output: null } as const;
-  if (work.kind === "waitEnded") return { ...none, title: `This card didn't start · ${timeText(work.endedAtMilliseconds, nowMilliseconds)}`, tone: "error", notes: [endedWaitText(work.reason, name)] };
+  const none = { time: null, passed: null, warning: null, path: null, command: null, folder: null, result: null, output: null, isOutputOpen: false } as const;
+  if (work.kind === "waitEnded") return { ...none, title: "This card didn't start", time: timeText(work.endedAtMilliseconds, nowMilliseconds), tone: "error", notes: [endedWaitText(work.reason, name)] };
   if (work.kind !== "waitsForCards" && work.kind !== "waitedCardRemoved") return null;
   const list = waitsFor.map((card) => `${prefix}-${card.number} ${card.title}: ${stateText(card, botName)}`);
   const changed = work.changedAfterStart ? [changedText(name)] : [];

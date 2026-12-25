@@ -112,7 +112,8 @@ function showNeedsUser({ number, text }: Line<"needsUser">, bot: BotView, known:
 
 function showCheck({ kind, card: { number, title } }: Line<"checkFailed" | "checkNeedsUser">, bot: BotView, known: Known): Shown {
   const end = kind === "checkFailed" ? "failed" : "needs you";
-  return { ...plain, ...placeOnCard(number, bot, known, (card) => `The Check of ${card} ${end}`), tone: "error", text: title };
+  const { state, placeText } = placeOnCard(number, bot, known, (card) => `The Check of ${card} ${end}`);
+  return { ...plain, state, placeText, place: { kind: "card", project: bot.project, number, isToAnswer: true }, tone: "error", text: title };
 }
 
 const prefixOf = (bot: BotView, { team }: Known): string => team.projects.find(({ id }) => id === bot.project)?.cardPrefix ?? "";
@@ -206,6 +207,12 @@ function showWaits({ messages, why }: Line<"waits">, bot: BotView): Shown {
   return { ...plain, state: "Waits too long", tone: "review", notes: [`${messagesText(messages)} to this bot can't go out: ${why}.`], ...at(bot.address) };
 }
 
+function showLimit({ agent, bots, nextTryAtMilliseconds: next }: Line<"limit">, { team, now }: Known): Shown {
+  const names = team.bots.filter(({ id }) => bots.includes(id)).map(({ name }) => name);
+  const when = next === null ? "" : ` Next: ${timeText(next, now)}.`;
+  return { ...plain, state: "At its limit", tone: "stopped", notes: [`${agent} didn't say when its limit ends. The app tries again by itself, at most every 15 minutes.${when}`, `${names.length === 1 ? "1 bot waits" : `${names.length} bots wait`}: ${names.join(", ")}.`] };
+}
+
 function shownOf(line: Exclude<InboxLineView, { readonly kind: "waitEnded" }>, bot: BotView, known: Known): Shown {
   switch (line.kind) {
     case "asks":
@@ -232,11 +239,14 @@ function shownOf(line: Exclude<InboxLineView, { readonly kind: "waitEnded" }>, b
       return showPair(line, bot, known);
     case "waits":
       return showWaits(line, bot);
+    case "limit":
+      return showLimit(line, known);
   }
 }
 
 export function keyOf(line: InboxLineView): string {
   if (line.kind === "pair") return `pair ${line.bot} ${line.other}`;
+  if (line.kind === "limit") return `limit ${line.agent}`;
   if (line.kind === "needsUser") return `needsUser ${line.bot} ${line.number}`;
   if (line.kind === "checkFailed" || line.kind === "checkNeedsUser") return `check ${line.bot} ${line.card.number}`;
   if (line.kind === "waitedCardRemoved" || line.kind === "confirmDone" || line.kind === "waitEnded") return `${line.kind} ${line.bot} ${line.card.number}`;
@@ -251,10 +261,10 @@ export function shownLines({ lines }: InboxView, known: Known): readonly ShownLi
   const bots = new Map(known.team.bots.map((bot) => [bot.id, bot]));
   const projects = new Map(known.team.projects.map(({ id, name }) => [id, name]));
   return lines.flatMap((line) => {
-    const namesOf = ({ name, project }: Pick<BotView, "name" | "project">) => ({ key: keyOf(line), bot: name, details: `${projects.get(project) ?? ""} · since ${timeText(line.sinceMilliseconds, known.now)}` });
-    if (line.kind === "waitEnded") return [{ ...namesOf(line.owner), ...showWaitEnded(line, known) }];
+    if (line.kind === "waitEnded") return [{ key: keyOf(line), bot: line.owner.name, details: `${projects.get(line.owner.project) ?? ""} · since ${timeText(line.sinceMilliseconds, known.now)}`, ...showWaitEnded(line, known) }];
     const bot = bots.get(line.bot);
-    return bot ? [{ ...namesOf(bot), ...shownOf(line, bot, known) }] : [];
+    if (!bot) return [];
+    return [{ key: keyOf(line), bot: line.kind === "limit" ? line.agent : bot.name, details: `${line.kind === "limit" ? "" : `${projects.get(bot.project) ?? ""} · `}since ${timeText(line.sinceMilliseconds, known.now)}`, ...shownOf(line, bot, known) }];
   });
 }
 

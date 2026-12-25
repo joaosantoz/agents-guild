@@ -1098,7 +1098,78 @@ button.card:active {
   overflow-wrap: anywhere;
 }
 
-.work .text,
+.command {
+  max-height: 30vh;
+  margin-top: 6px;
+  padding: 8px 12px;
+  overflow-y: auto;
+  border-radius: 12px;
+  background: var(--page);
+  font: 13px/18px ui-monospace, Menlo, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.command.output {
+  max-height: 40vh;
+}
+
+.savedCheck .details,
+.savedCheck .error,
+.work .review {
+  margin-top: 4px;
+}
+
+.savedCheck .actions {
+  justify-content: flex-start;
+  margin-top: 10px;
+}
+
+.work .nextCommand {
+  margin-top: 10px;
+}
+
+.commandField {
+  field-sizing: content;
+  max-height: 30vh;
+  font: 13px/18px ui-monospace, Menlo, monospace;
+  overflow-wrap: anywhere;
+  resize: none;
+}
+
+.checkDialog form > :not(:first-child) {
+  margin-top: 14px;
+}
+
+.checkDialog form > .details {
+  margin-top: 4px;
+}
+
+.checkDialog form {
+  margin-top: 14px;
+}
+
+.checkDialog form > .command {
+  margin-top: 6px;
+}
+
+.checkDialog .actions {
+  justify-content: flex-end;
+}
+
+.checkDialog .check > input {
+  flex: none;
+  margin-left: 0;
+}
+
+.checkDialog ul {
+  padding-left: 18px;
+}
+
+.checkDialog .check {
+  align-items: flex-start;
+}
+
 .work details {
   margin-top: 6px;
 }

@@ -6,7 +6,7 @@ import { elapsedText } from "../agents/rows.ts";
 import { lineOf, type WorkLine } from "../team/background.ts";
 import { timeText, waitText } from "../team/queue-text.ts";
 import { botText } from "../team/text.ts";
-import { lineText as checkLine } from "./check-text.ts";
+import { type NextCheck, lineText as checkLine } from "./check-text.ts";
 
 export type Step = "Start" | "Try again" | "Send back";
 export type WorkTone = "stopped" | "waits" | "done" | "working" | "needsYou" | "error" | "review" | "result";
@@ -22,7 +22,9 @@ const longestResult = 200;
 const openKinds: readonly CardWork["kind"][] = ["waitsForBot", "answerWaits", "reminderWaits", "notConfirmed", "working", "inBackground", "needsUser"];
 const fieldNames: Readonly<Partial<Record<CardChangeView["field"], string>>> = { title: "the title", details: "the details", done_when: 'the "done when"' };
 
-const openChecks: readonly CardWork["kind"][] = ["checkWaits", "oldCommandOpen", "checking", "checkFailed", "checkCut", "checkStopped", "checkDidNotRun"];
+const runningChecks: readonly CardWork["kind"][] = ["checkWaits", "oldCommandOpen", "checking"];
+const pendingChecks: readonly CardWork["kind"][] = ["checkFailed", "checkCut", "checkStopped", "checkDidNotRun"];
+const openChecks = [...runningChecks, ...pendingChecks];
 const endedChecks: readonly CardWork["kind"][] = ["donePassed", "doneWithoutCheck"];
 
 const text = {
@@ -66,6 +68,11 @@ export function openWork(work: CardWork | null): OpenWork | null {
   const ofBot = workOfBot(work);
   return ofBot && isOpen(ofBot) ? ofBot : null;
 }
+
+export const isCheckRunning = (work: CardWork | null): boolean => work !== null && runningChecks.includes(work.kind);
+// The Check ended without passing, and the user decides how to go on.
+export const isCheckPending = (work: CardWork | null): boolean => work !== null && pendingChecks.includes(work.kind);
+export const isRunGoingOn = (work: CardWork | null): boolean => openWork(work) !== null || isCheckRunning(work) || waitsForOthers(work);
 
 export function questionOf(work: CardWork | null): (NeedsUser & { readonly key: string }) | null {
   const open = openWork(work);
@@ -112,13 +119,34 @@ export function statusOf(work: BotWork, waitsBecause: WaitReason | null, now: nu
   }
 }
 
+export function statusOfCard(work: CardWork | null, waitsBecause: WaitReason | null, now: number): Status | null {
+  const ofBot = workOfBot(work);
+  const status = ofBot && statusOf(ofBot, waitsBecause, now);
+  return status && work?.kind === "afterFailedCheck" && work.now.kind === "waitsForBot" ? { ...status, text: "Check failed, waits for the bot" } : status;
+}
+
 // What the user can do next with a card that has no open run.
 export function stepOf({ place, bot }: Pick<CardDetailsView, "place" | "bot">, work: CardWork | null): Step | null {
   if (!work) return place === "done" ? null : "Start";
-  if (openWork(work) || isOfCheck(work) || waitsForOthers(work)) return null;
+  if (isRunGoingOn(work)) return null;
   if (bot !== null && bot !== work.bot.id) return "Start";
   if (place === "done") return "Send back";
-  return work.kind === "done" || work.kind === "waitEnded" ? "Start" : "Try again";
+  return work.kind === "done" || work.kind === "waitEnded" || endedChecks.includes(work.kind) ? "Start" : "Try again";
+}
+
+function checkSeenIn(work: CardWork | null): number | null {
+  if (work?.kind === "checkFailed") return work.last.check;
+  return work?.kind === "checkCut" || work?.kind === "checkStopped" ? work.check.check : null;
+}
+
+// The command that runs next, unless the section already shows it as the one that didn't pass.
+export function nextCommand(next: NextCheck, work: CardWork | null, name: string): { readonly text: string; readonly command: string; readonly folder: string } | null {
+  if (next.kind !== "ready" || checkSeenIn(work) === next.id) return null;
+  return {
+    text: isCheckPending(work) ? "Run the Check again uses the command that is saved now:" : `When ${name} says that it is done, this command runs:`,
+    command: next.command,
+    folder: next.folder,
+  };
 }
 
 export function obstacleOf({ bot: id }: Pick<CardDetailsView, "bot">, bot: BotView | null, work: CardWork | null): Obstacle | null {
@@ -127,20 +155,22 @@ export function obstacleOf({ bot: id }: Pick<CardDetailsView, "bot">, bot: BotVi
     if (work?.kind === "interrupted" && work.wasBotRemoved && work.bot.id === id) return { text: `${work.bot.name} was removed before it finished.`, note: "Choose another bot to start it again.", canTurnOn: false };
     return { text: "The bot of this card was removed.", note: "Choose another one to start it.", canTurnOn: false };
   }
-  if (bot.state.kind === "off") return { text: `${bot.name} is off.`, note: "Turn it on to start this card, or choose another bot.", canTurnOn: true };
+  if (bot.state.kind === "off") return { text: `${bot.name} is off.`, note: isCheckPending(work) ? "Turn it on to start this card." : "Turn it on to start this card, or choose another bot.", canTurnOn: true };
   return bot.state.kind === "stuck" ? { text: `${bot.name} has a problem.`, note: botText(bot, null).reason ?? "", canTurnOn: false } : null;
 }
 
+const hasOutput = (work: CardWork | null): boolean => work?.kind === "checkFailed" || (work?.kind === "checkDidNotRun" && work.reason.kind === "commandNotFound");
+
 function hasTextOfBot(work: CardWork | null): boolean {
   if (work?.kind === "closedByMove") return work.text !== null;
-  return (work?.kind === "notFinished" || work?.kind === "done") && work.result !== null;
+  return isCheckPending(work) || ((work?.kind === "notFinished" || work?.kind === "done") && work.result !== null);
 }
 
 // What a start does besides sending the card. The warning is about a text that changed after somebody approved it.
 export function startNotes({ approval, isFixed }: Pick<CardDetailsView, "approval" | "isFixed">, step: Step, name: string, work: CardWork | null): { readonly first: string | null; readonly warning: string | null; readonly notes: readonly string[] } {
   const first: Readonly<Record<Step, string | null>> = {
     Start: `${name} receives this card, and begins when it is free.`,
-    "Try again": `Try again sends the card to ${name}${hasTextOfBot(work) ? " with this text" : ""}. A comment that you add before goes too.`,
+    "Try again": `Try again sends the card${hasOutput(work) ? " and this output" : ""} to ${name}${hasTextOfBot(work) && !hasOutput(work) ? " with this text" : ""}. A comment that you add before goes too.`,
     "Send back": null,
   };
   const changed = [...new Set((approval?.changedSince ?? []).map(({ field }) => fieldNames[field]).filter((field) => field !== undefined))];
