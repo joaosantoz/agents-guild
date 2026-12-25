@@ -52,7 +52,7 @@ const terminals = shallowRef<readonly OpenTerminal[]>([]);
 const layout = ref<Layout>(1);
 const isTaskOpen = ref(false);
 const board = ref<"closed" | "shown" | "hidden">("closed");
-const wantedCard = shallowRef<{ readonly project: number; readonly number: number; readonly comment?: number | null; readonly isLast: () => boolean } | null>(null);
+const wantedCard = shallowRef<{ readonly project: number; readonly number: number; readonly comment?: number | null; readonly isToAnswer?: boolean; readonly isLast: () => boolean } | null>(null);
 const notes = ref<"closed" | "shown" | "hidden">("closed");
 const usage = ref<"closed" | "shown" | "hidden">("closed");
 const tab = ref<Tab>(storedTab(localStorage));
@@ -194,11 +194,11 @@ function openConversation(bot: number): void {
   showBot(bot);
 }
 
-function openCard(card: { readonly project: number; readonly number: number }): void {
+function openCard(card: { readonly project: number; readonly number: number; readonly isToAnswer?: boolean }): void {
   enter(card.project);
   choose("chats");
   board.value = "shown";
-  wantedCard.value = { project: card.project, number: card.number, isLast: lastChoice.hold() };
+  wantedCard.value = { project: card.project, number: card.number, isToAnswer: card.isToAnswer ?? false, isLast: lastChoice.hold() };
 }
 
 function close(key: string): void {

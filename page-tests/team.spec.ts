@@ -1,6 +1,8 @@
+import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
+import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { freePort, makeFolder, programsOf, startServer } from "./team.ts";
 
@@ -40,5 +42,18 @@ test("the stop of a server waits for a program that it started and that goes on"
   writeFileSync(`${folder}/hold-run`, "");
   await stopped;
   for (const pid of programsOf(folder)) expect(() => process.kill(pid, 0)).toThrow();
+  rmSync(folder, { recursive: true, force: true });
+});
+
+test("a turn of the false agent that still waits ends when the server has stopped", async () => {
+  const folder = makeFolder();
+  writeFileSync(`${folder}/events`, `${JSON.stringify({ type: "created", terminal: "t1", data: { address: "t1", cwd: `${folder}/maple`, argv: ["conversation"] } })}\n`);
+  writeFileSync(`${folder}/answers-maple`, `${JSON.stringify({ result: "done", text: "ok", waitsFor: "never" })}\n`);
+  writeFileSync(`${folder}/received-maple`, '"a card"\n');
+  const turn = spawn(process.execPath, [fileURLToPath(new URL("fakes/hc.ts", import.meta.url)), "turn", "t1", "a card"], { env: { FAKE_HC_FOLDER: folder, HOME: `${folder}/home` } });
+  const ended = once(turn, "exit");
+  await expect.poll(() => readFileSync(`${folder}/events`, "utf8")).toContain('"working"');
+  writeFileSync(`${folder}/stopped`, "");
+  expect(await ended).toEqual([0, null]);
   rmSync(folder, { recursive: true, force: true });
 });

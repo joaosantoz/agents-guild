@@ -211,6 +211,38 @@ test("a card moves with the keyboard and with the mouse, and stays there", async
   await expect(column("Done").getByRole("button", { name: /Draw the lighthouse/ })).toBeVisible();
 });
 
+test("a card moved with the keyboard keeps the focus when the board is read twice, unless the user went to another field", async ({ page, team }) => {
+  const project = await team.project("website", "WEB");
+  await team.card(project, "Paint the button");
+  await team.open();
+  await page.getByRole("button", { name: "Board" }).click();
+  const cardIn = (column: string) => page.getByRole("region", { name: column, exact: true }).getByRole("button", { name: /Paint the button/ });
+  const search = page.getByRole("searchbox", { name: "Filter by title or key" });
+  const moveWithTwoReads = async (from: string, whileItReads: () => Promise<void>) => {
+    await expect(cardIn(from)).toBeVisible();
+    const reads: (() => Promise<void>)[] = [];
+    let areHeld = true;
+    await page.route(/\/api\/board\/\d+\?/, async (route) => {
+      const answer = async () => route.fulfill({ response: await route.fetch() });
+      if (!areHeld) return answer();
+      reads.push(answer);
+    });
+    await cardIn(from).press("Alt+ArrowRight");
+    await expect.poll(() => reads.length).toBeGreaterThan(0);
+    const before = reads.length;
+    await team.card(project, `Card made after ${from}`);
+    await expect.poll(() => reads.length).toBeGreaterThan(before);
+    await whileItReads();
+    areHeld = false;
+    for (const answer of reads) await answer();
+  };
+  await moveWithTwoReads("Backlog", async () => {});
+  await expect(cardIn("To do")).toBeFocused();
+  await moveWithTwoReads("To do", () => search.focus());
+  await expect(cardIn("Doing")).toBeVisible();
+  await expect(search).toBeFocused();
+});
+
 test("a Check that needs the user is in the Inbox, in the column and in the card that the Inbox opens", async ({ page, team }) => {
   const project = await team.project("website", "WEB");
   const maple = await team.bot(project, "maple");
@@ -394,4 +426,122 @@ test("the choice of a project changes its bots, its rooms and its board", async 
   await page.getByRole("button", { name: "Rooms" }).click();
   await expect(page.getByRole("button", { name: "seeds", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "plans", exact: true })).toBeHidden();
+});
+
+test("a card is started with one message, asks the user, goes on with the answer, and is sent back from Done", async ({ page, team }) => {
+  await team.bot(await team.project("website", "WEB"), "maple");
+  await team.card(1, "Paint the lighthouse");
+  team.willAnswer("maple", { result: "needs-user", text: "Red or white?", waitsFor: "ask" }, { result: "done", text: "It is white now." }, { result: "not-finished", text: "The paint ended." });
+  await team.open();
+  const column = (name: string) => page.getByRole("region", { name, exact: true });
+  const card = page.getByRole("button", { name: /Paint the lighthouse/ });
+  const dialog = page.getByRole("dialog", { name: "Card WEB-1" });
+  const work = dialog.getByRole("region", { name: "Work" });
+  await page.getByRole("button", { name: "Board" }).click();
+  await card.click();
+  await expect(work).toContainText("This card has no bot.");
+  await work.getByRole("button", { name: "Choose a bot" }).click();
+  await expect(dialog.getByRole("combobox", { name: "Bot" })).toBeFocused();
+  await dialog.getByRole("combobox", { name: "Bot" }).selectOption("maple");
+  await dialog.getByRole("textbox", { name: "Comment" }).fill("Use the old brush");
+  await expect(work.getByRole("button", { name: "Start" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Add comment" }).click();
+  await work.getByRole("button", { name: "Start" }).dblclick();
+  await expect(work.getByText("maple is working")).toBeVisible();
+  await expect(work.getByRole("heading", { name: "Work" })).toBeFocused();
+  await expect(dialog.getByRole("combobox", { name: "Bot" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(column("Doing").getByRole("button", { name: /Working · under 1 min/ })).toBeVisible();
+  team.goOn("ask");
+  await inbox(page).getByRole("button", { name: "Open WEB-1: maple" }).click();
+  await expect(work).toContainText("Red or white?");
+  await expect(work.getByLabel("Your answer")).toBeFocused();
+  await page.keyboard.type("White");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(work).toContainText("Done by maple");
+  await expect(work).toContainText("It is white now.");
+  await expect(work.getByLabel("Your answer")).toHaveCount(0);
+  await work.getByRole("button", { name: "Send back…" }).click();
+  await expect(work.getByLabel("What is missing")).toBeFocused();
+  await work.getByRole("button", { name: "Send back", exact: true }).click();
+  await expect(work.getByLabel("What is missing")).toBeFocused();
+  await page.keyboard.type("The door too");
+  await work.getByRole("button", { name: "Send back", exact: true }).click();
+  await expect(work).toContainText("maple didn't finish");
+  await expect(work.getByRole("button", { name: "Try again" })).toBeVisible();
+  const received = team.received("maple");
+  expect(received.map((text) => ["Use the old brush", "White", "The door too"].map((part) => text.includes(part)))).toEqual([[true, false, false], [false, true, false], [true, false, true]]);
+  await expect(dialog.getByRole("listitem").filter({ hasText: "maple gave a result: done" })).toContainText("It is white now.");
+  await work.getByRole("button", { name: "Conversation" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(conversationOf(page, "maple").getByRole("article").filter({ hasText: "The door too" })).toBeInViewport();
+});
+
+test("a field in use stays in its place while the work of the card changes, and an answer to an earlier question isn't lost", async ({ page, team }) => {
+  await team.bot(await team.project("website", "WEB"), "maple");
+  await team.card(1, "Paint the lighthouse");
+  let work: object = { kind: "needsUser", sinceMilliseconds: Date.now(), question: 1, text: "Red or white?", hasNewerResult: false };
+  await page.route(/\/cards\/1$/, async (route) => {
+    const response = await route.fetch();
+    const answer = await response.json();
+    await route.fulfill({ json: { ...answer, card: { ...answer.card, bot: 1 }, work: { run: 1, bot: { id: 1, name: "maple", isRemoved: false }, delivery: 1, ...work } } });
+  });
+  await team.open();
+  await page.getByRole("button", { name: "Board" }).click();
+  await page.getByRole("button", { name: /Paint the lighthouse/ }).click();
+  const section = page.getByRole("region", { name: "Work" });
+  const answer = section.getByLabel("Your answer");
+  await answer.fill("White");
+  // Any change of the board makes the page read the card again.
+  const becomes = async (next: object, title: string) => {
+    work = next;
+    await team.card(1, title);
+  };
+  await section.getByRole("button", { name: "Send answer" }).focus();
+  await becomes({ ...work, hasNewerResult: true }, "one");
+  await expect(section.getByText("You can't answer now: maple sent a newer result, and it appears here when this turn ends.")).toBeVisible();
+  await expect(section.getByRole("button", { name: "Send answer" })).toBeDisabled();
+  await expect(answer).toBeFocused();
+  const top = async () => Math.round((await answer.boundingBox())?.y ?? 0);
+  await page.setViewportSize({ width: 700, height: 500 });
+  const before = await top();
+  await becomes({ kind: "needsUser", sinceMilliseconds: Date.now(), question: 2, text: Array.from({ length: 8 }, (_, line) => `Line ${line} of another question`).join("\n"), hasNewerResult: false }, "two");
+  await expect(section.getByText("You wrote this for the earlier question.")).toBeVisible();
+  expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(1);
+  await becomes({ kind: "done", endedAtMilliseconds: Date.now(), result: "It is white." }, "three");
+  await expect(section.getByText("maple no longer waits for an answer, so this wasn't sent. Copy what you need, and then clear it.")).toBeVisible();
+  await expect(answer).toHaveValue("White");
+  await answer.fill("");
+  await expect(answer).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(answer).toHaveCount(0);
+});
+
+test("on a narrow page the title of a section leaves space for its buttons, and Send stays while who answers changes", async ({ page, team }) => {
+  const project = await team.project("Orchard", "ORC");
+  const members = [await team.bot(project, "juniper"), await team.bot(project, "walter"), await team.bot(project, "barnaby")];
+  await team.room(project, "Release", members);
+  await page.setViewportSize({ width: 420, height: 900 });
+  await team.open();
+  const title = page.getByRole("heading", { name: "Team", exact: true });
+  const tools = title.locator("xpath=following-sibling::*[1]");
+  const [one, other] = [await title.boundingBox(), await tools.boundingBox()];
+  if (!one || !other) throw new Error("the title and its buttons aren't on the page");
+  const isBelow = other.y >= one.y + one.height + 10;
+  expect(isBelow || other.x >= one.x + one.width + 10).toBe(true);
+  await page.getByRole("button", { name: "Rooms", exact: true }).click();
+  await page.getByRole("button", { name: "Release", exact: true }).click();
+  const field = page.getByRole("textbox", { name: "Message to the room" });
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  await send.scrollIntoViewIfNeeded();
+  const [messages, box] = [await messagesOf(page, "Release").boundingBox(), await field.boundingBox()];
+  if (!messages || !box) throw new Error("the messages and the field aren't on the page");
+  expect(box.y - messages.y - messages.height).toBe(8);
+  const first = await send.boundingBox();
+  await field.fill("a");
+  await expect(page.getByText("No bot will answer.")).toBeVisible();
+  expect(await send.boundingBox()).toEqual(first);
+  await field.fill("@juniper and @walter and @barnaby, is it ready?");
+  await expect(page.getByText(/Will answer: juniper, walter, barnaby/)).toBeVisible();
+  expect(await send.boundingBox()).toEqual(first);
 });

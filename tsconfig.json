@@ -14,5 +14,5 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["contract", "development", "server", "tests", "vite.config.ts"]
+  "include": ["contract", "development", "scripts", "server", "tests", "vite.config.ts"]
 }

@@ -38,6 +38,8 @@ const actions: Readonly<Record<CardChangeView["field"], (change: CardChangeView,
   run: () => "ended the run",
   check: ({ value }) => (value === null ? "removed the Check" : `saved the Check: ${value}`),
   check_run: () => "ended the Check",
+  wait: ({ previous, value }) => (value === null ? `took ${previous} out of the cards that it waits for` : `added ${value} to the cards that it waits for`),
+  done_confirmation: () => "confirmed that it is done",
   epic_removed: ({ previous }) => `removed the epic ${previous}, and this card left it`,
 };
 
@@ -51,6 +53,14 @@ function runText({ value, reason, author, runBot = 0 }: CardChangeView, botName:
   if (author.kind !== "user") return `The run of ${bot} was ${value}`;
   const closed: Readonly<Record<string, string>> = { [closedQuestion]: `You closed the question of ${bot}`, [leftBeforeCheck]: `You took it out of Doing before the Check of ${bot} passed`, [startedAgain]: "You started it again" };
   return closed[reason ?? ""] ?? "You cancelled the run";
+}
+
+// The text of the bot is told apart from a reason of the app. What the line already says isn't repeated.
+export function reasonOf({ field, value, author, reason }: CardChangeView): { readonly isOfBot: boolean; readonly text: string } | null {
+  if (!reason) return null;
+  if (field !== "run") return { isOfBot: false, text: reason };
+  if (author.kind === "bot") return { isOfBot: true, text: reason };
+  return author.kind === "app" && value !== "not finished" ? { isOfBot: false, text: reason } : null;
 }
 
 function checkText({ previous, value }: CardChangeView): string {
