@@ -1,5 +1,5 @@
 import type { ErrorAnswer } from "../../contract/requests.ts";
-import type { CallsChangedAnswer, NewRoomAnswer, NewRoomRequest, RoomCallAnswer, RoomCallsAnswer, RoomMessageAnswer, RoomMessageRequest, RoomMessagesAnswer } from "../../contract/rooms.ts";
+import type { CallsChangedAnswer, NewRoomAnswer, NewRoomRequest, RoomCallAnswer, RoomCallsAnswer, RoomMessageAnswer, RoomMessageRequest, RoomMessagesAnswer, ThreadMessagesAnswer } from "../../contract/rooms.ts";
 import type { Ask } from "../connection.ts";
 
 export type Sent<Answer> =
@@ -33,6 +33,9 @@ export function roomRequests(ask: Ask) {
     },
     calls: (room: number, text: string) => request<RoomCallsAnswer>(`/${room}/calls`, { text }),
     send: (room: number, message: RoomMessageRequest) => request<RoomMessageAnswer>(`/${room}/messages`, message),
+    threadMessages: (first: number, place: { readonly before: number } | { readonly after: number } | null) => request<ThreadMessagesAnswer>(`/messages/${first}/thread/messages${queryOf(place)}`),
+    threadCalls: (first: number, text: string) => request<RoomCallsAnswer>(`/messages/${first}/thread/calls`, { text }),
+    sendInThread: (first: number, message: RoomMessageRequest) => request<RoomMessageAnswer>(`/messages/${first}/thread/messages`, message),
     create: (room: NewRoomRequest) => request<NewRoomAnswer>("", room),
     rename: (room: number, name: string) => request<null>(`/${room}/rename`, { name }),
     remove: (room: number) => request<null>(`/${room}/remove`, {}),

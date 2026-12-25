@@ -73,6 +73,17 @@ test("the same conversation opened again keeps its opening, and another one begi
   assert.equal(openedAgain(room, ofBot(1)).opening, 3);
 });
 
+test("a thread and its room are two conversations, and a reload opens the room", () => {
+  const room = openedAgain(null, ofRoom(8));
+  const thread = openedAgain(room, { ...ofRoom(8), thread: 40 });
+  const again = openedAgain(thread, { ...ofRoom(8), thread: 40, message: 41 });
+  const back = openedAgain(again, ofRoom(8));
+  assert.deepEqual([room, thread, again, back].map(({ opening }: Opened) => opening), [1, 2, 2, 3]);
+  const storage = memory();
+  saveOpened("team", thread, storage);
+  assert.deepEqual(savedOpened("team", storage), { kind: "room", id: 8 });
+});
+
 test("a reload opens the last conversation of this team, and without one the first of the list", () => {
   const storage = memory();
   const known = { projects: [{ id: 1 }, { id: 2 }], bots, rooms };
