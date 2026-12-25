@@ -3,6 +3,9 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { migrate, readMigrations } from "../server/adapters/sqlite/migrations.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
+import type { LiveBot } from "../server/core/team/live.ts";
+import { linesOf } from "../server/core/team/inbox-lines.ts";
+import { createRoomsPage } from "../server/core/team/rooms-page.ts";
 import { createSearch } from "../server/core/team/search.ts";
 import { turnsIn } from "../server/core/team/room-turns.ts";
 import { hour, names, rules, world } from "./room-world.ts";
@@ -305,7 +308,147 @@ test("what shows the place of a message of a thread uses its room", async (conte
   assert.deepEqual(team().queue.sentWith(2, [mark]).map(({ room }) => room), [{ id: 1, name: "new plans" }]);
   const search = createSearch({ store: team().search, now: () => 1, after: () => () => undefined, tell: () => undefined });
   const found = search.find(1, "unusual");
-  assert.deepEqual(found.kind === "found" && found.results.map(({ place }) => place), [{ kind: "room", room: 1, name: "new plans" }]);
+  assert.deepEqual(found.kind === "found" && found.results.map(({ place }) => place), [{ kind: "room", room: 1, thread: 2, name: "new plans" }]);
+});
+
+test("a bot writes by itself in the thread of its turn, and in the room in any other turn", async (context) => {
+  const { reply, receive, write, team, tell, placeOf, rows } = await threads(context);
+  team().rooms.createRoom({ project: 1, name: "other", members: [2] }, 1);
+  reply("@biscuit look");
+  const turn = receive(2);
+  const kinds = [write(2, "@pebble one"), write(2, "two", { inRoom: true }), write(2, "three", { room: "other" })];
+  assert.deepEqual(kinds.map((saved) => saved.kind === "saved" && saved.isInThread), [true, false, false]);
+  assert.deepEqual([placeOf("@pebble one"), placeOf("two"), placeOf("three")], [inThread, inRoom, inRoom]);
+  assert.deepEqual(rows("select room from message where text = 'three'"), [[2]]);
+  turn.end("PASS");
+  assert.match(receive(3).text, /thread of the room[^]*@pebble one/);
+  tell(2);
+  receive(2);
+  assert.equal(write(2, "four").kind, "saved");
+  assert.deepEqual(placeOf("four"), inRoom);
+});
+
+test("while the app doubts that a delivery of a thread arrived, the bot writes in the room", async (context) => {
+  const { reply, receive, write, placeOf } = await threads(context);
+  reply("@biscuit look");
+  receive(2).lose();
+  assert.equal(write(2, "typed in the terminal").kind, "saved");
+  assert.deepEqual(placeOf("typed in the terminal"), inRoom);
+});
+
+test("a question of the command, repeated in the answer of the turn, closes in the thread of that answer or with it", async (context) => {
+  const { ask, reply, receive, write, asked, rows, clock } = await threads(context);
+  const numberOf = (text: string) => Number(rows(`select id from message where text = '${text}'`).flat()[0]);
+  ask("@biscuit x");
+  const turn = receive(2);
+  write(2, "@zoe which one?");
+  turn.end("Done\n\n@zoe which one?");
+  assert.equal(asked().length, 1);
+  reply("another subject");
+  assert.equal(asked().length, 1);
+  reply("the first", numberOf("Done\n\n@zoe which one?"));
+  assert.equal(asked().length, 0);
+  [1, 2].forEach((bot) => receive(bot).end("PASS"));
+  clock.now += 60_000;
+  reply("@biscuit y");
+  const other = receive(2);
+  write(2, "@zoe and now?", { inRoom: true });
+  other.end("Ready\n\n@zoe and now?");
+  assert.equal(asked().length, 1);
+  reply("yes");
+  assert.equal(asked().length, 0);
+});
+
+test("an answer in a thread leaves another question of the command open, and the same one of an earlier turn", async (context) => {
+  const { ask, tell, reply, receive, write, asked, rows, clock, team } = await threads(context);
+  team().rooms.createRoom({ project: 1, name: "other", members: [2] }, 1);
+  const lastMessage = () => Number(rows("select max(id) from message").flat()[0]);
+  tell(2);
+  const earlier = receive(2);
+  write(2, "@zoe which one?", { room: "other" });
+  earlier.end("PASS");
+  clock.now += 2 * hour;
+  ask("@biscuit x");
+  const turn = receive(2);
+  write(2, "@zoe another?");
+  turn.end("Done\n\n@zoe which one?");
+  assert.equal(asked().length, 3);
+  reply("the first", lastMessage());
+  assert.deepEqual(asked().map(([paragraph]) => paragraph), ["@zoe which one?", "@zoe another?"]);
+});
+
+test("the Inbox gives the thread of a question and of a failed call, with one line for each place", async (context) => {
+  const { reply, ask, receive, team, rows } = await threads(context);
+  reply("@biscuit x");
+  receive(2).end("@zoe in the thread?");
+  ask("@biscuit y");
+  receive(2).end("@zoe in the room?");
+  const numberOf = (text: string) => Number(rows(`select id from message where text = '${text}'`).flat()[0]);
+  const [first, second] = team().inbox.calls();
+  assert.deepEqual([first?.place, second?.place].map((place) => place?.kind === "room" && [place.room, place.thread, place.message]), [[1, 2, numberOf("@zoe in the thread?")], [1, undefined, numberOf("@zoe in the room?")]]);
+  assert.ok(second && !("thread" in second.place));
+  const pebble = { id: 3, project: 1, name: "pebble", agent: "claude", folder: "/t", state: { kind: "ready" }, address: "t3", oldTerminal: null } as unknown as LiveBot;
+  const lines = () => linesOf({ team: { bots: [pebble], queue: { bots: [] } }, calls: team().inbox.calls(), runQuestions: [], pendingChecks: [], troubles: team().inbox.troubles(1), questions: [], areQuestionsKnown: true, shown: ({ paragraph }) => paragraph });
+  assert.equal(lines().length, 2);
+  assert.equal(team().inbox.closeCall(first?.id ?? 0, 1), "closed");
+  assert.deepEqual(team().inbox.calls().map(({ id }) => id), [second.id]);
+  reply("@pebble z");
+  receive(3).fail();
+  const [failed] = team().inbox.troubles(1).ended;
+  assert.deepEqual([failed?.room, failed?.thread, failed?.message], [1, 2, numberOf("@pebble z")]);
+  assert.deepEqual(lines().flatMap((line) => (line.kind === "failed" ? line.failures.map(({ room, thread }) => [room, thread]) : [])), [[1, 2]]);
+});
+
+test("an answer in a thread closes the question of its first message, and no other of the room", async (context) => {
+  const { ask, receive, write, tell, reply, saveIn, team, asked, rows } = await threads(context);
+  ask("@biscuit x");
+  receive(2).end("@zoe the first?");
+  tell(3);
+  receive(3);
+  write(3, "@zoe the second?");
+  const numberOf = (text: string) => Number(rows(`select id from message where text = '${text}'`).flat()[0]);
+  const paragraphs = () => asked().map(([paragraph]) => paragraph);
+  const both = ["@zoe the first?", "@zoe the second?"];
+  team().roomsPage.threadLines(numberOf("@zoe the first?"), { kind: "newest" }, 5);
+  assert.equal(saveIn(numberOf("@zoe the first?"), "x", { quoted: 999 }).kind, "quoteNotFound");
+  reply("elsewhere");
+  assert.deepEqual(paragraphs(), both);
+  reply("yes", numberOf("@zoe the first?"));
+  assert.deepEqual(paragraphs(), both.slice(1));
+  reply("yes", numberOf("@zoe the second?"));
+  assert.deepEqual(paragraphs(), []);
+});
+
+test("an answer in a thread closes the question of a later text", async (context) => {
+  const { ask, receive, reply, asked, team, clock, rows } = await threads(context);
+  ask("@biscuit x");
+  const turn = receive(2);
+  turn.end("wait", [work]);
+  team().laterTexts.settle({ delivery: turn.id, ended: ["w"], later: { turn: "t", text: "@zoe later?", works: [] } }, clock.now);
+  assert.equal(asked().length, 1);
+  reply("yes", Number(rows("select id from message where text = '@zoe later?'").flat()[0]));
+  assert.equal(asked().length, 0);
+});
+
+test("the page gets the count of each thread, its newest message and what is open in it", async (context) => {
+  const { reply, receive, ask, team, clock, path } = await threads(context);
+  const page = createRoomsPage(team().rooms, { ...team().roomsPage, ...team().roomTurns }, () => ({ countingSinceMilliseconds: null, isPaused: false, isConnected: true, workOf: () => null }), () => clock.now);
+  const room = () => page.summaries()?.[0] ?? assert.fail();
+  const summary = () => page.part(1, { kind: "newest" })?.messages.map(({ id, thread }) => [id, thread]);
+  assert.deepEqual([room().lastThreadMessage, room().openThreads], [0, []]);
+  assert.deepEqual(summary(), [[1, null], [2, null]]);
+  reply("@biscuit why?");
+  const [open] = room().openThreads;
+  assert.deepEqual([open?.first, open?.openCalls.map(({ bot, state, waitingMessages }) => [bot, state, waitingMessages]), open?.turns.map(({ bot, kind }) => [bot, kind])], [2, [[2, "waiting", 1]], [[2, "waits"]]]);
+  assert.ok(open && !("thread" in open));
+  assert.deepEqual([room().openCalls, room().turns, room().lastMessage, room().lastThreadMessage], [[], [], 2, 3]);
+  clock.now += 5;
+  receive(2).end("because");
+  writeIn(path, `insert into message (project, author, text, created_ms, room) values (1, 'app', 'notice', ${clock.now + 9}, 2)`);
+  assert.deepEqual([room().openThreads, room().lastThreadMessage], [[], 5]);
+  assert.deepEqual(summary(), [[1, null], [2, { messages: 2, lastMessage: 5, lastAtMilliseconds: clock.now }]]);
+  ask("@pebble x");
+  assert.deepEqual([room().openThreads, room().openCalls.length], [[], 1]);
 });
 
 test("removing the room closes its threads: the calls that wait, and the questions to the user", async (context) => {
@@ -404,7 +547,10 @@ async function simulate(context: TestContext, seed: number) {
       tagsIn(letter.text).filter(({ isFirst }) => !isFirst).forEach(({ tag }) => assert.equal(places.get(tag), letter.room, `seed ${seed}: the text ${tag} arrived in another place`));
       return void open.set(bot, letter);
     }
-    if (isLikely(0.2)) write(bot, callAll(bot, 1));
+    if (isLikely(0.2)) {
+      const isForRoom = isLikely(0.5);
+      write(bot, callAll(bot, isForRoom ? 1 : (turn.room ?? 0)), { inRoom: isForRoom });
+    }
     if (isLikely(0.4)) return;
     open.delete(bot);
     if (!isLikely(0.15)) {

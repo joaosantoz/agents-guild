@@ -11,8 +11,8 @@ export const usage = `Usage:
   team message list
   team message cancel MESSAGE
   team room list
-  team room write ROOM "TEXT" [--after MESSAGE]
-  team room write ROOM [--after MESSAGE] < FILE
+  team room write ROOM "TEXT" [--in-room] [--after MESSAGE]
+  team room write ROOM [--in-room] [--after MESSAGE] < FILE
   team note list [--after NOTE]
   team note add "TEXT"
   team note remove NOTE

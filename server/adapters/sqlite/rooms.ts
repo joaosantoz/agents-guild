@@ -72,6 +72,7 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
     write("update message set request = ? where id = ?", request, message);
     calls.bots.forEach((bot) => releasePairsOf(bot, nowMilliseconds));
     userCalls.close("room", id, nowMilliseconds);
+    if (first !== null) userCalls.close("first", first, nowMilliseconds);
     return { kind: "saved", message, bots: calls.bots };
   }
 
@@ -83,11 +84,17 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
       .all(room)
       .map((row) => ({ bot: Number(row["id"]), name: String(row["name"]), isOn: row["is_on"] === 1 }));
 
+  // A delivery in doubt may not be in the conversation, so what the bot writes then goes to the room.
+  function threadOfTurn(delivery: number, room: number): number | null {
+    const row = one("select room.id from delivery join room on room.id = delivery.room where delivery.id = ? and delivery.state in ('sending', 'arrived') and room.parent = ?", delivery, room);
+    return row ? Number(row["id"]) : null;
+  }
+
   // It looks in the room and in all its threads. Only the messages of the last hour are read, so a long room costs the same.
   function sameTextIn(room: number, bot: number, text: string, nowMilliseconds: number) {
     const since = nowMilliseconds - sameTextMilliseconds;
     const old = one("select id from message where room = ? and created_ms <= ? order by id desc limit 1", room, since)?.["id"] ?? 0;
-    return one(`select id, created_ms from message where room in ${withThreads("?1")} and id > ?2 and created_ms > ?3 and author_bot = ?4 and text = ?5 order by id desc limit 1`, room, old, since, bot, text);
+    return one(`select id, room, created_ms from message where room in ${withThreads("?1")} and id > ?2 and created_ms > ?3 and author_bot = ?4 and text = ?5 order by id desc limit 1`, room, old, since, bot, text);
   }
 
   return {
@@ -183,7 +190,7 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
       return database.prepare("select room.id, room.name from member join room on room.id = member.room where member.bot = ? and room.parent is null order by room.id").all(bot).map((room) => ({ name: String(room["name"]), members: membersWithState(Number(room["id"])) }));
     },
 
-    writeAsBot: ({ session, room: givenName, text, after }, nowMilliseconds) =>
+    writeAsBot: ({ session, room: givenName, text, after, inRoom = false }, nowMilliseconds) =>
       inTransaction(database, () => {
         const bot = Number(botIn(session) ?? 0);
         if (!bot) return { kind: "sessionEnded" };
@@ -191,11 +198,12 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
         if (!own) return { kind: "notMember" };
         const room = Number(own["id"]);
         const same = sameTextIn(room, bot, text, nowMilliseconds);
-        if (same && same["id"] !== after) return { kind: "alreadyThere", message: Number(same["id"]), createdAtMilliseconds: Number(same["created_ms"]) };
+        if (same && same["id"] !== after) return { kind: "alreadyThere", message: Number(same["id"]), createdAtMilliseconds: Number(same["created_ms"]), isInThread: same["room"] !== room };
         const turn = queue.turnOf(session);
-        const { message, mentions } = queue.post({ room, author: { kind: "bot", bot }, text, depth: rules.depthInTurn(turn) }, nowMilliseconds);
+        const thread = turn && !inRoom ? threadOfTurn(turn.delivery, room) : null;
+        const { message, mentions } = queue.post({ room: thread ?? room, author: { kind: "bot", bot }, text, depth: rules.depthInTurn(turn) }, nowMilliseconds);
         const callsUser = userCalls.save(bot, text, { message, turn: turn?.delivery ?? null }, nowMilliseconds);
-        return { kind: "saved", message, members: membersWithState(room), mentions, callsUser, isTurnKnown: rules.isChainKnown(turn) };
+        return { kind: "saved", message, members: membersWithState(room), mentions, callsUser, isTurnKnown: rules.isChainKnown(turn), isInThread: thread !== null };
       }),
 
     callAgain: (delivery, nowMilliseconds) =>
