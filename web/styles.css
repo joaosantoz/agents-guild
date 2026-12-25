@@ -1115,7 +1115,7 @@ button.card:active {
 }
 
 .savedCheck .details,
-.savedCheck .review,
+.savedCheck .error,
 .work .review {
   margin-top: 4px;
 }
@@ -1157,8 +1157,7 @@ button.card:active {
   justify-content: flex-end;
 }
 
-.checkDialog .check > input,
-.checkDialog .check::before {
+.checkDialog .check > input {
   flex: none;
 }
 

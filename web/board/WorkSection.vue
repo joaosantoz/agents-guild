@@ -55,7 +55,7 @@ const needsReading = computed(() => model.needsReading());
 const heldBy = computed(() => model.startHeldBy());
 const isUnread = computed(() => needsReading.value || newComments.value.length > 0);
 const isLocked = computed(() => card.isSending || card.isGone);
-const canTalk = computed(() => card.work !== null && !card.work.bot.isRemoved && open.value?.kind !== "waitsForBot" && open.value?.kind !== "notConfirmed");
+const canTalk = computed(() => card.work !== null && !card.work.bot.isRemoved && card.work.kind !== "waitsForBot" && open.value?.kind !== "notConfirmed");
 const offBot = computed(() => {
   if (obstacle.value) return obstacle.value.canTurnOn ? bot.value : null;
   const isWaiting = question.value || open.value?.kind === "waitsForBot" || open.value?.kind === "answerWaits";
@@ -173,7 +173,7 @@ onUpdated(() => {
       <p v-if="heldBy" id="work-held" class="details">{{ heldBy }}</p>
     </template>
     <template v-if="isUnconfirmed">
-      <p class="situation review">The Check of this card isn't confirmed.</p>
+      <p class="situation error">The Check of this card isn't confirmed.</p>
       <p class="details">Confirm it or remove it below, and then start the card.</p>
     </template>
     <template v-if="command">

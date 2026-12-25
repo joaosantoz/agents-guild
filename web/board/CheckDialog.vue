@@ -73,9 +73,9 @@ onMounted(() => {
         <li>What the command leaves open ends with it, such as a server for the tests.</li>
         <li>The end of the output is saved here and goes to {{ bot }}, also if it shows a password or a key.</li>
       </ul>
-      <label v-if="seen.place.kind === 'folder' && seen.place.touchesTeamData" class="check problem">
+      <label v-if="seen.place.kind === 'folder' && seen.place.touchesTeamData" class="check">
         <input ref="dataBox" v-model="isTeamDataConfirmed" type="checkbox" aria-required="true" />
-        <span>This folder has the data of the app. The command can change or delete the team, and I want it to run there.</span>
+        <span class="problem">This folder has the data of the app. The command can change or delete the team, and I want it to run there.</span>
       </label>
       <div class="actions">
         <button type="button" @click="dialog?.close()">Cancel</button>

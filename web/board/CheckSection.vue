@@ -78,7 +78,7 @@ defineExpose({ focusFirst });
     </template>
     <template v-else>
       <p v-if="saved.text" class="details">{{ saved.text }}</p>
-      <p v-if="saved.review" class="review">{{ saved.review }}</p>
+      <p v-if="saved.review" class="error">{{ saved.review }}</p>
       <CommandBox v-if="saved.command !== null" :text="saved.command" label="Command of the Check" />
       <p v-if="saved.place" class="details">{{ saved.place }}</p>
       <p v-if="saved.command !== null && isRunGoingOn(card.work)" class="details">A change is for the next run. If you remove it, this run ends without a Check, and needs you.</p>
