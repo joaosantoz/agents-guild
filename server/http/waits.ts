@@ -25,7 +25,7 @@ const isCount = (value: unknown): value is number => Number.isSafeInteger(value)
 const numberIn = (text: string): number | null => (/^[1-9]\d{0,14}$/.test(text) ? Number(text) : null);
 const fieldsOf = (body: unknown): Readonly<Record<string, unknown>> => (typeof body === "object" && body !== null ? { ...body } : {});
 
-type Key = Parameters<CardWaits["waitsFor"]>[0];
+type Key = Parameters<CardWaits["open"]>[0];
 
 const route = (end: string, answer: (key: Key, fields: Readonly<Record<string, unknown>>) => Answer): Route => ({
   method: "POST",

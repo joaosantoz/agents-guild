@@ -1146,7 +1146,7 @@ Moving the card inside Doing, editing it, fixing it in its place or commenting o
 
 Only the user starts a card. The request carries the version of the card and the last line of the history that the user saw. A comment doesn't change the version, but it goes to the bot, so both are compared. If either is another one, nothing starts and the answer brings the present card. A card without a bot, with a bot that is being removed or with an open run is refused too.
 
-One transaction approves the texts, frees a fixed card, takes it to the end of Doing, and saves the run and its message. The request has an identifier that is saved with the run, so a second click gets the same run, also after the server starts again.
+If the card [waits for others](#cards-that-wait-for-others) that aren't done, the start is saved and the rest happens later. Otherwise, one transaction approves the texts, frees a fixed card, takes it to the end of Doing, and saves the run and its message. The request has an identifier that is saved with the run, so a second click gets the same run, also after the server starts again.
 
 To try again, or to send a card back from Done, is another start with the same rules. What the user says is missing is saved as a comment first.
 
@@ -1228,6 +1228,14 @@ The answer with an open card has `work`, the last run of the card that the user 
 
 After the end it is `done`, `notFinished`, `failed`, `interrupted`, `cancelledByCopy` or `closedByMove`. The last one keeps the question that the user closed by taking the card out of Doing, or the result that the Check hadn't proved.
 
+A run that [waits for other cards](#cards-that-wait-for-others) sent nothing yet, so its `delivery` is null.
+
+| Before the first message | When |
+| --- | --- |
+| `waitsForCards` | a card of the list isn't done. `missing` and `toConfirm` have their numbers |
+| `waitedCardRemoved` | a card of the list was removed |
+| `waitEnded` | the wait ended without a start. `reason` says why |
+
 A run with [a Check](#when-a-check-runs) has states of its own. `core/team/check-work.ts` works them out from the last row of the run in `check_run`.
 
 | With a Check | When |
@@ -1239,7 +1247,7 @@ A run with [a Check](#when-a-check-runs) has states of its own. `core/team/check
 | `donePassed` | the command passed |
 | `doneWithoutCheck` | the user moved the card to Done before the command passed, also when the bot says `done` after that. In another column, that `done` is only `done`. A card with a Check that never ran has it only in its line of the board |
 
-`mayBeOpen` says that the command began and the server doesn't know that everything it opened has ended. The output is only in the open card. The page shows these states in the card and in its line, and has no text for the others yet.
+`mayBeOpen` says that the command began and the server doesn't know that everything it opened has ended. The output is only in the open card. The page shows every state in the card and in its line.
 
 The page reads the board again when its mark in the state changes. The mark counts the writes, including a result that is saved or dropped, and has the state and the works of each open run, because a work in the background can end without a write.
 
@@ -1293,9 +1301,9 @@ The Check looks at the folder of the bot and never at a worktree. `team board sh
 
 ### Cards that wait for others
 
-A card can have a list of up to 20 cards of its project that it waits for. **For now this list only records work:** Start doesn't read it yet, and the page has no way to change it.
+A card can have a list of up to 20 cards of its project that it waits for. If the user starts it while one of them is missing, it starts by itself when all of them are done. The page shows the wait, and has no way to change the list yet.
 
-Only the user writes the list. Its routes, `waits/add` and `waits/remove` under `/api/board/:project/cards/:number`, need the token and the origin of the page, and `team board` has no action for it. The server doesn't open them until Start reads the list. A change carries the version of the card that waits and raises it.
+Only the user writes the list. Its routes, `waits/add` and `waits/remove` under `/api/board/:project/cards/:number`, need the token and the origin of the page, and `team board` has no action for it. A change carries the version of the card that waits and raises it.
 
 Each change is a row of `card_wait_change`, which also gives its line in the history. The view `card_wait` has the present list, in the order in which the cards were added.
 
@@ -1309,6 +1317,30 @@ Each change is a row of `card_wait_change`, which also gives its line in the his
 | was removed | `removed`. It stays in the list until the user takes it out |
 
 A confirmation, `confirm-done`, is a row of `done_confirmation` with the number of the `card_change` that put the card in Done. When the card leaves Done and comes back, that number is another one, so the old confirmation doesn't count. One confirmation is enough for every card that waits for that one.
+
+**Start with a card missing** has the rules of [any start](#starting-a-card) and saves the run, its text and the approval. It makes no message and leaves the card in its column. `run_wait` keeps the text, and the run stays `open`.
+
+**Only what the user started goes by itself, and only once.** `letGo` looks at the cards that wait at the end of five actions, in the same transaction:
+
+- the user moves a card to Done
+- a result, or the Check after it, takes a card to Done
+- the user confirms a Done
+- the user takes a card out of the list
+- the user cancels a run, and the card is in Done again
+
+A bot that moves a card to Done starts nothing, and the user who starts that card again and cancels didn't confirm it: `done_return` points to the move to Done from before the run. A card in Done that was started again and still waits isn't done either, until the user ends that wait or moves it. When nothing is missing, `letGo` takes the card to the end of Doing, makes its message and writes `let_go_ms`, which keeps it from going again. Several cards go in the order of their column, Doing first, then To do and Backlog. The queue looks at the messages after the transaction.
+
+The bot receives the text that the user saw at Start. If the title, the details or "done when" changed after that, the card says so, and the user has to cancel and start again to send the new text.
+
+| While the card waits | What happens |
+| --- | --- |
+| the user moves it to another column, or cancels | the run is cancelled. A move leaves the card in its new place |
+| the user gives it to another bot, or its approval is taken back | the run ends, and the card says why |
+| its bot is removed, or is being removed when nothing is missing | the run ends, and the Inbox says why, also without the bot |
+| a card of its list is removed | it goes on waiting, and the Inbox has a line until the user takes that card out of the list |
+| a copy of the team is restored | the run is cancelled, as every open run |
+
+**A card that can't start never undoes the Done of the other.** Each one has a savepoint. After an error, only its own changes are undone, its run ends and the Inbox has a line.
 
 ### When a Check runs
 
@@ -1403,6 +1435,9 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 | `needsUser` | a bot gave the result [`needs user`](#the-result-of-a-run), or [ended twice without a result](#a-bot-that-ends-without-a-result). Each run has its own line | the user answers, or the run ends |
 | `checkFailed` | the [Check](#when-a-check-runs) of a card failed the 4th time, or after the user ran it again. Each card has its own line | the user runs the Check again, or the run ends |
 | `checkNeedsUser` | the Check of a card was cut, was stopped or didn't run | the same |
+| `waitedCardRemoved` | a card that [waits for others](#cards-that-wait-for-others) has a removed one in its list | the user takes it out of the list, or the run ends |
+| `confirmDone` | only the confirmation of a Done given by a bot is missing for a card to start | the card starts, waits for another one, or its run ends |
+| `waitEnded` | the app or a bot ended the wait of a card | the user changes the card or comments on it, or it is started again |
 | `question` | the terminal of a bot has a question open | it is answered |
 | `off` | the server turned the bot off | the bot is turned on or removed |
 | `oldTerminal` | a terminal of the bot from before a restored copy is still open | that terminal closes |
@@ -1414,7 +1449,7 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 
 The page makes the notices of the system with the `Notification` of the browser, so they need an open tab and no push service. It compares each state with the one before and looks for new calls, messages and problems of a bot, because a line that was already there can get a new one. The tabs share in `localStorage` which items were told. If two tabs show the same items at the same moment, the notices have the same tag and the browser keeps one.
 
-`asks` and `needsUser` lines and the two of a Check come first. After them come the ones that stop a bot, and each group starts with the oldest. A paragraph has up to 300 characters around the name.
+`asks` and `needsUser` lines, the two of a Check and the three of a card that waits come first. After them come the ones that stop a bot, and each group starts with the oldest. A paragraph has up to 300 characters around the name.
 
 - **A stop asked by the user has a line only while another message waits for the message box that it holds.** Saying that the box is empty closes it for good. Stop on the page and Esc in the terminal count the same.
 - **An interrupted message between two bots has no line**, because its author gets a notice from the app. Nobody gets that notice in a room, so a call interrupted there does have one.

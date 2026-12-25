@@ -9,7 +9,9 @@ import { createBoardModel } from "../web/board/model.ts";
 import type { BoardRequests, Sent } from "../web/board/requests.ts";
 import { afterRefusal } from "../web/board/saved-check.ts";
 import { reasonOf } from "../web/board/text.ts";
-import { changeBotText, isRunGoingOn, lineText, nextCommand, obstacleOf, questionOf, removalText, startNotes, statusOf, statusOfCard, stepOf, workOfBot } from "../web/board/work.ts";
+import { startsLaterText } from "../web/board/wait-text.ts";
+import { openCardsOf } from "../web/team/open-cards.ts";
+import { canCancel, changeBotText, isRunGoingOn, lineText, nextCommand, obstacleOf, questionOf, removalText, startNotes, statusOf, statusOfCard, stepOf, workOfBot } from "../web/board/work.ts";
 import { noModel, nothingSaid } from "./models.ts";
 
 const minute = 60_000;
@@ -184,6 +186,36 @@ test("Cancel names the run, and says when the bot already has the card", async (
   server.next = { kind: "refused", code: "run_not_waiting", message: "x" };
   await model.cancelRun();
   assert.deepEqual([sent, view().problem], [[{ action: "cancel", body: { run: 3 } }], "maple already received this card."]);
+});
+
+test("a card that waits for others has only Cancel, and Start again after its wait ended", async () => {
+  const wait = { run: 3, delivery: null, bot: by.bot } as const;
+  const waitsForCards = { ...wait, kind: "waitsForCards", missing: [4], toConfirm: [], changedAfterStart: false } as const;
+  const waitedCardRemoved = { ...wait, kind: "waitedCardRemoved", removed: [{ number: 4, title: "a" }], changedAfterStart: false } as const;
+  const waitEnded = { ...wait, kind: "waitEnded", reason: "notStarted", ...ended } as const;
+  const all: readonly CardWork[] = [waitsForCards, waitedCardRemoved, waitEnded];
+  assert.deepEqual([all.map((work) => step(work)), all.map(workOfBot), all.map(canCancel)], [[null, null, "Start"], [null, null, null], [true, true, false]]);
+  assert.deepEqual([all.map(changeBotText), all.map(removalText)], [[null, null, null], ["maple won't receive it.", "maple won't receive it.", null]]);
+  assert.deepEqual([canCancel(waits), canCancel({ ...waits, canCancel: false }), canCancel(null)], [true, false, false]);
+  for (const work of all) {
+    const { model, sent } = await opened(work);
+    await model.cancelRun();
+    assert.deepEqual(sent, canCancel(work) ? [{ action: "cancel", body: { run: 3 } }] : []);
+  }
+});
+
+const waited = (number: number, state: "missing" | "done" | "removed") => ({ number, title: "a", version: 1, startsIfRemoved: false, ...(state === "missing" ? { state, place: "todo" as const } : { state }) });
+
+test("before a start, the section says which cards the bot waits for", () => {
+  const later = (...list: readonly ReturnType<typeof waited>[]) => startsLaterText(list, "ONE", "maple");
+  assert.deepEqual([later(), later(waited(4, "done")), later(waited(4, "done"), waited(5, "missing")), later(waited(4, "removed"), waited(5, "missing"))], [null, null, "maple receives this card when ONE-5 is done.", "maple receives this card when 2 cards are done."]);
+});
+
+test("the question that removes a bot also lists the cards with a Check or a wait", async () => {
+  const kinds = ["checkWaits", "oldCommandOpen", "checking", "afterFailedCheck", "checkFailed", "checkCut", "checkStopped", "checkDidNotRun", "waitsForCards", "waitedCardRemoved", "waitEnded", "donePassed"];
+  const lines = kinds.map((kind, index) => ({ number: index + 1, title: "a", bot: 1, work: { kind } }));
+  const cards = await openCardsOf(async () => ({ kind: "done", answer: { lines } as never }), { id: 1, project: 1 }, "ONE");
+  assert.deepEqual(cards?.kind === "list" && [cards.first.length, cards.more], [5, 5]);
 });
 
 test("an answer goes to the question on the screen, and one for an earlier question or that can't be sent now stays", async () => {
