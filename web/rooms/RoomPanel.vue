@@ -8,6 +8,7 @@ import { useCardLabels } from "../board/useCardLabels.ts";
 import type { Ask } from "../connection.ts";
 import type { OpenedRoom } from "../conversation/open.ts";
 import { followEnd } from "../following.ts";
+import FormattedText from "../formatted/FormattedText.vue";
 import { holdPlace } from "../holding.ts";
 import { lastChoice } from "../last-choice.ts";
 import { quotedOf } from "../quote.ts";
@@ -142,7 +143,8 @@ watch(
         <article v-for="message in messages" :key="message.id" :class="['entry', { reply: message.author.kind === 'bot', found: message.id === found }]">
           <p class="details">{{ detailsOf(message, new Date(message.atMilliseconds).toLocaleString()) }}</p>
           <QuotedMessage v-if="message.quote" :quote="message.quote" @open="(quote) => emit('openMessage', quote.message)" />
-          <p class="text"><MentionText :text="message.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></p>
+          <FormattedText v-if="message.author.kind === 'bot'" :text="message.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" />
+          <p v-else class="text"><MentionText :text="message.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></p>
           <LeftWorkLine v-if="leftWork.has(message.id)" :left="leftWork.get(message.id)!" @open="(bot) => emit('openConversation', bot)" />
           <button type="button" class="link" :aria-label="`Reply to ${authorName(message)}`" @click="composer?.reply(quotedOf({ message: message.id, from: authorName(message), text: message.text }))">Reply</button>
           <p v-for="called in message.calls" :key="`${called.bot} ${called.delivery}`" class="details">

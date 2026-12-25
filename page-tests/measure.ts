@@ -58,9 +58,13 @@ function measureInPage(): Defect[] {
   };
   const textOf = (element: Element): Text[] => [...element.childNodes].filter((node): node is Text => node instanceof Text && words(node.data) !== "");
   const boxesOf = (node: Text): DOMRect[] => {
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    return [...range.getClientRects()].filter((box) => box.width > 0);
+    // Only the words: the spaces at the end of a line that breaks can pass the edge, and nobody sees them.
+    return [...node.data.matchAll(/\S+/g)].flatMap(({ index, 0: word }) => {
+      const range = document.createRange();
+      range.setStart(node, index);
+      range.setEnd(node, index + word.length);
+      return [...range.getClientRects()].filter((box) => box.width > 0);
+    });
   };
   const cutBy = (element: Element, box: DOMRect): number => {
     for (const holder of [element, ...parentsOf(element)]) {
@@ -107,7 +111,8 @@ function measureInPage(): Defect[] {
     if (contrast < needed) report("low contrast", element, `${contrast.toFixed(2)}, needs ${needed}`);
   }
 
-  const isInSentence = (link: Element): boolean => link.parentElement !== null && textOf(link.parentElement).length > 0;
+  // The element that isolates a link from the direction of the text is still in the sentence.
+  const isInSentence = ({ parentElement: parent }: Element): boolean => parent !== null && (textOf(parent).length > 0 || (parent.matches("span.outside") && isInSentence(parent)));
   const controls = "button, summary, select, [role='button'], input[type='button'], input[type='submit'], input[type='reset'], input[type='checkbox'], input[type='radio'], a[href]";
   for (const element of elements.filter((one) => one.matches(controls))) {
     // The label of a card takes the place of its key in the text, so it is a link in a sentence.
