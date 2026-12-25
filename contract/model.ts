@@ -20,10 +20,11 @@ export type ModelChange = { readonly id: number; readonly to: ModelAndEffort; re
 export type ModelCase = { readonly kind: "free" | "off" | "cantChange" | "notSupported" } | { readonly kind: "waits"; readonly waitsFor: TurnWait };
 
 // "chosen" is there only when the last answer says another model or effort, and "before" only when there is something to undo.
+// The change in "before" is the one that Undo undoes, also after its line was closed or while another change waits.
 export type BotModel = {
   readonly now: ModelNow;
   readonly chosen: ModelAndEffort | null;
-  readonly before: ModelAndEffort | null;
+  readonly before: (ModelAndEffort & { readonly change: number }) | null;
   readonly change: ModelChange | null;
   readonly case: ModelCase;
 };
