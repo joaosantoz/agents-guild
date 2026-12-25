@@ -150,6 +150,50 @@ test("a question in a terminal leads to the button that opens it, and never puts
   await expect(page.locator(".screen")).toHaveCount(0);
 });
 
+test("Tab goes from the name to the pictures, the count and the terminal, and leaves the open list", async ({ page, team }) => {
+  const { ids: [, pebble, walnut] } = await fourBots(team);
+  const show = await withLines(page);
+  await team.open();
+  await openRow(page, "maple");
+  show([asks(pebble), off(walnut)]);
+  await expect(line(page, "2 wait for you")).toBeVisible();
+  await page.getByRole("button", { name: "maple, profile" }).focus();
+  for (const name of ["pebble: Asks you", "walnut: Turned off by the app", "2 wait for you", "Open the terminal of maple"]) {
+    await page.keyboard.press("Tab");
+    await expect(line(page, name)).toBeFocused();
+  }
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Space");
+  await expect(people(page).getByRole("button").first()).toBeFocused();
+  for (let press = 0; press < 3; press += 1) await page.keyboard.press("Tab");
+  await expect(people(page)).toBeHidden();
+  await expect(line(page, "Open the terminal of maple")).toBeFocused();
+});
+
+test("with two terminals in the place of the conversation, the shortcut shows the conversation, and the terminals come back", async ({ page, team }) => {
+  const { ids: [, pebble] } = await fourBots(team);
+  const show = await withLines(page);
+  await team.open();
+  await openRow(page, "maple");
+  await line(page, "Open the terminal of maple").click();
+  await page.getByRole("group", { name: "How many terminals" }).getByRole("button", { name: "2", exact: true }).click();
+  await openRow(page, "pebble");
+  await page.getByRole("button", { name: /^Open pebble/ }).click();
+  await expect(page.locator(".screen")).toHaveCount(2);
+  show([asks(pebble)]);
+  await expect(page.locator(".needsLine")).toBeHidden();
+  // In a terminal outside a Mac, the key belongs to the program.
+  await page.keyboard.press("Control+j");
+  await drawn(page);
+  await expect(page.locator(".screen")).toHaveCount(2);
+  await page.getByRole("button", { name: "Search" }).focus();
+  await page.keyboard.press("Control+j");
+  await expect(letterTo(page, "pebble")).toBeFocused();
+  await expect(page.locator(".screen")).toHaveCount(0);
+  await line(page, "Open the terminal of pebble").click();
+  await expect(page.locator(".screen")).toHaveCount(2);
+});
+
 test("the shortcut closes a card as Esc does and goes on, does nothing over another dialog, and keeps a text that would be lost", async ({ page, team }) => {
   const { project, ids: [maple, pebble] } = await fourBots(team);
   const { card: { number } } = await team.card(project, "Paint the door");
