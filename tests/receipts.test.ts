@@ -46,7 +46,7 @@ test("Claude Code: a receipt that is shown again is found in its first turn, als
 
 test("Claude Code: a receipt that the conversation doesn't have isn't found", async (context) => {
   const { write, conversations, folder } = world(context, claude);
-  write("one", [output(saved(two)), claude.received(saved(one)), output(saved(one), 5, { isSidechain: true }), ...claude.reply(saved(one))]);
+  write("one", [output(saved(two), 5, { toolUseResult: { stdout: saved(one) } }), claude.received(saved(one)), output(saved(one), 5, { isSidechain: true }), ...claude.reply(saved(one))]);
   assert.equal(await conversations.findReceipt?.(folder, one, given), null);
   assert.equal(await conversations.findReceipt?.(`${folder}-other`, one, given), null);
 });
@@ -54,7 +54,7 @@ test("Claude Code: a receipt that the conversation doesn't have isn't found", as
 test("Claude Code: the search ends at lines from over a minute before the receipt was given", async (context) => {
   const { write, conversations, folder } = filesOf(context, claude);
   const older = Array.from({ length: 50 }, (_, index) => output(`older ${index}`, -100 + index));
-  write("one", [...older, output("a line with an older time", -50), output(saved(one)), ...claude.reply("done")]);
+  write("one", [...older, output(saved(one)), output("a line with an older time", -50), ...claude.reply("done")]);
   const { mock } = context.mock.method(JSON, "parse");
   const found = await conversations.findReceipt?.(folder, one, given);
   const count = mock.callCount();
