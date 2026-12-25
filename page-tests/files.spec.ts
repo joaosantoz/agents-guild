@@ -347,3 +347,40 @@ test("a room shows the pictures of the folder of each bot", async ({ page, team 
   const widths = await page.locator(".smallPicture").evaluateAll((all) => all.map((one) => (one as HTMLElement).offsetWidth));
   expect(widths.toSorted((one, other) => one - other)).toEqual([60, 100]);
 });
+
+test("a picture that the browser closes late takes no focus from the user, and doesn't close the next one", async ({ page, team }) => {
+  await answered(page, team, "See docs/a.png and docs/b.png", { "docs/a.png": png(100, 280), "docs/b.png": png(40, 20) });
+  // While it draws a large picture, the browser sends this event late. Here it waits until the test lets it go.
+  await page.evaluate(() => {
+    document.addEventListener("close", (event) => {
+      if (!event.isTrusted) return;
+      event.stopImmediatePropagation();
+      const { target } = event;
+      window.addEventListener("letGo", () => target?.dispatchEvent(new Event("close")), { once: true });
+      document.body.dataset["held"] = "true";
+    }, { capture: true });
+  });
+  const isHeld = page.locator("body[data-held]");
+  const letGo = () => page.evaluate(() => {
+    delete document.body.dataset["held"];
+    window.dispatchEvent(new Event("letGo"));
+  });
+  const dialog = page.getByRole("dialog");
+  await path(page, "docs/a.png").click();
+  await expect(dialog.getByRole("heading")).toHaveText("docs/a.png");
+  await page.keyboard.press("Escape");
+  await expect(isHeld).toHaveCount(1);
+  const field = page.getByRole("form", { name: "Message to maple" }).getByRole("textbox");
+  await field.focus();
+  await letGo();
+  await expect(page.locator(".largePicture")).toHaveCount(0);
+  await expect(field).toBeFocused();
+  await path(page, "docs/a.png").click();
+  await expect(dialog.getByRole("heading")).toHaveText("docs/a.png");
+  await page.keyboard.press("Escape");
+  await expect(isHeld).toHaveCount(1);
+  await path(page, "docs/b.png").click();
+  await expect(dialog.getByRole("heading")).toHaveText("docs/b.png");
+  await letGo();
+  await expect(dialog.getByRole("heading")).toHaveText("docs/b.png");
+});
