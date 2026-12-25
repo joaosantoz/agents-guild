@@ -16,6 +16,7 @@ import { dropOldDrafts, type LiveOwners } from "./drafts.ts";
 import InboxSection from "./inbox/InboxSection.vue";
 import type { Place } from "./inbox/lines.ts";
 import { waitingText } from "./inbox/tabs.ts";
+import { lastChoice } from "./last-choice.ts";
 import { knowsAgents, noticesOf } from "./notices.ts";
 import { createProjectChoice } from "./projects/choice.ts";
 import { inboxOf, marksOf, projectOfPlace } from "./projects/marks.ts";
@@ -50,7 +51,7 @@ const terminals = shallowRef<readonly OpenTerminal[]>([]);
 const layout = ref<Layout>(1);
 const isTaskOpen = ref(false);
 const board = ref<"closed" | "shown" | "hidden">("closed");
-const wantedCard = shallowRef<{ readonly project: number; readonly number: number; readonly comment?: number | null } | null>(null);
+const wantedCard = shallowRef<{ readonly project: number; readonly number: number; readonly comment?: number | null; readonly isLast: () => boolean } | null>(null);
 const notes = ref<"closed" | "shown" | "hidden">("closed");
 const tab = ref<Tab>(storedTab(localStorage));
 const hasOpenedRooms = ref(tab.value === "rooms");
@@ -59,7 +60,6 @@ const isSearching = ref(false);
 const searchedProject = ref<number | null>(null);
 const onApple = isApple(navigator);
 const projects = computed(() => (state.value?.team?.kind === "ready" ? state.value.team.projects : []));
-let openedResults = 0;
 const seenRooms = ref(0);
 const known = computed<TeamView | null>((previous) => (state.value?.team?.kind === "ready" ? state.value.team : (previous ?? null)));
 const choice = createProjectChoice(() => localStorage);
@@ -100,6 +100,7 @@ function show(next: ApplicationState): void {
 }
 
 function choose(next: Tab): void {
+  lastChoice.choose();
   tab.value = next;
   hasOpenedRooms.value ||= next === "rooms";
   saveTab(next, localStorage);
@@ -121,9 +122,9 @@ function settleProject(): void {
 }
 watch(known, settleProject);
 
-// Everything that changes the project comes here. A search result that is still being read is dropped.
+// Everything that changes the project comes here.
 function enter(next: number | null): void {
-  openedResults += 1;
+  lastChoice.choose();
   if (next === null) return;
   choice.want(next);
   settleProject();
@@ -147,12 +148,14 @@ function see(): void {
 }
 
 function open(row: AgentRow): void {
+  lastChoice.choose();
   layout.value = layoutFor(layout.value, terminals.value.length + 1);
   terminals.value = opened(terminals.value, panelOf(row, bots.value), layout.value);
   see();
 }
 
 function replace(key: string, next: OpenTerminal): void {
+  lastChoice.choose();
   terminals.value = replaced(terminals.value, key, next);
   see();
 }
@@ -188,7 +191,7 @@ function openCard(card: { readonly project: number; readonly number: number }): 
   enter(card.project);
   choose("chats");
   board.value = "shown";
-  wantedCard.value = { project: card.project, number: card.number };
+  wantedCard.value = { project: card.project, number: card.number, isLast: lastChoice.hold() };
 }
 
 function close(key: string): void {
@@ -200,11 +203,9 @@ function arrange(next: Layout): void {
   terminals.value = terminals.value.slice(-next);
 }
 
-// The last click wins, also when it opened another conversation.
 async function openMessage(ofProject: number, bot: number, { id, piece }: Pick<SearchResult, "id" | "piece">, from: "search" | "quote" = "search"): Promise<void> {
-  const [current, before] = [openedResults, conversation.value];
-  const sent = await searchRequests(ask).message(ofProject, bot, id);
-  if (current !== openedResults || before !== conversation.value) return;
+  const sent = await lastChoice.wait(searchRequests(ask).message(ofProject, bot, id));
+  if (!sent) return;
   choose("chats");
   showBot(bot, sent.kind === "done" ? sent.answer.target : null, savedText(sent, piece, from));
 }
@@ -221,7 +222,7 @@ function openResult(ofProject: number, result: SearchResult): void {
   if (place.kind === "room") wantedRoom.value = { room: place.room, message: kind === "message" ? id : null };
   else if (place.kind === "card") {
     board.value = "shown";
-    wantedCard.value = { project: ofProject, number: place.number, comment: kind === "comment" ? id : null };
+    wantedCard.value = { project: ofProject, number: place.number, comment: kind === "comment" ? id : null, isLast: lastChoice.hold() };
   } else if (kind === "bot") showBot(place.bot);
   else void openMessage(ofProject, place.bot, result);
 }

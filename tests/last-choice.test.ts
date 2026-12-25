@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { CardAnswer } from "../contract/board.ts";
+import { createBoardModel } from "../web/board/model.ts";
+import { boardRequests } from "../web/board/requests.ts";
+import type { Ask } from "../web/connection.ts";
+import { createLastChoice, isWriting, lastChoice } from "../web/last-choice.ts";
+import { searchRequests } from "../web/search/requests.ts";
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+function held() {
+  const waiting: { readonly path: string; readonly answer: (body: object) => Promise<unknown> }[] = [];
+  const ask: Ask = (path) =>
+    new Promise((resolve) => {
+      waiting.push({ path, answer: (body) => (resolve(Response.json(body)), settle()) });
+    });
+  const answer = (part: string, body: object) => (waiting.findLast(({ path }) => path.includes(part)) ?? assert.fail(`nobody asked for ${part}`)).answer(body);
+  return { ask, answer };
+}
+
+const message = { text: "the river", isCut: false, target: { delivery: 1 } };
+
+async function openedAfter(choose: () => void): Promise<boolean> {
+  const { ask, answer } = held();
+  const opened = lastChoice.wait(searchRequests(ask).message(1, 1, 7));
+  choose();
+  await answer("/messages/7", message);
+  return (await opened) !== null;
+}
+
+test("a message of a quote or of the search opens when nothing else was chosen", async () => {
+  assert.equal(await openedAfter(() => undefined), true);
+});
+
+test("a message that arrives after another choice opens nothing", async () => {
+  assert.equal(await openedAfter(lastChoice.choose), false);
+});
+
+const card = { project: 1, number: 3, title: "card", details: "", doneWhen: "", place: "backlog", isFixed: false, priority: null, kind: null, bot: null, createdBy: null, ideaOf: null, version: 1, approval: null } as const;
+const answered: CardAnswer = { card, history: [] };
+
+function follows() {
+  const choice = createLastChoice();
+  const { ask, answer } = held();
+  const model = createBoardModel(boardRequests(ask), () => "id", (value) => ({ value }));
+  void model.show(1);
+  choice.choose();
+  void model.follow(1, 3, choice.hold());
+  return { choice, model, arrives: (changed: CardAnswer = answered) => answer("/3", changed) };
+}
+
+test("a card of the Inbox, of the search or of a label opens when nothing else was chosen", async () => {
+  const { model, arrives } = follows();
+  await arrives();
+  assert.equal(model.opened.value?.number, 3);
+});
+
+test("a card that arrives after another choice doesn't open, also when the board is read again", async () => {
+  const { choice, model, arrives } = follows();
+  choice.choose();
+  await arrives();
+  assert.equal(model.opened.value, null);
+  void model.refresh();
+  await settle();
+  assert.equal(model.opened.value, null);
+});
+
+test("a card that another project left behind before it arrived doesn't open when the user comes back", async () => {
+  const { choice, model, arrives } = follows();
+  choice.choose();
+  void model.show(2);
+  void model.show(1);
+  await arrives();
+  assert.equal(model.opened.value, null);
+});
+
+test("a card that is already open follows its changes after another choice", async () => {
+  const { choice, model, arrives } = follows();
+  await arrives();
+  choice.choose();
+  void model.refresh();
+  await arrives({ card: { ...card, title: "changed", version: 2 }, history: [] });
+  assert.equal(model.opened.value?.card.title, "changed");
+});
+
+const field = (value: string, { isField = true, isInTerminal = false } = {}) => ({ value, matches: () => isField, closest: () => (isInTerminal ? {} : null) });
+
+test("a text being written and a terminal keep the focus, and an empty field or a button doesn't", () => {
+  assert.deepEqual([field("hello"), field("", { isInTerminal: true }), field(""), field("Send", { isField: false }), null].map(isWriting), [true, true, false, false, false]);
+});

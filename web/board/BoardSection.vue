@@ -10,7 +10,7 @@ import NewCardDialog from "./NewCardDialog.vue";
 import OpenedCard from "./OpenedCard.vue";
 import { boardRequests } from "./requests.ts";
 
-const { team, project: chosenProject, mark, ask, isShown, wanted } = defineProps<{ readonly team: NonNullable<TeamState>; readonly project: number | null; readonly mark: string | null; readonly ask: Ask; readonly isShown: boolean; readonly wanted: { readonly project: number; readonly number: number; readonly comment?: number | null } | null }>();
+const { team, project: chosenProject, mark, ask, isShown, wanted } = defineProps<{ readonly team: NonNullable<TeamState>; readonly project: number | null; readonly mark: string | null; readonly ask: Ask; readonly isShown: boolean; readonly wanted: { readonly project: number; readonly number: number; readonly comment?: number | null; readonly isLast: () => boolean } | null }>();
 const emit = defineEmits<{ openCard: [label: CardLabel] }>();
 
 const model = createBoardModel(boardRequests(ask), () => crypto.randomUUID(), shallowRef);
@@ -41,8 +41,8 @@ function give(): void {
   candidate.value = null;
 }
 
-async function openWanted(card: { readonly project: number; readonly number: number; readonly comment?: number | null }): Promise<void> {
-  await model.follow(card.project, card.number);
+async function openWanted(card: { readonly project: number; readonly number: number; readonly comment?: number | null; readonly isLast: () => boolean }): Promise<void> {
+  await model.follow(card.project, card.number, card.isLast);
   if (!card.comment) return;
   await nextTick();
   document.getElementById(`card-change-${card.comment}`)?.scrollIntoView({ block: "center" });

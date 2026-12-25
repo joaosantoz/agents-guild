@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, useTemplateRef } from "vue";
 import { type BoardListAnswer, type CardPlace, cardPlaces, cardPriorities } from "../../contract/board.ts";
+import { lastChoice } from "../last-choice.ts";
 import ColumnCards from "./ColumnCards.vue";
 import { everything, type Filter, filtered, isFiltering, typedText } from "./filter.ts";
 import type { BoardModel } from "./model.ts";
@@ -43,6 +44,11 @@ function clear(): void {
 const cardOf = (number: number) => area.value?.querySelector<HTMLButtonElement>(`[data-card="${number}"]`);
 const valueIn = (event: Event) => (event.target as HTMLInputElement | HTMLSelectElement).value;
 const botIn = (value: string) => (value === "any" || value === "none" ? value : Number(value));
+
+function open(number: number): void {
+  lastChoice.choose();
+  void model.open(number, lastChoice.hold());
+}
 
 async function move(number: number, target: Move | null): Promise<void> {
   if (!target) return;
@@ -97,7 +103,7 @@ function drop(event: DragEvent, place: CardPlace, before: number | null): void {
       <section v-for="{ place, all, lines, count } in columns" :key="place" :aria-label="placeNames[place]" class="column" @dragover="hover" @drop="drop($event, place, null)">
         <h3>{{ placeNames[place] }} ({{ count }})</h3>
         <p v-if="!lines.length" class="empty">No cards.</p>
-        <ColumnCards :lines="all" :visible="visible" :prefix="prefix" :bot-name="botName" @open="model.open" @press="press" @drag="drag" @drag-end="dragged = null" @drop-on="(event, before) => drop(event, place, before)" />
+        <ColumnCards :lines="all" :visible="visible" :prefix="prefix" :bot-name="botName" @open="open" @press="press" @drag="drag" @drag-end="dragged = null" @drop-on="(event, before) => drop(event, place, before)" />
         <button v-if="place === 'done' && doneLeft > 0" type="button" class="link" @click="model.showMoreDone()">Show more ({{ doneLeft }} older)</button>
       </section>
     </div>
