@@ -78,5 +78,8 @@ function act(action: LineAction): void {
     </div>
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
   </div>
-  <ModelDialog v-if="asked" :bot="bot" :model="model" :wanted="asked.wanted" :situation="botText(bot, row)" :now="now" :ask="ask" @close="closed" />
+  <!-- The styles of the profile and of the conversation never reach the dialog. -->
+  <Teleport to="body">
+    <ModelDialog v-if="asked" :bot="bot" :model="model" :wanted="asked.wanted" :situation="botText(bot, row)" :now="now" :ask="ask" @close="closed" />
+  </Teleport>
 </template>
