@@ -248,6 +248,17 @@ test("the screen is read only before a text can be typed, and only in an agent t
   assert.deepEqual([(await send()).kind, now.screens], ["refused", 1]);
 });
 
+test("a terminal of Droid or Devin isn't read when Claude Code is configured too, and gets the text", async () => {
+  for (const [name, other] of [["droid", createDroid(["droid"])], ["devin", createDevin(["devin"])]] as const) {
+    const { now, send, sent } = world({ agents: [createClaude(["claude"]), other] });
+    now.screen = async () => "enter to confirm · esc to cancel";
+    now.terminal = { ...idle, command: [name] };
+    assert.deepEqual([await send(), now.screens, sent.length], [{ kind: "sent" }, 0, 1], name);
+    now.terminal = { ...idle, command: ["claude"] };
+    assert.deepEqual([(await send()).kind, now.screens, sent.length], ["refused", 1, 1], name);
+  }
+});
+
 test("what changes while the screen is read stops the send", async () => {
   const changed: readonly (readonly [(place: ReturnType<typeof world>) => void, string])[] = [
     [({ messages }) => messages.typed(session, "\r"), "refused"],
