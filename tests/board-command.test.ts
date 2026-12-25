@@ -13,7 +13,7 @@ import { type CardRequest, createBoard } from "../server/core/team/board.ts";
 import { createBoardCommand } from "../server/core/team/board-command.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { socketPathOf } from "../server/http/command.ts";
-import { addBots, runAs, sessions, start, teamIn } from "./command-team.ts";
+import { addBots, commandOf, runAs, sessions, start, teamIn } from "./command-team.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 
 const [ant, bay, cod, elm] = ["t1", "t2", "t3", "t4"];
@@ -235,7 +235,7 @@ test("a wrong use shows how to use the board, and asks nothing", async (context)
   const change = ["1", "--version", "1"];
   const wrong = [[], ["other"], ["constructor", ...change], ["remove", ...change], ["fix", ...change], ["list", "--column", "x"], ["list", "--approved", "maybe"], ["list", "--bot"], ["list", "x"], ["show"], ["show", "1", "2"], ["create"], ["create", "--title", "x", "--title", "y"], ["create", "--title", "x", "--priority", "x"], ["create", "--title", "x", "--details", "-", "--done-when", "-"], ["edit", ...change], ["edit", "1", "--title", "x"], ["edit", "1", "--version", "0", "--title", "x"], ["edit", ...change, "--type", "bug", "--no-type"], ["edit", ...change, "--priority", "low", "--no-priority"], ["edit", ...change, "--bot", "ant"], ["move", ...change], ["order", ...change], ["order", ...change, "--last", "--before", "2"], ["assign", ...change], ["assign", ...change, "--bot", "ant", "--no-bot"], ["approve", ...change], ["comment"], ["comment", "1", "two", "words"], ["epics", "x"], ["epic", "1"], ["epic", "1", "--epic", "x", "--no-epic"], ["create-epic"], ["create-epic", "two", "words"], ["rename-epic", "x"], ["remove-epic"], ["list", "--epic", "x", "--no-epic"], ["create", "--title", "x", "--no-epic"]];
   const results = await Promise.all(wrong.map(async (words) => ({ words, ...(await start(team.folder, ["board", ...words], "text").result) })));
-  results.forEach(({ words, code, errors }) => assert.deepEqual([code, errors], [2, boardUsage], words.join(" ")));
+  results.forEach(({ words, code, errors }) => assert.deepEqual([code, errors], [2, `Here, team is ${commandOf(team.folder)}\n${boardUsage}`], words.join(" ")));
   assert.deepEqual(log, []);
 });
 
@@ -315,14 +315,15 @@ test("without an answer, each command says how to look before it is repeated", a
   const strange = createServer((_request, response) => response.writeHead(500).end()).listen(socketPathOf(team.folder));
   context.after(() => strange.close());
   await once(strange, "listening");
+  const command = commandOf(team.folder);
   const change = ["1", "--version", "1"];
-  const changed = "The change may have been saved. To know, run: team board show CARD";
+  const changed = `The change may have been saved. To know, run: ${command} board show CARD`;
   const doubts: readonly (readonly [readonly string[], string])[] = [
-    [["create", "--title", "x"], "The card may have been created. Before you create it again, run: team board list --newest"],
-    [["comment", "1", "x"], "The comment may have been saved. Before you write it again, run: team board show CARD"],
+    [["create", "--title", "x"], `The card may have been created. Before you create it again, run: ${command} board list --newest`],
+    [["comment", "1", "x"], `The comment may have been saved. Before you write it again, run: ${command} board show CARD`],
     [["edit", ...change, "--title", "x"], changed],
     [["approve", ...change, "--reason", "x"], changed],
-    [["create-epic", "x"], "The change may have been saved. To know, run: team board epics"],
+    [["create-epic", "x"], `The change may have been saved. To know, run: ${command} board epics`],
     [["list"], "Try again."],
   ];
   const results = await Promise.all(doubts.map(([words]) => start(team.folder, ["board", ...words]).result));
@@ -351,7 +352,7 @@ for (const moment of ["before", "after"]) {
     await serve(moment);
     const { code, errors } = await run(["board", "create", "--title", "Example"]);
     assert.equal(code, 3);
-    assert.match(errors, /may have been created.*team board list --newest/);
+    assert.match(errors, /may have been created.*team' board list --newest/);
     await serve("");
     assert.equal((await run(["board", "list", "--newest"])).output, moment === "before" ? "No card was found.\n" : "ONE-1  version 1  backlog  no bot  Example\n");
   });

@@ -41,7 +41,7 @@ const read = async (address: Terminal["session"]["address"]) => JSON.parse(readF
 await openCommandSocket({
   folder,
   client: fileURLToPath(new URL("../server/command/team.ts", import.meta.url)),
-  command: createTeamCommand({ store: { ...store, saveMessage }, sessions, terminals: { read }, processes: createProcesses(), board: { ...board, create }, notes, results: resultsOf(board), worktrees: noWorktrees, rooms: { ...rooms, writeAsBot }, now: Date.now }),
+  command: createTeamCommand({ team: "/t/bin/team", store: { ...store, saveMessage }, sessions, terminals: { read }, processes: createProcesses(), board: { ...board, create }, notes, results: resultsOf(board), worktrees: noWorktrees, rooms: { ...rooms, writeAsBot }, now: Date.now }),
   log: () => undefined,
 });
 process.stdin.on("end", () => process.exit()).resume();

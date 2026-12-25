@@ -44,12 +44,12 @@ function howOf(end: CheckEnd): HowItEnded {
 }
 
 // All that the end of a command does is decided here, in the transaction that saves it.
-export function effectOfCheck({ end, output }: Pick<CheckResult, "end" | "output">, { key, run, card, command, folder, isWorktree, allowsWorktree, result, isByUser, earlierFailures }: EndedCheckView): CheckEffect {
+export function effectOfCheck({ end, output }: Pick<CheckResult, "end" | "output">, { key, run, card, command, folder, isWorktree, allowsWorktree, result, isByUser, earlierFailures }: EndedCheckView, team: string): CheckEffect {
   const how = howOf(end);
   if (how.state === "passed") return { how, next: { kind: "end", end: { state: "done", text: result, by: "bot" }, write: movedToDone(card) } };
   const failures = earlierFailures + 1;
   if (how.state !== "failed" || isByUser || failures >= mostFailures) return { how, next: { kind: "ask" } };
-  return { how, next: { kind: "return", text: failedCheckText({ key, run, how, command, folder, isWorktree, allowsWorktree, output, failures, mostFailures }) } };
+  return { how, next: { kind: "return", text: failedCheckText({ team, key, run, how, command, folder, isWorktree, allowsWorktree, output, failures, mostFailures }) } };
 }
 
 export type RunAgainRefusal = Extract<CardRefusal, { readonly kind: "stale" }> | { readonly kind: "checkNotPending" | "checkChanged" | "checkNotConfirmed" | "worktreeNotAllowed" };
@@ -66,6 +66,7 @@ export type CheckRunsOptions = {
   readonly store: CheckRunStore;
   readonly runner: CheckRunner;
   readonly worktrees: Pick<CheckWorktrees, "find">;
+  readonly team: string;
   readonly now: () => number;
   readonly after: (milliseconds: number, run: () => void) => () => void;
   readonly onChange: () => void;
@@ -74,7 +75,7 @@ export type CheckRunsOptions = {
 
 export type CheckRuns = ReturnType<typeof createCheckRuns>;
 
-export function createCheckRuns({ store, runner, worktrees, now, after, onChange, onError }: CheckRunsOptions) {
+export function createCheckRuns({ store, runner, team, worktrees, now, after, onChange, onError }: CheckRunsOptions) {
   const running = new Map<number, Taken & { readonly check: RunningCheck; readonly settled: Promise<void> }>();
   // Their worktree is being looked at. The row still waits, so a stop of the user or of the server changes nothing else.
   const looking = new Map<number, Taken & { readonly settled: Promise<void> }>();
@@ -85,7 +86,7 @@ export function createCheckRuns({ store, runner, worktrees, now, after, onChange
 
   function end(id: number, result: CheckResult): void {
     const output = outputOfCheck(result.output);
-    store.endCheck(id, { output, left: result.left }, (view) => effectOfCheck({ end: result.end, output }, view), now());
+    store.endCheck(id, { output, left: result.left }, (view) => effectOfCheck({ end: result.end, output }, view, team), now());
     onChange();
   }
 

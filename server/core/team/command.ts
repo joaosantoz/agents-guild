@@ -44,6 +44,8 @@ export type CommandParts = {
   readonly results: Pick<ReturnType<typeof createResults>, "give">;
   readonly worktrees: Pick<CheckWorktrees, "find">;
   readonly rooms: Pick<RoomStore, "roomsOf" | "writeAsBot">;
+  // The command as a bot runs it, with its path in quotes.
+  readonly team: string;
   readonly now: () => number;
   readonly queue?: Pick<TeamQueue, "whyWaits"> & { readonly changed: () => void };
 };
@@ -55,11 +57,11 @@ const refused = (reason: string): Answer => ({ kind: "refused", reason });
 const notABot = refused("This command works only in the terminal of a bot of this team that is on.");
 const unknownCaller = refused("The server couldn't find out which bot is calling. Nothing was saved. Try again.");
 
-export function createTeamCommand({ store, sessions, terminals, processes, board, notes, rooms, results, worktrees, now, queue }: CommandParts): TeamCommand {
+export function createTeamCommand({ store, sessions, terminals, processes, board, notes, rooms, results, team, worktrees, now, queue }: CommandParts): TeamCommand {
   const onBoard = createBoardCommand(board, createBoard(board, now));
   const onResult = createResultCommand(board, results, worktrees);
-  const onNotes = createNoteCommand(notes, now);
-  const inRooms = createRoomCommand(rooms, now);
+  const onNotes = createNoteCommand(notes, now, team);
+  const inRooms = createRoomCommand(rooms, now, team);
 
   async function programOf({ address, createdAtMilliseconds }: Session): Promise<number | null> {
     const terminal = address.machine === null ? await terminals.read(address) : null;

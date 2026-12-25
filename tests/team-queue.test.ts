@@ -441,7 +441,7 @@ test("the command says why a message waits, and the loop looks after it saves or
   world.terminals.change("t1", { processId: process.pid });
   let changes = 0;
   const { store, sessions, board, notes, rooms } = world.team();
-  const command = createTeamCommand({ store, sessions, board, notes, results: resultsOf(board), worktrees: noWorktrees, rooms, terminals: world.terminals, processes: { parents: async (id) => [id] }, now: () => 1, queue: { whyWaits: world.queue().whyWaits, changed: () => void (changes += 1) } });
+  const command = createTeamCommand({ team: "/t/bin/team", store, sessions, board, notes, results: resultsOf(board), worktrees: noWorktrees, rooms, terminals: world.terminals, processes: { parents: async (id) => [id] }, now: () => 1, queue: { whyWaits: world.queue().whyWaits, changed: () => void (changes += 1) } });
   const deliveries = [{ bot: "bay", state: "waiting", reason: "it is working" }];
   assert.deepEqual([await command(process.pid, { kind: "message", to: ["bay"], text: "hello" }), changes], [{ kind: "saved", message: 1, deliveries }, 1]);
   const list = await command(process.pid, { kind: "list" });

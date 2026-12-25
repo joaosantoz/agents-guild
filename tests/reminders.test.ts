@@ -38,7 +38,7 @@ test("a bot that ends without a result gets one reminder after 20 s, with the co
   await world.advance(quiet);
   assert.deepEqual([parts(world), world.state(), world.place()], [["card", "reminder"], "open", "doing"]);
   await world.look(1);
-  assert.match(world.terminals.sent.at(-1)?.text ?? "", /without a result for ONE-1, .*\nteam card result ONE-1 --run 1 done /s);
+  assert.match(world.terminals.sent.at(-1)?.text ?? "", /without a result for ONE-1, .*\n\/t\/bin\/team card result ONE-1 --run 1 done /s);
   await world.advance(quiet);
   assert.deepEqual(parts(world), ["card", "reminder"], "it is on its way");
   world.receives(1);

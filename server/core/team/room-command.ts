@@ -26,13 +26,13 @@ export type RoomAnswer =
 const shown = ({ name, isOn }: MemberOfRoom): ShownMember => ({ name, isOn });
 const shownRoom = ({ name, members }: OwnRoom) => ({ name, members: members.map(shown) });
 
-export function createRoomCommand(store: Pick<RoomStore, "roomsOf" | "writeAsBot">, now: () => number): (session: number, action: RoomAction) => RoomAnswer | null {
+export function createRoomCommand(store: Pick<RoomStore, "roomsOf" | "writeAsBot">, now: () => number, team: string): (session: number, action: RoomAction) => RoomAnswer | null {
   function write(session: number, { room, text: given, after, inRoom }: Extract<RoomAction, { readonly kind: "writeInRoom" }>): RoomAnswer | null {
     const problem = problemWithText(given);
     if (problem) return { kind: "refused", reason: `${problem} Nothing was saved.` };
     const text = given.toWellFormed();
     const saved = store.writeAsBot({ session, room, text, after, inRoom: inRoom === true }, now());
-    if (saved.kind === "notMember") return { kind: "refused", reason: "You aren't in a room with this name. Nothing was saved. To see your rooms, run: team room list" };
+    if (saved.kind === "notMember") return { kind: "refused", reason: `You aren't in a room with this name. Nothing was saved. To see your rooms, run: ${team} room list` };
     if (saved.kind === "alreadyThere") return { kind: "alreadyInRoom", message: saved.message, createdAtMilliseconds: saved.createdAtMilliseconds, isInThread: saved.isInThread };
     if (saved.kind !== "saved") return null;
     const { message, members, mentions, callsUser, isTurnKnown, isInThread } = saved;

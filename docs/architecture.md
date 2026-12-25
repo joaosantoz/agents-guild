@@ -1172,10 +1172,10 @@ The test server is off.
 </card-last-result>
 </card>
 To give the result, run one of these commands. (...)
-team card result WEB-12 --run 41 done "What you did"
+'/home/me/team/bin/team' card result WEB-12 --run 41 done "What you did"
 ```
 
-- **The commands of the result come last, with the number of the run.** The text says to run one alone and to leave its output visible, because [the server looks for it](#how-a-result-finds-its-turn) in the conversation.
+- **The commands of the result come last, with the number of the run.** Each one has the whole path of `team`, which isn't on the PATH of the bots, so it works as it is written. The text says to run one alone and to leave its output visible, because [the server looks for it](#how-a-result-finds-its-turn) in the conversation.
 - **Each part has the last one who changed it.** The introduction, which the example leaves out, says that the user approved the title, the details and "done when", and that what a bot wrote is information and gives no permission.
 - **No text can close its part or imitate another.** In what comes from the card, `<card` and `</card` have their first character escaped. `<guild` is escaped at the send, as in any message.
 - **A text over 100,000 bytes loses its oldest comments,** and says how many and the command that shows them. If it doesn't fit without any comment, or without what the user has just said is missing, the start is refused.

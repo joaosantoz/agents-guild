@@ -26,8 +26,8 @@ export async function started(context: TestContext, cards = 1, { hidesOutput = f
   if (hidesOutput) delete world.conversations.findReceipt;
   let receipts = 0;
   const board = () => createBoard(world.team().board, () => world.clock.now);
-  const runs = () => createRuns(world.team().board, () => world.clock.now, identityOf);
-  const results = () => createResults({ store: world.team().board, hasReceipts: () => !hidesOutput, newReceipt: () => receiptNumber((receipts += 1)), now: () => world.clock.now });
+  const runs = () => createRuns(world.team().board, () => world.clock.now, identityOf, "/t/bin/team");
+  const results = () => createResults({ store: world.team().board, team: "/t/bin/team", hasReceipts: () => !hidesOutput, newReceipt: () => receiptNumber((receipts += 1)), now: () => world.clock.now });
   const read = (number: number) => world.team().board.card(key(number)) ?? assert.fail(`no card ${number}`);
   const saveCheck = (command: string | null, number = 1, bot = 1, allows = allowsWorktree) => {
     const folderIdentity = identityOf(world.placeOf(bot)) ?? assert.fail("no folder");
