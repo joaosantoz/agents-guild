@@ -12,9 +12,9 @@ function measure(): void {
   if (!text?.clientHeight || isWhole.value) return;
   const isLonger = text.scrollHeight > text.clientHeight + 1;
   if (isLonger === isCut.value) return;
-  // Told before the button takes its line, so that what is read can stay in its place.
-  emit("cut");
   isCut.value = isLonger;
+  // The button takes its line only at the next drawing, so what is read is still in its place, and whoever hears this can wait for that drawing.
+  emit("cut");
 }
 const observer = new ResizeObserver(measure);
 watch(root, (element) => element && observer.observe(element), { flush: "post" });
