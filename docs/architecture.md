@@ -1194,6 +1194,7 @@ Every change says the `version` of the card that it read, except a comment and a
 - **An edit keeps the approval.** The card shows which of its title, details and "done when" changed since the last approval, with the text before and after. These come from the history, and a new approval starts the count again.
 - **A bot can't move a card that the user fixed,** or put above it a card that was below it or in another column.
 - **When a bot is removed,** its cards stay on the board without a bot, and the app writes this in their history. Who created the card and whose idea it was don't change.
+- **An open card brings the names of the removed bots that appear in it,** once each, and the page writes them with "(removed)". A new bot with the same name is told apart by its number. The list of cards doesn't bring these names, so a removed bot that approved a card is still "a removed bot" there.
 
 The change, its rows in `card_change` and the new version are one transaction, which also reads the permission of the bot. A comment is a row of `card_change` too. It needs no version and doesn't change it, because a comment would otherwise refuse the edit that somebody else is writing.
 

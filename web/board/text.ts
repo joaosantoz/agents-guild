@@ -1,7 +1,12 @@
-import { approvalTakenWhileWaiting, botChangedWhileWaiting, type CardAuthor, type CardChangeView, type CardPlace, closedQuestion, leftBeforeCheck, startedAgain } from "../../contract/board.ts";
+import { approvalTakenWhileWaiting, botChangedWhileWaiting, type CardAuthor, type CardChangeView, type CardPlace, closedQuestion, leftBeforeCheck, type RemovedBot, startedAgain } from "../../contract/board.ts";
 import { mostCheckFailures } from "../../contract/checks.ts";
 
 export type Names = (bot: number) => string;
+
+export function namesWith(removed: readonly RemovedBot[], botName: Names): Names {
+  const names = new Map(removed.map(({ id, name }) => [id, `${name} (removed)`]));
+  return (bot) => names.get(bot) ?? botName(bot);
+}
 
 export const placeNames: Readonly<Record<CardPlace, string>> = { backlog: "Backlog", todo: "To do", doing: "Doing", done: "Done" };
 export const fieldNames = { title: "Title", details: "Details", doneWhen: "Done when", priority: "Priority", cardKind: "Type" } as const;
