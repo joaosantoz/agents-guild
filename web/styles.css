@@ -722,7 +722,7 @@ button[aria-pressed="true"] {
 }
 
 .terminal header .details {
-  flex: 1;
+  flex: 1 0 150px;
 }
 
 .terminal header:has(.next) .details {
@@ -1894,6 +1894,10 @@ button.listRow.last {
   background: light-dark(#e3e3e6, #262629);
 }
 
+.listNotices:not(.hidden):last-child {
+  padding-bottom: 12px;
+}
+
 .listNotices button:where(:not(.link)) {
   margin-top: 8px;
 }
@@ -2766,4 +2770,13 @@ button.cap {
     z-index: 1;
     inset: 0 0 0 68px;
   }
+}
+
+.terminal .layouts {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.terminal .layouts > .cut {
+  flex: 0 1 200px;
 }

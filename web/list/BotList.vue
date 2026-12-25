@@ -24,6 +24,7 @@ const { projects, rooms, bots, rowOf, chosen, page, now, isClosed, hasTeam } = d
   readonly newRooms: ReadonlySet<number>;
   readonly chosen: Place | null;
   readonly page: PageKind | null;
+  readonly isCovered: boolean;
   readonly waits: number;
   readonly now: number;
   readonly others: string | null;
@@ -159,8 +160,8 @@ defineExpose({ focusChosen });
         </span>
       </button>
       <template v-if="!group.isFolded">
-        <ListRow v-for="{ room, text, when } in group.rooms" :key="`room ${room.id}`" :data-key="`room ${room.id}`" :tabindex="tabindexOf(`room ${room.id}`)" :name="room.name" :state="newRooms.has(room.id) ? 'new' : ''" :text="text" :right="when" :right-spoken="when" :icon="null" :bot="null" :members="room.members.join(' ')" :mark="newRooms.has(room.id) ? 'new' : null" :is-off="false" :is-chosen="chosen?.kind === 'room' && chosen.id === room.id" :is-current="page === null" :is-strong="false" :is-closed="isClosed" @open="emit('open', { kind: 'room', id: room.id })" />
-        <ListRow v-for="{ bot, row, text, right, rightSpoken } in group.bots" :key="`bot ${bot.id}`" :data-key="`bot ${bot.id}`" :tabindex="tabindexOf(`bot ${bot.id}`)" :name="bot.name" :state="spokenState(row)" :text="text" :right="right" :right-spoken="rightSpoken" :icon="iconOf(row, text)" :bot="bot.id" members="" :mark="row.mark" :is-off="row.isOff" :is-chosen="chosen?.kind === 'bot' && chosen.id === bot.id" :is-current="page === null" :is-strong="row.isStrong" :is-closed="isClosed" @open="emit('open', { kind: 'bot', id: bot.id })" />
+        <ListRow v-for="{ room, text, when } in group.rooms" :key="`room ${room.id}`" :data-key="`room ${room.id}`" :tabindex="tabindexOf(`room ${room.id}`)" :name="room.name" :state="newRooms.has(room.id) ? 'new' : ''" :text="text" :right="when" :right-spoken="when" :icon="null" :bot="null" :members="room.members.join(' ')" :mark="newRooms.has(room.id) ? 'new' : null" :is-off="false" :is-chosen="!isCovered && current === `room ${room.id}`" :is-strong="false" :is-closed="isClosed" @open="emit('open', { kind: 'room', id: room.id })" />
+        <ListRow v-for="{ bot, row, text, right, rightSpoken } in group.bots" :key="`bot ${bot.id}`" :data-key="`bot ${bot.id}`" :tabindex="tabindexOf(`bot ${bot.id}`)" :name="bot.name" :state="spokenState(row)" :text="text" :right="right" :right-spoken="rightSpoken" :icon="iconOf(row, text)" :bot="bot.id" members="" :mark="row.mark" :is-off="row.isOff" :is-chosen="!isCovered && current === `bot ${bot.id}`" :is-strong="row.isStrong" :is-closed="isClosed" @open="emit('open', { kind: 'bot', id: bot.id })" />
       </template>
     </div>
     <button type="button" class="listRow short last" data-key="others" :tabindex="tabindexOf('others')" :aria-current="page === 'others' ? 'true' : undefined" @click="emit('page', 'others')">

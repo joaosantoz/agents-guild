@@ -34,7 +34,7 @@ async function send(): Promise<void> {
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
     <div class="actions">
       <button type="submit" :disabled="isSending">Create project</button>
-      <button type="button" :disabled="isSending" @click="emit('close')">Close</button>
+      <button type="button" :disabled="isSending" @click="emit('close')">Cancel</button>
     </div>
   </form>
 </template>

@@ -103,7 +103,7 @@ const areAgentsLive = computed(() => knowsAgents(connection.value, state.value))
 const isConnected = computed(() => connection.value === "connected");
 const notices = computed(() => [
   ...noticesOf(connection.value, state.value),
-  ...(state.value?.team?.kind === "unavailable" ? [`The app can't read the team now. ${known.value ? "Below is the last known state." : "The rest of the page still works."}`] : []),
+  ...(state.value?.team?.kind === "unavailable" ? [`The app can't read the team now. ${known.value ? "The page shows the last known state." : "The rest of the page still works."}`] : []),
 ]);
 
 const linesOfBots = computed(() => {
@@ -430,7 +430,7 @@ onUnmounted(() => {
         <button type="button" class="seek" :disabled="!projects.length" aria-label="Search" :title="shortcutText(onApple)" @click="openSearch"><Icon name="search" /><span>Search</span><kbd>{{ shortcutName(onApple) }}</kbd></button>
         <MenuButton v-if="state" button-class="round" label="New" :items="newForms" :chosen="null" @choose="(form) => openForm(form as FormKind)"><Icon name="plus" /></MenuButton>
       </div>
-      <BotList v-if="state" :projects="projects" :rooms="rooms" :bots="bots" :row-of="rowOfBots" :marks-of="marksOfProject" :new-rooms="newRoomIds" :chosen="opened" :page="shownPage" :waits="waits" :now="noon" :others="attentionText(otherRows)" :is-closed="isSmall" :has-team="state.team !== null" @open="openFromList" @page="openPage" />
+      <BotList v-if="state" :projects="projects" :rooms="rooms" :bots="bots" :row-of="rowOfBots" :marks-of="marksOfProject" :new-rooms="newRoomIds" :chosen="opened" :page="shownPage" :is-covered="middle.kind !== 'conversation'" :waits="waits" :now="noon" :others="attentionText(otherRows)" :is-closed="isSmall" :has-team="state.team !== null" @open="openFromList" @page="openPage" />
       <div v-else class="rows bonesOfRows">
         <p class="hidden" role="status">{{ connection === "connecting" ? "Reading the bots…" : "" }}</p>
         <template v-if="connection !== 'refused'"><span v-for="row in 5" :key="row" /></template>
