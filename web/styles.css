@@ -1238,7 +1238,7 @@ dialog.opened {
     margin-top: 6px;
   }
 
-  :scope > section p + label {
+  :scope > section[aria-label="Approval"] > label {
     margin-top: 14px;
   }
 
