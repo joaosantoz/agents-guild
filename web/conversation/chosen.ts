@@ -1,18 +1,20 @@
 import { shallowRef } from "vue";
 import { lastChoice } from "../last-choice.ts";
-import { type OpenConversations, type SavedText, withOpen, withoutOpen } from "./open.ts";
+import type { SavedText } from "./open.ts";
 import type { Target } from "./target.ts";
+import { type Opened, openedAgain } from "./open.ts";
 
-export const openConversations = shallowRef<OpenConversations>(new Map());
-let openings = 0;
+// The conversation of the page, of a bot or of a room. A page in the middle, such as the board, covers it and doesn't close it.
+export const opened = shallowRef<Opened | null>(null);
 
-export function showConversationOf({ id, project }: { readonly id: number; readonly project: number }, target: Target | null = null, saved: SavedText | null = null): void {
+export type Showing = { readonly target?: Target | null; readonly saved?: SavedText | null; readonly isToWrite?: boolean };
+
+export function showConversationOf(bot: number, { target = null, saved = null, isToWrite = false }: Showing = {}): void {
   lastChoice.choose();
-  openings += 1;
-  openConversations.value = withOpen(openConversations.value, project, { opening: openings, bot: id, target, saved });
+  opened.value = openedAgain(opened.value, { kind: "bot", id: bot, target, saved, isToWrite });
 }
 
-export function closeConversation(project: number): void {
+export function showRoom(room: number, message: number | null = null, isToWrite = false): void {
   lastChoice.choose();
-  openConversations.value = withoutOpen(openConversations.value, project);
+  opened.value = openedAgain(opened.value, { kind: "room", id: room, message, isToWrite });
 }

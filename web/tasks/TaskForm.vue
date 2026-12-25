@@ -115,7 +115,7 @@ void loadOptions();
         <button v-if="!isLocked" type="submit" :disabled="!place">Start task</button>
         <button v-else-if="attempt.kind === 'unconfirmed' && attempt.canAskAgain" type="submit">Ask again</button>
         <button v-if="attempt.kind === 'started' || attempt.kind === 'unconfirmed'" type="button" @click="another">Write another task</button>
-        <button type="button" :disabled="attempt.kind === 'sending'" @click="emit('close')">Close</button>
+        <button type="button" :disabled="attempt.kind === 'sending'" @click="emit('close')">Cancel</button>
       </div>
     </form>
     <p v-else class="empty">Loading…</p>

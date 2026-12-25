@@ -1,4 +1,5 @@
 import type { Note } from "../ports/notes.ts";
+import { inShell } from "./command-file.ts";
 import { cleaned } from "./text.ts";
 
 export const longestPart = 4000;
@@ -8,7 +9,6 @@ const introduction = 'Notes of your project. This list replaces the earlier one.
 const noNotes = "Your project has no notes now. The earlier ones were removed.";
 
 const lengthOf = (text: string): number => [...text].length;
-const quoted = (command: string): string => `'${command.replaceAll("'", String.raw`'\''`)}'`;
 const inPart = (lines: readonly string[]): string => `<guild-team-notes>\n${lines.join("\n")}\n</guild-team-notes>\n`;
 
 function lineOf({ id, author, isDecision, text }: Note): string {
@@ -18,7 +18,7 @@ function lineOf({ id, author, isDecision, text }: Note): string {
 
 function leftOutLine(count: number, last: Note | undefined, command: string): string {
   const what = count === 1 ? "1 older note was left out. To read it" : `${count} older notes were left out. To read them`;
-  return `${what}, run: ${quoted(command)} note list${last ? ` --after ${last.id}` : ""}`;
+  return `${what}, run: ${inShell(command)} note list${last ? ` --after ${last.id}` : ""}`;
 }
 
 export function notesPartOf(notes: readonly Note[], total: number, command: string): string {

@@ -37,7 +37,3 @@ export function opened(open: readonly OpenTerminal[], next: OpenTerminal, layout
   if (open.some(({ key }) => key === next.key)) return open;
   return [...open, next].slice(-layout);
 }
-
-export function layoutFor(layout: Layout, count: number): Layout {
-  return layouts.find((choice) => choice >= count && choice >= layout) ?? 4;
-}

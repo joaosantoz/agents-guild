@@ -5,7 +5,7 @@ import { comparedText, mostNotesOfBot, problemWithNote } from "../server/core/te
 import { noteActionOf } from "../server/command/note-words.ts";
 import { noteActionOf as noteActionIn } from "../server/http/note-command.ts";
 import { socketPathOf } from "../server/http/command.ts";
-import { runAs, sessions, teamIn } from "./command-team.ts";
+import { commandOf, runAs, sessions, teamIn } from "./command-team.ts";
 import { rowsIn, writeIn } from "./team-folders.ts";
 
 const [ant, bay, elm] = ["t1", "t2", "t4"];
@@ -81,10 +81,10 @@ test("the same text twice gives the number of the note that exists, also when tw
 });
 
 test("a bot with 50 active notes is refused alone, and one removed note makes space", async (context) => {
-  const { run, notes, asUser, rows, path } = await place(context);
+  const { run, notes, asUser, rows, path, folder } = await place(context);
   const ofAnt = { kind: "session", session: 1 } as const;
   for (let number = 1; number <= mostNotesOfBot; number += 1) notes.add(ofAnt, newNote(`Note ${number}`), mostNotesOfBot, 5);
-  assert.deepEqual(await run(ant, "add", "One more"), [1, 'You have 50 active notes, and the limit is 50. Find an old one of yours with "team note list", and remove it with "team note remove NOTE". Nothing was saved.']);
+  assert.deepEqual(await run(ant, "add", "One more"), [1, `You have 50 active notes, and the limit is 50. Nothing was saved.\nTo find an old one of yours, run: ${commandOf(folder)} note list\nTo remove it, run: ${commandOf(folder)} note remove NOTE`]);
   assert.deepEqual([(await run(bay, "add", "Of bay"))[0], asUser("Of the user").kind, rows().length], [0, "added", 52]);
   await run(ant, "remove", "1");
   assert.equal((await run(ant, "add", "One more"))[0], 0);
@@ -100,10 +100,10 @@ test("the list gives the rest in parts, with the decisions first, also after a n
   const { run, path, notes } = await place(context);
   writeIn(path, "insert into note (project, text, same_as, author, is_decision, created_ms) with recursive n (i) as (select 1 union all select i + 1 from n where i < 120) select 1, 'x' || i, 'x' || i, 'user', i <= 60, 1 from n");
   const [, first] = await run(ant, "list");
-  assert.match(first, /\n70 more notes\. To see them, run: team note list --after 11$/);
+  assert.match(first, /\n70 more notes\. To see them, run: '.*\/bin\/team' note list --after 11$/);
   notes.remove(user, 11, 6);
   const [, second] = await run(ant, "list", "--after", "11");
-  assert.match(second, /\n20 more notes\. To see them, run: team note list --after 81$/);
+  assert.match(second, /\n20 more notes\. To see them, run: '.*\/bin\/team' note list --after 81$/);
   const [, third] = await run(ant, "list", "--after", "81");
   assert.doesNotMatch(third, /more/);
   assert.deepEqual([first, second, third].flatMap(numbersIn), [...down(60, 1), ...down(120, 61)]);

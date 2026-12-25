@@ -3,6 +3,7 @@ import { request } from "node:http";
 import { buffer, text } from "node:stream/consumers";
 import { type CommandAction, type CommandAnswer, commandPath, type CommandRequest } from "../../contract/command.ts";
 import { boardUsage } from "./board-words.ts";
+import { team } from "./path.ts";
 import { resultUsage } from "./result-words.ts";
 import { actionOf, type Asked, textOf, usage } from "./words.ts";
 
@@ -21,7 +22,7 @@ class Ending extends Error {
 }
 
 const usages: Readonly<Record<string, string>> = { board: boardUsage, card: resultUsage };
-const usageOf = (command = ""): string => (Object.hasOwn(usages, command) ? (usages[command] ?? usage) : usage);
+const usageOf = (command = ""): string => `Here, team is ${team}\n${Object.hasOwn(usages, command) ? (usages[command] ?? usage) : usage}`;
 
 async function textFromInput(help: string): Promise<string> {
   if (process.stdin.isTTY) throw new Ending(codes.wrongUse, help);
@@ -34,27 +35,27 @@ async function textFromInput(help: string): Promise<string> {
 
 async function complete(asked: Asked): Promise<CommandAction> {
   if (JSON.stringify(asked).includes("\ufffd")) throw new Ending(codes.wrongUse, notUtf8);
-  if (asked.kind === "readText") return { kind: "message", to: asked.to, text: await textFromInput(usage) };
-  if (asked.kind === "readRoomText") return { ...asked, kind: "writeInRoom", text: await textFromInput(usage) };
+  if (asked.kind === "readText") return { kind: "message", to: asked.to, text: await textFromInput(usageOf()) };
+  if (asked.kind === "readRoomText") return { ...asked, kind: "writeInRoom", text: await textFromInput(usageOf()) };
   if (asked.kind !== "board" && asked.kind !== "result") return asked;
   return asked.fieldFromInput === null ? asked.action : { ...asked.action, [asked.fieldFromInput]: await textFromInput(usageOf(asked.kind === "board" ? "board" : "card")) };
 }
 
 const isNotListening = (error: unknown) => error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ECONNREFUSED");
 
-const cardDoubt = "The change may have been saved. To know, run: team board show CARD";
+const cardDoubt = `The change may have been saved. To know, run: ${team} board show CARD`;
 
-const epicDoubt = "The change may have been saved. To know, run: team board epics";
+const epicDoubt = `The change may have been saved. To know, run: ${team} board epics`;
 
 const doubts: Readonly<Record<CommandAction["kind"], string>> = {
-  message: "The message may have been saved. Before you write it again, run: team message list",
-  cancel: "The message may have been cancelled. To know, run: team message list",
+  message: `The message may have been saved. Before you write it again, run: ${team} message list`,
+  cancel: `The message may have been cancelled. To know, run: ${team} message list`,
   bots: "Try again.",
   list: "Try again.",
   listCards: "Try again.",
   showCard: "Try again.",
-  createCard: "The card may have been created. Before you create it again, run: team board list --newest",
-  commentCard: "The comment may have been saved. Before you write it again, run: team board show CARD",
+  createCard: `The card may have been created. Before you create it again, run: ${team} board list --newest`,
+  commentCard: `The comment may have been saved. Before you write it again, run: ${team} board show CARD`,
   editCard: cardDoubt,
   moveCard: cardDoubt,
   orderCard: cardDoubt,
@@ -89,7 +90,7 @@ async function ask(socketPath: string, action: CommandAction): Promise<CommandAn
   }
 }
 
-async function run([socketPath = "", ...words]: readonly string[]): Promise<void> {
+async function run([socketPath = "", _team, ...words]: readonly string[]): Promise<void> {
   const asked = actionOf(words);
   if (!asked) throw new Ending(codes.wrongUse, usageOf(words[0]));
   const answer = await ask(socketPath, await complete(asked));

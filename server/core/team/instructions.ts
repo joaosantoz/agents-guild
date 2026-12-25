@@ -1,5 +1,7 @@
+import { inShell } from "./command-file.ts";
+
 export function commandInstructions(name: string, command: string): string {
-  const team = `'${command.replaceAll("'", String.raw`'\''`)}'`;
+  const team = inShell(command);
   return `## Talking to the other bots
 
 You are ${name}. Use this command in your terminal:

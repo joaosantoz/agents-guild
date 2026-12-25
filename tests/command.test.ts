@@ -18,7 +18,7 @@ import { commandFileOf } from "../server/core/team/command-file.ts";
 import { openCommandSocket, socketPathOf } from "../server/http/command.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { privateSession, realHc, type Session, until } from "./sessions.ts";
-import { addBots, client, type Program, runAs, sessions, start, teamIn, terminalWith, resultsOf } from "./command-team.ts";
+import { addBots, client, commandOf, type Program, resultsOf, runAs, sessions, start, teamIn, terminalWith } from "./command-team.ts";
 import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 
 const hc = realHc();
@@ -47,7 +47,7 @@ test("the list has the last 20 messages of the bot, the newest first", async (co
   for (let number = 1; number <= 21; number += 1) store.saveMessage({ session: 1, to: ["cod"], text: `${number}` }, number);
   store.saveMessage({ session: 3, to: ["elm"], text: "of another bot" }, 30);
   assert.deepEqual(store.messagesOf(1, 20).map(({ text: each }) => Number(each)), Array.from({ length: 20 }, (_item, index) => 21 - index));
-  const listing = createTeamCommand({ store, board, notes, results: resultsOf(board), rooms, sessions: open, terminals: { read: here }, processes: createProcesses(), now: () => 1 });
+  const listing = createTeamCommand({ team: "/t/bin/team", store, board, notes, results: resultsOf(board), rooms, sessions: open, terminals: { read: here }, processes: createProcesses(), now: () => 1 });
   const answer = await listing(process.pid, { kind: "list" });
   assert.equal(answer.kind === "messages" && answer.messages.length, 20);
   assert.deepEqual(store.botsBeside(2), []);
@@ -94,9 +94,9 @@ test("without an answer of hc or of ps nothing is saved", async (context) => {
   writeIn(path, sessions);
   const action = { kind: "message", to: ["bay"], text: "Hello" } as const;
   const answers = [
-    await createTeamCommand({ store, board, notes, results: resultsOf(board), rooms, sessions: open, terminals: { read: async (address) => (address.terminal === "t2" ? failing() : here(address)) }, processes: createProcesses(), now: () => 1 })(process.pid, action),
-    await createTeamCommand({ store, board, notes, results: resultsOf(board), rooms, sessions: open, terminals: { read: here }, processes: { parents: failing }, now: () => 1 })(process.pid, action),
-    await createTeamCommand({ store, board, notes, results: resultsOf(board), rooms, sessions: open, terminals: { read: here }, processes: createProcesses("/nothing/ps"), now: () => 1 })(process.pid, action),
+    await createTeamCommand({ team: "/t/bin/team", store, board, notes, results: resultsOf(board), rooms, sessions: open, terminals: { read: async (address) => (address.terminal === "t2" ? failing() : here(address)) }, processes: createProcesses(), now: () => 1 })(process.pid, action),
+    await createTeamCommand({ team: "/t/bin/team", store, board, notes, results: resultsOf(board), rooms, sessions: open, terminals: { read: here }, processes: { parents: failing }, now: () => 1 })(process.pid, action),
+    await createTeamCommand({ team: "/t/bin/team", store, board, notes, results: resultsOf(board), rooms, sessions: open, terminals: { read: here }, processes: createProcesses("/nothing/ps"), now: () => 1 })(process.pid, action),
   ];
   answers.forEach((answer) => assert.match(answer.kind === "refused" ? answer.reason : "", /couldn't find out which bot/));
   assert.deepEqual(rowsIn(path, "select * from message"), []);
@@ -105,7 +105,7 @@ test("without an answer of hc or of ps nothing is saved", async (context) => {
 test("a terminal of another machine is never the caller", async (context) => {
   const { store, board, notes, rooms, sessions: open, path } = await teamIn(context);
   writeIn(path, "insert into session (bot, opened_ms, address, terminal_created_ms) values (1, 1, 'box/t1', 10)");
-  const command = createTeamCommand({ store, board, notes, results: resultsOf(board), rooms, sessions: open, terminals: { read: here }, processes: createProcesses(), now: () => 1 });
+  const command = createTeamCommand({ team: "/t/bin/team", store, board, notes, results: resultsOf(board), rooms, sessions: open, terminals: { read: here }, processes: createProcesses(), now: () => 1 });
   assert.deepEqual(await command(process.pid, { kind: "bots" }), { kind: "refused", reason: refusedCaller.errors.trim() });
 });
 
@@ -114,7 +114,7 @@ test("the nearest program of a terminal is the caller, and a session that ends m
   writeIn(path, sessions);
   const programs: Readonly<Record<string, number>> = { t1: 30, t2: 20 };
   const read = async (address: Address) => terminalWith(address, { created: Number(address.terminal.slice(1)) * 10, isLive: true, processId: programs[address.terminal] ?? null });
-  const parts = { store, board, notes, results: resultsOf(board), rooms, sessions: open, terminals: { read }, now: () => 1 };
+  const parts = { team: "/t/bin/team", store, board, notes, results: resultsOf(board), rooms, sessions: open, terminals: { read }, now: () => 1 };
   await createTeamCommand({ ...parts, processes: { parents: async () => [10, 20, 30] } })(10, { kind: "message", to: ["cod"], text: "Hello" });
   assert.deepEqual(rowsIn(path, "select author_bot from message"), [[2]]);
   const ending = async () => {
@@ -180,7 +180,7 @@ test("a wrong use shows how to use the command, and asks nothing", async (contex
   const wrong = [[], ["other"], ["bots", "x"], ["message"], ["message", "bay,", "x"], ["message", "bay", "two", "words"], ["message", "list", "x"], ["message", "cancel"], ["message", "cancel", "x"], ["message", "cancel", "0"]];
   for (const result of await Promise.all(wrong.map((words) => start(team.folder, words, "text").result))) {
     assert.equal(result.code, 2);
-    assert.match(result.errors, /^Usage:\n {2}team bots/);
+    assert.ok(result.errors.startsWith(`Here, team is ${commandOf(team.folder)}\nUsage:\n  team bots`));
   }
   assert.deepEqual(team.log, []);
 });
@@ -202,7 +202,7 @@ test("a server that stopped or gives a strange answer never looks like a refusal
   await once(strange, "listening");
   for (const attempt of [1, 2, 3]) {
     const { code, errors } = await start(team.folder, ["message", "bay", "Hello"]).result;
-    assert.deepEqual([code, errors, requests], [3, "The server of the team didn't answer. The message may have been saved. Before you write it again, run: team message list\n", attempt]);
+    assert.deepEqual([code, errors, requests], [3, `The server of the team didn't answer. The message may have been saved. Before you write it again, run: ${commandOf(team.folder)} message list\n`, attempt]);
   }
 });
 
@@ -237,7 +237,7 @@ for (const moment of ["before", "after"]) {
     await serve(moment);
     const { code, errors } = await run(["message", "bay", "Hello"]);
     assert.equal(code, 3);
-    assert.match(errors, /may have been saved.*team message list/);
+    assert.match(errors, /may have been saved.*team' message list/);
     await serve("");
     const list = await run(["message", "list"]);
     assert.equal(list.code, 0);
