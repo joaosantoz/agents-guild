@@ -209,7 +209,7 @@ test("the list is short, says how many cards were left out, and has what was ask
   const all = list();
   assert.deepEqual([all.keys.length, all.keys.slice(0, 4), all.leftOut], [50, [3, 2, 4, 5], 450]);
   assert.ok(all.text.length < 7000, String(all.text.length));
-  assert.match(all.text, /\n450 more cards were left out\. Use --column, --bot, --approved or --newest\.$/);
+  assert.match(all.text, /\n450 more cards were left out\. Use --column, --bot, --approved, --epic or --newest\.$/);
   assert.deepEqual(list({ isNewestFirst: true }).keys.slice(0, 2), [500, 499]);
   assert.deepEqual([list({ place: "todo" }).keys, list({ bot: "ant" }).keys, list({ isApproved: true }).keys, list({ isApproved: false }).leftOut, list({ place: "done", bot: "ant" }).text], [[2], [3], [4], 449, "No card was found."]);
   writeIn(path, "update session set ended_ms = 5 where id = 1");
@@ -233,10 +233,44 @@ test("no text changes the terminal of who reads it", async (context) => {
 test("a wrong use shows how to use the board, and asks nothing", async (context) => {
   const { team, log } = await place(context);
   const change = ["1", "--version", "1"];
-  const wrong = [[], ["other"], ["constructor", ...change], ["remove", ...change], ["fix", ...change], ["list", "--column", "x"], ["list", "--approved", "maybe"], ["list", "--bot"], ["list", "x"], ["show"], ["show", "1", "2"], ["create"], ["create", "--title", "x", "--title", "y"], ["create", "--title", "x", "--priority", "x"], ["create", "--title", "x", "--details", "-", "--done-when", "-"], ["edit", ...change], ["edit", "1", "--title", "x"], ["edit", "1", "--version", "0", "--title", "x"], ["edit", ...change, "--type", "bug", "--no-type"], ["edit", ...change, "--priority", "low", "--no-priority"], ["edit", ...change, "--bot", "ant"], ["move", ...change], ["order", ...change], ["order", ...change, "--last", "--before", "2"], ["assign", ...change], ["assign", ...change, "--bot", "ant", "--no-bot"], ["approve", ...change], ["comment"], ["comment", "1", "two", "words"]];
+  const wrong = [[], ["other"], ["constructor", ...change], ["remove", ...change], ["fix", ...change], ["list", "--column", "x"], ["list", "--approved", "maybe"], ["list", "--bot"], ["list", "x"], ["show"], ["show", "1", "2"], ["create"], ["create", "--title", "x", "--title", "y"], ["create", "--title", "x", "--priority", "x"], ["create", "--title", "x", "--details", "-", "--done-when", "-"], ["edit", ...change], ["edit", "1", "--title", "x"], ["edit", "1", "--version", "0", "--title", "x"], ["edit", ...change, "--type", "bug", "--no-type"], ["edit", ...change, "--priority", "low", "--no-priority"], ["edit", ...change, "--bot", "ant"], ["move", ...change], ["order", ...change], ["order", ...change, "--last", "--before", "2"], ["assign", ...change], ["assign", ...change, "--bot", "ant", "--no-bot"], ["approve", ...change], ["comment"], ["comment", "1", "two", "words"], ["epics", "x"], ["epic", "1"], ["epic", "1", "--epic", "x", "--no-epic"], ["create-epic"], ["create-epic", "two", "words"], ["rename-epic", "x"], ["remove-epic"], ["list", "--epic", "x", "--no-epic"], ["create", "--title", "x", "--no-epic"]];
   const results = await Promise.all(wrong.map(async (words) => ({ words, ...(await start(team.folder, ["board", ...words], "text").result) })));
   results.forEach(({ words, code, errors }) => assert.deepEqual([code, errors], [2, boardUsage], words.join(" ")));
   assert.deepEqual(log, []);
+});
+
+test("a bot that manages the board changes the epics, and any bot of the project reads them", async (context) => {
+  const { run, create, refused, card } = await place(context);
+  const output = async (address: string, ...words: readonly string[]) => {
+    const result = await run(address, words);
+    assert.deepEqual([result.code, result.errors], [0, ""], words.join(" "));
+    return result.output;
+  };
+  assert.equal(await output(ant, "epics"), "This project has no epic.\n");
+  assert.equal(await output(cod, "create-epic", "Invoices of  May"), "The epic Invoices of May is created.\n");
+  await output(cod, "create-epic", "Accounts");
+  await create(ant);
+  await create(cod, "--epic", "accounts");
+  assert.equal(await output(cod, "epic", "1", "--epic", "INVOICES of May"), "ONE-1 is now in the epic Invoices of May.\n");
+  assert.equal(await output(cod, "epic", "1", "--epic", "Invoices of May"), "ONE-1 is already in the epic Invoices of May. Nothing changed.\n");
+  assert.equal(await output(ant, "epics"), "Accounts  0 of 1 done\nInvoices of May  0 of 1 done\n");
+  assert.equal(await output(ant, "list", "--epic", "Accounts"), 'ONE-2  version 1  backlog  no bot  epic "Accounts"  Example\n');
+  assert.equal(await output(ant, "list", "--no-epic"), "No card was found.\n");
+  assert.equal(await output(cod, "rename-epic", "accounts", "--to", "Bills"), "The epic Bills is renamed.\n");
+  assert.equal(await output(cod, "rename-epic", "Bills", "--to", "Bills"), "The epic Bills is already like that. Nothing changed.\n");
+  const onlyManager = "Only the user, or a bot with the permission to manage the board, changes the epics and the cards in them. Nothing was saved.";
+  for (const words of [["create-epic", "x"], ["rename-epic", "Bills", "--to", "x"], ["remove-epic", "Bills", "--confirm"], ["epic", "1", "--no-epic"], ["create", "--title", "x", "--epic", "Bills"]]) assert.equal(await refused(ant, words), onlyManager);
+  assert.equal(await refused(cod, ["create-epic", "BILLS"]), "This project already has an epic with this name. Nothing was saved.");
+  assert.equal(await refused(cod, ["create-epic", "x".repeat(61)]), "The name of the epic is too long. The limit is 60 characters. Nothing was saved.");
+  assert.equal(await refused(cod, ["epic", "1", "--epic", "Other"]), "There is no epic Other in this project. Nothing was saved.");
+  assert.equal(await refused(ant, ["list", "--epic", "Other"]), "There is no epic Other in this project.");
+  assert.equal(await refused(elm, ["list", "--epic", "Bills"]), "There is no epic Bills in this project.");
+  assert.equal(await refused(cod, ["remove-epic", "Bills"]), "The epic Bills has 1 card, which leaves it and stays on the board. To remove it, add --confirm. Nothing was saved.");
+  assert.match(await output(ant, "show", "2"), /\nEpic: Bills\n[\s\S]* cod changed epic from none to "Accounts"\n$/);
+  assert.equal(await output(cod, "remove-epic", "Bills", "--confirm"), "The epic Bills is removed.\n");
+  assert.match(await output(ant, "show", "2"), / cod removed the epic "Bills", and the card left it\n$/);
+  assert.equal(await output(cod, "epic", "1", "--no-epic"), "ONE-1 is now in no epic.\n");
+  assert.deepEqual([card(1).version, card(2).version], [1, 1]);
 });
 
 test("a program outside a terminal of the team gets nothing, and the log has no text", async (context) => {
@@ -268,6 +302,7 @@ test("the socket refuses what the command can't ask, such as removing or fixing 
     ...["title", "details", "doneWhen", "priority", "type"].map((field) => ({ kind: "editCard", ...change, [field]: 1 })),
     { kind: "editCard", card: "1", title: "x" }, { kind: "editCard", card: 1, version: 1 },
     { kind: "moveCard", ...change, place: null, before: null }, { kind: "moveCard", ...change, place: "todo" }, { kind: "orderCard", ...change }, { kind: "assignCard", ...change }, { kind: "approveCard", ...change }, { kind: "approveCard", card: "1", version: 0, reason: "x" }, { kind: "assignCard", card: "1", version: "1", bot: null }, { kind: "unapproveCard", ...change, reason: null },
+    { ...listing, epic: 1 }, { ...creation, epic: null }, { kind: "createEpic" }, { kind: "renameEpic", epic: "x" }, { kind: "removeEpic", epic: "x" }, { kind: "putInEpic", card: "1" }, { kind: "putInEpic", card: 1, epic: null },
   ];
   for (const action of refused) assert.equal(await ask(action), 400, JSON.stringify(action));
   assert.deepEqual(log, []);
@@ -287,6 +322,7 @@ test("without an answer, each command says how to look before it is repeated", a
     [["comment", "1", "x"], "The comment may have been saved. Before you write it again, run: team board show CARD"],
     [["edit", ...change, "--title", "x"], changed],
     [["approve", ...change, "--reason", "x"], changed],
+    [["create-epic", "x"], "The change may have been saved. To know, run: team board epics"],
     [["list"], "Try again."],
   ];
   const results = await Promise.all(doubts.map(([words]) => start(team.folder, ["board", ...words]).result));
@@ -322,7 +358,7 @@ for (const moment of ["before", "after"]) {
 }
 
 test("the words of the history are plain", () => {
-  const card: CommandCard = { key: "ONE-1", version: 1, title: "x", place: "todo", bot: null, priority: null, type: null, details: "", doneWhen: "", isFixed: false, createdBy: "user", ideaOf: "user", approval: null, history: [changeOf("place", "backlog", "todo"), changeOf("order", "3", "1"), changeOf("fixed", "true", "false"), changeOf("kind", null, "bug")] };
+  const card: CommandCard = { key: "ONE-1", version: 1, title: "x", place: "todo", bot: null, priority: null, type: null, epic: null, details: "", doneWhen: "", isFixed: false, createdBy: "user", ideaOf: "user", approval: null, history: [changeOf("place", "backlog", "todo"), changeOf("order", "3", "1"), changeOf("fixed", "true", "false"), changeOf("kind", null, "bug")] };
   const lines = boardText({ kind: "card", card }).split("\n").slice(-4).map((line) => line.trim().slice(18));
   assert.deepEqual(lines, ['user changed column from "backlog" to "todo"', "user changed the place in the column from 3 to 1", "user freed the place of the card", 'user changed type from none to "bug"']);
 });

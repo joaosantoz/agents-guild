@@ -9,6 +9,7 @@ import { createBoardModel } from "./model.ts";
 import NewCardDialog from "./NewCardDialog.vue";
 import OpenedCard from "./OpenedCard.vue";
 import { boardRequests } from "./requests.ts";
+import { changeAnchor } from "./text.ts";
 
 const { team, project: chosenProject, mark, ask, isShown, wanted } = defineProps<{ readonly team: NonNullable<TeamState>; readonly project: number | null; readonly mark: string | null; readonly ask: Ask; readonly isShown: boolean; readonly wanted: { readonly project: number; readonly number: number; readonly comment?: number | null; readonly isLast: () => boolean } | null }>();
 const emit = defineEmits<{ openCard: [label: CardLabel] }>();
@@ -45,7 +46,7 @@ async function openWanted(card: { readonly project: number; readonly number: num
   await model.follow(card.project, card.number, card.isLast);
   if (!card.comment) return;
   await nextTick();
-  document.getElementById(`card-change-${card.comment}`)?.scrollIntoView({ block: "center" });
+  document.getElementById(changeAnchor("change", card.comment))?.scrollIntoView({ block: "center" });
 }
 
 // A hidden board waits. Coming back to a project opens the card that was left open there, and an open dialog blocks the page also when nobody sees it.

@@ -7,8 +7,8 @@ import { createBoardModel } from "../web/board/model.ts";
 import { boardRequests, type BoardRequests, type Sent } from "../web/board/requests.ts";
 import { changeText } from "../web/board/text.ts";
 
-const card = (number: number, changes: Partial<CardDetailsView> = {}): CardDetailsView => ({ project: 1, number, title: `card ${number}`, details: "", doneWhen: "", place: "backlog", isFixed: false, priority: null, kind: null, bot: null, createdBy: null, ideaOf: null, version: 1, approval: null, ...changes });
-const lines: BoardListAnswer = { lines: [], doneCount: 0, managers: [] };
+const card = (number: number, changes: Partial<CardDetailsView> = {}): CardDetailsView => ({ project: 1, number, title: `card ${number}`, details: "", doneWhen: "", place: "backlog", isFixed: false, priority: null, kind: null, bot: null, createdBy: null, ideaOf: null, epic: null, version: 1, approval: null, ...changes });
+const lines: BoardListAnswer = { epics: [], lines: [], doneCount: 0, managers: [] };
 const done = <Answer>(answer: Answer): Sent<Answer> => ({ kind: "done", answer });
 const botName = () => "ant";
 const answer = (status: number, body: object | null) => boardRequests(async () => new Response(body && JSON.stringify(body), { status })).act(1, 1, "move", {});
@@ -142,7 +142,7 @@ test("an answer of the server is read by its kind", async () => {
 });
 
 test("the history says who did what, with the names of the bots", () => {
-  const change = { id: 1, reason: null, createdAtMilliseconds: 0 };
+  const change = { source: "change", id: 1, reason: null, createdAtMilliseconds: 0 } as const;
   assert.equal(changeText({ ...change, author: { kind: "bot", bot: 1 }, field: "approval", previous: null, value: "yes" }, botName), "ant approved it");
   assert.equal(changeText({ ...change, author: { kind: "app" }, field: "bot", previous: "1", value: null }, botName), "The app changed the bot from ant to nobody");
   assert.equal(changeText({ ...change, author: { kind: "user" }, field: "place", previous: "todo", value: "done" }, botName), "You moved it from To do to Done");
@@ -292,7 +292,7 @@ test("what was written on card 1 of a project doesn't show on card 1 of another"
 });
 
 const label = (title: string) => done({ labels: [{ key: "A-1", project: 1, number: 1, title, place: "todo" }] });
-const line = { project: 1, number: 1, title: "card 1", place: "backlog", isFixed: false, priority: null, kind: null, bot: null, createdBy: null, ideaOf: null, version: 4, approval: null } as const;
+const line = { project: 1, number: 1, title: "card 1", place: "backlog", isFixed: false, priority: null, kind: null, bot: null, createdBy: null, ideaOf: null, epic: null, version: 4, approval: null } as const;
 
 test("a card moves once at a time, with the version of its line, and a refusal is shown", async () => {
   const { model, last, sent } = board();

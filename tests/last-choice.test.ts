@@ -37,7 +37,7 @@ test("a message that arrives after another choice opens nothing", async () => {
   assert.equal(await openedAfter(lastChoice.choose), false);
 });
 
-const card = { project: 1, number: 3, title: "card", details: "", doneWhen: "", place: "backlog", isFixed: false, priority: null, kind: null, bot: null, createdBy: null, ideaOf: null, version: 1, approval: null } as const;
+const card = { project: 1, number: 3, title: "card", details: "", doneWhen: "", place: "backlog", isFixed: false, priority: null, kind: null, bot: null, createdBy: null, ideaOf: null, epic: null, version: 1, approval: null } as const;
 const answered: CardAnswer = { card, history: [] };
 
 function follows() {

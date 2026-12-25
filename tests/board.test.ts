@@ -54,7 +54,7 @@ test("a new card is at the end of the backlog, without approval, with its author
   const { create, line, history } = await place(context);
   create();
   const card = create(ant, { title: "Fix it", details: "a\r\nb", doneWhen: "it works", priority: "high", cardKind: "bug", bot: 2 });
-  assert.deepEqual(card, { project: 1, number: 2, title: "Fix it", details: "a\nb", doneWhen: "it works", place: "backlog", isFixed: false, priority: "high", kind: "bug", bot: 2, createdBy: 1, ideaOf: 1, approval: null, version: 1 });
+  assert.deepEqual(card, { project: 1, number: 2, title: "Fix it", details: "a\nb", doneWhen: "it works", place: "backlog", isFixed: false, priority: "high", kind: "bug", bot: 2, createdBy: 1, ideaOf: 1, epic: null, approval: null, version: 1 });
   assert.deepEqual([line("backlog"), history(2)], [[1, 2], [[1, "created", null, null]]]);
 });
 
@@ -231,7 +231,7 @@ test("the cards of a removed bot stay without a bot, and the history says why", 
   store.removeBot(3, 20);
   assert.deepEqual([read(1).bot, read(1).createdBy, read(1).ideaOf, read(1).version, read(2).bot, read(2).version], [null, 3, 3, 2, 1, 1]);
   const { id: _id, ...last } = cards.history({ project: 1, number: 1 }).at(-1) ?? assert.fail();
-  assert.deepEqual(last, { author: { kind: "app" }, field: "bot", previous: "3", value: null, reason: "bot removed", createdAtMilliseconds: 20 });
+  assert.deepEqual(last, { source: "change", author: { kind: "app" }, field: "bot", previous: "3", value: null, reason: "bot removed", createdAtMilliseconds: 20 });
   assert.deepEqual(cards.managers(1), []);
 });
 

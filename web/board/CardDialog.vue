@@ -7,7 +7,7 @@ import { mentioned } from "./mentions.ts";
 import MentionText from "./MentionText.vue";
 import type { BoardModel, Opened } from "./model.ts";
 import { stepped } from "./moves.ts";
-import { authorName, changeText, fieldNames, type Names, placeNames } from "./text.ts";
+import { authorName, changeAnchor, changeText, fieldNames, type Names, placeNames } from "./text.ts";
 
 const { model, card, prefix, prefixes, bots, botName } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly prefix: string; readonly prefixes: readonly string[]; readonly bots: readonly { readonly id: number; readonly name: string }[]; readonly botName: Names }>();
 const emit = defineEmits<{ openCard: [label: CardLabel] }>();
@@ -172,7 +172,7 @@ onMounted(() => dialog.value?.showModal());
     <section aria-label="History">
       <h3>History and comments</h3>
       <ol class="history">
-        <li v-for="change in card.history" :id="`card-change-${change.id}`" :key="change.id">
+        <li v-for="change in card.history" :id="changeAnchor(change.source, change.id)" :key="changeAnchor(change.source, change.id)">
           <p>{{ changeText(change, botName) }} <span class="details">{{ new Date(change.createdAtMilliseconds).toLocaleString() }}</span></p>
           <p v-if="change.field === 'comment'" class="text"><MentionText :text="change.value ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></p>
           <p v-if="change.reason" class="text">Reason: <MentionText :text="change.reason" :prefixes="prefixes" :labels="labels" @open="follow" /></p>

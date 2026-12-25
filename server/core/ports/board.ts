@@ -3,7 +3,8 @@ import type { Author } from "./deliveries.ts";
 export const places = ["backlog", "todo", "doing", "done"] as const;
 export const priorities = ["urgent", "high", "medium", "low"] as const;
 export const cardKinds = ["bug", "feature", "improvement", "task", "discovery", "tech-debt"] as const;
-export const cardFields = ["created", "title", "details", "done_when", "place", "order", "fixed", "priority", "kind", "bot", "approval", "comment", "removed"] as const;
+export const cardFields = ["created", "title", "details", "done_when", "place", "order", "fixed", "priority", "kind", "bot", "approval", "comment", "removed", "epic", "epic_removed"] as const;
+export const changeSources = ["change", "epic"] as const;
 
 export type Place = (typeof places)[number];
 export type Priority = (typeof priorities)[number];
@@ -11,6 +12,7 @@ export type CardKind = (typeof cardKinds)[number];
 export type CardField = (typeof cardFields)[number];
 
 export type CardChange = {
+  readonly source: (typeof changeSources)[number];
   readonly id: number;
   readonly author: Author;
   readonly field: CardField;
@@ -32,13 +34,16 @@ export type Card = CardKey & CardTexts & {
   readonly bot: number | null;
   readonly createdBy: number | null;
   readonly ideaOf: number | null;
+  readonly epic: number | null;
   readonly approval: { readonly author: Author; readonly createdAtMilliseconds: number; readonly changedSince: readonly CardChange[] } | null;
   readonly version: number;
 };
 
 export type CardLine = Omit<Card, "details" | "doneWhen" | "approval"> & { readonly approval: { readonly author: Author; readonly hasChangedSince: boolean } | null };
 
-export type CardFilter = { readonly place?: Place; readonly bot?: number; readonly isApproved?: boolean };
+export type CardFilter = { readonly place?: Place; readonly bot?: number; readonly isApproved?: boolean; readonly epic?: number | null };
+
+export type Epic = { readonly id: number; readonly name: string; readonly cardCount: number; readonly doneCount: number };
 
 export type Caller = { readonly kind: "user" } | { readonly kind: "bot"; readonly bot: number };
 
@@ -51,6 +56,10 @@ export type BoardView = {
   readonly presenceOf: (bot: number) => BotPresence;
 };
 
+export type EpicsView = { readonly caller: BoardCaller; readonly epics: readonly Epic[] };
+
+export type NewCardView = BoardView & EpicsView;
+
 export type CardView = BoardView & {
   readonly card: Card;
   readonly column: (place: Place) => readonly Pick<Card, "number" | "isFixed">[];
@@ -60,7 +69,7 @@ export type NewCardChange = Pick<CardChange, "field" | "previous" | "value"> & {
 
 export type CardWrite = {
   readonly kind: "write";
-  readonly card: Omit<Card, "approval" | "version" | keyof CardKey>;
+  readonly card: Omit<Card, "approval" | "version" | "epic" | keyof CardKey>;
   readonly approval: "kept" | "given" | "taken";
   readonly isRemoved: boolean;
   readonly order: readonly number[] | null;
@@ -69,7 +78,16 @@ export type CardWrite = {
 
 export type NewCard = Omit<CardWrite["card"], "place" | "isFixed">;
 
-export type CardCreation = { readonly kind: "create"; readonly card: NewCard };
+export type CardCreation = { readonly kind: "create"; readonly card: NewCard; readonly epic: number | null };
+
+export type EpicName = { readonly name: string; readonly sameAs: string };
+
+export type EpicWrite =
+  | (EpicName & { readonly kind: "createEpic" })
+  | (EpicName & { readonly kind: "renameEpic"; readonly epic: number })
+  | { readonly kind: "removeEpic"; readonly epic: number };
+
+export type CardEpicWrite = { readonly kind: "putInEpic"; readonly epic: number | null };
 
 type Refused = { readonly kind: string };
 
@@ -89,9 +107,12 @@ export interface BoardStore {
   cards(project: number, filter: CardFilter): readonly CardLine[];
   card(key: CardKey): Card | null;
   history(key: CardKey): readonly CardChange[];
-  create<Refusal extends Refused>(project: number, caller: Caller, decide: (view: BoardView) => CardCreation | Refusal, nowMilliseconds: number): { readonly kind: "created"; readonly card: Card } | { readonly kind: "projectNotFound" | "callerNotFound" } | Refusal;
+  create<Refusal extends Refused>(project: number, caller: Caller, decide: (view: NewCardView) => CardCreation | Refusal, nowMilliseconds: number): { readonly kind: "created"; readonly card: Card } | { readonly kind: "projectNotFound" | "callerNotFound" } | Refusal;
   change<Refusal extends Refused>(key: CardKey, caller: Caller, decide: DecideCard<Refusal>, nowMilliseconds: number): { readonly kind: "changed"; readonly card: Card | null } | MissingCard | Refusal;
   comment(key: CardKey, caller: Caller, text: string, nowMilliseconds: number): { readonly kind: "commented" } | MissingCard;
+  epics(project: number): readonly Epic[];
+  changeEpic<Refusal extends Refused>(project: number, caller: Caller, decide: (view: EpicsView) => EpicWrite | Refusal, nowMilliseconds: number): { readonly kind: "epicChanged"; readonly epic: Epic | null } | { readonly kind: "projectNotFound" | "callerNotFound" } | Refusal;
+  putInEpic<Refusal extends Refused>(key: CardKey, caller: Caller, decide: (view: EpicsView & { readonly card: Card }) => CardEpicWrite | Refusal, nowMilliseconds: number): { readonly kind: "changed"; readonly card: Card | null } | MissingCard | Refusal;
   managers(project: number): readonly number[];
   setManager(bot: number, isManager: boolean, nowMilliseconds: number): "changed" | "notFound";
 }

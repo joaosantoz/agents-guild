@@ -14,6 +14,11 @@ const placeName = (place: string | null) => placeNames[place as CardPlace] ?? "n
 const quoted = (value: string | null) => (value === null ? "none" : `"${value}"`);
 const botIn = (value: string | null, botName: Names) => (value === null ? "nobody" : botName(Number(value)));
 
+function epicText(previous: string | null, value: string | null): string {
+  if (previous === null) return `put it in the epic ${value}`;
+  return value === null ? `took it out of the epic ${previous}` : `moved it from the epic ${previous} to ${value}`;
+}
+
 const actions: Readonly<Record<CardChangeView["field"], (change: CardChangeView, botName: Names) => string>> = {
   created: () => "created the card",
   title: ({ previous, value }) => `changed the title from ${quoted(previous)} to ${quoted(value)}`,
@@ -28,6 +33,10 @@ const actions: Readonly<Record<CardChangeView["field"], (change: CardChangeView,
   approval: ({ value }) => (value === "yes" ? "approved it" : "took back the approval"),
   comment: () => "commented",
   removed: () => "removed it",
+  epic: ({ previous, value }) => epicText(previous, value),
+  epic_removed: ({ previous }) => `removed the epic ${previous}, and this card left it`,
 };
+
+export const changeAnchor = (source: CardChangeView["source"], id: number): string => `card-${source}-${id}`;
 
 export const changeText = (change: CardChangeView, botName: Names): string => `${authorName(change.author, botName)} ${actions[change.field](change, botName)}`;

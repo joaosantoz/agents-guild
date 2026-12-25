@@ -34,15 +34,23 @@ function changeOf(fields: Fields): BoardAction | null {
   return (kind === "approveCard" || kind === "unapproveCard") && isText(reason) ? { kind, card, version, reason } : null;
 }
 
+function epicActionOf({ kind, card, epic, name, isConfirmed }: Fields): BoardAction | null {
+  if (kind === "listEpics") return { kind };
+  if (kind === "createEpic") return isText(name) ? { kind, name } : null;
+  if (kind === "renameEpic") return isText(epic) && isText(name) ? { kind, epic, name } : null;
+  if (kind === "removeEpic") return isText(epic) && typeof isConfirmed === "boolean" ? { kind, epic, isConfirmed } : null;
+  return kind === "putInEpic" && isText(card) && isTextOrNull(epic) ? { kind, card, epic } : null;
+}
+
 export function boardActionOf(fields: Fields): BoardAction | null {
-  const { kind, card, text, place, bot, isApproved, isNewestFirst, title, details, doneWhen, priority, type, ideaOf } = fields;
+  const { kind, card, text, place, bot, isApproved, isNewestFirst, title, details, doneWhen, priority, type, ideaOf, epic } = fields;
   if (kind === "listCards") {
-    const isListing = isOneOrNull(cardPlaces, place) && isTextOrNull(bot) && (isApproved === null || typeof isApproved === "boolean") && typeof isNewestFirst === "boolean";
-    return isListing ? { kind, place, bot, isApproved, isNewestFirst } : null;
+    const isListing = isOneOrNull(cardPlaces, place) && isTextOrNull(bot) && (isApproved === null || typeof isApproved === "boolean") && typeof isNewestFirst === "boolean" && (epic === undefined || isTextOrNull(epic));
+    return isListing ? { kind, place, bot, isApproved, isNewestFirst, ...(epic !== undefined && { epic }) } : null;
   }
   if (kind === "showCard") return isText(card) ? { kind, card } : null;
   if (kind === "commentCard") return isText(card) && isText(text) ? { kind, card, text } : null;
-  if (kind !== "createCard") return changeOf(fields);
-  const isCreation = isText(title) && isText(details) && isText(doneWhen) && isOneOrNull(cardPriorities, priority) && isOneOrNull(cardTypes, type) && isTextOrNull(bot) && isTextOrNull(ideaOf);
-  return isCreation ? { kind, title, details, doneWhen, priority, type, bot, ideaOf } : null;
+  if (kind !== "createCard") return epicActionOf(fields) ?? changeOf(fields);
+  const isCreation = isText(title) && isText(details) && isText(doneWhen) && isOneOrNull(cardPriorities, priority) && isOneOrNull(cardTypes, type) && isTextOrNull(bot) && isTextOrNull(ideaOf) && isAbsentOrText(epic);
+  return isCreation ? { kind, title, details, doneWhen, priority, type, bot, ideaOf, ...(epic !== undefined && { epic }) } : null;
 }

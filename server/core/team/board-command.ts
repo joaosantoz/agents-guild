@@ -1,24 +1,32 @@
-import type { BoardPlace, BoardStore, Caller, Card, CardChange, CardKey, CardKind, CardLine, Place, Priority } from "../ports/board.ts";
+import type { BoardPlace, BoardStore, Caller, Card, CardChange, CardKey, CardKind, CardLine, Epic, Place, Priority } from "../ports/board.ts";
 import { normalName } from "../ports/names.ts";
-import { type Board, type CardRefusal, type CardRequest, longestCardText, longestTitle, type TextProblem } from "./board.ts";
+import { type Board, type CardRefusal, type CardRequest, comparedEpicName, type EpicProblem, type EpicRequest, longestCardText, longestEpicName, longestTitle, type TextProblem } from "./board.ts";
 
 type Changing = { readonly card: string; readonly version: number };
 
 export type BoardAction =
-  | { readonly kind: "listCards"; readonly place: Place | null; readonly bot: string | null; readonly isApproved: boolean | null; readonly isNewestFirst: boolean }
+  | { readonly kind: "listCards"; readonly place: Place | null; readonly bot: string | null; readonly isApproved: boolean | null; readonly isNewestFirst: boolean; readonly epic?: string | null }
   | { readonly kind: "showCard"; readonly card: string }
-  | { readonly kind: "createCard"; readonly title: string; readonly details: string; readonly doneWhen: string; readonly priority: Priority | null; readonly type: CardKind | null; readonly bot: string | null; readonly ideaOf: string | null }
+  | { readonly kind: "createCard"; readonly title: string; readonly details: string; readonly doneWhen: string; readonly priority: Priority | null; readonly type: CardKind | null; readonly bot: string | null; readonly ideaOf: string | null; readonly epic?: string }
   | (Changing & { readonly kind: "editCard"; readonly title?: string; readonly details?: string; readonly doneWhen?: string; readonly priority?: Priority | null; readonly type?: CardKind | null })
   | (Changing & { readonly kind: "moveCard"; readonly place: Place; readonly before: string | null })
   | (Changing & { readonly kind: "orderCard"; readonly before: string | null })
   | (Changing & { readonly kind: "assignCard"; readonly bot: string | null })
   | (Changing & { readonly kind: "approveCard"; readonly reason: string })
   | (Changing & { readonly kind: "unapproveCard"; readonly reason: string })
-  | { readonly kind: "commentCard"; readonly card: string; readonly text: string };
+  | { readonly kind: "commentCard"; readonly card: string; readonly text: string }
+  | EpicAction;
 
-type ShownChange = Omit<CardChange, "id" | "author"> & { readonly author: string };
+type EpicAction =
+  | { readonly kind: "listEpics" }
+  | { readonly kind: "createEpic"; readonly name: string }
+  | { readonly kind: "renameEpic"; readonly epic: string; readonly name: string }
+  | { readonly kind: "removeEpic"; readonly epic: string; readonly isConfirmed: boolean }
+  | { readonly kind: "putInEpic"; readonly card: string; readonly epic: string | null };
 
-type ShownLine = Pick<Card, "version" | "title" | "place" | "priority"> & { readonly key: string; readonly bot: string | null; readonly type: CardKind | null };
+type ShownChange = Omit<CardChange, "id" | "source" | "author"> & { readonly author: string };
+
+type ShownLine = Pick<Card, "version" | "title" | "place" | "priority"> & { readonly key: string; readonly bot: string | null; readonly type: CardKind | null; readonly epic: string | null };
 
 type ShownCard = ShownLine & Pick<Card, "details" | "doneWhen" | "isFixed"> & {
   readonly createdBy: string;
@@ -32,6 +40,9 @@ export type BoardAnswer =
   | { readonly kind: "card" | "stale"; readonly card: ShownCard }
   | { readonly kind: "cardSaved"; readonly change: "created" | "changed" | "unchanged"; readonly key: string; readonly version: number }
   | { readonly kind: "commented"; readonly key: string }
+  | { readonly kind: "epics"; readonly epics: readonly Omit<Epic, "id">[] }
+  | { readonly kind: "epicSaved"; readonly change: "created" | "renamed" | "removed" | "unchanged"; readonly name: string }
+  | { readonly kind: "cardInEpic"; readonly key: string; readonly epic: string | null; readonly isChanged: boolean }
   | { readonly kind: "refused"; readonly reason: string };
 
 export type BoardCommand = (session: number, action: BoardAction) => BoardAnswer | null;
@@ -55,17 +66,25 @@ const reasons = {
   cardFixed: "The user fixed this card in its place, so a bot can't move it.",
 } as const;
 
-const fieldNames = { title: "title", details: "details", doneWhen: "\"done when\"", comment: "comment", reason: "reason" } as const;
+const epicReasons = {
+  onlyManager: "Only the user, or a bot with the permission to manage the board, changes the epics and the cards in them.",
+  epicNotFound: "This epic isn't in the project.",
+  epicNameTaken: "This project already has an epic with this name.",
+} as const;
+
+const limits = { title: `${longestTitle} characters`, epicName: `${longestEpicName} characters` } as const;
+
+const fieldNames = { title: "title", details: "details", doneWhen: "\"done when\"", comment: "comment", reason: "reason", epicName: "name of the epic" } as const;
 
 function reasonOfText({ field, problem }: TextProblem): string {
   const name = `The ${fieldNames[field]}`;
   if (problem === "empty") return `${name} is empty.`;
   if (problem === "invisibleCharacter") return `${name} has a character that doesn't show, or a line break.`;
   if (problem === "controlCharacter") return `${name} has a control character, which a terminal could take for a key.`;
-  return `${name} is too long. The limit is ${field === "title" ? `${longestTitle} characters` : `${longestCardText} bytes`}.`;
+  return `${name} is too long. The limit is ${field === "title" || field === "epicName" ? limits[field] : `${longestCardText} bytes`}.`;
 }
 
-export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" | "card" | "history">, board: Board): BoardCommand {
+export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" | "card" | "history" | "epics">, board: Board): BoardCommand {
   function answerIn({ bot: callerId, project, cardPrefix, bots }: BoardPlace, action: BoardAction): BoardAnswer {
     const caller: Caller = { kind: "bot", bot: callerId };
     const keyOf = (number: number) => `${cardPrefix}-${number}`;
@@ -89,6 +108,12 @@ export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" |
       return bot.id;
     }
 
+    function epicNamed(name: string): Epic {
+      const epic = store.epics(project).find((candidate) => comparedEpicName(candidate.name) === comparedEpicName(name));
+      if (!epic) throw new Refusal(`There is no epic ${name} in this project.`);
+      return epic;
+    }
+
     const valueOf = (field: CardChange["field"], value: string | null) => (field === "bot" && value !== null ? nameOf(Number(value)) : value);
 
     const changeOf = ({ author, field, previous, value, reason, createdAtMilliseconds }: CardChange): ShownChange => ({
@@ -100,7 +125,18 @@ export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" |
       createdAtMilliseconds,
     });
 
-    const lineOf = ({ number, version, title, place, priority, kind, bot }: Omit<CardLine, "approval">): ShownLine => ({ key: keyOf(number), version, title, place, priority, type: kind, bot: bot === null ? null : nameOf(bot) });
+    const epicNames = () => new Map(store.epics(project).map(({ id, name }) => [id, name]));
+
+    const lineOf = ({ number, version, title, place, priority, kind, bot, epic }: Omit<CardLine, "approval">, names = epicNames()): ShownLine => ({
+      key: keyOf(number),
+      version,
+      title,
+      place,
+      priority,
+      type: kind,
+      bot: bot === null ? null : nameOf(bot),
+      epic: epic === null ? null : (names.get(epic) ?? null),
+    });
 
     function shown(card: Card): ShownCard {
       const { details, doneWhen, isFixed, createdBy, ideaOf, approval } = card;
@@ -112,7 +148,7 @@ export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" |
         isFixed,
         createdBy: createdBy === null ? "user" : nameOf(createdBy),
         ideaOf: ideaOf === null ? "user" : nameOf(ideaOf),
-        approval: approval && { author: changeOf({ ...approval, id: 0, field: "approval", previous: null, value: null, reason: null }).author, createdAtMilliseconds: approval.createdAtMilliseconds, changedSince: approval.changedSince.map(changeOf) },
+        approval: approval && { author: changeOf({ ...approval, id: 0, source: "change", field: "approval", previous: null, value: null, reason: null }).author, createdAtMilliseconds: approval.createdAtMilliseconds, changedSince: approval.changedSince.map(changeOf) },
         history,
       };
     }
@@ -126,10 +162,11 @@ export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" |
       return reasons[refusal.kind];
     }
 
-    function list({ place, bot, isApproved, isNewestFirst }: Extract<BoardAction, { readonly kind: "listCards" }>): BoardAnswer {
-      const found = store.cards(project, { ...(place && { place }), ...(bot !== null && { bot: botNamed(bot) }), ...(isApproved !== null && { isApproved }) });
+    function list({ place, bot, isApproved, isNewestFirst, epic }: Extract<BoardAction, { readonly kind: "listCards" }>): BoardAnswer {
+      const found = store.cards(project, { ...(place && { place }), ...(bot !== null && { bot: botNamed(bot) }), ...(isApproved !== null && { isApproved }), ...(epic !== undefined && { epic: epic === null ? null : epicNamed(epic).id }) });
+      const names = epicNames();
       const sorted = isNewestFirst ? found.toSorted((one, other) => other.number - one.number) : orderOfPlaces.flatMap((each) => found.filter((card) => card.place === each));
-      const cards = sorted.slice(0, listed).map((card) => ({ ...lineOf(card), approval: approvalOf(card) }));
+      const cards = sorted.slice(0, listed).map((card) => ({ ...lineOf(card, names), approval: approvalOf(card) }));
       return { kind: "cards", cards, leftOut: found.length - cards.length };
     }
 
@@ -141,10 +178,11 @@ export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" |
       throw new Refusal(refusalOf(result));
     }
 
-    function create({ title, details, doneWhen, priority, type, bot, ideaOf }: Extract<BoardAction, { readonly kind: "createCard" }>): BoardAnswer {
-      const result = board.create(caller, { project, title, details, doneWhen, priority, cardKind: type, bot: bot === null ? null : botNamed(bot), ideaOf: ideaOf === null ? null : botNamed(ideaOf) });
+    function create({ title, details, doneWhen, priority, type, bot, ideaOf, epic }: Extract<BoardAction, { readonly kind: "createCard" }>): BoardAnswer {
+      const result = board.create(caller, { project, title, details, doneWhen, priority, cardKind: type, bot: bot === null ? null : botNamed(bot), ideaOf: ideaOf === null ? null : botNamed(ideaOf), epic: epic === undefined ? null : epicNamed(epic).id });
       if (result.kind === "created") return { kind: "cardSaved", change: "created", key: keyOf(result.card.number), version: result.card.version };
       if (isMissing(result)) throw new Refusal("This bot isn't in the project.");
+      if (isEpicProblem(result)) throw new Refusal(epicReasons[result.kind]);
       throw new Refusal(refusalOf(result));
     }
 
@@ -154,6 +192,29 @@ export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" |
       if (result.kind === "commented") return { kind: "commented", key: keyOf(key.number) };
       if (result.kind === "textRefused") throw new Refusal(reasonOfText(result));
       throw noCard(asked);
+    }
+
+    function changeEpic(asked: Exclude<EpicAction, { readonly kind: "listEpics" | "putInEpic" }>): BoardAnswer {
+      const savedAs = (request: EpicRequest, change: "created" | "renamed" | "removed", name: string): BoardAnswer => {
+        const result = board.changeEpic(caller, project, request);
+        if (result.kind === "epicChanged") return { kind: "epicSaved", change, name: result.epic?.name ?? name };
+        if (result.kind === "epicUnchanged") return { kind: "epicSaved", change: "unchanged", name: result.epic.name };
+        if (result.kind === "textRefused") throw new Refusal(reasonOfText(result));
+        throw new Refusal(isEpicProblem(result) ? epicReasons[result.kind] : "This bot isn't in the project.");
+      };
+      if (asked.kind === "createEpic") return savedAs({ kind: "create", name: asked.name }, "created", asked.name);
+      const epic = epicNamed(asked.epic);
+      if (asked.kind === "renameEpic") return savedAs({ kind: "rename", epic: epic.id, name: asked.name }, "renamed", asked.name);
+      if (!asked.isConfirmed) throw new Refusal(unconfirmed(epic));
+      return savedAs({ kind: "remove", epic: epic.id }, "removed", epic.name);
+    }
+
+    function putInEpic(asked: string, name: string | null): BoardAnswer {
+      const key = cardKey(asked);
+      const result = board.putInEpic(caller, key, name === null ? null : epicNamed(name).id);
+      if (isEpicProblem(result)) throw new Refusal(epicReasons[result.kind]);
+      if ((result.kind !== "changed" && result.kind !== "unchanged") || !result.card) throw noCard(asked);
+      return { kind: "cardInEpic", key: keyOf(key.number), epic: lineOf(result.card).epic, isChanged: result.kind === "changed" };
     }
 
     const numberOf = (asked: string | null) => (asked === null ? null : cardKey(asked).number);
@@ -178,6 +239,9 @@ export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" |
     if (action.kind === "showCard") return { kind: "card", card: shown(present(action.card)) };
     if (action.kind === "createCard") return create(action);
     if (action.kind === "commentCard") return comment(action.card, action.text);
+    if (action.kind === "listEpics") return { kind: "epics", epics: store.epics(project).map(({ name, cardCount, doneCount }) => ({ name, cardCount, doneCount })) };
+    if (action.kind === "putInEpic") return putInEpic(action.card, action.epic);
+    if (action.kind === "createEpic" || action.kind === "renameEpic" || action.kind === "removeEpic") return changeEpic(action);
     const card = present(action.card);
     return saved(board.change(caller, card, action.version, requestOf(action, card)), action.card);
   }
@@ -189,7 +253,7 @@ export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" |
       return answerIn(place, action);
     } catch (error) {
       if (!(error instanceof Refusal)) throw error;
-      const isReading = action.kind === "listCards" || action.kind === "showCard";
+      const isReading = action.kind === "listCards" || action.kind === "showCard" || action.kind === "listEpics";
       return { kind: "refused", reason: isReading ? error.message : `${error.message} ${nothingSaved}` };
     }
   };
@@ -198,6 +262,13 @@ export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" |
 type Missing = { readonly kind: "callerNotFound" | "cardNotFound" | "projectNotFound" };
 
 const isMissing = (result: { readonly kind: string }): result is Missing => ["callerNotFound", "cardNotFound", "projectNotFound"].includes(result.kind);
+
+const isEpicProblem = (result: { readonly kind: string }): result is EpicProblem => Object.hasOwn(epicReasons, result.kind);
+
+function unconfirmed({ name, cardCount }: Epic): string {
+  const cards = cardCount === 1 ? "1 card, which leaves it and stays" : `${cardCount} cards, which leave it and stay`;
+  return `The epic ${name} has ${cardCount === 0 ? "no cards" : `${cards} on the board`}. To remove it, add --confirm.`;
+}
 
 function approvalOf({ approval }: CardLine): "none" | "approved" | "changedSince" {
   if (!approval) return "none";

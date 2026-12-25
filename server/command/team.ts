@@ -39,6 +39,8 @@ const isNotListening = (error: unknown) => error instanceof Error && "code" in e
 
 const cardDoubt = "The change may have been saved. To know, run: team board show CARD";
 
+const epicDoubt = "The change may have been saved. To know, run: team board epics";
+
 const doubts: Readonly<Record<CommandAction["kind"], string>> = {
   message: "The message may have been saved. Before you write it again, run: team message list",
   cancel: "The message may have been cancelled. To know, run: team message list",
@@ -54,6 +56,11 @@ const doubts: Readonly<Record<CommandAction["kind"], string>> = {
   assignCard: cardDoubt,
   approveCard: cardDoubt,
   unapproveCard: cardDoubt,
+  listEpics: "Try again.",
+  createEpic: epicDoubt,
+  renameEpic: epicDoubt,
+  removeEpic: epicDoubt,
+  putInEpic: cardDoubt,
   listNotes: "Try again.",
   addNote: "The note may have been saved. It is safe to run the same command again.",
   removeNote: "The note may have been removed. It is safe to run the same command again.",

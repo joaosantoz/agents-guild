@@ -1,13 +1,14 @@
-import type { BoardCaller, BoardStore, BoardView, Caller, Card, CardCreation, CardKey, CardKind, CardTexts, CardView, CardWrite, MissingCard, NewCardChange, Place, Priority } from "../ports/board.ts";
+import type { BoardCaller, BoardStore, BoardView, Caller, Card, CardCreation, CardKey, CardKind, CardTexts, CardView, CardEpicWrite, CardWrite, Epic, EpicsView, EpicWrite, MissingCard, NewCardChange, NewCardView, Place, Priority } from "../ports/board.ts";
 import { bytesOf, hasControls, withPlainLines } from "../text.ts";
 
 export const longestTitle = 200;
+export const longestEpicName = 60;
 export const longestCardText = 30_000;
 
 const invisible = /[\p{C}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800]/u;
 const emojis = /\p{RGI_Emoji}/gv;
 
-export type TextProblem = { readonly kind: "textRefused"; readonly field: keyof CardTexts | "comment" | "reason"; readonly problem: "empty" | "tooLong" | "invisibleCharacter" | "controlCharacter" };
+export type TextProblem = { readonly kind: "textRefused"; readonly field: keyof CardTexts | "comment" | "reason" | "epicName"; readonly problem: "empty" | "tooLong" | "invisibleCharacter" | "controlCharacter" };
 
 export type BotProblem = { readonly kind: "botNotFound" | "botBeingRemoved"; readonly bot: number };
 
@@ -18,6 +19,13 @@ export type CardRefusal =
   | { readonly kind: "unchanged"; readonly card: Card }
   | { readonly kind: "notYourCard" | "onlyUser" | "onlyManager" | "ownIdea" | "approvedByUser" | "notApproved" | "cardFixed" }
   | { readonly kind: "overFixedCard" | "notInColumn"; readonly number: number };
+
+export type EpicProblem = { readonly kind: "epicNotFound" | "epicNameTaken" | "onlyManager" };
+
+export type EpicRequest =
+  | { readonly kind: "create"; readonly name: string }
+  | { readonly kind: "rename"; readonly epic: number; readonly name: string }
+  | { readonly kind: "remove"; readonly epic: number };
 
 export type CardRequest =
   | ({ readonly kind: "edit" } & Partial<CardTexts & { readonly priority: Priority | null; readonly cardKind: CardKind | null }>)
@@ -34,6 +42,7 @@ export type CardProposal = CardTexts & {
   readonly cardKind: CardKind | null;
   readonly bot: number | null;
   readonly ideaOf: number | null;
+  readonly epic?: number | null;
 };
 
 type Request<Kind extends CardRequest["kind"]> = Extract<CardRequest, { readonly kind: Kind }>;
@@ -42,12 +51,14 @@ type Values = CardWrite["card"];
 const textFields = ["title", "details", "doneWhen"] as const;
 const fieldNames = { title: "title", details: "details", doneWhen: "done_when", priority: "priority", kind: "kind", bot: "bot", place: "place", isFixed: "fixed" } as const;
 
-export function problemWithTitle(title: string): TextProblem | null {
-  const refused = (problem: TextProblem["problem"]): TextProblem => ({ kind: "textRefused", field: "title", problem });
-  if (invisible.test(title.replaceAll(emojis, ""))) return refused("invisibleCharacter");
-  if (title.trim() === "") return refused("empty");
-  return [...title].length > longestTitle ? refused("tooLong") : null;
+function problemWithLine(field: "title" | "epicName", text: string, longest: number): TextProblem | null {
+  const refused = (problem: TextProblem["problem"]): TextProblem => ({ kind: "textRefused", field, problem });
+  if (invisible.test(text.replaceAll(emojis, ""))) return refused("invisibleCharacter");
+  if (text.trim() === "") return refused("empty");
+  return [...text].length > longest ? refused("tooLong") : null;
 }
+
+export const problemWithTitle = (title: string): TextProblem | null => problemWithLine("title", title, longestTitle);
 
 export function problemWithLongText(field: "details" | "doneWhen" | "comment" | "reason", text: string): TextProblem | null {
   if (hasControls(text)) return { kind: "textRefused", field, problem: "controlCharacter" };
@@ -139,11 +150,41 @@ export function decideCard(view: CardView, version: number, request: CardRequest
   return (request.bot === card.bot ? null : problemWithBot(request.bot, view)) ?? withValues(card, { bot: request.bot });
 }
 
-export function decideNewCard(view: BoardView, proposal: CardProposal): CardCreation | TextProblem | BotProblem {
-  const { title, details, doneWhen, priority, cardKind, bot, ideaOf } = withPlainTexts(proposal);
+const epicNameOf = (name: string): string => name.normalize("NFC").replaceAll(/\p{Zs}+/gu, " ").replaceAll(/^ | $/g, "");
+
+export const comparedEpicName = (name: string): string => epicNameOf(name).toLowerCase();
+
+function problemWithEpic({ caller, epics }: EpicsView, epic: number | null): EpicProblem | null {
+  if (!isManager(caller)) return { kind: "onlyManager" };
+  return epic === null || epics.some(({ id }) => id === epic) ? null : { kind: "epicNotFound" };
+}
+
+export function decideEpic(view: EpicsView, request: EpicRequest): EpicWrite | EpicProblem | TextProblem | { readonly kind: "epicUnchanged"; readonly epic: Epic } {
+  const epic = request.kind === "create" ? null : request.epic;
+  const problem = problemWithEpic(view, epic);
+  if (problem) return problem;
+  if (request.kind === "remove") return { kind: "removeEpic", epic: request.epic };
+  const name = epicNameOf(request.name);
+  const sameAs = comparedEpicName(name);
+  const refused = problemWithLine("epicName", name, longestEpicName);
+  if (refused) return refused;
+  if (view.epics.some((other) => other.id !== epic && comparedEpicName(other.name) === sameAs)) return { kind: "epicNameTaken" };
+  if (request.kind === "create") return { kind: "createEpic", name, sameAs };
+  const same = view.epics.find((other) => other.name === name);
+  return same ? { kind: "epicUnchanged", epic: same } : { kind: "renameEpic", epic: request.epic, name, sameAs };
+}
+
+export function decideCardEpic(view: EpicsView & { readonly card: Card }, epic: number | null): CardEpicWrite | EpicProblem | { readonly kind: "unchanged"; readonly card: Card } {
+  const problem = problemWithEpic(view, epic);
+  if (problem) return problem;
+  return view.card.epic === epic ? { kind: "unchanged", card: view.card } : { kind: "putInEpic", epic };
+}
+
+export function decideNewCard(view: NewCardView, proposal: CardProposal): CardCreation | TextProblem | BotProblem | EpicProblem {
+  const { title, details, doneWhen, priority, cardKind, bot, ideaOf, epic = null } = withPlainTexts(proposal);
   const createdBy = view.caller.kind === "bot" ? view.caller.bot : null;
-  const problem = problemWithTexts({ title, details, doneWhen }) ?? problemWithBot(bot, view) ?? problemWithBot(ideaOf, view);
-  return problem ?? { kind: "create", card: { title, details, doneWhen, priority, kind: cardKind, bot, createdBy, ideaOf: ideaOf ?? createdBy } };
+  const problem = problemWithTexts({ title, details, doneWhen }) ?? problemWithBot(bot, view) ?? problemWithBot(ideaOf, view) ?? (epic === null ? null : problemWithEpic(view, epic));
+  return problem ?? { kind: "create", card: { title, details, doneWhen, priority, kind: cardKind, bot, createdBy, ideaOf: ideaOf ?? createdBy }, epic };
 }
 
 export type Board = ReturnType<typeof createBoard>;
@@ -152,6 +193,8 @@ export function createBoard(store: BoardStore, now: () => number) {
   return {
     create: (caller: Caller, proposal: CardProposal) => store.create(proposal.project, caller, (view) => decideNewCard(view, proposal), now()),
     change: (caller: Caller, key: CardKey, version: number, request: CardRequest) => store.change(key, caller, (view) => decideCard(view, version, request), now()),
+    changeEpic: (caller: Caller, project: number, request: EpicRequest) => store.changeEpic(project, caller, (view) => decideEpic(view, request), now()),
+    putInEpic: (caller: Caller, key: CardKey, epic: number | null) => store.putInEpic(key, caller, (view) => decideCardEpic(view, epic), now()),
     comment: (caller: Caller, key: CardKey, text: string): { readonly kind: "commented" } | MissingCard | TextProblem => problemWithLongText("comment", text) ?? store.comment(key, caller, withPlainLines(text), now()),
   };
 }

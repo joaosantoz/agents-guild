@@ -1,10 +1,10 @@
-import type { BoardListAnswer, CardLabelsAnswer, CardAnswer, ChangedCardAnswer, StaleCardAnswer } from "../../contract/board.ts";
-import { type BoardPage, cardKinds, type CardKey, type CardRequest, places, priorities } from "../core/team/board-page.ts";
+import type { BoardListAnswer, EpicAnswer, CardLabelsAnswer, CardAnswer, ChangedCardAnswer, StaleCardAnswer } from "../../contract/board.ts";
+import { type BoardPage, cardKinds, type CardKey, type CardRequest, type EpicRequest, places, priorities } from "../core/team/board-page.ts";
 import { failure, failures } from "./answers.ts";
 import type { Answer, Route } from "./routes.ts";
 
 type Fields = Readonly<Record<string, unknown>>;
-type Refusal = Exclude<ReturnType<BoardPage["change"]> | ReturnType<BoardPage["create"]> | ReturnType<BoardPage["comment"]>, { readonly kind: "changed" | "created" | "commented" }>;
+type Refusal = Exclude<ReturnType<BoardPage["change"]> | ReturnType<BoardPage["create"]> | ReturnType<BoardPage["comment"]> | ReturnType<BoardPage["changeEpic"]> | ReturnType<BoardPage["putInEpic"]>, { readonly kind: "changed" | "created" | "commented" | "epicChanged" | "epicUnchanged" }>;
 
 const doneShownFirst = 20;
 const mostLabels = 100;
@@ -14,9 +14,10 @@ const done: Answer = { status: 204 };
 const projectNotFound = failure(404, "project_not_found", "This project doesn't exist.");
 const cardNotFound = failure(404, "card_not_found", "This card isn't on the board anymore.");
 const botNotFound = failure(404, "bot_not_found", "This bot isn't in the project.");
-const requestReused = failure(409, "request_reused", "This request was already used for another card or comment.");
+const epicNotFound = failure(404, "epic_not_found", "This epic isn't on the board anymore.");
+const requestReused = failure(409, "request_reused", "This request was already used for another card, comment or epic.");
 
-const fields = { title: "title", details: "details", doneWhen: '"done when"', comment: "comment", reason: "reason" } as const;
+const fields = { title: "title", details: "details", doneWhen: '"done when"', comment: "comment", reason: "reason", epicName: "name of the epic" } as const;
 const problems = { empty: "is empty", tooLong: "is too long", invisibleCharacter: "has an invisible character", controlCharacter: "has a control character" } as const;
 
 const refusals: Readonly<Record<Exclude<Refusal["kind"], "stale" | "unchanged" | "textRefused">, Answer>> = {
@@ -25,6 +26,8 @@ const refusals: Readonly<Record<Exclude<Refusal["kind"], "stale" | "unchanged" |
   cardNotFound,
   botNotFound,
   botBeingRemoved: failure(409, "bot_being_removed", "This bot is being removed."),
+  epicNotFound,
+  epicNameTaken: failure(409, "epic_name_taken", "This project already has an epic with this name."),
   notApproved: failure(409, "not_approved", "This card isn't approved."),
   notInColumn: failure(409, "not_in_column", "The card to put it before isn't in that column anymore."),
   notYourCard: failure(403, "not_your_card", "Only its bot can change this card."),
@@ -100,9 +103,9 @@ export function boardRoutes(page: BoardPage): readonly Route[] {
   const once = createOnce();
 
   function create(project: number, body: unknown): Answer {
-    const { id, title, details, doneWhen, priority, cardKind, bot } = fieldsOf(body);
-    if (!isText(title) || !isText(details) || !isText(doneWhen) || !isOrNull(isPriority, priority) || !isOrNull(isCardKind, cardKind) || !isOrNull(isCount, bot)) return failures.invalidBody;
-    const proposal = { project, title, details, doneWhen, priority, cardKind, bot, ideaOf: null };
+    const { id, title, details, doneWhen, priority, cardKind, bot, epic = null } = fieldsOf(body);
+    if (!isText(title) || !isText(details) || !isText(doneWhen) || !isOrNull(isPriority, priority) || !isOrNull(isCardKind, cardKind) || !isOrNull(isCount, bot) || !isOrNull(isCount, epic)) return failures.invalidBody;
+    const proposal = { project, title, details, doneWhen, priority, cardKind, bot, ideaOf: null, epic };
     return once(id, proposal, () => {
       const result = page.create(proposal);
       return result.kind === "created" ? { status: 201, body: { card: result.card } satisfies ChangedCardAnswer } : refusalOf(result);
@@ -117,6 +120,24 @@ export function boardRoutes(page: BoardPage): readonly Route[] {
       return result.kind === "commented" ? done : refusalOf(result);
     });
   }
+
+  function changeEpic(project: number, request: EpicRequest): Answer {
+    const result = page.changeEpic(project, request);
+    if (result.kind !== "epicChanged" && result.kind !== "epicUnchanged") return refusalOf(result);
+    if (request.kind === "remove") return done;
+    return result.epic ? { status: request.kind === "create" ? 201 : 200, body: { epic: result.epic } satisfies EpicAnswer } : epicNotFound;
+  }
+
+  const epicRoute = (end: string, requestOf: (epic: number, given: Fields) => EpicRequest | null): Route => ({
+    method: "POST",
+    pattern: `/api/board/:project/epics/:epic/${end}`,
+    answer: ({ parameters, body }) => {
+      const [project, epic] = [numberIn(parameters["project"] ?? ""), numberIn(parameters["epic"] ?? "")];
+      if (!project || !epic) return epicNotFound;
+      const request = requestOf(epic, fieldsOf(body));
+      return request ? changeEpic(project, request) : failures.invalidBody;
+    },
+  });
 
   return [
     {
@@ -146,6 +167,24 @@ export function boardRoutes(page: BoardPage): readonly Route[] {
       return open ? { status: 200, body: open satisfies CardAnswer } : cardNotFound;
     }),
     cardRoute("POST", "/comment", comment),
+    cardRoute("POST", "/epic", (key, body) => {
+      const { epic } = fieldsOf(body);
+      if (!isOrNull(isCount, epic)) return failures.invalidBody;
+      const result = page.putInEpic(key, epic);
+      return result.kind === "changed" ? { status: 200, body: { card: result.card } satisfies ChangedCardAnswer } : refusalOf(result);
+    }),
+    {
+      method: "POST",
+      pattern: "/api/board/:project/epics",
+      answer: ({ parameters: { project = "" }, body }) => {
+        const to = numberIn(project);
+        const { id, name } = fieldsOf(body);
+        if (!to) return projectNotFound;
+        return isText(name) ? once(id, ["epic", to, name], () => changeEpic(to, { kind: "create", name })) : failures.invalidBody;
+      },
+    },
+    epicRoute("rename", (epic, { name }) => (isText(name) ? { kind: "rename", epic, name } : null)),
+    epicRoute("remove", (epic) => ({ kind: "remove", epic })),
     cardRoute("POST", "/:action", (key, body, { action = "" }) => {
       const given = fieldsOf(body);
       const parse = Object.hasOwn(requests, action) ? requests[action] : undefined;
