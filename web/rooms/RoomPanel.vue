@@ -8,6 +8,7 @@ import { useCardLabels } from "../board/useCardLabels.ts";
 import type { Ask } from "../connection.ts";
 import { followEnd } from "../following.ts";
 import { holdPlace } from "../holding.ts";
+import { isWriting } from "../last-choice.ts";
 import { quotedOf } from "../quote.ts";
 import QuotedMessage from "../QuotedMessage.vue";
 import type { SuggestedProject } from "../suggestions/model.ts";
@@ -138,7 +139,7 @@ async function goTo(target: { readonly message: number }): Promise<void> {
   const entry = area.value?.querySelector(".entry.found");
   entry?.scrollIntoView({ block: "center" });
   if (entry) placed();
-  area.value?.focus({ preventScroll: true });
+  if (!isWriting(document.activeElement)) area.value?.focus({ preventScroll: true });
 }
 
 watch(
