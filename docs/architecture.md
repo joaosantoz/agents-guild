@@ -127,8 +127,9 @@ Dotted lines are the team, which comes after version 1. `development` runs only 
 - `main` builds the core with the adapters and gives it to `http`, which receives everything from the core and never imports a port.
 - The rules are pure functions without Node: how an event changes the state, why a terminal has no message box, and the next state of a delivery. They take the time as an argument.
 - **One rule lives in the page.** What the screen says of an agent, such as "Working" or "Finished, review", depends on the last turn that this browser saw, so it is a pure function in `web/agents`. It takes that turn and the time as arguments.
-- **The page shows one project at a time,** and `web/projects` keeps which one. Everything that opens something of another project, such as a line of the Inbox, a result of the search or the label of a card, first changes the project through the same function. The browser keeps the choice only to open the page, so two tabs can show different projects.
-- **A room or a conversation left open in another project stays alive outside the page,** so a text or a request in progress isn't lost. Until the user comes back, it asks the server for nothing new and marks no message as seen.
+- **The list shows the bots and the rooms of every project, and the page has one project,** the one of the open conversation. `web/projects` keeps which one. Board, Notes, Usage and the forms use it, and their own menu can change it until another conversation opens. The label of a card or a result of the search changes it through the same function. The browser keeps only the last conversation, to open the page there.
+- **A row of the list is a pure function** of the state of the bot, its agent and its lines of the Inbox, in `web/list/bot-row.ts`. The step of a turn changes at most once a second on the screen. A question, a problem and the end of a turn appear at once. A row with the same values as before isn't drawn again. With 30 bots and 30 rooms, a state in which every bot changed took 9 ms of the page, in a Chromium without a window in a container on a Mac.
+- **The last ten conversations and rooms that were open stay alive outside the page,** so a text or a request in progress isn't lost. Until the user comes back, they ask the server for nothing new and mark no message as seen.
 - Each port has one set of tests. For terminals, it runs against the false `hc` and against the real one in a private session, so the two can't drift apart unnoticed.
 - Without a `coder` section in the configuration, `main` doesn't load that adapter, and the app has no buttons to turn a workspace on or off.
 - A test reads the imports and fails when one goes against the arrows, such as the core importing an adapter.
@@ -2125,7 +2126,7 @@ The index is in `search.db`, apart from `team.db`. Triggers in `team.db` would r
 
 The page asks for one search at a time. If the text changed when the answer arrives, it drops the answer and searches the new text. After 5 s without an answer it says so, and an answer that comes later is dropped too.
 
-The last choice of the user wins. If the user opens a tab, a card, a conversation, a terminal, another project or another result while the page still waits for a message or a card, the page drops that answer when it arrives. A message that opens never takes the focus from a terminal or from a text that the user is writing.
+The last choice of the user wins. If the user opens a page, a card, a conversation, a terminal, another project or another result while the page still waits for a message or a card, the page drops that answer when it arrives. Writing counts as a choice too: a key, a text or a press in a field or in a terminal. So what arrives late, such as a message, a card, a new room or a new project, never changes the conversation or takes the cursor from a user who began to write.
 
 A room opens at a message with the 50 messages before it and the 49 after it, and reads more on both sides as the user scrolls. Until it reaches the newest one, a new message doesn't enter the list, so the list never has a hole that nobody sees.
 

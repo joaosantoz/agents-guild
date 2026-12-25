@@ -1,8 +1,7 @@
-type Focused = { readonly matches: (selector: string) => boolean; readonly closest: (selector: string) => unknown; readonly value?: unknown };
-
-// The last choice of the user wins: an answer that arrives after another one opens nothing.
+// The last choice of the user wins: an answer that arrives after another one, or after the user began to write, opens nothing.
 export function createLastChoice() {
   let choices = 0;
+  let hasWritten = false;
 
   function hold(): () => boolean {
     const current = choices;
@@ -12,7 +11,14 @@ export function createLastChoice() {
   return {
     choose: (): void => {
       choices += 1;
+      hasWritten = false;
     },
+    write: (): void => {
+      choices += 1;
+      hasWritten = true;
+    },
+    // A part of the page that is ready late takes the focus only if the user didn't begin to write after the choice that opened it.
+    canTakeFocus: (): boolean => !hasWritten,
     hold,
     wait: async <Answer>(answer: Promise<Answer>): Promise<Answer | null> => {
       const isLast = hold();
@@ -24,10 +30,16 @@ export function createLastChoice() {
 
 export const lastChoice = createLastChoice();
 
-const textFields = "textarea, input:not([type=checkbox], [type=radio])";
+const writingPlaces = "textarea, input:not([type=checkbox], [type=radio]), .screen";
+const modifiers = ["Shift", "Control", "Alt", "Meta", "CapsLock"];
 
-// The field of a terminal is always empty, so there the place says it.
-export function isWriting(element: Focused | null): boolean {
-  if (!element?.matches(textFields)) return false;
-  return element.closest(".screen") !== null || element.value !== "";
+type Act = { readonly type: string; readonly key?: string; readonly repeat?: boolean; readonly target: unknown };
+type Place = { readonly closest: (selector: string) => unknown };
+
+const isPlace = (target: unknown): target is Place => typeof target === "object" && target !== null && "closest" in target;
+
+// A key, a text or a press in a field or in a terminal. Tab counts everywhere, because it can lead to a field.
+export function beginsToWrite({ type, key = "", repeat = false, target }: Act): boolean {
+  if (type === "keydown" && (repeat || modifiers.includes(key))) return false;
+  return (type === "keydown" && key === "Tab") || (isPlace(target) && Boolean(target.closest(writingPlaces)));
 }

@@ -1,42 +1,57 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onUnmounted, ref, shallowRef, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 import type { ShownQuote } from "../contract/quotes.ts";
 import type { RoomView } from "../contract/rooms.ts";
 import type { SearchResult } from "../contract/search.ts";
 import type { ApplicationState } from "../contract/state.ts";
 import type { TeamView } from "../contract/team.ts";
-import AgentList from "./agents/AgentList.vue";
 import { attentionText, receivedTimes, rowsOf, type AgentRow, type ReceivedTimes } from "./agents/rows.ts";
 import { saveSeenTurns, storedTurns, type SeenTurns } from "./agents/seen.ts";
 import { askServer, followServer, serverAt, type Connection } from "./connection.ts";
-import { openConversations, showConversationOf } from "./conversation/chosen.ts";
+import { opened, type Showing, showConversationOf, showRoom } from "./conversation/chosen.ts";
+import { existsIn, firstOf, openedAgain, savedOpened, saveOpened } from "./conversation/open.ts";
 import type { SavedText } from "./conversation/open.ts";
 import type { Target } from "./conversation/target.ts";
 import { dropOldDrafts, type LiveOwners } from "./drafts.ts";
+import Icon from "./Icon.vue";
 import InboxSection from "./inbox/InboxSection.vue";
-import type { Place } from "./inbox/lines.ts";
-import { waitingText } from "./inbox/tabs.ts";
-import { lastChoice } from "./last-choice.ts";
+import { keyOf, type Place, shownLines } from "./inbox/lines.ts";
+import { asksUser } from "./inbox/waits.ts";
+import { beginsToWrite, lastChoice } from "./last-choice.ts";
+import { type BotRow, botRow, type Line } from "./list/bot-row.ts";
+import BotList from "./list/BotList.vue";
+import BotPicture from "./list/BotPicture.vue";
+import ListNotices from "./list/ListNotices.vue";
+import MenuButton from "./list/MenuButton.vue";
+import { closesByItself, isNarrow, isStoredClosed, saveClosed, type Side } from "./list/order.ts";
+import { formChoices, type FormKind, formTitle, type Middle, ofProject as pagesOfProject, type PageKind, pageNames } from "./list/places.ts";
+import RoomPicture from "./list/RoomPicture.vue";
 import { knowsAgents, noticesOf } from "./notices.ts";
 import { createProjectChoice } from "./projects/choice.ts";
-import { inboxOf, marksOf, projectOfPlace } from "./projects/marks.ts";
-import ProjectChoice from "./projects/ProjectChoice.vue";
-import { isNew, saveTab, storedTab, type Tab } from "./rooms/seen.ts";
-import type { WantedRoom } from "./rooms/wanted.ts";
+import { marksOf, projectOfPlace } from "./projects/marks.ts";
+import { roomRequests } from "./rooms/requests.ts";
+import RoomForm from "./rooms/RoomForm.vue";
+import RoomProfile from "./rooms/RoomProfile.vue";
+import { isNew, seeShown } from "./rooms/seen.ts";
 import { searchRequests } from "./search/requests.ts";
 import SearchDialog from "./search/SearchDialog.vue";
 import { isApple, opensSearch, shortcutName, shortcutText } from "./search/shortcut.ts";
 import { savedText } from "./search/text.ts";
 import TaskForm from "./tasks/TaskForm.vue";
-import TeamSection from "./team/TeamSection.vue";
-import { layoutFor, opened, panelOf, replaced, type Layout, type OpenTerminal } from "./terminals/open.ts";
-import WorkspaceList from "./workspaces/WorkspaceList.vue";
+import { provideTeamActions } from "./team/actions.ts";
+import BotForm from "./team/BotForm.vue";
+import BotProfile from "./team/BotProfile.vue";
+import ProjectForm from "./team/ProjectForm.vue";
+import { changePause } from "./team/requests.ts";
+import TeamQuestion from "./team/TeamQuestion.vue";
+import { opened as withOpened, panelOf, replaced, type Layout, type OpenTerminal } from "./terminals/open.ts";
 
 const TerminalGrid = defineAsyncComponent(() => import("./terminals/TerminalGrid.vue"));
 const BoardSection = defineAsyncComponent(() => import("./board/BoardSection.vue"));
 const NotesSection = defineAsyncComponent(() => import("./notes/NotesSection.vue"));
 const UsageSection = defineAsyncComponent(() => import("./usage/UsageSection.vue"));
-const RoomsSection = defineAsyncComponent(() => import("./rooms/RoomsSection.vue"));
+const OthersSection = defineAsyncComponent(() => import("./others/OthersSection.vue"));
+const RoomPanel = defineAsyncComponent(() => import("./rooms/RoomPanel.vue"));
 const ConversationSection = defineAsyncComponent(() => import("./conversation/ConversationSection.vue"));
 
 const mostKeptConversations = 10;
@@ -50,42 +65,88 @@ const now = ref(Date.now());
 const seen = shallowRef<SeenTurns>(new Map());
 const terminals = shallowRef<readonly OpenTerminal[]>([]);
 const layout = ref<Layout>(1);
-const isTaskOpen = ref(false);
-const board = ref<"closed" | "shown" | "hidden">("closed");
+const side = ref<Side>(null);
+const middle = shallowRef<Middle>({ kind: "conversation" });
+const usedPages = shallowRef<ReadonlySet<PageKind>>(new Set());
+const forms = shallowRef<readonly { readonly form: FormKind; readonly project: number | null }[]>([]);
+const createdTexts = shallowRef<readonly string[]>([]);
 const wantedCard = shallowRef<{ readonly project: number; readonly number: number; readonly comment?: number | null; readonly isToAnswer?: boolean; readonly isLast: () => boolean } | null>(null);
-const notes = ref<"closed" | "shown" | "hidden">("closed");
-const usage = ref<"closed" | "shown" | "hidden">("closed");
-const tab = ref<Tab>(storedTab(localStorage));
-const hasOpenedRooms = ref(tab.value === "rooms");
-const wantedRoom = shallowRef<WantedRoom | null>(null);
+const wantedRestore = shallowRef<{ readonly id: number } | null>(null);
 const isSearching = ref(false);
 const searchedProject = ref<number | null>(null);
 const onApple = isApple(navigator);
-const projects = computed(() => (state.value?.team?.kind === "ready" ? state.value.team.projects : []));
 const seenRooms = ref(0);
-const known = computed<TeamView | null>((previous) => (state.value?.team?.kind === "ready" ? state.value.team : (previous ?? null)));
 const choice = createProjectChoice(() => localStorage);
 const project = ref<number | null>(null);
+const width = ref(window.innerWidth);
+const isListClosed = ref(isStoredClosed(localStorage));
+const isListOver = ref(false);
+const isVisible = ref(document.visibilityState === "visible");
+
+const ask = (path: string, body?: unknown) => askServer(path, token ?? "", body);
+const requestsOfRooms = roomRequests(ask);
+
+const known = computed<TeamView | null>((previous) => (state.value?.team?.kind === "ready" ? state.value.team : (previous ?? null)));
+const projects = computed(() => known.value?.projects ?? []);
 const bots = computed(() => known.value?.bots ?? []);
 const rooms = computed<readonly RoomView[]>((previous) => state.value?.rooms ?? previous ?? []);
 const newRooms = computed(() => (seenRooms.value >= 0 ? rooms.value.filter((room) => isNew(room, localStorage)) : []));
-const hasNewInRooms = computed(() => newRooms.value.some((room) => room.project === project.value));
-const markedProjects = computed(() => (known.value?.projects ?? []).map((one) => ({ ...one, ...marksOf(one.id, state.value?.inbox ?? null, bots.value, newRooms.value) })));
-const conversation = computed(() => (project.value === null ? undefined : openConversations.value.get(project.value)));
-const wantedRoomHere = computed(() => (rooms.value.some((room) => room.id === wantedRoom.value?.room && room.project === project.value) ? wantedRoom.value : null));
-const ask = (path: string, body?: unknown) => askServer(path, token ?? "", body);
+const newRoomIds = computed(() => new Set(newRooms.value.map(({ id }) => id)));
+const noon = computed(() => new Date(now.value).setHours(12, 0, 0, 0));
 
 const rows = computed(() => rowsOf(state.value?.agents ?? [], received.value, now.value, seen.value));
-const remote = computed(() => rows.value.filter(({ isRemote }) => isRemote));
-const local = computed(() => rows.value.filter(({ isRemote }) => !isRemote));
-const localAttention = computed(() => attentionText(local.value));
-const attention = computed(() => attentionText(rows.value));
-const ownInbox = computed(() => inboxOf(state.value?.inbox ?? null, bots.value, project.value));
-const waitingInChats = computed(() => waitingText(ownInbox.value, "chats"));
-const waitingInRooms = computed(() => waitingText(ownInbox.value, "rooms"));
-const notices = computed(() => noticesOf(connection.value, state.value));
-
+const rowAt = (address: string | null) => rows.value.find((row) => row.address === address) ?? null;
+const otherRows = computed(() => {
+  const own = new Set(bots.value.map(({ address }) => address));
+  return rows.value.filter(({ address }) => !own.has(address));
+});
 const areAgentsLive = computed(() => knowsAgents(connection.value, state.value));
+const isConnected = computed(() => connection.value === "connected");
+const notices = computed(() => [
+  ...noticesOf(connection.value, state.value),
+  ...(state.value?.team?.kind === "unavailable" ? [`The app can't read the team now. ${known.value ? "The page shows the last known state." : "The rest of the page still works."}`] : []),
+]);
+
+const linesOfBots = computed(() => {
+  const inbox = state.value?.inbox;
+  if (!inbox || !known.value) return new Map<number, readonly Line[]>();
+  const shown = new Map(shownLines(inbox, { team: known.value, rooms: rooms.value, now: noon.value }).map((line) => [line.key, line]));
+  return Map.groupBy(inbox.lines.flatMap((line) => {
+    const own = shown.get(keyOf(line));
+    return own ? [{ line, shown: own }] : [];
+  }), ({ line }) => line.bot);
+});
+const rowOfBots = computed<ReadonlyMap<number, BotRow>>(() => new Map(bots.value.map((bot) => [bot.id, botRow(bot, { agent: rowAt(bot.address), lines: linesOfBots.value.get(bot.id) ?? [], areAgentsLive: areAgentsLive.value, now: now.value })])));
+const waits = computed(() => state.value?.inbox?.lines.filter(asksUser).length ?? 0);
+const marksOfProject = (id: number) => {
+  const marks = marksOf(id, state.value?.inbox ?? null, bots.value, newRooms.value);
+  return { ...marks, hasNew: marks.hasNew || bots.value.some((bot) => bot.project === id && bot.unseenAnswer !== null) };
+};
+
+const teamActions = provideTeamActions({ ask, team: () => known.value, rows: () => rows.value, areAgentsLive: () => areAgentsLive.value });
+
+const openedBot = computed(() => (opened.value?.kind === "bot" ? (bots.value.find(({ id }) => id === opened.value?.id) ?? null) : null));
+const openedRoom = computed(() => (opened.value?.kind === "room" ? (rooms.value.find(({ id }) => id === opened.value?.id) ?? null) : null));
+const openedName = computed(() => openedBot.value?.name ?? openedRoom.value?.name ?? null);
+const ownTerminal = computed(() => rowAt(openedBot.value?.address ?? null));
+const shownSide = computed<Side>(() => {
+  if (side.value === "terminal") return terminals.value.length ? "terminal" : null;
+  return side.value === "profile" && middle.value.kind === "conversation" && openedName.value !== null ? "profile" : null;
+});
+const isOwnTerminalOpen = computed(() => shownSide.value === "terminal" && terminals.value.some(({ key }) => key === ownTerminal.value?.key));
+const isWithoutMiddle = computed(() => shownSide.value === "terminal" && layout.value > 1);
+const isSmall = computed(() => (isNarrow(width.value) ? !isListOver.value : isListClosed.value || closesByItself(width.value, shownSide.value)));
+const shownPage = computed(() => (middle.value.kind === "conversation" || middle.value.kind === "form" ? null : middle.value.kind));
+const isShown = (page: PageKind) => middle.value.kind === page;
+const projectNamed = (id: number | null) => projects.value.find((one) => one.id === id);
+const suggestedOf = (id: number) => {
+  const own = projectNamed(id);
+  return own ? [{ ...own, rooms: rooms.value.filter((room) => room.project === id) }] : [];
+};
+const suggested = computed(() => new Map(projects.value.flatMap(({ id }) => suggestedOf(id).map((one) => [id, one]))));
+const newForms = computed(() => formChoices(Boolean(state.value?.team), project.value !== null));
+const prefixes = computed(() => projects.value.map(({ cardPrefix }) => cardPrefix));
+
 const draftOwners = computed(() => {
   const team = state.value?.team;
   if (!state.value || team?.kind === "unavailable") return "";
@@ -101,40 +162,95 @@ function show(next: ApplicationState): void {
   see();
 }
 
-function choose(next: Tab): void {
-  lastChoice.choose();
-  tab.value = next;
-  hasOpenedRooms.value ||= next === "rooms";
-  saveTab(next, localStorage);
-}
-
-function toggled(view: "closed" | "shown" | "hidden"): "shown" | "hidden" {
-  const isHiding = view === "shown" && tab.value === "chats";
-  choose("chats");
-  return isHiding ? "hidden" : "shown";
-}
-
-function openTask(): void {
-  choose("chats");
-  isTaskOpen.value = true;
-}
-
 function settleProject(): void {
   if (known.value) project.value = choice.settle(known.value);
 }
-watch(known, settleProject);
 
 // Everything that changes the project comes here.
 function enter(next: number | null): void {
-  lastChoice.choose();
   if (next === null) return;
   choice.want(next);
   settleProject();
 }
 
-// Behind an open dialog the project stays, because the dialog belongs to it.
-function lookAt(bot: number): void {
-  if (!document.querySelector("dialog[open]")) enter(bots.value.find(({ id }) => id === bot)?.project ?? null);
+// A room that was just created is open before the state of the page has it. One that existed and left gives its place to another.
+let lastExisting: string | null = null;
+let settled: typeof opened.value = null;
+function settleOpened(): void {
+  if (!known.value) return;
+  const all = { projects: projects.value, bots: bots.value, rooms: rooms.value };
+  const key = opened.value && `${opened.value.kind} ${opened.value.id}`;
+  if (existsIn(all, opened.value)) {
+    lastExisting = key;
+    return;
+  }
+  if (key !== null && key !== lastExisting) return;
+  const saved = savedOpened(known.value.id, localStorage);
+  const next = existsIn(all, saved) ? saved : firstOf(all);
+  if (!next) opened.value = null;
+  else opened.value = openedAgain(opened.value, next.kind === "bot" ? { kind: "bot", id: next.id, target: null, saved: null, isToWrite: false } : { kind: "room", id: next.id, message: null, isToWrite: false });
+  settled = opened.value;
+}
+watch([known, rooms], () => {
+  settleProject();
+  settleOpened();
+});
+watch(() => [opened.value?.opening, openedBot.value?.project ?? openedRoom.value?.project] as const, ([, own]) => {
+  if (own === undefined || !opened.value || !known.value) return;
+  enter(own);
+  saveOpened(known.value.id, opened.value, localStorage);
+});
+// Only the user leaves a page or a form for a conversation.
+watch(opened, (next) => {
+  if (next !== settled) middle.value = { kind: "conversation" };
+  settleOpened();
+});
+
+function goTo(next: Middle): void {
+  lastChoice.choose();
+  middle.value = next;
+  isListOver.value = false;
+}
+
+function openPage(page: PageKind): void {
+  if (isShown(page)) return goTo({ kind: "conversation" });
+  usedPages.value = new Set([...usedPages.value, page]);
+  goTo({ kind: page });
+}
+
+function openForm(form: FormKind, ofForm: number | null = form === "bot" || form === "room" ? project.value : null): void {
+  if (!forms.value.some((one) => one.form === form && one.project === ofForm)) forms.value = [...forms.value, { form, project: ofForm }];
+  goTo({ kind: "form", form, project: ofForm });
+}
+
+const isFormShown = (one: { readonly form: FormKind; readonly project: number | null }) => middle.value.kind === "form" && middle.value.form === one.form && middle.value.project === one.project;
+
+function closeForm(closed: { readonly form: FormKind; readonly project: number | null }): void {
+  if (isFormShown(closed)) goTo({ kind: "conversation" });
+  forms.value = forms.value.filter((one) => one !== closed);
+}
+
+function closeBotForm(form: { readonly form: FormKind; readonly project: number | null }, notice: string | null): void {
+  closeForm(form);
+  if (notice !== null) createdTexts.value = [...createdTexts.value.filter((text) => text !== notice), notice];
+}
+
+function projectCreated(form: { readonly form: FormKind; readonly project: number | null }, created: number, isLastChoice: boolean): void {
+  closeForm(form);
+  if (!isLastChoice) return;
+  enter(created);
+  openForm("bot", created);
+}
+
+function roomCreated(form: { readonly form: FormKind; readonly project: number | null }, created: number, isLastChoice: boolean): void {
+  closeForm(form);
+  if (isLastChoice) showRoom(created, null, true);
+}
+
+function openFromList({ kind, id }: { readonly kind: "bot" | "room"; readonly id: number }): void {
+  isListOver.value = false;
+  if (kind === "bot") showConversationOf(id);
+  else showRoom(id);
 }
 
 function openSearch(): void {
@@ -144,16 +260,20 @@ function openSearch(): void {
 
 function see(): void {
   const agents = state.value?.agents ?? [];
-  const visible = new Set(document.visibilityState === "visible" ? terminals.value.map(({ key }) => key) : []);
+  const visible = new Set(document.visibilityState === "visible" && side.value === "terminal" ? terminals.value.map(({ key }) => key) : []);
   saveSeenTurns(agents, visible, localStorage);
   seen.value = storedTurns(agents, localStorage);
 }
 
-function open(row: AgentRow): void {
+const grid = useTemplateRef<{ focus: (key: string) => void }>("grid");
+
+async function openTerminal(row: AgentRow): Promise<void> {
   lastChoice.choose();
-  layout.value = layoutFor(layout.value, terminals.value.length + 1);
-  terminals.value = opened(terminals.value, panelOf(row, bots.value), layout.value);
+  terminals.value = withOpened(terminals.value, panelOf(row, bots.value), layout.value);
+  side.value = "terminal";
   see();
+  await nextTick();
+  grid.value?.focus(row.key);
 }
 
 function replace(key: string, next: OpenTerminal): void {
@@ -162,76 +282,104 @@ function replace(key: string, next: OpenTerminal): void {
   see();
 }
 
-const rowAt = (address: string) => rows.value.find((row) => row.address === address);
-
-function canOpen(place: Place): boolean {
-  if (place.kind === "terminal") return rowAt(place.address) !== undefined;
-  return place.kind !== "room" || (state.value?.rooms ?? []).some(({ id }) => id === place.room);
-}
-
-function openPlace(place: Place): void {
-  if (place.kind === "terminal") {
-    const row = rowAt(place.address);
-    return row && open(row);
-  }
-  enter(projectOfPlace(place, bots.value, rooms.value));
-  choose(place.kind === "room" ? "rooms" : "chats");
-  if (place.kind === "room") {
-    wantedRoom.value = { room: place.room, message: place.message };
-    return;
-  }
-  if (place.kind === "conversation") return showBot(place.bot, place.target);
-  openCard(place);
-}
-
-function showBot(id: number, target: Target | null = null, saved: SavedText | null = null): void {
-  const bot = bots.value.find((one) => one.id === id);
-  if (bot) showConversationOf(bot, target, saved);
-}
-
-function openConversation(bot: number): void {
-  choose("chats");
-  showBot(bot);
-}
-
-function openCard(card: { readonly project: number; readonly number: number; readonly isToAnswer?: boolean }): void {
-  enter(card.project);
-  choose("chats");
-  board.value = "shown";
-  wantedCard.value = { project: card.project, number: card.number, isToAnswer: card.isToAnswer ?? false, isLast: lastChoice.hold() };
-}
-
-function close(key: string): void {
-  terminals.value = terminals.value.filter((terminal) => terminal.key !== key);
-}
-
 function arrange(next: Layout): void {
   layout.value = next;
   terminals.value = terminals.value.slice(-next);
 }
 
+const terminalButton = useTemplateRef("terminalButton");
+
+async function closeTerminal(key: string): Promise<void> {
+  terminals.value = terminals.value.filter((terminal) => terminal.key !== key);
+  if (terminals.value.length) return;
+  side.value = null;
+  layout.value = 1;
+  await nextTick();
+  terminalButton.value?.focus();
+}
+
+const pill = useTemplateRef("pill");
+
+function toggleProfile(): void {
+  side.value = shownSide.value === "profile" ? null : "profile";
+}
+
+function closeProfile(): void {
+  side.value = null;
+  pill.value?.focus();
+}
+
+async function showWork(): Promise<void> {
+  side.value = "profile";
+  await nextTick();
+  const heading = document.getElementById("work-of-bot");
+  heading?.scrollIntoView({ block: "start" });
+  heading?.focus({ preventScroll: true });
+}
+
+function toggleList(): void {
+  if (isNarrow(width.value)) {
+    isListOver.value = !isListOver.value;
+    return;
+  }
+  const isOpening = isSmall.value;
+  if (isOpening && closesByItself(width.value, shownSide.value)) side.value = null;
+  isListClosed.value = !isOpening;
+  saveClosed(isListClosed.value, localStorage);
+}
+
+function canOpen(place: Place): boolean {
+  if (place.kind === "terminal") return rowAt(place.address) !== null;
+  return place.kind !== "room" || (state.value?.rooms ?? []).some(({ id }) => id === place.room);
+}
+
+function showBot(id: number, target: Target | null = null, saved: SavedText | null = null, showing: Showing = { isToWrite: true }): void {
+  if (bots.value.some((bot) => bot.id === id)) showConversationOf(id, { ...showing, target, saved });
+}
+
+function openPlace(place: Place): void {
+  if (place.kind === "terminal") {
+    const row = rowAt(place.address);
+    if (row) void openTerminal(row);
+    return;
+  }
+  if (place.kind === "room") return showRoom(place.room, place.message, true);
+  if (place.kind === "conversation") return showBot(place.bot, place.target);
+  enter(projectOfPlace(place, bots.value, rooms.value));
+  openCard(place);
+}
+
+function showCard(card: { readonly project: number; readonly number: number; readonly isToAnswer?: boolean; readonly comment?: number | null }): void {
+  enter(card.project);
+  if (!isShown("board")) openPage("board");
+  else lastChoice.choose();
+  wantedCard.value = { ...card, isLast: lastChoice.hold() };
+}
+
+const openCard = ({ project: ofCard, number, isToAnswer = false }: { readonly project: number; readonly number: number; readonly isToAnswer?: boolean }) => showCard({ project: ofCard, number, isToAnswer });
+
 async function openMessage(ofProject: number, bot: number, { id, piece }: Pick<SearchResult, "id" | "piece">, from: "search" | "quote" = "search"): Promise<void> {
+  lastChoice.choose();
   const sent = await lastChoice.wait(searchRequests(ask).message(ofProject, bot, id));
-  if (!sent) return;
-  choose("chats");
-  showBot(bot, sent.kind === "done" ? sent.answer.target : null, savedText(sent, piece, from));
+  if (sent) showBot(bot, sent.kind === "done" ? sent.answer.target : null, savedText(sent, piece, from));
 }
 
 function openQuote(bot: number, { message, start }: ShownQuote): void {
-  enter(project.value);
-  if (project.value !== null) void openMessage(project.value, bot, { id: message, piece: { text: start, matches: [], isCutBefore: false, isCutAfter: false } }, "quote");
+  const ofBot = bots.value.find(({ id }) => id === bot)?.project;
+  if (ofBot !== undefined) void openMessage(ofBot, bot, { id: message, piece: { text: start, matches: [], isCutBefore: false, isCutAfter: false } }, "quote");
 }
 
 function openResult(ofProject: number, result: SearchResult): void {
   const { id, kind, place } = result;
-  enter(ofProject);
-  choose(place.kind === "room" ? "rooms" : "chats");
-  if (place.kind === "room") wantedRoom.value = { room: place.room, message: kind === "message" ? id : null };
-  else if (place.kind === "card") {
-    board.value = "shown";
-    wantedCard.value = { project: ofProject, number: place.number, comment: kind === "comment" ? id : null, isLast: lastChoice.hold() };
-  } else if (kind === "bot") showBot(place.bot);
-  else void openMessage(ofProject, place.bot, result);
+  if (place.kind === "room") return showRoom(place.room, kind === "message" ? id : null, true);
+  if (place.kind === "card") return showCard({ project: ofProject, number: place.number, comment: kind === "comment" ? id : null });
+  if (kind === "bot") return showBot(place.bot);
+  void openMessage(ofProject, place.bot, result);
+}
+
+// Behind an open dialog the page stays, because the dialog belongs to it.
+function lookAtInbox(): void {
+  if (!document.querySelector("dialog[open]") && !isShown("inbox")) openPage("inbox");
 }
 
 function press(event: KeyboardEvent): void {
@@ -242,78 +390,120 @@ function press(event: KeyboardEvent): void {
   openSearch();
 }
 
+function leave(event: KeyboardEvent): void {
+  const isInTerminal = event.target instanceof Element && event.target.closest(".screen") !== null;
+  if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || isInTerminal || document.querySelector("dialog[open]")) return;
+  if (isListOver.value) isListOver.value = false;
+  else if (shownSide.value === "profile") closeProfile();
+}
+
+const look = () => {
+  isVisible.value = document.visibilityState === "visible";
+  see();
+};
+const measure = () => (width.value = window.innerWidth);
+
+watch(
+  () => [middle.value.kind === "conversation" && !isWithoutMiddle.value, isVisible.value, openedRoom.value?.id, openedRoom.value?.lastMessage] as const,
+  ([isRoomShown, isPageVisible]) => {
+    if (seeShown(openedRoom.value, { isShown: isRoomShown, isVisible: isPageVisible }, localStorage)) seenRooms.value += 1;
+  },
+  { immediate: true },
+);
+
+const writes = (event: Event) => beginsToWrite(event) && lastChoice.write();
+for (const type of ["keydown", "input", "pointerdown"]) document.addEventListener(type, writes, { capture: true });
 document.addEventListener("keydown", press, { capture: true });
-document.addEventListener("visibilitychange", see);
+document.addEventListener("keydown", leave);
+document.addEventListener("visibilitychange", look);
+window.addEventListener("resize", measure);
 
 if (token !== null) followServer({ ...serverAt(location, token), onState: show, onConnection: (next) => (connection.value = next) });
 const clock = setInterval(() => (now.value = Date.now()), 1000);
 onUnmounted(() => {
   clearInterval(clock);
+  for (const type of ["keydown", "input", "pointerdown"]) document.removeEventListener(type, writes, { capture: true });
   document.removeEventListener("keydown", press, { capture: true });
-  document.removeEventListener("visibilitychange", see);
+  document.removeEventListener("keydown", leave);
+  document.removeEventListener("visibilitychange", look);
+  window.removeEventListener("resize", measure);
 });
 </script>
 
 <template>
-  <header :class="{ withProjects: markedProjects.length > 1 }">
-    <div class="place">
-      <h1>agents-guild</h1>
-      <ProjectChoice v-if="markedProjects.length > 1" :projects="markedProjects" :chosen="project" @choose="enter" />
-    </div>
-    <div class="headerActions">
-      <button v-if="projects.length" type="button" :title="shortcutText(onApple)" @click="openSearch">Search <kbd>{{ shortcutName(onApple) }}</kbd></button>
-      <button v-if="state?.team" type="button" :aria-pressed="board === 'shown' && tab === 'chats'" @click="board = toggled(board)">Board</button>
-      <button v-if="state?.team" type="button" :aria-pressed="notes === 'shown' && tab === 'chats'" @click="notes = toggled(notes)">Notes</button>
-      <button v-if="state?.team" type="button" :aria-pressed="usage === 'shown' && tab === 'chats'" @click="usage = toggled(usage)">Usage</button>
-      <button v-if="state && (!isTaskOpen || (state.team && tab === 'rooms'))" type="button" @click="openTask">New task</button>
-    </div>
-  </header>
-  <div role="status" class="notices">
-    <p v-for="notice in notices" :key="notice" class="notice">{{ notice }}</p>
+  <h1 class="hidden">agents-guild</h1>
+  <div class="app" :class="{ isSmall, isListOver, withoutMiddle: isWithoutMiddle, isLost: state && !areAgentsLive }">
+    <aside class="side" aria-label="Bots and rooms">
+      <div class="top">
+        <button type="button" class="round" :aria-label="isSmall ? 'Open the list' : 'Close the list'" :title="isSmall ? 'Open the list' : 'Close the list'" :aria-expanded="!isSmall" @click="toggleList"><Icon name="list" /></button>
+        <button type="button" class="seek" :disabled="!projects.length" aria-label="Search" :title="shortcutText(onApple)" @click="openSearch"><Icon name="search" /><span>Search</span><kbd>{{ shortcutName(onApple) }}</kbd></button>
+        <MenuButton v-if="state" button-class="round" label="New" :items="newForms" :chosen="null" @choose="(form) => openForm(form as FormKind)"><Icon name="plus" /></MenuButton>
+      </div>
+      <BotList v-if="state" :projects="projects" :rooms="rooms" :bots="bots" :row-of="rowOfBots" :marks-of="marksOfProject" :new-rooms="newRoomIds" :chosen="opened" :page="shownPage" :is-covered="middle.kind !== 'conversation'" :waits="waits" :now="noon" :others="attentionText(otherRows)" :is-closed="isSmall" :has-team="state.team !== null" @open="openFromList" @page="openPage" />
+      <div v-else class="rows bonesOfRows">
+        <p class="hidden" role="status">{{ connection === "connecting" ? "Reading the bots…" : "" }}</p>
+        <template v-if="connection !== 'refused'"><span v-for="row in 5" :key="row" /></template>
+      </div>
+      <ListNotices :texts="notices" :team="known" :created="createdTexts" :now="noon" :is-closed="isSmall" :ask="ask" @see="(id) => { wantedRestore = { id }; if (!isShown('others')) openPage('others'); }" @drop="(text) => (createdTexts = createdTexts.filter((one) => one !== text))" @open-list="toggleList" />
+      <div v-if="state?.team" class="dock">
+        <button type="button" class="named" :aria-pressed="isShown('board')" title="Board" @click="openPage('board')"><Icon name="board" /><span>Board</span></button>
+        <button type="button" class="round" :aria-pressed="isShown('notes')" aria-label="Notes" title="Notes" @click="openPage('notes')"><Icon name="notes" /></button>
+        <button type="button" class="round" :aria-pressed="isShown('usage')" aria-label="Usage" title="Usage" @click="openPage('usage')"><Icon name="usage" /></button>
+        <button v-if="known && !known.queue.pause && bots.length" type="button" class="round" :disabled="teamActions.isSending.value" aria-label="Pause messages" title="Pause messages" @click="teamActions.send('pause', () => changePause(ask, 'pause'))"><Icon name="pause" /></button>
+      </div>
+    </aside>
+    <div v-if="isListOver" class="scrim" @click="isListOver = false" />
+    <main v-show="!isWithoutMiddle">
+      <div class="head">
+        <button v-if="middle.kind === 'conversation' && openedName !== null" ref="pill" type="button" class="cap" :aria-expanded="shownSide === 'profile'" :aria-label="`${openedName}, profile`" @click="toggleProfile">
+          <BotPicture v-if="openedBot" :bot="openedBot.id" :size="26" /><RoomPicture v-else-if="openedRoom" :members="openedRoom.members" :size="28" /><span class="cut">{{ openedName }}</span>
+        </button>
+        <MenuButton v-else-if="shownPage && pagesOfProject.includes(shownPage) && projects.length > 1" button-class="cap" :items="projects.map(({ id, name }) => ({ id, text: name }))" :chosen="project" @choose="(id) => enter(Number(id))"><Icon :name="shownPage as 'board' | 'notes' | 'usage'" /><span class="cut">{{ pageNames[shownPage] }} · {{ projectNamed(project)?.name }}</span><Icon name="down" /></MenuButton>
+        <p v-else-if="shownPage" class="cap"><Icon :name="shownPage === 'others' ? 'terminal' : shownPage" /><span class="cut">{{ pageNames[shownPage] }}</span></p>
+        <p v-else-if="middle.kind === 'form'" class="cap"><Icon name="plus" /><span class="cut">{{ formTitle(middle.form) }}</span></p>
+        <div class="atEnd">
+          <button v-if="middle.kind !== 'conversation'" type="button" class="round" :aria-label="openedName === null ? 'Close' : `Close and go back to ${openedName}`" title="Close" @click="goTo({ kind: 'conversation' })"><Icon name="close" /></button>
+          <button v-else-if="ownTerminal && !isOwnTerminalOpen" ref="terminalButton" type="button" class="named" :aria-label="`Open the terminal of ${openedName}`" title="Terminal" :disabled="!ownTerminal.isReachable" @click="openTerminal(ownTerminal)"><Icon name="terminal" /><span>Terminal</span></button>
+        </div>
+      </div>
+      <KeepAlive :max="mostKeptConversations">
+        <ConversationSection v-if="middle.kind === 'conversation' && !isWithoutMiddle && known && openedBot && opened?.kind === 'bot' && suggested.has(openedBot.project)" :key="`${known.id} bot ${openedBot.id}`" :team="known" :bot="openedBot" :project="suggested.get(openedBot.project)!" :chosen="opened" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :rows="rows" :are-agents-live="areAgentsLive" :is-connected="isConnected" :now="now" :noon="noon" :mark="state?.board ?? null" :ask="ask" @open-card="openCard" @open-quote="openQuote" @open-terminal="openTerminal" @show-work="showWork" />
+        <RoomPanel v-else-if="middle.kind === 'conversation' && !isWithoutMiddle && known && openedRoom && opened?.kind === 'room' && suggested.has(openedRoom.project)" :key="`${known.id} room ${openedRoom.id}`" :team="known.id" :room="openedRoom" :chosen="opened" :bots="bots" :are-agents-live="areAgentsLive" :is-connected="isConnected" :requests="requestsOfRooms" :prefixes="prefixes" :mark="state?.board ?? null" :project="suggested.get(openedRoom.project)!" :ask="ask" @open-card="openCard" @open-conversation="(bot) => showBot(bot, null, null, {})" @open-message="(message) => openedRoom && showRoom(openedRoom.id, message)" />
+      </KeepAlive>
+      <div v-if="middle.kind === 'conversation' && !openedName && known && !opened" class="blank first">
+        <template v-if="projects.length">
+          <p class="title">Make your first bot</p>
+          <p>A bot has a name, a job and a folder. It works in its own terminal and asks you when it needs something.</p>
+          <button type="button" class="main" @click="openForm('bot')">New bot</button>
+        </template>
+        <template v-else>
+          <p class="title">Create a project, and then its bots.</p>
+          <button type="button" class="main" @click="openForm('project')">New project</button>
+        </template>
+      </div>
+      <div v-if="state" v-show="middle.kind !== 'conversation'" class="page">
+        <InboxSection v-if="state.team" v-show="isShown('inbox')" class="narrowPage" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAtInbox" />
+        <OthersSection v-if="usedPages.has('others')" v-show="isShown('others')" :state="state" :team="known" :rows="otherRows" :are-agents-live="areAgentsLive" :now="now" :wanted-restore="wantedRestore" :ask="ask" @open="openTerminal" />
+        <BoardSection v-if="usedPages.has('board') && state.team" v-show="isShown('board')" :team="state.team" :project="project" :mark="state.board" :is-shown="isShown('board')" :wanted="wantedCard" :ask="ask" @open-card="openCard" />
+        <NotesSection v-if="usedPages.has('notes') && state.team" v-show="isShown('notes')" class="narrowPage" :team="state.team" :project="project" :mark="state.notes" :is-shown="isShown('notes')" :now="now" :ask="ask" />
+        <UsageSection v-if="usedPages.has('usage') && state.team" v-show="isShown('usage')" class="narrowPage" :project="project" :mark="state.usage" :is-shown="isShown('usage')" :ask="ask" />
+        <div v-for="one in forms" v-show="isFormShown(one)" :key="`${one.form} ${one.project}`" class="narrowPage form">
+          <TaskForm v-if="one.form === 'task'" :ask="ask" :workspaces="state.workspaces" :now="now" @close="closeForm(one)" />
+          <ProjectForm v-else-if="one.form === 'project'" :ask="ask" @created="(id, isLast) => projectCreated(one, id, isLast)" @close="closeForm(one)" />
+          <template v-for="ofForm in projects.filter(({ id }) => id === one.project)" :key="ofForm.id">
+            <BotForm v-if="one.form === 'bot' && known" :project="ofForm" :agents="known.agents" :ask="ask" @close="(notice) => closeBotForm(one, notice)" />
+            <RoomForm v-else-if="one.form === 'room'" :project="ofForm" :bots="bots" :requests="requestsOfRooms" @created="(id, isLast) => roomCreated(one, id, isLast)" @close="closeForm(one)" />
+          </template>
+        </div>
+      </div>
+    </main>
+    <aside v-if="shownSide === 'profile'" class="profile" :aria-label="`Profile of ${openedName}`">
+      <div class="atEnd"><button type="button" class="round" aria-label="Close the profile" title="Close the profile" @click="closeProfile"><Icon name="close" /></button></div>
+      <BotProfile v-if="openedBot" :key="openedBot.id" :bot="openedBot" :project="projectNamed(openedBot.project)?.name ?? ''" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
+      <RoomProfile v-else-if="openedRoom" :key="openedRoom.id" :room="openedRoom" :bots="bots" :requests="requestsOfRooms" />
+    </aside>
+    <TerminalGrid v-if="token !== null && shownSide === 'terminal'" ref="grid" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" :rows="rows" :other="isWithoutMiddle && !isOwnTerminalOpen ? ownTerminal : null" @close="closeTerminal" @replace="replace" @layout="arrange" @open="openTerminal" />
   </div>
   <SearchDialog v-if="isSearching" v-model:project="searchedProject" :projects="projects" :ask="ask" :shortcut="shortcutText(onApple)" @open="openResult" @close="isSearching = false" />
-  <TerminalGrid v-if="token !== null && terminals.length" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" :rows="rows" @close="close" @replace="replace" @layout="arrange" />
-  <nav v-if="state?.team" class="tabs" aria-label="Views">
-    <button type="button" :aria-pressed="tab === 'chats'" @click="choose('chats')">Chats<span v-if="waitingInChats" class="waiting needsYou"> {{ waitingInChats }}</span><span v-if="attention" class="attention"> {{ attention }}</span></button>
-    <button type="button" :aria-pressed="tab === 'rooms'" @click="choose('rooms')">Rooms<span v-if="waitingInRooms" class="waiting needsYou"> {{ waitingInRooms }}</span><span v-if="hasNewInRooms" class="attention"> new</span></button>
-  </nav>
-  <main v-if="state">
-    <InboxSection v-if="state.team" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAt" />
-    <div v-if="hasOpenedRooms && state.team" v-show="tab === 'rooms'">
-      <KeepAlive>
-        <RoomsSection :key="project ?? 0" :team="state.team" :project="project" :rooms="state.rooms" :are-agents-live="areAgentsLive" :mark="state.board" :is-shown="tab === 'rooms'" :wanted="wantedRoomHere" :ask="ask" @seen="seenRooms += 1" @open-card="openCard" @open-conversation="openConversation" />
-      </KeepAlive>
-    </div>
-    <div v-show="tab === 'chats' || !state.team" class="chats">
-      <TaskForm v-if="isTaskOpen" :ask="ask" :workspaces="state.workspaces" :now="now" @close="isTaskOpen = false" />
-      <section v-if="state.coder.kind !== 'off'">
-        <h2>Workspaces</h2>
-        <WorkspaceList v-if="state.workspaces.length" :workspaces="state.workspaces" :agents="state.agents" :are-agents-live="areAgentsLive" :ask="ask" />
-        <p v-else-if="state.coder.kind === 'checking'" class="empty">Asking Coder…</p>
-        <p v-else-if="state.coder.kind === 'ready'" class="empty">No workspaces.</p>
-        <p v-else class="empty">Unknown while Coder doesn't answer.</p>
-      </section>
-      <BoardSection v-if="board !== 'closed' && state.team" v-show="board === 'shown'" :team="state.team" :project="project" :mark="state.board" :is-shown="board === 'shown' && tab === 'chats'" :wanted="wantedCard" :ask="ask" @open-card="openCard" />
-      <NotesSection v-if="notes !== 'closed' && state.team" v-show="notes === 'shown'" :team="state.team" :project="project" :mark="state.notes" :is-shown="notes === 'shown'" :now="now" :ask="ask" />
-      <UsageSection v-if="usage !== 'closed' && state.team" v-show="usage === 'shown'" :project="project" :mark="state.usage" :is-shown="usage === 'shown' && tab === 'chats'" :ask="ask" />
-      <KeepAlive :max="mostKeptConversations">
-        <ConversationSection v-if="state.team && project !== null && conversation" :key="conversation.opening" :team="state.team" :are-agents-live="areAgentsLive" :project="project" :chosen="conversation" :mark="state.board" :ask="ask" @open-card="openCard" @open-quote="openQuote" />
-      </KeepAlive>
-      <TeamSection v-if="state.team" :team="state.team" :project="project" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" @open="open" @created="enter" />
-      <section>
-        <h2>Agents in workspaces</h2>
-        <AgentList v-if="remote.length" :rows="remote" :ask="ask" @open="open" />
-        <p v-else-if="state.terminals === 'connected'" class="empty">No agents.</p>
-      </section>
-      <details v-if="local.length">
-        <summary>
-          <h2>Agents on this computer</h2>
-          <span class="count">{{ local.length }}</span>
-          <span v-if="localAttention" class="attention">{{ localAttention }}</span>
-        </summary>
-        <AgentList :rows="local" :ask="ask" @open="open" />
-      </details>
-    </div>
-  </main>
-  <p v-else-if="connection === 'connecting'" class="empty">Connecting…</p>
+  <TeamQuestion v-if="known" :team="known" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
 </template>

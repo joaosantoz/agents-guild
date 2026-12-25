@@ -6,7 +6,7 @@ import { createRoomDraft, type Draft } from "../web/rooms/draft.ts";
 import { createRoomModel, type Place, type Read, readFrom } from "../web/rooms/model.ts";
 import { roomRequests } from "../web/rooms/requests.ts";
 import { moveAfter } from "../web/rooms/scroll.ts";
-import { isNew, saveTab, see, seeShown, storedTab } from "../web/rooms/seen.ts";
+import { isNew, see, seeShown } from "../web/rooms/seen.ts";
 import { alreadyCalledText, authorName, callLine, callsText, detailsOf, notFoundText, removeText, roomNotice, turnLine } from "../web/rooms/text.ts";
 import { memory } from "./memory-storage.ts";
 
@@ -171,7 +171,7 @@ test("a message keeps its identifier until it is saved, also after a reload, and
   assert.deepEqual([room.last().quote, opened(1).first.quote], [null, null]);
 });
 
-test("a room is new until it is seen, and the open tab stays", () => {
+test("a room is new until it is seen", () => {
   const storage = memory();
   const room = { id: 1, lastMessage: 4 };
   assert.equal(isNew(room, storage), true);
@@ -179,9 +179,6 @@ test("a room is new until it is seen, and the open tab stays", () => {
   assert.deepEqual([isNew(room, storage), isNew({ id: 1, lastMessage: 5 }, storage), isNew({ id: 1, lastMessage: 0 }, storage)], [false, true, false]);
   see({ id: 1, lastMessage: 3 }, storage);
   assert.equal(isNew(room, storage), false);
-  assert.equal(storedTab(storage), "chats");
-  saveTab("rooms", storage);
-  assert.equal(storedTab(storage), "rooms");
 });
 
 test("each call says its state and reason, and offers what can be done", () => {
@@ -353,8 +350,8 @@ test("a message found, or left for another one, has no notice", async () => {
 test("a room that isn't in view keeps its new messages as new", () => {
   const storage = memory();
   const room = { id: 1, lastMessage: 4 };
-  const inView = { isActive: true, isShown: true, isVisible: true };
-  for (const hidden of [{ isActive: false }, { isShown: false }, { isVisible: false }]) {
+  const inView = { isShown: true, isVisible: true };
+  for (const hidden of [{ isShown: false }, { isVisible: false }]) {
     assert.deepEqual([seeShown(room, { ...inView, ...hidden }, storage), isNew(room, storage)], [false, true]);
   }
   assert.deepEqual([seeShown(null, inView, storage), seeShown(room, inView, storage), isNew(room, storage)], [false, true, false]);

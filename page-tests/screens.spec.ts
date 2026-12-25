@@ -1,43 +1,59 @@
 import type { Page } from "@playwright/test";
 import { known } from "./known.ts";
 import { measure } from "./measure.ts";
-import { conversationOf, expect, inbox, messagesOf, test, type Team, writeTo } from "./team.ts";
+import { conversationOf, expect, inbox, messagesOf, openRow, test, type Team, writeTo } from "./team.ts";
 
 const widths = [420, 1024, 1440];
 const themes = ["light", "dark"] as const;
 
+const pressPage = (name: "Board" | "Notes" | "Usage") => async (at: Page) => at.getByRole("button", { name, exact: true }).click();
+
 const screens: Readonly<Record<string, (page: Page, team: Team) => Promise<void>>> = {
-  Team: async (page) => {
-    await expect(page.getByRole("button", { name: "Turn off maple" })).toBeVisible();
+  "First conversation": async (at) => {
+    await openRow(at, "maple");
+    await expect(at.getByText("Say what you want done.")).toBeVisible();
   },
-  Conversation: async (page) => {
-    await page.getByRole("button", { name: "Show the conversation of maple" }).click();
-    await writeTo(page, "maple", "How is the page?");
-    await expect(conversationOf(page, "maple")).toContainText("The page is ready.");
+  Conversation: async (at) => {
+    await writeTo(at, "maple", "How is the page?");
+    await expect(conversationOf(at, "maple")).toContainText("The page is ready.");
   },
-  Rooms: async (page) => {
-    await page.getByRole("button", { name: "Rooms" }).click();
-    await page.getByRole("button", { name: /^plans/ }).click();
-    await expect(messagesOf(page, "plans")).toContainText("WEB-1 · Paint the button · Backlog");
+  Profile: async (at) => {
+    await openRow(at, "maple");
+    await at.getByRole("button", { name: "maple, profile" }).click();
+    await expect(at.getByRole("button", { name: "Turn off maple" })).toBeVisible();
   },
-  "Board with an open card": async (page) => {
-    await page.getByRole("button", { name: "Board", exact: true }).click();
-    await page.getByRole("button", { name: /Paint the button/ }).first().click();
-    await expect(page.getByRole("dialog")).toContainText("WEB-1");
+  Rooms: async (at) => {
+    await openRow(at, "plans");
+    await expect(messagesOf(at, "plans")).toContainText("WEB-1 · Paint the button · Backlog");
   },
-  Notes: async (page) => {
-    await page.getByRole("button", { name: "Notes", exact: true }).click();
-    await page.getByLabel("New note").fill("The button is blue.");
-    await page.getByLabel("New note").press("Enter");
-    await expect(page.getByRole("listitem").filter({ hasText: "The button is blue." })).toBeVisible();
+  "Board with an open card": async (at) => {
+    await pressPage("Board")(at);
+    await at.getByRole("button", { name: /Paint the button/ }).first().click();
+    await expect(at.getByRole("dialog")).toContainText("WEB-1");
   },
-  Inbox: async (page) => {
-    await writeTo(page, "maple", "Paint the button");
-    await expect(inbox(page).getByRole("button", { name: "Conversation: maple" })).toBeVisible();
+  Notes: async (at) => {
+    await pressPage("Notes")(at);
+    await at.getByLabel("New note").fill("The button is blue.");
+    await at.getByLabel("New note").press("Enter");
+    await expect(at.getByRole("listitem").filter({ hasText: "The button is blue." })).toBeVisible();
   },
-  Usage: async (page) => {
-    await page.getByRole("button", { name: "Usage", exact: true }).click();
-    await expect(page.getByRole("region", { name: "Usage" })).toContainText("42%");
+  Inbox: async (at) => {
+    await writeTo(at, "maple", "Paint the button");
+    await at.getByRole("button", { name: /^Inbox/ }).click();
+    await expect(inbox(at).getByRole("button", { name: "Conversation: maple" })).toBeVisible();
+  },
+  Usage: async (at) => {
+    await pressPage("Usage")(at);
+    await expect(at.getByRole("region", { name: "Usage" })).toContainText("42%");
+  },
+  "Other terminals": async (at) => {
+    await at.getByRole("button", { name: /^Other terminals/ }).click();
+    await expect(at.getByRole("region", { name: "Other terminals" })).toBeVisible();
+  },
+  "New bot": async (at) => {
+    await at.getByRole("button", { name: "New", exact: true }).click();
+    await at.getByRole("menuitem", { name: "New bot" }).click();
+    await expect(at.getByRole("button", { name: "Create bot" })).toBeVisible();
   },
 };
 

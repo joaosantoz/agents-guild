@@ -1,0 +1,106 @@
+import { inject, type InjectionKey, provide, type Ref, ref, type ShallowRef, shallowRef, watch } from "vue";
+import type { OpenDelivery } from "../../contract/queue.ts";
+import type { RestoredLineView } from "../../contract/restores.ts";
+import type { BotView, LeftOverTerminal, OldTerminalView, TeamView } from "../../contract/team.ts";
+import type { AgentRow } from "../agents/rows.ts";
+import { boardRequests } from "../board/requests.ts";
+import type { Ask } from "../connection.ts";
+import { lastChoice } from "../last-choice.ts";
+import { type AskedWork, askedWork } from "./background.ts";
+import { type OpenCards, openCardsOf } from "./open-cards.ts";
+import { type Refused, openTerminals, stillRefused } from "./refused.ts";
+import type { Refusal, Sent } from "./requests.ts";
+
+export type DeliveryQuestion = "cancel" | "sendAgain" | "giveUp";
+export type Question =
+  | { readonly kind: "turnOff" | "remove"; readonly bot: BotView }
+  | { readonly kind: "close"; readonly terminal: LeftOverTerminal }
+  | { readonly kind: "closeOld"; readonly bot: BotView; readonly terminal: OldTerminalView }
+  | { readonly kind: DeliveryQuestion; readonly bot: BotView; readonly delivery: OpenDelivery }
+  | { readonly kind: "sendRestored"; readonly line: RestoredLineView };
+
+export type Around = { readonly ask: Ask; readonly team: () => TeamView | null; readonly rows: () => readonly AgentRow[]; readonly areAgentsLive: () => boolean };
+
+export type TeamActions = {
+  readonly question: Readonly<ShallowRef<Question | null>>;
+  readonly work: Readonly<ShallowRef<AskedWork | null>>;
+  readonly openCards: Readonly<ShallowRef<OpenCards | null>>;
+  readonly isSending: Readonly<Ref<boolean>>;
+  readonly refusalOf: (key: string) => Refusal | null;
+  readonly send: (key: string, request: () => Promise<Sent<null>>) => Promise<void>;
+  readonly show: (question: Question) => void;
+  readonly askToRemove: (bot: BotView) => Promise<void>;
+  readonly closeQuestion: () => void;
+};
+
+const key: InjectionKey<TeamActions> = Symbol("the actions of the team");
+
+export function keyOf(asked: Question): string {
+  if (asked.kind === "close") return `terminal ${asked.terminal.address}`;
+  if (asked.kind === "sendRestored") return `restored ${asked.line.delivery}`;
+  if (asked.kind === "closeOld") return `old terminal ${asked.bot.id}`;
+  return "delivery" in asked ? `delivery ${asked.delivery.id}` : `bot ${asked.bot.id}`;
+}
+
+// One request at a time, and one question open, for all the parts of the page that change the team.
+export function provideTeamActions({ ask, team, rows, areAgentsLive }: Around): TeamActions {
+  const question = shallowRef<Question | null>(null);
+  const work = shallowRef<AskedWork | null>(null);
+  const openCards = shallowRef<OpenCards | null>(null);
+  const isSending = ref(false);
+  const refused = shallowRef<Refused | null>(null);
+
+  async function send(name: string, request: () => Promise<Sent<null>>): Promise<void> {
+    if (isSending.value) return;
+    isSending.value = true;
+    refused.value = null;
+    const sent = await request();
+    isSending.value = false;
+    if (sent.kind === "refused") refused.value = { key: name, refusal: sent.refusal, wasOpen: false };
+    if (sent.kind === "done") question.value = null;
+  }
+
+  function show(next: Question): void {
+    refused.value = null;
+    question.value = next;
+    openCards.value = null;
+    // It stays as it was when the question opened, so the buttons never move under the mouse.
+    work.value = next.kind === "turnOff" || next.kind === "remove" ? askedWork(next.bot, areAgentsLive(), Date.now()) : null;
+  }
+
+  // The question opens only after the answer, so the buttons never move under the mouse.
+  async function askToRemove(bot: BotView): Promise<void> {
+    const prefix = team()?.projects.find(({ id }) => id === bot.project)?.cardPrefix ?? "";
+    const isLast = lastChoice.hold();
+    const cards = await openCardsOf(boardRequests(ask).list, bot, prefix);
+    if (question.value || !isLast()) return;
+    show({ kind: "remove", bot });
+    openCards.value = cards;
+  }
+
+  watch(() => refused.value && stillRefused(refused.value, openTerminals(rows(), team()?.bots ?? []), areAgentsLive()), (still) => {
+    refused.value = still;
+  });
+
+  const actions: TeamActions = {
+    question,
+    work,
+    openCards,
+    isSending,
+    refusalOf: (name) => (refused.value?.key === name ? refused.value.refusal : null),
+    send,
+    show,
+    askToRemove,
+    closeQuestion: () => {
+      question.value = null;
+    },
+  };
+  provide(key, actions);
+  return actions;
+}
+
+export function useTeamActions(): TeamActions {
+  const actions = inject(key);
+  if (!actions) throw new Error("the actions of the team are missing");
+  return actions;
+}
