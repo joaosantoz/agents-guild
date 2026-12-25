@@ -70,6 +70,7 @@ const old = oldModels.of(bot.id);
 const isOff = computed(() => bot.state.kind === "off");
 const isWorking = computed(() => oldModels.factsOf(bot.id)?.isWorking !== false);
 const isChoosing = computed(() => bot.canChooseConversation && old.hasChoice() && (isOff.value || old.isOpen.value));
+const stoppedBy = computed(() => stoppedByOf(bot));
 // Without this, the user could begin a new conversation before the page knows that there are old ones.
 const isReadingFolder = computed(() => isOff.value && bot.canChooseConversation && old.reading.value.kind === "notRead");
 const again = computed(() => {
@@ -82,7 +83,7 @@ const stand = computed(() => {
   const own = standOf(bot, row, agent, now);
   if (isReadingFolder.value) return { ...own, canTurnOn: false };
   // The box above has the button.
-  if (!isChoosing.value) return stoppedByOf(bot) ? { ...own, canTurnOn: false } : own;
+  if (!isChoosing.value) return stoppedBy.value ? { ...own, canTurnOn: false } : own;
   if (isOff.value) return { ...own, text: "Off. Choose a conversation above.", time: null, canTurnOn: false };
   return areAgentsLive && isWorking.value ? { ...own, text: worksText(bot.name), time: null, isWork: false } : own;
 });
@@ -238,18 +239,20 @@ async function turnOn(): Promise<void> {
 // The box leaves with its button, so the focus goes on in the field.
 let pressedOrder: number | null = null;
 async function fromBox(act: () => Promise<void>): Promise<void> {
-  pressedOrder = stoppedByOf(bot)?.order ?? null;
+  pressedOrder = stoppedBy.value?.order ?? null;
   const isLast = lastChoice.hold();
   await act();
   if (!refusalOf(`bot ${bot.id}`) && isLast() && isActive.value) letter.value?.focus();
 }
 
 // The box can also leave after an answer that was lost.
-watch(() => stoppedByOf(bot)?.order, async (_order, before) => {
+watch(() => stoppedBy.value?.order, async (_order, before) => {
   if (before === undefined || before !== pressedOrder) return;
   await nextTick();
   if (isActive.value && document.activeElement === document.body) letter.value?.focus();
 });
+
+const keepItOff = (order: number) => fromBox(() => send(`bot ${bot.id}`, () => keepOff(ask, bot.id, order)));
 
 const see = createSeen(ask, bot.id);
 watch(
@@ -282,7 +285,9 @@ const openCard = (label: CardLabel) => emit("openCard", label);
     <div ref="area" class="entries" tabindex="0" role="log" aria-live="off" :aria-label="`Conversation of ${bot.name}`" @scroll.passive="scrolled" @toggle.capture="measure">
       <div class="talkCover">
         <div class="talk">
-          <OldChoice v-if="isChoosing" :bot="bot" :face="row.face" :model="old" :waiting="parted.waiting.length" :reason="bot.state.kind === 'off' && bot.state.reason === 'conversation not opened' ? botText(bot, null).reason : null" :is-locked="!isConnected || (!isOff && isWorking)" :now="noon" @started="started" />
+          <OldChoice v-if="isChoosing" :bot="bot" :face="row.face" :model="old" :waiting="parted.waiting.length" :reason="bot.state.kind === 'off' && bot.state.reason === 'conversation not opened' ? botText(bot, null).reason : null" :is-locked="!isConnected || (!isOff && isWorking)" :now="noon" :above="stoppedBy?.order ?? null" @started="started">
+            <ProblemBox v-if="isOff && stoppedBy" :bot="bot" :rows="rows" :are-agents-live="areAgentsLive" :about-limit="null" :is-connected="isConnected" :now="now" is-choosing @keep-off="keepItOff" />
+          </OldChoice>
           <template v-else>
             <button v-if="conversation.older !== null" type="button" class="link atStart" @click="model.readOlder()">Show what came before</button>
             <p v-if="conversation.startedAgain" class="notice">The conversation was replaced or cut. This is what it has now.</p>
@@ -298,7 +303,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
             </div>
             <p v-else-if="isMissing" class="notice" role="status">This message isn't in the recent part of the conversation. Scroll up to look for it.</p>
           </template>
-          <ProblemBox v-if="!isChoosing || !isOff" :bot="bot" :rows="rows" :are-agents-live="areAgentsLive && !row.limit" :about-limit="row.aboutLimit ?? null" :is-connected="isConnected" :now="now" @open-terminal="(own) => emit('openTerminal', own)" @turn-on="fromBox(turnOn)" @keep-off="(order) => fromBox(() => send(`bot ${bot.id}`, () => keepOff(ask, bot.id, order)))" />
+          <ProblemBox v-if="(!isChoosing || !isOff) && !(isReadingFolder && stoppedBy)" :bot="bot" :rows="rows" :are-agents-live="areAgentsLive && !row.limit" :about-limit="row.aboutLimit ?? null" :is-connected="isConnected" :now="now" @open-terminal="(own) => emit('openTerminal', own)" @turn-on="fromBox(turnOn)" @keep-off="keepItOff" />
           <PermissionBox ref="permission" :bot="bot" :now="now" :last-message-at="lastMessageAt" :is-connected="isConnected" :has-terminal="ownRow !== null" :ask="ask" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
           <ModelLine :bot="bot" :model="bot.model" :row="agent" :now="now" :ask="ask" is-only-urgent @ended="afterModel" />
           <WaitingMessages v-if="queue" :queue="queue" :waiting="parted.waiting" :bot="bot" :now="noon" :is-connected="isConnected" :is-paused="team.queue.pause !== null" :ask="ask" />
