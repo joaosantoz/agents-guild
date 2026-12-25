@@ -39,9 +39,12 @@ export type OpenRoomCall = {
   readonly waitingMessages: number;
 };
 
+export type RoomLastLine = Pick<SavedRoomLine, "author" | "atMilliseconds" | "text">;
+
 export type RoomSummary = Pick<Room, "id" | "project" | "name"> & {
   readonly members: readonly number[];
   readonly lastMessage: number;
+  readonly lastLine: RoomLastLine | null;
   readonly lastCall: number;
   readonly openCalls: readonly OpenRoomCall[];
   readonly lastThreadMessage: number;

@@ -7,12 +7,13 @@ import { newsIn, turnAfter } from "../server/adapters/claude/steps.ts";
 import { readMigrations } from "../server/adapters/sqlite/migrations.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import type { TurnRead } from "../server/core/ports/background.ts";
+import { inOneLine } from "../server/core/ports/one-line.ts";
 import type { Terminal } from "../server/core/ports/terminals.ts";
 import { followBackground } from "../server/core/team/background.ts";
 import { turnOfBot } from "../server/core/team/bot-turn.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { labelsOf, workingSessions } from "../server/core/team/rules.ts";
-import { createSaid, inOneLine } from "../server/core/team/said.ts";
+import { createSaid } from "../server/core/team/said.ts";
 import { goOnText } from "../server/core/team/text.ts";
 import { claudeLine, type Line, text, time } from "./conversation-kinds.ts";
 import { createOldTeam, rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
@@ -270,6 +271,22 @@ test("a bot that opens in another conversation loses the mark, and in the same o
   add("two", { type: "progress" });
   const { lastMessage, unseenAnswer } = await open("two");
   assert.deepEqual([lastMessage?.text, unseenAnswer], ["answer", null]);
+});
+
+test("after a restart, a bot that goes on in the same conversation keeps the mark", async (context) => {
+  const { start, begin, add, reopen, clock } = await world(context);
+  const live = start();
+  await begin(live, "one");
+  add("one", reply("answer", 6));
+  // The position is saved too, so the new server doesn't read the answer again.
+  clock.now += 60_000;
+  await live.look();
+  const again = await reopen();
+  await again.look();
+  add("one", typed("more", 7));
+  await again.look();
+  const { lastMessage, unseenAnswer } = again.said.viewOf(1);
+  assert.deepEqual([lastMessage?.text, unseenAnswer?.entry], ["more", "reply-6/0"]);
 });
 
 test("a message that was lost stays lost after a restart, also when there was no answer", async (context) => {
