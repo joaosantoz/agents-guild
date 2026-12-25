@@ -34,7 +34,7 @@ export async function place(context: TestContext, { starters = [biscuit], migrat
     team.store.createBot({ project: 1, name, agent: "claude", folder: join(root, name), description: "", reusesFolder: false }, 1);
   });
   writeIn(path, "insert into session (bot, opened_ms) values (1, 1), (2, 1), (3, 1)");
-  starters.forEach((bot) => assert.equal(team.board.setStarter(bot, true, 1), "changed"));
+  starters.forEach((bot) => assert.equal(team.board.setStarter(bot, true, 1).kind, "changed"));
   const read = (number: number) => team.board.card(key(number)) ?? assert.fail(`no card ${number}`);
   const board = () => createBoard(team.board, () => clock.now);
   const ask = (number: number, request: CardRequest, caller = user) => assert.equal(board().change(caller, key(number), read(number).version, request).kind, "changed");
