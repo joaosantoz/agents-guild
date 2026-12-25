@@ -146,6 +146,10 @@ Before you send, the page says which bots will answer. Each one spends a turn. I
 
 Each message shows the calls it made. A turn that failed has a `Call again` button. When bots call each other too many times in a row, the next call isn't made, and its line has a button to make it.
 
+A bot can also write in its rooms by itself, with `team room write` in its terminal. It calls the bots whose `@name` it writes, and only you can call `@everyone`. A message without a name wakes nobody: each bot reads it the next time that it is called in the room. These calls count in the same limit. If the app can't tell which message began the turn of the bot, such as when you type in its terminal, the message enters the room without calling anyone, and you can make the call with the button.
+
+A bot learns this command from the `AGENTS.md` that the app writes when it creates the bot. The file of a bot that you already have doesn't change: tell it to run `room list` with the command that it already uses for messages.
+
 When a bot answers and leaves a command or a subagent running, its message says `In the background`, with the name of the oldest one and for how long. When that work leaves the list of the bot, or the page can't tell if it still runs, the message only says that a result, if there is one, is below or in the conversation. `Conversation` opens it. For Droid and Devin nothing appears.
 
 When that work ends, Claude Code can go on by itself and write the result. This text enters the room as a new message, which says `Continues its earlier answer` and quotes the first one. It can call other bots and ask you something, like any answer. If you or anyone else wrote to the bot in the same turn, the text stays only in the conversation, because it may be about that message. One answer can have up to 10 of these texts. The next ones are only in the conversation, and `Conversation` under the 10th opens it.

@@ -1,12 +1,14 @@
 import type { BoardStore } from "../ports/board.ts";
 import type { NoteStore } from "../ports/notes.ts";
 import type { Processes } from "../ports/processes.ts";
+import type { RoomStore } from "../ports/rooms.ts";
 import type { SessionStore } from "../ports/sessions.ts";
 import type { BotMessage, Store } from "../ports/store.ts";
 import type { Session, Terminals } from "../ports/terminals.ts";
 import { type BoardAction, type BoardAnswer, createBoardCommand } from "./board-command.ts";
 import { createBoard } from "./board.ts";
 import { createNoteCommand, type NoteAction, type NoteAnswer } from "./notes.ts";
+import { createRoomCommand, type RoomAction, type RoomAnswer } from "./room-command.ts";
 import type { TeamQueue } from "./team-queue.ts";
 import { problemWithText } from "./text.ts";
 import { waitText } from "./wait-text.ts";
@@ -17,7 +19,7 @@ type MessageAction =
   | { readonly kind: "list" }
   | { readonly kind: "cancel"; readonly message: number };
 
-export type Action = MessageAction | BoardAction | NoteAction;
+export type Action = MessageAction | BoardAction | NoteAction | RoomAction;
 
 export type Answer =
   | { readonly kind: "bots"; readonly bots: readonly { readonly name: string; readonly agent: string; readonly description: string; readonly isOn: boolean }[] }
@@ -25,7 +27,8 @@ export type Answer =
   | { readonly kind: "messages"; readonly messages: readonly BotMessage[] }
   | { readonly kind: "cancelled"; readonly bots: readonly string[] }
   | BoardAnswer
-  | NoteAnswer;
+  | NoteAnswer
+  | RoomAnswer;
 
 export type CommandParts = {
   readonly store: Pick<Store, "botsBeside" | "saveMessage" | "messagesOf" | "cancelMessage">;
@@ -34,6 +37,7 @@ export type CommandParts = {
   readonly processes: Processes;
   readonly board: BoardStore;
   readonly notes: NoteStore;
+  readonly rooms: Pick<RoomStore, "roomsOf" | "writeAsBot">;
   readonly now: () => number;
   readonly queue?: Pick<TeamQueue, "whyWaits"> & { readonly changed: () => void };
 };
@@ -45,9 +49,10 @@ const refused = (reason: string): Answer => ({ kind: "refused", reason });
 const notABot = refused("This command works only in the terminal of a bot of this team that is on.");
 const unknownCaller = refused("The server couldn't find out which bot is calling. Nothing was saved. Try again.");
 
-export function createTeamCommand({ store, sessions, terminals, processes, board, notes, now, queue }: CommandParts): TeamCommand {
+export function createTeamCommand({ store, sessions, terminals, processes, board, notes, rooms, now, queue }: CommandParts): TeamCommand {
   const onBoard = createBoardCommand(board, createBoard(board, now));
   const onNotes = createNoteCommand(notes, now);
+  const inRooms = createRoomCommand(rooms, now);
 
   async function programOf({ address, createdAtMilliseconds }: Session): Promise<number | null> {
     const terminal = address.machine === null ? await terminals.read(address) : null;
@@ -95,6 +100,7 @@ export function createTeamCommand({ store, sessions, terminals, processes, board
     if (action.kind === "list") return { kind: "messages", messages: store.messagesOf(session, listed).map((message) => ({ ...message, deliveries: withReasons(message.id, message.deliveries) })) };
     if (action.kind === "cancel") return cancel(session, action.message);
     if (action.kind === "listNotes" || action.kind === "addNote" || action.kind === "removeNote") return onNotes(session, action) ?? notABot;
+    if (action.kind === "listRooms" || action.kind === "writeInRoom") return inRooms(session, action) ?? notABot;
     return action.kind === "message" ? send(session, action.to, action.text) : (onBoard(session, action) ?? notABot);
   }
 

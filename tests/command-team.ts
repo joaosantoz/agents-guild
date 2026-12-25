@@ -35,9 +35,9 @@ export const addBots = (store: OpenTeam["store"], place: string) => {
 
 export const sessions = "insert into session (bot, opened_ms, address, terminal_created_ms) values (1, 1, 't1', 10), (2, 1, 't2', 20), (4, 1, 't4', 40)";
 
-export async function teamIn(context: TestContext, place = temporaryFolder(context), terminals?: Pick<Terminals, "read">): Promise<Team> {
+export async function teamIn(context: TestContext, place = temporaryFolder(context), terminals?: Pick<Terminals, "read">, rules = deliveryRules): Promise<Team> {
   const folder = join(place, "team");
-  const team = await openTeam({ rules: deliveryRules, folder, now: () => 1 });
+  const team = await openTeam({ rules, folder, now: () => 1 });
   const path = join(folder, "team.db");
   const programs = new Map<string, Program>();
   const log: string[] = [];
@@ -45,7 +45,7 @@ export async function teamIn(context: TestContext, place = temporaryFolder(conte
     const program = programs.get(formatAddress(address));
     return program ? terminalWith(address, program) : null;
   };
-  const command = createTeamCommand({ store: team.store, sessions: team.sessions, terminals: terminals ?? { read }, processes: createProcesses(), board: team.board, notes: team.notes, now: () => 5 });
+  const command = createTeamCommand({ store: team.store, sessions: team.sessions, terminals: terminals ?? { read }, processes: createProcesses(), board: team.board, notes: team.notes, rooms: team.rooms, now: () => 5 });
   const socket = await openCommandSocket({ folder, client, command, log: (line) => void log.push(line) });
   context.after(async () => {
     await socket.close().catch(() => undefined);
