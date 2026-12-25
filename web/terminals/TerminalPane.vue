@@ -72,7 +72,8 @@ onUnmounted(() => release());
       <p role="status" class="details">{{ texts[status] }}</p>
       <button v-if="status === 'detached'" type="button" @click="link?.reconnect()">Reconnect</button>
       <button v-if="status === 'finished' && next" type="button" class="next" :aria-label="`Go to new terminal of ${next.bot}`" @click="$emit('goOn', next.terminal)">Go to new terminal</button>
-      <button type="button" @click="$emit('close')">Close</button>
+      <slot />
+      <button type="button" :aria-label="`Close the panel of ${title}`" @click="$emit('close')">Close</button>
     </header>
     <div ref="screen" class="screen" />
     <p v-if="notSent" role="alert" class="notSent">

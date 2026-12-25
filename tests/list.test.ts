@@ -1,0 +1,164 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { InboxLineView } from "../contract/inbox.ts";
+import type { BotDoing, BotState, BotView, LastMessage } from "../contract/team.ts";
+import type { AgentRow } from "../web/agents/rows.ts";
+import type { Situation } from "../web/agents/situation.ts";
+import { standOf } from "../web/conversation/stand.ts";
+import { shownLines } from "../web/inbox/lines.ts";
+import { type Around, type BotRow, botRow, isBold, shortElapsed, spokenName } from "../web/list/bot-row.ts";
+import { colorOf } from "../web/list/color.ts";
+import { nextKey } from "../web/list/keys.ts";
+import { closesByItself, groupsOf, isStoredClosed, saveClosed, saveFolded, storedFolded } from "../web/list/order.ts";
+import { formChoices } from "../web/list/places.ts";
+import { steady } from "../web/list/steady.ts";
+import { dayText, hourText, whenText } from "../web/list/time.ts";
+import { memory } from "./memory-storage.ts";
+import { nothingSaid, noModel } from "./models.ts";
+
+const now = new Date(2026, 4, 6, 14, 32).getTime();
+const minute = 60_000;
+const bot = (changes: Partial<BotView> = {}): BotView => ({ id: 1, project: 1, name: "maple", agent: "claude", folder: "/t", description: "", state: { kind: "ready" }, address: "t1", background: { kind: "notKnown" }, model: noModel, ...nothingSaid, turn: { kind: "none" }, oldTerminal: null, ...changes });
+const agent = (situation: Situation, changes: Partial<AgentRow> = {}): AgentRow => ({ key: "t1 1", address: "t1", createdAtMilliseconds: 1, title: "maple", details: [], situation, text: situation, message: null, elapsed: "12 min", isReachable: true, isRemote: false, isTask: false, ...changes });
+const said = (author: LastMessage["author"] = { kind: "self" }, atMilliseconds = now - 20 * minute): LastMessage => ({ author, atMilliseconds, text: "The page is ready." });
+const work = { kind: "known", total: 1, works: [{ kind: "command", name: "npm test", startedAtMilliseconds: now - 3 * minute }], keys: [] } as const;
+const running = (doing: BotDoing | null) => ({ kind: "running", doing }) as const;
+
+const lines = (...views: readonly InboxLineView[]) => linesOf(bot(), ...views);
+
+function linesOf(own: BotView, ...views: readonly InboxLineView[]): Around["lines"] {
+  const team = { kind: "ready", id: "team", projects: [{ id: 1, name: "one", cardPrefix: "ONE" }], agents: [], bots: [own], leftOver: [], queue: { pause: null, bots: [] }, restores: [] } as const;
+  const shown = shownLines({ lines: views, areQuestionsKnown: true, botsWithNameOfUser: [] }, { team, rooms: [], now });
+  return views.flatMap((line, index) => (shown[index] ? [{ line, shown: shown[index] }] : []));
+}
+
+const row = (changes: Partial<BotView> = {}, around: Partial<Around> = {}): BotRow => botRow(bot(changes), { agent: agent("stopped"), lines: [], areAgentsLive: true, now, ...around });
+const parts = ({ text, mark, elapsed, when }: BotRow) => [text, mark, elapsed, when];
+const asks: InboxLineView = { kind: "asks", bot: 1, sinceMilliseconds: now - 4 * minute, call: 1, calls: 1, paragraph: "@zoe red or white?", place: { kind: "chat", delivery: 1 } };
+const open: InboxLineView = { kind: "question", bot: 1, sinceMilliseconds: now - 4 * minute, address: "t1", isKnown: true };
+
+test("a turn shows its step in words, for the time of the whole turn", () => {
+  const texts = (["thinking", "command", "reading", "editing", "searching", "web", "message", "tool", null] as const).map((doing) => row({ turn: running(doing) }, { agent: agent("working") }).text);
+  assert.deepEqual(texts, ["Thinking", "Running a command", "Reading", "Editing a file", "Searching", "Using the web", "Talking to a bot", "Using a tool", "Working"]);
+  assert.deepEqual(parts(row({ turn: running("command") }, { agent: agent("working") })), ["Running a command", null, "12 min", null]);
+  assert.equal(row({ turn: running("command") }, { agent: agent("stopped") }).elapsed, null);
+});
+
+test("a question wins over everything, with its text and since when it waits", () => {
+  const turn = { turn: running("command"), unseenAnswer: { entry: "a", atMilliseconds: now } };
+  assert.deepEqual(parts(row(turn, { lines: lines(asks) })), ["@zoe red or white?", "asks", "4 min", null]);
+  assert.deepEqual(parts(row({ state: { kind: "asking" } }, { lines: lines(open), agent: agent("needsYou", { message: "May I run npm test?" }) })), ["May I run npm test?", "asks", "4 min", null]);
+  assert.deepEqual(parts(row({ state: { kind: "asking" } }, { lines: lines(open) })), ["Answer in its terminal.", "asks", "4 min", null]);
+  assert.deepEqual(parts(row({}, { agent: agent("needsYou") })), ["Answer in its terminal.", "asks", "12 min", null]);
+  assert.equal(row({}, { lines: lines(asks) }).isStrong, true);
+});
+
+test("a problem shows its reason, also while the bot is off", () => {
+  const failed = { reason: "why", text: "text", delivery: 1, room: null, message: null };
+  assert.deepEqual(parts(row({ state: { kind: "stuck", problem: { kind: "folderMissing" } } })), ["Its folder isn't there anymore, or became a link.", "problem", null, null]);
+  assert.deepEqual(parts(row({ state: { kind: "notStarted" } })), ["Open its terminal to see why.", "problem", null, null]);
+  assert.deepEqual(parts(row({}, { lines: lines({ kind: "failed", bot: 1, sinceMilliseconds: now - minute, failures: [failed], lastFailureAtMilliseconds: null }) })), ["A message failed", "problem", "1 min", null]);
+  assert.deepEqual(parts(row({}, { lines: lines({ kind: "stopped", bot: 1, sinceMilliseconds: now - minute, inDoubt: [], interrupted: [failed], box: null, waiting: 0 }) })), ["Interrupted: why", "problem", "1 min", null]);
+  assert.deepEqual(parts(row({}, { agent: agent("error", { message: "No credit" }) })), ["No credit", "problem", "12 min", null]);
+  assert.deepEqual(parts(row({}, { agent: agent("didNotStart") })), ["Open its terminal to see why.", "problem", "12 min", null]);
+  const closed = { state: { kind: "off", reason: "terminal closed" } } as const;
+  const off = row(closed, { lines: linesOf(bot(closed), { kind: "off", bot: 1, sinceMilliseconds: now - minute, reason: "terminal closed" }) });
+  assert.deepEqual([off.text, off.mark, off.isOff], ["Its terminal was closed.", "problem", true]);
+});
+
+test("an answer not seen wins over the work in the background, and a turn wins over both and keeps the check", () => {
+  const unseen = { background: work, lastMessage: said(), unseenAnswer: { entry: "a", atMilliseconds: now - 20 * minute } };
+  assert.deepEqual(parts(row(unseen)), ["The page is ready.", "new", null, "14:12"]);
+  assert.deepEqual(parts(row({ ...unseen, turn: running(null) }, { agent: agent("working") })), ["Working", "new", "12 min", null]);
+  assert.deepEqual(parts(row({ background: work, lastMessage: said() })), ["In the background", null, "3 min", null]);
+});
+
+test("a stopped bot shows its last message with who wrote it, or only that it stopped", () => {
+  const written = (author: LastMessage["author"]) => row({ lastMessage: said(author) }).text;
+  assert.deepEqual([written({ kind: "self" }), written({ kind: "user" }), written({ kind: "bot", bot: 2, name: "pebble" })], ["The page is ready.", "You: The page is ready.", "pebble: The page is ready."]);
+  assert.deepEqual(parts(row()), ["Stopped", null, null, null]);
+  assert.equal(row({ lastMessage: said({ kind: "user" }, now - 24 * 60 * minute) }).when, "Yesterday");
+});
+
+test("a bot that changes, that is off or whose turn isn't known says it, and never that it stopped", () => {
+  const text = (state: BotState) => row({ state, lastMessage: said() }).text;
+  assert.deepEqual([text({ kind: "turningOff" }), text({ kind: "waiting" }), text({ kind: "removing" }), text({ kind: "starting" })], ["Turning off", "Turning on", "Being removed", "Starting"]);
+  assert.deepEqual([row({ state: { kind: "off", reason: null } }).text, row({ state: { kind: "off", reason: null } }).isOff], ["Off", true]);
+  assert.deepEqual([row({ turn: { kind: "notKnown" }, lastMessage: said() }).text, row({ turn: { kind: "notKnown" } }).state], ["Not known", "Not known"]);
+});
+
+test("without the server nothing says what a bot does now, and its last message stays", () => {
+  const lost = { areAgentsLive: false, agent: agent("working"), lines: lines(asks) };
+  assert.deepEqual(parts(row({ turn: running("command"), lastMessage: said() }, lost)), ["The page is ready.", null, null, "14:12"]);
+  assert.deepEqual([row({ turn: running("command") }, lost).state, row({ state: { kind: "off", reason: null } }, lost).text], ["Not known", "Off"]);
+});
+
+test("a row is bold only with a mark, and its name for a screen reader has the state", () => {
+  assert.deepEqual([isBold(row()), isBold(row({}, { lines: lines(asks) }))], [false, true]);
+  assert.equal(spokenName("maple", row({}, { lines: lines(asks) })), "maple, needs you");
+  assert.deepEqual([shortElapsed("under 1 min"), shortElapsed("4 min")], ["< 1 min", "4 min"]);
+});
+
+test("the line above the field has the state in words, with the time apart", () => {
+  const stand = (changes: Partial<BotView> = {}, around: Partial<Around> = {}) => {
+    const own = around.agent === undefined ? agent("stopped") : around.agent;
+    const { text, time, isWork, canTurnOn } = standOf(bot(changes), row(changes, around), own, now);
+    return [text, time, isWork, canTurnOn];
+  };
+  assert.deepEqual(stand({ turn: running("command") }, { agent: agent("working") }), ["Running a command", "12 min", false, false]);
+  assert.deepEqual(stand({}, { lines: lines(asks) }), ["maple needs you", "4 min", false, false]);
+  assert.deepEqual(stand({ lastMessage: said() }), ["Stopped", "12 min ago", false, false]);
+  assert.deepEqual(stand({ unseenAnswer: { entry: "a", atMilliseconds: now } }), ["Stopped", "12 min ago", false, false]);
+  assert.deepEqual(stand({ background: work }), ["In the background · npm test", "3 min", true, false]);
+  assert.deepEqual(stand({ state: { kind: "off", reason: null } }, { agent: null }), ["maple is off.", null, false, true]);
+});
+
+const steps = (text: string) => new Map([[1, text]]);
+
+test("the step of a turn changes at most once in a second, and the last one always arrives", () => {
+  const first = steady(new Map(), steps("Reading"), 1000);
+  const early = steady(first.shown, steps("Thinking"), 1400);
+  const late = steady(early.shown, steps("Searching"), 2000);
+  assert.deepEqual([first, early, late].map(({ shown, isPending }) => [shown.get(1)?.text, isPending]), [["Reading", false], ["Reading", true], ["Searching", false]]);
+  assert.equal(steady(late.shown, new Map(), 2100).shown.size, 0);
+});
+
+const at = (month: number, day: number, hour = 9, year = 2026) => new Date(year, month, day, hour, 5).getTime();
+
+test("the days are counted by the calendar", () => {
+  assert.deepEqual([at(4, 6, 0), at(4, 5, 23), at(4, 3), at(3, 29), at(3, 29, 9, 2025)].map((one) => dayText(one, now)), ["Today", "Yesterday", "Sunday", "Apr 29", "Apr 29, 2025"]);
+  assert.deepEqual([hourText(at(4, 6, 0)), whenText(at(4, 6), now), whenText(at(4, 5), now)], ["00:05", "09:05", "Yesterday"]);
+});
+
+test("the keys go from row to row and stop at the ends", () => {
+  const keys = ["inbox", "bot 1", "others"];
+  assert.deepEqual(["ArrowDown", "ArrowUp", "Home", "End", "Enter"].map((key) => nextKey(keys, "bot 1", key)), ["others", "inbox", "inbox", "others", null]);
+  assert.deepEqual([nextKey(keys, "inbox", "ArrowUp"), nextKey(keys, "others", "ArrowDown")], ["inbox", "others"]);
+});
+
+test("the list has the rooms and the bots of each project, also of an empty one, and what is folded stays so", () => {
+  const storage = memory();
+  const groups = groupsOf([{ id: 1, name: "one" }, { id: 2, name: "two" }], [], [bot({ id: 3 }), bot({ id: 1 })]);
+  assert.deepEqual(groups.map(({ project, bots }) => [project.name, bots.map(({ id }) => id)]), [["one", [3, 1]], ["two", []]]);
+  assert.deepEqual([...storedFolded(storage)], []);
+  saveFolded(new Set([2, 5]), storage);
+  assert.deepEqual([...storedFolded(storage)], [2, 5]);
+  assert.equal(isStoredClosed(storage), false);
+  saveClosed(true, storage);
+  assert.equal(isStoredClosed(storage), true);
+});
+
+const closes = (side: "profile" | "terminal" | null, ...widths: readonly number[]) => widths.map((width) => closesByItself(width, side));
+
+test("the list closes by itself when three parts don't fit", () => {
+  assert.deepEqual(closes("terminal", 1101, 1100), [false, true]);
+  assert.deepEqual(closes("profile", 1041, 1040), [false, true]);
+  assert.deepEqual(closes(null, 761, 760), [false, true]);
+});
+
+const kinds = (...given: readonly [boolean, boolean]) => formChoices(...given).map(({ id }) => id);
+
+test("a bot keeps its color, and the menu offers only what can be created", () => {
+  assert.deepEqual([colorOf(1), colorOf(7), colorOf(8)], ["var(--bot-1)", "var(--bot-7)", "var(--bot-1)"]);
+  assert.deepEqual([kinds(true, true), kinds(true, false), kinds(false, false)], [["bot", "room", "project", "task"], ["project", "task"], ["task"]]);
+});

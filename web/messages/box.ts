@@ -27,7 +27,7 @@ const noBoxTexts: Readonly<Record<NonNullable<AgentView["noMessageBoxBecause"]>,
 export function noBoxText({ address, noMessageBoxBecause }: AgentView, bots: readonly Pick<BotView, "name" | "address">[]): string {
   if (noMessageBoxBecause === null) return "";
   const bot = noMessageBoxBecause === "ownedByAnotherServer" ? bots.find((one) => one.address === address) : undefined;
-  return bot ? `No message box: this is the terminal of ${bot.name}, a bot of this team. Use Write to send it a message.` : noBoxTexts[noMessageBoxBecause];
+  return bot ? `No message box: this is the terminal of ${bot.name}, a bot of this team. Write to it in its conversation.` : noBoxTexts[noMessageBoxBecause];
 }
 
 export const heldTexts: Readonly<Record<NonNullable<AgentView["heldBecause"]>, string>> = {

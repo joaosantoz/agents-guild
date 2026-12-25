@@ -1,12 +1,40 @@
 import type { Target } from "./target.ts";
 
 export type SavedText = { readonly text: string; readonly note: string };
-export type OpenConversation = { readonly opening: number; readonly bot: number; readonly target: Target | null; readonly saved: SavedText | null };
-export type OpenConversations = ReadonlyMap<number, OpenConversation>;
+type ChosenBot = { readonly kind: "bot"; readonly id: number; readonly target: Target | null; readonly saved: SavedText | null; readonly isToWrite: boolean };
+type ChosenRoom = { readonly kind: "room"; readonly id: number; readonly message: number | null; readonly isToWrite: boolean };
+export type Opened = (ChosenBot | ChosenRoom) & { readonly opening: number };
+export type OpenedBotConversation = Extract<Opened, { readonly kind: "bot" }>;
+export type OpenedRoom = Extract<Opened, { readonly kind: "room" }>;
 
-// The opening stays the same while the conversation of the project is open, and a closed one begins again.
-export function withOpen(open: OpenConversations, project: number, next: OpenConversation): OpenConversations {
-  return new Map([...open, [project, { ...next, opening: open.get(project)?.opening ?? next.opening }]]);
+type Known = { readonly projects: readonly { readonly id: number }[]; readonly bots: readonly { readonly id: number; readonly project: number }[]; readonly rooms: readonly { readonly id: number; readonly project: number }[] };
+type Named = Pick<Opened, "kind" | "id">;
+
+const keyOf = (team: string) => `agents-guild.open.${team}`;
+
+const isSame = (one: Named | null, other: Named | null): boolean => one?.kind === other?.kind && one?.id === other?.id;
+
+// The opening counts the changes from one conversation to another, so the same one opened twice keeps what it shows.
+export function openedAgain(before: Opened | null, next: ChosenBot | ChosenRoom): Opened {
+  return { ...next, opening: (before?.opening ?? 0) + (isSame(before, next) ? 0 : 1) };
 }
 
-export const withoutOpen = (open: OpenConversations, project: number): OpenConversations => new Map([...open].filter(([id]) => id !== project));
+export function saveOpened(team: string, { kind, id }: Named, storage: Pick<Storage, "setItem">): void {
+  storage.setItem(keyOf(team), `${kind} ${id}`);
+}
+
+export function savedOpened(team: string, storage: Pick<Storage, "getItem">): Named | null {
+  const [, kind, id] = /^(bot|room) (\d+)$/.exec(storage.getItem(keyOf(team)) ?? "") ?? [];
+  return kind === "bot" || kind === "room" ? { kind, id: Number(id) } : null;
+}
+
+export const existsIn = ({ bots, rooms }: Known, named: Named | null): boolean => (named?.kind === "room" ? rooms : bots).some(({ id }) => id === named?.id);
+
+// The first conversation in the order of the list: rooms before bots, in each project.
+export function firstOf({ projects, bots, rooms }: Known): Named | null {
+  const [first] = projects.flatMap(({ id: project }) => [
+    ...rooms.filter((room) => room.project === project).map(({ id }) => ({ kind: "room" as const, id })),
+    ...bots.filter((bot) => bot.project === project).map(({ id }) => ({ kind: "bot" as const, id })),
+  ]);
+  return first ?? null;
+}

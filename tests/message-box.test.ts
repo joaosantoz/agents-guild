@@ -197,7 +197,7 @@ test("a page that closes while it sends leaves the text in doubt", () => {
 test("the terminal of a bot of this team says so, and one of another server keeps its text", () => {
   const labeled = { ...agent, noMessageBoxBecause: "ownedByAnotherServer" as const };
   const bots = [{ name: "juniper", address: null }, { name: "walter", address: "vm/t1" }];
-  assert.equal(noBoxText(labeled, bots), "No message box: this is the terminal of walter, a bot of this team. Use Write to send it a message.");
+  assert.equal(noBoxText(labeled, bots), "No message box: this is the terminal of walter, a bot of this team. Write to it in its conversation.");
   assert.equal(noBoxText({ ...labeled, address: "vm/t2" }, bots), "No message box: another server owns this terminal.");
   assert.equal(noBoxText({ ...labeled, noMessageBoxBecause: "unreachable" }, bots), "No message box: the workspace isn't connected.");
   assert.equal(noBoxText(agent, bots), "");

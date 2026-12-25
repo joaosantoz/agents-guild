@@ -2,51 +2,80 @@
 import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 import type { CardLabel } from "../../contract/board.ts";
 import type { ShownQuote } from "../../contract/quotes.ts";
-import type { TeamState, TeamView } from "../../contract/team.ts";
-import MentionText from "../board/MentionText.vue";
+import type { BotView, TeamView } from "../../contract/team.ts";
+import type { AgentRow } from "../agents/rows.ts";
 import { useCardLabels } from "../board/useCardLabels.ts";
 import type { Ask } from "../connection.ts";
 import { followEnd } from "../following.ts";
-import QuotedMessage from "../QuotedMessage.vue";
 import { holdPlace } from "../holding.ts";
-import { isWriting } from "../last-choice.ts";
-import { replyInConversation } from "../reply.ts";
+import type { BotRow } from "../list/bot-row.ts";
+import { colorOf } from "../list/color.ts";
 import { useActive } from "../projects/active.ts";
-import { closeConversation, showConversationOf } from "./chosen.ts";
+import { replyInConversation } from "../reply.ts";
+import type { SuggestedProject } from "../suggestions/model.ts";
+import { useTeamActions } from "../team/actions.ts";
+import LetterForm from "../team/LetterForm.vue";
+import { changeBot } from "../team/requests.ts";
+import ConversationEntries from "./ConversationEntries.vue";
 import { createConversationModel } from "./model.ts";
+import type { OpenedBotConversation } from "./open.ts";
+import ProblemBox from "./ProblemBox.vue";
 import { conversationRequests } from "./requests.ts";
-import BackgroundWork from "./BackgroundWork.vue";
-import type { OpenConversation } from "./open.ts";
 import { moveAfter } from "./scroll.ts";
+import { createSeen } from "./seen.ts";
+import { standOf } from "./stand.ts";
+import StandLine from "./StandLine.vue";
 import { entryOf, type Target } from "./target.ts";
-import { emptyText, shownOf } from "./text.ts";
+import { emptyText, linesOf, type Said, shownOf } from "./text.ts";
+import { partedBy } from "./waiting.ts";
+import WaitingMessages from "./WaitingMessages.vue";
 
-const { team, project, chosen, areAgentsLive, mark, ask } = defineProps<{ readonly project: number; readonly chosen: OpenConversation; readonly team: NonNullable<TeamState>; readonly areAgentsLive: boolean; readonly mark: string | null; readonly ask: Ask }>();
-const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [bot: number, quote: ShownQuote] }>();
+const { team, bot, project, chosen, row, agent, areAgentsLive, isConnected, now, noon, mark, ask } = defineProps<{ readonly team: TeamView; readonly bot: BotView; readonly project: SuggestedProject; readonly chosen: OpenedBotConversation; readonly row: BotRow; readonly agent: AgentRow | null; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly now: number; readonly noon: number; readonly mark: string | null; readonly ask: Ask }>();
+const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [bot: number, quote: ShownQuote]; openTerminal: [row: AgentRow]; showWork: [] }>();
 
 const millisecondsBetweenReads = 2000;
 const nearTheStart = 200;
-const aboveFound = 12;
+const aboveFound = 84;
 
 const model = createConversationModel(conversationRequests(ask), shallowRef);
 const conversation = computed(() => model.conversation.value);
-const known = computed<TeamView | null>((previous) => (team.kind === "ready" ? team : (previous ?? null)));
-const bots = computed(() => (known.value?.bots ?? []).filter((bot) => bot.project === project));
-const own = computed(() => bots.value.find(({ id }) => id === conversation.value?.bot));
-const botName = computed(() => bots.value.find(({ id }) => id === conversation.value?.bot)?.name ?? "A removed bot");
-const canWrite = computed(() => bots.value.some(({ id }) => id === conversation.value?.bot));
-const entries = computed(() => shownOf(conversation.value?.entries ?? [], botName.value));
-const prefixes = computed(() => (known.value?.projects ?? []).map(({ cardPrefix }) => cardPrefix));
+const queue = computed(() => team.queue.bots.find((one) => one.bot === bot.id) ?? null);
+// The state arrives many times a second, and most of the times this queue is the same.
+const queueKey = computed(() => JSON.stringify(queue.value));
+const parted = computed(() => partedBy(conversation.value?.entries ?? [], queueKey.value ? queue.value : null));
+const entries = computed(() => shownOf(parted.value.entries, bot.name));
+const firstNew = ref<string | null>(null);
+const lines = computed(() => linesOf(entries.value, firstNew.value, noon));
+const prefixText = computed(() => team.projects.map(({ cardPrefix }) => cardPrefix).join("\n"));
+const prefixes = computed(() => prefixText.value.split("\n"));
 const labels = useCardLabels(ask, () => entries.value.flatMap((entry) => (entry.kind === "steps" ? [] : [entry.text])), () => prefixes.value, () => mark);
-const empty = computed(() => conversation.value && emptyText(conversation.value));
+const empty = computed(() => conversation.value && !parted.value.waiting.length && emptyText(conversation.value));
+const isReady = computed(() => conversation.value?.isLoaded && !entries.value.length && !parted.value.waiting.length && !conversation.value.problem && conversation.value.older === null);
+const stand = computed(() => standOf(bot, row, agent, now));
 const area = useTemplateRef("area");
+const letter = useTemplateRef("letter");
 const { hasNewBelow, isAtEnd, toEnd, measure, placed } = followEnd(area);
 const found = ref<string | null>(null);
 const isMissing = ref(false);
+const { send } = useTeamActions();
 
 async function scrolled(): Promise<void> {
   measure();
   if (area.value?.clientHeight && area.value.scrollTop < nearTheStart) await model.readOlder();
+}
+
+function scrollTo(selector: string): void {
+  const element = area.value;
+  const entry = element?.querySelector<HTMLElement>(selector);
+  if (!element || !entry) return;
+  element.scrollTop += entry.getBoundingClientRect().top - element.getBoundingClientRect().top - aboveFound;
+  placed();
+}
+
+// It opens at the end, or at the first answer not seen when this one begins above the window.
+function toFirstNew(): void {
+  const line = area.value?.querySelector(".newLine");
+  if (line && area.value && line.getBoundingClientRect().top < area.value.getBoundingClientRect().top + aboveFound) scrollTo(".newLine");
 }
 
 watch(
@@ -59,11 +88,12 @@ watch(
     if (move === "end") toEnd();
     else if (move === "keepLine" && element) element.scrollTop = element.scrollHeight - fromTheEnd;
     else if (move === "offer") hasNewBelow.value = true;
+    if (next?.isLoaded && !previous?.isLoaded && !chosen.target) toFirstNew();
   },
 );
 
-// A label is longer than its key, so the entries grow when the labels arrive.
-watch(labels, async () => {
+// A label is longer than its key, and the messages that wait change with their state, so what is above and below grows.
+watch([labels, () => parted.value.waiting, () => row.state], async () => {
   if (area.value) await holdPlace(area.value, isAtEnd(), toEnd, () => nextTick());
 });
 
@@ -73,73 +103,82 @@ async function goTo(target: Target): Promise<void> {
   isMissing.value = !isThere;
   found.value = entryOf(conversation.value?.entries ?? [], target);
   await nextTick();
-  const element = area.value;
-  const entry = element?.querySelector<HTMLElement>(".entry.found");
-  if (!element || !entry) return;
-  if (chosen.saved && !isWriting(document.activeElement)) element.focus({ preventScroll: true });
-  element.scrollTop += entry.getBoundingClientRect().top - element.getBoundingClientRect().top - aboveFound;
-  placed();
+  scrollTo(".entry.found");
 }
 
-const section = useTemplateRef("section");
+const isActive = useActive();
+const isVisible = ref(document.visibilityState === "visible");
+const look = () => (isVisible.value = document.visibilityState === "visible");
+document.addEventListener("visibilitychange", look);
+const isLooking = computed(() => isActive.value && isVisible.value);
+
+watch(
+  () => chosen.opening,
+  () => (firstNew.value = bot.unseenAnswer?.entry ?? null),
+  { immediate: true },
+);
 watch(
   () => chosen,
-  async ({ bot, target, saved }) => {
+  async ({ target, saved, isToWrite }) => {
     found.value = null;
     isMissing.value = !target && saved !== null;
-    void model.show(bot);
+    void model.show(bot.id);
     if (target) void goTo(target);
     await nextTick();
-    section.value?.scrollIntoView({ block: "start" });
+    if (isToWrite) letter.value?.focus();
   },
   { immediate: true },
 );
-const isActive = useActive();
+
+const see = createSeen(ask, bot.id);
+watch(
+  () => [bot.unseenAnswer?.atMilliseconds, isLooking.value, conversation.value?.entries] as const,
+  () => {
+    const answer = bot.unseenAnswer;
+    if (answer && !isLooking.value) firstNew.value ??= answer.entry;
+    void see(answer, { isLooking: isLooking.value, hasEntry: (id) => conversation.value?.entries.some((entry) => entry.id === id) ?? false });
+  },
+  { immediate: true },
+);
+
 const timer = setInterval(() => {
-  if (isActive.value && document.visibilityState === "visible") void model.poll();
+  if (isLooking.value) void model.poll();
 }, millisecondsBetweenReads);
-onUnmounted(() => clearInterval(timer));
+onUnmounted(() => {
+  clearInterval(timer);
+  document.removeEventListener("visibilitychange", look);
+});
+
+const reply = ({ message, from, text }: Said) => message !== null && replyInConversation(bot.id, { message, from, text });
+const openQuote = (quote: ShownQuote) => emit("openQuote", bot.id, quote);
+const openCard = (label: CardLabel) => emit("openCard", label);
 </script>
 
 <template>
-  <section v-if="conversation" ref="section" class="conversation" aria-labelledby="conversation-title">
-    <header>
-      <h2 id="conversation-title">Conversation</h2>
-      <div class="tools">
-        <select :value="conversation.bot" aria-label="Bot" @change="showConversationOf({ id: Number(($event.target as HTMLSelectElement).value), project })">
-          <option v-for="{ id, name } in bots" :key="id" :value="id">{{ name }}</option>
-        </select>
-        <button type="button" @click="closeConversation(project)">Close</button>
+  <section v-if="conversation" class="conversation" aria-label="Conversation" :style="{ '--bot': colorOf(bot.id) }">
+    <div ref="area" class="entries" tabindex="0" role="log" aria-live="off" :aria-label="`Conversation of ${bot.name}`" @scroll.passive="scrolled" @toggle.capture="measure">
+      <div class="talk">
+        <button v-if="conversation.older !== null" type="button" class="link atStart" @click="model.readOlder()">Show what came before</button>
+        <p v-if="conversation.startedAgain" class="notice">The conversation was replaced or cut. This is what it has now.</p>
+        <div v-if="!conversation.isLoaded" class="bones"><p class="hidden" role="status">{{ empty }}</p><span /><span /><span /></div>
+        <div v-else-if="isReady" class="blank"><p class="title">{{ bot.name }} is ready</p><p>Say what you want done.</p></div>
+        <p v-else-if="empty" class="empty">{{ empty }}</p>
+        <ConversationEntries :lines="lines" :found="found" :can-write="true" :prefixes="prefixes" :labels="labels" @open-card="openCard" @open-quote="openQuote" @reply="reply" />
+        <p v-if="conversation.problem" class="problem" role="alert">{{ conversation.problem }}</p>
+        <div v-if="isMissing && chosen.saved" class="notice" role="status">
+          <p>This message isn't in the part of the conversation that the page read. This is the text that the app saved:</p>
+          <p class="text savedText">{{ chosen.saved.text }}</p>
+          <p v-if="chosen.saved.note" class="details">{{ chosen.saved.note }}</p>
+        </div>
+        <p v-else-if="isMissing" class="notice" role="status">This message isn't in the recent part of the conversation. Scroll up to look for it.</p>
+        <ProblemBox :bot="bot" :rows="rows" :are-agents-live="areAgentsLive" @open-terminal="(own) => emit('openTerminal', own)" />
+        <WaitingMessages v-if="queue" :queue="queue" :waiting="parted.waiting" :bot="bot" :now="noon" :ask="ask" />
       </div>
-    </header>
-    <p v-if="conversation.problem" class="problem" role="alert">{{ conversation.problem }}</p>
-    <p v-if="conversation.startedAgain" class="notice">The conversation was replaced or cut. This is what it has now.</p>
-    <div v-if="isMissing && chosen.saved" class="notice" role="status">
-      <p>This message isn't in the part of the conversation that the page read. This is the text that the app saved:</p>
-      <p class="text savedText">{{ chosen.saved.text }}</p>
-      <p v-if="chosen.saved.note" class="details">{{ chosen.saved.note }}</p>
     </div>
-    <p v-else-if="isMissing" class="notice" role="status">This message isn't in the recent part of the conversation. Scroll up to look for it.</p>
-    <div ref="area" class="entries" tabindex="0" :aria-label="`Conversation of ${botName}`" @scroll.passive="scrolled" @toggle.capture="measure">
-      <button v-if="conversation.older !== null" type="button" class="link" @click="model.readOlder()">Show what came before</button>
-      <p v-if="empty" class="empty">{{ empty }}</p>
-      <template v-for="entry in entries" :key="entry.id">
-        <details v-if="entry.kind === 'steps'" class="entry steps">
-          <summary>{{ entry.titles.length === 1 ? "1 step" : `${entry.titles.length} steps` }}</summary>
-          <ul>
-            <li v-for="step in entry.titles" :key="step.id" class="text">{{ step.title }}</li>
-          </ul>
-        </details>
-        <article v-else :class="['entry', { reply: entry.isReply, found: entry.id === found }]">
-          <p v-if="entry.from" class="details">{{ entry.from }} · {{ new Date(entry.atMilliseconds).toLocaleString() }}<template v-if="entry.state"> · {{ entry.state }}</template></p>
-          <QuotedMessage v-if="entry.quote" :quote="entry.quote" @open="(quote) => conversation && emit('openQuote', conversation.bot, quote)" />
-          <p class="text"><MentionText :text="entry.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></p>
-          <p v-if="entry.cut" class="details">{{ entry.cut }}</p>
-          <button v-if="canWrite && entry.message !== null" type="button" class="link" :aria-label="`Reply to ${entry.from}`" @click="replyInConversation(conversation.bot, { message: entry.message, from: entry.from, text: entry.text })">Reply</button>
-        </article>
-      </template>
+    <div class="foot">
+      <button v-if="hasNewBelow" type="button" class="newBelow" @click="toEnd">New text below</button>
+      <StandLine :bot="bot" :stand="stand" :mark="row.mark === 'new' ? null : row.mark" @turn-on="send(`bot ${bot.id}`, () => changeBot(ask, bot.id, 'start'))" @show-work="emit('showWork')" />
+      <LetterForm ref="letter" :key="team.id" :team="team.id" :bot="bot" :project="project" :ask="ask" :is-connected="isConnected" />
     </div>
-    <button v-if="hasNewBelow" type="button" @click="toEnd">New text below</button>
-    <BackgroundWork v-if="own" :key="own.id" :bot="own" :are-agents-live="areAgentsLive" />
   </section>
 </template>

@@ -120,9 +120,19 @@ export const inbox = (page: Page) => page.getByRole("region", { name: /^Inbox/ }
 export const conversationOf = (page: Page, bot: string) => page.getByLabel(`Conversation of ${bot}`, { exact: true });
 export const messagesOf = (page: Page, room: string) => page.getByLabel(`Messages of ${room}`, { exact: true });
 
+const rowOf = (page: Page, name: string) => page.getByRole("navigation", { name: "Conversations" }).getByRole("button", { name: new RegExp(`^${name}(,| |$)`) });
+
+// Pressing the row of the page that is open closes that page, so an open Inbox is only read.
+export async function openInbox(page: Page): Promise<void> {
+  if (!(await inbox(page).isVisible())) await rowOf(page, "Inbox").click();
+}
+
+export const openRow = (page: Page, name: string) => rowOf(page, name).click();
+export const row = rowOf;
+
 export async function writeTo(page: Page, bot: string, text: string): Promise<void> {
   const letter = page.getByRole("form", { name: `Message to ${bot}` });
-  if (!(await letter.isVisible())) await page.getByRole("button", { name: `Write to ${bot}` }).click();
+  if (!(await letter.isVisible())) await openRow(page, bot);
   await letter.getByRole("textbox").fill(text);
   await letter.getByRole("button", { name: "Send", exact: true }).click();
 }

@@ -6,22 +6,21 @@ import type { BotView } from "../../contract/team.ts";
 import MentionText from "../board/MentionText.vue";
 import { useCardLabels } from "../board/useCardLabels.ts";
 import type { Ask } from "../connection.ts";
+import type { OpenedRoom } from "../conversation/open.ts";
 import { followEnd } from "../following.ts";
 import { holdPlace } from "../holding.ts";
-import { isWriting } from "../last-choice.ts";
 import { quotedOf } from "../quote.ts";
 import QuotedMessage from "../QuotedMessage.vue";
 import type { SuggestedProject } from "../suggestions/model.ts";
-import ConfirmDialog from "../team/ConfirmDialog.vue";
 import { createRoomModel, type Finding } from "./model.ts";
 import type { RoomRequests, Sent } from "./requests.ts";
 import { leftWorkOf } from "./left-work.ts";
 import LeftWorkLine from "./LeftWorkLine.vue";
 import RoomComposer from "./RoomComposer.vue";
 import { moveAfter } from "./scroll.ts";
-import { alreadyCalledText, authorName, callLine, detailsOf, notFoundText, removeText, roomNotice, turnLine } from "./text.ts";
+import { alreadyCalledText, authorName, callLine, detailsOf, notFoundText, roomNotice, turnLine } from "./text.ts";
 
-const { team, room, bots, areAgentsLive, requests, wanted, prefixes, mark: boardMark, project, ask } = defineProps<{ readonly team: string; readonly room: RoomView; readonly wanted: { readonly message: number } | null; readonly bots: readonly BotView[]; readonly areAgentsLive: boolean; readonly requests: RoomRequests; readonly prefixes: readonly string[]; readonly mark: string | null; readonly project: SuggestedProject; readonly ask: Ask }>();
+const { team, room, chosen, isConnected, bots, areAgentsLive, requests, prefixes, mark: boardMark, project, ask } = defineProps<{ readonly team: string; readonly chosen: OpenedRoom; readonly isConnected: boolean; readonly room: RoomView; readonly bots: readonly BotView[]; readonly areAgentsLive: boolean; readonly requests: RoomRequests; readonly prefixes: readonly string[]; readonly mark: string | null; readonly project: SuggestedProject; readonly ask: Ask }>();
 const emit = defineEmits<{ openCard: [label: CardLabel]; openMessage: [message: number]; openConversation: [bot: number] }>();
 
 const nearTheStart = 200;
@@ -31,7 +30,6 @@ const model = createRoomModel(requests.messages, shallowRef);
 const history = computed(() => model.history.value);
 const messages = computed(() => history.value?.messages ?? []);
 const labels = useCardLabels(ask, () => messages.value.map(({ text }) => text), () => prefixes, () => boardMark);
-const projectBots = computed(() => bots.filter((bot) => bot.project === room.project));
 const nameOf = (bot: number) => bots.find(({ id }) => id === bot)?.name ?? "A removed bot";
 const isOff = (bot: number) => bots.find(({ id }) => id === bot)?.state.kind === "off";
 const leftWork = computed(() => new Map(messages.value.flatMap((message) => {
@@ -45,8 +43,6 @@ const notice = computed(() => roomNotice(room.members, isOff));
 const alreadyCalled = shallowRef<{ readonly bot: number; readonly name: string } | null>(null);
 const answer = computed(() => alreadyCalled.value && alreadyCalledText(messages.value, alreadyCalled.value.bot, alreadyCalled.value.name));
 const problem = ref("");
-const name = ref<string | null>(null);
-const isRemoving = ref(false);
 const composer = useTemplateRef("composer");
 const found = ref<number | null>(null);
 const finding = ref<Finding | null>(null);
@@ -75,23 +71,6 @@ async function call(message: RoomMessageView, { bot, name: called, delivery }: R
   const result = await done(delivery === null ? requests.callOverLimit(message.id, bot) : requests.callAgain(delivery));
   if (result?.kind === "alreadyCalled") alreadyCalled.value = { bot, name: called };
   await model.refresh([...room.openCalls, { message: message.id }]);
-}
-
-async function rename(): Promise<void> {
-  if (name.value === null) return;
-  if ((await done(requests.rename(room.id, name.value))) === null && problem.value) return;
-  name.value = null;
-}
-
-async function remove(): Promise<void> {
-  isRemoving.value = false;
-  await done(requests.remove(room.id));
-}
-
-async function toggle(bot: number, box: HTMLInputElement): Promise<void> {
-  const isMember = box.checked;
-  await done(isMember ? requests.addMember(room.id, bot) : requests.removeMember(room.id, bot));
-  if (problem.value) box.checked = !isMember;
 }
 
 watch(
@@ -127,75 +106,60 @@ watch([lines, messages], async ([, next], [, previous]) => {
   if (area.value && next === previous) await holdPlace(area.value, isAtEnd(), toEnd, () => nextTick());
 });
 
-async function goTo(target: { readonly message: number }): Promise<void> {
+async function goTo(opened: OpenedRoom, target: number): Promise<void> {
   finding.value = null;
   found.value = null;
-  const next = await model.find(room.id, target.message);
-  if (wanted !== target) return;
+  const next = await model.find(room.id, target);
+  if (chosen !== opened) return;
   finding.value = next;
-  found.value = next === "shown" ? target.message : null;
+  found.value = next === "shown" ? target : null;
   await nextTick();
   await nextTick();
   const entry = area.value?.querySelector(".entry.found");
   entry?.scrollIntoView({ block: "center" });
   if (entry) placed();
-  if (!isWriting(document.activeElement)) area.value?.focus({ preventScroll: true });
 }
 
 watch(
-  () => wanted,
-  (target) => {
-    if (target) void goTo(target);
+  () => chosen,
+  async (opened) => {
+    if (opened.message !== null) void goTo(opened, opened.message);
+    await nextTick();
+    if (opened.isToWrite) composer.value?.focus();
   },
   { immediate: true },
 );
 </script>
 
 <template>
-  <div class="roomPanel">
-    <header>
-      <form v-if="name !== null" class="tools" @submit.prevent="rename">
-        <input v-model="name" aria-label="Name of the room" required maxlength="50" />
-        <button type="submit">Save</button>
-        <button type="button" @click="name = null">Cancel</button>
-      </form>
-      <h3 v-else>{{ room.name }}</h3>
-      <div class="tools">
-        <button type="button" @click="name = room.name">Rename</button>
-        <button type="button" @click="isRemoving = true">Remove…</button>
-      </div>
-    </header>
-    <details>
-      <summary>{{ room.members.length === 1 ? "1 bot" : `${room.members.length} bots` }}</summary>
-      <label v-for="bot in projectBots" :key="bot.id" class="member">
-        <input type="checkbox" :checked="room.members.includes(bot.id)" @change="toggle(bot.id, $event.target as HTMLInputElement)" />
-        {{ bot.name }}{{ isOff(bot.id) ? " (off)" : "" }}
-      </label>
-    </details>
-    <p v-if="notice" class="notice">{{ notice }}</p>
-    <p v-if="problem || history?.problem" class="problem" role="alert">{{ problem || history?.problem }}</p>
-    <p v-if="answer" class="details" role="status">{{ answer }}</p>
-    <p v-if="notFound" class="notice" role="status">{{ notFound }}</p>
+  <section class="roomPanel conversation" :aria-label="`Room ${room.name}`">
     <div ref="area" class="entries" tabindex="0" :aria-label="`Messages of ${room.name}`" @scroll.passive="scrolled">
-      <button v-if="history?.hasOlder" type="button" class="link" @click="model.readOlder()">Show what came before</button>
-      <p v-if="!history?.isLoaded" class="empty">Reading the room…</p>
-      <p v-else-if="!messages.length" class="empty">No messages in this room.</p>
-      <article v-for="message in messages" :key="message.id" :class="['entry', { reply: message.author.kind === 'bot', found: message.id === found }]">
-        <p class="details">{{ detailsOf(message, new Date(message.atMilliseconds).toLocaleString()) }}</p>
-        <QuotedMessage v-if="message.quote" :quote="message.quote" @open="(quote) => emit('openMessage', quote.message)" />
-        <p class="text"><MentionText :text="message.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></p>
-        <LeftWorkLine v-if="leftWork.has(message.id)" :left="leftWork.get(message.id)!" @open="(bot) => emit('openConversation', bot)" />
-        <button type="button" class="link" :aria-label="`Reply to ${authorName(message)}`" @click="composer?.reply(quotedOf({ message: message.id, from: authorName(message), text: message.text }))">Reply</button>
-        <p v-for="called in message.calls" :key="`${called.bot} ${called.delivery}`" class="details">
-          {{ callLine(called).text }}
-          <button v-if="callLine(called).action" type="button" class="link" @click="call(message, called)">{{ callLine(called).action === "call" ? `Call ${called.name}` : "Call again" }}</button>
-        </p>
-      </article>
+      <div class="talk">
+        <button v-if="history?.hasOlder" type="button" class="link" @click="model.readOlder()">Show what came before</button>
+        <p v-if="!history?.isLoaded" class="empty">Reading the room…</p>
+        <p v-else-if="!messages.length" class="empty">No messages in this room.</p>
+        <article v-for="message in messages" :key="message.id" :class="['entry', { reply: message.author.kind === 'bot', found: message.id === found }]">
+          <p class="details">{{ detailsOf(message, new Date(message.atMilliseconds).toLocaleString()) }}</p>
+          <QuotedMessage v-if="message.quote" :quote="message.quote" @open="(quote) => emit('openMessage', quote.message)" />
+          <p class="text"><MentionText :text="message.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></p>
+          <LeftWorkLine v-if="leftWork.has(message.id)" :left="leftWork.get(message.id)!" @open="(bot) => emit('openConversation', bot)" />
+          <button type="button" class="link" :aria-label="`Reply to ${authorName(message)}`" @click="composer?.reply(quotedOf({ message: message.id, from: authorName(message), text: message.text }))">Reply</button>
+          <p v-for="called in message.calls" :key="`${called.bot} ${called.delivery}`" class="details">
+            {{ callLine(called).text }}
+            <button v-if="callLine(called).action" type="button" class="link" @click="call(message, called)">{{ callLine(called).action === "call" ? `Call ${called.name}` : "Call again" }}</button>
+          </p>
+        </article>
+      </div>
     </div>
-    <button v-if="history?.hasNewer" type="button" @click="model.showNewest()">Show the newest messages</button>
-    <button v-else-if="hasNewBelow" type="button" @click="toEnd">New text below</button>
-    <p v-for="turn in room.turns" :key="`${turn.bot} ${turn.message}`" class="details">{{ turnLine(turn, nameOf) }}</p>
-    <RoomComposer ref="composer" :team="team" :room="room.id" :project="project" :ask="ask" :members="members" :name-of="nameOf" :is-off="isOff" :requests="requests" @sent="history?.hasNewer ? model.showNewest() : model.refresh(room.openCalls)" />
-    <ConfirmDialog v-if="isRemoving" :title="`Remove ${room.name}?`" :warning="removeText(room)" text="The bots of the room stay in the team." action="Remove" back="Keep it" :refusal="null" :is-sending="false" @confirm="remove" @close="isRemoving = false" />
-  </div>
+    <div class="foot">
+      <button v-if="history?.hasNewer" type="button" class="newBelow" @click="model.showNewest()">Show the newest messages</button>
+      <button v-else-if="hasNewBelow" type="button" class="newBelow" @click="toEnd">New text below</button>
+      <p v-if="notice" class="notice">{{ notice }}</p>
+      <p v-if="problem || history?.problem" class="problem" role="alert">{{ problem || history?.problem }}</p>
+      <p v-if="answer" class="details" role="status">{{ answer }}</p>
+      <p v-if="notFound" class="notice" role="status">{{ notFound }}</p>
+      <p v-for="turn in room.turns" :key="`${turn.bot} ${turn.message}`" class="details">{{ turnLine(turn, nameOf) }}</p>
+      <RoomComposer ref="composer" :is-connected="isConnected" :team="team" :room="room.id" :project="project" :ask="ask" :members="members" :name-of="nameOf" :is-off="isOff" :requests="requests" @sent="history?.hasNewer ? model.showNewest() : model.refresh(room.openCalls)" />
+    </div>
+  </section>
 </template>

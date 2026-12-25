@@ -76,6 +76,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
   let listRead = 0;
   let newestListRead = Promise.resolve();
   let cardRead = 0;
+  let newestCardRead = Promise.resolve();
   let isLast = alwaysLast;
   const sentCards = new Map<number, Written>();
 
@@ -106,11 +107,17 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     opened.value = { ...nothingWritten, ...notes, ...answer, draft, read, lastReadChange, number, isGone: false, readProblem: "" };
   }
 
-  async function readCard(ofProject: number, number: number): Promise<void> {
+  function readCard(ofProject: number, number: number): Promise<void> {
+    newestCardRead = askForCard(ofProject, number);
+    return newestCardRead;
+  }
+
+  async function askForCard(ofProject: number, number: number): Promise<void> {
     cardRead += 1;
     const current = cardRead;
     const sent = await requests.card(ofProject, number);
-    if (current !== cardRead || project.value !== ofProject || openingNumber.value !== number) return;
+    if (project.value !== ofProject || openingNumber.value !== number) return;
+    if (current !== cardRead) return newestCardRead;
     if (!opened.value && !isLast()) {
       openingNumber.value = null;
       return;
@@ -123,7 +130,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     }
   }
 
-  // Who waits for a read finds the newest list: a read that a newer one replaced ends together with it.
+  // Who waits for a read finds the newest list or card: a read that a newer one replaced ends together with it.
   function readList(): Promise<void> {
     newestListRead = askForList();
     return newestListRead;

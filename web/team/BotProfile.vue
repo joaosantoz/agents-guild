@@ -1,0 +1,57 @@
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import type { BotView } from "../../contract/team.ts";
+import type { AgentRow } from "../agents/rows.ts";
+import type { Ask } from "../connection.ts";
+import type { BotRow } from "../list/bot-row.ts";
+import BotPicture from "../list/BotPicture.vue";
+import { useTeamActions } from "./actions.ts";
+import { shownWork } from "./background.ts";
+import DetailsDialog from "./DetailsDialog.vue";
+import { changeBot } from "./requests.ts";
+import { canRemove, canTurnOff, canTurnOn } from "./text.ts";
+import WorkList from "./WorkList.vue";
+
+const { bot, row, areAgentsLive, now, ask } = defineProps<{ readonly bot: BotView; readonly project: string; readonly row: BotRow; readonly agent: AgentRow | null; readonly areAgentsLive: boolean; readonly now: number; readonly ask: Ask }>();
+
+const { isSending, refusalOf, send, show, askToRemove } = useTeamActions();
+const isEditing = ref(false);
+const work = computed(() => shownWork(bot, areAgentsLive, now));
+const isWithoutWork = computed(() => areAgentsLive && bot.state.kind !== "off" && bot.background.kind === "known" && !bot.background.total);
+const refusal = computed(() => refusalOf(`bot ${bot.id}`) ?? refusalOf(`old terminal ${bot.id}`));
+</script>
+
+<template>
+  <div class="big">
+    <BotPicture :bot="bot.id" :size="104" :mark="row.mark === 'new' ? null : row.mark" :is-off="row.isOff" />
+    <h2>{{ bot.name }}</h2>
+    <p class="details">{{ row.state === "New answer" ? "Stopped" : row.state }}<template v-if="row.elapsed"> · {{ row.elapsed }}</template></p>
+  </div>
+  <div class="actions">
+    <button type="button" class="small" :aria-label="`Edit ${bot.name}`" @click="isEditing = true">Edit…</button>
+    <button v-if="canTurnOn(bot)" type="button" class="small" :disabled="isSending" :aria-label="`Turn on ${bot.name}`" @click="send(`bot ${bot.id}`, () => changeBot(ask, bot.id, 'start'))">Turn on</button>
+    <button v-if="canTurnOff(bot)" type="button" class="small" :disabled="isSending" :aria-label="`Turn off ${bot.name}`" @click="show({ kind: 'turnOff', bot })">Turn off…</button>
+    <button v-if="bot.oldTerminal" type="button" class="small" :disabled="isSending" :aria-label="`Close the old terminal of ${bot.name}`" @click="show({ kind: 'closeOld', bot, terminal: bot.oldTerminal })">Close old terminal…</button>
+    <button v-if="canRemove(bot)" type="button" class="small" :disabled="isSending" :aria-label="`Remove ${bot.name}`" @click="askToRemove(bot)">Remove…</button>
+  </div>
+  <p v-if="refusal" class="problem" role="alert">{{ refusal.message }}</p>
+  <template v-if="bot.description">
+    <h3>Job</h3>
+    <p class="part">{{ bot.description }}</p>
+  </template>
+  <template v-if="!isWithoutWork">
+    <h3 id="work-of-bot" tabindex="-1">In the background</h3>
+    <p v-if="work.kind === 'text'" class="part">{{ work.text }}</p>
+    <div v-else class="part">
+      <WorkList :lines="[...work.first, ...work.rest]" />
+      <p v-if="work.unlisted" class="details">and {{ work.unlisted }} more</p>
+    </div>
+  </template>
+  <h3>Runs on</h3>
+  <dl class="part facts">
+    <div><dt>Agent</dt><dd>{{ bot.agent }}</dd></div>
+    <div><dt>Folder</dt><dd>{{ bot.folder }}</dd></div>
+    <div><dt>Project</dt><dd>{{ project }}</dd></div>
+  </dl>
+  <DetailsDialog v-if="isEditing" :bot="bot" :ask="ask" @close="isEditing = false" />
+</template>

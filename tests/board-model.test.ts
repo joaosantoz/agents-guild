@@ -283,6 +283,18 @@ test("an older read of the open card is ignored", async () => {
   assert.equal(shown().card.title, "newer");
 });
 
+test("who opens a card waits for its newest read, also when the board is read again meanwhile", async () => {
+  const { model, last } = await opened();
+  let hasEnded = false;
+  void model.follow(1, 2).then(() => (hasEnded = true));
+  const first = last("card");
+  void model.refresh();
+  await first.answer(done<CardAnswer>({ card: card(2), history: [], work: null, nowMilliseconds: 1 }));
+  assert.equal(hasEnded, false);
+  await last("card").answer(done<CardAnswer>({ card: card(2), history: [], work: null, nowMilliseconds: 1 }));
+  assert.deepEqual([hasEnded, model.opened.value?.number], [true, 2]);
+});
+
 test("what was written on card 1 of a project doesn't show on card 1 of another", async () => {
   const { model, open, shown } = await opened();
   model.write("title", "for project one");
