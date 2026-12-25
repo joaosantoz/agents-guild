@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useTemplateRef, watch } from "vue";
-import { cardPlaces, cardPriorities, cardTypes, type CardLabel, type CardPlace, type CardPriority, type CardType, type EpicView } from "../../contract/board.ts";
+import { cardPlaces, cardPriorities, cardTypes, type CardLabel, type CardPlace, type CardChangeView, type CardPriority, type CardType, type EpicView } from "../../contract/board.ts";
 import type { QueueView } from "../../contract/queue.ts";
 import type { BotView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
+import StillPicture from "../list/StillPicture.vue";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import CheckSection from "./CheckSection.vue";
 import type { Field } from "./draft.ts";
@@ -41,6 +42,9 @@ const down = computed(() => stepped(lines.value, lines.value, card.number, "down
 const inTexts = computed(() => mentioned([card.card.title, card.card.details, card.card.doneWhen], prefixes));
 const allMentioned = computed(() => mentioned([...inTexts.value, ...textsOfBot(card.work), ...card.history.flatMap(({ value, reason }) => [value ?? "", reason ?? ""])], prefixes));
 const askedFor = computed(() => JSON.stringify(allMentioned.value));
+
+// The bot of the run, or the one that did it. The user and the app have no picture.
+const botOf = ({ runBot, author }: CardChangeView): number | null => runBot ?? (author.kind === "bot" ? author.bot : null);
 
 function follow(label: CardLabel): void {
   emit("openCard", label);
@@ -99,7 +103,7 @@ onMounted(() => dialog.value?.showModal());
       <fieldset :disabled="isLocked">
         <label class="wide">
           {{ fieldNames.title }}
-          <input :value="card.draft.values.title" required maxlength="200" @input="model.write('title', valueIn($event))" />
+          <input class="titleField" :value="card.draft.values.title" required maxlength="200" @input="model.write('title', valueIn($event))" />
         </label>
         <label class="wide">
           {{ fieldNames.details }}
@@ -107,7 +111,7 @@ onMounted(() => dialog.value?.showModal());
         </label>
         <label class="wide">
           {{ fieldNames.doneWhen }}
-          <textarea :value="card.draft.values.doneWhen" rows="3" @input="model.write('doneWhen', valueIn($event))"></textarea>
+          <textarea class="short" :value="card.draft.values.doneWhen" rows="3" @input="model.write('doneWhen', valueIn($event))"></textarea>
         </label>
         <label>
           {{ fieldNames.priority }}
@@ -203,6 +207,7 @@ onMounted(() => dialog.value?.showModal());
       <h3>History and comments</h3>
       <ol class="history">
         <li v-for="change in card.history" :id="changeAnchor(change.source, change.id)" :key="changeAnchor(change.source, change.id)" tabindex="-1">
+          <StillPicture v-if="botOf(change) !== null" :bot="botOf(change) ?? 0" :size="20" />
           <p>{{ changeText(change, nameIn) }} <span class="details">{{ change.startedBy === undefined ? "" : "· " }}{{ stampText(change.createdAtMilliseconds) }}</span></p>
           <p v-if="change.field === 'comment'" class="text"><MentionText :text="change.value ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></p>
           <p v-if="reasonOf(change)" class="text">{{ reasonOf(change)?.isOfBot ? "" : "Reason: " }}<MentionText :text="reasonOf(change)?.text ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></p>
@@ -211,7 +216,7 @@ onMounted(() => dialog.value?.showModal());
       <form aria-label="New comment" @submit.prevent="model.comment()">
         <label>
           Comment
-          <textarea :value="card.comment" :disabled="isLocked" rows="2" required @input="model.writeComment(valueIn($event))"></textarea>
+          <textarea class="short" :value="card.comment" :disabled="isLocked" rows="2" required @input="model.writeComment(valueIn($event))"></textarea>
         </label>
         <div class="actions">
           <button type="submit" :disabled="isLocked">Add comment</button>

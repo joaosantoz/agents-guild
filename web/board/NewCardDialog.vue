@@ -46,7 +46,7 @@ onMounted(() => dialog.value?.showModal());
         </label>
         <label class="wide">
           {{ fieldNames.doneWhen }}
-          <textarea :value="newCard.doneWhen" rows="3" @input="write({ doneWhen: valueIn($event) })"></textarea>
+          <textarea class="short" :value="newCard.doneWhen" rows="3" @input="write({ doneWhen: valueIn($event) })"></textarea>
         </label>
         <label>
           {{ fieldNames.priority }}

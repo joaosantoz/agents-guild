@@ -1,0 +1,48 @@
+import type { Page } from "@playwright/test";
+import { expect, test, type Team } from "./team.ts";
+
+const line = (id: number, changes: object) => ({ source: "change", id, author: { kind: "user" }, field: "comment", previous: null, value: `Line ${id}`, reason: null, createdAtMilliseconds: Date.now() - 600_000, ...changes });
+
+// What the history of a card can hold is made here, over the card of the server.
+async function openCard(page: Page, team: Team, history: (bot: number) => readonly object[]): Promise<void> {
+  const project = await team.project("website", "WEB");
+  const bot = await team.bot(project, "maple");
+  await team.card(project, "Paint the button", bot);
+  await page.route(/\/api\/board\/\d+\/cards\/\d+$/, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), history: history(bot) } });
+  });
+  await team.open();
+  await page.getByRole("button", { name: "Board" }).click();
+  await page.getByRole("button", { name: /Paint the button/ }).click();
+}
+
+const opened = (page: Page) => page.getByRole("dialog", { name: "Card WEB-1" });
+
+test("a line of the history has the picture of the bot who did it or whose run it is, and no other has one", async ({ page, team }) => {
+  await openCard(page, team, (bot) => [line(1, { author: { kind: "bot", bot } }), line(2, {}), line(3, { author: { kind: "app" }, runBot: bot }), line(4, { author: { kind: "app" } })]);
+  const lines = opened(page).getByRole("region", { name: "History" }).getByRole("listitem");
+  await expect(lines).toHaveCount(4);
+  for (const [index, pictures] of [1, 0, 1, 0].entries()) await expect(lines.nth(index).locator(".picture")).toHaveCount(pictures);
+});
+
+test("the key and Close stay while the card scrolls, and a field that gets the focus is below them", async ({ page, team }) => {
+  await openCard(page, team, () => Array.from({ length: 40 }, (_, index) => line(index + 1, {})));
+  const header = opened(page).locator("header").first();
+  const top = async () => (await header.boundingBox())?.y;
+  const before = await top();
+  await opened(page).evaluate((dialog) => dialog.scrollTo(0, dialog.scrollHeight));
+  await expect.poll(top).toBe(before);
+  const title = opened(page).getByRole("textbox", { name: "Title" });
+  await title.focus();
+  const under = (await header.boundingBox()) ?? { y: 0, height: 0 };
+  expect((await title.boundingBox())?.y).toBeGreaterThanOrEqual(under.y + under.height);
+});
+
+test("the look of the open card doesn't reach a dialog that opens from it", async ({ page, team }) => {
+  await openCard(page, team, () => []);
+  await opened(page).getByRole("button", { name: "Add a Check…" }).click();
+  const dialog = page.locator("dialog.checkDialog");
+  await expect(dialog.locator("label").first()).toHaveCSS("font-size", "13px");
+  await expect(opened(page).locator("label").first()).toHaveCSS("font-size", "12px");
+});
