@@ -83,7 +83,7 @@ test("a changed file that isn't code is found, also when only Node refuses it, a
   const good = `import type { A } from "./gone.ts";\nexport const a: A = await one(1);\n`;
   assert.equal(problemInCode("server/a.ts", good), null);
   assert.equal(problemInCode("web/A.vue", `<script setup lang="ts">\n${good.replace("export ", "")}</script>\n<template><p>one</p></template>`), null);
-  assert.equal(problemInCode("docs/plan.md", "= = 1"), null);
+  assert.equal(problemInCode("docs/guide.md", "= = 1"), null);
   assert.ok(problemInCode("server/a.ts", `import { a } from "./a.ts" = = 1;`));
   assert.match(problemInCode("server/a.ts", "const a = 1;\nconst a = 2;") ?? "", /already been declared/);
   assert.ok(problemInCode("web/A.vue", `<script setup lang="ts">const a = = 1;</script>`));

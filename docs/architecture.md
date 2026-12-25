@@ -1,50 +1,48 @@
 # Architecture
 
-Status: accepted. Version 1 is being built, in the order of the [technical plan](plan.md#pull-requests-of-version-1).
+The app shows coding agents (Claude Code, Devin and Droid) on the computers that `hc` reaches, and opens their terminals. It starts tasks with Devin and Droid. With a `team` section in the configuration it also keeps a team of bots, with rooms, a board, messages and notes. Coder is one optional way to turn computers on and off.
 
-The app shows coding agents (Droid and Devin) on the computers that `hc` reaches, opens their terminals and starts tasks. That is version 1. Coder is one optional way to turn those computers on and off. Later, a team of bots talks and works in the app, with rooms, a board, messages and memory. It runs on the computer of the server, and keeps working while the Mac sleeps when that computer isn't the Mac.
+In this document, an **agent** is a program such as Claude Code. A **bot** is an agent with a name, a folder of instructions and memory, and a place in the team. A **session** is one run of an agent in one terminal. `hc` is the command of Herdr that keeps terminals alive, on the computer of the server and on the ones that it reaches. A **workspace** is a computer that Coder turns on and off.
 
-In this document, an **agent** is a program such as Droid. A **bot** is an agent with a name, a folder of instructions and memory, and a place in the team. A **session** is one run of an agent in one terminal. `hc` is the command of Herdr that keeps terminals alive, on the Mac and in the workspaces.
+## Where the parts run
 
-## Two places, one program
-
-The diagrams and the table below use a Coder workspace. A server or a virtual machine that `hc` reaches over SSH takes the same place, except that the app can't turn it on or off, and a task doesn't start there yet.
-
-The same server runs on the Mac or in the workspace. Version 1 runs on the Mac. The team runs where its bots are. The workspace is the place for daily work, because a queue on the Mac stops when the Mac sleeps. On the Mac, a team of Claude Code bots allows the queue to be tried without a workspace.
+The server runs on macOS and Linux, on your computer or on another one. It shows the agents of its own computer and of the others that its `hc` reaches over SSH. A team runs on the computer of its server.
 
 ```mermaid
 flowchart LR
-  subgraph one["Version 1: server on the Mac"]
+  subgraph one["Computer of the server"]
     direction LR
     b1["Browser"] -->|"HTTP and WebSocket, 127.0.0.1"| s1["Server"]
-    s1 -->|"child processes"| h1["hc on the Mac"]
-    s1 -->|"child processes"| c1["coder CLI"]
-    h1 -->|"SSH"| h2["hc in the workspace"]
-    h2 --> a1["Droid, Devin"]
+    s1 -->|"child processes"| h1["hc"]
+    s1 -->|"child processes, optional"| c1["coder CLI"]
+    h1 --> a1["Agents"]
   end
+  h1 -->|"SSH"| h2["hc on another computer"]
+  h2 --> a2["Agents"]
 ```
 
 ```mermaid
 flowchart LR
-  subgraph two["Team: server beside its bots, here in the workspace"]
+  subgraph two["Computer of the server, with a team"]
     direction LR
-    b2["Browser"] -->|"Open Ports of Coder, HTTPS"| s2["Server"]
-    s2 --> d2[("SQLite")]
+    s2["Server"] --> d2[("SQLite")]
     s2 -->|"child processes"| h3["hc"]
-    h3 --> a2["Bots: Droid, Devin"]
-    a2 -->|"team command, Unix socket"| s2
+    h3 --> a3["Bots"]
+    a3 -->|"team command, Unix socket"| s2
     s2 -->|"reads"| f2["Conversations of the agents"]
   end
 ```
 
-| | On the Mac | In the workspace |
+| | Agent on the computer of the server | Agent on another computer |
 | --- | --- | --- |
-| Address of an agent | `coder.example/t4` | `t4` |
-| Turns the workspace on and off | yes, with `coder` | no: a server in there can't turn on its own machine |
-| Queue, rooms, board | only with a `team` section in the configuration | only with a `team` section in the configuration |
-| Works with the Mac asleep | the agents of the workspaces do, the app doesn't | yes, until the workspace stops |
+| Address | `t4` | `example/t4` |
+| Terminal, messages and Stop | yes | yes, while `hc` is connected to it |
+| New task | yes, without a `coder` section | only in a workspace of Coder |
+| Can be a bot of the team | yes, with Claude Code | no |
 
-The server that runs the team owns its database. Without the `team` section, a server opens no database. A server on the Mac and one in the workspace can run together, each with its own team or without one, because a queue types only in the terminals that its own server opened, and [their label](#which-terminals-receive-messages) tells the other server to leave them alone.
+Agents go on while the computer that they are on is awake. The queue, the rooms and the board stop when the computer of the server sleeps.
+
+The server that runs the team owns its database. Without the `team` section, a server opens no database. Two servers can run together, each with its own team or without one, because a queue types only in the terminals that its own server opened, and [their label](#which-terminals-receive-messages) tells the other server to leave them alone.
 
 The server of a team opens a small file beside the database, `owner.db`, with `begin immediate`, and keeps that transaction open while it lives. A second server gets `database is locked`, says so and ends before it reads the queue. The system releases the lock when the process dies, also with `kill -9`, so nothing is left to clean. Only one connection can hold this lock, and a server gives up only because another one has it, so of several that start together one always wins. `begin exclusive` doesn't promise that: it also needs that nobody reads the file, and a server that gives up still does for a moment. The database itself stays free for reading, which the daily copy needs.
 
@@ -57,7 +55,7 @@ The server of a team opens a small file beside the database, `owner.db`, with `b
 
 `tmux` over SSH would also keep the terminals alive. It doesn't know what an agent is doing, so the app would lose the state of each agent and the proof that a message wasn't typed, and it would have to join the lists of the computers itself.
 
-The team of bots runs on the computer of the server. The bots call it through a Unix socket, and the server reads their conversations from files on its own disk.
+The bots call the server through a Unix socket, and the server reads their conversations from files on its own disk.
 
 ## Modules
 
@@ -73,9 +71,9 @@ flowchart TD
   core --> ports["core/ports: what the core needs"]
   hc["adapters/hc"] -->|implements| ports
   coder["adapters/coder"] -->|implements| ports
-  droid["adapters/droid"] -->|implements| ports
-  devin["adapters/devin"] -->|implements| ports
   claude["adapters/claude"] -.->|implements| ports
+  devin["adapters/devin"] -->|implements| ports
+  droid["adapters/droid"] -->|implements| ports
   claude -.-> lines["adapters/lines: reads conversations kept as lines"]
   droid -.-> lines
   lines -.-> ports
@@ -92,8 +90,8 @@ flowchart TD
   main --> core
   main --> hc
   main --> coder
-  main --> droid
   main --> devin
+  main --> droid
   main --> git
   main -.-> claude
   main -.-> sqlite
@@ -102,13 +100,13 @@ flowchart TD
   main -.-> files
 ```
 
-Dotted lines are the team, which comes after version 1. `development` runs only with [`npm run dev`](#while-the-code-changes).
+Dotted lines are the parts that only a team uses. `development` runs only with [`npm run dev`](#while-the-code-changes).
 
 | Port | What the core asks of it | Adapter |
 | --- | --- | --- |
 | Terminals | the live list and its changes, which machines are reachable, [if a terminal can receive a message](#which-terminals-receive-messages), open, close, how a terminal ended, attach, read the screen, type a message, interrupt, run a command on a machine | `hc` |
-| Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to begin a conversation with a chosen id and how to resume it | `droid`, `devin`, and `claude` for the team |
-| Conversations | which conversation received a message and where in it, what was written since a position, in parts, the last part and the ones before it for the page, and if a conversation exists | `claude`, `droid`, `devin` |
+| Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to begin a conversation with a chosen id and how to resume it | `claude` for the team, `devin`, `droid` |
+| Conversations | which conversation received a message and where in it, what was written since a position, in parts, the last part and the ones before it for the page, and if a conversation exists | `claude`, `devin`, `droid` |
 | Old conversations | the conversations that began in a folder, with their last message, and which program has one of them open. It is optional: a bot of an agent without it always begins a new one | `claude` |
 | Background | the end of a conversation before its session opens, which work began and ended since a position, and the conversations created after a time. It is optional: an agent without it is shown as not known | `claude` |
 | Models | the models and efforts that an agent offers, and if the service accepts one of them. It is optional: the model of an agent without it can't change | `claude` |
@@ -130,7 +128,7 @@ Dotted lines are the team, which comes after version 1. `development` runs only 
 - The rules are pure functions without Node: how an event changes the state, why a terminal has no message box, and the next state of a delivery. They take the time as an argument.
 - **One rule lives in the page.** What the screen says of an agent, such as "Working" or "Finished, review", depends on the last turn that this browser saw, so it is a pure function in `web/agents`. It takes that turn and the time as arguments.
 - **The list shows the bots and the rooms of every project, and the page has one project,** the one of the open conversation. `web/projects` keeps which one. Board, Notes, Usage and the forms use it, and their own menu can change it until another conversation opens. The label of a card or a result of the search changes it through the same function. The browser keeps only the last conversation, to open the page there.
-- **A row of the list is a pure function** of the state of the bot, its agent and its lines of the Inbox, in `web/list/bot-row.ts`. The step of a turn changes at most once a second on the screen. A question, a problem and the end of a turn appear at once. A row with the same values as before isn't drawn again. With 30 bots and 30 rooms, a state in which every bot changed took 9 ms of the page, in a Chromium without a window in a container on a Mac.
+- **A row of the list is a pure function** of the state of the bot, its agent and its lines of the Inbox, in `web/list/bot-row.ts`. The step of a turn changes at most once a second on the screen. A question, a problem and the end of a turn appear at once. A row with the same values as before isn't drawn again. With 30 bots and 30 rooms, a state in which every bot changed took 9 ms of the page, in a Chromium without a window in a container.
 - **The page paints a bot from two gray drawings of its class,** the body and the hat, so nine classes and twelve colors need 18 files. `web/bots/paint.ts` is a pure function from the gray pixels to the colored ones. It runs for a class and a color only when a bot with them appears on the screen, equal bots share the picture, and it leaves the memory with the last of them. The picture goes in a `<canvas>`.
 - **The movement of a bot never paints.** It changes only the position of the parts. One clock for each bot moves all its pictures, and no clock runs for a picture outside the screen, in a hidden tab, with less movement or while the cursor is in a terminal.
 - **One loop moves what opens and closes,** in `web/motion`. `spring.ts` is a pure function that goes on from the place and the speed that the eye saw, so a menu closed in the middle turns around from there. Only `transform` and `opacity` change. The page never waits for a movement: what closes gets no clicks from that moment. Only a press of the mouse or of a finger moves something. With a key, or while the cursor is in a terminal, it changes at once, and with less movement it only fades. No frame is asked for when nothing moves, and a page that is hidden ends its movements.
@@ -140,27 +138,27 @@ Dotted lines are the team, which comes after version 1. `development` runs only 
 - Without a `coder` section in the configuration, `main` doesn't load that adapter, and the app has no buttons to turn a workspace on or off.
 - A test reads the imports and fails when one goes against the arrows, such as the core importing an adapter.
 
-The ports are drawn from what `hc`, Coder, Droid and Devin do today. Another program in the place of `hc` would still need an adapter of its own, and could lack something that the port asks for.
+The ports are drawn from what the outside programs do. Another program in the place of `hc` would still need an adapter of its own, and could lack something that the port asks for.
 
 ```text
 contract/    types shared by server and web
 server/
   main.ts  configuration.ts  import.ts
   http/  security/
-  command/                              (after version 1)
+  command/                              (team)
   core/
     ports/
     agents/  tasks/  messages/  workspaces/
-    team/                               (after version 1)
+    team/                               (team)
   adapters/
-    hc/  coder/  droid/  devin/  git/
-    claude/  lines/  sqlite/            (after version 1)
-    files/  ps/  checks/                (after version 1)
+    coder/  devin/  droid/  git/  hc/
+    claude/  lines/  sqlite/            (team)
+    files/  ps/  checks/                (team)
 development/ the command npm run dev
-scripts/     the commands npm run changed and npm run proof, the run of the tests with the real hc on GitHub, and the check of a workspace
+scripts/     the commands npm run changed and npm run proof, and the run of the tests with the real hc on GitHub
 web/
   agents/  terminals/  tasks/  workspaces/  bots/
-  team/  board/  conversation/  notes/  inbox/  rooms/  search/  projects/  (after version 1)
+  team/  board/  conversation/  notes/  inbox/  rooms/  search/  projects/  (team)
 tests/
   fakes/  fixtures/
 page-tests/  the tests of the page in a browser
@@ -239,7 +237,7 @@ sequenceDiagram
   H->>R: "missed", with every terminal
   R->>R: replaces everything, like a snapshot
   loop every 5 s
-    R->>H: hc machine ls: is each workspace connected?
+    R->>H: hc machine ls: is each computer connected?
   end
   Note over H: the core of hc stops and hc events ends with code 0
   R->>W: last state, marked "reconnecting"
@@ -249,8 +247,8 @@ sequenceDiagram
 
 - Every end of `hc events` is a loss, whatever its exit code. It ended with 0 when we killed the core of `hc`.
 - The browser always receives the whole state, so a page that reconnects has nothing to catch up on. The team is a part of this state. If its database can't be read, only the team is marked as unavailable, and the rest still arrives.
-- `hc events` says nothing when the connection to a workspace falls. It goes on with its heartbeats, and only sends `missed` when the connection returns. `hc machine ls` shows `unreachable` in the meantime, so the server asks it.
-- `hc ls` leaves out the terminals of a workspace that isn't connected. Its agents stay on our list as "unreachable", and a missing line never means that an agent finished. An agent that a new snapshot leaves out goes away only if `hc machine ls`, asked right after, says that its workspace is connected. If the workspace leaves the list of machines, its agents are "unreachable" too.
+- `hc events` says nothing when the connection to another computer falls. It goes on with its heartbeats, and only sends `missed` when the connection returns. `hc machine ls` shows `unreachable` in the meantime, so the server asks it.
+- `hc ls` leaves out the terminals of a computer that isn't connected. Its agents stay on our list as "unreachable", and a missing line never means that an agent finished. An agent that a new snapshot leaves out goes away only if `hc machine ls`, asked right after, says that its computer is connected. If the computer leaves the list of machines, its agents are "unreachable" too.
 - A session is known by `address` and `created_ms`. The name isn't enough: `hc` gives it to another terminal as soon as the first one finishes.
 
 ## Terminal
@@ -277,9 +275,9 @@ Each connection reads the terminal again and attaches only if it is still the on
 
 ### Keys that would arrive late
 
-A connection can freeze without either side noticing, and what was typed into it can arrive when it comes back. That can happen to the SSH between the two `hc` and, with the server in the workspace, to the proxy between the browser and the server. In a test with a VM, a key typed while the SSH was frozen arrived when it came back, unless `hc` had given up the connection first, which took 25 to 37 s. Closing the `attach` didn't discard it.
+A connection can freeze without either side noticing, and what was typed into it can arrive when it comes back. That can happen to the SSH between the two `hc`, and to a tunnel or a proxy between the browser and the server. In a test with a virtual machine, a key typed while the SSH was frozen arrived when it came back, unless `hc` had given up the connection first, which took 25 to 37 s. Closing the `attach` didn't discard it.
 
-Between the two `hc`, the server types a key only if the workspace answered an `hc get` that was asked less than 2 s before. It asks once a second for each workspace while someone types, and for 10 s after the last key. After a pause, the first key waits for the answer and the next ones wait behind it. If no answer comes in 2 s, none of them is typed. A message and `Stop` also ask before they begin.
+Between the two `hc`, the server types a key only if the other computer answered an `hc get` that was asked less than 2 s before. It asks once a second for each computer while someone types, and for 10 s after the last key. After a pause, the first key waits for the answer and the next ones wait behind it. If no answer comes in 2 s, none of them is typed. A message and `Stop` also ask before they begin.
 
 Between the browser and the server, the server sends a numbered beat once a second while keys arrive and for 10 s after. Each key carries the last number, and the server refuses a key whose beat left more than 3 s before. After a pause, the page asks for a beat and holds the keys until it comes. Without one in 2 s, it drops them and connects again.
 
@@ -292,16 +290,16 @@ Some keys still arrive late, are refused without a freeze or are lost without a 
 - A key typed in the 2 s after a freeze begins can still arrive late. The page says that the last ones may.
 - A round trip above 2 s refuses keys.
 - A beat that takes about 3 s to reach the page, as it could behind a lot of output on a slow proxy, has the keys refused, `Ctrl+C` too. The page says so.
-- Keys that are waiting in the server for the workspace are dropped if the connection of the page closes, and the page doesn't say so.
+- Keys that are waiting in the server for another computer are dropped if the connection of the page closes, and the page doesn't say so.
 - A large paste goes in several pieces. A refusal in the middle leaves the program with the first part and without the end of the paste.
 
 The terminal takes the size of the page that typed or got the focus last, so two pages of different sizes change it back and forth. The answers that xterm.js gives by itself about colors and the kind of terminal don't reach the program and don't change the size. A program that asked to know about the focus is told, as in any terminal. `Ctrl+\` detaches, and the page offers to connect again.
 
-On Linux, `node-pty` lets the other programs that the server starts inherit the PTYs, so a server that dies without closing them would leave its `attach` alive. There each `attach` starts through `setpriv --pdeathsig HUP`, which ends it with the server. On the Mac `node-pty` closes them.
+On Linux, `node-pty` lets the other programs that the server starts inherit the PTYs, so a server that dies without closing them would leave its `attach` alive. There each `attach` starts through `setpriv --pdeathsig HUP`, which ends it with the server. On macOS `node-pty` closes them.
 
 When the browser is slow and 4 MiB wait to go out, the server stops reading the PTY until they leave. Keys typed during that time are dropped, `Ctrl+C` too, because the screen they answer is behind. The page says which ones once it has caught up.
 
-A real browser test measured 200 letters in each case, on a Mac with a Chrome without a window at 60 Hz, `hc` on the same machine, keys 30 to 120 ms apart. The time goes from the key until the screen of the page has the letter. The flood was 4.4 MB a second in one of the four terminals.
+A real browser test measured 200 letters in each case, on macOS with a Chrome without a window at 60 Hz, `hc` on the same machine, keys 30 to 120 ms apart. The time goes from the key until the screen of the page has the letter. The flood was 4.4 MB a second in one of the four terminals.
 
 | Case | 95% of the letters | Longest | 95% without the wait for frames |
 | --- | --- | --- | --- |
@@ -313,9 +311,9 @@ A real browser test measured 200 letters in each case, on a Mac with a Chrome wi
 
 At 60 Hz, a key often costs two frames instead of one. After a key, Chrome holds the next messages of the page until it has drawn a frame (`DeferRendererTasksAfterInput`), and the echo is one of them. With that feature off, the bytes reached the page in 0.5 ms for 95% of the letters instead of 20 ms, and 95% of the letters were on the screen in 21 ms instead of 37. It shows with keys 30 ms apart and didn't with 50 ms apart, which falls in step with the frames. Reading the WebSocket in a Worker didn't avoid it, and a page can't turn it off.
 
-Scrolling the 1000 lines changes the screen of the page in under 1 ms, and the next frame shows it. Other browsers, a Chrome with a window and the distance to the workspace weren't tested.
+Scrolling the 1000 lines changes the screen of the page in under 1 ms, and the next frame shows it. Other browsers, a Chrome with a window and an agent on another computer weren't tested.
 
-The PTY itself costs little: a letter came back in 0.6 ms on the Mac and 0.8 ms on Linux (medians, `hc` on the same machine, without a browser). The distance to the workspace should weigh more, and [gate G1](plan.md#g1-time-from-key-to-letter) measures it. For that reason the terminals come with a message box that sends only the finished text.
+The PTY itself costs little: a letter came back in 0.6 ms on macOS and 0.8 ms on Linux (medians, `hc` on the same machine, without a browser). The distance to another computer adds to that and wasn't measured. The message box under each terminal sends only the finished text, so its writing doesn't depend on that distance.
 
 ## Sending a message
 
@@ -326,14 +324,14 @@ The PTY itself costs little: a letter came back in 0.6 ms on the Mac and 0.8 ms 
 | After a crash, a terminal with `--keep` came back as a shell at the same address, and the shell ran the message as a command. In some runs the first send failed with `unavailable` and the next one reached the shell | Never use `--keep`. Never send again by itself |
 | A terminal without `--keep`, whose program is the agent, ends with it, and `hc send` refuses it | Send only to [terminals that end with their agent](#which-terminals-receive-messages) |
 | With text typed and forgotten in the box, `hc send` waits `draft_wait` seconds, then sends both texts together | Hold the message while our own terminal may have text or an open menu. End a send after 10 s, before `draft_wait` |
-| A send that is killed while it waits types nothing, on the same machine and over SSH. **If the connection is frozen at that moment, the workspace doesn't hear of it, and types the message later, together with the text in the box** | A send that we ended counts as "not confirmed" and holds the terminal |
+| A send that is killed while it waits types nothing, on the same machine and over SSH. **If the connection is frozen at that moment, the other computer doesn't hear of it, and types the message later, together with the text in the box** | A send that we ended counts as "not confirmed" and holds the terminal |
 | `started: false` came back after the text had been typed | It isn't a refusal. It counts as "not confirmed" |
 
 `hc` proves that nothing was typed with five errors: `blocked`, `finished`, `not_found`, `machine_unknown` and `status_mismatch`. Only these become `refused`. Everything else is "not confirmed", also `unavailable`, a time limit, a lost connection and any error that a new version of `hc` brings.
 
 **A text that begins with `!` gets one space before it in Claude Code.** Without the space, Claude Code 2.1.358 ran the text as a shell command in manual mode, without asking for permission, and ran its other lines too. With a space, a tab or an empty line before the `!`, the text arrived as a message. The adapter of the agent has this rule, and the space is added only when the text is typed, so it appears in the conversation. The first text of a task doesn't need it: `!` arrived as text there.
 
-The app doesn't change the other characters. In Claude Code, a text with a command, such as `/cost`, runs the command, also with a space before it, and the send is "not confirmed" if no turn begins. A path that begins with `/` and a line that begins with `#` arrived as text. Droid and Devin weren't tested with any of the three, so their texts are typed as they are.
+The app doesn't change the other characters. In Claude Code, a text with a command, such as `/cost`, runs the command, also with a space before it, and the send is "not confirmed" if no turn begins. A path that begins with `/` and a line that begins with `#` arrived as text. Devin and Droid weren't tested with any of the three, so their texts are typed as they are.
 
 ### Which terminals receive messages
 
@@ -368,7 +366,7 @@ The user releases it with one button, "The box is empty", after looking at the t
 
 The app doesn't see text typed, or a Stop made, in Herdr or in another window. For typed text there is still the wait of `draft_wait`. A Stop made there has no protection. A menu opened there isn't seen either, with the bot stopped or with only work in the background: a message sent then is lost.
 
-Version 1 keeps this in memory. After the server starts, it doesn't know what happened to the terminals that already existed, so it asks about the box once for each one, before its first message. A terminal is new only if the server saw Herdr create it, so one that was created while its workspace wasn't connected is asked about too. The clocks of the two machines aren't compared.
+For a terminal outside the team, this is only in memory. After the server starts, it doesn't know what happened to the terminals that already existed, so it asks about the box once for each one, before its first message. A terminal is new only if the server saw Herdr create it, so one that was created while its computer wasn't connected is asked about too. The clocks of the two machines aren't compared.
 
 The rules above have a cost for the user: an agent opened by hand inside a shell, as Herdr does, can be watched and typed into, but has no message box. If that agent ends, its shell stays at the same address and would run the message.
 
@@ -382,7 +380,7 @@ An Enter doesn't always send the text of the box: after `/model` it opens a menu
 | `working` | the Enter itself, but only for common text. The turn that comes next proves nothing, because it may belong to a message that was already waiting in the agent |
 | `working`, with [only work in the background](#work-in-the-background) | a text of the user that the conversation receives after the Enter. The server looks for it each second, for 10 seconds. A turn that the end of the work begins proves nothing |
 | `blocked`, with a question open | the Enter releases only the text typed during the question. A draft from before it stays held |
-| unknown, or the workspace or the list isn't connected | nothing |
+| unknown, or the computer or the list isn't connected | nothing |
 
 Text is common if the box was empty before it and it was typed or pasted without arrows, Tab, Backspace or another special key. It can't begin with `/`, `!`, `#` or `?`, also after spaces, nor have an `@`.
 
@@ -396,7 +394,7 @@ These gaps stay open:
 - If the agent begins a turn by itself within 2 s of an Enter that opened a menu, the terminal is released with the menu open.
 - A menu that opens with common text while the agent works isn't seen. We know of none.
 
-We typed these keys in Claude Code 2.1.358 with `hc` 0.1.23 and a made-up API, once for each case, and then sent a message. Droid and Devin follow the same rule and weren't tested.
+We typed these keys in Claude Code 2.1.358 with `hc` 0.1.23 and a made-up API, once for each case, and then sent a message. Devin and Droid follow the same rule and weren't tested.
 
 | Keys, then Enter | `hc` after the Enter | The message sent next |
 | --- | --- | --- |
@@ -417,21 +415,21 @@ The adapter of `hc` reports what `hc` answered, and only the core says "sent" to
 | `refused` | one of the five errors | "refused, nothing was typed". After `status_mismatch`, the box waits again |
 | `unconfirmed` | everything else | "not confirmed" |
 
-`hc` also answers `started: true` for an agent that was already working, so `started` alone never becomes "sent". In version 1 there is no other proof, because the server doesn't read the conversations. The user checks a message that is "not confirmed" in the terminal beside the box.
+`hc` also answers `started: true` for an agent that was already working, so `started` alone never becomes "sent". Outside the team there is no other proof, because the server doesn't read those conversations. The user checks a message that is "not confirmed" in the terminal beside the box.
 
 ### Stop
 
-`Stop` runs `hc interrupt`, which presses Esc in a terminal that reports its status and Ctrl+C in one that doesn't. Ctrl+C can end a program, so the button works only while the status is `working` or `blocked`, read again right before the press, in a terminal that can receive a message. The terminal is held even if the answer of `hc` is lost. Droid and Devin weren't tested.
+`Stop` runs `hc interrupt`, which presses Esc in a terminal that reports its status and Ctrl+C in one that doesn't. Ctrl+C can end a program, so the button works only while the status is `working` or `blocked`, read again right before the press, in a terminal that can receive a message. The terminal is held even if the answer of `hc` is lost. Devin and Droid weren't tested.
 
 ### When the agent is working
 
 A message with a control character other than a tab and a line break is refused before `hc send`, by the same rule as [the queue of the team](#how-a-bot-writes-to-another).
 
-The message box waits. It keeps the text, says that it waits for the agent, and asks the server to send it when the agent is `idle` or `done`. The user can edit or cancel the text meanwhile. If something was typed or stopped in the terminal while the message waited, the server refuses it, because a key such as Enter may have opened a menu that would take the text. To interrupt the agent, the user presses Stop or types in the terminal. Version 1 has no queue: closing the page sends nothing. The browser keeps the text until the server answers "sent". It also keeps the identifier of a request without an answer, so after a reload the box starts as "not confirmed".
+The message box waits. It keeps the text, says that it waits for the agent, and asks the server to send it when the agent is `idle` or `done`. The user can edit or cancel the text meanwhile. If something was typed or stopped in the terminal while the message waited, the server refuses it, because a key such as Enter may have opened a menu that would take the text. To interrupt the agent, the user presses Stop or types in the terminal. The box has no queue in the server, so closing the page sends nothing. The browser keeps the text until the server answers "sent". It also keeps the identifier of a request without an answer, so after a reload the box starts as "not confirmed".
 
 The agent can start to work between the change of state and the send, so the core reads the state again right before it calls the adapter:
 
-- **A menu that the agent reports as `idle` or `done`:** it types nothing, and the page says why. The text stays in the box until the user answers the menu and sends it again. Before each send, the core reads the screen and asks the adapter if a menu is open, by [the same words as in the queue](#a-menu-when-a-conversation-opens-again), and then reads the terminal once more. An empty screen, or one that can't be read, refuses the send too. Only the adapter of Claude Code knows its menus. Droid and Devin receive the text without this look.
+- **A menu that the agent reports as `idle` or `done`:** it types nothing, and the page says why. The text stays in the box until the user answers the menu and sends it again. Before each send, the core reads the screen and asks the adapter if a menu is open, by [the same words as in the queue](#a-menu-when-a-conversation-opens-again), and then reads the terminal once more. An empty screen, or one that can't be read, refuses the send too. Only the adapter of Claude Code knows its menus. Devin and Droid receive the text without this look.
 - **`working`:** it types nothing, and the box waits again.
 - **`idle`:** it sends with `--if idle`. If the agent began to work, `hc` refuses with `status_mismatch` without typing, and the box waits again.
 - **`done`:** `hc` has no option for this state, and `--if idle` refuses it. An agent that starts to work by itself between this reading and the send still gets the message in the middle of a turn. The core can't tell this from an agent that started because of the message, so the user sees "sent". The queue of the team doesn't have this gap, because it looks for the mark of the delivery in the conversation.
@@ -447,7 +445,7 @@ A bot has at most one live terminal, because two agents in one folder would writ
 - **Only a proof ends a session**: `hc` says that the terminal finished or doesn't exist, or the address has another `created_ms`. An `hc` that doesn't answer proves nothing.
 - **A bot goes back only to its own conversation**, the one saved in its last session, and only if the file exists. Without the file it begins a new one, except after [a choice of the user](#an-old-conversation-of-a-bot). The server never takes the newest conversation of the folder. When a mark is found in another conversation of the bot, as after `/clear`, that one is saved only if its message is newer than the last one known. An old mark still proves that its message arrived.
 
-Until [gate G2](plan.md#g2-messages-survive-a-stop-of-the-workspace), only Claude Code can be a bot.
+Devin and Droid weren't tested as bots, so only Claude Code can be one.
 
 ### An old conversation of a bot
 
@@ -472,7 +470,7 @@ The page shows the choice in the conversation of the bot, in the place of the me
 - **To choose again with the bot on, the page turns it off and then sends the choice.** Right before, it asks for the list again, to know if a message began to go, and looks at the last state of the bot. If the bot works, or the page can't see the terminals, nothing is sent.
 - **If the start is refused after that, the bot stays off,** and the choice stays open with the reason. A message can also begin to go between the look and the stop. Then the start gets `conversation_not_offered`, the choice closes and `Turn on` brings the bot back in the same conversation. The message stays in the queue as in doubt, with a notice.
 
-With 20 files of 50 MB, already in the memory of a Mac, the list took 13 to 37 ms with the last message at the end of each file, and up to 417 ms when all the 8 MB were read.
+With 20 files of 50 MB, already in the memory of the computer, the list took 13 to 37 ms with the last message at the end of each file, and up to 417 ms when all the 8 MB were read.
 
 A conversation of 250,000 tokens, stopped for 5 days, opened without a question in the tests with a made-up service. Claude Code 2.1.358 has a question about going on from a summary, and what makes it appear isn't known. Its messages wait [while that menu is open](#a-menu-when-a-conversation-opens-again).
 
@@ -516,7 +514,7 @@ The model in use comes from the last answer in the conversation, read together w
 - **A smaller window isn't noticed.** All the models in the list are documented with 1 million tokens. If one accepts less because of a setting of the computer, Claude Code compacts a long conversation by itself, and the app doesn't warn.
 - **The first answer after a new model reads the whole conversation without the cache,** [as documented](https://code.claude.com/docs/en/prompt-caching). It can cost more.
 - **No bot can change a model.** The socket of the command has no such action, also for a bot that manages the board.
-- **Droid and Devin aren't supported,** and the state of their bots says so.
+- **Devin and Droid aren't supported,** and the state of their bots says so.
 
 ## Queue of the team
 
@@ -574,7 +572,7 @@ sequenceDiagram
 - **Every call to `hc` has a limit of 12 s in the queue, and every reading of a conversation 30 s.** After it, the queue looks again in 5 s, and after more errors in a row it waits longer, up to 1 minute. A single reading that doesn't answer gives its place to the next one after 20 s, so it doesn't hold the other bots. A send that passes the limit is never repeated: the queue looks for its mark.
 - **An agent in `done` or `error` can begin a turn by itself just before the text arrives.** `hc` only has a condition for `idle`. The text then waits in the agent or enters that turn, and the delivery ends with the turn that has its mark.
 - **When the server turns a bot off by itself, each bot with a message waiting for it gets one message of the app with the reason.** The messages stay in the queue.
-- **A `failed` turn holds nothing.** The errors 400 and 429 of the API left the box of Claude Code empty. With a hold, a limit of use reached at night would stop the bot until the user came back.
+- **A `failed` turn holds nothing.** The errors 400 and 429 of the API left the box of Claude Code empty. With a hold, a limit of use would stop the bot until the user came back.
 - **The queue types only in terminals that this server opened for the bot,** and only if they [can receive messages](#which-terminals-receive-messages). It compares `address` and `created_ms` with the session saved in the database.
 - **`sending` is on disk before the text leaves.** The database uses `synchronous = full`, and also `fullfsync` and `checkpoint_fullfsync`: without them, macOS can leave the data in the memory of the disk, and a power cut would lose it. They change nothing on Linux.
 - **A notice is a message of the app, saved with the change that it tells.** It goes through the same queue, so a stop of the server neither loses it nor sends it twice. A removed bot gets none.
@@ -602,7 +600,7 @@ Claude Code can also go on by itself. In version 2.1.358, with made-up limits, i
 - **"Give up" ends the wait, and a run of a card ends as `interrupted`,** so it can be tried again.
 - **Timers don't count the time that the computer sleeps.** A clock that ticks every 10 s takes a gap of more than a minute as a sleep, and then every bot is looked at.
 
-The page receives one entry for each agent at a limit of the account, with the hour, the bots that wait and whether the limit ended. Droid and Devin have no limit here, because the errors that they write at theirs aren't known.
+The page receives one entry for each agent at a limit of the account, with the hour, the bots that wait and whether the limit ended. Devin and Droid have no limit here, because the errors that they write at theirs aren't known.
 
 #### The question about a limit
 
@@ -868,12 +866,12 @@ The bots called in a room answer one at a time, in the order of the calls of all
 - **A lost turn is saved in `mention.passed_ms`,** and the bot doesn't get it back when it is turned on or released. A new call that joins the same delivery doesn't reserve another turn.
 - **Bots that lost the turn go when nobody has it,** one at a time, in the order in which they lost it. Calls made before the loss go first. Calls made after it wait up to 10 s for each of these bots that is ready, so a busy room can't leave them behind forever. Each bot that lost the turn, ready or not, also adds 10 s to the 2 minutes of the calls made after its loss, so their limit doesn't move when one of them goes out or stops being ready. While one of them answers, the others wait 2 minutes at most.
 - **"Call again" and a call over the limit take a place at the end,** by the time when the user made them, in `mention.made_ms`.
-- **The start of the count is saved in `team.counting_since_ms`.** The first use saves it. The end of a pause moves it, and so does the return of `hc` or of a Mac that slept. A restart of the server doesn't. While the team is paused or `hc` is disconnected, no bot loses the turn.
+- **The start of the count is saved in `team.counting_since_ms`.** The first use saves it. The end of a pause moves it, and so does the return of `hc` or of a computer that slept. A restart of the server doesn't. While the team is paused or `hc` is disconnected, no bot loses the turn.
 - **After a start of the server, no bot loses the turn in the first 30 s of its connection to `hc`.** A turn may have ended while the server was stopped, and the queue needs about 2 s to read its answer. A turn that ends in these 30 s lets the next bot go at once, and a turn already lost stays lost. Each restart can delay a room by up to 30 s, and restarts with less than 30 s of connection between them can hold it for longer.
 
 The turn holds only the messages of that room. Direct messages and other rooms go on.
 
-`room-loop.ts` has one timer for all rooms. While a room has an open call, it looks at the next time when a turn can change, or after 30 s, the earlier one. Each look saves the turns that were lost and wakes the bots that can go now, so a room goes on even when none of its bots is ready. If two looks are more than 60 s apart, the Mac slept. Until the next look, no claim takes a turn from a bot, and that look begins the count again.
+`room-loop.ts` has one timer for all rooms. While a room has an open call, it looks at the next time when a turn can change, or after 30 s, the earlier one. Each look saves the turns that were lost and wakes the bots that can go now, so a room goes on even when none of its bots is ready. If two looks are more than 60 s apart, the computer slept. Until the next look, no claim takes a turn from a bot, and that look begins the count again.
 
 [probes/rooms-with-claude-code.mjs](probes/rooms-with-claude-code.mjs) runs the whole server with three bots in the real Claude Code 2.1.358 and a made-up API. The last version ran once with `SIGTERM` and once with `SIGKILL`, with the same result:
 
@@ -906,7 +904,7 @@ What happened in the real Claude Code 2.1.358, with a made-up API in the place o
 | Errors 400 and 429 | status `error`, and a line marked as an error of the API |
 | An answer that ends with `refusal` | Claude Code tried again by itself. After the last `refusal`, the status was `error`, and the last line was marked as an error of the API |
 
-Droid and Devin: not tested. [Gate G2](plan.md#g2-messages-survive-a-stop-of-the-workspace) asks the same questions of them.
+Devin and Droid weren't tested.
 
 ### How a result finds its turn
 
@@ -938,7 +936,7 @@ The command therefore prints a receipt, `guild-receipt-` and 32 random hexadecim
 
 Claude Code keeps only the beginning of a long output, so a receipt after about 30,000 characters is lost. The bot has to run the command alone. Without a receipt, the result doesn't count.
 
-Not tested: a summary that Claude Code begins by itself. The reader finds no receipts of Droid and Devin, because nobody has seen yet how they write the output of a tool.
+Not tested: a summary that Claude Code begins by itself. The reader finds no receipts of Devin and Droid, because how they write the output of a tool isn't known.
 
 ### Which answer a later turn belongs to
 
@@ -968,7 +966,7 @@ The notice has the identifier of the work, and the reader gives it with the entr
 | A reader that begins in the middle of the later turn | 2 of 2: open, and then finished |
 | After a `/clear` | the later turn is in the new file, and the old one has none |
 
-A later turn that fails or is interrupted is in the table of the next section. The works of Droid and Devin aren't known, so no turn of theirs belongs to an answer.
+A later turn that fails or is interrupted is in the table of the next section. The works of Devin and Droid aren't known, so no turn of theirs belongs to an answer.
 
 ### How a later text enters the room
 
@@ -1066,7 +1064,7 @@ An answer in a room is saved with the work that it left running, in the same tra
 
 The database doesn't say if a saved work still runs. The state of the bot has the identifiers of all its open work, not only of the 20 on the page, and the page compares them. When the identifier isn't there, because the work ended, the bot is off or its work isn't known, the page can only say where a result would be. The start is saved to show the time, and never ties a work to an answer.
 
-Work of Droid and Devin isn't known. Their documentation doesn't say where it is written.
+Work of Devin and Droid isn't known. Their documentation doesn't say where it is written.
 
 ### What a bot does and said last
 
@@ -1086,7 +1084,7 @@ The state of each bot has three more fields for the list of bots: `turn`, `lastM
 
 Claude Code 2.1.358 writes a line `call-started` when a tool begins. The line of the answer with the same call can come some seconds later, so the server reads both. With several tools at once, we saw `call-started` only for the first one, and the others appear when the answer is written.
 
-While the agent works, and for 3 seconds after, the server looks at its file every second. The step isn't saved. After a restart, `turn` has no kind until the next line that begins a step. Droid and Devin never have a kind. If `hc` doesn't tell the status, the turn is `notKnown`, never stopped.
+While the agent works, and for 3 seconds after, the server looks at its file every second. The step isn't saved. After a restart, `turn` has no kind until the next line that begins a step. Devin and Droid never have a kind. If `hc` doesn't tell the status, the turn is `notKnown`, never stopped.
 
 **The last message** is the beginning of the last text of the user, of the bot or of another bot, in one line of up to 200 characters, without control characters or characters that change the direction. Messages of the app, commands of the terminal and texts received from a room don't count. It is saved in `said`, with the position of the reading or with a new answer.
 
@@ -1148,11 +1146,11 @@ At the end, each of the 8 messages was in the conversations exactly once.
 
 After Esc, Claude Code put the stopped text back in the box. In an earlier run the box still had part of that text when "The box is empty" was sent. The next message was typed after it, arrived with the two texts joined, and stayed `unconfirmed`. So the user must erase the text first.
 
-No message had more than one copy in the conversation. "Unconfirmed" had none, and every other result had one. This doesn't replace the test with the real Droid and Devin and a workspace that stops, which is [gate G2](plan.md#g2-messages-survive-a-stop-of-the-workspace).
+No message had more than one copy in the conversation. "Unconfirmed" had none, and every other result had one. Devin and Droid weren't tested.
 
 #### With the power cut
 
-Killing processes keeps whatever they had already written, synced or not. So the stops were repeated in a Linux VM that was powered off, with the database and the conversation on [LazyFS](https://github.com/dsrhaslab/lazyfs), which forgets what was not synced to disk. It ran on Debian 13 arm64 with Node 24.24.0 and `hc` 0.1.23, with `synchronous = full`. The table shows where message 2 ended up, with a stand-in that syncs its conversation and with one that doesn't.
+Killing processes keeps whatever they had already written, synced or not. So the stops were repeated in a Linux virtual machine that was powered off, with the database and the conversation on [LazyFS](https://github.com/dsrhaslab/lazyfs), which forgets what was not synced to disk. It ran on Debian 13 arm64 with Node 24.24.0 and `hc` 0.1.23, with `synchronous = full`. The table shows where message 2 ended up, with a stand-in that syncs its conversation and with one that doesn't.
 
 | When the power was cut | Conversation synced | Conversation not synced |
 | --- | --- | --- |
@@ -1162,23 +1160,23 @@ Killing processes keeps whatever they had already written, synced or not. So the
 | After the agent wrote it | interrupted | unconfirmed |
 | After the answer, saved as `arrived` | finished | unconfirmed |
 
-No message was sent twice or typed outside the agent, and `sending` was on disk after each cut that came after it was saved. Without the sync, the conversation also lost the lines of message 1, which had finished. Whether Droid and Devin sync their conversations is not known.
+No message was sent twice or typed outside the agent, and `sending` was on disk after each cut that came after it was saved. Without the sync, the conversation also lost the lines of message 1, which had finished. Whether Devin and Droid sync their conversations is not known.
 
 With `synchronous = normal`, the last writes of the database are lost and saved messages go back to `waiting`. In 14 of 15 cuts a message went out twice, and in the other one the database came back malformed, which was not investigated.
 
 #### What `hc` shows over SSH
 
-The VM was stopped while a send waited for typed text, once by force and once with a clean stop.
+A virtual machine was stopped while a send waited for typed text, once by force and once with a clean stop.
 
 | Moment | What `hc` said |
 | --- | --- |
-| The VM stops | the send ended with `unavailable`, exit code 5 |
+| The machine stops | the send ended with `unavailable`, exit code 5 |
 | While it is stopped | `hc machine ls` showed `unreachable`, after a few seconds of `connecting` in the forced stop. `hc ls` left its terminals out. `get` and `send` gave `unavailable` |
 | After it starts | the machine was `connected` again, between 1 and 39 s later in three runs, with a `missed` event. The terminal was `finished`, and a send to it was refused with `finished` |
 
 The agent received nothing.
 
-These tests have limits. The VM shares its kernel with the host, so only the files on LazyFS lose what was not synced, and the state of `hc` did not go through a real loss of power. LazyFS imitates the disk. The stand-in looks for the number of the message, not for a random mark. The send was cut while it waited, not while it typed. Droid, Devin and Coder were not tested.
+These tests have limits. The virtual machine shares its kernel with the host, so only the files on LazyFS lose what was not synced, and the state of `hc` did not go through a real loss of power. LazyFS imitates the disk. The stand-in looks for the number of the message, not for a random mark. The send was cut while it waited, not while it typed. Coder, Devin and Droid were not tested.
 
 ## Board
 
@@ -1207,7 +1205,7 @@ Every change says the `version` of the card that it read, except a comment and a
 
 The change, its rows in `card_change` and the new version are one transaction, which also reads the permission of the bot. A comment is a row of `card_change` too. It needs no version and doesn't change it, because a comment would otherwise refuse the edit that somebody else is writing.
 
-The order of a column is a whole number for each card. A move writes again only the numbers that change: from the last to the first place of a column with 200 cards, the median was 6 ms and the slowest of 50 moves took 17 ms, on a busy Mac.
+The order of a column is a whole number for each card. A move writes again only the numbers that change: from the last to the first place of a column with 200 cards, the median was 6 ms and the slowest of 50 moves took 17 ms, on a busy computer.
 
 In a server with a team, the page reads and changes the board through routes under `/api/board`. The server takes every request to them as the user's, so it asks for the token and the origin of the page. The command of the bots has neither. Any program that has the token can call these routes, even to give `manage the board`. A card or a comment sent twice with the same identifier is written once. The server keeps the last 1,000 identifiers, and a restart of the server forgets them.
 
@@ -1339,7 +1337,7 @@ A card that the user fixed in its place during the run stays there after `done`,
 - **A dropped result keeps the reason,** for example that the turn failed or that the receipt wasn't found. The run stays open, unless the end of its own message ended it.
 - **The server looks every 5 s, and only while a result waits.** It looks every second after the bot stops. It searches for the receipt during the first minute, and after that only when the bot is stopped, so a long turn doesn't bring a search each time.
 - **The answer to the message is saved before the result.** If the bot also calls the user by name in that answer, the Inbox shows only the line of the run. A call in [a later text](#how-a-later-text-enters-the-room) keeps its own line.
-- **Droid and Devin don't show receipts yet.** Their result counts when the message that was open at the time finishes, and is refused if none was open. Nobody has tested this with either of them.
+- **Devin and Droid don't show receipts.** Their result counts when the message that was open at the time finishes, and is refused if none was open. This wasn't tested with either of them.
 
 The user answers `needs user` with the number of the question, which is the version of the run and changes each time it asks. An answer written for an earlier question is refused. It is also refused while a newer result waits for the end of its turn, because that result may end the run and the answer would be lost. The bot receives the question, the answer and the commands of the result, and the run is `open` again. An ordinary message to the bot or a comment on the card doesn't answer the question. A result that the bot gives in the turn of an ordinary message counts, because it names the run.
 
@@ -2227,7 +2225,7 @@ All of these share one version for each project. A request has the version that 
 
 The page sends one of these requests at a time, in `web/categories/model.ts`. Meanwhile the choice of the category of a bot waits for its turn, only the last one of each bot, and any other change does nothing. After the last request, the next change can go after the state with the new version arrives, or after about 2 seconds without it. It has the version of the last answer or the one of the state, whichever is higher. A refused change isn't sent again, and the choices that waited for it aren't sent: the page says so, below what caused it. `web/categories/groups.ts` puts the bots of a project in groups. What the user closed is only in the browser, with the numbers of the project and of the category.
 
-Instructions and memory stay as files (`AGENTS.md`, `MEMORY.md`) in the folder of each bot, because the agents read them there. A workspace can be deleted with its disk after some time without use, so a daily copy of the database and of those folders goes to a repository outside it.
+Instructions and memory stay as files (`AGENTS.md`, `MEMORY.md`) in the folder of each bot, because the agents read them there. The app doesn't copy those folders. The daily copy of the database stays on the same disk, so a copy somewhere else is up to the user.
 
 The database and its daily copies are in the folder that `team.folder` names. Only the user can open it:
 
@@ -2396,7 +2394,7 @@ These facts come from the names of the fields and the numbers of 455 files of Cl
 - **A conversation that the user opened by hand in the folder of a bot counts in that bot,** because it spends the same limit. One opened in a subfolder doesn't count.
 - **A file stays with the bot that had the folder when the file was first read.** A new bot in the folder of a removed one begins without its numbers. A removed bot stays in the sums.
 - **Claude Code counts more than this sum.** In the 8 largest conversations, its own total had 5% to 10% more output and 3% to 36% more cache read. The reason isn't known. That total has no day, so the app can't use it for the periods.
-- **An agent that doesn't tell its tokens is "not known", never zero.** Nobody has looked at the files of Droid and Devin for this yet.
+- **An agent that doesn't tell its tokens is "not known", never zero.** The files of Devin and Droid weren't read for this.
 
 The day is the one of this computer when the file is read, from the hour of the answer. A change of time zone doesn't move the days already saved, and the total stays the same.
 
@@ -2463,20 +2461,20 @@ The words are never taken as commands of FTS5. Every word has to be in the text,
 
 ## Security
 
-Whoever reaches the API can run commands as the user, on the Mac and in the workspaces.
+Whoever reaches the API can run commands as the user, on the computer of the server and on the ones that `hc` reaches.
 
-| Control | On the Mac | In the workspace |
+| Control | On your computer | On another computer |
 | --- | --- | --- |
-| Listens on | `127.0.0.1` | `127.0.0.1`: Coder connects from inside |
-| `Host` and `Origin` accepted | `127.0.0.1:<port>` | exact list in the configuration, with the address of Open Ports |
-| Who gets to the port | programs of the Mac | the owner, by the login of Coder. The port is never shared |
-| Token | 32 random bytes, new at each start, in the fragment of the URL | the same size, kept in a file that only the user reads, so that a restart doesn't end the page |
+| Listens on | `127.0.0.1` | `127.0.0.1` there. Something else, such as a tunnel of SSH or a proxy, has to bring the port to the browser |
+| `Host` and `Origin` accepted | `127.0.0.1:<port>` | the exact list in `allowedOrigins`, with the address that the browser opens |
+| Who gets to the port | programs of your computer | programs of that computer, and whoever the tunnel or the proxy lets in |
+| Token | 32 random bytes, new at each start, in the fragment of the URL | the same |
 
 The page reads the token from the fragment, which the browser never sends, and shows it in every call to `/api/`. In HTTP it goes in `Authorization: Bearer`. A browser can't add that header to a WebSocket, so there the page asks for two subprotocols, `agents-guild` and `token.<token>`, and the server answers only with the first. `Host`, `Origin` and the token are checked before the server accepts the WebSocket. The files of the page have no secret and need only the right `Host`.
 
 The browser doesn't tell the page why a WebSocket was refused. `GET /api/session` does: it answers 204 to the right token and 401 to an old one, so the page can tell a server that stopped from one that started again.
 
-A proxy can write the subprotocols in its log, and the token with them. No proxy exists on the Mac, but the one of Coder does in the workspace, so this has to be reviewed before the server runs there.
+A proxy between the browser and the server can write the subprotocols in its log, and the token with them.
 
 Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP allows no outside scripts, processes receive a list of arguments and never a shell line, except [the command of a Check](#the-process-of-a-check), and logs have no token, prompt or terminal text. Titles, status and output come from agents and are shown only as text.
 
@@ -2488,7 +2486,7 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 
 **Answering permissions does too.** With `team.answersPermissions`, whoever has the token can allow a command that a bot asked to run. This includes a bot that finds the token, which could then allow its own.
 
-**The token doesn't protect the app from the bots.** In the workspace they can have the same access as the user, and then they can read its file and the database. Bots talk to the team through a command on a Unix socket, and everything that comes from there is signed as a bot. That prevents mistakes. A bot that goes looking for the token can still speak as the user, and only another user or another machine would change that.
+**The token doesn't protect the app from the bots.** They run with the same access as the user, so they can read the database and look for the token. Bots talk to the team through a command on a Unix socket, and everything that comes from there is signed as a bot. That prevents mistakes. A bot that goes looking for the token can still speak as the user, and only another user or another machine would change that.
 
 ### Files that a message names
 
@@ -2521,9 +2519,9 @@ Two files are read at a time. The others wait up to 10 seconds and are then refu
 
 | Failure | What the user sees | What the app does |
 | --- | --- | --- |
-| Connection to the workspace frozen | the old state, until `hc` notices. The options of its SSH allow four checks of 15 s without an answer | a message sent then becomes "not confirmed" and holds the terminal |
+| Connection to another computer frozen | the old state, until `hc` notices. The options of its SSH allow four checks of 15 s without an answer | a message sent then becomes "not confirmed" and holds the terminal |
 | `hc events` ends | last state, "reconnecting" | starts it again |
-| Workspace not connected | its agents as "unreachable" | no tasks and no messages for them |
+| Another computer not connected | its agents as "unreachable" | no tasks and no messages for them |
 | `coder` fails or points to another URL | notice with `coder login <url>` | the list of agents goes on |
 | Turning a workspace on or off fails, or takes more than 10 minutes | the reason and the command to run, on the workspace | doesn't try again by itself |
 | Agent asks for a permission | "Needs you" | leads to the terminal. With `team.answersPermissions`, it can [send the answer of the user](#how-the-app-answers-a-permission) to a Bash command, and never answers by itself |
@@ -2533,36 +2531,48 @@ Two files are read at a time. The others wait up to 10 seconds and are then refu
 | Server stops | the page reconnects | ends its own `attach`, `events` and `coder`, and the commands of `hc` that only read. If it dies suddenly, one `hc events`, which only reads, can stay alive for up to 15 s. Each short command of `hc` runs in a group of its own, so a Ctrl+C in the terminal doesn't cut a send. More signals change nothing, but one that comes more than 10 seconds after the first ends the server at once. It never ends an agent, or a command that is creating a worktree or starting an agent. Coder goes on with a start or stop that it already accepted. When it returns, it follows the turns that were open |
 | Files of a conversation can't be read for the [tokens](#tokens-and-limits) | the last numbers of that bot, with their hour | reads them again when the page asks, and each 10 minutes if the bot has no good reading of today |
 | Index of the search damaged, without space or without permission | the search says why | makes a damaged index again. Messages, rooms and the board go on |
-| Workspace stops | bots return in new terminals, with interrupted work marked | the recovery above |
+| Computer of the server stops | bots return in new terminals, with interrupted work marked | [the recovery](#when-the-server-or-the-machine-stops) after the server starts again |
 
 ## Decisions
 
 | | Decision | Lost | Cost |
 | --- | --- | --- | --- |
-| 1 | One server for both places | A server for each place: twice the code to correct | Everything has to run on macOS and Linux from the first pull request |
+| 1 | One server for macOS and Linux | A server for each system: twice the code to correct | Everything has to run on both |
 | 2 | The core defines ports, and each outside program is an adapter | Modules that call `hc` and Coder directly: fewer files, and each change of those programs reaches the rules | One more layer to read. The ports exist before a second program for terminals does |
 | 3 | Call the `hc` command | Its socket or `hc connect`: a binary protocol to follow | One process for each action and each open terminal |
-| 4 | `node-pty` for `hc attach` | `hc connect`, for the same reason | Native code. It has no ready file for Linux, so it is compiled for the workspace |
+| 4 | `node-pty` for `hc attach` | `hc connect`, for the same reason | Native code. It has no ready file for Linux, so `npm ci` compiles it there |
 | 5 | Vue, without other libraries for the screens | React: two packages in place of one | Lists, forms and dialogs are written here |
 | 6 | Server in TypeScript without a framework or a build | Plain JavaScript: nothing to erase, but only a run shows that an adapter doesn't fulfil its port | No `enum` or other syntax that needs a build |
-| 7 | No database in version 1 | SQLite from the start | "Seen" lives in each browser |
+| 7 | No database without a team | SQLite for every server | "Seen" lives in each browser |
 | 8 | `node:sqlite` for the team | `better-sqlite3`: a second native package | Needs a Node that has it. Tested in 24.24 and 26.15 |
 | 9 | One queue for every kind of delivery | One queue for messages, one for rooms and one for cards: simpler tables, and three sets of states to compare | One table has to fit the three kinds |
 | 10 | Whole state to the browser | Only the changes: smaller, and easy to get out of step | More bytes. To review if the state passes 100 KB |
-| 11 | Hold the terminal in doubt | Send the next message anyway | The user has to look at the terminal and press a button. A bot can wait for that all night |
+| 11 | Hold the terminal in doubt | Send the next message anyway | The user has to look at the terminal and press a button, and the bot waits until then |
 | 12 | Prove arrival in the conversation file | Trust `hc send` | Depends on the format of the conversations of each agent |
-| 13 | The team runs where its bots are, also on the Mac | Only in the workspace: the queue could be tried only there | Two teams can exist. Each needs its own copy |
 
 ## Not known yet
 
-| Question | Changes | How it gets answered |
-| --- | --- | --- |
-| Version of Node, processor, `glibc` and compiler in the workspace | decisions 4 and 8 | [gate G0](plan.md#g0-what-the-workspace-has) |
-| How a program starts by itself when the workspace starts | recovery without the user | gate G0 looks for `~/personalize` |
-| How Droid and Devin go back to an earlier conversation from the command line | recovery of a bot with its context | gate G2. Droid lists `--resume` in its help |
-| If Droid asks for trust in each new worktree | start of a task | a test before delivery 3 |
-| If Devin stops with one Esc | Stop | gate G2 |
-| If Droid and Devin put a stopped message back in the box, start another conversation file, or write their last line after the status | when a turn ends and what holds a terminal | gate G2 |
+| Question | Changes |
+| --- | --- |
+| How Devin and Droid go back to an earlier conversation from the command line | recovery of a bot with its context |
+| If Droid asks for trust in each new worktree | start of a task |
+| If Devin stops with one Esc | Stop |
+| If Devin and Droid put a stopped message back in the box, start another conversation file, or write their last line after the status | when a turn ends and what holds a terminal |
+
+## Tests
+
+- **Pure rules** run alone, with the time as an argument.
+- **False `hc` and `coder`** are programs that record the arguments they receive and answer from files without real data.
+- **Ports:** each one has a set of tests that every adapter of it has to pass.
+- **Real `hc`:** a small set in a private session, with a stand-in for the agent. It catches a change of `hc`, which is still a preview.
+- **Real Claude Code:** a small set with a made-up API and a home folder of its own, so it uses no account.
+- **Page:** the built page in a browser, as in [Tests of the page](#tests-of-the-page).
+
+The [README](../README.md#development) has the commands and says which of them run on GitHub.
+
+## Going back
+
+The app changes nothing in Coder, Herdr or SSH. To stop using it, stop the server. The agents go on, in Herdr or with `hc attach`. Worktrees and branches stay, and `git worktree list` shows them. [Data of the team](#data-of-the-team) says how to go back to a copy of the database.
 
 ## Repeating the tests
 
@@ -2594,17 +2604,17 @@ The tests over SSH use Docker and two sessions of `hc` in one container. They ne
 ./remote/run.sh
 ```
 
-Two tests stop a real machine, a throwaway Linux VM that you can lose. The first runs inside it, as root, with `hc` on the `PATH` and [LazyFS](https://github.com/dsrhaslab/lazyfs) built in `/opt/lazyfs`, which forgets what was not synced to disk. It powers the VM off. Start the VM again between the two commands. The points are `before-claim`, `after-claim`, `after-send`, `after-arrival` and `after-answer`. With `nosync` the stand-in doesn't sync its conversation, and `normal` weakens the database on purpose, which makes messages go out twice.
+Two tests stop a real machine, a throwaway Linux virtual machine that you can lose. The first runs inside it, as root, with `hc` on the `PATH` and [LazyFS](https://github.com/dsrhaslab/lazyfs) built in `/opt/lazyfs`, which forgets what was not synced to disk. It powers the machine off. Start it again between the two commands. The points are `before-claim`, `after-claim`, `after-send`, `after-arrival` and `after-answer`. With `nosync` the stand-in doesn't sync its conversation, and `normal` weakens the database on purpose, which makes messages go out twice.
 
 ```sh
 MAY_POWER_OFF=yes node queue-after-a-machine-stop.mjs before after-send sync full
 MAY_POWER_OFF=yes node queue-after-a-machine-stop.mjs after after-send sync full
 ```
 
-The second runs outside the VM and reaches it over SSH. It takes the SSH command, the command that stops the VM and the one that starts it. It writes `~/.config/herdr-core/config.toml`, `agent.sh` and `received` on the VM, refuses to start if one of them exists, and removes them at the end.
+The second runs outside the machine and reaches it over SSH. It takes the SSH command, the command that stops the machine and the one that starts it. It writes `~/.config/herdr-core/config.toml`, `agent.sh` and `received` on the machine, refuses to start if one of them exists, and removes them at the end.
 
 ```sh
 MAY_STOP_AND_OVERWRITE=yes python3 remote/stop.py "ssh -F <config> <host>" "<stop>" "<start>"
 ```
 
-On Linux, `node-pty` 1.1.0 compiled without a download, with the headers that come with Node (`npm_config_nodedir=/usr/local`), and the result ran on a system without a compiler. It has to be compiled on a system with the same `glibc` as the workspace, or an older one.
+On Linux, `node-pty` 1.1.0 compiled without a download, with the headers that come with Node (`npm_config_nodedir=/usr/local`), and the result ran on a system without a compiler. It has to be compiled on a system with the same `glibc` as the one that runs it, or an older one.

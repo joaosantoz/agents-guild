@@ -111,7 +111,7 @@ suite("npm run changed", { concurrency: 3, timeout: 60_000 }, () => {
     assert.equal(code, 1);
   });
 
-  for (const changed of ["page-tests/team.ts", "docs/plan.md"]) {
+  for (const changed of ["page-tests/team.ts", "docs/guide.md"]) {
     test(`a change only in ${changed} passes without a test and says why`, async (context) => {
       const { write, run } = repository(context, quick);
       write(changed, changed.endsWith(".ts") ? "export const changed = 1;\n" : "changed\n");
@@ -123,7 +123,7 @@ suite("npm run changed", { concurrency: 3, timeout: 60_000 }, () => {
 
   test("with a change only in documents, a failure in the types still fails the command", async (context) => {
     const { write, run } = repository(context, { ...quick, types: "false" });
-    write("docs/plan.md", "changed\n");
+    write("docs/guide.md", "changed\n");
     const { code, answer } = await run();
     assert.match(answer, /^failed: types\nNo test of tests/);
     assert.equal(code, 1);

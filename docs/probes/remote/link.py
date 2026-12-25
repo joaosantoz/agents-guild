@@ -53,9 +53,9 @@ def wait_for(send):
     say(f"the send ended with code {send.returncode} {output.strip()}")
 
 
-hc("machine", "add", "vm", "--name", "workspace", "--install", "--json")
+hc("machine", "add", "vm", "--name", "remote", "--install", "--json")
 remote("mkdir -p ~/.config/herdr-core; echo 'draft_wait = 8' > ~/.config/herdr-core/config.toml; cat > agent.sh", AGENT)
-address = json.loads(hc("run", "--bg", "--json", "--no-parent", "--on", "workspace", "--", "/bin/sh", "/home/vm/agent.sh", "/home/vm/received"))["address"]
+address = json.loads(hc("run", "--bg", "--json", "--no-parent", "--on", "remote", "--", "/bin/sh", "/home/vm/agent.sh", "/home/vm/received"))["address"]
 events = subprocess.Popen(["hc", "events", "--json"], stdout=subprocess.PIPE, text=True)
 threading.Thread(target=watch_events, daemon=True).start()
 type_without_enter(address)
@@ -79,12 +79,12 @@ if scenario == "core":
     say("the local core is killed")
 if scenario == "unreachable":
     subprocess.run("pkill -9 -o -x sshd; pkill -9 -f sshd-session", shell=True)
-    say("the workspace can't be reached")
+    say("the other computer can't be reached")
 time.sleep(12)
 if scenario == "unreachable":
     say(f"hc ls: {hc('ls', '--json')}")
     subprocess.run(["/usr/sbin/sshd"])
-    say("the workspace is back")
+    say("the other computer is back")
     time.sleep(10)
 say(f"the agent received {remote('cat received')!r}")
 events.kill()
