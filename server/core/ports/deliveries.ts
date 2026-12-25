@@ -22,6 +22,7 @@ export const reasonTexts = {
   tooLongInDoubt: "The app gave up after 6 hours. It doesn't know if the error was temporary.",
   cancelledByUser: "cancelled by the user",
   cancelledByAuthor: "cancelled by its author",
+  startTakenBack: "the bot that started the card lost the permission",
   sentAgain: "sent again by the user",
   gaveUp: "the user gave up",
   botRemoved: "bot removed",
@@ -150,6 +151,7 @@ export type CardsRules = {
 export type DeliveryRules = QuoteRules & {
   readonly cancelledByAuthor: Decide;
   readonly cancelledByUser: Decide;
+  readonly startTakenBack: Decide;
   readonly botRemoved: Decide;
   readonly sendDoubted: Decide;
   readonly waitEnded: Decide;

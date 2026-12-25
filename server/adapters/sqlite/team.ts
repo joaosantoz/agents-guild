@@ -163,6 +163,7 @@ function startCopy(database: DatabaseSync, folder: string, nowMilliseconds: numb
     database.prepare("update delivery set state = 'cancelled', reason = 'restored from a copy, may have been sent', ended_ms = ? where state = 'waiting' or (ended_ms is null and message in (select id from message where run is not null))").run(nowMilliseconds);
     database.exec("update delivery set state = 'unconfirmed', reason = 'restored from a copy' where state = 'sending'");
     database.prepare("update session set ended_ms = ? where ended_ms is null").run(nowMilliseconds);
+    database.exec("delete from permission where name = 'start cards'");
     cancelModelChanges(database, nowMilliseconds);
     forgetSaid(database);
     endAllWaits(database, nowMilliseconds);
@@ -214,7 +215,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
     const board = createBoardStore(database, deliveries, rules.runs);
     return {
       id: textOf(database, "select id from team"),
-      store: createStore(database, realpathSync.native(folder), copyInTurn, deliveries, rules),
+      store: createStore(database, realpathSync.native(folder), copyInTurn, deliveries, rules, board.takeStartsBack),
       sessions: createSessionStore(database, deliveries, rules),
       background: createBackgroundStore(database),
       said: createSaidStore(database),
