@@ -333,9 +333,11 @@ export function useCardDrag({ area, outline, list, shown, canBegin, send }: Opti
     void settle(ended, isDrop && ended.spot !== null, speed, target);
   }
 
-  async function settle({ held, version }: Drag, isDrop: boolean, speed: { readonly right: number; readonly down: number }, target: Move | null): Promise<void> {
+  async function settle({ held, version, columns }: Drag, isDrop: boolean, speed: { readonly right: number; readonly down: number }, target: Move | null): Promise<void> {
     const seen = seenOf();
-    const before = [...moved].map(([number, { line, piece }]) => ({ number, line, piece, top: line.getBoundingClientRect().top }));
+    // Where each one is seen is already known. Reading the page here would work it out once more.
+    const tops = new Map(columns.flatMap(({ cards }) => cards.map(({ number, top }) => [number, top] as const)));
+    const before = [...moved].map(([number, { line, piece }]) => ({ number, line, piece, top: (tops.get(number) ?? 0) + piece.down() }));
     markTarget(null, 0);
     frozen.value = null;
     const sending = target ? send(held.number, target, version) : null;

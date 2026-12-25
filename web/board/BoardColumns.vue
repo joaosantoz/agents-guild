@@ -87,6 +87,8 @@ async function move(number: number, target: Move | null, seen: number | null = n
   const inFocus = document.activeElement;
   const keepsFocus = async (): Promise<void> => {
     await nextTick();
+    // The focus makes the browser work out the page, so after a drop it waits until the card is drawn.
+    if (seen !== null) await new Promise((done) => setTimeout(done));
     if ([inFocus, document.body].includes(document.activeElement)) cardOf(number)?.focus({ preventScroll: seen !== null });
   };
   const moving = model.move(number, target, seen);

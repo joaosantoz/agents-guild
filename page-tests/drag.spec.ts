@@ -228,3 +228,19 @@ test("with a filter, only a card whose visible neighbours change sends a move, a
   await page.waitForTimeout(300);
   expect(moves).toHaveLength(3);
 });
+
+test("the focus goes to the card after a drop, but not when the user already put it in another place", async ({ page, team }) => {
+  await openBoard(page, team);
+  await dragTo(page, card(page, "Draw"), await insideOf(page, "Doing"));
+  await page.mouse.up();
+  await expect(card(page, "Draw")).toBeFocused();
+  await page.waitForTimeout(400);
+  const search = page.getByRole("searchbox", { name: "Filter by title or key" });
+  await dragTo(page, card(page, "Paint"), await insideOf(page, "Doing", 40));
+  await search.evaluate((field) => window.addEventListener("pointerup", () => (field as HTMLElement).focus(), { once: true }));
+  await page.mouse.up();
+  await expect(search).toBeFocused();
+  await expect.poll(() => titles(page, "Doing")).toContain("Paint");
+  await page.waitForTimeout(500);
+  await expect(search).toBeFocused();
+});
