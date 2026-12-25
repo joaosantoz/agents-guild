@@ -2,10 +2,10 @@
 import { nextTick, ref, useId, useTemplateRef } from "vue";
 import Icon from "../Icon.vue";
 
-type Item = { readonly id: number | string; readonly text: string };
+type Item = { readonly id: number | string; readonly text: string; readonly isApart?: boolean };
 
 defineOptions({ inheritAttrs: false });
-const { items, chosen } = defineProps<{ readonly items: readonly Item[]; readonly chosen: number | string | null; readonly label?: string; readonly buttonClass: string }>();
+const { items, chosen, isLocked = false } = defineProps<{ readonly items: readonly Item[]; readonly chosen: number | string | null; readonly label?: string; readonly isLocked?: boolean; readonly buttonClass: string }>();
 const emit = defineEmits<{ choose: [id: number | string] }>();
 
 const id = useId();
@@ -16,6 +16,7 @@ const menu = useTemplateRef("menu");
 const lines = () => [...(menu.value?.querySelectorAll<HTMLElement>("[role^=menuitem]") ?? [])];
 
 async function open(): Promise<void> {
+  if (isLocked) return;
   isOpen.value = true;
   await nextTick();
   lines()[Math.max(0, items.findIndex((item) => item.id === chosen))]?.focus();
@@ -49,11 +50,14 @@ function left({ relatedTarget }: FocusEvent): void {
 
 <template>
   <div ref="root" class="menuPlace" v-bind="$attrs" @focusout="left">
-    <button ref="button" type="button" :class="buttonClass" :aria-label="label" :title="label" aria-haspopup="menu" :aria-expanded="isOpen" :aria-controls="isOpen ? id : undefined" @click="isOpen ? close() : open()" @keydown.down.prevent="open"><slot /></button>
+    <button ref="button" type="button" :class="buttonClass" :aria-label="label" :title="label" :aria-disabled="isLocked || undefined" aria-haspopup="menu" :aria-expanded="isOpen" :aria-controls="isOpen ? id : undefined" @click="isOpen ? close() : open()" @keydown.down.prevent="open"><slot /></button>
     <div v-if="isOpen" :id="id" ref="menu" class="menu" role="menu" @keydown="press">
-      <button v-for="item in items" :key="item.id" type="button" :role="chosen === null ? 'menuitem' : 'menuitemradio'" tabindex="-1" :aria-checked="chosen === null ? undefined : item.id === chosen" @click="choose(item)">
-        <span class="cut">{{ item.text }}</span><Icon v-if="item.id === chosen" name="check" />
-      </button>
+      <template v-for="item in items" :key="item.id">
+        <hr v-if="item.isApart" />
+        <button type="button" :role="chosen === null || item.isApart ? 'menuitem' : 'menuitemradio'" tabindex="-1" :aria-checked="chosen === null || item.isApart ? undefined : item.id === chosen" @click="choose(item)">
+          <span class="cut">{{ item.text }}</span><Icon v-if="item.id === chosen" name="check" />
+        </button>
+      </template>
     </div>
   </div>
 </template>

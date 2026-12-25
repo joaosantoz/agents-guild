@@ -9,8 +9,8 @@ const formNames: Readonly<Record<FormKind, string>> = { bot: "New bot", room: "N
 
 export const formTitle = (form: FormKind): string => formNames[form];
 
-// What the menu + can create now. A bot and a room need a project.
-export function formChoices(hasTeam: boolean, hasProject: boolean): readonly { readonly id: FormKind; readonly text: string }[] {
-  const kinds: readonly FormKind[] = [...(hasProject ? (["bot", "room"] as const) : []), ...(hasTeam ? (["project"] as const) : []), "task"];
-  return kinds.map((id) => ({ id, text: formNames[id] }));
+// What the menu + can create now. A bot, a room and a category need a project. A category has a dialog, and the others have a form.
+export function formChoices(hasTeam: boolean, hasProject: boolean): readonly { readonly id: FormKind | "category"; readonly text: string }[] {
+  const kinds: readonly (FormKind | "category")[] = [...(hasProject ? (["bot", "room", "category"] as const) : []), ...(hasTeam ? (["project"] as const) : []), "task"];
+  return kinds.map((id) => ({ id, text: id === "category" ? "New category" : formNames[id] }));
 }
