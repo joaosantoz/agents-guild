@@ -47,4 +47,5 @@ export type RoomPlace = { readonly kind: "newest" } | { readonly kind: "before" 
 export interface RoomsPageStore {
   summaries(): readonly RoomSummary[];
   lines(room: number, place: RoomPlace, limit: number): readonly SavedRoomLine[] | null;
+  threadLines(first: number, place: RoomPlace, limit: number): { readonly first: SavedRoomLine; readonly lines: readonly SavedRoomLine[] } | null;
 }

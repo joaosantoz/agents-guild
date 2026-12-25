@@ -95,7 +95,7 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
         if (isOfAnother) return "ofAnotherBot";
         const before = one("select conversation from session where id = ?", session)?.["conversation"];
         if (!change("update session set conversation = ?1, conversation_ms = ?2 where id = ?3 and ended_ms is null and coalesce(conversation_ms, opened_ms) < ?2", conversation, arrivedAtMilliseconds, session)) return "older";
-        if (before !== conversation) change("update mark set notes = null, instructions_hash = null where delivery in (select id from delivery where session = ?1) and text not in (select mark from delivery where session = ?1 and ended_ms is null and mark is not null)", session);
+        if (before !== conversation) change("update mark set notes = null, instructions_hash = null, has_first_message = null where delivery in (select id from delivery where session = ?1) and text not in (select mark from delivery where session = ?1 and ended_ms is null and mark is not null)", session);
         return "saved";
       }),
   };

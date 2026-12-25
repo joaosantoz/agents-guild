@@ -2,6 +2,7 @@ import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import type { DeliveryState } from "../../core/ports/deliveries.ts";
 import type { OldTeam, RestoredMessage, RestoreStore } from "../../core/ports/restores.ts";
 import type { RoomQueue } from "./room-queue.ts";
+import { shownRoomName } from "./threads.ts";
 import { inTransaction } from "./rows.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
@@ -55,7 +56,7 @@ export function createRestoreStore(database: DatabaseSync, rooms: Pick<RoomQueue
             latest.id <> delivery.id and exists (select 1 from restored_delivery as other where other.delivery = latest.id) as is_in_later_copy,
             message.author, author.name as author_name, substr(message.text, 1, ${longestListed}) as text, message.created_ms,
             bot.name as bot_name, bot.removed_ms is not null or bot.removing_ms is not null as is_removed,
-            room.name as room_name, room.removed_ms is not null as is_room_removed, member.bot is not null as is_member,
+            ${shownRoomName} as room_name, room.removed_ms is not null as is_room_removed, member.bot is not null as is_member,
             latest.state, latest.reason, latest.reason_detail
           from restored_delivery join delivery on delivery.id = restored_delivery.delivery
           join delivery as latest on latest.id = case when delivery.room is null then (select max(id) from delivery as later where later.message = delivery.message and later.bot = delivery.bot) else coalesce(restored_delivery.sent_again, delivery.id) end

@@ -8,6 +8,7 @@ import { createNoteStore } from "./notes.ts";
 import { createRoomQueue, type RoomQueue, type Written } from "./room-queue.ts";
 import type { RoomTurnsStore } from "../../core/ports/room-turns.ts";
 import { createRoomTurnsStore } from "./room-turns.ts";
+import { shownRoom, shownRoomName } from "./threads.ts";
 import { createQuotes, type Quotes, shownQuotes } from "./quotes.ts";
 import { inTransaction } from "./rows.ts";
 import { createUserCalls, type UserCalls } from "./user-calls.ts";
@@ -348,7 +349,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     queue: {
       sentWith: (bot, marks) =>
         all(
-          "select mark.text as mark, mark.kind, mark.instructions_text, mark.notes_text, mark.cards_text, mark.quote_text, delivery.id as delivery, delivery.state, message.id as message, message.text, message.author, message.author_bot, bot.name, delivery.room, room.name as room_name from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot left join room on room.id = delivery.room where delivery.bot = ? and mark.text in (select value from json_each(?))",
+          `select mark.text as mark, mark.kind, mark.instructions_text, mark.notes_text, mark.cards_text, mark.quote_text, delivery.id as delivery, delivery.state, message.id as message, message.text, message.author, message.author_bot, bot.name, ${shownRoom} as room, ${shownRoomName} as room_name from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot left join room on room.id = delivery.room where delivery.bot = ? and mark.text in (select value from json_each(?))`,
           bot, JSON.stringify(marks),
         ).map(sentOf),
 
@@ -401,7 +402,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
       listed: (bot, most) =>
         all(
-          `select delivery.*, message.author, message.author_bot, substr(message.text, 1, ${longestListed}) as text, message.created_ms, author.name as author_name, room.name as room_name
+          `select delivery.*, message.author, message.author_bot, substr(message.text, 1, ${longestListed}) as text, message.created_ms, author.name as author_name, ${shownRoomName} as room_name
             from delivery join message on message.id = delivery.message left join bot as author on author.id = message.author_bot left join room on room.id = delivery.room
             where delivery.bot = ? and delivery.ended_ms is null order by delivery.state = 'waiting', message.author <> 'user', delivery.id limit ?`,
           bot, most,
