@@ -2409,7 +2409,7 @@ The same transaction also adds each answer to its quarter of an hour, in UTC, wh
 With `--from` and `--to`, it gives the tokens of a period, with the first moment included and the last one excluded:
 
 - **Both are in the time zone of the server,** and the answer says which one. Each is a day or a quarter of an hour. Another minute is refused with the two nearest quarters, and so is an hour that came twice or never, on a day when the clock changed.
-- **A bot is "not known" until a good reading that began after the end of the period.** From then on the same period gives the same answer. An end in the future is refused.
+- **A bot is "not known" until a good reading that began after the end of the period.** From then on the same period gives the same answer. A bot removed after the period began is shown as "not known" too, until a good reading after its removal. An end in the future is refused.
 - **Answers read before the quarters existed have only their day.** `usage_quarter_start` has the first quarter that is complete. A period that begins before it needs whole days, and any other is refused as not known.
 - A period that ends before the day of the first answer found is not known either, because the agent may have deleted older files.
 

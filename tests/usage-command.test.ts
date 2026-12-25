@@ -5,6 +5,7 @@ import { readMigrations } from "../server/adapters/sqlite/migrations.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import type { UsageAnswer } from "../contract/usage.ts";
 import { usageActionOf as asked, usageText } from "../server/command/usage-words.ts";
+import { textOf as textOfAnswer } from "../server/command/words.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { createUsageCommand } from "../server/core/team/usage-command.ts";
 import { dayOf } from "../server/core/team/usage-days.ts";
@@ -24,13 +25,13 @@ async function command(context: TestContext) {
   team.change(`insert into session (id, bot, opened_ms) values (1, ${maple}, 1)`);
   const started = team.start();
   const run = createUsageCommand({ usage: started.usage, store: team.team.usage, now: () => team.clock.now });
-  const ofPeriod = async (from: number | string, to: number | string) => {
-    const answer = await run(1, { kind: "readUsage", period: { from: textOf(from), to: textOf(to) } });
+  const ofPeriod = async (from: number | string, to: number | string, session = 1) => {
+    const answer = await run(session, { kind: "readUsage", period: { from: textOf(from), to: textOf(to) } });
     assert.ok(answer);
     return answer;
   };
-  const inPeriod = async (from: number | string, to: number | string) => {
-    const answer = await ofPeriod(from, to);
+  const inPeriod = async (from: number | string, to: number | string, session = 1) => {
+    const answer = await ofPeriod(from, to, session);
     assert.ok(answer.kind === "usageOfPeriod", answer.kind === "refused" ? answer.reason : answer.kind);
     return answer;
   };
@@ -140,6 +141,31 @@ test("a removed bot whose last files weren't read is not known, and never left o
   assert.deepEqual(await usesNow(), [["known", true]]);
 });
 
+test("a removed bot is not known also without tokens saved in the period, until its last reading or when it left before", async (context) => {
+  const { add, answer, write, readAll, clock, team, maple, inPeriod, change } = await command(context);
+  const pebble = add("pebble");
+  const early = answer("a", { at: noon - 5 * hour });
+  write("maple", "one", early);
+  write("pebble", "one", answer("b", { at: noon - hour, folder: "pebble" }));
+  await readAll();
+  write("maple", "one", early, answer("c", { at: noon + hour / 2, usage: { input_tokens: "many" } }));
+  clock.now = noon + 2 * hour;
+  team.store.removeBot(maple, clock.now);
+  change(`insert into session (id, bot, opened_ms) values (3, ${pebble}, 1)`);
+  await readAll();
+  const [from, to] = [noon - 2 * hour, noon + hour];
+  const unread = await inPeriod(from, to, 3);
+  assert.deepEqual(unread.bots.map(({ name, isRemoved, use }) => [name, isRemoved, use.kind]), [["pebble", false, "known"], ["maple", true, "notKnown"]]);
+  assert.match(usageText(unread, []), /without 1 bot not known[\s\S]*maple \(removed\): not known/);
+  assert.equal(JSON.parse(usageText(unread, ["--json"])).botsNotKnown, 1);
+  clock.now += hour;
+  assert.deepEqual((await inPeriod(noon + 2 * hour, noon + 3 * hour, 3)).bots.map(({ name }) => name), ["pebble"]);
+  write("maple", "one", early, answer("c", { at: noon + hour / 2, tokens: [5000, 0, 0, 0] }));
+  await readAll();
+  assert.deepEqual((await inPeriod(from, to, 3)).team, tokens(5001, 10, 100, 1000));
+  assert.deepEqual((await inPeriod(from, noon, 3)).bots.map(({ name }) => name), ["pebble"]);
+});
+
 test("an hour that isn't at a quarter, doesn't exist, is in the future or is the wrong way round is refused", (context) => {
   inZone(context, "Europe/Lisbon");
   const now = new Date(2026, 11, 25, 12, 7).getTime();
@@ -219,6 +245,8 @@ test("what isn't known is null for a program and said in words for a person, nev
   const text = usageText(answer, []);
   for (const part of [/Today, since 2026-12-25\n {2}All the bots: not known/, /input 3, output 4, cached 3, total 10, without 1 bot not known/, / {4}model -a: input 3/, /pebble: not known, devin doesn't tell its tokens/, /Session: at least 40% used, resets at /, /Week: not known, reset at /, /Week, model-a: not known\n/, /devin: not known, it doesn't tell its limits/]) assert.match(text, part);
   const first = { ...base, limits: [], usage: { kind: "firstReading" } } as const;
+  const strange = { ...first, limits: [{ agent: "a\u202e\u009b\u2028\u{1f600}é", kind: "notTold" }] } as const;
+  assert.deepEqual([JSON.parse(textOfAnswer(strange, ["--json"])).limits[0].agent, /^[ -~]+$/.test(textOfAnswer(strange, ["--json"]))], [strange.limits[0].agent, true]);
   assert.deepEqual([JSON.parse(usageText(first, ["--json"])).today, usageText(first, []).startsWith("Not known yet")], [null, true]);
 });
 

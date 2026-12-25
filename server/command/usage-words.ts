@@ -149,8 +149,11 @@ function viewForProgram({ nowMilliseconds, timeZone, usage, limits }: View) {
 
 const periodForProgram = ({ from, to, timeZone, firstDay, team, bots }: OfPeriod) => ({ timeZone, from, to, firstDay, ...tableForProgram({ team, rows: bots.map(rowOfPeriod) }) });
 
+// A letter that the terminal could obey, such as one that changes the direction of the text, is still valid JSON this way.
+const inAscii = (json: string): string => json.replaceAll(/[^\x20-\x7e]/g, (letter) => `\\u${letter.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
 export function usageText(answer: UsageAnswer, words: readonly string[]): string {
-  if (words.at(-1) === jsonOption) return JSON.stringify(answer.kind === "usage" ? viewForProgram(answer) : periodForProgram(answer));
+  if (words.at(-1) === jsonOption) return inAscii(JSON.stringify(answer.kind === "usage" ? viewForProgram(answer) : periodForProgram(answer)));
   if (answer.kind === "usageOfPeriod") return periodText(answer).join("\n");
   return [...tokensText(answer), "", "Limits of the account", ...answer.limits.flatMap((limits) => limitLines(limits, answer.nowMilliseconds, answer.timeZone))].join("\n");
 }

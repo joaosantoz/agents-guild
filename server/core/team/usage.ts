@@ -98,8 +98,11 @@ export function createUsageView({ store, reader, tells, now }: UsageViewOptions)
     const hasQuarters = since === null || fromMilliseconds >= since;
     if (!hasQuarters && !days) return { kind: "onlyDays", sinceMilliseconds: since } as const;
     const sums = days && !hasQuarters ? store.sums(project, days.from, days.before) : store.sumsBetween(project, fromMilliseconds, toMilliseconds);
-    const bots = store.bots().filter((bot) => bot.project === project && (!isRemoved(bot) || sums.some((sum) => sum.bot === bot.id)));
-    const uses = usesOf(bots, sums, ({ agent, readAtMilliseconds }) => readAtMilliseconds !== null && (!tells(agent) || readAtMilliseconds >= toMilliseconds));
+    const isFinal = ({ agent, readAtMilliseconds }: UsedBot) => readAtMilliseconds !== null && (!tells(agent) || readAtMilliseconds >= toMilliseconds);
+    // A bot that was removed after the period began, without a good reading since then, may have more tokens in it.
+    const mayHaveMore = (bot: UsedBot) => !isFinal(bot) && (bot.removedAtMilliseconds ?? 0) > fromMilliseconds && (bot.readAtMilliseconds ?? 0) < (bot.removedAtMilliseconds ?? 0);
+    const bots = store.bots().filter((bot) => bot.project === project && (!isRemoved(bot) || sums.some((sum) => sum.bot === bot.id) || mayHaveMore(bot)));
+    const uses = usesOf(bots, sums, isFinal);
     const known = highestFirst(uses.filter((use) => use.kind === "known"));
     const named = [...known, ...uses.filter(({ kind }) => kind === "notKnown")].flatMap((use) => {
       const bot = bots.find(({ id }) => id === use.bot);
