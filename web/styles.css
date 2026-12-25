@@ -521,6 +521,14 @@ body:has(.terminals) {
   flex: 1;
 }
 
+.terminal header:has(.next) {
+  flex-wrap: wrap;
+}
+
+.terminal header:has(.next) .details {
+  flex-basis: 180px;
+}
+
 .screen {
   height: 62vh;
   overflow: hidden;
