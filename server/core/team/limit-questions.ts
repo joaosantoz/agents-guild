@@ -93,8 +93,8 @@ export function followLimitQuestions({ sight, queue, sessions, live, background,
     const isAsked = queue.askToClose(bot.id, (line) => {
       const { open } = line;
       const present = sessions.bot(bot.id);
-      if (open?.id !== id || !present || wasTyped(present, open) || usesOf(known) !== uses || !isAfterTheHour(open)) return null;
-      // After a click of "Try now" too, the bots close 20 s apart.
+      if (open?.id !== id || !present || wasTyped(present, open) || usesOf(known) !== uses) return null;
+      // The hour is read again here. After a click of "Try now" too, the bots close 20 s apart.
       const spaced = { ...line, open: { ...open, limit: open.limit && { ...open.limit, next: "hour" as const } } };
       const isItsTurn = chooseDelivery(spaced, { ...seen, status: "done" }, "", now()).claimed?.delivery.id === id;
       return isItsTurn ? afterEvent(open, { kind: "questionClosing", session: seen.session }, now()) : null;
@@ -134,7 +134,7 @@ export function followLimitQuestions({ sight, queue, sessions, live, background,
     const bot = sessions.bot(id);
     const { limit } = delivery;
     if (!bot?.isOn || !limit || !isWaitingAtLimit(delivery)) return;
-    if (limit.question?.state === "closing" && limit.question.session === delivery.session) return followClosing(bot, delivery);
+    if (limit.question?.state === "closing") return followClosing(bot, delivery);
     const known = bot.session?.terminal;
     if (!known || bot.session?.id !== delivery.session || terminalOf(bot, listed())?.status?.state !== "blocked") return void checks.delete(id);
     const uses = usesOf(known);

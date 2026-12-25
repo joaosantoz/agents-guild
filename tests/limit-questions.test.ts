@@ -151,6 +151,16 @@ test("a question of the terminal that opened after the close is of the user, and
   assert.equal(sentTo(world, 1), 1);
 });
 
+test("a question of the terminal that opened after the user turned the bot off and on is of the user", async (context) => {
+  const { world } = await asking(context);
+  assert.equal(world.limitQuestions().willClose(1), true);
+  assert.equal(await world.sessions().turnOff(1), "turnedOff");
+  assert.equal((await world.sessions().turnOn(1)).kind, "turnedOn");
+  ask(world);
+  await world.advance(10 * second);
+  assert.equal(world.limitQuestions().willClose(1), false);
+});
+
 test("a permission right after the bot went on is of the user", async (context) => {
   const { world, until } = await asking(context);
   await advanceTo(world, closesAt(until));
@@ -208,11 +218,11 @@ test("a click of Try now on two bots doesn't close them together", async (contex
 });
 
 test("a conversation that can't be read after the bot is on again lets no new message pass", async (context) => {
-  const { world } = await asking(context);
+  const { world, until } = await asking(context);
   world.fromUser("later", 1);
   world.broken.conversations = true;
   await turnedOffAndOn(world);
-  await world.advance(minute);
+  await advanceTo(world, until + wellAfter);
   assert.deepEqual([world.states(), sentTo(world, 1)], [["arrived", "waiting"], 0]);
 });
 
