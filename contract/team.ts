@@ -51,8 +51,8 @@ export type BotLookRequest = { readonly version: number; readonly class?: BotCla
 export type BotLookAnswer = { readonly version: number };
 
 // How the bot learned the command "guild" when its terminal opened. "given": the app gave it this text, beside its instructions and without a message of the user.
-// "inInstructions": its AGENTS.md has the command. "ownOption": the command of the configuration already gives a text to the agent, so the app added none and the bot may not know the command.
-export type BotCommand = { readonly kind: "given"; readonly text: string } | { readonly kind: "inInstructions" | "ownOption" };
+// "inInstructions": its AGENTS.md has the command. "ownOption": the command of the configuration already gives a text to the agent, so the app added none and the bot may not know the command. Its text is the one that the user can give to the bot.
+export type BotCommand = { readonly kind: "given" | "ownOption"; readonly text: string } | { readonly kind: "inInstructions" };
 
 export type BotView = {
   readonly id: number;
