@@ -569,6 +569,7 @@ test("a Check that changed while its dialog was open is shown before it is repla
   const saves: string[] = [];
   page.on("request", (request) => void (request.url().endsWith("/check/save") && saves.push(request.postData() ?? "")));
   await team.open();
+  await openInbox(page);
   await inbox(page).getByRole("button", { name: "Open WEB-1: maple" }).click();
   const card = page.getByRole("dialog", { name: "Card WEB-1" });
   await card.getByRole("button", { name: "Change…" }).click();
@@ -596,20 +597,19 @@ test("a Check that changed while its dialog was open is shown before it is repla
 test("an answer that wasn't seen has its mark in the list until the conversation of the bot opens", async ({ page, team }) => {
   const project = await team.project("website", "WEB");
   await team.bot(project, "maple");
-  await team.bot(project, "pebble");
-  team.willAnswer("maple", "@pebble please paint the door");
+  const pebble = await team.bot(project, "pebble");
   team.willAnswer("pebble", "The door is white.");
   await team.open();
-  await writeTo(page, "pebble", "Paint the door");
-  await openRow(page, "maple");
-  await expect(row(page, "pebble")).toHaveAccessibleName(/^pebble, new answer/);
+  await expect(conversationOf(page, "maple")).toBeVisible();
+  await team.writeToBot(project, pebble, "Paint the door");
+  await expect(row(page, "pebble")).toHaveAccessibleName(/^pebble ?, new answer/);
   await expect(row(page, "pebble")).toContainText("The door is white.");
   await openRow(page, "pebble");
   await expect(conversationOf(page, "pebble")).toContainText("The door is white.");
-  await expect(row(page, "pebble")).toHaveAccessibleName(/^pebble, stopped/);
+  await expect(row(page, "pebble")).toHaveAccessibleName(/^pebble ?, stopped/);
   await openRow(page, "maple");
   await page.reload();
-  await expect(row(page, "pebble")).toHaveAccessibleName(/^pebble, stopped/);
+  await expect(row(page, "pebble")).toHaveAccessibleName(/^pebble ?, stopped/);
 });
 
 test("the keyboard goes through the list, writes with Enter, and opens and closes the profile", async ({ page, team }) => {

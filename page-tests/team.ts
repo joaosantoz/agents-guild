@@ -90,6 +90,7 @@ function teamOf(page: Page, folder: string, url: string) {
       await post(`${at}/save`, { command, folderIdentity: place.identity, seen: check?.id ?? null, isTeamDataConfirmed: false });
     },
     rename: (project: number, card: number, title: string) => post(`board/${project}/cards/${card}/edit`, { version: 1, title }),
+    writeToBot: (project: number, bot: number, text: string) => post("team/messages", { request: randomUUID(), project, to: [bot], text }),
     writeInRoom: (room: number, text: string, bots: readonly number[]) => post(`rooms/${room}/messages`, { id: randomUUID(), text, bots }),
     messagesIn: async (room: number): Promise<number> => (await (await page.request.get(`${origin}/api/rooms/${room}/messages`, { headers })).json()).messages.length,
     saveLimits: (percent: number) => {
