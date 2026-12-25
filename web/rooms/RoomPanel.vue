@@ -49,9 +49,11 @@ const busy = computed(() => busyIn(room, thread));
 const model = createRoomModel(place.messages, shallowRef);
 const history = computed(() => model.history.value);
 const messages = computed(() => history.value?.messages ?? []);
-const shownLines = computed(() => roomLines(messages.value, noon));
-const firstLines = computed(() => roomLines(first.value ? [first.value] : [], noon));
 const everything = computed(() => (first.value ? [first.value, ...messages.value] : messages.value));
+const lines = computed(() => roomLines(everything.value, noon));
+const firstLines = computed(() => (first.value ? lines.value.slice(0, 1) : []));
+// The line below the first message separates it, so the first answer always has its name.
+const shownLines = computed(() => (first.value ? lines.value.slice(1).map((line, index) => (index ? line : { ...line, isSameWriter: false })) : lines.value));
 const labels = useCardLabels(ask, () => everything.value.map(({ text }) => text), () => prefixes, () => boardMark);
 const nameOf = (bot: number) => bots.find(({ id }) => id === bot)?.name ?? "A removed bot";
 const isOff = (bot: number) => bots.find(({ id }) => id === bot)?.state.kind === "off";
@@ -147,8 +149,8 @@ watch(() => [isActive.value && isVisible, history.value] as const, ([isSeen, sho
 }, { immediate: true });
 
 // The line of a work changes its height when the work leaves the list of the bot.
-const lines = computed(() => [...leftWork.value].map(([id, { running }]) => `${id} ${running.length > 0}`).join());
-watch([lines, messages], async ([, next], [, previous]) => {
+const works = computed(() => [...leftWork.value].map(([id, { running }]) => `${id} ${running.length > 0}`).join());
+watch([works, messages], async ([, next], [, previous]) => {
   if (area.value && next === previous) await holdPlace(area.value, isAtEnd(), toEnd, () => nextTick());
 });
 

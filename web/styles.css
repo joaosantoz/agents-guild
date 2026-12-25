@@ -3057,6 +3057,7 @@ button.cap {
 }
 
 .threadLine .link {
+  font-size: 13px;
   font-weight: 400;
 }
 
@@ -3069,15 +3070,10 @@ button.cap {
   min-height: 20px;
 }
 
-.threadLine .mark {
-  position: static;
-  display: inline-grid;
-  margin-right: 6px;
-  vertical-align: -3px;
-}
-
 .threadFirst {
-  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   padding-bottom: 16px;
   border-bottom: 1px solid var(--line);
   margin-bottom: 16px;
@@ -3089,8 +3085,14 @@ button.cap {
 }
 
 .threadFirst > .link {
+  align-self: start;
+  font-size: 13px;
   min-height: 24px;
   margin: 4px 16px 0;
+}
+
+.threadFirst > .user + .link {
+  align-self: end;
 }
 
 /* It keeps its height also when it is empty, so the field stays when a bot begins or ends. */

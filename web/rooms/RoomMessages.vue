@@ -46,7 +46,7 @@ const emit = defineEmits<{ openCard: [label: CardLabel]; openMessage: [message: 
         <p v-if="thread" class="threadLine">
           <button type="button" class="link" :data-thread="message.id" :aria-label="thread.label" @click="emit('openThread', message.id)">{{ thread.text }}</button>
           <strong v-if="thread.isNew">new</strong>
-          <span v-if="thread.state" :class="[thread.state.kind, { pill: thread.state.kind === 'asks' }]"><span v-if="thread.state.kind === 'failed'" class="mark problem" aria-hidden="true">!</span>{{ thread.state.text }}</span>
+          <span v-if="thread.state" :class="[thread.state.kind, { pill: thread.state.kind === 'asks' }]">{{ thread.state.text }}</span>
         </p>
       </template>
     </article>
