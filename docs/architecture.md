@@ -1295,6 +1295,8 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 | --- | --- | --- |
 | `asks` | a bot called the user by name. Several calls of one bot in one place are one line, with the last paragraph | the question closes |
 | `needsUser` | a bot gave the result [`needs user`](#the-result-of-a-run), or [ended twice without a result](#a-bot-that-ends-without-a-result). Each run has its own line | the user answers, or the run ends |
+| `checkFailed` | the [Check](#when-a-check-runs) of a card failed the 4th time, or after the user ran it again. Each card has its own line | the user runs the Check again, or the run ends |
+| `checkNeedsUser` | the Check of a card was cut, was stopped or didn't run | the same |
 | `question` | the terminal of a bot has a question open | it is answered |
 | `off` | the server turned the bot off | the bot is turned on or removed |
 | `oldTerminal` | a terminal of the bot from before a restored copy is still open | that terminal closes |
@@ -1305,7 +1307,7 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 
 The page makes the notices of the system with the `Notification` of the browser, so they need an open tab and no push service. It compares each state with the one before and looks for new calls, messages and problems of a bot, because a line that was already there can get a new one. The tabs share in `localStorage` which items were told. If two tabs show the same items at the same moment, the notices have the same tag and the browser keeps one.
 
-`asks` and `needsUser` lines come first. After them come the ones that stop a bot, and each group starts with the oldest. A paragraph has up to 300 characters around the name.
+`asks` and `needsUser` lines and the two of a Check come first. After them come the ones that stop a bot, and each group starts with the oldest. A paragraph has up to 300 characters around the name.
 
 - **A stop asked by the user has a line only while another message waits for the message box that it holds.** Saying that the box is empty closes it for good. Stop on the page and Esc in the terminal count the same.
 - **An interrupted message between two bots has no line**, because its author gets a notice from the app. Nobody gets that notice in a room, so a call interrupted there does have one.
