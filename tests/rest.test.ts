@@ -103,12 +103,20 @@ test("another terminal, and a bot that isn't at rest, need no proof", () => {
 function box(isAtRest = true) {
   const session = terminal;
   const answer = Promise.withResolvers<boolean>();
-  const now = { state: "working" as "working" | "done", isAtRest };
+  const now = { state: "working" as "working" | "done", isAtRest, turn: 0 };
+  const proofs = { asked: 0, begun: 0 };
   const messages = createMessages({
     terminals: { read: () => assert.fail(), send: () => assert.fail(), interrupt: () => assert.fail() },
     agents: [], isReachable: () => true, answers: async () => true, onChange: () => undefined, now: () => 0,
-    listed: () => ({ session, turn: 0, status: { state: now.state, program: "claude", blockedKind: null, message: null } }) as Terminal,
-    enterProof: () => (now.isAtRest ? () => answer.promise : null),
+    listed: () => ({ session, turn: now.turn, status: { state: now.state, program: "claude", blockedKind: null, message: null } }) as Terminal,
+    enterProof: () => {
+      proofs.asked += 1;
+      if (!now.isAtRest) return null;
+      return () => {
+        proofs.begun += 1;
+        return answer.promise;
+      };
+    },
   });
   messages.created(session);
   const type = (keys: string) => [...keys].forEach((key) => messages.typed(session, key));
@@ -116,7 +124,7 @@ function box(isAtRest = true) {
     answer.resolve(value);
     await new Promise((resolve) => setImmediate(resolve));
   };
-  return { messages, now, type, proves, held: () => messages.heldBecause(session) };
+  return { messages, now, proofs, type, proves, held: () => messages.heldBecause(session) };
 }
 
 test("with only work in the background, an Enter releases the box only after its proof", async () => {
@@ -128,6 +136,25 @@ test("with only work in the background, an Enter releases the box only after its
     await proves(true);
     assert.equal(held(), null, words);
   }
+});
+
+test("the proof is asked only for an Enter, and looked for only when the box has text", () => {
+  const { type, proofs } = box();
+  type("\r");
+  assert.deepEqual(proofs, { asked: 1, begun: 0 });
+  type("hello");
+  assert.deepEqual(proofs, { asked: 1, begun: 0 });
+  type("\r");
+  assert.deepEqual(proofs, { asked: 2, begun: 1 });
+});
+
+test("while hc says done, the turn that begins with the Enter releases the box, without a proof", () => {
+  const { type, held, messages, now, proofs } = box();
+  now.state = "done";
+  type("hello\r");
+  Object.assign(now, { state: "working", turn: 1 });
+  messages.terminalsChanged();
+  assert.deepEqual([held(), proofs.asked], [null, 0]);
 });
 
 test("without a proof the box stays held, also when the command ends after the Enter", async () => {

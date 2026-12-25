@@ -12,7 +12,7 @@ const mostRead = 4 * 1024 * 1024;
 const command = /^\s*<(?:command-|local-command-)/;
 
 // A thought comes in a line of its own, before the text, and already has the end of the turn.
-const isThought = (line: Fields): boolean => line.type === "assistant" && line.isApiErrorMessage !== true && !textIn(blocksOf(fieldsOf(line.message).content));
+const isThought = (line: Fields): boolean => line.type === "assistant" && !textIn(blocksOf(fieldsOf(line.message).content));
 
 const isCommand = (line: Fields): boolean => command.test(textIn(blocksOf(fieldsOf(line.message).content)));
 

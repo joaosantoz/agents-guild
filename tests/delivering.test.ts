@@ -271,6 +271,54 @@ test("the look before the send decides: a turn that began, an error or no answer
   }
 });
 
+test("with nothing open, the look and the terminal right before the send decide, and not what was seen before", async (context) => {
+  const looks: Readonly<Record<string, readonly [string, boolean]>> = { "a turn began": ["working", false], "the terminal began to ask": ["blocked", true] };
+  for (const [name, [state, isAtRest]] of Object.entries(looks)) {
+    const { resting, terminals, states, fromUser, look, advance, status, receives, tell } = await deliveringWorld(context);
+    fromUser("first", 1);
+    await look(1);
+    receives(1);
+    tell(1, { kind: "reply", text: "Started" }, complete);
+    resting.cached.add(1);
+    await look(1);
+    await advance(3000);
+    assert.deepEqual(states(), ["finished"], name);
+    resting.look = async () => {
+      status(1, state as "working");
+      return isAtRest;
+    };
+    fromUser("second", 1);
+    await look(1);
+    await advance(3000);
+    assert.deepEqual([terminals.sent.length, states()], [1, ["finished", "waiting"]], name);
+  }
+});
+
+test("an answer isn't saved when the terminal began to ask during the look", async (context) => {
+  const { resting, states, look, clock, status } = await leavesWork(context);
+  resting.look = async () => {
+    status(1, "blocked");
+    clock.now += 5000;
+    return true;
+  };
+  await look(1);
+  assert.deepEqual(states(), ["arrived", "waiting"]);
+});
+
+test("the work in the background is looked at only while hc says working", async (context) => {
+  const { resting, look, status } = await leavesWork(context);
+  let looks = 0;
+  resting.look = async () => {
+    looks += 1;
+    return false;
+  };
+  await look(1);
+  assert.equal(looks, 1);
+  status(1, "blocked");
+  await look(1);
+  assert.equal(looks, 1);
+});
+
 test("typed text, a question and a stop hold the message also with only work in the background", async (context) => {
   const holds: Readonly<Record<string, (world: Awaited<ReturnType<typeof leavesWork>>) => void>> = {
     "typed text": ({ typed, terminalOf }) => void typed.add(terminalOf(1)),
