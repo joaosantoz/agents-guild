@@ -93,7 +93,7 @@ async function place(context: TestContext) {
       assert.ok("bots" in found, found.kind);
       return found;
     };
-    return { reader, usage, ends, readAll, view, ready, waits, changes: () => changes };
+    return { files, reader, usage, ends, readAll, view, ready, waits, changes: () => changes };
   };
   const database = `${root}/team/team.db`;
   return { root, home, team, clock, add, answer, write, pathOf, errors, start, rows: (sql: string) => rowsIn(database, sql), change: (sql: string) => writeIn(database, sql) };
@@ -157,6 +157,19 @@ test("only what is new is read, and a file that got shorter or was written again
   await readAll();
   assert.deepEqual(await total(), tokens(6, 60, 600, 6000));
   assert.deepEqual([(await ready()).bots[0]?.reading.kind, rows("select count(*) from usage_file")], ["read", [[1]]]);
+});
+
+test("a file that the agent deletes between the list and the reading isn't a failure", async (context) => {
+  const { add, answer, write, start, clock } = await place(context);
+  const maple = add("maple");
+  const path = write("maple", "one", answer("a"));
+  const { files, readAll, ready } = start();
+  await readAll();
+  rmSync(path);
+  context.mock.method(files, "list", async () => [{ path, size: 1_000_000 }, { path: `${path}.new`, size: 5 }]);
+  await readAll();
+  const { bots, today } = await ready();
+  assert.deepEqual([bots[0]?.reading, tokensOf(today, maple)], [{ kind: "read", readAtMilliseconds: clock.now }, tokens(1, 10, 100, 1000)]);
 });
 
 test("a large file is saved in parts with its position, and a reading that stopped goes on from there", async (context) => {
@@ -444,7 +457,7 @@ test("limits without an account, an hour or a list are the same as nothing saved
   const read = createClaudeLimits(home);
   assert.deepEqual(await read(), { kind: "nothingSaved" });
   const cached = settings().cachedUsageUtilization;
-  for (const changed of [{ oauthAccount: undefined }, { oauthAccount: undefined, cachedUsageUtilization: { ...cached, accountUuid: undefined } }, { cachedUsageUtilization: undefined }, { cachedUsageUtilization: { ...cached, fetchedAtMs: null } }, { cachedUsageUtilization: { ...cached, utilization: {} } }]) {
+  for (const changed of [{ oauthAccount: undefined }, { oauthAccount: undefined, cachedUsageUtilization: { ...cached, accountUuid: null } }, { cachedUsageUtilization: undefined }, { cachedUsageUtilization: { ...cached, fetchedAtMs: null } }, { cachedUsageUtilization: { ...cached, utilization: {} } }]) {
     writeFileSync(`${home}/.claude.json`, JSON.stringify(settings(changed)));
     assert.deepEqual(await read(), { kind: "nothingSaved" });
   }
