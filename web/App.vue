@@ -250,7 +250,7 @@ onUnmounted(() => {
     <p v-for="notice in notices" :key="notice" class="notice">{{ notice }}</p>
   </div>
   <SearchDialog v-if="isSearching" v-model:project="searchedProject" :projects="projects" :ask="ask" :shortcut="shortcutText(onApple)" @open="openResult" @close="isSearching = false" />
-  <TerminalGrid v-if="token !== null && terminals.length" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" @close="close" @layout="arrange" />
+  <TerminalGrid v-if="token !== null && terminals.length" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" @close="close" @layout="arrange" />
   <nav v-if="state?.team" class="tabs" aria-label="Views">
     <button type="button" :aria-pressed="tab === 'chats'" @click="choose('chats')">Chats<span v-if="waitingInChats" class="waiting needsYou"> {{ waitingInChats }}</span><span v-if="attention" class="attention"> {{ attention }}</span></button>
     <button type="button" :aria-pressed="tab === 'rooms'" @click="choose('rooms')">Rooms<span v-if="waitingInRooms" class="waiting needsYou"> {{ waitingInRooms }}</span><span v-if="hasNewInRooms" class="attention"> new</span></button>

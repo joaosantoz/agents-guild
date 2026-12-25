@@ -4,6 +4,7 @@ import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { onMounted, onUnmounted, ref, useTemplateRef } from "vue";
 import type { AgentView } from "../../contract/state.ts";
+import type { BotView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import MessageBox from "../messages/MessageBox.vue";
 import { terminalAt, type Target } from "./browser.ts";
@@ -11,7 +12,7 @@ import { readableKeys } from "./keys.ts";
 import { followTerminal, type Link, type LinkStatus } from "./link.ts";
 import { documentWithStyleNonce } from "./styled.ts";
 
-const { target, token, title, ask, agent = undefined } = defineProps<{ readonly target: Target; readonly token: string; readonly title: string; readonly ask: Ask; readonly agent?: AgentView | undefined }>();
+const { target, token, title, ask, bots, agent = undefined } = defineProps<{ readonly target: Target; readonly token: string; readonly title: string; readonly ask: Ask; readonly bots: readonly BotView[]; readonly agent?: AgentView | undefined }>();
 defineEmits<{ close: [] }>();
 
 const texts: Readonly<Record<LinkStatus, string>> = {
@@ -72,6 +73,6 @@ onUnmounted(() => release());
       <span>Not sent: {{ readableKeys(notSent) }}. Keys typed just before may still arrive.</span>
       <button type="button" @click="notSent = ''">Dismiss</button>
     </p>
-    <MessageBox :ask="ask" :target="target" :agent="agent" />
+    <MessageBox :ask="ask" :target="target" :bots="bots" :agent="agent" />
   </article>
 </template>
