@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import type { BackgroundStore } from "../../core/ports/background.ts";
 import type { BoardStore } from "../../core/ports/board.ts";
 import type { InboxStore } from "../../core/ports/inbox.ts";
 import type { BoardPageStore } from "../../core/ports/board-page.ts";
@@ -14,6 +15,7 @@ import type { RestoreStore } from "../../core/ports/restores.ts";
 import type { SearchStore } from "../../core/ports/search.ts";
 import type { SessionStore } from "../../core/ports/sessions.ts";
 import type { Store } from "../../core/ports/store.ts";
+import { createBackgroundStore } from "./background.ts";
 import { createBoardStore } from "./board.ts";
 import { createBoardPageStore } from "./board-page.ts";
 import { copyBeforeMigration, copyDaily, hasCopies, removeUnfinishedCopies } from "./copies.ts";
@@ -43,6 +45,7 @@ export type OpenTeam = {
   readonly id: string;
   readonly store: Store;
   readonly sessions: SessionStore;
+  readonly background: BackgroundStore;
   readonly queue: QueueStore;
   readonly board: BoardStore;
   readonly boardPage: BoardPageStore;
@@ -175,6 +178,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       id: textOf(database, "select id from team"),
       store: createStore(database, realpathSync.native(folder), copyInTurn, deliveries, rules),
       sessions: createSessionStore(database, deliveries, rules),
+      background: createBackgroundStore(database),
       queue: deliveries.queue,
       board: createBoardStore(database, deliveries.userCalls),
       boardPage: createBoardPageStore(database),

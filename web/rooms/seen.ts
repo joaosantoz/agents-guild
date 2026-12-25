@@ -10,6 +10,14 @@ export function see({ id, lastMessage }: Room, storage: Pick<Storage, "getItem" 
   if (isNew({ id, lastMessage }, storage)) storage.setItem(keyOf(id), String(lastMessage));
 }
 
+export type Sight = { readonly isActive: boolean; readonly isShown: boolean; readonly isVisible: boolean };
+
+export function seeShown(room: Room | null, { isActive, isShown, isVisible }: Sight, storage: Pick<Storage, "getItem" | "setItem">): boolean {
+  if (!room || !isActive || !isShown || !isVisible) return false;
+  see(room, storage);
+  return true;
+}
+
 export type Tab = "chats" | "rooms";
 
 const tabKey = "agents-guild.tab";

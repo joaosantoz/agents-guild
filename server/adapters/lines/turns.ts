@@ -1,13 +1,13 @@
-type Kind = "queue" | "page";
+type Kind = "queue" | "page" | "background";
 type Wait = () => void;
 
 const longestUse = 20_000;
 
-const waiting: Readonly<Record<Kind, Wait[]>> = { queue: [], page: [] };
+const waiting: Readonly<Record<Kind, Wait[]>> = { queue: [], page: [], background: [] };
 let isBusy = false;
 
 function next(): void {
-  const begin = waiting.queue.shift() ?? waiting.page.shift();
+  const begin = waiting.queue.shift() ?? waiting.page.shift() ?? waiting.background.shift();
   isBusy = begin !== undefined;
   begin?.();
 }

@@ -119,6 +119,8 @@ export function findLastLine(path: string, content: string, accepts: (text: stri
   });
 }
 
+export const startOfFile: Point = { offset: 0, proof: createHash("sha256").digest("base64url").slice(0, 16) };
+
 async function pointAt(file: FileHandle, offset: number): Promise<Point> {
   const length = Math.min(proofLength, offset);
   return { offset, proof: createHash("sha256").update(await bytesAt(file, offset - length, length)).digest("base64url").slice(0, 16) };

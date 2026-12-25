@@ -18,6 +18,7 @@ export type EndedBadly = {
   readonly bot: number;
   readonly delivery: number;
   readonly room: number | null;
+  readonly message: number | null;
   readonly state: "failed" | "interrupted";
   readonly wasStopped: boolean;
   readonly reason: string;

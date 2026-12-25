@@ -55,7 +55,7 @@ starts.forEach(({ name, skip, start }) => {
     const listed = () => team().bots[0];
     await until(() => listed()?.address === address);
     const { state, ...view } = listed() ?? assert.fail();
-    assert.deepEqual(view, { id: 1, project: 1, name: "ant", agent: "claude-small", folder: `${folder}/ant`, description: "SECRET", address: "t1" });
+    assert.deepEqual(view, { id: 1, project: 1, name: "ant", agent: "claude-small", folder: `${folder}/ant`, description: "SECRET", address: "t1", background: { kind: "known", total: 0, works: [] } });
     assert.ok(["starting", "ready"].includes(state.kind));
     assert.deepEqual(JSON.parse(session.run("get", "--json", "t1")).argv.slice(0, 4), [`${folder}/bin/claude`, "--model", "small", "--session-id"]);
     assert.equal((await post("bots/1/start")).status, 204);
@@ -182,7 +182,7 @@ test("the server sends the lines of the inbox with its own data, and each one le
   const [asks, off, , failed] = inbox();
   assert.deepEqual(asks, { kind: "asks", bot: 1, sinceMilliseconds: now, call: 1, calls: 1, place: { kind: "chat", delivery: 1 }, paragraph: "@zoe may I?" });
   assert.equal(off?.kind === "off" && off.reason, "terminal closed");
-  assert.deepEqual(failed?.kind === "failed" && failed.failures, [{ delivery: 2, room: null, reason: "error of the model", text: "message 2" }]);
+  assert.deepEqual(failed?.kind === "failed" && failed.failures, [{ delivery: 2, room: null, message: null, reason: "error of the model", text: "message 2" }]);
 
   assert.equal((await post("inbox/calls/1/done")).status, 204);
   await seen("off", "waits", "failed", "pair");

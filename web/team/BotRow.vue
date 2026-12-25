@@ -32,7 +32,7 @@ const other = computed(() => rowAt(otherAddress.value));
     <div class="state">
       <p class="situation" :class="shown.tone">{{ shown.text }}</p>
       <div class="actions">
-        <button type="button" :aria-label="`Show the conversation of ${bot.name}`" @click="showConversationOf(bot.id)">Conversation</button>
+        <button type="button" :aria-label="`Show the conversation of ${bot.name}`" @click="showConversationOf(bot)">Conversation</button>
         <button v-if="own" type="button" :aria-label="`Open the terminal of ${bot.name}`" @click="emit('open', own)">Open</button>
         <button v-if="canRemove(bot)" type="button" :aria-label="`Write to ${bot.name}`" @click="emit('write')">Write</button>
         <button v-if="canTurnOn(bot)" type="button" :disabled="isSending" :aria-label="`Turn on ${bot.name}`" @click="emit('turnOn')">Turn on</button>

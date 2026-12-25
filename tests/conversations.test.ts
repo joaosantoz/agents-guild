@@ -200,12 +200,20 @@ test("Claude Code: what it writes by itself with the role of the user isn't rece
     claudeLine("user", { content }, { isCompactSummary: true }),
     claudeLine("user", { content }, { isMeta: true }),
     claudeLine("user", { content }, { isSidechain: true }),
-    claudeLine("user", { content }, { origin: { kind: "task-notification" } }),
+    claudeLine("user", { content }, { origin: { kind: "peer" } }),
     { type: "attachment", uuid: "a", timestamp: time(5), attachment: { type: "queued_command", origin: { kind: "task-notification" }, prompt: content } },
     { type: "attachment", uuid: "a", timestamp: time(5), attachment: { type: "queued_command", isMeta: true, prompt: content } },
     { type: "attachment", uuid: "a", timestamp: time(5), attachment: { type: "other", prompt: content } },
   ];
   for (const line of lines) assert.deepEqual(await entriesOf(context, claude, [line]), [], JSON.stringify(line));
+});
+
+test("Claude Code: the notice of the end of a work begins a turn, and its text isn't received", async (context) => {
+  const notice = claudeLine("user", { content: header("one") }, { origin: { kind: "task-notification" } });
+  assert.deepEqual(short(await entriesOf(context, claude, [notice])), ["began"]);
+  assert.deepEqual(await entriesOf(context, claude, [{ ...notice, isSidechain: true }]), []);
+  const entries = await entriesOf(context, claude, [claude.received(header("one")), ...claude.reply("answer"), notice, ...claude.reply("the command ended")]);
+  assert.deepEqual(turnOf(entries, "one"), { kind: "finished", answer: "answer" });
 });
 
 test("Droid: each reason ends the turn in its own way", async (context) => {

@@ -7,7 +7,7 @@ const common = { bot: 1, sinceMilliseconds: 0 };
 const secret = "SECRET";
 const asks = (call: number, bot = 1): InboxLineView => ({ ...common, bot, kind: "asks", call, calls: 1, paragraph: secret, place: { kind: "chat", delivery: 1 } });
 const question = (bot = 1): InboxLineView => ({ ...common, bot, kind: "question", address: "t1", isKnown: true });
-const failed = (...deliveries: readonly number[]): InboxLineView => ({ ...common, kind: "failed", failures: deliveries.map((delivery) => ({ delivery, room: null, reason: secret, text: secret })), lastFailureAtMilliseconds: null });
+const failed = (...deliveries: readonly number[]): InboxLineView => ({ ...common, kind: "failed", failures: deliveries.map((delivery) => ({ delivery, room: null, message: null, reason: secret, text: secret })), lastFailureAtMilliseconds: null });
 const names = new Map([[1, "maple"], [2, "pebble"]]);
 
 function shared(limit = Infinity) {

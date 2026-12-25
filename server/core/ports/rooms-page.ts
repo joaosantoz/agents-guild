@@ -1,4 +1,5 @@
 import type { DeliveryState } from "./deliveries.ts";
+import type { ShownQuote } from "./quotes.ts";
 import type { Room } from "./rooms.ts";
 
 export type RoomCallState = {
@@ -16,6 +17,7 @@ export type SavedRoomLine = {
   readonly atMilliseconds: number;
   readonly author: { readonly kind: "user" | "app"; readonly name: null } | { readonly kind: "bot"; readonly bot: number; readonly name: string };
   readonly text: string;
+  readonly quote: ShownQuote | null;
   readonly calls: readonly RoomCallState[];
 };
 

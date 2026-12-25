@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ConversationAnswer, ConversationEntry } from "../contract/conversation.ts";
+import type { ShownQuote } from "../contract/quotes.ts";
 import { createConversationModel, mostPartsBack, type Position, type Read } from "../web/conversation/model.ts";
 import { conversationRequests } from "../web/conversation/requests.ts";
 import { moveAfter } from "../web/conversation/scroll.ts";
@@ -125,7 +126,7 @@ test("a bot without a conversation is asked again from the start", async () => {
 const from = (entry: ConversationEntry) => said(entry)?.from;
 const said = (entry: ConversationEntry) => shownOf([entry], "maple").find((shown) => shown.kind === "said");
 const common = { id: "1", atMilliseconds: 0, text: "t", cutFrom: null };
-const message = { kind: "message", ...common, delivery: 1, message: 1, state: "finished", author: { kind: "user" } } as const;
+const message = { kind: "message", ...common, delivery: 1, message: 1, quote: null, state: "finished", author: { kind: "user" } } as const;
 
 test("each entry says where its text came from, and who sent it", () => {
   assert.deepEqual([from({ kind: "typed", ...common }), from({ kind: "reply", message: null, ...common })], ["Typed in the terminal", "maple"]);
@@ -139,6 +140,11 @@ test("each entry says where its text came from, and who sent it", () => {
 test("only an entry with the number of a message can be quoted", () => {
   const entries = [{ ...message, message: 4 }, { kind: "reply", message: 5, ...common }, { kind: "reply", message: null, ...common }, { kind: "typed", ...common }, { kind: "room", ...common, room: 1, roomName: "launch", delivery: 1, state: "finished" }] as const;
   assert.deepEqual(entries.map((entry) => said(entry)?.message), [4, 5, null, null, null]);
+});
+
+test("a message that replies says to whom, with the start of the quote", () => {
+  const to = (author: ShownQuote["author"]) => said({ ...message, quote: { message: 3, author, start: "Done." } })?.quote;
+  assert.deepEqual([said(message)?.quote, to({ kind: "bot", name: "maple" }), to({ kind: "user", name: null }), to({ kind: "app", name: null })], [null, "Replying to maple: Done.", "Replying to You: Done.", "Replying to The app: Done."]);
 });
 
 test("a message says its state until it is finished", () => {
@@ -288,7 +294,7 @@ test("the position goes in the address, and an answer is read by its kind", asyn
   assert.deepEqual(paths, ["/api/team/bots/3/conversation?before=c%2F1%3Aa%26b", "/api/team/bots/3/conversation"]);
 });
 
-const received = (id: string, delivery: number): ConversationEntry => ({ kind: "message", id, atMilliseconds: 0, text: id, cutFrom: null, author: { kind: "user" }, delivery, message: delivery, state: "finished" });
+const received = (id: string, delivery: number): ConversationEntry => ({ kind: "message", id, atMilliseconds: 0, text: id, cutFrom: null, author: { kind: "user" }, delivery, message: delivery, quote: null, state: "finished" });
 const withEntries = (entries: readonly ConversationEntry[], older: string | null): Read => ({ kind: "done", answer: { entries, older, newer: "c/n1", hasNewer: false, startsAgain: false } });
 const target = { delivery: 7, what: "answer" } as const;
 

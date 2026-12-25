@@ -1,5 +1,5 @@
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
-import type { Quote, QuotedAuthor, QuoteRules } from "../../core/ports/quotes.ts";
+import type { Quote, QuotedAuthor, QuoteRules, ShownQuote } from "../../core/ports/quotes.ts";
 
 type Row = Record<string, SQLOutputValue>;
 
@@ -16,6 +16,17 @@ function authorOf(row: Row): QuotedAuthor {
 }
 
 const quoteIn = (row: Row): Quote => ({ author: authorOf(row), text: String(row["text"]) });
+
+const longestShown = 200;
+
+export function shownQuotes(database: DatabaseSync, messages: readonly number[]): ReadonlyMap<number, ShownQuote> {
+  if (!messages.length) return new Map();
+  const rows = database.prepare("select message.id, message.quoted, quoted.author, bot.name, case when length(quoted.text) > ?2 then substr(quoted.text, 1, ?2) || '…' else quoted.text end as start from message join message as quoted on quoted.id = message.quoted left join bot on bot.id = quoted.author_bot where message.id in (select value from json_each(?1))").all(JSON.stringify(messages), longestShown);
+  return new Map(rows.map((row) => {
+    const author = row["author"] === "bot" ? ({ kind: "bot", name: String(row["name"]) } as const) : ({ kind: row["author"] === "user" ? "user" : "app", name: null } as const);
+    return [Number(row["id"]), { message: Number(row["quoted"]), author, start: String(row["start"]) }];
+  }));
+}
 
 export function createQuotes(database: DatabaseSync, rules: QuoteRules): Quotes {
   const replyOf = (message: number) => database.prepare("select message.text as reply, quoted.text, quoted.author, bot.name, bot.removed_ms from message join message as quoted on quoted.id = message.quoted left join bot on bot.id = quoted.author_bot where message.id = ?").get(message);

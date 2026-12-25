@@ -3,6 +3,7 @@ import { computed, nextTick, shallowRef, useId, useTemplateRef, watch } from "vu
 import { boardRequests } from "../board/requests.ts";
 import type { Ask } from "../connection.ts";
 import { createSuggestions, type SuggestedProject } from "./model.ts";
+import { type Place, placeOf, scrolledTo } from "./place.ts";
 
 defineOptions({ inheritAttrs: false });
 const { value, project, ask } = defineProps<{ readonly value: string; readonly project: SuggestedProject; readonly ask: Ask }>();
@@ -14,6 +15,12 @@ const field = useTemplateRef("field");
 const list = useTemplateRef("list");
 const model = createSuggestions(() => boardRequests(ask).list(project.id, doneCardsRead), () => project, shallowRef);
 const shown = computed(() => model.shown.value);
+const place = shallowRef<Place | null>(null);
+const fieldHeight = shallowRef(0);
+const position = computed(() => {
+  const maxHeight = place.value ? `${place.value.height}px` : undefined;
+  return place.value?.isAbove ? { maxHeight, bottom: "calc(100% + 4px)" } : { maxHeight, top: `${fieldHeight.value + 4}px` };
+});
 
 function look(): void {
   if (field.value) model.look(field.value.value, field.value.selectionStart);
@@ -50,10 +57,18 @@ function press(event: KeyboardEvent): void {
 }
 
 watch(() => value, (text) => text === "" && model.look("", 0));
-watch(shown, async ({ items }) => {
-  if (!items.length) return;
+watch(shown, async ({ items, problem }) => {
+  if (!items.length && !problem) {
+    place.value = null;
+    return;
+  }
   await nextTick();
-  list.value?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
+  if (!field.value || !list.value) return;
+  fieldHeight.value = field.value.offsetHeight;
+  place.value = placeOf(field.value.getBoundingClientRect(), window.innerHeight, list.value.scrollHeight + list.value.offsetHeight - list.value.clientHeight, place.value?.isAbove ?? false);
+  await nextTick();
+  const line = list.value?.querySelector<HTMLElement>("[aria-selected=true]");
+  if (line && list.value) list.value.scrollTop = scrolledTo({ top: line.offsetTop, height: line.offsetHeight }, { top: list.value.scrollTop, height: list.value.clientHeight });
 });
 defineExpose({ focus: () => field.value?.focus(), scrollIntoView: (options: ScrollIntoViewOptions) => field.value?.scrollIntoView(options) });
 </script>
@@ -61,12 +76,14 @@ defineExpose({ focus: () => field.value?.focus(), scrollIntoView: (options: Scro
 <template>
   <div class="suggesting">
     <textarea ref="field" v-bind="$attrs" :value="value" aria-autocomplete="list" :aria-controls="shown.items.length ? id : undefined" :aria-activedescendant="shown.items.length ? `${id}-${shown.selected}` : undefined" @input="look" @keydown="press" @click="model.hide" @blur="model.hide"></textarea>
-    <ul v-if="shown.items.length" :id="id" ref="list" role="listbox" aria-label="Cards and rooms">
-      <li v-for="(item, index) in shown.items" :id="`${id}-${index}`" :key="item.id" role="option" :aria-selected="index === shown.selected" @mousedown.prevent="take(index)">
-        <span>{{ item.name }}</span>
-        <span class="details">{{ item.details }}</span>
-      </li>
-    </ul>
-    <p v-if="shown.problem" class="details" role="status">{{ shown.problem }}</p>
+    <div v-if="shown.items.length || shown.problem" ref="list" class="suggestions" :style="position" @mousedown.prevent>
+      <ul v-if="shown.items.length" :id="id" role="listbox" aria-label="Cards and rooms">
+        <li v-for="(item, index) in shown.items" :id="`${id}-${index}`" :key="item.id" role="option" :aria-selected="index === shown.selected" @mousedown.prevent="take(index)">
+          <span class="name">{{ item.name }}</span>
+          <span class="details">{{ item.details }}</span>
+        </li>
+      </ul>
+      <p v-if="shown.problem" class="details" role="status">{{ shown.problem }}</p>
+    </div>
   </div>
 </template>

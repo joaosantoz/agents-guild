@@ -11,7 +11,7 @@ import { roomRequests } from "../web/rooms/requests.ts";
 import { closeMessages } from "../web/inbox/requests.ts";
 
 const now = new Date(2026, 0, 5, 14, 0).getTime();
-const bot = (id: number, name: string, changes: Partial<BotView> = {}): BotView => ({ id, project: 1, name, agent: "claude", folder: "/t", description: "", state: { kind: "ready" }, address: `t${id}`, ...changes });
+const bot = (id: number, name: string, changes: Partial<BotView> = {}): BotView => ({ id, project: 1, name, agent: "claude", folder: "/t", description: "", state: { kind: "ready" }, address: `t${id}`, background: { kind: "notKnown" }, ...changes });
 const room: RoomView = { id: 7, project: 1, name: "plans", members: [1, 2], lastMessage: 1, lastCall: 1, openCalls: [], turns: [] };
 const knownWith = (changes: Partial<Known["team"]> = {}): Known => ({
   now,
@@ -20,7 +20,7 @@ const knownWith = (changes: Partial<Known["team"]> = {}): Known => ({
 });
 const view = (...lines: readonly InboxLineView[]) => ({ lines, areQuestionsKnown: true, botsWithNameOfUser: [] });
 const show = (line: InboxLineView, known = knownWith()): ShownLine => shownLines(view(line), known)[0] ?? assert.fail("the line isn't shown");
-const ended = (delivery: number, inRoom: number | null = null) => ({ delivery, room: inRoom, reason: "why", text: `text ${delivery}` });
+const ended = (delivery: number, inRoom: number | null = null) => ({ delivery, room: inRoom, message: inRoom === null ? null : 1, reason: "why", text: `text ${delivery}` });
 const tabsOf = (...lines: readonly InboxLineView[]) => [waitingText(view(...lines), "chats"), waitingText(view(...lines), "rooms")];
 const base = { bot: 1, sinceMilliseconds: now } as const;
 const asks = { ...base, kind: "asks", call: 4, calls: 1, paragraph: "@zoe look", place: { kind: "chat", delivery: 1 } } as const;

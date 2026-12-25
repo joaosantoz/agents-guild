@@ -5,10 +5,10 @@ import type { Ask } from "../connection.ts";
 import { createBot } from "./requests.ts";
 import { instructionsText } from "./text.ts";
 
-const { projects, agents, ask } = defineProps<{ readonly projects: TeamView["projects"]; readonly agents: TeamView["agents"]; readonly ask: Ask }>();
+const { project, agents, ask } = defineProps<{ readonly project: TeamView["projects"][number]; readonly agents: TeamView["agents"]; readonly ask: Ask }>();
 const emit = defineEmits<{ close: [notice: string | null] }>();
 
-const fields = reactive({ project: projects[0]?.id ?? 0, name: "", agent: agents[0] ?? "", folder: "", description: "", reusesFolder: false });
+const fields = reactive({ name: "", agent: agents[0] ?? "", folder: "", description: "", reusesFolder: false });
 const problem = ref("");
 const wasRemovedBot = ref(false);
 const isSending = ref(false);
@@ -20,7 +20,7 @@ watch(() => fields.folder, () => {
 
 async function send(): Promise<void> {
   isSending.value = true;
-  const sent = await createBot(ask, { ...fields });
+  const sent = await createBot(ask, { ...fields, project: project.id });
   isSending.value = false;
   if (sent.kind === "done") return emit("close", instructionsText(fields.name, sent.answer.instructions));
   problem.value = sent.refusal.message;
@@ -29,14 +29,9 @@ async function send(): Promise<void> {
 </script>
 
 <template>
-  <form aria-label="New bot" @submit.prevent="send">
+  <form :aria-label="`New bot in ${project.name}`" @submit.prevent="send">
+    <p class="details">New bot in <strong>{{ project.name }}</strong></p>
     <fieldset :disabled="isSending">
-      <label>
-        Project
-        <select v-model="fields.project" required>
-          <option v-for="{ id, name } in projects" :key="id" :value="id">{{ name }}</option>
-        </select>
-      </label>
       <label>
         Agent
         <select v-model="fields.agent" required>

@@ -113,7 +113,7 @@ test("rooms and members change by the routes, an open page sees it at once, and 
   assert.deepEqual(shown(), [["plans", [1, 2], 0, []], ["new ideas", [1], 1, [[1, "waiting", null]]]]);
   assert.deepEqual(states.at(-1)?.rooms?.map(({ turns }) => turns), [[], [{ bot: 1, message: 1, kind: "passed", because: "botOff" }]]);
   const { messages, hasMore } = await get("2/messages");
-  assert.deepEqual([messages, hasMore], [[{ id: 1, atMilliseconds: messages[0]?.atMilliseconds, author: { kind: "user", name: null }, text: "@ant", calls: [{ bot: 1, name: "ant", kind: "call", delivery: 1, state: "waiting", reason: null, detail: null }] }], false]);
+  assert.deepEqual([messages, hasMore], [[{ id: 1, atMilliseconds: messages[0]?.atMilliseconds, author: { kind: "user", name: null }, text: "@ant", quote: null, calls: [{ bot: 1, name: "ant", kind: "call", delivery: 1, state: "waiting", reason: null, detail: null }] }], false]);
   assert.deepEqual([(await get("2/messages?after=1")).messages, (await get("2/messages?before=1")).messages, (await get("2/messages?before=2")).messages.length], [[], [], 1]);
   const codes = await Promise.all(["2/messages?after=1&before=2", "2/messages?after=x", "9/messages", "x/messages"].map(async (address) => (await get(address)).error?.code));
   assert.deepEqual(codes, ["two_places", "invalid_place", "room_not_found", "room_not_found"]);

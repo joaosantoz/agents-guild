@@ -58,7 +58,7 @@ test("a message of the queue has its author and its state, with the present name
   claim("m");
   writeIn(path, "update bot set name = 'cedar' where id = 2");
   const text = textToSend("from bay", { mark: "m", from: "bay" });
-  const message = { kind: "message", id: "r", atMilliseconds: 1, text: "from bay", cutFrom: null, author: { kind: "bot", bot: 2, name: "cedar" }, delivery: 1, message: 1 };
+  const message = { kind: "message", id: "r", atMilliseconds: 1, text: "from bay", cutFrom: null, author: { kind: "bot", bot: 2, name: "cedar" }, delivery: 1, message: 1, quote: null };
   assert.deepEqual(await entries(received(text)), [{ ...message, state: "sending" }]);
   queue.change(1, (delivery, now) => afterEvent(delivery, { kind: "markFound", mark: "m" }, now), 1);
   assert.deepEqual(await entries(received(text)), [{ ...message, state: "arrived" }]);
@@ -123,7 +123,7 @@ test("the answers, the steps and the ends keep their text, without what the page
   const { entries } = await place(context);
   const common = { id: "a", atMilliseconds: 2 };
   assert.deepEqual(
-    await entries({ kind: "reply", ...common, text: "Hello" }, { kind: "step", ...common, title: "t".repeat(400) }, { kind: "ended", ...common, how: "failed", reason: "e".repeat(400), isTemporary: "unknown" }, { kind: "ended", ...common, how: "complete", reason: null, isTemporary: false }),
+    await entries({ kind: "reply", ...common, text: "Hello" }, { kind: "began", ...common }, { kind: "step", ...common, title: "t".repeat(400) }, { kind: "ended", ...common, how: "failed", reason: "e".repeat(400), isTemporary: "unknown" }, { kind: "ended", ...common, how: "complete", reason: null, isTemporary: false }),
     [{ kind: "reply", ...common, text: "Hello", cutFrom: null, message: null }, { kind: "step", ...common, title: "t".repeat(300) }, { kind: "ended", ...common, how: "failed", reason: "e".repeat(300) }, { kind: "ended", ...common, how: "complete", reason: null }],
   );
 });

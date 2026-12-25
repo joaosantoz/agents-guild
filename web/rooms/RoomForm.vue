@@ -3,21 +3,20 @@ import { computed, ref } from "vue";
 import type { BotView, TeamView } from "../../contract/team.ts";
 import type { RoomRequests } from "./requests.ts";
 
-const { projects, bots, requests } = defineProps<{ readonly projects: TeamView["projects"]; readonly bots: readonly BotView[]; readonly requests: RoomRequests }>();
+const { project, bots, requests } = defineProps<{ readonly project: TeamView["projects"][number]; readonly bots: readonly BotView[]; readonly requests: RoomRequests }>();
 const emit = defineEmits<{ created: [room: number]; close: [] }>();
 
-const project = ref(projects[0]?.id ?? 0);
 const name = ref("");
 const members = ref<number[]>([]);
 const problem = ref("");
 const isSending = ref(false);
-const projectBots = computed(() => bots.filter((bot) => bot.project === project.value));
+const projectBots = computed(() => bots.filter((bot) => bot.project === project.id));
 
 async function create(): Promise<void> {
   if (isSending.value) return;
   isSending.value = true;
   const chosen = projectBots.value.filter(({ id }) => members.value.includes(id)).map(({ id }) => id);
-  const sent = await requests.create({ project: project.value, name: name.value, members: chosen });
+  const sent = await requests.create({ project: project.id, name: name.value, members: chosen });
   isSending.value = false;
   if (sent.kind === "done") emit("created", sent.answer.id);
   else problem.value = sent.message;
@@ -25,12 +24,8 @@ async function create(): Promise<void> {
 </script>
 
 <template>
-  <form class="roomForm" @submit.prevent="create">
-    <label>Project
-      <select v-model="project">
-        <option v-for="{ id, name: projectName } in projects" :key="id" :value="id">{{ projectName }}</option>
-      </select>
-    </label>
+  <form class="roomForm" :aria-label="`New room in ${project.name}`" @submit.prevent="create">
+    <p class="details">New room in <strong>{{ project.name }}</strong></p>
     <label>Name <input v-model="name" required maxlength="50" /></label>
     <fieldset>
       <legend>Bots</legend>

@@ -1,10 +1,12 @@
 import { formatAddress } from "../ports/address.ts";
 import type { Agent, TeamAgent } from "../ports/agent.ts";
+import type { Background } from "../ports/background.ts";
 import type { Conversations, Found } from "../ports/conversations.ts";
 import type { Folders } from "../ports/folders.ts";
 import type { BotSession, SessionBot, SessionStore } from "../ports/sessions.ts";
 import type { Store } from "../ports/store.ts";
 import { type Session, type Terminal, TerminalsError, type Terminals } from "../ports/terminals.ts";
+import type { BackgroundFollower } from "./background.ts";
 import { labels } from "../agents/view.ts";
 import { instructionsFile, unreadAtStart } from "./instructions-file.ts";
 import { agentIn, type BotState, botStateOf, countedMilliseconds, foldersOf, hasLabelsOf, isHere, isSameTerminal, labelsOf, mostOpenings, type Obstacle, type Problem, terminalName, wasClosedOnPurpose } from "./rules.ts";
@@ -12,7 +14,7 @@ import { agentIn, type BotState, botStateOf, countedMilliseconds, foldersOf, has
 const longestDoubt = 10_000;
 const longestSend = 10_000;
 
-export type TeamProgram = { readonly agent: TeamAgent; readonly conversations: Conversations };
+export type TeamProgram = { readonly agent: TeamAgent; readonly conversations: Conversations; readonly background?: Background };
 
 export type SessionsOptions = {
   readonly team: string;
@@ -22,6 +24,7 @@ export type SessionsOptions = {
   readonly folders: Pick<Folders, "realPath" | "digestOf">;
   readonly agents: readonly Agent[];
   readonly programs: ReadonlyMap<string, TeamProgram>;
+  readonly background?: Pick<BackgroundFollower, "prepare">;
   readonly now: () => number;
   readonly newConversation: () => string;
 };
@@ -40,7 +43,7 @@ export type Sessions = {
   readonly closeLeftOver: (session: Session) => Promise<"closed" | "notLeftOver">;
 };
 
-export function createSessions({ team, store, sessions, terminals, folders, agents, programs, now, newConversation }: SessionsOptions): Sessions {
+export function createSessions({ team, store, sessions, terminals, folders, agents, programs, background, now, newConversation }: SessionsOptions): Sessions {
   const startedAtMilliseconds = now();
   const doubts = new Map<number, number>();
   const problems = new Map<number, Problem>();
@@ -82,7 +85,9 @@ export function createSessions({ team, store, sessions, terminals, folders, agen
   async function openTerminal(bot: SessionBot, agent: TeamAgent, resumed: string | null): Promise<void> {
     const conversation = resumed ?? newConversation();
     const instructions = (await folders.digestOf(bot.folder, instructionsFile)) ?? unreadAtStart;
+    const followWork = await background?.prepare(bot, conversation);
     const session = sessions.begin(bot.id, conversation, now(), instructions);
+    followWork?.(session);
     const opening = await terminals.open({
       machine: null,
       name: terminalName(team, bot.id),

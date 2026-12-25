@@ -56,6 +56,23 @@ test("the answer that calls another bot goes on by itself, and stops at the thir
   assert.deepEqual(sentTo(), ["t1", "t2", "t1"]);
 });
 
+test("the room keeps the answer to its message, and its calls, when the end of a command begins another turn", async (context) => {
+  for (const restarts of [false, true]) {
+    const { receives, tell, status, look, lookAtAll, askRooms, advance, stop, start, sentTo, rows } = await room(context, "@ant go");
+    await receives(1);
+    tell(1, { kind: "reply", text: "@bay look" }, complete);
+    await look(1);
+    if (restarts) await stop();
+    tell(1, { kind: "began" }, { kind: "reply", text: "The command ended" }, complete);
+    if (restarts) await start();
+    await askRooms();
+    status(1, "idle");
+    await lookAtAll();
+    await advance(graceAfterStart + 3000);
+    assert.deepEqual([rows("select text from message where author = 'bot'").flat(), sentTo()], [["@bay look"], ["t1", "t2"]], `restarts: ${restarts}`);
+  }
+});
+
 test("a silent bot loses the turn after 2 minutes, also when no bot of the room is ready", async (context) => {
   const { advance, passed, sentTo, status, write, askRooms, since, clock } = await room(context, "@ant nothing");
   await advance(turnMilliseconds + beat);

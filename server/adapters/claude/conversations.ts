@@ -1,5 +1,5 @@
-import { join } from "node:path";
 import type { Conversations, Entry } from "../../core/ports/conversations.ts";
+import { placingOf } from "./places.ts";
 import { createConversations } from "../lines/conversations.ts";
 import { type Block, blocksOf, type Fields, fieldsOf, textIn, textOf } from "../lines/fields.ts";
 
@@ -35,6 +35,7 @@ function entriesOf(line: Fields, atMilliseconds: number): readonly Entry[] {
   if (line.type === "user" && line.interruptedMessageId !== undefined) return [{ kind: "ended", id, atMilliseconds, how: "interrupted", reason: null, isTemporary: false }];
   const received = receivedText(line);
   if (received) return [{ kind: "received", id, atMilliseconds, text: received }];
+  if (line.type === "user" && fieldsOf(line.origin).kind === "task-notification") return [{ kind: "began", id, atMilliseconds }];
   if (line.type !== "assistant") return [];
 
   const { content, stop_reason: stopReason } = fieldsOf(line.message);
@@ -55,8 +56,7 @@ function partOf({ type, text, fields }: Block, id: string, atMilliseconds: numbe
 
 export function createClaudeConversations(home: string): Conversations {
   return createConversations({
-    root: join(home, ".claude", "projects"),
-    folderName: (folder) => folder.replace(/[^a-zA-Z0-9]/g, "-"),
+    ...placingOf(home),
     uselessWhenLong: [`"type":"tool_result"`, `"type":"api-request-blob"`],
     isSubagent: () => false,
     entriesOf,

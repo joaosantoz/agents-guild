@@ -47,3 +47,43 @@ test("a list within 40 pixels of its end is at the end, and that takes the notic
   measure();
   assert.deepEqual([isAtEnd(), hasNewBelow.value], [true, false]);
 });
+
+test("a list that left the page comes back where it was read, and not at the top", () => {
+  const { area, isAtEnd, measure, resized } = areaOf(100);
+  measure();
+  Object.assign(area, { clientHeight: 0, scrollTop: 0 });
+  resized();
+  Object.assign(area, { clientHeight: 400 });
+  measure();
+  resized();
+  assert.deepEqual([isAtEnd(), area.scrollTop], [false, 100]);
+  area.scrollTop = 200;
+  measure();
+  resized();
+  assert.equal(area.scrollTop, 200);
+});
+
+test("a message that was asked for stays in view when its list comes back to the page", () => {
+  for (const before of [600, 300]) {
+    const { area, isAtEnd, measure, placed, resized } = areaOf(before);
+    measure();
+    Object.assign(area, { clientHeight: 0, scrollTop: 0 });
+    resized();
+    Object.assign(area, { clientHeight: 400, scrollTop: 100 });
+    placed();
+    measure();
+    resized();
+    assert.deepEqual([isAtEnd(), area.scrollTop], [false, 100]);
+  }
+});
+
+test("a message asked for while its list is hidden changes no place", () => {
+  const { area, isAtEnd, measure, placed, resized } = areaOf(600);
+  measure();
+  Object.assign(area, { clientHeight: 0, scrollTop: 0 });
+  resized();
+  placed();
+  Object.assign(area, { clientHeight: 400 });
+  resized();
+  assert.deepEqual([isAtEnd(), area.scrollTop], [true, 1000]);
+});

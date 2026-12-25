@@ -107,6 +107,7 @@ Dotted lines are the team, which comes after version 1. `development` runs only 
 | Terminals | the live list and its changes, which machines are reachable, [if a terminal can receive a message](#which-terminals-receive-messages), open, close, how a terminal ended, attach, type a message, interrupt, run a command on a machine | `hc` |
 | Agent | the command that starts it with a prompt, how to recognise its terminal, if it is the program that the terminal started, its title, what a Stop does to it. For the team, also how to begin a conversation with a chosen id and how to resume it | `droid`, `devin`, and `claude` for the team |
 | Conversations | which conversation received a message and where in it, what was written since a position, in parts, the last part and the ones before it for the page, and if a conversation exists | `claude`, `droid`, `devin` |
+| Background | the end of a conversation before its session opens, which work began and ended since a position, and the conversations created after a time. It is optional: an agent without it is shown as not known | `claude` |
 | Machines | the list, turn on, turn off, the date of deletion | `coder` |
 | Worktrees | check the base and the branch, create the worktree, and read what a task changed, only when someone asks | `git`, which runs through the port of terminals |
 | Store | the queue, the rooms, the board and the notes of the team | `node:sqlite` |
@@ -116,11 +117,13 @@ Dotted lines are the team, which comes after version 1. `development` runs only 
 
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
 - **An adapter may answer `unknown`.** Agents don't all show the same things, and the screen never turns `unknown` into "nothing".
-- **`adapters/lines` fulfils no port by itself.** Claude Code and Droid write one JSON text on each line of a file. This module has what the two readers share, and only they import it. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory. The page reads 256 KB at a time and lets the queue of the team go first between two of these steps.
+- **`adapters/lines` fulfils no port by itself.** Claude Code and Droid write one JSON text on each line of a file. This module has what the two readers share, and only they import it. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory. The page reads 256 KB at a time and lets the queue of the team go first between two of these steps. The reading of the [work in the background](#work-in-the-background) goes after both.
 - **`adapters/devin` also uses `node:sqlite`,** because Devin keeps its conversations in a database. It opens the file only for reading, on each request, and closes it at the end.
 - `main` builds the core with the adapters and gives it to `http`, which receives everything from the core and never imports a port.
 - The rules are pure functions without Node: how an event changes the state, why a terminal has no message box, and the next state of a delivery. They take the time as an argument.
 - **One rule lives in the page.** What the screen says of an agent, such as "Working" or "Finished, review", depends on the last turn that this browser saw, so it is a pure function in `web/agents`. It takes that turn and the time as arguments.
+- **The page shows one project at a time,** and `web/projects` keeps which one. Everything that opens something of another project, such as a line of the Inbox, a result of the search or the label of a card, first changes the project through the same function. The browser keeps the choice only to open the page, so two tabs can show different projects.
+- **A room or a conversation left open in another project stays alive outside the page,** so a text or a request in progress isn't lost. Until the user comes back, it asks the server for nothing new and marks no message as seen.
 - Each port has one set of tests. For terminals, it runs against the false `hc` and against the real one in a private session, so the two can't drift apart unnoticed.
 - Without a `coder` section in the configuration, `main` doesn't load that adapter, and the app has no buttons to turn a workspace on or off.
 - A test reads the imports and fails when one goes against the arrows, such as the core importing an adapter.
@@ -144,7 +147,7 @@ server/
 development/ the command npm run dev
 web/
   agents/  terminals/  tasks/  workspaces/
-  team/  board/  conversation/  notes/  inbox/  rooms/  search/  (after version 1)
+  team/  board/  conversation/  notes/  inbox/  rooms/  search/  projects/  (after version 1)
 tests/
   fakes/  fixtures/
 ```
@@ -538,6 +541,7 @@ And on macOS?
 - **The text of the quote is made in the claim,** with the name that its author has at that moment. A removed bot keeps its name and gets `removed="yes"`. In a direct message the exact quote is saved with the mark, so the page can take it out and compare the rest with the message.
 - **The message keeps the number of the quote,** so "Send again" and a message sent again after a restored copy carry it too. A repeated request has to quote the same message.
 - A quote has at most 2,000 characters, and less if the message leaves less space in the 100,000 bytes. When it is cut, `cut` says how many characters were left out. A message that leaves no space for a quote is refused before it is saved.
+- For each message with a quote, the page receives the number of the quoted message, the author, with the name of now, and the first 200 characters. One reading brings all the quotes of a page of messages.
 - **In a room, the quote goes inside the `<guild-message>` that replies.** Every bot that receives this message receives the quote, including one that entered the room after the quoted message. When both don't fit, the quote is cut before the message.
 - A name inside the quote calls nobody, because the calls are read only from the message. The text of the quote is escaped like the one of a message, so it can't close its own mark or imitate a delivery.
 
@@ -653,6 +657,7 @@ The probe stops everything after 40 answers of the API, so a chain without an en
 The queue reads the end of a turn after the agent stops, which in `hc` is `idle`, `done` or `error`. Claude Code reported `done` up to 239 ms before the last line of its conversation. So the queue waits until the conversation hasn't changed for 2 s. A turn without an end becomes `interrupted` only after 20 s. Both times are choices with a margin.
 
 - The last end of the turn counts. After `max_tokens`, Claude Code went on by itself, three times.
+- When a command in the background ends, Claude Code can begin a turn by itself. After the end of our turn, this is another turn, and its text never replaces the answer. The Conversation shows both. A notice that arrives before the end of our turn doesn't cut it.
 - A turn that ends without text, for example with only tools, is `finished` without an answer.
 - An error that the agent writes as an answer is `failed`, with the error as the reason.
 
@@ -679,6 +684,33 @@ Droid and Devin: not tested. [Gate G2](plan.md#g2-messages-survive-a-stop-of-the
 - **A position has a digest of the 4 KB before it.** If the file was cut or replaced, the digest is different: the server sends the last part again and says that it started again. After `/clear`, the position belongs to another conversation, and the same happens. For Devin the position has the number and the time of a message.
 - **A part ends at about 150,000 characters of text, or after 8 MB of the conversation.** One message can be longer than that, so the server also cuts each text at 64 KB and all the texts of an answer at 512 KB, and gives the whole size beside a text that was cut.
 - **The parts read back are the entries that the queue reads forward.** A test compares them for each agent, also while the conversation grows.
+
+### Work in the background
+
+Claude Code can end its turn and leave a command or a subagent running. The state of each bot says which of this work is open, with its kind, its name and when it began, or says that it isn't known. The page receives the 20 oldest and the total. It doesn't receive the time that passed, which would change the state every second. This list changes nothing in the queue.
+
+While a command runs in the background, `hc` shows Claude Code 2.1.358 as `working`, with the text "1 shell still running", and as `done` when the command ends. The page shows the bot as working during that time, and the queue doesn't take the turn as over.
+
+The server looks every 5 seconds at the conversation file of each open session and reads only what was added.
+
+| What happened | What Claude Code writes |
+| --- | --- |
+| A command began | `backgroundTaskId` in the result of the tool. The name is the description in the call |
+| A subagent began | the status `async_launched` and `agentId` |
+| A subagent that had ended began again | `resumedAgentId`, without a name |
+| A work ended | a `task-notification` in a line `queue-operation`, or an attachment `task_status` |
+| The bot stopped a command | only the result of `TaskStop`, with `task_id` |
+
+These names are internal to Claude Code and [can change between versions](https://code.claude.com/docs/en/sessions). If one of them disappears, the server doesn't notice and shows no work. A test with the real Claude Code covers a start and an end.
+
+- **Only work that began in the open session counts.** The server keeps the size of the file before it opens the terminal and reads from there. If the last line was cut, it goes back to the start of that line. When a conversation is resumed, Claude Code writes the end of the old work, and an end without a start is ignored.
+- **The end of the session clears the list.** A command can outlive a Claude Code that was killed, so an empty list doesn't mean that the command stopped.
+- **After a `/clear` the work goes on and its end is written in the new file.** The server learns the new conversation when one of its messages arrives there. Until then, a file created in the folder after the last message that arrived makes the work not known. That file can also be of a Claude Code that the user opened there: the next message in the same conversation shows it, and the work is known again.
+- **Some doubts last until the bot opens again:** a file that was cut or replaced, a start or an end in another format, a second new conversation between two messages, and a `/resume` of an older one. A reading that fails is tried again at the next look.
+- **A `/resume` typed in the terminal isn't noticed** before a message arrives, because it creates no file.
+- **The database keeps the position and the open work together,** so a server that starts again gives the same list. It saves when the list or the conversation changes, and otherwise at most every 30 seconds. Of a call without a result it keeps the id and the description, never the command, for the last 50 calls.
+
+Work of Droid and Devin isn't known. Their documentation doesn't say where it is written.
 
 ### When the server or the machine stops
 
@@ -844,6 +876,7 @@ The page makes the notices of the system with the `Notification` of the browser,
 
 - **A stop asked by the user has a line only while another message waits for the message box that it holds.** Saying that the box is empty closes it for good. Stop on the page and Esc in the terminal count the same.
 - **An interrupted message between two bots has no line**, because its author gets a notice from the app. Nobody gets that notice in a room, so a call interrupted there does have one.
+- **A message that failed or was interrupted in a room has its number in the room,** so the page can open the room at that message. In a conversation the number is null.
 - **Messages that the user gave up on, or whose bot was removed, have no line.**
 - **Without `hc`, open questions can't be checked.** The ones seen before stay, with `isKnown: false`. After a restart without `hc` there are none to keep, and `areQuestionsKnown: false` says that the list may lack some.
 
@@ -949,6 +982,7 @@ erDiagram
   PROJECT ||--o{ NOTE : has
   BOT |o--o{ NOTE : "writes or removes"
   BOT ||--o{ SESSION : "runs in"
+  SESSION ||--o| BACKGROUND : "has its work in"
   BOT ||--o{ MEMBER : is
   BOT |o--o{ MESSAGE : writes
   ROOM ||--o{ MEMBER : has
@@ -998,6 +1032,14 @@ erDiagram
     text held "why its box can't be trusted"
     text instructions_hash "AGENTS.md when the agent started"
     int ended_ms
+  }
+  BACKGROUND {
+    int session PK
+    text conversation "null when it isn't known"
+    text position "where the reading goes on"
+    int proven_ms "the last message that arrived there"
+    text calls "id and description, without a result yet"
+    text works "the open ones"
   }
   ROOM {
     int id PK

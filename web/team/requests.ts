@@ -1,6 +1,6 @@
 import type { EmptyBoxRequest, ReleasePairRequest, SendAgainRequest } from "../../contract/queue.ts";
 import type { ErrorAnswer } from "../../contract/requests.ts";
-import type { LeftOverTerminal, NewBotAnswer, NewBotRequest, NewProjectRequest } from "../../contract/team.ts";
+import type { CreatedAnswer, LeftOverTerminal, NewBotAnswer, NewBotRequest, NewProjectRequest } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 
 export type Refusal = { readonly code: string; readonly message: string; readonly address: string | null };
@@ -22,7 +22,7 @@ const post = <Answer>(ask: Ask, path: string, body: object, read: (response: Res
 
 const nothing = async (): Promise<null> => null;
 
-export const createProject = (ask: Ask, project: NewProjectRequest): Promise<Sent<null>> => post(ask, "projects", project, nothing);
+export const createProject = (ask: Ask, project: NewProjectRequest): Promise<Sent<CreatedAnswer>> => post(ask, "projects", project, (response) => response.json() as Promise<CreatedAnswer>);
 
 export const createBot = (ask: Ask, bot: NewBotRequest): Promise<Sent<NewBotAnswer>> => post(ask, "bots", bot, (response) => response.json() as Promise<NewBotAnswer>);
 
