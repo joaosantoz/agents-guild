@@ -1266,7 +1266,7 @@ The page asks for one search at a time. If the text changed when the answer arri
 
 A room opens at a message with the 50 messages before it and the 49 after it, and reads more on both sides as the user scrolls. Until it reaches the newest one, a new message doesn't enter the list, so the list never has a hole that nobody sees.
 
-`GET /api/search/PROJECT/messages/MESSAGE?bot=BOT` gives the saved text of a message in the conversation of a bot, up to 64 KB, and the delivery that carried it or that it answers. The page finds the message in the conversation by this delivery, and shows the saved text if it can't. The route reads only `team.db`, so it works without the index. It answers 404 for what the search doesn't show, and for messages of rooms.
+`GET /api/search/PROJECT/messages/MESSAGE?bot=BOT` gives the saved text of a message in the conversation of a bot, up to 64 KB, and the delivery that carried it or that it answers. The page finds the message in the conversation by this delivery, and shows the saved text if it can't. The route reads only `team.db`, so it works without the index. It also gives a message of the app, or of a bot removed later, which the search doesn't list, because a quote in the conversation can lead to it. It answers 404 for a message of a room or of another conversation, and when the bot was removed.
 
 The words are never taken as commands of FTS5. Every word has to be in the text, accents and capitals don't count, and the last word can be the beginning of a longer one. Only the first 200 characters count.
 
