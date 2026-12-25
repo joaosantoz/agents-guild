@@ -22,6 +22,8 @@ async function withOperator(page: Page, team: Team): Promise<void> {
   await expect(operator(page)).toBeChecked();
 }
 
+const fits = (part: Locator) => part.evaluate((element) => element.scrollWidth <= element.clientWidth && element.getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth);
+
 test("the permission is given after the question, and taken back at once", async ({ page, team }) => {
   await withOperator(page, team);
   await expect(page.getByText("Only the bots of Orchard, and never on again one that you turned off.")).toBeVisible();
@@ -76,7 +78,6 @@ test("a long reason without a space breaks, also on a narrow page", async ({ pag
   const history = profileOf(page, "walter").getByRole("list", { name: "Turned on and off by bots" });
   const box = conversationOf(page, "walter").getByRole("status").filter({ hasText: "maple turned walter off at" });
   const line = inbox(page).getByRole("listitem").filter({ hasText: "Turned off by maple" });
-  const fits = (part: Locator) => part.evaluate((element) => element.scrollWidth <= element.clientWidth && element.getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth);
   await expect(history).toContainText(long);
   await expect(history.getByRole("button", { name: "Show all" })).toBeVisible();
   await expect.poll(() => fits(history)).toBe(true);
