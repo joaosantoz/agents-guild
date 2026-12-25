@@ -77,6 +77,7 @@ export function answers(session: Session, answer: { readonly output?: string; re
 }
 
 export function realHc(): string | null {
+  if (process.env.AGENTS_GUILD_WITHOUT_REAL) return null;
   try {
     return execFileSync("/bin/sh", ["-c", "command -v hc"], { encoding: "utf8" }).trim();
   } catch {

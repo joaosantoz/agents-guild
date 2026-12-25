@@ -2,7 +2,7 @@ import type { BotProblem, BotState, BotView, NewBotAnswer } from "../../contract
 import type { AgentRow } from "../agents/rows.ts";
 import type { Situation } from "../agents/situation.ts";
 
-export type Tone = Situation | "off";
+export type Tone = Situation | "off" | "review" | "waits";
 
 export type BotText = {
   readonly text: string;
@@ -57,6 +57,9 @@ export function botText({ state }: BotView, row: AgentRow | null): BotText {
   if (state.kind !== "ready" && !isWorking && !isAsking) return { ...simple[state.kind], address: null };
   return { text: row?.text ?? "On", tone: row?.situation ?? "stopped", reason: row?.message ?? (isAsking ? simple.asking.reason : null), address: null };
 }
+
+// What a bot that needs the user says is what to do, and not a problem.
+export const isProblem = ({ tone }: BotText): boolean => tone !== "needsYou";
 
 export const canTurnOn = ({ state }: BotView): boolean => state.kind === "off";
 

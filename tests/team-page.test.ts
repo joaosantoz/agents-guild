@@ -5,7 +5,7 @@ import type { BotProblem, BotState, BotView } from "../contract/team.ts";
 import { rowsOf } from "../web/agents/rows.ts";
 import { changeBot, closeLeftOver, closeOldTerminal, createBot, saveDetails } from "../web/team/requests.ts";
 import { openTerminals, stillRefused, type Refused } from "../web/team/refused.ts";
-import { botText, botWarning, canRemove, canTurnOff, canTurnOn, instructionsText, interruptionText, oldTerminalQuestion } from "../web/team/text.ts";
+import { botText, botWarning, canRemove, canTurnOff, canTurnOn, instructionsText, interruptionText, oldTerminalQuestion, isProblem } from "../web/team/text.ts";
 import { nothingSaid, noModel } from "./models.ts";
 
 const now = 100_000_000;
@@ -167,4 +167,12 @@ test("without the connection to hc, a bot that may have a terminal says that nob
   assert.equal(botWarning({ ...unseen, state: { kind: "off", reason: null } }, [], false), null);
   assert.equal(botWarning(unseen, [], true), null);
   assert.match(String(botWarning(bot({ kind: "ready" }), [rowOf({})], true)), /will be interrupted/);
+});
+
+const isShownAsProblem = (state: BotState) => isProblem(botText(bot(state), null));
+
+test("what a bot that needs the user says isn't a problem", () => {
+  assert.equal(isShownAsProblem({ kind: "asking" }), false);
+  assert.equal(isShownAsProblem({ kind: "notStarted" }), true);
+  assert.equal(isShownAsProblem({ kind: "stuck", problem: { kind: "folderMissing" } }), true);
 });
