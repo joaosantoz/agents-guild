@@ -6,8 +6,8 @@ import type { OpenRun, RunEnd } from "./runs.ts";
 export const places = ["backlog", "todo", "doing", "done"] as const;
 export const priorities = ["urgent", "high", "medium", "low"] as const;
 export const cardKinds = ["bug", "feature", "improvement", "task", "discovery", "tech-debt"] as const;
-export const cardFields = ["created", "title", "details", "done_when", "place", "order", "fixed", "priority", "kind", "bot", "approval", "comment", "removed", "epic", "epic_removed", "run", "check", "check_run"] as const;
-export const changeSources = ["change", "epic", "run", "check", "check_run"] as const;
+export const cardFields = ["created", "title", "details", "done_when", "place", "order", "fixed", "priority", "kind", "bot", "approval", "comment", "removed", "epic", "epic_removed", "run", "check", "check_run", "wait", "done_confirmation"] as const;
+export const changeSources = ["change", "epic", "run", "check", "check_run", "wait", "done_confirmation"] as const;
 
 export type Place = (typeof places)[number];
 export type Priority = (typeof priorities)[number];
