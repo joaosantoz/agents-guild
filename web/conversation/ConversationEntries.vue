@@ -2,6 +2,7 @@
 import type { CardLabel } from "../../contract/board.ts";
 import type { ShownQuote } from "../../contract/quotes.ts";
 import MentionText from "../board/MentionText.vue";
+import FormattedText from "../formatted/FormattedText.vue";
 import Icon from "../Icon.vue";
 import { hourText } from "../list/time.ts";
 import QuotedMessage from "../QuotedMessage.vue";
@@ -27,7 +28,8 @@ const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [quote: Show
       <div class="beside">
         <div class="bubble">
           <QuotedMessage v-if="entry.quote" :quote="entry.quote" @open="(quote) => emit('openQuote', quote)" />
-          <p class="text"><MentionText :text="entry.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></p>
+          <FormattedText v-if="entry.isFromBot" :text="entry.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" />
+          <p v-else class="text"><MentionText :text="entry.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></p>
           <p v-if="entry.cut" class="cutText">{{ entry.cut }}</p>
         </div>
         <p v-if="entry.from" class="hour">

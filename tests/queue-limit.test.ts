@@ -31,5 +31,7 @@ test("real hc: after the hour, the question about the limit is closed, and a per
   assert.deepEqual(after.slice(3).map((row) => [(row as readonly unknown[])[0], (row as readonly unknown[])[3]]), [[1, beforeOf(1)[3]]]);
   assert.deepEqual([states(path), statesOf(server)], [["finished", "arrived", "arrived"], ["ready", "asking", "asking"]]);
   assert.deepEqual([received("maple", "from="), received("maple", "The last turn ended"), received("biscuit", "from="), received("pebble", "from=")], [2, 1, 1, 1]);
-  assert.deepEqual(server.states.at(-1)?.inbox?.lines.flatMap((line) => (line.kind === "question" ? [[line.bot, line.limit?.hasEnded]] : [])), [[2, true], [3, true]]);
+  // They ask at the same time, and the Inbox puts the oldest question first.
+  const questions = server.states.at(-1)?.inbox?.lines.flatMap((line) => (line.kind === "question" ? [{ bot: line.bot, hasEnded: line.limit?.hasEnded }] : [])) ?? [];
+  assert.deepEqual(questions.toSorted((one, other) => one.bot - other.bot), [{ bot: 2, hasEnded: true }, { bot: 3, hasEnded: true }]);
 });
