@@ -7,7 +7,7 @@ import type { Terminal } from "../server/core/ports/terminals.ts";
 import { createCallers, type Caller } from "../server/core/team/callers.ts";
 import { createPermissions } from "../server/core/team/permissions.ts";
 
-const hook = "'/t/bin/team' permission";
+const hook = "exec '/t/bin/team' permission";
 const generic = "permission prompt";
 const direct: Caller = { bot: 1, session: 7, isDirect: true };
 const bash = (command: string, fields: object = {}, more: object = {}) =>

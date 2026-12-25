@@ -9,6 +9,7 @@ import { commandPath } from "../contract/command.ts";
 import { permissionPath } from "../contract/permission.ts";
 import type { Decision } from "../server/core/ports/permissions.ts";
 import type { Permissions } from "../server/core/team/permissions.ts";
+import { permissionHookOf } from "../server/core/team/command-file.ts";
 import { openCommandSocket, socketPathOf } from "../server/http/command.ts";
 import { permissionRoutes } from "../server/http/permissions.ts";
 import { parametersOf } from "../server/http/routes.ts";
@@ -154,12 +155,14 @@ test("the routes give the text only of an open request, and answer with the same
   assert.deepEqual(await send("POST", place, answer), [409, "permission_changed"]);
 });
 
-test("the file of the command runs the hook as a direct child of the shell that starts it", async (context) => {
+test("the line of the hook leaves no shell between it and the program that runs the line", async (context) => {
   const { folder, waits } = await socketIn(context);
-  const { pid, result } = start(folder, ["permission"], input);
+  const shell = spawn("/bin/sh", ["-c", permissionHookOf(folder)], { stdio: ["pipe", "ignore", "inherit"] });
+  const ended = once(shell, "exit");
+  shell.stdin.end(input);
   const one = await waits();
   const parent = spawn("/bin/ps", ["-o", "ppid=", "-p", String(one.process)]);
-  assert.equal(Number(await text(parent.stdout)), pid);
+  assert.equal(Number(await text(parent.stdout)), process.pid);
   one.reply(null);
-  await result;
+  assert.deepEqual(await ended, [0, null]);
 });

@@ -61,7 +61,7 @@ import { acceptsTasksAt, followWorkspaces } from "./core/workspaces/live.ts";
 import { createCallers } from "./core/team/callers.ts";
 import { createPermissions, type Permissions } from "./core/team/permissions.ts";
 import { permissionRoutes } from "./http/permissions.ts";
-import { commandFileOf, inShell } from "./core/team/command-file.ts";
+import { commandFileOf, inShell, permissionHookOf } from "./core/team/command-file.ts";
 import { CommandSocketError, openCommandSocket, socketPathOf } from "./http/command.ts";
 import { conversationRoute } from "./http/conversation.ts";
 import { messageRoutes } from "./http/messages.ts";
@@ -321,7 +321,7 @@ async function start(path: string, development: Development | null): Promise<voi
     onError: (error) => writeLog(`Git couldn't confirm the worktree of a Check: ${codeOf(error) ?? "unknown error"}`),
   });
   const teamCommand = configuration.team ? inShell(commandFileOf(configuration.team.folder)) : "";
-  const hook = configuration.team?.answersPermissions ? `${teamCommand} permission` : null;
+  const hook = configuration.team?.answersPermissions ? permissionHookOf(configuration.team.folder) : null;
   const programs = programsOf(configured, hook);
   const runningTeam = configuration.team && team && checkWorktrees && createTeam({ permissionReaders: permissionReadersOf(configured, hook), checkRunner, checkWorktrees, folder: configuration.team.folder, team, teamCommand, terminals, agents, programs, live: () => listedTerminals(), messages, isConnected: () => isConnected(), onChange: source.changed });
   const restores = team && runningTeam && createTeamRestores({ store: team.restores, onChange: runningTeam.queue.changed, now: Date.now });
