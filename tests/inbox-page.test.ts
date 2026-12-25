@@ -80,6 +80,7 @@ test("an old terminal says why the bot can't turn on, opens it, and closes the o
   assert.deepEqual([line.state, line.place, line.placeText], ["Old terminal open", { kind: "terminal", address: "t9" }, "Open terminal"]);
   assert.match(line.actions[0]?.question?.title ?? "", /old terminal of maple/);
   assert.deepEqual(await press(line.actions, "Close…"), { path: "/api/team/bots/1/close-old-terminal", body: { address: "t9", createdAtMilliseconds: 3 }, warning: { closes: "t9" } });
+  assert.match(line.notes.join(), /before the copy was restored\. While it is open, maple can't turn on/);
 });
 
 test("the calls of one bot in two places are two rows of the list", () => {

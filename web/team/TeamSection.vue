@@ -6,6 +6,7 @@ import type { RoomView } from "../../contract/rooms.ts";
 import type { BotView, LeftOverTerminal, OldTerminalView, TeamState, TeamView } from "../../contract/team.ts";
 import type { AgentRow } from "../agents/rows.ts";
 import type { Ask } from "../connection.ts";
+import { type AskedWork, askedWork } from "./background.ts";
 import BotForm from "./BotForm.vue";
 import BotQueue from "./BotQueue.vue";
 import BotRow from "./BotRow.vue";
@@ -42,6 +43,7 @@ const newBot = useTemplateRef("newBot");
 const createdProject = ref<number | null>(null);
 const edited = shallowRef<BotView | null>(null);
 const question = shallowRef<Question | null>(null);
+const work = shallowRef<AskedWork | null>(null);
 const letters = shallowRef<ReadonlyMap<number, boolean>>(new Map());
 const openRestores = ref<ReadonlySet<number>>(new Set());
 const copies = useTemplateRef("copies");
@@ -111,6 +113,8 @@ function confirm(): void {
 function show(next: Question): void {
   refused.value = null;
   question.value = next;
+  // It stays as it was when the question opened, so the buttons never move under the mouse.
+  work.value = next.kind === "turnOff" || next.kind === "remove" ? askedWork(next.bot, areAgentsLive, now) : null;
 }
 
 function showLetter(bot: number, isOpen: boolean): void {
@@ -198,6 +202,7 @@ watch([createdProject, () => chosenProject], ([next, chosen]) => {
             v-for="bot in botsOf(project.id)"
             :key="bot.id"
             :bot="bot"
+            :now="now"
             :rows="rows"
             :refusal="refusalOf(`bot ${bot.id}`)"
             :is-sending="sending !== null"
@@ -253,6 +258,7 @@ watch([createdProject, () => chosenProject], ([next, chosen]) => {
       :key="`${question.kind} ${keyOf(question)}`"
       :title="asked.title"
       :warning="asked.warning"
+      :work="work"
       :text="asked.text"
       :action="asked.action"
       :back="asked.back"

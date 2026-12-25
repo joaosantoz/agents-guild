@@ -12,6 +12,7 @@ import { useActive } from "../projects/active.ts";
 import { closeConversation, showConversationOf } from "./chosen.ts";
 import { createConversationModel } from "./model.ts";
 import { conversationRequests } from "./requests.ts";
+import BackgroundWork from "./BackgroundWork.vue";
 import type { OpenConversation } from "./open.ts";
 import { moveAfter } from "./scroll.ts";
 import { entryOf, type Target } from "./target.ts";
@@ -28,6 +29,7 @@ const model = createConversationModel(conversationRequests(ask), shallowRef);
 const conversation = computed(() => model.conversation.value);
 const known = computed<TeamView | null>((previous) => (team.kind === "ready" ? team : (previous ?? null)));
 const bots = computed(() => (known.value?.bots ?? []).filter((bot) => bot.project === project));
+const own = computed(() => bots.value.find(({ id }) => id === conversation.value?.bot));
 const botName = computed(() => bots.value.find(({ id }) => id === conversation.value?.bot)?.name ?? "A removed bot");
 const canWrite = computed(() => bots.value.some(({ id }) => id === conversation.value?.bot));
 const entries = computed(() => shownOf(conversation.value?.entries ?? [], botName.value));
@@ -135,6 +137,6 @@ onUnmounted(() => clearInterval(timer));
       </template>
     </div>
     <button v-if="hasNewBelow" type="button" @click="toEnd">New text below</button>
-    <p class="details">Work that the bot does in the background isn't read here, so it isn't known if there is any.</p>
+    <BackgroundWork v-if="own" :key="own.id" :bot="own" />
   </section>
 </template>
