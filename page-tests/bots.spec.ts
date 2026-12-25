@@ -46,6 +46,15 @@ async function openChoice(page: Page): Promise<void> {
   await page.getByText("Change class and color").click();
 }
 
+// The page waits after the last choice before it sends. With the clock of the page stopped, how long the clicks take doesn't count.
+async function stopTheClock(page: Page): Promise<() => Promise<void>> {
+  await page.clock.pauseAt(Date.now() + 60_000);
+  return async () => {
+    await page.clock.runFor(400);
+    await page.clock.resume();
+  };
+}
+
 const looksSent = (page: Page) => {
   const sent: object[] = [];
   page.on("request", (request) => void (request.url().endsWith("/look") && sent.push(request.postDataJSON())));
@@ -55,15 +64,20 @@ const looksSent = (page: Page) => {
 test("a class and a color appear at once in every place, only the last ones are sent, and they stay", async ({ page, team }) => {
   await twoBots(team);
   const sent = looksSent(page);
+  await page.clock.install();
   await team.open();
   await openChoice(page);
   await expect(page.getByText("Apprentice · ", { exact: false })).toBeVisible();
+  const wait = await stopTheClock(page);
   await radio(page, "Bard").click();
   await radio(page, "Warrior").click();
   await radio(page, "Blue").click();
   expect(await color(inRow(page, "maple"))).toBe("var(--bot-blue)");
   expect(sent).toEqual([]);
-  await expect.poll(() => sent.length).toBe(1);
+  const saved = page.waitForResponse((response) => response.url().endsWith("/look"));
+  await wait();
+  await saved;
+  expect(sent.length).toBe(1);
   expect(sent[0]).toMatchObject({ class: "warrior", color: "blue" });
   await page.reload();
   await expect.poll(() => color(inRow(page, "maple"))).toBe("var(--bot-blue)");
@@ -73,14 +87,18 @@ test("a class and a color appear at once in every place, only the last ones are 
 test("the arrows of the keyboard pass by the colors, and one choice is sent", async ({ page, team }) => {
   await twoBots(team);
   const sent = looksSent(page);
+  await page.clock.install();
   await team.open();
   await openChoice(page);
   await radio(page, "Red").focus();
+  const wait = await stopTheClock(page);
   for (const name of ["Orange", "Yellow", "Lime"]) {
     await page.keyboard.press("ArrowRight");
     await expect(radio(page, name)).toBeFocused();
   }
   await expect(radio(page, "Lime")).toBeChecked();
+  expect(sent).toEqual([]);
+  await wait();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]).toMatchObject({ color: "lime" });
 });
