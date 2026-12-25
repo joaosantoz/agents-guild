@@ -14,7 +14,7 @@ export type UserCall = {
   readonly createdAtMilliseconds: number;
 };
 
-export type RunQuestion = { readonly project: number; readonly number: number; readonly run: number; readonly question: number; readonly bot: number; readonly text: string; readonly sinceMilliseconds: number };
+export type RunQuestion = { readonly project: number; readonly number: number; readonly run: number; readonly question: number; readonly bot: number; readonly text: string | null; readonly sinceMilliseconds: number };
 
 export type EndedBadly = {
   readonly bot: number;

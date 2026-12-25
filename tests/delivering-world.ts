@@ -15,6 +15,7 @@ import type { TeamRules } from "../server/core/ports/rooms.ts";
 import { followLaterTexts, type LaterTexts } from "../server/core/team/later-texts.ts";
 import type { Follower } from "../server/core/team/follower.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
+import { followReminders } from "../server/core/team/reminders.ts";
 import { followResults } from "../server/core/team/result-turns.ts";
 import { labelsOf } from "../server/core/team/rules.ts";
 import { followLongWaits, type LongWaits } from "../server/core/team/long-waits.ts";
@@ -73,14 +74,15 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
   let roomLoop: RoomLoop | null = null;
   let laterTexts: LaterTexts | null = null;
   let results: Follower | null = null;
+  let reminders: Follower | null = null;
   const link = { isConnected: true };
   const resting = { cached: new Set<number>(), look: async (bot: number): Promise<boolean> => resting.cached.has(bot) };
   const isAtRest = (bot: number) => resting.cached.has(bot);
   const ended = { bots: new Set<number>(), asked: 0, look: async (bot: number): Promise<boolean> => ended.bots.has(bot) };
-  const works = { running: new Map<number, readonly string[] | null>() };
+  const works = { running: new Map<number, readonly string[] | null>(), startedAtMilliseconds: 0 };
   const viewOf = (bot: number): BackgroundView => {
     const keys = works.running.get(bot);
-    return keys === null ? { kind: "notKnown" } : { kind: "known", total: 0, works: [], keys: keys ?? [] };
+    return keys === null ? { kind: "notKnown" } : { kind: "known", total: 0, works: (keys ?? []).map((name) => ({ kind: "command", name, startedAtMilliseconds: works.startedAtMilliseconds })), keys: keys ?? [] };
   };
   const released: string[] = [];
   let changes = 0;
@@ -165,6 +167,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     const { changed: queueChanged } = actions;
     laterTexts = followLaterTexts({ store: team.laterTexts, sessions, programs, background: { viewOf, isAtRest }, terminals: () => terminals.live(), isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`later ${bot} ${error instanceof Error ? error.message : String(error)}`) });
     results = followResults({ store: team.board, sessions, programs, background: { isAtRest }, terminals: () => terminals.live(), isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`result ${bot} ${error instanceof Error ? error.message : String(error)}`) });
+    reminders = followReminders({ store: team.board, sessions, background: { isAtRest, viewOf }, terminals: () => terminals.live(), isConnected: () => link.isConnected, now: () => clock.now, after, onSettled: queueChanged, onError: (bot, error) => void errors.push(`reminder ${bot} ${error instanceof Error ? error.message : String(error)}`) });
     followWaits = () => followLongWaits({ sight, sessions, queue, terminals: () => terminals.live(), isConnected: () => link.isConnected, hasEnded: (bot) => {
       ended.asked += 1;
       return ended.look(bot);
@@ -175,6 +178,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     roomLoop?.stop();
     laterTexts?.stop();
     results?.stop();
+    reminders?.stop();
     await loop().stop();
     timers.clear();
     await opened().close();
@@ -215,6 +219,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     },
     roomClock: () => (roomLoop ?? assert.fail()).clock(),
     works, followLater: () => (laterTexts ?? assert.fail()).start(),
+    followReminders: () => (reminders ?? assert.fail()).start(),
     followResults: () => (results ?? assert.fail()).start(),
     link, followWaits: () => (followWaits ?? assert.fail())(), team: opened, loop, released, changes: () => changes, lates: () => lates, queue: () => actions ?? assert.fail(), talk: (bot: number) => talk(placeOf(bot)),
     lookAtAll: async () => {

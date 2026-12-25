@@ -43,6 +43,7 @@ import { createEnterProof, type EnterProof } from "./core/team/enter-proof.ts";
 import { createDelivering, type Delivering } from "./core/team/delivering.ts";
 import type { Follower } from "./core/team/follower.ts";
 import { followLaterTexts, type LaterTexts } from "./core/team/later-texts.ts";
+import { followReminders } from "./core/team/reminders.ts";
 import { followResults } from "./core/team/result-turns.ts";
 import { followLongWaits, type LongWaits } from "./core/team/long-waits.ts";
 import { createInboxLines } from "./core/team/inbox-lines.ts";
@@ -93,7 +94,7 @@ type TeamParts = {
   readonly onChange: () => void;
 };
 export type Development = { readonly token: string; readonly onListening: (port: number) => void };
-type RunningTeam = { readonly rooms: RoomLoop; readonly live: LiveTeam; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly followLongWaits: () => LongWaits };
+type RunningTeam = { readonly rooms: RoomLoop; readonly live: LiveTeam; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
 
 const teamKind = "claude";
 const adapters = new Map<string, (command: readonly string[]) => Agent>([
@@ -219,6 +220,7 @@ function createTeam({ folder, team, terminals, agents, programs, live, messages,
     live: createLiveTeam({ background, store: team.store, sessionStore: team.sessions, sessions, create, terminals: live, onChange, onBot: delivering.look, after }), delivering, queue,
     laterTexts: followLaterTexts({ store: team.laterTexts, sessions: team.sessions, programs, background, terminals: live, isConnected, now: Date.now, after, onSettled: queue.changed, onError: (bot, error) => writeLog(`The later texts of the bot ${bot} weren't read: ${problemOf(error)}`) }),
     results: followResults({ store: team.board, sessions: team.sessions, programs, background, terminals: live, isConnected, now: Date.now, after, onSettled: queue.changed, onError: (bot, error) => writeLog(`The results of the bot ${bot} weren't read: ${problemOf(error)}`) }),
+    reminders: followReminders({ store: team.board, sessions: team.sessions, background, terminals: live, isConnected, now: Date.now, after, onSettled: queue.changed, onError: (bot, error) => writeLog(`The reminder of the bot ${bot} wasn't sent: ${problemOf(error)}`) }),
     followLongWaits: () => followLongWaits({ sight, sessions: team.sessions, queue: team.queue, terminals: live, isConnected, hasEnded: background.hasEnded, now: Date.now, after, onTold: queue.changed, onLate: onChange, onError: (error) => writeLog(`The long waits of the queue weren't looked at: ${problemOf(error)}`) }),
   };
 }
@@ -323,6 +325,7 @@ async function start(path: string, development: Development | null): Promise<voi
     runningTeam.background.start();
     runningTeam.laterTexts.start();
     runningTeam.results.start();
+    runningTeam.reminders.start();
     runningTeam.delivering.lookAtAll();
     runningTeam.rooms.ask();
   }
@@ -340,6 +343,7 @@ async function start(path: string, development: Development | null): Promise<voi
     runningTeam?.background.stop();
     runningTeam?.laterTexts.stop();
     runningTeam?.results.stop();
+    runningTeam?.reminders.stop();
     const delivered = runningTeam?.delivering.stop();
     liveAgents.stop();
     terminals.stopReading();

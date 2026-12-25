@@ -32,10 +32,13 @@ ${command} needs-user "Your question to the user"
 A long text can come from a file, with < FILE in the place of the text. The result counts when your turn ends, and the last one of the turn is the one that counts.`;
 };
 
-export type AnswerTextSource = { readonly key: string; readonly run: number; readonly question: string; readonly answer: string };
+export const reminderText = ({ key, run }: { readonly key: string; readonly run: number }): string =>
+  `You ended your turn without a result for ${key}, or the app didn't find the output of the command. If you already gave the result, give it again. If a work of yours still runs, you can wait for it and give the result then. If your next turn for this card also ends without one, the app asks the user to look at it.${howToGiveResult(key, run)}`;
+
+export type AnswerTextSource = { readonly key: string; readonly run: number; readonly question: string | null; readonly answer: string };
 
 export const answerText = ({ key, run, question, answer }: AnswerTextSource): string =>
-  `The user answered your question about ${key}.\n<card-question>\n${inPart(question)}\n</card-question>\n<card-answer from="user">\n${inPart(answer)}\n</card-answer>${howToGiveResult(key, run)}`;
+  `${question === null ? `You ended twice without a result for ${key}, and the user answered.` : `The user answered your question about ${key}.\n<card-question>\n${inPart(question)}\n</card-question>`}\n<card-answer from="user">\n${inPart(answer)}\n</card-answer>${howToGiveResult(key, run)}`;
 
 export function runText({ key, run, card, history, nameOf, needsLastComment = false }: RunTextSource): string | null {
   const nameIn = (author: Author) => (author.kind === "bot" ? `bot="${inPart(nameOf(author.bot)).replaceAll('"', "&quot;")}"` : `from="${author.kind}"`);
