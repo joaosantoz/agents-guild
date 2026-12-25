@@ -6,6 +6,7 @@ import { onMounted, onUnmounted, ref, useTemplateRef } from "vue";
 import type { AgentView } from "../../contract/state.ts";
 import type { BotView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
+import { lastChoice } from "../last-choice.ts";
 import MessageBox from "../messages/MessageBox.vue";
 import { terminalAt, type Target } from "./browser.ts";
 import { readableKeys } from "./keys.ts";
@@ -55,7 +56,7 @@ onMounted(() => {
   const observer = new ResizeObserver(() => fit.fit());
   observer.observe(element);
   focus = () => terminal.focus();
-  focus();
+  if (lastChoice.canTakeFocus()) focus();
   release = () => {
     observer.disconnect();
     link?.stop();
@@ -69,10 +70,11 @@ onUnmounted(() => release());
   <article class="terminal">
     <header>
       <h3 :title="title">{{ title }}</h3>
-      <p role="status" class="details">{{ texts[status] }}</p>
+      <p role="status" class="details" :title="texts[status]">{{ texts[status] }}</p>
       <button v-if="status === 'detached'" type="button" @click="link?.reconnect()">Reconnect</button>
       <button v-if="status === 'finished' && next" type="button" class="next" :aria-label="`Go to new terminal of ${next.bot}`" @click="$emit('goOn', next.terminal)">Go to new terminal</button>
-      <button type="button" @click="$emit('close')">Close</button>
+      <slot />
+      <button type="button" :aria-label="`Close the panel of ${title}`" @click="$emit('close')">Close</button>
     </header>
     <div ref="screen" class="screen" />
     <p v-if="notSent" role="alert" class="notSent">

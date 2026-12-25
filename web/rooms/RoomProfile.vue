@@ -1,0 +1,65 @@
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import type { RoomView } from "../../contract/rooms.ts";
+import type { BotView } from "../../contract/team.ts";
+import RoomPicture from "../list/RoomPicture.vue";
+import ConfirmDialog from "../team/ConfirmDialog.vue";
+import type { RoomRequests, Sent } from "./requests.ts";
+import { removeText } from "./text.ts";
+
+const { room, bots, requests } = defineProps<{ readonly room: RoomView; readonly bots: readonly BotView[]; readonly requests: RoomRequests }>();
+
+const problem = ref("");
+const name = ref<string | null>(null);
+const isRemoving = ref(false);
+const projectBots = computed(() => bots.filter((bot) => bot.project === room.project));
+
+async function isDone(request: Promise<Sent<null>>): Promise<boolean> {
+  const sent = await request;
+  problem.value = sent.kind === "done" ? "" : sent.message;
+  return sent.kind === "done";
+}
+
+async function rename(): Promise<void> {
+  if (name.value !== null && (await isDone(requests.rename(room.id, name.value)))) name.value = null;
+}
+
+async function remove(): Promise<void> {
+  isRemoving.value = false;
+  await isDone(requests.remove(room.id));
+}
+
+async function toggle(bot: number, box: HTMLInputElement): Promise<void> {
+  const isMember = box.checked;
+  if (!(await isDone(isMember ? requests.addMember(room.id, bot) : requests.removeMember(room.id, bot)))) box.checked = !isMember;
+}
+</script>
+
+<template>
+  <div class="big">
+    <RoomPicture :members="room.members" :size="104" />
+    <h2>{{ room.name }}</h2>
+    <p class="details">{{ room.members.length === 1 ? "1 bot" : `${room.members.length} bots` }}</p>
+  </div>
+  <form v-if="name !== null" class="part rename" @submit.prevent="rename">
+    <input v-model="name" aria-label="Name of the room" required maxlength="50" />
+    <div class="actions">
+      <button type="submit" class="small">Save</button>
+      <button type="button" class="small" @click="name = null">Cancel</button>
+    </div>
+  </form>
+  <div v-else class="actions">
+    <button type="button" class="small" @click="name = room.name">Rename</button>
+    <button type="button" class="small" @click="isRemoving = true">Remove…</button>
+  </div>
+  <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
+  <h3>Members</h3>
+  <div class="part">
+    <label v-for="bot in projectBots" :key="bot.id" class="member">
+      <input type="checkbox" :checked="room.members.includes(bot.id)" @change="toggle(bot.id, $event.target as HTMLInputElement)" />
+      {{ bot.name }}{{ bot.state.kind === "off" ? " (off)" : "" }}
+    </label>
+    <p v-if="!projectBots.length" class="details">This project has no bots.</p>
+  </div>
+  <ConfirmDialog v-if="isRemoving" :title="`Remove ${room.name}?`" :warning="removeText(room)" text="The bots of the room stay in the team." action="Remove" back="Keep it" :refusal="null" :is-sending="false" @confirm="remove" @close="isRemoving = false" />
+</template>

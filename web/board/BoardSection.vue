@@ -3,6 +3,7 @@ import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from "vue"
 import type { CardLabel } from "../../contract/board.ts";
 import type { TeamState, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
+import { lastChoice } from "../last-choice.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import BoardColumns from "./BoardColumns.vue";
 import { byName } from "./epics.ts";
@@ -51,6 +52,7 @@ function give(): void {
 async function openWanted(card: { readonly project: number; readonly number: number; readonly comment?: number | null; readonly isToAnswer?: boolean; readonly isLast: () => boolean }): Promise<void> {
   await model.follow(card.project, card.number, card.isLast);
   await nextTick();
+  if (!card.isLast()) return;
   if (card.isToAnswer) (document.getElementById("work-answer") ?? document.getElementById("work-title"))?.focus();
   if (!card.comment) return;
   document.getElementById(changeAnchor("change", card.comment))?.scrollIntoView({ block: "center" });
@@ -58,7 +60,7 @@ async function openWanted(card: { readonly project: number; readonly number: num
 
 // A hidden board waits. Coming back to a project opens the card that was left open there, and an open dialog blocks the page also when nobody sees it.
 watch(() => [chosenProject, isShown, mark] as const, () => {
-  if (isShown && chosenProject !== null) void model.show(chosenProject);
+  if (isShown && chosenProject !== null) void model.show(chosenProject, lastChoice.hold());
 }, { immediate: true });
 watch(() => wanted, (card) => {
   if (card) void openWanted(card);

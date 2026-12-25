@@ -1,8 +1,9 @@
 import type { ConversationAuthor, ConversationEntry, SentState } from "../../contract/conversation.ts";
 import type { ShownQuote } from "../../contract/quotes.ts";
+import { dayText } from "../list/time.ts";
 import type { Conversation } from "./model.ts";
 
-export type Said = { readonly kind: "said"; readonly id: string; readonly from: string; readonly state: string | null; readonly text: string; readonly cut: string | null; readonly atMilliseconds: number; readonly isReply: boolean; readonly message: number | null; readonly quote: ShownQuote | null };
+export type Said = { readonly kind: "said"; readonly id: string; readonly by: "user" | "self" | "other"; readonly from: string; readonly state: string | null; readonly text: string; readonly cut: string | null; readonly atMilliseconds: number; readonly isReply: boolean; readonly message: number | null; readonly quote: ShownQuote | null };
 export type Steps = { readonly kind: "steps"; readonly id: string; readonly titles: { readonly id: string; readonly title: string }[] };
 export type Shown = Said | Steps;
 
@@ -11,7 +12,7 @@ const endings = { interrupted: "The turn was interrupted.", failed: "The turn fa
 const stateNames: Readonly<Record<SentState, string | null>> = {
   waiting: "Waiting to be sent",
   sending: "Being sent",
-  arrived: "Arrived",
+  arrived: null,
   unconfirmed: "Not confirmed",
   finished: null,
   failed: "Failed",
@@ -32,16 +33,21 @@ function fromOf(entry: Spoken, botName: string): string {
   return entry.kind === "reply" ? botName : "Typed in the terminal";
 }
 
+function byOf(entry: Spoken): Said["by"] {
+  if (entry.kind === "reply") return "self";
+  return entry.kind === "typed" || (entry.kind === "message" && entry.author.kind === "user") ? "user" : "other";
+}
+
 function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" }>, botName: string): Said | null {
   const { id, atMilliseconds } = entry;
   const common = { kind: "said", id, atMilliseconds, state: null, cut: null, isReply: false, message: null, quote: null } as const;
   if (entry.kind === "ended") {
     if (entry.how === "complete") return null;
-    return { ...common, from: "", text: entry.reason ? `${endings[entry.how]} ${entry.reason}` : endings[entry.how] };
+    return { ...common, by: "other", from: "", text: entry.reason ? `${endings[entry.how]} ${entry.reason}` : endings[entry.how] };
   }
   const cut = entry.cutFrom === null ? null : `Only the start is shown: the whole text has ${entry.cutFrom.toLocaleString("en")} characters.`;
   const state = "state" in entry ? stateNames[entry.state] : null;
-  return { ...common, from: fromOf(entry, botName), state, text: entry.text, cut, isReply: entry.kind === "reply", message: "message" in entry ? entry.message : null, quote: entry.kind === "message" ? entry.quote : null };
+  return { ...common, by: byOf(entry), from: fromOf(entry, botName), state, text: entry.text, cut, isReply: entry.kind === "reply", message: "message" in entry ? entry.message : null, quote: entry.kind === "message" ? entry.quote : null };
 }
 
 export function shownOf(entries: readonly ConversationEntry[], botName: string): readonly Shown[] {
@@ -65,4 +71,21 @@ export function emptyText({ isLoaded, entries, newer, older, problem }: Conversa
   if (entries.length || problem) return null;
   if (newer === null) return "This bot has no conversation to show.";
   return older === null ? "The conversation is empty." : "Nothing to show in the last part. Ask for what came before.";
+}
+
+export type Line = { readonly entry: Shown; readonly day: string | null; readonly isFirstNew: boolean; readonly isSameWriter: boolean };
+
+// Steps have no time of their own, so the day changes at the next text.
+export function linesOf(entries: readonly Shown[], firstNew: string | null, now: number): readonly Line[] {
+  let day: string | null = null;
+  let writer: string | null = null;
+  return entries.map((entry) => {
+    const own = entry.kind === "said" ? dayText(entry.atMilliseconds, now) : day;
+    const isNewDay = own !== day;
+    const by = entry.kind === "said" ? `${entry.by} ${entry.from}` : "self";
+    const isSameWriter = !isNewDay && writer !== null && by.split(" ")[0] === writer.split(" ")[0] && (by === writer || by.startsWith("self"));
+    day = own;
+    writer = by;
+    return { entry, day: isNewDay ? own : null, isFirstNew: entry.id === firstNew, isSameWriter };
+  });
 }
