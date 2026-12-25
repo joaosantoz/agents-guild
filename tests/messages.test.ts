@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { createClaude } from "../server/adapters/claude/agent.ts";
+import { createDevin } from "../server/adapters/devin/agent.ts";
+import { createDroid } from "../server/adapters/droid/agent.ts";
+import type { Agent } from "../server/core/ports/agent.ts";
 import { afterKeys, untouched } from "../server/core/messages/keys.ts";
 import { createMessages } from "../server/core/messages/messages.ts";
 import type { SendReport, Terminal } from "../server/core/ports/terminals.ts";
@@ -13,7 +18,7 @@ const idle: Terminal = {
 const inState = (state: "working" | "blocked" | "error" | "done" | "unknown"): Terminal => ({ ...idle, status: { state, program: "droid", blockedKind: null, message: null } });
 const message = { id: "1", address: "vm/t1", createdAtMilliseconds: 5000, text: "Example" };
 
-function world({ known = true } = {}) {
+function world({ known = true, agents = [agent] }: { readonly known?: boolean; readonly agents?: readonly Agent[] } = {}) {
   const sent: { readonly text: string; readonly onlyIfIdle: boolean }[] = [];
   const interrupted: string[] = [];
   const now = { terminal: idle as Terminal | null, isReachable: true, answers: true, report: async (): Promise<SendReport> => ({ kind: "started" }), read: null as null | (() => Promise<Terminal | null>), interrupt: async () => {}, isListed: true, milliseconds: 0 };
@@ -24,7 +29,7 @@ function world({ known = true } = {}) {
       send: (_address, text, { onlyIfIdle }) => (sent.push({ text, onlyIfIdle }), now.report()),
       interrupt: ({ terminal }) => (interrupted.push(terminal), now.interrupt()),
     },
-    agents: [agent],
+    agents,
     isReachable: () => now.isReachable,
     answers: async () => now.answers,
     onChange: () => void (changes += 1),
@@ -43,6 +48,49 @@ test("an idle agent gets the text only if still idle, and a finished turn gets i
   now.terminal = inState("done");
   assert.deepEqual(await send(), { kind: "sent" });
   assert.deepEqual(sent, [{ text: "a\nb", onlyIfIdle: true }, { text: "Example", onlyIfIdle: false }]);
+});
+
+test("a text that begins with ! gets one space before it in Claude Code, and any other text is typed as it is", async () => {
+  const same = ["Example", " !touch x", "\t!touch x", "\n!touch x", "a !b", "a\n!touch x", "/cost", "# note", "\uff01touch x"];
+  const claude = world({ agents: [createDroid(["droid"]), createClaude(["claude"])] });
+  claude.now.terminal = { ...idle, command: ["claude"] };
+  for (const text of ["!touch x", "! touch x", "!touch x\nsecond", "!", ...same]) await claude.send({ text });
+  assert.deepEqual(claude.sent.map(({ text }) => text), [" !touch x", " ! touch x", " !touch x\nsecond", " !", ...same]);
+  for (const [name, other] of [["droid", createDroid(["droid"])], ["devin", createDevin(["devin"])]] as const) {
+    const { now, send, sent } = world({ agents: [createClaude(["claude"]), other] });
+    now.terminal = { ...idle, command: [name] };
+    await send({ text: "!touch x" });
+    assert.deepEqual(sent.map(({ text }) => text), ["!touch x"], name);
+  }
+});
+
+test("a text that begins with ! gets the space when two agents start with the same program", async () => {
+  const command = ["mise", "x", "--", "claude"];
+  for (const agents of [[createDroid(["mise", "x", "--", "droid"]), createClaude(command)], [createClaude(command), createClaude([...command, "--model", "small"])]]) {
+    const { now, send, sent } = world({ agents });
+    now.terminal = { ...idle, command };
+    await send({ text: "!touch x" });
+    assert.deepEqual(sent.map(({ text }) => text), [" !touch x"]);
+  }
+});
+
+test("a message that begins with ! and is asked for twice is typed once", async () => {
+  const { messages, now, sent } = world({ agents: [createClaude(["claude"])] });
+  now.terminal = { ...idle, command: ["claude"] };
+  const asked = { ...message, text: "!touch x" };
+  assert.deepEqual([await messages.send(asked), await messages.send(asked)], [{ kind: "sent" }, { kind: "sent" }]);
+  assert.equal(sent.length, 1);
+  assert.equal((await messages.send({ ...asked, text: " !touch x" })).kind, "refused");
+});
+
+test("every text that the server sends to a terminal passes through the rule of its agent", () => {
+  const folder = new URL("../server/", import.meta.url);
+  const calls = readdirSync(folder, { recursive: true, encoding: "utf8" })
+    .filter((path) => path.endsWith(".ts"))
+    .flatMap((path) => [...readFileSync(new URL(path, folder), "utf8").matchAll(/\bterminals\s*\??\.send\b(.*)|["']send["'], ["']--json["'](.*)/g)].map(([call]) => ({ path, call })));
+  assert.deepEqual(calls.map(({ path }) => path).toSorted(), ["adapters/hc/terminals.ts", "core/messages/messages.ts", "core/team/delivering.ts"]);
+  const typed = calls.filter(({ path }) => path.startsWith("core/"));
+  typed.forEach(({ path, call }) => assert.match(call, /^terminals\.send\(terminal\.session\.address, typedText\((?:possible|\[agent\]), text\), /, path));
 });
 
 test("an agent that works, asks, failed or has no known state gets nothing, and the message waits", async () => {
