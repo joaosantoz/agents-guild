@@ -156,6 +156,7 @@ test("the history joins the epics with the other lines in the order in which the
   put(1, 2);
   clock.now = 3;
   board.comment(user, { project: 1, number: 1 }, "Read");
+  clock.now = 2;
   epic({ kind: "rename", epic: 2, name: "Bills" });
   put(1, null);
   put(1, 2, manager);
