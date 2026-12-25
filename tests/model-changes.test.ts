@@ -25,7 +25,7 @@ async function modelWorld(context: TestContext) {
   const { terminals, clock } = place;
   const timers = new Set<{ readonly at: number; readonly run: () => void }>();
   const box = { wasStopped: false, hasTypedText: false, uses: 0 };
-  const seen = { background: nothing, isAtRest: false };
+  const seen = { background: nothing, isAtRest: false, during: (): void => undefined };
   const asked: ChosenModel[] = [];
   const settled: number[] = [];
   const errors: unknown[] = [];
@@ -59,7 +59,7 @@ async function modelWorld(context: TestContext) {
         asked.push(choice);
         return answers.of(choice);
       } } }]]),
-      background: { viewOf: () => seen.background, isAtRest: () => seen.isAtRest, lookForRest: async () => seen.isAtRest, lookNow: async () => undefined },
+      background: { viewOf: () => seen.background, isAtRest: () => seen.isAtRest, lookForRest: async () => seen.isAtRest, lookNow: async () => seen.during() },
       after: (milliseconds, run) => {
         const timer = { at: clock.now + milliseconds, run };
         timers.add(timer);
@@ -512,6 +512,17 @@ test("a key that the server hadn't seen holds the change for two seconds", async
   assert.deepEqual(place.asked, []);
   await place.pass(2000);
   assert.deepEqual(place.terminals.closed, ["t1"]);
+});
+
+test("a key that arrives during the last reading keeps the terminal open", async (context) => {
+  const place = await working(context);
+  place.answers.of = async () => {
+    place.seen.during = () => void (place.box.uses += 1);
+    return { kind: "accepted" };
+  };
+  place.ask(sonnet);
+  await place.settle();
+  assert.deepEqual([place.terminals.closed, place.view().change?.kind], [[], "waiting"]);
 });
 
 test("a removed bot takes its waiting change away", async (context) => {
