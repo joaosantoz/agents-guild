@@ -66,6 +66,15 @@ function endOf(end: ChangeEnd, hasAnswered: boolean): EndView {
   return end.kind === "refused" ? { kind: "refused", words: end.words } : { kind: "failed", reason: end.reason, words: end.words };
 }
 
+function changeOf(bot: SessionBot, state: ModelState, before: BeforeClosing, seen: SeenBot): ChangeView | null {
+  const change = state.open ?? (state.last?.isHidden ? null : state.last);
+  if (!change) return null;
+  const { id, to, from } = change;
+  if (change.kind === "waiting") return { id, to, from, kind: "waiting", waitsFor: bot.isOn ? (waitOf(before, seen, change.accepts) ?? "turn") : "start", askedAtMilliseconds: change.askedAtMilliseconds };
+  if (!("endedAtMilliseconds" in change)) return { id, to, from, kind: "changing" };
+  return { id, to, from, ...endOf(change, bot.session !== null && state.used !== null), endedAtMilliseconds: change.endedAtMilliseconds };
+}
+
 const isStarted = (state: BotState | null): boolean => state?.kind === "ready" || state?.kind === "asking";
 
 export function createModelChanges(options: ModelChangesOptions): ModelChanges {
@@ -236,15 +245,6 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
       return;
     }
     if (open.length) cancelLook = after(lookInterval, lookAtAll);
-  }
-
-  function changeOf(bot: SessionBot, state: ModelState, before: BeforeClosing, seen: SeenBot): ChangeView | null {
-    const change = state.open ?? (state.last?.isHidden ? null : state.last);
-    if (!change) return null;
-    const { id, to, from } = change;
-    if (change.kind === "waiting") return { id, to, from, kind: "waiting", waitsFor: bot.isOn ? (waitOf(before, seen, change.accepts) ?? "turn") : "start", askedAtMilliseconds: change.askedAtMilliseconds };
-    if (!("endedAtMilliseconds" in change)) return { id, to, from, kind: "changing" };
-    return { id, to, from, ...endOf(change, bot.session !== null && state.used !== null), endedAtMilliseconds: change.endedAtMilliseconds };
   }
 
   function viewOf(id: number): ModelView | null {

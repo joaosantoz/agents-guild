@@ -17,9 +17,6 @@ const haiku: ChosenModel = { model: "claude-haiku-5-5", effort: "medium" };
 const nothing: BackgroundView = { kind: "known", total: 0, works: [], keys: [] };
 const running = (...keys: readonly string[]): BackgroundView => ({ kind: "known", total: keys.length, works: [], keys });
 const wait: AcceptedWorks = { kind: "wait" };
-const settle = async () => {
-  for (let count = 0; count < 40; count += 1) await new Promise((resolve) => setImmediate(resolve));
-};
 const optionsIn = (command: readonly string[] = []) => command.slice(3);
 const asOptions = ({ model, effort }: ChosenModel) => ["--model", model, "--effort", effort];
 
@@ -34,6 +31,20 @@ async function modelWorld(context: TestContext) {
   const errors: unknown[] = [];
   const listing = { isEmpty: false };
   const answers: { of: (choice: ChosenModel) => Promise<QuestionAnswer> } = { of: async () => ({ kind: "accepted" }) };
+  // Opening a terminal reads real files, so a fixed number of rounds isn't enough on a slow computer.
+  const works = new Set<Promise<unknown>>();
+  const followed = <Values extends readonly unknown[], Value>(action: (...values: Values) => Promise<Value>) => (...values: Values): Promise<Value> => {
+    const work = action(...values);
+    works.add(work);
+    void work.catch(() => undefined).then(() => works.delete(work));
+    return work;
+  };
+  const settle = async (rounds = 20): Promise<void> => {
+    for (let count = 0; count < rounds; count += 1) await new Promise((resolve) => setImmediate(resolve));
+    if (!works.size) return;
+    await Promise.allSettled(works);
+    return settle(rounds);
+  };
   let changes: ModelChanges | null = null;
   let live: Sessions | null = null;
   let team: Awaited<ReturnType<typeof place.open>>["team"] | null = null;
@@ -43,7 +54,7 @@ async function modelWorld(context: TestContext) {
     team = opened.team;
     live = opened.sessions;
     changes = createModelChanges({
-      models: opened.team.models, sessions: opened.team.sessions, live: opened.sessions, terminals, listed: () => (listing.isEmpty ? [] : terminals.live()), boxOf: () => ({ ...box }), now: () => clock.now,
+      models: opened.team.models, sessions: opened.team.sessions, live: { ...opened.sessions, look: followed(opened.sessions.look), turnOn: followed(opened.sessions.turnOn), closeOfChange: followed(opened.sessions.closeOfChange) }, terminals, listed: () => (listing.isEmpty ? [] : terminals.live()), boxOf: () => ({ ...box }), now: () => clock.now,
       programs: new Map([["claude", { agent: { name: "claude" } as never, conversations: {} as never, models: { options: claudeModels, ask: async (choice) => {
         asked.push(choice);
         return answers.of(choice);
@@ -93,7 +104,7 @@ async function modelWorld(context: TestContext) {
     await pass();
   };
   await start();
-  return { ...place, listing, box, seen, asked, settled, errors, answers, start, restart, current, live: () => live ?? assert.fail(), team: () => team ?? assert.fail(), addressOf, status, pass, uses, ask, view, turnOn, ready };
+  return { ...place, settle, listing, box, seen, asked, settled, errors, answers, start, restart, current, live: () => live ?? assert.fail(), team: () => team ?? assert.fail(), addressOf, status, pass, uses, ask, view, turnOn, ready };
 }
 
 async function working(context: TestContext, used: ChosenModel = opus) {
@@ -113,7 +124,7 @@ test("a free bot returns in the same conversation with the new model, and the ch
   const place = await working(context);
   assert.deepEqual(place.view().now, { kind: "answered", ...opus });
   assert.deepEqual(place.ask(sonnet), { kind: "saved", change: 1 });
-  await settle();
+  await place.settle();
   assert.deepEqual(place.asked, [sonnet]);
   assert.deepEqual(place.terminals.closed, ["t1"]);
   await place.pass();
@@ -283,7 +294,7 @@ test("everything is read again after the question, and the good answer is kept",
       return { kind: "accepted" };
     };
     place.ask(sonnet);
-    await settle();
+    await place.settle();
     assert.deepEqual([place.terminals.closed, place.view().change?.kind], [[], "waiting"]);
     place.current().cancel(place.view().change?.id ?? 0);
     place.status("idle");
@@ -297,7 +308,7 @@ test("everything is read again after the question, and the good answer is kept",
     return { kind: "accepted" };
   };
   place.ask(sonnet);
-  await settle();
+  await place.settle();
   place.status("idle");
   await place.pass(2000);
   assert.deepEqual([place.asked.length, place.terminals.closed], [questions + 1, ["t1"]]);
@@ -308,11 +319,11 @@ test("nothing is sent from the question until the bot is open again, and the mes
   const question = Promise.withResolvers<QuestionAnswer>();
   place.answers.of = () => question.promise;
   place.ask(sonnet);
-  await settle();
+  await place.settle();
   place.team().queue.saveUserMessage({ project: 1, to: [1], text: "hello" }, place.clock.now);
   assert.equal(claimIn(place), null);
   question.resolve({ kind: "accepted" });
-  await settle();
+  await place.settle();
   await place.pass();
   assert.equal(claimIn(place), null);
   await place.ready();
@@ -335,7 +346,7 @@ test("the server stops during the question: the change waits again and the bot n
   const place = await working(context);
   place.answers.of = () => new Promise(() => undefined);
   place.ask(sonnet);
-  await settle();
+  await place.settle();
   assert.deepEqual(place.rows("select state from model_change"), [["asking"]]);
   place.answers.of = async () => ({ kind: "accepted" });
   await place.restart();
