@@ -352,7 +352,7 @@ for (const moment of ["before", "after"]) {
     await serve(moment);
     const { code, errors } = await run(["board", "create", "--title", "Example"]);
     assert.equal(code, 3);
-    assert.match(errors, /may have been created.*team' board list --newest/);
+    assert.match(errors, /may have been created.*guild' board list --newest/);
     await serve("");
     assert.equal((await run(["board", "list", "--newest"])).output, moment === "before" ? "No card was found.\n" : "ONE-1  version 1  backlog  no bot  Example\n");
   });
