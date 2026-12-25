@@ -11,8 +11,8 @@ import RoomPanel from "./RoomPanel.vue";
 import { isNew, seeShown } from "./seen.ts";
 import type { WantedRoom } from "./wanted.ts";
 
-const { team, project: chosenProject, rooms, mark, isShown, wanted, ask } = defineProps<{ readonly team: NonNullable<TeamState>; readonly project: number | null; readonly rooms: readonly RoomView[] | null; readonly mark: string | null; readonly isShown: boolean; readonly wanted: WantedRoom | null; readonly ask: Ask }>();
-const emit = defineEmits<{ seen: []; openCard: [label: CardLabel] }>();
+const { team, project: chosenProject, rooms, areAgentsLive, mark, isShown, wanted, ask } = defineProps<{ readonly team: NonNullable<TeamState>; readonly project: number | null; readonly rooms: readonly RoomView[] | null; readonly areAgentsLive: boolean; readonly mark: string | null; readonly isShown: boolean; readonly wanted: WantedRoom | null; readonly ask: Ask }>();
+const emit = defineEmits<{ seen: []; openCard: [label: CardLabel]; openConversation: [bot: number] }>();
 
 const roomKey = "agents-guild.room";
 const requests = roomRequests(ask);
@@ -90,7 +90,7 @@ onUnmounted(() => document.removeEventListener("visibilitychange", look));
         </li>
       </ul>
       <p v-else class="empty">No rooms in this project.</p>
-      <RoomPanel v-if="room" ref="panel" :key="`${known.id} ${room.id}`" :team="known.id" :room="room" :bots="known.bots" :requests="requests" :wanted="wantedMessage" :prefixes="prefixes" :mark="mark" :project="project" :ask="ask" @open-card="(label) => emit('openCard', label)" @open-message="(message) => (wantedMessage = { message })" />
+      <RoomPanel v-if="room" ref="panel" :key="`${known.id} ${room.id}`" :team="known.id" :room="room" :bots="known.bots" :are-agents-live="areAgentsLive" :requests="requests" :wanted="wantedMessage" :prefixes="prefixes" :mark="mark" :project="project" :ask="ask" @open-card="(label) => emit('openCard', label)" @open-conversation="(bot) => emit('openConversation', bot)" @open-message="(message) => (wantedMessage = { message })" />
     </template>
   </section>
 </template>

@@ -187,6 +187,11 @@ function showBot(id: number, target: Target | null = null, saved: SavedText | nu
   if (bot) showConversationOf(bot, target, saved);
 }
 
+function openConversation(bot: number): void {
+  choose("chats");
+  showBot(bot);
+}
+
 function openCard(card: { readonly project: number; readonly number: number }): void {
   enter(card.project);
   choose("chats");
@@ -273,7 +278,7 @@ onUnmounted(() => {
     <InboxSection v-if="state.team" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAt" />
     <div v-if="hasOpenedRooms && state.team" v-show="tab === 'rooms'">
       <KeepAlive>
-        <RoomsSection :key="project ?? 0" :team="state.team" :project="project" :rooms="state.rooms" :mark="state.board" :is-shown="tab === 'rooms'" :wanted="wantedRoomHere" :ask="ask" @seen="seenRooms += 1" @open-card="openCard" />
+        <RoomsSection :key="project ?? 0" :team="state.team" :project="project" :rooms="state.rooms" :are-agents-live="areAgentsLive" :mark="state.board" :is-shown="tab === 'rooms'" :wanted="wantedRoomHere" :ask="ask" @seen="seenRooms += 1" @open-card="openCard" @open-conversation="openConversation" />
       </KeepAlive>
     </div>
     <div v-show="tab === 'chats' || !state.team" class="chats">

@@ -15,12 +15,14 @@ import type { SuggestedProject } from "../suggestions/model.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
 import { createRoomModel, type Finding } from "./model.ts";
 import type { RoomRequests, Sent } from "./requests.ts";
+import { leftWorkOf } from "./left-work.ts";
+import LeftWorkLine from "./LeftWorkLine.vue";
 import RoomComposer from "./RoomComposer.vue";
 import { moveAfter } from "./scroll.ts";
 import { alreadyCalledText, authorName, callLine, notFoundText, removeText, roomNotice, turnLine } from "./text.ts";
 
-const { team, room, bots, requests, wanted, prefixes, mark: boardMark, project, ask } = defineProps<{ readonly team: string; readonly room: RoomView; readonly wanted: { readonly message: number } | null; readonly bots: readonly BotView[]; readonly requests: RoomRequests; readonly prefixes: readonly string[]; readonly mark: string | null; readonly project: SuggestedProject; readonly ask: Ask }>();
-const emit = defineEmits<{ openCard: [label: CardLabel]; openMessage: [message: number] }>();
+const { team, room, bots, areAgentsLive, requests, wanted, prefixes, mark: boardMark, project, ask } = defineProps<{ readonly team: string; readonly room: RoomView; readonly wanted: { readonly message: number } | null; readonly bots: readonly BotView[]; readonly areAgentsLive: boolean; readonly requests: RoomRequests; readonly prefixes: readonly string[]; readonly mark: string | null; readonly project: SuggestedProject; readonly ask: Ask }>();
+const emit = defineEmits<{ openCard: [label: CardLabel]; openMessage: [message: number]; openConversation: [bot: number] }>();
 
 const nearTheStart = 200;
 const nearTheEnd = 200;
@@ -32,6 +34,10 @@ const labels = useCardLabels(ask, () => messages.value.map(({ text }) => text), 
 const projectBots = computed(() => bots.filter((bot) => bot.project === room.project));
 const nameOf = (bot: number) => bots.find(({ id }) => id === bot)?.name ?? "A removed bot";
 const isOff = (bot: number) => bots.find(({ id }) => id === bot)?.state.kind === "off";
+const leftWork = computed(() => new Map(messages.value.flatMap((message) => {
+  const left = leftWorkOf(message, bots, areAgentsLive);
+  return left ? [[message.id, left] as const] : [];
+})));
 const members = computed(() => room.members.map((bot) => `${bot} ${nameOf(bot)} ${isOff(bot)}`).join());
 const mark = computed(() => JSON.stringify([room.id, room.lastMessage, room.lastCall, room.openCalls]));
 const notice = computed(() => roomNotice(room.members, isOff));
@@ -115,6 +121,12 @@ watch(labels, async () => {
   if (area.value) await holdPlace(area.value, isAtEnd(), toEnd, () => nextTick());
 });
 
+// The line of a work changes its height when the work leaves the list of the bot.
+const lines = computed(() => [...leftWork.value].map(([id, { running }]) => `${id} ${running.length > 0}`).join());
+watch([lines, messages], async ([, next], [, previous]) => {
+  if (area.value && next === previous) await holdPlace(area.value, isAtEnd(), toEnd, () => nextTick());
+});
+
 async function goTo(target: { readonly message: number }): Promise<void> {
   finding.value = null;
   found.value = null;
@@ -172,6 +184,7 @@ watch(
         <p class="details">{{ authorName(message) }} · {{ new Date(message.atMilliseconds).toLocaleString() }}</p>
         <QuotedMessage v-if="message.quote" :quote="message.quote" @open="(quote) => emit('openMessage', quote.message)" />
         <p class="text"><MentionText :text="message.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></p>
+        <LeftWorkLine v-if="leftWork.has(message.id)" :left="leftWork.get(message.id)!" @open="(bot) => emit('openConversation', bot)" />
         <button type="button" class="link" :aria-label="`Reply to ${authorName(message)}`" @click="composer?.reply(quotedOf({ message: message.id, from: authorName(message), text: message.text }))">Reply</button>
         <p v-for="called in message.calls" :key="`${called.bot} ${called.delivery}`" class="details">
           {{ callLine(called).text }}

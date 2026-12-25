@@ -84,6 +84,25 @@ test("a card that is already open follows its changes after another choice", asy
   assert.equal(model.opened.value?.card.title, "changed");
 });
 
+test("a card that was open comes back with its project after another choice", async () => {
+  const { choice, model, arrives } = follows();
+  await arrives();
+  choice.choose();
+  void model.show(2);
+  void model.show(1);
+  await arrives();
+  assert.equal(model.opened.value?.number, 3);
+});
+
+test("a card that was dropped doesn't stop the next one", async () => {
+  const { choice, model, arrives } = follows();
+  choice.choose();
+  await arrives();
+  void model.follow(1, 3, choice.hold());
+  await arrives();
+  assert.equal(model.opened.value?.number, 3);
+});
+
 const field = (value: string, { isField = true, isInTerminal = false } = {}) => ({ value, matches: () => isField, closest: () => (isInTerminal ? {} : null) });
 
 test("a text being written and a terminal keep the focus, and an empty field or a button doesn't", () => {

@@ -15,11 +15,14 @@ function lineOf(work: BackgroundWorkView, now: number): WorkLine {
   return work.name === null ? { name: kinds[work.kind], since: elapsed } : { name: work.name, since: `${kinds[work.kind]} · ${elapsed}` };
 }
 
-export function oldestWork({ background }: BotView, now: number): WorkLine | null {
-  const [oldest] = background.kind === "known" ? background.works : [];
-  if (!oldest || background.kind !== "known") return null;
-  const more = background.total > 1 ? `, and ${background.total - 1} more` : "";
+export function oldestOf([oldest]: readonly BackgroundWorkView[], total: number, now: number): WorkLine | null {
+  if (!oldest) return null;
+  const more = total > 1 ? `, and ${total - 1} more` : "";
   return { name: oldest.name ?? kinds[oldest.kind], since: `· ${elapsedOf(oldest, now)}${more}` };
+}
+
+export function oldestWork({ background }: BotView, now: number): WorkLine | null {
+  return background.kind === "known" ? oldestOf(background.works, background.total, now) : null;
 }
 
 export function shownWork({ state, background }: BotView, areAgentsLive: boolean, now: number): ShownWork {
