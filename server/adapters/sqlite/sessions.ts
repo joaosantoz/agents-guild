@@ -50,13 +50,15 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
         isOn: row["is_on"] === 1,
         offReason: offReasons.find((reason) => reason === row["off_reason"]) ?? null,
         removingSinceMilliseconds: numberOrNull(row["removing_ms"]),
+        choice: typeof row["model"] === "string" && typeof row["effort"] === "string" ? { model: row["model"], effort: row["effort"] } : null,
         session: session ? sessionOf(session) : null,
       };
     },
 
     isOpen: (session) => one("select 1 from session where id = ? and ended_ms is null", session) !== undefined,
 
-    openedSince: (bot, milliseconds) => Number(one("select count(*) as count from session where bot = ? and opened_ms > ?", bot, milliseconds)?.["count"]),
+    // After a change of model closed or opened the last session, the bot can always open once more.
+    openedSince: (bot, milliseconds) => one("select 1 from model_change where (select max(id) from session where bot = ?1) in (closes, opens)", bot) ? 0 : Number(one("select count(*) as count from session where bot = ? and opened_ms > ? and model_change is null", bot, milliseconds)?.["count"]),
 
     lastConversation: (bot) => {
       const conversation = one("select conversation from session where bot = ? and conversation is not null order by id desc limit 1", bot)?.["conversation"];
@@ -67,7 +69,9 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
       inTransaction(database, () => {
         const changes = change("update bot set is_on = 1, off_reason = null where id = ? and removed_ms is null and removing_ms is null", bot);
         if (!changes) throw new Error(`The bot ${bot} can't open, because it is being removed`);
-        return Number(database.prepare("insert into session (bot, opened_ms, conversation, conversation_ms, instructions_hash) values (?1, ?2, ?3, coalesce((select max(conversation_ms) from session where bot = ?1 and conversation = ?3), ?2), ?4)").run(bot, nowMilliseconds, conversation, instructions ?? null).lastInsertRowid);
+        const session = Number(database.prepare("insert into session (bot, opened_ms, conversation, conversation_ms, instructions_hash) values (?1, ?2, ?3, coalesce((select max(conversation_ms) from session where bot = ?1 and conversation = ?3), ?2), ?4)").run(bot, nowMilliseconds, conversation, instructions ?? null).lastInsertRowid);
+        if (change("update model_change set opens = ? where bot = ? and state = 'opening'", session, bot)) change("update session set model_change = (select id from model_change where opens = ?1) where id = ?1", session);
+        return session;
       }),
 
     locate: (session, { address, createdAtMilliseconds }) => void change("update session set address = ?, terminal_created_ms = ? where id = ? and ended_ms is null", formatAddress(address), createdAtMilliseconds, session),

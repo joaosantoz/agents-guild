@@ -6,6 +6,7 @@ import { effectOf } from "../server/core/team/run-results.ts";
 import { problemWithText } from "../server/core/team/text.ts";
 import { asked, began, reply, started, toTodo, type World } from "./card-world.ts";
 import { complete, type deliveringWorld, failed, interrupted } from "./delivering-world.ts";
+import { changeModelOf } from "./models.ts";
 
 type Told = Parameters<Awaited<ReturnType<typeof deliveringWorld>>["tell"]>[1];
 
@@ -287,6 +288,38 @@ test("the server that starts again finds the result, once, and also after the te
     await world.advance(9000);
     assert.deepEqual([world.state(), world.place(), world.outcomes()], ["done", "done", ["counted"]], String(closes));
   }
+});
+
+test("a change of model loses neither an open run, nor a result that waits, nor a question to the user", async (context) => {
+  const open = await started(context);
+  await open.ends(reply("Not yet"), complete);
+  changeModelOf(open, 1);
+  await open.advance(9000);
+  assert.equal(open.state(), "open");
+  open.fromUser("Go on", 1);
+  await open.look(1);
+  open.receives(1);
+  open.gives("done");
+  await open.ends(reply("Ready"), complete);
+  assert.deepEqual([open.state(), open.outcomes()], ["done", ["counted"]]);
+
+  const waiting = await started(context);
+  waiting.gives("done");
+  waiting.tell(1, reply("Ready"), complete);
+  waiting.status(1, "done");
+  changeModelOf(waiting, 1);
+  await waiting.look(1);
+  await waiting.advance(9000);
+  assert.deepEqual([waiting.state(), waiting.outcomes()], ["done", ["counted"]]);
+
+  const question = await asked(context);
+  changeModelOf(question, 1);
+  await question.advance(9000);
+  assert.deepEqual([question.state(), question.questions().length], ["needs user", 1]);
+  assert.equal(question.answer("The first").kind, "answered");
+  await question.look(1);
+  assert.match(question.terminals.sent.at(-1)?.text ?? "", /The first/);
+  assert.equal(question.terminals.sent.at(-1)?.to, question.terminalOf(1));
 });
 
 test("a conversation that can't be read is told once, and the result waits", async (context) => {

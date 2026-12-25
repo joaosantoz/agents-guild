@@ -123,7 +123,7 @@ export async function world(context: TestContext, terminals = new FakeTerminals(
       ["ant", "bay"].forEach((name) => assert.equal(team.store.createBot({ project: 1, name, agent: "claude", folder: join(folder, name), description: "", reusesFolder: false }, clock.now).kind, "created"));
     }
     const claude = createClaude(["claude"]);
-    const sessions = createSessions({ team: team.id, oldTeams: team.oldTeams, store: team.store, sessions: team.sessions, terminals, folders: createFolders(), agents: [claude, createDroid(["droid"])], programs: new Map([["claude", { agent: claude, conversations }]]), now: () => clock.now, newConversation: () => ids.next().value ?? assert.fail() });
+    const sessions = createSessions({ team: team.id, oldTeams: team.oldTeams, store: team.store, sessions: team.sessions, models: team.models, terminals, folders: createFolders(), agents: [claude, createDroid(["droid"])], programs: new Map([["claude", { agent: claude, conversations }]]), now: () => clock.now, newConversation: () => ids.next().value ?? assert.fail() });
     return { team, sessions };
   };
   const stop = async () => {
