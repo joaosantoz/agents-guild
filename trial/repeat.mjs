@@ -6,7 +6,7 @@ import { join } from "node:path";
 const root = process.cwd();
 const end = Date.now() + Number(process.argv[2]) * 1000;
 const reports = join(root, "trial/reports"); mkdirSync(reports, { recursive: true });
-const times = []; let hung = false;
+const times = []; let hung = false; let alive = 0;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 function place() {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), "agents-guild-changed-")));
@@ -31,11 +31,14 @@ async function one() {
     const child = spawn(process.execPath, [join(folder, "scripts/changed.ts")], { cwd: folder, stdio: ["ignore", "pipe", "pipe"], env: process.argv[3] === "plain" ? process.env : { ...process.env, NODE_OPTIONS: `--report-on-signal --report-signal=SIGUSR2 --report-directory=${reports} --report-exclude-network` } });
     let answer = ""; [child.stdout, child.stderr].forEach((stream) => stream.on("data", (data) => void (answer += data)));
     const closed = new Promise((done) => child.on("close", done));
+    // As the test does at its limit, it deletes the folder while the command still runs.
+    const at = Math.round(Math.random() * 18_000); await Promise.race([closed, sleep(at)]);
+    const wasAlive = child.exitCode === null && child.signalCode === null; if (wasAlive) { alive += 1; try { rmSync(folder, { recursive: true }); } catch (error) { console.log(`delete at ${at}: ${error.code} ${error.message.slice(0, 160)}`); } }
     const ended = await Promise.race([closed.then(() => true), sleep(40_000).then(() => false)]);
     times.push(Date.now() - began);
     if (!ended) {
       hung = true; const rows = family(child.pid);
-      console.log(`HUNG after ${times.length} runs, exit ${child.exitCode} ${child.signalCode}, answer ${JSON.stringify(answer)}, output ${existsSync(join(folder, ".local/changed.txt")) ? JSON.stringify(readFileSync(join(folder, ".local/changed.txt"), "utf8").slice(-600)) : "none"}\n${rows.map(([, , line]) => line.slice(0, 220)).join("\n")}`);
+      console.log(`HUNG after ${times.length} runs, deleted at ${at}, exit ${child.exitCode} ${child.signalCode}, answer ${JSON.stringify(answer)}, output ${existsSync(join(folder, ".local/changed.txt")) ? JSON.stringify(readFileSync(join(folder, ".local/changed.txt"), "utf8").slice(-600)) : "none"}\n${rows.map(([, , line]) => line.slice(0, 220)).join("\n")}`);
       for (const [pid] of rows) { try { console.log(execFileSync("sample", [String(pid), "1"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).slice(0, 5000)); } catch (error) { console.log(`sample ${pid}: ${error.message.slice(0, 100)}`); } }
       for (const [pid] of rows) { try { console.log(execFileSync("lsof", ["-p", String(pid)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n").filter((line) => !/ (txt|cwd) /.test(line)).join("\n").slice(0, 3000)); } catch {} }
       if (process.argv[3] !== "plain") for (const [pid] of rows) { try { process.kill(pid, "SIGUSR2"); } catch {} }
@@ -48,4 +51,4 @@ async function one() {
 }
 await Promise.all([one(), one(), one(), one(), one()]);
 times.sort((a, b) => a - b);
-console.log(`${times.length} runs, median ${times[times.length >> 1]} ms, slowest ${times.slice(-5).join(" ")} ms, ${hung ? "one hung" : "none hung"}`);
+console.log(`${times.length} runs, ${alive} deleted while alive, median ${times[times.length >> 1]} ms, slowest ${times.slice(-5).join(" ")} ms, ${hung ? "one hung" : "none hung"}`);
