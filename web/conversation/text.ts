@@ -4,7 +4,8 @@ import { cancelledWait } from "../limits/text.ts";
 import { dayText } from "../list/time.ts";
 import type { Conversation } from "./model.ts";
 
-export type Said = { readonly kind: "said"; readonly id: string; readonly by: "user" | "self" | "other"; readonly from: string; readonly state: string | null; readonly note: string | null; readonly text: string; readonly cut: string | null; readonly atMilliseconds: number; readonly isReply: boolean; readonly isFromBot: boolean; readonly message: number | null; readonly quote: ShownQuote | null };
+// `otherBot` wrote the text in the conversation of this one, so its files are in another folder.
+export type Said = { readonly kind: "said"; readonly id: string; readonly by: "user" | "self" | "other"; readonly from: string; readonly state: string | null; readonly note: string | null; readonly text: string; readonly cut: string | null; readonly atMilliseconds: number; readonly isReply: boolean; readonly isFromBot: boolean; readonly otherBot: number | null; readonly message: number | null; readonly quote: ShownQuote | null };
 export type Steps = { readonly kind: "steps"; readonly id: string; readonly titles: { readonly id: string; readonly title: string }[] };
 export type Shown = Said | Steps;
 
@@ -41,7 +42,7 @@ function byOf(entry: Spoken): Said["by"] {
 
 function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" }>, botName: string, now: number): Said | null {
   const { id, atMilliseconds } = entry;
-  const common = { kind: "said", id, atMilliseconds, state: null, note: null, cut: null, isReply: false, isFromBot: false, message: null, quote: null } as const;
+  const common = { kind: "said", id, atMilliseconds, state: null, note: null, cut: null, isReply: false, isFromBot: false, otherBot: null, message: null, quote: null } as const;
   if (entry.kind === "ended") {
     if (entry.how === "complete") return null;
     return { ...common, by: "other", from: "", text: entry.reason ? `${endings[entry.how]} ${entry.reason}` : endings[entry.how] };
@@ -49,7 +50,7 @@ function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" }>, bo
   const cut = entry.cutFrom === null ? null : `Only the start is shown: the whole text has ${entry.cutFrom.toLocaleString("en")} characters.`;
   const cancelledAt = "state" in entry ? entry.waitCancelledAtMilliseconds : undefined;
   const { state, note } = cancelledAt === undefined ? { state: "state" in entry ? stateNames[entry.state] : null, note: null } : cancelledWait(cancelledAt, botName, now);
-  return { ...common, note, by: byOf(entry), from: fromOf(entry, botName), state, text: entry.text, cut, isReply: entry.kind === "reply", isFromBot: entry.kind === "reply" || (entry.kind === "message" && entry.author.kind === "bot"), message: "message" in entry ? entry.message : null, quote: entry.kind === "message" ? entry.quote : null };
+  return { ...common, note, by: byOf(entry), from: fromOf(entry, botName), state, text: entry.text, cut, isReply: entry.kind === "reply", isFromBot: entry.kind === "reply" || (entry.kind === "message" && entry.author.kind === "bot"), otherBot: entry.kind === "message" && entry.author.kind === "bot" ? entry.author.bot : null, message: "message" in entry ? entry.message : null, quote: entry.kind === "message" ? entry.quote : null };
 }
 
 export function shownOf(entries: readonly ConversationEntry[], botName: string, now: number): readonly Shown[] {

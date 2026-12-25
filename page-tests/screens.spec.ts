@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { formatted } from "./formatted.ts";
 import { known } from "./known.ts";
@@ -22,6 +23,19 @@ const screens: Readonly<Record<string, (page: Page, team: Team) => Promise<void>
     team.willAnswer("maple", formatted);
     await writeTo(at, "maple", "How is the page?");
     await expect(conversationOf(at, "maple").getByRole("heading", { name: "What I found" })).toBeVisible();
+  },
+  "Opened file": async (at, team) => {
+    writeFileSync(`${team.folder}/maple/notes.ts`, `${"const seen = 1;\n".repeat(80)}// \u202E ${"a long line ".repeat(30)}\n`);
+    team.willAnswer("maple", "It is in `notes.ts:81`, and in docs/none.md");
+    await writeTo(at, "maple", "Where is it?");
+    await at.getByRole("button", { name: "Open notes.ts, line 81" }).click();
+    await expect(at.getByRole("region", { name: "Text of notes.ts" })).toContainText("a long line");
+  },
+  "File that can't be opened": async (at, team) => {
+    team.willAnswer("maple", "It is in docs/none.md");
+    await writeTo(at, "maple", "Where is it?");
+    await at.getByRole("button", { name: "Open docs/none.md" }).click();
+    await expect(at.getByRole("alert")).toContainText("has no file with this name");
   },
   Profile: async (at) => {
     await openRow(at, "maple");

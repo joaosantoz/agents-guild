@@ -4,6 +4,7 @@ import test from "node:test";
 import { addressOf, shortened } from "../web/formatted/address.ts";
 import { type Block, oneLine, readFormatted } from "../web/formatted/blocks.ts";
 import { type Part, partsOf } from "../web/formatted/inline.ts";
+import { growsWithItsText } from "./reading-time.ts";
 
 // A short way to write a tree: {b bold}, {i italic}, {c code} and {a text -> address}.
 function drawn(parts: readonly Part[]): string {
@@ -12,6 +13,7 @@ function drawn(parts: readonly Part[]): string {
     .map((part) => {
       if (part.kind === "text") return part.text;
       if (part.kind === "code") return `{c ${part.text}}`;
+      if (part.kind === "path") return `{p ${drawn(part.parts)}${part.written === null ? "" : ` -> ${part.written}`}}`;
       if (part.kind === "link") return `{a ${drawn(part.parts)}${part.address ? ` -> ${part.address.shown}` : ""}}`;
       return `{${names[part.kind]} ${drawn(part.parts)}}`;
     })
@@ -112,36 +114,16 @@ const allOf = (block: Block): string => JSON.stringify(outline(block));
 const words = (text: string): readonly string[] => text.match(/[\p{L}\p{N}]+/gu) ?? [];
 
 test("no word of a message is ever lost, whatever its signs are", () => {
-  const pieces = ["**", "*", "_", "`", "```", "\n", "\n\n", "- ", "1. ", "> ", "# ", "|", "|-|-|\n", "[", "](", ")", "https://a.com/b", "<b>", "\\", " ", "word", "WEB-1", "  ", "---", "![", "javascript:x", "~~~"];
+  const pieces = ["**", "*", "_", "`", "```", "\n", "\n\n", "- ", "1. ", "> ", "# ", "|", "|-|-|\n", "[", "](", ")", "https://a.com/b", "<b>", "\\", " ", "word", "WEB-1", "  ", "---", "![", "javascript:x", "~~~", "docs/a.md", "a/", ":12"];
   let seed = 7;
   const next = (most: number) => (seed = (seed * 48_271) % 2_147_483_647) % most;
   for (let round = 0; round < 4000; round += 1) {
     const text = Array.from({ length: 1 + next(24) }, (_, index) => `${pieces[next(pieces.length)]}${next(3) ? "" : `w${index}`}`).join("");
-    const shown = readFormatted(text)?.map(allOf).join(" ").replaceAll("\\n", "\n").replaceAll("\\t", " ") ?? text;
+    const shown = readFormatted(text, round % 2 === 0)?.map(allOf).join(" ").replaceAll("\\n", "\n").replaceAll("\\t", " ") ?? text;
     // The address after a link leaves out https://, by design.
     for (const word of words(text).filter((one) => one !== "https")) assert.ok(shown.includes(word), JSON.stringify({ text, word, shown }));
   }
 });
-
-// The time of this thread, because a computer with other work delays the clock and not this.
-function timeToRead(text: string): number {
-  const start = process.threadCpuUsage();
-  readFormatted(text);
-  const { user, system } = process.threadCpuUsage(start);
-  return (user + system) / 1000;
-}
-
-// A slow machine takes longer for both texts, so what is compared is how the time grows. Twice the text takes
-// twice the time, and four times when the time grows with the square of the text.
-function growsWithItsText(half: string, whole: string, name: string): void {
-  let [small, big] = [Infinity, Infinity];
-  for (let round = 0; round < 10; round += 1) {
-    small = Math.min(small, timeToRead(half));
-    big = Math.min(big, timeToRead(whole));
-    if (big <= 3 * small + 10 && big < 500) return;
-  }
-  assert.fail(`${name}: ${small} ms, and ${big} ms for twice the text`);
-}
 
 test("the time to read signs that repeat grows with the text, and not with its square", () => {
   const ones = ["*", "_", "[", "|", "`", "]", "(", ">", "#", "-", "~", "!", "<", "\\", " ", "*a ", "a* ", "**a", "[a](", "](", "[a](b", "`a``", "- ", "- a\n", "> a\n", "|a|b\n|-|-\n", "http://", "http://(", "a_", "1. ", "\n", "```\n", "*a **b ", "![", "<http://"];
