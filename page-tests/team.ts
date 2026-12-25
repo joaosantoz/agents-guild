@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
@@ -89,6 +89,8 @@ export function teamOf(page: Page, folder: string, url: string) {
       return id;
     },
     room: async (project: number, name: string, members: readonly number[]): Promise<number> => (await post("rooms", { project, name, members })).id,
+    removeRoom: (room: number) => post(`rooms/${room}/remove`),
+    turnOff: (bot: number) => post(`team/bots/${bot}/stop`),
     card: (project: number, title: string) => post(`board/${project}/cards`, { id: randomUUID(), title, details: "", doneWhen: "", priority: null, cardKind: null, bot: null }),
     // A card whose Check failed and needs the user. The run is written in the database, because no bot of these tests gives a result.
     failedCheck: async (project: number, bot: number, title: string, output: string): Promise<void> => {
@@ -137,7 +139,7 @@ export function teamOf(page: Page, folder: string, url: string) {
     // A result is given with the command of the team, and "waitsFor" is a file that lets the turn go on.
     willAnswer: (bot: string, ...answers: readonly (string | { readonly result: "done" | "not-finished" | "needs-user"; readonly text: string; readonly waitsFor?: string })[]) => appendFileSync(`${folder}/answers-${bot}`, answers.map((answer) => `${JSON.stringify(answer)}\n`).join("")),
     goOn: (file: string) => writeFileSync(`${folder}/${file}`, ""),
-    received: (bot: string): readonly string[] => readFileSync(`${folder}/received-${bot}`, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)),
+    received: (bot: string): readonly string[] => (existsSync(`${folder}/received-${bot}`) ? readFileSync(`${folder}/received-${bot}`, "utf8") : "").split("\n").filter(Boolean).map((line) => JSON.parse(line)),
   };
 }
 

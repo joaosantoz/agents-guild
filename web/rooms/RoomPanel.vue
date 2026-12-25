@@ -9,6 +9,7 @@ import type { Ask } from "../connection.ts";
 import type { OpenedRoom } from "../conversation/open.ts";
 import { followEnd } from "../following.ts";
 import { holdPlace } from "../holding.ts";
+import { lastChoice } from "../last-choice.ts";
 import { quotedOf } from "../quote.ts";
 import QuotedMessage from "../QuotedMessage.vue";
 import type { SuggestedProject } from "../suggestions/model.ts";
@@ -125,7 +126,7 @@ watch(
   async (opened) => {
     if (opened.message !== null) void goTo(opened, opened.message);
     await nextTick();
-    if (opened.isToWrite) composer.value?.focus();
+    if (opened.isToWrite && lastChoice.canTakeFocus()) composer.value?.focus();
   },
   { immediate: true },
 );

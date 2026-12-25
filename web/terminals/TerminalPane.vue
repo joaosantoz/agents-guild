@@ -6,6 +6,7 @@ import { onMounted, onUnmounted, ref, useTemplateRef } from "vue";
 import type { AgentView } from "../../contract/state.ts";
 import type { BotView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
+import { lastChoice } from "../last-choice.ts";
 import MessageBox from "../messages/MessageBox.vue";
 import { terminalAt, type Target } from "./browser.ts";
 import { readableKeys } from "./keys.ts";
@@ -55,7 +56,7 @@ onMounted(() => {
   const observer = new ResizeObserver(() => fit.fit());
   observer.observe(element);
   focus = () => terminal.focus();
-  focus();
+  if (lastChoice.canTakeFocus()) focus();
   release = () => {
     observer.disconnect();
     link?.stop();

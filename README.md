@@ -164,7 +164,7 @@ Claude Code can end its answer and leave a command or a subagent running. While 
 
 A room belongs to a [project](#projects) and has some of its bots. Write to it and read what they answer. In its profile you can rename it and change its bots, and removing it asks you to confirm.
 
-Before you send, the page says which bots will answer. Each one spends a turn. If you press `Send` before that, nothing is sent yet, so read who will answer and press it again. Under the messages it says which bot is answering, which is next and which was passed over, with the reason.
+Before you send, the page says which bots will answer. Each one spends a turn. If you send before that, the message goes as soon as the page knows who will answer. If you change the text in the meantime, nothing is sent and the page says so. Under the messages it says which bot is answering, which is next and which was passed over, with the reason.
 
 `Reply` on a message quotes it in your next one. A name inside the quote calls nobody, so write the name of the bot that should answer.
 

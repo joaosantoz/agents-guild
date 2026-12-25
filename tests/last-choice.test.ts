@@ -4,7 +4,7 @@ import type { CardAnswer } from "../contract/board.ts";
 import { createBoardModel } from "../web/board/model.ts";
 import { boardRequests } from "../web/board/requests.ts";
 import type { Ask } from "../web/connection.ts";
-import { createLastChoice, isWriting, lastChoice } from "../web/last-choice.ts";
+import { beginsToWrite, createLastChoice, lastChoice } from "../web/last-choice.ts";
 import { searchRequests } from "../web/search/requests.ts";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -104,8 +104,26 @@ test("a card that was dropped doesn't stop the next one", async () => {
   assert.equal(model.opened.value?.number, 3);
 });
 
-const field = (value: string, { isField = true, isInTerminal = false } = {}) => ({ value, matches: () => isField, closest: () => (isInTerminal ? {} : null) });
+const place = (selector: string) => ({ closest: (selectors: string) => selectors.split(", ").includes(selector) || null });
 
-test("a text being written and a terminal keep the focus, and an empty field or a button doesn't", () => {
-  assert.deepEqual([field("hello"), field("", { isInTerminal: true }), field(""), field("Send", { isField: false }), null].map(isWriting), [true, true, false, false, false]);
+const begins = (type: string, target: object | null, key?: string, repeat = false) => beginsToWrite({ type, target, repeat, ...(key !== undefined && { key }) });
+
+test("a key, a text or a press in a field or in a terminal begins to write, and Tab does it anywhere", () => {
+  const [field, terminal, button] = [place("textarea"), place(".screen"), place("button")];
+  assert.deepEqual([begins("keydown", field, "a"), begins("input", field), begins("pointerdown", field), begins("keydown", terminal, "Enter"), begins("keydown", button, "Tab")], [true, true, true, true, true]);
+  assert.deepEqual([begins("keydown", field, "Shift"), begins("keydown", field, "Enter", true), begins("keydown", button, "Enter"), begins("pointerdown", button), begins("input", button), begins("keydown", null, "a")], [false, false, false, false, false, false]);
+});
+
+test("what arrives after the user began to write opens nothing and takes no focus, until the next choice", async () => {
+  assert.equal(await openedAfter(lastChoice.write), false);
+  assert.equal(lastChoice.canTakeFocus(), false);
+  lastChoice.choose();
+  assert.equal(lastChoice.canTakeFocus(), true);
+  const { choice, model, arrives } = follows();
+  await arrives();
+  void model.show(2);
+  void model.show(1, choice.hold());
+  choice.write();
+  await arrives();
+  assert.equal(model.opened.value, null);
 });

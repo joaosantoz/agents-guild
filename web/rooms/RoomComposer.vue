@@ -23,13 +23,21 @@ const draft = shallowRef<Draft>(actions.first);
 const calls = shallowRef<{ readonly text: string; readonly answer: RoomCallsAnswer } | null>(null);
 const problem = ref("");
 const isSending = ref(false);
+const notSent = ref("");
 let asked = 0;
+let newestAsk = Promise.resolve();
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 const preview = computed(() => calls.value?.text === draft.value.text && callsText(calls.value.answer, nameOf, isOff));
 const canSend = computed(() => isConnected && !isSending.value && draft.value.text.trim() !== "");
 
-async function askWhoAnswers(): Promise<void> {
+// Who waits for an answer finds the one of the newest question.
+function askWhoAnswers(): Promise<void> {
+  newestAsk = askForCalls();
+  return newestAsk;
+}
+
+async function askForCalls(): Promise<void> {
   asked += 1;
   const current = asked;
   const { text } = draft.value;
@@ -38,7 +46,7 @@ async function askWhoAnswers(): Promise<void> {
     return;
   }
   const sent = await requests.calls(room, text);
-  if (current !== asked) return;
+  if (current !== asked) return newestAsk;
   problem.value = sent.kind === "done" ? "" : sent.message;
   if (sent.kind === "done") calls.value = { text, answer: sent.answer };
 }
@@ -61,8 +69,19 @@ defineExpose({ reply, focus: () => field.value?.focus() });
 
 async function send(): Promise<void> {
   if (!canSend.value) return;
+  notSent.value = "";
+  const { text } = draft.value;
+  // Enter can come before the page knows who answers this text.
+  if (calls.value?.text !== text) {
+    clearTimeout(timer);
+    await askWhoAnswers();
+  }
+  if (draft.value.text !== text) {
+    if (draft.value.text) notSent.value = "Not sent, because the text changed after you sent it. Send it again.";
+    return;
+  }
   const expected = calls.value;
-  if (expected?.text !== draft.value.text) return askWhoAnswers();
+  if (!canSend.value || expected?.text !== text) return;
   isSending.value = true;
   problem.value = "";
   const message = draft.value;
@@ -90,7 +109,7 @@ onUnmounted(() => {
     <QuoteLine v-if="draft.quote" :quote="draft.quote" @remove="reply(null)" />
     <p class="details calls" role="status">{{ preview || "" }}</p>
     <p v-if="!isKept" class="details" role="status">{{ notKeptText }}</p>
-    <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
+    <p v-if="problem || notSent" class="problem" role="alert">{{ problem || notSent }}</p>
     <WriteField ref="field" :value="draft.text" :project="project" :ask="ask" name="Message to the room" :placeholder="isConnected ? 'Message the room' : 'Nothing is sent until the connection is back'" :can-send="canSend" :longest="20000" @write="write" @send="send" />
   </form>
 </template>

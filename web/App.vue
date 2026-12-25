@@ -17,7 +17,7 @@ import Icon from "./Icon.vue";
 import InboxSection from "./inbox/InboxSection.vue";
 import { keyOf, type Place, shownLines } from "./inbox/lines.ts";
 import { asksUser } from "./inbox/waits.ts";
-import { lastChoice } from "./last-choice.ts";
+import { beginsToWrite, lastChoice } from "./last-choice.ts";
 import { type BotRow, botRow, type Line } from "./list/bot-row.ts";
 import BotList from "./list/BotList.vue";
 import BotPicture from "./list/BotPicture.vue";
@@ -175,6 +175,7 @@ function enter(next: number | null): void {
 
 // A room that was just created is open before the state of the page has it. One that existed and left gives its place to another.
 let lastExisting: string | null = null;
+let settled: typeof opened.value = null;
 function settleOpened(): void {
   if (!known.value) return;
   const all = { projects: projects.value, bots: bots.value, rooms: rooms.value };
@@ -188,6 +189,7 @@ function settleOpened(): void {
   const next = existsIn(all, saved) ? saved : firstOf(all);
   if (!next) opened.value = null;
   else opened.value = openedAgain(opened.value, next.kind === "bot" ? { kind: "bot", id: next.id, target: null, saved: null, isToWrite: false } : { kind: "room", id: next.id, message: null, isToWrite: false });
+  settled = opened.value;
 }
 watch([known, rooms], () => {
   settleProject();
@@ -198,8 +200,10 @@ watch(() => [opened.value?.opening, openedBot.value?.project ?? openedRoom.value
   enter(own);
   saveOpened(known.value.id, opened.value, localStorage);
 });
-watch(opened, () => {
-  middle.value = { kind: "conversation" };
+// Only the user leaves a page or a form for a conversation.
+watch(opened, (next) => {
+  if (next !== settled) middle.value = { kind: "conversation" };
+  settleOpened();
 });
 
 function goTo(next: Middle): void {
@@ -231,15 +235,16 @@ function closeBotForm(form: { readonly form: FormKind; readonly project: number 
   if (notice !== null) createdTexts.value = [...createdTexts.value.filter((text) => text !== notice), notice];
 }
 
-function projectCreated(form: { readonly form: FormKind; readonly project: number | null }, created: number): void {
+function projectCreated(form: { readonly form: FormKind; readonly project: number | null }, created: number, isLastChoice: boolean): void {
   closeForm(form);
+  if (!isLastChoice) return;
   enter(created);
   openForm("bot", created);
 }
 
-function roomCreated(form: { readonly form: FormKind; readonly project: number | null }, created: number): void {
+function roomCreated(form: { readonly form: FormKind; readonly project: number | null }, created: number, isLastChoice: boolean): void {
   closeForm(form);
-  showRoom(created, null, true);
+  if (isLastChoice) showRoom(created, null, true);
 }
 
 function openFromList({ kind, id }: { readonly kind: "bot" | "room"; readonly id: number }): void {
@@ -406,6 +411,8 @@ watch(
   { immediate: true },
 );
 
+const writes = (event: Event) => beginsToWrite(event) && lastChoice.write();
+for (const type of ["keydown", "input", "pointerdown"]) document.addEventListener(type, writes, { capture: true });
 document.addEventListener("keydown", press, { capture: true });
 document.addEventListener("keydown", leave);
 document.addEventListener("visibilitychange", look);
@@ -415,6 +422,7 @@ if (token !== null) followServer({ ...serverAt(location, token), onState: show, 
 const clock = setInterval(() => (now.value = Date.now()), 1000);
 onUnmounted(() => {
   clearInterval(clock);
+  for (const type of ["keydown", "input", "pointerdown"]) document.removeEventListener(type, writes, { capture: true });
   document.removeEventListener("keydown", press, { capture: true });
   document.removeEventListener("keydown", leave);
   document.removeEventListener("visibilitychange", look);
@@ -481,10 +489,10 @@ onUnmounted(() => {
         <UsageSection v-if="usedPages.has('usage') && state.team" v-show="isShown('usage')" class="narrowPage" :project="project" :mark="state.usage" :is-shown="isShown('usage')" :ask="ask" />
         <div v-for="one in forms" v-show="isFormShown(one)" :key="`${one.form} ${one.project}`" class="narrowPage form">
           <TaskForm v-if="one.form === 'task'" :ask="ask" :workspaces="state.workspaces" :now="now" @close="closeForm(one)" />
-          <ProjectForm v-else-if="one.form === 'project'" :ask="ask" @created="(id) => projectCreated(one, id)" @close="closeForm(one)" />
+          <ProjectForm v-else-if="one.form === 'project'" :ask="ask" @created="(id, isLast) => projectCreated(one, id, isLast)" @close="closeForm(one)" />
           <template v-for="ofForm in projects.filter(({ id }) => id === one.project)" :key="ofForm.id">
             <BotForm v-if="one.form === 'bot' && known" :project="ofForm" :agents="known.agents" :ask="ask" @close="(notice) => closeBotForm(one, notice)" />
-            <RoomForm v-else-if="one.form === 'room'" :project="ofForm" :bots="bots" :requests="requestsOfRooms" @created="(id) => roomCreated(one, id)" @close="closeForm(one)" />
+            <RoomForm v-else-if="one.form === 'room'" :project="ofForm" :bots="bots" :requests="requestsOfRooms" @created="(id, isLast) => roomCreated(one, id, isLast)" @close="closeForm(one)" />
           </template>
         </div>
       </div>
