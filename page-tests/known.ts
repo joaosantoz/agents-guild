@@ -9,5 +9,4 @@ const oneLineBox = "the box and its label are one line, 22 px high";
 export const known: readonly Known[] = [
   { screen: "Board with an open card", kind: "small button", element: 'input in label.check', widths: all, themes: both, reason: oneLineBox },
   { screen: "Board with an open card", kind: "small button", element: 'input in label.check.wide', widths: all, themes: both, reason: oneLineBox },
-  { screen: "Notes", kind: "small button", element: 'input in label.check.wide', widths: all, themes: both, reason: oneLineBox },
 ];

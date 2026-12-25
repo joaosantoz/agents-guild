@@ -1,0 +1,45 @@
+name: Real hc on Linux
+
+# A trial, started by hand. No pull request depends on it, and only one runs at a time.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-hc
+
+jobs:
+  real-hc:
+    name: real hc, Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.15.1"
+          cache: npm
+      - name: Install hc
+        env:
+          VERSION: "0.1.23"
+          SHA256: c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d
+        run: |
+          mkdir "$RUNNER_TEMP/hc"
+          cd "$RUNNER_TEMP/hc"
+          curl --fail --silent --show-error --location --output hc.tar.gz "https://releases.herdr.dev/core/$VERSION/herdr-core-linux-x86_64.tar.gz"
+          echo "$SHA256  hc.tar.gz" | sha256sum --check
+          tar --extract --gzip --file hc.tar.gz herdr-core
+          mv herdr-core hc
+          ./hc --version
+          echo "$RUNNER_TEMP/hc" >> "$GITHUB_PATH"
+      - run: npm ci
+      - run: npm run build
+      - name: Run the tests with a temporary home folder
+        run: |
+          export HOME="$RUNNER_TEMP/home"
+          mkdir "$HOME"
+          node --test --test-name-pattern='^real hc' $(grep -lE 'real hc' tests/*.test.ts)

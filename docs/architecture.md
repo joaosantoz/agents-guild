@@ -119,6 +119,7 @@ Dotted lines are the team, which comes after version 1. `development` runs only 
 | Checks | run a command of the user in a folder, with a limit of time, say how it ended and give the end of its output, and end every process of it | `checks` |
 | Repository links | if a folder is a worktree of a repository, for [a Check](#a-check-in-a-worktree) | `git`, which runs directly |
 | Folders | the real path of the folder of a bot, and a new file in it that never replaces one that exists | `files` |
+| Files | the bytes of a file in the folder of a bot, up to a limit, or why it wasn't read | `files` |
 
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
 - **An adapter may answer `unknown`.** Agents don't all show the same things, and the screen never turns `unknown` into "nothing".
@@ -1217,7 +1218,7 @@ These cards are refused, each with its reason:
 
 - one without an approval, changed after it, or approved only by the bot that wants to start it
 - one whose approval the user took back, until the user approves it again. A bot that manages the board can still approve it, but that doesn't open it to a start by a bot
-- one that is fixed, in Done, already started, with a run that needs the user, or waiting for cards that aren't done
+- one that is fixed, in Done, already started, or with a run that needs the user
 - one with a Check that the user hasn't confirmed, or with another Check than the one in the command
 - one whose last run the user cancelled, stopped or gave up, until the user starts it
 - one that the user put back in Backlog, until the user starts it or moves it to another column
@@ -1226,9 +1227,15 @@ These cards are refused, each with its reason:
 | --- | --- |
 | 8 open cards | the runs that this bot started and that haven't ended |
 | 20 starts in 24 hours | the runs that this bot started, also the cancelled ones. The refusal says when the next one can begin |
-| 3 failures in a row | the runs of the card that ended as `failed`, `interrupted` or `not finished`, whoever started them. A run that was cancelled, or that the user ended, doesn't count. After this only the user starts the card, and that start or a `done` begins the count again |
+| 3 failures in a row | the runs of the card that ended as `failed`, `interrupted` or `not finished`, whoever started them. A wait for other cards that ended before the bot received anything doesn't count. A run that was cancelled, or that the user ended, doesn't count. After this only the user starts the card, and that start or a `done` begins the count again |
 
 The limits come from the saved runs, so a restart changes nothing. If the clock goes back, the starts that are now in the future still count.
+
+**A card that [waits for others](#cards-that-wait-for-others) can be started too.** It stays in its column, and the run keeps which bot started it. When the other cards are done, the server reads the permission, the approval, the limits and the place of the card again, without counting this run. If one of them would refuse the start now, or if the title, the details or "done when" changed after the start, the run is cancelled and its reason says why. The Check isn't read again, because only the user changes it. The user's own start doesn't have this second reading.
+
+**The bot that started a card receives one message from the app,** when the run ends in any way or when it needs the user, whichever comes first. A run that asked the user and ends later sends nothing more. The message has the key of the card, the name of its bot, how the run ended, the reason of the app if there is one, and the command that shows the card, or that the card was removed. The text that the other bot wrote stays on the card. The message is saved in the transaction that changes the run, and `starter_told_ms` in the run keeps a second one from being made. A bot that starts its own card isn't told. Neither is anyone about a run that a restored copy cancelled.
+
+The history of the card and its work bring which bot started the run, and `team board show` prints it.
 
 **Taking the permission back works at once.** One transaction deletes it and cancels the runs that the bot started and whose message still waits. Each of these cards goes back to where it was, as in Cancel. A message that may already be in a terminal goes on, and what the user started isn't touched. If `hc` refuses a message that was being sent at that moment, the message returns to the queue, and its run is cancelled before the queue sends anything else to that bot. The open pages are told. Removing the bot that has the permission does the same.
 
@@ -1401,7 +1408,7 @@ A confirmation, `confirm-done`, is a row of `done_confirmation` with the number 
 
 **Start with a card missing** has the rules of [any start](#starting-a-card) and saves the run, its text and the approval. It makes no message and leaves the card in its column. `run_wait` keeps the text, and the run stays `open`.
 
-**Only what the user started goes by itself, and only once.** `letGo` looks at the cards that wait at the end of these actions, in the same transaction:
+**Only a start that was saved goes by itself, and only once.** It is the user's, or that of [a bot with the permission](#a-bot-that-starts-cards), whose rules are read again. `letGo` looks at the cards that wait at the end of these actions, in the same transaction:
 
 - the user moves a card to Done
 - a result, or the Check after it, takes a card to Done
@@ -2019,6 +2026,7 @@ erDiagram
     int check_at_start FK "the Check that the user or the bot saw"
     int started_by FK "the bot that started it, empty for the user"
     int start_change FK "the last change of the card at the start"
+    int starter_told_ms "when the bot that started it was told"
   }
   CARD_CHECK {
     int id PK
@@ -2307,6 +2315,25 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 **Answering permissions does too.** With `team.answersPermissions`, whoever has the token can allow a command that a bot asked to run. This includes a bot that finds the token, which could then allow its own.
 
 **The token doesn't protect the app from the bots.** In the workspace they can have the same access as the user, and then they can read its file and the database. Bots talk to the team through a command on a Unix socket, and everything that comes from there is signed as a bot. That prevents mistakes. A bot that goes looking for the token can still speak as the user, and only another user or another machine would change that.
+
+### Files that a message names
+
+`GET /api/team/bots/:id/file?path=` opens a file so that the page can show it. It needs the token, like every route of the API, and the socket of the bots has no action for it. The path is relative to the folder of the bot, or whole and inside it. The files of a removed bot open while its folder exists, because its messages stay in the rooms.
+
+A bot can change its folder at any time, also between a check and the opening of the file:
+
+1. A path with `..`, or outside the folder by its text, is refused before the server touches the disk.
+2. The folder has to be the same real path that was saved with the bot. The real path of the file has to be inside it and lead to a regular file.
+3. The server opens that real path without following links and without waiting, so a pipe doesn't hold it.
+4. The open file has to have the device and the number of the one that was checked. Its bytes come from the open file, never from the path again.
+
+`O_NOFOLLOW` refuses a link only in the last part of a path, so a folder in the middle could still be changed for a link. On macOS the server uses `O_NOFOLLOW_ANY`, which looks at every part. Node has no name for it, and macOS answers `EINVAL` if both are given. Linux doesn't have it, so there the server reads the real path of the open file in `/proc/self/fd` and compares it with the checked one.
+
+A second name of an outside file, made with a hard link, does open: it is the same file, and nothing in it tells which name came first.
+
+The first bytes decide the type, and the name doesn't count. PNG, JPEG, GIF and WebP go as pictures, up to 10 MB. Valid UTF-8 without a zero byte goes as `text/plain`, up to 1 MB, so an HTML, an SVG or a script arrives as text. The answer also has a policy of its own, `default-src 'none'; sandbox`, and `nosniff`. Everything else is refused, with the reason in one line.
+
+Two files are read at a time. The others wait up to 10 seconds and are then refused. A reading in a disk that doesn't answer can't be cancelled, so it keeps its place until it ends. The log has the pattern of the route and never the path.
 
 ## When something fails
 

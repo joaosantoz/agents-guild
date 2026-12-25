@@ -35,7 +35,7 @@ export type RunningServer = {
   readonly close: () => Promise<void>;
 };
 
-type Outcome = Answer & { readonly route: string; readonly type?: string; readonly headers?: Readonly<Record<string, string>> };
+type Outcome = Answer & { readonly route: string };
 
 export const createAccess = (allowedOrigins: readonly string[], token = createToken()): Access => ({ allowedOrigins, token });
 

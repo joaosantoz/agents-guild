@@ -26,6 +26,8 @@ export type CardChange = {
   readonly reason: string | null;
   readonly createdAtMilliseconds: number;
   readonly runBot?: number;
+  // The bot that started the run. The user isn't here.
+  readonly startedBy?: number;
 };
 
 export type CardKey = { readonly project: number; readonly number: number };
@@ -140,7 +142,7 @@ export interface BoardStore {
   change<Refusal extends Refused>(key: CardKey, caller: Caller, decide: DecideCard<Refusal>, nowMilliseconds: number): { readonly kind: "changed"; readonly card: Card | null } | MissingCard | Refusal;
   comment(key: CardKey, caller: Caller, text: string, nowMilliseconds: number): { readonly kind: "commented" } | MissingCard;
   startRun<Refusal extends Refused>(key: CardKey, request: string, decide: (view: StartView) => RunStart | Refusal, nowMilliseconds: number): { readonly kind: "started"; readonly run: number; readonly bot: number; readonly card: Card | null } | { readonly kind: "cardNotFound" | "requestReused" } | Refusal;
-  startRunAsBot<Refusal extends Refused>(key: CardKey, starter: number, decide: (view: BotStartView) => RunStart | Refusal, nowMilliseconds: number): { readonly kind: "started"; readonly run: number; readonly bot: number; readonly card: Card | null } | { readonly kind: "cardNotFound" } | { readonly kind: "callerNotFound" } | Refusal;
+  startRunAsBot<Refusal extends Refused>(key: CardKey, starter: number, decide: (view: BotStartView) => RunStart | Refusal, nowMilliseconds: number): { readonly kind: "started"; readonly run: number; readonly bot: number; readonly waits: boolean; readonly card: Card | null } | { readonly kind: "cardNotFound" } | { readonly kind: "callerNotFound" } | Refusal;
   cancelRun(key: CardKey, run: number, nowMilliseconds: number): { readonly kind: "cancelled"; readonly card: Card | null } | { readonly kind: "cardNotFound" | "runNotFound" | "runNotWaiting" };
   epics(project: number): readonly Epic[];
   changeEpic<Refusal extends Refused>(project: number, caller: Caller, decide: (view: EpicsView) => EpicWrite | Refusal, nowMilliseconds: number): { readonly kind: "epicChanged"; readonly epic: Epic | null } | { readonly kind: "projectNotFound" | "callerNotFound" } | Refusal;

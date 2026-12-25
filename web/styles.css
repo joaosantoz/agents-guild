@@ -1830,6 +1830,184 @@ dialog.opened {
   }
 }
 
+.notes {
+  container: notes / inline-size;
+}
+
+.notes > .empty {
+  margin: 0;
+}
+
+.notes form {
+  margin-top: 18px;
+}
+
+.notes fieldset {
+  display: block;
+  margin: 0;
+}
+
+.notes label.new {
+  margin-bottom: 6px;
+}
+
+/* The fieldset is already pale, so what is inside doesn't pale again. */
+.notes fieldset:disabled :disabled {
+  opacity: 1;
+}
+
+.notes .newNote {
+  padding: 6px;
+  border-radius: 20px;
+  background: var(--bubble);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.notes .newNote:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--quiet);
+}
+
+@media (prefers-contrast: more) {
+  .notes .newNote {
+    box-shadow: inset 0 0 0 1px var(--quiet);
+  }
+}
+
+.notes .newNote input:not([type="checkbox"]) {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 0;
+  outline: 0;
+  background: none;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.notes .under {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.notes .newNote .check {
+  min-height: 36px;
+  padding: 0 10px;
+  cursor: pointer;
+}
+
+.notes .newNote .check input {
+  margin: 0;
+}
+
+.notes .newNote button {
+  margin-left: auto;
+  background: var(--on);
+  font-weight: 600;
+}
+
+.notes .answer {
+  min-height: 20px;
+  margin-top: 8px;
+  padding-left: 16px;
+}
+
+.notes .answer .problem {
+  margin: 0;
+}
+
+.notes .savedNotes {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notes .savedNotes li {
+  padding: 14px 0 10px;
+}
+
+.notes .savedNotes li + li {
+  border-top: 1px solid var(--line);
+}
+
+.notes .savedNotes .text {
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.notes .line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  align-items: center;
+  min-height: 28px;
+  margin-top: 4px;
+}
+
+.notes .line .details {
+  min-width: 0;
+}
+
+.notes .line .picture {
+  margin: -3px 3px -3px -1px;
+  vertical-align: middle;
+}
+
+.notes .decision {
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--control);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.notes .line .actions {
+  gap: 2px;
+  margin: 0 -10px 0 auto;
+}
+
+.notes .line .actions button {
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 14px;
+  background: none;
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+@media (hover: hover) {
+  .notes .line .actions button:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+}
+
+.notes .shape {
+  padding: 14px 0 10px;
+}
+
+.notes .shape div {
+  height: 20px;
+  border-radius: 6px;
+  background: var(--control);
+}
+
+.notes .shape div + div {
+  width: 40%;
+  height: 14px;
+  margin-top: 8px;
+}
+
+@container notes (max-width: 460px) {
+  .notes .line .actions {
+    flex-basis: 100%;
+    margin: 0 0 0 -10px;
+  }
+}
+
 .entries .text,
 .said,
 .savedText,
@@ -2845,15 +3023,6 @@ button.cap {
   margin-top: 4px;
 }
 
-.roomPanel .entry {
-  margin-top: 14px;
-}
-
-.roomPanel .entry.reply {
-  padding-left: 12px;
-  border-left: 2px solid var(--line);
-}
-
 .day,
 .newLine {
   align-self: center;
@@ -2893,7 +3062,7 @@ button.cap {
   max-width: 100%;
 }
 
-.said .who {
+.said > .who {
   margin: 0 0 3px 16px;
 }
 
@@ -2954,6 +3123,212 @@ button.cap {
 .said.user > .state {
   margin-top: 5px;
   text-align: right;
+}
+
+/* What the user writes in a room is gray, and `--bot` is in the element. */
+.roomPanel {
+  --on-bot: var(--text);
+}
+
+.roomPanel .bubble ::selection {
+  color: var(--page);
+  background: var(--text);
+}
+
+.empty.inRoom {
+  align-self: center;
+}
+
+.inRoom:not(.user, .empty) {
+  position: relative;
+  padding-left: 40px;
+}
+
+.inRoom > .picture {
+  position: absolute;
+  top: 27px;
+  left: 0;
+}
+
+.inRoom > .name {
+  margin: 0 0 3px 16px;
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.inRoom > .name strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.bubble .leftWork {
+  margin: 8px 0 0;
+}
+
+.called {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin: 4px 16px 0;
+  padding: 0;
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 20px;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.said.user .called {
+  width: fit-content;
+  max-width: min(448px, 100% - 32px);
+  margin-left: auto;
+}
+
+.called > li {
+  min-width: 0;
+}
+
+.called > .problem {
+  flex: 1 0 100%;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.called button {
+  min-height: 26px;
+  margin: 2px 0;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+/* It keeps its height also when it is empty, so the field stays when a bot begins or ends. */
+.roomQueue {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 54px;
+  padding: 4px 8px 4px 12px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.roomQueue .faces {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+}
+
+.roomQueue .faces > .picture:has(> .mark) {
+  margin-right: 5px;
+}
+
+.roomQueue .texts {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.roomQueue .turn {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  align-items: baseline;
+}
+
+.roomQueue .turn > span {
+  min-width: 0;
+}
+
+.roomQueue .turn .link {
+  flex: none;
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+.roomQueue .need {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.roomQueue .need > span:last-child {
+  min-width: 0;
+}
+
+.roomQueue .need > .mark {
+  position: static;
+  flex: none;
+  margin-top: 1px;
+}
+
+.willAnswer {
+  color: var(--quiet);
+}
+
+.queueList {
+  position: absolute;
+  z-index: 3;
+  bottom: calc(100% + 4px);
+  left: 0;
+  box-sizing: border-box;
+  width: min(400px, 100%);
+  max-height: min(50vh, 360px);
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  border-radius: 16px;
+  background: var(--float);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 12px 32px -8px var(--shadow);
+  list-style: none;
+}
+
+.queueList > li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 40px;
+  padding: 2px 8px;
+}
+
+.queueList > li > span:last-child {
+  min-width: 0;
+}
+
+@container main (max-width: 560px) {
+  .inRoom:not(.user, .empty) {
+    padding-left: 0;
+  }
+
+  .inRoom > .picture {
+    top: 0;
+    scale: calc(22 / 30);
+    transform-origin: 0 0;
+  }
+
+  .inRoom > .name {
+    min-height: 22px;
+    margin: 0 0 4px 30px;
+    line-height: 22px;
+  }
+
+  .roomQueue {
+    padding-left: 4px;
+  }
+
+  .roomQueue .faces > .picture:nth-child(n + 2) {
+    display: none;
+  }
+
+  .roomQueue .texts {
+    padding: 2px 0;
+  }
 }
 
 .bubble .quoted {
@@ -3209,7 +3584,7 @@ button.cap {
   font-variant-numeric: tabular-nums;
 }
 
-.isLost .stand {
+.isLost :is(.stand, .roomQueue) {
   opacity: 0.55;
 }
 
@@ -3231,15 +3606,6 @@ button.cap {
 
 .foot .quoteLine {
   margin-bottom: 8px;
-}
-
-.roomComposer {
-  margin-top: 8px;
-}
-
-/* The line keeps its height also when it is empty, so the field stays while the text changes. */
-.roomComposer .calls {
-  min-height: 20px;
 }
 
 .write {
@@ -3287,11 +3653,6 @@ button.cap {
   padding: 0;
   color: var(--on-bot);
   background: var(--bot, var(--text));
-}
-
-.roomPanel .write .send:not(:disabled) {
-  color: var(--text);
-  background: var(--on);
 }
 
 .write .send:disabled {
@@ -3569,7 +3930,7 @@ button.cap {
   flex-direction: row;
   gap: 10px;
   align-items: center;
-  min-height: 32px;
+  min-height: 40px;
   font-weight: 400;
 }
 

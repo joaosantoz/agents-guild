@@ -98,6 +98,11 @@ export function createStore(database: DatabaseSync, teamFolder: string, copyDail
         return changes ? { kind: "chosen", version: version + 1 } : { kind: "lookChanged" };
       }),
 
+    folderOf: (bot) => {
+      const row = database.prepare("select folder from bot where id = ?").get(bot);
+      return row ? String(row["folder"]) : null;
+    },
+
     removeBot: (id, nowMilliseconds) =>
       inTransaction(database, () => {
         if (!exists("select 1 from bot where id = ? and removed_ms is null", id)) return "notFound";
@@ -106,6 +111,7 @@ export function createStore(database: DatabaseSync, teamFolder: string, copyDail
         deliveries.changeAll("delivery.bot = ? and delivery.ended_ms is null", id, rules.botRemoved, nowMilliseconds);
         database.prepare("update session set ended_ms = ? where bot = ? and ended_ms is null").run(nowMilliseconds, id);
         endRuns(database, "bot", id, rules.runs.endWithBot, nowMilliseconds);
+        deliveries.tellStarters(nowMilliseconds);
         leaveCards(database, id, nowMilliseconds);
         deliveries.userCalls.close("bot", id, nowMilliseconds);
         database.prepare("delete from member where bot = ?").run(id);

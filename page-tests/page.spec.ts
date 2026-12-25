@@ -164,7 +164,7 @@ test("a later text says that it continues an earlier answer, and its quote leads
   await openRow(page, "plans");
   const articles = messagesOf(page, "plans").getByRole("article");
   const later = articles.filter({ hasText: "The tests passed." });
-  await expect(later).toContainText(/^maple · .+ · Continues its earlier answer/);
+  await expect(later).toContainText(/^maple · Continues its earlier answer/);
   await expect(page.getByText("Continues its earlier answer")).toHaveCount(1);
   const first = articles.filter({ hasText: "The tests are running." }).first();
   await expect(first).not.toBeInViewport();
@@ -488,6 +488,26 @@ test("the usage follows the period and new numbers, and asks again only while it
   await expect.poll(() => asked).toBe(before + 1);
 });
 
+test("a note of a bot has its picture, and its buttons go below it in a narrow section", async ({ page, team }) => {
+  await team.project("website", "WEB");
+  await team.open();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  const field = page.getByRole("textbox", { name: "New note" });
+  await field.fill("The button is blue.");
+  await field.press("Enter");
+  const note = page.getByRole("list", { name: "Notes of the project" }).getByRole("listitem");
+  await expect(note).toContainText("You");
+  await expect(note.locator(".picture")).toHaveCount(0);
+  const above = async () => {
+    const [line, button] = await Promise.all([note.getByText("You").boundingBox(), note.getByRole("button", { name: /^Remove/ }).boundingBox()]);
+    return (button?.y ?? 0) - (line?.y ?? 0);
+  };
+  expect(Math.abs(await above())).toBeLessThan(10);
+  await page.setViewportSize({ width: 420, height: 800 });
+  await expect.poll(above).toBeGreaterThan(15);
+});
+
 test("the usage shows gray shapes until it is read, and follows the width of its section", async ({ page, team }) => {
   await team.project("website", "WEB");
   const bots = [{ bot: 1, name: "maple", isRemoved: false, reading: { kind: "read", readAtMilliseconds: Date.now() }, agentsThatDoNotTell: [] }];
@@ -514,6 +534,21 @@ test("the usage shows gray shapes until it is read, and follows the width of its
   await page.setViewportSize({ width: 420, height: 800 });
   await expect.poll(rowsOfNumbers).toBe(2);
   expect(await sideways()).toBeLessThanOrEqual(0);
+});
+
+const noteOfMaple = (id: number, isRemoved: boolean) => ({ id, text: `note ${id}`, author: { kind: "bot", name: "maple", isRemoved }, isDecision: false, createdAtMilliseconds: Date.now() });
+
+test("only a note of a bot that is still there has a picture, also when a removed one had its name", async ({ page, team }) => {
+  const project = await team.project("website", "WEB");
+  await team.bot(project, "maple");
+  await page.route(/\/api\/notes\//, (route) => route.fulfill({ json: { notes: [noteOfMaple(2, false), noteOfMaple(1, true)], left: 0 } }));
+  await team.open();
+  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  const notes = page.getByRole("list", { name: "Notes of the project" }).getByRole("listitem");
+  await expect(notes).toHaveCount(2);
+  await expect(notes.nth(0).locator(".picture")).toHaveCount(1);
+  await expect(notes.nth(1)).toContainText("maple (removed)");
+  await expect(notes.nth(1).locator(".picture")).toHaveCount(0);
 });
 
 test("the list of # writes the key of a card, and the button to send stays in its place", async ({ page, team }) => {

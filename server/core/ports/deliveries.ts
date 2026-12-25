@@ -141,6 +141,8 @@ export type Choice = { readonly claimed: Change | null; readonly holdsPairsWith:
 
 export type Letter = { readonly delivery: Delivery; readonly message: number; readonly text: string };
 
+export type StartEnd = { readonly key: string; readonly isRemoved: boolean; readonly bot: string; readonly state: string; readonly reason: string | null };
+
 export type Decide = (delivery: Delivery, nowMilliseconds: number) => Change | null;
 
 export type NotesRules = {
@@ -163,6 +165,7 @@ export type DeliveryRules = QuoteRules & {
   readonly sendDoubted: Decide;
   readonly waitEnded: Decide;
   readonly textOfNotice: (notice: Notice, message: number, to: string) => string;
+  readonly textOfStartEnd: (end: StartEnd, folder: string) => string;
   readonly textOfOff: (name: string, reason: OffReason) => string;
   readonly textToSend: (text: string, header: { readonly mark: string; readonly from: string; readonly quote?: string | null }) => string;
   readonly textToGoOn: (mark: string) => string;

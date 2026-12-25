@@ -5,7 +5,7 @@ import { afterEvent, isWaitingToTryAgain } from "./delivery.ts";
 import { cardsNamedIn, cardsPartOf } from "./cards-text.ts";
 import { commandFileOf } from "./command-file.ts";
 import { commandPartOf } from "./command-text.ts";
-import { textOfNotice, textOfOff } from "./notices.ts";
+import { textOfNotice, textOfOff, textOfStartEnd } from "./notices.ts";
 import { instructionsPartOf } from "./instructions-file.ts";
 import { mostNotes, notesPartOf } from "./notes-text.ts";
 import { quotePartOf } from "./quote-text.ts";
@@ -34,6 +34,7 @@ export const deliveryRules: TeamRules = {
   waitEnded: (delivery, now) => afterEvent(delivery, { kind: "waitEnded" }, now),
   textOfNotice,
   textOfOff,
+  textOfStartEnd: (end, folder) => textOfStartEnd(end, commandFileOf(folder)),
   textToSend,
   quotePartOf,
   textToGoOn: (mark) => textToSend(goOnText, { mark, from: "app" }),

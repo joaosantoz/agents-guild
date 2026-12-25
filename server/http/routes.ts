@@ -5,6 +5,8 @@ export type Parameters = Readonly<Record<string, string>>;
 export type Answer = {
   readonly status: number;
   readonly body?: unknown;
+  readonly type?: string;
+  readonly headers?: Readonly<Record<string, string>>;
 };
 
 export type Route = {
