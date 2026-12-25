@@ -50,4 +50,5 @@ jobs:
         run: |
           export HOME="$RUNNER_TEMP/home"
           mkdir "$HOME"
-          node --test --test-name-pattern='^real hc' $(grep -lE 'real hc' tests/*.test.ts)
+          # Node counts a file without any of these tests as one that passed, so only the files that have them are chosen.
+          node --test --test-name-pattern='^real hc' $(grep -lE '^ *(test\(.|\{ name: ")real hc' tests/*.test.ts)
