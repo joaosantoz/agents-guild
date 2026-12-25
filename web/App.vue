@@ -10,7 +10,7 @@ import { attentionText, receivedTimes, rowsOf, type AgentRow, type ReceivedTimes
 import { saveSeenTurns, storedTurns, type SeenTurns } from "./agents/seen.ts";
 import { provideLooks } from "./bots/looks.ts";
 import { askServer, followServer, serverAt, type Connection } from "./connection.ts";
-import { opened, type Showing, showConversationOf, showRoom } from "./conversation/chosen.ts";
+import { leaveThread, opened, type Showing, showConversationOf, showRoom, showThread } from "./conversation/chosen.ts";
 import { existsIn, firstOf, openedAgain, savedOpened, saveOpened } from "./conversation/open.ts";
 import type { SavedText } from "./conversation/open.ts";
 import type { Target } from "./conversation/target.ts";
@@ -135,6 +135,7 @@ provideLooks({ ask, team: () => known.value });
 
 const openedBot = computed(() => (opened.value?.kind === "bot" ? (bots.value.find(({ id }) => id === opened.value?.id) ?? null) : null));
 const openedRoom = computed(() => (opened.value?.kind === "room" ? (rooms.value.find(({ id }) => id === opened.value?.id) ?? null) : null));
+const openedThread = computed(() => (openedRoom.value && opened.value?.kind === "room" ? (opened.value.thread ?? null) : null));
 const readyTeam = computed(() => (state.value?.team?.kind === "ready" ? state.value.team : null));
 const needs = computed<readonly Need[]>(() => (readyTeam.value ? inboxLines.value.filter(({ line }) => asksUser(line)).map(({ line, shown }) => ({ key: shown.key, bot: line.bot, sinceMilliseconds: line.sinceMilliseconds, shown })) : []));
 const openedName = computed(() => openedBot.value?.name ?? openedRoom.value?.name ?? null);
@@ -360,7 +361,7 @@ function openPlace(place: Place): void {
     if (row) void openTerminal(row);
     return;
   }
-  if (place.kind === "room") return showRoom(place.room, place.message, true);
+  if (place.kind === "room") return place.thread === undefined ? showRoom(place.room, place.message, true) : showThread(place.room, place.thread, place.message);
   if (place.kind === "conversation") return showBot(place.bot, place.target);
   enter(projectOfPlace(place, bots.value, rooms.value));
   openCard(place);
@@ -388,7 +389,7 @@ function openQuote(bot: number, { message, start }: ShownQuote): void {
 
 function openResult(ofProject: number, result: SearchResult): void {
   const { id, kind, place } = result;
-  if (place.kind === "room") return showRoom(place.room, kind === "message" ? id : null, true);
+  if (place.kind === "room") return place.thread === undefined ? showRoom(place.room, kind === "message" ? id : null, true) : showThread(place.room, place.thread, id);
   if (place.kind === "card") return showCard({ project: ofProject, number: place.number, comment: kind === "comment" ? id : null });
   if (kind === "bot") return showBot(place.bot);
   void openMessage(ofProject, place.bot, result);
@@ -453,9 +454,9 @@ const look = () => {
 const measure = () => (width.value = window.innerWidth);
 
 watch(
-  () => [middle.value.kind === "conversation" && !isWithoutMiddle.value, isVisible.value, openedRoom.value?.id, openedRoom.value?.lastMessage] as const,
+  () => [middle.value.kind === "conversation" && !isWithoutMiddle.value, isVisible.value, openedRoom.value?.id, openedRoom.value?.lastMessage, openedRoom.value?.lastThreadMessage, openedThread.value] as const,
   ([isRoomShown, isPageVisible]) => {
-    if (seeShown(openedRoom.value, { isShown: isRoomShown, isVisible: isPageVisible }, localStorage)) seenRooms.value += 1;
+    if (seeShown(openedRoom.value, { isShown: isRoomShown, isVisible: isPageVisible, isInThread: openedThread.value !== null }, localStorage)) seenRooms.value += 1;
   },
   { immediate: true },
 );
@@ -505,10 +506,11 @@ onUnmounted(() => {
     </aside>
     <div v-if="isListOver" class="scrim" @click="isListOver = false" />
     <main v-show="!isWithoutMiddle">
-      <div class="head">
+      <div class="head" :class="{ hasBack: middle.kind === 'conversation' && openedThread !== null }">
+        <button v-if="middle.kind === 'conversation' && openedRoom && openedThread !== null" type="button" class="back" :aria-label="`Back to ${openedRoom.name}`" :title="`Back to ${openedRoom.name}`" @click="leaveThread(openedRoom.id, openedThread)"><Icon name="back" /><span class="cut">{{ openedRoom.name }}</span></button>
         <div class="names" @pointerenter="isOverNames = true" @pointerleave="isOverNames = false" @pointerdown="isNamePressed = true">
-          <button v-if="middle.kind === 'conversation' && openedName !== null" ref="pill" type="button" class="cap" :aria-expanded="shownSide === 'profile'" :aria-label="`${openedName}, profile`" @click="toggleProfile">
-            <BotPicture v-if="openedBot" :bot="openedBot.id" :size="26" :face="rowOfBots.get(openedBot.id)?.face ?? 'awake'" is-live /><RoomPicture v-else-if="openedRoom" :members="openedRoom.members" :size="28" /><span class="cut">{{ openedName }}</span>
+          <button v-if="middle.kind === 'conversation' && openedName !== null" ref="pill" type="button" class="cap" :aria-expanded="shownSide === 'profile'" :aria-label="`${openedThread === null ? '' : 'Thread · '}${openedName}, profile`" @click="toggleProfile">
+            <BotPicture v-if="openedBot" :bot="openedBot.id" :size="26" :face="rowOfBots.get(openedBot.id)?.face ?? 'awake'" is-live /><RoomPicture v-else-if="openedRoom" :members="openedRoom.members" :size="28" /><span class="cut">{{ openedThread === null ? "" : "Thread · " }}{{ openedName }}</span>
           </button>
           <MenuButton v-else-if="shownPage && pagesOfProject.includes(shownPage) && projects.length > 1" button-class="cap" :items="projects.map(({ id, name }) => ({ id, text: name }))" :chosen="project" @choose="(id) => enter(Number(id))"><Icon :name="shownPage as 'board' | 'notes' | 'usage'" /><span class="cut">{{ pageNames[shownPage] }} · {{ projectNamed(project)?.name }}</span><Icon name="down" /></MenuButton>
           <p v-else-if="shownPage" class="cap"><Icon :name="shownPage === 'others' ? 'terminal' : shownPage" /><span class="cut">{{ pageNames[shownPage] }}</span></p>
@@ -522,7 +524,7 @@ onUnmounted(() => {
       </div>
       <KeepAlive :max="mostKeptConversations">
         <ConversationSection v-if="middle.kind === 'conversation' && !isWithoutMiddle && known && openedBot && opened?.kind === 'bot' && suggested.has(openedBot.project)" :key="`${known.id} bot ${openedBot.id}`" :team="known" :bot="openedBot" :project="suggested.get(openedBot.project)!" :chosen="opened" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :rows="rows" :are-agents-live="areAgentsLive" :is-connected="isConnected" :now="now" :noon="noon" :mark="state?.board ?? null" :ask="ask" @open-card="openCard" @open-quote="openQuote" @open-terminal="openTerminal" @show-work="showWork" />
-        <RoomPanel v-else-if="middle.kind === 'conversation' && !isWithoutMiddle && known && openedRoom && opened?.kind === 'room' && suggested.has(openedRoom.project)" :key="`${known.id} room ${openedRoom.id}`" :team="known.id" :room="openedRoom" :chosen="opened" :bots="bots" :rows="rowOfBots" :noon="noon" :are-agents-live="areAgentsLive" :is-connected="isConnected" :requests="requestsOfRooms" :prefixes="prefixes" :mark="state?.board ?? null" :project="suggested.get(openedRoom.project)!" :ask="ask" @open-card="openCard" @open-conversation="(bot) => showBot(bot, null, null, {})" @open-message="(message) => openedRoom && showRoom(openedRoom.id, message)" />
+        <RoomPanel v-else-if="middle.kind === 'conversation' && !isWithoutMiddle && known && openedRoom && opened?.kind === 'room' && suggested.has(openedRoom.project)" :key="`${known.id} room ${openedRoom.id} ${openedThread ?? ''}`" :team="known.id" :room="openedRoom" :chosen="opened" :bots="bots" :rows="rowOfBots" :noon="noon" :are-agents-live="areAgentsLive" :is-connected="isConnected" :requests="requestsOfRooms" :prefixes="prefixes" :mark="state?.board ?? null" :project="suggested.get(openedRoom.project)!" :ask="ask" @open-card="openCard" @open-conversation="(bot) => showBot(bot, null, null, {})" :is-visible="isVisible" :inbox="state?.inbox?.lines ?? []" @open-message="(message) => openedRoom && (openedThread === null ? showRoom(openedRoom.id, message) : showThread(openedRoom.id, openedThread, message, false))" @open-thread="(first) => openedRoom && showThread(openedRoom.id, first)" @gone="(first) => openedRoom && showRoom(openedRoom.id, first)" />
       </KeepAlive>
       <div v-if="middle.kind === 'conversation' && !openedName && known && !opened" class="blank first">
         <template v-if="projects.length">

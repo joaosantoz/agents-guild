@@ -4,7 +4,7 @@ import type { Ask } from "../connection.ts";
 
 export type Sent<Answer> =
   | { readonly kind: "done"; readonly answer: Answer }
-  | { readonly kind: "refused"; readonly message: string; readonly calls: RoomCallsAnswer | null };
+  | { readonly kind: "refused"; readonly message: string; readonly calls: RoomCallsAnswer | null; readonly code?: string };
 
 const noAnswer = "The server didn't answer. It is safe to try again.";
 
@@ -21,7 +21,7 @@ export function roomRequests(ask: Ask) {
       const answer: unknown = text ? JSON.parse(text) : null;
       if (response.ok) return { kind: "done", answer: answer as Answer };
       const { error, calls } = answer as ErrorAnswer & Partial<CallsChangedAnswer>;
-      return { kind: "refused", message: error.message, calls: calls ?? null };
+      return { kind: "refused", message: error.message, calls: calls ?? null, code: error.code };
     } catch {
       return { kind: "refused", message: noAnswer, calls: null };
     }

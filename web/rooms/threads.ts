@@ -1,7 +1,7 @@
 import type { InboxLineView } from "../../contract/inbox.ts";
 import type { RoomMessageView, RoomView } from "../../contract/rooms.ts";
 import { timeText } from "../team/queue-text.ts";
-import type { NameOf } from "./text.ts";
+import { authorName, type NameOf } from "./text.ts";
 
 type Thread = NonNullable<RoomMessageView["thread"]>;
 export type ThreadState = { readonly kind: "asks" | "failed" | "answering" | "waits"; readonly text: string };
@@ -18,6 +18,20 @@ const several = (bots: readonly number[], nameOf: NameOf, one: string, more: str
   const [first = 0, ...rest] = new Set(bots);
   return rest.length ? `${nameOf(first)} and ${rest.length} more ${more}` : `${nameOf(first)} ${one}`;
 };
+
+export type ThreadLink = { readonly text: string; readonly label: string; readonly isNew: boolean; readonly state: ThreadState | null };
+
+type Around = { readonly room: Pick<RoomView, "id" | "openThreads">; readonly lines: readonly InboxLineView[]; readonly nameOf: NameOf; readonly now: number; readonly isNew: (thread: { readonly first: number; readonly lastMessage: number }) => boolean };
+
+export function threadLinks(messages: readonly RoomMessageView[], { room, lines, nameOf, now, isNew }: Around): ReadonlyMap<number, ThreadLink> {
+  return new Map(messages.flatMap((message) => {
+    const { id, thread } = message;
+    if (!thread) return [];
+    const text = repliesText(thread, now);
+    const label = `Open the thread of ${authorName(message)}${thread.messages ? `: ${text}` : ""}`;
+    return [[id, { text, label, isNew: isNew({ first: id, lastMessage: thread.lastMessage }), state: stateOfThread(id, room, lines, nameOf) }] as const];
+  }));
+}
 
 const isEndedIn = (room: number, thread: number) => (ended: { readonly room: number | null; readonly thread?: number }): boolean => ended.room === room && ended.thread === thread;
 

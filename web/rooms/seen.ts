@@ -23,10 +23,12 @@ export function seeThread(thread: Thread, storage: Pick<Storage, "getItem" | "se
   if (isThreadNew(thread, storage)) storage.setItem(threadKeyOf(thread.first), String(thread.lastMessage));
 }
 
-export type Sight = { readonly isShown: boolean; readonly isVisible: boolean };
+export type Sight = { readonly isShown: boolean; readonly isVisible: boolean; readonly isInThread?: boolean };
 
-export function seeShown(room: Room | null, { isShown, isVisible }: Sight, storage: Pick<Storage, "getItem" | "setItem">): boolean {
+export function seeShown(room: Room | null, { isShown, isVisible, isInThread = false }: Sight, storage: Pick<Storage, "getItem" | "setItem">): boolean {
   if (!room || !isShown || !isVisible) return false;
+  // An open thread covers its room, so a message of the room that wasn't seen keeps the mark.
+  if (isInThread && isNew({ id: room.id, lastMessage: room.lastMessage }, storage)) return false;
   see(room, storage);
   return true;
 }

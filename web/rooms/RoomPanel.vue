@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onActivated, onDeactivated, ref, shallowRef, useTemplateRef, watch } from "vue";
 import type { CardLabel } from "../../contract/board.ts";
+import type { InboxLineView } from "../../contract/inbox.ts";
 import type { RoomCallView, RoomMessageView, RoomView } from "../../contract/rooms.ts";
 import type { BotView } from "../../contract/team.ts";
 import { useCardLabels } from "../board/useCardLabels.ts";
@@ -13,6 +14,7 @@ import { quotedOf } from "../quote.ts";
 import type { BotRow } from "../list/bot-row.ts";
 import type { SuggestedProject } from "../suggestions/model.ts";
 import { createRoomModel, type Finding } from "./model.ts";
+import { busyIn, placeOfRoom, placeOfThread } from "./place.ts";
 import type { RoomRequests, Sent } from "./requests.ts";
 import { leftWorkOf } from "./left-work.ts";
 import RoomComposer from "./RoomComposer.vue";
@@ -20,27 +22,47 @@ import { moveAfter } from "./scroll.ts";
 import { roomLines } from "./lines.ts";
 import RoomMessages from "./RoomMessages.vue";
 import RoomQueue from "./RoomQueue.vue";
+import { isThreadNew, seeThread } from "./seen.ts";
+import ThreadFirst from "./ThreadFirst.vue";
+import { threadLinks } from "./threads.ts";
 import { alreadyCalledText, authorName, notFoundText, roomNotice } from "./text.ts";
 
-const { team, room, chosen, isConnected, bots, rows, noon, areAgentsLive, requests, prefixes, mark: boardMark, project, ask } = defineProps<{ readonly team: string; readonly chosen: OpenedRoom; readonly isConnected: boolean; readonly room: RoomView; readonly bots: readonly BotView[]; readonly rows: ReadonlyMap<number, BotRow>; readonly noon: number; readonly areAgentsLive: boolean; readonly requests: RoomRequests; readonly prefixes: readonly string[]; readonly mark: string | null; readonly project: SuggestedProject; readonly ask: Ask }>();
-const emit = defineEmits<{ openCard: [label: CardLabel]; openMessage: [message: number]; openConversation: [bot: number] }>();
+const { team, room, chosen, isConnected, bots, rows, noon, areAgentsLive, requests, prefixes, mark: boardMark, project, ask, isVisible, inbox } = defineProps<{ readonly team: string; readonly chosen: OpenedRoom; readonly isConnected: boolean; readonly room: RoomView; readonly bots: readonly BotView[]; readonly rows: ReadonlyMap<number, BotRow>; readonly noon: number; readonly areAgentsLive: boolean; readonly requests: RoomRequests; readonly prefixes: readonly string[]; readonly mark: string | null; readonly project: SuggestedProject; readonly ask: Ask; readonly isVisible: boolean; readonly inbox: readonly InboxLineView[] }>();
+const emit = defineEmits<{ openCard: [label: CardLabel]; openMessage: [message: number]; openConversation: [bot: number]; openThread: [first: number]; gone: [first: number] }>();
 
 const nearTheStart = 200;
 const nearTheEnd = 200;
 
-const model = createRoomModel(requests.messages, shallowRef);
+// A panel is of one room or of one thread for as long as it lives.
+const thread = chosen.thread ?? null;
+const first = shallowRef<RoomMessageView | null>(null);
+const isActive = ref(true);
+const activations = ref(0);
+onActivated(() => {
+  isActive.value = true;
+  activations.value += 1;
+});
+onDeactivated(() => (isActive.value = false));
+const place = thread === null ? placeOfRoom(room.id, requests) : placeOfThread(thread, requests, { onFirst: (next) => (first.value = next), onGone: () => isActive.value && emit("gone", thread) });
+const busy = computed(() => busyIn(room, thread));
+
+const model = createRoomModel(place.messages, shallowRef);
 const history = computed(() => model.history.value);
 const messages = computed(() => history.value?.messages ?? []);
 const shownLines = computed(() => roomLines(messages.value, noon));
-const labels = useCardLabels(ask, () => messages.value.map(({ text }) => text), () => prefixes, () => boardMark);
+const firstLines = computed(() => roomLines(first.value ? [first.value] : [], noon));
+const everything = computed(() => (first.value ? [first.value, ...messages.value] : messages.value));
+const labels = useCardLabels(ask, () => everything.value.map(({ text }) => text), () => prefixes, () => boardMark);
 const nameOf = (bot: number) => bots.find(({ id }) => id === bot)?.name ?? "A removed bot";
 const isOff = (bot: number) => bots.find(({ id }) => id === bot)?.state.kind === "off";
-const leftWork = computed(() => new Map(messages.value.flatMap((message) => {
+const leftWork = computed(() => new Map(everything.value.flatMap((message) => {
   const left = leftWorkOf(message, bots, areAgentsLive);
   return left ? [[message.id, left] as const] : [];
 })));
 const members = computed(() => room.members.map((bot) => `${bot} ${nameOf(bot)} ${isOff(bot)}`).join());
-const mark = computed(() => JSON.stringify([room.id, room.lastMessage, room.lastCall, room.openCalls]));
+const mark = computed(() => JSON.stringify([room.id, room.lastMessage, room.lastCall, room.openCalls, room.lastThreadMessage, thread === null ? null : busy.value.openCalls]));
+// Each thread keeps what was seen in the browser, which says nothing when it changes.
+const threads = computed(() => (thread === null && activations.value >= 0 ? threadLinks(messages.value, { room, lines: inbox, nameOf, now: noon, isNew: (one) => isThreadNew(one, localStorage) }) : null));
 const notice = computed(() => roomNotice(room.members, isOff));
 
 const alreadyCalled = shallowRef<{ readonly bot: number; readonly name: string } | null>(null);
@@ -51,6 +73,7 @@ const found = ref<number | null>(null);
 const finding = ref<Finding | null>(null);
 const notFound = computed(() => notFoundText(finding.value));
 const area = useTemplateRef("area");
+const linkOf = (message: number) => area.value?.querySelector<HTMLElement>(`[data-thread="${message}"]`);
 const { hasNewBelow, isAtEnd, toEnd, measure, placed } = followEnd(area);
 
 async function scrolled(): Promise<void> {
@@ -75,14 +98,17 @@ const reply = (message: RoomMessageView) => composer.value?.reply(quotedOf({ mes
 async function call(message: RoomMessageView, { bot, name: called, delivery }: RoomCallView): Promise<void> {
   const result = await done(delivery === null ? requests.callOverLimit(message.id, bot) : requests.callAgain(delivery));
   if (result?.kind === "alreadyCalled") alreadyCalled.value = { bot, name: called };
-  await model.refresh([...room.openCalls, { message: message.id }]);
+  await model.refresh([...busy.value.openCalls, { message: message.id }]);
 }
 
+let { lastThreadMessage } = room;
 watch(
   mark,
   async () => {
-    void model.show(room.id);
-    await model.refresh(room.openCalls);
+    const hasThreadsChanged = thread === null && room.lastThreadMessage !== lastThreadMessage;
+    lastThreadMessage = room.lastThreadMessage;
+    void model.show(place.id);
+    await model.refresh(busy.value.openCalls, hasThreadsChanged);
   },
   { immediate: true },
 );
@@ -109,6 +135,17 @@ watch(labels, async () => {
   if (area.value) await holdPlace(area.value, isAtEnd(), toEnd, () => nextTick());
 });
 
+// The state of a thread can take another line, and the first reply changes the link that has the focus.
+watch(threads, async () => {
+  if (area.value) await holdPlace(area.value, isAtEnd(), toEnd, () => nextTick());
+  if (chosen.from && isActive.value && document.activeElement === document.body && lastChoice.canTakeFocus()) linkOf(chosen.from)?.focus({ preventScroll: true });
+});
+
+watch(() => [isActive.value && isVisible, history.value] as const, ([isSeen, shown]) => {
+  const last = shown?.messages.at(-1);
+  if (thread !== null && isSeen && shown?.isLoaded && !shown.hasNewer && last) seeThread({ first: thread, lastMessage: last.id }, localStorage);
+}, { immediate: true });
+
 // The line of a work changes its height when the work leaves the list of the bot.
 const lines = computed(() => [...leftWork.value].map(([id, { running }]) => `${id} ${running.length > 0}`).join());
 watch([lines, messages], async ([, next], [, previous]) => {
@@ -118,7 +155,7 @@ watch([lines, messages], async ([, next], [, previous]) => {
 async function goTo(opened: OpenedRoom, target: number): Promise<void> {
   finding.value = null;
   found.value = null;
-  const next = await model.find(room.id, target);
+  const next = target === thread ? "shown" : await model.find(place.id, target);
   if (chosen !== opened) return;
   finding.value = next;
   found.value = next === "shown" ? target : null;
@@ -129,9 +166,28 @@ async function goTo(opened: OpenedRoom, target: number): Promise<void> {
   if (entry) placed();
 }
 
+const twoFrames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+// The room comes back where it was, and only a thread that was opened from another place needs to be found.
+async function comeBack(opened: OpenedRoom, from: number): Promise<void> {
+  await twoFrames();
+  if (!linkOf(from)) await model.find(place.id, from);
+  await nextTick();
+  await nextTick();
+  const link = linkOf(from);
+  if (chosen !== opened || !link || !area.value) return;
+  const [{ top, bottom }, view] = [link.getBoundingClientRect(), area.value.getBoundingClientRect()];
+  if (top < view.top || bottom > view.bottom) {
+    link.closest(".entry")?.scrollIntoView({ block: "center" });
+    placed();
+  }
+  if (lastChoice.canTakeFocus()) link.focus({ preventScroll: true });
+}
+
 watch(
   () => chosen,
   async (opened) => {
+    if (opened.from) void comeBack(opened, opened.from);
     if (opened.message !== null) void goTo(opened, opened.message);
     await nextTick();
     if (opened.isToWrite && lastChoice.canTakeFocus()) composer.value?.focus();
@@ -141,13 +197,16 @@ watch(
 </script>
 
 <template>
-  <section class="roomPanel conversation" :class="{ isLost: !isConnected }" :style="{ '--bot': 'var(--on)' }" :aria-label="`Room ${room.name}`">
-    <div ref="area" class="entries" tabindex="0" :aria-label="`Messages of ${room.name}`" @scroll.passive="scrolled">
+  <section class="roomPanel conversation" :class="{ isLost: !isConnected }" :style="{ '--bot': 'var(--on)' }" :aria-label="thread === null ? `Room ${room.name}` : `Thread in ${room.name}`">
+    <div ref="area" class="entries" tabindex="0" :aria-label="thread === null ? `Messages of ${room.name}` : `Messages of a thread in ${room.name}`" @scroll.passive="scrolled">
       <div class="talk">
+        <ThreadFirst v-if="first" @whole="area?.focus({ preventScroll: true })">
+          <RoomMessages :lines="firstLines" :found="found" :left-work="leftWork" :prefixes="prefixes" :labels="labels" :threads="null" @open-card="(label) => emit('openCard', label)" @open-message="(message) => emit('openMessage', message)" @open-conversation="(bot) => emit('openConversation', bot)" @reply="reply" @call="call" />
+        </ThreadFirst>
         <button v-if="history?.hasOlder" type="button" class="link atStart" @click="model.readOlder()">Show what came before</button>
-        <div v-if="!history?.isLoaded" class="bones"><p class="hidden" role="status">Reading the room…</p><span /><span /><span /></div>
-        <p v-else-if="!messages.length" class="empty inRoom">No messages in this room.</p>
-        <RoomMessages :lines="shownLines" :found="found" :left-work="leftWork" :prefixes="prefixes" :labels="labels" @open-card="(label) => emit('openCard', label)" @open-message="(message) => emit('openMessage', message)" @open-conversation="(bot) => emit('openConversation', bot)" @reply="reply" @call="call" />
+        <div v-if="!history?.isLoaded" class="bones"><p class="hidden" role="status">Reading the {{ place.kind }}…</p><span /><span /><span /></div>
+        <p v-else-if="!messages.length" class="empty inRoom">{{ thread === null ? "No messages in this room." : "No replies yet." }}</p>
+        <RoomMessages :lines="shownLines" :found="found" :left-work="leftWork" :prefixes="prefixes" :labels="labels" :threads="threads" @open-thread="(message) => emit('openThread', message)" @open-card="(label) => emit('openCard', label)" @open-message="(message) => emit('openMessage', message)" @open-conversation="(bot) => emit('openConversation', bot)" @reply="reply" @call="call" />
       </div>
     </div>
     <div class="foot">
@@ -156,8 +215,8 @@ watch(
       <p v-if="problem || history?.problem" class="problem" role="alert">{{ problem || history?.problem }}</p>
       <p v-if="answer" class="details" role="status">{{ answer }}</p>
       <p v-if="notFound" class="notice" role="status">{{ notFound }}</p>
-      <RoomQueue :turns="room.turns" :name-of="nameOf" :rows="rows" :notice="notice" :calls="composer?.preview || ''" @to-field="composer?.focus()" />
-      <RoomComposer ref="composer" :is-connected="isConnected" :team="team" :room="room.id" :project="project" :ask="ask" :members="members" :name-of="nameOf" :is-off="isOff" :requests="requests" @sent="history?.hasNewer ? model.showNewest() : model.refresh(room.openCalls)" />
+      <RoomQueue :turns="busy.turns" :name-of="nameOf" :rows="rows" :notice="notice" :calls="composer?.preview || ''" @to-field="composer?.focus()" />
+      <RoomComposer ref="composer" :is-connected="isConnected" :team="team" :place="place" :project="project" :ask="ask" :members="members" :name-of="nameOf" :is-off="isOff" @sent="history?.hasNewer ? model.showNewest() : model.refresh(busy.openCalls)" />
     </div>
   </section>
 </template>

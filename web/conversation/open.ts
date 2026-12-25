@@ -2,8 +2,8 @@ import type { Target } from "./target.ts";
 
 export type SavedText = { readonly text: string; readonly note: string };
 type ChosenBot = { readonly kind: "bot"; readonly id: number; readonly target: Target | null; readonly saved: SavedText | null; readonly isToWrite: boolean; readonly isToTerminal?: boolean };
-// `thread` is the first message of the thread that is open in the place of the room.
-type ChosenRoom = { readonly kind: "room"; readonly id: number; readonly thread?: number | null; readonly message: number | null; readonly isToWrite: boolean };
+// `thread` is the first message of the thread that is open in the place of the room, and `from` the one of the thread that was left.
+type ChosenRoom = { readonly kind: "room"; readonly id: number; readonly thread?: number | null; readonly from?: number; readonly message: number | null; readonly isToWrite: boolean };
 export type Opened = (ChosenBot | ChosenRoom) & { readonly opening: number };
 export type OpenedBotConversation = Extract<Opened, { readonly kind: "bot" }>;
 export type OpenedRoom = Extract<Opened, { readonly kind: "room" }>;
