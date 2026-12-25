@@ -1,4 +1,4 @@
-import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
+import type { DatabaseSync, SQLInputValue, SQLOutputValue, StatementSync } from "node:sqlite";
 import type { AcceptedWorks, BeforeClosing, ChangeEnd, ChangeStep, ChosenModel, FailureReason, ModelAndEffort, ModelStore, NewModelChange, SavedModelChange } from "../../core/ports/models.ts";
 import { inTransaction } from "./rows.ts";
 
@@ -63,9 +63,16 @@ export function cancelModelChanges(database: DatabaseSync, nowMilliseconds: numb
 }
 
 export function createModelStore(database: DatabaseSync): ModelStore {
-  const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
-  const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
-  const change = (sql: string, ...values: readonly SQLInputValue[]) => Number(database.prepare(sql).run(...values).changes);
+  // Every state that the page receives reads these for each bot, and preparing them took most of that time.
+  const prepared = new Map<string, StatementSync>();
+  function statement(sql: string): StatementSync {
+    const known = prepared.get(sql) ?? database.prepare(sql);
+    prepared.set(sql, known);
+    return known;
+  }
+  const one = (sql: string, ...values: readonly SQLInputValue[]) => statement(sql).get(...values);
+  const all = (sql: string, ...values: readonly SQLInputValue[]) => statement(sql).all(...values);
+  const change = (sql: string, ...values: readonly SQLInputValue[]) => Number(statement(sql).run(...values).changes);
 
   function before(bot: number): BeforeClosing {
     const session = one("select id, held from session where bot = ? and ended_ms is null", bot);

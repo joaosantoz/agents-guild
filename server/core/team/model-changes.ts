@@ -1,4 +1,4 @@
-import type { AcceptedWorks, BeforeClosing, ChangeEnd, ChosenModel, ModelAndEffort, Models, ModelStore, SavedModelChange } from "../ports/models.ts";
+import type { AcceptedWorks, BeforeClosing, ChangeEnd, ChosenModel, ModelAndEffort, Models, ModelState, ModelStore, SavedModelChange } from "../ports/models.ts";
 import type { SessionBot, SessionStore } from "../ports/sessions.ts";
 import type { Terminal, Terminals } from "../ports/terminals.ts";
 import type { BackgroundFollower } from "./background.ts";
@@ -139,7 +139,7 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
       models.step(id, "asking", "waiting", () => true, now());
       return onSettled(bot);
     }
-    if (last) await closeNow(bot, last.session);
+    await closeNow(bot, last.session);
   }
 
   async function closeNow(bot: number, session: number): Promise<void> {
@@ -238,10 +238,9 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
     if (open.length) cancelLook = after(lookInterval, lookAtAll);
   }
 
-  function changeOf(bot: SessionBot, before: BeforeClosing, seen: SeenBot): ChangeView | null {
-    const state = models.state(bot.id);
-    const change = state?.open ?? (state?.last?.isHidden ? null : state?.last);
-    if (!state || !change) return null;
+  function changeOf(bot: SessionBot, state: ModelState, before: BeforeClosing, seen: SeenBot): ChangeView | null {
+    const change = state.open ?? (state.last?.isHidden ? null : state.last);
+    if (!change) return null;
     const { id, to, from } = change;
     if (change.kind === "waiting") return { id, to, from, kind: "waiting", waitsFor: bot.isOn ? (waitOf(before, seen, change.accepts) ?? "turn") : "start", askedAtMilliseconds: change.askedAtMilliseconds };
     if (!("endedAtMilliseconds" in change)) return { id, to, from, kind: "changing" };
@@ -258,7 +257,7 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
       now: present,
       chosen: present.kind === "answered" && state.chosen && !isSamePair(state.chosen, presentOf(present)) ? state.chosen : null,
       before: beforeOf(supported?.options ?? [], state),
-      change: changeOf(bot, before, seen),
+      change: changeOf(bot, state, before, seen),
       case: isChanging(state.open) ? { kind: "cantChange" } : caseOf(supported !== null, before, seen),
     };
   }
