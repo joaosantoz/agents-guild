@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
 import { createClaude } from "../server/adapters/claude/agent.ts";
 import { createClaudeBackground } from "../server/adapters/claude/background.ts";
@@ -12,6 +12,8 @@ import { createTerminals } from "../server/adapters/hc/terminals.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import type { Terminal } from "../server/core/ports/terminals.ts";
 import { followBackground } from "../server/core/team/background.ts";
+import { createMessages } from "../server/core/messages/messages.ts";
+import { formatAddress } from "../server/core/ports/address.ts";
 import { createDelivering } from "../server/core/team/delivering.ts";
 import { createSessions } from "../server/core/team/sessions.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
@@ -117,7 +119,7 @@ async function claudeTeam(context: TestContext) {
     return { write: (text: string) => team.queue.saveUserMessage({ project: 1, to: [1], text }, Date.now()) };
   };
   const answers = () => rowsIn(`${session.folder}/team/team.db`, "select state || ': ' || coalesce((select text from message where message.id = delivery.answer), '') from delivery order by id").flat();
-  return { startQueue, answers, sessions, team, terminals, terminal, ready, type, typeWhileItWorks, send, written, textOf, entriesOf, pidOf, background, works };
+  return { agent, folder, startQueue, answers, sessions, team, terminals, terminal, ready, type, typeWhileItWorks, send, written, textOf, entriesOf, pidOf, background, works };
 }
 
 test("real Claude Code: a bot receives /clear, is killed and returns in its last conversation", { skip, timeout: 90_000 }, async (context) => {
@@ -202,6 +204,30 @@ test("real Claude Code: the turn that the end of a command begins doesn't replac
   await send("two", "line 1\nline 2");
   assert.deepEqual((await entriesOf(conversation)).flatMap((entry) => (entry.kind === "received" ? [entry.text] : [])).at(-1), '<guild id="two" from="user">\nline 1\nline 2\n</guild>');
   assert.equal(await sessions.turnOff(1), "turnedOff");
+});
+
+test("real Claude Code: a message that begins with ! arrives as text, and runs nothing", { skip, timeout: 60_000 }, async (context) => {
+  const { agent, folder, terminals, entriesOf } = await claudeTeam(context);
+  const conversation = randomUUID();
+  const address = await terminals.open({ machine: null, name: "maple", directory: folder, labels: {}, command: agent.beginCommand(conversation) });
+  const messages = createMessages({ terminals, agents: [agent], isReachable: () => true, answers: async () => true, onChange: () => undefined, listed: () => null, now: Date.now });
+  const ready = () => eventually("the agent to be ready", async () => {
+    const now = await terminals.read(address);
+    return now?.status?.state === "idle" || now?.status?.state === "done" ? now : null;
+  });
+  const { session } = await ready();
+  await pause(1500);
+  messages.created(session);
+  const received = async () => (await entriesOf(conversation)).flatMap((entry) => (entry.kind === "received" ? [entry.text] : []));
+  const texts = [`!touch ${folder}/made`, `!touch ${folder}/made\n!touch ${folder}/second`];
+  for (const [index, text] of texts.entries()) {
+    await ready();
+    assert.deepEqual(await messages.send({ id: String(index), address: formatAddress(address), createdAtMilliseconds: session.createdAtMilliseconds, text }), { kind: "sent" });
+    await eventually("the message in the conversation", async () => ((await received()).length > index ? true : null));
+  }
+  assert.deepEqual(await received(), texts.map((text) => ` ${text}`));
+  await ready();
+  assert.deepEqual([existsSync(`${folder}/made`), existsSync(`${folder}/second`)], [false, false]);
 });
 
 const leavesRunning: Readonly<Record<string, (index: number) => string>> = {

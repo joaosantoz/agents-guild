@@ -1,3 +1,4 @@
+import { typedText } from "../ports/agent.ts";
 import type { Conversations } from "../ports/conversations.ts";
 import type { Delivery, Letter, Line, QueueStore, SavedChange } from "../ports/deliveries.ts";
 import type { Folders } from "../ports/folders.ts";
@@ -136,9 +137,9 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     }
   }
 
-  async function type(terminal: Terminal, { delivery, text }: Letter): Promise<void> {
+  async function type({ agent }: TeamProgram, terminal: Terminal, { delivery, text }: Letter): Promise<void> {
     const mark = delivery.marks.at(-1)?.text ?? "";
-    const report = await inTime(longestCall, "hc send", terminals.send(terminal.session.address, text, { onlyIfIdle: terminal.status?.state === "idle" }));
+    const report = await inTime(longestCall, "hc send", terminals.send(terminal.session.address, typedText(agent, text), { onlyIfIdle: terminal.status?.state === "idle" }));
     save(delivery, { kind: "sendAnswered", mark, report });
   }
 
@@ -166,7 +167,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     }, now(), instructions);
     if (!letter) return next;
     onChange?.();
-    await type(terminal, letter);
+    await type(place.program, terminal, letter);
     return now() + soon;
   }
 
