@@ -66,7 +66,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <dialog ref="dialog" class="picture" aria-labelledby="name-of-picture" @close="emit('close')" @click="pressed" @keydown="turnByKey">
+  <dialog ref="dialog" class="largePicture" aria-labelledby="name-of-picture" @close="emit('close')" @click="pressed" @keydown="turnByKey">
     <div class="pictureTop">
       <h2 id="name-of-picture">{{ path }}</h2>
       <template v-if="among.length > 1 && number">

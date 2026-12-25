@@ -169,7 +169,7 @@
   font-weight: 600;
 }
 
-dialog.picture {
+dialog.largePicture {
   width: max-content;
   max-width: calc(100vw - 32px);
   max-height: calc(100dvh - 32px);
@@ -177,7 +177,7 @@ dialog.picture {
   overflow: hidden;
 }
 
-dialog.picture[open] {
+dialog.largePicture[open] {
   display: flex;
   flex-direction: column;
   gap: 10px;

@@ -104,6 +104,8 @@ test("a picture opens large and whole, never in another tab, and its real size s
   await path(page, "docs/small.png").click();
   await expect(dialog.getByRole("button", { name: "Close the picture" })).toBeFocused();
   expect((await picture.boundingBox())?.width).toBe(40);
+  // The dialog is only as high as what it has.
+  expect((await dialog.boundingBox())?.height).toBeLessThan(200);
   await expect(dialog.getByRole("button", { name: "Real size" })).toHaveCount(0);
   await page.mouse.click(5, 5);
   await expect(dialog).toHaveCount(0);
