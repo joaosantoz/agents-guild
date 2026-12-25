@@ -23,6 +23,7 @@ const emit = defineEmits<{ openCard: [label: CardLabel] }>();
 const needsReading = computed(() => model.needsReading());
 const hasChanges = computed(() => model.hasChanges());
 const hasUnsavedText = computed(() => model.hasUnsavedText());
+const hasText = computed(() => model.hasChanges() || [card.comment, card.reason, card.answer.text, card.wait.text].some((text) => text.trim()));
 const dialog = useTemplateRef("dialog");
 const botSelect = useTemplateRef("botSelect");
 const checkSection = useTemplateRef("checkSection");
@@ -81,7 +82,7 @@ onMounted(() => dialog.value?.showModal());
 </script>
 
 <template>
-  <dialog ref="dialog" class="opened" :aria-label="`Card ${key}`" @close="model.close()">
+  <dialog ref="dialog" class="opened" :data-card="`${model.project.value} ${card.number}`" :data-loses="card.isGone && hasText" :aria-label="`Card ${key}`" @close="model.close()">
     <header>
       <h2>{{ key }}</h2>
       <button type="button" @click="dialog?.close()">Close</button>

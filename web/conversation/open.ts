@@ -1,7 +1,7 @@
 import type { Target } from "./target.ts";
 
 export type SavedText = { readonly text: string; readonly note: string };
-type ChosenBot = { readonly kind: "bot"; readonly id: number; readonly target: Target | null; readonly saved: SavedText | null; readonly isToWrite: boolean };
+type ChosenBot = { readonly kind: "bot"; readonly id: number; readonly target: Target | null; readonly saved: SavedText | null; readonly isToWrite: boolean; readonly isToTerminal?: boolean };
 type ChosenRoom = { readonly kind: "room"; readonly id: number; readonly message: number | null; readonly isToWrite: boolean };
 export type Opened = (ChosenBot | ChosenRoom) & { readonly opening: number };
 export type OpenedBotConversation = Extract<Opened, { readonly kind: "bot" }>;

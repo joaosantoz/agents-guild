@@ -84,6 +84,7 @@ const look = createNotices({
   show,
 });
 watch(known, (seen) => seen && look({ team: seen.about.team.id, inbox: seen.inbox, nameOf: (bot) => seen.about.team.bots.find(({ id }) => id === bot)?.name ?? null }), { immediate: true });
+defineExpose({ goTo });
 watchEffect(() => (document.title = pageTitle(count.value)));
 onUnmounted(() => (document.title = pageTitle(0)));
 </script>

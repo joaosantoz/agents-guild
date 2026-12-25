@@ -1,0 +1,61 @@
+import type { Pressed } from "../search/shortcut.ts";
+import type { Mark } from "../list/bot-row.ts";
+import type { Place, ShownLine } from "./lines.ts";
+
+// A line of the Inbox that asks something of the user, with the bot that its picture shows.
+export type Need = { readonly key: string; readonly bot: number; readonly sinceMilliseconds: number; readonly shown: ShownLine };
+export type Conversation = { readonly kind: "bot" | "room"; readonly id: number };
+export type Destination = { readonly kind: "conversation"; readonly bot: number; readonly isToTerminal: boolean } | { readonly kind: "place"; readonly place: Place } | { readonly kind: "inbox" };
+export type LastOpened = { readonly key: string; readonly at: number };
+type Exists = { readonly bots: readonly { readonly id: number }[]; readonly rooms: readonly { readonly id: number }[] };
+
+const mostPictures = 3;
+
+// The terminal of a bot is part of its conversation, and so is a terminal that isn't known anymore.
+const isOfBot = (place: Place | null): boolean => place === null || place.kind === "terminal" || place.kind === "conversation";
+
+export function isIn({ bot, shown: { place } }: Need, open: Conversation | null): boolean {
+  if (open?.kind === "bot") return isOfBot(place) && bot === open.id;
+  return open?.kind === "room" && place?.kind === "room" && place.room === open.id;
+}
+
+export function destinationOf({ bot, shown: { place } }: Need, { bots, rooms }: Exists, hasTerminal: (address: string) => boolean): Destination {
+  if (place?.kind === "card") return { kind: "place", place };
+  if (place?.kind === "room") return rooms.some(({ id }) => id === place.room) ? { kind: "place", place } : { kind: "inbox" };
+  if (!bots.some(({ id }) => id === bot)) return { kind: "inbox" };
+  if (place?.kind === "conversation") return { kind: "place", place };
+  return { kind: "conversation", bot, isToTerminal: place !== null && hasTerminal(place.address) };
+}
+
+// The one after the last that was opened. When that one left, another has its place.
+export function nextOf(needs: readonly Need[], open: Conversation | null, last: LastOpened | null): Need | null {
+  const found = needs.findIndex(({ key }) => key === last?.key);
+  const start = found === -1 ? (last?.at ?? 0) : found + 1;
+  const turned = [...needs.slice(start), ...needs.slice(0, start)];
+  return turned.find((need) => !isIn(need, open)) ?? turned[0] ?? null;
+}
+
+// What enters while the pointer is there waits. What was solved leaves at once.
+export const steadyNeeds = (needs: readonly Need[], held: ReadonlySet<string> | null): readonly Need[] => (held ? needs.filter(({ key }) => held.has(key)) : needs);
+
+export const picturesOf = (needs: readonly Need[]): readonly Need[] => needs.filter(({ bot }, at) => needs.findIndex((other) => other.bot === bot) === at).slice(0, mostPictures);
+
+export const waitText = (count: number, hasOneHere: boolean): string => `${hasOneHere ? " more" : ""} ${count === 1 ? "waits" : "wait"} for you`;
+
+export const reasonOf = ({ shown: { text, notes, items } }: Need): string => text ?? notes[0] ?? items[0]?.note ?? "";
+
+export const nameOf = ({ shown: { bot, state } }: Need): string => `${bot}: ${state}`;
+
+export const wholeName = (need: Need): string => [nameOf(need), reasonOf(need)].filter(Boolean).join(". ");
+
+export function markOf({ shown: { tone } }: Need): Mark | null {
+  if (tone === "needsYou") return "asks";
+  return tone === "error" ? "problem" : null;
+}
+
+export const nextName = (apple: boolean): string => (apple ? "⌘J" : "Ctrl+J");
+
+export function isNextKey({ key, metaKey, ctrlKey, altKey, shiftKey, isComposing }: Pressed, place: { readonly isApple: boolean; readonly isInTerminal: boolean }): boolean {
+  if (key.toLowerCase() !== "j" || altKey || shiftKey || isComposing) return false;
+  return place.isApple ? metaKey && !ctrlKey : ctrlKey && !metaKey && !place.isInTerminal;
+}
