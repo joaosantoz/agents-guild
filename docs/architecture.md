@@ -210,6 +210,7 @@ The command doesn't read or write `dist/`.
 - They find each part by its role and name, and check what it says and does. No test compares pictures.
 - A failed test isn't repeated and no test waits for a fixed time. A test that fails without a known cause leaves until the cause is known.
 - An error of JavaScript in the page fails the test that was open.
+- `screens.spec.ts` measures the main screens at 420, 1024 and 1440 px, in light and dark, with less movement: text out of its place, contrast, size of buttons, sideways scroll and movement. What already fails is in `known.ts`. A new defect fails the test, and so does a line of the list that no longer happens.
 - GitHub runs them in a job of their own, on Linux with one version of Node, and keeps Chromium in the cache. When a test fails, the job keeps its trace for 7 days.
 
 ## Live state
