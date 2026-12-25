@@ -30,6 +30,8 @@ export const changeBot = (ask: Ask, id: number, action: "start" | "stop" | "remo
 
 export const closeLeftOver = (ask: Ask, { address, createdAtMilliseconds }: LeftOverTerminal): Promise<Sent<null>> => post(ask, "left-over/close", { address, createdAtMilliseconds }, nothing);
 
+export const closeOldTerminal = (ask: Ask, bot: number, { address, createdAtMilliseconds }: LeftOverTerminal): Promise<Sent<null>> => post(ask, `bots/${bot}/close-old-terminal`, { address, createdAtMilliseconds }, nothing);
+
 export const cancelDelivery = (ask: Ask, delivery: number): Promise<Sent<null>> => post(ask, `deliveries/${delivery}/cancel`, {}, nothing);
 
 export const changeTry = (ask: Ask, delivery: number, action: "try-now" | "give-up"): Promise<Sent<null>> => post(ask, `deliveries/${delivery}/${action}`, {}, nothing);

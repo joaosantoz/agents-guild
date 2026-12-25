@@ -12,6 +12,7 @@ export type InboxLineView =
   | (LineOfBot & { readonly kind: "asks"; readonly call: number; readonly calls: number; readonly paragraph: string; readonly place: { readonly kind: "chat"; readonly delivery: number } | { readonly kind: "room"; readonly room: number; readonly delivery: number; readonly message: number } | { readonly kind: "card"; readonly number: number } })
   | (LineOfBot & { readonly kind: "question"; readonly address: string; readonly isKnown: boolean })
   | (LineOfBot & { readonly kind: "off"; readonly reason: "terminal closed" | "opened too often" })
+  | (LineOfBot & { readonly kind: "oldTerminal"; readonly address: string; readonly createdAtMilliseconds: number })
   | (LineOfBot & { readonly kind: "stopped"; readonly inDoubt: readonly number[]; readonly interrupted: readonly EndedMessage[]; readonly box: HeldBox | null; readonly waiting: number })
   | (LineOfBot & { readonly kind: "failed"; readonly failures: readonly EndedMessage[]; readonly lastFailureAtMilliseconds: number | null })
   | (LineOfBot & { readonly kind: "pair"; readonly other: number })

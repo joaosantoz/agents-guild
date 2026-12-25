@@ -8,7 +8,7 @@ import type { Refusal } from "./requests.ts";
 import { botText, canRemove, canTurnOff, canTurnOn } from "./text.ts";
 
 const { bot, now, rows, refusal } = defineProps<{ readonly bot: BotView; readonly now: number; readonly rows: readonly AgentRow[]; readonly refusal: Refusal | null; readonly isSending: boolean }>();
-const emit = defineEmits<{ open: [row: AgentRow]; turnOn: []; turnOff: []; write: []; edit: []; remove: [] }>();
+const emit = defineEmits<{ open: [row: AgentRow]; turnOn: []; turnOff: []; closeOld: []; write: []; edit: []; remove: [] }>();
 
 const rowAt = (address: string | null) => rows.find((row) => row.address === address) ?? null;
 const own = computed(() => rowAt(bot.address));
@@ -44,6 +44,7 @@ const other = computed(() => rowAt(otherAddress.value));
         <button v-if="canRemove(bot)" type="button" :aria-label="`Write to ${bot.name}`" @click="emit('write')">Write</button>
         <button v-if="canTurnOn(bot)" type="button" :disabled="isSending" :aria-label="`Turn on ${bot.name}`" @click="emit('turnOn')">Turn on</button>
         <button v-if="canTurnOff(bot)" type="button" :disabled="isSending" :aria-label="`Turn off ${bot.name}`" @click="emit('turnOff')">Turn off…</button>
+        <button v-if="bot.oldTerminal" type="button" :disabled="isSending" :aria-label="`Close the old terminal of ${bot.name}`" @click="emit('closeOld')">Close old terminal…</button>
         <button type="button" :aria-label="`Edit ${bot.name}`" @click="emit('edit')">Edit…</button>
         <button v-if="canRemove(bot)" type="button" :disabled="isSending" :aria-label="`Remove ${bot.name}`" @click="emit('remove')">Remove…</button>
       </div>

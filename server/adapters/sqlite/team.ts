@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { realpathSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { BackgroundStore } from "../../core/ports/background.ts";
@@ -11,7 +11,7 @@ import type { RoomStore, TeamRules } from "../../core/ports/rooms.ts";
 import type { RoomsPageStore } from "../../core/ports/rooms-page.ts";
 import type { RoomTurnsStore } from "../../core/ports/room-turns.ts";
 import type { NoteStore } from "../../core/ports/notes.ts";
-import type { RestoreStore } from "../../core/ports/restores.ts";
+import type { OldTeam, RestoreStore } from "../../core/ports/restores.ts";
 import type { SearchStore } from "../../core/ports/search.ts";
 import type { SessionStore } from "../../core/ports/sessions.ts";
 import type { Store } from "../../core/ports/store.ts";
@@ -28,7 +28,7 @@ import { becomeOwner } from "./owner.ts";
 import { keepingFailed } from "./room-queue.ts";
 import { createRooms } from "./rooms.ts";
 import { createRoomsPageStore } from "./rooms-page.ts";
-import { createRestoreStore, saveRestore } from "./restores.ts";
+import { createRestoreStore, oldTeamsOf, saveRestore } from "./restores.ts";
 import { inTransaction, numberOf, requireIntact, tablesOf, textOf } from "./rows.ts";
 import { createSearchStore } from "./search.ts";
 import { createSessionStore } from "./sessions.ts";
@@ -52,6 +52,7 @@ export type OpenTeam = {
   readonly rooms: RoomStore;
   readonly roomsPage: RoomsPageStore;
   readonly roomTurns: RoomTurnsStore;
+  readonly oldTeams: readonly OldTeam[];
   readonly restores: RestoreStore;
   readonly notes: NoteStore;
   readonly inbox: InboxStore;
@@ -122,15 +123,24 @@ function nameTeam(database: DatabaseSync): void {
   database.prepare("insert into team (only_row, id) select 1, ? where not exists (select 1 from team)").run(randomUUID());
 }
 
-function startCopy(database: DatabaseSync, nowMilliseconds: number): void {
+function identityOf(folder: string): string {
+  const path = realpathSync.native(folder);
+  return `${statSync(path, { bigint: true }).ino} ${path}`;
+}
+
+const saveFolder = (database: DatabaseSync, folder: string) => void database.prepare("update team set folder = ?1 where folder is not ?1").run(folder);
+
+function startCopy(database: DatabaseSync, folder: string, nowMilliseconds: number): void {
   inTransaction(database, () => {
-    if (numberOf(database, "select is_copy from team") === 0) return;
-    saveRestore(database, nowMilliseconds);
+    if (numberOf(database, "select is_copy from team") === 0) return saveFolder(database, folder);
+    const [old] = database.prepare("select id from team where folder = ?").all(folder);
+    saveRestore(database, nowMilliseconds, old ? String(old["id"]) : null);
     database.exec(`update mention set waits = 0, ${keepingFailed("(select delivery.id from delivery join message on message.room = delivery.room where message.id = mention.message and delivery.bot = mention.bot and delivery.state = 'waiting')")} where waits = 1`);
     database.prepare("update delivery set state = 'cancelled', reason = 'restored from a copy, may have been sent', ended_ms = ? where state = 'waiting'").run(nowMilliseconds);
     database.exec("update delivery set state = 'unconfirmed', reason = 'restored from a copy' where state = 'sending'");
     database.prepare("update session set ended_ms = ? where ended_ms is null").run(nowMilliseconds);
     database.prepare("update team set id = ?, is_copy = 0").run(randomUUID());
+    saveFolder(database, folder);
   });
 }
 
@@ -145,7 +155,7 @@ async function openOwned(folder: string, now: () => number, migrations: readonly
   try {
     await migrateAll(database, version, migrations, copies, now());
     nameTeam(database);
-    startCopy(database, now());
+    startCopy(database, identityOf(folder), now());
     return { database, copies };
   } catch (error) {
     database.close();
@@ -185,6 +195,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       rooms: createRooms(database, deliveries, rules.rooms),
       roomsPage: createRoomsPageStore(database),
       roomTurns: deliveries.roomTurns,
+      oldTeams: oldTeamsOf(database),
       restores: createRestoreStore(database, deliveries.rooms),
       notes: createNoteStore(database),
       inbox: createInboxStore(database, rules.longestWaitMilliseconds),

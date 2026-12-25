@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { migrate, readMigrations, type Migration } from "../server/adapters/sqlite/migrations.ts";
 import { openDatabase, openTeam, type OpenTeam } from "../server/adapters/sqlite/team.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
-import { rowsIn, temporaryFolder, withDatabase, writeIn } from "./team-folders.ts";
+import { createOldTeam, rowsIn, temporaryFolder, withDatabase, writeIn } from "./team-folders.ts";
 
 const known = readMigrations();
 const now = Date.UTC(2026, 11, 24, 10, 20, 30, 456);
@@ -275,26 +275,22 @@ test("a copy beside the changes of another file is refused", async (context) => 
   assert.deepEqual(filesOf(folder), before);
 });
 
-test("a team of version 6 gets the requests of the messages, and its copy still opens in the app of before and in this one", async (context) => {
+test("a team of version 6 gets the requests of the messages, and its copy keeps the version of before and opens in this one", async (context) => {
   const folder = teamFolder(context);
-  const before = known.slice(0, 6);
-  const old = await open(context, folder, before);
-  const path = join(folder, "team.db");
+  const path = createOldTeam(folder, known.slice(0, 6));
   writeIn(path, "insert into project (name, card_prefix) values ('one', 'ONE'); insert into bot (project, name, agent, folder, created_ms) values (1, 'ant', 'droid', '/a', 1); insert into room (project, name, created_ms) values (1, 'plans', 1); insert into message (project, author, author_bot, text, created_ms, room) values (1, 'user', null, 'x', 1, 1), (1, 'bot', 1, 'y', 2, 1), (1, 'user', null, 'direct', 3, null)");
   const columns = "id, project, author, author_bot, text, created_ms, room, depth";
   const messages = rowsIn(path, `select ${columns} from message`);
-  await old.close();
   await (await open(context, folder)).close();
   assert.deepEqual(rowsIn(path, `select ${columns}, request from message`), messages.map((row) => [...(row as readonly unknown[]), null]));
-  for (const migrations of [before, known]) {
-    const restored = join(teamFolder(context), "team");
-    mkdirSync(restored, { mode: 0o700, recursive: true });
-    copyFileSync(join(folder, "copies", "before-7.db"), join(restored, "team.db"));
-    if (migrations === before) writeIn(join(restored, "team.db"), "update team set is_copy = 0");
-    await (await open(context, restored, migrations)).close();
-    assert.deepEqual(rowsIn(join(restored, "team.db"), `select ${columns} from message`), messages);
-    assert.deepEqual(rowsIn(join(restored, "team.db"), "pragma user_version"), [[migrations.length]]);
-  }
+  const restored = join(teamFolder(context), "team");
+  mkdirSync(restored, { mode: 0o700, recursive: true });
+  const copy = join(restored, "team.db");
+  copyFileSync(join(folder, "copies", "before-7.db"), copy);
+  const seen = () => [rowsIn(copy, `select ${columns} from message`), rowsIn(copy, "pragma user_version")];
+  assert.deepEqual(seen(), [messages, [[6]]]);
+  await (await open(context, restored)).close();
+  assert.deepEqual(seen(), [messages, [[known.length]]]);
 });
 
 for (const [what, sql, isPaused] of [
@@ -304,11 +300,9 @@ for (const [what, sql, isPaused] of [
 ] as const) {
   test(`the first start with the queue on holds the open terminals, and ${isPaused ? "pauses" : "doesn't pause"} the team when ${what}`, async (context) => {
     const folder = teamFolder(context);
-    const path = join(folder, "team.db");
-    const old = await open(context, folder, known.slice(0, 7));
+    const path = createOldTeam(folder, known.slice(0, 7));
     writeIn(path, `insert into project (name, card_prefix) values ('one', 'ONE'); insert into bot (project, name, agent, folder, created_ms) values (1, 'ant', 'claude', '/a', 1), (1, 'bay', 'claude', '/b', 1);
       insert into session (bot, opened_ms, ended_ms, held) values (1, 1, 2, null), (1, 3, null, null), (2, 3, null, 'stopped'); ${sql}`);
-    await old.close();
     for (const time of ["first", "second"]) {
       await (await open(context, folder)).close();
       assert.deepEqual(rowsIn(path, "select held from session order by id").flat(), time === "first" ? [null, "typed text", "stopped"] : [null, null, null]);

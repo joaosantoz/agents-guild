@@ -11,7 +11,7 @@ const nothing: SavedTroubles = { ended: [], off: [], pairs: [], longWaits: [] };
 type OpenDelivery = BotQueue["deliveries"][number];
 type Given = Parameters<typeof linesOf>[0];
 
-const bot = (id: number, name = `bot${id}`, kind: "ready" | "asking" = "ready"): TeamSeen["bots"][number] => ({ id, project: 1, name, agent: "claude", folder: "/t", description: "", state: { kind }, address: `t${id}`, background: { kind: "notKnown" } });
+const bot = (id: number, name = `bot${id}`, kind: "ready" | "asking" = "ready"): TeamSeen["bots"][number] => ({ id, project: 1, name, agent: "claude", folder: "/t", description: "", state: { kind }, address: `t${id}`, background: { kind: "notKnown" }, oldTerminal: null });
 const open = (id: number, changes: Partial<OpenDelivery>): OpenDelivery => ({ id, state: "waiting", createdAtMilliseconds: id, waitsBecause: null, ...changes }) as OpenDelivery;
 const queueOf = (changes: Partial<BotQueue>): BotQueue => ({ bot: 1, waiting: 0, deliveries: [], box: null, stoppedByFailures: null, ...changes });
 const box: BotQueue["box"] = { because: "typed text", address: "t1", createdAtMilliseconds: 1, seen: "x" };
@@ -60,6 +60,14 @@ test("a stop made by the user counts while a message waits for the box that it h
   assert.deepEqual((["stopped", "typed text"] as const).map(line).map((one) => one?.kind === "stopped" && one.interrupted.length), [1, 0]);
   assert.deepEqual(kinds({ troubles: stopped, queue: queueOf({ box: { ...box, because: "stopped" } }) }), []);
   assert.deepEqual([kinds({ queue: queueOf({ box }) }), kinds({ queue: queueOf({ box, waiting: 1, deliveries: [open(8, {})] }) })], [[], ["stopped"]]);
+});
+
+test("the old terminal of a bot is one line, since the copy was restored, which also tells why the messages wait", () => {
+  const old = { address: "t7", createdAtMilliseconds: 3, restoredAtMilliseconds: 5 };
+  const queue = queueOf({ waiting: 1, deliveries: [open(8, { waitsBecause: { kind: "botStarting" } })] });
+  const seen = (oldTerminal: typeof old | null) => linesOf({ team: { bots: [{ ...bot(1), oldTerminal }, bot(2)], queue: { bots: [queue] } }, calls: [], troubles: late(8), questions: [], areQuestionsKnown: true, shown: () => "" });
+  assert.deepEqual(seen(old), [{ kind: "oldTerminal", bot: 1, sinceMilliseconds: 5, address: "t7", createdAtMilliseconds: 3 }]);
+  assert.deepEqual(seen(null).map(({ kind }) => kind), ["waits"]);
 });
 
 test("a message in doubt has a line, since it was written", () => {
