@@ -4,7 +4,7 @@ import { expect, openRow, test, type Team } from "./team.ts";
 type States = Readonly<Record<number, object>>;
 
 // The turns are made here, because no bot of these tests works for long.
-async function withStates(page: Page) {
+async function withStates(page: Page, lines: readonly object[] | null = null) {
   let states: States = {};
   let last = "";
   let push: (() => void) | null = null;
@@ -13,7 +13,8 @@ async function withStates(page: Page) {
     push = () => {
       const state = JSON.parse(last);
       const bots = state.team?.bots?.map((bot: { readonly id: number }) => ({ ...bot, ...states[bot.id] }));
-      socket.send(bots ? JSON.stringify({ ...state, team: { ...state.team, bots } }) : last);
+      const inbox = lines && state.inbox ? { ...state.inbox, lines } : state.inbox;
+      socket.send(bots ? JSON.stringify({ ...state, team: { ...state.team, bots }, inbox }) : last);
     };
     server.onMessage((text) => {
       last = String(text);
@@ -218,4 +219,20 @@ test("a new bot sends a class and a color only when they were chosen", async ({ 
   await send.click();
   await expect.poll(() => sent.length).toBe(2);
   expect([sent[1]?.class, sent[1]?.color]).toEqual([undefined, "yellow"]);
+});
+
+test("in the line of who waits, the eyes follow the mark, and the figure is straight and still", async ({ page, team }) => {
+  const { project, pebble } = await twoBots(team);
+  const walnut = await team.bot(project, "walnut");
+  const sinceMilliseconds = Date.now() - 240_000;
+  const asks = { kind: "asks", bot: pebble, call: 901, calls: 1, paragraph: "Which color?", place: { kind: "chat", delivery: 1 }, sinceMilliseconds };
+  await withStates(page, [asks, { kind: "off", bot: walnut, sinceMilliseconds, reason: "terminal closed" }]);
+  await team.open();
+  await openRow(page, "maple");
+  const inLine = (bot: string) => page.locator(".needsLine").getByRole("button", { name: new RegExp(`^${bot}: `) }).locator(".picture");
+  await expect(inLine("pebble")).toHaveClass(/is-asks/);
+  await expect(inLine("walnut")).toHaveClass(/is-problem/);
+  await expect(inLine("walnut").locator(".figure")).toBeVisible();
+  expect(await inLine("walnut").locator(".figure").evaluate((element) => [getComputedStyle(element).rotate, getComputedStyle(element).transform])).toEqual(["none", "none"]);
+  await expect(page.locator(".needsLine .isMoving")).toHaveCount(0);
 });

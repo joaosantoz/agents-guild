@@ -2579,6 +2579,222 @@ button.cap {
   }
 }
 
+.head > .names {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.names > :not(.needsPlace) {
+  flex: 0 1 auto;
+  min-width: 88px;
+}
+
+/* The name in the line is cut before the name of the open conversation. */
+.needsPlace {
+  display: flex;
+  flex: 0 1000 auto;
+  min-width: 0;
+}
+
+.needsPlace:empty {
+  display: none;
+}
+
+.needsPlace:has(.all) {
+  flex-shrink: 0;
+}
+
+.needsLine {
+  --ring: var(--text);
+  box-sizing: border-box;
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  min-width: 0;
+  height: 40px;
+  padding: 0 4px;
+  border-radius: 20px;
+  color: var(--page);
+  background: var(--text);
+  box-shadow: 0 6px 20px -4px var(--shadow);
+}
+
+.needsLine button {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 3px;
+  border-radius: 16px;
+  color: inherit;
+  background: none;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.needsLine .only {
+  padding: 0 10px 0 4px;
+}
+
+.needsLine .all {
+  flex: none;
+  gap: 4px;
+  padding: 0 8px;
+}
+
+@media (hover: hover) {
+  .needsLine button:hover {
+    background: color-mix(in srgb, var(--page) 16%, transparent);
+  }
+}
+
+.needsLine button:focus-visible {
+  outline-color: var(--page);
+  outline-offset: -2px;
+}
+
+.needsLine .all > .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.needsLine .faces {
+  display: flex;
+}
+
+.needsLine .who {
+  flex: 0 1000 auto;
+  min-width: 24px;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.needsLine .what {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: -5px;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+.needsLine .what::before {
+  content: "· ";
+}
+
+.needsLine .mark {
+  color: var(--text);
+  background: var(--page);
+}
+
+.needsList {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 8px);
+  left: 50%;
+  box-sizing: border-box;
+  width: min(400px, calc(100cqi - 24px));
+  max-height: min(60vh, 520px);
+  padding: 6px;
+  overflow-y: auto;
+  border-radius: 16px;
+  background: var(--float);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 12px 32px -8px var(--shadow);
+  translate: -50%;
+}
+
+.needsList button {
+  --ring: var(--float);
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: none;
+  font-size: 14px;
+  font-weight: 400;
+  text-align: left;
+}
+
+.needsList button:where(:hover, :focus-visible) {
+  background: var(--hover);
+}
+
+.needsList button:focus-visible {
+  outline-offset: -2px;
+}
+
+.needsList .need {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}
+
+.needsList .needTitle {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  font-weight: 600;
+}
+
+.needsList .whole {
+  overflow-wrap: anywhere;
+}
+
+.needsList .when {
+  flex: none;
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.needsList .reason {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--quiet);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.needsList .toInbox {
+  justify-content: center;
+  margin-top: 4px;
+  padding: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+@container main (max-width: 640px) {
+  .needsLine :is(.who, .what, .faces, .long) {
+    display: none;
+  }
+
+  .needsLine .only {
+    padding: 0 3px;
+  }
+
+  .needsLine .all {
+    padding: 0 8px 0 10px;
+  }
+}
+
+@container main (max-width: 560px) {
+  .needsList {
+    left: 0;
+    translate: none;
+  }
+}
+
 .conversation {
   display: flex;
   flex: 1;
