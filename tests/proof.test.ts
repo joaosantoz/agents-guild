@@ -4,6 +4,7 @@ import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, 
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { suite, test, type TestContext } from "node:test";
+import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { answerOfRepeat, answerOfRules, type Ran, verdictOf } from "../scripts/proof/answer.ts";
 import { broken, requestOf } from "../scripts/proof/request.ts";
@@ -12,6 +13,13 @@ import { problemInCode, runsOfReport } from "../scripts/proof/runs.ts";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const rule = { file: "server/value.ts", old: "1", new: "2", test: "tests/value.test.ts", name: "maple" };
 const ran = (change: Partial<Ran> = {}): Ran => ({ passed: 0, failed: 0, skipped: 0, problem: null, ...change });
+const isAlive = (pid: number): boolean => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
 const refused = (value: unknown, message: RegExp) => assert.throws(() => requestOf(JSON.stringify(value)), message, JSON.stringify(value));
 const verdict = (state: "noticed" | "unnoticed" | "error", reason = "") => ({ rule, state, reason });
 const spec = (title: string, ...status: readonly string[]) => ({ title, tests: status.map((each) => ({ results: [{ status: each }] })) });
@@ -168,7 +176,13 @@ suite("npm run proof", { concurrency: 3, timeout: 60_000 }, () => {
     write("tests/stuck.test.ts", `import { writeFileSync } from "node:fs";\nimport test from "node:test";\nwriteFileSync("pid", String(process.pid));\ntest("stuck", () => { for (;;); });\n`);
     write("scripts/stuck.ts", `import { runTest } from "./proof/runs.ts";\nconsole.log((await runTest(${JSON.stringify(folder)}, "tests/stuck.test.ts", "stuck", 1500)).problem);\nprocess.exit();\n`);
     assert.deepEqual((await run("scripts/stuck.ts", [], {})).lines, ["it didn't end in 1.5 seconds"]);
-    assert.throws(() => process.kill(Number(readFileSync(join(folder, "pid"), "utf8")), 0), /ESRCH/);
+    // The system takes a moment to end the process, and more when the computer is busy.
+    const pid = Number(readFileSync(join(folder, "pid"), "utf8"));
+    const limit = Date.now() + 5000;
+    while (isAlive(pid) && Date.now() < limit) await wait(20);
+    if (!isAlive(pid)) return;
+    process.kill(pid, "SIGKILL");
+    assert.fail("the process went on after its limit");
   });
 
   test("a repeated test runs as many times as asked", async (context) => {
