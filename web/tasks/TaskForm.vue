@@ -5,7 +5,7 @@ import type { WorkspaceView } from "../../contract/state.ts";
 import { elapsedText } from "../agents/rows.ts";
 import type { Ask } from "../connection.ts";
 import { createSender, type Attempt } from "./attempt.ts";
-import { basePath, placesFor } from "./places.ts";
+import { basePath, placeLabel, placesFor } from "./places.ts";
 
 const { ask, workspaces, now } = defineProps<{ readonly ask: Ask; readonly workspaces: readonly WorkspaceView[]; readonly now: number }>();
 const emit = defineEmits<{ close: [] }>();
@@ -70,7 +70,7 @@ void loadOptions();
     <form v-else-if="options" @submit.prevent="send">
       <fieldset :disabled="isLocked">
         <label>
-          Workspace
+          {{ placeLabel(options) }}
           <select v-model="fields.place" required>
             <option v-for="{ name } in places" :key="name">{{ name }}</option>
           </select>

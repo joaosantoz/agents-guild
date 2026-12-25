@@ -70,7 +70,7 @@ function momentOf(terminal: Terminal | null): Moment {
 const canType = ({ status }: Terminal): boolean => status?.state === "idle" || status?.state === "done";
 
 const noBox: Readonly<Record<NoMessageBox, string>> = {
-  unreachable: "The workspace of this terminal isn't connected.",
+  unreachable: "The computer of this terminal isn't connected.",
   notStartedAsAgent: "The terminal didn't start as an agent.",
   ownedByAnotherServer: "Another server owns this terminal.",
   outlivesItsProgram: "This terminal stays open after its agent ends.",
@@ -89,7 +89,7 @@ const refusals: Readonly<Record<Extract<SendReport, { kind: "refused" }>["reason
   blocked: "The agent has a question open.",
   finished: "This terminal has finished.",
   terminalNotFound: "This terminal doesn't exist any more.",
-  machineNotFound: "Herdr doesn't know this workspace.",
+  machineNotFound: "Herdr doesn't know the computer of this terminal.",
   notIdle: "The agent isn't idle.",
 };
 
@@ -186,7 +186,7 @@ export function createMessages({ terminals, agents, isReachable, answers, onChan
   async function readAgentTerminal(address: string, createdAtMilliseconds: number): Promise<Terminal | string> {
     const parsed = parseAddress(address);
     if (parsed === null) return "This address isn't valid.";
-    if (!(await answers(parsed))) return "The workspace doesn't answer.";
+    if (!(await answers(parsed))) return "The computer of this terminal doesn't answer.";
     const terminal = await terminals.read(parsed).catch(() => undefined);
     if (terminal === undefined) return "Herdr didn't answer.";
     if (!terminal?.isLive || terminal.session.createdAtMilliseconds !== createdAtMilliseconds) return "This terminal has finished.";

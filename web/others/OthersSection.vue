@@ -45,7 +45,7 @@ watch(() => wantedRestore, async (wanted) => {
       <p v-else class="empty">Unknown while Coder doesn't answer.</p>
     </section>
     <section v-if="remote.length || state.coder.kind !== 'off'">
-      <h2>Agents in workspaces</h2>
+      <h2>Agents on other computers</h2>
       <AgentList v-if="remote.length" :rows="remote" :ask="ask" @open="(row) => emit('open', row)" />
       <p v-else-if="state.terminals === 'connected'" class="empty">No agents.</p>
     </section>
