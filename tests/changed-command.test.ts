@@ -83,6 +83,8 @@ suite("npm run changed", { concurrency: 3, timeout: 60_000 }, () => {
     const { code, answer } = await run();
     const expected = [/^failed: types, lint$/m, /^types: server\/value\.ts\(1,14\): error/m, /^types: web\/page\.ts\(1,14\): error/m, /^lint: server\/other\.ts:1:8: /m, /^1 test passed, 0 failed/m];
     expected.forEach((line) => assert.match(answer, line));
+    // Only the place of each failure, and not the end of what the tool wrote.
+    assert.doesNotMatch(answer, /^\d+ problems?/m);
     ["$ tsc", "$ vue-tsc", "$ oxlint", "$ vite build"].forEach((text) => assert.ok(whole().includes(text), text));
     assert.equal(code, 2);
   });
