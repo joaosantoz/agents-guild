@@ -397,6 +397,17 @@ test("a cancelled second start of a card in Done lets go the one that waited for
   assert.deepEqual([world.place(3), world.messages()], ["done", [[2, 2]]]);
 });
 
+test("a card in Done that the user gives to another bot after a second start is done again", async (context) => {
+  const world = await waiting(context, 4);
+  world.change(3, move("done"));
+  world.waitFor(3, 4);
+  world.waitFor(2, 3);
+  world.startCard(3);
+  world.startCard(2);
+  world.change(3, { kind: "assign", bot: 1 });
+  assert.deepEqual([world.place(3), world.place(2)], ["done", "doing"]);
+});
+
 test("a second start that the app ended still isn't done, and a new move of the user to Done is", async (context) => {
   const world = await waiting(context, 4);
   world.change(3, move("done"));
@@ -406,6 +417,7 @@ test("a second start that the app ended still isn't done, and a new move of the 
   world.startCard(2);
   world.write("create trigger broken before insert on message when new.run = 2 begin select raise(abort, 'no'); end");
   world.change(4, move("done"));
+  world.change(3, { kind: "edit", priority: "high" });
   assert.deepEqual([world.work(3)?.kind, world.place(2)], ["waitEnded", "backlog"]);
   world.change(3, move("doing"));
   world.change(3, move("done"));

@@ -44,7 +44,7 @@ export function decideConfirm(version: number, view: DoneView): DoneWrite | Conf
 }
 
 const isDone = (card: WaitedCard): boolean => stateOfWaited(card).state === "done";
-const needsOnly = ({ waitsFor }: WaitingCard, number: number): boolean => waitsFor.some((card) => card.number === number && !isDone(card)) && waitsFor.every((card) => card.number === number || isDone(card));
+const needsOnly = ({ waitsFor }: WaitingCard, number: number): boolean => waitsFor.some((card) => card.number === number) && waitsFor.every((card) => card.number === number || isDone(card));
 
 export function openWaits(key: CardKey, list: readonly WaitedCard[], waiting: readonly WaitingCard[]): { readonly waitsFor: readonly OpenWait[]; readonly startedWaitingForIt: number } {
   const own = waiting.find(({ number }) => number === key.number);
