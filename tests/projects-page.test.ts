@@ -82,3 +82,11 @@ test("a reload opens the last conversation of this team, and without one the fir
   assert.deepEqual([existsIn(known, { kind: "room", id: 8 }), existsIn(known, { kind: "bot", id: 8 }), existsIn(known, null)], [true, false, false]);
   assert.deepEqual([firstOf(known), firstOf({ ...known, rooms: [] }), firstOf({ ...known, rooms: [], bots: [] })], [{ kind: "room", id: 7 }, { kind: "bot", id: 1 }, null]);
 });
+
+test("the line of an agent at its limit is in the project of each bot that waits, and counts in none", () => {
+  const limit = { kind: "limit", bot: 1, agent: "claude", bots: [1, 3], sinceMilliseconds: 0, nextTryAtMilliseconds: null } as const;
+  const atLimit = { lines: [limit], areQuestionsKnown: true, botsWithNameOfUser: [] };
+  const all = [{ id: 1, project: 1 }, { id: 2, project: 2 }, { id: 3, project: 3 }];
+  assert.deepEqual([1, 2, 3].map((project) => inboxOf(atLimit, all, project)?.lines.length), [1, 0, 1]);
+  assert.equal(marksOf(1, atLimit, all, []).waits, 0);
+});

@@ -11,6 +11,7 @@ import { createRoomTurnsStore } from "./room-turns.ts";
 import { shownRoom, shownRoomName } from "./threads.ts";
 import { createQuotes, type Quotes, shownQuotes } from "./quotes.ts";
 import { inTransaction } from "./rows.ts";
+import { createUsageLimits, limitColumns, savedLimitOf, valuesOfLimit } from "./usage-limits.ts";
 import { createUserCalls, type UserCalls } from "./user-calls.ts";
 import type { RunEnd } from "../../core/ports/runs.ts";
 import { endRuns } from "./runs.ts";
@@ -65,6 +66,7 @@ function sentOf(row: Row): Sent {
     room: row["room"] === null ? null : { id: Number(row["room"]), name: String(row["room_name"]) },
     state,
     parts: [row["instructions_text"], row["notes_text"], row["cards_text"], row["quote_text"]].map(textOrNull).join("") || null,
+    ...(row["reason"] === reasonTexts.gaveUp && row["limit_of"] !== null && { waitCancelledAtMilliseconds: Number(row["ended_ms"]) }),
   };
 }
 
@@ -74,6 +76,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
   const turns = createRoomTurnsStore(database);
   const notes = createNoteStore(database);
   const userCalls = createUserCalls(database, rules.user);
+  const usageLimits = createUsageLimits(database);
   const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
   const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
   const insert = (sql: string, ...values: readonly SQLInputValue[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
@@ -103,6 +106,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       arrivedAtMilliseconds: numberOrNull(row["arrived_ms"]),
       endedAtMilliseconds: numberOrNull(row["ended_ms"]),
       retries: { tries: Number(row["tries"]), nextAtMilliseconds: numberOrNull(row["next_ms"]), permanentFailures: Number(row["permanent_failures"]), unknownSinceMilliseconds: numberOrNull(row["unknown_ms"]) },
+      limit: savedLimitOf(row),
     };
   }
 
@@ -164,8 +168,8 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     const mark = marks.at(-1);
     saveMarks(delivery);
     write(
-      "update delivery set state = ?, session = ?, mark = ?, sending_ms = ?, reason = ?, reason_detail = ?, arrived_ms = ?, ended_ms = ?, tries = ?, next_ms = ?, permanent_failures = ?, unknown_ms = ? where id = ?",
-      state, session, mark?.text ?? null, mark?.sendingAtMilliseconds ?? null, reason && reasonTexts[reason.kind], reason?.detail ?? null, arrivedAtMilliseconds, endedAtMilliseconds, retries.tries, retries.nextAtMilliseconds, retries.permanentFailures, retries.unknownSinceMilliseconds, id,
+      `update delivery set state = ?, session = ?, mark = ?, sending_ms = ?, reason = ?, reason_detail = ?, arrived_ms = ?, ended_ms = ?, tries = ?, next_ms = ?, permanent_failures = ?, unknown_ms = ?, ${limitColumns} where id = ?`,
+      state, session, mark?.text ?? null, mark?.sendingAtMilliseconds ?? null, reason && reasonTexts[reason.kind], reason?.detail ?? null, arrivedAtMilliseconds, endedAtMilliseconds, retries.tries, retries.nextAtMilliseconds, retries.permanentFailures, retries.unknownSinceMilliseconds, ...valuesOfLimit(delivery), id,
     );
     before.marks.filter(({ text }) => !marks.some((other) => other.text === text)).forEach(({ text }) => write("update mark set refused_ms = ? where text = ?", nowMilliseconds, text));
     if (before.state === "arrived" && state === "unconfirmed") write("update mark set notes = null, instructions_hash = null, has_first_message = null where delivery = ?", id);
@@ -183,7 +187,18 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     if (notice && room === null) saveNotice(notice, nowMilliseconds);
     if (state !== "waiting" && state !== "sending") endLongWait(id, nowMilliseconds);
     if (state !== before.state) endRunOf(delivery, nowMilliseconds);
-    return { ...change, resent: sendsAgain ? sendAgain(id, room) : null };
+    if (delivery.limit && delivery.limit.refusedAtMilliseconds !== before.limit?.refusedAtMilliseconds && usageLimits.refused(botOf(id), delivery.limit)) changeAll("delivery.id = ?", id, rules.limitEnded, nowMilliseconds);
+    const freed = state === "finished" && before.state !== "finished" ? freedBy(before, nowMilliseconds) : [];
+    return { ...change, resent: sendsAgain ? sendAgain(id, room) : null, freed };
+  }
+
+  function freedBy(finished: Delivery, nowMilliseconds: number): readonly number[] {
+    const bot = botOf(finished.id);
+    const limit = usageLimits.of(bot);
+    if (!limit || !rules.endsLimit(finished, limit, nowMilliseconds)) return [];
+    const bots = usageLimits.ended(bot, nowMilliseconds);
+    bots.forEach((other) => changeAll("delivery.bot = ? and delivery.state = 'arrived' and delivery.limit_of is not null", other, rules.limitEnded, nowMilliseconds));
+    return bots;
   }
 
   const isOfEndedRun = (delivery: number) => one("select 1 from delivery join message on message.id = delivery.message join card_run on card_run.id = message.run where delivery.id = ? and card_run.ended_ms is not null", delivery) !== undefined;
@@ -240,6 +255,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     const waiting = deliveriesWhere("delivery.bot = ? and delivery.state = 'waiting'", bot);
     const roomLines = [...new Set(waiting.flatMap(({ room }) => (room === null ? [] : [room])))].map(turns.roomLine);
     const callers = roomLines.flatMap(({ called }) => called.filter((other) => other.bot === bot).flatMap(({ calls }) => calls));
+    const limit = usageLimits.of(bot);
     const authors = [...new Set([...waiting, ...callers].flatMap(({ author }) => (author.kind === "bot" ? [author.bot] : [])))];
     return {
       isPaused: one("select 1 from team where paused_ms is not null") !== undefined,
@@ -252,6 +268,8 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       pairs: new Map(authors.map((author) => [author, pairWith(bot, author, nowMilliseconds)])),
       rooms: roomLines,
       countingSinceMilliseconds: turns.countingSince(),
+      limit,
+      wasHeldByLimit: usageLimits.wasHeld(bot, limit),
     };
   }
 
@@ -327,6 +345,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     const before = [line.open, ...line.waiting].find((delivery) => delivery?.id === claimed?.delivery.id);
     if (!claimed || !before) return null;
     save(before, claimed, nowMilliseconds);
+    if (before.limit || line.wasHeldByLimit) usageLimits.woke(bot, nowMilliseconds);
     return letterOf(claimed.delivery, instructions);
   }
 
@@ -349,7 +368,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     queue: {
       sentWith: (bot, marks) =>
         all(
-          `select mark.text as mark, mark.kind, mark.instructions_text, mark.notes_text, mark.cards_text, mark.quote_text, delivery.id as delivery, delivery.state, message.id as message, message.text, message.author, message.author_bot, bot.name, ${shownRoom} as room, ${shownRoomName} as room_name from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot left join room on room.id = delivery.room where delivery.bot = ? and mark.text in (select value from json_each(?))`,
+          `select mark.text as mark, mark.kind, mark.instructions_text, mark.notes_text, mark.cards_text, mark.quote_text, delivery.id as delivery, delivery.state, delivery.reason, delivery.limit_of, delivery.ended_ms, message.id as message, message.text, message.author, message.author_bot, bot.name, ${shownRoom} as room, ${shownRoomName} as room_name from mark join delivery on delivery.id = mark.delivery join message on message.id = delivery.message left join bot on bot.id = message.author_bot left join room on room.id = delivery.room where delivery.bot = ? and mark.text in (select value from json_each(?))`,
           bot, JSON.stringify(marks),
         ).map(sentOf),
 
@@ -382,6 +401,8 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       change: (delivery, decide, nowMilliseconds) => inTransaction(database, () => changeAll("delivery.id = ?", delivery, decide, nowMilliseconds)[0] ?? null),
 
       busy: () => all("select distinct bot from delivery where ended_ms is null order by bot").map((row) => Number(row["bot"])),
+
+      limits: usageLimits.all,
 
       botOf: (delivery) => numberOrNull(one("select bot from delivery where id = ?", delivery)?.["bot"]),
 

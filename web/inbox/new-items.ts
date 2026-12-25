@@ -1,5 +1,6 @@
 import type { InboxLineView, InboxView } from "../../contract/inbox.ts";
 import { keyOf } from "./lines.ts";
+import { asksUser } from "./waits.ts";
 
 export type Notice = { readonly title: string; readonly body: string; readonly tag: string; readonly line: string | null };
 export type Seen = { readonly team: string; readonly inbox: InboxView; readonly nameOf: (bot: number) => string | null };
@@ -29,6 +30,7 @@ const texts: Readonly<Record<InboxLineView["kind"], string>> = {
   failed: "Has a message that failed",
   pair: "Is held by the app",
   waits: "Has messages that wait too long",
+  limit: "Reached a limit",
 };
 
 function idsOf(line: InboxLineView): readonly string[] {
@@ -42,7 +44,7 @@ function idsOf(line: InboxLineView): readonly string[] {
 
 function itemsOf({ inbox, nameOf }: Seen): Items {
   return new Map(
-    inbox.lines.flatMap((line) => {
+    inbox.lines.filter(asksUser).flatMap((line) => {
       const bot = nameOf(line.bot);
       return bot === null ? [] : idsOf(line).map((id) => [id, { line: keyOf(line), bot, what: texts[line.kind] }] as const);
     }),

@@ -29,7 +29,9 @@ export type TurnReader = {
   readonly keepOnly: (bot: number, deliveries: readonly number[]) => void;
 };
 
-const withoutOlderReplies = (entries: readonly Entry[]): readonly Entry[] => entries.filter(({ kind }, index) => kind !== "step" && !(kind === "reply" && entries[index + 1]?.kind === "reply"));
+// The first step after an end stays, because it tells that the agent went on by itself.
+const withoutOlderReplies = (entries: readonly Entry[]): readonly Entry[] =>
+  entries.filter(({ kind }, index) => (kind !== "step" || entries[index - 1]?.kind === "ended") && !(kind === "reply" && entries[index + 1]?.kind === "reply"));
 
 export function createTurnReader(now: () => number): TurnReader {
   const followed = new Map<number, Followed>();

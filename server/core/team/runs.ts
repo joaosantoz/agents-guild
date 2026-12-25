@@ -7,11 +7,13 @@ export function endWhenCardLeaves(run: OpenRun | null): RunEnd | null {
   return run?.isWaiting ? runCancelledByUser : null;
 }
 
-function endAfter({ delivery: { state, reason } }: { readonly delivery: Delivery }): RunEnd | null {
+function endAfter({ delivery: { state, reason, limit } }: { readonly delivery: Delivery }): RunEnd | null {
   if (reason?.kind === "botRemoved" || reason?.kind === "botRemovedInDoubt" || reason?.kind === "sentAgain") return null;
   if (state === "cancelled") return runCancelledByUser;
   if (state !== "failed" && state !== "interrupted") return null;
-  return { state, reason: reason ? [reasonTexts[reason.kind], reason.detail].filter(Boolean).join(": ") : state, by: "app" };
+  // Who cancels the wait for a limit stops a work that didn't fail, so the run can be tried again as an interrupted one.
+  const end = reason?.kind === "gaveUp" && limit ? "interrupted" : state;
+  return { state: end, reason: reason ? [reasonTexts[reason.kind], reason.detail].filter(Boolean).join(": ") : state, by: "app" };
 }
 
 export const runRules: RunRules = {

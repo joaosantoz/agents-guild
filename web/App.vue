@@ -16,6 +16,7 @@ import { dropOldDrafts, type LiveOwners } from "./drafts.ts";
 import Icon from "./Icon.vue";
 import InboxSection from "./inbox/InboxSection.vue";
 import { keyOf, type Place, shownLines } from "./inbox/lines.ts";
+import { asksUser } from "./inbox/waits.ts";
 import { lastChoice } from "./last-choice.ts";
 import { type BotRow, botRow, type Line } from "./list/bot-row.ts";
 import BotList from "./list/BotList.vue";
@@ -116,7 +117,7 @@ const linesOfBots = computed(() => {
   }), ({ line }) => line.bot);
 });
 const rowOfBots = computed<ReadonlyMap<number, BotRow>>(() => new Map(bots.value.map((bot) => [bot.id, botRow(bot, { agent: rowAt(bot.address), lines: linesOfBots.value.get(bot.id) ?? [], areAgentsLive: areAgentsLive.value, now: now.value })])));
-const waits = computed(() => state.value?.inbox?.lines.length ?? 0);
+const waits = computed(() => state.value?.inbox?.lines.filter(asksUser).length ?? 0);
 const marksOfProject = (id: number) => {
   const marks = marksOf(id, state.value?.inbox ?? null, bots.value, newRooms.value);
   return { ...marks, hasNew: marks.hasNew || bots.value.some((bot) => bot.project === id && bot.unseenAnswer !== null) };

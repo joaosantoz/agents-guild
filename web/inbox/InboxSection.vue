@@ -11,6 +11,7 @@ import { interruptionText } from "../team/text.ts";
 import InboxLine from "./InboxLine.vue";
 import { createNotices, type Notice } from "./new-items.ts";
 import { inboxNotices, pageTitle, shownLines, textsBelow, type Action, type Place } from "./lines.ts";
+import { asksUser } from "./waits.ts";
 
 const { inbox, team, rooms, rows, areAgentsLive, now, ask } = defineProps<{ readonly inbox: InboxView | null; readonly team: NonNullable<TeamState>; readonly rooms: readonly RoomView[]; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly now: number; readonly ask: Ask; readonly canOpen: (place: Place) => boolean }>();
 const emit = defineEmits<{ open: [place: Place]; look: [] }>();
@@ -22,6 +23,7 @@ const refused = shallowRef<Refused | null>(null);
 const noon = computed(() => new Date(now).setHours(12, 0, 0, 0));
 const known = computed(() => (inbox && team.kind === "ready" ? { inbox, about: { team, rooms, now: noon.value } } : null));
 const lines = computed(() => (known.value ? shownLines(known.value.inbox, known.value.about) : []));
+const count = computed(() => (known.value ? known.value.inbox.lines.filter(asksUser).length : 0));
 const notices = computed(() => (known.value ? inboxNotices(known.value.inbox, known.value.about) : []));
 
 const warning = computed(() => {
@@ -82,14 +84,14 @@ const look = createNotices({
   show,
 });
 watch(known, (seen) => seen && look({ team: seen.about.team.id, inbox: seen.inbox, nameOf: (bot) => seen.about.team.bots.find(({ id }) => id === bot)?.name ?? null }), { immediate: true });
-watchEffect(() => (document.title = pageTitle(lines.value.length)));
+watchEffect(() => (document.title = pageTitle(count.value)));
 onUnmounted(() => (document.title = pageTitle(0)));
 </script>
 
 <template>
   <section ref="section" aria-labelledby="inbox-title" tabindex="-1">
     <header>
-      <h2 id="inbox-title">Inbox <span v-if="lines.length" class="count">{{ lines.length }}</span></h2>
+      <h2 id="inbox-title">Inbox <span v-if="count" class="count">{{ count }}</span></h2>
       <button v-if="permission === 'default'" type="button" @click="askPermission">Notify me of new items</button>
     </header>
     <p v-if="!known" class="problem" role="alert">The app can't read the Inbox now.</p>
@@ -97,7 +99,7 @@ onUnmounted(() => (document.title = pageTitle(0)));
     <ul v-if="lines.length" class="list">
       <InboxLine v-for="line in lines" :key="line.key" :line="line" :refusal="refused?.key === line.key && !question ? refused.refusal.message : null" :is-sending="sending" :can-open="line.place !== null && canOpen(line.place)" @act="(action) => start(line.key, action)" @open="(place) => emit('open', place)" />
     </ul>
-    <p v-for="text in known ? textsBelow(lines.length) : []" :key="text" class="empty">{{ text }}</p>
+    <p v-for="text in known ? textsBelow(count) : []" :key="text" class="empty">{{ text }}</p>
     <ConfirmDialog
       v-if="question?.action.question"
       :key="question.action.label"
