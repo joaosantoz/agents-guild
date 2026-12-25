@@ -1,7 +1,7 @@
 import { type AskedOnBoard, boardActionOf, boardText, visible } from "./board-words.ts";
 import { type AskedResult, resultActionOf, resultText } from "./result-words.ts";
 import { startActionOf, startText } from "./start-words.ts";
-import { stopActionOf, stopText } from "./stop-words.ts";
+import { startBotActionOf, startBotText, stopActionOf, stopText } from "./stop-words.ts";
 import { noteActionOf, noteText } from "./note-words.ts";
 import { type AskedInRoom, roomActionOf, roomText } from "./room-words.ts";
 import { usageActionOf, usageText } from "./usage-words.ts";
@@ -20,6 +20,7 @@ export const usage = `Usage:
   guild note add "TEXT"
   guild note remove NOTE
   guild usage             (shows the tokens of the bots and the limits. More: guild usage --help)
+  guild start BOT
   guild stop BOT --reason "TEXT"
   guild board             (shows how to use the board)
   guild card              (shows how to give the result of a card, and how to start one)
@@ -44,6 +45,7 @@ export function actionOf(words: readonly string[]): Asked | null {
   if (command === "note") return noteActionOf(words.slice(1));
   if (command === "room") return roomActionOf(words.slice(1));
   if (command === "usage") return usageActionOf(words.slice(1));
+  if (command === "start") return startBotActionOf(words.slice(1));
   if (command === "stop") return stopActionOf(words.slice(1));
   if (others.length) return null;
   if (command === "bots") return first === undefined ? { kind: "bots" } : null;
@@ -67,6 +69,7 @@ const messageText = ({ id, text, createdAtMilliseconds, deliveries }: CommandMes
 export function textOf(answer: CommandAnswer, words: readonly string[] = []): string {
   if (answer.kind === "usage" || answer.kind === "usageOfPeriod") return visible(usageText(answer, words));
   if (answer.kind === "cardStarted") return startText(answer);
+  if (answer.kind === "botStarted") return startBotText(answer);
   if (answer.kind === "botStopped") return stopText(answer);
   if (answer.kind === "refused") return visible(answer.reason);
   if (answer.kind === "saved") return `Message ${answer.message} is saved. ${answer.deliveries.map(deliveryText).join(", ")}`;
@@ -76,5 +79,5 @@ export function textOf(answer: CommandAnswer, words: readonly string[] = []): st
   if (answer.kind === "notes" || "note" in answer) return visible(noteText(answer));
   if (answer.kind === "ownRooms" || answer.kind === "writtenInRoom" || answer.kind === "alreadyInRoom") return visible(roomText(answer));
   if (answer.kind !== "bots") return boardText(answer);
-  return answer.bots.map(({ name, agent, description, isOn }) => `${name}  ${agent}  ${isOn ? "on" : "off"}${description && `  ${description}`}`).join("\n") || "There is no other bot in this project.";
+  return answer.bots.map(({ name, agent, description, isOn, note }) => `${name}  ${agent}  ${isOn ? "on" : "off"}${note ? ` (${note})` : ""}${description && `  ${description}`}`).join("\n") || "There is no other bot in this project.";
 }

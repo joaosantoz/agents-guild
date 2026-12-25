@@ -1,5 +1,5 @@
 import { formatAddress } from "../ports/address.ts";
-import type { BotStop, BotStopRefusal } from "../ports/bot-orders.ts";
+import type { BotStart, BotStartRefusal, BotStop, BotStopRefusal } from "../ports/bot-orders.ts";
 import type { Agent, TeamAgent } from "../ports/agent.ts";
 import type { Background } from "../ports/background.ts";
 import type { Conversations, Found } from "../ports/conversations.ts";
@@ -44,10 +44,16 @@ export type TurnedOn = { readonly kind: "turnedOn" | "alreadyOn" | "notFound" | 
 // "isClosed" is false when the bot is off and its terminal is still open: the app goes on closing it.
 export type StoppedAsBot = { readonly kind: "stopped"; readonly isClosed: boolean } | BotStopRefusal;
 
-type NotOpened = Obstacle | { readonly kind: "conversationNotChosen" } | { readonly kind: "conversationNotOffered" };
+export type StartedAsBot = TurnedOn | BotStartRefusal;
 
-// "isChoice": the user chose now, also a new conversation. "isFirst": no message began to go to the bot, and none may before this opening.
-type Opening = { readonly conversation: string | null; readonly isChosen: boolean; readonly isChoice?: boolean; readonly isFirst?: boolean };
+type NotOpened = Obstacle | { readonly kind: "conversationNotChosen" };
+
+// Saves the session, or says why not in the transaction that would save it.
+type Begin<Refused> = (bot: number, ...saved: BeginSaved) => number | Refused;
+type BeginSaved = Parameters<SessionStore["beginUnused"]> extends readonly [number, ...infer Saved] ? Saved : never;
+
+// "isChoice": the user chose now, also a new conversation.
+type Opening = { readonly conversation: string | null; readonly isChosen: boolean; readonly isChoice?: boolean };
 
 export type Sessions = {
   readonly turnOn: (bot: number, choice?: Choice) => Promise<TurnedOn>;
@@ -55,6 +61,8 @@ export type Sessions = {
   readonly canChoose: (bot: number) => boolean;
   readonly refusalOf: (bot: number, choice?: Choice) => Promise<ChoiceRefusal | null>;
   readonly turnOff: (bot: number) => Promise<"turnedOff" | "notFound" | "beingRemoved">;
+  readonly startObstacle: (start: BotStart) => Promise<StartedAsBot | null>;
+  readonly startAsBot: (start: BotStart) => Promise<StartedAsBot>;
   readonly stopAsBot: (stop: BotStop, isChanging: () => boolean) => Promise<StoppedAsBot>;
   readonly remove: (bot: number) => Promise<"removed" | "removing" | "notFound">;
   readonly look: (bot: number) => Promise<void>;
@@ -112,14 +120,22 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     return isChosen ? { kind: "conversationMissing" } : { conversation: null, isChosen: false };
   }
 
-  async function open(bot: SessionBot, program: TeamProgram, chosen?: Opening): Promise<NotOpened | null> {
+  const beginAny: Begin<never> = sessions.begin;
+  // No message began to go to the bot, and none may before this opening.
+  const beginFirst: Begin<{ readonly kind: "conversationNotOffered" }> = (...first) => sessions.beginUnused(...first) ?? { kind: "conversationNotOffered" };
+
+  async function open<Refused = never>(bot: SessionBot, program: TeamProgram, begin: Begin<Refused>, chosen?: Opening): Promise<NotOpened | Refused | null> {
+    const opening = await openingFor(bot, program, chosen);
+    return "kind" in opening ? opening : openTerminal(bot, program.agent, begin, opening);
+  }
+
+  async function openingFor(bot: SessionBot, program: TeamProgram, chosen?: Opening): Promise<Opening | NotOpened> {
     const obstacle = await obstacleOf(bot);
     if (obstacle) return obstacle;
     // The only place that opens a terminal, so no way passes beside this.
     const isChoiceNeeded = chosen ? false : await choices.isNeeded(bot).catch(() => null);
     if (isChoiceNeeded !== false) return { kind: isChoiceNeeded ? "conversationNotChosen" : "conversationUnreadable" };
-    const opening = chosen ?? (await openingOf(bot, program).catch((): Obstacle => ({ kind: "conversationUnreadable" })));
-    return "kind" in opening ? opening : openTerminal(bot, program.agent, opening);
+    return chosen ?? openingOf(bot, program).catch((): Obstacle => ({ kind: "conversationUnreadable" }));
   }
 
   async function commandFor({ name, folder }: SessionBot, { takesText }: TeamAgent): Promise<ToldCommand | null> {
@@ -128,7 +144,7 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     return takesText ? { kind: "given", text: commandTextOf(name, command) } : { kind: "ownOption" };
   }
 
-  async function openTerminal(bot: SessionBot, agent: TeamAgent, { conversation: resumed, isChosen, isChoice = false, isFirst = false }: Opening): Promise<NotOpened | null> {
+  async function openTerminal<Refused>(bot: SessionBot, agent: TeamAgent, begin: Begin<Refused>, { conversation: resumed, isChosen, isChoice = false }: Opening): Promise<NotOpened | Refused | null> {
     const conversation = resumed ?? newConversation();
     const [digest, told] = await Promise.all([folders.digestOf(bot.folder, instructionsFile), commandFor(bot, agent)]);
     const text = told?.kind === "given" ? told.text : null;
@@ -136,8 +152,8 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     // The last look, because Claude Code lets two programs write in the same conversation, and one of them loses its part.
     const holder = isChosen && (isChoice || !sessions.wasReady(bot.id, conversation)) ? await choices.holderOf(bot, conversation) : null;
     if (holder) return { kind: "conversationOpen", ...holder };
-    const session = sessions[isFirst ? "beginUnused" : "begin"](bot.id, conversation, now(), digest ?? unreadAtStart, isChosen, { command: told, isNew: resumed === null });
-    if (session === null) return { kind: "conversationNotOffered" };
+    const session = begin(bot.id, conversation, now(), digest ?? unreadAtStart, isChosen, { command: told, isNew: resumed === null });
+    if (typeof session !== "number") return session;
     followWork?.(session);
     const opening = await terminals.open({
       machine: null,
@@ -251,10 +267,10 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     }
     const program = programs.get(bot.agent);
     problems.delete(bot.id);
-    const problem = program ? await open(bot, program) : { kind: "agentNotConfigured" as const };
+    const problem = program ? await open(bot, program, beginAny) : { kind: "agentNotConfigured" as const };
     if (problem && closedAtLimit) return sessions.turnOff(bot.id, "not opened after a limit", now());
     if (problem?.kind === "conversationMissing") return sessions.turnOff(bot.id, "conversation not opened", now());
-    if (problem?.kind === "conversationNotChosen" || problem?.kind === "conversationNotOffered") return sessions.turnOff(bot.id, "conversation not chosen", now());
+    if (problem?.kind === "conversationNotChosen") return sessions.turnOff(bot.id, "conversation not chosen", now());
     if (problem) problems.set(bot.id, problem);
   }
 
@@ -306,7 +322,7 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     const isFirst = !sessions.wasUsed(id);
     const refusal = choice ? await choices.refusalOf(bot, choice) : unconfirmedOf(bot);
     if (refusal) return refusal;
-    const problem = await open(bot, program, choice && { conversation: choice.conversation, isChosen: choice.conversation !== null, isChoice: true, isFirst });
+    const problem = await open(bot, program, choice && isFirst ? beginFirst : beginAny, choice && { conversation: choice.conversation, isChosen: choice.conversation !== null, isChoice: true });
     // The reason says to the page that the user can choose again, also after a message.
     if (problem?.kind === "conversationMissing") sessions.turnOff(id, "conversation not opened", now());
     return problem ?? { kind: "turnedOn" };
@@ -319,6 +335,33 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     sessions.turnOff(id, null, now());
     await settle(id).catch(() => undefined);
     return "turnedOff";
+  }
+
+  async function readyToStart(start: BotStart): Promise<{ readonly bot: SessionBot; readonly program: TeamProgram } | Exclude<StartedAsBot, { readonly kind: "turnedOn" }>> {
+    await settle(start.bot);
+    const refusal = sessions.startRefusal(start, now());
+    if (refusal) return refusal;
+    const bot = sessions.bot(start.bot);
+    if (!bot) return { kind: "notFound" };
+    if (bot.session) return { kind: "stillClosing" };
+    const program = programs.get(bot.agent);
+    if (!program) return { kind: "agentNotConfigured" };
+    return unconfirmedOf(bot) ?? { bot, program };
+  }
+
+  // What would refuse the start, without opening anything.
+  async function startObstacle(start: BotStart): Promise<StartedAsBot | null> {
+    const ready = await readyToStart(start);
+    if ("kind" in ready) return ready;
+    const opening = await openingFor(ready.bot, ready.program);
+    return "kind" in opening ? opening : null;
+  }
+
+  // What is refused changes nothing: the bot stays off for the reason that it had.
+  async function startAsBot(start: BotStart): Promise<StartedAsBot> {
+    const ready = await readyToStart(start);
+    if ("kind" in ready) return ready;
+    return (await open(ready.bot, ready.program, (_bot, ...saved) => sessions.beginAsBot(start, ...saved))) ?? { kind: "turnedOn" };
   }
 
   async function stopAsBot(stop: BotStop, isBeingChanged: () => boolean): Promise<StoppedAsBot> {
@@ -373,6 +416,8 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     canChoose: choices.canChooseNow,
     refusalOf: (id, choice) => inTurn(id, () => refusalOf(id, choice)),
     turnOff: (id) => inTurn(id, () => turnOff(id)),
+    startObstacle: (start) => inTurn(start.bot, () => startObstacle(start)),
+    startAsBot: (start) => inTurn(start.bot, () => startAsBot(start)),
     stopAsBot: (stop, isBeingChanged) => inTurn(stop.bot, () => stopAsBot(stop, isBeingChanged)),
     remove: (id) => inTurn(id, () => remove(id)),
     look,

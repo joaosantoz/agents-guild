@@ -39,6 +39,7 @@ process.stdin.on("data", (keys) => {
   say("working");
   write("user", { content: text });
   if (text.includes("tell bay")) writeFileSync(root + "/answer", spawnSync(root + "/team/bin/guild", ["message", "bay", "from ant"], { encoding: "utf8" }).stdout);
+  if (text.includes("start bay")) spawnSync(root + "/team/bin/guild", ["start", "bay"], { encoding: "utf8" });
   if (text.includes("stop bay")) spawnSync(root + "/team/bin/guild", ["stop", "bay", "--reason", "It works too long"]);
   // It gives the result of a card, but the first message of a "silent" one gets none.
   const result = /^('.*' card result .* done) /m.exec(text);

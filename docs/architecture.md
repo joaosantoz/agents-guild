@@ -755,7 +755,7 @@ A socket path can have 103 bytes. A longer `team.folder` is refused before the d
 
 ### A bot that stops another
 
-A bot with the permission `start and stop bots` runs `guild stop BOT --reason "TEXT"` to turn off another bot of its project. So far the permission only covers stopping.
+A bot with the permission `start and stop bots` runs `guild stop BOT --reason "TEXT"` to turn off another bot of its project. With `guild start BOT` it [turns one on again](#a-bot-that-turns-another-on).
 
 Only a request with the token and the origin of the page gives this permission, `POST /api/board/bots/:id/operator`, and the page has no button for it yet. No command gives it. `manage the board` and `start cards` don't include it. It stays through a restart and an update, a restored copy opens without it, and a bot that is being removed can't receive it.
 
@@ -767,12 +767,34 @@ While [the model of the bot changes](#model-of-a-bot), a stop can't close the te
 
 - **The reason is required** and has up to 500 characters. Only the user reads it, as plain text. The bots with a message waiting for the stopped one are told once who stopped it, without the reason.
 - **`bot.off_by` has the stop that turned the bot off.** The state of the bot then brings who stopped it, when and why, and the Inbox has an `off` line. The column is cleared when the bot is turned on, when the user turns it off, also if it was already off, when the app turns it off and when its removal starts.
-- **`GET /api/team/bots/:id/orders` gives the last 5 stops of a bot.** They stay when one of the two bots is removed, with the last name that it had.
-- **`lastOrder`, in `GET /api/board/bots/:id/permissions`, is the last bot that this one turned off,** with its name of now, or null.
+- **`GET /api/team/bots/:id/orders` gives the last 5 starts and stops of a bot by others.** They stay when one of the two bots is removed, with the last name that it had.
+- **`lastOrder`, in `GET /api/board/bots/:id/permissions`, is the last bot that this one turned on or off,** with its name of now, or null.
 - **`POST /api/team/bots/:id/keep-off` puts the choice of the user in the place of the stop.** Only the page sends it, with the number of the stop that it showed. One transaction reads that the bot is still off because of that stop. If the bot was turned on or stopped again, or the app turned it off, the answer is 409 and nothing changes. The second of two equal requests succeeds too.
 - **The `off` line of the Inbox says how many cards, messages and rooms wait for a bot that another stopped.** It counts the deliveries of its queue in the state `waiting`. Those of a card count as the card, and those of a room as the room. A message in doubt doesn't count.
 
 There is no limit on how many bots a bot can stop, because a stop may be an emergency. As for every command, a program of the same user can [speak as another bot](#how-a-bot-writes-to-another): the permission prevents mistakes, and doesn't hold a program that lies.
+
+### A bot that turns another on
+
+`guild start BOT` needs the same permission. Why the bot is off decides if another one can turn it on:
+
+| Why it is off | Who can turn it on |
+| --- | --- |
+| Another bot stopped it | The bot that stopped it, or the user |
+| Its terminal opened too often and didn't stay open | Any bot with the permission, or the user |
+| The user turned it off, or chose to keep it off | The user |
+| Its terminal was closed, and the app can't tell by whom | The user |
+| Its conversation wasn't chosen or didn't open | The user |
+| It didn't open again after a limit of the plan | The user |
+| No terminal of it ever opened | The user, who hasn't seen it open yet |
+
+The server first looks for what prevents the opening, as when the user turns a bot on. Then one transaction reads the permission, the two bots, the reason in the table and the limits again, saves the start in `bot_order` and begins the session. If something changed meanwhile, no terminal opens. The bot opens with the agent, the model, the folder and the last conversation that it had, and the messages that wait go to it. A pause of the team doesn't hold the start, but it holds those messages.
+
+- **Bots can start the same bot 3 times in 1 hour, and one bot can start others 20 times in 24 hours.** The count comes from `bot_order`, so a restart of the server doesn't clear it. The refusal says when another start fits.
+- **Everything that turns one bot on or off goes through one line for each bot.** Of two starts at once, one opens the terminal and the other hears that the bot is on or being opened. A stop that arrives during the opening closes that terminal.
+- **A refused start leaves a waiting [change of model](#model-of-a-bot) as it was.** The refusals of the table and the limits come before the model is asked. If the start is refused after that, the change goes back to waiting, because the user chose it.
+- **The command waits up to 20 s to say how the bot is.** If the program opened with a question, such as whether to trust the folder, the answer says that the bot waits for the user. The app never answers that question.
+- **`guild bots` says who stopped a bot, why the app turned one off, and which one waits for the user.** The reason of a stop isn't there, because only the user reads it.
 
 ### How the app answers a permission
 

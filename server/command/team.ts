@@ -71,6 +71,7 @@ const doubts: Readonly<Record<CommandAction["kind"], string>> = {
   removeEpic: epicDoubt,
   putInEpic: cardDoubt,
   startCard: `The card may have been started. Before you start it again, run: ${guild} board show CARD`,
+  startBot: `The bot may have been started. To know, run: ${guild} bots`,
   stopBot: `The bot may have been stopped. To know, run: ${guild} bots`,
   giveResult: "The result may have been saved. It is safe to run the same command again.",
   readUsage: "Try again.",

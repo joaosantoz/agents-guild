@@ -36,7 +36,7 @@ export type LiveBot = Pick<Bot, "id" | "project" | "name" | "agent" | "folder" |
 
 export type LeftOver = { readonly address: string; readonly createdAtMilliseconds: number };
 
-export type LiveTeam = Pick<ModelChanges, "turnOn" | "turnOff" | "stopAsBot" | "remove"> & Pick<SessionStore, "keepOff" | "ordersOf"> & CategoryStore & {
+export type LiveTeam = Pick<ModelChanges, "turnOn" | "turnOff" | "startAsBot" | "stopAsBot" | "remove"> & Pick<SessionStore, "keepOff" | "ordersOf"> & CategoryStore & {
   readonly offerConversations: Sessions["offerConversations"];
   readonly projects: () => readonly Project[];
   readonly bots: () => readonly LiveBot[];
@@ -143,6 +143,7 @@ export function createLiveTeam({ store, sessionStore, sessions, command, backgro
     }),
     turnOn: (id, choice) => changingBot((bot) => models.turnOn(bot, choice))(id),
     turnOff: changingBot(models.turnOff),
+    startAsBot: (start) => changingBot(() => models.startAsBot(start))(start.bot),
     stopAsBot: (stop) => changingBot(() => models.stopAsBot(stop))(stop.bot),
     keepOff: telling(sessionStore.keepOff),
     ordersOf: sessionStore.ordersOf,

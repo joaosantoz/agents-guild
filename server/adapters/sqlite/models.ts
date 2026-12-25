@@ -151,6 +151,13 @@ export function createModelStore(database: DatabaseSync): ModelStore {
         return change("update bot set (model, effort) = (select model, effort from model_change where id = ?1) where id = (select bot from model_change where id = ?1)", id) > 0;
       }),
 
+    waitAgain: (id, nowMilliseconds) =>
+      inTransaction(database, () => {
+        if (!one("select 1 from model_change where id = ? and state = 'opening' and closes is null and opens is null", id)) return false;
+        goBack(id);
+        return change("update model_change set state = 'waiting', step_ms = ? where id = ?", nowMilliseconds, id) > 0;
+      }),
+
     end: (id, end, nowMilliseconds) =>
       inTransaction(database, () => {
         if (end.kind !== "done") goBack(id);
