@@ -118,7 +118,7 @@ test("the works are saved with the answer in the room, and stay after a restart 
   assert.deepEqual(restored.background.openSessions(), []);
 });
 
-test("a direct message saves no work, and the works of one answer aren't in the next", async (context) => {
+test("the works of a direct answer aren't in the room, and the works of one answer aren't in the next", async (context) => {
   const world = await room(context);
   world.fromUser("go", 1);
   await world.look(1);
@@ -128,5 +128,5 @@ test("a direct message saves no work, and the works of one answer aren't in the 
   await world.asks("@ant");
   await world.answers(1, "Second");
   assert.deepEqual(world.left().toSorted(), [["First", ["b"]], ["Second", []]]);
-  assert.deepEqual(world.rows("select key from left_work").flat(), ["b"]);
+  assert.deepEqual(world.rows("select key from left_work order by key").flat(), ["a", "b"]);
 });

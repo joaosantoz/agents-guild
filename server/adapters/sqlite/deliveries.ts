@@ -149,6 +149,10 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
   const botOf = (delivery: number) => Number(one("select bot from delivery where id = ?", delivery)?.["bot"]);
   const roomOf = (delivery: number) => numberOrNull(one("select room from delivery where id = ?", delivery)?.["room"]);
 
+  // The result of a run comes by its own command, so its later texts are never read.
+  const isOfRun = (delivery: number) => one("select 1 from delivery join message on message.id = delivery.message where delivery.id = ? and message.run is not null", delivery) !== undefined;
+  const saveDirectAnswer = (delivery: number, text: string, nowMilliseconds: number) => insert("insert into message (project, author, author_bot, text, created_ms) select project, 'bot', bot, ?, ? from delivery where id = ?", text, nowMilliseconds, delivery);
+
   function save(before: Delivery, asked: Change, nowMilliseconds: number): SavedChange {
     const room = roomOf(before.id);
     const change = room === null ? asked : rooms.settled(before, asked, room, nowMilliseconds);
@@ -167,7 +171,11 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     if (inRoom) write("update delivery set answer = ? where id = ?", inRoom.message, id);
     if (inRoom?.message) saveLeftWorks(database, { message: inRoom.message, delivery: id, works });
     if (inRoom?.told) tellBots(inRoom.told.bots, inRoom.told.text, nowMilliseconds);
-    if (answer !== null && room === null) write("update delivery set answer = ? where id = ?", insert("insert into message (project, author, author_bot, text, created_ms) select project, 'bot', bot, ?, ? from delivery where id = ?", answer, nowMilliseconds, id), id);
+    if (answer !== null && room === null) {
+      const message = saveDirectAnswer(id, answer, nowMilliseconds);
+      write("update delivery set answer = ? where id = ?", message, id);
+      if (!isOfRun(id)) saveLeftWorks(database, { message, delivery: id, works });
+    }
     if (answer !== null && (room === null || inRoom?.message)) userCalls.save(botOf(id), answer, { delivery: id }, nowMilliseconds);
     if (holds) write("update session set held = ? where id = ? and ended_ms is null", holds, session);
     if (room !== null) rooms.follow(before, change, room);
@@ -325,7 +333,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
   return {
     endRun,
-    laterTexts: createLaterTextStore(database, { rooms, userCalls, rules: rules.later, tellBots }),
+    laterTexts: createLaterTextStore(database, { rooms, userCalls, rules: rules.later, tellBots, saveDirectAnswer }),
     changeAll,
     releasePairsOf,
     tellOff,
@@ -345,7 +353,13 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
         ).map(sentOf),
 
       answersOf: (bot, { from, to }) =>
-        all("select message.id, message.text, delivery.sending_ms, message.created_ms from delivery join message on message.id = delivery.answer where delivery.bot = ? and delivery.room is null and delivery.ended_ms >= ? and delivery.sending_ms <= ? order by delivery.id", bot, from, to)
+        all(
+          `select message.id, message.text, delivery.sending_ms, message.created_ms from delivery join message on message.id = delivery.answer where delivery.bot = ?1 and delivery.room is null and delivery.ended_ms >= ?2 and delivery.sending_ms <= ?3
+          union all select message.id, message.text, first.created_ms, message.created_ms from later_answer join delivery on delivery.id = later_answer.delivery join message on message.id = later_answer.message join message as first on first.id = later_answer.continues
+            where delivery.bot = ?1 and delivery.room is null and message.created_ms >= ?2 and first.created_ms <= ?3
+          order by 1`,
+          bot, from, to,
+        )
           .map((row) => ({ message: Number(row["id"]), text: String(row["text"]), sentAtMilliseconds: Number(row["sending_ms"]), savedAtMilliseconds: Number(row["created_ms"]) })),
 
       quotesOf: (messages) => shownQuotes(database, messages),

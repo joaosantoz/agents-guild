@@ -32,7 +32,7 @@ export function createQuotes(database: DatabaseSync, rules: QuoteRules): Quotes 
   const replyOf = (message: number) => database.prepare("select message.text as reply, quoted.text, quoted.author, bot.name, bot.removed_ms from message join message as quoted on quoted.id = message.quoted left join bot on bot.id = quoted.author_bot where message.id = ?").get(message);
 
   return {
-    isOfConversation: (message, bot) => database.prepare("select 1 from delivery where message = ?1 and bot = ?2 and room is null union all select 1 from delivery where answer = ?1 and bot = ?2 and room is null").get(message, bot) !== undefined,
+    isOfConversation: (message, bot) => database.prepare("select 1 from delivery where message = ?1 and bot = ?2 and room is null union all select 1 from delivery where answer = ?1 and bot = ?2 and room is null union all select 1 from later_answer join delivery on delivery.id = later_answer.delivery where later_answer.message = ?1 and delivery.bot = ?2 and delivery.room is null").get(message, bot) !== undefined,
     isOfRoom: (message, room) => database.prepare("select 1 from message where id = ? and room = ?").get(message, room) !== undefined,
     quoteOf: (message) => {
       const row = replyOf(message);

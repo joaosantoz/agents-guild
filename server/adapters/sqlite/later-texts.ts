@@ -1,6 +1,6 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import type { Work } from "../../core/ports/background.ts";
-import type { LaterTextStore } from "../../core/ports/later-texts.ts";
+import type { LaterText, LaterTextStore } from "../../core/ports/later-texts.ts";
 import type { LaterRules } from "../../core/ports/rooms.ts";
 import type { RoomQueue } from "./room-queue.ts";
 import { inTransaction } from "./rows.ts";
@@ -10,6 +10,7 @@ type Parts = {
   readonly rooms: Pick<RoomQueue, "answer" | "post">;
   readonly userCalls: UserCalls;
   readonly rules: LaterRules;
+  readonly saveDirectAnswer: (delivery: number, text: string, nowMilliseconds: number) => number;
   readonly tellBots: (bots: readonly number[], text: string, nowMilliseconds: number) => void;
 };
 
@@ -20,9 +21,16 @@ export function saveLeftWorks(database: DatabaseSync, { message, delivery, works
 
 export const endAllWaits = (database: DatabaseSync, nowMilliseconds: number): void => void database.prepare("update left_work set done_ms = ? where delivery is not null and done_ms is null").run(nowMilliseconds);
 
-export function createLaterTextStore(database: DatabaseSync, { rooms, userCalls, rules, tellBots }: Parts): LaterTextStore {
+export function createLaterTextStore(database: DatabaseSync, { rooms, userCalls, rules, saveDirectAnswer, tellBots }: Parts): LaterTextStore {
   const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
   const insert = (sql: string, ...values: readonly SQLInputValue[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
+
+  function saveDirect(delivery: number, bot: number, continues: number, { turn, text, works }: LaterText, nowMilliseconds: number): void {
+    const message = text ? saveDirectAnswer(delivery, text, nowMilliseconds) : null;
+    const later = insert("insert into later_answer (delivery, turn, continues, message) values (?, ?, ?, ?)", delivery, turn, continues, message);
+    userCalls.save(bot, text, { delivery, later }, nowMilliseconds);
+    saveLeftWorks(database, { message: message ?? continues, delivery, works });
+  }
 
   return {
     waiting: () =>
@@ -63,6 +71,7 @@ export function createLaterTextStore(database: DatabaseSync, { rooms, userCalls,
         if (!later) return;
         const row = one("select delivery.bot, delivery.room, bot.name, (select count(*) from later_answer where later_answer.delivery = delivery.id and message is not null) as posted from delivery join bot on bot.id = delivery.bot where delivery.id = ?", delivery);
         const [bot, room, before, continues] = [Number(row?.["bot"]), Number(row?.["room"]), Number(row?.["posted"]), Number(continued["id"])];
+        if (row?.["room"] === null) return saveDirect(delivery, bot, continues, later, nowMilliseconds);
         const { message, because, told } = rooms.answer(delivery, room, later.text, nowMilliseconds, { continues, depth: Number(continued["depth"]) + 1, isOnlyChecked: before >= rules.most });
         const saved = insert("insert into later_answer (delivery, turn, continues, message) values (?, ?, ?, ?)", delivery, later.turn, continues, message);
         if (told) tellBots(told.bots, told.text, nowMilliseconds);
