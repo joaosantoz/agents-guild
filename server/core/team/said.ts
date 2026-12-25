@@ -1,12 +1,8 @@
 import type { Answer, News, Written } from "../ports/background.ts";
 import type { QueueStore } from "../ports/deliveries.ts";
+import { inOneLine } from "../ports/one-line.ts";
 import type { Said, SaidMessage, SaidStore } from "../ports/said.ts";
 import { receivedIn } from "./received.ts";
-
-const longest = 200;
-const longestLooked = 4000;
-const hidden = /\p{Bidi_Control}/gu;
-const letters = new Intl.Segmenter("en", { granularity: "grapheme" });
 
 export type SaidView = { readonly lastMessage: SaidMessage | null; readonly unseenAnswer: Answer | null };
 
@@ -22,18 +18,6 @@ export type SaidByBots = {
 export type SaidOptions = { readonly store: SaidStore; readonly sentWith: QueueStore["sentWith"] };
 
 const nothing: Said = { message: null, answer: null, seenAtMilliseconds: 0 };
-
-export function inOneLine(text: string): string {
-  const line = text.trimStart().slice(0, longestLooked).toWellFormed().replaceAll(/[\s\p{Cc}]+/gu, " ").replaceAll(hidden, "").trim();
-  let kept = "";
-  let count = 0;
-  for (const { segment } of letters.segment(line)) {
-    count += [...segment].length;
-    if (count > longest) break;
-    kept += segment;
-  }
-  return kept.trimEnd();
-}
 
 function authorOf(sent: ReturnType<typeof receivedIn>[number]["sent"]): SaidMessage["author"] | null {
   if (!sent) return { kind: "user" };

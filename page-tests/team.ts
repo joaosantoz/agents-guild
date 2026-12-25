@@ -9,7 +9,7 @@ import { test as base, expect, type Page } from "@playwright/test";
 
 export { expect };
 
-async function freePort(): Promise<number> {
+export async function freePort(): Promise<number> {
   const server = createServer().listen(0, "127.0.0.1");
   await once(server, "listening");
   const { port } = server.address() as AddressInfo;
@@ -17,11 +17,26 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-async function startServer(folder: string) {
-  const port = await freePort();
+const isRunning = (pid: number): boolean => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+
+export const programsOf = (folder: string): readonly number[] => readFileSync(`${folder}/programs`, "utf8").split("\n").filter(Boolean).map(Number);
+
+// A program that the server started can go on after it, such as an `hc run`, and write in the folder.
+async function waitForPrograms(folder: string): Promise<void> {
+  await expect.poll(() => programsOf(folder).filter(isRunning), { message: "programs that the server started and are still running", timeout: 10_000 }).toEqual([]);
+}
+
+async function launch(folder: string, port: number) {
   writeFileSync(`${folder}/config.json`, JSON.stringify({ port, hc: `${folder}/hc`, agents: { claude: [`${folder}/claude`] }, team: { folder: `${folder}/team`, user: "zoe" } }));
-  const environment = { PATH: process.env.PATH, HOME: `${folder}/home`, FAKE_HC_FOLDER: folder };
-  const child = spawn(process.execPath, [fileURLToPath(new URL("../server/main.ts", import.meta.url)), `${folder}/config.json`], { env: environment, stdio: ["ignore", "pipe", "pipe"] });
+  const environment = { PATH: process.env.PATH, HOME: `${folder}/home`, FAKE_HC_FOLDER: folder, PROGRAMS_FILE: `${folder}/programs` };
+  const options = ["--import", new URL("fakes/children.ts", import.meta.url).href, fileURLToPath(new URL("../server/main.ts", import.meta.url)), `${folder}/config.json`];
+  const child = spawn(process.execPath, options, { env: environment, stdio: ["ignore", "pipe", "pipe"] });
   const ended = once(child, "exit");
   let log = "";
   child.stderr.on("data", (data) => void (log += data));
@@ -39,11 +54,22 @@ async function startServer(folder: string) {
     child.kill("SIGTERM");
     await ended;
     clearTimeout(timer);
+    writeFileSync(`${folder}/stopped`, "");
+    await waitForPrograms(folder);
   };
-  return { url, stop, log: () => log };
+  return { url, stop, ended, log: () => log };
 }
 
-function teamOf(page: Page, folder: string, url: string) {
+// Another program can take the port between the moment it is chosen and the moment the server opens it.
+export async function startServer(folder: string, choosePort: () => Promise<number> = freePort, attempts = 3): ReturnType<typeof launch> {
+  const port = await choosePort();
+  return launch(folder, port).catch((error: Error) => {
+    if (attempts === 1 || !error.message.includes(`port: ${port} is in use`)) throw error;
+    return startServer(folder, choosePort, attempts - 1);
+  });
+}
+
+export function teamOf(page: Page, folder: string, url: string) {
   const { origin, hash } = new URL(url);
   const headers = { Authorization: `Bearer ${hash.slice("#token=".length)}`, Origin: origin };
   const post = async (path: string, data: object = {}) => {
@@ -104,13 +130,18 @@ function teamOf(page: Page, folder: string, url: string) {
   };
 }
 
+export function makeFolder(): string {
+  const folder = realpathSync(mkdtempSync("/tmp/agents-guild-page-"));
+  mkdirSync(`${folder}/home`);
+  symlinkSync(fileURLToPath(new URL("fakes/hc.ts", import.meta.url)), `${folder}/hc`);
+  return folder;
+}
+
 export type Team = ReturnType<typeof teamOf>;
 
 export const test = base.extend<{ readonly team: Team }>({
   team: async ({ page }, use, testInfo) => {
-    const folder = realpathSync(mkdtempSync("/tmp/agents-guild-page-"));
-    mkdirSync(`${folder}/home`);
-    symlinkSync(fileURLToPath(new URL("fakes/hc.ts", import.meta.url)), `${folder}/hc`);
+    const folder = makeFolder();
     const problems: string[] = [];
     page.on("pageerror", ({ message }) => problems.push(message));
     const server = await startServer(folder);
