@@ -68,14 +68,17 @@ test("the user sees the folder before saving, and the Check has the command exac
 });
 
 test("a new command is a new row, and only over the one that the user saw", async (context) => {
-  const { checks, save, folder, rows, changes, history } = await place(context);
+  const { team, checks, save, ask, folder, rows, changes, history } = await place(context);
   save();
   assert.deepEqual([save({ command: "b" }), save({ command: "b", seen: 9 }), checks.remove(key, 9)], ["checkChanged", "checkChanged", "checkChanged"]);
   assert.deepEqual([rows().length, changes.length], [1, 1]);
   assert.deepEqual([save({ command: "b", seen: 1 }), checks.remove(key, 1), checks.remove(key, 2), checks.remove(key, 2)], ["saved", "checkChanged", "saved", "checkChanged"]);
   assert.deepEqual([checks.open(key)?.check, rows()], [null, [[1, "npm test && npm run lint", folder], [2, "b", folder], [3, null, null]]]);
   assert.deepEqual(history().slice(1), ["You saved the Check: npm test && npm run lint", "You saved the Check: b", "You removed the Check"]);
+  assert.deepEqual(team.board.history(key).slice(1).map(({ previous, value }) => [previous, value]), [[null, "npm test && npm run lint"], ["npm test && npm run lint", "b"], ["b", null]]);
   assert.equal(save(), "saved");
+  ask({ kind: "remove" });
+  assert.deepEqual([checks.remove(key, 4), checks.open(key), rows().length], ["cardNotFound", null, 4]);
 });
 
 test("the database never changes a saved Check", async (context) => {
@@ -164,7 +167,7 @@ test("no bot moves a card with a Check to Done, also with manage the board, and 
 });
 
 test("the Check has its place in the history, although the clock goes back", async (context) => {
-  const { board, save, ask, history } = await place(context);
+  const { board, save, ask, history, path } = await place(context);
   board.changeEpic(user, 1, { kind: "create", name: "Invoices" });
   board.putInEpic(user, key, 1);
   save();
@@ -172,6 +175,7 @@ test("the Check has its place in the history, although the clock goes back", asy
   save({ command: "b", seen: 1 });
   ask({ kind: "edit", title: "Other" });
   assert.deepEqual(history().slice(1), ["You put it in the epic Invoices", "You saved the Check: npm test && npm run lint", "You took it out of the epic Invoices", "You saved the Check: b", 'You changed the title from "Example" to "Other"']);
+  assert.deepEqual(rowsIn(path, "select step from card_epic_change union all select step from card_check order by step").flat(), [1, 2, 3, 4]);
 });
 
 test("a bot reads the Check and its folder, and its command to the board can't write one", async (context) => {

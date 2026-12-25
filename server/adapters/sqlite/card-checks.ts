@@ -24,8 +24,7 @@ export function createCheckStore(database: DatabaseSync): CheckStore {
       inTransaction(database, () => {
         const card = database.prepare("select id from card where project = ? and number = ? and removed_ms is null").get(project, number)?.["id"];
         if (typeof card !== "number") return "cardNotFound";
-        const present = checkOf(database, card)?.id ?? null;
-        if (present !== seen || (check === null && present === null)) return "checkChanged";
+        if ((checkOf(database, card)?.id ?? null) !== seen) return "checkChanged";
         database
           .prepare(
             `insert into card_check (card, project, command, folder, folder_identity, team, team_folder, after_change, step, created_ms)
