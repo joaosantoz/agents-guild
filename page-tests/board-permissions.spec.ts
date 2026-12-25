@@ -48,6 +48,41 @@ test("a permission is given only after the question, by the keyboard too, and ta
   await expect(box(page, "Start cards")).not.toBeChecked();
 });
 
+test("a question that has just closed opens again with the next key", async ({ page, team }) => {
+  await openProfile(page, team);
+  await expect(box(page, "Start cards")).toBeEnabled();
+  // The browser says that a dialog closed after it gives the focus back. Here it says so only after the next key.
+  await page.evaluate(() => {
+    // A dialog that already left the page still hears its own late event.
+    const { showModal } = HTMLDialogElement.prototype;
+    HTMLDialogElement.prototype.showModal = function show() {
+      this.addEventListener("close", (event) => {
+        if (!event.isTrusted) return;
+        event.stopImmediatePropagation();
+        document.addEventListener("change", () => setTimeout(() => {
+          this.dispatchEvent(new Event("close"));
+          document.body.dataset.lateCloses = String(Number(document.body.dataset.lateCloses ?? 0) + 1);
+        }), { once: true });
+      }, { capture: true });
+      showModal.call(this);
+    };
+  });
+  const question = page.getByRole("dialog", { name: "Let maple start cards?" });
+  await box(page, "Start cards").focus();
+  await page.keyboard.press("Space");
+  for (const [index, key] of ["Enter", "Escape"].entries()) {
+    await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await page.keyboard.press(key);
+    await expect(question).toHaveCount(0);
+    await expect(box(page, "Start cards")).toBeFocused();
+    await page.waitForTimeout(50);
+    await page.keyboard.press("Space");
+    await expect(page.locator("body")).toHaveAttribute("data-late-closes", String(index + 1));
+    await expect(question).toBeVisible();
+  }
+  await expect(box(page, "Start cards")).not.toBeChecked();
+});
+
 test("a change whose answer was lost is read again before the page says anything", async ({ page, team }) => {
   await openProfile(page, team);
   await expect(box(page, "Start cards")).toBeEnabled();

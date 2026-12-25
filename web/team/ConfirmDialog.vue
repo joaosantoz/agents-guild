@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, useTemplateRef } from "vue";
+import { closeAtOnce } from "./close-at-once.ts";
 import type { AskedWork } from "./background.ts";
 import type { OpenCards } from "./open-cards.ts";
 import WorkList from "./WorkList.vue";
@@ -12,7 +13,7 @@ onMounted(() => dialog.value?.showModal());
 </script>
 
 <template>
-  <dialog ref="dialog" aria-labelledby="confirm-title" @close="emit('close')">
+  <dialog ref="dialog" aria-labelledby="confirm-title" @cancel.prevent="closeAtOnce(dialog)" @close="emit('close')">
     <h2 id="confirm-title">{{ title }}</h2>
     <p v-if="refusal" class="problem" role="alert">{{ refusal }}</p>
     <p v-if="warning" class="problem">{{ warning }}</p>
@@ -37,7 +38,7 @@ onMounted(() => dialog.value?.showModal());
     <p v-if="openCards?.kind === 'notKnown'" class="details">It isn't known if it has open work on cards.</p>
     <p v-if="work?.kind === 'notKnown'" class="details">It isn't known if it has work in the background.</p>
     <div class="actions">
-      <button type="button" autofocus @click="dialog?.close()">{{ back ?? "Cancel" }}</button>
+      <button type="button" autofocus @click="closeAtOnce(dialog)">{{ back ?? "Cancel" }}</button>
       <button type="button" class="danger" :disabled="isSending" @click="emit('confirm')">{{ action }}</button>
     </div>
   </dialog>
