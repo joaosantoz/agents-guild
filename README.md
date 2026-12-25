@@ -138,6 +138,15 @@ Work in the background ends with the terminal. The page lists it before the chan
 
 `Undo` returns to the model and effort of before, by the same rules. It isn't there when the app doesn't know the earlier model or doesn't have it in its list. Droid and Devin don't tell their model, so the page can't change it.
 
+### What a bot can do on the board
+
+Every bot reads the [board](#board) of its project, creates cards and changes its own. In the profile of a bot, you can also allow two things. Only you can give them, and the page asks you to confirm first.
+
+- `Manage the board`: the bot approves the ideas of other bots and changes any card of the project.
+- `Start cards`: the bot starts approved cards by itself. Each start spends tokens and runs the Check that you confirmed. The bot can have 8 open cards that it started and make 20 starts in 24 hours, and the profile shows how many it used. After 3 failures in a row, only you can start that card.
+
+To take `Start cards` back, unmark it. The cards that this bot started and that still wait are cancelled, and the ones that run go on.
+
 ## Projects
 
 With two or more projects, each one has a heading in the list, which you can fold. A folded heading says how many rows it has, how many lines of the Inbox wait for you there, and if something is new.
@@ -220,7 +229,7 @@ The same happens after a direct message: the later text is in the conversation o
 
 In a server with a team, the `Board` button shows the cards of the [project](#projects) that you chose, in four columns: Backlog, To do, Doing and Done. Each card shows its title, bot and priority. An approved card also shows who approved it, and says so if it changed after that. Done shows the 20 cards that got there last, and `Show more` loads older ones.
 
-Open a card to read, edit, comment on, move, approve or remove it, or to fix it in its place. Its history says who did what. Below the columns you choose which bots have `manage the board`. Only you can give it, and the page asks you to confirm first. The history of a card says when it entered or left an epic.
+Open a card to read, edit, comment on, move, approve or remove it, or to fix it in its place. Its history says who did what. It also says which bot started a run, if you didn't. The history of a card says when it entered or left an epic.
 
 Drag a card to another column, or onto a card to put it above that one. With the keyboard, the arrows go from card to card and Alt with an arrow moves the card. An open card has the `Column` list and the `Move up` and `Move down` buttons. Done has no order of its own, because it shows the newest first.
 

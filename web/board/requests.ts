@@ -1,4 +1,4 @@
-import type { BoardListAnswer, CardAnswer, CardDetailsView, CardLabelsAnswer, EpicAnswer, NewEpicRequest, RenameEpicRequest } from "../../contract/board.ts";
+import type { BoardListAnswer, BotPermissionsAnswer, CardAnswer, CardDetailsView, CardLabelsAnswer, EpicAnswer, NewEpicRequest, RenameEpicRequest, StarterChangedAnswer } from "../../contract/board.ts";
 import type { CheckAnswer } from "../../contract/checks.ts";
 import type { ErrorAnswer } from "../../contract/requests.ts";
 import type { Ask } from "../connection.ts";
@@ -37,6 +37,8 @@ export function boardRequests(ask: Ask) {
     createEpic: (project: number, body: NewEpicRequest) => request<EpicAnswer>(ask, `${project}/epics`, body),
     renameEpic: (project: number, epic: number, body: RenameEpicRequest) => request<EpicAnswer>(ask, `${project}/epics/${epic}/rename`, body),
     removeEpic: (project: number, epic: number) => request<null>(ask, `${project}/epics/${epic}/remove`, {}),
+    permissions: (bot: number) => request<BotPermissionsAnswer>(ask, `bots/${bot}/permissions`),
+    setStarter: (project: number, bot: number, isStarter: boolean) => request<StarterChangedAnswer>(ask, `bots/${bot}/starter`, { project, isStarter }),
     setManager: (project: number, bot: number, isManager: boolean) => request<null>(ask, `bots/${bot}/manager`, { project, isManager }),
   };
 }

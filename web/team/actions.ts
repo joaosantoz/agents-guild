@@ -3,6 +3,7 @@ import type { OpenDelivery } from "../../contract/queue.ts";
 import type { RestoredLineView } from "../../contract/restores.ts";
 import type { BotView, LeftOverTerminal, OldTerminalView, TeamView } from "../../contract/team.ts";
 import type { AgentRow } from "../agents/rows.ts";
+import { removalNote } from "../board/permissions.ts";
 import { boardRequests } from "../board/requests.ts";
 import type { Ask } from "../connection.ts";
 import { lastChoice } from "../last-choice.ts";
@@ -25,6 +26,7 @@ export type TeamActions = {
   readonly question: Readonly<ShallowRef<Question | null>>;
   readonly work: Readonly<ShallowRef<AskedWork | null>>;
   readonly openCards: Readonly<ShallowRef<OpenCards | null>>;
+  readonly startsNote: Readonly<Ref<string | null>>;
   readonly isSending: Readonly<Ref<boolean>>;
   readonly refusalOf: (key: string) => Refusal | null;
   readonly send: (key: string, request: () => Promise<Sent<null>>) => Promise<void>;
@@ -47,6 +49,7 @@ export function provideTeamActions({ ask, team, rows, areAgentsLive }: Around): 
   const question = shallowRef<Question | null>(null);
   const work = shallowRef<AskedWork | null>(null);
   const openCards = shallowRef<OpenCards | null>(null);
+  const startsNote = ref<string | null>(null);
   const isSending = ref(false);
   const refused = shallowRef<Refused | null>(null);
 
@@ -64,6 +67,7 @@ export function provideTeamActions({ ask, team, rows, areAgentsLive }: Around): 
     refused.value = null;
     question.value = next;
     openCards.value = null;
+    startsNote.value = null;
     // It stays as it was when the question opened, so the buttons never move under the mouse.
     work.value = next.kind === "turnOff" || next.kind === "remove" ? askedWork(next.bot, areAgentsLive(), Date.now()) : null;
   }
@@ -72,10 +76,12 @@ export function provideTeamActions({ ask, team, rows, areAgentsLive }: Around): 
   async function askToRemove(bot: BotView): Promise<void> {
     const prefix = team()?.projects.find(({ id }) => id === bot.project)?.cardPrefix ?? "";
     const isLast = lastChoice.hold();
-    const cards = await openCardsOf(boardRequests(ask).list, bot, prefix);
+    const requests = boardRequests(ask);
+    const [cards, permissions] = await Promise.all([openCardsOf(requests.list, bot, prefix), requests.permissions(bot.id)]);
     if (question.value || !isLast()) return;
     show({ kind: "remove", bot });
     openCards.value = cards;
+    startsNote.value = removalNote(permissions);
   }
 
   watch(() => refused.value && stillRefused(refused.value, openTerminals(rows(), team()?.bots ?? []), areAgentsLive()), (still) => {
@@ -86,6 +92,7 @@ export function provideTeamActions({ ask, team, rows, areAgentsLive }: Around): 
     question,
     work,
     openCards,
+    startsNote,
     isSending,
     refusalOf: (name) => (refused.value?.key === name ? refused.value.refusal : null),
     send,
