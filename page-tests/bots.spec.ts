@@ -145,7 +145,9 @@ test("the pictures of a bot move together, and stop in a terminal, in a hidden t
   }, { timeout: 15_000 }).toBeGreaterThan(2);
   expect(await painted()).toBe(before);
 
+  // The page hears a change a little after it is asked. No picture moves once it has, and the eyes are in their still place by then.
   const isStill = async () => {
+    await expect(page.locator(".picture.isMoving")).toHaveCount(0);
     const first = await eyes(inRow(page, "maple"));
     await page.waitForTimeout(1800);
     expect(await eyes(inRow(page, "maple"))).toBe(first);
