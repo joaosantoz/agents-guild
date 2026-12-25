@@ -721,41 +721,21 @@ button[aria-pressed="true"] {
   white-space: nowrap;
 }
 
+/* One line always, so that the terminal keeps its size. The state is cut first, then the other terminal, and then the name. */
 .terminal header .details {
-  flex: 1 0 150px;
+  flex: 1 100000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.terminal header:has(.next) .details {
-  flex: 1 0 max-content;
-}
-
-@container terminal (max-width: 560px) {
-  .terminal header:has(.next) {
-    display: grid;
-    grid-template-columns: minmax(0, auto) minmax(max-content, 1fr) auto;
-  }
-
-  .terminal .next {
-    grid-row: 2;
-    grid-column: 1 / -1;
-    justify-self: start;
-  }
-}
-
-/* The name, the state and the buttons don't fit in one line here. */
-@container terminal (max-width: 320px) {
-  .terminal header:has(.next) {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .terminal header:has(.next) .details {
-    grid-row: 2;
-    grid-column: 1 / -1;
-  }
-
-  .terminal .next {
-    grid-row: 3;
-  }
+.terminal header > .next {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The library of the terminal gives its own element the class "terminal" too. */
@@ -2355,6 +2335,11 @@ button.cap {
   color: var(--text);
 }
 
+/* The box of a question or of a problem says enough. */
+.blank:has(~ .needs) {
+  display: none;
+}
+
 .blank.first {
   margin: auto;
 }
@@ -2778,10 +2763,32 @@ button.cap {
 }
 
 .terminal .layouts {
-  flex: 0 20 auto;
+  flex: 0 1 auto;
   min-width: 0;
 }
 
 .terminal .layouts > .cut {
   flex: 0 1 200px;
+}
+
+@media (max-width: 760px) {
+  .grid.of-2 {
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container terminal (max-width: 320px) {
+  .terminal header {
+    gap: 4px;
+  }
+
+  .terminal header > h3 {
+    flex: 0 1 auto;
+    max-width: none;
+  }
+
+  .terminal .layouts > .cut {
+    display: none;
+  }
 }

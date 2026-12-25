@@ -69,7 +69,7 @@ onUnmounted(() => release());
   <article class="terminal">
     <header>
       <h3 :title="title">{{ title }}</h3>
-      <p role="status" class="details">{{ texts[status] }}</p>
+      <p role="status" class="details" :title="texts[status]">{{ texts[status] }}</p>
       <button v-if="status === 'detached'" type="button" @click="link?.reconnect()">Reconnect</button>
       <button v-if="status === 'finished' && next" type="button" class="next" :aria-label="`Go to new terminal of ${next.bot}`" @click="$emit('goOn', next.terminal)">Go to new terminal</button>
       <slot />
