@@ -1,7 +1,10 @@
 name: Real hc
 
-# A trial, started by hand. No pull request depends on it, and only one runs at a time.
+# These checks aren't required: the job "all" of Checks doesn't wait for them.
 on:
+  pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       system:
@@ -13,14 +16,35 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: real-hc
-
 jobs:
+  choose:
+    name: whether the tests with the real hc run
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      needed: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.changes.outputs.needed }}
+      system: ${{ inputs.system || (github.event_name == 'push' && 'macos' || 'linux') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.15.1"
+      - id: changes
+        run: node scripts/real-hc.ts needed >> "$GITHUB_OUTPUT"
+
   real-hc:
-    name: real hc, ${{ inputs.system }}
-    runs-on: ${{ inputs.system == 'macos' && 'macos-latest' || 'ubuntu-latest' }}
+    name: real hc on ${{ needs.choose.outputs.system }} (not required)
+    needs: choose
+    if: needs.choose.outputs.needed == 'true'
+    runs-on: ${{ needs.choose.outputs.system == 'macos' && 'macos-latest' || 'ubuntu-latest' }}
     timeout-minutes: 20
+    # GitHub runs few macOS jobs at once, so these tests take one of them at most.
+    concurrency:
+      group: real-hc-${{ github.event_name == 'pull_request' && github.ref || needs.choose.outputs.system }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,8 +56,8 @@ jobs:
       - name: Install hc
         env:
           VERSION: "0.1.23"
-          TARGET: ${{ inputs.system == 'macos' && 'macos-aarch64' || 'linux-x86_64' }}
-          SHA256: ${{ inputs.system == 'macos' && '42627cb9328d181b80aaa82f64e4f404fd7df12f9f8c723269d7208d5ea76d09' || 'c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d' }}
+          TARGET: ${{ needs.choose.outputs.system == 'macos' && 'macos-aarch64' || 'linux-x86_64' }}
+          SHA256: ${{ needs.choose.outputs.system == 'macos' && '42627cb9328d181b80aaa82f64e4f404fd7df12f9f8c723269d7208d5ea76d09' || 'c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d' }}
         run: |
           mkdir "$RUNNER_TEMP/hc"
           cd "$RUNNER_TEMP/hc"
@@ -50,5 +74,4 @@ jobs:
         run: |
           export HOME="$RUNNER_TEMP/home"
           mkdir "$HOME"
-          # Node counts a file without any of these tests as one that passed, so only the files that have them are chosen.
-          node --test --test-name-pattern='^real hc' $(grep -lE '^ *(test\(.|\{ name: ")real hc' tests/*.test.ts)
+          node scripts/real-hc.ts run

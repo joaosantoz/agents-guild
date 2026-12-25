@@ -155,7 +155,7 @@ server/
     claude/  lines/  sqlite/            (after version 1)
     files/  ps/  checks/                (after version 1)
 development/ the command npm run dev
-scripts/     the commands npm run changed and npm run proof, and the check of a workspace
+scripts/     the commands npm run changed and npm run proof, the run of the tests with the real hc on GitHub, and the check of a workspace
 web/
   agents/  terminals/  tasks/  workspaces/  bots/
   team/  board/  conversation/  notes/  inbox/  rooms/  search/  projects/  (after version 1)
