@@ -1165,6 +1165,15 @@ dialog.opened {
   background: var(--text);
 }
 
+/* The limits go below the name of the agent when the two don't fit side by side. */
+.usage .row {
+  flex-wrap: wrap;
+}
+
+.usage .what {
+  flex: 1 0 auto;
+}
+
 .limits {
   flex: 0 1 580px;
   min-width: 0;
@@ -2195,6 +2204,10 @@ button.cap {
   color: var(--quiet);
   font-size: 12px;
   opacity: 0;
+}
+
+.entry .link {
+  min-height: 24px;
 }
 
 .hour .link {

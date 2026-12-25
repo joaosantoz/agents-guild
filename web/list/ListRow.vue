@@ -32,7 +32,7 @@ const ofRoom = computed(() => members.split(" ").filter(Boolean).map(Number));
     <RoomPicture v-else :members="ofRoom" :size="38" :is-new="mark === 'new'" />
     <span class="words" :class="{ hidden: isClosed }">
       <span class="first"><span class="name">{{ name }}</span><span v-if="state" class="hidden">, {{ state }}</span><span v-if="right" class="right"><span aria-hidden="true">{{ right }}</span></span></span>
-      <span class="second"><Icon v-if="icon" :name="icon" /><span class="cut" :aria-hidden="text.toLowerCase() === state ? 'true' : undefined">{{ text }}</span><span v-if="rightSpoken" class="hidden">, {{ rightSpoken }}</span></span>
+      <span class="second"><Icon v-if="icon" :name="icon" /><span class="cut" :title="text" :aria-hidden="text.toLowerCase() === state ? 'true' : undefined">{{ text }}</span><span v-if="rightSpoken" class="hidden">, {{ rightSpoken }}</span></span>
     </span>
   </button>
 </template>
