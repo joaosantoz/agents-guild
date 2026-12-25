@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { realpathSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { BackgroundStore } from "../../core/ports/background.ts";
@@ -123,6 +123,11 @@ function nameTeam(database: DatabaseSync): void {
   database.prepare("insert into team (only_row, id) select 1, ? where not exists (select 1 from team)").run(randomUUID());
 }
 
+function identityOf(folder: string): string {
+  const path = realpathSync.native(folder);
+  return `${statSync(path, { bigint: true }).ino} ${path}`;
+}
+
 const saveFolder = (database: DatabaseSync, folder: string) => void database.prepare("update team set folder = ?1 where folder is not ?1").run(folder);
 
 function startCopy(database: DatabaseSync, folder: string, nowMilliseconds: number): void {
@@ -150,7 +155,7 @@ async function openOwned(folder: string, now: () => number, migrations: readonly
   try {
     await migrateAll(database, version, migrations, copies, now());
     nameTeam(database);
-    startCopy(database, realpathSync.native(folder), now());
+    startCopy(database, identityOf(folder), now());
     return { database, copies };
   } catch (error) {
     database.close();

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { copyFileSync, mkdirSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
@@ -87,6 +87,8 @@ test("a request to close is refused for the terminal of another bot, one that ch
   assert.deepEqual(terminals.closed, ["t1"]);
 });
 
+const identityOf = (folder: string) => `${statSync(folder).ino} ${folder}`;
+
 async function teamIn(context: TestContext) {
   const root = temporaryFolder(context);
   const open = async (name: string, now = 5) => {
@@ -119,9 +121,17 @@ test("a copy opened in another folder, or made before the folder was saved, has 
   putBack(join(root, "other"), join(root, "first"));
   const other = await open("other");
   assert.deepEqual(other.oldTeams, []);
-  assert.deepEqual(rowsIn(join(root, "other", "team.db"), "select folder from team"), [[join(root, "other")]]);
+  assert.deepEqual(rowsIn(join(root, "other", "team.db"), "select folder from team"), [[identityOf(join(root, "other"))]]);
   putBack(join(root, "first"));
   writeIn(join(root, "first", "team.db"), "update team set folder = null");
   assert.deepEqual((await open("first")).oldTeams, []);
-  assert.deepEqual(rowsIn(join(root, "first", "team.db"), "select folder from team"), [[join(root, "first")]]);
+  assert.deepEqual(rowsIn(join(root, "first", "team.db"), "select folder from team"), [[identityOf(join(root, "first"))]]);
+});
+
+test("a folder moved away with its server, and a new one with the same path, aren't the same folder", async (context) => {
+  const { root, open } = await teamIn(context);
+  renameSync(join(root, "first"), join(root, "moved"));
+  mkdirSync(join(root, "first"), { mode: 0o700 });
+  putBack(join(root, "first"), join(root, "moved"));
+  assert.deepEqual((await open("first")).oldTeams, []);
 });

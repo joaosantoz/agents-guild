@@ -1236,14 +1236,16 @@ A terminal is the old one of a bot only when all of these are true:
 - It was opened in the folder of the bot, and created before the copy was restored.
 - The copy came back to the folder of data where it was made.
 
-The last rule protects a team that still runs. If someone opens a copy in another folder while the first server is on, the terminals have the labels of the copy but are in use. In the same folder, the lock of `owner.db` allows only one server. The server compares the folder of the copy with its own, both as real paths, and only then writes its own in `team`. A copy made before this column existed has no folder, so its old terminals aren't known.
+The last rule protects a team that still runs. If someone opens a copy in another folder while the first server is on, the terminals have the labels of the copy but are in use. In the same folder, the lock of `owner.db` allows only one server. The server compares the folder of the copy with its own, by the real path and the inode, and only then writes its own in `team`. A folder that was moved away while its server runs, and another one with the same path, have different inodes. A copy made before this column existed has no folder, so its old terminals aren't known.
 
 The server never closes an old terminal by itself. `POST /api/team/bots/ID/close-old-terminal` has the address and the creation of the terminal that the user saw. The server reads that terminal again, repeats the rules above, and refuses with `not_old_terminal` if one of them fails. After the close, a bot that was on opens again, and one that was off stays off.
 
 These old terminals aren't known either:
 
-- The ones of a bot created after the copy, because the restored team doesn't have that bot.
+- The ones of a bot created after the copy, because the restored team doesn't have that bot. If the user creates a bot again in that folder and it gets the same number, the terminal is known as its old one.
 - The ones opened between two restores of the same copy, because that copy has only the id of its own team.
+
+The server can't see one case: the old `team.db`, or a copy of the whole folder made by hand, opened by a second server in another folder. That server uses the same terminals, so the user has to turn it off before restoring a copy here.
 
 A terminal that isn't known still stops the bot, as any agent in its folder does.
 
