@@ -43,6 +43,8 @@ export function authorName({ author }: Pick<RoomMessageView, "author">): string 
   return author.kind === "user" ? "You" : "The app";
 }
 
+export const detailsOf = (message: Pick<RoomMessageView, "author" | "isContinuation">, time: string): string => [authorName(message), time, ...(message.isContinuation ? ["Continues its earlier answer"] : [])].join(" · ");
+
 export function turnLine(turn: RoomTurnView, nameOf: NameOf): string {
   const name = nameOf(turn.bot);
   if (turn.kind === "answering") return `${name} is answering.`;
