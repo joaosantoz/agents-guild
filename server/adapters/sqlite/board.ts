@@ -7,7 +7,7 @@ import type { CheckRunStore } from "../../core/ports/check-runs.ts";
 import type { Deliveries } from "./deliveries.ts";
 import { checkOf } from "./card-checks.ts";
 import { waitedCardReader } from "./card-waits.ts";
-import { checkRows, lastCheckOf, runningCheck, saveCheckRun, saveEnd } from "./check-runs.ts";
+import { checkRows, lastCheckOf, runningCheck, saveCheckRun, saveEnd, worktreeBase, worktreeOf } from "./check-runs.ts";
 import { joinedHistory, placeInHistory } from "./history.ts";
 import { inTransaction } from "./rows.ts";
 import { askUser, cancelReminders, endQuestion, hasWaitingResult, openResult, questionOf, resultViewOf, saveEnding, type SavedResult, saveResult, silentRuns, waitingResults } from "./results.ts";
@@ -426,7 +426,7 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: 
         if (earlier) return earlier["run"] === id ? { kind: "answered", card: card(key) } : { kind: "requestReused" };
         const open = openRunOf(database, saved.card);
         const cardPrefix = String(one("select card_prefix from project where id = ?", key.project)?.["card_prefix"]);
-        const decision = decide({ run: { id, bot: saved.bot, needsUser: open?.id === id && open.needsUser && open.check === null }, question: questionOf(database, id), hasNewResult: hasWaitingResult(database, id), key: `${cardPrefix}-${key.number}`, presenceOf: presenceIn(key.project) });
+        const decision = decide({ run: { id, bot: saved.bot, allowsWorktree: one(`select 1 from card_run where id = ? and ${worktreeBase} is not null`, id) !== undefined, needsUser: open?.id === id && open.needsUser && open.check === null }, question: questionOf(database, id), hasNewResult: hasWaitingResult(database, id), key: `${cardPrefix}-${key.number}`, presenceOf: presenceIn(key.project) });
         if (!isAnswerToSend(decision)) return decision;
         endQuestion(database, id);
         saveRunMessage(database, { run: id, part: "answer", text: decision.text, request }, nowMilliseconds);
@@ -435,13 +435,14 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: 
 
     beginCheck: (id, decide, nowMilliseconds) =>
       inTransaction(database, () => {
-        const row = one("select check_run.saved_check, check_run.run, check_run.card, card_run.bot from check_run join card_run on card_run.id = check_run.run where check_run.id = ? and check_run.state = 'waiting'", id);
+        const row = one("select check_run.saved_check, check_run.run, check_run.card, card_run.bot, card_result.worktree, card_result.worktree_identity from check_run join card_run on card_run.id = check_run.run join card_result on card_result.id = check_run.result where check_run.id = ? and check_run.state = 'waiting'", id);
         if (!row) return null;
         const check = required(checkOf(database, Number(row["saved_check"]), "id"), "check_run");
-        const reason = decide({ check, hasCheck: checkOf(database, Number(row["card"])) !== null, botFolder: String(folderOf(row["bot"])) });
+        const worktree = worktreeOf(row);
+        const reason = decide({ check, hasCheck: checkOf(database, Number(row["card"])) !== null, botFolder: String(folderOf(row["bot"])), worktree });
         if (!reason) {
           run("update check_run set state = 'running', started_ms = ?, version = version + 1 where id = ?", nowMilliseconds, id);
-          return check;
+          return { command: check.command, folder: worktree?.folder ?? check.folder, folderIdentity: worktree?.identity ?? check.folderIdentity };
         }
         saveEnd(database, id, { state: "did not run", ending: reason }, { output: "", wasReturned: false, by: "app" }, nowMilliseconds);
         askUser(database, Number(row["run"]), null, nowMilliseconds);
@@ -484,9 +485,9 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun }: 
         const row = rowOf(key);
         if (!row) return { kind: "cardNotFound" };
         const view = viewOf(row, { kind: "user" });
-        const decision = decide({ card: view.card, run: view.run, check: checkOf(database, Number(row["id"])), botFolder: folderOf(row["bot"]) });
+        const last = one("select check_run.run, check_run.result, card_result.worktree is not null as is_worktree from check_run join card_result on card_result.id = check_run.result where check_run.card = ? order by check_run.id desc limit 1", Number(row["id"]));
+        const decision = decide({ card: view.card, run: view.run, check: checkOf(database, Number(row["id"])), botFolder: folderOf(row["bot"]), isInWorktree: last?.["is_worktree"] === 1 });
         if (!isRunAgain(decision)) return decision;
-        const last = one("select run, result from check_run where card = ? order by id desc limit 1", Number(row["id"]));
         endQuestion(database, Number(last?.["run"]));
         saveCheckRun(database, { run: Number(last?.["run"]), check: decision.check, result: Number(last?.["result"]), isByUser: true }, nowMilliseconds);
         return { kind: "asked", card: card(key) };

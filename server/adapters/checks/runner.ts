@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { realpathSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CheckEnd, CheckProcess, CheckResult, CheckRunner } from "../../core/ports/checks.ts";
 import { createEnding, oursIn } from "./ending.ts";
@@ -51,6 +52,7 @@ export function createCheckRunner({ environment, limitMilliseconds = longestChec
     path: clean["PATH"] ?? "",
     limitMilliseconds,
     identityOf,
+    isRepository: (folder) => existsSync(join(folder, ".git")),
     isAlive,
 
     run: ({ command, folder, folderIdentity }, save) => {

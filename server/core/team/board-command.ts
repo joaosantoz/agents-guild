@@ -29,7 +29,7 @@ type ShownChange = Omit<CardChange, "id" | "source" | "author"> & { readonly aut
 type ShownLine = Pick<Card, "version" | "title" | "place" | "priority"> & { readonly key: string; readonly bot: string | null; readonly type: CardKind | null; readonly epic: string | null };
 
 type ShownCard = ShownLine & Pick<Card, "details" | "doneWhen" | "isFixed"> & {
-  readonly check: { readonly command: string; readonly folder: string } | null;
+  readonly check: { readonly command: string; readonly folder: string; readonly allowsWorktree: boolean } | null;
   readonly createdBy: string;
   readonly ideaOf: string;
   readonly approval: { readonly author: string; readonly createdAtMilliseconds: number; readonly changedSince: readonly ShownChange[] } | null;
@@ -149,7 +149,7 @@ export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" |
         ...lineOf(card),
         details,
         doneWhen,
-        check: check && { command: check.command, folder: check.folder },
+        check: check && { command: check.command, folder: check.folder, allowsWorktree: check.allowsWorktree },
         isFixed,
         createdBy: createdBy === null ? "user" : nameOf(createdBy),
         ideaOf: ideaOf === null ? "user" : nameOf(ideaOf),

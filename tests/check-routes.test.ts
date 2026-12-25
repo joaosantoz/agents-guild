@@ -33,7 +33,7 @@ async function serverWithCheck(context: TestContext, command: string) {
   await send("board/1/cards/1/move", { version: 1, place: "doing", before: null });
   const { place } = (await send("board/1/cards/1/check")).body;
   const folderIdentity = place?.kind === "folder" ? place.identity : assert.fail("no folder");
-  assert.equal(await codeOf("board/1/cards/1/check/save", { command, folderIdentity, seen: null, isTeamDataConfirmed: false }), "200");
+  assert.equal(await codeOf("board/1/cards/1/check/save", { command, folderIdentity, seen: null, isTeamDataConfirmed: false, allowsWorktree: false }), "200");
   const says = async () => {
     writeIn(path, `insert into session (id, bot, opened_ms, ended_ms) values (90, 1, 1, 1);
       insert into card_run (id, card, project, bot, card_version, started_ms, check_at_start) values (7, 1, 1, 1, 1, 1, 1);

@@ -282,9 +282,9 @@ test("real Claude Code: a bot runs the command of a result exactly as each text 
   const team = inShell(path);
   const texts = [
     runText({ team, key: "ONE-1", run: 1, card: { title: "Example", details: "", doneWhen: "" }, history: [], nameOf: String }) ?? "",
-    reminderText({ team, key: "ONE-1", run: 2 }),
-    answerText({ team, key: "ONE-1", run: 3, question: "Which?", answer: "The first" }),
-    failedCheckText({ team, key: "ONE-1", run: 4, how: { state: "failed", ending: "exit code", code: 1 }, command: "npm test", folder: "/x", output: "", failures: 1, mostFailures: 4 }),
+    reminderText({ team, key: "ONE-1", run: 2, allowsWorktree: false }),
+    answerText({ team, key: "ONE-1", run: 3, question: "Which?", answer: "The first", allowsWorktree: false }),
+    failedCheckText({ team, key: "ONE-1", run: 4, how: { state: "failed", ending: "exit code", code: 1 }, command: "npm test", folder: "/x", isWorktree: false, allowsWorktree: false, output: "", failures: 1, mostFailures: 4 }),
   ];
   assert.deepEqual(await sessions.turnOn(1), { kind: "turnedOn" });
   const ran = () => (existsSync(`${path}.ran`) ? readFileSync(`${path}.ran`, "utf8").trim().split("\n") : []);

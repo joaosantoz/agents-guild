@@ -1,8 +1,9 @@
 import type { CardKey } from "../ports/board.ts";
-import type { BeginView, CheckEffect, CheckInLine, CheckRunStore, EndedCheckView, HowItEnded, NotRunReason, RunAgainView } from "../ports/check-runs.ts";
+import type { BeginView, CheckEffect, CheckInLine, CheckRunStore, EndedCheckView, HowItEnded, NotRunReason, RunAgainView, WaitingCheck } from "../ports/check-runs.ts";
 import type { CheckEnd, CheckResult, CheckRunner, RunningCheck } from "../ports/checks.ts";
 import { areNested } from "../ports/folders.ts";
 import { type CardRefusal, movedToDone } from "./board.ts";
+import type { CheckWorktrees } from "./check-worktrees.ts";
 import { stateOfCheck } from "./card-checks.ts";
 import { outputOfCheck } from "./check-output.ts";
 import { failedCheckText } from "./run-text.ts";
@@ -16,17 +17,21 @@ type Taken = Pick<CheckInLine, "card" | "folder">;
 export const isInTheWay = (check: Taken) => (other: Taken): boolean => other.card === check.card || areNested(other.folder, check.folder);
 
 // One that can't begin keeps its folder, so a later one in the same folder doesn't pass it.
-export function nextChecks({ waiting, running, old }: { readonly waiting: readonly CheckInLine[]; readonly running: readonly Taken[]; readonly old: readonly Taken[] }): readonly CheckInLine[] {
+export function nextChecks<Waiting extends CheckInLine>({ waiting, running, old }: { readonly waiting: readonly Waiting[]; readonly running: readonly Taken[]; readonly old: readonly Taken[] }): readonly Waiting[] {
   const free = waiting.filter((check, index) => ![...running, ...old, ...waiting.slice(0, index)].some(isInTheWay(check)));
   return free.slice(0, Math.max(0, mostChecks - running.length));
 }
 
-export function reasonNotToBegin({ check, hasCheck }: BeginView, identity: string | null): NotRunReason | null {
+// `present` is the folder of the worktree now. It is confirmed only if git says that it is the same one of the result.
+export function reasonNotToBegin({ check, hasCheck, worktree }: BeginView, identity: string | null, present: { readonly identity: string | null; readonly isConfirmed: boolean }): NotRunReason | null {
   if (!hasCheck) return "check removed";
   const state = stateOfCheck(check, identity);
   if (state === "notConfirmed") return "check not confirmed";
   if (identity === null) return "folder not found";
-  return state === "ready" ? null : "folder changed";
+  if (state !== "ready") return "folder changed";
+  if (worktree === null) return null;
+  if (present.identity === null) return "folder not found";
+  return present.isConfirmed ? null : "folder changed";
 }
 
 function howOf(end: CheckEnd): HowItEnded {
@@ -39,26 +44,28 @@ function howOf(end: CheckEnd): HowItEnded {
 }
 
 // All that the end of a command does is decided here, in the transaction that saves it.
-export function effectOfCheck({ end, output }: Pick<CheckResult, "end" | "output">, { key, run, card, command, folder, result, isByUser, earlierFailures }: EndedCheckView, team: string): CheckEffect {
+export function effectOfCheck({ end, output }: Pick<CheckResult, "end" | "output">, { key, run, card, command, folder, isWorktree, allowsWorktree, result, isByUser, earlierFailures }: EndedCheckView, team: string): CheckEffect {
   const how = howOf(end);
   if (how.state === "passed") return { how, next: { kind: "end", end: { state: "done", text: result, by: "bot" }, write: movedToDone(card) } };
   const failures = earlierFailures + 1;
   if (how.state !== "failed" || isByUser || failures >= mostFailures) return { how, next: { kind: "ask" } };
-  return { how, next: { kind: "return", text: failedCheckText({ team, key, run, how, command, folder, output, failures, mostFailures }) } };
+  return { how, next: { kind: "return", text: failedCheckText({ team, key, run, how, command, folder, isWorktree, allowsWorktree, output, failures, mostFailures }) } };
 }
 
-export type RunAgainRefusal = Extract<CardRefusal, { readonly kind: "stale" }> | { readonly kind: "checkNotPending" | "checkChanged" | "checkNotConfirmed" };
+export type RunAgainRefusal = Extract<CardRefusal, { readonly kind: "stale" }> | { readonly kind: "checkNotPending" | "checkChanged" | "checkNotConfirmed" | "worktreeNotAllowed" };
 
-export function decideRunAgain({ card, run, check }: RunAgainView, asked: { readonly version: number; readonly check: number }, identity: string | null): { readonly kind: "runAgain"; readonly check: number } | RunAgainRefusal {
+export function decideRunAgain({ card, run, check, isInWorktree }: RunAgainView, asked: { readonly version: number; readonly check: number }, identity: string | null): { readonly kind: "runAgain"; readonly check: number } | RunAgainRefusal {
   if (card.version !== asked.version) return { kind: "stale", card };
   if (run?.check !== "needs user") return { kind: "checkNotPending" };
   if (check?.id !== asked.check) return { kind: "checkChanged" };
+  if (isInWorktree && !check.allowsWorktree) return { kind: "worktreeNotAllowed" };
   return stateOfCheck(check, identity) === "ready" ? { kind: "runAgain", check: check.id } : { kind: "checkNotConfirmed" };
 }
 
 export type CheckRunsOptions = {
   readonly store: CheckRunStore;
   readonly runner: CheckRunner;
+  readonly worktrees: Pick<CheckWorktrees, "find">;
   readonly team: string;
   readonly now: () => number;
   readonly after: (milliseconds: number, run: () => void) => () => void;
@@ -68,8 +75,10 @@ export type CheckRunsOptions = {
 
 export type CheckRuns = ReturnType<typeof createCheckRuns>;
 
-export function createCheckRuns({ store, runner, team, now, after, onChange, onError }: CheckRunsOptions) {
+export function createCheckRuns({ store, runner, team, worktrees, now, after, onChange, onError }: CheckRunsOptions) {
   const running = new Map<number, Taken & { readonly check: RunningCheck; readonly settled: Promise<void> }>();
+  // Their worktree is being looked at. The row still waits, so a stop of the user or of the server changes nothing else.
+  const looking = new Map<number, Taken & { readonly settled: Promise<void> }>();
   let isStopped = false;
   let cancel: (() => void) | null = null;
 
@@ -81,8 +90,32 @@ export function createCheckRuns({ store, runner, team, now, after, onChange, onE
     onChange();
   }
 
-  function begin({ id, card }: CheckInLine): void {
-    const check = store.beginCheck(id, (view) => reasonNotToBegin(view, identityOf(view.botFolder)), now());
+  async function isSameWorktree({ base, worktree }: WaitingCheck): Promise<boolean> {
+    if (worktree === null) return false;
+    const found = await worktrees.find(base, worktree.folder);
+    return found.kind === "worktree" && found.identity === worktree.identity;
+  }
+
+  async function beginInWorktree(waiting: WaitingCheck): Promise<void> {
+    try {
+      const isConfirmed = await isSameWorktree(waiting);
+      looking.delete(waiting.id);
+      if (isStopped) return;
+      begin(waiting, isConfirmed);
+      look();
+    } catch (error) {
+      looking.delete(waiting.id);
+      onError(error);
+    }
+  }
+
+  function prepare(waiting: WaitingCheck): void {
+    if (waiting.worktree === null) return begin(waiting, false);
+    looking.set(waiting.id, { card: waiting.card, folder: waiting.folder, settled: beginInWorktree(waiting) });
+  }
+
+  function begin({ id, card }: CheckInLine, isConfirmed: boolean): void {
+    const check = store.beginCheck(id, (view) => reasonNotToBegin(view, identityOf(view.botFolder), { identity: identityOf(view.worktree?.folder ?? null), isConfirmed }), now());
     onChange();
     if (!check) return;
     let hasProcess = false;
@@ -122,7 +155,7 @@ export function createCheckRuns({ store, runner, team, now, after, onChange, onE
     // The server that ran it stopped, or the end couldn't be saved.
     open.filter((id) => !running.has(id)).forEach((id) => end(id, { end: { kind: "cut" }, output: "", left: null }));
     const waiting = store.waitingChecks();
-    if (waiting.length) nextChecks({ waiting, running: [...running.values()], old: oldProcessesFor(waiting) }).forEach(begin);
+    if (waiting.length) nextChecks({ waiting, running: [...running.values(), ...looking.values()], old: oldProcessesFor(waiting) }).forEach(prepare);
     return waiting.length > 0 || running.size > 0;
   }
 
@@ -147,7 +180,7 @@ export function createCheckRuns({ store, runner, team, now, after, onChange, onE
       cancel?.();
       const all = [...running.values()];
       all.forEach(({ check }) => check.stop());
-      await Promise.all(all.map(({ settled }) => settled));
+      await Promise.all([...all, ...looking.values()].map(({ settled }) => settled));
     },
 
     runAgain: (key: CardKey, asked: { readonly version: number; readonly check: number }) => {

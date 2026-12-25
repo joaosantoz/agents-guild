@@ -584,6 +584,36 @@ test("a Check is saved with the keyboard, runs when the bot says that the card i
   await expect(check.getByRole("button", { name: "Add a Check…" })).toBeFocused();
 });
 
+test("a worktree is offered only for a repository, and the page says where the Check may run", async ({ page, team }) => {
+  const project = await team.project("website", "WEB");
+  await team.bot(project, "maple");
+  await team.card(project, "Paint the lighthouse");
+  await team.open();
+  await page.getByRole("button", { name: "Board" }).click();
+  await page.getByRole("button", { name: /Paint the lighthouse/ }).click();
+  const card = page.getByRole("dialog", { name: "Card WEB-1" });
+  const check = card.getByRole("region", { name: "Check", exact: true });
+  await card.getByRole("combobox", { name: "Bot" }).selectOption("maple");
+  await check.getByRole("button", { name: "Add a Check…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Check of WEB-1" });
+  await dialog.getByLabel("Command", { exact: true }).fill("test -d .");
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Save Check" }).click();
+  await expect(check).toContainText("Work in a worktree isn't checked.");
+  mkdirSync(`${team.folder}/maple/.git`);
+  await page.reload();
+  await page.getByRole("button", { name: "Board" }).click();
+  await page.getByRole("button", { name: /Paint the lighthouse/ }).click();
+  await check.getByRole("button", { name: "Change…" }).click();
+  const box = dialog.getByRole("checkbox", { name: "Also in a worktree of this repository" });
+  await expect(box).not.toBeChecked();
+  await box.check();
+  await dialog.getByRole("button", { name: "Save Check" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(check).toContainText("or in the worktree that maple gives with its result.");
+  await expect(card.getByRole("region", { name: "Work" })).toContainText("or in the worktree that maple gives with its result.");
+});
+
 test("a Check that changed while its dialog was open is shown before it is replaced, and the new one runs", async ({ page, team }) => {
   const project = await team.project("website", "WEB");
   const maple = await team.bot(project, "maple");

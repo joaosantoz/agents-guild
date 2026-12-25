@@ -1,5 +1,6 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import { type EndedCheckView, type HowItEnded, type LastCheck, notRunReasons, type SavedCheckRun } from "../../core/ports/check-runs.ts";
+import type { WorktreePlace } from "../../core/ports/check-worktrees.ts";
 import type { OpenRun } from "../../core/ports/runs.ts";
 import { placeInHistory } from "./history.ts";
 
@@ -14,6 +15,13 @@ export const checkOfRun = "(select case when check_run.ended_ms is null then 'op
 // From the result until the Check passes, or until its failure leaves the queue of the bot.
 export const isInCheck = `(${checkOfRun} is not null or exists (select 1 from message join delivery on delivery.message = message.id where message.id = (select max(id) from message where run = card_run.id and run_part = 'check')
   and delivery.state = 'waiting' and not exists (select 1 from mark where mark.delivery in (select id from delivery as sent where sent.message = message.id) and mark.refused_ms is null)))`;
+
+// The folder of the Check that the card had at the start, if the user allowed a worktree for it.
+export const worktreeBase = "(select folder from card_check where card_check.id = card_run.check_at_start and card_check.allows_worktree = 1)";
+
+const placed = "coalesce(card_result.worktree, card_check.folder) as folder, card_result.worktree is not null as is_worktree";
+
+export const worktreeOf = (row: Row | undefined): WorktreePlace | null => (typeof row?.["worktree"] === "string" ? { folder: row["worktree"], identity: String(row["worktree_identity"]) } : null);
 
 export const checkStateOf = (value: SQLOutputValue | undefined): OpenRun["check"] => (value === "open" || value === "needs user" ? value : null);
 
@@ -50,8 +58,8 @@ const failures = "(select count(*) from check_run as other where other.run = che
 export function runningCheck(database: DatabaseSync, id: number): (Omit<EndedCheckView, "card"> & { readonly card: number }) | null {
   const row = database
     .prepare(
-      `select check_run.run, check_run.card, check_run.is_by_user, card.number, project.card_prefix, card_check.command, card_check.folder, card_result.text, ${failures} as failures
-      from check_run join card on card.id = check_run.card join project on project.id = card.project join card_check on card_check.id = check_run.saved_check join card_result on card_result.id = check_run.result
+      `select check_run.run, check_run.card, check_run.is_by_user, card.number, project.card_prefix, card_check.command, ${placed}, ${worktreeBase} is not null as allows_worktree, card_result.text, ${failures} as failures
+      from check_run join card_run on card_run.id = check_run.run join card on card.id = check_run.card join project on project.id = card.project join card_check on card_check.id = check_run.saved_check join card_result on card_result.id = check_run.result
       where check_run.id = ? and check_run.state = 'running'`,
     )
     .get(id);
@@ -62,6 +70,8 @@ export function runningCheck(database: DatabaseSync, id: number): (Omit<EndedChe
     card: Number(row["card"]),
     command: String(row["command"]),
     folder: String(row["folder"]),
+    isWorktree: row["is_worktree"] === 1,
+    allowsWorktree: row["allows_worktree"] === 1,
     result: String(row["text"]),
     isByUser: row["is_by_user"] === 1,
     earlierFailures: Number(row["failures"]),
@@ -70,7 +80,7 @@ export function runningCheck(database: DatabaseSync, id: number): (Omit<EndedChe
 
 export function checkRunReader(database: DatabaseSync): (id: number) => SavedCheckRun | null {
   const query = database.prepare(
-    `select check_run.*, card_check.command, card_check.folder, card_result.text, ${failures} + (check_run.state = 'failed') as failures
+    `select check_run.*, card_check.command, ${placed}, card_result.text, ${failures} + (check_run.state = 'failed') as failures
     from check_run join card_check on card_check.id = check_run.saved_check join card_result on card_result.id = check_run.result where check_run.id = ?`,
   );
   return (id) => {
@@ -85,6 +95,7 @@ function savedCheckRunOf(row: Row): SavedCheckRun {
     check: Number(row["saved_check"]),
     command: String(row["command"]),
     folder: String(row["folder"]),
+    isWorktree: row["is_worktree"] === 1,
     how: row["ended_ms"] === null ? null : howItEnded(row),
     result: String(row["text"]),
     isByUser: row["is_by_user"] === 1,
@@ -101,21 +112,21 @@ function savedCheckRunOf(row: Row): SavedCheckRun {
 export function lastCheckOf(database: DatabaseSync, card: number): LastCheck | null {
   const row = database
     .prepare(
-      `select check_run.*, card_check.command, card_result.text, card_run.bot from check_run join card_run on card_run.id = check_run.run join card_check on card_check.id = check_run.saved_check join card_result on card_result.id = check_run.result
+      `select check_run.*, card_check.command, ${placed}, card_result.text, card_run.bot from check_run join card_run on card_run.id = check_run.run join card_check on card_check.id = check_run.saved_check join card_result on card_result.id = check_run.result
       where check_run.id = (select max(id) from check_run where run = (select max(id) from card_run where card = ?)) and check_run.ended_ms is not null and check_run.was_returned = 0 and check_run.state <> 'passed'`,
     )
     .get(card);
-  return row ? { how: howItEnded(row), command: String(row["command"]), output: String(row["output"]), result: String(row["text"]), bot: Number(row["bot"]) } : null;
+  return row ? { how: howItEnded(row), command: String(row["command"]), folder: String(row["folder"]), isWorktree: row["is_worktree"] === 1, output: String(row["output"]), result: String(row["text"]), bot: Number(row["bot"]) } : null;
 }
 
 const lineOf = (row: Row) => ({ id: Number(row["id"]), card: Number(row["card"]), folder: String(row["folder"]) });
 
 export function checkRows(database: DatabaseSync) {
   const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
-  const joined = "select check_run.*, card_check.folder from check_run join card_check on card_check.id = check_run.saved_check";
+  const joined = `select check_run.*, ${placed}, card_check.folder as base, card_result.worktree, card_result.worktree_identity from check_run join card_check on card_check.id = check_run.saved_check join card_result on card_result.id = check_run.result`;
 
   return {
-    waitingChecks: () => all(`${joined} where check_run.state = 'waiting' order by check_run.id`).map(lineOf),
+    waitingChecks: () => all(`${joined} where check_run.state = 'waiting' order by check_run.id`).map((row) => ({ ...lineOf(row), base: String(row["base"]), worktree: worktreeOf(row) })),
     runningChecks: () => all("select id from check_run where state = 'running' order by id").map(({ id }) => Number(id)),
     oldProcesses: () =>
       all(`${joined} where check_run.ended_ms is not null and process_number is not null and is_process_gone = 0 order by check_run.id`).map((row) => ({ ...lineOf(row), process: { number: Number(row["process_number"]), startedAt: String(row["process_start"]) } })),

@@ -40,7 +40,7 @@ export function decideStart(view: StartView, { version, lastLine, check, missing
     ...(approval.kind === "write" ? approval.changes : []),
   ];
   const toRead = said.map((change) => ({ ...change, source: "change", id: 0, author: { kind: "user" }, reason: null, createdAtMilliseconds: 0 }) as const);
-  const text = runText({ team, key: `${cardPrefix}-${card.number}`, run: nextRun, card, history: [...history, ...toRead], nameOf, needsLastComment: missing !== null, lastCheck: view.lastCheck });
+  const text = runText({ team, key: `${cardPrefix}-${card.number}`, run: nextRun, card, history: [...history, ...toRead], nameOf, needsLastComment: missing !== null, lastCheck: view.lastCheck, allowsWorktree: view.check?.allowsWorktree ?? false });
   if (text === null) return { kind: "cardTooLong" };
   const write = written(card, changes, {
     card: waits ? valuesOf(card) : { ...valuesOf(card), place: "doing", isFixed: false },

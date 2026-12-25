@@ -230,12 +230,14 @@ The command runs in the folder of the bot each time that the bot says that the c
 - **It failed:** the bot receives the end of the output and goes on working. At the fourth failure the card stops and waits for you, in the [Inbox](#inbox) too.
 - **It was interrupted, you stopped it, or it couldn't begin:** the card waits for you, because the app doesn't know the result.
 
-When the card waits for you, `Run the Check again` runs the command that is saved now, without the bot, and `Try again` sends the card to the bot once more.
+If the folder of the bot is the top of a Git repository, you can check `Also in a worktree of this repository` when you save. The bot then says with its result which worktree has the work, and the command runs there. A bot that doesn't say one is checked in its own folder, so look at the folder that the card shows, also when the Check passed. If the worktree is gone when the command is about to run, the card waits for you.
+
+When the card waits for you, `Run the Check again` runs the command that is saved now, without the bot and in the same folder or worktree, and `Try again` sends the card to the bot once more.
 
 Read these before you save one:
 
 - The command runs files that bots can change, with your access to this computer, and asks nothing.
-- It looks only at the folder of the bot. What a bot does in a worktree isn't checked.
+- It looks only at the folder of the bot, unless you check `Also in a worktree of this repository`.
 - The end of the output is saved in the app and goes to the bot, also if it shows a password or a key.
 
 If you put back a copy of the team, or the folder of the bot changes, the page asks you to read and confirm the command again. Until then the card can't start.

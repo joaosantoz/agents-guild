@@ -6,7 +6,7 @@ import { elapsedText } from "../agents/rows.ts";
 import { lineOf, type WorkLine } from "../team/background.ts";
 import { timeText, waitText } from "../team/queue-text.ts";
 import { botText } from "../team/text.ts";
-import { type NextCheck, lineText as checkLine } from "./check-text.ts";
+import { placeText, type NextCheck, lineText as checkLine } from "./check-text.ts";
 
 export type Step = "Start" | "Try again" | "Send back";
 export type WorkTone = "stopped" | "waits" | "done" | "working" | "needsYou" | "error" | "review" | "result";
@@ -139,13 +139,27 @@ function checkSeenIn(work: CardWork | null): number | null {
   return work?.kind === "checkCut" || work?.kind === "checkStopped" ? work.check.check : null;
 }
 
+function worktreeSeenIn(work: CardWork | null): string | null {
+  if (work?.kind === "checkDidNotRun") return work.worktree;
+  if (work?.kind === "checkFailed") return work.last.isWorktree ? work.last.folder : null;
+  return (work?.kind === "checkCut" || work?.kind === "checkStopped") && work.check.isWorktree ? work.check.folder : null;
+}
+
+// Running the Check again goes back to the place of the last result.
+function nextPlace({ folder, allowsWorktree }: Extract<NextCheck, { readonly kind: "ready" }>, work: CardWork | null, name: string): string {
+  const worktree = worktreeSeenIn(work);
+  if (worktree !== null && !allowsWorktree) return `${name} worked in the worktree ${worktree}, and this Check doesn't allow one. Allow it in the Check, or send the card back.`;
+  if (worktree !== null) return placeText({ folder: worktree, isWorktree: true });
+  return allowsWorktree && !isCheckPending(work) ? `In ${folder}, or in the worktree that ${name} gives with its result.` : placeText({ folder, isWorktree: false });
+}
+
 // The command that runs next, unless the section already shows it as the one that didn't pass.
-export function nextCommand(next: NextCheck, work: CardWork | null, name: string): { readonly text: string; readonly command: string; readonly folder: string } | null {
+export function nextCommand(next: NextCheck, work: CardWork | null, name: string): { readonly text: string; readonly command: string; readonly place: string } | null {
   if (next.kind !== "ready" || checkSeenIn(work) === next.id) return null;
   return {
     text: isCheckPending(work) ? "Run the Check again uses the command that is saved now:" : `When ${name} says that it is done, this command runs:`,
     command: next.command,
-    folder: next.folder,
+    place: nextPlace(next, work, name),
   };
 }
 

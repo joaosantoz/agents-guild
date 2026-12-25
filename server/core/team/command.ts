@@ -7,6 +7,7 @@ import type { BotMessage, Store } from "../ports/store.ts";
 import type { Session, Terminals } from "../ports/terminals.ts";
 import { type BoardAction, type BoardAnswer, createBoardCommand } from "./board-command.ts";
 import { createBoard } from "./board.ts";
+import type { CheckWorktrees } from "./check-worktrees.ts";
 import { createResultCommand, type ResultAction, type ResultAnswer } from "./result-command.ts";
 import type { createResults } from "./run-results.ts";
 import { createNoteCommand, type NoteAction, type NoteAnswer } from "./notes.ts";
@@ -41,6 +42,7 @@ export type CommandParts = {
   readonly board: BoardStore;
   readonly notes: NoteStore;
   readonly results: Pick<ReturnType<typeof createResults>, "give">;
+  readonly worktrees: Pick<CheckWorktrees, "find">;
   readonly rooms: Pick<RoomStore, "roomsOf" | "writeAsBot">;
   // The command as a bot runs it, with its path in quotes.
   readonly team: string;
@@ -55,9 +57,9 @@ const refused = (reason: string): Answer => ({ kind: "refused", reason });
 const notABot = refused("This command works only in the terminal of a bot of this team that is on.");
 const unknownCaller = refused("The server couldn't find out which bot is calling. Nothing was saved. Try again.");
 
-export function createTeamCommand({ store, sessions, terminals, processes, board, notes, rooms, results, team, now, queue }: CommandParts): TeamCommand {
+export function createTeamCommand({ store, sessions, terminals, processes, board, notes, rooms, results, team, worktrees, now, queue }: CommandParts): TeamCommand {
   const onBoard = createBoardCommand(board, createBoard(board, now));
-  const onResult = createResultCommand(board, results);
+  const onResult = createResultCommand(board, results, worktrees);
   const onNotes = createNoteCommand(notes, now, team);
   const inRooms = createRoomCommand(rooms, now, team);
 
@@ -102,12 +104,12 @@ export function createTeamCommand({ store, sessions, terminals, processes, board
     return cancelled.bots.length ? cancelled : refused(`Message ${message} no longer waits, so it can't be cancelled.`);
   }
 
-  function answerTo(session: number, action: Action): Answer {
+  async function answerTo(session: number, action: Action): Promise<Answer> {
     if (action.kind === "bots") return { kind: "bots", bots: store.botsBeside(session).map(({ name, agent, description, isOn }) => ({ name, agent, description, isOn })) };
     if (action.kind === "list") return { kind: "messages", messages: store.messagesOf(session, listed).map((message) => ({ ...message, deliveries: withReasons(message.id, message.deliveries) })) };
     if (action.kind === "cancel") return cancel(session, action.message);
     if (action.kind === "listNotes" || action.kind === "addNote" || action.kind === "removeNote") return onNotes(session, action) ?? notABot;
-    if (action.kind === "giveResult") return onResult(session, action) ?? notABot;
+    if (action.kind === "giveResult") return (await onResult(session, action)) ?? notABot;
     if (action.kind === "listRooms" || action.kind === "writeInRoom") return inRooms(session, action) ?? notABot;
     return action.kind === "message" ? send(session, action.to, action.text) : (onBoard(session, action) ?? notABot);
   }
