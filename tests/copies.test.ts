@@ -4,6 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSyn
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test, { type TestContext } from "node:test";
+import { setImmediate as nextTurn } from "node:timers";
 import { setImmediate, setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { copyDaily } from "../server/adapters/sqlite/copies.ts";
@@ -217,6 +218,8 @@ test("each problem is told once, and again only after it was solved", () => {
 test("the server checks every minute, tells a failure once, and stops", async () => {
   let time = new Date(2026, 11, 24, 23, 50).getTime();
   let canceled = 0;
+  let changes = 0;
+  const shown: unknown[] = [];
   const checks: (() => void)[] = [];
   const asked: string[] = [];
   const told: string[] = [];
@@ -230,7 +233,8 @@ test("the server checks every minute, tells a failure once, and stops", async ()
     checks.push(run);
     return () => void (canceled += 1);
   };
-  const following = followDailyCopy({ copy, now: () => time, after, tell: (notice) => void told.push(JSON.stringify(notice)) });
+  const following = followDailyCopy({ copy, lastGoodCopy: (today) => `before ${today}`, now: () => time, after, tell: (notice) => void told.push(JSON.stringify(notice)), onChange: () => (changes += 1, void shown.push(following.failed())) });
+  assert.equal(following.failed(), null);
   await setImmediate();
   for (let minute = 0; minute < 90; minute += 1) {
     time += 60_000;
@@ -240,12 +244,51 @@ test("the server checks every minute, tells a failure once, and stops", async ()
   assert.deepEqual(asked, ["2026-12-24", "2026-12-25", "2026-12-25"]);
   assert.deepEqual(told, ['{"kind":"copyFailed","reason":"failure 1"}']);
   assert.equal(checks.length, 91);
+  assert.deepEqual(shown, [{ reason: "failure 1", lastGoodDay: "before 2026-12-24" }, { reason: "failure 2", lastGoodDay: "before 2026-12-25" }, null]);
+  assert.equal(changes, 3);
   following.stop();
   assert.equal(canceled, 1);
 });
 
+test("a failure that also hides the old copies gives the day of the last one that this server made", async () => {
+  let time = new Date(2026, 11, 24).getTime();
+  const checks: (() => void)[] = [];
+  const following = followDailyCopy({ copy: async (day) => (checks.length === 0 ? { kind: "made", keptOldCopiesBecause: null } : assert.fail(`no permission on ${day}`)), lastGoodCopy: () => assert.fail("no permission"), now: () => time, after: (_milliseconds, run) => (checks.push(run), () => undefined), tell: () => undefined, onChange: () => undefined });
+  await setImmediate();
+  time = new Date(2026, 11, 25).getTime();
+  checks.at(-1)?.();
+  await setImmediate();
+  assert.deepEqual(following.failed(), { reason: "no permission on 2026-12-25", lastGoodDay: "2026-12-24" });
+});
+
+test("the last good copy is the newest of this team that opens, and never one after today", async (context) => {
+  const { store, copies, path } = await place(context);
+  assert.equal(store.lastGoodCopy("2026-12-09"), null);
+  for (const day of days(1, 4)) await store.copyDaily(day);
+  assert.deepEqual(["2026-12-09", "2026-12-04", "2026-12-03"].map(store.lastGoodCopy), ["2026-12-04", "2026-12-04", "2026-12-03"]);
+  writeFileSync(join(copies, nameOf("2026-12-04")), "damaged");
+  writeIn(join(copies, nameOf("2026-12-03")), "update team set id = 'other'");
+  assert.equal(store.lastGoodCopy("2026-12-09"), "2026-12-02");
+  writeIn(path, "update team set id = 'new'");
+  assert.equal(store.lastGoodCopy("2026-12-09"), null);
+});
+
+test("the server goes on between the readings of two old copies", async (context) => {
+  const { store, copies } = await place(context);
+  for (const day of days(1, 7)) await store.copyDaily(day);
+  let turns = 0;
+  const countTurns = () => {
+    if (existsSync(join(copies, nameOf("2026-12-08")))) turns += 1;
+    counting = nextTurn(countTurns);
+  };
+  let counting = nextTurn(countTurns);
+  await store.copyDaily("2026-12-08");
+  clearImmediate(counting);
+  assert.ok(turns >= 7, String(turns));
+});
+
 test("a server that stops in the middle of a copy doesn't check again", async () => {
-  const following = followDailyCopy({ copy: async () => ({ kind: "alreadyMade" }), now: () => 1, after: () => assert.fail("it waits for another check"), tell: () => assert.fail("it tells") });
+  const following = followDailyCopy({ copy: async () => ({ kind: "alreadyMade" }), lastGoodCopy: () => assert.fail("nothing failed"), now: () => 1, after: () => assert.fail("it waits for another check"), tell: () => assert.fail("it tells"), onChange: () => assert.fail("nothing changed") });
   following.stop();
   await setImmediate();
 });

@@ -251,7 +251,7 @@ Each message shows the calls it made. A turn that failed has a `Call again` butt
 
 A bot can also write in its rooms by itself, with `guild room write` in its terminal. It calls the bots whose `@name` it writes, and only you can call `@everyone`. A message without a name wakes nobody: each bot reads it the next time that it is called in the room. These calls count in the same limit. If the app can't tell which message began the turn of the bot, such as when you type in its terminal, the message enters the room without calling anyone, and you can make the call with the button.
 
-A bot learns this command from the `AGENTS.md` that the app writes when it creates the bot. The app never changes an `AGENTS.md` that was already in the folder. If the file doesn't have the command, the app gives its path to the bot when it opens, and a conversation from before receives it once, with the first message from the app. If your command in the configuration already has `--append-system-prompt`, `--append-system-prompt-file` or `--system-prompt-snapshot`, the app adds nothing, and you have to write the path in the file.
+A bot learns this command from the `AGENTS.md` that the app writes when it creates the bot. The app never changes an `AGENTS.md` that was already in the folder. If the file doesn't have the command, the app gives its path to the bot when it opens, and a conversation from before receives it once, with the first message from the app. If your command in the configuration already has `--append-system-prompt`, `--append-system-prompt-file` or `--system-prompt-snapshot`, the app adds nothing. The profile of the bot then shows the text to put in the file.
 
 The command was called `team` before. In a folder from then, the old file sends nothing and says the new name, and a bot that you turn off and on again receives the new path. If you let your bots run the old path without asking, allow the new one, `bin/guild`.
 
@@ -397,7 +397,7 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
 | `coder` | address of Coder and command of its CLI | the app doesn't use Coder |
 | `agents` | command that starts each agent. The app knows Claude Code, Devin and Droid, by the name `claude`, `devin` or `droid`, or by the program of the command. So `"claude-small": ["claude", "--model", "sonnet"]` works too. For a new task, the prompt goes in as the last argument. Claude Code works only in a team, not in "New task" | required, with at least one |
 | `repositories` | where each repository is on the computer that runs the task, the folder for its worktrees and the branch where a task starts | no repositories |
-| `team` | folder of the database of the team. The server creates it and makes one copy a day in it. It refuses a folder that other users can open. Its path has at most 93 bytes. The page then shows the team, where you create its projects and bots and turn the bots on and off. Under each bot are its open messages, with the reason why each one waits. You can write to a bot, cancel a message, send one again when the app doesn't know if it arrived, pause and continue the team, and say that the message box of a bot is empty. After you put back a copy, the page lists the messages that it cancelled, and you can send each one again. The server types the messages of the team in the terminals of its bots, one turn at a time. A team that already had messages waiting starts paused. `user` is your name in the team, and you can leave it out. When a bot writes `@` and this name in an answer or in a comment on a card, the server saves that paragraph as a question for you. No bot can have this name | the server has no database |
+| `team` | folder of the database of the team. The server creates it and makes [one copy a day](#going-back-to-a-copy-of-the-team) in it. It refuses a folder that other users can open. Its path has at most 93 bytes. The page then shows the team, where you create its projects and bots and turn the bots on and off. Under each bot are its open messages, with the reason why each one waits. You can write to a bot, cancel a message, send one again when the app doesn't know if it arrived, pause and continue the team, and say that the message box of a bot is empty. After you put back a copy, the page lists the messages that it cancelled, and you can send each one again. The server types the messages of the team in the terminals of its bots, one turn at a time. A team that already had messages waiting starts paused. `user` is your name in the team, and you can leave it out. When a bot writes `@` and this name in an answer or in a comment on a card, the server saves that paragraph as a question for you. No bot can have this name | the server has no database |
 
 An invalid value stops the reading, and the error begins with the field, such as `repositories[0].path`. So does a field with a wrong name.
 
@@ -417,6 +417,39 @@ After you press a button, wait for `You allowed this command` or `You denied thi
 - If the command is a script that uses `--settings`, don't turn this on. Claude Code reads only the last `--settings`, so the one of the app would replace yours, with any rules that it has.
 - A script has to start Claude Code with `exec`. Otherwise the app can't prove who asks, and leaves the answer to the terminal.
 - Whoever has the address with the token can then allow commands of your bots.
+
+## Going back to a copy of the team
+
+While the server runs, it makes one copy of the data of the team a day, in the folder `copies` inside `team.folder`, and keeps the last 7. It also makes one before a new version of the app changes the database, with a name such as `before-12.db`. If the copy of the day fails, the server tries again every 30 minutes, and the bots go on working.
+
+A copy has the projects, bots, messages, rooms, notes and cards. It doesn't have the files in the folders of the bots or the conversations of Claude Code. All the copies are on the same disk as the data, so keep one somewhere else if you need to survive the loss of that disk.
+
+The app never goes back by itself. To do it:
+
+1. Stop the server with Ctrl+C, and wait until it ends.
+2. See which copies there are, with `ls` in the folder `copies`.
+3. Run this with your `team.folder` and the copy that you chose. The data of now goes to a new folder beside the copies, and nothing is deleted:
+
+```sh
+(
+  set -e
+  cd "$HOME/guild-trial/team"
+  copy=copies/team-2026-01-31.db
+  test -f "$copy"
+  kept="before-going-back-$(date +%Y%m%d-%H%M%S)"
+  mkdir "$kept"
+  for file in team.db team.db-wal team.db-shm; do
+    if [ -e "$file" ]; then mv "$file" "$kept/"; fi
+  done
+  cp "$copy" team.db
+)
+```
+
+4. Start the server. For a copy with a name that begins with `before-`, start the older version of the app: the present one would change the database again.
+
+What was written after the copy isn't in it. The messages that waited are cancelled, because they may have gone out already, and the page lists them so you can send each one again. A card that a bot was working on is cancelled too. No bot can start cards until you give that permission again, and each Check has to be confirmed again. A bot that was on in the copy opens its terminal again. If its old terminal is still open, the page asks you to close that one first.
+
+To undo it, stop the server, move the files `team.db`, `team.db-wal` and `team.db-shm` out of the folder, and move the ones in `before-going-back-...` to their place.
 
 ## Development
 

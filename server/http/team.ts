@@ -1,4 +1,4 @@
-import { type BotLook, type BotLookAnswer, type BotLookRequest, type BotOrdersAnswer, botClasses, botColors, type CategoriesAnswer, type ChooseCategoryRequest, type CreatedAnswer, type NameCategoryRequest, type NewCategoryAnswer, type OrderCategoriesRequest, type NewBotAnswer, type NewBotRequest, type NewProjectRequest, type RemovalAnswer, type SeenAnswerRequest, type TeamState } from "../../contract/team.ts";
+import { type BotLook, type BotLookAnswer, type BotLookRequest, type BotOrdersAnswer, botClasses, botColors, type CategoriesAnswer, type ChooseCategoryRequest, type CreatedAnswer, type NameCategoryRequest, type NewCategoryAnswer, type OrderCategoriesRequest, type NewBotAnswer, type NewBotRequest, type NewProjectRequest, type RemovalAnswer, type SeenAnswerRequest, type FailedCopy, type TeamState } from "../../contract/team.ts";
 import type { EmptyBoxRequest, NewMessageRequest, ReleasePairRequest, SavedMessageAnswer, SendAgainAnswer, SendAgainRequest } from "../../contract/queue.ts";
 import type { ConversationHolder, OldConversationsAnswer, StartBotRequest } from "../../contract/old-conversations.ts";
 import type { LeftOver, LiveTeam } from "../core/team/live.ts";
@@ -259,11 +259,11 @@ function categoryRoutes(team: LiveTeam): readonly Route[] {
   ];
 }
 
-export function createTeamReader(id: string, team: LiveTeam, queue: Pick<TeamQueue, "view">, restores: Pick<TeamRestores, "list">, agents: readonly string[], log: (text: string) => void): () => TeamState {
+export function createTeamReader(id: string, team: LiveTeam, queue: Pick<TeamQueue, "view">, restores: Pick<TeamRestores, "list">, failedCopy: () => FailedCopy | null, agents: readonly string[], log: (text: string) => void): () => TeamState {
   let isFailing = false;
   return () => {
     try {
-      const state: TeamState = { kind: "ready", id, projects: team.projects(), categories: team.categories(), agents, bots: team.bots().map((bot) => ({ ...bot, look: shownLook(bot.look) })), leftOver: team.leftOver(), queue: queue.view(), restores: restores.list() };
+      const state: TeamState = { kind: "ready", id, projects: team.projects(), categories: team.categories(), agents, bots: team.bots().map((bot) => ({ ...bot, look: shownLook(bot.look) })), leftOver: team.leftOver(), queue: queue.view(), restores: restores.list(), failedCopy: failedCopy() };
       isFailing = false;
       return state;
     } catch (error) {

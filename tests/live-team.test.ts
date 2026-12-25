@@ -155,9 +155,10 @@ test("each action and each look tells the page, also when the action is refused 
 test("a database that can't be read shows only the team as unavailable, and the looks go on", async (context) => {
   const { live, team, tick, timers } = await liveTeam(context);
   const logged: string[] = [];
-  const read = createTeamReader("team", live, { view: () => ({ pause: null, limits: [], bots: [] }) }, { list: () => [] }, ["claude"], (text) => void logged.push(text));
+  const failedCopy = { reason: "no space", lastGoodDay: null };
+  const read = createTeamReader("team", live, { view: () => ({ pause: null, limits: [], bots: [] }) }, { list: () => [] }, () => failedCopy, ["claude"], (text) => void logged.push(text));
   const state = read();
-  assert.deepEqual([state?.kind, state?.kind === "ready" && [state.id, state.projects.length, state.bots.length, state.agents]], ["ready", ["team", 1, 2, ["claude"]]]);
+  assert.deepEqual([state?.kind, state?.kind === "ready" && [state.id, state.projects.length, state.bots.length, state.agents, state.failedCopy]], ["ready", ["team", 1, 2, ["claude"], failedCopy]]);
   const failing = [context.mock.method(team.store, "projects"), context.mock.method(team.sessions, "bots")];
   failing.forEach(({ mock }) => mock.mockImplementation(() => assert.fail("disk I/O error")));
   live.start();
