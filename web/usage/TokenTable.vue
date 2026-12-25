@@ -1,0 +1,64 @@
+<script setup lang="ts">
+import { onBeforeUpdate, onUpdated, useTemplateRef } from "vue";
+import type { UsageTable } from "./table.ts";
+import TokenCells from "./TokenCells.vue";
+
+defineProps<{ readonly table: UsageTable }>();
+
+const columns = ["Bot", "Input", "Output", "Cached", "Total"];
+const area = useTemplateRef("area");
+const opened = defineModel<ReadonlySet<number>>("opened", { required: true });
+let focused: HTMLElement | null = null;
+
+function toggle(bot: number): void {
+  const next = new Set(opened.value);
+  if (!next.delete(bot)) next.add(bot);
+  opened.value = next;
+}
+
+// A row that changes its place loses the focus.
+onBeforeUpdate(() => {
+  const active = document.activeElement;
+  focused = active instanceof HTMLElement && area.value?.contains(active) ? active : null;
+});
+onUpdated(() => {
+  if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
+});
+</script>
+
+<template>
+  <table ref="area" class="numbers" role="table" aria-label="Tokens of each bot">
+    <thead role="rowgroup">
+      <tr role="row">
+        <th v-for="column in columns" :key="column" role="columnheader" scope="col">{{ column }}</th>
+      </tr>
+    </thead>
+    <tbody role="rowgroup">
+      <tr role="row">
+        <th role="rowheader" scope="row">
+          <span class="name">Team</span>
+          <p v-if="table.teamNote" class="details">{{ table.teamNote }}</p>
+        </th>
+        <TokenCells :cells="table.team" />
+      </tr>
+      <template v-for="row in table.rows" :key="row.bot">
+        <tr role="row">
+          <th role="rowheader" scope="row">
+            <button v-if="row.models.length" type="button" class="name opener" :aria-expanded="opened.has(row.bot)" @click="toggle(row.bot)">{{ row.name }}</button>
+            <span v-else class="name">{{ row.name }}</span>
+            <p v-for="note in row.notes" :key="note" class="details">{{ note }}</p>
+            <p v-if="row.readAt" class="details review">{{ row.readAt }}</p>
+            <span v-if="row.part !== null" class="bar" aria-hidden="true"><span :style="{ width: `${row.part}%` }"></span></span>
+          </th>
+          <TokenCells :cells="row.cells" />
+        </tr>
+        <template v-if="opened.has(row.bot)">
+          <tr v-for="{ model, cells } in row.models" :key="model" role="row" class="model">
+            <th role="rowheader" scope="row">{{ model }}</th>
+            <TokenCells :cells="cells" />
+          </tr>
+        </template>
+      </template>
+    </tbody>
+  </table>
+</template>
