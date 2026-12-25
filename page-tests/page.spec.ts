@@ -281,6 +281,9 @@ test("a card that waits for another says it in the column and in the card, and n
   await expect(waiting).toContainText("It waits for WEB-1, removed before the work was done.");
   await waiting.getByRole("button", { name: "Open WEB-2: maple" }).click();
   await expect(work).toContainText("This card needs you");
+  await work.getByRole("button", { name: "Cancel" }).click();
+  await expect(work).toContainText("maple receives this card when WEB-1 is done.");
+  await expect(work.getByRole("button", { name: "Start" })).toBeVisible();
 });
 
 test("cards are put in an epic, found by it, and stay on the board when it is removed", async ({ page, team }) => {
@@ -448,4 +451,93 @@ test("the choice of a project changes its bots, its rooms and its board", async 
   await page.getByRole("button", { name: "Rooms" }).click();
   await expect(page.getByRole("button", { name: "seeds", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "plans", exact: true })).toBeHidden();
+});
+
+test("a card is started with one message, asks the user, goes on with the answer, and is sent back from Done", async ({ page, team }) => {
+  await team.bot(await team.project("website", "WEB"), "maple");
+  await team.card(1, "Paint the lighthouse");
+  team.willAnswer("maple", { result: "needs-user", text: "Red or white?", waitsFor: "ask" }, { result: "done", text: "It is white now." }, { result: "not-finished", text: "The paint ended." });
+  await team.open();
+  const column = (name: string) => page.getByRole("region", { name, exact: true });
+  const card = page.getByRole("button", { name: /Paint the lighthouse/ });
+  const dialog = page.getByRole("dialog", { name: "Card WEB-1" });
+  const work = dialog.getByRole("region", { name: "Work" });
+  await page.getByRole("button", { name: "Board" }).click();
+  await card.click();
+  await expect(work).toContainText("This card has no bot.");
+  await work.getByRole("button", { name: "Choose a bot" }).click();
+  await expect(dialog.getByRole("combobox", { name: "Bot" })).toBeFocused();
+  await dialog.getByRole("combobox", { name: "Bot" }).selectOption("maple");
+  await dialog.getByRole("textbox", { name: "Comment" }).fill("Use the old brush");
+  await expect(work.getByRole("button", { name: "Start" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Add comment" }).click();
+  await work.getByRole("button", { name: "Start" }).dblclick();
+  await expect(work.getByText("maple is working")).toBeVisible();
+  await expect(work.getByRole("heading", { name: "Work" })).toBeFocused();
+  await expect(dialog.getByRole("combobox", { name: "Bot" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(column("Doing").getByRole("button", { name: /Working · under 1 min/ })).toBeVisible();
+  team.goOn("ask");
+  await inbox(page).getByRole("button", { name: "Open WEB-1: maple" }).click();
+  await expect(work).toContainText("Red or white?");
+  await expect(work.getByLabel("Your answer")).toBeFocused();
+  await page.keyboard.type("White");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(work).toContainText("Done by maple");
+  await expect(work).toContainText("It is white now.");
+  await expect(work.getByLabel("Your answer")).toHaveCount(0);
+  await work.getByRole("button", { name: "Send back…" }).click();
+  await expect(work.getByLabel("What is missing")).toBeFocused();
+  await work.getByRole("button", { name: "Send back", exact: true }).click();
+  await expect(work.getByLabel("What is missing")).toBeFocused();
+  await page.keyboard.type("The door too");
+  await work.getByRole("button", { name: "Send back", exact: true }).click();
+  await expect(work).toContainText("maple didn't finish");
+  await expect(work.getByRole("button", { name: "Try again" })).toBeVisible();
+  const received = team.received("maple");
+  expect(received.map((text) => ["Use the old brush", "White", "The door too"].map((part) => text.includes(part)))).toEqual([[true, false, false], [false, true, false], [true, false, true]]);
+  await expect(dialog.getByRole("listitem").filter({ hasText: "maple gave a result: done" })).toContainText("It is white now.");
+  await work.getByRole("button", { name: "Conversation" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(conversationOf(page, "maple").getByRole("article").filter({ hasText: "The door too" })).toBeInViewport();
+});
+
+test("a field in use stays in its place while the work of the card changes, and an answer to an earlier question isn't lost", async ({ page, team }) => {
+  await team.bot(await team.project("website", "WEB"), "maple");
+  await team.card(1, "Paint the lighthouse");
+  let work: object = { kind: "needsUser", sinceMilliseconds: Date.now(), question: 1, text: "Red or white?", hasNewerResult: false };
+  await page.route(/\/cards\/1$/, async (route) => {
+    const response = await route.fetch();
+    const answer = await response.json();
+    await route.fulfill({ json: { ...answer, card: { ...answer.card, bot: 1 }, work: { run: 1, bot: { id: 1, name: "maple", isRemoved: false }, delivery: 1, ...work } } });
+  });
+  await team.open();
+  await page.getByRole("button", { name: "Board" }).click();
+  await page.getByRole("button", { name: /Paint the lighthouse/ }).click();
+  const section = page.getByRole("region", { name: "Work" });
+  const answer = section.getByLabel("Your answer");
+  await answer.fill("White");
+  // Any change of the board makes the page read the card again.
+  const becomes = async (next: object, title: string) => {
+    work = next;
+    await team.card(1, title);
+  };
+  await section.getByRole("button", { name: "Send answer" }).focus();
+  await becomes({ ...work, hasNewerResult: true }, "one");
+  await expect(section.getByText("You can't answer now: maple sent a newer result, and it appears here when this turn ends.")).toBeVisible();
+  await expect(section.getByRole("button", { name: "Send answer" })).toBeDisabled();
+  await expect(answer).toBeFocused();
+  const top = async () => Math.round((await answer.boundingBox())?.y ?? 0);
+  await page.setViewportSize({ width: 700, height: 500 });
+  const before = await top();
+  await becomes({ kind: "needsUser", sinceMilliseconds: Date.now(), question: 2, text: Array.from({ length: 8 }, (_, line) => `Line ${line} of another question`).join("\n"), hasNewerResult: false }, "two");
+  await expect(section.getByText("You wrote this for the earlier question.")).toBeVisible();
+  expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(1);
+  await becomes({ kind: "done", endedAtMilliseconds: Date.now(), result: "It is white." }, "three");
+  await expect(section.getByText("maple no longer waits for an answer, so this wasn't sent. Copy what you need, and then clear it.")).toBeVisible();
+  await expect(answer).toHaveValue("White");
+  await answer.fill("");
+  await expect(answer).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(answer).toHaveCount(0);
 });

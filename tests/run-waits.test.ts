@@ -114,6 +114,9 @@ test("a bot that moves a card to Done starts nothing, and the confirmation of th
   world.startCard(2);
   assert.deepEqual(world.inbox(), []);
   world.change(3, move("done"), { kind: "bot", bot: 2 });
+  const inbox = { lines: world.inbox().map((line) => ({ ...line, sinceMilliseconds: 1 })) as InboxView["lines"], areQuestionsKnown: true, botsWithNameOfUser: [] };
+  const known = { team: { bots: world.team().store.bots(1), projects: world.team().store.projects() }, rooms: [], now: 1 } as unknown as Parameters<typeof shownLines>[1];
+  assert.deepEqual(shownLines(inbox, known).map(({ bot, state, notes }) => [bot, state, notes]), [["biscuit", "ONE-2 waits for your confirmation", ["A bot moved ONE-3 to Done. biscuit receives this card after you confirm it."]]]);
   const card = { number: 2, title: "Example" };
   assert.deepEqual([world.messages(), world.line(2), world.inbox()], [[], { kind: "waitsForCards", missing: [], toConfirm: [3] }, [{ kind: "confirmDone", bot: 2, card, cards: [3] }]]);
   world.confirm(3);

@@ -14,7 +14,7 @@ const lines: Readonly<Partial<Record<LineWork["kind"], LineText>>> = {
   doneWithoutCheck: { text: "Done without its Check", tone: "review" },
 };
 
-// Only the states of a Check. The others have no text on the page yet.
+// Only the states of a Check. work.ts has the others.
 export function lineText(work: LineWork | null, now: number): LineText | null {
   if (work?.kind === "checking") return { text: `Checking since ${timeText(work.startedAtMilliseconds, now)}`, tone: "working" };
   if (work?.kind === "afterFailedCheck") return work.now.kind === "waitsForBot" ? { text: "Check failed, waits for the bot", tone: "stopped" } : null;

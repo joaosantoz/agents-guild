@@ -1197,7 +1197,7 @@ A run with [a Check](#when-a-check-runs) has states of its own. `core/team/check
 | `donePassed` | the command passed |
 | `doneWithoutCheck` | the user moved the card to Done before the command passed, also when the bot says `done` after that. In another column, that `done` is only `done`. A card with a Check that never ran has it only in its line of the board |
 
-`mayBeOpen` says that the command began and the server doesn't know that everything it opened has ended. The output is only in the open card. The page shows these states and the ones of a wait in the card and in its line, and has no text for the others yet.
+`mayBeOpen` says that the command began and the server doesn't know that everything it opened has ended. The output is only in the open card. The page shows every state in the card and in its line.
 
 The page reads the board again when its mark in the state changes. The mark counts the writes, including a result that is saved or dropped, and has the state and the works of each open run, because a work in the background can end without a write.
 

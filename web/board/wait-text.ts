@@ -25,6 +25,12 @@ export function endedWaitText(reason: EndedWaitReason, bot: string): string {
   return `${texts[reason]} Start it again when it is ready.`;
 }
 
+// What Start does with a card that has others missing.
+export function startsLaterText(waitsFor: readonly WaitedCardView[], prefix: string, bot: string): string | null {
+  const missing = waitsFor.filter(({ state }) => state !== "done").map(({ number }) => number);
+  return missing.length ? `${bot} receives this card when ${cardsText(missing, prefix)} ${missing.length === 1 ? "is" : "are"} done.` : null;
+}
+
 const changedText = (bot: string): string => `The card changed after Start, and ${bot} will receive the text of Start. To send the new one, cancel and start again.`;
 
 function stateText(card: WaitedCardView, botName: Names): string {
