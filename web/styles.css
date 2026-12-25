@@ -1098,6 +1098,12 @@ dialog.opened {
     scrollbar-width: thin;
   }
 
+  /* What a person or a bot wrote can have a word longer than the card. */
+  p,
+  li {
+    overflow-wrap: anywhere;
+  }
+
   :scope > header,
   :scope > h2 {
     position: sticky;
