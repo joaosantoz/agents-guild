@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { openPlaces } from "../web/files/lasting.ts";
+import { createOpener, openPlaces } from "../web/files/lasting.ts";
 import { createPlaces, createTurns, type Found, type Shown, smallSize } from "../web/files/places.ts";
 import { smallReader } from "../web/files/requests.ts";
 import { sizeText } from "../web/files/texts.ts";
@@ -189,6 +189,25 @@ test("what grows above the view moves the scroll once, what grows below doesn't,
   let isAtEnd = false;
   assert.equal(await scrolledAfter([49, 60], () => (isAtEnd = true)), 100);
   assert.equal(isAtEnd, true);
+});
+
+test("places that open together, or while others open, move the scroll by their own height", async () => {
+  const area = { scrollTop: 100, scrollHeight: 1000, getBoundingClientRect: () => ({ top: 50 }) };
+  let grown = 0;
+  let measures = 0;
+  const open = createOpener({ area: () => area, isAtEnd: () => false, toEnd: () => assert.fail(), measure: () => (measures += 1), drawn: async () => {
+    await settle();
+    area.scrollHeight = 1000 + grown;
+  } });
+  const opening = () => ({ place: { getBoundingClientRect: () => ({ top: 0 }) }, redraw: () => void (grown += 200) });
+  open(opening());
+  open(opening());
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(grown, 400);
+  open(opening());
+  for (let step = 0; step < 8; step += 1) await settle();
+  assert.deepEqual([area.scrollTop, measures], [700, 1]);
 });
 
 async function small(headers: Record<string, string>, status = 200, body = "bytes") {

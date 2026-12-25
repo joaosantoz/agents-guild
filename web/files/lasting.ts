@@ -14,3 +14,36 @@ export async function openPlaces(area: Area, openings: readonly Opening[], toEnd
   await drawn();
   toEnd?.();
 }
+
+type Tools = {
+  readonly area: () => Area | null;
+  readonly isAtEnd: () => boolean;
+  readonly toEnd: () => void;
+  readonly measure: () => void;
+  readonly drawn: () => Promise<void>;
+};
+
+// The places of many messages can open at the same time. One by one, each would count the height of the others too.
+export function createOpener({ area, isAtEnd, toEnd, measure, drawn }: Tools): (opening: Opening) => void {
+  let waiting: Opening[] = [];
+  let isOpening = false;
+
+  async function openAll(): Promise<void> {
+    isOpening = true;
+    await Promise.resolve();
+    while (waiting.length) {
+      const openings = waiting;
+      waiting = [];
+      const shown = area();
+      if (shown) await openPlaces(shown, openings, isAtEnd() ? toEnd : null, drawn);
+      else openings.forEach(({ redraw }) => redraw());
+    }
+    isOpening = false;
+    measure();
+  }
+
+  return (opening) => {
+    waiting.push(opening);
+    if (!isOpening) void openAll();
+  };
+}

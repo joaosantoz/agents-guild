@@ -252,6 +252,9 @@ test("small pictures stand below the paragraph that names them, and open large w
   await expect(small(page, "docs/a.png")).toBeFocused();
   // The picture isn't another stop of the keyboard, and the box of a large one is.
   const show = page.getByRole("button", { name: "Show docs/field.png" });
+  await path(page, "docs/page.png").focus();
+  await page.keyboard.press("Tab");
+  await expect(path(page, "docs/a.png")).toBeFocused();
   await path(page, "docs/field.png").focus();
   await page.keyboard.press("Tab");
   await expect(show).toBeFocused();
@@ -283,6 +286,7 @@ test("a turned photo keeps the size that the server says, and a picture that mov
   const turned = small(page, "docs/photo.jpg");
   await expect(turned).toBeVisible();
   expect(await turned.evaluate((one) => [(one as HTMLElement).offsetWidth, (one as HTMLElement).offsetHeight])).toEqual([100, 200]);
+  expect(await turned.evaluate((one) => [(one as HTMLCanvasElement).width, (one as HTMLCanvasElement).height])).toEqual([100, 200]);
   const lightAt = (y: number) => turned.evaluate((one, at) => (one as HTMLCanvasElement).getContext("2d")?.getImageData(50, at, 1, 1).data[0] ?? 0, y);
   expect(await lightAt(20)).toBeGreaterThan(240);
   expect(await lightAt(180)).toBeLessThan(15);
