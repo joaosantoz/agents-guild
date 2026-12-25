@@ -303,9 +303,9 @@ export function keepAwakeOf(isWanted: boolean, needed: () => boolean, onChange: 
   return createKeepAwake({ system: createMacAwake({ server: process.pid }), needsAwake: needed, now: Date.now, after, onChange, onProblem: (problem) => writeLog(awakeProblems[problem]) });
 }
 
-function workOf({ board }: OpenTeam, { live, queue }: RunningTeam): TeamWork {
+function workOf({ board }: OpenTeam, { live, queue, limitQuestions, wake }: RunningTeam): TeamWork {
   const { pause, bots: queues, limits } = queue.view();
-  return { isPaused: pause !== null, bots: live.bots(), queues, limits, runsCheck: board.runningChecks().length > 0 };
+  return { isPaused: pause !== null, bots: live.bots(), queues, limits, runsCheck: board.runningChecks().length > 0, awakeSinceMilliseconds: wake.since(), willCloseQuestion: limitQuestions.willClose };
 }
 
 async function start(path: string, development: Development | null): Promise<void> {

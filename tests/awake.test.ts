@@ -6,7 +6,7 @@ import { type TestContext, test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { batteryIn, createMacAwake } from "../server/adapters/macos/awake.ts";
 import type { Battery } from "../server/core/ports/awake.ts";
-import { longestBackground, longestLimit, needsAwake, type TeamWork } from "../server/core/team/awake-reason.ts";
+import { longestBackground, longestLimit, longestOverdue, needsAwake, type TeamWork } from "../server/core/team/awake-reason.ts";
 import { createKeepAwake, lingerMilliseconds, lookInterval } from "../server/core/team/keep-awake.ts";
 import { keepAwakeOf } from "../server/main.ts";
 
@@ -19,9 +19,13 @@ type Delivery = Queue["deliveries"][number];
 const quietBot: Bot = { id: 1, agent: "claude", state: { kind: "ready" }, turn: { kind: "none" }, background: { kind: "notKnown" } };
 const background = (startedAtMilliseconds: number): Bot["background"] => ({ kind: "known", total: 1, works: [{ kind: "command", name: null, startedAtMilliseconds }], keys: ["one"] });
 const waiting = (waitsBecause: Delivery["waitsBecause"], more: Partial<Delivery> = {}): Delivery => ({ state: "waiting", waitsBecause, nextTryAtMilliseconds: null, ...more });
-const team = (bot: Partial<Bot>, delivery: Delivery | null = null, more: Partial<TeamWork> = {}): TeamWork => ({ isPaused: false, bots: [{ ...quietBot, ...bot }], queues: delivery ? [{ bot: 1, box: null, deliveries: [delivery] }] : [], limits: [], runsCheck: false, ...more });
+const team = (bot: Partial<Bot>, delivery: Delivery | null = null, more: Partial<TeamWork> = {}): TeamWork => ({ isPaused: false, bots: [{ ...quietBot, ...bot }], queues: delivery ? [{ bot: 1, box: null, deliveries: [delivery] }] : [], limits: [], runsCheck: false, awakeSinceMilliseconds: 0, willCloseQuestion: () => false, ...more });
 const limitUntil = (untilMilliseconds: number | null) => [{ agent: "claude", untilMilliseconds }];
 const limited = (moment: "waits" | "soon" | "trying", untilMilliseconds: number | null) => waiting({ kind: "limit", untilMilliseconds, nextAtMilliseconds: now + hour }, { limit: { moment, untilMilliseconds } });
+const atLimit = (moment: "waits" | "soon", untilMilliseconds: number): Delivery => ({ state: "arrived", waitsBecause: null, nextTryAtMilliseconds: null, limit: { moment, untilMilliseconds } });
+const asking: Partial<Bot> = { state: { kind: "asking" } };
+const closes: Partial<TeamWork> = { willCloseQuestion: (bot) => bot === 1 };
+const touched: Partial<TeamWork> = { bots: [{ ...quietBot, ...asking }, { ...quietBot, id: 2 }] };
 const running: Partial<Bot> = { turn: { kind: "running", doing: null } };
 
 const cases: readonly (readonly [string, boolean, TeamWork])[] = [
@@ -62,6 +66,15 @@ const cases: readonly (readonly [string, boolean, TeamWork])[] = [
   ["a limit of the account while the team is paused", false, team({}, null, { limits: limitUntil(now + hour), isPaused: true })],
   ["a limit of the account with every bot off", false, team({ state: { kind: "off", reason: null } as Bot["state"] }, null, { limits: limitUntil(now + hour) })],
   ["a limit of the account of another agent", false, team({ agent: "other" }, null, { limits: limitUntil(now + hour) })],
+  ["the question about a limit that the app closes after the hour", true, team(asking, atLimit("waits", now + hour), closes)],
+  ["the question about a limit in the minutes after the hour", true, team(asking, atLimit("soon", now - 60_000), { ...closes, limits: limitUntil(now - 60_000) })],
+  ["the question about a limit that ends after a day", false, team(asking, atLimit("waits", now + longestLimit + 1), closes)],
+  ["the question about a limit while the team is paused", false, team(asking, atLimit("waits", now + hour), { ...closes, isPaused: true })],
+  ["the question about a limit that the user has to answer", false, team(asking, atLimit("waits", now + hour), { limits: limitUntil(now + hour) })],
+  ["an old hour of a question of the user, with another bot ready,", false, team({}, atLimit("soon", now - 1), { ...touched, limits: limitUntil(now - 1) })],
+  ["a message that should have gone an hour ago", false, team({}, atLimit("soon", now - longestOverdue))],
+  ["a try that should have gone an hour ago", false, team({}, { state: "arrived", waitsBecause: null, nextTryAtMilliseconds: now - longestOverdue })],
+  ["a message whose hour passed while the computer slept", true, team({}, atLimit("soon", now - longestOverdue), { awakeSinceMilliseconds: now - 1000 })],
   ["nothing to do", false, team({})],
 ];
 cases.forEach(([title, expected, work]) => test(`${title} ${expected ? "keeps" : "doesn't keep"} the computer awake`, () => assert.equal(needsAwake(work, now), expected)));

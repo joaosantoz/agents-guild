@@ -675,12 +675,14 @@ On macOS, the server of a team runs `/usr/bin/caffeinate -i -t 60 -w <its own pr
 
 | Keeps the computer awake | Doesn't |
 | --- | --- |
-| a bot in a turn, also while the team is paused | a bot with a question open |
+| a bot in a turn, also while the team is paused | a bot with a question that waits for the user |
 | work in the background that began less than 1 hour ago | older work, because a command such as a server may never end |
 | a Check that runs | a Check that waits for the user |
 | a message that goes now, is being sent, or waits for another try, for the limit of a pair or for a turn in a room | a message for a paused team, for a bot that is off or didn't start, behind a box that may have text, after two failed turns, for a pair that is held, or in doubt |
-| a limit of the plan with an hour in the next 24 hours, if a bot of that agent is on and the team isn't paused | a limit without an hour, or with a later one |
+| a limit of the plan with an hour in the next 24 hours, if a bot of that agent is on and the team isn't paused | a limit without an hour, with a later one or with one that passed |
+| [the question about a limit](#the-question-about-a-limit) that the app closes by itself, until the bot goes on | the same question after the user typed in it, or when the app isn't sure |
 
+- A message or a try that should have gone 1 hour ago doesn't count, because something holds it that the queue doesn't solve. The hour begins again when the computer wakes or the server starts.
 - A message behind another one, or behind the turn of its bot, has no reason of its own. A card that waits for others doesn't either: the bots that work on those cards are the reason.
 - **The server looks every 15 s and renews the request every 30 s,** so two requests overlap and there is no moment without one. After the last reason it goes on for 2 minutes, because a bot takes a moment to begin its next turn and Claude Code goes on up to 95 s after a limit.
 - **Each request ends by itself.** `-w` ends it when the server dies, also with `kill -9`, and `-t` after 60 s in any case. When the server stops, or the reason ends, it ends the processes that it started, by their numbers.
