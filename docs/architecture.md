@@ -1283,7 +1283,7 @@ The index is in `search.db`, apart from `team.db`. Triggers in `team.db` would r
 
 The page asks for one search at a time. If the text changed when the answer arrives, it drops the answer and searches the new text. After 5 s without an answer it says so, and an answer that comes later is dropped too.
 
-The last choice of the user wins. A tab, a card, a conversation, a terminal, another project or another result that the user opens while a message or a card is being read makes the page drop that answer. An answer never takes the focus from a text that the user is writing.
+The last choice of the user wins. If the user opens a tab, a card, a conversation, a terminal, another project or another result while the page still waits for a message or a card, the page drops that answer when it arrives. A message that opens never takes the focus from a terminal or from a text that the user is writing.
 
 A room opens at a message with the 50 messages before it and the 49 after it, and reads more on both sides as the user scrolls. Until it reaches the newest one, a new message doesn't enter the list, so the list never has a hole that nobody sees.
 
