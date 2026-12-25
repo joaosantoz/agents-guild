@@ -4,10 +4,11 @@ export type Defect = { readonly kind: string; readonly element: string; readonly
 
 export const measure = (page: Page): Promise<readonly Defect[]> => page.evaluate(measureInPage);
 
-// Runs in the page, so it can use nothing from outside itself.
+// Runs in the page, so it can use nothing from outside itself, and its helpers stay inside it.
+// oxlint-disable unicorn/consistent-function-scoping
 function measureInPage(): Defect[] {
   const found: Defect[] = [];
-  const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+  const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
   type Color = readonly [number, number, number, number];
   const colorOf = (css: string): Color => {
     paint.clearRect(0, 0, 1, 1);
@@ -25,7 +26,7 @@ function measureInPage(): Defect[] {
     return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
   };
   const ratio = (first: Color, second: Color): number => {
-    const [light = 0, dark = 0] = [luminance(first), luminance(second)].sort((one, other) => other - one);
+    const [light = 0, dark = 0] = [luminance(first), luminance(second)].toSorted((one, other) => other - one);
     return (light + 0.05) / (dark + 0.05);
   };
 
@@ -33,12 +34,12 @@ function measureInPage(): Defect[] {
   const words = (text: string | null | undefined): string => (text ?? "").replace(/\s+/g, " ").trim();
   // A name holds nothing that depends on the order of the elements, so a change elsewhere keeps it.
   const nameOf = (element: Element): string => {
-    const own = (one: Element) => [one.tagName.toLowerCase(), ...[...one.classList].sort()].join(".");
+    const own = (one: Element) => [one.tagName.toLowerCase(), ...[...one.classList].toSorted()].join(".");
     const label = element.getAttribute("aria-label") ?? (element.matches("button, summary, a") ? words(element.textContent).slice(0, 40) : "");
     const place = parentsOf(element).find((parent) => parent.matches("dialog, section, nav, header, form, article, li, details, [class]") && parent !== document.body);
     return `${own(element)}${label ? ` "${label}"` : ""}${place ? ` in ${own(place)}` : ""}`;
   };
-  const report = (kind: string, element: Element, measure: string) => found.push({ kind, element: nameOf(element), measure });
+  const report = (kind: string, element: Element, value: string) => found.push({ kind, element: nameOf(element), measure: value });
 
   // The headings that are there only for a screen reader are cut to nothing on purpose.
   const isForReadersOnly = (element: Element): boolean => [element, ...parentsOf(element)].some((one) => getComputedStyle(one).clipPath === "inset(50%)");
@@ -106,7 +107,7 @@ function measureInPage(): Defect[] {
     if (contrast < needed) report("low contrast", element, `${contrast.toFixed(2)}, needs ${needed}`);
   }
 
-  const isInSentence = (link: Element): boolean => textOf(link.parentElement!).length > 0;
+  const isInSentence = (link: Element): boolean => link.parentElement !== null && textOf(link.parentElement).length > 0;
   const controls = "button, summary, select, [role='button'], input[type='button'], input[type='submit'], input[type='reset'], input[type='checkbox'], input[type='radio'], a[href]";
   for (const element of elements.filter((one) => one.matches(controls))) {
     if (element.matches("a") && isInSentence(element)) continue;
