@@ -1,18 +1,19 @@
 import type { FileProblem, Files } from "../ports/files.ts";
 import { isInside } from "../ports/folders.ts";
 import type { Store } from "../ports/store.ts";
-
-export type PictureType = "image/png" | "image/jpeg" | "image/gif" | "image/webp";
+import { type PictureSize, pictureSizeOf, type PictureType } from "./picture-size.ts";
 
 export type OpenedFile =
-  | { readonly kind: "picture"; readonly type: PictureType; readonly bytes: Uint8Array }
+  | { readonly kind: "picture"; readonly type: PictureType; readonly size: PictureSize; readonly bytes: Uint8Array }
   | { readonly kind: "text"; readonly bytes: Uint8Array }
-  | { readonly kind: FileProblem | "botNotFound" | "invalidPath" | "notShown" };
+  | { readonly kind: FileProblem | "botNotFound" | "invalidPath" | "notShown" | "pictureDamaged" | "tooManyPoints" };
 
 export type OpenFile = (bot: number, path: string) => Promise<OpenedFile>;
 
 export const longestPicture = 10 * 1024 * 1024;
 export const longestText = 1024 * 1024;
+// A picture this large takes 200 MB in the page.
+export const mostPoints = 50_000_000;
 const longestPath = 4096;
 
 const startsWith = (bytes: Uint8Array, expected: readonly number[], from = 0) => expected.every((byte, index) => bytes[from + index] === byte);
@@ -44,6 +45,12 @@ function placeOf(folder: string, path: string): { readonly path: string } | "inv
   return isInside(whole, folder) ? { path: whole } : "notInFolder";
 }
 
+function pictureOf(type: PictureType, bytes: Uint8Array): OpenedFile {
+  const size = pictureSizeOf(type, bytes);
+  if (!size) return { kind: "pictureDamaged" };
+  return size.width * size.height > mostPoints ? { kind: "tooManyPoints" } : { kind: "picture", type, size, bytes };
+}
+
 export function createOpenFile({ store, files }: { readonly store: Pick<Store, "folderOf">; readonly files: Files }): OpenFile {
   return async (bot, path) => {
     const folder = store.folderOf(bot);
@@ -54,7 +61,7 @@ export function createOpenFile({ store, files }: { readonly store: Pick<Store, "
     if (file.kind !== "read") return file;
     const { bytes } = file;
     const type = pictureTypeOf(bytes);
-    if (type) return { kind: "picture", type, bytes };
+    if (type) return pictureOf(type, bytes);
     return isText(bytes) ? { kind: "text", bytes } : { kind: "notShown" };
   };
 }

@@ -12,12 +12,12 @@ import { deliveryRules } from "../server/core/team/queue.ts";
 import { openCommandSocket } from "../server/http/command.ts";
 import { fileRoute } from "../server/http/files.ts";
 import { startServer } from "../server/http/server.ts";
+import { exif, gif, jpeg, png, webp } from "./pictures.ts";
 import { temporaryFolder } from "./team-folders.ts";
 
 const token = "made-up";
 const nothing = (): void => undefined;
 const origin = "http://127.0.0.1:4317";
-const png = Buffer.from("\x89PNG\r\n\x1a\nrest", "latin1");
 
 async function place(context: TestContext, options: FilesOptions = {}) {
   const root = temporaryFolder(context);
@@ -56,7 +56,7 @@ test("a text and the four kinds of picture open, by a relative and by a whole pa
   mkdirSync(`${folder}/docs`);
   const text = "olá, 日本\n";
   writeFileSync(`${folder}/docs/report.md`, text);
-  const kinds = { "image/png": png, "image/jpeg": Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0]), "image/gif": Buffer.from("GIF89a\0"), "image/webp": Buffer.from("RIFF\0\0\0\0WEBPVP8 ") };
+  const kinds = { "image/png": png(6, 4), "image/jpeg": jpeg(6, 4), "image/gif": gif(6, 4, { width: 6, height: 4 }), "image/webp": webp.lossy(6, 4) };
   for (const path of ["docs/report.md", "./docs/report.md", `${folder}/docs/report.md`]) {
     const { status, type, body } = await ask(path);
     assert.deepEqual([status, type, body.toString()], [200, "text/plain; charset=utf-8", text]);
@@ -64,8 +64,8 @@ test("a text and the four kinds of picture open, by a relative and by a whole pa
   for (const [expected, bytes] of Object.entries(kinds)) {
     // The name says another thing, and doesn't count.
     writeFileSync(`${folder}/picture.html`, bytes);
-    const { status, type, body } = await ask("picture.html");
-    assert.deepEqual([status, type, body.equals(bytes)], [200, expected, true]);
+    const { status, type, headers, body } = await ask("picture.html");
+    assert.deepEqual([status, type, body.equals(bytes), headers["picture-width"], headers["picture-height"]], [200, expected, true, "6", "4"]);
   }
   writeFileSync(`${folder}/empty`, "");
   assert.deepEqual([(await ask("empty")).status, (await ask("empty")).body.length], [200, 0]);
@@ -165,11 +165,22 @@ test("a text has up to 1 MB and a picture up to 10 MB", async (context) => {
   assert.equal((await ask("a.txt")).body.length, longestText);
   writeFileSync(`${folder}/a.txt`, "a".repeat(longestText + 1));
   assert.deepEqual(await refused("a.txt"), [413, "file_too_large"]);
-  writeFileSync(`${folder}/a.png`, png);
+  writeFileSync(`${folder}/a.png`, png(6, 4));
   truncateSync(`${folder}/a.png`, longestPicture);
   assert.equal((await ask("a.png")).body.length, longestPicture);
   truncateSync(`${folder}/a.png`, longestPicture + 1);
   assert.deepEqual(await refused("a.png"), [413, "file_too_large"]);
+});
+
+test("a picture with up to 50 million points opens with the size that the user sees, and a damaged one is refused", async (context) => {
+  const { folder, ask, refused } = await place(context);
+  writeFileSync(`${folder}/a`, png(10_000, 5000, { before: exif(6) }));
+  const { status, headers } = await ask("a");
+  assert.deepEqual([status, headers["picture-width"], headers["picture-height"]], [200, "5000", "10000"]);
+  writeFileSync(`${folder}/a`, png(10_000, 5001));
+  assert.deepEqual(await refused("a"), [413, "picture_too_many_points"]);
+  writeFileSync(`${folder}/a`, png(6, 4).subarray(0, 20));
+  assert.deepEqual(await refused("a"), [415, "picture_damaged"]);
 });
 
 test("a file that grows while it is read is refused, and isn't cut", async (context) => {

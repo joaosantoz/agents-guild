@@ -2323,6 +2323,10 @@ A second name of an outside file, made with a hard link, does open: it is the sa
 
 The first bytes decide the type, and the name doesn't count. PNG, JPEG, GIF and WebP go as pictures, up to 10 MB. Valid UTF-8 without a zero byte goes as `text/plain`, up to 1 MB, so an HTML, an SVG or a script arrives as text. The answer also has a policy of its own, `default-src 'none'; sandbox`, and `nosniff`. Everything else is refused, with the reason in one line.
 
+A picture goes with its width and height in the headers `Picture-Width` and `Picture-Height`, so the page knows them before the bytes. The server reads them in the first 1 MB and never decodes the picture. A picture with a wrong or incomplete header is refused, and so is one with more than 50 million points: a small file can hold one that takes 200 MB of the page when it opens.
+
+The size is the one that the user sees. The browser turns a JPEG by the orientation in its EXIF, and also a PNG whose EXIF comes before the pixels, so the server changes the width for the height in both. A GIF grows to fit its first frame. This was seen in Chromium 156, which doesn't turn a WebP. Other browsers weren't tried. A JPEG can also give its density in the EXIF, and then Chromium shows it with fewer points than the headers say.
+
 Two files are read at a time. The others wait up to 10 seconds and are then refused. A reading in a disk that doesn't answer can't be cancelled, so it keeps its place until it ends. The log has the pattern of the route and never the path.
 
 ## When something fails
