@@ -24,6 +24,23 @@ export type BeginView = { readonly check: SavedCheck; readonly hasCheck: boolean
 
 export type LastCheck = { readonly how: HowItEnded; readonly command: string; readonly output: string; readonly result: string; readonly bot: number };
 
+// The last Check of a run. `card` is the id of the card in the database, and `how` is null until the Check ends.
+export type SavedCheckRun = {
+  readonly card: number;
+  readonly check: number;
+  readonly command: string;
+  readonly folder: string;
+  readonly how: HowItEnded | null;
+  readonly result: string;
+  readonly isByUser: boolean;
+  readonly wasReturned: boolean;
+  readonly startedAtMilliseconds: number | null;
+  readonly endedAtMilliseconds: number | null;
+  readonly left: number | null;
+  readonly output: string;
+  readonly failures: number;
+};
+
 export type EndedCheckView = {
   readonly key: string;
   readonly run: number;

@@ -1,4 +1,4 @@
-import type { EndedBadly, InboxStore, RunQuestion, SavedTroubles, UserCall } from "../ports/inbox.ts";
+import type { EndedBadly, InboxStore, PendingCheck, RunQuestion, SavedTroubles, UserCall } from "../ports/inbox.ts";
 import type { LiveAgent } from "../agents/view.ts";
 import type { LiveBot } from "./live.ts";
 import type { WaitReason } from "./queue.ts";
@@ -14,6 +14,7 @@ type Ended = Pick<EndedBadly, "delivery" | "room" | "thread" | "message" | "reas
 export type InboxLine =
   | (Common & { readonly kind: "asks"; readonly call: number; readonly calls: number; readonly place: UserCall["place"]; readonly paragraph: string })
   | (Common & { readonly kind: "needsUser"; readonly number: number; readonly run: number; readonly question: number; readonly text: string | null })
+  | PendingCheck
   | (Common & { readonly kind: "question"; readonly address: string; readonly isKnown: boolean })
   | (Common & { readonly kind: "off"; readonly reason: SavedTroubles["off"][number]["reason"] })
   | (Common & { readonly kind: "oldTerminal"; readonly address: string; readonly createdAtMilliseconds: number })
@@ -30,7 +31,7 @@ export type InboxView = {
 
 export type Question = { readonly bot: number; readonly address: string; readonly sinceMilliseconds: number };
 export type TeamSeen = { readonly bots: readonly LiveBot[]; readonly queue: { readonly bots: readonly BotQueue[] } };
-type Given = { readonly team: TeamSeen; readonly calls: readonly UserCall[]; readonly runQuestions: readonly RunQuestion[]; readonly troubles: SavedTroubles; readonly questions: readonly Question[]; readonly areQuestionsKnown: boolean; readonly shown: (call: UserCall) => string; readonly hasEnded?: ((bot: number) => boolean) | undefined };
+type Given = { readonly team: TeamSeen; readonly calls: readonly UserCall[]; readonly runQuestions: readonly RunQuestion[]; readonly pendingChecks: readonly PendingCheck[]; readonly troubles: SavedTroubles; readonly questions: readonly Question[]; readonly areQuestionsKnown: boolean; readonly shown: (call: UserCall) => string; readonly hasEnded?: ((bot: number) => boolean) | undefined };
 type Line<Kind extends InboxLine["kind"]> = Extract<InboxLine, { readonly kind: Kind }>;
 
 const earliest = (times: readonly number[]): number => Math.min(...times);
@@ -96,7 +97,7 @@ function waitsOf(bot: number, queue: BotQueue | null, { longWaits }: SavedTroubl
   return [{ kind: "waits", bot, sinceMilliseconds: earliest(untold.map(({ sinceMilliseconds }) => sinceMilliseconds)), messages: untold.length, why: why ?? "the app sees nothing that holds it" }];
 }
 
-const order: Readonly<Record<InboxLine["kind"], number>> = { asks: 0, needsUser: 0, question: 1, off: 1, oldTerminal: 1, stopped: 1, failed: 2, pair: 2, waits: 2 };
+const order: Readonly<Record<InboxLine["kind"], number>> = { asks: 0, needsUser: 0, checkFailed: 0, checkNeedsUser: 0, question: 1, off: 1, oldTerminal: 1, stopped: 1, failed: 2, pair: 2, waits: 2 };
 const rankOf = (line: InboxLine): number => (line.kind === "failed" && line.lastFailureAtMilliseconds !== null ? 1 : order[line.kind]);
 
 export function linesOf(given: Given): readonly InboxLine[] {
@@ -115,11 +116,11 @@ export function linesOf(given: Given): readonly InboxLine[] {
     const withPairs = [...lines, ...troubles.pairs.filter(({ other }) => other === id).map((pair) => ({ kind: "pair", ...pair }) as const)];
     return [...lines, ...waitsOf(id, queue, troubles, withPairs, given.hasEnded?.(id) ?? false)];
   });
-  return [...linesOfCalls(given), ...given.runQuestions.map(({ project: _project, ...line }) => ({ kind: "needsUser", ...line }) as const), ...ofBots].toSorted((one, other) => rankOf(one) - rankOf(other) || one.sinceMilliseconds - other.sinceMilliseconds);
+  return [...linesOfCalls(given), ...given.runQuestions.map(({ project: _project, ...line }) => ({ kind: "needsUser", ...line }) as const), ...given.pendingChecks, ...ofBots].toSorted((one, other) => rankOf(one) - rankOf(other) || one.sinceMilliseconds - other.sinceMilliseconds);
 }
 
 export type InboxLinesOptions = {
-  readonly store: Pick<InboxStore, "calls" | "questions" | "troubles">;
+  readonly store: Pick<InboxStore, "calls" | "questions" | "pendingChecks" | "troubles">;
   readonly user: { readonly name: string; readonly isUserName: (name: string) => boolean } | null;
   readonly isConnected: () => boolean;
   readonly agents: () => readonly Pick<LiveAgent, "address" | "statusChangedAtMilliseconds">[];
@@ -152,7 +153,7 @@ export function createInboxLines({ store, user, isConnected, agents, hasEnded, n
       cutsNow.set(key, cut);
       return cut;
     };
-    const lines = linesOf({ team, calls: store.calls(), runQuestions: store.questions(), troubles: store.troubles(now()), questions, areQuestionsKnown, shown, hasEnded });
+    const lines = linesOf({ team, calls: store.calls(), runQuestions: store.questions(), pendingChecks: store.pendingChecks(), troubles: store.troubles(now()), questions, areQuestionsKnown, shown, hasEnded });
     cuts = cutsNow;
     return {
       lines,

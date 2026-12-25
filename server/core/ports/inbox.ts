@@ -17,6 +17,8 @@ export type UserCall = {
 
 export type RunQuestion = { readonly project: number; readonly number: number; readonly run: number; readonly question: number; readonly bot: number; readonly text: string | null; readonly sinceMilliseconds: number };
 
+export type PendingCheck = { readonly kind: "checkFailed" | "checkNeedsUser"; readonly bot: number; readonly card: { readonly number: number; readonly title: string }; readonly sinceMilliseconds: number };
+
 export type EndedBadly = {
   readonly bot: number;
   readonly delivery: number;
@@ -42,6 +44,7 @@ export type Repeated = { readonly kind: "sent"; readonly message: number } | { r
 export interface InboxStore {
   calls(): readonly UserCall[];
   questions(): readonly RunQuestion[];
+  pendingChecks(): readonly PendingCheck[];
   troubles(nowMilliseconds: number): SavedTroubles;
   closeCall(call: number, nowMilliseconds: number): "closed" | "notFound";
   closeDelivery(delivery: number, nowMilliseconds: number): "closed" | "notFound" | "notEnded";

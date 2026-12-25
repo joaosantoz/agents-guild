@@ -13,7 +13,7 @@ const lookInterval = 5000;
 
 type Taken = Pick<CheckInLine, "card" | "folder">;
 
-const isInTheWay = (check: Taken) => (other: Taken): boolean => other.card === check.card || areNested(other.folder, check.folder);
+export const isInTheWay = (check: Taken) => (other: Taken): boolean => other.card === check.card || areNested(other.folder, check.folder);
 
 // One that can't begin keeps its folder, so a later one in the same folder doesn't pass it.
 export function nextChecks({ waiting, running, old }: { readonly waiting: readonly CheckInLine[]; readonly running: readonly Taken[]; readonly old: readonly Taken[] }): readonly CheckInLine[] {
