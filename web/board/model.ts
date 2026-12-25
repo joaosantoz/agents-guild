@@ -42,6 +42,8 @@ export type Box<Value> = { value: Value };
 
 export type BoardModel = ReturnType<typeof createBoardModel>;
 
+const alwaysLast = () => true;
+
 export function createBoardModel(requests: BoardRequests, newIdentifier: () => string, box: <Value>(value: Value) => Box<Value>) {
   const project = box<number | null>(null);
   const list = box<BoardListAnswer | null>(null);
@@ -61,6 +63,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
   let doneShown = doneShownFirst;
   let listRead = 0;
   let cardRead = 0;
+  let isLast = alwaysLast;
   const sentCards = new Map<number, Written>();
 
   const isOpen = (ofProject: number, number: number) => project.value === ofProject && opened.value?.number === number;
@@ -94,6 +97,10 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     const current = cardRead;
     const sent = await requests.card(ofProject, number);
     if (current !== cardRead || project.value !== ofProject || openingNumber.value !== number) return;
+    if (!opened.value && !isLast()) {
+      openingNumber.value = null;
+      return;
+    }
     if (sent.kind === "done") return arrived(ofProject, number, sent.answer);
     if (opened.value) opened.value = { ...opened.value, isGone: sent.kind === "refused" && sent.code === "card_not_found", readProblem: sent.kind === "refused" ? sent.message : "The card can't be read now." };
     if (!opened.value) {
@@ -125,7 +132,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
   }
 
   function changeTo(next: number): void {
-    if (project.value !== null && openingNumber.value !== null) leftOpen.set(project.value, openingNumber.value);
+    if (project.value !== null && openingNumber.value !== null && (opened.value || isLast())) leftOpen.set(project.value, openingNumber.value);
     close();
     if (project.value !== null) newCards.set(project.value, newCard.value);
     project.value = next;
@@ -140,15 +147,17 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     if (project.value === next) return refresh();
     changeTo(next);
     openingNumber.value = leftOpen.get(next) ?? null;
+    isLast = alwaysLast;
     leftOpen.delete(next);
     return refresh();
   }
 
-  function open(number: number): Promise<void> {
+  function open(number: number, isLastChoice = alwaysLast): Promise<void> {
     const ofProject = project.value;
     if (ofProject === null) return Promise.resolve();
     close();
     openingNumber.value = number;
+    isLast = isLastChoice;
     return readCard(ofProject, number);
   }
 
@@ -198,13 +207,13 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     move,
     readLabels,
 
-    follow: async (ofProject: number, number: number): Promise<void> => {
+    follow: async (ofProject: number, number: number, isLastChoice?: () => boolean): Promise<void> => {
       if (project.value !== ofProject) {
         changeTo(ofProject);
         leftOpen.delete(ofProject);
         void readList();
       }
-      await open(number);
+      await open(number, isLastChoice);
     },
     needsReading: (): boolean => Boolean(opened.value && textsOf(opened.value.card) !== opened.value.read),
     hasChanges: (): boolean => Boolean(opened.value && touched(opened.value.draft).length),

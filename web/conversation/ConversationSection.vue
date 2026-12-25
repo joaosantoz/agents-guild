@@ -9,6 +9,7 @@ import type { Ask } from "../connection.ts";
 import { followEnd } from "../following.ts";
 import QuotedMessage from "../QuotedMessage.vue";
 import { holdPlace } from "../holding.ts";
+import { isWriting } from "../last-choice.ts";
 import { replyInConversation } from "../reply.ts";
 import { useActive } from "../projects/active.ts";
 import { closeConversation, showConversationOf } from "./chosen.ts";
@@ -75,7 +76,7 @@ async function goTo(target: Target): Promise<void> {
   const element = area.value;
   const entry = element?.querySelector<HTMLElement>(".entry.found");
   if (!element || !entry) return;
-  if (chosen.saved) element.focus({ preventScroll: true });
+  if (chosen.saved && !isWriting(document.activeElement)) element.focus({ preventScroll: true });
   element.scrollTop += entry.getBoundingClientRect().top - element.getBoundingClientRect().top - aboveFound;
   placed();
 }
