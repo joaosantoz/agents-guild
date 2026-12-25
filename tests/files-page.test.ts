@@ -31,12 +31,15 @@ function page() {
     choices,
   });
   const open = (path: string, line: number | null = null) => {
-    const asked = { bot: maple, file: { path, line }, anchor: path };
+    const asked = { bot: maple, file: { path, line }, anchor: path, among: ["a.png", "b.png", "c.png"].map((one) => ({ path: one, line: null })) };
     void files.open(asked);
     return asked;
   };
   return { files, asks, choices, open, later: () => timers.forEach((work) => work()) };
 }
+
+// Apart, because the compiler thinks that the text is still closed.
+const shownText = (files: ReturnType<typeof page>["files"]) => files.text.value?.text;
 
 const text = (written: string): Read => ({ kind: "text", text: written });
 const refused = { kind: "refused", message: "No.", canTryAgain: true } as const;
@@ -49,7 +52,7 @@ test("a text opens beside the conversation, and a picture and a refusal have the
   assert.equal(asks[0]?.path, "a.md");
   open("b.png");
   await asks[1]?.answer({ kind: "picture", blob: new Blob([]), width: 3, height: 2 });
-  assert.deepEqual([files.picture.value?.width, files.picture.value?.height, files.text.value?.text], [3, 2, "one"]);
+  assert.deepEqual([files.picture.value?.shown?.width, files.picture.value?.shown?.height, files.text.value?.text], [3, 2, "one"]);
   const missing = open("c.md");
   await asks[2]?.answer(refused);
   assert.deepEqual(files.note.value, { asked: missing, refused });
@@ -94,6 +97,36 @@ test("a late answer opens nothing after another file, another conversation, Esc 
   assert.equal(files.text.value?.text, "opened");
 });
 
+const drawnAs = (width: number): Read => ({ kind: "picture", blob: new Blob([]), width, height: 1 });
+
+test("the large picture goes to the others of its message, stops at the ends, and throws away a late one", async () => {
+  const { files, asks, open } = page();
+  void files.turn(1);
+  open("a.png");
+  await asks[0]?.answer(drawnAs(1));
+  const shown = () => [files.picture.value?.file.path, files.picture.value?.shown?.width ?? null, files.picture.value?.problem];
+  void files.turn(-1);
+  assert.deepEqual([asks.length, ...shown()], [1, "a.png", 1, null]);
+  void files.turn(1);
+  assert.deepEqual(shown(), ["b.png", null, null]);
+  void files.turn(1);
+  await asks[2]?.answer(drawnAs(3));
+  await asks[1]?.answer(drawnAs(2));
+  assert.deepEqual(shown(), ["c.png", 3, null]);
+  void files.turn(1);
+  assert.equal(asks.length, 3);
+  void files.turn(-1);
+  await asks[3]?.answer(refused);
+  assert.deepEqual(shown(), ["b.png", null, "No."]);
+  void files.turn(-1);
+  await asks[4]?.answer(text("a text"));
+  assert.deepEqual(shown(), ["a.png", null, "This file isn't a picture now."]);
+  void files.turn(1);
+  files.closePicture();
+  await asks[5]?.answer(drawnAs(2));
+  assert.equal(files.picture.value, null);
+});
+
 test("a file read again keeps its text when it is refused, and an answer after it closed is thrown away", async () => {
   const { files, asks, open } = page();
   open("a.md", 3);
@@ -112,6 +145,14 @@ test("a file read again keeps its text when it is refused, and an answer after i
   files.closeText();
   await asks[3]?.answer(text("late"));
   assert.equal(files.text.value, null);
+  // The answer of the text that closed doesn't enter in the next one.
+  open("a.md");
+  await asks[4]?.answer(text("three"));
+  void files.readAgain();
+  open("b.md");
+  await asks[6]?.answer(text("other"));
+  await asks[5]?.answer(text("late"));
+  assert.equal(shownText(files), "other");
 });
 
 const answered = async (response: () => Response | Promise<Response>, path = "a b/ü.md") => {
@@ -127,7 +168,7 @@ test("the page asks for the bot and the path, and the type of the server decides
   const picture = await answered(() => new Response("bytes", { headers: { "Content-Type": "image/png", ...size } }), "a.md");
   assert.ok(picture.read.kind === "picture");
   assert.deepEqual([picture.read.blob.type, picture.read.blob.size, picture.read.width, picture.read.height], ["image/png", 5, 3, 2]);
-  assert.equal((await answered(() => new Response("bytes", { headers: { "Content-Type": "image/png" } }))).read.kind, "refused");
+  for (const some of [{}, { "Picture-Width": "3" }, { "Picture-Height": "2" }]) assert.equal((await answered(() => new Response("bytes", { headers: new Headers({ "Content-Type": "image/png", ...some }) }))).read.kind, "refused");
   // A type that the server never sends isn't a picture.
   assert.equal((await answered(() => new Response("<svg>", { headers: { "Content-Type": "image/svg+xml", ...size } }))).read.kind, "text");
 });
