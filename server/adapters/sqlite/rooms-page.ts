@@ -1,6 +1,7 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import type { Work } from "../../core/ports/background.ts";
 import type { DeliveryState } from "../../core/ports/deliveries.ts";
+import { inOneLine, longestLooked } from "../../core/ports/one-line.ts";
 import type { OpenRoomCall, RoomCallState, RoomPlace, RoomsPageStore, SavedRoomLine } from "../../core/ports/rooms-page.ts";
 import { shownQuotes } from "./quotes.ts";
 
@@ -81,18 +82,19 @@ export function createRoomsPageStore(database: DatabaseSync, mostLaterTexts: num
         from delivery indexed by delivery_open where ended_ms is null and room is not null order by id`), ({ room }) => Number(room));
       const threads = Map.groupBy(all("select id, parent, first_message from room where parent is not null and id in (select value from json_each(?)) order by id", JSON.stringify([...open.keys()])), ({ parent }) => Number(parent));
       return all(
-        `select room.id, room.project, room.name,
+        `select room.id, room.project, room.name as room_name, last.id as last_message, last.author, last.author_bot, bot.name, last.created_ms, substr(ltrim(last.text, char(9, 10, 13, 32)), 1, ${longestLooked}) as text,
           (select json_group_array(bot order by position) from member where room = room.id) as members,
-          (select coalesce(max(id), 0) from message where message.room = room.id) as last_message,
           (select coalesce(max((select max(id) from message where message.room = thread.id)), 0) from room as thread where thread.parent = room.id) as last_thread_message,
           (select coalesce(max((select max(id) from delivery where delivery.room = member.room and delivery.bot = member.bot)), 0) from member where member.room = room.id) as last_call
-          from room where removed_ms is null and parent is null order by id`,
+          from room left join message as last on last.id = (select max(id) from message where message.room = room.id) left join bot on bot.id = last.author_bot
+          where room.removed_ms is null and room.parent is null order by room.id`,
       ).map((room) => ({
         id: Number(room["id"]),
         project: Number(room["project"]),
-        name: String(room["name"]),
+        name: String(room["room_name"]),
         members: numbersIn(room["members"]),
-        lastMessage: Number(room["last_message"]),
+        lastMessage: Number(room["last_message"] ?? 0),
+        lastLine: room["last_message"] === null ? null : { author: authorOf(room), atMilliseconds: Number(room["created_ms"]), text: inOneLine(String(room["text"])) },
         lastCall: Number(room["last_call"]),
         openCalls: (open.get(Number(room["id"])) ?? []).map(openCallOf),
         lastThreadMessage: Number(room["last_thread_message"]),

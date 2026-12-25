@@ -697,7 +697,7 @@ The identifier is a UUID in lowercase. It is unique in the whole database and st
 
 ### How the page reads the rooms
 
-The state of the page has every room with its members, its last message, its last call and the calls that are open, with how many messages wait in each. When one of these changes, the page reads the messages again. The server reads this only while a page is open.
+The state of the page has every room with its members, the number of its last message, its last call and the calls that are open, with how many messages wait in each. `lastLine` has the author, the time and the beginning of that same message, in [one line of up to 200 characters](#what-a-bot-does-and-said-last), or null in a room without messages. A message of a thread changes neither the number nor the line. When one of these changes, the page reads the messages again. The server reads this only while a page is open.
 
 `GET /api/rooms/ROOM/messages` gives the 50 newest messages, in the order of the room. With `before` or `after` and the number of a message, it gives the 50 next to it on that side. A part ends earlier if its texts pass 512 thousand characters, and `hasMore` says if there are others.
 

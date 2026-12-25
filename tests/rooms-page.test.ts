@@ -222,6 +222,25 @@ test("the summary of a room changes with each message, call and end of a call, a
   assert.equal(shown.summaries(), null);
 });
 
+test("the summary of a room has the beginning of its last message, which is always the one of its number", async (context) => {
+  const { shown, write, store, rooms, sql } = await page(context);
+  const last = () => shown.summaries()?.map(({ lastMessage, lastLine }) => [lastMessage, lastLine])[0];
+  assert.deepEqual(last(), [0, null]);
+  write(`${" \n".repeat(3000)}first\n\tline \u202e${"x".repeat(300)}`);
+  assert.deepEqual(last(), [1, { author: { kind: "user", name: null }, atMilliseconds: 2, text: `first line ${"x".repeat(189)}` }]);
+  sql("insert into message (project, author, author_bot, text, created_ms, room) values (1, 'bot', 2, 'of a bot', 9, 1)");
+  const ofBot = [2, { author: { kind: "bot", bot: 2, name: "bay" }, atMilliseconds: 9, text: "of a bot" }];
+  assert.deepEqual(last(), ofBot);
+  sql("insert into room (project, name, created_ms, parent, first_message) values (1, '', 9, 1, 2); insert into message (project, author, text, created_ms, room) values (1, 'user', 'in a thread', 10, 2)");
+  store.saveMessage({ session: 1, to: ["bay"], text: "direct" }, 11);
+  assert.deepEqual(last(), ofBot);
+  rooms.removeMember(1, 2, 12);
+  store.removeBot(2, 13);
+  assert.deepEqual(last(), ofBot);
+  sql("insert into message (project, author, text, created_ms, room) values (1, 'app', char(8238), 14, 1)");
+  assert.deepEqual(last(), [5, { author: { kind: "app", name: null }, atMilliseconds: 14, text: "" }]);
+});
+
 test("the summary of a room has only its own calls, and no direct message", async (context) => {
   const { store, rooms, shown, write, change } = await page(context);
   rooms.createRoom({ project: 1, name: "other", members: [1, 2] }, 1);
