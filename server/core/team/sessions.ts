@@ -23,7 +23,7 @@ export type SessionsOptions = {
   readonly oldTeams?: readonly OldTeam[];
   readonly store: Pick<Store, "removeBot">;
   readonly sessions: SessionStore;
-  readonly models?: Pick<ModelStore, "state" | "sessionClosed" | "end">;
+  readonly models?: Pick<ModelStore, "state" | "sessionClosed" | "askedToClose" | "end">;
   readonly terminals: Pick<Terminals, "list" | "read" | "open" | "close">;
   readonly folders: Pick<Folders, "realPath" | "digestOf">;
   readonly agents: readonly Agent[];
@@ -128,17 +128,14 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
 
   const changeOf = (bot: number) => models?.state(bot)?.open ?? null;
 
-  const isClosedByChange = (bot: number, session: number): boolean => {
-    const change = changeOf(bot);
-    return change?.kind === "closing" && change.closes === session;
-  };
-
   // The end of a session that a change of model closed, or had opened, is never the user turning the bot off.
   function saveEnd({ id, isOn }: SessionBot, session: BotSession, terminal: Terminal | null): void {
     const change = changeOf(id);
     if (change?.kind === "closing" && change.closes === session.id) return void models?.sessionClosed(change.id, now());
     const isOfChange = change?.kind === "opening" && change.opens === session.id;
-    sessions.end(session.id, now(), isOn && !isOfChange && wasClosedOnPurpose(terminal?.end ?? null) ? "terminal closed" : null);
+    // hc can close the terminal long after the server asked for it, when the change is already over.
+    const isKilledByChange = terminal?.end?.reason === "killed" && models?.askedToClose(session.id) === true;
+    sessions.end(session.id, now(), isOn && !isOfChange && !isKilledByChange && wasClosedOnPurpose(terminal?.end ?? null) ? "terminal closed" : null);
     if (isOfChange) models?.end(change.id, { kind: "failed", reason: "notOpened", words: null }, now());
   }
 
@@ -171,7 +168,7 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     const terminal = await findTerminal(bot.id, session);
     if (terminal === "waiting") return "open";
     if (!terminal?.isLive) return endSession(bot, session, terminal);
-    if (!bot.isOn || isClosedByChange(bot.id, session.id)) return close(bot, session, terminal);
+    if (!bot.isOn) return close(bot, session, terminal);
     problems.delete(bot.id);
     return "open";
   }
@@ -277,7 +274,6 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
       const bot = sessions.bot(id);
       if (!bot) return false;
       if (problems.has(id) || bot.removingSinceMilliseconds !== null) return true;
-      if (bot.session && isClosedByChange(id, bot.session.id)) return true;
       return bot.isOn ? !bot.session?.terminal || !isSameTerminal(terminal, bot.session.terminal) : bot.session !== null;
     },
     stateOf: (id, terminal) => {

@@ -32,6 +32,7 @@ async function modelWorld(context: TestContext) {
   const asked: ChosenModel[] = [];
   const settled: number[] = [];
   const errors: unknown[] = [];
+  const listing = { isEmpty: false };
   const answers: { of: (choice: ChosenModel) => Promise<QuestionAnswer> } = { of: async () => ({ kind: "accepted" }) };
   let changes: ModelChanges | null = null;
   let live: Sessions | null = null;
@@ -42,7 +43,7 @@ async function modelWorld(context: TestContext) {
     team = opened.team;
     live = opened.sessions;
     changes = createModelChanges({
-      models: opened.team.models, sessions: opened.team.sessions, live: opened.sessions, terminals, listed: () => terminals.live(), boxOf: () => ({ ...box }), now: () => clock.now,
+      models: opened.team.models, sessions: opened.team.sessions, live: opened.sessions, terminals, listed: () => (listing.isEmpty ? [] : terminals.live()), boxOf: () => ({ ...box }), now: () => clock.now,
       programs: new Map([["claude", { agent: { name: "claude" } as never, conversations: {} as never, models: { options: claudeModels, ask: async (choice) => {
         asked.push(choice);
         return answers.of(choice);
@@ -92,7 +93,7 @@ async function modelWorld(context: TestContext) {
     await pass();
   };
   await start();
-  return { ...place, box, seen, asked, settled, errors, answers, start, restart, current, live: () => live ?? assert.fail(), team: () => team ?? assert.fail(), addressOf, status, pass, uses, ask, view, turnOn, ready };
+  return { ...place, listing, box, seen, asked, settled, errors, answers, start, restart, current, live: () => live ?? assert.fail(), team: () => team ?? assert.fail(), addressOf, status, pass, uses, ask, view, turnOn, ready };
 }
 
 async function working(context: TestContext, used: ChosenModel = opus) {
@@ -509,6 +510,89 @@ test("a removed bot takes its waiting change away", async (context) => {
   await place.current().remove(1);
   await place.pass(5000);
   assert.deepEqual([place.asked, place.terminals.opened.length, place.current().viewOf(1)], [[], 1, null]);
+});
+
+const closing = (place: Awaited<ReturnType<typeof working>>, session = 1) => place.write(`insert into model_change (bot, request, model, effort, accepts, state, closes, asked_ms, step_ms) values (1, '${randomUUID()}', '${sonnet.model}', '${sonnet.effort}', 'wait', 'closing', ${session}, ${place.clock.now}, ${place.clock.now})`);
+
+test("a server that returns before the terminal was closed reads everything again, and never closes a bot that works or asks", async (context) => {
+  const changes: readonly ((place: Awaited<ReturnType<typeof working>>) => void)[] = [
+    (place) => place.status("working"),
+    (place) => place.status("blocked", "permission"),
+    (place) => void (place.box.hasTypedText = true),
+    (place) => void (place.seen.background = running("new")),
+  ];
+  for (const change of changes) {
+    const place = await working(context);
+    closing(place);
+    change(place);
+    place.clock.now += 3_600_000;
+    await place.restart();
+    await place.pass(5000);
+    assert.deepEqual([place.terminals.closed, place.view().change?.kind], [[], "waiting"]);
+  }
+});
+
+test("a terminal that hc closes after the change gave up doesn't turn the bot off", async (context) => {
+  const place = await working(context);
+  place.terminals.ignoresClose = true;
+  place.ask(sonnet);
+  await place.pass(33_000);
+  assert.equal(place.view().change?.kind, "failed");
+  place.terminals.finish("t1", { reason: "killed", exitCode: null });
+  await place.live().look(1);
+  assert.deepEqual(place.rows("select is_on, off_reason from bot where id = 1"), [[1, null]]);
+  assert.deepEqual(optionsIn(place.terminals.opened.at(-1)?.command), []);
+});
+
+test("a terminal that the user closes after a change still turns the bot off", async (context) => {
+  const place = await working(context);
+  place.ask(sonnet);
+  await place.pass(2000);
+  await place.ready();
+  place.terminals.finish(place.addressOf(), { reason: "killed", exitCode: null });
+  await place.live().look(1);
+  assert.deepEqual(place.rows("select is_on, off_reason from bot where id = 1"), [[0, "terminal closed"]]);
+});
+
+test("a server that returns late, with an empty list, doesn't close the terminal that got ready without it", async (context) => {
+  const place = await working(context);
+  place.ask(sonnet);
+  await place.pass(2000);
+  const address = place.addressOf();
+  place.status("working");
+  place.listing.isEmpty = true;
+  place.clock.now += 200_000;
+  await place.restart();
+  await place.pass(95_000);
+  assert.deepEqual([place.terminals.closed, place.view().change?.kind, place.addressOf()], [["t1"], "done", address]);
+});
+
+test("a bot that opened three times in ten minutes can still change, and returns when the change fails", async (context) => {
+  const place = await working(context);
+  for (let count = 0; count < 2; count += 1) {
+    place.terminals.finish(place.addressOf(), { reason: "exited", exitCode: null });
+    await place.live().look(1);
+  }
+  place.status("idle");
+  place.ask(sonnet);
+  await place.pass(2000);
+  assert.deepEqual(optionsIn(place.terminals.opened.at(-1)?.command), asOptions(sonnet));
+  place.terminals.finish(place.addressOf(), { reason: "exited", exitCode: 1 });
+  await place.live().look(1);
+  await place.live().look(1);
+  assert.equal(place.view().change?.kind, "failed");
+  assert.deepEqual(place.rows("select is_on, off_reason from bot where id = 1"), [[1, null]]);
+  assert.equal(place.terminals.live().length, 1);
+});
+
+test("a bot that is being turned off isn't changed", async (context) => {
+  const place = await working(context);
+  place.terminals.ignoresClose = true;
+  await place.current().turnOff(1);
+  place.write(`insert into model_change (bot, request, model, effort, accepts, asked_ms, step_ms) values (1, '${randomUUID()}', '${sonnet.model}', '${sonnet.effort}', 'wait', 1, 1)`);
+  await place.restart();
+  await place.pass(5000);
+  assert.deepEqual([place.asked, place.view().change?.kind], [[], "waiting"]);
 });
 
 test("the address of the bot is a new one after the change", async (context) => {

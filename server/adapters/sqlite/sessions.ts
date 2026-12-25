@@ -57,7 +57,8 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
 
     isOpen: (session) => one("select 1 from session where id = ? and ended_ms is null", session) !== undefined,
 
-    openedSince: (bot, milliseconds) => Number(one("select count(*) as count from session where bot = ? and opened_ms > ? and model_change is null", bot, milliseconds)?.["count"]),
+    // After a change of model closed or opened the last session, the bot can always open once more.
+    openedSince: (bot, milliseconds) => one("select 1 from model_change where (select max(id) from session where bot = ?1) in (closes, opens)", bot) ? 0 : Number(one("select count(*) as count from session where bot = ? and opened_ms > ? and model_change is null", bot, milliseconds)?.["count"]),
 
     lastConversation: (bot) => {
       const conversation = one("select conversation from session where bot = ? and conversation is not null order by id desc limit 1", bot)?.["conversation"];

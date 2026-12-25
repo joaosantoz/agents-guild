@@ -451,21 +451,22 @@ stateDiagram-v2
   asking --> failed: no answer in 30 s, a limit or an error
   asking --> closing: everything was read again
   closing --> opening: the terminal ended
+  closing --> waiting: the terminal is still open and something changed
   closing --> failed: still open after 30 s
   opening --> done: the agent is ready or asks something
   opening --> failed: not ready after 90 s, or it ended
   waiting --> cancelled: by the user, by another choice, or by a restored copy
 ```
 
-Each step is saved in `model_change` before it happens, with at most one open change for each bot. A server that starts again goes on from the saved step. A terminal that this change closed never turns the bot off, as one closed by the user does.
+Each step is saved in `model_change` before it happens, with at most one open change for each bot. A server that starts again goes on from the saved step. A terminal that this change closed never turns the bot off, as one closed by the user does, also when `hc` closes it after the change gave up.
 
 **The model is asked first.** Claude Code opens with a model that doesn't exist, and only the first message fails. It can also answer with another model when the account has no access to the chosen one. So the server first runs `claude -p` with that model, in an empty temporary folder, without tools, hooks or instructions, and with low effort. This spends about 500 tokens. Only an answer of exactly that model accepts it. The answers 400, 403 and 404, and an answer of another model, refuse it. In both cases, and when the question fails, the bot was never stopped. This command runs in the environment of the server, so the server must find `claude` and its login there.
 
-**What holds a change** is what holds a message: an open delivery, a message in doubt, text in the box, a key in the last 2 seconds, a question or a permission in the terminal, or a turn. A pause of the team doesn't. [Work in the background](#work-in-the-background) also holds it, because closing Claude Code ends that work. The user can accept to stop the works that the page listed, and only those: a new one holds the change again. All of this is read again right before the terminal closes. If something changed, the terminal stays open and the change waits. A good answer about the model is kept for 5 minutes, so the wait doesn't ask again each time.
+**What holds a change** is what holds a message: an open delivery, a message in doubt, text in the box, a key in the last 2 seconds, a question or a permission in the terminal, or a turn. A pause of the team doesn't. A bot with many messages waiting may take several of them before the change finds it stopped. [Work in the background](#work-in-the-background) also holds it, because closing Claude Code ends that work. The user can accept to stop the works that the page listed, and only those: a new one holds the change again. All of this is read again right before the terminal closes. If something changed, the terminal stays open and the change waits. A server that stopped before the terminal closed, or an `hc` that didn't close it, makes the server read everything again before each new try. A good answer about the model is kept for 5 minutes, so the wait doesn't ask again each time.
 
 **No message is lost.** From `asking` until the end, the queue starts no delivery to that bot. The step and the start of a delivery are transactions that exclude each other. A message written in the meantime waits and goes once to the new terminal. `hc kill` takes no condition, so text that the user types in the terminal between the last reading and the end of Claude Code is lost.
 
-**When the new terminal doesn't get ready,** the previous choice comes back in the same transaction that ends the change, and the bot opens again with it. The opening of a change doesn't count in the 3 openings in 10 minutes.
+**When the new terminal doesn't get ready,** the previous choice comes back in the same transaction that ends the change, and the bot opens again with it. The opening of a change doesn't count in the 3 openings in 10 minutes, and after a change the bot can always open once more. Before the server gives up, it reads the terminal from `hc`, because its own list can be old. The 90 seconds begin again when the server starts.
 
 **A bot that is off** keeps the choice until it is turned on, and the model is asked then. If it is refused, the bot opens with the one before.
 

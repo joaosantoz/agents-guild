@@ -44,7 +44,7 @@ export type ModelState = {
 export type NewModelChange = { readonly request: string; readonly bot: number; readonly to: ChosenModel; readonly from: ModelAndEffort | null; readonly accepts: AcceptedWorks; readonly undoes: number | null };
 
 // What the queue has for the bot, read in the transaction that takes a step.
-export type BeforeClosing = { readonly hasOpenDelivery: boolean; readonly isInDoubt: boolean; readonly held: string | null; readonly session: number | null };
+export type BeforeClosing = { readonly isOn: boolean; readonly hasOpenDelivery: boolean; readonly isInDoubt: boolean; readonly held: string | null; readonly session: number | null };
 
 export interface ModelStore {
   state(bot: number): ModelState | null;
@@ -55,6 +55,9 @@ export interface ModelStore {
   before(bot: number): BeforeClosing;
   step(change: number, from: ChangeStep, to: ChangeStep, canGo: (before: BeforeClosing) => boolean, nowMilliseconds: number): boolean;
   answered(change: number, nowMilliseconds: number): void;
+  // Saved before the terminal is closed. Its end is then never the user turning the bot off.
+  willClose(change: number, session: number): void;
+  askedToClose(session: number): boolean;
   sessionClosed(change: number, nowMilliseconds: number): boolean;
   chooseForStart(change: number, nowMilliseconds: number): boolean;
   end(change: number, end: ChangeEnd, nowMilliseconds: number): boolean;

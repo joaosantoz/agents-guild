@@ -4,7 +4,7 @@ import type { Terminal, Terminals } from "../ports/terminals.ts";
 import type { BackgroundFollower } from "./background.ts";
 import type { DeliveringOptions } from "./delivering.ts";
 import { beforeOf, caseOf, type ChangeRefusal, isChanging, isSamePair, type ModelCase, type ModelNow, nowOf, optionOf, presentOf, refusalOfWorks, type SeenBot, type TurnWait, waitOf } from "./model-rules.ts";
-import { isSameTerminal } from "./rules.ts";
+import { type BotState, isSameTerminal } from "./rules.ts";
 import { terminalOf } from "./seen.ts";
 import type { Sessions, TeamProgram, TurnedOn } from "./sessions.ts";
 
@@ -66,10 +66,13 @@ function endOf(end: ChangeEnd, hasAnswered: boolean): EndView {
   return end.kind === "refused" ? { kind: "refused", words: end.words } : { kind: "failed", reason: end.reason, words: end.words };
 }
 
+const isStarted = (state: BotState | null): boolean => state?.kind === "ready" || state?.kind === "asking";
+
 export function createModelChanges(options: ModelChangesOptions): ModelChanges {
   const { models, sessions, live, programs, background, terminals, listed, boxOf, now, after, onChange, onSettled, onError } = options;
   const running = new Set<number>();
   const lastUses = new Map<number, { readonly uses: number; readonly sinceMilliseconds: number }>();
+  const startedAtMilliseconds = now();
   let cancelLook: (() => void) | null = null;
   let isStopped = false;
 
@@ -108,7 +111,7 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
     return { session, seen: seenOf(bot, terminal, isAtRest && terminal.status?.state === "working"), isUntouched: () => isQuiet && boxOf(known).uses === uses };
   }
 
-  const canGo = (read: NonNullable<Awaited<ReturnType<typeof readBot>>>, accepts: AcceptedWorks) => (before: BeforeClosing) => before.session === read.session && read.isUntouched() && waitOf(before, read.seen, accepts) === null;
+  const canGo = (read: NonNullable<Awaited<ReturnType<typeof readBot>>>, accepts: AcceptedWorks) => (before: BeforeClosing) => before.isOn && before.session === read.session && read.isUntouched() && waitOf(before, read.seen, accepts) === null;
 
   async function askModel({ id, bot, to }: SavedModelChange): Promise<boolean> {
     const asked = sessions.bot(bot);
@@ -136,8 +139,15 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
       models.step(id, "asking", "waiting", () => true, now());
       return onSettled(bot);
     }
+    if (last) await closeNow(bot, last.session);
+  }
+
+  async function closeNow(bot: number, session: number): Promise<void> {
+    await live.closeOfChange(bot, session);
     await live.look(bot);
   }
+
+  const isLater = ({ stepAtMilliseconds }: SavedModelChange, milliseconds: number): boolean => now() - Math.max(stepAtMilliseconds, startedAtMilliseconds) >= milliseconds;
 
   function lookAtWaiting(change: SavedModelChange): Promise<void> | null {
     const bot = sessions.bot(change.bot);
@@ -150,25 +160,47 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
     onSettled(bot);
   }
 
+  // The terminal is still open, because hc didn't close it or the server stopped before. The bot may be working again.
+  async function closeAgain({ id, bot, accepts }: SavedModelChange): Promise<void> {
+    const read = await readBot(bot);
+    if (isStopped) return;
+    if (!read) return live.look(bot);
+    if (models.step(id, "closing", "closing", canGo(read, accepts), now())) return closeNow(bot, read.session);
+    models.step(id, "closing", "waiting", () => true, now());
+    onSettled(bot);
+  }
+
   async function lookAtClosing(change: SavedModelChange): Promise<void> {
-    await live.look(change.bot).catch(() => undefined);
-    if (now() - change.stepAtMilliseconds >= longestClosing && models.byId(change.id)?.kind === "closing") fail(change, "notClosed");
+    await closeAgain(change).catch(() => undefined);
+    if (!isStopped && isLater(change, longestClosing) && models.byId(change.id)?.kind === "closing") fail(change, "notClosed");
+  }
+
+  function finish({ id, bot }: SavedModelChange): void {
+    models.end(id, { kind: "done" }, now());
+    onSettled(bot);
   }
 
   async function lookAtOpening(change: SavedModelChange): Promise<void> {
+    const { id, opens } = change;
     const bot = sessions.bot(change.bot);
     if (!bot) return;
-    const state = bot.session && bot.session.id === change.opens ? live.stateOf(bot.id, terminalOf(bot, listed()))?.kind : null;
-    if (state === "ready" || state === "asking") {
-      models.end(change.id, { kind: "done" }, now());
-      return onSettled(bot.id);
-    }
-    const isLate = now() - change.stepAtMilliseconds >= longestOpening;
-    if (!bot.isOn && (change.opens !== null || isLate)) return fail(change, "notOpened");
+    const isReady = (terminal: Terminal | null) => bot.session !== null && bot.session.id === opens && isStarted(live.stateOf(bot.id, terminal));
+    if (isReady(terminalOf(bot, listed()))) return finish(change);
+    const isLate = isLater(change, longestOpening);
+    if (!bot.isOn && (opens !== null || isLate)) return fail(change, "notOpened");
     if (!isLate) return bot.session === null && bot.isOn ? live.look(bot.id).catch(() => undefined) : undefined;
-    if (bot.session) await live.closeOfChange(bot.id, bot.session.id).catch(() => undefined);
-    const isStillOpening = models.byId(change.id)?.kind === "opening";
-    if (isStillOpening && (bot.session === null || now() - change.stepAtMilliseconds >= longestOpening + longestReturn)) fail(change, "notOpened");
+    if (bot.session === null) return fail(change, "notOpened");
+    // The list can be old, so only a reading of now says that the agent didn't start.
+    const isUnknown = await live.look(bot.id).then(() => false, () => true);
+    const known = sessions.bot(bot.id)?.session?.terminal;
+    const terminal = known && !isUnknown ? await terminals.read(known.address).catch(() => undefined) : null;
+    if (isUnknown || terminal === undefined || isStopped || models.byId(id)?.kind !== "opening") return;
+    if (isReady(terminal)) return finish(change);
+    models.willClose(id, bot.session.id);
+    await live.closeOfChange(bot.id, bot.session.id).catch(() => undefined);
+    if (models.byId(id)?.kind === "opening") return isLater(change, longestOpening + longestReturn) ? fail(change, "notOpened") : undefined;
+    await live.look(bot.id).catch(() => undefined);
+    onSettled(bot.id);
   }
 
   function workOn(change: SavedModelChange): Promise<void> | null {
@@ -294,6 +326,10 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
       const open = models.state(id)?.open;
       if (result.kind !== "turnedOn" && open?.kind === "opening") fail(open, "notOpened");
       return result;
+    } catch (error) {
+      const open = models.state(id)?.open;
+      if (open?.kind === "opening" && open.opens === null) fail(open, "notOpened");
+      throw error;
     } finally {
       running.delete(id);
       lookAtAll();

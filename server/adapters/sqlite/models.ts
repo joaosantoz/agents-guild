@@ -71,7 +71,8 @@ export function createModelStore(database: DatabaseSync): ModelStore {
     const session = one("select id, held from session where bot = ? and ended_ms is null", bot);
     const id = numberOrNull(session?.["id"]);
     const open = all("select state from delivery where bot = ? and ended_ms is null and state <> 'waiting' and session = ?", bot, id);
-    return { hasOpenDelivery: open.length > 0, isInDoubt: open.some(({ state }) => state === "unconfirmed") || session?.["held"] === "unconfirmed message", held: textOrNull(session?.["held"]), session: id };
+    const isOn = one("select 1 from bot where id = ? and is_on = 1 and removing_ms is null", bot) !== undefined;
+    return { isOn, hasOpenDelivery: open.length > 0, isInDoubt: open.some(({ state }) => state === "unconfirmed") || session?.["held"] === "unconfirmed message", held: textOrNull(session?.["held"]), session: id };
   }
 
   const lastOf = (bot: number, where: string) => found(one(`select * from model_change where bot = ? and ${where} order by id desc limit 1`, bot));
@@ -120,10 +121,14 @@ export function createModelStore(database: DatabaseSync): ModelStore {
         if (!row) return false;
         const seen = before(Number(row["bot"]));
         if (!canGo(seen)) return false;
-        return change("update model_change set state = ?, step_ms = ?, closes = case when ?1 = 'closing' then ? else closes end where id = ?", to, nowMilliseconds, seen.session, id) > 0;
+        return change("update model_change set step_ms = case when state = ?1 then step_ms else ?2 end, state = ?1, closes = case when ?1 = 'closing' then ?3 else closes end where id = ?4", to, nowMilliseconds, seen.session, id) > 0;
       }),
 
     answered: (id, nowMilliseconds) => void change("update model_change set answered_ms = ? where id = ? and ended_ms is null", nowMilliseconds, id),
+
+    willClose: (id, session) => void change("update model_change set closes = ? where id = ? and ended_ms is null", session, id),
+
+    askedToClose: (session) => one("select 1 from model_change where closes = ?", session) !== undefined,
 
     sessionClosed: (id, nowMilliseconds) =>
       inTransaction(database, () => {
