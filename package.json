@@ -16,7 +16,7 @@
     "pretest": "npm run build",
     "proof": "node scripts/proof.ts",
     "start": "node server/main.ts",
-    "test": "node --test --test-timeout=20000 \"tests/**/*.test.ts\"",
+    "test": "node --test --test-timeout=20000 --test-shard=${TEST_PART:-1/1} \"tests/**/*.test.ts\"",
     "types": "tsc --project tsconfig.json && vue-tsc --project web/tsconfig.json"
   },
   "dependencies": {
