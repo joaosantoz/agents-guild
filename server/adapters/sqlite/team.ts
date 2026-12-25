@@ -28,7 +28,7 @@ import { createBoardStore } from "./board.ts";
 import { createCheckStore } from "./card-checks.ts";
 import { createWaitStore } from "./card-waits.ts";
 import { createBoardPageStore } from "./board-page.ts";
-import { copyBeforeMigration, copyDaily, hasCopies, removeUnfinishedCopies } from "./copies.ts";
+import { copyBeforeMigration, copyDaily, hasCopies, lastGoodCopy, removeUnfinishedCopies } from "./copies.ts";
 import { createDeliveries } from "./deliveries.ts";
 import { byteAt, entryAt, messageOf, preparePrivateFile, preparePrivateFolder, TeamDatabaseError } from "./files.ts";
 import { migrate, readMigrations, versionOf, type Migration } from "./migrations.ts";
@@ -219,7 +219,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
     const board = createBoardStore(database, deliveries, rules.runs);
     return {
       id: textOf(database, "select id from team"),
-      store: createStore(database, realpathSync.native(folder), copyInTurn, deliveries, rules, board.takeStartsBack),
+      store: createStore(database, realpathSync.native(folder), { copyDaily: copyInTurn, lastGoodCopy: (today) => lastGoodCopy(database, copies, today) }, deliveries, rules, board.takeStartsBack),
       sessions: createSessionStore(database, deliveries, rules),
       background: createBackgroundStore(database),
       said: createSaidStore(database),

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { closeSync, fsyncSync, linkSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { backup, DatabaseSync } from "node:sqlite";
 import type { CopyProblem, DailyCopy } from "../../core/ports/store.ts";
 import { entryAt, TeamDatabaseError } from "./files.ts";
@@ -106,13 +107,21 @@ function problemWith(file: string, content: Content | null, today: string, copy:
   return table ? { kind: "fewerRows", file, table } : null;
 }
 
-function removeOldCopies(folder: string, today: string, copy: Content): CopyProblem | null {
-  const others = filesIn(folder, dailyName)
-    .filter((file) => file !== today)
-    .toSorted()
-    .toReversed()
-    .map((file) => ({ file, content: readContent(join(folder, file)) }))
-    .filter(({ content }) => !content || content.team === copy.team);
+const newestFirst = (folder: string): readonly string[] => filesIn(folder, dailyName).toSorted().toReversed();
+
+// Reading a copy holds the whole server, so what waits goes on between two of them.
+async function readEach(folder: string, files: readonly string[]): Promise<readonly { readonly file: string; readonly content: Content | null }[]> {
+  const read: { readonly file: string; readonly content: Content | null }[] = [];
+  for (const file of files) {
+    await setImmediate();
+    read.push({ file, content: readContent(join(folder, file)) });
+  }
+  return read;
+}
+
+async function removeOldCopies(folder: string, today: string, copy: Content): Promise<CopyProblem | null> {
+  const files = newestFirst(folder).filter((file) => file !== today);
+  const others = (await readEach(folder, files)).filter(({ content }) => !content || content.team === copy.team);
   const problem = others.map(({ file, content }) => problemWith(file, content, today, copy)).find((found) => found !== null) ?? null;
   if (!problem) others.slice(daysKept - 1).forEach(({ file }) => rmSync(join(folder, file)));
   return problem;
@@ -125,5 +134,11 @@ export async function copyDaily(database: DatabaseSync, folder: string, day: str
   if (existing?.isFile()) return { kind: "alreadyMade" };
   if (existing) throw new TeamDatabaseError("copy", `${join(folder, today)} isn't a common file`);
   const copy = await copyTo(database, folder, today);
-  return { kind: "made", keptOldCopiesBecause: removeOldCopies(folder, today, copy) };
+  return { kind: "made", keptOldCopiesBecause: await removeOldCopies(folder, today, copy) };
+}
+
+export function lastGoodCopy(database: DatabaseSync, folder: string, today: string): string | null {
+  const team = textOf(database, "select id from team");
+  const file = newestFirst(folder).find((name) => name <= `team-${today}.db` && readContent(join(folder, name))?.team === team);
+  return file ? file.slice("team-".length, -".db".length) : null;
 }
