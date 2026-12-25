@@ -46,7 +46,7 @@ test("the line is a whole number from 1, and isn't in the path", () => {
 });
 
 test("an address, a control sign, a sign that turns the text and more than 4,096 bytes are never a path", () => {
-  for (const text of ["file:///a/b.md", "javascript:a/b.js", "ftp://a.com/b.md", "//other.com/a.md", "xhttps://a.com/b.md", "a/\u202Edm.exe", "a/\u0007b.md", "a/b\u2066.md", "a/\uD800.md"]) {
+  for (const text of ["file:///a/b.md", "javascript:a/b.js", "ftp://a.com/b.md", "//other.com/a.md", "xhttps://a.com/b.md", "a/https://b.com/c.md", "a/\u202Edm.exe", "a/\u0007b.md", "a/b\u2066.md", "a/\uD800.md"]) {
     assert.deepEqual([pathOf(text, false), pathOf(text, true)], [null, null], JSON.stringify(text));
   }
   // What a bot wrote isn't decoded.
@@ -57,6 +57,11 @@ test("an address, a control sign, a sign that turns the text and more than 4,096
 });
 
 const kinds = (blocks: readonly Block[] | null): string => JSON.stringify(blocks);
+
+test("a sign before a path can't turn it, as before a link", () => {
+  assert.equal(read("a\u202Eb docs/a.md"), "ab {docs/a.md}");
+  assert.equal(read("a\u202Eb"), "a\u202Eb");
+});
 
 test("only the message of a bot has paths, never a block of code, and each one counts in the limit of elements", () => {
   assert.ok(!kinds(readFormatted("docs/a.md `b.md` [c](d/e.md)")).includes('"path"'));

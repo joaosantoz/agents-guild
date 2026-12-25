@@ -59,6 +59,12 @@ function typed(event: KeyboardEvent): void {
 
 const hide = () => emit("hide");
 
+// The box leaves with its buttons, so the focus goes back to the path first.
+function tryAgain(): void {
+  note.asked.anchor.focus({ preventScroll: true });
+  emit("again");
+}
+
 watch(() => note, () => nextTick(setPlace));
 onMounted(() => {
   setPlace();
@@ -81,7 +87,7 @@ onUnmounted(() => {
     <template v-else>
       <p class="problem" role="alert">{{ note.refused.message }}</p>
       <div class="actions">
-        <button v-if="note.refused.canTryAgain" type="button" class="small" @click="emit('again')">Try again</button>
+        <button v-if="note.refused.canTryAgain" type="button" class="small" @click="tryAgain">Try again</button>
         <CopyPath :path="note.asked.file.path" />
       </div>
     </template>

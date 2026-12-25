@@ -97,7 +97,7 @@ export function heightsOf(count: number, guess: (row: number) => number): Height
       let [place, left] = [0, top];
       for (let step = largest; step > 0; step /= 2) {
         const sum = sums[place + step] ?? Infinity;
-        if (place + step > count || sum > left) continue;
+        if (sum > left) continue;
         place += step;
         left -= sum;
       }
