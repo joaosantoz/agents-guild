@@ -65,6 +65,8 @@ export type RoomMessageView = {
 
 export type RoomMessagesAnswer = { readonly messages: readonly RoomMessageView[]; readonly hasMore: boolean };
 
+export type ThreadMessagesAnswer = RoomMessagesAnswer & { readonly first: RoomMessageView };
+
 export type NewRoomRequest = { readonly project: number; readonly name: string; readonly members: readonly number[] };
 
 export type NewRoomAnswer = { readonly id: number };

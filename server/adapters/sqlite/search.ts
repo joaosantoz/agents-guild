@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { type FoundText, type SearchAuthor, SearchError, type SearchPlace, type SearchProblem, type SearchStore } from "../../core/ports/search.ts";
 import { entryAt, messageOf, preparePrivateFile } from "./files.ts";
 import { inTransaction, numberOf, tablesOf } from "./rows.ts";
+import { shownRoom, shownRoomName } from "./threads.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
 type Progress = { readonly message: number; readonly change: number };
@@ -52,7 +53,7 @@ const receiver = `case when message.room is null then coalesce(
   (select delivery.bot from team.delivery join team.bot on bot.id = delivery.bot where delivery.message = message.id and bot.removed_ms is null order by delivery.id limit 1),
   case when not exists (select 1 from team.delivery where delivery.message = message.id) then message.author_bot end) end`;
 
-const messages = `select message.id, message.text, message.created_ms, ${authorColumns}, room.id as room, room.name as room_name, receiver.id as receiver, receiver.name as receiver_name
+const messages = `select message.id, message.text, message.created_ms, ${authorColumns}, ${shownRoom} as room, ${shownRoomName} as room_name, receiver.id as receiver, receiver.name as receiver_name
   from message_text join team.message on message.id = message_text.rowid
   left join team.room on room.id = message.room
   left join team.bot as author on author.id = message.author_bot
@@ -153,7 +154,7 @@ export function createSearchStore(team: DatabaseSync, folder: string): SearchSto
 
     names: (project) =>
       team
-        .prepare("select 'bot' as kind, id, name, created_ms from bot where project = ?1 and removed_ms is null union all select 'room', id, name, created_ms from room where project = ?1 and removed_ms is null order by kind, name")
+        .prepare("select 'bot' as kind, id, name, created_ms from bot where project = ?1 and removed_ms is null union all select 'room', id, name, created_ms from room where project = ?1 and removed_ms is null and parent is null order by kind, name")
         .all(project)
         .map((row) => ({ kind: row["kind"] === "bot" ? "bot" : "room", id: Number(row["id"]), name: String(row["name"]), atMilliseconds: Number(row["created_ms"]) })),
 
