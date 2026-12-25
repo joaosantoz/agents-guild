@@ -37,6 +37,7 @@ const problems: Readonly<Record<BotProblem["kind"], string>> = {
   terminalsUnavailable: "The terminals didn't answer.",
   unexpected: "Something failed in the server.",
   agentInFolder: "Another agent is open in its folder, inside it or in one that contains it.",
+  oldTerminal: "Its old terminal is still open, from before the copy was restored. End the program in it, and this bot can turn on.",
   nameInUse: "Another terminal has the name that this bot uses.",
 };
 

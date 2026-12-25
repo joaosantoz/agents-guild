@@ -110,6 +110,10 @@ function showOff(bot: BotView): Shown {
   return { ...plain, state: "Turned off by the app", tone: "error", notes: reason ? [reason] : [], actions: [simple("Turn on", `Turn on ${bot.name}`, (ask) => changeBot(ask, bot.id, "start"))], ...conversationOf(bot.id) };
 }
 
+function showOldTerminal({ address }: Line<"oldTerminal">, bot: BotView): Shown {
+  return { ...plain, state: "Old terminal open", tone: "error", notes: [`This terminal is from before the copy was restored. While it is open, ${bot.name} can't turn on. End the program in it.`], ...at(address) };
+}
+
 function showStopped({ inDoubt, interrupted, box, waiting }: Line<"stopped">, bot: BotView, known: Known): Shown {
   const open = known.team.queue.bots.find((queue) => queue.bot === bot.id)?.deliveries ?? [];
   const { items, notes } = limited([...open.filter(({ id }) => inDoubt.includes(id)).map((delivery) => doubtItem(delivery, bot.name)), ...interrupted.map((ended) => endedItem(ended, bot, "Interrupted", known))]);
@@ -165,6 +169,8 @@ function shownOf(line: InboxLineView, bot: BotView, known: Known): Shown {
       return showQuestion(line);
     case "off":
       return showOff(bot);
+    case "oldTerminal":
+      return showOldTerminal(line, bot);
     case "stopped":
       return showStopped(line, bot, known);
     case "failed":
