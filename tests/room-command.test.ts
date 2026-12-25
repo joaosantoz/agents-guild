@@ -75,6 +75,7 @@ test("a room of others, of another project or without this name gets the same re
   for (const name of ["others", "far", "none"]) assert.deepEqual(await runAs(team, "t1", ["room", "write", name, "x"]), { code: 1, output: "", errors });
   writeIn(team.path, "update delivery set state = 'finished', ended_ms = 2; update session set ended_ms = 2 where id = 1");
   for (const words of [["list"], ["write", "big plans", "x"]]) assert.match((await runAs(team, "t1", ["room", ...words])).errors, /works only in the terminal of a bot/);
+  assert.deepEqual([rooms.roomsOf(1), rooms.roomsOf(2)?.map(({ name }) => name)], [null, ["big plans", "others"]]);
   assert.deepEqual(messages(), []);
 });
 
