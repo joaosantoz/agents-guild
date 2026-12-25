@@ -131,7 +131,7 @@ test("a click of Try now before the hour doesn't close the question", async (con
 
 test("an hour that changes during the last reading holds the close until the new one", async (context) => {
   const { world, until, first } = await asking(context);
-  await advanceTo(world, until + 2 * minute);
+  await advanceTo(world, until + 3 * minute - second);
   world.during.read = () => world.write(`update delivery set limit_until_ms = ${until + hour}`);
   await advanceTo(world, until + wellAfter);
   assert.deepEqual(world.terminals.closed, []);
