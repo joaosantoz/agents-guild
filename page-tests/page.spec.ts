@@ -484,6 +484,9 @@ test("on a narrow page the title of a section leaves space for its buttons, and 
   const field = page.getByRole("textbox", { name: "Message to the room" });
   const send = page.getByRole("button", { name: "Send", exact: true });
   await send.scrollIntoViewIfNeeded();
+  const [messages, box] = [await messagesOf(page, "Release").boundingBox(), await field.boundingBox()];
+  if (!messages || !box) throw new Error("the messages and the field aren't on the page");
+  expect(box.y - messages.y - messages.height).toBe(8);
   const first = await send.boundingBox();
   await field.fill("a");
   await expect(page.getByText("No bot will answer.")).toBeVisible();

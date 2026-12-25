@@ -388,7 +388,8 @@ button.danger {
   font-weight: 600;
 }
 
-.problem {
+.problem,
+.whatToDo {
   font-size: 13px;
   overflow-wrap: anywhere;
 }
@@ -1503,6 +1504,10 @@ dialog.opened {
 .roomForm label:not(.member) {
   display: grid;
   gap: 8px;
+}
+
+.roomComposer {
+  margin-top: 8px;
 }
 
 /* The line has the height of its button also when it is empty, so the button stays while the text changes. */

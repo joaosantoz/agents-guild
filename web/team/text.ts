@@ -58,6 +58,9 @@ export function botText({ state }: BotView, row: AgentRow | null): BotText {
   return { text: row?.text ?? "On", tone: row?.situation ?? "stopped", reason: row?.message ?? (isAsking ? simple.asking.reason : null), address: null };
 }
 
+// What a bot that needs the user says is what to do, and not a problem.
+export const isProblem = ({ tone }: BotText): boolean => tone !== "needsYou";
+
 export const canTurnOn = ({ state }: BotView): boolean => state.kind === "off";
 
 export const canTurnOff = ({ state }: BotView): boolean => !["off", "turningOff", "removing"].includes(state.kind);
