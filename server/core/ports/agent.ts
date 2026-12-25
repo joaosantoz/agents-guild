@@ -1,3 +1,4 @@
+import type { ChosenModel } from "./models.ts";
 import type { Terminal } from "./terminals.ts";
 
 export interface Agent {
@@ -14,6 +15,6 @@ export const typedText = (agents: readonly Agent[], text: string): string => age
 
 export interface TeamAgent extends Agent {
   readonly instructionFiles: readonly { readonly name: string; readonly text: string }[];
-  beginCommand(conversation: string): readonly string[];
-  resumeCommand(conversation: string): readonly string[];
+  beginCommand(conversation: string, choice?: ChosenModel | null): readonly string[];
+  resumeCommand(conversation: string, choice?: ChosenModel | null): readonly string[];
 }

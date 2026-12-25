@@ -7,7 +7,7 @@ export type ModelNow = { readonly kind: "notKnown" } | ({ readonly kind: "answer
 export type TurnWait = "question" | "permission" | "messageInDoubt" | "textInBox" | "turn" | "notKnownIfWorking" | "background" | "backgroundNotKnown";
 
 type EndedChange =
-  | { readonly kind: "done"; readonly confirmation: "nextAnswer" | "confirmed" | "notSaid" }
+  | { readonly kind: "done"; readonly confirmation: "nextAnswer" | "confirmed" }
   | { readonly kind: "refused"; readonly words: string | null }
   | { readonly kind: "failed"; readonly reason: "noAnswer" | "limitReached" | "agentError" | "notClosed" | "notOpened"; readonly words: string | null };
 

@@ -3,6 +3,7 @@ import type { Agent, TeamAgent } from "../ports/agent.ts";
 import type { Background } from "../ports/background.ts";
 import type { Conversations, Found } from "../ports/conversations.ts";
 import type { Folders } from "../ports/folders.ts";
+import type { Models, ModelStore } from "../ports/models.ts";
 import type { OldTeam } from "../ports/restores.ts";
 import type { BotSession, SessionBot, SessionStore } from "../ports/sessions.ts";
 import type { Store } from "../ports/store.ts";
@@ -15,13 +16,14 @@ import { agentIn, type BotState, botStateOf, countedMilliseconds, foldersOf, has
 const longestDoubt = 10_000;
 const longestSend = 10_000;
 
-export type TeamProgram = { readonly agent: TeamAgent; readonly conversations: Conversations; readonly background?: Background };
+export type TeamProgram = { readonly agent: TeamAgent; readonly conversations: Conversations; readonly background?: Background; readonly models?: Models };
 
 export type SessionsOptions = {
   readonly team: string;
   readonly oldTeams?: readonly OldTeam[];
   readonly store: Pick<Store, "removeBot">;
   readonly sessions: SessionStore;
+  readonly models?: Pick<ModelStore, "state" | "sessionClosed" | "end">;
   readonly terminals: Pick<Terminals, "list" | "read" | "open" | "close">;
   readonly folders: Pick<Folders, "realPath" | "digestOf">;
   readonly agents: readonly Agent[];
@@ -38,6 +40,7 @@ export type Sessions = {
   readonly turnOff: (bot: number) => Promise<"turnedOff" | "notFound" | "beingRemoved">;
   readonly remove: (bot: number) => Promise<"removed" | "removing" | "notFound">;
   readonly look: (bot: number) => Promise<void>;
+  readonly closeOfChange: (bot: number, session: number) => Promise<void>;
   readonly needsLook: (bot: number, terminal: Terminal | null) => boolean;
   readonly stateOf: (bot: number, terminal: Terminal | null) => BotState | null;
   readonly followConversation: (bot: number, mark: string, sinceMilliseconds: number, isWanted?: () => boolean) => Promise<Found | null>;
@@ -47,7 +50,7 @@ export type Sessions = {
   readonly closeOldTerminal: (bot: number, session: Session) => Promise<"closed" | "notOldTerminal" | "notFound">;
 };
 
-export function createSessions({ team, oldTeams = [], store, sessions, terminals, folders, agents, programs, background, now, newConversation }: SessionsOptions): Sessions {
+export function createSessions({ team, oldTeams = [], store, sessions, models, terminals, folders, agents, programs, background, now, newConversation }: SessionsOptions): Sessions {
   const startedAtMilliseconds = now();
   const doubts = new Map<number, number>();
   const problems = new Map<number, Problem>();
@@ -100,7 +103,7 @@ export function createSessions({ team, oldTeams = [], store, sessions, terminals
       name: terminalName(team, bot.id),
       directory: bot.folder,
       labels: labelsOf(team, session),
-      command: resumed === null ? agent.beginCommand(conversation) : agent.resumeCommand(resumed),
+      command: resumed === null ? agent.beginCommand(conversation, bot.choice) : agent.resumeCommand(resumed, bot.choice),
     }).catch((error: unknown) => (error instanceof TerminalsError && error.nothingHappened ? "nothingOpened" : "unconfirmed"));
     if (opening === "nothingOpened") {
       sessions.end(session, now(), null);
@@ -123,8 +126,25 @@ export function createSessions({ team, oldTeams = [], store, sessions, terminals
     return found;
   }
 
-  function endSession({ id, isOn }: SessionBot, session: BotSession, terminal: Terminal | null): "ended" {
-    sessions.end(session.id, now(), isOn && wasClosedOnPurpose(terminal?.end ?? null) ? "terminal closed" : null);
+  const changeOf = (bot: number) => models?.state(bot)?.open ?? null;
+
+  const isClosedByChange = (bot: number, session: number): boolean => {
+    const change = changeOf(bot);
+    return change?.kind === "closing" && change.closes === session;
+  };
+
+  // The end of a session that a change of model closed, or had opened, is never the user turning the bot off.
+  function saveEnd({ id, isOn }: SessionBot, session: BotSession, terminal: Terminal | null): void {
+    const change = changeOf(id);
+    if (change?.kind === "closing" && change.closes === session.id) return void models?.sessionClosed(change.id, now());
+    const isOfChange = change?.kind === "opening" && change.opens === session.id;
+    sessions.end(session.id, now(), isOn && !isOfChange && wasClosedOnPurpose(terminal?.end ?? null) ? "terminal closed" : null);
+    if (isOfChange) models?.end(change.id, { kind: "failed", reason: "notOpened", words: null }, now());
+  }
+
+  function endSession(bot: SessionBot, session: BotSession, terminal: Terminal | null): "ended" {
+    const { id } = bot;
+    saveEnd(bot, session, terminal);
     doubts.delete(session.id);
     problems.delete(id);
     return "ended";
@@ -151,12 +171,21 @@ export function createSessions({ team, oldTeams = [], store, sessions, terminals
     const terminal = await findTerminal(bot.id, session);
     if (terminal === "waiting") return "open";
     if (!terminal?.isLive) return endSession(bot, session, terminal);
-    if (!bot.isOn) return close(bot, session, terminal);
+    if (!bot.isOn || isClosedByChange(bot.id, session.id)) return close(bot, session, terminal);
     problems.delete(bot.id);
     return "open";
   }
 
-  async function reopen(bot: SessionBot): Promise<void> {
+  // The server can stop after it saved the end of the session that a change had opened, and before the end of the change.
+  function withoutFailedChange(bot: SessionBot): SessionBot {
+    const change = changeOf(bot.id);
+    if (change?.kind !== "opening" || change.opens === null) return bot;
+    models?.end(change.id, { kind: "failed", reason: "notOpened", words: null }, now());
+    return sessions.bot(bot.id) ?? bot;
+  }
+
+  async function reopen(closed: SessionBot): Promise<void> {
+    const bot = withoutFailedChange(closed);
     if (sessions.openedSince(bot.id, now() - countedMilliseconds) >= mostOpenings) {
       problems.delete(bot.id);
       return sessions.turnOff(bot.id, "opened too often", now());
@@ -231,7 +260,15 @@ export function createSessions({ team, oldTeams = [], store, sessions, terminals
     return isHere(terminal) && terminal.labels[labels.team] === team && Number.isSafeInteger(session) && !sessions.isOpen(session);
   }
 
+  async function closeOfChange(id: number, session: number): Promise<void> {
+    const bot = sessions.bot(id);
+    if (bot?.session?.id !== session) return;
+    const terminal = await findTerminal(id, bot.session);
+    if (terminal && terminal !== "waiting" && terminal.isLive) await close(bot, bot.session, terminal);
+  }
+
   return {
+    closeOfChange: (id, session) => inTurn(id, () => closeOfChange(id, session)),
     turnOn: (id) => inTurn(id, () => turnOn(id)),
     turnOff: (id) => inTurn(id, () => turnOff(id)),
     remove: (id) => inTurn(id, () => remove(id)),
@@ -240,6 +277,7 @@ export function createSessions({ team, oldTeams = [], store, sessions, terminals
       const bot = sessions.bot(id);
       if (!bot) return false;
       if (problems.has(id) || bot.removingSinceMilliseconds !== null) return true;
+      if (bot.session && isClosedByChange(id, bot.session.id)) return true;
       return bot.isOn ? !bot.session?.terminal || !isSameTerminal(terminal, bot.session.terminal) : bot.session !== null;
     },
     stateOf: (id, terminal) => {

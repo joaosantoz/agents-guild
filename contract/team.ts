@@ -25,7 +25,7 @@ export type BotView = {
   readonly state: BotState;
   readonly address: string | null;
   readonly background: BackgroundView;
-  readonly model?: BotModel;
+  readonly model: BotModel;
   readonly oldTerminal: OldTerminalView | null;
 };
 
