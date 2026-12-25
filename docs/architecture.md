@@ -591,7 +591,7 @@ A socket path can have 103 bytes. A longer `team.folder` is refused before the d
 
 A message in a room makes a delivery only for the bots that it calls. `@name` calls one member, and `@everyone`, which only the user can write, calls all of them. `@@name` calls nobody, and neither does a name in code, a link or a quote. If the user writes no name, the last bot that wrote is called. When that bot was removed or left the room, nobody is called and the user is told why.
 
-- **After three answers in a row, a bot calls nobody.** The answers are counted from the last message of the user. A call over this limit is saved, and the user can still make it.
+- **After three answers in a row, a bot calls nobody.** The answers are counted from the last message of the user, also [through direct messages](#how-a-bot-writes-in-a-room-by-itself). A call over this limit is saved, and the user can still make it.
 - **One delivery has everything that the bot hasn't seen.** Its text is made in the claim, so it has the names and messages of that moment. A bot has at most one waiting delivery in each room, and new calls join it.
 - **Calls go whole. The other messages have a limit,** because a bot that was away for long would pay for all of them. It gets the last message of the user whole, if there is space for it. Of the others, it gets the 30 newest, each cut after 6,000 characters and with at most 40,000 bytes together. The text says how many were left out, and they count as seen.
 - If the calls don't fit in 100,000 bytes, the first ones go, and the same claim creates a delivery for the others. A single call over the limit is cut, and says by how much.
@@ -609,6 +609,31 @@ The answer enters the room in the transaction that ends the delivery, so a stop 
 - If the bot left the room, or the room was removed, nothing is posted, and the reason is saved. A turn that was stopped posts nothing either.
 - **Text that the user types in the terminal after the turn ended begins another turn,** and its answer stays out of the room. Text typed while the bot still answers the room enters the same turn, so the last answer of that turn is posted even if it is about that text.
 - A delivery counts in the pair of each bot that called. It is held only when all its calls come from held pairs.
+
+### How a bot writes in a room by itself
+
+`writeAsBot`, in `adapters/sqlite/rooms.ts`, saves a message of a bot in a room without waiting for the end of its turn. The bot must be a member at that moment. The names in the text call other bots by the rules above, so `@everyone` calls nobody. The message, its calls, their deliveries and a question to the user are saved in one transaction.
+
+Two bots that call each other have to stop, so every message of a bot has a depth, in `message.depth`. `depthInTurn`, in `core/team/room-calls.ts`, takes it from the delivery that is open in the session of the bot:
+
+| The turn began with | Depth of what the bot writes |
+| --- | --- |
+| calls of a room | the same as the answer of that turn |
+| a direct message of the user or of a bot | one more than that message. The user's is 0 |
+| a run of a card | 1 |
+| a notice of the app, work that ended in the background, or text typed in the terminal | 3, the limit |
+
+- **A direct message carries the depth too.** Without it, two bots that alternate a room and direct messages would begin the count again each time. The depth never stops a direct message. The limits of the pair do.
+- **When the app doesn't know what began the turn, the message calls nobody.** A guess could begin the count again. The message is in the room, and the user can make its calls.
+- **The messages of a run count as 0, also the ones that the app sends by itself.** This is safe only because each start of a card, and each answer of the user to a run, has a small and fixed number of them. Something that could repeat them without the user would need to carry the depth.
+- "Send again" copies the depth of the message.
+- Direct messages of bots saved before this rule have the depth 3, because their chain wasn't saved.
+
+If the app ties a turn to the wrong open delivery, the message is still deeper than that delivery, so the calls still end.
+
+The same text of the same bot in the same room, less than one hour later, isn't written again. The answer has the number of the first message, because a command whose answer was lost is usually repeated as it was. To write the text again on purpose, the bot gives that number in `after`. If a newer equal message exists, the second one was already written, and nothing is saved.
+
+A bot that writes in the room where it is answering keeps its turn, and its message comes before its answer. The bots that it called wait for the end of that turn, or for the [2 minutes](#whose-turn-it-is-in-a-room), so they normally receive both in one delivery.
 
 ### How the page writes in a room
 
@@ -1154,8 +1179,10 @@ The question is saved in the transaction that ends the turn or saves the comment
 | Asked in | Leaves with |
 | --- | --- |
 | the chat of a bot | a later message of the user to that bot |
-| a room | a later message of the user in that room, whichever bot it calls |
+| a room, in an answer or in a message that [the bot wrote by itself](#how-a-bot-writes-in-a-room-by-itself) | a later message of the user in that room, whichever bot it calls |
 | a card | a later comment or approval of the user. An edit or a move doesn't answer it |
+
+A bot can ask in a message that it writes by itself and repeat the question in its answer. If the first one is still open, the same paragraph in the same turn makes no second question. Another paragraph does, and so does the same one in another turn.
 
 A message that was already in the queue when the bot asked answers nothing. "Done" also closes a question, with the earlier ones of the same bot in the same place, but not one that came after the page showed them. When the bot, the room or the card is removed, its questions close.
 
@@ -1321,6 +1348,7 @@ erDiagram
   BOT ||--o{ USER_CALL : "calls the user in"
   DELIVERY |o--o{ USER_CALL : "asks in its answer"
   CARD_CHANGE |o--o| USER_CALL : "asks in a comment"
+  MESSAGE |o--o| USER_CALL : "asks in a room"
   MESSAGE ||--o{ DELIVERY : "goes out as"
   MESSAGE ||--o{ MENTION : names
   BOT ||--o{ MENTION : "is named in"
@@ -1399,7 +1427,7 @@ erDiagram
     int author_bot FK
     int room FK
     text text
-    int depth "answers since the user wrote"
+    int depth "messages of bots since the user wrote, 3 or more calls nobody"
     text request "of the page, unique"
     int quoted FK "the message it replies to"
     int run FK "of the messages of a run"
@@ -1570,7 +1598,8 @@ erDiagram
     int bot FK
     int delivery FK "the answer, or"
     int later FK "its later text"
-    int card_change FK "the comment"
+    int card_change FK "the comment, or"
+    int message FK "what the bot wrote in a room by itself"
     text paragraph
     int done_ms
   }

@@ -5,6 +5,8 @@ import type { CalledBots, RoomRules, RoomStore, SavedUserMessage } from "../../c
 import type { Deliveries } from "./deliveries.ts";
 import { inTransaction } from "./rows.ts";
 
+const sameTextMilliseconds = 60 * 60 * 1000;
+
 const postOf = (room: number, text: string, quoted: number | null = null) => ({ room, author: { kind: "user" }, text, depth: 0, quoted }) as const;
 
 export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf, rooms: queue, userCalls, quotes }: Deliveries, rules: RoomRules): RoomStore {
@@ -37,6 +39,13 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
         select id, project, ?1, (select coalesce(max(position), 0) + 1 from member where room = ?2), (select coalesce(max(id), 0) from message where room = ?2), 0 from room where id = ?2`,
       bot, room,
     );
+  }
+
+  // Only the messages of the last hour are read, so a long room costs the same.
+  function sameTextIn(room: number, bot: number, text: string, nowMilliseconds: number) {
+    const since = nowMilliseconds - sameTextMilliseconds;
+    const old = one("select id from message where room = ? and created_ms <= ? order by id desc limit 1", room, since)?.["id"] ?? 0;
+    return one("select id, created_ms from message where room = ? and id > ? and author_bot = ? and text = ? order by id desc limit 1", room, old, bot, text);
   }
 
   return {
@@ -110,6 +119,22 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
         calls.bots.forEach((bot) => releasePairsOf(bot, nowMilliseconds));
         userCalls.close("room", room, nowMilliseconds);
         return { kind: "saved", message, bots: calls.bots };
+      }),
+
+    writeAsBot: ({ session, room: givenName, text, after }, nowMilliseconds) =>
+      inTransaction(database, () => {
+        const author = one("select bot from session where id = ? and ended_ms is null", session);
+        if (!author) return { kind: "sessionEnded" };
+        const bot = Number(author["bot"]);
+        const own = one("select room.id from member join room on room.id = member.room where member.bot = ? and room.name = ?", bot, normalName(givenName));
+        if (!own) return { kind: "notMember" };
+        const room = Number(own["id"]);
+        const same = sameTextIn(room, bot, text, nowMilliseconds);
+        if (same && same["id"] !== after) return { kind: "alreadyThere", message: Number(same["id"]), createdAtMilliseconds: Number(same["created_ms"]) };
+        const turn = queue.turnOf(session);
+        const { message, mentions } = queue.post({ room, author: { kind: "bot", bot }, text, depth: rules.depthInTurn(turn) }, nowMilliseconds);
+        userCalls.save(bot, text, { message, turn: turn?.delivery ?? null }, nowMilliseconds);
+        return { kind: "saved", message, mentions, isTurnKnown: turn !== null };
       }),
 
     callAgain: (delivery, nowMilliseconds) =>

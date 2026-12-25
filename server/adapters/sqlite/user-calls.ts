@@ -1,11 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { UserRules } from "../../core/ports/inbox.ts";
 
-export type CallSource = { readonly delivery: number; readonly later?: number } | { readonly cardChange: number };
+export type CallSource = { readonly delivery: number; readonly later?: number } | { readonly message: number; readonly turn: number | null } | { readonly cardChange: number };
 
 const openCalls = {
   chat: "bot = ?1 and exists (select 1 from delivery where delivery.id = user_call.delivery and delivery.room is null)",
-  room: "exists (select 1 from delivery where delivery.id = user_call.delivery and delivery.room = ?1)",
+  room: "(exists (select 1 from delivery where delivery.id = user_call.delivery and delivery.room = ?1) or exists (select 1 from message where message.id = user_call.message and message.room = ?1))",
   card: "exists (select 1 from card_change where card_change.id = user_call.card_change and card_change.card = ?1)",
   bot: "bot = ?1",
 };
@@ -18,6 +18,12 @@ export type UserCalls = {
 };
 
 export function createUserCalls(database: DatabaseSync, { isUserName, callIn }: UserRules): UserCalls {
+  // A bot can ask in a room by itself and repeat it in the answer of the same turn. That is one question.
+  const wasAskedIn = (turn: number, bot: number, paragraph: string): boolean =>
+    database
+      .prepare("select 1 from user_call join message on message.id = user_call.message where user_call.done_ms is null and user_call.bot = ? and user_call.paragraph = ? and message.created_ms >= (select sending_ms from delivery where id = ?)")
+      .get(bot, paragraph, turn) !== undefined;
+
   return {
     isUserName,
 
@@ -25,8 +31,10 @@ export function createUserCalls(database: DatabaseSync, { isUserName, callIn }: 
       const names = database.prepare("select name from bot where removed_ms is null and project = (select project from bot where id = ?)").all(bot).map(({ name }) => String(name));
       const paragraph = callIn(text, names);
       if (paragraph === null) return;
-      const [delivery, later, change] = "delivery" in source ? [source.delivery, source.later ?? null, null] : [null, null, source.cardChange];
-      database.prepare("insert into user_call (project, bot, delivery, later, card_change, paragraph, created_ms) select project, id, ?, ?, ?, ?, ? from bot where id = ?").run(delivery, later, change, paragraph, nowMilliseconds, bot);
+      const { delivery = null, later = null, cardChange = null, message = null }: { readonly [Key in "delivery" | "later" | "cardChange" | "message"]?: number | null } = source;
+      const turn = "turn" in source ? source.turn : delivery;
+      if (later === null && turn !== null && wasAskedIn(turn, bot, paragraph)) return;
+      database.prepare("insert into user_call (project, bot, delivery, later, card_change, message, paragraph, created_ms) select project, id, ?, ?, ?, ?, ?, ? from bot where id = ?").run(delivery, later, cardChange, message, paragraph, nowMilliseconds, bot);
     },
 
     closeAnswer: (bot, answer, sinceMilliseconds, nowMilliseconds) =>

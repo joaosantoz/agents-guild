@@ -7,8 +7,8 @@ type Row = Readonly<Record<string, SQLOutputValue>>;
 
 function placeOf(row: Row): UserCall["place"] {
   if (row["card"] !== null) return { kind: "card", number: Number(row["card"]) };
-  const delivery = Number(row["delivery"]);
-  return row["room"] === null ? { kind: "chat", delivery } : { kind: "room", room: Number(row["room"]), delivery, message: Number(row["answer"]) };
+  if (row["room"] === null) return { kind: "chat", delivery: Number(row["delivery"]) };
+  return { kind: "room", room: Number(row["room"]), delivery: row["delivery"] === null ? null : Number(row["delivery"]), message: Number(row["answer"]) };
 }
 
 const hasFailed = (row: Row): boolean => row["state"] === "failed" || row["state"] === "interrupted";
@@ -46,7 +46,7 @@ export function createInboxStore(database: DatabaseSync, longestWaitMilliseconds
 
     calls: () =>
       database
-        .prepare("select user_call.*, delivery.room, coalesce(later_answer.message, later_answer.continues, delivery.answer) as answer, card.number as card from user_call left join later_answer on later_answer.id = user_call.later left join delivery on delivery.id = user_call.delivery left join card_change on card_change.id = user_call.card_change left join card on card.id = card_change.card where user_call.done_ms is null order by user_call.id")
+        .prepare("select user_call.*, coalesce(delivery.room, message.room) as room, coalesce(user_call.message, later_answer.message, later_answer.continues, delivery.answer) as answer, card.number as card from user_call left join later_answer on later_answer.id = user_call.later left join delivery on delivery.id = user_call.delivery left join message on message.id = user_call.message left join card_change on card_change.id = user_call.card_change left join card on card.id = card_change.card where user_call.done_ms is null order by user_call.id")
         .all()
         .map((row) => ({ id: Number(row["id"]), project: Number(row["project"]), bot: Number(row["bot"]), place: placeOf(row), paragraph: String(row["paragraph"]), createdAtMilliseconds: Number(row["created_ms"]) })),
 
@@ -55,13 +55,12 @@ export function createInboxStore(database: DatabaseSync, longestWaitMilliseconds
         .map((row) => ({ project: Number(row["project"]), number: Number(row["number"]), run: Number(row["id"]), question: Number(row["version"]), bot: Number(row["bot"]), text: typeof row["text"] === "string" ? row["text"] : null, sinceMilliseconds: Number(row["asked_ms"]) })),
 
     closeCall: (call, nowMilliseconds) => {
-      const row = one("select user_call.bot, user_call.delivery, delivery.room, card_change.card from user_call left join delivery on delivery.id = user_call.delivery left join card_change on card_change.id = user_call.card_change where user_call.id = ?", call);
+      const row = one("select user_call.bot, coalesce(delivery.room, message.room) as room, card_change.card from user_call left join delivery on delivery.id = user_call.delivery left join message on message.id = user_call.message left join card_change on card_change.id = user_call.card_change where user_call.id = ?", call);
       if (!row) return "notFound";
       run(
-        `update user_call set done_ms = ? where done_ms is null and bot = ? and id <= ? and case when delivery is null
-          then (select card from card_change where id = user_call.card_change) is ?
-          else ? is null and (select room from delivery where id = user_call.delivery) is ? end`,
-        nowMilliseconds, Number(row["bot"]), call, row["card"] ?? null, row["card"] ?? null, row["room"] ?? null,
+        `update user_call set done_ms = ? where done_ms is null and bot = ? and id <= ? and (select card from card_change where id = user_call.card_change) is ?
+          and coalesce((select room from delivery where id = user_call.delivery), (select room from message where id = user_call.message)) is ?`,
+        nowMilliseconds, Number(row["bot"]), call, row["card"] ?? null, row["room"] ?? null,
       );
       return "closed";
     },
@@ -83,7 +82,7 @@ export function createInboxStore(database: DatabaseSync, longestWaitMilliseconds
         if (!hasFailed(row)) return { kind: "notEnded" };
         if (row["repeated_as"] !== null) return { kind: "sent", message: Number(row["repeated_as"]) };
         if (row["removed_ms"] !== null || row["removing_ms"] !== null) return { kind: "botRemoved" };
-        const message = Number(run("insert into message (project, author, author_bot, text, quoted, created_ms) select project, author, author_bot, text, quoted, ? from message where id = ?", nowMilliseconds, Number(row["message"])).lastInsertRowid);
+        const message = Number(run("insert into message (project, author, author_bot, text, quoted, depth, created_ms) select project, author, author_bot, text, quoted, depth, ? from message where id = ?", nowMilliseconds, Number(row["message"])).lastInsertRowid);
         run("insert into delivery (message, project, bot) values (?, ?, ?)", message, Number(row["project"]), Number(row["bot"]));
         run("update delivery set repeated_as = ?, inbox_done_ms = coalesce(inbox_done_ms, ?) where id = ?", message, nowMilliseconds, delivery);
         return { kind: "sent", message };
