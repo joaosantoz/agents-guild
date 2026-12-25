@@ -137,6 +137,12 @@ watch(labels, async () => {
   if (area.value) await holdPlace(area.value, isAtEnd(), toEnd, () => nextTick());
 });
 
+const holdNow = () => area.value && void holdPlace(area.value, isAtEnd(), toEnd, () => nextTick());
+function shownWhole(): void {
+  area.value?.focus({ preventScroll: true });
+  measure();
+}
+
 // The state of a thread can take another line, and the first reply changes the link that has the focus.
 watch(threads, async () => {
   if (area.value) await holdPlace(area.value, isAtEnd(), toEnd, () => nextTick());
@@ -202,8 +208,10 @@ watch(
   <section class="roomPanel conversation" :class="{ isLost: !isConnected }" :style="{ '--bot': 'var(--on)' }" :aria-label="thread === null ? `Room ${room.name}` : `Thread in ${room.name}`">
     <div ref="area" class="entries" tabindex="0" :aria-label="thread === null ? `Messages of ${room.name}` : `Messages of a thread in ${room.name}`" @scroll.passive="scrolled">
       <div class="talk">
-        <ThreadFirst v-if="first" @whole="area?.focus({ preventScroll: true })">
-          <RoomMessages :lines="firstLines" :found="found" :left-work="leftWork" :prefixes="prefixes" :labels="labels" :threads="null" @open-card="(label) => emit('openCard', label)" @open-message="(message) => emit('openMessage', message)" @open-conversation="(bot) => emit('openConversation', bot)" @reply="reply" @call="call" />
+        <ThreadFirst v-if="first" v-slot="{ isCut, showAll }" @cut="holdNow" @whole="shownWhole">
+          <RoomMessages :lines="firstLines" :found="found" :left-work="leftWork" :prefixes="prefixes" :labels="labels" :threads="null" @open-card="(label) => emit('openCard', label)" @open-message="(message) => emit('openMessage', message)" @open-conversation="(bot) => emit('openConversation', bot)" @reply="reply" @call="call">
+            <button v-if="isCut" type="button" class="link showAll" @click="showAll">Show all</button>
+          </RoomMessages>
         </ThreadFirst>
         <button v-if="history?.hasOlder" type="button" class="link atStart" @click="model.readOlder()">Show what came before</button>
         <div v-if="!history?.isLoaded" class="bones"><p class="hidden" role="status">Reading the {{ place.kind }}…</p><span /><span /><span /></div>

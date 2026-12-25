@@ -2,14 +2,19 @@
 import { nextTick, onUnmounted, ref, useTemplateRef, watch } from "vue";
 
 // The first message of a thread is cut at six lines, so that the answers are near the top.
-const emit = defineEmits<{ whole: [] }>();
+const emit = defineEmits<{ cut: []; whole: [] }>();
 const root = useTemplateRef("root");
 const isWhole = ref(false);
 const isCut = ref(false);
 
 function measure(): void {
   const text = root.value?.querySelector<HTMLElement>(".bubble > :is(.formatted, .text)");
-  if (text?.clientHeight && !isWhole.value) isCut.value = text.scrollHeight > text.clientHeight + 1;
+  if (!text?.clientHeight || isWhole.value) return;
+  const isLonger = text.scrollHeight > text.clientHeight + 1;
+  if (isLonger === isCut.value) return;
+  // Told before the button takes its line, so that what is read can stay in its place.
+  emit("cut");
+  isCut.value = isLonger;
 }
 const observer = new ResizeObserver(measure);
 watch(root, (element) => element && observer.observe(element), { flush: "post" });
@@ -24,7 +29,6 @@ async function showAll(): Promise<void> {
 
 <template>
   <div ref="root" class="threadFirst" :class="{ isWhole }">
-    <slot />
-    <button v-if="isCut && !isWhole" type="button" class="link" @click="showAll">Show all</button>
+    <slot :is-cut="isCut && !isWhole" :show-all="showAll" />
   </div>
 </template>

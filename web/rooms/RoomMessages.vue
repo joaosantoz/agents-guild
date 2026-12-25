@@ -35,6 +35,7 @@ const emit = defineEmits<{ openCard: [label: CardLabel]; openMessage: [message: 
           <button v-if="threads && !message.thread" type="button" class="link" :data-thread="message.id" :aria-label="`Reply to ${name} in a thread`" @click="emit('openThread', message.id)">Reply in thread</button>
         </p>
       </div>
+      <slot />
       <ul v-if="message.calls.length" class="called">
         <li v-for="{ call, line } in calm" :key="`${call.bot} ${call.delivery}`">{{ line.text }}</li>
         <li v-for="{ call, line } in troubled" :key="`${call.bot} ${call.delivery}`" class="problem">

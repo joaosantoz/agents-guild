@@ -130,15 +130,19 @@ test("the line of a thread says what is new and who does what, and its place in 
 });
 
 test("a long first message is cut until the user asks for all of it", async ({ page, team }) => {
-  const { show } = await withThreads(page, team);
+  const { maple, show } = await withThreads(page, team);
   const text = Array.from({ length: 12 }, (_, line) => `Line ${line + 1} of the plan`).join("\n");
-  show({ messages: [messageOf(1, { text }), messageOf(2)] });
+  const calls = [{ bot: maple, name: "maple", kind: "call", delivery: 1, state: "finished", reason: null, detail: null }] as const;
+  show({ messages: [messageOf(1, { text, calls }), messageOf(2)], answers: Array.from({ length: 12 }, (_, at) => messageOf(at + 20)) });
   await team.open();
   await openRow(page, "Harvest");
   await page.getByRole("button", { name: "Reply to You in a thread" }).first().click();
   const whole = page.getByRole("button", { name: "Show all" });
-  const height = async () => (await threadOf(page).getByRole("article").boundingBox())?.height ?? 0;
-  await expect(whole).toBeVisible();
+  const height = async () => (await threadOf(page).getByRole("article").first().boundingBox())?.height ?? 0;
+  await expect(whole).toBeAttached();
+  await expect.poll(() => threadOf(page).evaluate((area) => Math.round(area.scrollHeight - area.scrollTop - area.clientHeight))).toBeLessThan(2);
+  const topOf = async (part: ReturnType<typeof threadOf>) => (await part.boundingBox())?.y ?? 0;
+  expect(await topOf(whole)).toBeLessThan(await topOf(threadOf(page).getByText("maple: answered.")));
   const before = await height();
   await whole.click();
   await expect(whole).toHaveCount(0);

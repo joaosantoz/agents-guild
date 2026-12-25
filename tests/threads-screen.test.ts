@@ -28,9 +28,9 @@ const busy = (...answering: readonly number[]): Pick<RoomView, "id" | "openThrea
 const quiet = { id: 1, openThreads: [] };
 
 test("the link of a thread says how many replies it has and when the last came", () => {
-  assert.equal(plain(repliesText({ messages: 3, lastAtMilliseconds: at(11, 25, 9, 6) }, now)), "3 replies, the last at 9:06 AM");
-  assert.equal(plain(repliesText({ messages: 1, lastAtMilliseconds: at(11, 25, 9, 11) }, now)), "1 reply, the last at 9:11 AM");
-  assert.equal(plain(repliesText({ messages: 2, lastAtMilliseconds: at(11, 24, 9, 6) }, now)), "2 replies, the last on Dec 24, 9:06 AM");
+  assert.equal(plain(repliesText({ messages: 3, lastAtMilliseconds: at(11, 25, 9, 6) }, now)), "3 replies, the last at 09:06");
+  assert.equal(plain(repliesText({ messages: 1, lastAtMilliseconds: at(11, 25, 9, 11) }, now)), "1 reply, the last at 09:11");
+  assert.equal(plain(repliesText({ messages: 2, lastAtMilliseconds: at(11, 24, 9, 6) }, now)), "2 replies, the last on Dec 24, 09:06");
   assert.equal(repliesText({ messages: 0, lastAtMilliseconds: 0 }, now), "Open thread");
 });
 
@@ -89,7 +89,7 @@ const messageOf = (id: number, thread: RoomMessageView["thread"] = null): RoomMe
 test("only a message with a thread has its line, with a name that says whose it is", () => {
   const links = threadLinks([messageOf(4), messageOf(5, { messages: 1, lastMessage: 9, lastAtMilliseconds: at(11, 25, 9, 11) }), messageOf(6, { messages: 0, lastMessage: 8, lastAtMilliseconds: 0 })], { room: busy(1), lines: [], nameOf, now, isNew: ({ first }) => first === 5 });
   assert.deepEqual([...links.keys()], [5, 6]);
-  assert.equal(plain(links.get(5)?.label ?? ""), "Open the thread of maple: 1 reply, the last at 9:11 AM");
+  assert.equal(plain(links.get(5)?.label ?? ""), "Open the thread of maple: 1 reply, the last at 09:11");
   assert.deepEqual([links.get(5)?.isNew, links.get(5)?.state?.text, links.get(6)?.label, links.get(6)?.isNew], [true, "maple is answering", "Open the thread of maple", false]);
 });
 

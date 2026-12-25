@@ -1,6 +1,6 @@
 import type { InboxLineView } from "../../contract/inbox.ts";
 import type { RoomMessageView, RoomView } from "../../contract/rooms.ts";
-import { timeText } from "../team/queue-text.ts";
+import { hourText } from "../list/time.ts";
 import { authorName, type NameOf } from "./text.ts";
 
 type Thread = NonNullable<RoomMessageView["thread"]>;
@@ -10,7 +10,8 @@ export type ThreadState = { readonly kind: "asks" | "failed" | "answering" | "wa
 export function repliesText({ messages, lastAtMilliseconds }: Pick<Thread, "messages" | "lastAtMilliseconds">, now: number): string {
   if (!messages) return "Open thread";
   const isToday = new Date(lastAtMilliseconds).toDateString() === new Date(now).toDateString();
-  const time = isToday ? `at ${timeText(lastAtMilliseconds, now)}` : `on ${new Date(lastAtMilliseconds).toLocaleString("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`;
+  const hour = hourText(lastAtMilliseconds);
+  const time = isToday ? `at ${hour}` : `on ${new Date(lastAtMilliseconds).toLocaleDateString("en", { month: "short", day: "numeric" })}, ${hour}`;
   return `${messages === 1 ? "1 reply" : `${messages} replies`}, the last ${time}`;
 }
 

@@ -3262,15 +3262,18 @@ button.cap {
   overflow: hidden;
 }
 
-.threadFirst > .link {
-  align-self: start;
-  font-size: 13px;
-  min-height: 24px;
-  margin: 4px 16px 0;
+.threadFirst + * {
+  margin-top: 0;
 }
 
-.threadFirst > .user + .link {
-  align-self: end;
+.showAll {
+  display: block;
+  margin: 4px 16px 0;
+  font-size: 13px;
+}
+
+.said.user > .showAll {
+  margin-left: auto;
 }
 
 /* It keeps its height also when it is empty, so the field stays when a bot begins or ends. */
