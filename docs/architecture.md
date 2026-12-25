@@ -677,6 +677,7 @@ Droid and Devin: not tested. [Gate G2](plan.md#g2-messages-survive-a-stop-of-the
 `GET /api/team/bots/ID/conversation` gives the last part of the last conversation of a bot, also when the bot is off. The answer has two positions. With `before`, the page asks for the part before one of them while the user scrolls up, and with `after` for what was written since. The page never names a file: the server finds the conversation in the last session of the bot.
 
 - **The database decides who wrote a message.** The mark must be of a delivery to this bot, and the text under the header must be the text of that delivery, apart from the kind of line break and spaces at its end. Everything else that the agent received is shown as typed in the terminal. Someone who copies a real header and writes other words under it gets no author.
+- **The marks of a pasted text are taken out.** Claude Code 2.1.358 saved every text of ours with more than one line, and one of 900 characters in a single line, between `<pasted_content id="4cc9">` and `</pasted_content id="4cc9">`. Its reader removes the two lines when the number is the same and they have nothing else. If a message quotes these two lines with the number of the conversation itself, the page shows it as typed.
 - **The text of a room isn't checked.** The server puts it together when it sends it and doesn't keep it, so there is nothing to compare. When the mark is of a room delivery to this bot, the page gets the room and the state of the delivery, with the text exactly as the agent received it, header included. That entry has no author, because its words could be of someone who copied the header.
 - **One entry can hold several messages,** because a stopped message may go out together with the next one. Each message keeps its own author and state, and the text between them is shown as typed.
 - **The page asks for new text every 2 seconds** while a conversation is open and the tab is visible. No event tells it that the file grew.
@@ -1236,7 +1237,7 @@ A terminal is the old one of a bot only when all of these are true:
 - It was opened in the folder of the bot, and created before the copy was restored.
 - The copy came back to the folder of data where it was made.
 
-The last rule protects a team that still runs. If someone opens a copy in another folder while the first server is on, the terminals have the labels of the copy but are in use. In the same folder, the lock of `owner.db` allows only one server. The server compares the folder of the copy with its own, by the real path and the inode, and only then writes its own in `team`. A folder that was moved away while its server runs, and another one with the same path, have different inodes. A copy made before this column existed has no folder, so its old terminals aren't known.
+The last rule protects a team that still runs. If someone opens a copy in another folder while the first server is on, the terminals have the labels of the copy but are in use. In the same folder, the lock of `owner.db` allows only one server. The server compares the folder of the copy with its own, by the real path and the inode, and only then writes its own in `team`. If a folder is moved while its server runs, a new one with the same path has another inode. A copy made before this column existed has no folder, so its old terminals aren't known.
 
 The server never closes an old terminal by itself. `POST /api/team/bots/ID/close-old-terminal` has the address and the creation of the terminal that the user saw. The server reads that terminal again, repeats the rules above, and refuses with `not_old_terminal` if one of them fails. After the close, a bot that was on opens again, and one that was off stays off.
 
@@ -1249,7 +1250,7 @@ These old terminals aren't known either:
 - The ones of a bot created after the copy, because the restored team doesn't have that bot. If the user creates a bot again in that folder and it gets the same number, the terminal is known as its old one.
 - The ones opened between two restores of the same copy, because that copy has only the id of its own team.
 
-The server can't see one case: the old `team.db`, or a copy of the whole folder made by hand, opened by a second server in another folder. That server uses the same terminals, so the user has to turn it off before restoring a copy here.
+The server can't tell when a second server, in another folder, has opened the old `team.db` or a copy of the whole folder made by hand. That server uses the same terminals, so the user has to turn it off before restoring a copy here.
 
 A terminal that isn't known still stops the bot, as any agent in its folder does.
 
@@ -1315,7 +1316,7 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 | Agent asks for a permission | "Needs you" | leads to the terminal, never answers |
 | Agent without a status for 90 s | "Didn't start, open the terminal" | nothing |
 | Agent doesn't start after the worktree was made | the path of the worktree | keeps the worktree |
-| Server stops | the page reconnects | ends its own `attach`, `events` and `coder`, and the commands of `hc` that only read. If it dies suddenly, one `hc events`, which only reads, can stay alive for up to 15 s. It never ends an agent, or a command that is creating a worktree or starting an agent. Coder goes on with a start or stop that it already accepted. When it returns, it follows the turns that were open |
+| Server stops | the page reconnects | ends its own `attach`, `events` and `coder`, and the commands of `hc` that only read. If it dies suddenly, one `hc events`, which only reads, can stay alive for up to 15 s. Each short command of `hc` runs in a group of its own, so a Ctrl+C in the terminal doesn't cut a send. More signals change nothing, but one that comes more than 10 seconds after the first ends the server at once. It never ends an agent, or a command that is creating a worktree or starting an agent. Coder goes on with a start or stop that it already accepted. When it returns, it follows the turns that were open |
 | Index of the search damaged, without space or without permission | the search says why | makes a damaged index again. Messages, rooms and the board go on |
 | Workspace stops | bots return in new terminals, with interrupted work marked | the recovery above |
 

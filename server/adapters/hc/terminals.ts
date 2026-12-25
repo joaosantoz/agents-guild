@@ -103,8 +103,8 @@ async function send(options: HcOptions, address: Address, text: string, onlyIfId
 
 const answered: readonly HcErrorKind[] = ["not_found", "finished"];
 
-async function answers(options: HcOptions, address: Address, timeoutMilliseconds: number): Promise<boolean> {
-  return runHc(options, ["get", "--json", formatAddress(address)], timeoutMilliseconds).then(
+async function answers(options: HcOptions, address: Address, timeoutMilliseconds: number, signal: AbortSignal): Promise<boolean> {
+  return runHc(options, ["get", "--json", formatAddress(address)], timeoutMilliseconds, signal).then(
     () => true,
     (error: unknown) => error instanceof HcError && answered.includes(error.kind),
   );
@@ -117,7 +117,7 @@ export function createTerminals(options: HcOptions): Terminals {
     read: (address) => readTerminal(options, address, reading.signal),
     attach: (address, attachment) => attachTerminal(options, async () => (await readTerminal(options, address, reading.signal))?.isLive ?? false, address, attachment),
     list: () => list(options, reading.signal),
-    answers: (address, timeoutMilliseconds) => answers(options, address, timeoutMilliseconds),
+    answers: (address, timeoutMilliseconds) => answers(options, address, timeoutMilliseconds, reading.signal),
     machines: async () => {
       const answer = await runHc(options, ["machine", "ls", "--json"], readTimeout, reading.signal);
       if (!Array.isArray(fieldsOf(answer).machines)) throw new HcError("unknown");

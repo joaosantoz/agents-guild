@@ -37,7 +37,7 @@ The terminal shows an address that ends with a token. Open it in the browser. Wh
 
 The page puts the agents that need you at the top. Agents that run on the same computer as the server are in a closed group below the others, with the number that need attention. If Coder doesn't answer, the page says what to do and keeps showing the agents.
 
-Ctrl+C stops the server and leaves the agents running. The terminal also shows one line for each request, with the method, the route and the result.
+Ctrl+C stops the server and leaves the agents running. A message that is being sent goes out first. If the server is still there after 10 seconds, press Ctrl+C again to end it. The terminal also shows one line for each request, with the method, the route and the result.
 
 ## Trying a team with Claude Code
 
