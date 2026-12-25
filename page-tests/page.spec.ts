@@ -139,7 +139,7 @@ test("a room that was at its end comes back at the new end", async ({ page, team
   await expect.poll(belowTheView).toBeLessThanOrEqual(1);
 });
 
-test("a later text says that it continues an earlier answer, and its quote leads there", async ({ page, team }) => {
+test("a later text says that it continues an earlier answer, and its quote leads there, and the last one opens the conversation", async ({ page, team }) => {
   const project = await team.project("website", "WEB");
   const bots = [await team.bot(project, "maple"), await team.bot(project, "pebble")];
   const plans = await team.room(project, "plans", bots);
@@ -155,7 +155,7 @@ test("a later text says that it continues an earlier answer, and its quote leads
     const { messages, ...rest } = await response.json();
     const first = messages.find(({ text }: { text: string }) => text === "The tests are running.");
     const quote = first && { message: first.id, author: { kind: "bot", name: "maple" }, start: first.text };
-    await route.fulfill({ response, json: { ...rest, messages: messages.map((message: { text: string }) => (message.text === "The tests passed." ? { ...message, quote, isContinuation: true } : message)) } });
+    await route.fulfill({ response, json: { ...rest, messages: messages.map((message: { text: string }) => (message.text === "The tests passed." ? { ...message, quote, isContinuation: true, isLastContinuation: true } : message)) } });
   });
   await page.setViewportSize({ width: 900, height: 500 });
   await team.open();
@@ -169,6 +169,9 @@ test("a later text says that it continues an earlier answer, and its quote leads
   await expect(first).not.toBeInViewport();
   await later.getByRole("button", { name: "Replying to maple" }).click();
   await expect(first).toBeInViewport();
+  await expect(page.getByText("The result of the work in the background")).toHaveCount(0);
+  await messagesOf(page, "plans").getByRole("button", { name: "Show the conversation of maple" }).click();
+  await expect(conversationOf(page, "maple")).toBeVisible();
 });
 
 // Without the correction, Chromium loses the caret in most of the searches typed at the pace of a person, and in few of the fast ones.
