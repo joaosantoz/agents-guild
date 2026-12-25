@@ -41,9 +41,10 @@ jobs:
     if: needs.choose.outputs.needed == 'true'
     runs-on: ${{ needs.choose.outputs.system == 'macos' && 'macos-latest' || 'ubuntu-latest' }}
     timeout-minutes: 10
-    # GitHub runs few macOS jobs at once, so these tests take one of them at most.
+    # GitHub keeps one waiting run in each group and cancels the one before it, so main and each branch have their own.
+    # Without the event, a run by hand on main could cancel the one of a merge.
     concurrency:
-      group: real-hc-${{ github.event_name == 'pull_request' && github.ref || needs.choose.outputs.system }}
+      group: real-hc-${{ github.event_name }}-${{ github.ref }}-${{ needs.choose.outputs.system }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
