@@ -6,6 +6,8 @@ import { createClaudeRest } from "../server/adapters/claude/rest.ts";
 import { createMessages } from "../server/core/messages/messages.ts";
 import type { SessionBot } from "../server/core/ports/sessions.ts";
 import type { Terminal } from "../server/core/ports/terminals.ts";
+import { seenIn } from "../server/core/team/seen.ts";
+import type { TeamProgram } from "../server/core/team/sessions.ts";
 import { createEnterProof } from "../server/core/team/enter-proof.ts";
 import { claude, claudeLine, header, type Line, text, time } from "./conversation-kinds.ts";
 import { temporaryFolder } from "./team-folders.ts";
@@ -150,4 +152,17 @@ test("while a turn runs, or when it isn't known, plain text leaves the box with 
   const { type, held } = box(false);
   type("hello\r");
   assert.equal(held(), null);
+});
+
+const seenAs = (state: "working" | "blocked", isAtRest: boolean) => {
+  const seen = seenIn(
+    { team: "one", live: { stateOf: () => ({ kind: "starting" }) }, programs: new Map([["claude", { agent: {} } as TeamProgram]]), boxOf: () => ({ wasStopped: false, hasTypedText: false, uses: 0 }), isAtRest: () => isAtRest },
+    { ...bot, agent: "claude" },
+    { session: terminal, labels: {}, status: { state, program: "claude", blockedKind: null, message: null } } as unknown as Terminal,
+  );
+  return [seen?.status, seen?.isReady];
+};
+
+test("a bot is seen as stopped only while hc says working, also when its first text was typed in the terminal", () => {
+  assert.deepEqual([seenAs("working", true), seenAs("working", false), seenAs("blocked", true)], [["done", true], ["working", false], ["blocked", false]]);
 });
