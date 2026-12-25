@@ -191,8 +191,8 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     const terminal = await readTerminal(known.session).catch(() => null);
     const present = sessions.bot(bot.id);
     const seen = present && terminal?.isLive ? seenIn({ ...options, isAtRest: () => place.isAtRest }, present, terminal) : null;
-    const { isPaused, isBotOn, session } = queue.line(bot.id, now());
-    if (!seen || isStopped || isPaused || !isBotOn || session?.held || wasUsed()) return false;
+    const { isPaused, session } = queue.line(bot.id, now());
+    if (!seen || isStopped || isPaused || session?.held || wasUsed()) return false;
     return seen.isReady && seen.terminal === null && !seen.hasTypedText && !seen.wasStopped && terminal?.status?.state === known.status?.state;
   }
 

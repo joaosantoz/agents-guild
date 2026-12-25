@@ -8,13 +8,13 @@ const menu = ["This session is 5d old and 250k tokens.", "", "❯ 1. Resume from
 
 type World = Awaited<ReturnType<typeof deliveringWorld>>;
 
-function openAgain(world: World, screen: string | null = null): string {
+function openAgain(world: World, screen: string | null = null, bot = 1): string {
   const { sessions } = world.team();
-  const session = sessions.bot(1)?.session ?? assert.fail();
-  world.terminals.finish(world.terminalOf(1), { reason: "killed", exitCode: null });
+  const session = sessions.bot(bot)?.session ?? assert.fail();
+  world.terminals.finish(world.terminalOf(bot), { reason: "killed", exitCode: null });
   sessions.end(session.id, world.clock.now, null);
-  world.openBot(1);
-  const address = world.terminalOf(1);
+  world.openBot(bot);
+  const address = world.terminalOf(bot);
   if (screen !== null) world.terminals.screens.set(address, screen);
   return address;
 }
@@ -93,7 +93,7 @@ test("a new conversation, and one that already received a message, don't read th
   world.fromUser("hello", 1);
   await world.look(1);
   assert.deepEqual([world.terminals.sent.length, world.terminals.screensRead], [1, 0]);
-  openAgain(world);
+  openAgain(world, null, 2);
   world.write("update session set conversation_ms = opened_ms + 1 where ended_ms is null and bot = 2");
   world.fromUser("hello", 2);
   await world.look(2);
