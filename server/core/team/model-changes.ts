@@ -22,7 +22,7 @@ const stopTryInterval = 500;
 export type ModelChangesOptions = {
   readonly models: ModelStore;
   readonly sessions: Pick<SessionStore, "bot" | "startRefusal">;
-  readonly live: Pick<Sessions, "stateOf" | "look" | "turnOn" | "startAsBot" | "refusalOf" | "turnOff" | "stopAsBot" | "remove" | "closeOfChange">;
+  readonly live: Pick<Sessions, "stateOf" | "look" | "turnOn" | "startObstacle" | "startAsBot" | "refusalOf" | "turnOff" | "stopAsBot" | "remove" | "closeOfChange">;
   readonly programs: ReadonlyMap<string, TeamProgram>;
   readonly background: Pick<BackgroundFollower, "viewOf" | "isAtRest" | "lookForRest" | "lookNow">;
   readonly terminals: Pick<Terminals, "read">;
@@ -347,12 +347,18 @@ export function createModelChanges(options: ModelChangesOptions): ModelChanges {
 
   const turnOn = (id: number, choice?: Choice) => openWith(id, () => live.turnOn(id, choice), choice);
 
-  // Asked first, so that a refused start asks nothing about the model.
-  const startAsBot = async (start: BotStart) => sessions.startRefusal(start, now()) ?? openWith(start.bot, () => live.startAsBot(start));
+  // Asked first, so that a refused start leaves the change of model that waits as it was.
+  async function startAsBot(start: BotStart): Promise<StartedAsBot | { readonly kind: "modelChanging" }> {
+    const waits = sessions.startRefusal(start, now()) === null && models.state(start.bot)?.open;
+    return (waits ? await live.startObstacle(start) : null) ?? openWith(start.bot, () => live.startAsBot(start));
+  }
 
   async function stopAsBot(stop: BotStop, triesLeft = stopTries): Promise<StoppedAsBot> {
     const result = await live.stopAsBot(stop, () => isChanging(models.state(stop.bot)?.open ?? null));
-    if (result.kind !== "modelChanging" || triesLeft === 0) return result;
+    // A bot that is being opened is still off while its model is asked.
+    const isOpening = result.kind === "alreadyOff" && running.has(stop.bot);
+    if (result.kind !== "modelChanging" && !isOpening) return result;
+    if (triesLeft === 0) return { kind: "modelChanging" };
     await new Promise<void>((resolve) => void after(stopTryInterval, resolve));
     return stopAsBot(stop, triesLeft - 1);
   }

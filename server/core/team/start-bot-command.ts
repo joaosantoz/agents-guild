@@ -55,7 +55,7 @@ const fixed = (name: string): Readonly<Record<Told, string>> => ({
 // Null when it wasn't refused.
 function refusalText(refusal: Result, name: string): string | null {
   if (refusal.kind === "turnedOn" || refusal.kind === "callerNotFound") return null;
-  if (refusal.kind === "offByAnother") return `${refusal.name} stopped ${name}. Only ${refusal.name} or the user can turn it on.`;
+  if (refusal.kind === "offByAnother") return `${refusal.name} stopped ${name}. Only the bot that stopped it or the user can turn it on.`;
   if (refusal.kind === "offByApp") return `${name} is off, because ${whyOff[refusal.reason]}. ${byUser}`;
   return "untilMilliseconds" in refusal ? ofLimit(refusal, name) : fixed(name)[refusal.kind];
 }

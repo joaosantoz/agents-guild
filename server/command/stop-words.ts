@@ -11,7 +11,7 @@ const startTexts: Readonly<Record<Started["now"], (bot: string) => string>> = {
   waitsForUser: (bot) => `${bot} is on, but a question in its terminal waits for the user. The app doesn't answer it.`,
   opening: (bot) => `${bot} was turned on, and its terminal is still opening.`,
   off: (bot) => `${bot} was turned on, and is off again.`,
-  notOpened: (bot) => `${bot} was turned on, but its terminal didn't open yet. The app goes on trying.`,
+  notOpened: (bot) => `${bot} was turned on, but the app found a problem with its terminal, which the user sees on the page. The app goes on trying.`,
 };
 
 export const startBotText = ({ bot, now }: Started): string => startTexts[now](bot);

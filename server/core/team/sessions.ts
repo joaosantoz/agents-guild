@@ -61,6 +61,7 @@ export type Sessions = {
   readonly canChoose: (bot: number) => boolean;
   readonly refusalOf: (bot: number, choice?: Choice) => Promise<ChoiceRefusal | null>;
   readonly turnOff: (bot: number) => Promise<"turnedOff" | "notFound" | "beingRemoved">;
+  readonly startObstacle: (start: BotStart) => Promise<StartedAsBot | null>;
   readonly startAsBot: (start: BotStart) => Promise<StartedAsBot>;
   readonly stopAsBot: (stop: BotStop, isChanging: () => boolean) => Promise<StoppedAsBot>;
   readonly remove: (bot: number) => Promise<"removed" | "removing" | "notFound">;
@@ -124,13 +125,17 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
   const beginFirst: Begin<{ readonly kind: "conversationNotOffered" }> = (...first) => sessions.beginUnused(...first) ?? { kind: "conversationNotOffered" };
 
   async function open<Refused = never>(bot: SessionBot, program: TeamProgram, begin: Begin<Refused>, chosen?: Opening): Promise<NotOpened | Refused | null> {
+    const opening = await openingFor(bot, program, chosen);
+    return "kind" in opening ? opening : openTerminal(bot, program.agent, begin, opening);
+  }
+
+  async function openingFor(bot: SessionBot, program: TeamProgram, chosen?: Opening): Promise<Opening | NotOpened> {
     const obstacle = await obstacleOf(bot);
     if (obstacle) return obstacle;
     // The only place that opens a terminal, so no way passes beside this.
     const isChoiceNeeded = chosen ? false : await choices.isNeeded(bot).catch(() => null);
     if (isChoiceNeeded !== false) return { kind: isChoiceNeeded ? "conversationNotChosen" : "conversationUnreadable" };
-    const opening = chosen ?? (await openingOf(bot, program).catch((): Obstacle => ({ kind: "conversationUnreadable" })));
-    return "kind" in opening ? opening : openTerminal(bot, program.agent, begin, opening);
+    return chosen ?? openingOf(bot, program).catch((): Obstacle => ({ kind: "conversationUnreadable" }));
   }
 
   async function commandFor({ name, folder }: SessionBot, { takesText }: TeamAgent): Promise<ToldCommand | null> {
@@ -332,8 +337,7 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     return "turnedOff";
   }
 
-  // What is refused changes nothing: the bot stays off for the reason that it had.
-  async function startAsBot(start: BotStart): Promise<StartedAsBot> {
+  async function readyToStart(start: BotStart): Promise<{ readonly bot: SessionBot; readonly program: TeamProgram } | Exclude<StartedAsBot, { readonly kind: "turnedOn" }>> {
     await settle(start.bot);
     const refusal = sessions.startRefusal(start, now());
     if (refusal) return refusal;
@@ -342,7 +346,22 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     if (bot.session) return { kind: "stillClosing" };
     const program = programs.get(bot.agent);
     if (!program) return { kind: "agentNotConfigured" };
-    return unconfirmedOf(bot) ?? (await open(bot, program, (_bot, ...saved) => sessions.beginAsBot(start, ...saved))) ?? { kind: "turnedOn" };
+    return unconfirmedOf(bot) ?? { bot, program };
+  }
+
+  // What would refuse the start, without opening anything.
+  async function startObstacle(start: BotStart): Promise<StartedAsBot | null> {
+    const ready = await readyToStart(start);
+    if ("kind" in ready) return ready;
+    const opening = await openingFor(ready.bot, ready.program);
+    return "kind" in opening ? opening : null;
+  }
+
+  // What is refused changes nothing: the bot stays off for the reason that it had.
+  async function startAsBot(start: BotStart): Promise<StartedAsBot> {
+    const ready = await readyToStart(start);
+    if ("kind" in ready) return ready;
+    return (await open(ready.bot, ready.program, (_bot, ...saved) => sessions.beginAsBot(start, ...saved))) ?? { kind: "turnedOn" };
   }
 
   async function stopAsBot(stop: BotStop, isBeingChanged: () => boolean): Promise<StoppedAsBot> {
@@ -397,6 +416,7 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     canChoose: choices.canChooseNow,
     refusalOf: (id, choice) => inTurn(id, () => refusalOf(id, choice)),
     turnOff: (id) => inTurn(id, () => turnOff(id)),
+    startObstacle: (start) => inTurn(start.bot, () => startObstacle(start)),
     startAsBot: (start) => inTurn(start.bot, () => startAsBot(start)),
     stopAsBot: (stop, isBeingChanged) => inTurn(stop.bot, () => stopAsBot(stop, isBeingChanged)),
     remove: (id) => inTurn(id, () => remove(id)),

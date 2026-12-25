@@ -786,7 +786,7 @@ There is no limit on how many bots a bot can stop, because a stop may be an emer
 | Its terminal was closed, and the app can't tell by whom | The user |
 | Its conversation wasn't chosen or didn't open | The user |
 | It didn't open again after a limit of the plan | The user |
-| It was never on | The user, who hasn't seen it open yet |
+| No terminal of it ever opened | The user, who hasn't seen it open yet |
 
 The server first looks for what prevents the opening, as when the user turns a bot on. Then one transaction reads the permission, the two bots, the reason in the table and the limits again, saves the start in `bot_order` and begins the session. If something changed meanwhile, no terminal opens. The bot opens with the agent, the model, the folder and the last conversation that it had, and the messages that wait go to it. A pause of the team doesn't hold the start, but it holds those messages.
 

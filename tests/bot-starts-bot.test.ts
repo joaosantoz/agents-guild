@@ -25,7 +25,7 @@ async function starting(context: TestContext) {
 type World = Awaited<ReturnType<typeof starting>>;
 
 test("a bot turns on again the one that it stopped, in the same conversation and once", async (context) => {
-  const { stop, start, starts, rows, isOn, team, terminals } = await starting(context);
+  const { stop, start, starts, rows, isOn, team, terminals, now } = await starting(context);
   await stop(biscuit);
   const live = terminals.live().length;
   const results = await Promise.all([start(biscuit), start(biscuit)]);
@@ -35,7 +35,7 @@ test("a bot turns on again the one that it stopped, in the same conversation and
   assert.ok(first && first === second && !others.length);
   assert.equal(team().sessions.bot(biscuit)?.stoppedBy, null);
   assert.deepEqual(team().sessions.ordersOf(biscuit, 5)?.map(({ kind }) => kind), ["start", "stop"]);
-  assert.equal(team().board.permissions(maple)?.lastOrder?.kind, "start");
+  assert.deepEqual(team().board.permissions(maple)?.lastOrder, { kind: "start", on: { bot: biscuit, name: "biscuit" }, atMilliseconds: now() });
 });
 
 test("why a bot is off says if another may turn it on, and a refusal changes nothing", async (context) => {
@@ -66,6 +66,9 @@ test("a bot that was never on is turned on only by the user", async (context) =>
   write("delete from session where bot = 2; update bot set off_by = null where id = 2");
   assert.deepEqual(await start(biscuit), { kind: "neverOn" });
   write("update bot set off_reason = 'opened too often' where id = 2");
+  assert.deepEqual(await start(biscuit), { kind: "neverOn" });
+  // The user turned it on, and no terminal ever opened.
+  write("insert into session (bot, opened_ms, ended_ms) values (2, 1, 2)");
   assert.deepEqual(await start(biscuit), { kind: "neverOn" });
 });
 
@@ -163,7 +166,7 @@ test("each refusal of the command says who can turn the bot on, and that nothing
   assert.deepEqual(await texts({ kind: "neverOn" }, { kind: "offByUser" }, { kind: "offByAnother", name: "cedar" }, { kind: "offByApp", reason: "terminal closed" }, { kind: "limitOfBot", untilMilliseconds: 0 }, { kind: "callerNotFound" }), [
     "biscuit was never on. The first time, only the user can turn it on. Nothing was started.",
     "The user turned biscuit off. Only the user can turn it on. Nothing was started.",
-    "cedar stopped biscuit. Only cedar or the user can turn it on. Nothing was started.",
+    "cedar stopped biscuit. Only the bot that stopped it or the user can turn it on. Nothing was started.",
     "biscuit is off, because somebody closed its terminal. Only the user can turn it on. Nothing was started.",
     "Bots already started biscuit 3 times in 1 hour. It can be started again after 1970-01-01T00:00:00.000Z. Nothing was started.",
     null,

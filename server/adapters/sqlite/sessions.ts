@@ -79,7 +79,7 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
   function offRefusal(row: Row, author: number): BotStartRefusal | null {
     const stoppedBy = stoppedByOf(row["off_by"]);
     if (stoppedBy) return stoppedBy.bot === author ? null : { kind: "offByAnother", name: stoppedBy.name };
-    if (!one("select 1 from session where bot = ? limit 1", Number(row["id"]))) return { kind: "neverOn" };
+    if (!one("select 1 from session where bot = ? and terminal_created_ms is not null limit 1", Number(row["id"]))) return { kind: "neverOn" };
     const reason = offReasonOf(row);
     if (reason === null || reason === "stopped by a bot") return { kind: "offByUser" };
     return reason === "opened too often" ? null : { kind: "offByApp", reason };

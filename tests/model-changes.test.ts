@@ -666,3 +666,41 @@ test("a stop of another bot waits up to 20 seconds for a change of model, and is
     assert.deepEqual(place.rows("select is_on from bot where id = 1"), [[closesLater ? 0 : 1]]);
   }
 });
+
+async function stoppedWithChange(context: TestContext) {
+  const place = await working(context);
+  place.write("insert into session (bot, opened_ms) values (2, 1); update bot set is_on = 1 where id = 2");
+  assert.equal(place.team().board.setOperator(2, true, 1), "changed");
+  const { id: session } = place.team().sessions.bot(2)?.session ?? assert.fail();
+  assert.equal((await place.current().stopAsBot({ session, bot: 1, reason: "Example" })).kind, "stopped");
+  place.ask(sonnet);
+  await place.pass(2000);
+  assert.equal(place.view().change?.kind, "waiting");
+  return { ...place, session };
+}
+
+test("a start by a bot that is refused leaves the change of model that waits as it was", async (context) => {
+  const place = await stoppedWithChange(context);
+  const folder = String(place.rows("select folder from bot where id = 1").flat()[0]);
+  place.write("update bot set folder = '/nowhere' where id = 1");
+  assert.deepEqual(await place.current().startAsBot({ session: place.session, bot: 1 }), { kind: "folderMissing" });
+  assert.deepEqual([place.view().change?.kind, place.asked], ["waiting", []]);
+  place.write(`update bot set folder = '${folder}' where id = 1`);
+  assert.deepEqual(await place.current().startAsBot({ session: place.session, bot: 1 }), { kind: "turnedOn" });
+  assert.deepEqual([place.asked, optionsIn(place.terminals.opened.at(-1)?.command)], [[sonnet], asOptions(sonnet)]);
+});
+
+test("a stop while the model is asked for the start of a bot is done after it opens", async (context) => {
+  const place = await stoppedWithChange(context);
+  const answer = Promise.withResolvers<QuestionAnswer>();
+  place.answers.of = () => answer.promise;
+  const started = place.current().startAsBot({ session: place.session, bot: 1 });
+  while (!place.asked.length) await new Promise((resolve) => setImmediate(resolve));
+  const stopped = place.current().stopAsBot({ session: place.session, bot: 1, reason: "Example" });
+  await place.pass(1000);
+  answer.resolve({ kind: "accepted" });
+  assert.equal((await started).kind, "turnedOn");
+  await place.ready();
+  await place.pass(20_000);
+  assert.deepEqual([(await stopped).kind, place.rows("select is_on from bot where id = 1")], ["stopped", [[0]]]);
+});
