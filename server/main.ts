@@ -20,7 +20,7 @@ import { createMacAwake } from "./adapters/macos/awake.ts";
 import { createProcesses } from "./adapters/ps/processes.ts";
 import { TeamDatabaseError } from "./adapters/sqlite/files.ts";
 import { openTeam, type OpenTeam } from "./adapters/sqlite/team.ts";
-import { configurationAt, defaultConfigurationPath, explainAndExit, StartError, type Configuration } from "./configuration.ts";
+import { configurationAt, defaultConfigurationPath, explainAndExit, filesText, StartError, type Configuration, type ReadConfiguration } from "./configuration.ts";
 import { followAgents } from "./core/agents/live.ts";
 import { createChanges } from "./core/tasks/changes.ts";
 import { createTasks } from "./core/tasks/tasks.ts";
@@ -171,11 +171,11 @@ async function builtPage(): Promise<Page> {
   return page;
 }
 
-export function agentsOf(commands: Configuration["agents"]): readonly ConfiguredAgent[] {
-  return Object.entries(commands).map(([entry, command]) => {
+export function agentsOf({ configuration, fileOf }: ReadConfiguration): readonly ConfiguredAgent[] {
+  return Object.entries(configuration.agents).map(([entry, command]) => {
     const kind = [entry, basename(command[0] ?? "")].find((name) => adapters.has(name)) ?? "";
     const create = adapters.get(kind);
-    if (!create) throw new StartError(`agents.${entry}: isn't an agent that this app knows. Name the entry droid, devin or claude, or begin its command with one of these programs.`);
+    if (!create) throw new StartError(`${fileOf(`agents.${entry}`)}: agents.${entry}: isn't an agent that this app knows. Name the entry droid, devin or claude, or begin its command with one of these programs.`);
     return { entry, command, kind, agent: create(command) };
   });
 }
@@ -309,8 +309,10 @@ function workOf({ board }: OpenTeam, { live, queue, limitQuestions, wake }: Runn
 }
 
 async function start(path: string, development: Development | null): Promise<void> {
-  const configuration = await configurationAt(path);
-  const configured = agentsOf(configuration.agents);
+  const read = await configurationAt(path);
+  const { configuration } = read;
+  if (read.warning && !development) console.error(read.warning);
+  const configured = agentsOf(read);
   const agents = configured.map(({ agent }) => agent);
   const taskAgents = configured.filter(({ kind }) => kind !== teamKind).map(({ entry, agent }) => ({ ...agent, name: entry }));
   const page: Page = development ? new Map() : await builtPage();
@@ -500,7 +502,7 @@ async function start(path: string, development: Development | null): Promise<voi
   };
   (["SIGINT", "SIGTERM", "SIGHUP"] as const).forEach((signal) => process.on(signal, askToStop));
   if (development) development.onListening(server.port);
-  if (!development) console.log(`Open ${configuration.allowedOrigins[0]}/#token=${access.token}`);
+  if (!development) console.log(`Open ${configuration.allowedOrigins[0]}/#token=${access.token}\n${filesText(read)}`);
 }
 
 export const startApplication = (path: string, development: Development | null = null): Promise<void> => start(path, development).catch(explainAndExit);

@@ -245,7 +245,7 @@ test("npm start makes its own token, whatever it receives", async (context) => {
   child.send(given);
   child.send({ token: given });
   const [output] = await once(child.stdout ?? assert.fail(), "data");
-  assert.match(String(output), /^Open \S+#token=[\w-]{43}\n$/);
+  assert.match(String(output), /^Open \S+#token=[\w-]{43}\nConfiguration: \S+\n$/);
   assert.ok(!String(output).includes(given));
   assert.equal((await fetch(`${origin}/api/session`, { headers: { Authorization: `Bearer ${given}` } })).status, 401);
 });
