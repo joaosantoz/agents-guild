@@ -16,7 +16,7 @@ const lookInterval = 5000;
 
 export type LiveTeamOptions = {
   readonly store: Pick<Store, keyof CategoryStore | "projects" | "bots" | "createProject" | "renameBot" | "describeBot" | "chooseLook">;
-  readonly sessionStore: Pick<SessionStore, "bots" | "bot">;
+  readonly sessionStore: Pick<SessionStore, "bots" | "bot" | "ordersOf">;
   readonly sessions: Sessions;
   readonly background: Pick<BackgroundFollower, "viewOf" | "stepOf">;
   readonly said: Pick<SaidByBots, "viewOf" | "see">;
@@ -33,7 +33,7 @@ export type LiveBot = Pick<Bot, "id" | "project" | "name" | "agent" | "folder" |
 
 export type LeftOver = { readonly address: string; readonly createdAtMilliseconds: number };
 
-export type LiveTeam = Pick<ModelChanges, "turnOn" | "turnOff" | "remove"> & CategoryStore & {
+export type LiveTeam = Pick<ModelChanges, "turnOn" | "turnOff" | "stopAsBot" | "remove"> & Pick<SessionStore, "ordersOf"> & CategoryStore & {
   readonly offerConversations: Sessions["offerConversations"];
   readonly projects: () => readonly Project[];
   readonly bots: () => readonly LiveBot[];
@@ -140,6 +140,8 @@ export function createLiveTeam({ store, sessionStore, sessions, background, said
     }),
     turnOn: (id, choice) => changingBot((bot) => models.turnOn(bot, choice))(id),
     turnOff: changingBot(models.turnOff),
+    stopAsBot: (stop) => changingBot(() => models.stopAsBot(stop))(stop.bot),
+    ordersOf: sessionStore.ordersOf,
     remove: changingBot(models.remove),
     closeLeftOver: tellingLater(async ({ address: text, createdAtMilliseconds }) => {
       const address = parseAddress(text);

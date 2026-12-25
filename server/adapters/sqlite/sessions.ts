@@ -1,21 +1,24 @@
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { formatAddress, parseAddress } from "../../core/ports/address.ts";
 import type { DeliveryRules } from "../../core/ports/deliveries.ts";
-import type { BotSession, OffReason, SessionStore, ToldCommand } from "../../core/ports/sessions.ts";
+import type { BotStop, StoppedBy } from "../../core/ports/bot-orders.ts";
+import type { AppOffReason, BotSession, OffReason, SessionStore, ToldCommand } from "../../core/ports/sessions.ts";
 import type { Session } from "../../core/ports/terminals.ts";
 import type { Deliveries } from "./deliveries.ts";
 import { inTransaction } from "./rows.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
 
-const offReasons: readonly OffReason[] = ["terminal closed", "opened too often"];
-const afterLimit: OffReason = "not opened after a limit";
-const afterChoice: OffReason = "conversation not opened";
-const withoutChoice: OffReason = "conversation not chosen";
-const savedAsClosed: readonly (OffReason | null)[] = [afterLimit, afterChoice, withoutChoice];
+export const startAndStopBots = "start and stop bots";
+const offReasons: readonly AppOffReason[] = ["terminal closed", "opened too often"];
+const afterLimit: AppOffReason = "not opened after a limit";
+const afterChoice: AppOffReason = "conversation not opened";
+const withoutChoice: AppOffReason = "conversation not chosen";
+const savedAsClosed: readonly (AppOffReason | null)[] = [afterLimit, afterChoice, withoutChoice];
 const numberOrNull = (value: SQLOutputValue | undefined) => (typeof value === "number" ? value : null);
 
 export function offReasonOf(row: Row): OffReason | null {
+  if (row["off_by"] !== null) return "stopped by a bot";
   if (row["off_reason"] === "terminal closed" && row["off_at_limit"] === 1) return afterLimit;
   if (row["off_reason"] === "terminal closed" && row["off_at_choice"] === 1) return afterChoice;
   if (row["off_reason"] === "terminal closed" && row["off_without_choice"] === 1) return withoutChoice;
@@ -49,10 +52,33 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
   const one = (sql: string, ...values: readonly (string | number | null)[]) => database.prepare(sql).get(...values);
   const change = (sql: string, ...values: readonly (string | number | null)[]) => Number(database.prepare(sql).run(...values).changes);
 
-  function turnOff(bot: number, reason: OffReason | null, nowMilliseconds: number): void {
+  // This also takes away the stop of another bot, so that what the user or the app did last is what counts.
+  function turnOff(bot: number, reason: AppOffReason | null, nowMilliseconds: number): void {
     const wasOn = one("select 1 from bot where id = ? and is_on = 1", bot) !== undefined;
-    change("update bot set is_on = 0, off_reason = ?, off_at_limit = ?, off_at_choice = ?, off_without_choice = ? where id = ?", savedAsClosed.includes(reason) ? "terminal closed" : reason, Number(reason === afterLimit), Number(reason === afterChoice), Number(reason === withoutChoice), bot);
-    if (reason && wasOn) tellOff(bot, reason, nowMilliseconds);
+    change("update bot set is_on = 0, off_by = null, off_reason = ?, off_at_limit = ?, off_at_choice = ?, off_without_choice = ? where id = ?", savedAsClosed.includes(reason) ? "terminal closed" : reason, Number(reason === afterLimit), Number(reason === afterChoice), Number(reason === withoutChoice), bot);
+    if (reason && wasOn) tellOff(bot, { reason }, nowMilliseconds);
+  }
+
+  function stoppedByOf(order: SQLOutputValue | undefined): StoppedBy | null {
+    const row = one("select bot_order.id, author, name, reason, bot_order.created_ms from bot_order join bot as other on other.id = bot_order.author where bot_order.id = ?", numberOrNull(order));
+    return row ? { order: Number(row["id"]), bot: Number(row["author"]), name: String(row["name"]), reason: String(row["reason"]), atMilliseconds: Number(row["created_ms"]) } : null;
+  }
+
+  function stopAsBot({ session, bot, reason }: BotStop, isChanging: () => boolean, nowMilliseconds: number): ReturnType<SessionStore["stopAsBot"]> {
+    const author = one("select bot.id, bot.project, bot.name from session join bot on bot.id = session.bot where session.id = ? and session.ended_ms is null and bot.removed_ms is null", session);
+    if (!author) return { kind: "callerNotFound" };
+    if (!one("select 1 from permission where bot = ? and name = ?", Number(author["id"]), startAndStopBots)) return { kind: "mayNotStop" };
+    const other = one("select is_on, removing_ms from bot where id = ? and project = ? and removed_ms is null", bot, Number(author["project"]));
+    if (!other) return { kind: "notFound" };
+    if (author["id"] === bot) return { kind: "itself" };
+    if (other["removing_ms"] !== null) return { kind: "beingRemoved" };
+    if (other["is_on"] === 0) return { kind: "alreadyOff" };
+    if (isChanging()) return { kind: "modelChanging" };
+    const order = Number(database.prepare("insert into bot_order (bot, author, kind, reason, created_ms) values (?, ?, 'stop', ?, ?)").run(bot, Number(author["id"]), reason, nowMilliseconds).lastInsertRowid);
+    turnOff(bot, null, nowMilliseconds);
+    change("update bot set off_by = ? where id = ?", order, bot);
+    tellOff(bot, { author: String(author["name"]) }, nowMilliseconds);
+    return { kind: "stopped" };
   }
 
   // The page asks this often, so it is prepared once. A send that was refused before it was typed loses its session.
@@ -60,7 +86,7 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
   const wasUsed = (bot: number): boolean => usedSession.get(bot) !== undefined;
 
   const begin: SessionStore["begin"] = (bot, conversation, nowMilliseconds, instructions, isChosen = false, { command, isNew } = { command: null, isNew: false }) => {
-    const changes = change("update bot set is_on = 1, off_reason = null where id = ? and removed_ms is null and removing_ms is null", bot);
+    const changes = change("update bot set is_on = 1, off_reason = null, off_by = null where id = ? and removed_ms is null and removing_ms is null", bot);
     if (!changes) throw new Error(`The bot ${bot} can't open, because it is being removed`);
     const session = Number(database.prepare("insert into session (bot, opened_ms, conversation, conversation_ms, is_chosen, instructions_hash, command_text, command_left_out, began) values (?1, ?2, ?3, coalesce((select max(conversation_ms) from session where bot = ?1 and conversation = ?3), ?2), ?4, ?5, ?6, ?7, ?8)").run(bot, nowMilliseconds, conversation, Number(isChosen), instructions ?? null, command?.kind === "given" ? command.text : null, command && command.kind !== "given" ? leftOutTexts[command.kind] : null, isNew ? conversation : null).lastInsertRowid);
     if (change("update model_change set opens = ? where bot = ? and state = 'opening'", session, bot)) change("update session set model_change = (select id from model_change where opens = ?1) where id = ?1", session);
@@ -81,6 +107,7 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
         folder: String(row["folder"]),
         isOn: row["is_on"] === 1,
         offReason: offReasonOf(row),
+        stoppedBy: row["off_by"] === null ? null : stoppedByOf(row["off_by"]),
         removingSinceMilliseconds: numberOrNull(row["removing_ms"]),
         choice: typeof row["model"] === "string" && typeof row["effort"] === "string" ? { model: row["model"], effort: row["effort"] } : null,
         session: session ? sessionOf(session) : null,
@@ -127,9 +154,19 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
 
     turnOff: (bot, reason, nowMilliseconds) => inTransaction(database, () => turnOff(bot, reason, nowMilliseconds)),
 
+    stopAsBot: (...stop) => inTransaction(database, () => stopAsBot(...stop)),
+
+    ordersOf: (bot, count) => {
+      if (!one("select 1 from bot where id = ? and removed_ms is null", bot)) return null;
+      return database
+        .prepare("select bot_order.*, other.name from bot_order join bot as other on other.id = bot_order.author where bot_order.bot = ? order by bot_order.id desc limit ?")
+        .all(bot, count)
+        .map((row) => ({ id: Number(row["id"]), kind: row["kind"] === "start" ? "start" : "stop", author: { bot: Number(row["author"]), name: String(row["name"]) }, reason: typeof row["reason"] === "string" ? row["reason"] : null, atMilliseconds: Number(row["created_ms"]) }));
+    },
+
     saveBox: ({ address, createdAtMilliseconds }, held) => void change("update session set held = ? where address = ? and terminal_created_ms = ? and ended_ms is null and (held is null or held = 'typed text')", held, formatAddress(address), createdAtMilliseconds),
 
-    startRemoval: (bot, nowMilliseconds) => void change("update bot set is_on = 0, off_reason = null, removing_ms = ? where id = ? and removed_ms is null and removing_ms is null", nowMilliseconds, bot),
+    startRemoval: (bot, nowMilliseconds) => void change("update bot set is_on = 0, off_reason = null, off_by = null, removing_ms = ? where id = ? and removed_ms is null and removing_ms is null", nowMilliseconds, bot),
 
     saveKeys: ({ address, createdAtMilliseconds }, nowMilliseconds) => void change("update session set used_ms = ? where address = ? and terminal_created_ms = ? and ended_ms is null", nowMilliseconds, formatAddress(address), createdAtMilliseconds),
 

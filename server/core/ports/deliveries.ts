@@ -2,7 +2,7 @@ import type { Work } from "./background.ts";
 import type { UsageLimit } from "./conversations.ts";
 import type { Note } from "./notes.ts";
 import type { QuoteRules, ShownQuote } from "./quotes.ts";
-import type { OffReason } from "./sessions.ts";
+import type { AppOffReason } from "./sessions.ts";
 import type { RoomLine } from "./room-turns.ts";
 import type { SendReport } from "./terminals.ts";
 
@@ -166,7 +166,8 @@ export type DeliveryRules = QuoteRules & {
   readonly waitEnded: Decide;
   readonly textOfNotice: (notice: Notice, message: number, to: string) => string;
   readonly textOfStartEnd: (end: StartEnd, folder: string) => string;
-  readonly textOfOff: (name: string, reason: OffReason) => string;
+  readonly textOfOff: (name: string, reason: AppOffReason) => string;
+  readonly textOfStop: (name: string, author: string) => string;
   readonly textToSend: (text: string, header: { readonly mark: string; readonly from: string; readonly quote?: string | null }) => string;
   readonly textToGoOn: (mark: string) => string;
   readonly notes: NotesRules;

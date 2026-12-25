@@ -25,7 +25,7 @@ async function liveTeam(context: TestContext) {
     store: team.store,
     sessionStore: team.sessions,
     sessions,
-    models: { ...sessions, viewOf: () => noModel, optionsOf: () => assert.fail(), change: () => assert.fail(), undo: () => assert.fail(), cancel: () => assert.fail(), hide: () => assert.fail(), start: () => undefined, stop: () => undefined },
+    models: { ...sessions, stopAsBot: (stop) => sessions.stopAsBot(stop, () => false), viewOf: () => noModel, optionsOf: () => assert.fail(), change: () => assert.fail(), undo: () => assert.fail(), cancel: () => assert.fail(), hide: () => assert.fail(), start: () => undefined, stop: () => undefined },
     background: { viewOf: () => ({ kind: "notKnown" }), stepOf: () => ({ kind: "notKnown" }) },
     said,
     permissions: { viewOf: () => ({ place: "off", open: null, last: null }) },

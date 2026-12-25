@@ -11,6 +11,8 @@ export type ResultAction = { readonly kind: "giveResult"; readonly card: string;
 
 export type StartAction = { readonly kind: "startCard"; readonly card: string; readonly version: number; readonly check: number | null };
 
+export type StopAction = { readonly kind: "stopBot"; readonly bot: string; readonly reason: string };
+
 export type CommandAction =
   | { readonly kind: "bots" }
   | { readonly kind: "message"; readonly to: readonly string[]; readonly text: string }
@@ -19,6 +21,7 @@ export type CommandAction =
   | BoardAction
   | ResultAction
   | StartAction
+  | StopAction
   | NoteAction
   | RoomAction
   | UsageAction;
@@ -53,6 +56,8 @@ export type CommandAnswer =
   | { readonly kind: "saved"; readonly message: number; readonly deliveries: readonly CommandDelivery[] }
   | { readonly kind: "messages"; readonly messages: readonly CommandMessage[] }
   | { readonly kind: "cancelled"; readonly bots: readonly string[] }
+  // `isClosed` is false when the bot is off and its terminal didn't close yet.
+  | { readonly kind: "botStopped"; readonly bot: string; readonly isClosed: boolean }
   | { readonly kind: "refused"; readonly reason: string }
   | { readonly kind: "cardStarted"; readonly key: string; readonly bot: string; readonly version: number; readonly waits: boolean }
   | { readonly kind: "resultSaved"; readonly receipt: string }

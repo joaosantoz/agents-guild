@@ -1,5 +1,6 @@
 import type { ResultStore } from "../ports/results.ts";
 import type { BoardStore, Caller, Card, CardChange, CardKey, CardLine, LineKey } from "../ports/board.ts";
+import type { OperatorChange } from "../ports/bot-orders.ts";
 import type { StarterChange } from "../ports/bot-starts.ts";
 import type { BoardPageStore } from "../ports/board-page.ts";
 import type { CheckRunner } from "../ports/checks.ts";
@@ -35,6 +36,7 @@ export function announced(store: BoardStore & ResultStore, onChange: () => void)
     answerRun: (...given) => telling(store.answerRun(...given)),
     startRunAsBot: (...given) => telling(store.startRunAsBot(...given)),
     setStarter: (...given) => telling(store.setStarter(...given)),
+    setOperator: (...given) => telling(store.setOperator(...given)),
     setManager: (...given) => telling(store.setManager(...given)),
   };
 }
@@ -142,8 +144,9 @@ export function createBoardPage({ store, team, works, waits, viewOf, onMessage, 
     setStarter: (project: number, bot: number, isStarter: boolean): StarterChange => (botsOf(project).some(({ id }) => id === bot) ? toldQueue(store.setStarter(bot, isStarter, now())) : { kind: "notFound" }),
     permissions: (bot: number) => {
       const saved = store.permissions(bot);
-      return saved && { isManager: saved.isManager, isStarter: saved.isStarter, starts: { ...startLimitsOf(saved, now()), waiting: saved.waiting, running: saved.openStarts - saved.waiting } };
+      return saved && { isManager: saved.isManager, isStarter: saved.isStarter, isOperator: saved.isOperator, starts: { ...startLimitsOf(saved, now()), waiting: saved.waiting, running: saved.openStarts - saved.waiting } };
     },
+    setOperator: (project: number, bot: number, isOperator: boolean): OperatorChange => (botsOf(project).some(({ id }) => id === bot) ? store.setOperator(bot, isOperator, now()) : "notFound"),
     setManager: (project: number, bot: number, isManager: boolean): "changed" | "notFound" => (botsOf(project).some(({ id }) => id === bot) ? store.setManager(bot, isManager, now()) : "notFound"),
   };
 }

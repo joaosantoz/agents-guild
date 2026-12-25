@@ -1,7 +1,7 @@
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import { type Author, type Change, type Choice, type Decide, type Delivery, deliveryStates, type Held, isWaitingAtLimit, type Letter, type Line, type LongWaitChanges, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent } from "../../core/ports/deliveries.ts";
 import { runStartTakenBack } from "../../core/ports/runs.ts";
-import type { OffReason } from "../../core/ports/sessions.ts";
+import type { AppOffReason } from "../../core/ports/sessions.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
 import type { LaterTextStore } from "../../core/ports/later-texts.ts";
 import { createLaterTextStore, saveLeftWorks } from "./later-texts.ts";
@@ -27,7 +27,8 @@ export type Deliveries = {
   readonly endRun: (run: number, end: RunEnd, nowMilliseconds: number) => void;
   readonly changeAll: (where: string, value: number, decide: Decide, nowMilliseconds: number) => readonly SavedChange[];
   readonly releasePairsOf: (bot: number, nowMilliseconds: number) => void;
-  readonly tellOff: (bot: number, reason: OffReason, nowMilliseconds: number) => void;
+  // The bots with a message that waits for this one.
+  readonly tellOff: (bot: number, why: { readonly reason: AppOffReason } | { readonly author: string }, nowMilliseconds: number) => void;
   readonly rooms: RoomQueue;
   readonly userCalls: UserCalls;
   readonly queue: Omit<QueueStore, "giveUpLostStarts">;
@@ -134,12 +135,13 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
   const tellBots = (bots: readonly number[], text: string, nowMilliseconds: number) => bots.forEach((bot) => writeAsApp(projectOf(bot), bot, text, nowMilliseconds));
 
-  function tellOff(bot: number, reason: OffReason, nowMilliseconds: number): void {
+  function tellOff(bot: number, why: Parameters<Deliveries["tellOff"]>[1], nowMilliseconds: number): void {
     const name = String(one("select name from bot where id = ?", bot)?.["name"]);
+    const text = "author" in why ? rules.textOfStop(name, why.author) : rules.textOfOff(name, why.reason);
     all(
       "select distinct sender.id, sender.project from delivery join message on message.id = delivery.message join bot as sender on sender.id = message.author_bot where delivery.bot = ?1 and delivery.state = 'waiting' and delivery.room is null and sender.id <> ?1 and sender.removed_ms is null and sender.removing_ms is null order by sender.id",
       bot,
-    ).forEach((sender) => writeAsApp(Number(sender["project"]), Number(sender["id"]), rules.textOfOff(name, reason), nowMilliseconds));
+    ).forEach((sender) => writeAsApp(Number(sender["project"]), Number(sender["id"]), text, nowMilliseconds));
   }
 
   function saveNotice(notice: Notice, nowMilliseconds: number): void {

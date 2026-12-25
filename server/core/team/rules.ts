@@ -3,6 +3,7 @@ import type { Agent } from "../ports/agent.ts";
 import { areNested } from "../ports/folders.ts";
 import type { Holder } from "../ports/old-conversations.ts";
 import type { OldTeam } from "../ports/restores.ts";
+import type { StoppedBy } from "../ports/bot-orders.ts";
 import type { BotSession, SessionBot } from "../ports/sessions.ts";
 import type { Session, Terminal, TerminalEnd } from "../ports/terminals.ts";
 import { labels } from "../agents/view.ts";
@@ -19,7 +20,7 @@ export type Obstacle =
 export type Problem = Obstacle | { readonly kind: "notOpened" | "agentNotConfigured" | "notOurTerminal" | "terminalsUnavailable" | "unexpected" };
 
 export type BotState =
-  | { readonly kind: "off"; readonly reason: SessionBot["offReason"] }
+  | { readonly kind: "off"; readonly reason: SessionBot["offReason"]; readonly stoppedBy?: StoppedBy }
   | { readonly kind: "removing" | "turningOff" | "waiting" | "opening" | "starting" | "notStarted" | "asking" | "ready" }
   | { readonly kind: "stuck"; readonly problem: Problem };
 
@@ -65,10 +66,10 @@ function startOf({ status, turn }: Terminal, { openedAtMilliseconds, hasReceived
   return { kind: "starting" };
 }
 
-export function botStateOf({ isOn, offReason, removingSinceMilliseconds, session }: SessionBot, terminal: Terminal | null, problem: Problem | null, nowMilliseconds: number): BotState {
+export function botStateOf({ isOn, offReason, stoppedBy, removingSinceMilliseconds, session }: SessionBot, terminal: Terminal | null, problem: Problem | null, nowMilliseconds: number): BotState {
   if (problem) return { kind: "stuck", problem };
   if (removingSinceMilliseconds !== null) return { kind: "removing" };
-  if (!isOn) return session ? { kind: "turningOff" } : { kind: "off", reason: offReason };
+  if (!isOn) return session ? { kind: "turningOff" } : { kind: "off", reason: offReason, ...(stoppedBy && { stoppedBy }) };
   if (!session) return { kind: "waiting" };
   if (!session.terminal || !isSameTerminal(terminal, session.terminal)) return { kind: "opening" };
   return startOf(terminal, session, nowMilliseconds);

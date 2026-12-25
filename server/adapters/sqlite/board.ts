@@ -13,6 +13,7 @@ import { checkRows, lastCheckOf, runningCheck, saveCheckRun, saveEnd, worktreeBa
 import { joinedHistory, placeInHistory } from "./history.ts";
 import { inTransaction } from "./rows.ts";
 import { askUser as saveQuestion, cancelReminders, endQuestion, hasWaitingResult, openResult, questionOf, resultViewOf, saveEnding, type SavedResult, saveResult, silentRuns, waitingResults } from "./results.ts";
+import { startAndStopBots } from "./sessions.ts";
 import { type NewRun, nextRun, openRunOf, type SavedRun, saveRun, savedRun, saveRunMessage } from "./runs.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
@@ -569,8 +570,18 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
     permissions: (bot) => {
       if (!one("select 1 from bot where id = ? and removed_ms is null", bot)) return null;
       const waiting = all("select card from card_run where started_by = ? and ended_ms is null", bot).filter(({ card: started }) => openRunOf(database, Number(started))?.canCancel).length;
-      return { isManager: isAllowed(bot, manageBoard), isStarter: isAllowed(bot, startCards), ...startsOf(bot), waiting };
+      return { isManager: isAllowed(bot, manageBoard), isStarter: isAllowed(bot, startCards), isOperator: isAllowed(bot, startAndStopBots), ...startsOf(bot), waiting };
     },
+
+    setOperator: (bot, isOperator, nowMilliseconds) =>
+      inTransaction(database, () => {
+        const saved = one("select removing_ms from bot where id = ? and removed_ms is null", bot);
+        if (!saved) return "notFound";
+        if (isOperator && saved["removing_ms"] !== null) return "botBeingRemoved";
+        if (isOperator) run("insert into permission (bot, name, given_ms) values (?, ?, ?) on conflict do nothing", bot, startAndStopBots, nowMilliseconds);
+        if (!isOperator) run("delete from permission where bot = ? and name = ?", bot, startAndStopBots);
+        return "changed";
+      }),
 
     setStarter: (bot, isStarter, nowMilliseconds) =>
       inTransaction(database, () => {
