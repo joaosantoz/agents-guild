@@ -4984,12 +4984,14 @@ button.cap {
   border-top: 1px solid var(--line);
 }
 
-.facts > .modelRow {
+.facts > .modelRow,
+.facts > .toldRow {
   display: block;
   padding: 0;
 }
 
-.facts .modelRow dd {
+.facts .modelRow dd,
+.facts .toldRow dd {
   color: inherit;
   text-align: left;
 }
@@ -5075,6 +5077,53 @@ button.cap {
   right: 0;
   bottom: calc(100% + 8px);
   max-width: none;
+}
+
+.toldRow dd > p {
+  margin: 0;
+  padding: 11px 14px;
+  font-size: 13px;
+}
+
+.toldRow .modelButton {
+  min-height: 44px;
+}
+
+.toldRow .modelButton[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.toldRow .mark {
+  position: static;
+  display: inline-grid;
+  margin-right: 6px;
+  box-shadow: none;
+}
+
+.toldText {
+  padding: 0 14px 12px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.toldText p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.toldText .told {
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--page);
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.profile .toldText .actions {
+  align-items: center;
+  justify-content: flex-start;
+  margin-top: 8px;
 }
 
 .modelRow .change,
