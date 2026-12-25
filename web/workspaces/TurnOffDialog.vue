@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, useTemplateRef } from "vue";
 import type { AgentView, WorkspaceView } from "../../contract/state.ts";
+import { closeAtOnce } from "../team/close-at-once.ts";
 import { agentsToShow, agentText } from "./text.ts";
 
 const props = defineProps<{ readonly workspace: WorkspaceView; readonly agents: readonly AgentView[]; readonly areAgentsLive: boolean; readonly refusal: string | null; readonly isSending: boolean }>();
@@ -13,7 +14,7 @@ onMounted(() => dialog.value?.showModal());
 </script>
 
 <template>
-  <dialog ref="dialog" aria-labelledby="turn-off-title" @close="emit('close')">
+  <dialog ref="dialog" aria-labelledby="turn-off-title" @cancel.prevent="closeAtOnce(dialog)" @close="emit('close')">
     <h2 id="turn-off-title">Turn off {{ workspace.name }}?</h2>
     <p v-if="refusal" class="problem" role="alert">{{ refusal }}</p>
     <p v-if="!isCertain" class="problem">The workspace isn't answering. The app doesn't know if agents are working there.</p>
@@ -32,7 +33,7 @@ onMounted(() => dialog.value?.showModal());
     <p v-else-if="isCertain">No agent is working there.</p>
     <p class="details">Every program in the workspace ends. Files outside its permanent disk can be lost.</p>
     <div class="actions">
-      <button type="button" autofocus @click="dialog?.close()">Cancel</button>
+      <button type="button" autofocus @click="closeAtOnce(dialog)">Cancel</button>
       <button type="button" class="danger" :disabled="isSending" @click="emit('confirm', shown)">Turn off</button>
     </div>
   </dialog>
