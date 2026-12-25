@@ -33,7 +33,7 @@ const hidden = computed(() => hiddenText(queue));
     <li v-for="{ delivery, text, hasArrived, limited, shown, pair } in lines" :key="delivery.id" class="waitingOne" :class="{ hasArrived }">
       <p class="bubble text">{{ text }}</p>
       <template v-if="limited">
-        <p class="details limited" role="status"><strong>{{ limited.state }}</strong><template v-if="limited.note"> {{ limited.note }}</template></p>
+        <p class="details limited" role="status"><strong>{{ limited.state }}</strong>{{ limited.note === null ? "" : ` ${limited.note}` }}</p>
         <LimitActions :delivery="delivery" :bot="bot" :is-connected="isConnected" :is-paused="isPaused" :ask="ask" />
       </template>
       <template v-else-if="!hasArrived">

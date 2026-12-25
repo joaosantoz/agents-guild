@@ -57,7 +57,7 @@ test("a bot at a limit says until when, and Continue now tries only its message,
   const { presses, show, replyWith, bot } = await withLimits(page, team);
   await expect(page.getByText("Claude Code reached its limit. 1 bot goes on at 23:58.")).toBeVisible();
   await expect(row(page, "maple")).toContainText("Waits until 23:58");
-  await expect(conversationOf(page, "maple")).toContainText("maple stopped in the middle and goes on at 23:58.");
+  await expect(conversationOf(page, "maple")).toContainText("Waits for the limit maple stopped in the middle and goes on at 23:58.");
   let answer = nothing;
   const held = new Promise<void>((resolve) => (answer = resolve));
   replyWith(async (route) => {
@@ -125,4 +125,24 @@ test("a limit without an hour has a line that asks for nothing, and leads to Usa
   await expect(inbox(page)).toContainText("1 bot waits: maple.");
   await inbox(page).getByRole("button", { name: "Usage: Claude Code" }).click();
   await expect(page.getByRole("heading", { name: "Usage" })).toBeVisible();
+});
+
+test("the board and the card say that the bot waits, and the card has the same two buttons", async ({ page, team }) => {
+  const { bot, presses, show } = await withLimits(page, team);
+  await team.card(1, "Sort the photos", bot);
+  await page.route(/\/api\/board\/1\/cards\/1$/, async (route) => {
+    const work = { run: 1, delivery: 7, bot: { id: bot, name: "maple", isRemoved: false }, kind: "working", sinceMilliseconds: Date.now() };
+    await route.fulfill({ json: { ...(await (await route.fetch()).json()), work } });
+  });
+  show({ deliveries: [deliveryOf({ card: 1 })] });
+  await page.getByRole("button", { name: "Board", exact: true }).click();
+  const card = page.locator(".card").filter({ hasText: "Sort the photos" });
+  await expect(card).toContainText("Waits for the limit");
+  await card.click();
+  const work = page.getByRole("region", { name: "Work" });
+  await expect(work).toContainText("Waits for the limit");
+  await expect(work).toContainText("maple goes on at 23:58.");
+  await expect(work.getByRole("button", { name: /^Cancel/ })).toHaveCount(1);
+  await work.getByRole("button", { name: "Continue now with maple" }).click();
+  await expect.poll(() => presses).toEqual(["7/try-now"]);
 });
