@@ -41,6 +41,7 @@ export type Sessions = {
   readonly remove: (bot: number) => Promise<"removed" | "removing" | "notFound">;
   readonly look: (bot: number) => Promise<void>;
   readonly closeOfChange: (bot: number, session: number) => Promise<void>;
+  readonly turnOffAtLimit: (bot: number) => Promise<void>;
   readonly needsLook: (bot: number, terminal: Terminal | null) => boolean;
   readonly stateOf: (bot: number, terminal: Terminal | null) => BotState | null;
   readonly followConversation: (bot: number, mark: string, sinceMilliseconds: number, isWanted?: () => boolean) => Promise<Found | null>;
@@ -135,7 +136,8 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     const isOfChange = change?.kind === "opening" && change.opens === session.id;
     // hc can close the terminal long after the server asked for it, when the change is already over.
     const isKilledByChange = terminal?.end?.reason === "killed" && models?.askedToClose(session.id) === true;
-    sessions.end(session.id, now(), isOn && !isOfChange && !isKilledByChange && wasClosedOnPurpose(terminal?.end ?? null) ? "terminal closed" : null);
+    const isClosedAtLimit = sessions.closedAtLimit(id)?.session === session.id;
+    sessions.end(session.id, now(), isOn && !isOfChange && !isKilledByChange && !isClosedAtLimit && wasClosedOnPurpose(terminal?.end ?? null) ? "terminal closed" : null);
     if (isOfChange) models?.end(change.id, { kind: "failed", reason: "notOpened", words: null }, now());
   }
 
@@ -183,6 +185,12 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
 
   async function reopen(closed: SessionBot): Promise<void> {
     const bot = withoutFailedChange(closed);
+    const closedAtLimit = sessions.closedAtLimit(bot.id);
+    // After a question about a limit, the bot opens once. Its turn goes on waiting while it is off.
+    if (closedAtLimit && closedAtLimit.openedAfter > 0) {
+      problems.delete(bot.id);
+      return sessions.turnOff(bot.id, "not opened after a limit", now());
+    }
     if (sessions.openedSince(bot.id, now() - countedMilliseconds) >= mostOpenings) {
       problems.delete(bot.id);
       return sessions.turnOff(bot.id, "opened too often", now());
@@ -190,6 +198,7 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     const program = programs.get(bot.agent);
     problems.delete(bot.id);
     const problem: Problem | null = program ? await open(bot, program) : { kind: "agentNotConfigured" };
+    if (problem && closedAtLimit) return sessions.turnOff(bot.id, "not opened after a limit", now());
     if (problem) problems.set(bot.id, problem);
   }
 
@@ -233,6 +242,12 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     return "turnedOff";
   }
 
+  async function turnOffAtLimit(id: number): Promise<void> {
+    if (!sessions.bot(id)?.isOn || !sessions.closedAtLimit(id)?.openedAfter) return;
+    sessions.turnOff(id, "not opened after a limit", now());
+    await settle(id);
+  }
+
   async function remove(id: number): Promise<"removed" | "removing" | "notFound"> {
     if (!sessions.bot(id)) return "notFound";
     sessions.startRemoval(id, now());
@@ -266,6 +281,7 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
 
   return {
     closeOfChange: (id, session) => inTurn(id, () => closeOfChange(id, session)),
+    turnOffAtLimit: (id) => inTurn(id, () => turnOffAtLimit(id)),
     turnOn: (id) => inTurn(id, () => turnOn(id)),
     turnOff: (id) => inTurn(id, () => turnOff(id)),
     remove: (id) => inTurn(id, () => remove(id)),

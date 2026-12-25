@@ -7,7 +7,7 @@ export type BotProblem =
   | { readonly kind: "agentInFolder" | "nameInUse" | "oldTerminal"; readonly address: string };
 
 export type BotState =
-  | { readonly kind: "off"; readonly reason: "terminal closed" | "opened too often" | null }
+  | { readonly kind: "off"; readonly reason: "terminal closed" | "opened too often" | "not opened after a limit" | null }
   | { readonly kind: "removing" | "turningOff" | "waiting" | "opening" | "starting" | "notStarted" | "asking" | "ready" }
   | { readonly kind: "stuck"; readonly problem: BotProblem };
 

@@ -115,6 +115,7 @@ export const freshLinkMilliseconds = 2000;
 export interface Terminals {
   follow(onChange: (change: TerminalChange) => void): Following;
   read(address: Address): Promise<Terminal | null>;
+  screen(address: Address): Promise<string>;
   list(): Promise<readonly Terminal[]>;
   answers(address: Address, timeoutMilliseconds: number): Promise<boolean>;
   machines(): Promise<readonly MachineLink[]>;
