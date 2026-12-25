@@ -3437,6 +3437,214 @@ button.cap {
   margin-top: 10px;
 }
 
+/* What a bot asks to run. The command is never cut at the right, and never moves by itself. */
+.permissions {
+  display: grid;
+  flex: none;
+  width: 100%;
+  gap: 12px;
+}
+
+.permissions:has(> :nth-child(2)) {
+  margin-top: 12px;
+}
+
+.permission {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--panel);
+}
+
+.permission .asked {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.permission h2 {
+  min-width: 0;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+
+.permission .asked .aside {
+  flex: none;
+}
+
+.permission .aside {
+  margin-top: 2px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.permission .quiet {
+  color: var(--quiet);
+}
+
+.permission .strong {
+  font-weight: 600;
+}
+
+/* The height has half a line more, so that a longer command is cut in the middle of one. */
+.wholeCommand {
+  position: relative;
+  box-sizing: border-box;
+  max-height: min(320px, calc(round(down, 40vh - 20px, 20px) + 20px));
+  margin: 10px 0;
+  padding: 10px 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  border-radius: 12px;
+  background: var(--control);
+  font:
+    13px/20px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+}
+
+.commandLine {
+  display: grid;
+  grid-template-columns: minmax(44px, max-content) minmax(0, 1fr);
+  padding-right: 12px;
+}
+
+.commandLine::before {
+  content: attr(data-line) / "";
+  padding: 0 12px;
+  color: var(--quiet);
+  text-align: right;
+}
+
+.commandLine code {
+  display: block;
+  min-height: 20px;
+  direction: ltr;
+  unicode-bidi: bidi-override;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.commandEnd {
+  display: block;
+  height: 1px;
+  margin-top: -1px;
+}
+
+.tabMark {
+  position: relative;
+  tab-size: 4;
+}
+
+.tabMark::before,
+.spaceMark::before {
+  position: absolute;
+  color: var(--quiet);
+}
+
+.tabMark::before {
+  content: "→" / "";
+}
+
+.spaceMark {
+  position: relative;
+  display: inline-block;
+  width: 1ch;
+}
+
+.spaceMark::before {
+  content: "·" / "";
+}
+
+.hiddenMark {
+  padding: 0 3px;
+  border: 1px solid;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.lookalike {
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px;
+}
+
+.answers {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-top: 12px;
+}
+
+.answers button {
+  flex: none;
+}
+
+.answers .alone {
+  margin-left: auto;
+}
+
+.answers .why {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  text-align: right;
+}
+
+.permissionEnd {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+.permissionEnd .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.permissionEnd p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@container main (max-width: 560px) {
+  .answers {
+    flex-wrap: wrap;
+  }
+
+  .answers button {
+    flex: 1;
+    min-height: 44px;
+    border-radius: 22px;
+  }
+
+  .answers .why {
+    flex: 1 0 100%;
+    order: -1;
+    text-align: left;
+  }
+
+  .answers .why:not(:has(> :not(:empty))) {
+    display: none;
+  }
+
+  .answers .toTerminal {
+    flex: 1 0 100%;
+    order: 1;
+  }
+}
+
 .waitingList {
   display: flex;
   flex-direction: column;
@@ -3493,7 +3701,7 @@ button.cap {
 }
 
 /* The box of a question or of a problem says enough. */
-.blank:has(~ .needs) {
+.blank:has(~ .needs, ~ .permissions > .permission) {
   display: none;
 }
 

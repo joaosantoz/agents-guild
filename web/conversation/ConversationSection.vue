@@ -12,6 +12,7 @@ import { lastChoice } from "../last-choice.ts";
 import type { BotRow } from "../list/bot-row.ts";
 import { cssColorOf } from "../bots/colors.ts";
 import { useLook } from "../bots/looks.ts";
+import PermissionBox from "../permissions/PermissionBox.vue";
 import { useActive } from "../projects/active.ts";
 import { replyInConversation } from "../reply.ts";
 import type { SuggestedProject } from "../suggestions/model.ts";
@@ -33,7 +34,7 @@ import { emptyText, linesOf, type Said, shownOf } from "./text.ts";
 import { partedBy } from "./waiting.ts";
 import WaitingMessages from "./WaitingMessages.vue";
 
-const { team, bot, project, chosen, row, agent, areAgentsLive, isConnected, now, noon, mark, ask } = defineProps<{ readonly team: TeamView; readonly bot: BotView; readonly project: SuggestedProject; readonly chosen: OpenedBotConversation; readonly row: BotRow; readonly agent: AgentRow | null; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly now: number; readonly noon: number; readonly mark: string | null; readonly ask: Ask }>();
+const { team, bot, project, chosen, row, agent, rows, areAgentsLive, isConnected, now, noon, mark, ask } = defineProps<{ readonly team: TeamView; readonly bot: BotView; readonly project: SuggestedProject; readonly chosen: OpenedBotConversation; readonly row: BotRow; readonly agent: AgentRow | null; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly now: number; readonly noon: number; readonly mark: string | null; readonly ask: Ask }>();
 const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [bot: number, quote: ShownQuote]; openTerminal: [row: AgentRow]; showWork: [] }>();
 
 const millisecondsBetweenReads = 2000;
@@ -58,10 +59,20 @@ const isReady = computed(() => conversation.value?.isLoaded && !entries.value.le
 const stand = computed(() => standOf(bot, row, agent, now));
 const area = useTemplateRef("area");
 const letter = useTemplateRef("letter");
+const permission = useTemplateRef("permission");
 const { hasNewBelow, isAtEnd, toEnd, measure, placed } = followEnd(area);
 const found = ref<string | null>(null);
 const isMissing = ref(false);
 const { send } = useTeamActions();
+
+// The box of a permission grows when its command arrives.
+const permissionSize = new ResizeObserver(() => isAtEnd() && toEnd());
+watch(() => permission.value?.$el as HTMLElement | undefined, (element) => {
+  permissionSize.disconnect();
+  if (element) permissionSize.observe(element);
+}, { flush: "post" });
+const lastMessageAt = computed(() => conversation.value?.entries.findLast(({ kind }) => kind !== "step" && kind !== "ended")?.atMilliseconds ?? 0);
+const ownRow = computed(() => rows.find(({ address }) => address === bot.address) ?? null);
 
 async function scrolled(): Promise<void> {
   measure();
@@ -123,14 +134,15 @@ watch(
 );
 watch(
   () => chosen,
-  async ({ target, saved, isToWrite, isToTerminal }) => {
+  async ({ target, saved, isToWrite, isToTerminal, isToAnswer }) => {
     found.value = null;
     isMissing.value = !target && saved !== null;
     void model.show(bot.id);
     if (target) void goTo(target);
     await nextTick();
     if (!isToWrite || !lastChoice.canTakeFocus()) return;
-    const toTerminal = isToTerminal ? area.value?.querySelector<HTMLElement>(".needs .toTerminal") : null;
+    if (isToAnswer && bot.permissions.open) return permission.value?.focus();
+    const toTerminal = isToTerminal ? area.value?.querySelector<HTMLElement>(".toTerminal") : null;
     (toTerminal ?? letter.value)?.focus();
   },
   { immediate: true },
@@ -151,6 +163,7 @@ const timer = setInterval(() => {
   if (isLooking.value) void model.poll();
 }, millisecondsBetweenReads);
 onUnmounted(() => {
+  permissionSize.disconnect();
   clearInterval(timer);
   document.removeEventListener("visibilitychange", look);
 });
@@ -179,6 +192,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
         </div>
         <p v-else-if="isMissing" class="notice" role="status">This message isn't in the recent part of the conversation. Scroll up to look for it.</p>
         <ProblemBox :bot="bot" :rows="rows" :are-agents-live="areAgentsLive" @open-terminal="(own) => emit('openTerminal', own)" />
+        <PermissionBox ref="permission" :bot="bot" :now="now" :last-message-at="lastMessageAt" :is-connected="isConnected" :has-terminal="ownRow !== null" :ask="ask" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
         <ModelLine :bot="bot" :model="bot.model" :row="agent" :now="now" :ask="ask" is-only-urgent @ended="afterModel" />
         <WaitingMessages v-if="queue" :queue="queue" :waiting="parted.waiting" :bot="bot" :now="noon" :ask="ask" />
       </div>

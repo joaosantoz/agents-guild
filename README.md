@@ -348,7 +348,13 @@ An invalid value stops the reading, and the error begins with the field, such as
 
 Set `"answersPermissions": true` in `team` to let the app answer when a bot asks to run a command in Bash. The question also stays in the terminal, and the first answer counts. A bot that is already on needs to be turned off and on again. Edits, other tools and subagents are answered only in the terminal.
 
-For now, only the server has this. The page doesn't show the request yet, so go on answering in the terminal.
+The request is at the end of the conversation of the bot, with the whole command and the folder where it runs. `Deny` and `Allow once` work after the end of the command was on the screen. `Allow once` allows this command only, and there is no "always allow" in the page.
+
+The page marks characters that can't be seen, and shows the code of each one in its place. Characters that can look like others, such as a Cyrillic `а` in an address, have a line around them.
+
+A command with more than 1,000 lines, or with more than 500 marked characters, isn't shown in the page. Answer it in the terminal.
+
+After you press a button, wait for `You allowed this command` or `You denied this command`, which appear when Claude Code leaves the question. If the page says that it doesn't know what happened, look at the terminal.
 
 - If the command of Claude Code in `agents` has its own `--settings`, the app leaves it as it is and answers nothing.
 - If the command is a script that uses `--settings`, don't turn this on. Claude Code reads only the last `--settings`, so the one of the app would replace yours, with any rules that it has.
