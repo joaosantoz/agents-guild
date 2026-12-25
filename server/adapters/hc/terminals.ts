@@ -115,6 +115,11 @@ export function createTerminals(options: HcOptions): Terminals {
   return {
     follow: (onChange) => follow(options, onChange),
     read: (address) => readTerminal(options, address, reading.signal),
+    screen: async (address) => {
+      const text = textOf(fieldsOf(await runHc(options, ["read", "--json", formatAddress(address)], readTimeout, reading.signal)).text);
+      if (text === null) throw new HcError("unknown");
+      return text;
+    },
     attach: (address, attachment) => attachTerminal(options, async () => (await readTerminal(options, address, reading.signal))?.isLive ?? false, address, attachment),
     list: () => list(options, reading.signal),
     answers: (address, timeoutMilliseconds) => answers(options, address, timeoutMilliseconds, reading.signal),
