@@ -28,6 +28,7 @@ const query = (runs: string, where: string) => `select card.id as card_id, card.
 export function createWorkStore(database: DatabaseSync): WorkStore {
   const checkRunOf = checkRunReader(database);
   const waitedCardsOf = waitedCardReader(database);
+  const nameOf = database.prepare("select name from bot where id = ?");
 
   function workOf(row: Readonly<Record<string, unknown>>): SavedWork {
     const run = Number(row["id"]);
@@ -37,6 +38,7 @@ export function createWorkStore(database: DatabaseSync): WorkStore {
       place: places.find((place) => place === row["place"]) ?? "backlog",
       run,
       bot: { id: Number(row["bot"]), name: String(row["name"]), isRemoved: row["removed_ms"] !== null },
+      startedBy: typeof row["started_by"] === "number" ? { id: row["started_by"], name: String(nameOf.get(row["started_by"])?.["name"]) } : null,
       state: String(row["state"]) as RunState,
       canCancel: endedAtMilliseconds === null && (openRunOf(database, Number(row["card_id"]))?.canCancel ?? false),
       result: textOrNull(row["result_text"]),

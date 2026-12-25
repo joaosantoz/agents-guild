@@ -1,5 +1,5 @@
 import type { OffReason } from "../ports/sessions.ts";
-import { type Delivery, type DeliveryState, type Notice, reasonTexts } from "../ports/deliveries.ts";
+import { type Delivery, type DeliveryState, type Notice, reasonTexts, type StartEnd } from "../ports/deliveries.ts";
 
 const toldStates = ["unconfirmed", "failed", "interrupted", "cancelled"] as const satisfies readonly DeliveryState[];
 const toldTry = 3;
@@ -32,6 +32,19 @@ const whyOff: Readonly<Record<OffReason, string>> = {
 };
 
 export const textOfOff = (name: string, reason: OffReason): string => `The app turned ${name} off, because ${whyOff[reason]}. Your messages to ${name} wait until the user turns it on.`;
+
+const howItEnded: Readonly<Record<string, string>> = {
+  done: "is done",
+  "not finished": "ended without being finished",
+  failed: "failed",
+  interrupted: "was interrupted",
+  cancelled: "was cancelled",
+  "needs user": "waits for an answer of the user. You receive no other message about this start",
+};
+
+// The text of the other bot stays on the card, which says who wrote it.
+export const textOfStartEnd = ({ key, isRemoved, bot, state, reason }: StartEnd, team: string): string =>
+  `${key}, which you started for ${bot}, ${howItEnded[state] ?? state}.${reason === null ? "" : `\nReason: ${reason}`}\n${isRemoved ? "The card was removed from the board." : `To read the card, run: ${team} board show ${key}`}`;
 
 export function textOfNotice({ kind, reason }: Notice, message: number, to: string): string {
   if (kind === "cancelled" && reason?.kind === "sentAgain") return `Your message ${message} to ${to} had no proof that it arrived, so the user asked the app to send it again. The app does it: don't write the message again.`;

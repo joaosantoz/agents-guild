@@ -164,6 +164,7 @@ function startCopy(database: DatabaseSync, folder: string, nowMilliseconds: numb
     database.exec("update delivery set state = 'unconfirmed', reason = 'restored from a copy' where state = 'sending'");
     database.prepare("update session set ended_ms = ? where ended_ms is null").run(nowMilliseconds);
     database.exec("delete from permission where name = 'start cards'");
+    database.prepare("update card_run set starter_told_ms = ? where started_by <> bot and starter_told_ms is null").run(nowMilliseconds);
     cancelModelChanges(database, nowMilliseconds);
     forgetSaid(database);
     endAllWaits(database, nowMilliseconds);

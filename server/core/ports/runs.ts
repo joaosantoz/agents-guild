@@ -1,4 +1,5 @@
 import type { CancelView, CardView, CardWrite } from "./board.ts";
+import type { BotStartView } from "./bot-starts.ts";
 import type { WaitedCard } from "./card-waits.ts";
 import type { SavedChange } from "./deliveries.ts";
 
@@ -14,6 +15,7 @@ export const runReasons = {
   approvalTaken: "approval taken back while it waited for other cards",
   botBeingRemoved: "the bot was being removed when the other cards were done",
   startTakenBack: "the bot that started it lost the permission to start cards",
+  startNotAllowed: "the bot could no longer start it when the other cards were done",
   notStarted: "the app couldn't start it when the other cards were done",
 } as const;
 
@@ -28,7 +30,9 @@ export const runStartTakenBack: RunEnd = { state: "cancelled", reason: runReason
 export const runCancelledByUser: RunEnd = { state: "cancelled", reason: runReasons.cancelledByUser, by: "user" };
 
 // A run that waits for other cards. With nothing missing it goes, or it ends if it can't start anymore.
-export type LetGoView = { readonly card: CardView; readonly bot: number; readonly waitsFor: readonly WaitedCard[] };
+// A run that a bot started has `start` too, without itself in the numbers.
+export type LetGoView = { readonly card: CardView; readonly bot: number; readonly waitsFor: readonly WaitedCard[]; readonly start: StartToLetGo | null };
+export type StartToLetGo = { readonly view: BotStartView; readonly startChange: number; readonly nowMilliseconds: number };
 export type LetGo = { readonly kind: "wait" } | { readonly kind: "go"; readonly write: CardWrite } | { readonly kind: "end"; readonly end: RunEnd };
 
 export type RunRules = {
