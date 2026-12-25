@@ -73,9 +73,9 @@ test("each problem has its notice, and a server that is gone hides the older one
   assert.deepEqual(noticesOf("connected", state), []);
   assert.deepEqual(noticesOf("connecting", null), []);
   assert.match(noticesOf("connected", failing).join("\n"), /^hc isn't.*\nRun: coder login$/);
-  assert.match(noticesOf("reconnecting", failing).join("\n"), /^The server.*Below is the last known state\.$/);
+  assert.match(noticesOf("reconnecting", failing).join("\n"), /^The server.*The page shows the last known state\.$/);
   assert.match(noticesOf("reconnecting", null).join("\n"), /^The server.*Reconnecting\.$/);
-  assert.match(noticesOf("refused", failing).join("\n"), /^This address isn't valid.*Below is the last known state\.$/);
+  assert.match(noticesOf("refused", failing).join("\n"), /^This address isn't valid.*The page shows the last known state\.$/);
 });
 
 test("the agents that need attention come first, and then the newest", () => {

@@ -7,6 +7,7 @@ import { suite, test, type TestContext } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { answerOfRepeat, answerOfRules, type Ran, verdictOf } from "../scripts/proof/answer.ts";
+import { follow, mostTimesMissing } from "../scripts/proof/follow.ts";
 import { broken, requestOf } from "../scripts/proof/request.ts";
 import { problemInCode, runsOfReport } from "../scripts/proof/runs.ts";
 
@@ -87,6 +88,44 @@ test("a changed file that isn't code is found, also when only Node refuses it, a
   assert.match(problemInCode("server/a.ts", "const a = 1;\nconst a = 2;") ?? "", /already been declared/);
   assert.ok(problemInCode("web/A.vue", `<script setup lang="ts">const a = = 1;</script>`));
   assert.ok(problemInCode("web/A.vue", "<template><p>one</template"));
+});
+
+const missing = () => Object.assign(new Error("Command failed"), { stderr: "failed to get run: HTTP 404: Not Found (https://api.github.com/)" });
+const ended = (conclusion: string) => JSON.stringify({ status: "completed", conclusion });
+const log = "proof\tstep\t2026-01-01T00:00:00.0Z noise\nproof\tstep\t2026-01-01T00:00:00.0Z proof: 1 rules: 1 noticed\n";
+
+async function followed(...answers: readonly (string | Error)[]) {
+  const left = [...answers];
+  const waits: number[] = [];
+  const read = (): string => {
+    const answer = left.shift() ?? missing();
+    if (typeof answer === "string") return answer;
+    throw answer;
+  };
+  const answer = await follow("123", { read, wait: async (milliseconds) => void waits.push(milliseconds) });
+  return { answer, waits, left };
+}
+
+test("a run that GitHub shows late, or hides again, gives its own result", async () => {
+  const running = JSON.stringify({ status: "in_progress", conclusion: "" });
+  const lines = ["1 rules: 1 noticed"];
+  const late = await followed(missing(), missing(), running, missing(), ended("success"), missing(), ended("success"), log);
+  assert.deepEqual(late, { answer: { kind: "ended", passes: true, lines }, waits: Array.from({ length: 5 }, () => 10_000), left: [] });
+  assert.deepEqual((await followed(missing(), ended("failure"), log)).answer, { kind: "ended", passes: false, lines });
+  assert.deepEqual((await followed(ended("success"), "noise")).answer, { kind: "ended", passes: false, lines: [] });
+});
+
+test("a run that never appears is not known, and only the time without it counts", async () => {
+  const hidden = Array.from({ length: mostTimesMissing - 1 }, missing);
+  const never = await followed();
+  assert.deepEqual([never.answer, never.waits.length], [{ kind: "notKnown" }, mostTimesMissing]);
+  const seen = await followed(...hidden, JSON.stringify({ status: "queued", conclusion: "" }), ...hidden, ended("success"), log);
+  assert.equal(seen.answer.kind, "ended");
+});
+
+test("another error of GitHub ends the wait at once", async () => {
+  const refusal = Object.assign(new Error("Command failed"), { stderr: "HTTP 403: Resource not accessible (https://api.github.com/actions/runs/404)" });
+  await assert.rejects(followed(missing(), refusal), refusal);
 });
 
 function repository(context: TestContext) {
@@ -201,7 +240,10 @@ suite("npm run proof", { concurrency: 3, timeout: 60_000 }, () => {
 printf '%s\\n' "$@" >> "${place}/sent"
 case "$2" in
   run) echo "https://github.com/maple/code/actions/runs/123" ;;
-  view) printf 'proof\\tstep\\t2026-01-01T00:00:00.0Z noise\\nproof\\tstep\\t2026-01-01T00:00:00.0Z proof: 1 rules: 1 noticed\\n' ;;
+  view)
+    [ -e "${place}/refused" ] && { echo "HTTP 403: Forbidden" >&2; exit 1; }
+    [ "$4" = --json ] && { echo '{"status":"completed","conclusion":"success"}'; exit; }
+    printf 'proof\\tstep\\t2026-01-01T00:00:00.0Z noise\\nproof\\tstep\\t2026-01-01T00:00:00.0Z proof: 1 rules: 1 noticed\\n' ;;
 esac
 `);
     chmodSync(gh, 0o755);
@@ -213,6 +255,8 @@ esac
     git("push", "--quiet", "origin", "GUILD-1");
     assert.deepEqual(await send(), { code: 0, lines: ["1 rules: 1 noticed", "https://github.com/maple/code/actions/runs/123"] });
     assert.deepEqual(readFileSync(join(place, "sent"), "utf8").split("\n").slice(0, 7), ["workflow", "run", "proof.yml", "--ref", "GUILD-1", "--raw-field", `request=${JSON.stringify([rule])}`]);
+    write("../refused", "");
+    assert.deepEqual(await send(), { code: 2, lines: ["GitHub started the run, so don't ask for it again: https://github.com/maple/code/actions/runs/123", "failed: HTTP 403: Forbidden"] });
     writeFileSync(join(folder, "server/value.ts"), "changed");
     assert.match((await send()).lines[0] ?? "", /appears 0 times/);
     writeFileSync(join(folder, "tests/value.test.ts"), "changed");

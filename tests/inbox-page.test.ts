@@ -5,7 +5,7 @@ import type { BotQueue, OpenDelivery } from "../contract/queue.ts";
 import type { RoomView } from "../contract/rooms.ts";
 import type { BotView } from "../contract/team.ts";
 import { inboxNotices, type Known, mostItems, pageTitle, type ShownLine, shownLines, textsBelow } from "../web/inbox/lines.ts";
-import { waitingText } from "../web/inbox/tabs.ts";
+import { waitsText } from "../web/inbox/waits.ts";
 import { createRoomModel } from "../web/rooms/model.ts";
 import { roomRequests } from "../web/rooms/requests.ts";
 import { closeMessages } from "../web/inbox/requests.ts";
@@ -22,7 +22,6 @@ const knownWith = (changes: Partial<Known["team"]> = {}): Known => ({
 const view = (...lines: readonly InboxLineView[]) => ({ lines, areQuestionsKnown: true, botsWithNameOfUser: [] });
 const show = (line: InboxLineView, known = knownWith()): ShownLine => shownLines(view(line), known)[0] ?? assert.fail("the line isn't shown");
 const ended = (delivery: number, inRoom: number | null = null) => ({ delivery, room: inRoom, message: inRoom === null ? null : 1, reason: "why", text: `text ${delivery}` });
-const tabsOf = (...lines: readonly InboxLineView[]) => [waitingText(view(...lines), "chats"), waitingText(view(...lines), "rooms")];
 const base = { bot: 1, sinceMilliseconds: now } as const;
 const asks = { ...base, kind: "asks", call: 4, calls: 1, paragraph: "@zoe look", place: { kind: "chat", delivery: 1 } } as const;
 const box = { because: "stopped", address: "t1", createdAtMilliseconds: 3, seen: "x" } as const;
@@ -186,17 +185,8 @@ test("the Inbox always says which questions it doesn't see, also when nothing wa
   assert.deepEqual([textsBelow(0), textsBelow(1)], [["Nothing waits for you.", unseen], [unseen]]);
 });
 
-test("each tab counts the lines of the bots that wait there, and a line can wait in both", () => {
-  const inRoom = { ...asks, place: { kind: "room", room: 7, delivery: 1, message: 4 } } as const;
-  const onCard = { ...asks, place: { kind: "card", number: 7 } } as const;
-  const stopped = { ...base, kind: "stopped", inDoubt: [], interrupted: [], box: null, waiting: 0 } as const;
-  const failed = { ...base, kind: "failed", lastFailureAtMilliseconds: null } as const;
-  const [chats, rooms, both] = [["1 waits for you", null], [null, "1 waits for you"], ["1 waits for you", "1 waits for you"]];
-  assert.deepEqual([tabsOf(asks), tabsOf(onCard), tabsOf(inRoom)], [chats, chats, rooms]);
-  assert.deepEqual([tabsOf({ ...failed, failures: [ended(1)] }), tabsOf({ ...failed, failures: [ended(1, 7), ended(2, 8)] }), tabsOf({ ...failed, failures: [ended(1), ended(2, 7)] })], [chats, rooms, both]);
-  assert.deepEqual([{ interrupted: [ended(1, 7)] }, { interrupted: [ended(1)] }, { box }, { inDoubt: [1] }, { waiting: 1 }, { interrupted: [ended(1, 7)], box }].map((changes) => tabsOf({ ...stopped, ...changes })), [rooms, chats, chats, chats, chats, both]);
-  assert.deepEqual([tabsOf({ ...base, kind: "question", address: "t1", isKnown: true }), tabsOf({ ...base, kind: "pair", other: 2 })], [chats, chats]);
-  assert.deepEqual([tabsOf(asks, onCard, inRoom), tabsOf(), waitingText(null, "chats")], [["2 wait for you", "1 waits for you"], [null, null], null]);
+test("a count says in words how many wait", () => {
+  assert.deepEqual([waitsText(0), waitsText(1), waitsText(2)], [null, "1 waits for you", "2 wait for you"]);
 });
 
 const places = (line: ShownLine) => line.items.map(({ place, placeText }) => [place, placeText]);

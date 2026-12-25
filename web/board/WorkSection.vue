@@ -109,7 +109,7 @@ function talk(): void {
   const { work } = card;
   if (typeof work?.delivery !== "number") return;
   model.close();
-  showConversationOf({ id: work.bot.id, project: card.card.project }, { delivery: work.delivery, what: "message" });
+  showConversationOf(work.bot.id, { target: { delivery: work.delivery, what: "message" } });
 }
 
 async function turnOn(): Promise<void> {
@@ -181,7 +181,7 @@ onUpdated(() => {
     <template v-if="command">
       <p class="nextCommand">{{ command.text }}</p>
       <CommandBox :text="command.command" label="Command that runs next" />
-      <p class="details">In {{ command.folder }}. Work in a worktree isn't checked.</p>
+      <p class="details">{{ command.place }}</p>
     </template>
     <p v-if="turnOnProblem" class="problem" role="alert">{{ turnOnProblem }}</p>
 

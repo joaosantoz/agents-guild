@@ -75,7 +75,8 @@ defineExpose({ focus: () => field.value?.focus(), scrollIntoView: (options: Scro
 
 <template>
   <div class="suggesting">
-    <textarea ref="field" v-bind="$attrs" :value="value" aria-autocomplete="list" :aria-controls="shown.items.length ? id : undefined" :aria-activedescendant="shown.items.length ? `${id}-${shown.selected}` : undefined" @input="look" @keydown="press" @click="model.hide" @blur="model.hide"></textarea>
+    <!-- The list takes the key before the owner of the field, which looks if it was taken. -->
+    <textarea ref="field" @keydown="press" v-bind="$attrs" :value="value" aria-autocomplete="list" :aria-controls="shown.items.length ? id : undefined" :aria-activedescendant="shown.items.length ? `${id}-${shown.selected}` : undefined" @input="look" @click="model.hide" @blur="model.hide"></textarea>
     <div v-if="shown.items.length || shown.problem" ref="list" class="suggestions" :style="position" @mousedown.prevent>
       <ul v-if="shown.items.length" :id="id" role="listbox" aria-label="Cards and rooms">
         <li v-for="(item, index) in shown.items" :id="`${id}-${index}`" :key="item.id" role="option" :aria-selected="index === shown.selected" @mousedown.prevent="take(index)">

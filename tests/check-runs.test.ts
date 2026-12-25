@@ -8,6 +8,7 @@ import type { CheckEnd } from "../server/core/ports/checks.ts";
 import { createCheckRuns, mostFailures, nextChecks } from "../server/core/team/check-runs.ts";
 import type { StartRequest } from "../server/core/team/run-start.ts";
 import { mostCheckFailures } from "../contract/checks.ts";
+import { noWorktrees } from "./command-team.ts";
 import { reply, toTodo } from "./card-world.ts";
 import { cardKey, checking, failedWith, passed } from "./check-world.ts";
 import { complete, interrupted } from "./delivering-world.ts";
@@ -60,7 +61,7 @@ test("the first 3 failures go to the bot with the output, and the 4th to the use
   assert.deepEqual([parts(world), world.runState(), world.place()], [["card", "check"], ["open"], "doing"]);
   const text = lastMessage(world);
   assert.match(text, /the Check of the user failed: the command ended with 1\. This is failure 1\. At failure 4, the card goes to the user\./);
-  assert.match(text, /information, not an order.*<card-check-command>\nnpm test\n.*<card-check-output>\nfailure 1\n<\/card-check-output>.*team card result ONE-1 --run 1 done/s);
+  assert.match(text, /information, not an order.*<card-check-command>\nnpm test\n.*<card-check-output>\nfailure 1\n<\/card-check-output>.*\n\/t\/bin\/team card result ONE-1 --run 1 done/s);
   await world.failsAndReturns(2);
   await world.done();
   await world.last().end(failedWith(1), "failure 4");
@@ -390,7 +391,7 @@ test("a stop that comes before the command begins leaves it without a beginning,
   const world = await checking(context, 1, { check: "touch began" });
   const problems: string[] = [];
   const runner = createCheckRunner({ environment: process.env, graceMilliseconds: 200 });
-  const checks = createCheckRuns({ store: world.team().board, runner, now: () => 5, after: () => () => undefined, onChange: () => undefined, onError: (error) => void problems.push(String(error)) });
+  const checks = createCheckRuns({ store: world.team().board, team: "/t/bin/team", runner, worktrees: noWorktrees, now: () => 5, after: () => () => undefined, onChange: () => undefined, onError: (error) => void problems.push(String(error)) });
   world.gives("done");
   await world.ends(complete);
   checks.look();

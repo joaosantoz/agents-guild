@@ -26,20 +26,21 @@ export function isTimeToRemind(run: Pick<SilentRun, "sentAtMilliseconds" | "ende
   return !mayStillWork(run, view) && isTurnOver({ kind: "open" }, still, now);
 }
 
-export function effectOfSilence({ run, key, wasReminded }: Pick<SilentRun, "run" | "key" | "wasReminded">, view: CardView | null): SilenceEffect {
+export function effectOfSilence({ run, key, wasReminded, allowsWorktree }: Pick<SilentRun, "run" | "key" | "wasReminded" | "allowsWorktree">, view: CardView | null, team: string): SilenceEffect {
   if (view?.card.place !== "doing") return { kind: "end", end: { state: "not finished", reason: runReasons.withoutResult, by: "app" } };
-  return wasReminded ? { kind: "ask" } : { kind: "remind", text: reminderText({ key, run }) };
+  return wasReminded ? { kind: "ask" } : { kind: "remind", text: reminderText({ team, key, run, allowsWorktree }) };
 }
 
 export type RemindersOptions = Omit<StillnessOptions, "background"> & {
   readonly store: Pick<ResultStore, "silentRuns" | "endSilence">;
   readonly background: Pick<BackgroundFollower, "isAtRest" | "viewOf">;
+  readonly team: string;
   readonly after: (milliseconds: number, run: () => void) => () => void;
   readonly onSettled: () => void;
   readonly onError: (bot: number, error: unknown) => void;
 };
 
-export function followReminders({ store, after, onSettled, onError, ...sight }: RemindersOptions): Follower {
+export function followReminders({ store, team, after, onSettled, onError, ...sight }: RemindersOptions): Follower {
   const { sessions, background, now } = sight;
   const stillnessOf = stillnessIn(sight);
   let cancelGrace: (() => void) | null = null;
@@ -48,7 +49,7 @@ export function followReminders({ store, after, onSettled, onError, ...sight }: 
     const { bot, session, endedAtMilliseconds } = run;
     const seen = { isSameSession: sessions.bot(bot)?.session?.id === session, still: stillnessOf(run, endedAtMilliseconds), view: background.viewOf(bot, session), now: now() };
     if (!isTimeToRemind(run, seen)) return false;
-    store.endSilence(run, effectOfSilence, now());
+    store.endSilence(run, (silent, view) => effectOfSilence(silent, view, team), now());
     onSettled();
     return false;
   }

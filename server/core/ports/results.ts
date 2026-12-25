@@ -1,5 +1,6 @@
 import type { Card, CardKey, CardView, CardWrite } from "./board.ts";
 import type { DeliveryState } from "./deliveries.ts";
+import type { WorktreePlace } from "./check-worktrees.ts";
 import type { OpenRun, RunEnd } from "./runs.ts";
 
 export const resultKinds = ["done", "not finished", "needs user"] as const;
@@ -8,10 +9,11 @@ export type ResultKind = (typeof resultKinds)[number];
 
 export type RunResult = { readonly kind: ResultKind; readonly text: string };
 
-export type NewResult = RunResult & { readonly session: number; readonly card: number; readonly run: number; readonly receipt: string };
+export type NewResult = RunResult & { readonly session: number; readonly card: number; readonly run: number; readonly receipt: string; readonly worktree: WorktreePlace | null };
 
 // `wasSent` is false while no message of the run left the queue, so its bot can't know its number yet.
-export type AskedRun = { readonly card: number; readonly bot: number; readonly hasEnded: boolean; readonly wasSent: boolean; readonly isInCheck: boolean };
+// `worktreeBase` is the folder of the Check that the card had at the start, if the user allowed a worktree for it.
+export type AskedRun = { readonly card: number; readonly bot: number; readonly hasEnded: boolean; readonly wasSent: boolean; readonly isInCheck: boolean; readonly worktreeBase: string | null };
 
 export type ResultView = { readonly bot: number; readonly agent: string; readonly openDelivery: number | null; readonly run: AskedRun | null };
 
@@ -41,7 +43,7 @@ export type Ending =
 export type ResultEffect = { readonly end: RunEnd | null; readonly write: CardWrite | null; readonly check?: number };
 
 export type AnswerView = Pick<CardView, "presenceOf"> & {
-  readonly run: Pick<OpenRun, "id" | "needsUser"> & { readonly bot: number };
+  readonly run: Pick<OpenRun, "id" | "needsUser"> & { readonly bot: number; readonly allowsWorktree: boolean };
   // The number changes each time that the run needs the user. Without a text, the bot ended twice without a result.
   readonly question: { readonly number: number; readonly text: string | null };
   readonly hasNewResult: boolean;
@@ -60,6 +62,7 @@ export type SilentRun = {
   readonly sentAtMilliseconds: number;
   readonly endedAtMilliseconds: number;
   readonly wasReminded: boolean;
+  readonly allowsWorktree: boolean;
 };
 
 export type SilenceEffect = { readonly kind: "end"; readonly end: RunEnd } | { readonly kind: "ask" } | { readonly kind: "remind"; readonly text: string };

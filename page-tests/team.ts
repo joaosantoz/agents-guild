@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
@@ -89,6 +89,8 @@ export function teamOf(page: Page, folder: string, url: string) {
       return id;
     },
     room: async (project: number, name: string, members: readonly number[]): Promise<number> => (await post("rooms", { project, name, members })).id,
+    removeRoom: (room: number) => post(`rooms/${room}/remove`),
+    turnOff: (bot: number) => post(`team/bots/${bot}/stop`),
     card: (project: number, title: string) => post(`board/${project}/cards`, { id: randomUUID(), title, details: "", doneWhen: "", priority: null, cardKind: null, bot: null }),
     // A card whose Check failed and needs the user. The run is written in the database, because no bot of these tests gives a result.
     failedCheck: async (project: number, bot: number, title: string, output: string): Promise<void> => {
@@ -96,7 +98,7 @@ export function teamOf(page: Page, folder: string, url: string) {
       const at = `board/${project}/cards/${card.number}`;
       await post(`${at}/move`, { version: card.version, place: "doing", before: null });
       const { place } = await (await page.request.get(`${origin}/api/${at}/check`, { headers })).json();
-      await post(`${at}/check/save`, { command: "npm test", folderIdentity: place.identity, seen: null, isTeamDataConfirmed: false });
+      await post(`${at}/check/save`, { command: "npm test", folderIdentity: place.identity, seen: null, isTeamDataConfirmed: false, allowsWorktree: false });
       const database = new DatabaseSync(`${folder}/team/team.db`);
       database.exec(`pragma busy_timeout = 5000; begin immediate;
         insert into session (id, bot, opened_ms, ended_ms) values (900, ${bot}, 1, 1);
@@ -124,9 +126,10 @@ export function teamOf(page: Page, folder: string, url: string) {
     saveCheck: async (project: number, card: number, command: string): Promise<void> => {
       const at = `board/${project}/cards/${card}/check`;
       const { check, place } = await (await page.request.get(`${origin}/api/${at}`, { headers })).json();
-      await post(`${at}/save`, { command, folderIdentity: place.identity, seen: check?.id ?? null, isTeamDataConfirmed: false });
+      await post(`${at}/save`, { command, folderIdentity: place.identity, seen: check?.id ?? null, isTeamDataConfirmed: false, allowsWorktree: false });
     },
     rename: (project: number, card: number, title: string) => post(`board/${project}/cards/${card}/edit`, { version: 1, title }),
+    writeToBot: (project: number, bot: number, text: string) => post("team/messages", { request: randomUUID(), project, to: [bot], text }),
     writeInRoom: (room: number, text: string, bots: readonly number[]) => post(`rooms/${room}/messages`, { id: randomUUID(), text, bots }),
     messagesIn: async (room: number): Promise<number> => (await (await page.request.get(`${origin}/api/rooms/${room}/messages`, { headers })).json()).messages.length,
     saveLimits: (percent: number) => {
@@ -136,7 +139,7 @@ export function teamOf(page: Page, folder: string, url: string) {
     // A result is given with the command of the team, and "waitsFor" is a file that lets the turn go on.
     willAnswer: (bot: string, ...answers: readonly (string | { readonly result: "done" | "not-finished" | "needs-user"; readonly text: string; readonly waitsFor?: string })[]) => appendFileSync(`${folder}/answers-${bot}`, answers.map((answer) => `${JSON.stringify(answer)}\n`).join("")),
     goOn: (file: string) => writeFileSync(`${folder}/${file}`, ""),
-    received: (bot: string): readonly string[] => readFileSync(`${folder}/received-${bot}`, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)),
+    received: (bot: string): readonly string[] => (existsSync(`${folder}/received-${bot}`) ? readFileSync(`${folder}/received-${bot}`, "utf8") : "").split("\n").filter(Boolean).map((line) => JSON.parse(line)),
   };
 }
 
@@ -169,9 +172,19 @@ export const inbox = (page: Page) => page.getByRole("region", { name: /^Inbox/ }
 export const conversationOf = (page: Page, bot: string) => page.getByLabel(`Conversation of ${bot}`, { exact: true });
 export const messagesOf = (page: Page, room: string) => page.getByLabel(`Messages of ${room}`, { exact: true });
 
+const rowOf = (page: Page, name: string) => page.getByRole("navigation", { name: "Conversations" }).getByRole("button", { name: new RegExp(`^${name}(,| |$)`) });
+
+// Pressing the row of the page that is open closes that page, so an open Inbox is only read.
+export async function openInbox(page: Page): Promise<void> {
+  if (!(await inbox(page).isVisible())) await rowOf(page, "Inbox").click();
+}
+
+export const openRow = (page: Page, name: string) => rowOf(page, name).click();
+export const row = rowOf;
+
 export async function writeTo(page: Page, bot: string, text: string): Promise<void> {
   const letter = page.getByRole("form", { name: `Message to ${bot}` });
-  if (!(await letter.isVisible())) await page.getByRole("button", { name: `Write to ${bot}` }).click();
+  if (!(await letter.isVisible())) await openRow(page, bot);
   await letter.getByRole("textbox").fill(text);
   await letter.getByRole("button", { name: "Send", exact: true }).click();
 }
