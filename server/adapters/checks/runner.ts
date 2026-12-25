@@ -49,6 +49,7 @@ export function createCheckRunner({ environment, limitMilliseconds = longestChec
 
   return {
     path: clean["PATH"] ?? "",
+    limitMilliseconds,
     identityOf,
     isAlive,
 

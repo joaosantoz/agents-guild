@@ -1,7 +1,8 @@
 import type { ResultStore } from "../ports/results.ts";
 import type { BoardStore, Caller, Card, CardChange, CardKey, CardLine, LineKey } from "../ports/board.ts";
 import type { BoardPageStore } from "../ports/board-page.ts";
-import type { WorkStore } from "../ports/works.ts";
+import type { CheckRunner } from "../ports/checks.ts";
+import type { SavedWork, WorkStore } from "../ports/works.ts";
 import { createResults } from "./run-results.ts";
 import type { AnswerRequest } from "./run-results.ts";
 import { createRuns, type StartRequest } from "./run-start.ts";
@@ -40,6 +41,7 @@ export type BoardPageOptions = {
   // Tells the queue about a new message, or about one that no longer waits.
   readonly onMessage: () => void;
   readonly identityOf: (folder: string) => string | null;
+  readonly command: Pick<CheckRunner, "path" | "limitMilliseconds">;
   readonly pageStore: BoardPageStore;
   readonly projects: () => readonly { readonly id: number; readonly cardPrefix: string }[];
   readonly botsOf: (project: number) => readonly { readonly id: number }[];
@@ -48,10 +50,13 @@ export type BoardPageOptions = {
 
 export type BoardPage = ReturnType<typeof createBoardPage>;
 
-export function createBoardPage({ store, works, viewOf, onMessage, identityOf, pageStore, projects, botsOf, now }: BoardPageOptions) {
+export function createBoardPage({ store, works, viewOf, onMessage, identityOf, command, pageStore, projects, botsOf, now }: BoardPageOptions) {
   const board = createBoard(store, now);
   const runs = createRuns(store, now, identityOf);
   const { answer } = createResults({ store, hasReceipts: () => false, newReceipt: () => "", now });
+
+  const sight = { path: command.path, limitMilliseconds: command.limitMilliseconds, oldProcesses: works.oldProcesses };
+  const workNow = (saved: SavedWork) => workOf(saved, viewOf, sight);
 
   function toldQueue<Value>(value: Value): Value {
     onMessage();
@@ -61,8 +66,9 @@ export function createBoardPage({ store, works, viewOf, onMessage, identityOf, p
   // What the bots do in the background changes the work of a card without a write in the database.
   const openWorks = () =>
     works.works("open").map((saved) => {
-      const work = workOf(saved, viewOf);
-      return `${work.run} ${work.kind}${work.kind === "inBackground" ? JSON.stringify(work.works) : ""}`;
+      const work = workNow(saved);
+      const state = work.kind === "afterFailedCheck" ? work.now : work;
+      return `${work.run} ${work.kind} ${state.kind}${state.kind === "inBackground" ? JSON.stringify(state.works) : ""}`;
     });
 
   return {
@@ -80,15 +86,17 @@ export function createBoardPage({ store, works, viewOf, onMessage, identityOf, p
       const newest = pageStore.doneNewest(project);
       const byNumber = new Map(lines.map((line) => [line.number, line]));
       const done = newest.slice(0, doneShown).flatMap((number) => byNumber.get(number) ?? []);
-      const ofCard = new Map(works.works({ project }).map((saved) => [saved.card, lineOfWork(workOf(saved, viewOf))]));
-      const shown = [...lines.filter(({ place }) => place !== "done"), ...done].map((line) => ({ ...line, work: ofCard.get(line.number) ?? null }));
+      const ofCard = new Map(works.works({ project }).map((saved) => [saved.card, lineOfWork(workNow(saved))]));
+      const withCheck = new Set(works.doneWithCheck(project));
+      const lineOf = (number: number) => ofCard.get(number) ?? (withCheck.has(number) ? ({ kind: "doneWithoutCheck" } as const) : null);
+      const shown = [...lines.filter(({ place }) => place !== "done"), ...done].map((line) => ({ ...line, work: lineOf(line.number) }));
       return { nowMilliseconds: now(), epics: store.epics(project), lines: shown, doneCount: newest.length, managers: store.managers(project) };
     },
 
     open: (key: CardKey) => {
       const card = store.card(key);
       const [saved] = card ? works.works({ project: key.project, card: key.number }) : [];
-      return card && { card, history: store.history(key), work: saved ? workOf(saved, viewOf) : null, nowMilliseconds: now() };
+      return card && { card, history: store.history(key), work: saved ? workNow(saved) : null, nowMilliseconds: now() };
     },
 
     start: (key: CardKey, request: StartRequest) => toldQueue(runs.start(key, request)),

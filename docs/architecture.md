@@ -1171,7 +1171,20 @@ The answer with an open card has `work`, the last run of the card that the user 
 | `inBackground` | the turn ended, and works of the run still run |
 | `needsUser` | the user has to answer. `hasNewerResult` says that an answer would be refused now |
 
-After the end it is `done`, `notFinished`, `failed`, `interrupted`, `cancelledByCopy` or `closedByMove`. The last one keeps the question that the user closed by taking the card out of Doing.
+After the end it is `done`, `notFinished`, `failed`, `interrupted`, `cancelledByCopy` or `closedByMove`. The last one keeps the question that the user closed by taking the card out of Doing, or the result that the Check hadn't proved.
+
+A run with [a Check](#when-a-check-runs) has states of its own. `core/team/check-work.ts` works them out from the last row of the run in `check_run`.
+
+| With a Check | When |
+| --- | --- |
+| `checkWaits`, `oldCommandOpen` | the bot said `done`, and the command waits for another Check or for the process of an earlier one |
+| `checking` | the command runs |
+| `afterFailedCheck` | the failure went to the bot. `now` has the state of the bot, from the table above |
+| `checkFailed`, `checkCut`, `checkStopped`, `checkDidNotRun` | the user has to decide |
+| `donePassed` | the command passed |
+| `doneWithoutCheck` | the user moved the card to Done before the command passed, also when the bot says `done` after that. In another column, that `done` is only `done`. A card with a Check that never ran has it only in its line of the board |
+
+`mayBeOpen` says that the command began and the server doesn't know that everything it opened has ended. The output is only in the open card. The page shows these states in the card and in its line, and has no text for the others yet.
 
 The page reads the board again when its mark in the state changes. The mark counts the writes, including a result that is saved or dropped, and has the state and the works of each open run, because a work in the background can end without a write.
 
@@ -1314,6 +1327,8 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 | --- | --- | --- |
 | `asks` | a bot called the user by name. Several calls of one bot in one place are one line, with the last paragraph | the question closes |
 | `needsUser` | a bot gave the result [`needs user`](#the-result-of-a-run), or [ended twice without a result](#a-bot-that-ends-without-a-result). Each run has its own line | the user answers, or the run ends |
+| `checkFailed` | the [Check](#when-a-check-runs) of a card failed the 4th time, or after the user ran it again. Each card has its own line | the user runs the Check again, or the run ends |
+| `checkNeedsUser` | the Check of a card was cut, was stopped or didn't run | the same |
 | `question` | the terminal of a bot has a question open | it is answered |
 | `off` | the server turned the bot off | the bot is turned on or removed |
 | `oldTerminal` | a terminal of the bot from before a restored copy is still open | that terminal closes |
@@ -1324,7 +1339,7 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 
 The page makes the notices of the system with the `Notification` of the browser, so they need an open tab and no push service. It compares each state with the one before and looks for new calls, messages and problems of a bot, because a line that was already there can get a new one. The tabs share in `localStorage` which items were told. If two tabs show the same items at the same moment, the notices have the same tag and the browser keeps one.
 
-`asks` and `needsUser` lines come first. After them come the ones that stop a bot, and each group starts with the oldest. A paragraph has up to 300 characters around the name.
+`asks` and `needsUser` lines and the two of a Check come first. After them come the ones that stop a bot, and each group starts with the oldest. A paragraph has up to 300 characters around the name.
 
 - **A stop asked by the user has a line only while another message waits for the message box that it holds.** Saying that the box is empty closes it for good. Stop on the page and Esc in the terminal count the same.
 - **An interrupted message between two bots has no line**, because its author gets a notice from the app. Nobody gets that notice in a room, so a call interrupted there does have one.
