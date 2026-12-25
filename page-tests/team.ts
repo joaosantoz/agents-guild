@@ -1,0 +1,100 @@
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer, type AddressInfo } from "node:net";
+import { fileURLToPath } from "node:url";
+import { test as base, expect, type Page } from "@playwright/test";
+
+export { expect };
+
+async function freePort(): Promise<number> {
+  const server = createServer().listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address() as AddressInfo;
+  server.close();
+  return port;
+}
+
+async function startServer(folder: string) {
+  const port = await freePort();
+  writeFileSync(`${folder}/config.json`, JSON.stringify({ port, hc: `${folder}/hc`, agents: { claude: [`${folder}/claude`] }, team: { folder: `${folder}/team`, user: "zoe" } }));
+  const environment = { PATH: process.env.PATH, HOME: `${folder}/home`, FAKE_HC_FOLDER: folder };
+  const child = spawn(process.execPath, [fileURLToPath(new URL("../server/main.ts", import.meta.url)), `${folder}/config.json`], { env: environment, stdio: ["ignore", "pipe", "pipe"] });
+  const ended = once(child, "exit");
+  let log = "";
+  child.stderr.on("data", (data) => void (log += data));
+  const url = await new Promise<string>((resolve, reject) => {
+    let output = "";
+    child.stdout.on("data", (data) => {
+      output += data;
+      const [, found] = /^Open (\S+)\n/.exec(output) ?? [];
+      if (found) resolve(found);
+    });
+    child.once("close", () => reject(new Error(`the server ended: ${log}`)));
+  });
+  const stop = async () => {
+    const timer = setTimeout(() => child.kill("SIGKILL"), 10_000);
+    child.kill("SIGTERM");
+    await ended;
+    clearTimeout(timer);
+  };
+  return { url, stop, log: () => log };
+}
+
+function teamOf(page: Page, folder: string, url: string) {
+  const { origin, hash } = new URL(url);
+  const headers = { Authorization: `Bearer ${hash.slice("#token=".length)}`, Origin: origin };
+  const post = async (path: string, data: object = {}) => {
+    const response = await page.request.post(`${origin}/api/${path}`, { headers, data });
+    expect(response.ok(), `${path}: ${response.status()} ${await response.text()}`).toBe(true);
+    const text = await response.text();
+    return text ? JSON.parse(text) : null;
+  };
+  return {
+    folder,
+    open: () => page.goto(url),
+    project: async (name: string, cardPrefix: string): Promise<number> => (await post("team/projects", { name, cardPrefix })).id,
+    bot: async (project: number, name: string): Promise<number> => {
+      mkdirSync(`${folder}/${name}`);
+      const { id } = await post("team/bots", { project, name, agent: "claude", folder: `${folder}/${name}`, description: "", reusesFolder: false });
+      await post(`team/bots/${id}/start`);
+      return id;
+    },
+    room: async (project: number, name: string, members: readonly number[]): Promise<number> => (await post("rooms", { project, name, members })).id,
+    card: (project: number, title: string) => post(`board/${project}/cards`, { id: randomUUID(), title, details: "", doneWhen: "", priority: null, cardKind: null, bot: null }),
+    writeInRoom: (room: number, text: string, bots: readonly number[]) => post(`rooms/${room}/messages`, { id: randomUUID(), text, bots }),
+    messagesIn: async (room: number): Promise<number> => (await (await page.request.get(`${origin}/api/rooms/${room}/messages`, { headers })).json()).messages.length,
+    willAnswer: (bot: string, ...answers: readonly string[]) => appendFileSync(`${folder}/answers-${bot}`, answers.map((answer) => `${JSON.stringify(answer)}\n`).join("")),
+    received: (bot: string): readonly string[] => readFileSync(`${folder}/received-${bot}`, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)),
+  };
+}
+
+export type Team = ReturnType<typeof teamOf>;
+
+export const test = base.extend<{ readonly team: Team }>({
+  team: async ({ page }, use, testInfo) => {
+    const folder = realpathSync(mkdtempSync("/tmp/agents-guild-page-"));
+    mkdirSync(`${folder}/home`);
+    symlinkSync(fileURLToPath(new URL("fakes/hc.ts", import.meta.url)), `${folder}/hc`);
+    const problems: string[] = [];
+    page.on("pageerror", ({ message }) => problems.push(message));
+    const server = await startServer(folder);
+    await use(teamOf(page, folder, server.url));
+    await server.stop();
+    rmSync(folder, { recursive: true, force: true });
+    if (testInfo.status !== testInfo.expectedStatus) console.log(`The server of "${testInfo.title}" wrote:\n${server.log()}`);
+    expect(problems, "errors of the page").toEqual([]);
+  },
+});
+
+export const inbox = (page: Page) => page.getByRole("region", { name: /^Inbox/ });
+export const conversationOf = (page: Page, bot: string) => page.getByLabel(`Conversation of ${bot}`, { exact: true });
+export const messagesOf = (page: Page, room: string) => page.getByLabel(`Messages of ${room}`, { exact: true });
+
+export async function writeTo(page: Page, bot: string, text: string): Promise<void> {
+  const letter = page.getByRole("form", { name: `Message to ${bot}` });
+  if (!(await letter.isVisible())) await page.getByRole("button", { name: `Write to ${bot}` }).click();
+  await letter.getByRole("textbox").fill(text);
+  await letter.getByRole("button", { name: "Send", exact: true }).click();
+}

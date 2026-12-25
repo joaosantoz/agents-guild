@@ -1,0 +1,12 @@
+{
+  "name": "agents-guild-page-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "types": "node ../node_modules/typescript/bin/tsc --project tsconfig.json"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}
