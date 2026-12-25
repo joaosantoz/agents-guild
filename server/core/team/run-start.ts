@@ -13,7 +13,7 @@ export type StartRefusal = TextProblem | BotProblem | Extract<CardRefusal, { rea
 
 const startedAgain: RunEnd = { state: "cancelled", reason: runReasons.startedAgain, by: "user" };
 
-function problemWithCheckAtStart(check: SavedCheck | null, seen: number | null, identity: string | null): StartRefusal | null {
+export function problemWithCheckAtStart(check: SavedCheck | null, seen: number | null, identity: string | null): { readonly kind: "checkChanged" | "checkNotConfirmed" } | null {
   if ((check?.id ?? null) !== seen) return { kind: "checkChanged" };
   return check === null || stateOfCheck(check, identity) === "ready" ? null : { kind: "checkNotConfirmed" };
 }
@@ -67,6 +67,6 @@ export function decideCancel({ card, column, left }: CancelView): CardWrite | nu
 export function createRuns(store: Pick<BoardStore, "startRun" | "cancelRun">, now: () => number, identityOf: (folder: string) => string | null, team: string) {
   return {
     start: (key: CardKey, { request, ...asked }: StartRequest) => store.startRun(key, request, (view) => decideStart(view, asked, identityOf, team), now()),
-    cancel: (key: CardKey, run: number) => store.cancelRun(key, run, decideCancel, now()),
+    cancel: (key: CardKey, run: number) => store.cancelRun(key, run, now()),
   };
 }

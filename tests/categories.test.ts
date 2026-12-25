@@ -111,7 +111,7 @@ test("the categories, their order and their bots stay after a restart, and a dat
     context.after(() => team.close().catch(() => undefined));
     return team;
   };
-  const old = await open(readMigrations().slice(0, 40));
+  const old = await open(readMigrations().slice(0, 41));
   old.store.createProject({ name: "one", cardPrefix: "ONE" });
   assert.equal(old.store.createBot({ project: 1, name: "ant", agent: "claude", folder: join(root, "ant"), description: "", reusesFolder: false }, 1).kind, "created");
   const bots = old.store.bots(1);

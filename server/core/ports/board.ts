@@ -2,6 +2,7 @@ import type { Author } from "./deliveries.ts";
 import type { SavedCheck } from "./card-checks.ts";
 import type { WaitedCard } from "./card-waits.ts";
 import type { LastCheck } from "./check-runs.ts";
+import type { BotStartView } from "./bot-starts.ts";
 import type { OpenRun, RunEnd } from "./runs.ts";
 
 export const places = ["backlog", "todo", "doing", "done"] as const;
@@ -139,10 +140,13 @@ export interface BoardStore {
   change<Refusal extends Refused>(key: CardKey, caller: Caller, decide: DecideCard<Refusal>, nowMilliseconds: number): { readonly kind: "changed"; readonly card: Card | null } | MissingCard | Refusal;
   comment(key: CardKey, caller: Caller, text: string, nowMilliseconds: number): { readonly kind: "commented" } | MissingCard;
   startRun<Refusal extends Refused>(key: CardKey, request: string, decide: (view: StartView) => RunStart | Refusal, nowMilliseconds: number): { readonly kind: "started"; readonly run: number; readonly bot: number; readonly card: Card | null } | { readonly kind: "cardNotFound" | "requestReused" } | Refusal;
-  cancelRun(key: CardKey, run: number, decide: (view: CancelView) => CardWrite | null, nowMilliseconds: number): { readonly kind: "cancelled"; readonly card: Card | null } | { readonly kind: "cardNotFound" | "runNotFound" | "runNotWaiting" };
+  startRunAsBot<Refusal extends Refused>(key: CardKey, starter: number, decide: (view: BotStartView) => RunStart | Refusal, nowMilliseconds: number): { readonly kind: "started"; readonly run: number; readonly bot: number; readonly card: Card | null } | { readonly kind: "cardNotFound" } | { readonly kind: "callerNotFound" } | Refusal;
+  cancelRun(key: CardKey, run: number, nowMilliseconds: number): { readonly kind: "cancelled"; readonly card: Card | null } | { readonly kind: "cardNotFound" | "runNotFound" | "runNotWaiting" };
   epics(project: number): readonly Epic[];
   changeEpic<Refusal extends Refused>(project: number, caller: Caller, decide: (view: EpicsView) => EpicWrite | Refusal, nowMilliseconds: number): { readonly kind: "epicChanged"; readonly epic: Epic | null } | { readonly kind: "projectNotFound" | "callerNotFound" } | Refusal;
   putInEpic<Refusal extends Refused>(key: CardKey, caller: Caller, decide: (view: EpicsView & { readonly card: Card }) => CardEpicWrite | Refusal, nowMilliseconds: number): { readonly kind: "changed"; readonly card: Card | null } | MissingCard | Refusal;
   managers(project: number): readonly number[];
+  // Taking the permission back cancels what the bot started and still waits.
+  setStarter(bot: number, isStarter: boolean, nowMilliseconds: number): "changed" | "notFound";
   setManager(bot: number, isManager: boolean, nowMilliseconds: number): "changed" | "notFound";
 }

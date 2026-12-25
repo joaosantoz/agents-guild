@@ -809,3 +809,160 @@ test("on a narrow page the open list covers the conversation, and closes with Es
   expect(await widthOf()).toBe(68);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(420);
 });
+
+async function openProfile(page: Page, bot: string) {
+  await openRow(page, bot);
+  await page.getByRole("button", { name: `${bot}, profile` }).click();
+  return page.getByRole("complementary", { name: `Profile of ${bot}` });
+}
+
+const reed = { model: "reed-2", effort: "high" };
+const moss = { model: "moss-1", effort: "medium" };
+const modelOf = (changes: object = {}) => ({ now: { kind: "answered", ...reed }, chosen: null, before: null, change: null, case: { kind: "free" }, ...changes });
+const worksOf = (...names: readonly string[]) => ({ kind: "known", total: names.length, keys: names, works: names.map((name) => ({ kind: "command", name, startedAtMilliseconds: Date.now() - 180_000 })) });
+
+test("the model of a bot is changed and undone, and a work is stopped only after its name was on the screen", async ({ page, team }) => {
+  await team.bot(await team.project("website", "WEB"), "maple");
+  let shown: object = { model: modelOf(), background: worksOf() };
+  let last = "";
+  let push: (() => void) | null = null;
+  // The state and the routes of the model are made here, so each state of a change can be shown.
+  await page.routeWebSocket(/\/api\/state/, (socket) => {
+    const server = socket.connectToServer();
+    push = () => {
+      const state = JSON.parse(last);
+      socket.send(JSON.stringify({ ...state, team: { ...state.team, bots: state.team.bots.map((bot: object) => ({ ...bot, ...shown })) } }));
+    };
+    server.onMessage((text) => {
+      last = String(text);
+      push?.();
+    });
+  });
+  const show = (next: object) => {
+    shown = { ...shown, ...next };
+    push?.();
+  };
+  let isRefused = false;
+  const asked: { readonly path: string; readonly body: { readonly background?: object } | null }[] = [];
+  await page.route(/\/api\/team\/bots\/\d+\/models$/, (route) => route.fulfill({ json: { options: [{ model: "reed-2", efforts: ["low", "high"], defaultEffort: "low" }, { model: "moss-1", efforts: ["low", "medium"], defaultEffort: "medium" }], present: 0 } }));
+  await page.route(/\/api\/team\/(bots\/\d+\/model|model-changes\/\d+\/\w+)$/, async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    asked.push({ path: path.slice("/api/team/".length), body: route.request().postDataJSON() });
+    if (isRefused) return route.fulfill({ status: 409, json: { error: { code: "works_changed", message: "The work changed." } } });
+    const wouldStop = path.endsWith("/undo") && asked.filter((one) => one.path.endsWith("/undo")).length > 1;
+    await route.fulfill(wouldStop ? { status: 409, json: { error: { code: "would_stop_work", message: "It would stop work." } } } : { status: 202, json: { change: 7 } });
+  });
+  await team.open();
+  const profile = await openProfile(page, "maple");
+  const link = profile.getByRole("button", { name: /^Model of maple/ });
+  const dialog = page.getByRole("dialog", { name: "Model of maple" });
+  await expect(link).toContainText("reed-2, high effort");
+  await link.click();
+  await expect(dialog.getByLabel("Model")).toBeFocused();
+  await expect(dialog.getByText("maple already uses this.")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Change" })).toBeDisabled();
+  await dialog.getByLabel("Model").selectOption("moss-1");
+  await expect(dialog.getByLabel("Effort")).toHaveValue("medium");
+  show({ background: worksOf("build"), model: modelOf({ case: { kind: "waits", waitsFor: "background" } }) });
+  const stop = dialog.getByRole("button", { name: "Stop it and change" });
+  const looked = dialog.getByText("The work in the background changed. Look at it again.");
+  await stop.dblclick({ delay: 20 });
+  await expect(looked).toBeVisible();
+  await stop.focus();
+  for (let press = 0; press < 12; press += 1) await page.keyboard.press("Enter", { delay: 60 });
+  expect(asked).toHaveLength(0);
+  await page.waitForTimeout(600);
+  await expect(dialog.getByLabel("Model")).toHaveValue("moss-1");
+  expect(asked).toHaveLength(0);
+  // The server can know of a new work before the page, and a click right after its refusal accepts nothing either.
+  isRefused = true;
+  await stop.click();
+  await expect.poll(() => asked.length).toBe(1);
+  isRefused = false;
+  show({ background: worksOf("deploy") });
+  await stop.click();
+  await expect(dialog.getByText("deploy", { exact: true })).toBeVisible();
+  expect(asked).toHaveLength(1);
+  show({ background: { kind: "notKnown" }, model: modelOf() });
+  await page.waitForTimeout(600);
+  await dialog.getByRole("button", { name: "Change", exact: true }).dblclick({ delay: 20 });
+  await expect(looked).toBeVisible();
+  expect(asked).toHaveLength(1);
+  show({ background: worksOf("build"), model: modelOf({ case: { kind: "waits", waitsFor: "background" } }) });
+  await page.waitForTimeout(600);
+  await stop.click();
+  await page.waitForTimeout(600);
+  await stop.click();
+  await expect(dialog).toBeHidden();
+  await expect(link).toBeFocused();
+  expect(asked[1]?.body).toMatchObject({ ...moss, background: { kind: "stop", keys: ["build"] } });
+
+  show({ model: modelOf({ change: { id: 7, to: moss, from: reed, kind: "changing" } }) });
+  await expect(page.getByText("Changing to moss-1, medium effort…")).toHaveCount(2);
+  for (const name of ["Turn off maple", "Remove maple", "Open the terminal of maple"]) await expect(page.getByRole("button", { name })).toHaveCount(0);
+  const done = modelOf({ now: { kind: "willUse", ...moss }, before: { ...reed, change: 7 }, change: { id: 7, to: moss, from: reed, kind: "done", confirmation: "nextAnswer", endedAtMilliseconds: Date.now() } });
+  show({ model: done, background: worksOf() });
+  const undo = page.getByRole("button", { name: "Undo: maple returns to reed-2, high effort" });
+  await undo.click();
+  await expect(link).toBeFocused();
+  expect(asked.at(-1)?.path).toBe("model-changes/7/undo");
+  show({ background: worksOf("tests"), model: { ...done, case: { kind: "waits", waitsFor: "background" } } });
+  await undo.click();
+  await expect(dialog.getByLabel("Model")).toHaveValue("reed-2");
+  await expect(dialog.getByText("tests", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(link).toBeFocused();
+
+  // The line leaves the conversation when the change is done, and what the user opened from it stays.
+  show({ model: modelOf({ case: { kind: "waits", waitsFor: "background" }, change: { id: 8, to: moss, from: reed, kind: "waiting", waitsFor: "background", askedAtMilliseconds: Date.now() } }) });
+  await conversationOf(page, "maple").getByRole("button", { name: "Change now… the model of maple" }).click();
+  await expect(dialog).toBeVisible();
+  show({ model: done });
+  await expect(conversationOf(page, "maple").getByText(/^Change[sd] to /)).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(link).toBeFocused();
+});
+
+test("a bot goes on in the same conversation with another model, a refused one changes nothing, and Undo returns", async ({ page, team }) => {
+  await team.bot(await team.project("website", "WEB"), "maple");
+  team.willAnswer("maple", "The first answer.", "The second answer.");
+  await team.open();
+  await writeTo(page, "maple", "Draw a lighthouse");
+  const profile = await openProfile(page, "maple");
+  const link = profile.getByRole("button", { name: /^Model of maple/ });
+  await expect(link).toContainText("claude-opus-5-6, high effort");
+  const choose = async (model: string) => {
+    await page.getByRole("dialog").getByLabel("Model").selectOption(model);
+    await page.getByRole("dialog").getByRole("button", { name: "Change", exact: true }).click();
+  };
+  await link.click();
+  await choose("claude-haiku-5-5");
+  await expect(profile.getByText(`Not changed to claude-haiku-5-5, high effort. claude says: "This account can't use this model." maple still uses claude-opus-5-6, high effort.`)).toBeVisible();
+  await conversationOf(page, "maple").getByRole("button", { name: "Choose another… model for maple" }).click();
+  await choose("claude-sonnet-5-6");
+  await expect(page.getByText(/^Changed to claude-sonnet-5-6, high effort, at .+ The next answer of maple confirms it\.$/)).toBeVisible();
+  await writeTo(page, "maple", "Draw the sea");
+  await expect(page.getByText(/^Changed from claude-opus-5-6, high effort, at /)).toBeVisible();
+  await expect(conversationOf(page, "maple").getByRole("article")).toContainText(["Draw a lighthouse", "The first answer.", "Draw the sea", "The second answer."]);
+  expect(team.received("maple").filter((text) => text.includes("Draw the sea"))).toHaveLength(1);
+  await page.getByRole("button", { name: "Undo: maple returns to claude-opus-5-6, high effort" }).click();
+  await expect(page.getByText(/^Changed to claude-opus-5-6, high effort, at /)).toBeVisible();
+  await page.getByRole("button", { name: "Close the notice about the model of maple" }).click();
+  await expect(page.getByText(/^Changed to /)).toHaveCount(0);
+  await expect(link).toContainText("claude-opus-5-6, high effort");
+});
+
+test("a dialog that opens from the profile has the look of the others", async ({ page, team }) => {
+  await team.bot(await team.project("website", "WEB"), "maple");
+  await team.open();
+  const profile = await openProfile(page, "maple");
+  const place = () => page.getByRole("dialog").locator(".actions").evaluate((actions) => getComputedStyle(actions).justifyContent);
+  for (const name of ["Edit maple", /^Model of maple/]) {
+    const button = profile.getByRole("button", { name });
+    await button.click();
+    expect(await place()).not.toBe("center");
+    await page.keyboard.press("Escape");
+    await expect(button).toBeFocused();
+  }
+});

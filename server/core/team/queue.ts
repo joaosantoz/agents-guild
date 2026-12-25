@@ -15,6 +15,7 @@ import { callsOf, depthInTurn, isChainKnown, refusalOfCallAgain } from "./room-c
 import { answerOf, refusedAnswerText } from "./room-answers.ts";
 import { roomTextOf } from "./room-text.ts";
 import { letGo } from "./let-go.ts";
+import { decideCancel } from "./run-start.ts";
 import { runRules } from "./runs.ts";
 import { longestWait } from "./wait-text.ts";
 import { endsLimit, waitOfLimit } from "./usage-limits.ts";
@@ -26,6 +27,7 @@ export type Seen = Pick<Situation, "hasTypedText" | "terminal" | "status"> & { r
 export const deliveryRules: TeamRules = {
   cancelledByAuthor: (delivery, now) => afterEvent(delivery, { kind: "cancelled", by: "author" }, now),
   cancelledByUser: (delivery, now) => afterEvent(delivery, { kind: "cancelled", by: "user" }, now),
+  startTakenBack: (delivery, now) => afterEvent(delivery, { kind: "startTakenBack" }, now),
   botRemoved: (delivery, now) => afterEvent(delivery, { kind: "botRemoved" }, now),
   sendDoubted: (delivery, now) => afterEvent(delivery, { kind: "sendDoubted" }, now),
   waitEnded: (delivery, now) => afterEvent(delivery, { kind: "waitEnded" }, now),
@@ -43,7 +45,7 @@ export const deliveryRules: TeamRules = {
   endsLimit,
   limitEnded: (delivery, now) => afterEvent(delivery, { kind: "limitEnded" }, now),
   user: withoutUser,
-  runs: { ...runRules, letGo },
+  runs: { ...runRules, letGo, goBack: decideCancel },
   later: { most: mostLaterTexts, textOfLast: textOfLastLater },
   rooms: {
     callsOf,

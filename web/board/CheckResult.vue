@@ -1,14 +1,17 @@
 <script setup lang="ts">
+import type { CardLabel } from "../../contract/board.ts";
+import FormattedText from "../formatted/FormattedText.vue";
 import type { CheckText } from "./check-text.ts";
 import CommandBox from "./CommandBox.vue";
 
-const { shown, bot, hasTitle } = defineProps<{ readonly shown: CheckText; readonly bot: string; readonly hasTitle: boolean }>();
+const { shown, bot, hasTitle, prefixes, labels } = defineProps<{ readonly shown: CheckText; readonly bot: string; readonly hasTitle: boolean; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel> }>();
+const emit = defineEmits<{ openCard: [label: CardLabel] }>();
 </script>
 
 <template>
   <p v-if="hasTitle" class="situation" :class="shown.tone">{{ shown.title }}</p>
   <template v-if="shown.passed">
-    <p class="said" tabindex="0" role="group" :aria-label="`Result of ${bot}`">{{ shown.result }}</p>
+    <div class="said" tabindex="0" role="group" :aria-label="`Result of ${bot}`"><FormattedText :text="shown.result ?? ''" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></div>
     <p class="situation done">The Check passed <span class="details">{{ shown.passed }}</span></p>
   </template>
   <p v-for="note in shown.notes" :key="note" class="details">{{ note }}</p>
@@ -24,6 +27,6 @@ const { shown, bot, hasTitle } = defineProps<{ readonly shown: CheckText; readon
   </details>
   <template v-if="shown.result !== null && !shown.passed">
     <p class="details">{{ bot }} says that this card is done:</p>
-    <p class="said" tabindex="0" role="group" :aria-label="`Result of ${bot}`">{{ shown.result }}</p>
+    <div class="said" tabindex="0" role="group" :aria-label="`Result of ${bot}`"><FormattedText :text="shown.result ?? ''" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></div>
   </template>
 </template>

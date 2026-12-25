@@ -15,7 +15,7 @@ const withName: Readonly<Record<string, (name: string) => string>> = {
 
 // The line above the field. The time is apart, because a screen reader hears only the state.
 export function standOf(bot: BotView, { state, elapsed }: BotRow, agent: AgentRow | null, now: number): Stand {
-  const plain = { text: withName[state]?.(bot.name) ?? state, time: elapsed, isWork: false, canTurnOn: bot.state.kind === "off" };
+  const plain = { text: withName[state]?.(bot.name) ?? state, time: elapsed, isWork: false, canTurnOn: bot.state.kind === "off" && bot.model.change?.kind !== "changing" };
   if (state === "In the background") return { ...plain, text: `In the background · ${oldestWork(bot, now)?.name ?? ""}`, isWork: true };
   const isAtRest = state === "Stopped" || state === "New answer";
   return isAtRest ? { ...plain, text: "Stopped", time: agent?.elapsed ? `${agent.elapsed} ago` : null } : plain;

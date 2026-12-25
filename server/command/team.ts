@@ -5,6 +5,7 @@ import { type CommandAction, type CommandAnswer, commandPath, type CommandReques
 import { boardUsage } from "./board-words.ts";
 import { team } from "./path.ts";
 import { resultUsage } from "./result-words.ts";
+import { startUsage } from "./start-words.ts";
 import { actionOf, type Asked, textOf, usage } from "./words.ts";
 
 const timeLimit = 60_000;
@@ -21,7 +22,7 @@ class Ending extends Error {
   }
 }
 
-const usages: Readonly<Record<string, string>> = { board: boardUsage, card: resultUsage };
+const usages: Readonly<Record<string, string>> = { board: boardUsage, card: `${resultUsage}\n${startUsage}` };
 const usageOf = (command = ""): string => `Here, team is ${team}\n${Object.hasOwn(usages, command) ? (usages[command] ?? usage) : usage}`;
 
 async function textFromInput(help: string): Promise<string> {
@@ -67,6 +68,7 @@ const doubts: Readonly<Record<CommandAction["kind"], string>> = {
   renameEpic: epicDoubt,
   removeEpic: epicDoubt,
   putInEpic: cardDoubt,
+  startCard: `The card may have been started. Before you start it again, run: ${team} board show CARD`,
   giveResult: "The result may have been saved. It is safe to run the same command again.",
   listNotes: "Try again.",
   addNote: "The note may have been saved. It is safe to run the same command again.",

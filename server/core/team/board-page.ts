@@ -31,6 +31,8 @@ export function announced(store: BoardStore & ResultStore, onChange: () => void)
     cancelRun: (...given) => telling(store.cancelRun(...given)),
     giveResult: (...given) => telling(store.giveResult(...given)),
     answerRun: (...given) => telling(store.answerRun(...given)),
+    startRunAsBot: (...given) => telling(store.startRunAsBot(...given)),
+    setStarter: (...given) => telling(store.setStarter(...given)),
     setManager: (...given) => telling(store.setManager(...given)),
   };
 }
@@ -123,6 +125,7 @@ export function createBoardPage({ store, team, works, waits, viewOf, onMessage, 
     putInEpic: (key: CardKey, epic: number | null) => board.putInEpic(user, key, epic),
     comment: (key: CardKey, text: string) => board.comment(user, key, text),
 
+    setStarter: (project: number, bot: number, isStarter: boolean): "changed" | "notFound" => (botsOf(project).some(({ id }) => id === bot) ? toldQueue(store.setStarter(bot, isStarter, now())) : "notFound"),
     setManager: (project: number, bot: number, isManager: boolean): "changed" | "notFound" => (botsOf(project).some(({ id }) => id === bot) ? store.setManager(bot, isManager, now()) : "notFound"),
   };
 }
