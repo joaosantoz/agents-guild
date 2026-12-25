@@ -5,7 +5,7 @@ export function createBoardPageStore(database: DatabaseSync): BoardPageStore {
   return {
     revision: () => {
       const writes = database
-        .prepare("select (select coalesce(max(id), 0) from card_change) + (select coalesce(max(id), 0) from card_epic_change) + (select coalesce(sum(version), 0) from epic) + (select coalesce(sum(version), 0) from card_run) + (select coalesce(max(id), 0) from card_check) + (select coalesce(sum(version), 0) from check_run) + (select coalesce(max(id), 0) + count(settled_ms) from card_result) as count")
+        .prepare("select (select coalesce(max(id), 0) from card_change) + (select coalesce(max(id), 0) from card_epic_change) + (select coalesce(sum(version), 0) from epic) + (select coalesce(sum(version), 0) from card_run) + (select coalesce(max(id), 0) from card_check) + (select coalesce(max(id), 0) from card_wait_change) + (select coalesce(max(id), 0) from done_confirmation) + (select coalesce(sum(version), 0) from check_run) + (select coalesce(max(id), 0) + count(settled_ms) from card_result) as count")
         .get()?.["count"];
       const managers = database.prepare("select bot from permission order by bot").all().map((row) => row["bot"]);
       return `${Number(writes)}:${managers.join(",")}`;

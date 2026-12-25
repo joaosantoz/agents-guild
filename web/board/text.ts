@@ -38,6 +38,8 @@ const actions: Readonly<Record<CardChangeView["field"], (change: CardChangeView,
   run: () => "ended the run",
   check: ({ value }) => (value === null ? "removed the Check" : `saved the Check: ${value}`),
   check_run: () => "ended the Check",
+  wait: ({ previous, value }) => (value === null ? `took ${previous} out of the cards that it waits for` : `added ${value} to the cards that it waits for`),
+  done_confirmation: () => "confirmed that it is done",
   epic_removed: ({ previous }) => `removed the epic ${previous}, and this card left it`,
 };
 

@@ -1044,6 +1044,7 @@ Every change says the `version` of the card that it read, except a comment and a
 | Create, rename or remove an epic, put a card in one or take it out | the user, and a bot with `manage the board` |
 | Fix a card in its place, remove one, or give `manage the board` | only the user |
 | Save or remove [the Check of a card](#the-check-of-a-card), or move a card that has one to Done | only the user |
+| Change [the cards that a card waits for](#cards-that-wait-for-others), or confirm the Done of a bot | only the user |
 
 - **The idea belongs to the bot that created the card,** unless it names another bot at the creation. It can't say that the idea came from the user. A bot with the permission could otherwise approve its own idea under that name.
 - **A bot says why it approves a card or takes an approval back.** The reason stays in the history. The user can leave it out.
@@ -1200,7 +1201,7 @@ The question that removes a bot lists its cards with an open run, at most five. 
 
 ### The order of the history
 
-The history of a card has lines of five tables: `card_change`, `card_epic_change`, `card_check`, and the runs and the Checks that ended. The clock can go back, so the order doesn't use it. A line of the last four tables keeps the number of the last `card_change` of its card in `after_change`, and in `step` its place among the lines that came after that same change. Both are read in the transaction that writes the line.
+The history of a card has lines of seven tables: `card_change`, `card_epic_change`, `card_check`, `card_wait_change`, `done_confirmation`, and the runs and the Checks that ended. The clock can go back, so the order doesn't use it. A line of any table but `card_change` keeps the number of the last `card_change` of its card in `after_change`, and in `step` its place among the lines that came after that same change. Both are read in the transaction that writes the line.
 
 The lines about epics that are older than `step` have 0 in it, and stay in the order of their numbers. Lines of different tables can have the same number, so the page tells them apart by the table and the number.
 
@@ -1239,6 +1240,25 @@ A saved Check is ready only in the team and in the folder where the user confirm
 The Check looks at the folder of the bot and never at a worktree. `team board show` gives a bot the command and that folder, so it can try the command first.
 
 **A bot can't move a card with a Check to Done,** even with `manage the board`. When the user moves it, the history says "Done without its Check".
+
+### Cards that wait for others
+
+A card can have a list of up to 20 cards of its project that it waits for. **For now this list only records work:** Start doesn't read it yet, and the page has no way to change it.
+
+Only the user writes the list. Its routes, `waits/add` and `waits/remove` under `/api/board/:project/cards/:number`, need the token and the origin of the page, and `team board` has no action for it. The server doesn't open them until Start reads the list. A change carries the version of the card that waits and raises it.
+
+Each change is a row of `card_wait_change`, which also gives its line in the history. The view `card_wait` has the present list, in the order in which the cards were added.
+
+**A circle is refused in the transaction that writes the row.** It follows the lists from the other card and looks for this one. The database has one writer at a time, so two pages can't close a circle together. A removed card can't start, so a way through it isn't a circle.
+
+| The other card | Its state in the list |
+| --- | --- |
+| isn't in Done | `missing` |
+| was moved to Done by the user, or by the app after a result | `done` |
+| was moved to Done by a bot, by hand | `toConfirm`, until the user confirms that Done |
+| was removed | `removed`. It stays in the list until the user takes it out |
+
+A confirmation, `confirm-done`, is a row of `done_confirmation` with the number of the `card_change` that put the card in Done. When the card leaves Done and comes back, that number is another one, so the old confirmation doesn't count. One confirmation is enough for every card that waits for that one.
 
 ### When a Check runs
 
