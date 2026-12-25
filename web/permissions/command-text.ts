@@ -28,10 +28,7 @@ function pieceOf(character: string): Piece {
   return { kind: hidden.test(character) ? "hidden" : "lookalike", text: character, code: codeOf(character) };
 }
 
-// The joiner inside an emoji and the accent of a letter belong to what is seen.
-function piecesOf(line: string): readonly Piece[] {
-  if (plain.test(line)) return line ? [{ kind: "text", text: line }] : [];
-  const pieces = [...graphemes.segment(line)].flatMap(({ segment }) => (emoji.test(segment) || isAccented(segment) ? [{ kind: "text", text: segment } as const] : [...segment].map(pieceOf)));
+function joinedTexts(pieces: readonly Piece[]): readonly Piece[] {
   return pieces.reduce<Piece[]>((joined, piece) => {
     const last = joined.at(-1);
     if (last?.kind === "text" && piece.kind === "text") joined[joined.length - 1] = { kind: "text", text: last.text + piece.text };
@@ -40,8 +37,18 @@ function piecesOf(line: string): readonly Piece[] {
   }, []);
 }
 
+// The joiner inside an emoji and the accent of a letter belong to what is seen.
+function piecesOf(line: string): readonly Piece[] {
+  if (plain.test(line)) return line ? [{ kind: "text", text: line }] : [];
+  const pieces = [...graphemes.segment(line)].flatMap(({ segment }) => (emoji.test(segment) || isAccented(segment) ? [{ kind: "text", text: segment } as const] : [...segment].map(pieceOf)));
+  return joinedTexts(pieces);
+}
+
 // A folder is one line, so a line break in its name is marked too.
 export const shownPath = (path: string): readonly Piece[] => piecesOf(path);
+
+// In a file, only what can't be seen or turns the text is marked: a letter of another alphabet is a common thing there.
+export const shownFileLine = (line: string): readonly Piece[] => joinedTexts(piecesOf(line).map((piece) => (piece.kind === "hidden" ? piece : { kind: "text", text: piece.text })));
 
 function lineOf(line: string): readonly Piece[] {
   const text = line.replace(/ +$/, "");

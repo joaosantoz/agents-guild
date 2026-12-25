@@ -21,13 +21,14 @@ const message = { id: "1", address: "vm/t1", createdAtMilliseconds: 5000, text: 
 function world({ known = true, agents = [agent] }: { readonly known?: boolean; readonly agents?: readonly Agent[] } = {}) {
   const sent: { readonly text: string; readonly onlyIfIdle: boolean }[] = [];
   const interrupted: string[] = [];
-  const now = { terminal: idle as Terminal | null, isReachable: true, answers: true, report: async (): Promise<SendReport> => ({ kind: "started" }), read: null as null | (() => Promise<Terminal | null>), interrupt: async () => {}, isListed: true, milliseconds: 0 };
+  const now = { terminal: idle as Terminal | null, isReachable: true, answers: true, report: async (): Promise<SendReport> => ({ kind: "started" }), read: null as null | (() => Promise<Terminal | null>), screen: async () => "❯", screens: 0, interrupt: async () => {}, isListed: true, milliseconds: 0 };
   let changes = 0;
   const messages = createMessages({
     terminals: {
       read: () => now.read?.() ?? Promise.resolve(now.terminal),
       send: (_address, text, { onlyIfIdle }) => (sent.push({ text, onlyIfIdle }), now.report()),
       interrupt: ({ terminal }) => (interrupted.push(terminal), now.interrupt()),
+      screen: () => ((now.screens += 1), now.screen()),
     },
     agents,
     isReachable: () => now.isReachable,
@@ -209,6 +210,67 @@ test("while one message goes to a terminal, another one waits", async () => {
   assert.deepEqual(await send(), { kind: "waiting" });
   report.resolve({ kind: "started" });
   assert.deepEqual([await first, sent.length], [{ kind: "sent" }, 1]);
+});
+
+const withMenus = { ...agent, hasOpenMenu: (screen: string) => screen === "menu" };
+
+test("a menu that the agent calls idle or done gets nothing, and after the answer the same text goes once", async () => {
+  for (const state of ["idle", "done"] as const) {
+    const { now, send, sent, held } = world({ agents: [withMenus] });
+    now.terminal = state === "idle" ? idle : inState(state);
+    now.screen = async () => "menu";
+    assert.deepEqual(await send(), { kind: "refused", reason: "The agent has a menu open. Answer it in its terminal, and send the message again. Nothing was typed." });
+    assert.deepEqual([sent.length, held()], [0, null]);
+    now.screen = async () => "❯";
+    assert.deepEqual(await send(), { kind: "sent" });
+    assert.equal(sent.length, 1);
+  }
+});
+
+test("a screen that is empty or can't be read gets nothing", async () => {
+  const { now, send, sent } = world({ agents: [withMenus] });
+  for (const screen of [async () => " \n ", async () => Promise.reject(new Error("SECRET"))]) {
+    now.screen = screen;
+    assert.deepEqual(await send(), { kind: "refused", reason: "The screen of this terminal is empty or couldn't be read, so a menu may be open. Look at it before you send again. Nothing was typed." });
+  }
+  assert.equal(sent.length, 0);
+});
+
+test("the screen is read only before a text can be typed, and only in an agent that knows its menus", async () => {
+  const { now, send, sent } = world({ agents: [agent, withMenus] });
+  now.terminal = inState("working");
+  assert.deepEqual([await send(), now.screens], [{ kind: "waiting" }, 0]);
+  const other = world();
+  other.now.screen = async () => "menu";
+  assert.deepEqual([await other.send(), other.now.screens, sent.length], [{ kind: "sent" }, 0, 0]);
+  now.terminal = idle;
+  now.screen = async () => "menu";
+  assert.deepEqual([(await send()).kind, now.screens], ["refused", 1]);
+});
+
+test("a terminal of Droid or Devin isn't read when Claude Code is configured too, and gets the text", async () => {
+  for (const [name, other] of [["droid", createDroid(["droid"])], ["devin", createDevin(["devin"])]] as const) {
+    const { now, send, sent } = world({ agents: [createClaude(["claude"]), other] });
+    now.screen = async () => "enter to confirm · esc to cancel";
+    now.terminal = { ...idle, command: [name] };
+    assert.deepEqual([await send(), now.screens, sent.length], [{ kind: "sent" }, 0, 1], name);
+    now.terminal = { ...idle, command: ["claude"] };
+    assert.deepEqual([(await send()).kind, now.screens, sent.length], ["refused", 1, 1], name);
+  }
+});
+
+test("what changes while the screen is read stops the send", async () => {
+  const changed: readonly (readonly [(place: ReturnType<typeof world>) => void, string])[] = [
+    [({ messages }) => messages.typed(session, "\r"), "refused"],
+    [({ messages }) => messages.typed(session, "a"), "refused"],
+    [({ now }) => void (now.terminal = inState("blocked")), "waiting"],
+    [({ now }) => void (now.terminal = null), "refused"],
+  ];
+  for (const [change, kind] of changed) {
+    const place = world({ agents: [withMenus] });
+    place.now.screen = async () => (change(place), "❯");
+    assert.deepEqual([(await place.send()).kind, place.sent.length], [kind, 0]);
+  }
 });
 
 test("a refusal of hc says why and holds nothing", async () => {

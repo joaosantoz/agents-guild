@@ -5,7 +5,7 @@ export function createBoardPageStore(database: DatabaseSync): BoardPageStore {
   return {
     revision: () => {
       const writes = database
-        .prepare("select (select coalesce(max(id), 0) from card_change) + (select coalesce(max(id), 0) from card_epic_change) + (select coalesce(sum(version), 0) from epic) + (select coalesce(sum(version), 0) from card_run) + (select coalesce(max(id), 0) from card_check) + (select coalesce(max(id), 0) from card_wait_change) + (select coalesce(max(id), 0) from done_confirmation) + (select coalesce(sum(version), 0) from check_run) + (select coalesce(max(id), 0) + count(settled_ms) from card_result) as count")
+        .prepare("select (select coalesce(max(id), 0) from card_change) + (select coalesce(max(id), 0) from card_epic_change) + (select coalesce(sum(version), 0) from epic) + (select coalesce(sum(version), 0) from card_run) + (select coalesce(max(id), 0) from card_check) + (select coalesce(max(id), 0) from card_wait_change) + (select coalesce(max(id), 0) from done_confirmation) + (select coalesce(sum(version), 0) from check_run) + (select coalesce(max(id), 0) + count(settled_ms) from card_result) + (select count(*) from bot where removed_ms is not null) as count")
         .get()?.["count"];
       const permissions = database.prepare("select name, bot from permission order by name, bot").all().map((row) => `${row["name"]} ${row["bot"]}`);
       return `${Number(writes)}:${permissions.join(",")}`;
@@ -19,5 +19,11 @@ export function createBoardPageStore(database: DatabaseSync): BoardPageStore {
         )
         .all(project)
         .map((row) => Number(row["number"])),
+
+    removedBots: (ids) =>
+      database
+        .prepare("select id, name from bot where id in (select value from json_each(?)) and removed_ms is not null order by id")
+        .all(JSON.stringify(ids))
+        .map((row) => ({ id: Number(row["id"]), name: String(row["name"]) })),
   };
 }

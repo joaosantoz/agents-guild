@@ -3,7 +3,7 @@ import type { Refusal } from "../security/access.ts";
 import type { Answer } from "./routes.ts";
 
 const policy = (styleElements: string) =>
-  `default-src 'none'; script-src 'self'; style-src ${styleElements}; style-src-attr 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+  `default-src 'none'; script-src 'self'; style-src ${styleElements}; style-src-attr 'unsafe-inline'; img-src 'self' blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 
 export const policyWithStyleNonce = (nonce: string) => ({ "Content-Security-Policy": policy(`'self' 'nonce-${nonce}'`) });
 

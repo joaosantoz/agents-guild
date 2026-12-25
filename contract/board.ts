@@ -128,6 +128,8 @@ export type WaitedCardView = { readonly number: number; readonly title: string; 
   | { readonly state: "toConfirm"; readonly doneBy: number; readonly startsIfConfirmed: readonly number[] }
   | { readonly state: "done" | "removed" });
 
+export type RemovedBot = { readonly id: number; readonly name: string };
+
 export type CardAnswer = {
   readonly card: CardDetailsView;
   readonly history: readonly CardChangeView[];
@@ -135,6 +137,8 @@ export type CardAnswer = {
   readonly waitsFor: readonly WaitedCardView[];
   // How many started cards wait for this one.
   readonly startedWaitingForIt: number;
+  // The bots of this answer that were removed, once each. The present ones are in the state of the page.
+  readonly removedBots?: readonly RemovedBot[];
   readonly nowMilliseconds: number;
 };
 

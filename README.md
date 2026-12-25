@@ -152,6 +152,23 @@ Work in the background ends with the terminal. The page lists it before the chan
 
 `Undo` returns to the model and effort of before, by the same rules. It isn't there when the app doesn't know the earlier model or doesn't have it in its list. Droid and Devin don't tell their model, so the page can't change it.
 
+### What a bot can do on the board
+
+Every bot reads the [board](#board) of its project, creates cards and changes its own. In the profile of a bot, you can also allow two things. Only you can give them, and the page asks you to confirm first.
+
+- `Manage the board`: the bot approves the ideas of other bots and changes any card of the project.
+- `Start cards`: the bot starts approved cards by itself. Each start spends tokens and runs the Check that you confirmed. The bot can have 8 open cards that it started and make 20 starts in 24 hours, and the profile shows how many it used. After 3 failures in a row, only you can start that card.
+
+To take `Start cards` back, unmark it. The cards that this bot started and that still wait are cancelled, and the ones that run go on.
+
+## Old conversations of a bot
+
+If you already used Claude Code in the folder of a bot, the bot can go on with one of those conversations. Before it turns on for the first time, its place in the middle of the page lists them, with the day, the hour and the beginning of the last message. Choose one, or `New conversation`. Until you choose, the bot stays off, and its messages wait.
+
+Close the conversation in other programs before you continue it here. Two programs can write in the same conversation, and then the bot loses a part of it. If the app sees that it is open, it gives the number and the folder of the process, and doesn't close it. The app can't always see this, so it also asks you to confirm.
+
+If you chose the wrong one, press `Choose another` above the field. It is there until the first message begins to go to the bot, except while the bot works. The app then turns the bot off and starts it with your new choice. The conversation that you leave isn't deleted.
+
 ## Projects
 
 With two or more projects, each one has a heading in the list, which you can fold. A folded heading says how many rows it has, how many lines of the Inbox wait for you there, and if something is new.
@@ -194,6 +211,10 @@ Each text says where it came from: typed in the terminal, sent by you, by the ap
 
 What a bot wrote appears formatted, in a conversation, in a room, and in the question or the result that it gives in a card: titles, bold, italic, lists, tasks, tables, quotes, code and links. A block of code has a `Copy` button. HTML stays as text, and the page never loads an image of a message: it shows a link to it. Only `http` and `https` addresses become links. They open in a new tab, and when the text of a link isn't its address, the address comes after it. A text with more than 200,000 characters, 6 levels of lists and quotes, a table with more than 30 columns or 500 rows, or enough parts to need more than 5,000 elements in the page appears without format.
 
+In a conversation or a room, a path that a bot wrote, such as `docs/report.md` or `src/prices.ts:12`, has a line under it, and a click opens the file. A text opens beside the conversation, at its line, and a picture opens over the page. Both are only to look at: the page never changes a file, and shows HTML, SVG and scripts as text. A file `.md` opens formatted, with a button to see it as it was written. `Read again` brings what the file has now, because it doesn't change by itself.
+
+Only the files in the folder of the bot that wrote the message open. A click on any other path says why it doesn't open, and offers to copy it. A text can have up to 1 MB. A picture is a PNG, a JPEG, a GIF or a WebP, up to 10 MB and 50 million points.
+
 Enter sends what you wrote and Shift+Enter makes a new line. On a phone or tablet, Enter makes a new line and the button sends. A message that waits for the bot stays below the conversation, with the reason and the buttons to change that. The line above the field says what the bot is doing.
 
 `Reply` on a message quotes it in your next one. The bot receives the quote, with its author, before your text, unless you press `Remove the quote`. A message sent with a quote shows its author and its first 200 characters, here and in the rooms. Press the quote to go to the original, which gets an outline. If it isn't in the part of the conversation that the page read, the page says so and shows its saved text. These texts have no `Reply` button: what the bot wrote in the middle of a turn, its answer to something typed in its terminal, and the request of the app to go on after an error.
@@ -234,7 +255,7 @@ The same happens after a direct message: the later text is in the conversation o
 
 In a server with a team, the `Board` button shows the cards of the [project](#projects) that you chose, in four columns: Backlog, To do, Doing and Done. Each card shows its title, bot and priority. An approved card also shows who approved it, and says so if it changed after that. Done shows the 20 cards that got there last, and `Show more` loads older ones.
 
-Open a card to read, edit, comment on, move, approve or remove it, or to fix it in its place. Its history says who did what. Below the columns you choose which bots have `manage the board`. Only you can give it, and the page asks you to confirm first. The history of a card says when it entered or left an epic.
+Open a card to read, edit, comment on, move, approve or remove it, or to fix it in its place. Its history says who did what. It also says which bot started a run, if you didn't. The history of a card says when it entered or left an epic.
 
 Drag a card to another column, or onto a card to put it above that one. With the keyboard, the arrows go from card to card and Alt with an arrow moves the card. An open card has the `Column` list and the `Move up` and `Move down` buttons. Done has no order of its own, because it shows the newest first.
 
@@ -424,7 +445,9 @@ To see your changes in the open page, run `npm run dev` in the place of `npm sta
 
 To see whether a workspace has what the app needs, run `sh scripts/check-workspace` there. It changes nothing and prints only `passed` or `failed` for each check of [gate G0](docs/plan.md#g0-what-the-workspace-has), so you can share the result.
 
-GitHub runs the same checks on Linux for each pull request, with the tests in 4 parts at the same time, and on Linux and macOS after the merge. The check `all` passes only if every other one of the pull request did. If you change how the app deals with processes, terminals or files, run the checks on macOS before the merge too, with the name of your branch: `gh workflow run macos.yml --ref BRANCH`. GitHub has no `hc`, so it skips the tests that need it. Before you open a pull request, run those on a Mac with `hc`: `node --test --test-name-pattern='^real ' $(grep -lE 'real (hc|Claude Code)' tests/*.test.ts)`.
+GitHub runs the same checks on Linux for each pull request, with the tests in 4 parts at the same time, and on Linux and macOS after the merge. The check `all` passes only if every other one of the pull request did. If you change how the app deals with processes, terminals or files, run the checks on macOS before the merge too, with the name of your branch: `gh workflow run macos.yml --ref BRANCH`. The check `all` has no `hc`, so it skips the tests that need it. Before you open a pull request, run those on a Mac with `hc`: `node --test --test-name-pattern='^real ' $(grep -lE 'real (hc|Claude Code)' tests/*.test.ts)`.
+
+GitHub also runs the tests with the real `hc`, on Linux for a pull request and on macOS after the merge, unless only the documents, the tools or `page-tests/` changed. These checks aren't required and don't replace the run on a Mac. If one is red, look for the cause.
 
 ### Proving a test on GitHub
 

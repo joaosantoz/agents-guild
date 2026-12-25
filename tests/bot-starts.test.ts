@@ -402,7 +402,7 @@ test("the route of the permission asks for the token, needs a bot of the project
   assert.equal(start(create()).kind, "started");
   assert.equal(await ask("2", { ...given, isStarter: false }), 200);
   assert.deepEqual(runs(), [[1, 1, 2, "cancelled"]]);
-  assert.doesNotMatch(readFileSync(new URL("../server/main.ts", import.meta.url), "utf8"), /botStartRoutes/);
+  assert.match(readFileSync(new URL("../server/main.ts", import.meta.url), "utf8"), /\.\.\.botStartRoutes\(boardPage\)/);
 });
 
 test("the command starts a card as the bot of its terminal, and says the reason of a refusal", async (context) => {

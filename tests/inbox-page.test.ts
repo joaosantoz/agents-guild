@@ -45,7 +45,7 @@ async function press(actions: ShownLine["actions"], text: string) {
 test("a call says the bot, the place and since when, and Done closes the one that is shown", async () => {
   const line = show({ ...asks, calls: 3 });
   assert.deepEqual([line.bot, line.state, line.text, line.place, line.notes], ["maple", "Asks you", "@zoe look", { kind: "conversation", bot: 1, target: { delivery: 1, what: "answer" } }, ["The last of 3 questions here."]]);
-  assert.match(line.details, /^one · since 2:00/);
+  assert.match(line.details, /^one · since 14:00/);
   assert.deepEqual(await press(line.actions, "Done"), { path: "/api/team/inbox/calls/4/done", body: {}, warning: null });
 });
 
@@ -113,6 +113,14 @@ test("a bot that the app turned off says why, and Turn on starts it", async () =
   const line = show({ ...base, kind: "off", reason: "terminal closed" }, knownWith({ bots: [bot(1, "maple", { state: { kind: "off", reason: "terminal closed" } })] }));
   assert.deepEqual(line.notes, ["Its terminal was closed."]);
   assert.equal((await press(line.actions, "Turn on")).path, "/api/team/bots/1/start");
+});
+
+test("a bot that needs a choice has the way to it in the Inbox, and never Turn on", () => {
+  const [notChosen, notOpened] = (["conversation not chosen", "conversation not opened"] as const).map((reason) => show({ ...base, kind: "off", reason }, knownWith({ bots: [bot(1, "maple", { state: { kind: "off", reason } })] })));
+  assert.ok(notChosen && notOpened);
+  assert.deepEqual([notChosen.actions, notChosen.placeText, notChosen.place], [[], "Choose", { kind: "conversation", bot: 1, target: null }]);
+  assert.deepEqual(notChosen.notes, ["Its folder has old conversations. Choose one, or begin a new one."]);
+  assert.deepEqual([notOpened.actions, notOpened.placeText], [[], "Choose again"]);
 });
 
 test("an interrupted message is sent again after a warning, or called again in its room, and Done closes it", async () => {

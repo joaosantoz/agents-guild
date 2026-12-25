@@ -8,6 +8,8 @@ import { showConversationOf } from "../conversation/chosen.ts";
 import FormattedText from "../formatted/FormattedText.vue";
 import LimitActions from "../limits/LimitActions.vue";
 import { holdOf, limitedCard } from "../limits/text.ts";
+import { lastChoice } from "../last-choice.ts";
+import { needsChoice } from "../old/text.ts";
 import { changeBot } from "../team/requests.ts";
 import WorkList from "../team/WorkList.vue";
 import type { BoardModel, Opened } from "./model.ts";
@@ -17,6 +19,7 @@ import CommandBox from "./CommandBox.vue";
 import { changeAnchor, type Names } from "./text.ts";
 import { nextStartTexts } from "./wait-list.ts";
 import { startsLaterText, waitText, withoutText } from "./wait-text.ts";
+import { startedByText } from "./permissions.ts";
 import WaitedCards from "./WaitedCards.vue";
 import { canCancel, changeBotText, isCheckPending, isCheckRunning, newCommentsText, nextCommand, obstacleOf, openWork, questionOf, startNotes, statusOfCard, stepOf } from "./work.ts";
 
@@ -51,6 +54,7 @@ const waitsBecause = computed(() => {
 const status = computed(() => statusOfCard(card.work, waitsBecause.value, now.value, limited.value));
 const check = computed(() => waitText({ ...card, nowMilliseconds: now.value }, prefix) ?? checkText(card.work, now.value));
 const main = computed(() => status.value ?? (check.value && { text: check.value.title, tone: check.value.tone, time: check.value.time }));
+const starter = computed(() => card.work && startedByText(card.work));
 const step = computed(() => stepOf(card.card, card.work));
 const obstacle = computed(() => (step.value ? obstacleOf(card.card, bot.value, card.work) : null));
 const saved = computed(() => nextCheck(card.check));
@@ -125,11 +129,16 @@ function talk(): void {
 }
 
 async function turnOn(): Promise<void> {
-  if (!offBot.value || isTurningOn.value) return;
+  const wanted = offBot.value;
+  if (!wanted || isTurningOn.value) return;
+  const isLast = lastChoice.hold();
   isTurningOn.value = true;
-  const sent = await changeBot(ask, offBot.value.id, "start");
+  const sent = await changeBot(ask, wanted.id, "start");
   turnOnProblem.value = sent.kind === "refused" ? sent.refusal.message : "";
   isTurningOn.value = false;
+  if (sent.kind !== "refused" || !needsChoice(sent.refusal.code, wanted) || !isLast()) return;
+  model.close();
+  showConversationOf(wanted.id);
 }
 
 // When the state changes, a field in use stays where it is on the screen, and the focus of a button that left goes to the title.
@@ -166,6 +175,7 @@ onUpdated(() => {
     </div>
     <WorkList v-if="status?.works.length" :lines="status.works" />
     <p v-for="note in status?.notes" :key="note" class="details">{{ note }}</p>
+    <p v-if="starter" class="details">{{ starter }}</p>
     <CheckResult v-if="check" :shown="check" :bot="card.work?.bot.name ?? ''" :has-title="status !== null" :prefixes="prefixes" :labels="labels" @open-card="(label) => emit('openCard', label)" />
 
     <template v-if="isWaiting">

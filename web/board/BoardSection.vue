@@ -6,7 +6,6 @@ import type { CardLabel } from "../../contract/board.ts";
 import type { TeamState, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import { lastChoice } from "../last-choice.ts";
-import ConfirmDialog from "../team/ConfirmDialog.vue";
 import BoardColumns from "./BoardColumns.vue";
 import { byName } from "./epics.ts";
 import EpicsDialog from "./EpicsDialog.vue";
@@ -33,26 +32,12 @@ const prefixes = computed(() => projects.value.map(({ cardPrefix }) => cardPrefi
 const isCreating = ref(false);
 const known = computed<TeamView | null>((previous) => (team.kind === "ready" ? team : (previous ?? null)));
 const projects = computed(() => known.value?.projects ?? []);
-const candidate = shallowRef<{ readonly id: number; readonly name: string } | null>(null);
 
 const bots = computed(() => (known.value?.bots ?? []).filter((bot) => bot.project === project.value));
 // The state comes whole many times a second, and the cards are drawn again only when this changes.
 const limited = computed((before?: ReadonlyMap<number, string>) => keepSame(before, known.value ? limitedCards(known.value, project.value) : new Map()));
 const prefix = computed(() => projects.value.find(({ id }) => id === project.value)?.cardPrefix ?? "");
 const botName = (id: number) => known.value?.bots.find((bot) => bot.id === id)?.name ?? "a removed bot";
-
-function manage(bot: { readonly id: number; readonly name: string }, event: Event): void {
-  const box = event.target as HTMLInputElement;
-  const isWanted = box.checked;
-  box.checked = !isWanted;
-  if (isWanted) candidate.value = bot;
-  else void model.setManager(bot.id, false);
-}
-
-function give(): void {
-  if (candidate.value) void model.setManager(candidate.value.id, true);
-  candidate.value = null;
-}
 
 async function openWanted(card: { readonly project: number; readonly number: number; readonly comment?: number | null; readonly isToAnswer?: boolean; readonly isLast: () => boolean }): Promise<void> {
   await model.follow(card.project, card.number, card.isLast);
@@ -88,13 +73,6 @@ watch(() => wanted, (card) => {
       <p v-if="!list.lines.length" class="empty">This project has no cards.</p>
       <p v-if="moveProblem" class="problem" role="alert">{{ moveProblem }}</p>
       <BoardColumns ref="columns" :key="project ?? 0" :model="model" :list="list" :epics="epics" :prefix="prefix" :bots="bots" :bot-name="botName" :limited="limited" />
-      <fieldset v-if="bots.length" class="managers">
-        <legend>Who manages the board</legend>
-        <label v-for="bot in bots" :key="bot.id" class="check">
-          <input type="checkbox" :checked="list.managers.includes(bot.id)" @change="manage(bot, $event)" />
-          {{ bot.name }}
-        </label>
-      </fieldset>
     </template>
     <div v-else-if="project !== null && !listProblem" class="shapes" aria-hidden="true">
       <div v-for="column in 4" :key="column"><span></span><span></span></div>
@@ -102,16 +80,5 @@ watch(() => wanted, (card) => {
     <OpenedCard v-if="known" :queue="known.queue" :is-connected="isConnected" :ask="ask" :model="model" :prefix="prefix" :prefixes="prefixes" :bots="bots" :epics="epics" :bot-name="botName" @open-card="(label) => emit('openCard', label)" />
     <EpicsDialog v-if="isListingEpics && project !== null" :key="project" :project="project" :requests="requests" :epics="epics" :refresh="model.refresh" @show="columns?.showEpic($event)" @close="isListingEpics = false" />
     <NewCardDialog v-if="isCreating" :model="model" :bots="bots" :epics="epics" @close="isCreating = false" />
-    <ConfirmDialog
-      v-if="candidate"
-      :title="`Let ${candidate.name} manage the board?`"
-      :warning="null"
-      text="It will be able to approve the ideas of other bots, and to change any card of the project."
-      action="Give"
-      :refusal="null"
-      :is-sending="false"
-      @confirm="give"
-      @close="candidate = null"
-    />
   </section>
 </template>

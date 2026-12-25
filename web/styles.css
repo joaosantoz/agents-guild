@@ -1081,13 +1081,6 @@ button.main {
   font-weight: 600;
 }
 
-.managers {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  margin-top: 20px;
-}
-
 dialog.opened {
   overflow-anchor: none;
   width: min(760px, calc(100vw - 32px));
@@ -2125,10 +2118,6 @@ dialog.opened {
 .board .hint {
   margin-top: 10px;
   font-size: 12px;
-}
-
-.board .managers {
-  margin-top: 24px;
 }
 
 .board .shapes {
@@ -3997,6 +3986,180 @@ button.cap {
   color: var(--text);
 }
 
+.olds {
+  align-self: center;
+  width: min(560px, 100%);
+  margin: auto;
+  padding: 8px 0 20px;
+}
+
+.olds > .asks {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.olds h2 {
+  margin: 10px 0 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 26px;
+  overflow-wrap: anywhere;
+}
+
+.olds .asks p {
+  max-width: 440px;
+  margin: 4px 0 0;
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.olds .asks .goes {
+  color: var(--text);
+}
+
+.olds > .problem {
+  margin: 14px 14px 0;
+}
+
+.olds ul {
+  margin: 18px 0 0;
+  padding: 0;
+  border-radius: 18px;
+  background: var(--bubble);
+  list-style: none;
+}
+
+.olds li + li {
+  border-top: 1px solid var(--line);
+}
+
+.olds li > button {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 58px;
+  padding: 10px 16px;
+  border-radius: 0;
+  background: none;
+  font-weight: 400;
+  text-align: left;
+}
+
+.olds li:first-child > button {
+  border-top-left-radius: 18px;
+  border-top-right-radius: 18px;
+}
+
+.olds li:last-child > button {
+  border-bottom-right-radius: 18px;
+  border-bottom-left-radius: 18px;
+}
+
+.olds li > button:focus-visible {
+  outline-offset: -2px;
+}
+
+/* A row that is locked for a moment, while a choice is sent, never blinks. */
+.olds li > button:disabled {
+  opacity: 1;
+}
+
+.olds.isLocked li > button:disabled:not(:has(.now)) {
+  opacity: 0.6;
+}
+
+@media (hover: hover) {
+  .olds li > button:enabled:hover {
+    background: var(--hover);
+  }
+}
+
+.olds .when,
+.quoteOld .when {
+  display: block;
+  overflow: hidden;
+  color: var(--quiet);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.olds .last,
+.quoteOld .last {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.quoteOld .last {
+  -webkit-line-clamp: 3;
+}
+
+.olds .last.none,
+.quoteOld .last.none {
+  color: var(--quiet);
+}
+
+.olds .now {
+  float: right;
+  margin-left: 10px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.olds li .problem {
+  margin: 0;
+  padding: 0 16px 12px;
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.olds .fresh {
+  margin-top: 8px;
+}
+
+.olds .fresh button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 48px;
+  font-size: 14px;
+}
+
+.olds .fresh .now {
+  margin-left: auto;
+}
+
+.olds .also {
+  margin: 10px 16px 0;
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.quoteOld {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--control);
+}
+
+.quoteOld p {
+  margin: 0;
+}
+
 .bones {
   display: flex;
   flex-direction: column;
@@ -4060,6 +4223,35 @@ button.cap {
   height: 54px;
   padding: 0 8px 0 12px;
   font-size: 13px;
+}
+
+/* What to do now is never cut, so the line grows. */
+.stand.isWhole {
+  height: auto;
+  min-height: 54px;
+}
+
+.stand.isWhole .cut {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+@container main (max-width: 479px) {
+  .stand.isWhole:has(> button) {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    padding-block: 8px;
+  }
+
+  /* The picture has 38 px and the gap 12 px. */
+  .stand.isWhole > button {
+    margin-left: 50px;
+  }
+
+  .stand.isWhole:has(> button) .words {
+    flex-basis: calc(100% - 50px);
+  }
 }
 
 .stand .words {
@@ -4449,6 +4641,45 @@ button.cap {
 .facts .modelRow dd {
   color: inherit;
   text-align: left;
+}
+
+.boardPermissions {
+  margin: 0;
+  padding: 0;
+}
+
+.boardPermissions > * {
+  margin: 0;
+  padding: 0 14px;
+}
+
+.boardPermissions > * + * {
+  border-top: 1px solid var(--line);
+}
+
+.boardPermissions .check {
+  min-height: 44px;
+  margin: 0;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.boardPermissions input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+.boardPermissions div p {
+  margin: 0;
+  padding: 0 0 8px 24px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.boardPermissions > p {
+  padding: 11px 14px;
 }
 
 .modelButton {

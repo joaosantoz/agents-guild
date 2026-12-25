@@ -15,6 +15,8 @@ import { existsIn, firstOf, openedAgain, savedOpened, saveOpened } from "./conve
 import type { SavedText } from "./conversation/open.ts";
 import type { Target } from "./conversation/target.ts";
 import { dropOldDrafts, type LiveOwners } from "./drafts.ts";
+import FileNote from "./files/FileNote.vue";
+import { provideFiles } from "./files/provided.ts";
 import Icon from "./Icon.vue";
 import InboxSection from "./inbox/InboxSection.vue";
 import { keyOf, type Place, shownLines } from "./inbox/lines.ts";
@@ -45,6 +47,7 @@ import SearchDialog from "./search/SearchDialog.vue";
 import { isApple, opensSearch, shortcutName, shortcutText } from "./search/shortcut.ts";
 import { savedText } from "./search/text.ts";
 import TaskForm from "./tasks/TaskForm.vue";
+import { focusChoice, provideOldModels } from "./old/models.ts";
 import { provideTeamActions } from "./team/actions.ts";
 import BotForm from "./team/BotForm.vue";
 import BotProfile from "./team/BotProfile.vue";
@@ -59,6 +62,8 @@ const NotesSection = defineAsyncComponent(() => import("./notes/NotesSection.vue
 const UsageSection = defineAsyncComponent(() => import("./usage/UsageSection.vue"));
 const OthersSection = defineAsyncComponent(() => import("./others/OthersSection.vue"));
 const RoomPanel = defineAsyncComponent(() => import("./rooms/RoomPanel.vue"));
+const FilePane = defineAsyncComponent(() => import("./files/FilePane.vue"));
+const PictureDialog = defineAsyncComponent(() => import("./files/PictureDialog.vue"));
 const ConversationSection = defineAsyncComponent(() => import("./conversation/ConversationSection.vue"));
 
 const mostKeptConversations = 10;
@@ -134,7 +139,13 @@ const marksOfProject = (id: number) => {
 
 const teamActions = provideTeamActions({ ask, team: () => known.value, rows: () => rows.value, areAgentsLive: () => areAgentsLive.value });
 
+const oldModels = provideOldModels({ ask, team: () => known.value, rows: () => rows.value, areAgentsLive: () => areAgentsLive.value });
+
 provideLooks({ ask, team: () => known.value });
+const files = provideFiles(ask);
+const openedFile = computed(() => files.text.value);
+const openedPicture = computed(() => files.picture.value);
+const fileNote = computed(() => files.note.value);
 
 const openedBot = computed(() => (opened.value?.kind === "bot" ? (bots.value.find(({ id }) => id === opened.value?.id) ?? null) : null));
 const openedRoom = computed(() => (opened.value?.kind === "room" ? (rooms.value.find(({ id }) => id === opened.value?.id) ?? null) : null));
@@ -143,11 +154,14 @@ const readyTeam = computed(() => (state.value?.team?.kind === "ready" ? state.va
 const needs = computed<readonly Need[]>(() => (readyTeam.value ? inboxLines.value.filter(({ line }) => asksUser(line)).map(({ line, shown }) => ({ key: shown.key, bot: line.bot, sinceMilliseconds: line.sinceMilliseconds, shown })) : []));
 const openedName = computed(() => openedBot.value?.name ?? openedRoom.value?.name ?? null);
 const ownTerminal = computed(() => rowAt(openedBot.value?.address ?? null));
+// The file covers the terminal or the profile that was open, which comes back when it closes.
 const shownSide = computed<Side>(() => {
+  if (openedFile.value && middle.value.kind === "conversation" && openedName.value !== null) return "file";
   if (side.value === "terminal") return terminals.value.length ? "terminal" : null;
   return side.value === "profile" && middle.value.kind === "conversation" && openedName.value !== null ? "profile" : null;
 });
 const isOwnTerminalOpen = computed(() => shownSide.value === "terminal" && terminals.value.some(({ key }) => key === ownTerminal.value?.key));
+const isGridKept = computed(() => shownSide.value === "terminal" || (shownSide.value === "file" && side.value === "terminal" && terminals.value.length > 0));
 const isWithoutMiddle = computed(() => shownSide.value === "terminal" && layout.value > 1);
 const shownConversation = computed(() => (middle.value.kind === "conversation" && !isWithoutMiddle.value ? opened.value : null));
 const isOverNames = ref(false);
@@ -221,6 +235,7 @@ watch(() => [opened.value?.opening, openedBot.value?.project ?? openedRoom.value
   enter(own);
   saveOpened(known.value.id, opened.value, localStorage);
 });
+watch(() => opened.value && `${opened.value.kind} ${opened.value.id}`, files.leave);
 // Only the user leaves a page or a form for a conversation.
 watch(opened, (next) => {
   if (next !== settled) middle.value = { kind: "conversation" };
@@ -251,9 +266,24 @@ function closeForm(closed: { readonly form: FormKind; readonly project: number |
   forms.value = forms.value.filter((one) => one !== closed);
 }
 
-function closeBotForm(form: { readonly form: FormKind; readonly project: number | null }, notice: string | null): void {
+async function closeBotForm(form: { readonly form: FormKind; readonly project: number | null }, notice: string | null, created?: { readonly bot: number; readonly isLastChoice: boolean }): Promise<void> {
   closeForm(form);
   if (notice !== null) createdTexts.value = [...createdTexts.value.filter((text) => text !== notice), notice];
+  if (!created?.isLastChoice) return;
+  // A bot whose folder has conversations waits for the choice of the user.
+  const isLast = lastChoice.hold();
+  const model = oldModels.of(created.bot);
+  await model.read();
+  if (model.hasChoice() && isLast()) showConversationOf(created.bot);
+}
+
+async function chooseConversation(): Promise<void> {
+  const bot = openedBot.value;
+  if (!bot) return;
+  if (isNarrow(width.value)) side.value = null;
+  if (bot.state.kind !== "off") oldModels.of(bot.id).open();
+  await nextTick();
+  focusChoice();
 }
 
 function projectCreated(form: { readonly form: FormKind; readonly project: number | null }, created: number, isLastChoice: boolean): void {
@@ -281,7 +311,7 @@ function openSearch(): void {
 
 function see(): void {
   const agents = state.value?.agents ?? [];
-  const visible = new Set(document.visibilityState === "visible" && side.value === "terminal" ? terminals.value.map(({ key }) => key) : []);
+  const visible = new Set(document.visibilityState === "visible" && shownSide.value === "terminal" ? terminals.value.map(({ key }) => key) : []);
   saveSeenTurns(agents, visible, localStorage);
   seen.value = storedTurns(agents, localStorage);
 }
@@ -290,6 +320,7 @@ const grid = useTemplateRef<{ focus: (key: string) => void }>("grid");
 
 async function openTerminal(row: AgentRow): Promise<void> {
   lastChoice.choose();
+  files.closeText();
   terminals.value = withOpened(terminals.value, panelOf(row, bots.value), layout.value);
   side.value = "terminal";
   see();
@@ -323,6 +354,21 @@ const pill = useTemplateRef("pill");
 
 function toggleProfile(): void {
   side.value = shownSide.value === "profile" ? null : "profile";
+  files.closeText();
+}
+
+async function closeFile(): Promise<void> {
+  const anchor = openedFile.value?.asked.anchor;
+  files.closeText();
+  see();
+  await nextTick();
+  (anchor?.isConnected ? anchor : pill.value)?.focus({ preventScroll: true });
+}
+
+// A browser that gives no focus to a button that was clicked has none to give back when the dialog closes.
+function closePicture(): void {
+  openedPicture.value?.asked.anchor.focus({ preventScroll: true });
+  files.closePicture();
 }
 
 function closeProfile(): void {
@@ -332,6 +378,7 @@ function closeProfile(): void {
 
 async function showWork(): Promise<void> {
   side.value = "profile";
+  files.closeText();
   await nextTick();
   const heading = document.getElementById("work-of-bot");
   heading?.scrollIntoView({ block: "start" });
@@ -344,7 +391,10 @@ function toggleList(): void {
     return;
   }
   const isOpening = isSmall.value;
-  if (isOpening && closesByItself(width.value, shownSide.value)) side.value = null;
+  if (isOpening && closesByItself(width.value, shownSide.value)) {
+    side.value = null;
+    files.closeText();
+  }
   isListClosed.value = !isOpening;
   saveClosed(isListClosed.value, localStorage);
 }
@@ -448,6 +498,7 @@ function leave(event: KeyboardEvent): void {
   const isInTerminal = event.target instanceof Element && event.target.closest(".screen") !== null;
   if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || isInTerminal || document.querySelector("dialog[open]")) return;
   if (isListOver.value) isListOver.value = false;
+  else if (shownSide.value === "file") void closeFile();
   else if (shownSide.value === "profile") closeProfile();
 }
 
@@ -541,6 +592,7 @@ onUnmounted(() => {
           <button type="button" class="main" @click="openForm('project')">New project</button>
         </template>
       </div>
+      <FileNote v-if="fileNote" :note="fileNote" @again="fileNote && files.open(fileNote.asked)" @hide="files.hideNote" @leave="files.forget" />
       <div v-if="state" v-show="middle.kind !== 'conversation'" class="page">
         <InboxSection v-if="state.team" ref="inboxSection" v-show="isShown('inbox')" class="narrowPage" :inbox="state.inbox" :team="state.team" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" :can-open="canOpen" @open="openPlace" @look="lookAtInbox" />
         <OthersSection v-if="usedPages.has('others')" v-show="isShown('others')" :state="state" :team="known" :rows="otherRows" :are-agents-live="areAgentsLive" :now="now" :wanted-restore="wantedRestore" :ask="ask" @open="openTerminal" />
@@ -551,7 +603,7 @@ onUnmounted(() => {
           <TaskForm v-if="one.form === 'task'" :ask="ask" :workspaces="state.workspaces" :now="now" @close="closeForm(one)" />
           <ProjectForm v-else-if="one.form === 'project'" :ask="ask" @created="(id, isLast) => projectCreated(one, id, isLast)" @close="closeForm(one)" />
           <template v-for="ofForm in projects.filter(({ id }) => id === one.project)" :key="ofForm.id">
-            <BotForm v-if="one.form === 'bot' && known" :project="ofForm" :agents="known.agents" :next-number="Math.max(0, ...bots.map(({ id }) => id)) + 1" :ask="ask" @close="(notice) => closeBotForm(one, notice)" />
+            <BotForm v-if="one.form === 'bot' && known" :project="ofForm" :agents="known.agents" :next-number="Math.max(0, ...bots.map(({ id }) => id)) + 1" :ask="ask" @close="(notice, created) => closeBotForm(one, notice, created)" />
             <RoomForm v-else-if="one.form === 'room'" :project="ofForm" :bots="bots" :requests="requestsOfRooms" @created="(id, isLast) => roomCreated(one, id, isLast)" @close="closeForm(one)" />
           </template>
         </div>
@@ -559,12 +611,14 @@ onUnmounted(() => {
     </main>
     <aside v-if="shownSide === 'profile'" class="profile" :aria-label="`Profile of ${openedName}`">
       <div class="atEnd"><button type="button" class="round" aria-label="Close the profile" title="Close the profile" @click="closeProfile"><Icon name="close" /></button></div>
-      <BotProfile v-if="openedBot" :is-connected="isConnected" :key="openedBot.id" :bot="openedBot" :project="projectNamed(openedBot.project)?.name ?? ''" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
+      <BotProfile v-if="openedBot" @choose="chooseConversation" :mark="state?.board ?? null" :is-connected="isConnected" :key="openedBot.id" :bot="openedBot" :project="projectNamed(openedBot.project)?.name ?? ''" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
       <RoomProfile v-else-if="openedRoom" :key="openedRoom.id" :room="openedRoom" :bots="bots" :requests="requestsOfRooms" />
     </aside>
-    <TerminalGrid v-if="token !== null && shownSide === 'terminal'" ref="grid" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" :rows="rows" :other="isWithoutMiddle && !isOwnTerminalOpen ? ownTerminal : null" @close="closeTerminal" @replace="replace" @layout="arrange" @open="openTerminal" />
+    <FilePane v-if="shownSide === 'file' && openedFile" :key="openedFile.id" :opened="openedFile" @again="files.readAgain" @close="closeFile" />
+    <TerminalGrid v-if="token !== null && isGridKept" v-show="shownSide === 'terminal'" ref="grid" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" :rows="rows" :other="isWithoutMiddle && !isOwnTerminalOpen ? ownTerminal : null" @close="closeTerminal" @replace="replace" @layout="arrange" @open="openTerminal" />
   </div>
   <SpokenItems :inbox="state?.inbox ?? null" :team="readyTeam" />
+  <PictureDialog v-if="openedPicture" :opened="openedPicture" @close="closePicture" />
   <SearchDialog v-if="isSearching" v-model:project="searchedProject" :projects="projects" :ask="ask" :shortcut="shortcutText(onApple)" @open="openResult" @close="isSearching = false" />
   <TeamQuestion v-if="known" :team="known" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
 </template>

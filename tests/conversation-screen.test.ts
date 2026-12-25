@@ -47,6 +47,8 @@ test("the bubble knows who wrote it", () => {
   const typed: ConversationEntry = { kind: "typed", id: "t", atMilliseconds: now, text: "t", cutFrom: null };
   const ofBot: ConversationEntry = { ...message(4), author: { kind: "bot", bot: 2, name: "pebble" } } as ConversationEntry;
   assert.deepEqual(shownOf([message(1), typed, reply("a"), ofBot], "maple", 0).map((one) => one.kind === "said" && one.isFromBot), [false, false, true, true]);
+  // The files of what another bot wrote are in the folder of that one.
+  assert.deepEqual(shownOf([message(1), typed, reply("a"), ofBot], "maple", 0).map((one) => one.kind === "said" && one.otherBot), [null, null, null, 2]);
   assert.deepEqual(shownOf([message(1), typed, reply("a"), ofBot], "maple", 0).map((one) => one.kind === "said" && [one.by, one.from]), [["user", "You"], ["user", "Typed in the terminal"], ["self", "maple"], ["other", "pebble"]]);
 });
 

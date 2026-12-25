@@ -19,7 +19,7 @@ const deliveryQuestions = {
   giveUp: { title: (name: string) => `Give up this message to ${name}?`, warning: giveUpText, action: "Give up", request: (asking: Ask, delivery: number) => changeTry(asking, delivery, "give-up") },
 } as const;
 
-const { question, work, openCards, isSending, refusalOf, send, closeQuestion } = useTeamActions();
+const { question, work, openCards, startsNote, isSending, refusalOf, send, closeQuestion } = useTeamActions();
 const rowAt = (address: string | null) => rows.find((row) => row.address === address) ?? null;
 const prefixOf = ({ project }: BotView) => team.projects.find(({ id }) => id === project)?.cardPrefix ?? "";
 const botAt = (bot: number) => team.bots.find(({ id }) => id === bot) ?? null;
@@ -75,6 +75,7 @@ function confirm(): void {
     :warning="asked.warning"
     :work="work"
     :open-cards="openCards"
+    :note="startsNote"
     :text="asked.text"
     :action="asked.action"
     :back="asked.back"

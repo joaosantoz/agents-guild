@@ -131,7 +131,7 @@ Dotted lines are the team, which comes after version 1. `development` runs only 
 - **One rule lives in the page.** What the screen says of an agent, such as "Working" or "Finished, review", depends on the last turn that this browser saw, so it is a pure function in `web/agents`. It takes that turn and the time as arguments.
 - **The list shows the bots and the rooms of every project, and the page has one project,** the one of the open conversation. `web/projects` keeps which one. Board, Notes, Usage and the forms use it, and their own menu can change it until another conversation opens. The label of a card or a result of the search changes it through the same function. The browser keeps only the last conversation, to open the page there.
 - **A row of the list is a pure function** of the state of the bot, its agent and its lines of the Inbox, in `web/list/bot-row.ts`. The step of a turn changes at most once a second on the screen. A question, a problem and the end of a turn appear at once. A row with the same values as before isn't drawn again. With 30 bots and 30 rooms, a state in which every bot changed took 9 ms of the page, in a Chromium without a window in a container on a Mac.
-- **The page paints a bot from two gray drawings of its class,** the body and the hat, so nine classes and twelve colors need 18 files. `web/bots/paint.ts` is a pure function from the gray pixels to the colored ones. It runs for a class and a color only when a bot with them appears on the screen, equal bots share the picture, and it leaves the memory with the last of them. The picture goes in a `<canvas>`, because the policy of the page refuses images that the page makes.
+- **The page paints a bot from two gray drawings of its class,** the body and the hat, so nine classes and twelve colors need 18 files. `web/bots/paint.ts` is a pure function from the gray pixels to the colored ones. It runs for a class and a color only when a bot with them appears on the screen, equal bots share the picture, and it leaves the memory with the last of them. The picture goes in a `<canvas>`.
 - **The movement of a bot never paints.** It changes only the position of the parts. One clock for each bot moves all its pictures, and no clock runs for a picture outside the screen, in a hidden tab, with less movement or while the cursor is in a terminal.
 - **The last ten conversations and rooms that were open stay alive outside the page,** so a text or a request in progress isn't lost. Until the user comes back, they ask the server for nothing new and mark no message as seen.
 - Each port has one set of tests. For terminals, it runs against the false `hc` and against the real one in a private session, so the two can't drift apart unnoticed.
@@ -155,7 +155,7 @@ server/
     claude/  lines/  sqlite/            (after version 1)
     files/  ps/  checks/                (after version 1)
 development/ the command npm run dev
-scripts/     the commands npm run changed and npm run proof, and the check of a workspace
+scripts/     the commands npm run changed and npm run proof, the run of the tests with the real hc on GitHub, and the check of a workspace
 web/
   agents/  terminals/  tasks/  workspaces/  bots/
   team/  board/  conversation/  notes/  inbox/  rooms/  search/  projects/  (after version 1)
@@ -429,6 +429,7 @@ The message box waits. It keeps the text, says that it waits for the agent, and 
 
 The agent can start to work between the change of state and the send, so the core reads the state again right before it calls the adapter:
 
+- **A menu that the agent reports as `idle` or `done`:** it types nothing, and the page says why. The text stays in the box until the user answers the menu and sends it again. Before each send, the core reads the screen and asks the adapter if a menu is open, by [the same words as in the queue](#a-menu-when-a-conversation-opens-again), and then reads the terminal once more. An empty screen, or one that can't be read, refuses the send too. Only the adapter of Claude Code knows its menus. Droid and Devin receive the text without this look.
 - **`working`:** it types nothing, and the box waits again.
 - **`idle`:** it sends with `--if idle`. If the agent began to work, `hc` refuses with `status_mismatch` without typing, and the box waits again.
 - **`done`:** `hc` has no option for this state, and `--if idle` refuses it. An agent that starts to work by itself between this reading and the send still gets the message in the middle of a turn. The core can't tell this from an agent that started because of the message, so the user sees "sent". The queue of the team doesn't have this gap, because it looks for the mark of the delivery in the conversation.
@@ -448,7 +449,7 @@ Until [gate G2](plan.md#g2-messages-survive-a-stop-of-the-workspace), only Claud
 
 ### An old conversation of a bot
 
-A bot that worked outside the app has its conversations in the folder of Claude Code. The user chooses one of them, or a new conversation, when the bot is turned on for the first time, and can choose again until the first message begins to go to the bot. The choice exists only in the server for now, and the page doesn't show it.
+A bot that worked outside the app has its conversations in the folder of Claude Code. The user chooses one of them, or a new conversation, when the bot is turned on for the first time, and can choose again until the first message begins to go to the bot.
 
 `GET /api/team/bots/ID/old-conversations` lists them by the time of the last message, newest first, with the bot on or off. `present` is the conversation that is open in the bot. When the app began it, `isNew` is true and the list leaves it out. In the state of each bot, `canChooseConversation` says if the user can still choose. `POST /api/team/bots/ID/start` then takes `conversation`, an id of that list or `null` for a new conversation, and `isConfirmed`. The server makes the list again and refuses an id that isn't in it. A bot that is on has to be turned off before another choice. The conversation left behind stays as a file and in the list, and the messages that wait for the bot go to the new one.
 
@@ -461,6 +462,13 @@ A bot that worked outside the app has its conversations in the folder of Claude 
 - **No bot opens without the choice when its folder has something to choose.** The function that opens every terminal looks at the list when the bot has no conversation in the app. With an old conversation, a file that couldn't be read or more than 50 files, the start gets `conversation_not_chosen`. A bot that was already on goes off with the reason `conversation not chosen`, which is in the Inbox, and the server doesn't try again. If the folder can't be read, the answer is `conversation_unreadable`.
 - **The choice and its session are saved in one transaction,** before the terminal opens, so a server that stops there finds the terminal by its label or opens it once.
 - **A chosen conversation is never replaced by a new one alone.** If the program ends by itself before the bot was ready, or the file disappears, the bot is off with `conversation not opened`. The user can then choose again. Turning the bot on without a choice asks for the confirmation once more if the conversation was never ready. After the first message, the list is offered only if the file of the choice disappeared.
+
+The page shows the choice in the conversation of the bot, in the place of the messages:
+
+- **It asks for the list only for the bot that the user opens,** or has just created, and only while `canChooseConversation` is true. The list is read again each time that the user opens the bot. A bot whose folder has nothing to choose keeps `Turn on`.
+- **`Turn on` in a card or in the Inbox sends the start without a choice.** If the server answers that a choice is missing, the page opens the conversation of the bot.
+- **To choose again with the bot on, the page turns it off and then sends the choice.** Right before, it asks for the list again, to know if a message began to go, and looks at the last state of the bot. If the bot works, or the page can't see the terminals, nothing is sent.
+- **If the start is refused after that, the bot stays off,** and the choice stays open with the reason. A message can also begin to go between the look and the stop. Then the start gets `conversation_not_offered`, the choice closes and `Turn on` brings the bot back in the same conversation. The message stays in the queue as in doubt, with a notice.
 
 With 20 files of 50 MB, already in the memory of a Mac, the list took 13 to 37 ms with the last message at the end of each file, and up to 417 ms when all the 8 MB were read.
 
@@ -1009,6 +1017,8 @@ There is no limit of time for work that runs. While `hc` is disconnected, or the
 - **The marks of a pasted text are taken out.** Claude Code 2.1.358 saved every text of ours with more than one line, and one of 900 characters in a single line, between `<pasted_content id="4cc9">` and `</pasted_content id="4cc9">`. Its reader removes the two lines when the number is the same and they have nothing else. If a message quotes these two lines with the number of the conversation itself, the page shows it as typed.
 - **The text of a room isn't checked.** The server puts it together when it sends it and doesn't keep it, so there is nothing to compare. When the mark is of a room delivery to this bot, the page gets the room and the state of the delivery, with the text exactly as the agent received it, header included. That entry has no author, because its words could be of someone who copied the header.
 - **The page formats what a bot wrote without a library.** `web/formatted/blocks.ts` turns the text into a tree with a closed list of kinds, and `FormattedText.vue` draws each kind with its own element. A room entry of a conversation isn't formatted, because its words can be of the user.
+- **A path in a message of a bot is a button.** `web/formatted/path.ts` says only if a text looks like a path. The page asks nothing about it before the click, so opening a conversation costs no more requests. A name alone counts only in code and with an ending of a closed list, because `Math.max` has a dot too.
+- **An opened text draws only the lines near the view.** `web/files/rows.ts` splits it into lines, and a longer line into parts of 1,000 characters. It guesses the height of each one, and corrects it when the line is drawn. The search of the browser and `Select all` see only the drawn lines.
 - **One entry can hold several messages,** because a stopped message may go out together with the next one. Each message keeps its own author and state, and the text between them is shown as typed.
 - **The page asks for new text every 2 seconds** while a conversation is open and the tab is visible. No event tells it that the file grew.
 - **To open at a message, the page reads back until the entry of that delivery appears,** up to ten parts. A question of a bot is at the last answer before the next text that the bot received. The search covers only the last conversation, so it finds nothing from before a `/clear`.
@@ -1191,6 +1201,7 @@ Every change says the `version` of the card that it read, except a comment and a
 - **An edit keeps the approval.** The card shows which of its title, details and "done when" changed since the last approval, with the text before and after. These come from the history, and a new approval starts the count again.
 - **A bot can't move a card that the user fixed,** or put above it a card that was below it or in another column.
 - **When a bot is removed,** its cards stay on the board without a bot, and the app writes this in their history. Who created the card and whose idea it was don't change.
+- **An open card brings the names of the removed bots that appear in it,** once each, and the page writes them with "(removed)". A new bot with the same name is told apart by its number. The list of cards doesn't bring these names, so a removed bot that approved a card is still "a removed bot" there.
 
 The change, its rows in `card_change` and the new version are one transaction, which also reads the permission of the bot. A comment is a row of `card_change` too. It needs no version and doesn't change it, because a comment would otherwise refuse the edit that somebody else is writing.
 
@@ -1249,7 +1260,7 @@ A message in doubt stays in doubt after its run ends. The user can cancel it the
 
 A bot with the permission `start cards` runs `team card start CARD --version V`, with `--check C` when the card has a [Check](#the-check-of-a-card). `team board show` prints both numbers. The card has to be in the project of the bot and already have a bot, which can be the one that starts it.
 
-No bot has this permission today. The route that gives it exists in the code, but the server doesn't register it until the page can ask the user to confirm. `manage the board` doesn't include it, and the reverse is also true. The first version that has it gives it to nobody. After that it stays through a restart and an update, and a restored copy opens without it. A bot that is being removed can't receive it.
+The user gives this permission in the profile of the bot, and the page asks them to confirm first. Only a request with the token and the origin of the page can give it, and no command does. `manage the board` doesn't include it, and the reverse is also true. The first version that has it gives it to nobody. After that it stays through a restart and an update, and a restored copy opens without it. A bot that is being removed can't receive it.
 
 The start of a bot approves nothing. It moves the card to the end of Doing and saves the run and its message, in the transaction that also reads the permission, the approval, the Check and the limits. The run keeps which bot started it. The bot is the one of the terminal, never a name in the command.
 
@@ -2466,6 +2477,8 @@ A second name of an outside file, made with a hard link, does open: it is the sa
 The first bytes decide the type, and the name doesn't count. PNG, JPEG, GIF and WebP go as pictures, up to 10 MB. Valid UTF-8 without a zero byte goes as `text/plain`, up to 1 MB, so an HTML, an SVG or a script arrives as text. The answer also has a policy of its own, `default-src 'none'; sandbox`, and `nosniff`. Everything else is refused, with the reason in one line.
 
 A picture goes with its width and height in the headers `Picture-Width` and `Picture-Height`, so the page knows them before the bytes. The server reads them in the first 1 MB and never decodes the picture. A picture with a wrong or incomplete header is refused, and so is one with more than 50 million points: a small file can hold one that takes 200 MB of the page when it opens.
+
+The page never writes a file as HTML. A text enters as text, and characters that can't be seen or that turn it appear as their code, with the function that shows the command of a permission. Inside an opened `.md`, links work as in a message, and paths and pictures stay as text. A picture comes with the same request, because an `<img>` can't send the token, and the page shows it from memory. For this the policy of the page has `blob:` in `img-src`, and in nothing else. The page gives it the type that the server sent, never opens it in another tab, and frees it when it closes.
 
 The size is the one that the user sees. The browser turns a JPEG by the orientation in its EXIF, and also a PNG whose EXIF comes before the pixels, so the server changes the width for the height in both. A GIF grows to fit its first frame. This was seen in Chromium 156, which doesn't turn a WebP. Other browsers weren't tried. A JPEG can also give its density in the EXIF, and then Chromium shows it with fewer points than the headers say.
 
