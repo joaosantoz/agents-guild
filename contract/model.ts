@@ -9,7 +9,7 @@ export type TurnWait = "question" | "permission" | "messageInDoubt" | "textInBox
 type EndedChange =
   | { readonly kind: "done"; readonly confirmation: "nextAnswer" | "confirmed" | "notSaid" }
   | { readonly kind: "refused"; readonly words: string | null }
-  | { readonly kind: "failed"; readonly reason: "noAnswer" | "limitReached" | "agentError" | "conversationTooLarge" | "notClosed" | "notOpened"; readonly words: string | null };
+  | { readonly kind: "failed"; readonly reason: "noAnswer" | "limitReached" | "agentError" | "notClosed" | "notOpened"; readonly words: string | null };
 
 export type ModelChange = { readonly id: number; readonly to: ModelAndEffort; readonly from: ModelAndEffort | null } & (
   | { readonly kind: "waiting"; readonly waitsFor: TurnWait | "start"; readonly askedAtMilliseconds: number }
