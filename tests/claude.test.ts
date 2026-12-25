@@ -354,7 +354,11 @@ test("real Claude Code: a change waits for the turn, can be cancelled, and stops
   const first = await eventually("the terminal", terminal);
   const isTheSame = async () => (await terminal())?.session.createdAtMilliseconds === first.session.createdAtMilliseconds;
   write("take 6 s");
-  await eventually("the turn", async () => ((await terminal())?.status?.state === "working" ? true : null));
+  // hc says that the bot works a moment before the server confirms its first message, and until then a change is refused.
+  await eventually("the turn", async () => {
+    const now = models.viewOf(1)?.case;
+    return now?.kind === "waits" && now.waitsFor === "turn" ? true : null;
+  });
   const cancelled = change("claude-opus-5-6", "high");
   const { change: held } = await reaches("waiting");
   assert.equal(held?.kind === "waiting" && held.waitsFor, "turn");
