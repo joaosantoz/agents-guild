@@ -28,6 +28,7 @@ async function endedTwice(...words: Parameters<typeof started>): Promise<World> 
   await world.advance(quiet);
   await receivesNext(world);
   await world.ends(complete);
+  await world.advance(quiet);
   return world;
 }
 
@@ -70,9 +71,36 @@ test("the answer of the user after two ends goes without a question, and brings 
   assert.deepEqual(parts(world), ["card", "reminder", "answer", "reminder"]);
   await receivesNext(world);
   await world.ends(complete);
+  await world.advance(quiet);
   assert.equal(world.state(), "needs user");
   assert.equal(world.answer("x", { question: older }).kind, "questionClosed");
   assert.equal(world.answer("x").kind, "answered");
+});
+
+test("after the reminder, the user isn't asked while the bot works or while a work that it started runs", async (context) => {
+  const world = await endedOnce(context);
+  await world.advance(quiet);
+  await receivesNext(world);
+  world.works.startedAtMilliseconds = world.clock.now;
+  world.works.running.set(1, ["tests"]);
+  await world.ends(complete);
+  await world.advance(longestWorkWait / 2);
+  assert.equal(world.state(), "open");
+  world.works.running.delete(1);
+  world.goesOn(began);
+  await world.advance(quiet);
+  assert.equal(world.state(), "open");
+  await world.ends(complete);
+  await world.advance(quiet);
+  assert.equal(world.state(), "needs user");
+});
+
+test("a run keeps the works of its first attempt after a retry, and a refused send starts none", async (context) => {
+  const world = await started(context);
+  await world.ends(complete);
+  const [first] = world.team().board.silentRuns();
+  world.write("insert into mark (text, delivery, kind, sending_ms) select 'again', id, 'go on', sending_ms + 500 from delivery; insert into mark (text, delivery, kind, sending_ms, refused_ms) select 'refused', id, 'message', 1, 2 from delivery; update delivery set sending_ms = sending_ms + 500");
+  assert.equal(world.team().board.silentRuns()[0]?.sentAtMilliseconds, first?.sentAtMilliseconds);
 });
 
 test("the work that the run left in the background holds the reminder, for one hour at most", async (context) => {
@@ -96,12 +124,12 @@ test("the work that the run left in the background holds the reminder, for one h
 });
 
 test("only a work of the run holds the reminder, and one that the view leaves out may be of the run", () => {
-  const run = { sentAtMilliseconds: 100, endedAtMilliseconds: 200, wasReminded: false };
+  const run = { sentAtMilliseconds: 100, endedAtMilliseconds: 200 };
   const still = { status: "done", statusChangedAtMilliseconds: 200, conversationChangedAtMilliseconds: 200 } as const;
-  const isTime = (changes: Partial<Parameters<typeof isTimeToRemind>[1]>, of = run) => isTimeToRemind(of, { isSameSession: true, still, view: { kind: "notKnown" }, now: 20_200, ...changes });
+  const isTime = (changes: Partial<Parameters<typeof isTimeToRemind>[1]>) => isTimeToRemind(run, { isSameSession: true, still, view: { kind: "notKnown" }, now: 20_200, ...changes });
   assert.deepEqual([isTime({ view: works(99) }), isTime({ view: works(100) }), isTime({ view: works(99, 2) }), isTime({})], [true, false, false, true]);
   assert.deepEqual([isTime({ now: 20_199 }), isTime({ still: { ...still, status: "working" } }), isTime({ still: { ...still, status: null } })], [false, false, false]);
-  assert.deepEqual([isTime({ now: 201, isSameSession: false }), isTime({ now: 201 }, { ...run, wasReminded: true })], [true, true]);
+  assert.equal(isTime({ now: 201, isSameSession: false }), true);
 });
 
 test("a bot that works again, or a result that waits, holds the reminder, and a dropped result brings it", async (context) => {
@@ -189,7 +217,7 @@ test("a second look at a run that already got its reminder changes nothing", asy
   remind();
   remind();
   assert.deepEqual(parts(world), ["card", "reminder"]);
-  world.write("update delivery set state = 'finished', sending_ms = 1, ended_ms = 2 where state = 'waiting'");
+  world.write("insert into mark (text, delivery, kind, sending_ms) select 'second', id, 'message', 1 from delivery where state = 'waiting'; update delivery set state = 'finished', session = 1, mark = 'second', sending_ms = 1, ended_ms = 2 where state = 'waiting'");
   remind();
   assert.deepEqual([parts(world), board.silentRuns().length], [["card", "reminder"], 1], "the older end was already answered");
 });

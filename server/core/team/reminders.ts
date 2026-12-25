@@ -13,7 +13,7 @@ export const graceForReminders = 30_000;
 
 type Seen = { readonly isSameSession: boolean; readonly still: Stillness; readonly view: BackgroundView; readonly now: number };
 
-// A work that a later turn of the same wait started counts too, but the limit is always the one of the first end.
+// A work that a later turn of the same wait started counts too, but the limit is always the one of the end of the message.
 export function worksOfRun({ sentAtMilliseconds }: Pick<SilentRun, "sentAtMilliseconds">, view: BackgroundView) {
   return view.kind === "known" ? view.works.filter(({ startedAtMilliseconds }) => startedAtMilliseconds >= sentAtMilliseconds) : [];
 }
@@ -21,8 +21,8 @@ export function worksOfRun({ sentAtMilliseconds }: Pick<SilentRun, "sentAtMillis
 // The view leaves out the newest works when there are many, so one of them may be of this run.
 const mayStillWork = (run: Pick<SilentRun, "sentAtMilliseconds">, view: BackgroundView): boolean => worksOfRun(run, view).length > 0 || (view.kind === "known" && view.total > view.works.length);
 
-export function isTimeToRemind(run: Pick<SilentRun, "sentAtMilliseconds" | "endedAtMilliseconds" | "wasReminded">, { isSameSession, still, view, now }: Seen): boolean {
-  if (run.wasReminded || !isSameSession || now - run.endedAtMilliseconds >= longestWorkWait) return true;
+export function isTimeToRemind(run: Pick<SilentRun, "sentAtMilliseconds" | "endedAtMilliseconds">, { isSameSession, still, view, now }: Seen): boolean {
+  if (!isSameSession || now - run.endedAtMilliseconds >= longestWorkWait) return true;
   return !mayStillWork(run, view) && isTurnOver({ kind: "open" }, still, now);
 }
 

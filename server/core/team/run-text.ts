@@ -33,7 +33,7 @@ A long text can come from a file, with < FILE in the place of the text. The resu
 };
 
 export const reminderText = ({ key, run }: { readonly key: string; readonly run: number }): string =>
-  `You ended your turn without a result for ${key}, or the app didn't find the output of the command. If you already gave the result, give it again. If a work of yours still runs, you can wait for it and give the result then. If your next turn for this card also ends without one, the app asks the user to look at it.${howToGiveResult(key, run)}`;
+  `You ended your turn without a result for ${key}, or the app didn't find the output of the command. If you already gave the result, give it again. If a work of yours still runs, you can wait for it and give the result then. If your next turn for this card also ends without one and no work of yours runs, the app asks the user to look at it.${howToGiveResult(key, run)}`;
 
 export type AnswerTextSource = { readonly key: string; readonly run: number; readonly question: string | null; readonly answer: string };
 
