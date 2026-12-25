@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { BackgroundStore } from "../../core/ports/background.ts";
 import type { BoardStore } from "../../core/ports/board.ts";
+import type { CheckStore } from "../../core/ports/card-checks.ts";
 import type { InboxStore } from "../../core/ports/inbox.ts";
 import type { BoardPageStore } from "../../core/ports/board-page.ts";
 import type { QueueStore } from "../../core/ports/deliveries.ts";
@@ -15,8 +16,10 @@ import type { OldTeam, RestoreStore } from "../../core/ports/restores.ts";
 import type { SearchStore } from "../../core/ports/search.ts";
 import type { SessionStore } from "../../core/ports/sessions.ts";
 import type { Store } from "../../core/ports/store.ts";
+import type { UsageStore } from "../../core/ports/usage.ts";
 import { createBackgroundStore } from "./background.ts";
 import { createBoardStore } from "./board.ts";
+import { createCheckStore } from "./card-checks.ts";
 import { createBoardPageStore } from "./board-page.ts";
 import { copyBeforeMigration, copyDaily, hasCopies, removeUnfinishedCopies } from "./copies.ts";
 import { createDeliveries } from "./deliveries.ts";
@@ -32,6 +35,7 @@ import { createRestoreStore, oldTeamsOf, saveRestore } from "./restores.ts";
 import { inTransaction, numberOf, requireIntact, tablesOf, textOf } from "./rows.ts";
 import { endRuns } from "./runs.ts";
 import { createSearchStore } from "./search.ts";
+import { createUsageStore } from "./usage.ts";
 import { createSessionStore } from "./sessions.ts";
 import { createStore } from "./store.ts";
 
@@ -50,6 +54,7 @@ export type OpenTeam = {
   readonly queue: QueueStore;
   readonly board: BoardStore;
   readonly boardPage: BoardPageStore;
+  readonly checks: CheckStore;
   readonly rooms: RoomStore;
   readonly roomsPage: RoomsPageStore;
   readonly roomTurns: RoomTurnsStore;
@@ -58,6 +63,7 @@ export type OpenTeam = {
   readonly notes: NoteStore;
   readonly inbox: InboxStore;
   readonly search: SearchStore;
+  readonly usage: UsageStore;
   readonly close: () => Promise<void>;
 };
 
@@ -193,6 +199,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       queue: deliveries.queue,
       board: createBoardStore(database, deliveries, rules),
       boardPage: createBoardPageStore(database),
+      checks: createCheckStore(database),
       rooms: createRooms(database, deliveries, rules.rooms),
       roomsPage: createRoomsPageStore(database),
       roomTurns: deliveries.roomTurns,
@@ -201,6 +208,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       notes: createNoteStore(database),
       inbox: createInboxStore(database, rules.longestWaitMilliseconds),
       search,
+      usage: createUsageStore(database),
       close: async () => {
         search.close();
         await waitAtMost(copyLimitAtTheEnd, lastCopy);
