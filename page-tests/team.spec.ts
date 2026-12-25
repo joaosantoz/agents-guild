@@ -33,8 +33,9 @@ test("the stop of a server waits for a program that it started and that goes on"
   await expect.poll(() => existsSync(`${folder}/run-began`)).toBe(true);
   let isStopped = false;
   const stopped = server.stop().then(() => void (isStopped = true));
-  // The `hc run` is held, so the stop can't have ended, even after the server itself did.
-  await expect.poll(async () => (await request.get(origin).catch(() => null)) === null).toBe(true);
+  // The `hc run` is held, so the stop can't have ended, even after the process of the server did.
+  await server.ended;
+  await new Promise((resolve) => setImmediate(resolve));
   expect(isStopped).toBe(false);
   writeFileSync(`${folder}/hold-run`, "");
   await stopped;

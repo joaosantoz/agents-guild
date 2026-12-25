@@ -56,7 +56,7 @@ async function launch(folder: string, port: number) {
     clearTimeout(timer);
     await waitForPrograms(folder);
   };
-  return { url, stop, log: () => log };
+  return { url, stop, ended, log: () => log };
 }
 
 // Another program can take the port between the moment it is chosen and the moment the server opens it.
