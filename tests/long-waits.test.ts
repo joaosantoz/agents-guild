@@ -273,3 +273,18 @@ test("the end of a turn is read only for a bot that shows as working with a mess
   await world.advance(minute);
   assert.equal(world.ended.asked, 1);
 });
+
+test("a reading that never answers counts as not known, and doesn't stop the notices of the others", async (context) => {
+  const world = await worldWith(context);
+  world.status(bay, "working");
+  world.fromBot(ant, bay);
+  await world.look(bay);
+  world.ended.look = () => new Promise(() => undefined);
+  world.hold(cod);
+  world.fromBot(ant, cod);
+  await world.look(cod);
+  await world.advance(17 * minute);
+  assert.deepEqual(world.notices().map(([bot]) => bot), [ant]);
+  assert.match(world.notices()[0]?.[1] ?? "", /to cod is/);
+  assert.equal(world.since()[0], null);
+});
