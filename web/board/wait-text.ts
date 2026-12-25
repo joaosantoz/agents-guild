@@ -11,7 +11,7 @@ export function waitLineText(work: LineWork | null, prefix: string): LineText | 
   if (work?.kind === "waitEnded") return { text: "Didn't start", tone: "error" };
   if (work?.kind !== "waitsForCards") return null;
   if (!work.missing.length) return { text: `Confirm that ${cardsText(work.toConfirm, prefix)} ${work.toConfirm.length === 1 ? "is" : "are"} done`, tone: "review" };
-  return { text: `Waits for ${cardsText([...work.missing, ...work.toConfirm], prefix)}`, tone: "stopped" };
+  return { text: `Waits for ${cardsText([...work.missing, ...work.toConfirm], prefix)}`, tone: "waits" };
 }
 
 export function endedWaitText(reason: EndedWaitReason, bot: string): string {
@@ -48,5 +48,5 @@ export function waitText({ work, waitsFor, nowMilliseconds }: Pick<CardAnswer, "
   const list = waitsFor.map((card) => `${prefix}-${card.number} ${card.title}: ${stateText(card, botName)}`);
   const changed = work.changedAfterStart ? [changedText(name)] : [];
   if (work.kind === "waitedCardRemoved") return { ...none, title: "This card needs you", tone: "error", notes: [`It waits for ${cardsText(work.removed.map(({ number }) => number), prefix)}, removed before the work was done.`, ...list, ...changed] };
-  return { ...none, title: `Waits for ${cardsText([...work.missing, ...work.toConfirm], prefix)}`, tone: work.missing.length ? "stopped" : "review", notes: [`${name} receives this card when all of them are done.`, ...list, ...changed] };
+  return { ...none, title: `Waits for ${cardsText([...work.missing, ...work.toConfirm], prefix)}`, tone: work.missing.length ? "waits" : "review", notes: [`${name} receives this card when all of them are done.`, ...list, ...changed] };
 }

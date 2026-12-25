@@ -228,7 +228,8 @@ test("real hc: a card that waits for another starts once when it is done, also w
     const { source = "change", id = 0 } = history.at(-1) ?? {};
     await ask(`/cards/${number}/start`, { request: request(number + 10), version: card.version, lastLine: { source, id }, check: null, missing: null });
   }
-  await until(() => states(path)[0] === "arrived");
+  // The bot gives its result at the start of the turn, and the command needs the server.
+  await until(() => rowsIn(path, "select 1 from card_result").length === 1);
   const { work } = (await ask("/cards/2")) as CardAnswer;
   assert.deepEqual([work?.kind, states(path).length, received("bay", "second card")], ["waitsForCards", 1, 0]);
   assert.equal(await server.stop("SIGTERM"), 0);
