@@ -11,7 +11,7 @@ import { roomRequests } from "../web/rooms/requests.ts";
 import { closeMessages } from "../web/inbox/requests.ts";
 
 const now = new Date(2026, 0, 5, 14, 0).getTime();
-const bot = (id: number, name: string, changes: Partial<BotView> = {}): BotView => ({ id, project: 1, name, agent: "claude", folder: "/t", description: "", state: { kind: "ready" }, address: `t${id}`, background: { kind: "notKnown" }, ...changes });
+const bot = (id: number, name: string, changes: Partial<BotView> = {}): BotView => ({ id, project: 1, name, agent: "claude", folder: "/t", description: "", state: { kind: "ready" }, address: `t${id}`, background: { kind: "notKnown" }, oldTerminal: null, ...changes });
 const room: RoomView = { id: 7, project: 1, name: "plans", members: [1, 2], lastMessage: 1, lastCall: 1, openCalls: [], turns: [] };
 const knownWith = (changes: Partial<Known["team"]> = {}): Known => ({
   now,
@@ -73,6 +73,12 @@ test("a question far back in a room opens the room at the question, with what ca
   assert.equal(await model.find(place.room, place.message), "shown");
   const { messages: shown = [], hasNewer } = model.history.value ?? {};
   assert.deepEqual([shown[0]?.id, shown.at(-1)?.id, hasNewer], [1, 90, true]);
+});
+
+test("an old terminal says why the bot can't turn on, and opens that terminal", () => {
+  const line = show({ ...base, kind: "oldTerminal", address: "t9", createdAtMilliseconds: 3 });
+  assert.deepEqual([line.state, line.place, line.placeText], ["Old terminal open", { kind: "terminal", address: "t9" }, "Open terminal"]);
+  assert.match(line.notes.join(), /before the copy was restored\. While it is open, maple can't turn on/);
 });
 
 test("the calls of one bot in two places are two rows of the list", () => {

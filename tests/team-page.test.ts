@@ -11,7 +11,7 @@ const agent: AgentView = {
   address: "t1", createdAtMilliseconds: now, machine: null, isReachable: true, agent: "claude", title: "Example", hasReportedStatus: true, status: "working", blockedKind: null, statusMessage: null,
   statusChangedAtMilliseconds: now, noMessageBoxBecause: null, heldBecause: null, turn: 1, turnSeenInHerdr: 1, location: null, repository: null, branch: null,
 };
-const bot = (state: BotState): BotView => ({ id: 1, project: 1, name: "ant", agent: "claude", folder: "/work/ant", description: "", state, address: "t1", background: { kind: "notKnown" } });
+const bot = (state: BotState): BotView => ({ id: 1, project: 1, name: "ant", agent: "claude", folder: "/work/ant", description: "", state, address: "t1", background: { kind: "notKnown" }, oldTerminal: null });
 const rowOf = (changes: Partial<AgentView>) => rowsOf([{ ...agent, ...changes }], new Map(), now + 10_000)[0] ?? assert.fail();
 const shown = (state: BotState, row: ReturnType<typeof rowOf> | null = null) => {
   const { text, reason, address } = botText(bot(state), row);
@@ -50,6 +50,7 @@ test("each problem says what happened, and where the other terminal is", () => {
     [{ kind: "terminalsUnavailable" }, /didn't answer/],
     [{ kind: "unexpected" }, /failed in the server/],
     [{ kind: "agentInFolder", address: "t7" }, /Another agent is open in its folder/],
+    [{ kind: "oldTerminal", address: "t7" }, /old terminal is still open/],
     [{ kind: "nameInUse", address: "t7" }, /has the name/],
   ];
   cases.forEach(([problem, reason]) => {

@@ -15,6 +15,7 @@ export type InboxLine =
   | (Common & { readonly kind: "asks"; readonly call: number; readonly calls: number; readonly place: UserCall["place"]; readonly paragraph: string })
   | (Common & { readonly kind: "question"; readonly address: string; readonly isKnown: boolean })
   | (Common & { readonly kind: "off"; readonly reason: SavedTroubles["off"][number]["reason"] })
+  | (Common & { readonly kind: "oldTerminal"; readonly address: string; readonly createdAtMilliseconds: number })
   | (Common & { readonly kind: "stopped"; readonly inDoubt: readonly number[]; readonly interrupted: readonly Ended[]; readonly box: HeldBox | null; readonly waiting: number })
   | (Common & { readonly kind: "failed"; readonly failures: readonly Ended[]; readonly lastFailureAtMilliseconds: number | null })
   | (Common & { readonly kind: "pair"; readonly other: number })
@@ -71,6 +72,7 @@ function isToldBy(reason: WaitReason, lines: readonly InboxLine[]): boolean {
   if (reason.kind === "questionOpen") return has("question");
   if (reason.kind === "inAnotherTurn") return has("question") || lines.some((line) => line.kind === "stopped" && line.inDoubt.length > 0);
   if (reason.kind === "twoFailedTurns") return has("failed");
+  if (reason.kind === "botStarting") return has("oldTerminal");
   return reason.kind === "pairHeld" && has("pair");
 }
 
@@ -91,17 +93,18 @@ function waitsOf(bot: number, queue: BotQueue | null, { longWaits }: SavedTroubl
   return [{ kind: "waits", bot, sinceMilliseconds: earliest(untold.map(({ sinceMilliseconds }) => sinceMilliseconds)), messages: untold.length, why: reason ? waitText(reason) : "the app sees nothing that holds it" }];
 }
 
-const order: Readonly<Record<InboxLine["kind"], number>> = { asks: 0, question: 1, off: 1, stopped: 1, failed: 2, pair: 2, waits: 2 };
+const order: Readonly<Record<InboxLine["kind"], number>> = { asks: 0, question: 1, off: 1, oldTerminal: 1, stopped: 1, failed: 2, pair: 2, waits: 2 };
 const rankOf = (line: InboxLine): number => (line.kind === "failed" && line.lastFailureAtMilliseconds !== null ? 1 : order[line.kind]);
 
 export function linesOf(given: Given): readonly InboxLine[] {
   const { team, troubles, questions, areQuestionsKnown } = given;
-  const ofBots = team.bots.flatMap(({ id }): readonly InboxLine[] => {
+  const ofBots = team.bots.flatMap(({ id, oldTerminal }): readonly InboxLine[] => {
     const queue = team.queue.bots.find(({ bot }) => bot === id) ?? null;
     const ended = troubles.ended.filter(({ bot }) => bot === id);
     const lines: readonly InboxLine[] = [
       ...questions.filter(({ bot }) => bot === id).map((question) => ({ kind: "question", ...question, isKnown: areQuestionsKnown }) as const),
       ...troubles.off.filter(({ bot }) => bot === id).map((off) => ({ kind: "off", ...off }) as const),
+      ...(oldTerminal ? [{ kind: "oldTerminal", bot: id, sinceMilliseconds: oldTerminal.restoredAtMilliseconds, address: oldTerminal.address, createdAtMilliseconds: oldTerminal.createdAtMilliseconds } as const] : []),
       ...stoppedOf(id, queue, ended),
       ...failedOf(id, queue, ended),
       ...troubles.pairs.filter(({ bot }) => bot === id).map((pair) => ({ kind: "pair", ...pair }) as const),

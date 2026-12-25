@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
 import type { ConversationAnswer } from "../contract/conversation.ts";
 import type { QueueView } from "../contract/queue.ts";
+import { openTeam } from "../server/adapters/sqlite/team.ts";
+import { deliveryRules } from "../server/core/team/queue.ts";
 import { run } from "./running.ts";
 import { privateSession, realHc, type Session, until } from "./sessions.ts";
 import { rowsIn, writeIn } from "./team-folders.ts";
@@ -173,4 +175,49 @@ test("real hc: a box that may have text holds the message until the user says th
   assert.equal((await next.post("bots/1/box-is-empty", { address, createdAtMilliseconds, seen })).status, 204);
   await until(() => states(path)[0] === "finished");
   assert.equal(received("ant", "one"), 1);
+});
+
+test("real hc: after a restored copy, the old terminals of three bots have a line in the Inbox and close only one by one, when the user asks", { skip }, async (context) => {
+  const { session, folder, server, received, path } = await teamOf(context, ["ant", "bay", "cod"]);
+  const copied = `${folder}/team/copies/team-2026-01-01.db`;
+  await server.post("bots/3/stop");
+  await until(() => server.team()?.bots[2]?.state.kind === "off");
+  await server.post("messages", { request: request(1), project: 1, to: [1], text: "wait here" });
+  await until(() => states(path)[0] === "arrived");
+  await server.stop("SIGTERM");
+  const team = await openTeam({ rules: deliveryRules, folder: `${folder}/team`, now: Date.now });
+  await team.store.copyDaily("2026-01-01");
+  await team.close();
+  const later = await serve(context, session);
+  await later.post("bots/3/start");
+  await until(() => later.team()?.bots[2]?.state.kind === "ready");
+  await later.stop("SIGTERM");
+  ["team.db-wal", "team.db-shm"].forEach((name) => rmSync(`${folder}/team/${name}`, { force: true }));
+  copyFileSync(copied, path);
+
+  const restored = await serve(context, session);
+  const lines = () => (restored.states.at(-1)?.inbox?.lines ?? []).filter(({ kind }) => kind === "oldTerminal").map(({ bot }) => bot);
+  const old = (bot: number) => restored.team()?.bots[bot - 1]?.oldTerminal ?? assert.fail(`the bot ${bot} has no old terminal`);
+  const isLive = (address: string) => session.run("ls", "--json").includes(`"${address}"`) && JSON.parse(session.run("get", "--json", address)).alive !== false;
+  await until(() => lines().length === 3 && restored.team()?.bots[0]?.state.kind === "stuck");
+  const olds = [1, 2, 3].map(old);
+  const [ofAnt, ofBay, ofCod] = olds as [ReturnType<typeof old>, ReturnType<typeof old>, ReturnType<typeof old>];
+  const refusal = await restored.post("bots/3/start");
+  assert.deepEqual([refusal.status, refusal.body.error.code], [409, "old_terminal"]);
+  assert.deepEqual([(await restored.post("bots/1/close-old-terminal", ofBay)).status, (await restored.post("bots/1/close-old-terminal", { ...ofAnt, createdAtMilliseconds: 1 })).status, (await restored.post("bots/1/close-old-terminal", {})).status], [409, 409, 400]);
+  assert.ok(olds.every(({ address }) => isLive(address)));
+
+  await until(() => states(path)[0] === "interrupted");
+  writeFileSync(`${folder}/finish`, "");
+  assert.equal((await restored.post("bots/1/close-old-terminal", ofAnt)).status, 204);
+  await until(() => restored.team()?.bots[0]?.state.kind === "ready" && lines().join() === "2,3");
+  assert.ok(isLive(ofBay.address) && isLive(ofCod.address));
+  assert.equal((await restored.post("bots/3/close-old-terminal", ofCod)).status, 204);
+  await until(() => lines().join() === "2" && restored.team()?.bots[2]?.state.kind === "off");
+  assert.equal((await restored.post("bots/2/close-old-terminal", ofBay)).status, 204);
+  await until(() => restored.team()?.bots[1]?.state.kind === "ready" && lines().length === 0);
+  await restored.post("messages", { request: request(2), project: 1, to: [1], text: "after the copy" });
+  await until(() => states(path).at(-1) === "finished");
+  assert.deepEqual([states(path), rowsIn(path, "select answer from delivery where id = 1")[0], received("ant", "after the copy")], [["interrupted", "finished"], [null], 1]);
+  assert.deepEqual(rowsIn(path, "select bot, count(*) from session where ended_ms is null group by bot"), [[1, 1], [2, 1]]);
 });

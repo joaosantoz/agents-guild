@@ -409,7 +409,7 @@ A bot has at most one live terminal, because two agents in one folder would writ
 - **The name of the terminal is fixed**: `bot-`, the first 8 characters of the id of the team, and the id of the bot. `hc` refuses a second live terminal with the same name. When 8 requests for one name arrived together, `hc` opened one and refused the other 7, in each of 5 rounds. So a terminal that opens late, after its answer was lost, can't live beside a new one of the same bot.
 - **The session is saved before the terminal opens**, and its id goes in the label `guild.session`. A server that died between the two finds the terminal by that label. It looks for 10 s before it ends the session.
 - **Another agent in the folder stops the opening**, also in a folder inside it or in one that contains it. The comparison uses real paths, without links. A shell without an agent doesn't count. An agent outside `hc` isn't seen.
-- **The server closes only its own terminals.** Before that, it reads the terminal again and compares `address`, `created_ms` and both labels with the session. `hc kill` takes no condition, so a change between the reading and the `kill` isn't seen.
+- **The server closes only its own terminals,** and [the old ones of a restored copy](#old-terminals-of-a-restored-copy) when the user asks. Before that, it reads the terminal again and compares `address`, `created_ms` and both labels with the session. `hc kill` takes no condition, so a change between the reading and the `kill` isn't seen.
 - **Only a proof ends a session**: `hc` says that the terminal finished or doesn't exist, or the address has another `created_ms`. An `hc` that doesn't answer proves nothing.
 - **A bot goes back only to its own conversation**, the one saved in its last session, and only if the file exists. The server never takes the newest conversation of the folder. When a mark is found in another conversation of the bot, as after `/clear`, that one is saved only if its message is newer than the last one known. An old mark still proves that its message arrived.
 
@@ -864,6 +864,7 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 | `asks` | a bot called the user by name. Several calls of one bot in one place are one line, with the last paragraph | the question closes |
 | `question` | the terminal of a bot has a question open | it is answered |
 | `off` | the server turned the bot off | the bot is turned on or removed |
+| `oldTerminal` | a terminal of the bot from before a restored copy is still open | that terminal closes |
 | `stopped` | a message is in doubt or was interrupted, or a message waits because the box may have text | the doubt is solved, the box is released, or the user presses "Done" on the interrupted message |
 | `failed` | messages to a bot failed | the user presses "Done" or "Send again" |
 | `pair` | two bots wrote too many messages to each other | the user lets them go on |
@@ -1106,6 +1107,7 @@ erDiagram
     int id PK
     int restored_ms
     int seen_ms "when the user closed the notice"
+    text old_team "id of the team before, if the copy came back to its folder"
   }
   RESTORED_DELIVERY {
     int delivery PK
@@ -1221,6 +1223,28 @@ The page shows one notice for each restore that cancelled something or left it i
 - **A call of a room goes again as a new call,** with a place at the end of the line. It is refused while another call of that bot is open in the room, or if the user already made it again there. The list says when the bot left the room or the room was removed.
 
 A copy made before a "Send again" doesn't know about it, so the button comes back when that copy is restored. That is why the page always warns.
+
+### Old terminals of a restored copy
+
+The terminals of the bots stay open while a copy is put back, with the labels of the team of before. They stop the opening of the same bots, because each one is an agent in the folder of its bot. The state of a bot has its old terminal in `oldTerminal`.
+
+A terminal is the old one of a bot only when all of these are true:
+
+- It is alive, on this computer, and has an agent.
+- Its label `guild.team` is the id that the team had in the copy, and its name has that id and the id of the bot.
+- It was opened in the folder of the bot, and created before the copy was restored.
+- The copy came back to the folder of data where it was made.
+
+The last rule protects a team that still runs. If someone opens a copy in another folder while the first server is on, the terminals have the labels of the copy but are in use. In the same folder, the lock of `owner.db` allows only one server. The server compares the folder of the copy with its own, both as real paths, and only then writes its own in `team`. A copy made before this column existed has no folder, so its old terminals aren't known.
+
+The server never closes an old terminal by itself. `POST /api/team/bots/ID/close-old-terminal` has the address and the creation of the terminal that the user saw. The server reads that terminal again, repeats the rules above, and refuses with `not_old_terminal` if one of them fails. After the close, a bot that was on opens again, and one that was off stays off.
+
+These old terminals aren't known either:
+
+- The ones of a bot created after the copy, because the restored team doesn't have that bot.
+- The ones opened between two restores of the same copy, because that copy has only the id of its own team.
+
+A terminal that isn't known still stops the bot, as any agent in its folder does.
 
 ## Search
 
