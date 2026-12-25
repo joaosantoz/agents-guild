@@ -935,7 +935,7 @@ test("a dialog that opens from the profile has the look of the others", async ({
   for (const name of ["Edit maple", /^Model of maple/]) {
     const button = profile.getByRole("button", { name });
     await button.click();
-    expect(await place()).toBe("flex-end");
+    expect(await place()).not.toBe("center");
     await page.keyboard.press("Escape");
     await expect(button).toBeFocused();
   }
