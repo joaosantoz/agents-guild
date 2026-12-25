@@ -6,6 +6,8 @@ export interface Agent {
   readonly returnsMessageAfterStop: "yes" | "no" | "unknown";
   startCommand(prompt: string): readonly string[];
   asTyped?(text: string): string;
+  // Says if the last thing on this screen is a menu that waits for a choice.
+  hasOpenMenu?(screen: string): boolean;
   isProgramOf(terminal: Terminal): boolean;
   recognizes(terminal: Terminal): boolean;
   titleOf(terminal: Terminal): string | null;
@@ -21,7 +23,5 @@ export interface TeamAgent extends Agent {
   beginCommand(conversation: string, choice?: ChosenModel | null, text?: string | null): readonly string[];
   // Says if this screen has the question about a limit, with nothing chosen yet.
   isLimitQuestion?(screen: string): boolean;
-  // Says if the last thing on this screen is a menu that waits for a choice.
-  hasOpenMenu?(screen: string): boolean;
   resumeCommand(conversation: string, choice?: ChosenModel | null, text?: string | null): readonly string[];
 }
