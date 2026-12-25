@@ -26,7 +26,7 @@ const emit = defineEmits<{ openCard: [label: CardLabel]; openMessage: [message: 
       <div class="beside">
         <div class="bubble">
           <QuotedMessage v-if="message.quote" :quote="message.quote" @open="(quote) => emit('openMessage', quote.message)" />
-          <FormattedText v-if="by === 'bot'" :text="message.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" />
+          <FormattedText v-if="by === 'bot'" :text="message.text" :bot="message.author.kind === 'bot' ? message.author.bot : null" :bot-name="name" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" />
           <p v-else class="text"><MentionText :text="message.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></p>
           <LeftWorkLine v-if="leftWork.has(message.id)" :left="leftWork.get(message.id)!" @open="(bot) => emit('openConversation', bot)" />
         </div>

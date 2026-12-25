@@ -20,7 +20,7 @@ export const isStoredClosed = (storage: Pick<Storage, "getItem">): boolean => st
 
 export const saveClosed = (isClosed: boolean, storage: Pick<Storage, "setItem">): void => storage.setItem(closedKey, isClosed ? "yes" : "no");
 
-export type Side = "profile" | "terminal" | null;
+export type Side = "profile" | "terminal" | "file" | null;
 
 const narrow = 760;
 
@@ -29,5 +29,5 @@ export const isNarrow = (width: number): boolean => width <= narrow;
 // Below these widths there is no space for three parts, so the list closes by itself. A narrow window always has it closed.
 export function closesByItself(width: number, side: Side): boolean {
   if (isNarrow(width)) return true;
-  return (side === "terminal" && width <= 1100) || (side === "profile" && width <= 1040);
+  return ((side === "terminal" || side === "file") && width <= 1100) || (side === "profile" && width <= 1040);
 }

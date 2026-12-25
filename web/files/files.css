@@ -1,0 +1,245 @@
+/* A path in a message. The measures of the page know that it is a part of a sentence, as the label of a card. */
+.formatted .path {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline var(--quiet);
+  text-underline-offset: 3px;
+  white-space: inherit;
+  overflow-wrap: anywhere;
+}
+
+.formatted .path:hover {
+  text-decoration-color: currentColor;
+}
+
+.fileNote {
+  position: absolute;
+  z-index: 6;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(320px, calc(100% - 16px));
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--float);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 12px 32px -8px var(--shadow);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.fileNote .actions {
+  margin-top: 8px;
+}
+
+.file {
+  container: file / inline-size;
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.fileTop {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 12px 12px 10px 16px;
+}
+
+.fileTop > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fileTop h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.fileTop p {
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.fileTop .small {
+  margin-top: 4px;
+}
+
+.fileNotice {
+  padding: 0 16px 8px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.fileNotice.isQuiet {
+  color: var(--quiet);
+}
+
+.fileBody {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 4px 0 24px;
+  overflow: hidden auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.fileBody:focus-visible,
+.pictureBox:focus-visible {
+  outline-offset: -2px;
+}
+
+.fileBody > .formatted {
+  max-width: 680px;
+  padding: 4px 16px;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.fileLetters,
+.fileRows {
+  font:
+    13px/20px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+}
+
+.fileLetters {
+  position: absolute;
+  visibility: hidden;
+}
+
+.fileRows {
+  position: relative;
+}
+
+.fileRows > div {
+  position: absolute;
+  right: 0;
+  left: 0;
+}
+
+.fileLine {
+  display: grid;
+  grid-template-columns: calc(var(--digits) * 1ch + 26px) minmax(0, 1fr);
+  padding-right: 16px;
+}
+
+.fileLine::before {
+  content: attr(data-line) / "";
+  padding: 0 14px 0 12px;
+  color: var(--quiet);
+  text-align: right;
+}
+
+.fileLine code {
+  display: block;
+  min-height: 20px;
+  direction: ltr;
+  unicode-bidi: isolate;
+  font: inherit;
+  white-space: pre-wrap;
+  tab-size: 4;
+  overflow-wrap: anywhere;
+}
+
+.fileLine.isWanted {
+  background: var(--chosen);
+}
+
+.fileLine.isWanted::before {
+  color: var(--text);
+  font-weight: 600;
+}
+
+dialog.picture {
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  padding: 12px;
+  overflow: hidden;
+}
+
+dialog.picture[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pictureTop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.pictureTop h2 {
+  flex: 1 1 140px;
+  min-width: 0;
+  margin: 0 0 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pictureBox {
+  min-height: 0;
+  overflow: auto;
+  border-radius: 12px;
+  background: var(--chosen);
+}
+
+.pictureBox img {
+  display: block;
+  margin: auto;
+}
+
+@container file (max-width: 480px) {
+  .fileTop {
+    flex-wrap: wrap;
+  }
+
+  .fileTop > div {
+    flex: 1 0 calc(100% - 60px);
+    order: -2;
+  }
+
+  .fileTop > .round {
+    order: -1;
+  }
+}
+
+@media (max-width: 760px) {
+  .file {
+    position: absolute;
+    z-index: 1;
+    inset: 0 0 0 68px;
+  }
+}
+
+@media (max-width: 560px) {
+  .pictureTop h2 {
+    flex: 1 0 calc(100% - 60px);
+    order: -2;
+  }
+
+  .pictureTop > .round {
+    order: -1;
+  }
+}
