@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { TeamView } from "../../contract/team.ts";
+import type { BotView, TeamView } from "../../contract/team.ts";
 import type { AgentRow } from "../agents/rows.ts";
 import type { Ask } from "../connection.ts";
+import { cancelQuestion, cardEndText } from "../limits/text.ts";
 import { keyOf, useTeamActions } from "./actions.ts";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import { cancelText, deliveryText, giveUpText, sendAgainText } from "./queue-text.ts";
@@ -20,6 +21,7 @@ const deliveryQuestions = {
 
 const { question, work, openCards, isSending, refusalOf, send, closeQuestion } = useTeamActions();
 const rowAt = (address: string | null) => rows.find((row) => row.address === address) ?? null;
+const prefixOf = ({ project }: BotView) => team.projects.find(({ id }) => id === project)?.cardPrefix ?? "";
 const botAt = (bot: number) => team.bots.find(({ id }) => id === bot) ?? null;
 
 const asked = computed(() => {
@@ -41,7 +43,11 @@ const asked = computed(() => {
   if ("delivery" in current) {
     const { title, warning, action } = deliveryQuestions[current.kind];
     const delivery = team.queue.bots.find(({ bot }) => bot === id)?.deliveries.find((open) => open.id === current.delivery.id) ?? null;
-    return { title: title(name), warning: warning(delivery), text: deliveryText(delivery ?? current.delivery, now).text, action, back: "Keep it" };
+    const way = current.kind === "sendAgain" ? null : current.kind;
+    const ofLimit = delivery && way && cancelQuestion(way, delivery, name, prefixOf(current.bot));
+    const cardEnd = delivery && way ? cardEndText(way, delivery, prefixOf(current.bot)) : "";
+    if (ofLimit) return { ...ofLimit, title: deliveryQuestions.cancel.title(name), text: deliveryText(delivery ?? current.delivery, now).text, action: deliveryQuestions.cancel.action };
+    return { title: title(name), warning: `${warning(delivery)}${cardEnd}`, text: deliveryText(delivery ?? current.delivery, now).text, action, back: "Keep it" };
   }
   const warning = botWarning(botAt(id) ?? current.bot, rows, areAgentsLive);
   if (current.kind === "turnOff") return { title: `Turn off ${name}?`, warning, text: "Its terminal closes. The next time, it goes on with the same conversation.", action: "Turn off" };

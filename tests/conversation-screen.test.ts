@@ -27,7 +27,7 @@ test("a message that waits is only at the end, with its whole text when the conv
 test("a message that arrives never leaves the screen, and its old state doesn't show", () => {
   assert.deepEqual(parted([message(1)], open(2, "arrived")), [["m1"], [["the start 2", true]]]);
   assert.deepEqual(parted([message(2, "waiting")], open(2, "arrived")), [["m2"], []]);
-  const [shown] = shownOf(partedBy([message(2, "waiting")], queue(open(2, "arrived"))).entries, "maple");
+  const [shown] = shownOf(partedBy([message(2, "waiting")], queue(open(2, "arrived"))).entries, "maple", 0);
   assert.equal(shown?.kind === "said" && shown.state, null);
 });
 
@@ -36,7 +36,7 @@ test("a message that the app will try again keeps its buttons after it arrived",
 });
 
 test("the day appears when it changes, the first new answer has its line, and the steps of a bot stay near its text", () => {
-  const entries = shownOf([message(1, "finished", now - day), step("s"), reply("a", now - day), message(2), reply("b"), reply("c")], "maple");
+  const entries = shownOf([message(1, "finished", now - day), step("s"), reply("a", now - day), message(2), reply("b"), reply("c")], "maple", 0);
   const lines = linesOf(entries, "b", now);
   assert.deepEqual(lines.map(({ day: shown }) => shown), ["Yesterday", null, null, "Today", null, null]);
   assert.deepEqual(lines.map(({ isFirstNew }) => isFirstNew), [false, false, false, false, true, false]);
@@ -46,8 +46,8 @@ test("the day appears when it changes, the first new answer has its line, and th
 test("the bubble knows who wrote it", () => {
   const typed: ConversationEntry = { kind: "typed", id: "t", atMilliseconds: now, text: "t", cutFrom: null };
   const ofBot: ConversationEntry = { ...message(4), author: { kind: "bot", bot: 2, name: "pebble" } } as ConversationEntry;
-  assert.deepEqual(shownOf([message(1), typed, reply("a"), ofBot], "maple").map((one) => one.kind === "said" && one.isFromBot), [false, false, true, true]);
-  assert.deepEqual(shownOf([message(1), typed, reply("a"), ofBot], "maple").map((one) => one.kind === "said" && [one.by, one.from]), [["user", "You"], ["user", "Typed in the terminal"], ["self", "maple"], ["other", "pebble"]]);
+  assert.deepEqual(shownOf([message(1), typed, reply("a"), ofBot], "maple", 0).map((one) => one.kind === "said" && one.isFromBot), [false, false, true, true]);
+  assert.deepEqual(shownOf([message(1), typed, reply("a"), ofBot], "maple", 0).map((one) => one.kind === "said" && [one.by, one.from]), [["user", "You"], ["user", "Typed in the terminal"], ["self", "maple"], ["other", "pebble"]]);
 });
 
 test("an answer is told as seen once, only when the page shows it, and again after a failure", async () => {

@@ -6,7 +6,7 @@ import { useTeamActions } from "../team/actions.ts";
 import { offText } from "../permissions/text.ts";
 import { botText, isProblem } from "../team/text.ts";
 
-const { bot, rows, areAgentsLive } = defineProps<{ readonly bot: BotView; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean }>();
+const { bot, rows, areAgentsLive } = defineProps<{ readonly bot: BotView; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly aboutLimit: string | null }>();
 const emit = defineEmits<{ openTerminal: [row: AgentRow] }>();
 
 const { refusalOf } = useTeamActions();
@@ -24,9 +24,12 @@ const terminal = computed(() => (otherAddress.value === null ? own.value : rowAt
 
 <template>
   <div v-if="isQuestion && !bot.permissions.open" class="needs">
-    <p class="question">{{ question ?? `${bot.name} has a question open.` }}</p>
-    <p class="details">Answer in its terminal.</p>
-    <p v-if="off" class="details">{{ off }}</p>
+    <p v-if="aboutLimit" class="question">{{ aboutLimit }}</p>
+    <template v-else>
+      <p class="question">{{ question ?? `${bot.name} has a question open.` }}</p>
+      <p class="details">Answer in its terminal.</p>
+      <p v-if="off" class="details">{{ off }}</p>
+    </template>
     <button v-if="own" type="button" class="small toTerminal" @click="emit('openTerminal', own)">Open the terminal</button>
   </div>
   <div v-else-if="reason && !isQuestion" class="needs" role="alert">

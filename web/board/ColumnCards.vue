@@ -6,7 +6,7 @@ import { authorName, type Names } from "./text.ts";
 import { waitLineText } from "./wait-text.ts";
 import { lineText } from "./work.ts";
 
-const { lines, visible, prefix, botName, epicNames } = defineProps<{ readonly lines: readonly CardLineView[]; readonly visible: ReadonlySet<number>; readonly prefix: string; readonly botName: Names; readonly epicNames: ReadonlyMap<number, string> }>();
+const { lines, visible, prefix, botName, epicNames, limited } = defineProps<{ readonly lines: readonly CardLineView[]; readonly visible: ReadonlySet<number>; readonly prefix: string; readonly botName: Names; readonly epicNames: ReadonlyMap<number, string>; readonly limited: ReadonlyMap<number, string> }>();
 const emit = defineEmits<{
   open: [number: number];
   press: [event: KeyboardEvent, number: number];
@@ -19,7 +19,8 @@ const emit = defineEmits<{
 const now = ref(Date.now());
 const clock = setInterval(() => (now.value = Date.now()), 10_000);
 onUnmounted(() => clearInterval(clock));
-const texts = computed(() => new Map(lines.map(({ number, work }) => [number, waitLineText(work, prefix) ?? lineText(work, now.value)])));
+const limitLine = (text: string | undefined) => (text ? ({ text, tone: "waits" } as const) : null);
+const texts = computed(() => new Map(lines.map(({ number, work }) => [number, limitLine(limited.get(number)) ?? waitLineText(work, prefix) ?? lineText(work, now.value)])));
 
 const namesOf = ({ bot, approval }: CardLineView) => `${bot === null ? "" : botName(bot)} ${approval ? authorName(approval.author, botName) : ""}`;
 const epicOf = ({ epic }: CardLineView) => (epic === null ? undefined : epicNames.get(epic));

@@ -1,4 +1,4 @@
-import type { BoxHeld, BotQueue, LimitOfDelivery, OpenDelivery, ReleasePairRequest, TeamPause, WaitReason } from "../../contract/queue.ts";
+import type { BoxHeld, BotQueue, OpenDelivery, ReleasePairRequest, TeamPause, WaitReason } from "../../contract/queue.ts";
 import type { Tone } from "./text.ts";
 
 type Simple = Exclude<WaitReason["kind"], "boxMayHaveText" | "terminal" | "tooEarly" | "limit" | "limitOfPair" | "pairHeld">;
@@ -81,16 +81,8 @@ function lastTry({ reason, tries, state }: OpenDelivery): string | null {
   return state === "waiting" && tries > 0 ? `Tried ${tries === 1 ? "once" : `${tries} times`}. The last answer: ${reason}` : `Reason: ${reason}`;
 }
 
-function limitText({ of, model, moment, untilMilliseconds: until }: LimitOfDelivery, now: number): string | null {
-  if (moment === "trying") return "Trying again now.";
-  if (moment === "soon") return "The limit ended. The bot goes on soon.";
-  const whose = of === "model" ? `the limit of ${model ?? "its model"}` : "the limit of its agent";
-  return until === null ? `The bot reached ${whose}, which didn't say when it ends.` : `The bot reached ${whose} and goes on at ${timeText(until, now)}.`;
-}
-
 export function deliveryText(delivery: OpenDelivery, now: number): DeliveryText {
-  const { state, author, roomName, text, createdAtMilliseconds, waitsBecause, nextTryAtMilliseconds, waysOut, limit } = delivery;
-  const hasHour = limit !== undefined && (limit.untilMilliseconds !== null || limit.moment !== "waits");
+  const { state, author, roomName, text, createdAtMilliseconds, waitsBecause, nextTryAtMilliseconds, waysOut } = delivery;
   const name = author.kind === "bot" ? author.name : authors[author.kind];
   return {
     state: states[state].text,
@@ -102,8 +94,7 @@ export function deliveryText(delivery: OpenDelivery, now: number): DeliveryText 
       state === "waiting" && !waitsBecause ? "It goes out next." : null,
       state === "unconfirmed" ? "The bot may have received it. Look at its terminal." : null,
       waysOut.includes("newTerminal") ? "The next messages wait until it is confirmed, or until you turn the bot off and on again." : null,
-      limit && !waitsBecause ? limitText(limit, now) : null,
-      state !== "waiting" && !hasHour && nextTryAtMilliseconds !== null ? `The app tries again at ${timeText(nextTryAtMilliseconds, now)}.` : null,
+      state !== "waiting" && nextTryAtMilliseconds !== null ? `The app tries again at ${timeText(nextTryAtMilliseconds, now)}.` : null,
       lastTry(delivery),
     ].filter((note) => note !== null),
   };

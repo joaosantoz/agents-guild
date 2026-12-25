@@ -24,7 +24,7 @@ export function destinationOf({ bot, shown: { place } }: Need, { bots, rooms }: 
   if (place?.kind === "room") return rooms.some(({ id }) => id === place.room) ? { kind: "place", place } : { kind: "inbox" };
   if (!bots.some(({ id }) => id === bot)) return { kind: "inbox" };
   if (place?.kind === "conversation") return { kind: "place", place };
-  return { kind: "conversation", bot, isToTerminal: place !== null && hasTerminal(place.address) };
+  return { kind: "conversation", bot, isToTerminal: place?.kind === "terminal" && hasTerminal(place.address) };
 }
 
 // The one after the last that was opened, past what is on the screen already. When the last one left, another has its place.

@@ -9,7 +9,7 @@ import type { BoardModel } from "./model.ts";
 import { type Direction, dropped, type Move, neighbour, stepped } from "./moves.ts";
 import { type Names, placeNames } from "./text.ts";
 
-const { model, list, epics, prefix, bots, botName } = defineProps<{ readonly model: BoardModel; readonly list: BoardListAnswer; readonly epics: readonly EpicView[]; readonly prefix: string; readonly bots: readonly { readonly id: number; readonly name: string }[]; readonly botName: Names }>();
+const { model, list, epics, prefix, bots, botName } = defineProps<{ readonly model: BoardModel; readonly list: BoardListAnswer; readonly epics: readonly EpicView[]; readonly prefix: string; readonly bots: readonly { readonly id: number; readonly name: string }[]; readonly botName: Names; readonly limited: ReadonlyMap<number, string> }>();
 
 const directions: Readonly<Record<string, Direction>> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
 
@@ -126,7 +126,7 @@ function drop(event: DragEvent, place: CardPlace, before: number | null): void {
       <section v-for="{ place, all, lines, count } in columns" :key="place" :aria-label="placeNames[place]" class="column" @dragover="hover" @drop="drop($event, place, null)">
         <h3>{{ placeNames[place] }} <span>({{ count }})</span></h3>
         <p v-if="!lines.length" class="empty">No cards.</p>
-        <ColumnCards :lines="all" :visible="visible" :prefix="prefix" :bot-name="botName" :epic-names="epicNames" @open="open" @press="press" @drag="drag" @drag-end="dragged = null" @drop-on="(event, before) => drop(event, place, before)" />
+        <ColumnCards :lines="all" :visible="visible" :prefix="prefix" :bot-name="botName" :epic-names="epicNames" :limited="limited" @open="open" @press="press" @drag="drag" @drag-end="dragged = null" @drop-on="(event, before) => drop(event, place, before)" />
         <button v-if="place === 'done' && doneLeft > 0" type="button" class="link" @click="model.showMoreDone()">Show more ({{ doneLeft }} older)</button>
       </section>
     </div>
