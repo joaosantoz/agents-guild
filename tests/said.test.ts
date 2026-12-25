@@ -274,10 +274,12 @@ test("a bot that opens in another conversation loses the mark, and in the same o
 });
 
 test("after a restart, a bot that goes on in the same conversation keeps the mark", async (context) => {
-  const { start, begin, add, reopen } = await world(context);
+  const { start, begin, add, reopen, clock } = await world(context);
   const live = start();
   await begin(live, "one");
   add("one", reply("answer", 6));
+  // The position is saved too, so the new server doesn't read the answer again.
+  clock.now += 60_000;
   await live.look();
   const again = await reopen();
   await again.look();
