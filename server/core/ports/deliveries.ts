@@ -1,4 +1,5 @@
 import type { Work } from "./background.ts";
+import type { UsageLimit } from "./conversations.ts";
 import type { Note } from "./notes.ts";
 import type { QuoteRules, ShownQuote } from "./quotes.ts";
 import type { OffReason } from "./sessions.ts";
@@ -61,6 +62,17 @@ export type Mark = {
 
 export type Reason = { readonly kind: ReasonKind; readonly detail: string | null };
 
+// `next` says what decides the next try: the hour of the limit, a click or an earlier try, or the limit that ended for the whole agent.
+export type SavedLimit = UsageLimit & { readonly sinceMilliseconds: number; readonly refusedAtMilliseconds: number; readonly next: "hour" | "now" | "ended" };
+
+// What the bots of one agent share: they use the same account. `woke` is when the last of them went on.
+export type AgentLimit = {
+  readonly sinceMilliseconds: number | null;
+  readonly untilMilliseconds: number | null;
+  readonly overAtMilliseconds: number | null;
+  readonly wokeAtMilliseconds: number | null;
+};
+
 export type Delivery = {
   readonly id: number;
   readonly room: number | null;
@@ -72,6 +84,7 @@ export type Delivery = {
   readonly arrivedAtMilliseconds: number | null;
   readonly endedAtMilliseconds: number | null;
   readonly retries: Retries;
+  readonly limit: SavedLimit | null;
 };
 
 export type Notice = {
@@ -93,7 +106,7 @@ export type Change = {
 
 export type Resent = { readonly kind: "called" | "joinedWaitingCall"; readonly delivery: number } | { readonly kind: "notMember" };
 
-export type SavedChange = Change & { readonly resent: Resent | null };
+export type SavedChange = Change & { readonly resent: Resent | null; readonly freed: readonly number[] };
 
 export type Held = "stopped" | "typed text" | "unconfirmed message";
 
@@ -112,6 +125,8 @@ export type Line = {
   readonly pairs: ReadonlyMap<number, Pair>;
   readonly rooms: readonly RoomLine[];
   readonly countingSinceMilliseconds: number | null;
+  readonly limit: AgentLimit | null;
+  readonly wasHeldByLimit: boolean;
 };
 
 export type Choice = { readonly claimed: Change | null; readonly holdsPairsWith: readonly number[]; readonly passes: readonly number[]; readonly startsCount: boolean };
@@ -148,6 +163,8 @@ export type DeliveryRules = QuoteRules & {
   readonly withPart: (text: string, part: string) => string | null;
   readonly pairWindowMilliseconds: number;
   readonly longestWaitMilliseconds: number;
+  readonly endsLimit: (finished: Delivery, limit: AgentLimit, nowMilliseconds: number) => boolean;
+  readonly limitEnded: Decide;
 };
 
 export type Sent = {
@@ -160,6 +177,8 @@ export type Sent = {
   readonly room: { readonly id: number; readonly name: string } | null;
   readonly state: DeliveryState;
   readonly parts: string | null;
+  // When the user cancelled the wait for a limit.
+  readonly waitCancelledAtMilliseconds?: number;
 };
 
 export type UserMessage = { readonly request?: string; readonly project: number; readonly to: readonly number[]; readonly text: string; readonly quoted?: number | null };
@@ -194,6 +213,7 @@ export interface QueueStore {
   claim(bot: number, choose: (line: Line) => Choice, nowMilliseconds: number, instructions?: string | null): Letter | null;
   change(delivery: number, decide: Decide, nowMilliseconds: number): SavedChange | null;
   busy(): readonly number[];
+  limits(): ReadonlyMap<string, AgentLimit>;
   botOf(delivery: number): number | null;
   waitingAfter(delivery: number): readonly { readonly delivery: number; readonly bot: number; readonly isFromUser: boolean }[];
   line(bot: number, nowMilliseconds: number): Line;

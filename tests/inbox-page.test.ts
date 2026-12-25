@@ -200,6 +200,12 @@ test("a message that failed or was interrupted in a room opens the room at that 
   assert.deepEqual(places(show({ ...base, kind: "stopped", inDoubt: [], interrupted: messages, box: null, waiting: 0 })), expected);
 });
 
+test("an agent at its limit has its own name in the list, the bots that wait and the next try", () => {
+  const line = show({ ...base, kind: "limit", agent: "claude", bots: [1, 2], nextTryAtMilliseconds: now });
+  assert.deepEqual([line.bot, line.state, line.actions], ["claude", "At its limit", []]);
+  assert.deepEqual(line.notes.map((note) => note.replaceAll("\u202f", " ")), ["claude didn't say when its limit ends. The app tries again by itself, at most every 15 minutes. Next: 2:00 PM.", "2 bots wait: maple, pebble."]);
+});
+
 test("a Check that needs the user names its card, opens it and has no button of its own", () => {
   const card = { number: 5, title: "Export the list" };
   const failed = show({ ...base, kind: "checkFailed", card });

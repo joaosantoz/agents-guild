@@ -1,5 +1,8 @@
 import type { WorkChange } from "./background.ts";
 
+// The agent refused to work because of its plan. Without a time, nobody knows when it accepts again.
+export type UsageLimit = { readonly of: "account" | "model"; readonly model: string | null; readonly untilMilliseconds: number | null };
+
 export type Entry =
   | { readonly kind: "received"; readonly id: string; readonly atMilliseconds: number; readonly text: string; readonly isCommand?: true }
   | { readonly kind: "reply"; readonly id: string; readonly atMilliseconds: number; readonly text: string }
@@ -9,7 +12,7 @@ export type Entry =
   | { readonly kind: "notice"; readonly id: string; readonly atMilliseconds: number; readonly works?: readonly string[] }
   | { readonly kind: "receipt"; readonly id: string; readonly atMilliseconds: number; readonly receipt: string }
   | { readonly kind: "work"; readonly id: string; readonly atMilliseconds: number; readonly change: WorkChange }
-  | { readonly kind: "ended"; readonly id: string; readonly atMilliseconds: number; readonly how: "complete" | "interrupted" | "failed"; readonly reason: string | null; readonly isTemporary: boolean | "unknown" };
+  | { readonly kind: "ended"; readonly id: string; readonly atMilliseconds: number; readonly how: "complete" | "interrupted" | "failed"; readonly reason: string | null; readonly isTemporary: boolean | "unknown"; readonly limit?: UsageLimit };
 
 export type Reading = {
   readonly entries: readonly Entry[];

@@ -1,12 +1,12 @@
 import { afterWork, type OpenWorks, type Work } from "../ports/background.ts";
-import { type Entry, marksIn } from "../ports/conversations.ts";
+import { type Entry, marksIn, type UsageLimit } from "../ports/conversations.ts";
 
 export type Turn =
   | { readonly kind: "absent" }
   | { readonly kind: "open" }
   | { readonly kind: "finished"; readonly answer: string; readonly works?: readonly Work[] }
   | { readonly kind: "stopped" }
-  | { readonly kind: "failed"; readonly reason: string | null; readonly isTemporary: boolean | "unknown" };
+  | { readonly kind: "failed"; readonly reason: string | null; readonly isTemporary: boolean | "unknown"; readonly atMilliseconds?: number; readonly limit?: UsageLimit; readonly hasGoneOn?: true };
 
 // `isPast` says that nothing written from now on can change how this turn ended.
 export type ReceiptTurn = { readonly turn: Turn; readonly receipts: readonly string[]; readonly isPast: boolean };
@@ -45,7 +45,11 @@ export function outcomeOf(part: readonly Entry[]): Turn {
   const ending = part[end];
   if (ending?.kind !== "ended") return { kind: "open" };
   if (ending.how === "interrupted") return { kind: "stopped" };
-  if (ending.how === "failed") return { kind: "failed", reason: ending.reason, isTemporary: ending.isTemporary };
+  if (ending.how === "failed") {
+    const { reason, isTemporary, atMilliseconds, limit } = ending;
+    const hasGoneOn = part.slice(end + 1).some(({ kind }) => kind === "reply" || kind === "step");
+    return { kind: "failed", reason, isTemporary, ...(limit && { atMilliseconds, limit }), ...(hasGoneOn && { hasGoneOn }) };
+  }
   const reply = part.slice(0, end).findLast((entry) => entry.kind === "reply");
   const works = worksLeftIn(part.slice(0, end));
   return { kind: "finished", answer: reply?.kind === "reply" ? reply.text : "", ...(works.length ? { works } : {}) };

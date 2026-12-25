@@ -7,12 +7,13 @@ import type { Session, Terminal, Terminals } from "../ports/terminals.ts";
 import { afterEvent, type DeliveryEvent } from "./delivery.ts";
 import { instructionsFile } from "./instructions-file.ts";
 import { pairLimitOf } from "./pairs.ts";
-import { chooseDelivery } from "./queue.ts";
+import { chooseDelivery, nextLookOfLimit } from "./queue.ts";
 import { isSameTerminal } from "./rules.ts";
 import { seenIn, type SightOptions } from "./seen.ts";
 import type { Sessions, TeamProgram } from "./sessions.ts";
 import { hasStopped, isTurnOver } from "./turn-end.ts";
 import { createTurnReader, type ReadTurn } from "./turn-reader.ts";
+import { graceMilliseconds } from "./usage-limits.ts";
 
 const soon = 1000;
 const afterError = 5000;
@@ -93,6 +94,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
   function save(delivery: Delivery, event: DeliveryEvent): SavedChange | null {
     const change = queue.change(delivery.id, (saved, time) => afterEvent(saved, event, time), now());
     if (change) onChange?.();
+    change?.freed.forEach(look);
     return change;
   }
 
@@ -112,12 +114,15 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     const mark = delivery.marks.at(-1)?.text ?? "";
     const status = place.isAtRest ? "done" : (terminal?.status?.state ?? null);
     const hasEnded = endedIn(bot, terminal, delivery);
-    if (!hasEnded && delivery.state === "arrived" && !hasStopped(status)) return null;
+    if (!hasEnded && delivery.state === "arrived" && !hasStopped(status) && status !== "blocked") return null;
     const read = await readTurn(place, delivery);
     if (hasEnded) {
       const change = tell(delivery, { kind: "terminalEnded", mark, turn: read?.turn ?? { kind: "absent" } });
       return change?.delivery.state === "arrived" ? now() : null;
     }
+    // The agent can ask what to do at its limit: that question doesn't hide how the turn ended.
+    const asksAboutLimit = status === "blocked" && read?.turn.kind === "failed" && read.turn.limit !== undefined && !read.turn.hasGoneOn;
+    if (delivery.state === "arrived" && status === "blocked" && !asksAboutLimit) return null;
     if (!read) {
       tell(delivery, { kind: "markMissing", mark });
       return delivery.state === "sending" ? now() + soon : null;
@@ -126,9 +131,11 @@ export function createDelivering(options: DeliveringOptions): Delivering {
       tell(delivery, { kind: "markFound", mark });
       return now();
     }
-    const still = { status, statusChangedAtMilliseconds: terminal?.statusChangedAtMilliseconds ?? now(), conversationChangedAtMilliseconds: read.changedAtMilliseconds };
+    const still = { status: asksAboutLimit ? "done" : status, statusChangedAtMilliseconds: terminal?.statusChangedAtMilliseconds ?? now(), conversationChangedAtMilliseconds: read.changedAtMilliseconds };
     if (!isTurnOver(read.turn, still, now())) return now() + soon;
-    return tell(delivery, { kind: "turnRead", mark, turn: read.turn }) ? now() : null;
+    if (tell(delivery, { kind: "turnRead", mark, turn: read.turn })) return now();
+    const goesOnUntil = read.changedAtMilliseconds + graceMilliseconds;
+    return delivery.limit && read.turn.kind === "failed" && read.turn.hasGoneOn && now() < goesOnUntil ? goesOnUntil : null;
   }
 
   async function findLate({ bot, program }: Place, delivery: Delivery): Promise<void> {
@@ -162,7 +169,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     let next: number | null = null;
     const letter = queue.claim(bot.id, (line) => {
       const canSendLater = !line.isPaused && line.isBotOn && seen.isReady && !line.session?.held && !seen.wasStopped && !seen.hasTypedText && !seen.terminal && hasStopped(seen.status);
-      next = canSendLater ? timeOfNextTry(line, now()) : null;
+      next = canSendLater ? earliest([timeOfNextTry(line, now()), ...nextLookOfLimit(line, seen, now())].filter((time) => time !== null)) : null;
       return chooseDelivery(line, seen, newMark(), now());
     }, now(), instructions);
     if (!letter) return next;
