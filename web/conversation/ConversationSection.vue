@@ -236,11 +236,20 @@ async function turnOn(): Promise<void> {
 }
 
 // The box leaves with its button, so the focus goes on in the field.
+let pressedOrder: number | null = null;
 async function fromBox(act: () => Promise<void>): Promise<void> {
+  pressedOrder = stoppedByOf(bot)?.order ?? null;
   const isLast = lastChoice.hold();
   await act();
   if (!refusalOf(`bot ${bot.id}`) && isLast() && isActive.value) letter.value?.focus();
 }
+
+// The box can also leave after an answer that was lost.
+watch(() => stoppedByOf(bot)?.order, async (_order, before) => {
+  if (before === undefined || before !== pressedOrder) return;
+  await nextTick();
+  if (isActive.value && document.activeElement === document.body) letter.value?.focus();
+});
 
 const see = createSeen(ask, bot.id);
 watch(

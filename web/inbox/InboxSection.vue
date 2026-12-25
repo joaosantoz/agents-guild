@@ -7,7 +7,7 @@ import type { AgentRow } from "../agents/rows.ts";
 import type { Ask } from "../connection.ts";
 import { needsChoice } from "../old/text.ts";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
-import { openTerminals, stillRefused, type Refused } from "../team/refused.ts";
+import { openOrders, openTerminals, stillRefused, type Refused } from "../team/refused.ts";
 import { interruptionText } from "../team/text.ts";
 import InboxLine from "./InboxLine.vue";
 import { createNotices, type Notice } from "./new-items.ts";
@@ -33,8 +33,9 @@ const warning = computed(() => {
   return interruptionText(rows.find(({ address }) => address === asked.closes) ?? null, areAgentsLive);
 });
 
-watch(() => refused.value && stillRefused(refused.value, openTerminals(rows, team.kind === "ready" ? team.bots : []), areAgentsLive), (still) => {
-  refused.value = still;
+// The state can show that it is done before the lost answer arrives, so this also runs for each new refusal.
+watchEffect(() => {
+  if (refused.value) refused.value = stillRefused(refused.value, openTerminals(rows, team.kind === "ready" ? team.bots : []), openOrders(team.kind === "ready" ? team.bots : []), areAgentsLive);
 });
 
 async function send(line: string, action: Action): Promise<void> {

@@ -4,7 +4,7 @@ import type { AgentView } from "../contract/state.ts";
 import type { BotProblem, BotState, BotView } from "../contract/team.ts";
 import { rowsOf } from "../web/agents/rows.ts";
 import { changeBot, closeLeftOver, closeOldTerminal, createBot, saveDetails } from "../web/team/requests.ts";
-import { openTerminals, stillRefused, type Refused } from "../web/team/refused.ts";
+import { openOrders, openTerminals, stillRefused, type Refused } from "../web/team/refused.ts";
 import { botText, botWarning, canRemove, canTurnOff, canTurnOn, instructionsText, interruptionText, oldTerminalQuestion, isProblem } from "../web/team/text.ts";
 import { noLook, noModel, nothingSaid } from "./models.ts";
 
@@ -88,7 +88,7 @@ test("the question about an old terminal names the bot, the terminal and a turn,
 });
 
 const refused = (address: string | null): Refused => ({ key: "bot 1", refusal: { code: "agent_in_folder", message: "Example.", address }, wasOpen: false });
-const lastOf = (address: string | null, seen: readonly (readonly [readonly string[], boolean])[]) => seen.reduce<Refused | null>((last, [open, areLive]) => last && stillRefused(last, new Set(open), areLive), refused(address));
+const lastOf = (address: string | null, seen: readonly (readonly [readonly string[], boolean])[]) => seen.reduce<Refused | null>((last, [open, areLive]) => last && stillRefused(last, new Set(open), new Set(), areLive), refused(address));
 
 test("a refusal leaves when its terminal closes, and only then", () => {
   assert.equal(lastOf("t7", [[["t7"], true], [[], true]]), null);
@@ -101,12 +101,19 @@ test("a refusal leaves when its terminal closes, and only then", () => {
 
 test("a refusal that didn't change is the same one, so the page doesn't look again", () => {
   const seen = { ...refused("t7"), wasOpen: true };
-  assert.equal(stillRefused(seen, new Set(["t7"]), true), seen);
+  assert.equal(stillRefused(seen, new Set(["t7"]), new Set(), true), seen);
 });
 
 test("the open terminals are the ones of the agents and the old ones of the bots", () => {
   const old = { ...bot({ kind: "ready" }), oldTerminal: { address: "t7", createdAtMilliseconds: 1, restoredAtMilliseconds: 2 } };
   assert.deepEqual([...openTerminals([rowOf({})], [old, bot({ kind: "ready" })])], [rowOf({}).address, "t7"]);
+});
+
+test("a lost answer to Keep it off leaves when its order doesn't keep the bot off anymore", () => {
+  const lost: Refused = { ...refused(null), refusal: { ...refused(null).refusal, order: 4 } };
+  const off = bot({ kind: "off", reason: "stopped by a bot", stoppedBy: { order: 4, bot: 2, name: "bay", reason: "It loops", atMilliseconds: 1 } });
+  assert.equal(stillRefused(lost, new Set(), openOrders([off]), true), lost);
+  assert.equal(stillRefused(lost, new Set(), openOrders([bot({ kind: "off", reason: null })]), false), null);
 });
 
 test("the page says when the instructions of a new bot weren't written", () => {

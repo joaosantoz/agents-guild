@@ -86,9 +86,15 @@ test("Keep it off makes the choice of the user, and a message that waits makes t
   await keep.click();
   await expect(conversation.getByRole("alert")).toContainText("The server didn't answer. It is safe to try again.");
   await page.unroute(/keep-off$/);
+  // The server keeps it off, and only the answer is lost.
+  await page.route(/keep-off$/, async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
   await keep.click();
   await expect(keep).toHaveCount(0);
   await expect(field).toBeFocused();
+  await expect(page.getByText("The server didn't answer.")).toHaveCount(0);
   await expect(row(page, "walter")).not.toContainText("Turned off by");
   await expect(page).toHaveTitle("agents-guild");
 });
