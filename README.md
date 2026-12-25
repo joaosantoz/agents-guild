@@ -243,15 +243,17 @@ Before you send, the page says which bots will answer. Each one spends a turn. I
 
 A bot called in a thread receives the first message and what it hasn't seen of that thread, and nothing else of the room. The page says so before you send. Without a name, your message calls the last bot that wrote in the thread, or the author of the first message while no bot has.
 
-Only you can open a thread. When the turn of a bot began in one, `team room write` writes there, and `team room write --in-room` writes in the room.
+Only you can open a thread. When the turn of a bot began in one, `guild room write` writes there, and `guild room write --in-room` writes in the room.
 
 ### Calls and the messages of a bot
 
 Each message shows the calls it made. A turn that failed has a `Call again` button. When bots call each other too many times in a row, the next call isn't made, and its line has a button to make it.
 
-A bot can also write in its rooms by itself, with `team room write` in its terminal. It calls the bots whose `@name` it writes, and only you can call `@everyone`. A message without a name wakes nobody: each bot reads it the next time that it is called in the room. These calls count in the same limit. If the app can't tell which message began the turn of the bot, such as when you type in its terminal, the message enters the room without calling anyone, and you can make the call with the button.
+A bot can also write in its rooms by itself, with `guild room write` in its terminal. It calls the bots whose `@name` it writes, and only you can call `@everyone`. A message without a name wakes nobody: each bot reads it the next time that it is called in the room. These calls count in the same limit. If the app can't tell which message began the turn of the bot, such as when you type in its terminal, the message enters the room without calling anyone, and you can make the call with the button.
 
 A bot learns this command from the `AGENTS.md` that the app writes when it creates the bot. The app never changes an `AGENTS.md` that was already in the folder. If the file doesn't have the command, the app gives its path to the bot when it opens, and a conversation from before receives it once, with the first message from the app. If your command in the configuration already has `--append-system-prompt`, `--append-system-prompt-file` or `--system-prompt-snapshot`, the app adds nothing, and you have to write the path in the file.
+
+The command was called `team` before. In a folder from then, the old file sends nothing and says the new name, and a bot that you turn off and on again receives the new path. If you let your bots run the old path without asking, allow the new one, `bin/guild`.
 
 When a bot answers and leaves a command or a subagent running, its message says `In the background`, with the name of the oldest one and for how long. When that work leaves the list of the bot, or the page can't tell if it still runs, the message only says that a result, if there is one, is below or in the conversation. `Conversation` opens it. For Devin and Droid nothing appears.
 
@@ -269,7 +271,7 @@ Drag a card with a mouse or a pen to another column, or to another place in its 
 
 The filters above the columns narrow the cards by title or key, bot, priority and epic. The text filters when you stop typing, or as soon as you press Enter. The filters don't look at older cards of Done that you haven't loaded.
 
-An epic is a name that groups cards of one project. `Epics` creates, renames and removes them, and shows how many cards of each one are done. Choose the epic of a card in the open card or in `New card`. A card is in one epic at most. Removing an epic removes no card. A bot with `manage the board` can do all this in its terminal, with `team board`.
+An epic is a name that groups cards of one project. `Epics` creates, renames and removes them, and shows how many cards of each one are done. Choose the epic of a card in the open card or in `New card`. A card is in one epic at most. Removing an epic removes no card. A bot with `manage the board` can do all this in its terminal, with `guild board`.
 
 When a text of a card names another card by its key, such as `WEB-12`, the page shows that card's title and column, and a click opens it. In comments and reasons this label replaces the key. For the title, details and "done when", it shows below the fields. In the conversation of a bot and in the messages of a room, the label replaces the key too. A key inside code or a link stays as text, and so does a key that no card has.
 
@@ -347,7 +349,7 @@ Only you can make a decision. Check `This is a decision` when you write the note
 
 You can remove any note, and the page asks you to confirm first. After that, no bot of the project can add the same text again, but you can. A note can't be edited: remove it and write another.
 
-A bot receives the notes of its project with its next message, and again when they change. The part with the notes has up to 4,000 characters: decisions go in first, then the newest notes, and it says how many were left out. The notes wait for the message after that when they don't fit beside a long one. A bot can read all of them with `team note list`.
+A bot receives the notes of its project with its next message, and again when they change. The part with the notes has up to 4,000 characters: decisions go in first, then the newest notes, and it says how many were left out. The notes wait for the message after that when they don't fit beside a long one. A bot can read all of them with `guild note list`.
 
 ## Usage
 
@@ -357,7 +359,7 @@ The limits belong to the account, so they are the same in all projects. Claude C
 
 `Input` is what the model read for the first time, with what it wrote to the cache. `Cached` is what it read again. The bot with the highest input plus output comes first. Press the name of a bot to see each model that it used. Its numbers include its subagents and the conversations that you open in its folder, and a removed bot stays in the periods in which it used tokens. Claude Code can count more tokens than this page shows.
 
-A bot reads the same numbers of its own project with `team usage` in its terminal. `team usage --from "2026-01-30 18:00" --to "2026-01-31 06:15"` gives the tokens of a period that ended, at quarters of an hour of the server's clock, and `--json` gives them to a program.
+A bot reads the same numbers of its own project with `guild usage` in its terminal. `guild usage --from "2026-01-30 18:00" --to "2026-01-31 06:15"` gives the tokens of a period that ended, at quarters of an hour of the server's clock, and `--json` gives them to a program.
 
 `Not known` means that the app has no number, as with Devin and Droid, which don't tell theirs. When a reading fails, the last numbers stay on the page with their hour.
 

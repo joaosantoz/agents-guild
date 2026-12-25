@@ -235,7 +235,7 @@ test("a wrong use shows how to use the board, and asks nothing", async (context)
   const change = ["1", "--version", "1"];
   const wrong = [[], ["other"], ["constructor", ...change], ["remove", ...change], ["fix", ...change], ["list", "--column", "x"], ["list", "--approved", "maybe"], ["list", "--bot"], ["list", "x"], ["show"], ["show", "1", "2"], ["create"], ["create", "--title", "x", "--title", "y"], ["create", "--title", "x", "--priority", "x"], ["create", "--title", "x", "--details", "-", "--done-when", "-"], ["edit", ...change], ["edit", "1", "--title", "x"], ["edit", "1", "--version", "0", "--title", "x"], ["edit", ...change, "--type", "bug", "--no-type"], ["edit", ...change, "--priority", "low", "--no-priority"], ["edit", ...change, "--bot", "ant"], ["move", ...change], ["order", ...change], ["order", ...change, "--last", "--before", "2"], ["assign", ...change], ["assign", ...change, "--bot", "ant", "--no-bot"], ["approve", ...change], ["comment"], ["comment", "1", "two", "words"], ["epics", "x"], ["epic", "1"], ["epic", "1", "--epic", "x", "--no-epic"], ["create-epic"], ["create-epic", "two", "words"], ["rename-epic", "x"], ["remove-epic"], ["list", "--epic", "x", "--no-epic"], ["create", "--title", "x", "--no-epic"]];
   const results = await Promise.all(wrong.map(async (words) => ({ words, ...(await start(team.folder, ["board", ...words], "text").result) })));
-  results.forEach(({ words, code, errors }) => assert.deepEqual([code, errors], [2, `Here, team is ${commandOf(team.folder)}\n${boardUsage}`], words.join(" ")));
+  results.forEach(({ words, code, errors }) => assert.deepEqual([code, errors], [2, `Here, guild is ${commandOf(team.folder)}\n${boardUsage}`], words.join(" ")));
   assert.deepEqual(log, []);
 });
 
@@ -279,7 +279,7 @@ test("a program outside a terminal of the team gets nothing, and the log has no 
   for (const words of [["list"], ["show", "1"], ["create", "--title", "x"]]) {
     assert.deepEqual(await start(team.folder, ["board", ...words]).result, { code: 1, output: "", errors: "This command works only in the terminal of a bot of this team that is on.\n" });
   }
-  assert.deepEqual(log, ["team createCard: cardSaved", "team listCards: refused", "team showCard: refused", "team createCard: refused"]);
+  assert.deepEqual(log, ["guild createCard: cardSaved", "guild listCards: refused", "guild showCard: refused", "guild createCard: refused"]);
 });
 
 test("the socket refuses what the command can't ask, such as removing or fixing a card", async (context) => {
@@ -352,7 +352,7 @@ for (const moment of ["before", "after"]) {
     await serve(moment);
     const { code, errors } = await run(["board", "create", "--title", "Example"]);
     assert.equal(code, 3);
-    assert.match(errors, /may have been created.*team' board list --newest/);
+    assert.match(errors, /may have been created.*guild' board list --newest/);
     await serve("");
     assert.equal((await run(["board", "list", "--newest"])).output, moment === "before" ? "No card was found.\n" : "ONE-1  version 1  backlog  no bot  Example\n");
   });

@@ -26,7 +26,7 @@ async function served(context: TestContext, options: Parameters<typeof started>[
     const names = world.works.running.get(bot) ?? [];
     return { kind: "known", total: names.length, keys: names, works: names.map((name) => ({ kind: "command" as const, name, startedAtMilliseconds: world.works.startedAtMilliseconds })) } as const;
   };
-  const page = createBoardPage({ team: "/t/bin/team", store: announcing, works, waits: createCardWaits({ board, store: waits, onChange: () => undefined, now: () => world.clock.now }), viewOf, onMessage: () => void (told.queue += 1), identityOf: (path) => (folder.hasChanged ? "1 /other" : world.identityOf(path)), command: { path: "/bin", limitMilliseconds: 600_000 }, pageStore: boardPage, projects: store.projects, botsOf: store.bots, now: () => world.clock.now });
+  const page = createBoardPage({ team: "/t/bin/guild", store: announcing, works, waits: createCardWaits({ board, store: waits, onChange: () => undefined, now: () => world.clock.now }), viewOf, onMessage: () => void (told.queue += 1), identityOf: (path) => (folder.hasChanged ? "1 /other" : world.identityOf(path)), command: { path: "/bin", limitMilliseconds: 600_000 }, pageStore: boardPage, projects: store.projects, botsOf: store.bots, now: () => world.clock.now });
   const routes = boardRoutes(page);
   const send = async (method: "GET" | "POST", path: string, body: unknown = undefined) => {
     const [found] = findRoutes(routes.filter((route) => route.method === method), `/api/board/${path}`);
@@ -153,7 +153,7 @@ test("while a newer result waits, the page is told, the answer is refused, and b
   assert.deepEqual([first.text, first.hasNewerResult], ["Which one?", false]);
   world.goesOn(began);
   const before = { told: world.told.page, revision: world.page.revision() };
-  const results = createResults({ team: "/t/bin/team", store: announced(board, () => void (world.told.page += 1)), hasReceipts: () => true, newReceipt: () => "9".repeat(32), now: () => world.clock.now });
+  const results = createResults({ team: "/t/bin/guild", store: announced(board, () => void (world.told.page += 1)), hasReceipts: () => true, newReceipt: () => "9".repeat(32), now: () => world.clock.now });
   assert.equal(results.give(1, { card: 1, run: 1, kind: "done", text: "x" }).kind, "saved");
   assert.deepEqual([world.told.page, world.page.revision() === before.revision, (await question()).hasNewerResult], [before.told + 1, false, true]);
   const answer = { request: identifier(3), run: 1, question: first.question, text: "The first" };

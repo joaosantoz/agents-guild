@@ -156,7 +156,7 @@ test("a thread says so, and its first message comes before the others and calls 
   const { text, hasFirstMessage, calls } = read([message(5, "#5"), call(6, "#6")], began("the plan"));
   assert.match(text, /You are ant, in a thread of the room "plans" with/);
   assert.match(text, /The rest of the room isn't here\.\nYour last text of this turn is posted in the thread\./);
-  assert.match(text, /`team room write` for this room writes in the thread\. To write in the room, add `--in-room`/);
+  assert.match(text, /`guild room write` for this room writes in the thread\. To write in the room, add `--in-room`/);
   assert.ok(!read([call(6, "#6")]).text.includes("--in-room"));
   assert.ok(text.indexOf("the plan") < text.indexOf("#5"));
   assert.deepEqual([firstIn(text), hasFirstMessage, calls], [['from="bay" first="yes"', "the plan"], true, [6]]);

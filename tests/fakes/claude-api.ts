@@ -19,7 +19,7 @@ const tool = (name: string, input: object): Block => ({ start: { type: "tool_use
 // "in the turn: sleep 3" makes it wait for the command.
 // The text of a card makes it run the first command of the result, exactly as the text has it.
 // "asks: touch a" makes it run that command, "subagent asks: touch a" makes a subagent run it, and "background asks: touch a" makes it go on without waiting. The command also has a word that the conversation of the user doesn't.
-// "write to biscuit" makes it run the command "team" that it received, and the message says how many times the service received the text about it, in the system and in the messages.
+// "write to biscuit" makes it run the last command "guild" that it received, and the message says how many times the service received the text about it, in the system and in the messages.
 // "which word?" makes it say the word of the first "the word is ..." that the service received with this request.
 // "take 3 s" makes the answer take that long. "with a subagent: 3" starts a subagent whose answer takes 3 s.
 function blockFor(messages: readonly { readonly role: string; readonly content: unknown }[], hasTools: boolean): Block {
@@ -42,9 +42,9 @@ function blockFor(messages: readonly { readonly role: string; readonly content: 
 function messageFor(system: unknown, messages: readonly { readonly role: string; readonly content: unknown }[] = []): Block | null {
   const last = lastTextOf(messages);
   const places = [system ?? "", messages].map((place) => JSON.stringify(place));
-  const [, command] = /to use the team, run ('[^']+')/.exec(places.join("")) ?? [];
+  const command = [...places.join("").matchAll(/to use the team, run ('[^']+')/g)].at(-1)?.[1];
   if (!command || !last.includes("write to biscuit") || last.includes('"tool_result"')) return null;
-  const [inSystem, inMessages] = places.map((place) => place.split("to use the team, run ").length - 1);
+  const [inSystem, inMessages] = places.map((place) => place.split(`to use the team, run ${command}`).length - 1);
   return tool("Bash", { command: `${command} message biscuit "system ${inSystem}, messages ${inMessages}"`, description: "Made-up message" });
 }
 

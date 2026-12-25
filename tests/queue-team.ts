@@ -38,7 +38,7 @@ process.stdin.on("data", (keys) => {
   typed = "";
   say("working");
   write("user", { content: text });
-  if (text.includes("tell bay")) writeFileSync(root + "/answer", spawnSync(root + "/team/bin/team", ["message", "bay", "from ant"], { encoding: "utf8" }).stdout);
+  if (text.includes("tell bay")) writeFileSync(root + "/answer", spawnSync(root + "/team/bin/guild", ["message", "bay", "from ant"], { encoding: "utf8" }).stdout);
   // It gives the result of a card, but the first message of a "silent" one gets none.
   const result = /^('.*' card result .* done) /m.exec(text);
   if (result && (!text.includes("silent card") || text.includes("without a result"))) {
@@ -53,7 +53,7 @@ process.stdin.on("data", (keys) => {
     return setTimeout(() => say("blocked"), 200);
   }
   const other = process.cwd().endsWith("/ant") ? "bay" : "ant";
-  if (text.includes("call each other")) spawnSync(root + "/team/bin/team", ["room", "write", "plans", "@" + other + " call each other, " + process.pid + " " + count]);
+  if (text.includes("call each other")) spawnSync(root + "/team/bin/guild", ["room", "write", "plans", "@" + other + " call each other, " + process.pid + " " + count]);
   if (text.includes("at the limit")) {
     appendFileSync(folder + "/" + conversation + ".jsonl", JSON.stringify({ type: "assistant", uuid: "limit" + process.pid, timestamp: new Date().toISOString(), sessionId: conversation, cwd: process.cwd(), isApiErrorMessage: true, apiError: "usage_limit_reached", apiErrorStatus: 429, quotaLimits: { resetsAt: Math.round(Date.now() / 1000) + 3 * 3600, rateLimitType: "five_hour" }, message: { role: "assistant", content: [{ type: "text", text: "You've hit your limit" }], stop_reason: "stop_sequence" } }) + "\\n");
     return setTimeout(() => say("error"), 200);

@@ -25,12 +25,12 @@ export type Result = { readonly code: number | null; readonly output: string; re
 export type Team = OpenTeam & { readonly folder: string; readonly path: string; readonly programs: Map<string, Program>; readonly log: string[]; readonly socket: CommandSocket };
 
 export const receiptOfTests = "0".repeat(32);
-export const startsOf = (board: OpenTeam["board"], now = () => 5) => createBotStarts(board, now, () => null, "/t/bin/team");
+export const startsOf = (board: OpenTeam["board"], now = () => 5) => createBotStarts(board, now, () => null, "/t/bin/guild");
 export const noWorktrees: Pick<CheckWorktrees, "find"> = { find: async () => ({ kind: "notAWorktree" }) };
 
 export const noUsage: UsageCommand = async () => null;
 
-export const resultsOf = (store: OpenTeam["board"]) => createResults({ store, team: "/t/bin/team", hasReceipts: () => true, newReceipt: () => receiptOfTests, now: () => 5 });
+export const resultsOf = (store: OpenTeam["board"]) => createResults({ store, team: "/t/bin/guild", hasReceipts: () => true, newReceipt: () => receiptOfTests, now: () => 5 });
 
 export const commandOf = (folder: string): string => inShell(commandFileOf(folder));
 

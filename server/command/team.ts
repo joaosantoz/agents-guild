@@ -4,7 +4,7 @@ import { buffer, text } from "node:stream/consumers";
 import { type CommandAction, type CommandAnswer, commandPath, type CommandRequest } from "../../contract/command.ts";
 import { askPermission } from "./permission.ts";
 import { boardUsage } from "./board-words.ts";
-import { team } from "./path.ts";
+import { guild } from "./path.ts";
 import { resultUsage } from "./result-words.ts";
 import { startUsage } from "./start-words.ts";
 import { usageUsage } from "./usage-words.ts";
@@ -25,7 +25,7 @@ class Ending extends Error {
 }
 
 const usages: Readonly<Record<string, string>> = { board: boardUsage, card: `${resultUsage}\n${startUsage}`, usage: usageUsage };
-const usageOf = (command = ""): string => `Here, team is ${team}\n${Object.hasOwn(usages, command) ? (usages[command] ?? usage) : usage}`;
+const usageOf = (command = ""): string => `Here, guild is ${guild}\n${Object.hasOwn(usages, command) ? (usages[command] ?? usage) : usage}`;
 
 async function textFromInput(help: string): Promise<string> {
   if (process.stdin.isTTY) throw new Ending(codes.wrongUse, help);
@@ -46,19 +46,19 @@ async function complete(asked: Asked): Promise<CommandAction> {
 
 const isNotListening = (error: unknown) => error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ECONNREFUSED");
 
-const cardDoubt = `The change may have been saved. To know, run: ${team} board show CARD`;
+const cardDoubt = `The change may have been saved. To know, run: ${guild} board show CARD`;
 
-const epicDoubt = `The change may have been saved. To know, run: ${team} board epics`;
+const epicDoubt = `The change may have been saved. To know, run: ${guild} board epics`;
 
 const doubts: Readonly<Record<CommandAction["kind"], string>> = {
-  message: `The message may have been saved. Before you write it again, run: ${team} message list`,
-  cancel: `The message may have been cancelled. To know, run: ${team} message list`,
+  message: `The message may have been saved. Before you write it again, run: ${guild} message list`,
+  cancel: `The message may have been cancelled. To know, run: ${guild} message list`,
   bots: "Try again.",
   list: "Try again.",
   listCards: "Try again.",
   showCard: "Try again.",
-  createCard: `The card may have been created. Before you create it again, run: ${team} board list --newest`,
-  commentCard: `The comment may have been saved. Before you write it again, run: ${team} board show CARD`,
+  createCard: `The card may have been created. Before you create it again, run: ${guild} board list --newest`,
+  commentCard: `The comment may have been saved. Before you write it again, run: ${guild} board show CARD`,
   editCard: cardDoubt,
   moveCard: cardDoubt,
   orderCard: cardDoubt,
@@ -70,7 +70,7 @@ const doubts: Readonly<Record<CommandAction["kind"], string>> = {
   renameEpic: epicDoubt,
   removeEpic: epicDoubt,
   putInEpic: cardDoubt,
-  startCard: `The card may have been started. Before you start it again, run: ${team} board show CARD`,
+  startCard: `The card may have been started. Before you start it again, run: ${guild} board show CARD`,
   giveResult: "The result may have been saved. It is safe to run the same command again.",
   readUsage: "Try again.",
   listNotes: "Try again.",
@@ -95,7 +95,7 @@ async function ask(socketPath: string, action: CommandAction): Promise<CommandAn
   }
 }
 
-async function run([socketPath = "", _team, ...words]: readonly string[]): Promise<void> {
+async function run([socketPath = "", _guild, ...words]: readonly string[]): Promise<void> {
   if (words.length === 1 && words[0] === "permission") return askPermission(socketPath);
   const asked = actionOf(words);
   if (!asked) throw new Ending(codes.wrongUse, usageOf(words[0]));

@@ -1,11 +1,11 @@
 import type { CommandAnswer, CommandResultKind, ResultAction } from "../../contract/command.ts";
 
 export const resultUsage = `Usage:
-  team card result CARD --run RUN done "WHAT YOU DID"
-  team card result CARD --run RUN not-finished "WHAT IS MISSING, AND WHY"
-  team card result CARD --run RUN needs-user "YOUR QUESTION TO THE USER"
-  team card result CARD --run RUN RESULT < FILE
-  team card result CARD --run RUN done "WHAT YOU DID" --worktree FOLDER
+  guild card result CARD --run RUN done "WHAT YOU DID"
+  guild card result CARD --run RUN not-finished "WHAT IS MISSING, AND WHY"
+  guild card result CARD --run RUN needs-user "YOUR QUESTION TO THE USER"
+  guild card result CARD --run RUN RESULT < FILE
+  guild card result CARD --run RUN done "WHAT YOU DID" --worktree FOLDER
 
 Copy the command from the message of the app that started the card: it has the number of the run.
 --worktree is only for a card whose message shows it.

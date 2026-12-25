@@ -3,7 +3,7 @@ import type { Session } from "./terminals.ts";
 
 export type OffReason = "terminal closed" | "opened too often" | "not opened after a limit" | "conversation not opened" | "conversation not chosen";
 
-// What the app gave to the agent about the command "team" when it opened, beside its instructions.
+// What the app gave to the agent about the command "guild" when it opened, beside its instructions.
 export type ToldCommand = { readonly kind: "given"; readonly text: string } | { readonly kind: "inInstructions" | "ownOption" };
 
 export type BotSession = {

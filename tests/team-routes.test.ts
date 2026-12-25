@@ -84,7 +84,7 @@ test("real hc: a new bot has the command of the team in its AGENTS.md, and the c
   await post("bots", bot("ant"));
   await post("bots", bot("bay", { description: "reads the code" }));
   const instructions = readFileSync(`${folder}/ant/AGENTS.md`, "utf8");
-  assert.ok(instructions.startsWith("# ant\n") && instructions.includes(`'${folder}/team/bin/team' message NAME`));
+  assert.ok(instructions.startsWith("# ant\n") && instructions.includes(`'${folder}/team/bin/guild' message NAME`));
   assert.equal((await post("bots/1/start")).status, 202);
   writeFileSync(`${folder}/ant/go`, "");
   await until(() => existsSync(result));

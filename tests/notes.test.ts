@@ -100,10 +100,10 @@ test("the list gives the rest in parts, with the decisions first, also after a n
   const { run, path, notes } = await place(context);
   writeIn(path, "insert into note (project, text, same_as, author, is_decision, created_ms) with recursive n (i) as (select 1 union all select i + 1 from n where i < 120) select 1, 'x' || i, 'x' || i, 'user', i <= 60, 1 from n");
   const [, first] = await run(ant, "list");
-  assert.match(first, /\n70 more notes\. To see them, run: '.*\/bin\/team' note list --after 11$/);
+  assert.match(first, /\n70 more notes\. To see them, run: '.*\/bin\/guild' note list --after 11$/);
   notes.remove(user, 11, 6);
   const [, second] = await run(ant, "list", "--after", "11");
-  assert.match(second, /\n20 more notes\. To see them, run: '.*\/bin\/team' note list --after 81$/);
+  assert.match(second, /\n20 more notes\. To see them, run: '.*\/bin\/guild' note list --after 81$/);
   const [, third] = await run(ant, "list", "--after", "81");
   assert.doesNotMatch(third, /more/);
   assert.deepEqual([first, second, third].flatMap(numbersIn), [...down(60, 1), ...down(120, 61)]);
@@ -163,7 +163,7 @@ test("a wrong command shows how to use it, and an ended session is refused", asy
   const { run, path } = await place(context);
   for (const words of [[], ["add"], ["add", "a", "b"], ["list", "1"], ["list", "--after"], ["list", "--after", "x"], ["remove"], ["remove", "0"], ["remove", "1", "2"], ["decide", "x"]]) assert.equal(noteActionOf(words), null, words.join(" "));
   const [code, text] = await run(ant, "add");
-  assert.deepEqual([code, text.includes("team note add")], [2, true]);
+  assert.deepEqual([code, text.includes("guild note add")], [2, true]);
   writeIn(path, "update session set ended_ms = 6");
   assert.match((await run(ant, "add", "x"))[1], /works only in the terminal of a bot/);
 });

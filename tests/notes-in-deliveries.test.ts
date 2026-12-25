@@ -47,7 +47,7 @@ test("the notes go once to each bot of the project, before the message, and agai
   assert.ok(turn("g").includes(none));
   assert.equal(turn("h"), directText("h", "hello"));
   Array.from({ length: 60 }, (_, index) => note(`${index} ${"x".repeat(100)}`));
-  assert.ok(turn("i").includes(`run: '${folder}/bin/team' note list --after `));
+  assert.ok(turn("i").includes(`run: '${folder}/bin/guild' note list --after `));
 });
 
 test("a bot that never received a note isn't told that there is none", async (context) => {

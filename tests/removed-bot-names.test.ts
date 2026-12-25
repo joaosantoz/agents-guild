@@ -13,7 +13,7 @@ async function board(context: TestContext, starters = [biscuit]) {
   const page = () => {
     const { board: store, works, boardPage, store: team, waits } = world.team();
     const now = () => world.clock.now;
-    return createBoardPage({ team: "/t/bin/team", store, works, waits: createCardWaits({ board: store, store: waits, onChange: () => undefined, now }), viewOf: () => ({ kind: "notKnown" }), onMessage: () => undefined, identityOf: () => null, command: { path: "/bin", limitMilliseconds: 1 }, pageStore: boardPage, projects: team.projects, botsOf: team.bots, now });
+    return createBoardPage({ team: "/t/bin/guild", store, works, waits: createCardWaits({ board: store, store: waits, onChange: () => undefined, now }), viewOf: () => ({ kind: "notKnown" }), onMessage: () => undefined, identityOf: () => null, command: { path: "/bin", limitMilliseconds: 1 }, pageStore: boardPage, projects: team.projects, botsOf: team.bots, now });
   };
   const open = (number = 1) => page().open(key(number)) ?? assert.fail(`no card ${number}`);
   const presentName = (id: number) => world.team().store.bots(1).find((bot) => bot.id === id)?.name ?? "a removed bot";

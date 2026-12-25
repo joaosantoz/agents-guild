@@ -5,7 +5,7 @@ import { entriesOf, isCommand } from "./conversations.ts";
 
 const longestLooked = 2000;
 const shellTexts = /^\s*<bash-(?:input|stdout|stderr)>/;
-const teamCommand = /(?:^|[\s;&|(])(?:'[^'\n]*\/bin\/team'|"[^"\n]*\/bin\/team"|[^\s'"]*\/bin\/team)\s+(?:message\s+(?!(?:list|cancel)\b)|room\s+write\b)/;
+const guildCommand = /(?:^|[\s;&|(])(?:'[^'\n]*\/bin\/(?:guild|team)'|"[^"\n]*\/bin\/(?:guild|team)"|[^\s'"]*\/bin\/(?:guild|team))\s+(?:message\s+(?!(?:list|cancel)\b)|room\s+write\b)/;
 
 const kinds: ReadonlyMap<string, Doing> = new Map([
   ["Bash", "command"],
@@ -27,7 +27,7 @@ const kinds: ReadonlyMap<string, Doing> = new Map([
 function doingOf(name: unknown, input: unknown): Doing {
   const kind = kinds.get(textOf(name) ?? "") ?? "tool";
   const command = kind === "command" ? (textOf(fieldsOf(input).command) ?? "").slice(0, longestLooked) : "";
-  return teamCommand.test(command) ? "message" : kind;
+  return guildCommand.test(command) ? "message" : kind;
 }
 
 function withCall(turn: TurnRead | null, id: unknown, name: unknown, input: unknown): TurnRead | null {

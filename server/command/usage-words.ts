@@ -1,8 +1,8 @@
 import type { AccountLimit, LimitsOfAgent, PeriodOfBot, UsageAction, UsageAnswer, UsageBot, UsageOfBot, UsagePeriod, UsageTokens } from "../../contract/usage.ts";
 
 export const usageUsage = `Usage:
-  team usage [--json]
-  team usage --from TIME --to TIME [--json]
+  guild usage [--json]
+  guild usage --from TIME --to TIME [--json]
 
 Without a period, it shows the tokens of today, of the last 7 days and of all time, and the limits of the account.
 TIME is in the time zone of the server, a day such as 2026-01-31 or a quarter of an hour such as "2026-01-31 06:15".
