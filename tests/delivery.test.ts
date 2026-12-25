@@ -64,7 +64,7 @@ test("every state answers every event, and a late event never opens a delivery t
     ["cancelled by its author", { kind: "cancelled", by: "author" }, { waiting: "cancelled" }],
     ["doubted", { kind: "sendDoubted" }, { sending: "unconfirmed", sendingAgain: "unconfirmed" }],
     ["sent again", { kind: "sentAgain" }, { unconfirmed: "cancelled" }],
-    ["tried now", { kind: "triedNow" }, { retrying: "arrived" }],
+    ["tried now", { kind: "triedNow" }, { waiting: "waiting", retrying: "arrived" }],
     ["gave up", { kind: "gaveUp" }, { retrying: "failed" }],
     ["room closed", { kind: "roomClosed", because: "roomRemoved" }, { waiting: "cancelled" }],
     ["wait ended", { kind: "waitEnded" }, { waiting: "cancelled" }],

@@ -104,6 +104,35 @@ test("three bots at the limit wait once each and go on 20 s apart", async (conte
   assert.equal(world.terminals.sent.length, 6);
 });
 
+test("after the hour, the answer of one bot doesn't make another skip the three minutes", async (context) => {
+  const { world, until } = await atLimit(context, [1, 2], hour);
+  await advanceTo(world, until + minute);
+  world.tell(1, answer, complete);
+  world.status(1, "done");
+  await world.look(1);
+  await world.advance(30 * second);
+  assert.deepEqual([world.states(), sentTo(world, 2)], [["finished", "arrived"], 1]);
+  await advanceTo(world, until + 3 * minute + second);
+  assert.equal(sentTo(world, 2), 2);
+});
+
+test("the end of a message sent before the limit doesn't prove that the limit is over", async (context) => {
+  const world = await deliveringWorld(context);
+  const until = world.clock.now + hour;
+  world.fromUser("one", 1);
+  world.fromUser("two", 2);
+  await world.look(1, 2);
+  world.receives(2);
+  await world.look(2);
+  await world.advance(minute);
+  await turn(world, 1, limited(until));
+  world.tell(2, answer, complete);
+  world.status(2, "done");
+  await world.look(2);
+  await world.advance(minute);
+  assert.deepEqual([world.states(), sentTo(world, 1), limitOf(world, 1)?.moment], [["arrived", "finished"], 1, "waits"]);
+});
+
 test("a server that starts again during the wait goes on once, three minutes after it came back", async (context) => {
   const { world, until } = await atLimit(context, [1], hour);
   await world.stop();
