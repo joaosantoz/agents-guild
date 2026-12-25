@@ -5,7 +5,7 @@ import { hasStopped } from "./turn-end.ts";
 const lookAgain = 5000;
 const readAgain = 1000;
 const longestUnread = 10_000;
-const answersMenu = /^[\r\d\u001b]$/;
+const canAnswer = (keys: string): boolean => ["\r", "\u001b"].includes(keys) || /^\d$/.test(keys);
 
 export type SeenScreen = "menu" | "unread" | "clear";
 
@@ -55,7 +55,7 @@ export function createOpeningMenus(now: () => number): OpeningMenus {
     nextLook: (bot, terminal) => heldAt(bot, terminal)?.nextLookAtMilliseconds ?? null,
     typed: (terminal, keys) => {
       const found = [...held].find(([bot]) => heldAt(bot, terminal));
-      if (found && answersMenu.test(keys)) held.set(found[0], { ...found[1], isAnswered: true });
+      if (found && canAnswer(keys)) held.set(found[0], { ...found[1], isAnswered: true });
     },
     shown,
     shownIn: (terminals) => (held.size ? terminals.map(shown) : terminals),
