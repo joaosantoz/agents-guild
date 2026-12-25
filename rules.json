@@ -1,0 +1,261 @@
+[
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "if (!isDirect) return \"notProved\";",
+  "new": "",
+  "test": "tests/permissions.test.ts",
+  "name": "only what this page can prove and show has buttons, and the hook of the rest ends at once"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "asked === null || isTooLong",
+  "new": "asked === null",
+  "test": "tests/permissions.test.ts",
+  "name": "only what this page can prove and show has buttons, and the hook of the rest ends at once"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "if (terminalOnly(request)) endHook(request, null);",
+  "new": "",
+  "test": "tests/permissions.test.ts",
+  "name": "only what this page can prove and show has buttons, and the hook of the rest ends at once"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "seen?.about === \"different\" ||",
+  "new": "false ||",
+  "test": "tests/permissions.test.ts",
+  "name": "a question about another command takes the buttons away, and the same one keeps them"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "(seen?.about === \"notSaid\" && isContested)",
+  "new": "false",
+  "test": "tests/permissions.test.ts",
+  "name": "a request that comes while another is open has no buttons when hc doesn't say the command"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "if (seen && terminalOnly(seen)) endHook(seen, null);",
+  "new": "",
+  "test": "tests/permissions.test.ts",
+  "name": "a question about another command takes the buttons away, and the same one keeps them"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "changeOf(terminal) <= requests.passedMilliseconds",
+  "new": "false",
+  "test": "tests/permissions.test.ts",
+  "name": "the question of an answered request isn't of the next one"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "!isAsking(terminal) || changeOf",
+  "new": "changeOf",
+  "test": "tests/permissions.test.ts",
+  "name": "the buttons wait for a question that hc shows in a reading that began after the request"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "if (changeOf(terminal) > request.seen.changedAtMilliseconds) left",
+  "new": "if (changeOf(terminal) !== request.seen.changedAtMilliseconds) left",
+  "test": "tests/permissions.test.ts",
+  "name": "an old list doesn't close a request that a newer reading showed"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "if (open.input !== input) return { kind: \"anotherInput\" };",
+  "new": "",
+  "test": "tests/permissions.test.ts",
+  "name": "another request, another input or another bot gets no answer"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "if (requests?.answered?.request === id)",
+  "new": "if (false)",
+  "test": "tests/permissions.test.ts",
+  "name": "a command is shown whole, and a yes or a no reaches its hook once"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "if (terminalOnly(open)) return { kind: \"closed\" };",
+  "new": "",
+  "test": "tests/permissions.test.ts",
+  "name": "only what this page can prove and show has buttons, and the hook of the rest ends at once"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "open?.id !== id || !open.seen || sessions",
+  "new": "!open?.seen || sessions",
+  "test": "tests/permissions.test.ts",
+  "name": "another request, another input or another bot gets no answer"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "if (session?.id !== request.session) {",
+  "new": "if (false) {",
+  "test": "tests/permissions.test.ts",
+  "name": "the end of the session closes its request without a decision"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "hook.reply ? \"answeredInTerminal\" : \"deniedOrStoppedInTerminal\"",
+  "new": "\"answeredInTerminal\"",
+  "test": "tests/permissions.test.ts",
+  "name": "a yes in the terminal, a no and a hook that ended before are told apart, and none is an answer"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "now() - hook.endedAtMilliseconds < endedJustNow",
+  "new": "true",
+  "test": "tests/permissions.test.ts",
+  "name": "when the wait ends, the question stays in the terminal, and nobody says how it closed"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "!requests.open?.seen) bots.set",
+  "new": "false) bots.set",
+  "test": "tests/permissions.test.ts",
+  "name": "a hook that ends before hc shows its question leaves nothing"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "after(readsAgainAfter, () =>",
+  "new": "void (() =>",
+  "test": "tests/permissions.test.ts",
+  "name": "a reading that fails is tried again, and shows no buttons until then"
+ },
+ {
+  "file": "server/adapters/claude/permission.ts",
+  "old": "if (agent !== undefined || agentType !== undefined) return other(\"subagent\");",
+  "new": "",
+  "test": "tests/permissions.test.ts",
+  "name": "only what this page can prove and show has buttons, and the hook of the rest ends at once"
+ },
+ {
+  "file": "server/adapters/claude/permission.ts",
+  "old": "if (name !== \"Bash\") return other(\"notACommand\");",
+  "new": "",
+  "test": "tests/permissions.test.ts",
+  "name": "only what this page can prove and show has buttons, and the hook of the rest ends at once"
+ },
+ {
+  "file": "server/adapters/claude/permission.ts",
+  "old": "!knownFields.includes(field)",
+  "new": "false",
+  "test": "tests/permissions.test.ts",
+  "name": "only what this page can prove and show has buttons, and the hook of the rest ends at once"
+ },
+ {
+  "file": "server/adapters/claude/permission.ts",
+  "old": "if (hasOwnSettings(command)) return \"ownSettings\";",
+  "new": "",
+  "test": "tests/permissions.test.ts",
+  "name": "the page knows where each bot asks"
+ },
+ {
+  "file": "server/adapters/claude/agent.ts",
+  "old": "hook === null || hasOwnSettings(command)",
+  "new": "hook === null",
+  "test": "tests/permissions.test.ts",
+  "name": "the hook is only in the two commands that open a bot, and never beside the settings of the user"
+ },
+ {
+  "file": "server/core/team/callers.ts",
+  "old": "line[1] === program",
+  "new": "true",
+  "test": "tests/permissions.test.ts",
+  "name": "only a process that the program of the terminal started itself is direct"
+ },
+ {
+  "file": "server/command/permission.ts",
+  "old": "(decision === \"allow\" || decision === \"deny\")",
+  "new": "decision",
+  "test": "tests/permission-hook.test.ts",
+  "name": "an answer that the hook doesn't know is no decision"
+ },
+ {
+  "file": "server/command/permission.ts",
+  "old": "response.statusCode === 200 &&",
+  "new": "",
+  "test": "tests/permission-hook.test.ts",
+  "name": "an answer that the hook doesn't know is no decision"
+ },
+ {
+  "file": "server/http/command.ts",
+  "old": "response.once(\"close\", hangUp);",
+  "new": "",
+  "test": "tests/permission-hook.test.ts",
+  "name": "the server knows when a hook ends before its answer"
+ },
+ {
+  "file": "server/http/permissions.ts",
+  "old": "decision === \"allow\" || decision === \"deny\" ?",
+  "new": "typeof decision === \"string\" ?",
+  "test": "tests/permission-hook.test.ts",
+  "name": "the routes give the text only of an open request, and answer with the same text"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "questions.set(key, { kind: \"expected\" });",
+  "new": "",
+  "test": "tests/permissions.test.ts",
+  "name": "a question that can still come from an earlier request takes the buttons away, until hc shows one and leaves it"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "listed().forEach(({ session }) => questions.set(keyOf(session), { kind: \"expected\" }));",
+  "new": "",
+  "test": "tests/permissions.test.ts",
+  "name": "a question that can still come from an earlier request takes the buttons away, until hc shows one and leaves it"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "questions.get(key)?.kind !== \"gone\" && !before",
+  "new": "false && !before",
+  "test": "tests/permissions.test.ts",
+  "name": "a question that can still come from an earlier request takes the buttons away, until hc shows one and leaves it"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "questions.get(key)?.kind !== \"gone\" &&",
+  "new": "questions.get(key)?.kind === \"expected\" &&",
+  "test": "tests/permissions.test.ts",
+  "name": "after a start, a question from before takes the buttons away until hc leaves it"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "|| sessions.bot(bot)?.session?.id !== open.session",
+  "new": "",
+  "test": "tests/permissions.test.ts",
+  "name": "another session gets no answer, also before the terminals change, and its request ends the old one"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "if (old?.open && old.session !== caller.session) endHook(old.open, null);",
+  "new": "",
+  "test": "tests/permissions.test.ts",
+  "name": "another session gets no answer, also before the terminals change, and its request ends the old one"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "isWanted && terminal && isSameTerminal(terminal, session.terminal)",
+  "new": "isWanted && terminal",
+  "test": "tests/permissions.test.ts",
+  "name": "a reading of another terminal shows nothing"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "if (readings.has(id)) return void readings.set(id, \"again\");",
+  "new": "",
+  "test": "tests/permissions.test.ts",
+  "name": "many changes during a failure don't start many readings"
+ },
+ {
+  "file": "server/core/team/permissions.ts",
+  "old": "const endedJustNow = 1000;",
+  "new": "const endedJustNow = 1001;",
+  "test": "tests/permissions.test.ts",
+  "name": "when the wait ends, the question stays in the terminal, and nobody says how it closed"
+ }
+]

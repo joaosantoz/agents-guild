@@ -4,9 +4,10 @@ import type { Processes } from "../ports/processes.ts";
 import type { RoomStore } from "../ports/rooms.ts";
 import type { SessionStore } from "../ports/sessions.ts";
 import type { BotMessage, Store } from "../ports/store.ts";
-import type { Session, Terminals } from "../ports/terminals.ts";
+import type { Terminals } from "../ports/terminals.ts";
 import { type BoardAction, type BoardAnswer, createBoardCommand } from "./board-command.ts";
 import { createBoard } from "./board.ts";
+import { createCallers } from "./callers.ts";
 import type { CheckWorktrees } from "./check-worktrees.ts";
 import { createResultCommand, type ResultAction, type ResultAnswer } from "./result-command.ts";
 import type { createResults } from "./run-results.ts";
@@ -63,19 +64,7 @@ export function createTeamCommand({ store, sessions, terminals, processes, board
   const onNotes = createNoteCommand(notes, now, team);
   const inRooms = createRoomCommand(rooms, now, team);
 
-  async function programOf({ address, createdAtMilliseconds }: Session): Promise<number | null> {
-    const terminal = address.machine === null ? await terminals.read(address) : null;
-    const isTheSame = terminal?.isLive && terminal.session.createdAtMilliseconds === createdAtMilliseconds;
-    return isTheSame ? terminal.processId : null;
-  }
-
-  async function sessionOf(process: number): Promise<number | null> {
-    const open = sessions.bots().flatMap((bot) => sessions.bot(bot)?.session ?? []);
-    const programs = await Promise.all(open.map(async ({ id, terminal }) => ({ id, program: terminal && (await programOf(terminal)) })));
-    const line = await processes.parents(process);
-    const program = line.find((parent) => programs.some((candidate) => candidate.program === parent));
-    return programs.find((candidate) => program !== undefined && candidate.program === program)?.id ?? null;
-  }
+  const callerOf = createCallers({ sessions, terminals, processes });
 
   function withReasons(message: number, deliveries: BotMessage["deliveries"]): BotMessage["deliveries"] {
     const reasons = deliveries.some(({ state }) => state === "waiting") ? queue?.whyWaits(message) : undefined;
@@ -115,8 +104,8 @@ export function createTeamCommand({ store, sessions, terminals, processes, board
   }
 
   return async (process, action) => {
-    const caller = await sessionOf(process).then(
-      (session) => ({ session }),
+    const caller = await callerOf(process).then(
+      (found) => ({ session: found?.session ?? null }),
       () => null,
     );
     if (!caller) return unknownCaller;

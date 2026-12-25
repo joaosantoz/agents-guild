@@ -8,6 +8,8 @@ import { boardActionOf } from "./board-command.ts";
 import { resultActionOf } from "./result-command.ts";
 import { noteActionOf } from "./note-command.ts";
 import { roomActionOf } from "./room-command.ts";
+import type { Permissions } from "../core/team/permissions.ts";
+import { longestHookRequest, type PermissionHookAnswer, type PermissionHookRequest, permissionPath } from "../../contract/permission.ts";
 import type { TeamCommand } from "../core/team/command.ts";
 import { commandFileOf, inShell } from "../core/team/command-file.ts";
 
@@ -17,6 +19,7 @@ export type CommandSocketOptions = {
   readonly folder: string;
   readonly client: string;
   readonly command: TeamCommand;
+  readonly permissions?: Pick<Permissions, "ask"> | null;
   readonly log: (text: string) => void;
 };
 
@@ -25,7 +28,7 @@ export type CommandSocket = {
 };
 
 const longestPath = 103;
-const longestRequest = 1024 * 1024;
+const longestRequest = longestHookRequest;
 
 export function socketPathOf(folder: string): string {
   const path = join(folder, "team.sock");
@@ -87,17 +90,35 @@ function requestOf(text: string): CommandRequest | null {
   return isId(process) && action ? { process, action } : null;
 }
 
-function write(response: ServerResponse, status: number, answer?: CommandAnswer): void {
+function hookRequestOf(text: string): PermissionHookRequest | null {
+  const { process, input } = fieldsOf(JSON.parse(text));
+  return isId(process) && (typeof input === "string" || input === null) ? { process, input } : null;
+}
+
+function write(response: ServerResponse, status: number, answer?: CommandAnswer | PermissionHookAnswer): void {
   response.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
   response.end(answer && JSON.stringify(answer));
 }
 
-export async function openCommandSocket({ folder, client, command, log }: CommandSocketOptions): Promise<CommandSocket> {
+export async function openCommandSocket({ folder, client, command, permissions = null, log }: CommandSocketOptions): Promise<CommandSocket> {
   const path = socketPathOf(folder);
   removeOldSocket(path);
   writeCommandFile(folder, client);
 
+  // The answer goes only to this connection. Nothing on this socket lists, reads or answers a request.
+  async function askPermission(asked: PermissionHookRequest, response: ServerResponse): Promise<void> {
+    if (!permissions) return write(response, 200, { decision: null });
+    const hangUp = permissions.ask(asked.process, asked.input, (decision) => write(response, 200, { decision }));
+    response.once("close", hangUp);
+    log("team permission");
+  }
+
   async function answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    if (request.method === "POST" && request.url === permissionPath) {
+      const body = await bodyOf(request);
+      const asked = body === null ? null : hookRequestOf(body);
+      return asked ? askPermission(asked, response) : write(response, 400);
+    }
     if (request.method !== "POST" || request.url !== commandPath) return write(response, 404);
     const body = await bodyOf(request);
     if (body === null) return write(response, 200, { kind: "refused", reason: "The text is too long. Write the content in a file and send its path." });

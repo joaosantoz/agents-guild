@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { createClaude } from "./adapters/claude/agent.ts";
 import { createClaudeBackground } from "./adapters/claude/background.ts";
 import { createClaudeModels } from "./adapters/claude/models.ts";
+import { createClaudePermissions } from "./adapters/claude/permission.ts";
 import { createClaudeRest } from "./adapters/claude/rest.ts";
 import { createClaudeConversations } from "./adapters/claude/conversations.ts";
 import { createMachines } from "./adapters/coder/machines.ts";
@@ -56,6 +57,9 @@ import { userRules } from "./core/team/user-calls.ts";
 import { createWake, type Wake } from "./core/team/wake.ts";
 import { createTeamQueue, type TeamQueue } from "./core/team/team-queue.ts";
 import { acceptsTasksAt, followWorkspaces } from "./core/workspaces/live.ts";
+import { createCallers } from "./core/team/callers.ts";
+import { createPermissions, type Permissions } from "./core/team/permissions.ts";
+import { permissionRoutes } from "./http/permissions.ts";
 import { commandFileOf, inShell } from "./core/team/command-file.ts";
 import { CommandSocketError, openCommandSocket, socketPathOf } from "./http/command.ts";
 import { conversationRoute } from "./http/conversation.ts";
@@ -100,6 +104,7 @@ type TeamParts = {
   readonly folder: string;
   readonly team: OpenTeam;
   readonly teamCommand: string;
+  readonly permissionReaders: Parameters<typeof createPermissions>[0]["readers"];
   readonly checkRunner: ReturnType<typeof createCheckRunner>;
   readonly checkWorktrees: CheckWorktrees;
   readonly terminals: ReturnType<typeof createTerminals>;
@@ -111,7 +116,7 @@ type TeamParts = {
   readonly onChange: () => void;
 };
 export type Development = { readonly token: string; readonly onListening: (port: number) => void };
-type RunningTeam = { readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
+type RunningTeam = { readonly permissions: Permissions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
 
 const teamKind = "claude";
 const adapters = new Map<string, (command: readonly string[]) => Agent>([
@@ -184,19 +189,22 @@ function textOf(notice: CopyNotice): string {
   return `No old copy of the team was deleted, because ${problem.file} ${problems[problem.kind]}.`;
 }
 
-function programsOf(configured: readonly ConfiguredAgent[]): Programs {
+function programsOf(configured: readonly ConfiguredAgent[], hook: string | null): Programs {
   const conversations = createClaudeConversations(homedir());
   const background = createClaudeBackground(homedir());
   const rest = createClaudeRest(homedir());
-  return new Map(configured.filter(({ kind }) => kind === teamKind).map(({ entry, command }) => [entry, { agent: createClaude(command), conversations, background, rest, models: createClaudeModels(command, process.env) }]));
+  return new Map(configured.filter(({ kind }) => kind === teamKind).map(({ entry, command }) => [entry, { agent: createClaude(command, hook), conversations, background, rest, models: createClaudeModels(command, process.env) }]));
 }
+
+const permissionReadersOf = (configured: readonly ConfiguredAgent[], hook: string | null): TeamParts["permissionReaders"] =>
+  new Map(hook === null ? [] : configured.filter(({ kind }) => kind === teamKind).map(({ entry, command }) => [entry, createClaudePermissions(command, hook)]));
 
 function usageSourcesOf(configured: readonly ConfiguredAgent[]): Parameters<typeof createUsageReader>[0]["sources"] {
   const source = { files: createClaudeUsage(homedir()), readLimits: createClaudeLimits(homedir()) };
   return new Map(configured.filter(({ kind }) => kind === teamKind).map(({ entry }) => [entry, source]));
 }
 
-function createTeam({ folder, team, teamCommand, checkRunner, checkWorktrees, terminals, agents, programs, live, messages, isConnected, onChange: tellPage }: TeamParts): RunningTeam {
+function createTeam({ folder, team, teamCommand, permissionReaders, checkRunner, checkWorktrees, terminals, agents, programs, live, messages, isConnected, onChange: tellPage }: TeamParts): RunningTeam {
   const folders = createFolders();
   const said = createSaid({ store: team.said, sentWith: team.queue.sentWith });
   const background = followBackground({ store: team.background, programs, said, working: () => workingSessions(live(), team.id), now: Date.now, after, onChange: tellPage, onRest: (bot) => {
@@ -234,14 +242,27 @@ function createTeam({ folder, team, teamCommand, checkRunner, checkWorktrees, te
   const queue = createTeamQueue({ sight, sessions: team.sessions, queue: team.queue, delivering, terminals: live, release: messages.release, onChange, now: Date.now, newRun: () => randomBytes(4).toString("hex"), after });
   const models = createModelChanges({ models: team.models, sessions: team.sessions, live: sessions, programs, background, terminals, listed: live, boxOf: messages.boxOf, now: Date.now, after, onChange, onSettled: delivering.look, onError: (bot, error) => writeLog(`The change of model of the bot ${bot} tries again: ${problemOf(error)}`) });
   const checkRuns = createCheckRuns({ store: team.board, runner: checkRunner, team: teamCommand, worktrees: checkWorktrees, now: Date.now, after, onChange: () => queue.changed(), onError: (error) => writeLog(`A Check of a card had a problem: ${problemOf(error)}`) });
+  const permissions = createPermissions({
+    readers: permissionReaders,
+    callerOf: createCallers({ sessions: team.sessions, terminals, processes: createProcesses() }),
+    sessions: team.sessions,
+    terminals,
+    listed: live,
+    newRequest: randomUUID,
+    now: Date.now,
+    after,
+    onChange: tellPage,
+    onError: (error) => writeLog(`A request for a permission wasn't read: ${codeOf(error) ?? "unknown error"}`),
+  });
   return {
+    permissions,
     rooms,
     wake,
     checkRuns,
     background,
     models,
     enterProof: createEnterProof({ sessions: team.sessions, background, now: Date.now, after }),
-    live: createLiveTeam({ background, said, models, store: team.store, sessionStore: team.sessions, sessions, create, terminals: live, onChange, onBot: delivering.look, after }), delivering, queue,
+    live: createLiveTeam({ background, said, models, permissions, store: team.store, sessionStore: team.sessions, sessions, create, terminals: live, onChange, onBot: delivering.look, after }), delivering, queue,
     laterTexts: followLaterTexts({ store: team.laterTexts, sessions: team.sessions, programs, background, terminals: live, isConnected, now: Date.now, after, onSettled: queue.changed, onError: (bot, error) => writeLog(`The later texts of the bot ${bot} weren't read: ${problemOf(error)}`) }),
     results: followResults({ store: team.board, sessions: team.sessions, programs, background, terminals: live, isConnected, now: Date.now, after, onSettled: () => {
       queue.changed();
@@ -288,7 +309,6 @@ async function start(path: string, development: Development | null): Promise<voi
     newName: () => `task-${randomBytes(4).toString("hex")}`,
   });
   const options = { runsOnThisComputer: configuration.coder === null, repositories: repositories.map(({ name, defaultBase }) => ({ name, defaultBase })), agents: taskAgents.map(({ name }) => name) };
-  const programs = programsOf(configured);
   const checkRunner = createCheckRunner({ environment: process.env });
   const checkWorktrees = team && configuration.team && createCheckWorktrees({
     links: createRepositoryLinks({ environment: environmentOf(process.env) }),
@@ -298,7 +318,9 @@ async function start(path: string, development: Development | null): Promise<voi
     onError: (error) => writeLog(`Git couldn't confirm the worktree of a Check: ${codeOf(error) ?? "unknown error"}`),
   });
   const teamCommand = configuration.team ? inShell(commandFileOf(configuration.team.folder)) : "";
-  const runningTeam = configuration.team && team && checkWorktrees && createTeam({ checkRunner, checkWorktrees, folder: configuration.team.folder, team, teamCommand, terminals, agents, programs, live: () => listedTerminals(), messages, isConnected: () => isConnected(), onChange: source.changed });
+  const hook = configuration.team?.answersPermissions ? `${teamCommand} permission` : null;
+  const programs = programsOf(configured, hook);
+  const runningTeam = configuration.team && team && checkWorktrees && createTeam({ permissionReaders: permissionReadersOf(configured, hook), checkRunner, checkWorktrees, folder: configuration.team.folder, team, teamCommand, terminals, agents, programs, live: () => listedTerminals(), messages, isConnected: () => isConnected(), onChange: source.changed });
   const restores = team && runningTeam && createTeamRestores({ store: team.restores, onChange: runningTeam.queue.changed, now: Date.now });
   const inbox = team && runningTeam && createInbox({ store: team.inbox, onChange: runningTeam.queue.changed, now: Date.now });
   const user = configuration.team?.user ?? null;
@@ -339,6 +361,7 @@ async function start(path: string, development: Development | null): Promise<voi
       folder: configuration.team.folder,
       client: fileURLToPath(new URL("command/team.ts", import.meta.url)),
       command: createTeamCommand({ team: teamCommand, store: team.store, sessions: team.sessions, terminals, processes: createProcesses(), board, notes, rooms, worktrees: checkWorktrees, results: createResults({ store: board, team: teamCommand, hasReceipts: (agent) => programs.get(agent)?.conversations?.findReceipt !== undefined, newReceipt: () => randomBytes(16).toString("hex"), now: Date.now }), now: Date.now, ...(runningTeam && { queue: { whyWaits: runningTeam.queue.whyWaits, changed: () => teamMessageSaved() } }) }),
+      permissions: runningTeam ? runningTeam.permissions : null,
       log: writeLog,
     }).catch((error: unknown) => {
       throw startErrorOf(error);
@@ -347,7 +370,7 @@ async function start(path: string, development: Development | null): Promise<voi
     port: development ? 0 : configuration.port,
     access,
     page,
-    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? [...teamRoutes(runningTeam.live, runningTeam.queue), ...modelRoutes(runningTeam.models)] : []), ...(restores ? restoreRoutes(restores) : []), ...(inbox ? inboxRoutes(inbox) : []), ...(checks && runningTeam ? checkRoutes(checks, runningTeam.checkRuns) : []), ...(waits ? waitRoutes(waits) : []), ...(boardPage ? boardRoutes(boardPage) : []), ...(notesPage ? noteRoutes(notesPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : []), ...(search ? searchRoutes(search) : []), ...(usage ? [usageRoute(usage)] : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
+    routes: [...taskRoutes(tasks, options), ...messageRoutes(messages), ...changesRoutes(createChanges({ terminals, worktrees: createWorktrees(terminals) })), ...(configuration.coder ? workspaceRoutes(() => liveWorkspaces) : []), ...(runningTeam ? [...teamRoutes(runningTeam.live, runningTeam.queue), ...modelRoutes(runningTeam.models), ...permissionRoutes(runningTeam.permissions)] : []), ...(restores ? restoreRoutes(restores) : []), ...(inbox ? inboxRoutes(inbox) : []), ...(checks && runningTeam ? checkRoutes(checks, runningTeam.checkRuns) : []), ...(waits ? waitRoutes(waits) : []), ...(boardPage ? boardRoutes(boardPage) : []), ...(notesPage ? noteRoutes(notesPage) : []), ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, programs }))] : []), ...(search ? searchRoutes(search) : []), ...(usage ? [usageRoute(usage)] : []), ...(rooms && roomsPage ? roomRoutes(createRoomMessages(rooms, Date.now), roomsPage) : [])],
     sockets: [source.route, attached.route],
     log: ({ method, route, status }) => writeLog(`${method} ${route} ${status}`),
   }).catch((error: unknown) => {
@@ -357,6 +380,7 @@ async function start(path: string, development: Development | null): Promise<voi
   const terminalsChanged = () => {
     messages.terminalsChanged();
     runningTeam?.background.terminalsChanged();
+    runningTeam?.permissions.terminalsChanged();
     source.changed();
     logged("The queue couldn't look at the terminals", () => runningTeam?.queue.terminalsChanged(), undefined);
     runningTeam?.rooms.ask();
