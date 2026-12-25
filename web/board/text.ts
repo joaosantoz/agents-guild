@@ -44,6 +44,7 @@ export const changeAnchor = (source: CardChangeView["source"], id: number): stri
 function runText({ value, reason, author, runBot = 0 }: CardChangeView, botName: Names): string {
   const bot = botName(runBot);
   if (value === "failed") return `The run of ${bot} failed`;
+  if (value === "not finished" && author.kind === "app") return `The run of ${bot} ended without a result`;
   if (value !== "cancelled" && value !== "interrupted") return `${bot} gave a result: ${value}`;
   if (author.kind !== "user") return `The run of ${bot} was ${value}`;
   return reason === closedQuestion ? `You closed the question of ${bot}` : "You cancelled the run";

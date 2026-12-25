@@ -31,7 +31,7 @@ export function effectOf({ kind, text }: RunResult, view: CardView | null): Resu
 }
 
 export function decideAnswer({ run, question, hasNewResult, key, presenceOf }: AnswerView, { question: asked, text }: Pick<AnswerRequest, "question" | "text">): AnswerToSend | AnswerRefusal {
-  if (!run.needsUser || question?.id !== asked) return { kind: "questionClosed" };
+  if (!run.needsUser || question.number !== asked) return { kind: "questionClosed" };
   if (hasNewResult) return { kind: "resultWaits" };
   const problem = problemWithBot(run.bot, { presenceOf }) ?? problemWithLongText("answer", text);
   return problem ?? { kind: "send", text: answerText({ key, run: run.id, question: question.text, answer: withPlainLines(text) }) };

@@ -5,12 +5,13 @@ export const runReasons = {
   questionClosed: "question closed by the user",
   botRemoved: "bot removed",
   restored: "restored from a copy",
+  withoutResult: "ended without a result",
 } as const;
 
 export type OpenRun = { readonly id: number; readonly needsUser: boolean; readonly isWaiting: boolean; readonly canCancel: boolean };
 
 export type RunEnd =
-  | { readonly state: "failed" | "interrupted" | "cancelled"; readonly reason: string; readonly by: "user" | "app" }
+  | { readonly state: "failed" | "interrupted" | "cancelled" | "not finished"; readonly reason: string; readonly by: "user" | "app" }
   | { readonly state: "done" | "not finished"; readonly text: string; readonly by: "bot" };
 
 export const runCancelledByUser: RunEnd = { state: "cancelled", reason: runReasons.cancelledByUser, by: "user" };

@@ -627,7 +627,7 @@ Two bots that call each other have to stop, so every message of a bot has a dept
 
 - **A direct message carries the depth too.** Without it, two bots that alternate a room and direct messages would begin the count again each time. The depth never stops a direct message. The limits of the pair do.
 - **When the app doesn't know what began the turn, the message calls nobody.** A guess could begin the count again. The message is in the room, and the user can make its calls.
-- **The messages of a run count as 0, also the ones that the app sends by itself.** This is safe only because each start of a card has a small and fixed number of them. Something that could repeat them without the user would need to carry the depth.
+- **The messages of a run count as 0, also the ones that the app sends by itself.** This is safe only because each start of a card, and each answer of the user to a run, has a small and fixed number of them. Something that could repeat them without the user would need to carry the depth.
 - "Send again" copies the depth of the message.
 - Direct messages of bots saved before this rule have the depth 3, because their chain wasn't saved.
 
@@ -1018,6 +1018,7 @@ A run is `open` or `needs user` until it ends as `done`, `not finished`, `failed
 | A bot moves the card, or anybody changes its bot | refused, and the answer to the page says if the run can still be cancelled |
 | The user removes the bot | it ends as `interrupted` |
 | The bot gives [a result](#the-result-of-a-run) | it ends as `done` or `not finished`, or becomes `needs user` |
+| Its turn [ends without a result](#a-bot-that-ends-without-a-result) | the app reminds the bot once, and then asks the user |
 | Its turn fails for good, or is interrupted | it ends as `failed` or `interrupted`, with the reason of the delivery |
 | The user cancels its message in the queue of the bot, waiting or in doubt | it is cancelled, and the card stays in Doing |
 | A copy of the database is put back | it is cancelled with its messages, and the notice of the restore counts it |
@@ -1082,7 +1083,19 @@ A card that the user fixed in its place during the run stays there after `done`,
 - **The answer to the message is saved before the result.** If the bot also calls the user by name in that answer, the Inbox shows only the line of the run. A call in [a later text](#how-a-later-text-enters-the-room) keeps its own line.
 - **Droid and Devin don't show receipts yet.** Their result counts when the message that was open at the time finishes, and is refused if none was open. Nobody has tested this with either of them.
 
-The user answers `needs user` with the number of the question, so an answer written for an earlier question is refused. It is also refused while a newer result waits for the end of its turn, because that result may end the run and the answer would be lost. The bot receives the question, the answer and the commands of the result, and the run is `open` again. An ordinary message to the bot or a comment on the card doesn't answer the question. A result that the bot gives in the turn of an ordinary message counts, because it names the run.
+The user answers `needs user` with the number of the question, which is the version of the run and changes each time it asks. An answer written for an earlier question is refused. It is also refused while a newer result waits for the end of its turn, because that result may end the run and the answer would be lost. The bot receives the question, the answer and the commands of the result, and the run is `open` again. An ordinary message to the bot or a comment on the card doesn't answer the question. A result that the bot gives in the turn of an ordinary message counts, because it names the run.
+
+### A bot that ends without a result
+
+When the turn of the last message of an open run ends well and no result waits, the server sends the bot one reminder with the commands of the result. If that turn also ends without a result, after the same waits, the run becomes `needs user`, and its line in the Inbox says that the bot ended twice without one. The run is still open, so a late result counts.
+
+`core/team/reminders.ts` looks every 5 s. It waits until the bot has been stopped for 20 s, because the end of a work can begin another turn. It also waits for the work in the background that started after the last message of the run was first sent. A server left running never ends, so this wait has a limit of one hour from the end of the turn. When the server doesn't know which works are running, only the 20 s count.
+
+- If the card left Doing or was removed during the turn, nobody is reminded or asked. The run ends as `not finished`, with the app as its author. If the user takes the card out while the reminder is still in the queue, the run is cancelled with it, as with [any message that waits](#runs).
+- An ordinary message isn't a reminder, so the end of its turn doesn't ask the user.
+- After the user answers, the bot can get one more reminder.
+- A reminder that still waits in the queue is cancelled if the bot asks the user something.
+- After a start, the server waits 30 s before the first look. If the session of the turn has ended, the reminder goes without the other waits, and the queue keeps it until the bot is on.
 
 ### The order of the history
 
@@ -1187,7 +1200,7 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 | Line | Appears when | Leaves when |
 | --- | --- | --- |
 | `asks` | a bot called the user by name. Several calls of one bot in one place are one line, with the last paragraph | the question closes |
-| `needsUser` | a bot gave the result [`needs user`](#the-result-of-a-run). Each run has its own line | the user answers, or the run ends |
+| `needsUser` | a bot gave the result [`needs user`](#the-result-of-a-run), or [ended twice without a result](#a-bot-that-ends-without-a-result). Each run has its own line | the user answers, or the run ends |
 | `question` | the terminal of a bot has a question open | it is answered |
 | `off` | the server turned the bot off | the bot is turned on or removed |
 | `oldTerminal` | a terminal of the bot from before a restored copy is still open | that terminal closes |
@@ -1420,6 +1433,7 @@ erDiagram
     text request "of the page, unique"
     int quoted FK "the message it replies to"
     int run FK "of the messages of a run"
+    text run_part "card, answer, reminder or check"
   }
   DELIVERY {
     int id PK
@@ -1541,6 +1555,7 @@ erDiagram
     int after_change FK
     int step
     int question FK "the result that the user has to answer"
+    int asked_ms "since when the run needs the user"
   }
   CARD_RESULT {
     int id PK
