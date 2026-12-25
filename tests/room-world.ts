@@ -33,9 +33,9 @@ export async function world(context: TestContext) {
   team.rooms.createRoom({ project: 1, name: "plans", members: [1, 2, 3] }, 1);
   let marks = 0;
   const change = (delivery: number, event: DeliveryEvent) => team.queue.change(delivery, (saved, now) => afterEvent(saved, event, now), clock.now);
-  const claim = (bot: number) => {
+  const claim = (bot: number, session = bot) => {
     const mark = `m${(marks += 1)}`;
-    const letter = team.queue.claim(bot, (line) => chooseDelivery(line, { session: bot, isReady: true, hasTypedText: false, terminal: null, status: "idle" }, mark, clock.now), clock.now);
+    const letter = team.queue.claim(bot, (line) => chooseDelivery(line, { session, isReady: true, hasTypedText: false, terminal: null, status: "idle" }, mark, clock.now), clock.now);
     if (!letter) return null;
     const { id, room } = letter.delivery;
     return {

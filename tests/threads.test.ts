@@ -87,9 +87,9 @@ test("the first message goes whole once in a session, and then only its beginnin
   const first = ask(long);
   receive(1).end("PASS");
   const number = first.kind === "saved" ? first.message : assert.fail(first.kind);
-  const sendTo = (text: string) => {
+  const sendTo = (text: string, session = 2) => {
     reply(text, number);
-    return claim(2) ?? assert.fail();
+    return claim(2, session) ?? assert.fail();
   };
   const refused = sendTo("@biscuit one");
   assert.ok(wholeIn(refused.text));
@@ -104,7 +104,21 @@ test("the first message goes whole once in a session, and then only its beginnin
   third.arrive();
   third.end("PASS");
   assert.equal(team().sessions.saveConversation(2, "after a clear", clock.now + 1), "saved");
-  assert.ok(wholeIn(sendTo("@biscuit three").text));
+  const fourth = sendTo("@biscuit three");
+  assert.ok(wholeIn(fourth.text));
+  fourth.arrive();
+  fourth.end("PASS");
+  team().sessions.end(2, clock.now, null);
+  assert.ok(wholeIn(sendTo("@biscuit four", team().sessions.begin(2, "after a clear", clock.now)).text));
+});
+
+test("an answer that is too long says in the thread which room refused it", async (context) => {
+  const { reply, receive, path } = await threads(context);
+  reply("@biscuit why?");
+  receive(2).end("x".repeat(200_000));
+  const [text, first] = rowsIn(path, "select text, room.first_message from message join room on room.id = message.room where author = 'app'").flat();
+  assert.match(String(text), /^biscuit answered in the room "plans", but/);
+  assert.equal(first, 2);
 });
 
 test("a first message that the conversation lost goes whole again", async (context) => {
