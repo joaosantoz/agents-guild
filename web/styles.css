@@ -1844,6 +1844,11 @@ dialog.opened {
   margin-bottom: 6px;
 }
 
+/* The fieldset is already pale, so what is inside doesn't pale again. */
+.notes fieldset:disabled :disabled {
+  opacity: 1;
+}
+
 .notes .newNote {
   padding: 6px;
   border-radius: 20px;
