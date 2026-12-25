@@ -1,3 +1,5 @@
+import { longestText } from "../text.ts";
+
 export type FileProblem = { readonly place: string; readonly problem: string };
 export type FileProblems = { readonly add: (place: string, problem: string) => void; readonly found: () => { readonly problems: readonly FileProblem[]; readonly total: number } };
 
@@ -56,6 +58,8 @@ export const numberFrom = (least: number, most: number): Reader<number> => (valu
 
 export const textWith = (problemWith: (text: string) => string | null): Reader<string> => (value, place, problems) => {
   if (typeof value !== "string") return void problems.add(place, "isn't a text");
+  // No text of the format can be longer, and the rules of each one would copy it letter by letter.
+  if (value.length > longestText) return void problems.add(place, `has more than ${longestText} characters`);
   const problem = value.isWellFormed() ? problemWith(value) : "has half of a character";
   return problem === null ? value : void problems.add(place, problem);
 };

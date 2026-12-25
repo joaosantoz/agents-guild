@@ -21,7 +21,7 @@ export type TeamFileRead = { readonly kind: "read"; readonly file: TeamFile } | 
 export const longestLine = 100;
 const longestPath = 4096;
 const largestNumber = 999_999_999_999_999;
-const strings = /"[^"\\]*(?:\\.[^"\\]*)*"\s*(:?)/g;
+const [quote, backslash, colon] = [0x22, 0x5c, 0x3a];
 
 const lineUpTo = (longest: number): Reader<string> =>
   textWith((text) => {
@@ -183,12 +183,21 @@ function fieldsIn(root: unknown): number {
   return count;
 }
 
-// JSON.parse keeps only the last of two fields with the same name, so the other one would be lost in silence.
-function hasFieldTwice(text: string, value: unknown): boolean {
-  let written = 0;
-  for (const [, colon] of text.matchAll(strings)) if (colon) written += 1;
-  return written !== fieldsIn(value);
+// The text is a valid JSON, so a colon outside a text always follows the name of a field.
+function fieldsWrittenIn(text: string): number {
+  let count = 0;
+  let isInText = false;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (isInText && code === backslash) index += 1;
+    if (code === quote) isInText = !isInText;
+    if (code === colon && !isInText) count += 1;
+  }
+  return count;
 }
+
+// JSON.parse keeps only the last of two fields with the same name, so the other one would be lost in silence.
+const hasFieldTwice = (text: string, value: unknown): boolean => fieldsWrittenIn(text) !== fieldsIn(value);
 
 function parsed(bytes: Uint8Array): { readonly text: string; readonly value: unknown } | null {
   try {

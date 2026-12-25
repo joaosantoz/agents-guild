@@ -131,6 +131,15 @@ test("a field that isn't known, is missing or is written twice is refused", () =
   assert.deepEqual(problemsOf(changed("cards[0].details", '{"title": "a", "title": "b"} \\" : ')), []);
 });
 
+test("a text of escapes that fills the file is refused by its limit", () => {
+  const [before = "", after = ""] = JSON.stringify(changed("cards[0].details", "HERE")).split("HERE");
+  const room = largestTeamFile - before.length - after.length;
+  ["\\n", "\\\"", "\\\\"].forEach((escape) => {
+    const text = `${before}${escape.repeat(Math.floor(room / 2))}${after}`;
+    assert.deepEqual(problemsOf(text), [{ place: "cards[0].details", problem: "has more than 100000 characters" }]);
+  });
+});
+
 test("only the first 20 problems are listed, with their total", () => {
   const read = readTeamFile(bytesOf({ ...madeUpTeam(), cards: Array.from({ length: 30 }, (_, index) => card(index + 1, { title: "" })) }));
   assert.ok(read.kind === "refused");
