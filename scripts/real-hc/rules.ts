@@ -1,7 +1,7 @@
 export type Test = { readonly file: string; readonly name: string; readonly result: "passed" | "failed" | "skipped" };
 
 const isOfRealHc = (path: string) => /^(?:scripts\/real-hc(?:\.ts|\/.*)|\.github\/workflows\/real-hc\.yml)$/.test(path);
-const isApart = (path: string) => /^(?:docs|page-tests|development|scripts|\.github)\/|^[^/]+\.md$|^\.(?:gitignore|oxlintrc\.json)$/.test(path);
+const isApart = (path: string) => /^(?:docs|page-tests|scripts|\.github)\/|^[^/]+\.md$|^\.(?:gitignore|oxlintrc\.json)$/.test(path);
 
 // A path that nobody thought of runs the tests.
 export const isNeeded = (changed: readonly string[]): boolean => changed.some((path) => isOfRealHc(path) || !isApart(path));
