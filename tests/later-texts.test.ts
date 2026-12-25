@@ -350,13 +350,16 @@ test("the work that a silent later turn leaves is still followed, at the same de
 
 test("an answer has at most 10 later texts, the last one says so, and only a question goes out after them", async (context) => {
   const world = await started(context, "w0");
+  await world.asks("@bay");
+  await world.answers(2, "Of bay", "x");
+  await world.goesOn(2, began("x"), reply("Later of bay"), complete);
   for (let index = 0; index < mostLaterTexts - 1; index += 1) await world.goesOn(1, began(`w${index}`), work(`w${index + 1}`), reply(`Text ${index + 1}`), complete);
   await world.goesOn(1, began("w9"), work("w9"), reply("PASS"), complete);
   assert.deepEqual(world.rows("select 1 from message where author = 'app'"), [], "a silent turn isn't the last text");
   for (let index = mostLaterTexts - 1; index < mostLaterTexts + 2; index += 1) await world.goesOn(1, began(`w${index}`), work(`w${index + 1}`), reply(`Text ${index + 1}${index >= mostLaterTexts ? "\n\n@zoe may I?" : ""}`), complete);
-  assert.deepEqual([world.messages().length, world.messages().at(-1)], [1 + mostLaterTexts, "Text 10"]);
+  assert.deepEqual([world.messages().length, world.messages().at(-1)], [3 + mostLaterTexts, "Text 10"]);
   const lines = world.team().roomsPage.lines(1, { kind: "newest" }, 50) ?? [];
-  assert.deepEqual([lines.filter(({ isContinuation }) => isContinuation).length, lines.filter(({ isLastContinuation }) => isLastContinuation).map(({ text }) => text)], [mostLaterTexts, ["Text 10"]]);
+  assert.deepEqual([lines.filter(({ isContinuation }) => isContinuation).length, lines.filter(({ isLastContinuation }) => isLastContinuation).map(({ text }) => text)], [1 + mostLaterTexts, ["Text 10"]]);
   const said = world.rows("select text from message where room = 1 and author = 'app'").flat();
   assert.equal(said.length, 1);
   assert.match(String(said[0]), /^This was the last of the 10 later texts that ant can add/);
@@ -433,7 +436,7 @@ test("the later text of a direct message has a number that the user can quote, o
   await world.goesOn(1, began("b"), reply("Done"), complete);
   const times = world.talk(1).flatMap((entry) => (entry.kind === "reply" && entry.text === "Done" ? [entry.atMilliseconds] : []));
   const queue = world.team().queue;
-  const numberAt = (at = 0) => queue.answersOf(1, { from: at, to: at }).find(({ text, sentAtMilliseconds, savedAtMilliseconds }) => text === "Done" && sentAtMilliseconds <= at && at <= savedAtMilliseconds)?.message;
+  const numberAt = (at = 0) => queue.answersOf(1, { from: Math.min(...times), to: Math.max(...times) }).find(({ text, sentAtMilliseconds, savedAtMilliseconds }) => text === "Done" && sentAtMilliseconds <= at && at <= savedAtMilliseconds)?.message;
   assert.deepEqual(times.map(numberAt), [undefined, 3, 4], "the first one is inside the first answer");
   assert.deepEqual(queue.answersOf(2, { from: 0, to: world.clock.now }), []);
   const quoting = (to: number, quoted: number) => queue.saveUserMessage({ project: 1, to: [to], text: "why?", quoted }, world.clock.now).kind;
