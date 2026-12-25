@@ -14,7 +14,7 @@ import type { Turn } from "../server/core/team/turn.ts";
 import { longestParagraph, userRules } from "../server/core/team/user-calls.ts";
 import { inboxRoutes } from "../server/http/inbox.ts";
 import { writeInRoom } from "./room-messages.ts";
-import { rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
+import { createOldTeam, rowsIn, temporaryFolder, writeIn } from "./team-folders.ts";
 
 const user: Caller = { kind: "user" };
 const ant: Caller = { kind: "bot", bot: 1 };
@@ -318,10 +318,8 @@ test("a call of a room goes again only there, and that takes its line away", asy
 
 test("the migration marks as seen only what had already ended", async (context) => {
   const folder = join(temporaryFolder(context), "team");
-  const path = join(folder, "team.db");
   const known = readMigrations();
-  const before = known.filter(({ number }) => number < 13);
-  await (await openTeam({ rules, folder, now: () => 1, migrations: before })).close();
+  const path = createOldTeam(folder, known.filter(({ number }) => number < 13));
   writeIn(path, `
     insert into project (name, card_prefix) values ('one', 'ONE');
     insert into bot (project, name, agent, folder, created_ms) values (1, 'ant', 'claude', '/a', 1);

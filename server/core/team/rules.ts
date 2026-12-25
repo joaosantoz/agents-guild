@@ -1,6 +1,7 @@
 import { formatAddress } from "../ports/address.ts";
 import type { Agent } from "../ports/agent.ts";
 import { areNested } from "../ports/folders.ts";
+import type { OldTeam } from "../ports/restores.ts";
 import type { BotSession, SessionBot } from "../ports/sessions.ts";
 import type { Session, Terminal, TerminalEnd } from "../ports/terminals.ts";
 import { labels } from "../agents/view.ts";
@@ -11,7 +12,7 @@ const longestStart = 90_000;
 
 export type Obstacle =
   | { readonly kind: "folderMissing" | "conversationUnreadable" }
-  | { readonly kind: "agentInFolder" | "nameInUse"; readonly address: string };
+  | { readonly kind: "agentInFolder" | "nameInUse" | "oldTerminal"; readonly address: string };
 
 export type Problem = Obstacle | { readonly kind: "notOpened" | "agentNotConfigured" | "notOurTerminal" | "terminalsUnavailable" | "unexpected" };
 
@@ -35,9 +36,21 @@ export const isHere = ({ isLive, session }: Terminal): boolean => isLive && sess
 
 export const foldersOf = ({ directory, foregroundDirectory }: Terminal): readonly string[] => [directory, foregroundDirectory].filter((folder): folder is string => folder !== null && folder !== "");
 
+const isAgent = (terminal: Terminal, agents: readonly Agent[]): boolean => terminal.status !== null || agents.some((agent) => agent.recognizes(terminal));
+
+export type OldTerminal = { readonly terminal: Terminal; readonly restoredAtMilliseconds: number };
+
+export function oldTerminalOf({ id, folder }: Pick<SessionBot, "id" | "folder">, terminals: readonly Terminal[], agents: readonly Agent[], oldTeams: readonly OldTeam[]): OldTerminal | null {
+  const oldTeamOf = ({ labels: { [labels.team]: team }, name, session }: Terminal) => oldTeams.find((old) => old.id === team && name === terminalName(old.id, id) && session.createdAtMilliseconds < old.restoredAtMilliseconds);
+  const [found] = terminals.flatMap((terminal) => {
+    const old = isHere(terminal) && terminal.directory === folder && isAgent(terminal, agents) ? oldTeamOf(terminal) : undefined;
+    return old ? [{ terminal, restoredAtMilliseconds: old.restoredAtMilliseconds }] : [];
+  });
+  return found ?? null;
+}
+
 export function agentIn(folder: string, terminals: readonly Terminal[], agents: readonly Agent[], realPaths: ReadonlyMap<string, string>): Terminal | null {
-  const isAgent = (terminal: Terminal) => terminal.status !== null || agents.some((agent) => agent.recognizes(terminal));
-  return terminals.find((terminal) => isHere(terminal) && isAgent(terminal) && foldersOf(terminal).some((place) => areNested(folder, realPaths.get(place) ?? place))) ?? null;
+  return terminals.find((terminal) => isHere(terminal) && isAgent(terminal, agents) && foldersOf(terminal).some((place) => areNested(folder, realPaths.get(place) ?? place))) ?? null;
 }
 
 function startOf({ status, turn }: Terminal, { openedAtMilliseconds, hasReceived }: BotSession, nowMilliseconds: number): BotState {
