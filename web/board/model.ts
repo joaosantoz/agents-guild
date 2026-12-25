@@ -3,7 +3,7 @@ import type { CheckAnswer, RemoveCheckRequest, RunCheckRequest, SaveCheckRequest
 import type { AnswerRunRequest, CancelRunRequest, StartCardRequest } from "../../contract/work.ts";
 import { type CheckReading, nextCheck } from "./check-text.ts";
 import { changesOf, type Draft, draftOf, type Field, type Fields, followed, seen, taken, touched, written } from "./draft.ts";
-import type { Move } from "./moves.ts";
+import { type Move, movedIn } from "./moves.ts";
 import type { BoardRequests, Sent } from "./requests.ts";
 import { waitRefusal } from "./wait-list.ts";
 import { canCancel, questionOf, type Step } from "./work.ts";
@@ -86,6 +86,9 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
   const moveProblem = box("");
   const labels = box<ReadonlyMap<string, CardLabel>>(new Map());
   let isMoving = false;
+  // The list of the server, and the card that was let go in a new place before the server answered.
+  let ofServer: BoardListAnswer | null = null;
+  let ahead: { readonly number: number; readonly version: number; readonly target: Move } | null = null;
   let labelRead = 0;
   const kept = new Map<string, CardNotes>();
   const newCards = new Map<number, NewCard>();
@@ -163,7 +166,14 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     if (project.value !== ofProject) return;
     if (current !== listRead) return newestListRead;
     listProblem.value = sent.kind === "done" ? "" : "The board can't be read now.";
-    if (sent.kind === "done") list.value = sent.answer;
+    if (sent.kind !== "done") return;
+    ofServer = sent.answer;
+    list.value = withAhead(sent.answer);
+  }
+
+  // Once the server has moved the card, or anybody changed it, its version is another one.
+  function withAhead(answer: BoardListAnswer): BoardListAnswer {
+    return ahead && answer.lines.some(({ number, version }) => number === ahead?.number && version === ahead.version) ? movedIn(answer, ahead.number, ahead.target) : answer;
   }
 
   async function refresh(): Promise<void> {
@@ -183,6 +193,8 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     if (project.value !== null) newCards.set(project.value, newCard.value);
     project.value = next;
     list.value = null;
+    ofServer = null;
+    ahead = null;
     moveProblem.value = "";
     doneShown = doneShownFirst;
     newCard.value = newCards.get(next) ?? emptyCard;
@@ -207,16 +219,26 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     return readCard(ofProject, number);
   }
 
-  async function move(number: number, target: Move): Promise<void> {
+  // "held" is the version that the hand let go: the card is in its new place at once, and the server refuses it when the card changed.
+  async function move(number: number, target: Move, held: number | null = null): Promise<void> {
     const ofProject = project.value;
     const line = list.value?.lines.find((other) => other.number === number);
     if (ofProject === null || !line || isMoving) return;
     isMoving = true;
     moveProblem.value = "";
-    const sent = await requests.act(ofProject, number, "move", { version: line.version, ...target });
+    const version = held ?? line.version;
+    if (held !== null && list.value) {
+      ahead = { number, version, target };
+      list.value = withAhead(list.value);
+    }
+    const sent = await requests.act(ofProject, number, "move", { version, ...target });
     if (project.value === ofProject) {
       moveProblem.value = problemOf(sent, changedSince);
+      ahead = null;
+      const before = ofServer;
       await refresh();
+      // Without an answer nobody knows if it moved. When the board can't be read either, it shows what the server said last.
+      if (sent.kind !== "done" && project.value === ofProject && ofServer === before) list.value = before;
     }
     isMoving = false;
   }
@@ -314,6 +336,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
 
     show,
     refresh,
+    isMoving: (): boolean => isMoving,
     open,
     close,
 

@@ -2230,6 +2230,7 @@ dialog.opened {
 }
 
 .board .columns {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(4, minmax(216px, 1fr));
   gap: 10px;
@@ -2247,6 +2248,30 @@ dialog.opened {
   padding: 8px;
   border-radius: 20px;
   background: var(--side);
+}
+
+.board .column.target > .empty {
+  visibility: hidden;
+}
+
+.board .columns.dragging {
+  scroll-snap-type: none;
+  cursor: grabbing;
+}
+
+/* Where the card in the hand will land. */
+.board .outline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  border: 1.5px solid var(--quiet);
+  border-radius: 14px;
+  pointer-events: none;
+}
+
+.board .outline[hidden] {
+  display: none;
 }
 
 .board .column h3 {
@@ -2301,6 +2326,33 @@ dialog.opened {
 
 .board button.card:active {
   background: var(--on);
+}
+
+/* A card that is dragged is over the page, where no column cuts it. */
+.board button.card:popover-open {
+  box-sizing: border-box;
+  position: fixed;
+  inset: auto;
+  overflow: visible;
+  margin: 0;
+  background: var(--inside);
+  color: var(--text);
+  content-visibility: visible;
+}
+
+.board button.card:popover-open::after {
+  position: absolute;
+  inset: -1px;
+  border-radius: 14px;
+  box-shadow: 0 12px 32px -8px var(--shadow);
+  opacity: 0;
+  transition: opacity 200ms ease-out;
+  content: "";
+  pointer-events: none;
+}
+
+.board button.card.held::after {
+  opacity: 1;
 }
 
 .board .card .details {

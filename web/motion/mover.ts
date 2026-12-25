@@ -1,18 +1,20 @@
 import { type Spring, stepOf } from "./spring.ts";
 
-// Only what the browser moves without a new layout: pixels to the right and down, size and opacity.
-export type Values = { readonly right: number; readonly down: number; readonly size: number; readonly opacity: number };
+// Only what the browser moves without a new layout: pixels to the right and down, size, degrees of lean and opacity.
+export type Values = { readonly right: number; readonly down: number; readonly size: number; readonly lean: number; readonly opacity: number };
 export type Drawn = { readonly style: { transform: string; opacity: string } };
 
-const names = ["right", "down", "size", "opacity"] as const;
-const fineOf: Values = { right: 0.1, down: 0.1, size: 0.002, opacity: 0.002 };
+const names = ["right", "down", "size", "lean", "opacity"] as const;
+const fineOf: Values = { right: 0.1, down: 0.1, size: 0.002, lean: 0.01, opacity: 0.002 };
 // After a long frame the movement goes on from there, and doesn't skip to the end.
 const longestFrame = 0.05;
 const milliseconds = 1000;
 
-export const inPlace: Values = { right: 0, down: 0, size: 1, opacity: 1 };
+export const inPlace: Values = { right: 0, down: 0, size: 1, lean: 0, opacity: 1 };
 
-type Movement = { readonly to: Values; readonly seconds: number; readonly ended: () => void };
+type Pace = { readonly seconds: number; readonly damping?: number | undefined };
+// A value can have a pace of its own.
+type Movement = Pace & { readonly to: Values; readonly paces?: Partial<Readonly<Record<keyof Values, Pace>>>; readonly ended: () => void };
 
 export type Mover = ReturnType<typeof createMover>;
 export type Piece = ReturnType<Mover["piece"]>;
@@ -48,7 +50,7 @@ export function createMover(nextFrame: (work: (now: number) => void) => void) {
 
     function draw(): void {
       if (!drawn) return;
-      const moves = [...(now.right.at ? [`translateX(${now.right.at.toFixed(2)}px)`] : []), ...(now.down.at ? [`translateY(${now.down.at.toFixed(2)}px)`] : []), ...(now.size.at === 1 ? [] : [`scale(${now.size.at.toFixed(4)})`])];
+      const moves = [...(now.right.at ? [`translateX(${now.right.at.toFixed(2)}px)`] : []), ...(now.down.at ? [`translateY(${now.down.at.toFixed(2)}px)`] : []), ...(now.lean.at ? [`rotate(${now.lean.at.toFixed(2)}deg)`] : []), ...(now.size.at === 1 ? [] : [`scale(${now.size.at.toFixed(4)})`])];
       drawn.style.transform = moves.join(" ");
       drawn.style.opacity = now.opacity.at === 1 ? "" : now.opacity.at.toFixed(3);
     }
@@ -73,9 +75,9 @@ export function createMover(nextFrame: (work: (now: number) => void) => void) {
 
     function step(passed: number): void {
       if (!movement) return;
-      const { to, seconds } = movement;
-      const next = (name: (typeof names)[number]) => stepOf(now[name], to[name], { seconds, passed, fine: fineOf[name] });
-      now = { right: next("right"), down: next("down"), size: next("size"), opacity: next("opacity") };
+      const { to, seconds, damping, paces } = movement;
+      const next = (name: (typeof names)[number]) => stepOf(now[name], to[name], { seconds, damping, ...paces?.[name], passed, fine: fineOf[name] });
+      now = { right: next("right"), down: next("down"), size: next("size"), lean: next("lean"), opacity: next("opacity") };
       draw();
       if (names.every((name) => now[name].at === to[name] && now[name].speed === 0)) end();
     }
@@ -95,7 +97,19 @@ export function createMover(nextFrame: (work: (now: number) => void) => void) {
         now = { ...now, down: { at: down, speed: now.down.speed } };
         draw();
       },
+      right: (): number => now.right.at,
       down: (): number => now.down.at,
+      // The hand takes it to a place, and the rest of its movement goes on.
+      hold: ({ right, down }: Pick<Values, "right" | "down">): void => {
+        now = { ...now, right: { at: right, speed: 0 }, down: { at: down, speed: 0 } };
+        if (movement) movement = { ...movement, to: { ...movement.to, right, down } };
+        draw();
+      },
+      // The hand lets it go, or its element is in another place now: it is seen where it was, with this speed.
+      throwFrom: (right: number, down: number, speed: { readonly right: number; readonly down: number }): void => {
+        now = { ...now, right: { at: right, speed: speed.right }, down: { at: down, speed: speed.down } };
+        draw();
+      },
       finish,
       isMoving: (): boolean => movement !== null,
       // The movement of before is given up, and its end is never told.
@@ -115,6 +129,6 @@ export function createMover(nextFrame: (work: (now: number) => void) => void) {
   return { piece, finishAll: (): void => [...moving.values()].forEach(({ finish }) => finish()) };
 }
 
-function springsAt({ right, down, size, opacity }: Values): Record<(typeof names)[number], Spring> {
-  return { right: { at: right, speed: 0 }, down: { at: down, speed: 0 }, size: { at: size, speed: 0 }, opacity: { at: opacity, speed: 0 } };
+function springsAt({ right, down, size, lean, opacity }: Values): Record<(typeof names)[number], Spring> {
+  return { right: { at: right, speed: 0 }, down: { at: down, speed: 0 }, size: { at: size, speed: 0 }, lean: { at: lean, speed: 0 }, opacity: { at: opacity, speed: 0 } };
 }

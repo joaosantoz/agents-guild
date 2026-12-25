@@ -557,3 +557,44 @@ test("a move ends when the project changes, without waiting for the board of the
   assert.equal(calls.at(-1)?.given[0], 2);
   assert.equal(model.list.value, null);
 });
+
+const places = ({ model }: Pick<ReturnType<typeof board>, "model">) => model.list.value?.lines.map(({ place }) => place);
+
+test("a card that the hand let go is in its new place at once, and stays there in a list that is still old", async () => {
+  const world = await listed();
+  const { model, last, sent } = world;
+  void model.move(1, { place: "todo", before: null }, 4);
+  assert.deepEqual([places(world), model.isMoving()], [["todo"], true]);
+  void model.refresh();
+  await last("list").answer(done({ ...lines, lines: [line] }));
+  assert.deepEqual(places(world), ["todo"]);
+  await last("act").answer(done({ card: null }));
+  await last("list").answer(done({ ...lines, lines: [{ ...line, place: "todo", version: 5 }] }));
+  assert.deepEqual([places(world), model.isMoving(), sent("act")], [["todo"], false, [[1, 1, "move", { version: 4, place: "todo", before: null }]]]);
+});
+
+test("a drop that is refused, or has no answer, shows what the server has, and says so", async () => {
+  for (const failure of [{ kind: "stale" }, { kind: "noAnswer" }] as const) {
+    const world = await listed();
+    void world.model.move(1, { place: "todo", before: null }, 4);
+    await world.last("act").answer(failure as Sent<unknown>);
+    assert.deepEqual(places(world), ["todo"]);
+    await world.last("list").answer(done({ ...lines, lines: [{ ...line, place: "doing", version: 5 }] }));
+    assert.deepEqual(places(world), ["doing"]);
+    assert.notEqual(world.model.moveProblem.value, "");
+  }
+});
+
+test("when the board can't be read after a drop without an answer, the card goes back", async () => {
+  const world = await listed();
+  void world.model.move(1, { place: "todo", before: null }, 4);
+  await world.last("act").answer({ kind: "noAnswer" });
+  await world.last("list").answer({ kind: "noAnswer" });
+  assert.deepEqual(places(world), ["backlog"]);
+});
+
+test("the version that the user saw is sent, so a card that changed under the hand is refused", async () => {
+  const world = await listed();
+  void world.model.move(1, { place: "todo", before: null }, 3);
+  assert.deepEqual([places(world), world.sent("act")], [["backlog"], [[1, 1, "move", { version: 3, place: "todo", before: null }]]]);
+});

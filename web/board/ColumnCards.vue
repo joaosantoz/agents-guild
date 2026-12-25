@@ -10,9 +10,7 @@ const { lines, visible, prefix, botName, epicNames, limited } = defineProps<{ re
 const emit = defineEmits<{
   open: [number: number];
   press: [event: KeyboardEvent, number: number];
-  drag: [event: DragEvent, number: number];
-  dragEnd: [];
-  dropOn: [event: DragEvent, number: number];
+  take: [event: PointerEvent, number: number];
 }>();
 
 // A card says the minutes that passed, so its line doesn't change each second.
@@ -28,8 +26,8 @@ const epicOf = ({ epic }: CardLineView) => (epic === null ? undefined : epicName
 
 <template>
   <ul>
-    <li v-for="line in lines" v-show="visible.has(line.number)" :key="line.number" v-memo="[line.version, line.approval?.hasChangedSince, namesOf(line), epicOf(line), texts.get(line.number)?.text, prefix, visible.has(line.number)]" draggable="true" @dragstart="emit('drag', $event, line.number)" @dragend="emit('dragEnd')" @drop.stop="emit('dropOn', $event, line.number)">
-      <button type="button" class="card" :data-card="line.number" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight" @click="emit('open', line.number)" @keydown="emit('press', $event, line.number)">
+    <li v-for="line in lines" v-show="visible.has(line.number)" :key="line.number" v-memo="[line.version, line.approval?.hasChangedSince, namesOf(line), epicOf(line), texts.get(line.number)?.text, prefix, visible.has(line.number)]">
+      <button type="button" class="card" :data-card="line.number" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight" @click="emit('open', line.number)" @pointerdown="emit('take', $event, line.number)" @keydown="emit('press', $event, line.number)">
         <span class="details">{{ prefix }}-{{ line.number }}</span>
         <span class="name">{{ line.title }}</span>
         <span v-if="texts.get(line.number)" class="run situation" :class="texts.get(line.number)?.tone">{{ texts.get(line.number)?.text }}</span>
