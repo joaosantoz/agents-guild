@@ -651,6 +651,7 @@ The state of the team that the page receives has the pause and, for each bot wit
 - **A message in doubt says how to leave it:** cancel it and look at the box, send it again, or open a new terminal.
 - **"Send again" looks for the mark once more.** If the message had arrived, or the conversation can't be read, nothing is sent. Otherwise the old delivery ends as cancelled and one new delivery waits. The terminal stays held until the box is empty, because the old text may still be there. A message that arrived but isn't in the conversation yet can still go out twice, so only the user decides, and the request must say that the page gave this warning.
 - **A message that waits for another try can be tried now or given up.** "Try now" removes only the time, so a pause or a held terminal still stops it. "Give up" ends the message as failed. A new message that only the limit of the account holds can be tried now too.
+- **A message whose cancel or give up ends a card says which card,** so the page can warn before. That is any message of a [run](#runs) that is still open, also a reminder or an answer of the user.
 - **After two failed turns in a row, "Go on" lets the messages of bots reach that bot again.** It carries the time of the failure that the page showed, so a newer failure refuses it.
 - **"Release" lets the two bots of a held pair write again.** It carries the time of the hold, for the same reason.
 - **A call that waits for its [turn in a room](#whose-turn-it-is-in-a-room)** lets the direct messages behind it pass.

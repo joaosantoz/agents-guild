@@ -205,6 +205,7 @@ export type Listed = {
   readonly roomName: string | null;
   readonly text: string;
   readonly createdAtMilliseconds: number;
+  readonly cardOfOpenRun: number | null;
 };
 
 export type Paused = { readonly sinceMilliseconds: number; readonly because: "user" | "firstStart"; readonly willGoOut: number };

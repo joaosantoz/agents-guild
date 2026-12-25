@@ -45,6 +45,7 @@ export type OpenDelivery = {
   readonly nextTryAtMilliseconds: number | null;
   readonly waysOut: readonly WayOut[];
   readonly limit?: LimitOfDelivery;
+  readonly card?: number;
 };
 
 export type HeldBox = {
