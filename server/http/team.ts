@@ -64,7 +64,8 @@ const openingRefusals: Refusals<OpeningRefusal> = {
   folderMissing: failure(409, "folder_missing", "The folder of this bot isn't there anymore, or became a link."),
   conversationUnreadable: failure(409, "conversation_unreadable", "The last conversation of this bot can't be read, so it wasn't opened."),
   conversationMissing: failure(409, "conversation_missing", "The conversation that was chosen for this bot isn't in its folder anymore. Choose another, or begin a new one."),
-  conversationNotOffered: failure(409, "conversation_not_offered", "This bot already has a conversation in this app, or is on, so it can't choose another."),
+  conversationNotOffered: failure(409, "conversation_not_offered", "This bot is on, or a message already began to go to it, so it can't choose another conversation."),
+  conversationNotChosen: failure(409, "conversation_not_chosen", "The folder of this bot has old conversations. Choose one, or begin a new one."),
   conversationNotFound: failure(404, "conversation_not_found", "This conversation isn't in the folder of this bot."),
   conversationOfBot: failure(409, "conversation_of_bot", "This conversation is of another bot."),
   conversationOpen: failure(409, "conversation_open", "This conversation is open in another program. Close it there first, because two programs in one conversation lose a part of it."),
@@ -178,7 +179,7 @@ function choiceIn(body: unknown): StartBotRequest | undefined | null {
 
 async function offeredTo(team: LiveTeam, id: number): Promise<Answer> {
   const offered = await team.offerConversations(id);
-  if (offered.kind === "offered") return { status: 200, body: offered.list satisfies OldConversationsAnswer };
+  if (offered.kind === "offered") return { status: 200, body: { present: offered.present, ...offered.list } satisfies OldConversationsAnswer };
   return openingRefusals[offered.kind];
 }
 

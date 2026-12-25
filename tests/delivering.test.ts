@@ -535,7 +535,7 @@ test("text typed in a terminal is saved in its session only when the state chang
 });
 
 test("when the server turns a bot off, each bot with a message waiting is told once, also after a restart", async (context) => {
-  for (const reason of ["opened too often", "terminal closed"] as const) {
+  for (const reason of ["opened too often", "terminal closed", "conversation not chosen"] as const) {
     const world = await deliveringWorld(context);
     world.fromBot(2, 1);
     world.fromBot(2, 1);

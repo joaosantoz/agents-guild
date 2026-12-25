@@ -11,11 +11,14 @@ type Row = Readonly<Record<string, SQLOutputValue>>;
 const offReasons: readonly OffReason[] = ["terminal closed", "opened too often"];
 const afterLimit: OffReason = "not opened after a limit";
 const afterChoice: OffReason = "conversation not opened";
+const withoutChoice: OffReason = "conversation not chosen";
+const savedAsClosed: readonly (OffReason | null)[] = [afterLimit, afterChoice, withoutChoice];
 const numberOrNull = (value: SQLOutputValue | undefined) => (typeof value === "number" ? value : null);
 
 export function offReasonOf(row: Row): OffReason | null {
   if (row["off_reason"] === "terminal closed" && row["off_at_limit"] === 1) return afterLimit;
   if (row["off_reason"] === "terminal closed" && row["off_at_choice"] === 1) return afterChoice;
+  if (row["off_reason"] === "terminal closed" && row["off_without_choice"] === 1) return withoutChoice;
   return offReasons.find((reason) => reason === row["off_reason"]) ?? null;
 }
 
@@ -48,9 +51,30 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
 
   function turnOff(bot: number, reason: OffReason | null, nowMilliseconds: number): void {
     const wasOn = one("select 1 from bot where id = ? and is_on = 1", bot) !== undefined;
-    change("update bot set is_on = 0, off_reason = ?, off_at_limit = ?, off_at_choice = ? where id = ?", reason === afterLimit || reason === afterChoice ? "terminal closed" : reason, Number(reason === afterLimit), Number(reason === afterChoice), bot);
+    change("update bot set is_on = 0, off_reason = ?, off_at_limit = ?, off_at_choice = ?, off_without_choice = ? where id = ?", savedAsClosed.includes(reason) ? "terminal closed" : reason, Number(reason === afterLimit), Number(reason === afterChoice), Number(reason === withoutChoice), bot);
     if (reason && wasOn) tellOff(bot, reason, nowMilliseconds);
   }
+
+  const used = new Set<number>();
+  const deliveryInConversation = "select 1 from delivery join session on session.id = delivery.session where delivery.bot = ? and session.conversation is not null and delivery.state";
+  const isGone = database.prepare(`${deliveryInConversation} <> 'sending' limit 1`);
+  const isGoing = database.prepare(`${deliveryInConversation} = 'sending' limit 1`);
+
+  // Only a send that was refused is undone, so any other answer is known for good.
+  function wasUsed(bot: number): boolean {
+    if (used.has(bot)) return true;
+    if (isGone.get(bot) === undefined) return isGoing.get(bot) !== undefined;
+    used.add(bot);
+    return true;
+  }
+
+  const begin: SessionStore["begin"] = (bot, conversation, nowMilliseconds, instructions, isChosen = false, { command, isNew } = { command: null, isNew: false }) => {
+    const changes = change("update bot set is_on = 1, off_reason = null where id = ? and removed_ms is null and removing_ms is null", bot);
+    if (!changes) throw new Error(`The bot ${bot} can't open, because it is being removed`);
+    const session = Number(database.prepare("insert into session (bot, opened_ms, conversation, conversation_ms, is_chosen, instructions_hash, command_text, command_left_out, began) values (?1, ?2, ?3, coalesce((select max(conversation_ms) from session where bot = ?1 and conversation = ?3), ?2), ?4, ?5, ?6, ?7, ?8)").run(bot, nowMilliseconds, conversation, Number(isChosen), instructions ?? null, command?.kind === "given" ? command.text : null, command && command.kind !== "given" ? leftOutTexts[command.kind] : null, isNew ? conversation : null).lastInsertRowid);
+    if (change("update model_change set opens = ? where bot = ? and state = 'opening'", session, bot)) change("update session set model_change = (select id from model_change where opens = ?1) where id = ?1", session);
+    return session;
+  };
 
   return {
     bots: () => database.prepare("select id from bot where removed_ms is null order by id").all().map(({ id }) => Number(id)),
@@ -84,20 +108,19 @@ export function createSessionStore(database: DatabaseSync, { changeAll, tellOff 
 
     isChosen: (bot, conversation) => one("select 1 from session where bot = ? and conversation = ? and is_chosen = 1", bot, conversation) !== undefined,
 
+    isBegun: (bot, conversation) => one("select 1 from session where bot = ? and began = ?", bot, conversation) !== undefined,
+
+    wasUsed,
+
     wasReady: (bot, conversation) => one("select 1 from session where bot = ?1 and was_ready = 1 and (?2 is null or conversation = ?2)", bot, conversation ?? null) !== undefined,
 
     saveReady: (session) => void change("update session set was_ready = 1 where id = ? and was_ready = 0", session),
 
     ownerOf: (conversation) => numberOrNull(one("select bot from session join bot on bot.id = session.bot where conversation = ? and removed_ms is null order by session.id desc limit 1", conversation)?.["bot"]),
 
-    begin: (bot, conversation, nowMilliseconds, instructions, isChosen = false, { command, isNew } = { command: null, isNew: false }) =>
-      inTransaction(database, () => {
-        const changes = change("update bot set is_on = 1, off_reason = null where id = ? and removed_ms is null and removing_ms is null", bot);
-        if (!changes) throw new Error(`The bot ${bot} can't open, because it is being removed`);
-        const session = Number(database.prepare("insert into session (bot, opened_ms, conversation, conversation_ms, is_chosen, instructions_hash, command_text, command_left_out, began) values (?1, ?2, ?3, coalesce((select max(conversation_ms) from session where bot = ?1 and conversation = ?3), ?2), ?4, ?5, ?6, ?7, ?8)").run(bot, nowMilliseconds, conversation, Number(isChosen), instructions ?? null, command?.kind === "given" ? command.text : null, command && command.kind !== "given" ? leftOutTexts[command.kind] : null, isNew ? conversation : null).lastInsertRowid);
-        if (change("update model_change set opens = ? where bot = ? and state = 'opening'", session, bot)) change("update session set model_change = (select id from model_change where opens = ?1) where id = ?1", session);
-        return session;
-      }),
+    begin: (...session) => inTransaction(database, () => begin(...session)),
+
+    beginUnused: (bot, ...rest) => inTransaction(database, () => (wasUsed(bot) ? null : begin(bot, ...rest))),
 
     locate: (session, { address, createdAtMilliseconds }) => void change("update session set address = ?, terminal_created_ms = ? where id = ? and ended_ms is null", formatAddress(address), createdAtMilliseconds, session),
 
