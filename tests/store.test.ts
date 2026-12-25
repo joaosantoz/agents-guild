@@ -147,7 +147,7 @@ test("the folder of a removed bot is refused in any form, unless the user reuses
   assert.equal(store.bots(1)[0]?.folder, join(folder, "Ant"));
 });
 
-test("on a Mac the folder is the same with other capital letters", async (context) => {
+test("on macOS the folder is the same with other capital letters", async (context) => {
   const { store, folder, bot } = await place(context);
   const other = join(folder, "aNT");
   if (process.platform !== "darwin") return context.skip("only on macOS");

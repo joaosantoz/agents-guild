@@ -13,7 +13,7 @@ test("the tests with the real hc run for a change of the app, of a test, of a pa
 });
 
 test("they don't run for a change of only the documents, the tools or the tests of the page", () => {
-  assert.equal(isNeeded(["README.md", "docs/plan.md", "docs/probes/a.mjs", "page-tests/package.json", "scripts/changed.ts", ".github/workflows/checks.yml", ".oxlintrc.json"]), false);
+  assert.equal(isNeeded(["README.md", "docs/guide.md", "docs/probes/a.mjs", "page-tests/package.json", "scripts/changed.ts", ".github/workflows/checks.yml", ".oxlintrc.json"]), false);
   assert.equal(isNeeded([]), false);
 });
 

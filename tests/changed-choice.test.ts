@@ -51,9 +51,9 @@ test("a program that a test starts, a file that it reads and a folder that it li
 });
 
 test("a change in the code of the app also chooses the test that reads the imports of every module", () => {
-  const entries = { "web/App.vue": "", "web/page.css": "", "scripts/tool.ts": "", "docs/plan.md": "", "tests/imports.test.ts": "" };
+  const entries = { "web/App.vue": "", "web/page.css": "", "scripts/tool.ts": "", "docs/guide.md": "", "tests/imports.test.ts": "" };
   assert.deepEqual(chosen(["web/App.vue"], entries), ["tests/imports.test.ts"]);
-  ["web/page.css", "scripts/tool.ts", "docs/plan.md"].forEach((path) => assert.deepEqual(chosen([path], entries), [], path));
+  ["web/page.css", "scripts/tool.ts", "docs/guide.md"].forEach((path) => assert.deepEqual(chosen([path], entries), [], path));
 });
 
 test("with more than 15 tests, only the changed ones and the direct ones run, and the others are counted", () => {
@@ -65,7 +65,7 @@ test("with more than 15 tests, only the changed ones and the direct ones run, an
 });
 
 test("a changed file of code that no test reaches is named", () => {
-  const entries = { "server/alone.ts": "", "server/used.ts": "", "docs/plan.md": "", "tests/imports.test.ts": "", "tests/maple.test.ts": `import "../server/used.ts";` };
+  const entries = { "server/alone.ts": "", "server/used.ts": "", "docs/guide.md": "", "tests/imports.test.ts": "", "tests/maple.test.ts": `import "../server/used.ts";` };
   assert.deepEqual(choose(Object.keys(entries), files(entries)).unreached, ["server/alone.ts"]);
 });
 
@@ -73,13 +73,13 @@ const none = (changed: readonly string[]) => choose(changed, files({})).hasNoTes
 
 test("a change only in documents or in the tests of the page needs no test, and one with anything else does", () => {
   assert.ok(none(["page-tests/team.ts", "page-tests/page.spec.ts"]));
-  assert.ok(none(["docs/plan.md", "README.md"]));
+  assert.ok(none(["docs/guide.md", "README.md"]));
   assert.ok(!none([]));
-  assert.ok(!none(["docs/plan.md", "server/core/leaf.ts"]));
+  assert.ok(!none(["docs/guide.md", "server/core/leaf.ts"]));
   assert.ok(!none(["package.json"]));
 });
 
 test("a document that a test reads still chooses that test", () => {
-  const choice = choose(["docs/plan.md"], files({ "docs/plan.md": "", "tests/plan.test.ts": `readFileSync("../docs/plan.md");` }));
-  assert.deepEqual([choice.tests, choice.hasNoTestToRun], [["tests/plan.test.ts"], undefined]);
+  const choice = choose(["docs/guide.md"], files({ "docs/guide.md": "", "tests/guide.test.ts": `readFileSync("../docs/guide.md");` }));
+  assert.deepEqual([choice.tests, choice.hasNoTestToRun], [["tests/guide.test.ts"], undefined]);
 });

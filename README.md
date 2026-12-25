@@ -1,24 +1,24 @@
 # agents-guild
 
-A web app to follow and direct coding agents, such as Droid and Devin, on any computer that `hc` reaches: this one, a server over SSH or a virtual machine. [Coder](https://coder.com) is optional, and lets the app turn workspaces on and off.
+A web app to follow and direct coding agents, such as Claude Code, Devin and Droid, on any computer that `hc` reaches: this one, or another one over SSH. [Coder](https://coder.com) is optional, and lets the app turn workspaces on and off.
 
-Version 1 runs on a Mac, for one person, and does four things:
+The server runs on macOS and Linux, for one person. The app:
 
 - shows every agent, what it is doing and which ones need attention;
 - opens their terminals side by side in the browser;
-- starts a task in its own Git worktree, and shows the files that it changed;
+- starts a task in its own Git worktree with Devin or Droid, and shows the files that it changed;
+- keeps a team of Claude Code bots, with rooms, a board, messages and notes, if you give it a folder for the team;
 - turns Coder workspaces on and off, if you use Coder.
 
-After that comes a team of bots, with rooms, a board, messages and memory. The bots run on the computer of the server, so they go on working while your Mac sleeps if the server is somewhere else.
+The bots of a team run on the computer of the server, and work while that computer is awake.
 
 ## How it works
 
 A small Node server runs the `hc` command of Herdr, which keeps the terminals of the agents alive and says what each one is doing. The page is made with Vue and receives the state live. When the page or the server closes, the agents go on.
 
-So far the page shows the agents and the workspaces, live, starts tasks, and turns workspaces on and off. Before it turns one off, it lists the agents that may be working there. `Open` shows the terminal of an agent, one, two or four side by side, and closing the page leaves the agents running. Under each terminal, a box sends a [message](#messages) to the agent and a button stops it. The design is written:
+`Open` shows the terminal of an agent, one, two or four side by side. Under each terminal, a box sends a [message](#messages) to the agent and a button stops it. Before the app turns a workspace off, it lists the agents that may be working there. More about the design:
 
-- [Architecture](docs/architecture.md): the parts of the app, how they talk, what happens when something fails, and the decisions with their costs.
-- [Technical plan](docs/plan.md): the order of the pull requests, the tests, and the checks that can change the design.
+- [Architecture](docs/architecture.md): the parts of the app, how they talk, what happens when something fails, the decisions with their costs, and the tests.
 - [Probes](docs/probes/): small programs that repeat the facts about `hc` that the design relies on. The [architecture](docs/architecture.md#repeating-the-tests) says how to run them.
 
 ## Running the app
@@ -80,7 +80,7 @@ The bots enter off and without permissions, open runs and messages that didn't a
 
 ## Starting a task
 
-"New task" asks for a repository of the [configuration](#configuration), a base, the name of a new branch, an agent and a prompt. The app creates the branch and a worktree for it, then starts the agent there. The task runs in a workspace that accepts tasks, or on the same computer as the server if the configuration has no `coder` section. It needs `git`, `realpath` and `test` there. A task doesn't start yet on a computer that is only reached over SSH.
+"New task" asks for a repository of the [configuration](#configuration), a base, the name of a new branch, an agent and a prompt. The app creates the branch and a worktree for it, then starts the agent there. The task runs in a workspace that accepts tasks, or on the same computer as the server if the configuration has no `coder` section. It needs `git`, `realpath` and `test` there. A task doesn't start on a computer that is only reached over SSH.
 
 The app doesn't run `git fetch`. The form shows the commit of the base and its age, so fetch in a terminal first if it is old.
 
@@ -92,7 +92,7 @@ The app never deletes a worktree or a branch. When you no longer need them, use 
 
 ## Messages
 
-Under each open terminal there is a box. Write there and press `Send`, or Ctrl+Enter (Cmd+Enter on the Mac). While the agent works or has a question open, the message waits in the page and goes when the agent stops. `Edit` takes it back. In Claude Code, a message that begins with `!` arrives as text, with a space before it, and doesn't run a command. If you type in the terminal or press `Stop` while it waits, it isn't sent: look at the terminal and send again. A message that waits isn't sent if the page closes or its terminal leaves the screen, also when another terminal takes its place. Its text is still in the box when you open the terminal again.
+Under each open terminal there is a box. Write there and press `Send`, or Ctrl+Enter (Cmd+Enter on macOS). While the agent works or has a question open, the message waits in the page and goes when the agent stops. `Edit` takes it back. In Claude Code, a message that begins with `!` arrives as text, with a space before it, and doesn't run a command. If you type in the terminal or press `Stop` while it waits, it isn't sent: look at the terminal and send again. A message that waits isn't sent if the page closes or its terminal leaves the screen, also when another terminal takes its place. Its text is still in the box when you open the terminal again.
 
 The answer is one of these:
 
@@ -104,9 +104,9 @@ The app holds a terminal when its box may have text that it doesn't know about: 
 
 A terminal has a message box only if it started as a configured agent, ends when the agent ends and has no label of another server. Otherwise the page says which of these is missing. The terminal of a bot of the team has no box either: write to it in its conversation.
 
-If a workspace or the connection stops answering, the app doesn't send what you type in a terminal, and the page shows which keys were left out. Keys typed in the two seconds before it noticed may still arrive. To find out, the app checks a workspace only around typing, a message or `Stop`.
+If another computer or the connection stops answering, the app doesn't send what you type in a terminal, and the page shows which keys were left out. Keys typed in the two seconds before it noticed may still arrive. To find out, the app checks another computer only around typing, a message or `Stop`.
 
-`Stop` appears while the agent works or asks. It presses the stop key of Herdr, which is Esc for an agent that reports its status. Check that the agent stopped. This wasn't tested with Droid or Devin.
+`Stop` appears while the agent works or asks. It presses the stop key of Herdr, which is Esc for an agent that reports its status. Check that the agent stopped. This wasn't tested with Devin or Droid.
 
 The browser keeps what you write under a terminal, as plain text, until the server says that it was sent. If no answer comes, the box warns that the text may have been sent already, also after a reload. A text that nobody changes for 30 days is deleted.
 
@@ -150,7 +150,7 @@ A change never stops a turn. While the bot works, has a question or a permission
 
 Work in the background ends with the terminal. The page lists it before the change, and you choose between stopping it and waiting for it. If the app can't tell whether there is any, the page says so.
 
-`Undo` returns to the model and effort of before, by the same rules. It isn't there when the app doesn't know the earlier model or doesn't have it in its list. Droid and Devin don't tell their model, so the page can't change it.
+`Undo` returns to the model and effort of before, by the same rules. It isn't there when the app doesn't know the earlier model or doesn't have it in its list. Devin and Droid don't tell their model, so the page can't change it.
 
 ### What a bot can do on the board
 
@@ -205,7 +205,7 @@ A question leaves the list when you answer in the same place, or when you press 
 
 While you are in a conversation or on another page, a line at the top shows who else waits for you. With one, it has the name and the reason. With more, it has the pictures of up to three bots and the count, which opens the list. What the open conversation already shows isn't counted there. A click opens the place where you answer, and for a question in a terminal it opens the conversation of the bot, with the focus on the button that opens the terminal.
 
-On a Mac, `⌘J` goes to the next one that waits, also from a terminal. On other systems it is `Ctrl+J`, except in a terminal, where the key goes to the program. In some browsers `Ctrl+J` opens the downloads, and in this page it doesn't. What you were writing stays there. If a card is open, the shortcut closes it first, and with any other dialog open it does nothing.
+On macOS, `⌘J` goes to the next one that waits, also from a terminal. On other systems it is `Ctrl+J`, except in a terminal, where the key goes to the program. In some browsers `Ctrl+J` opens the downloads, and in this page it doesn't. What you were writing stays there. If a card is open, the shortcut closes it first, and with any other dialog open it does nothing.
 
 Press `Notify me of new items` to get a notice of the system when something new reaches the Inbox. The browser asks for permission only then, and the Inbox works the same without it. The notice says which bot needs you and why, never the text of a message, and a click on it takes you to the line in the Inbox. Items that arrive within three seconds share one notice with their number, and two open tabs still show only one. Nothing appears while you are using the page, or for what was already in the Inbox when it opened. You turn the notices off in the settings of the browser.
 
@@ -227,7 +227,7 @@ Enter sends what you wrote and Shift+Enter makes a new line. On a phone or table
 
 `Reply` on a message quotes it in your next one. The bot receives the quote, with its author, before your text, unless you press `Remove the quote`. A message sent with a quote shows its author and its first 200 characters, here and in the rooms. Press the quote to go to the original, which gets an outline. If it isn't in the part of the conversation that the page read, the page says so and shows its saved text. These texts have no `Reply` button: what the bot wrote in the middle of a turn, its answer to something typed in its terminal, and the request of the app to go on after an error.
 
-Claude Code can end its answer and leave a command or a subagent running. While one runs, the line above the field says `In the background`, with the name of the oldest one and for how long. The profile of the bot lists them, and the question before `Turn off` or `Remove` lists them too, because this work may stop or go on without the bot. A work that ends only leaves the list. For Droid and Devin, and while the server can't tell or the page isn't connected, the profile says that it isn't known.
+Claude Code can end its answer and leave a command or a subagent running. While one runs, the line above the field says `In the background`, with the name of the oldest one and for how long. The profile of the bot lists them, and the question before `Turn off` or `Remove` lists them too, because this work may stop or go on without the bot. A work that ends only leaves the list. For Devin and Droid, and while the server can't tell or the page isn't connected, the profile says that it isn't known.
 
 ## Rooms
 
@@ -253,7 +253,7 @@ A bot can also write in its rooms by itself, with `team room write` in its termi
 
 A bot learns this command from the `AGENTS.md` that the app writes when it creates the bot. The app never changes an `AGENTS.md` that was already in the folder. If the file doesn't have the command, the app gives its path to the bot when it opens, and a conversation from before receives it once, with the first message from the app. If your command in the configuration already has `--append-system-prompt`, `--append-system-prompt-file` or `--system-prompt-snapshot`, the app adds nothing, and you have to write the path in the file.
 
-When a bot answers and leaves a command or a subagent running, its message says `In the background`, with the name of the oldest one and for how long. When that work leaves the list of the bot, or the page can't tell if it still runs, the message only says that a result, if there is one, is below or in the conversation. `Conversation` opens it. For Droid and Devin nothing appears.
+When a bot answers and leaves a command or a subagent running, its message says `In the background`, with the name of the oldest one and for how long. When that work leaves the list of the bot, or the page can't tell if it still runs, the message only says that a result, if there is one, is below or in the conversation. `Conversation` opens it. For Devin and Droid nothing appears.
 
 When that work ends, Claude Code can go on by itself and write the result. This text enters the room as a new message, which says `Continues its earlier answer` and quotes the first one. It can call other bots and ask you something, like any answer. If you or anyone else wrote to the bot in the same turn, the text stays only in the conversation, because it may be about that message. One answer can have up to 10 of these texts. The next ones are only in the conversation, and `Conversation` under the 10th opens it.
 
@@ -331,7 +331,7 @@ If a bot moved one of the others to Done, nothing starts until you press `Confir
 
 ## Search
 
-In a server with a team, the `Search` button opens a popup that searches the bots, rooms, messages, cards and comments of one project. It starts with the project that you see, and a result of another project changes the page to that one. On a Mac, `⌘K` opens it too, also from a terminal. On other systems it is `Ctrl+K`, except in a terminal, where the key goes to the program. The shortcut does nothing while another dialog is open.
+In a server with a team, the `Search` button opens a popup that searches the bots, rooms, messages, cards and comments of one project. It starts with the project that you see, and a result of another project changes the page to that one. On macOS, `⌘K` opens it too, also from a terminal. On other systems it is `Ctrl+K`, except in a terminal, where the key goes to the program. The shortcut does nothing while another dialog is open.
 
 Accents and capitals don't matter, every word has to be in the text, and the last one can be incomplete. The arrows choose a result, Enter opens it, and Esc goes back to where you were typing, with your text as it was.
 
@@ -359,7 +359,7 @@ The limits belong to the account, so they are the same in all projects. Claude C
 
 A bot reads the same numbers of its own project with `team usage` in its terminal. `team usage --from "2026-01-30 18:00" --to "2026-01-31 06:15"` gives the tokens of a period that ended, at quarters of an hour of the server's clock, and `--json` gives them to a program.
 
-`Not known` means that the app has no number, as with Droid and Devin, which don't tell theirs. When a reading fails, the last numbers stay on the page with their hour.
+`Not known` means that the app has no number, as with Devin and Droid, which don't tell theirs. When a reading fails, the last numbers stay on the page with their hour.
 
 ## Configuration
 
@@ -372,8 +372,8 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
   "hc": "hc",
   "coder": { "url": "https://coder.example.com", "command": "coder" },
   "agents": {
-    "droid": ["droid"],
-    "devin": ["devin", "--"]
+    "devin": ["devin", "--"],
+    "droid": ["droid"]
   },
   "repositories": [
     {
@@ -393,9 +393,9 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
 | `allowedOrigins` | addresses from which the page may be opened, without a path | `http://127.0.0.1:` and the port |
 | `hc` | command or path of `hc` | `hc` |
 | `coder` | address of Coder and command of its CLI | the app doesn't use Coder |
-| `agents` | command that starts each agent. The app knows Droid, Devin and Claude Code, by the name `droid`, `devin` or `claude`, or by the program of the command. So `"claude-small": ["claude", "--model", "sonnet"]` works too. For a new task, the prompt goes in as the last argument. Claude Code works only in a team, not in "New task" | required, with at least one |
-| `repositories` | where each repository is in the workspace, the folder for its worktrees and the branch where a task starts | no repositories |
-| `team` | folder of the database of the team. The server creates it and makes one copy a day in it. It refuses a folder that other users can open. Its path has at most 93 bytes. The page then shows the team, where you create its projects and bots and turn the bots on and off. Under each bot are its open messages, with the reason why each one waits. You can write to a bot, cancel a message, send one again when the app doesn't know if it arrived, pause and continue the team, and say that the message box of a bot is empty. After you put back a copy, the page lists the messages that it cancelled, and you can send each one again. The server types the messages of the team in the terminals of its bots, one turn at a time. A team that already had messages waiting starts paused. `user` is your name in the team, and you can leave it out. When a bot writes `@` and this name in an answer or in a comment on a card, the server saves that paragraph as a question for you. The page doesn't show these questions yet. No bot can have this name | the server has no database |
+| `agents` | command that starts each agent. The app knows Claude Code, Devin and Droid, by the name `claude`, `devin` or `droid`, or by the program of the command. So `"claude-small": ["claude", "--model", "sonnet"]` works too. For a new task, the prompt goes in as the last argument. Claude Code works only in a team, not in "New task" | required, with at least one |
+| `repositories` | where each repository is on the computer that runs the task, the folder for its worktrees and the branch where a task starts | no repositories |
+| `team` | folder of the database of the team. The server creates it and makes one copy a day in it. It refuses a folder that other users can open. Its path has at most 93 bytes. The page then shows the team, where you create its projects and bots and turn the bots on and off. Under each bot are its open messages, with the reason why each one waits. You can write to a bot, cancel a message, send one again when the app doesn't know if it arrived, pause and continue the team, and say that the message box of a bot is empty. After you put back a copy, the page lists the messages that it cancelled, and you can send each one again. The server types the messages of the team in the terminals of its bots, one turn at a time. A team that already had messages waiting starts paused. `user` is your name in the team, and you can leave it out. When a bot writes `@` and this name in an answer or in a comment on a card, the server saves that paragraph as a question for you. No bot can have this name | the server has no database |
 
 An invalid value stops the reading, and the error begins with the field, such as `repositories[0].path`. So does a field with a wrong name.
 
@@ -453,13 +453,11 @@ To see your changes in the open page, run `npm run dev` in the place of `npm sta
 - After a `git pull`, the new code can change the database of your team. The server makes a copy before that. To only test, use another configuration, with another `team.folder` and another port.
 - If `package-lock.json` changed, stop the command, run `npm ci` and start it again.
 
-To see whether a workspace has what the app needs, run `sh scripts/check-workspace` there. It changes nothing and prints only `passed` or `failed` for each check of [gate G0](docs/plan.md#g0-what-the-workspace-has), so you can share the result.
-
 GitHub runs the same checks on Linux for each pull request, with the tests in 4 parts and the ones of the page in 2, all at the same time, and on Linux and macOS after the merge. The check `all` passes only if every other one of the pull request did. If you change how the app deals with processes, terminals or files, run the checks on macOS before the merge too, with the name of your branch: `gh workflow run macos.yml --ref BRANCH`. The check `all` has no `hc` and no Claude Code, so it skips the tests that need them.
 
 The check `real hc` runs the tests with the real `hc` on Linux for each pull request. It also passes, without them, if only the documents, the tools or `page-tests/` changed. The same tests run on macOS after the merge. If you change how the app deals with processes, terminals or files, run them on macOS before it, and look at the result, because it doesn't hold the merge: `gh workflow run real-hc.yml --ref BRANCH --field system=macos`.
 
-The tests with the real Claude Code don't run on GitHub. Before you open a pull request, run them on a Mac with `hc` and Claude Code: `node --test --test-name-pattern='^real Claude Code' $(grep -l 'real Claude Code' tests/*.test.ts)`.
+The tests with the real Claude Code don't run on GitHub. Before you open a pull request, run them on a computer with `hc` and Claude Code: `node --test --test-name-pattern='^real Claude Code' $(grep -l 'real Claude Code' tests/*.test.ts)`.
 
 ### Proving a test on GitHub
 
