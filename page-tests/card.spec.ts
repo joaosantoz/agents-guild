@@ -20,7 +20,7 @@ async function openCard(page: Page, team: Team, history: (bot: number) => readon
 const opened = (page: Page) => page.getByRole("dialog", { name: "Card WEB-1" });
 
 test("a line of the history has the picture of the bot who did it or whose run it is, and no other has one", async ({ page, team }) => {
-  await openCard(page, team, (bot) => [line(1, { author: { kind: "bot", bot } }), line(2, {}), line(3, { author: { kind: "app" }, runBot: bot }), line(4, { author: { kind: "app" } })]);
+  await openCard(page, team, (bot) => [line(1, { author: { kind: "bot", bot } }), line(2, {}), line(3, { author: { kind: "app" }, field: "run", runBot: bot }), line(4, { author: { kind: "app" }, runBot: bot })]);
   const lines = opened(page).getByRole("region", { name: "History" }).getByRole("listitem");
   await expect(lines).toHaveCount(4);
   for (const [index, pictures] of [1, 0, 1, 0].entries()) await expect(lines.nth(index).locator(".picture")).toHaveCount(pictures);

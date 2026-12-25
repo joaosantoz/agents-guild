@@ -43,8 +43,8 @@ const inTexts = computed(() => mentioned([card.card.title, card.card.details, ca
 const allMentioned = computed(() => mentioned([...inTexts.value, ...textsOfBot(card.work), ...card.history.flatMap(({ value, reason }) => [value ?? "", reason ?? ""])], prefixes));
 const askedFor = computed(() => JSON.stringify(allMentioned.value));
 
-// The bot of the run, or the one that did it. The user and the app have no picture.
-const botOf = ({ runBot, author }: CardChangeView): number | null => runBot ?? (author.kind === "bot" ? author.bot : null);
+// In a line about a run, its bot. In the others, who did it. The user and the app have no picture.
+const botOf = ({ field, runBot, author }: CardChangeView): number | null => (field === "run" ? runBot : undefined) ?? (author.kind === "bot" ? author.bot : null);
 
 function follow(label: CardLabel): void {
   emit("openCard", label);

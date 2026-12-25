@@ -1238,6 +1238,14 @@ dialog.opened {
     margin-top: 6px;
   }
 
+  :scope > section p + label {
+    margin-top: 14px;
+  }
+
+  label.check input {
+    margin: 0;
+  }
+
   .theirs {
     padding: 0;
     border: 0;
