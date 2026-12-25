@@ -37,7 +37,8 @@ export type BackgroundFollower = {
   readonly hasEnded: (bot: number) => Promise<boolean>;
   readonly receivedAfter: (bot: number, session: number, milliseconds: number) => Promise<readonly string[]>;
   readonly start: () => void;
-  readonly stop: () => void;
+  // Ends after the looks that already began, so nothing reads the files or tells an error later.
+  readonly stop: () => Promise<void>;
 };
 
 type Resting = { readonly position: string | null; readonly sinceMilliseconds: number | null };
@@ -93,6 +94,7 @@ async function readSession(files: Background, session: OpenSession, from: Backgr
 export function followBackground({ store, programs, said, working = () => new Set(), now, after, onChange, onRest, onError }: BackgroundOptions): BackgroundFollower {
   const followed = new Map<number, Followed>();
   const quickUntil = new Map<number, number>();
+  const looking = new Set<Promise<Followed | null>>();
   let worked: ReadonlySet<number> = new Set();
   let isLookingAtWorking = false;
   let cancel: (() => void) | null = null;
@@ -139,6 +141,17 @@ export function followBackground({ store, programs, said, working = () => new Se
   }
 
   async function look(session: OpenSession): Promise<Followed | null> {
+    if (isStopped) return null;
+    const looked = lookOnce(session);
+    looking.add(looked);
+    try {
+      return await looked;
+    } finally {
+      looking.delete(looked);
+    }
+  }
+
+  async function lookOnce(session: OpenSession): Promise<Followed | null> {
     const files = programs.get(session.agent)?.background;
     if (!files) return null;
     const before = followed.get(session.bot);
@@ -258,10 +271,11 @@ export function followBackground({ store, programs, said, working = () => new Se
       return (await programs.get(open.agent)?.rest?.receivedAfter(open.folder, conversation, milliseconds)) ?? [];
     },
     start: () => void lookAtAll(),
-    stop: () => {
+    stop: async () => {
       isStopped = true;
       cancel?.();
       cancelWorking?.();
+      await Promise.allSettled(looking);
     },
   };
 }
