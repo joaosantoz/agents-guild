@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { attemptOf, createSender, type Attempt } from "../web/tasks/attempt.ts";
-import { basePath, placesFor } from "../web/tasks/places.ts";
+import { basePath, placeLabel, placesFor } from "../web/tasks/places.ts";
 
 const fields = { machine: null, repository: "example", baseReference: "main", branch: "a", agent: "droid", prompt: "Example" };
 const started = { address: "t1", worktreePath: "/trees/a" };
@@ -69,6 +69,8 @@ test("the form offers the workspaces that accept tasks, or this computer", () =>
   const options = { runsOnThisComputer: false, repositories: [], agents: [] };
   assert.deepEqual(placesFor(options, [workspace, { ...workspace, name: "stopped", acceptsTasks: false }]), [{ machine: "coder.example", name: "example" }]);
   assert.deepEqual(placesFor({ ...options, runsOnThisComputer: true }, []), [{ machine: null, name: "This computer" }]);
+  assert.equal(placeLabel(options), "Workspace");
+  assert.equal(placeLabel({ ...options, runsOnThisComputer: true }), "Computer");
   assert.equal(basePath("a/b", "coder.example", "origin/main"), "/api/repositories/a%2Fb/base?reference=origin%2Fmain&machine=coder.example");
   assert.equal(basePath("a", null, "main"), "/api/repositories/a/base?reference=main");
 });
