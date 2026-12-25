@@ -1,6 +1,11 @@
-import type { Background, BackgroundReading, BackgroundStore, OpenSession, Rest, Work } from "../ports/background.ts";
+import type { Background, BackgroundReading, BackgroundStore, News, OpenSession, Rest, Work } from "../ports/background.ts";
+import type { Step } from "./bot-turn.ts";
+import type { SaidByBots } from "./said.ts";
 
 const lookInterval = 5000;
+const workingInterval = 1000;
+// The last lines of a turn can come a moment after hc says that it ended.
+const looksAfterTurn = 3000;
 const saveInterval = 30_000;
 const mostShown = 20;
 const quietMilliseconds = 2000;
@@ -10,6 +15,9 @@ export type BackgroundView = { readonly kind: "notKnown" } | { readonly kind: "k
 export type BackgroundOptions = {
   readonly store: BackgroundStore;
   readonly programs: ReadonlyMap<string, { readonly background?: Background; readonly rest?: Rest }>;
+  readonly said?: SaidByBots;
+  // The sessions whose agent works, as hc says.
+  readonly working?: () => ReadonlySet<number>;
   readonly now: () => number;
   readonly after: (milliseconds: number, run: () => void) => () => void;
   readonly onChange: () => void;
@@ -20,6 +28,9 @@ export type BackgroundOptions = {
 export type BackgroundFollower = {
   readonly prepare: (bot: { readonly id: number; readonly agent: string; readonly folder: string }, conversation: string) => Promise<(session: number) => void>;
   readonly viewOf: (bot: number, session: number | null) => BackgroundView;
+  readonly stepOf: (bot: number, session: number | null) => Step;
+  // hc told something. A turn that began or ended is looked at now, and one that runs, each second.
+  readonly terminalsChanged: () => void;
   readonly isAtRest: (bot: number, session: number) => boolean;
   readonly lookForRest: (bot: number) => Promise<boolean>;
   readonly lookNow: (bot: number) => Promise<void>;
@@ -41,30 +52,51 @@ function viewOfWorks(works: readonly Work[]): BackgroundView {
   return { kind: "known", total: works.length, works: oldest.map(({ kind, name, startedAtMilliseconds }) => ({ kind, name, startedAtMilliseconds })), keys: works.map(({ key }) => key) };
 }
 
-async function readAll(files: Background, folder: string, from: BackgroundReading, isWanted: () => boolean): Promise<BackgroundReading | null> {
+type ReadNow = News & { readonly reading: BackgroundReading };
+
+const noNews: News = { written: [], answer: null };
+const joined = (before: News, next: Partial<News>): News => ({
+  written: next.written?.some(({ kind }) => kind === "reply") ? next.written : [...before.written, ...(next.written ?? [])],
+  answer: next.answer ?? before.answer,
+});
+
+function stepIn({ turn, works }: BackgroundReading): Step {
+  if (!turn) return { kind: "notKnown" };
+  if (turn.kind === "ended") return { kind: works.length ? "onlyBackground" : "notKnown" };
+  return { kind: "step", doing: turn.calls.at(-1)?.doing ?? "thinking" };
+}
+
+async function readAll(files: Background, folder: string, from: BackgroundReading, isWanted: () => boolean): Promise<ReadNow | null> {
   let reading = from;
+  let news = noNews;
   while (isWanted()) {
     const step = await files.read(folder, reading);
     if (step.kind === "notKnown") return null;
     reading = step.reading;
+    news = joined(news, step);
     if (!step.hasMore) break;
   }
-  return reading;
+  return { reading, ...news };
 }
 
-async function readSession(files: Background, session: OpenSession, from: BackgroundReading, isWanted: () => boolean): Promise<BackgroundReading | null> {
+async function readSession(files: Background, session: OpenSession, from: BackgroundReading, isWanted: () => boolean): Promise<ReadNow | null> {
   const { folder, conversation, provenAtMilliseconds } = session;
-  const reading = await readAll(files, folder, from, isWanted);
-  if (reading === null || conversation === null) return null;
-  if (conversation === reading.conversation) return provenAtMilliseconds === reading.provenAtMilliseconds ? reading : { ...reading, provenAtMilliseconds };
+  const read = await readAll(files, folder, from, isWanted);
+  if (read === null || conversation === null) return null;
+  const { reading } = read;
+  if (conversation === reading.conversation) return provenAtMilliseconds === reading.provenAtMilliseconds ? read : { ...read, reading: { ...reading, provenAtMilliseconds } };
   const created = (await files.createdAfter(folder, from.provenAtMilliseconds)).filter((file) => file.conversation !== from.conversation && (file.conversation === conversation || file.createdAtMilliseconds <= provenAtMilliseconds));
   if (created.length !== 1 || created[0]?.conversation !== conversation) return null;
-  return readAll(files, folder, { ...reading, conversation, position: null, provenAtMilliseconds }, isWanted);
+  return readAll(files, folder, { ...reading, conversation, position: null, provenAtMilliseconds, turn: null }, isWanted);
 }
 
-export function followBackground({ store, programs, now, after, onChange, onRest, onError }: BackgroundOptions): BackgroundFollower {
+export function followBackground({ store, programs, said, working = () => new Set(), now, after, onChange, onRest, onError }: BackgroundOptions): BackgroundFollower {
   const followed = new Map<number, Followed>();
+  const quickUntil = new Map<number, number>();
+  let worked: ReadonlySet<number> = new Set();
+  let isLookingAtWorking = false;
   let cancel: (() => void) | null = null;
+  let cancelWorking: (() => void) | null = null;
   let isStopped = false;
   const isWanted = () => !isStopped;
 
@@ -77,14 +109,16 @@ export function followBackground({ store, programs, now, after, onChange, onRest
     const before = followed.get(bot);
     if (before && before.session > next.session) return;
     followed.set(bot, next);
-    if (!isSame(before?.view ?? notKnown, next.view) || !isSame(before?.saved?.used ?? null, next.saved?.used ?? null)) onChange();
+    const stepBefore = before?.reading ? stepIn(before.reading) : null;
+    if (!isSame(stepBefore, next.reading ? stepIn(next.reading) : null) || !isSame(before?.view ?? notKnown, next.view) || !isSame(before?.saved?.used ?? null, next.saved?.used ?? null)) onChange();
   }
 
-  function saveWhenNeeded(known: Followed): Followed {
+  function saveWhenNeeded(bot: number, known: Followed): Followed {
     const { session, reading, saved, savedAtMilliseconds } = known;
     if (reading === saved) return known;
     const isUrgent = reading?.conversation !== saved?.conversation || !isSame(reading?.works, saved?.works) || !isSame(reading?.used ?? null, saved?.used ?? null);
     if (!isUrgent && now() - savedAtMilliseconds < saveInterval) return known;
+    said?.save(bot);
     store.save(session, reading);
     return { ...known, saved: reading, savedAtMilliseconds: now() };
   }
@@ -110,13 +144,16 @@ export function followBackground({ store, programs, now, after, onChange, onRest
     const before = followed.get(session.bot);
     const known = before?.session === session.id ? before : firstOf(session);
     try {
-      const reading = known.reading && (await readSession(files, session, known.reading, isWanted));
+      const read = known.reading && (await readSession(files, session, known.reading, isWanted));
+      const reading = read?.reading ?? null;
       const others = reading ? (await files.createdAfter(session.folder, session.provenAtMilliseconds)).filter(({ conversation }) => conversation !== session.conversation) : [];
       const rest = reading && (await restIn(session, reading, known.rest));
       if (isStopped) return null;
+      const hasNews = read ? said?.heard(session.bot, { ...read, conversation: read.reading.conversation }) : said?.lost(session.bot);
+      if (hasNews) onChange();
       const next = { ...known, reading, rest, view: reading && !others.length ? viewOfWorks(reading.works) : notKnown };
       keep(session.bot, next);
-      const saved = { ...saveWhenNeeded(next), isFailing: false };
+      const saved = { ...saveWhenNeeded(session.bot, next), isFailing: false };
       keep(session.bot, saved);
       return saved;
     } catch (error) {
@@ -129,7 +166,10 @@ export function followBackground({ store, programs, now, after, onChange, onRest
   async function lookAtAll(): Promise<void> {
     try {
       const open = store.openSessions();
-      [...followed.keys()].filter((bot) => !open.some((session) => session.bot === bot)).forEach((bot) => followed.delete(bot));
+      [...followed.keys()].filter((bot) => !open.some((session) => session.bot === bot)).forEach((bot) => {
+        followed.delete(bot);
+        said?.save(bot);
+      });
       await Promise.all(open.map(async (session) => {
         await look(session);
         tellRest(session.bot);
@@ -140,7 +180,39 @@ export function followBackground({ store, programs, now, after, onChange, onRest
     if (!isStopped) cancel = after(lookInterval, () => void lookAtAll());
   }
 
+  async function lookAtWorking(): Promise<void> {
+    cancelWorking = null;
+    const isQuick = ({ id }: OpenSession) => worked.has(id) || (quickUntil.get(id) ?? 0) > now();
+    let looked = 0;
+    try {
+      const quick = store.openSessions().filter(isQuick);
+      looked = quick.length;
+      await Promise.all(quick.map(look));
+    } catch (error) {
+      onError(0, error);
+    }
+    [...quickUntil].filter(([, until]) => until <= now()).forEach(([session]) => quickUntil.delete(session));
+    isLookingAtWorking = !isStopped && (looked > 0 || worked.size > 0);
+    if (isLookingAtWorking) cancelWorking = after(workingInterval, () => void lookAtWorking());
+  }
+
+  function terminalsChanged(): void {
+    const works = working();
+    const ended = [...worked].filter((session) => !works.has(session));
+    const hasChanged = ended.length > 0 || works.size !== worked.size;
+    ended.forEach((session) => quickUntil.set(session, now() + looksAfterTurn));
+    worked = works;
+    if (!hasChanged || isLookingAtWorking || isStopped) return;
+    isLookingAtWorking = true;
+    void lookAtWorking();
+  }
+
   return {
+    terminalsChanged,
+    stepOf: (bot, session) => {
+      const known = followed.get(bot);
+      return known?.session === session && known?.view.kind === "known" && known.reading ? stepIn(known.reading) : { kind: "notKnown" };
+    },
     prepare: async ({ id, agent, folder }, conversation) => {
       const files = programs.get(agent)?.background;
       const position = await files?.endOf(folder, conversation).catch((error: unknown) => onError(id, error));
@@ -189,6 +261,7 @@ export function followBackground({ store, programs, now, after, onChange, onRest
     stop: () => {
       isStopped = true;
       cancel?.();
+      cancelWorking?.();
     },
   };
 }

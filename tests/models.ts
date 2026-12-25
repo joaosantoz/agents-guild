@@ -17,3 +17,5 @@ export function changeModelOf(world: Pick<Awaited<ReturnType<typeof deliveringWo
   world.openBot(bot);
   assert.ok(models.end(change, { kind: "done" }, now));
 }
+
+export const nothingSaid = { turn: { kind: "none" }, lastMessage: null, unseenAnswer: null } as const;

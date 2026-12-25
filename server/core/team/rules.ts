@@ -27,6 +27,9 @@ export const labelsOf = (team: string, session: number): Terminal["labels"] => (
 
 export const hasLabelsOf = (terminal: Terminal, team: string, session: number): boolean => Object.entries(labelsOf(team, session)).every(([name, value]) => terminal.labels[name] === value);
 
+export const workingSessions = (terminals: readonly Terminal[], team: string): ReadonlySet<number> =>
+  new Set(terminals.flatMap(({ status, labels: { [labels.team]: owner, [labels.session]: session } }) => (status?.state === "working" && owner === team ? [Number(session)] : [])));
+
 export const isSameTerminal = (terminal: Terminal | null, { address, createdAtMilliseconds }: Session): terminal is Terminal =>
   terminal !== null && formatAddress(terminal.session.address) === formatAddress(address) && terminal.session.createdAtMilliseconds === createdAtMilliseconds;
 
