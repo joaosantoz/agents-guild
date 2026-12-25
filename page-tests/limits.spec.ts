@@ -170,3 +170,11 @@ test("the question of the agent about the limit is in the conversation, with the
   await expect(conversationOf(page, "maple")).toContainText("Claude Code asks what to do until 23:58. Choose to wait there, and maple goes on by itself.");
   await expect(conversationOf(page, "maple").getByRole("button", { name: "Open the terminal" })).toBeVisible();
 });
+
+test("giving up a message that failed without a limit says that its card fails", async ({ page, team }) => {
+  const { show } = await withLimits(page, team);
+  const { limit: _, ...failed } = deliveryOf({ card: 4, state: "waiting", tries: 2, nextTryAtMilliseconds: until });
+  show({ deliveries: [failed], limits: [] });
+  await page.getByRole("button", { name: "Give up the message 3 to maple" }).click();
+  await expect(page.getByRole("dialog", { name: "Give up this message to maple?" })).toContainText("the message ends as failed. WEB-4 ends as failed, and you can try again there.");
+});

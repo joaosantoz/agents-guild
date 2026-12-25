@@ -75,9 +75,17 @@ export function continueProblem(refusal: Refusal | null): string | null {
 
 export type CancelQuestion = { readonly warning: string; readonly back: string };
 
-export function cancelQuestion({ limit, state, card }: OpenDelivery, name: string, prefix: string): CancelQuestion | null {
-  if (!limit) return null;
-  const isUnsent = state === "waiting";
-  const what = isUnsent ? "The bot won't receive it." : `${name} doesn't go on with it by itself. What it did before stays.`;
-  return { warning: card === undefined ? what : `${what} ${prefix}-${card} ends as ${isUnsent ? "cancelled" : "interrupted"}, and you can try again there.`, back: "Keep waiting" };
+type WayToEnd = "cancel" | "giveUp";
+
+// The server ends the card by what was asked: a cancelled message cancels it, and one that is given up fails, unless it stopped at a limit.
+export function cardEndText(way: WayToEnd, { limit, waysOut, card }: OpenDelivery, prefix: string): string {
+  if (card === undefined || !waysOut.includes(way)) return "";
+  const ofGivenUp = limit ? "interrupted" : "failed";
+  return ` ${prefix}-${card} ends as ${way === "cancel" ? "cancelled" : ofGivenUp}, and you can try again there.`;
+}
+
+export function cancelQuestion(way: WayToEnd, delivery: OpenDelivery, name: string, prefix: string): CancelQuestion | null {
+  if (!delivery.limit || (way === "cancel" && delivery.state !== "waiting")) return null;
+  const what = way === "cancel" ? "The bot won't receive it." : `${name} doesn't go on with it by itself. What it did before stays.`;
+  return { warning: `${what}${cardEndText(way, delivery, prefix)}`, back: "Keep waiting" };
 }

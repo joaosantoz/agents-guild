@@ -5,7 +5,7 @@ import type { LimitOfAgent, LimitOfDelivery, OpenDelivery, QueueView } from "../
 import type { BotView } from "../contract/team.ts";
 import type { AgentRow } from "../web/agents/rows.ts";
 import { standOf } from "../web/conversation/stand.ts";
-import { accountNotice, cancelledWait, cancelQuestion, continueProblem, limitCallText, limitedCard, limitedCards, limitedMessage, limitOfBot } from "../web/limits/text.ts";
+import { accountNotice, cancelledWait, cancelQuestion, cardEndText, continueProblem, limitCallText, limitedCard, limitedCards, limitedMessage, limitOfBot } from "../web/limits/text.ts";
 import { type Around, botRow } from "../web/list/bot-row.ts";
 import { partedBy } from "../web/conversation/waiting.ts";
 import { atText, momentText } from "../web/list/time.ts";
@@ -78,7 +78,7 @@ test("the day comes before the hour, or after it when the text has at, and neith
   assert.doesNotMatch(momentText(other, now) + atText(other, now), / /);
 });
 
-const asked = (own: Partial<OpenDelivery>) => cancelQuestion(delivery(own), "maple", "ORC");
+const asked = (own: Partial<OpenDelivery>, way: "cancel" | "giveUp" = "giveUp") => cancelQuestion(way, delivery(own), "maple", "ORC");
 const refused = (code: string) => continueProblem({ code, message: "No.", address: null });
 const onCard = (own: Partial<OpenDelivery>) => limitedCard(delivery(own), "barnaby", now);
 const saidInRoom = (changes: Partial<LimitOfDelivery>) => plain(limitCallText({ ...limit(changes), delivery: 7, nextTryAtMilliseconds: at(14, 45) }, "maple", now));
@@ -86,10 +86,19 @@ const waiting = (one: OpenDelivery) => partedBy([], { bot: 1, waiting: 0, delive
 
 test("cancelling says what stays, and how the card ends", () => {
   assert.deepEqual(asked({}), { warning: "maple doesn't go on with it by itself. What it did before stays.", back: "Keep waiting" });
-  assert.equal(asked({ state: "waiting" })?.warning, "The bot won't receive it.");
-  assert.match(asked({ card: 4 })?.warning ?? "", /stays\. ORC-4 ends as interrupted, and you can try again there\.$/);
-  assert.match(asked({ card: 4, state: "waiting" })?.warning ?? "", /receive it\. ORC-4 ends as cancelled, and you can try again there\.$/);
+  assert.equal(asked({ state: "waiting", waysOut: ["cancel"] }, "cancel")?.warning, "The bot won't receive it.");
+  assert.match(asked({ card: 4, waysOut: ["giveUp"] })?.warning ?? "", /stays\. ORC-4 ends as interrupted, and you can try again there\.$/);
+  assert.match(asked({ card: 4, state: "waiting", waysOut: ["cancel"] }, "cancel")?.warning ?? "", /receive it\. ORC-4 ends as cancelled, and you can try again there\.$/);
   assert.equal(asked({ limit: undefined as never }), null);
+  assert.equal(asked({ state: "unconfirmed", waysOut: ["cancel"] }, "cancel"), null);
+});
+
+test("without a limit, a message in doubt cancels its card and one that is given up fails it", () => {
+  const noLimit = { card: 4, limit: undefined as never };
+  assert.match(cardEndText("cancel", delivery({ ...noLimit, state: "unconfirmed", waysOut: ["cancel", "sendAgain"] }), "ORC"), /^ ORC-4 ends as cancelled,/);
+  assert.match(cardEndText("giveUp", delivery({ ...noLimit, waysOut: ["tryNow", "giveUp"] }), "ORC"), /^ ORC-4 ends as failed,/);
+  assert.equal(cardEndText("giveUp", delivery({ ...noLimit, waysOut: [] }), "ORC"), "");
+  assert.equal(cardEndText("cancel", delivery({ limit: undefined as never, waysOut: ["cancel"] }), "ORC"), "");
 });
 
 test("a click that comes too late says nothing, and a lost answer says that it is safe to try again", () => {
