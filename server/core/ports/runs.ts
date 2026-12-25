@@ -9,7 +9,9 @@ export const runReasons = {
 
 export type OpenRun = { readonly id: number; readonly needsUser: boolean; readonly isWaiting: boolean; readonly canCancel: boolean };
 
-export type RunEnd = { readonly state: "failed" | "interrupted" | "cancelled"; readonly reason: string; readonly by: "user" | "app" };
+export type RunEnd =
+  | { readonly state: "failed" | "interrupted" | "cancelled"; readonly reason: string; readonly by: "user" | "app" }
+  | { readonly state: "done" | "not finished"; readonly text: string; readonly by: "bot" };
 
 export const runCancelledByUser: RunEnd = { state: "cancelled", reason: runReasons.cancelledByUser, by: "user" };
 

@@ -13,6 +13,7 @@ const openCalls = {
 export type UserCalls = {
   readonly isUserName: UserRules["isUserName"];
   readonly save: (bot: number, text: string, source: CallSource, nowMilliseconds: number) => void;
+  readonly closeAnswer: (bot: number, answer: string, sinceMilliseconds: number, nowMilliseconds: number) => void;
   readonly close: (from: keyof typeof openCalls, id: number, nowMilliseconds: number) => void;
 };
 
@@ -27,6 +28,11 @@ export function createUserCalls(database: DatabaseSync, { isUserName, callIn }: 
       const [delivery, later, change] = "delivery" in source ? [source.delivery, source.later ?? null, null] : [null, null, source.cardChange];
       database.prepare("insert into user_call (project, bot, delivery, later, card_change, paragraph, created_ms) select project, id, ?, ?, ?, ?, ? from bot where id = ?").run(delivery, later, change, paragraph, nowMilliseconds, bot);
     },
+
+    closeAnswer: (bot, answer, sinceMilliseconds, nowMilliseconds) =>
+      void database
+        .prepare("update user_call set done_ms = ? where done_ms is null and bot = ? and later is null and delivery in (select delivery.id from delivery join message on message.id = delivery.answer where delivery.bot = ? and delivery.ended_ms >= ? and message.text = ?)")
+        .run(nowMilliseconds, bot, bot, sinceMilliseconds, answer),
 
     close: (from, id, nowMilliseconds) => void database.prepare(`update user_call set done_ms = ?2 where done_ms is null and ${openCalls[from]}`).run(id, nowMilliseconds),
   };

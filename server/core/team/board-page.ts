@@ -1,3 +1,4 @@
+import type { ResultStore } from "../ports/results.ts";
 import type { BoardStore, Caller, Card, CardChange, CardKey, CardLine } from "../ports/board.ts";
 import type { BoardPageStore } from "../ports/board-page.ts";
 import { type CardProposal, type CardRequest, createBoard, type EpicRequest } from "./board.ts";
@@ -7,7 +8,7 @@ export type { Card, CardChange, CardKey, CardLine, CardProposal, CardRequest, Ep
 
 const user: Caller = { kind: "user" };
 
-export function announced(store: BoardStore, onChange: () => void): BoardStore {
+export function announced(store: BoardStore & ResultStore, onChange: () => void): BoardStore & ResultStore {
   const telling = <Value>(value: Value): Value => {
     onChange();
     return value;
@@ -21,6 +22,7 @@ export function announced(store: BoardStore, onChange: () => void): BoardStore {
     putInEpic: (...given) => telling(store.putInEpic(...given)),
     startRun: (...given) => telling(store.startRun(...given)),
     cancelRun: (...given) => telling(store.cancelRun(...given)),
+    answerRun: (...given) => telling(store.answerRun(...given)),
     setManager: (...given) => telling(store.setManager(...given)),
   };
 }

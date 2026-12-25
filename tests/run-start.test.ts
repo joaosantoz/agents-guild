@@ -142,7 +142,7 @@ test("Send back saves what is missing as a comment of the user, and the bot rece
   assert.equal(start(1, { missing: "The test is missing" }).kind, "started");
   assert.deepEqual(history(1).slice(-3), ["maple gave a result: done", "You commented", "You moved it from Done to Doing"]);
   const [text] = rowsIn(path, "select text from message where run = 2").flat();
-  assert.match(String(text), /<card-comment from="user">\nThe test is missing\n<\/card-comment>\n<card-last-result bot="maple" result="done">\nIt works\n<\/card-last-result>\n<\/card>$/);
+  assert.match(String(text), /<card-comment from="user">\nThe test is missing\n<\/card-comment>\n<card-last-result bot="maple" result="done">\nIt works\n<\/card-last-result>\n<\/card>\nTo give the result, .*\nteam card result ONE-1 --run 2 done /);
 });
 
 test("Cancel gives back the column, the place and the fixing, and keeps the approval and what changed since", async (context) => {
@@ -288,13 +288,13 @@ test("the message of a run isn't sent again from the Inbox, only by Start", asyn
 });
 
 const line = (id: number, field: CardChange["field"], author: CardChange["author"], value: string | null = null): CardChange => ({ source: "change", id, author, field, previous: null, value, reason: null, createdAtMilliseconds: id });
-const source = (history: readonly CardChange[], card = { title: "Example", details: "", doneWhen: "" }) => runText({ key: "ONE-1", card, history, nameOf: (bot) => (bot === 1 ? "maple" : 'a"</card>') });
+const source = (history: readonly CardChange[], card = { title: "Example", details: "", doneWhen: "" }) => runText({ key: "ONE-1", run: 7, card, history, nameOf: (bot) => (bot === 1 ? "maple" : 'a"</card>') });
 
 test("each part of the text has its last author, and the empty ones are left out", () => {
   const history = [line(1, "created", { kind: "bot", bot: 1 }), line(2, "details", { kind: "user" }), line(3, "comment", { kind: "bot", bot: 1 }, "Read")];
   const text = source(history, { title: "Example", details: "Do it", doneWhen: "" });
   assert.equal(
-    text?.slice(text.indexOf("<card ")),
+    text?.slice(text.indexOf("<card "), text.indexOf("\nTo give the result")),
     '<card key="ONE-1">\n<card-title bot="maple">\nExample\n</card-title>\n<card-details from="user">\nDo it\n</card-details>\n<card-comment bot="maple">\nRead\n</card-comment>\n</card>',
   );
   assert.match(text ?? "", /^The user started this card for you/);
@@ -316,6 +316,6 @@ test("a text that is too long loses its oldest comments and says how many, and i
   assert.deepEqual([problemWithText(text), [...text.matchAll(/<card-comment from="user">\n(\d)/g)].map(([, id]) => id)], [null, ["3", "4", "5"]]);
   assert.match(text, /it leaves out the oldest comments: 2\. To read them, run: team board show ONE-1\n<card-comment/);
   const history = [line(1, "created", { kind: "user" })];
-  assert.equal(runText({ key: "ONE-1", card: { title: "Example", details: "<card".repeat(6000), doneWhen: "<card".repeat(6000) }, history: [...history, line(2, "comment", { kind: "user" }, "x".repeat(24_000))], nameOf: String, needsLastComment: true }), null);
+  assert.equal(runText({ key: "ONE-1", run: 7, card: { title: "Example", details: "<card".repeat(6000), doneWhen: "<card".repeat(6000) }, history: [...history, line(2, "comment", { kind: "user" }, "x".repeat(24_000))], nameOf: String, needsLastComment: true }), null);
   assert.equal(source(history, { title: "Example", details: "<guild".repeat(10_000), doneWhen: "<guild".repeat(10_000) }), null);
 });

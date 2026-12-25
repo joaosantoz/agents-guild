@@ -3,6 +3,7 @@ import { realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { BackgroundStore } from "../../core/ports/background.ts";
+import type { ResultStore } from "../../core/ports/results.ts";
 import type { BoardStore } from "../../core/ports/board.ts";
 import type { CheckStore } from "../../core/ports/card-checks.ts";
 import type { InboxStore } from "../../core/ports/inbox.ts";
@@ -54,7 +55,7 @@ export type OpenTeam = {
   readonly sessions: SessionStore;
   readonly background: BackgroundStore;
   readonly queue: QueueStore;
-  readonly board: BoardStore;
+  readonly board: BoardStore & ResultStore;
   readonly boardPage: BoardPageStore;
   readonly checks: CheckStore;
   readonly rooms: RoomStore;

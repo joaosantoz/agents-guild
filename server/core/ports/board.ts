@@ -90,6 +90,7 @@ export type StartView = CardView & {
   readonly history: readonly CardChange[];
   readonly nameOf: (bot: number) => string;
   readonly cardPrefix: string;
+  readonly nextRun: number;
 };
 
 export type RunStart = { readonly kind: "startRun"; readonly write: CardWrite; readonly bot: number; readonly text: string };

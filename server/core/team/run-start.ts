@@ -10,7 +10,7 @@ export type StartRefusal = TextProblem | BotProblem | Extract<CardRefusal, { rea
 const comment = (value: string) => ({ field: "comment", previous: null, value }) as const;
 
 export function decideStart(view: StartView, { version, lastLine, missing }: Omit<StartRequest, "request">): RunStart | StartRefusal {
-  const { card, run, history, nameOf, cardPrefix, column } = view;
+  const { card, run, history, nameOf, cardPrefix, column, nextRun } = view;
   if (run) return { kind: "runOpen", canCancel: run.canCancel };
   const last = history.at(-1);
   if (card.version !== version || last?.source !== lastLine.source || last.id !== lastLine.id) return { kind: "stale", card };
@@ -28,7 +28,7 @@ export function decideStart(view: StartView, { version, lastLine, missing }: Omi
     ...(approval.kind === "write" ? approval.changes : []),
   ];
   const toRead = said.map((change) => ({ ...change, source: "change", id: 0, author: { kind: "user" }, reason: null, createdAtMilliseconds: 0 }) as const);
-  const text = runText({ key: `${cardPrefix}-${card.number}`, card, history: [...history, ...toRead], nameOf, needsLastComment: missing !== null });
+  const text = runText({ key: `${cardPrefix}-${card.number}`, run: nextRun, card, history: [...history, ...toRead], nameOf, needsLastComment: missing !== null });
   if (text === null) return { kind: "cardTooLong" };
   const write = written(card, changes, {
     card: { ...valuesOf(card), place: "doing", isFixed: false },

@@ -17,7 +17,7 @@ const botNotFound = failure(404, "bot_not_found", "This bot isn't in the project
 const epicNotFound = failure(404, "epic_not_found", "This epic isn't on the board anymore.");
 const requestReused = failure(409, "request_reused", "This request was already used for another card, comment or epic.");
 
-const fields = { title: "title", details: "details", doneWhen: '"done when"', comment: "comment", reason: "reason", epicName: "name of the epic" } as const;
+const fields = { title: "title", details: "details", doneWhen: '"done when"', comment: "comment", reason: "reason", epicName: "name of the epic", result: "text of the result", answer: "answer" } as const;
 const problems = { empty: "is empty", tooLong: "is too long", invisibleCharacter: "has an invisible character", controlCharacter: "has a control character" } as const;
 
 const refusals: Readonly<Record<Exclude<Refusal["kind"], "stale" | "unchanged" | "textRefused" | "runOpen">, Answer>> = {

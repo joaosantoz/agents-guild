@@ -1,0 +1,57 @@
+import type { Card, CardKey, CardView, CardWrite } from "./board.ts";
+import type { DeliveryState } from "./deliveries.ts";
+import type { OpenRun, RunEnd } from "./runs.ts";
+
+export const resultKinds = ["done", "not finished", "needs user"] as const;
+
+export type ResultKind = (typeof resultKinds)[number];
+
+export type RunResult = { readonly kind: ResultKind; readonly text: string };
+
+export type NewResult = RunResult & { readonly session: number; readonly card: number; readonly run: number; readonly receipt: string };
+
+// `wasSent` is false while no message of the run left the queue, so its bot can't know its number yet.
+export type AskedRun = { readonly card: number; readonly bot: number; readonly hasEnded: boolean; readonly wasSent: boolean };
+
+export type ResultView = { readonly bot: number; readonly agent: string; readonly openDelivery: number | null; readonly run: AskedRun | null };
+
+type Refused = { readonly kind: string };
+
+export type ResultToSave = { readonly kind: "save"; readonly text: string };
+
+export type ResultWait = {
+  readonly id: number;
+  readonly run: number;
+  readonly bot: number;
+  readonly agent: string;
+  readonly folder: string;
+  readonly session: number;
+  readonly isSessionOpen: boolean;
+  readonly receipt: string;
+  readonly givenAtMilliseconds: number;
+  readonly delivery: { readonly id: number; readonly state: DeliveryState } | null;
+};
+
+export type Ending =
+  | { readonly kind: "counted"; readonly answer: string | null }
+  | { readonly kind: "replaced" }
+  | { readonly kind: "dropped"; readonly reason: string };
+
+// Without a card, the user removed it from the board.
+export type ResultEffect = { readonly end: RunEnd | null; readonly write: CardWrite | null };
+
+export type AnswerView = Pick<CardView, "presenceOf"> & {
+  readonly run: Pick<OpenRun, "id" | "needsUser"> & { readonly bot: number };
+  readonly question: { readonly id: number; readonly text: string } | null;
+  readonly hasNewResult: boolean;
+  readonly key: string;
+};
+
+export type AnswerToSend = { readonly kind: "send"; readonly text: string };
+
+export interface ResultStore {
+  giveResult<Refusal extends Refused>(result: NewResult, decide: (view: ResultView) => ResultToSave | Refusal, nowMilliseconds: number): { readonly kind: "saved" } | { readonly kind: "sessionEnded" } | Refusal;
+  waitingResults(): readonly ResultWait[];
+  settleResult(result: number, ending: Ending, decide: (result: RunResult, card: CardView | null) => ResultEffect, nowMilliseconds: number): void;
+  answerRun<Refusal extends Refused>(key: CardKey, run: number, request: string, decide: (view: AnswerView) => AnswerToSend | Refusal, nowMilliseconds: number): { readonly kind: "answered"; readonly card: Card | null } | { readonly kind: "cardNotFound" | "runNotFound" | "requestReused" } | Refusal;
+}

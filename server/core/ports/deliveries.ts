@@ -46,7 +46,9 @@ export type Retries = {
   readonly unknownSinceMilliseconds: number | null;
 };
 
-export type DeliveryState = "waiting" | "sending" | "arrived" | "unconfirmed" | "finished" | "failed" | "interrupted" | "cancelled";
+export const deliveryStates = ["waiting", "sending", "arrived", "unconfirmed", "finished", "failed", "interrupted", "cancelled"] as const;
+
+export type DeliveryState = (typeof deliveryStates)[number];
 
 export type Author = { readonly kind: "user" | "app" } | { readonly kind: "bot"; readonly bot: number };
 

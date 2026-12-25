@@ -4,6 +4,7 @@ import test, { type TestContext } from "node:test";
 import type { BoardListAnswer, CardAnswer, CardDetailsView } from "../contract/board.ts";
 import type { ErrorAnswer } from "../contract/requests.ts";
 import type { BoardStore } from "../server/core/ports/board.ts";
+import type { ResultStore } from "../server/core/ports/results.ts";
 import { announced } from "../server/core/team/board-page.ts";
 import { run } from "./running.ts";
 import { fakeSession, until } from "./sessions.ts";
@@ -153,7 +154,7 @@ test("each wrong request about an epic has its answer, and writes nothing", asyn
 
 test("every write of the store, from the page or from a command, says that the board changed, and a read doesn't", () => {
   let told = 0;
-  const store = announced({ create: written, change: written, comment: written, changeEpic: written, putInEpic: written, setManager: written, cards: written } as unknown as BoardStore, () => (told += 1));
+  const store = announced({ create: written, change: written, comment: written, changeEpic: written, putInEpic: written, setManager: written, cards: written } as unknown as BoardStore & ResultStore, () => (told += 1));
   const writes = [store.create, store.change, store.comment, store.changeEpic, store.putInEpic, store.setManager] as unknown as readonly (() => string)[];
   assert.deepEqual([writes.map((write) => write()), told], [Array.from({ length: 6 }, () => "answer"), 6]);
   store.cards(1, {});

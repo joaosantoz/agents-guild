@@ -8,6 +8,9 @@ export type Turn =
   | { readonly kind: "stopped" }
   | { readonly kind: "failed"; readonly reason: string | null; readonly isTemporary: boolean | "unknown" };
 
+// `isPast` says that nothing written from now on can change how this turn ended.
+export type ReceiptTurn = { readonly turn: Turn; readonly receipts: readonly string[]; readonly isPast: boolean };
+
 const marksOf = (entry: Entry) => (entry.kind === "received" ? marksIn(entry.text) : []);
 
 function worksLeftIn(entries: readonly Entry[]): readonly Work[] {
@@ -26,12 +29,15 @@ export function turnOf(entries: readonly Entry[], mark: string, endsBeforeTypedT
 }
 
 // Who began the turn doesn't matter, because the result names its run. A message of ours before the end leaves it open: the end that comes later can be of that message, in an agent that was opened again.
-export function turnOfReceipt(entries: readonly Entry[], receipt: string): Turn {
+export function turnOfReceipt(entries: readonly Entry[], receipt: string): ReceiptTurn {
   const start = entries.findIndex((entry) => entry.kind === "receipt" && entry.receipt === receipt);
-  if (start === -1) return { kind: "absent" };
+  if (start === -1) return { turn: { kind: "absent" }, receipts: [], isPast: false };
   const firstEnd = entries.findIndex(({ kind }, index) => index > start && kind === "ended");
   const next = entries.findIndex((entry, index) => (index > start && marksOf(entry).length > 0) || (firstEnd !== -1 && index > firstEnd && (entry.kind === "began" || entry.kind === "received")));
-  return outcomeOf(entries.slice(start, next === -1 ? undefined : next));
+  const part = entries.slice(start, next === -1 ? undefined : next);
+  const turn = outcomeOf(part);
+  const isPast = next !== -1 && (turn.kind !== "open" || entries.slice(next).some(({ kind }) => kind === "ended"));
+  return { turn, receipts: part.flatMap((entry) => (entry.kind === "receipt" ? [entry.receipt] : [])), isPast };
 }
 
 export function outcomeOf(part: readonly Entry[]): Turn {
