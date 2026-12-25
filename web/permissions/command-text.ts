@@ -4,7 +4,7 @@ export type ShownCommand = { readonly lines: readonly (readonly Piece[])[]; read
 
 // Each line and each mark is an element, and the time to draw them grows faster than their number.
 export const mostLines = 1000;
-export const mostMarks = 1000;
+export const mostMarks = 500;
 const codesInNotice = 5;
 const plain = /^[ -~]*$/;
 const emoji = /^\p{RGI_Emoji}$/v;
