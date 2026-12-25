@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { setPriority } from "node:os";
+import { constants, setPriority } from "node:os";
 import type { CheckEnd, CheckProcess } from "../../core/ports/checks.ts";
 import { createEnding, oursIn } from "./ending.ts";
 import { linesOf } from "./lines.ts";
@@ -29,8 +29,9 @@ function programsNow(): readonly Program[] {
   }
 }
 
-function endOf(code: number | null): CheckEnd {
+function endOf(code: number | null, signal: NodeJS.Signals | null): CheckEnd {
   if (code === 0) return { kind: "passed" };
+  if (code === null) return { kind: "signal", signal: signal === null ? 0 : constants.signals[signal] };
   return code === 127 ? { kind: "notFound" } : { kind: "failed", exitCode: code };
 }
 
@@ -42,7 +43,7 @@ async function keep(words: AsyncIterator<string>, server: number): Promise<void>
   if (!ours.length) return tell({ kind: "ended", end: { kind: "notStarted" }, output: "", left: 0 });
 
   const child = spawn("/bin/sh", ["-c", gate, "sh", ` ${command}`], { cwd: folder, detached: true, stdio: ["pipe", "pipe", "ignore"] });
-  const exited = new Promise<CheckEnd>((resolve) => void child.once("error", () => resolve({ kind: "notStarted" })).once("exit", (code) => resolve(endOf(code))));
+  const exited = new Promise<CheckEnd>((resolve) => void child.once("error", () => resolve({ kind: "notStarted" })).once("exit", (code, signal) => resolve(endOf(code, signal))));
   const closed = new Promise<void>((resolve) => void child.once("close", () => resolve()));
   let output = Buffer.alloc(0);
   child.stdout.on("data", (part: Buffer) => void (output = Buffer.from(Buffer.concat([output, part]).subarray(-mostOutput))));

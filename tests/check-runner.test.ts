@@ -37,7 +37,7 @@ test("a command that ends with 0 passes, and any other end doesn't", async (cont
   const { run } = world(context);
   assert.deepEqual(await run("echo one && echo two >&2").ended, { end: { kind: "passed" }, output: "one\ntwo\n", left: 0 });
   assert.deepEqual(await run("echo no; exit 3").ended, { end: { kind: "failed", exitCode: 3 }, output: "no\n", left: 0 });
-  assert.deepEqual((await run("kill -9 $$").ended).end, { kind: "failed", exitCode: null });
+  assert.deepEqual((await run("kill -9 $$").ended).end, { kind: "signal", signal: 9 });
   assert.deepEqual((await run("a-program-that-does-not-exist").ended).end, { kind: "notFound" });
   assert.deepEqual((await run("-e").ended).end, { kind: "notFound" });
 });

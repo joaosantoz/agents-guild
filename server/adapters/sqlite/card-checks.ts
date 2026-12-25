@@ -4,9 +4,10 @@ import { placeInHistory } from "./history.ts";
 import { inTransaction } from "./rows.ts";
 
 const { afterChange, step } = placeInHistory("?1");
+const wanted = { card: "card_check.id = (select max(id) from card_check where card = ?)", id: "card_check.id = ?" } as const;
 
-export function checkOf(database: DatabaseSync, card: number): SavedCheck | null {
-  const row = database.prepare("select card_check.*, card_check.team = team.id and card_check.team_folder is team.folder as is_of_this_team from card_check, team where card = ? order by card_check.id desc limit 1").get(card);
+export function checkOf(database: DatabaseSync, value: number, by: keyof typeof wanted = "card"): SavedCheck | null {
+  const row = database.prepare(`select card_check.*, card_check.team = team.id and card_check.team_folder is team.folder as is_of_this_team from card_check, team where ${wanted[by]}`).get(value);
   if (!row || row["command"] === null) return null;
   return {
     id: Number(row["id"]),

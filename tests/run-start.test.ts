@@ -30,7 +30,7 @@ async function place(context: TestContext) {
   });
   writeIn(path, "insert into session (bot, opened_ms) values (1, 1), (2, 1)");
   const board = createBoard(team.board, () => 10);
-  const runs = createRuns(team.board, () => 20);
+  const runs = createRuns(team.board, () => 20, () => null);
   const read = (number: number) => team.board.card(key(number)) ?? assert.fail(`no card ${number}`);
   const ask = (number: number, request: CardRequest, caller = user) => assert.equal(board.change(caller, key(number), read(number).version, request).kind, "changed");
   const create = (bot: number | null = 1, caller = user) => {
@@ -39,7 +39,7 @@ async function place(context: TestContext) {
   };
   const seen = (number: number): StartRequest => {
     const { source, id } = team.board.history(key(number)).at(-1) ?? assert.fail("no history");
-    return { request: crypto.randomUUID(), version: read(number).version, lastLine: { source, id }, missing: null };
+    return { request: crypto.randomUUID(), version: read(number).version, lastLine: { source, id }, check: null, missing: null };
   };
   const start = (number: number, changes: Partial<StartRequest> = {}) => runs.start(key(number), { ...seen(number), ...changes });
   const started = (number: number, changes: Partial<StartRequest> = {}) => {

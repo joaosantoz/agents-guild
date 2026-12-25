@@ -1,12 +1,12 @@
 import type { CardKey, CardView } from "../ports/board.ts";
 import type { AnswerToSend, AnswerView, ResultEffect, ResultKind, ResultStore, ResultToSave, ResultView, RunResult } from "../ports/results.ts";
 import { withPlainLines } from "../text.ts";
-import { type BotProblem, problemWithBot, problemWithLongText, type TextProblem, valuesOf, written } from "./board.ts";
+import { type BotProblem, movedToDone, problemWithBot, problemWithLongText, type TextProblem } from "./board.ts";
 import { answerText } from "./run-text.ts";
 
 export type ResultRequest = { readonly card: number; readonly run: number; readonly kind: ResultKind; readonly text: string };
 
-export type ResultRefusal = TextProblem | { readonly kind: "notYourRun" | "runEnded" | "noOpenMessage" };
+export type ResultRefusal = TextProblem | { readonly kind: "notYourRun" | "runEnded" | "runInCheck" | "noOpenMessage" };
 
 export type AnswerRequest = { readonly request: string; readonly question: number; readonly text: string };
 
@@ -15,6 +15,7 @@ export type AnswerRefusal = TextProblem | BotProblem | { readonly kind: "questio
 export function decideResult({ bot, openDelivery, run }: ResultView, { card, text }: Pick<ResultRequest, "card" | "text">, hasReceipts: boolean): ResultToSave | ResultRefusal {
   if (!run || run.bot !== bot || run.card !== card || !run.wasSent) return { kind: "notYourRun" };
   if (run.hasEnded) return { kind: "runEnded" };
+  if (run.isInCheck) return { kind: "runInCheck" };
   if (!hasReceipts && openDelivery === null) return { kind: "noOpenMessage" };
   return problemWithLongText("result", text) ?? { kind: "save", text: withPlainLines(text) };
 }
@@ -24,10 +25,10 @@ export function effectOf({ kind, text }: RunResult, view: CardView | null): Resu
   const isInDoing = view?.card.place === "doing";
   if (kind === "needs user" && isInDoing) return { end: null, write: null };
   const end = { state: kind === "done" ? "done" : "not finished", text, by: "bot" } as const;
-  if (kind !== "done" || !isInDoing || view.card.isFixed || view.hasCheck) return { end, write: null };
-  const { card, column } = view;
-  const write = written(card, [{ field: "place", previous: card.place, value: "done" }], { card: { ...valuesOf(card), place: "done" }, order: [...column("done").map(({ number }) => number), card.number] });
-  return { end, write };
+  if (kind !== "done" || !isInDoing) return { end, write: null };
+  const check = view.run?.checkAtStart ?? null;
+  if (check !== null) return { end: null, write: null, check };
+  return { end, write: view.hasCheck ? null : movedToDone(view) };
 }
 
 export function decideAnswer({ run, question, hasNewResult, key, presenceOf }: AnswerView, { question: asked, text }: Pick<AnswerRequest, "question" | "text">): AnswerToSend | AnswerRefusal {
