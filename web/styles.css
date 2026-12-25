@@ -322,6 +322,20 @@ dialog .actions {
   overflow-wrap: anywhere;
 }
 
+.quoted {
+  display: block;
+  border-width: 0 0 0 2px;
+  border-radius: 0;
+  padding: 0 0 0 12px;
+  background: none;
+  text-align: left;
+}
+
+.quoted .who {
+  color: var(--active);
+  text-decoration: underline;
+}
+
 .suggesting textarea {
   width: 100%;
 }

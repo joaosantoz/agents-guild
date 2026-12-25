@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onUnmounted, ref, shallowRef, watch } from "vue";
+import type { ShownQuote } from "../contract/quotes.ts";
 import type { RoomView } from "../contract/rooms.ts";
 import type { SearchResult } from "../contract/search.ts";
 import type { ApplicationState } from "../contract/state.ts";
@@ -193,12 +194,18 @@ function arrange(next: Layout): void {
   terminals.value = terminals.value.slice(-next);
 }
 
-async function openMessage(ofProject: number, bot: number, { id, piece }: SearchResult): Promise<void> {
-  const current = openedResults;
+// The last click wins, also when it opened another conversation.
+async function openMessage(ofProject: number, bot: number, { id, piece }: Pick<SearchResult, "id" | "piece">, from: "search" | "quote" = "search"): Promise<void> {
+  const [current, before] = [openedResults, conversation.value];
   const sent = await searchRequests(ask).message(ofProject, bot, id);
-  if (current !== openedResults) return;
+  if (current !== openedResults || before !== conversation.value) return;
   choose("chats");
-  showBot(bot, sent.kind === "done" ? sent.answer.target : null, savedText(sent, piece));
+  showBot(bot, sent.kind === "done" ? sent.answer.target : null, savedText(sent, piece, from));
+}
+
+function openQuote(bot: number, { message, start }: ShownQuote): void {
+  enter(project.value);
+  if (project.value !== null) void openMessage(project.value, bot, { id: message, piece: { text: start, matches: [], isCutBefore: false, isCutAfter: false } }, "quote");
 }
 
 function openResult(ofProject: number, result: SearchResult): void {
@@ -274,7 +281,7 @@ onUnmounted(() => {
       <BoardSection v-if="board !== 'closed' && state.team" v-show="board === 'shown'" :team="state.team" :project="project" :mark="state.board" :is-shown="board === 'shown' && tab === 'chats'" :wanted="wantedCard" :ask="ask" @open-card="openCard" />
       <NotesSection v-if="notes !== 'closed' && state.team" v-show="notes === 'shown'" :team="state.team" :project="project" :mark="state.notes" :is-shown="notes === 'shown'" :now="now" :ask="ask" />
       <KeepAlive :max="mostKeptConversations">
-        <ConversationSection v-if="state.team && project !== null && conversation" :key="conversation.opening" :team="state.team" :project="project" :chosen="conversation" :mark="state.board" :ask="ask" @open-card="openCard" />
+        <ConversationSection v-if="state.team && project !== null && conversation" :key="conversation.opening" :team="state.team" :project="project" :chosen="conversation" :mark="state.board" :ask="ask" @open-card="openCard" @open-quote="openQuote" />
       </KeepAlive>
       <TeamSection v-if="state.team" :team="state.team" :project="project" :rooms="state.rooms ?? []" :rows="rows" :are-agents-live="connection === 'connected' && state.terminals === 'connected'" :now="now" :ask="ask" @open="open" @created="enter" />
       <section>

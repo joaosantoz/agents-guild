@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 import type { CardLabel } from "../../contract/board.ts";
+import type { ShownQuote } from "../../contract/quotes.ts";
 import type { TeamState, TeamView } from "../../contract/team.ts";
 import MentionText from "../board/MentionText.vue";
 import { useCardLabels } from "../board/useCardLabels.ts";
 import type { Ask } from "../connection.ts";
 import { followEnd } from "../following.ts";
+import QuotedMessage from "../QuotedMessage.vue";
 import { holdPlace } from "../holding.ts";
 import { replyInConversation } from "../reply.ts";
 import { useActive } from "../projects/active.ts";
@@ -18,7 +20,7 @@ import { entryOf, type Target } from "./target.ts";
 import { emptyText, shownOf } from "./text.ts";
 
 const { team, project, chosen, mark, ask } = defineProps<{ readonly project: number; readonly chosen: OpenConversation; readonly team: NonNullable<TeamState>; readonly mark: string | null; readonly ask: Ask }>();
-const emit = defineEmits<{ openCard: [label: CardLabel] }>();
+const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [bot: number, quote: ShownQuote] }>();
 
 const millisecondsBetweenReads = 2000;
 const nearTheStart = 200;
@@ -127,7 +129,7 @@ onUnmounted(() => clearInterval(timer));
         </details>
         <article v-else :class="['entry', { reply: entry.isReply, found: entry.id === found }]">
           <p v-if="entry.from" class="details">{{ entry.from }} · {{ new Date(entry.atMilliseconds).toLocaleString() }}<template v-if="entry.state"> · {{ entry.state }}</template></p>
-          <p v-if="entry.quote" class="details quoteLine">{{ entry.quote }}</p>
+          <QuotedMessage v-if="entry.quote" :quote="entry.quote" @open="(quote) => conversation && emit('openQuote', conversation.bot, quote)" />
           <p class="text"><MentionText :text="entry.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></p>
           <p v-if="entry.cut" class="details">{{ entry.cut }}</p>
           <button v-if="canWrite && entry.message !== null" type="button" class="link" :aria-label="`Reply to ${entry.from}`" @click="replyInConversation(conversation.bot, { message: entry.message, from: entry.from, text: entry.text })">Reply</button>

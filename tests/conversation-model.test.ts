@@ -7,6 +7,7 @@ import { conversationRequests } from "../web/conversation/requests.ts";
 import { moveAfter } from "../web/conversation/scroll.ts";
 import { entryOf } from "../web/conversation/target.ts";
 import { emptyText, shownOf } from "../web/conversation/text.ts";
+import { replyingTo } from "../web/quote.ts";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const reply = (id: string, text = id): ConversationEntry => ({ kind: "reply", id, atMilliseconds: 0, text, cutFrom: null, message: null });
@@ -142,9 +143,12 @@ test("only an entry with the number of a message can be quoted", () => {
   assert.deepEqual(entries.map((entry) => said(entry)?.message), [4, 5, null, null, null]);
 });
 
-test("a message that replies says to whom, with the start of the quote", () => {
-  const to = (author: ShownQuote["author"]) => said({ ...message, quote: { message: 3, author, start: "Done." } })?.quote;
-  assert.deepEqual([said(message)?.quote, to({ kind: "bot", name: "maple" }), to({ kind: "user", name: null }), to({ kind: "app", name: null })], [null, "Replying to maple: Done.", "Replying to You: Done.", "Replying to The app: Done."]);
+const to = (author: ShownQuote["author"]) => replyingTo({ message: 3, author, start: "Done." });
+
+test("a message that replies keeps its quote, which says to whom", () => {
+  const quote: ShownQuote = { message: 3, author: { kind: "user", name: null }, start: "Done." };
+  assert.deepEqual([said(message)?.quote, said({ ...message, quote })?.quote], [null, quote]);
+  assert.deepEqual([to({ kind: "bot", name: "maple" }), to({ kind: "user", name: null }), to({ kind: "app", name: null })], ["Replying to maple", "Replying to You", "Replying to The app"]);
 });
 
 test("a message says its state until it is finished", () => {
