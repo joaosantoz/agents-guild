@@ -5,16 +5,19 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import test, { type TestContext } from "node:test";
 import { createClaude } from "../server/adapters/claude/agent.ts";
 import { createClaudeBackground } from "../server/adapters/claude/background.ts";
+import { createClaudeModels } from "../server/adapters/claude/models.ts";
 import { createClaudeRest } from "../server/adapters/claude/rest.ts";
 import { createClaudeConversations } from "../server/adapters/claude/conversations.ts";
 import { createFolders } from "../server/adapters/files/folders.ts";
 import { createTerminals } from "../server/adapters/hc/terminals.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
+import type { AcceptedWorks } from "../server/core/ports/models.ts";
 import type { Terminal } from "../server/core/ports/terminals.ts";
 import { followBackground } from "../server/core/team/background.ts";
 import { createMessages } from "../server/core/messages/messages.ts";
 import { formatAddress } from "../server/core/ports/address.ts";
 import { createDelivering } from "../server/core/team/delivering.ts";
+import { createModelChanges } from "../server/core/team/model-changes.ts";
 import { createSessions } from "../server/core/team/sessions.ts";
 import { deliveryRules } from "../server/core/team/queue.ts";
 import { marksIn } from "../server/core/ports/conversations.ts";
@@ -47,8 +50,10 @@ async function eventually<Value>(what: string, look: () => Promise<Value | null>
   throw new Error(`waited too long for ${what}`);
 }
 
+const refusedModel = "claude-haiku-5-5";
+
 async function claudeTeam(context: TestContext) {
-  const api = await madeUpApi(context);
+  const api = await madeUpApi(context, new Set([refusedModel]));
   const session = privateSession(context, hc ?? "");
   const home = `${session.folder}/home`;
   const folder = `${session.folder}/ant`;
@@ -67,7 +72,7 @@ async function claudeTeam(context: TestContext) {
   const conversations = createClaudeConversations(home);
   mkdirSync(`${home}/.claude`);
   writeFileSync(`${home}/.claude/settings.json`, JSON.stringify({ permissions: { disableAutoMode: "disable", allow: ["Bash(sleep:*)", "Agent"] } }));
-  const programs = new Map([["claude", { agent, conversations, background: createClaudeBackground(home), rest: createClaudeRest(home) }]]);
+  const programs = new Map([["claude", { agent, conversations, background: createClaudeBackground(home), rest: createClaudeRest(home), models: createClaudeModels([command], { ...process.env, HOME: home }) }]]);
   const background = followBackground({
     store: team.background, programs, now: Date.now, onChange: () => undefined, onError: (_bot, error) => assert.fail(String(error)),
     after: (_milliseconds, run) => {
@@ -80,7 +85,7 @@ async function claudeTeam(context: TestContext) {
     const view = background.viewOf(1, team.sessions.bot(1)?.session?.id ?? null);
     return view.kind === "known" ? view.works.map(({ name }) => name) : view.kind;
   };
-  const sessions = createSessions({ background, team: team.id, store: team.store, sessions: team.sessions, terminals, folders: createFolders(), agents: [agent], programs, now: Date.now, newConversation: randomUUID });
+  const sessions = createSessions({ background, team: team.id, store: team.store, sessions: team.sessions, models: team.models, terminals, folders: createFolders(), agents: [agent], programs, now: Date.now, newConversation: randomUUID });
   const terminal = async (): Promise<Terminal | null> => {
     const known = team.sessions.bot(1)?.session?.terminal;
     return known ? terminals.read(known.address) : null;
@@ -119,7 +124,41 @@ async function claudeTeam(context: TestContext) {
     return { write: (text: string) => team.queue.saveUserMessage({ project: 1, to: [1], text }, Date.now()) };
   };
   const answers = () => rowsIn(`${session.folder}/team/team.db`, "select state || ': ' || coalesce((select text from message where message.id = delivery.answer), '') from delivery order by id").flat();
-  return { agent, folder, startQueue, answers, sessions, team, terminals, terminal, ready, type, typeWhileItWorks, send, written, textOf, entriesOf, pidOf, background, works };
+  // The parts of the server that change a model, as in main.ts. One reading of hc each 200 ms stands for its notices.
+  const startModels = async () => {
+    let listed: readonly Terminal[] = [];
+    const read = async () => void (listed = await terminals.list());
+    await read();
+    const reads = setInterval(() => void read().catch(() => undefined), 200);
+    const settled: number[] = [];
+    const models = createModelChanges({
+      models: team.models, sessions: team.sessions, live: sessions, programs, background, terminals, listed: () => listed, boxOf: () => ({ wasStopped: false, hasTypedText: false, uses: 0 }), now: Date.now,
+      onChange: () => undefined, onSettled: (bot) => void settled.push(bot), onError: (_bot, error) => assert.fail(String(error)),
+      after: (milliseconds, run) => {
+        const timer = setTimeout(run, milliseconds);
+        return () => clearTimeout(timer);
+      },
+    });
+    models.start();
+    context.after(() => {
+      clearInterval(reads);
+      models.stop();
+    });
+    const change = (model: string, effort: string, accepts: AcceptedWorks = { kind: "wait" }) => {
+      const asked = models.change(1, { request: randomUUID(), to: { model, effort }, accepts });
+      return asked.kind === "saved" ? asked.change : assert.fail(asked.kind);
+    };
+    const reaches = (kind: string) => eventually(`the change to be ${kind}`, async () => {
+      const view = models.viewOf(1);
+      return view?.change?.kind === kind ? view : null;
+    });
+    const uses = (model: string, effort: string) => eventually(`an answer of ${model}, and not ${JSON.stringify(models.viewOf(1)?.now)}`, async () => {
+      const present = models.viewOf(1)?.now;
+      return present?.kind === "answered" && present.model === model && present.effort === effort ? true : null;
+    });
+    return { models, change, reaches, uses };
+  };
+  return { agent, home, startModels, folder, startQueue, answers, sessions, team, terminals, terminal, ready, type, typeWhileItWorks, send, written, textOf, entriesOf, pidOf, background, works };
 }
 
 test("real Claude Code: a bot receives /clear, is killed and returns in its last conversation", { skip, timeout: 90_000 }, async (context) => {
@@ -256,4 +295,85 @@ Object.entries(leavesRunning).forEach(([name, messageOf]) => {
     assert.equal(marks.length, 7);
     assert.equal(await sessions.turnOff(1), "turnedOff");
   });
+});
+
+test("real Claude Code: a bot changes its model in the same conversation, undoes it, and one that is refused changes nothing", { skip, timeout: 120_000 }, async (context) => {
+  const { sessions, background, terminal, startModels, startQueue, answers, written, home, folder, terminals } = await claudeTeam(context);
+  const settings = () => readFileSync(`${home}/.claude/settings.json`, "utf8");
+  const before = settings();
+  assert.deepEqual(await sessions.turnOn(1), { kind: "turnedOn" });
+  background.start();
+  const { models, change, reaches, uses } = await startModels();
+  const { write } = startQueue();
+  const answered = (count: number) => eventually(`${count} answers`, async () => (answers().filter((state) => state === "finished: made-up answer").length === count ? true : null));
+  write("one");
+  await answered(1);
+  change("claude-opus-5-6", "high");
+  await reaches("done");
+  write("two");
+  await answered(2);
+  await uses("claude-opus-5-6", "high");
+
+  const second = change("claude-sonnet-5-6", "low");
+  await reaches("changing");
+  write("during");
+  await reaches("done");
+  await answered(3);
+  await uses("claude-sonnet-5-6", "low");
+  const [file = ""] = written();
+  assert.equal(written().length, 1);
+  const { read } = createClaudeConversations(home);
+  const { entries } = await read(folder, file.replace(".jsonl", ""), null);
+  assert.equal(entries.filter((entry) => entry.kind === "received" && entry.text.includes("during")).length, 1);
+
+  assert.equal(models.undo(second, randomUUID()).kind, "saved");
+  await eventually("the undo", async () => (models.viewOf(1)?.change?.kind === "done" && models.viewOf(1)?.change?.id !== second ? true : null));
+  write("four");
+  await answered(4);
+  await uses("claude-opus-5-6", "high");
+
+  const same = await terminal();
+  change(refusedModel, "low");
+  const { change: refused } = await reaches("refused");
+  assert.ok(refused?.kind === "refused" && refused.words?.includes("model"));
+  assert.equal((await terminal())?.session.createdAtMilliseconds, same?.session.createdAtMilliseconds);
+  write("five");
+  await answered(5);
+  await uses("claude-opus-5-6", "high");
+  assert.deepEqual([written(), settings()], [[file], before]);
+  assert.equal((await terminals.list()).filter(({ isLive }) => isLive).length, 1);
+  assert.equal(await sessions.turnOff(1), "turnedOff");
+});
+
+test("real Claude Code: a change waits for the turn, can be cancelled, and stops a work only after the user accepted it", { skip, timeout: 120_000 }, async (context) => {
+  const { sessions, background, works, terminal, startModels, startQueue, answers } = await claudeTeam(context);
+  assert.deepEqual(await sessions.turnOn(1), { kind: "turnedOn" });
+  background.start();
+  const { models, change, reaches } = await startModels();
+  const { write } = startQueue();
+  const first = await eventually("the terminal", terminal);
+  const isTheSame = async () => (await terminal())?.session.createdAtMilliseconds === first.session.createdAtMilliseconds;
+  write("take 6 s");
+  await eventually("the turn", async () => ((await terminal())?.status?.state === "working" ? true : null));
+  const cancelled = change("claude-opus-5-6", "high");
+  const { change: held } = await reaches("waiting");
+  assert.equal(held?.kind === "waiting" && held.waitsFor, "turn");
+  assert.equal(models.cancel(cancelled), "cancelled");
+  await eventually("the answer", async () => (answers()[0] === "finished: made-up answer" ? true : null));
+  await pause(3000);
+  assert.ok(await isTheSame());
+
+  write("in the background: sleep 90");
+  await eventually("the work", async () => (JSON.stringify(works()) === '["Made-up sleep 90"]' ? true : null));
+  await eventually("the answer", async () => (answers()[1] === "finished: made-up answer" ? true : null));
+  change("claude-opus-5-6", "high");
+  await pause(4000);
+  const { change: waiting } = await reaches("waiting");
+  assert.ok(waiting?.kind === "waiting" && waiting.waitsFor === "background" && (await isTheSame()));
+  const view = background.viewOf(1, 1);
+  change("claude-opus-5-6", "high", { kind: "stop", keys: view.kind === "known" ? view.keys : [] });
+  await reaches("done");
+  assert.ok(!(await isTheSame()));
+  assert.deepEqual(works(), []);
+  assert.equal(await sessions.turnOff(1), "turnedOff");
 });

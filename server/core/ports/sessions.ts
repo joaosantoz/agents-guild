@@ -1,3 +1,4 @@
+import type { ChosenModel } from "./models.ts";
 import type { Session } from "./terminals.ts";
 
 export type OffReason = "terminal closed" | "opened too often";
@@ -18,6 +19,7 @@ export type SessionBot = {
   readonly isOn: boolean;
   readonly offReason: OffReason | null;
   readonly removingSinceMilliseconds: number | null;
+  readonly choice: ChosenModel | null;
   readonly session: BotSession | null;
 };
 

@@ -4,6 +4,7 @@ import { type Address, formatAddress } from "../server/core/ports/address.ts";
 import { TerminalsError } from "../server/core/ports/terminals.ts";
 import { createLiveTeam } from "../server/core/team/live.ts";
 import { createTeamReader } from "../server/http/team.ts";
+import { noModel } from "./models.ts";
 import { world } from "./team-world.ts";
 
 const pause = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -22,6 +23,7 @@ async function liveTeam(context: TestContext) {
     store: team.store,
     sessionStore: team.sessions,
     sessions,
+    models: { ...sessions, viewOf: () => noModel, optionsOf: () => assert.fail(), change: () => assert.fail(), undo: () => assert.fail(), cancel: () => assert.fail(), hide: () => assert.fail(), start: () => undefined, stop: () => undefined },
     background: { viewOf: () => ({ kind: "notKnown" }) },
     create: () => assert.fail("nothing is created"),
     terminals: () => place.terminals.live(),

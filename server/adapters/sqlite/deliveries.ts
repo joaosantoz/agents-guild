@@ -372,6 +372,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
 
       claim: (bot, choose, nowMilliseconds, instructions = null) =>
         inTransaction(database, () => {
+          if (one("select 1 from model_change where bot = ? and state in ('asking', 'closing', 'opening')", bot)) return null;
           rooms.undeliverableOf(bot).forEach(({ delivery, because }) => changeAll("delivery.id = ?", delivery, rules.rooms.closed(because), nowMilliseconds));
           const line = lineOf(bot, nowMilliseconds);
           return claim(bot, choose(line), line, instructions, nowMilliseconds);

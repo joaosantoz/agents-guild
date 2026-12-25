@@ -14,7 +14,7 @@ const plain = (text: string): Block => ({ start: { type: "text", text: "" }, del
 const tool = (name: string, input: object): Block => ({ start: { type: "tool_use", id: `toolu_${randomUUID().replaceAll("-", "")}`, name, input: {} }, delta: { type: "input_json_delta", partial_json: JSON.stringify(input) }, reason: "tool_use" });
 
 // A message with "in the background: sleep 3" makes the agent start that command and go on. Its end has an answer of its own.
-// "with a subagent: 3" starts a subagent whose answer takes 3 s.
+// "take 3 s" makes the answer take that long. "with a subagent: 3" starts a subagent whose answer takes 3 s.
 function blockFor(messages: readonly { readonly role: string; readonly content: unknown }[], hasTools: boolean): Block {
   const last = JSON.stringify(messages.findLast(({ role }) => role === "user")?.content ?? "");
   if (last.includes("<task-notification>")) return plain("the command ended");
@@ -38,10 +38,13 @@ function answer(response: ServerResponse, model: unknown, { start, delta, reason
   response.writeHead(200, { "content-type": "text/event-stream" }).end(events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(""));
 }
 
-export async function madeUpApi(context: TestContext): Promise<string> {
+const lastTextOf = (messages: readonly { readonly role: string; readonly content: unknown }[] = []) => JSON.stringify(messages.findLast(({ role }) => role === "user")?.content ?? "");
+
+export async function madeUpApi(context: TestContext, refused: ReadonlySet<string> = new Set()): Promise<string> {
   const server = createServer(async (request, response) => {
     const body = JSON.parse(Buffer.concat(await request.toArray()).toString() || "{}");
-    const [, wait] = /answer after (\d+) s/.exec(JSON.stringify(body.messages?.[0]?.content ?? "")) ?? [];
+    const [, wait] = /answer after (\d+) s/.exec(JSON.stringify(body.messages?.[0]?.content ?? "")) ?? /take (\d+) s/.exec(lastTextOf(body.messages)) ?? [];
+    if (refused.has(body.model)) return response.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ type: "error", error: { type: "not_found_error", message: `model: ${body.model}` } }));
     if (wait) await setTimeout(Number(wait) * 1000, undefined, { ref: false });
     if (body.messages && !request.url?.includes("count_tokens")) return answer(response, body.model, blockFor(body.messages, Boolean(body.tools?.length)));
     return response.writeHead(200, { "content-type": "application/json" }).end(`{"input_tokens":1}`);

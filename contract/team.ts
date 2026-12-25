@@ -1,3 +1,4 @@
+import type { BotModel } from "./model.ts";
 import type { QueueView } from "./queue.ts";
 import type { RestoreView } from "./restores.ts";
 
@@ -24,6 +25,7 @@ export type BotView = {
   readonly state: BotState;
   readonly address: string | null;
   readonly background: BackgroundView;
+  readonly model: BotModel;
   readonly oldTerminal: OldTerminalView | null;
 };
 
