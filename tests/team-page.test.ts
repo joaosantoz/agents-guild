@@ -25,6 +25,7 @@ test("each state of a bot has its words and its buttons", () => {
     [{ kind: "off", reason: null }, "Off", null, "turn on, remove"],
     [{ kind: "off", reason: "terminal closed" }, "Off", "Its terminal was closed.", "turn on, remove"],
     [{ kind: "off", reason: "opened too often" }, "Off", "Its agent ended 3 times in 10 minutes, so the app stopped opening it.", "turn on, remove"],
+    [{ kind: "off", reason: "conversation not chosen" }, "Off", "Its folder has old conversations. Choose one, or begin a new one.", "turn on, remove"],
     [{ kind: "removing" }, "Being removed", null, ""],
     [{ kind: "turningOff" }, "Turning off", null, "remove"],
     [{ kind: "waiting" }, "Turning on", null, "turn off, remove"],

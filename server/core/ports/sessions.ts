@@ -1,7 +1,7 @@
 import type { ChosenModel } from "./models.ts";
 import type { Session } from "./terminals.ts";
 
-export type OffReason = "terminal closed" | "opened too often" | "not opened after a limit" | "conversation not opened";
+export type OffReason = "terminal closed" | "opened too often" | "not opened after a limit" | "conversation not opened" | "conversation not chosen";
 
 // What the app gave to the agent about the command "team" when it opened, beside its instructions.
 export type ToldCommand = { readonly kind: "given"; readonly text: string } | { readonly kind: "inInstructions" | "ownOption" };
@@ -33,6 +33,8 @@ export type SessionBot = {
   readonly session: BotSession | null;
 };
 
+type OpeningSaved = { readonly command: ToldCommand | null; readonly isNew: boolean };
+
 export interface SessionStore {
   bots(): readonly number[];
   bot(id: number): SessionBot | null;
@@ -42,12 +44,18 @@ export interface SessionStore {
   // It opened a conversation that already existed.
   isResumed(session: number): boolean;
   isChosen(bot: number, conversation: string): boolean;
+  // The app began this conversation for the bot.
+  isBegun(bot: number, conversation: string): boolean;
   // One session of the bot, or one with this conversation, was ready at least once.
   wasReady(bot: number, conversation?: string): boolean;
+  // A message began to go to a session of the bot that has a conversation. One that was refused before it was typed doesn't count.
+  wasUsed(bot: number): boolean;
   saveReady(session: number): void;
   // The bot that has this conversation here. A removed one doesn't count.
   ownerOf(conversation: string): number | null;
-  begin(bot: number, conversation: string, nowMilliseconds: number, instructions?: string, isChosen?: boolean, opening?: { readonly command: ToldCommand | null; readonly isNew: boolean }): number;
+  begin(bot: number, conversation: string, nowMilliseconds: number, instructions?: string, isChosen?: boolean, opening?: OpeningSaved): number;
+  // Null, with nothing saved, when a message began to go to the bot before this.
+  beginUnused(bot: number, conversation: string, nowMilliseconds: number, instructions: string, isChosen: boolean, opening: OpeningSaved): number | null;
   locate(session: number, terminal: Session): void;
   end(session: number, nowMilliseconds: number, offReason: OffReason | null): void;
   turnOff(bot: number, reason: OffReason | null, nowMilliseconds: number): void;

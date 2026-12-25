@@ -40,12 +40,16 @@ export type SessionsOptions = {
 
 export type TurnedOn = { readonly kind: "turnedOn" | "alreadyOn" | "notFound" | "beingRemoved" | "stillClosing" | "agentNotConfigured" } | Obstacle | ChoiceRefusal;
 
-type Opening = { readonly conversation: string | null; readonly isChosen: boolean };
+type NotOpened = Obstacle | { readonly kind: "conversationNotChosen" } | { readonly kind: "conversationNotOffered" };
+
+// "isChoice": the user chose now, also a new conversation. "isFirst": no message began to go to the bot, and none may before this opening.
+type Opening = { readonly conversation: string | null; readonly isChosen: boolean; readonly isChoice?: boolean; readonly isFirst?: boolean };
 
 export type Sessions = {
   readonly turnOn: (bot: number, choice?: Choice) => Promise<TurnedOn>;
   readonly offerConversations: (bot: number) => Promise<Offered>;
-  readonly refusalOf: (bot: number, choice: Choice) => Promise<ChoiceRefusal | null>;
+  readonly canChoose: (bot: number) => boolean;
+  readonly refusalOf: (bot: number, choice?: Choice) => Promise<ChoiceRefusal | null>;
   readonly turnOff: (bot: number) => Promise<"turnedOff" | "notFound" | "beingRemoved">;
   readonly remove: (bot: number) => Promise<"removed" | "removing" | "notFound">;
   readonly look: (bot: number) => Promise<void>;
@@ -103,9 +107,12 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     return isChosen ? { kind: "conversationMissing" } : { conversation: null, isChosen: false };
   }
 
-  async function open(bot: SessionBot, program: TeamProgram, chosen?: Opening): Promise<Obstacle | null> {
+  async function open(bot: SessionBot, program: TeamProgram, chosen?: Opening): Promise<NotOpened | null> {
     const obstacle = await obstacleOf(bot);
     if (obstacle) return obstacle;
+    // The only place that opens a terminal, so no way passes beside this.
+    const isChoiceNeeded = chosen ? false : await choices.isNeeded(bot).catch(() => null);
+    if (isChoiceNeeded !== false) return { kind: isChoiceNeeded ? "conversationNotChosen" : "conversationUnreadable" };
     const opening = chosen ?? (await openingOf(bot, program).catch((): Obstacle => ({ kind: "conversationUnreadable" })));
     return "kind" in opening ? opening : openTerminal(bot, program.agent, opening);
   }
@@ -116,15 +123,16 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     return takesText ? { kind: "given", text: commandTextOf(name, command) } : { kind: "ownOption" };
   }
 
-  async function openTerminal(bot: SessionBot, agent: TeamAgent, { conversation: resumed, isChosen }: Opening): Promise<Obstacle | null> {
+  async function openTerminal(bot: SessionBot, agent: TeamAgent, { conversation: resumed, isChosen, isChoice = false, isFirst = false }: Opening): Promise<NotOpened | null> {
     const conversation = resumed ?? newConversation();
     const [digest, told] = await Promise.all([folders.digestOf(bot.folder, instructionsFile), commandFor(bot, agent)]);
     const text = told?.kind === "given" ? told.text : null;
     const followWork = await background?.prepare(bot, conversation);
     // The last look, because Claude Code lets two programs write in the same conversation, and one of them loses its part.
-    const holder = isChosen && !sessions.wasReady(bot.id, conversation) ? await choices.holderOf(bot, conversation) : null;
+    const holder = isChosen && (isChoice || !sessions.wasReady(bot.id, conversation)) ? await choices.holderOf(bot, conversation) : null;
     if (holder) return { kind: "conversationOpen", ...holder };
-    const session = sessions.begin(bot.id, conversation, now(), digest ?? unreadAtStart, isChosen, { command: told, isNew: resumed === null });
+    const session = sessions[isFirst ? "beginUnused" : "begin"](bot.id, conversation, now(), digest ?? unreadAtStart, isChosen, { command: told, isNew: resumed === null });
+    if (session === null) return { kind: "conversationNotOffered" };
     followWork?.(session);
     const opening = await terminals.open({
       machine: null,
@@ -238,9 +246,10 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     }
     const program = programs.get(bot.agent);
     problems.delete(bot.id);
-    const problem: Problem | null = program ? await open(bot, program) : { kind: "agentNotConfigured" };
+    const problem = program ? await open(bot, program) : { kind: "agentNotConfigured" as const };
     if (problem && closedAtLimit) return sessions.turnOff(bot.id, "not opened after a limit", now());
     if (problem?.kind === "conversationMissing") return sessions.turnOff(bot.id, "conversation not opened", now());
+    if (problem?.kind === "conversationNotChosen" || problem?.kind === "conversationNotOffered") return sessions.turnOff(bot.id, "conversation not chosen", now());
     if (problem) problems.set(bot.id, problem);
   }
 
@@ -263,17 +272,20 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     if (rest && rest.removingSinceMilliseconds !== null) store.removeBot(id, now());
   }
 
+  // After the first message the choice is over, so nothing could be confirmed.
   // The confirmation was for the first opening. If the bot wasn't ready then, the user may have opened the conversation elsewhere since.
   function unconfirmedOf({ id }: SessionBot): ChoiceRefusal | null {
     const last = sessions.lastConversation(id);
-    return last !== null && sessions.isChosen(id, last) && !sessions.wasReady(id, last) ? { kind: "confirmationNeeded" } : null;
+    return last !== null && sessions.isChosen(id, last) && !sessions.wasReady(id, last) && !sessions.wasUsed(id) ? { kind: "confirmationNeeded" } : null;
   }
 
   // Null also for a bot that is on, closing or gone, because turning it on says why.
-  async function refusalOf(id: number, choice: Choice): Promise<ChoiceRefusal | null> {
+  async function refusalOf(id: number, choice?: Choice): Promise<ChoiceRefusal | null> {
     await settle(id);
     const bot = sessions.bot(id);
-    return bot && !bot.isOn && !bot.session ? choices.refusalOf(bot, choice) : null;
+    if (!bot || bot.isOn || bot.session) return null;
+    if (choice) return choices.refusalOf(bot, choice);
+    return (await choices.isNeeded(bot).catch(() => false)) ? { kind: "conversationNotChosen" } : null;
   }
 
   async function turnOn(id: number, choice?: Choice): Promise<TurnedOn> {
@@ -285,9 +297,14 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     if (bot.session) return { kind: "stillClosing" };
     const program = programs.get(bot.agent);
     if (!program) return { kind: "agentNotConfigured" };
+    // Read before the choice is looked at, so a message that begins during that look counts too.
+    const isFirst = !sessions.wasUsed(id);
     const refusal = choice ? await choices.refusalOf(bot, choice) : unconfirmedOf(bot);
     if (refusal) return refusal;
-    return (await open(bot, program, choice && { conversation: choice.conversation, isChosen: choice.conversation !== null })) ?? { kind: "turnedOn" };
+    const problem = await open(bot, program, choice && { conversation: choice.conversation, isChosen: choice.conversation !== null, isChoice: true, isFirst });
+    // The reason says to the page that the user can choose again, also after a message.
+    if (problem?.kind === "conversationMissing") sessions.turnOff(id, "conversation not opened", now());
+    return problem ?? { kind: "turnedOn" };
   }
 
   async function turnOff(id: number): Promise<"turnedOff" | "notFound" | "beingRemoved"> {
@@ -341,6 +358,7 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     turnOffAtLimit: (id) => inTurn(id, () => turnOffAtLimit(id)),
     turnOn: (id, choice) => inTurn(id, () => turnOn(id, choice)),
     offerConversations: choices.offer,
+    canChoose: choices.canChooseNow,
     refusalOf: (id, choice) => inTurn(id, () => refusalOf(id, choice)),
     turnOff: (id) => inTurn(id, () => turnOff(id)),
     remove: (id) => inTurn(id, () => remove(id)),

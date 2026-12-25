@@ -10,7 +10,7 @@ export type BotProblem =
   | ({ readonly kind: "conversationOpen" } & ConversationHolder);
 
 export type BotState =
-  | { readonly kind: "off"; readonly reason: "terminal closed" | "opened too often" | "not opened after a limit" | "conversation not opened" | null }
+  | { readonly kind: "off"; readonly reason: "terminal closed" | "opened too often" | "not opened after a limit" | "conversation not opened" | "conversation not chosen" | null }
   | { readonly kind: "removing" | "turningOff" | "waiting" | "opening" | "starting" | "notStarted" | "asking" | "ready" }
   | { readonly kind: "stuck"; readonly problem: BotProblem };
 
@@ -64,6 +64,8 @@ export type BotView = {
   readonly look: BotLook;
   readonly state: BotState;
   readonly address: string | null;
+  // The user can still choose the conversation of the bot, on or off. False when a message begins to go to it.
+  readonly canChooseConversation: boolean;
   readonly background: BackgroundView;
   readonly turn: BotTurn;
   readonly lastMessage: LastMessage | null;
