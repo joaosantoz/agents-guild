@@ -393,6 +393,75 @@ test("a conversation that can't be read is tried again, and doesn't stop the tex
   assert.deepEqual(world.messages(), ["Started", "Started too", "Passed too", "Passed"]);
 });
 
+async function direct(context: TestContext, answer = "Started", ...works: readonly string[]) {
+  const world = await room(context);
+  world.fromUser("run the tests", 1);
+  await world.look(1);
+  await world.answers(1, answer, ...(works.length ? works : ["a"]));
+  const saved = () => world.rows("select text, room from message where author = 'bot' order by id");
+  const chatQuestions = () => world.team().inbox.calls().map(({ paragraph, place }) => [paragraph, place.kind]);
+  return { ...world, saved, chatQuestions };
+}
+
+test("the later text of a direct message is saved once, with its question, and typed in no terminal", async (context) => {
+  const world = await direct(context, "Started. @zoe which branch?");
+  const sent = world.terminals.sent.length;
+  await world.goesOn(1, began("a"), reply("Passed, @bay look\n\n@zoe may I merge?"), complete);
+  await world.restart();
+  await world.advance(30_000);
+  assert.deepEqual(world.saved(), [["Started. @zoe which branch?", null], ["Passed, @bay look\n\n@zoe may I merge?", null]]);
+  assert.deepEqual(world.chatQuestions(), [["Started. @zoe which branch?", "chat"], ["@zoe may I merge?", "chat"]]);
+  assert.deepEqual([world.waits(), world.calls(), world.terminals.sent.length, world.errors], [[], [], sent, []]);
+  world.fromUser("yes", 1);
+  assert.deepEqual(world.chatQuestions(), []);
+});
+
+test("the later text of a direct message has a number that the user can quote, only with its bot", async (context) => {
+  const world = await direct(context);
+  await world.goesOn(1, began("a"), work("b"), reply("Done"), complete);
+  await world.goesOn(1, began("b"), reply("Done"), complete);
+  const times = world.talk(1).flatMap((entry) => (entry.kind === "reply" && entry.text === "Done" ? [entry.atMilliseconds] : []));
+  const queue = world.team().queue;
+  const numberAt = (at = 0) => queue.answersOf(1, { from: at, to: at }).find(({ text, sentAtMilliseconds, savedAtMilliseconds }) => text === "Done" && sentAtMilliseconds <= at && at <= savedAtMilliseconds)?.message;
+  assert.deepEqual(times.map(numberAt), [3, 4]);
+  assert.deepEqual(queue.answersOf(2, { from: 0, to: world.clock.now }), []);
+  const quoting = (to: number, quoted: number) => queue.saveUserMessage({ project: 1, to: [to], text: "why?", quoted }, world.clock.now).kind;
+  assert.deepEqual([quoting(1, 4), quoting(2, 4)], ["saved", "quoteNotFound"]);
+});
+
+test("the later text of a message from a bot is only saved", async (context) => {
+  const world = await room(context);
+  world.fromBot(2, 1);
+  await world.look(1);
+  await world.answers(1, "Started", "a");
+  const sent = world.terminals.sent.length;
+  await world.goesOn(1, began("a"), reply("Passed"), complete);
+  assert.deepEqual([world.rows("select text from message where author_bot = 1").flat(), world.terminals.sent.length, world.states()], [["Started", "Passed"], sent, ["finished"]]);
+});
+
+test("a direct later turn without text saves nothing, and its work is still followed", async (context) => {
+  const world = await direct(context);
+  await world.goesOn(1, began("a"), work("b"), complete);
+  assert.deepEqual([world.saved().length, world.waits()], [1, ["b"]]);
+  await world.goesOn(1, began("b"), reply("part"), failed(false));
+  assert.deepEqual([world.saved().length, world.waits()], [1, []]);
+});
+
+test("a direct answer has no limit of later texts, and the app says nothing in a room", async (context) => {
+  const world = await direct(context, "Started", "w0");
+  for (let index = 0; index < mostLaterTexts + 1; index += 1) await world.goesOn(1, began(`w${index}`), work(`w${index + 1}`), reply(`Text ${index + 1}`), complete);
+  assert.deepEqual([world.saved().length, world.rows("select 1 from message where author = 'app'")], [2 + mostLaterTexts, []]);
+});
+
+test("the answer of a run of a card waits for no later text", async (context) => {
+  const world = await room(context);
+  world.fromUser("do the card", 1);
+  world.write("pragma foreign_keys = off; update message set run = 1");
+  await world.look(1);
+  await world.answers(1, "Started", "a");
+  assert.deepEqual([world.waits(), world.rows("select text from message where author = 'bot'").flat()], [[], ["Started"]]);
+});
+
 test("a restored copy waits for no text", async (context) => {
   const world = await started(context);
   await world.team().store.copyDaily("2026-01-01");

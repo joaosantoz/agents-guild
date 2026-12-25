@@ -150,6 +150,8 @@ When a bot answers and leaves a command or a subagent running, its message says 
 
 When that work ends, Claude Code can go on by itself and write the result. This text enters the room as a new message that quotes the first answer. It can call other bots and ask you something, like any answer. If you or anyone else wrote to the bot in the same turn, the text stays only in the conversation, because it may be about that message. One answer can have up to 10 of these texts.
 
+The same happens after a direct message: the later text is in the conversation of the bot, and its question to you goes to the Inbox.
+
 The tab shows `new` when a room has a message that you haven't seen. The page remembers the tab that was open.
 
 ## Board

@@ -1,5 +1,5 @@
 // node later-texts-with-claude-code.mjs CASES: the text of a turn begun by the end of a work enters the room once, also when the server stops, and never when that turn fails or is interrupted.
-// Cases: one, two, failure, stop, crash and interruption, in this order. Without any, all of them run.
+// Cases: one, two, direct, failure, stop, crash and interruption, in this order. Without any, all of them run.
 import { randomUUID } from "node:crypto";
 import { pause } from "./session.mjs";
 import { openWorld, screenOf, startServer, terminalOf, until } from "./team-with-claude-code.mjs";
@@ -7,6 +7,7 @@ import { openWorld, screenOf, startServer, terminalOf, until } from "./team-with
 const mostAnswers = 60;
 const plan = { room: [], later: [], hold: null, isFailing: false };
 let given = 0;
+let isDirect = false;
 let server = null;
 
 const command = (seconds) => ({ start: { type: "tool_use", id: `toolu_${randomUUID().replaceAll("-", "")}`, name: "Bash", input: {} }, delta: { type: "input_json_delta", partial_json: JSON.stringify({ command: `sleep ${seconds}`, description: "Made-up tests", run_in_background: true }) }, reason: "tool_use" });
@@ -20,11 +21,12 @@ const world = await openWorld("hc", ["ant", "bay"], async (text, hasResult) => {
     return plan.later.length ? plan.later.shift() : "one more later text";
   }
   if (text.includes("You are bay, in the room")) return "PASS";
-  if (hasResult || text.includes("You are ant, in the room")) {
+  if ((hasResult && !isDirect) || text.includes("You are ant, in the room")) {
     const next = plan.room.shift() ?? "PASS";
     return typeof next === "number" ? command(next) : next;
   }
-  return "private answer";
+  if (hasResult) return "first of the direct one";
+  return text.includes("direct work") ? command(4) : "private answer";
 }, { user: "zoe", allow: ["Bash(sleep:*)"] });
 
 const { rows } = world;
@@ -73,6 +75,18 @@ const cases = {
     await ending();
     await pause(2000);
     check("two works that end together repeat nothing", two.newTexts()[1] === "later of two" && new Set(two.newTexts()).size === two.newTexts().length, two.newTexts());
+  },
+  direct: async () => {
+    const before = texts().length;
+    isDirect = true;
+    plan.later.push("later of the direct one\n\n@zoe may I go?");
+    await server.write(1, "direct work");
+    await until("the direct answer", () => waits() === 1, 30_000);
+    await ending();
+    isDirect = false;
+    const saved = rows("select text from message where room is null and author = 'bot' and text like '%direct one%' order by id").map(({ text }) => text);
+    check("the later text of a direct message", saved.join() === "first of the direct one,later of the direct one\n\n@zoe may I go?" && texts().length === before, saved);
+    check("its question goes to the user", rows("select 1 from user_call where paragraph = '@zoe may I go?'").length === 1, rows("select paragraph from user_call"));
   },
   failure: async () => {
     plan.isFailing = true;
