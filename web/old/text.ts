@@ -27,7 +27,7 @@ export function waitingText(waiting: number, name: string): string | null {
 
 export const openText = ({ process, folder }: ConversationHolder): string => `It is open in another program: process ${process}, in ${folder}. Close it there, and choose it again. This app doesn't close it.`;
 export const confirmText = (name: string): string => `The app can't know if it is open in another program. If it is, close it there first: when two programs write in the same conversation, ${name} loses a part of it.`;
-export const closesText = (name: string): string => `${name} closes the present one, and nothing of it is deleted.`;
+export const closesText = (name: string): string => `${name} closes the present one, and nothing of it is deleted. If it has messages, it stays in its folder and in this list.`;
 export const noAnswerText = "The server didn't answer. Look at the bot before you try again.";
 export const worksText = (name: string): string => `${name} is working. Turn it off to choose another.`;
 

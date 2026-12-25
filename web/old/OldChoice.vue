@@ -51,7 +51,7 @@ function confirm(): void {
 </script>
 
 <template>
-  <div id="old-conversations" ref="root" class="olds">
+  <div id="old-conversations" ref="root" class="olds" :class="{ isLocked: isLocked && !model.isSending.value }">
     <div class="asks">
       <BotPicture :bot="bot.id" :size="72" :face="face" is-live />
       <h2 id="old-title">Which conversation does {{ bot.name }} continue?</h2>

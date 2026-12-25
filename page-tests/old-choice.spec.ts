@@ -21,7 +21,12 @@ test("the user chooses an old conversation by the keyboard, and the bot goes on 
   await team.open();
   await openRow(page, "maple");
   await expect(title(page)).toBeVisible();
-  await expect(page.getByText("Off. Choose a conversation above.")).toBeVisible();
+  const line = page.getByText("Off. Choose a conversation above.");
+  await expect(line).toBeVisible();
+  const { width = 1280, height = 720 } = page.viewportSize() ?? {};
+  await page.setViewportSize({ width: 320, height });
+  expect(await line.evaluate((element) => element.scrollWidth - element.clientWidth), "the line is cut").toBe(0);
+  await page.setViewportSize({ width, height });
   await expect(page.getByRole("button", { name: "Turn on maple" })).toHaveCount(0);
   await expect(page.getByRole("list", { name: "Which conversation does maple continue?" }).getByRole("button")).toHaveText([/from maple.*The prices are right now/, /to maple.*Look at the invoices/]);
   await choice(page, "The prices are right now").focus();
@@ -52,7 +57,7 @@ test("until the first message the user can choose again, and then no more", asyn
   await expect(another).toBeFocused();
   await another.click();
   await choice(page, "Look at the invoices").click();
-  await expect(question(page)).toContainText("maple closes the present one, and nothing of it is deleted.");
+  await expect(question(page)).toContainText("maple closes the present one, and nothing of it is deleted. If it has messages, it stays in its folder and in this list.");
   await question(page).getByRole("button", { name: "Continue it" }).click();
   await expect(conversationOf(page, "maple").getByText("Look at the invoices")).toBeVisible();
   await expect(title(page)).toHaveCount(0);

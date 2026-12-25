@@ -6,14 +6,14 @@ import BotPicture from "../list/BotPicture.vue";
 import { useTeamActions } from "../team/actions.ts";
 import type { Stand } from "./stand.ts";
 
-defineProps<{ readonly bot: BotView; readonly stand: Stand; readonly mark: Mark | null; readonly face: Face; readonly again: "Choose another" | "Keep this one" | null }>();
+defineProps<{ readonly bot: BotView; readonly stand: Stand; readonly mark: Mark | null; readonly face: Face; readonly again: "Choose another" | "Keep this one" | null; readonly isWhole: boolean }>();
 const emit = defineEmits<{ turnOn: []; showWork: []; again: [] }>();
 
 const { isSending } = useTeamActions();
 </script>
 
 <template>
-  <div class="stand">
+  <div class="stand" :class="{ isWhole }">
     <BotPicture :bot="bot.id" :size="38" :mark="mark" :face="face" is-live />
     <p class="words">
       <span class="cut" role="status">{{ stand.isWork ? "" : stand.text }}</span>

@@ -4073,8 +4073,13 @@ button.cap {
   outline-offset: -2px;
 }
 
+/* A row that is locked for a moment, while a choice is sent, never blinks. */
 .olds li > button:disabled {
   opacity: 1;
+}
+
+.olds.isLocked li > button:disabled:not(:has(.now)) {
+  opacity: 0.6;
 }
 
 @media (hover: hover) {
@@ -4229,6 +4234,35 @@ button.cap {
   height: 54px;
   padding: 0 8px 0 12px;
   font-size: 13px;
+}
+
+/* What to do now is never cut, so the line grows. */
+.stand.isWhole {
+  height: auto;
+  min-height: 54px;
+}
+
+.stand.isWhole .cut {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+@container main (max-width: 479px) {
+  .stand.isWhole:has(> button) {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    padding-block: 8px;
+  }
+
+  /* The picture has 38 px and the gap 12 px. */
+  .stand.isWhole > button {
+    margin-left: 50px;
+  }
+
+  .stand.isWhole:has(> button) .words {
+    flex-basis: calc(100% - 50px);
+  }
 }
 
 .stand .words {
