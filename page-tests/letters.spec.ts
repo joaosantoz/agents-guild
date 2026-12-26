@@ -14,6 +14,9 @@ test("a message of another bot enters the open conversation by itself, once, als
   const from = (text: string) => conversation.getByRole("article").filter({ hasText: text });
   await expect(from("The door is open")).toHaveCount(1);
   await expect(from("The door is open")).toContainText("maple");
+  // A message that waits is shown too, and one of the user goes before it in the queue. So the user writes after biscuit answered it.
+  await expect.poll(() => team.received("biscuit").length).toBe(1);
+  await expect(from("I saw it")).toHaveCount(1);
 
   await writeTo(page, "biscuit", "a long work");
   await expect(from("a long work")).toHaveCount(1);
