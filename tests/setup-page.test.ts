@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { SetupBot, SetupBotValues, SetupProject } from "../contract/team-setup.ts";
 import { cardsOf, groupsOf, marksAfter, type ReadSetup, requestOf } from "../web/setup/choice.ts";
-import { barText, differenceTexts, instructionsText, lookText, mistakesText, prefixTexts, refusalText, writtenText } from "../web/setup/text.ts";
+import { barText, differenceTexts, instructionsText, leadLeftOutText, lookText, mistakesText, prefixTexts, refusalText, writtenText } from "../web/setup/text.ts";
 
 const values = (name: string, changes: Partial<SetupBotValues> = {}): SetupBotValues => ({ project: "Garden", name, category: null, description: "", agent: "claude", folder: `~/${name}`, model: null, class: null, color: null, ...changes });
 const missing = (name: string, changes: Partial<SetupBotValues> = {}, { kind = "folder", wasRemoved = false }: { readonly kind?: "folder" | "missing" | "notAFolder" | "unreadable"; readonly wasRemoved?: boolean } = {}): SetupBot => ({ state: "onlyInFile", inFile: values(name, changes), folder: { path: `/home/${name}`, kind }, wasRemoved });
@@ -90,4 +90,8 @@ test("the texts after a creation, a refused file and a download", () => {
   assert.equal(writtenText({ text, projectsLeftOut: [], botsLeftOut: [] }), "team.json has 2 bots.");
   assert.equal(writtenText({ text, projectsLeftOut: [], botsLeftOut: [basil] }), "team.json has 2 bots. 1 stayed out: basil, because its folder isn't there anymore.");
   assert.equal(writtenText({ text, projectsLeftOut: [{ name: "Yard", problems: ["name has a control character"] }], botsLeftOut: [{ ...basil, because: { kind: "projectLeftOut" } }] }), "team.json has 2 bots. 2 stayed out: the project Yard, because name has a control character; basil, because its project stayed out.");
+});
+
+test("a bot that was created without the lead of the file says who the lead was", () => {
+  assert.equal(leadLeftOutText("Walter"), "Answers to you. Walter, its lead in the file, isn't here.");
 });

@@ -80,6 +80,8 @@ export function instructionsText(result: CreateSetupAnswer["bots"][number]["inst
   return `The app couldn't write an AGENTS.md in ${folder}. Write one before you turn the bot on.`;
 }
 
+export const leadLeftOutText = (lead: string): string => `Answers to you. ${lead}, its lead in the file, isn't here.`;
+
 function outText({ name, because }: WrittenSetupAnswer["botsLeftOut"][number]): string {
   const reasons: Readonly<Record<Exclude<WhyBotStaysOut["kind"], "notAccepted">, string>> = {
     missing: "its folder isn't there anymore",

@@ -168,7 +168,7 @@ In a server with a team, the list at the left has the bots of every [project](#p
 
 An answer counts as seen when its conversation shows it, in any browser. A room counts as seen in this browser when you open it.
 
-Above the list are the search and `+`, which creates a bot, a room, a project or a task. `Inbox` is the first row. The second one, `Rooms`, says how many rooms have a message that you haven't seen, and opens the page with the [rooms](#rooms). The last one, `Other terminals`, has the agents that don't belong to a bot of the team and, if you use Coder, its workspaces. Below the list are `Board`, `Notes`, `Usage` and `Pause`, which stops all messages. While they are paused, it is `Resume`. A page of these takes the place of the conversation, and its `X` brings the conversation back. A form that you close with `X` keeps its text until the page is reloaded. The name, the folder and the description of a new bot, and the branch and the prompt of a new task, stay in this browser after a reload too. They leave when you create the bot, start the task, or press `Cancel` or `Discard`.
+Above the list are the search and `+`, which creates a bot, a room, a project or a task. `Inbox` is the first row. The second one, `Rooms`, says how many rooms have a message that you haven't seen, and opens the page with the [rooms](#rooms). The last one, `Other terminals`, has the agents that don't belong to a bot of the team and, if you use Coder, its workspaces. Below the list are `Board`, `Team`, `Notes`, `Usage` and `Pause`, which stops all messages. While they are paused, it is `Resume`. A page of these takes the place of the conversation, and its `X` brings the conversation back. A form that you close with `X` keeps its text until the page is reloaded. The name, the folder and the description of a new bot, and the branch and the prompt of a new task, stay in this browser after a reload too. They leave when you create the bot, start the task, or press `Cancel` or `Discard`.
 
 The arrows, Home and End go through the list, and Enter opens the row. The button at the top left makes the list narrow, with only the pictures. A narrow window does this by itself. Drag the edge of the list to change its width, from 220 to 400 pixels, or down to only the pictures. A double click on the edge gives the usual width. With the focus on the edge, the arrows change the width, `Home` leaves only the pictures and `End` gives the largest one. The browser keeps the width.
 
@@ -226,7 +226,7 @@ Every bot reads the [board](#board) of its project, creates cards and changes it
 - `Record your approvals`: when you approve a card in a message to this bot, or in a room where it is, the bot writes that on the card. The app copies your words, the date and the question before them. The bot can't start a card with an approval that it recorded. See [Approving a card in a message](#approving-a-card-in-a-message).
 - `Turn other bots on and off`: the bot turns the other bots of its project on and off. It can turn one off in the middle of its work, and has to say why. It never turns on a bot that you turned off. The conversation, the profile and the Inbox show who turned a bot off, when and why. In the conversation and the Inbox, `Keep it off` makes the choice yours, and from then on only you turn that bot on.
 - `Change the model of other bots`: the bot chooses the model and the effort of the other bots of its project, never its own, and has to say why. It uses `guild model`. The change waits until the bot ends its turn and its work in the background. There are up to 2 changes of the same bot in 1 hour, and 10 by the same bot that asks. The line below `Model` says who asked for the change, why, and which choice of yours it replaced. `Undo` brings back the model of before, and for 24 hours no bot can change it. The profile says until when.
-- `Organize the team`: the bot changes the job, the class, the color and the category of the bots of its project, its own too, and creates, renames and orders the categories. It also edits, removes and brings back any [note](#notes) of the project, except your decisions. It can't remove a category, a bot or a permission. The profile shows who changed the job, the look or the category and when, and `Undo` brings back what was there before. The changes of the categories themselves are in their dialog. If a bot changes the job while you edit it, your text stays in the dialog, and nothing is saved until you choose.
+- `Organize the team`: the bot changes the job, the class, the color, the category and the [lead](#who-leads-whom) of the bots of its project, its own too, and creates, renames and orders the categories. It also edits, removes and brings back any [note](#notes) of the project, except your decisions. It can't remove a category, a bot or a permission. The profile shows who changed the job, the look, the category or the lead and when, and `Undo` brings back what was there before. The changes of the categories themselves are in their dialog. If a bot changes the job while you edit it, your text stays in the dialog, and nothing is saved until you choose.
 
 To take `Start cards` back, unmark it. The cards that this bot started and that still wait are cancelled, and the ones that run go on.
 
@@ -242,9 +242,9 @@ If you chose the wrong one, press `Choose another` above the field. It is there 
 
 With two or more projects, each one has a heading in the list, which you can fold. A folded heading says how many rows it has, how many lines of the Inbox wait for you there, and if something is new.
 
-`Rooms`, `Board`, `Notes` and `Usage` show one project at a time, the one of the open conversation. To see another one, press the name of the project above the page. New bots and rooms are created in that same project.
+`Rooms`, `Board`, `Team`, `Notes` and `Usage` show one project at a time, the one of the open conversation. To see another one, press the name of the project above the page. New bots and rooms are created in that same project.
 
-Back and Forward of the browser go through the places that you opened: a conversation, a room, a thread, `Inbox`, `Other terminals`, `Board`, `Notes` and `Usage`. With a card or a form open, Back closes it and stays where you are. A profile, a terminal and the search are not places.
+Back and Forward of the browser go through the places that you opened: a conversation, a room, a thread, `Inbox`, `Other terminals`, `Board`, `Team`, `Notes` and `Usage`. With a card or a form open, Back closes it and stays where you are. A profile, a terminal and the search are not places.
 
 A reload opens the same place, and each tab has its own. A new tab opens the last conversation that you opened in this browser.
 
@@ -257,6 +257,14 @@ The bots without a category come last, under `No category`. While no bot of a pr
 You can pin up to three bots of a project at the top of the list. Right-click a bot in the list and choose `Pin to the top`, or use the button in its profile, under `In the list`. A pinned bot leaves its place in the list, and `Unpin`, in the same two places, brings it back. The pins are saved in the server, so every browser shows the same ones.
 
 Press the heading of a category to close it. A closed one says how many bots it has, how many lines of the Inbox wait for you about them, and if one has an answer that you haven't seen. The app remembers what you closed in this browser.
+
+### Who leads whom
+
+`Team`, below the list, draws the bots of a project from `You` down, each one under its lead. Press a bot to open its conversation. Point at a bot, or go to it with Tab, to read its job below the drawing. When the drawing doesn't fit in the window, the page shows a list with levels, with the job in each row.
+
+Choose the lead in the profile of a bot, in `Answers to`. It is another bot of the same project, or `You`. The bots below this one aren't in the menu, because a bot can't lead itself, directly or through others.
+
+The lead only organizes the team. It gives no permission and approves nothing. When you remove a bot that leads others, they answer to you, and `Team` says so until you press `OK` or choose another lead for them.
 
 ## Inbox
 
@@ -277,7 +285,7 @@ A bot gets a line when it:
 
 When Claude Code reaches a limit of your plan, its bots wait for the hour when the limit ends and go on by themselves a few minutes later, one at a time. The messages that you send meanwhile wait too. A notice below the list of bots says the hour and how many bots go on then, and each bot, its message, its card and its call in a room say it too. In the conversation or on the card, `Continue now` makes only that bot try before the hour, and if it works the others follow. `Cancel…` ends the wait for that message: what the bot did before stays, and a card ends as interrupted, or as cancelled if the bot hadn't received it. When Claude Code doesn't say the hour, the app tries at most every 15 minutes, and the Inbox has one line for the agent, which isn't counted because you have nothing to do. If Claude Code asks in its terminal what to do about the limit, you don't need to answer: after the hour, the app closes that terminal and opens the bot again in the same conversation. If you pressed a key there, or the app isn't sure that it is that question, the terminal stays open and the bot appears in this list. A bot that you turn off during the wait goes on with its message when you turn it on.
 
-`Conversation` opens the conversation at the question, with the answer outlined. If the question is far back, the page looks through the last ten parts of the conversation and then says that it didn't find it. A question on a card opens the card. One in a room opens the room at the question, also when it is far back, and if the message isn't in the room anymore, the page says so and shows the newest ones.
+`Conversation` opens the conversation at the question, with the answer outlined. It opens there also when the question is far back. A question on a card opens the card. One in a room opens the room at the question, also when it is far back, and if the message isn't in the room anymore, the page says so and shows the newest ones.
 
 A question leaves the list when you answer in the same place, or when you press `Done`. The app doesn't see what you type in a terminal, so press `Done` after you answer there. For the same reason, a question that a bot asks in the answer to something you typed in its terminal isn't listed. A message that failed or was interrupted in a room has a button with the name of the room, which opens it at that message. `Send again` on a message that failed or was interrupted asks you first, because the bot may have done part of the work and may do it twice.
 
@@ -295,6 +303,8 @@ While a bot with Claude Code works, `Stop` is above the message field. One click
 
 New text appears within a few seconds. If you are reading above the end, the page doesn't move and shows a `New text below` button. When the end is more than one screen away, a round button with an arrow goes there.
 
+A message from the search or from a quote opens with what was said around it, also far back in a long conversation. Scroll up or down to read on from there. The questions, permissions and waiting messages of now aren't shown beside an old message. `Show the newest messages`, the key End or sending a message goes back to the end. When the bot needs you, the button says `maple needs you: show it` and goes to its question.
+
 A message can wait because the message box of the terminal may still have text, such as after a message that isn't confirmed and that you sent again. The first message that waits for this says what to do, in the conversation and in the Inbox: look at the terminal, erase what is there and press `The box is empty`.
 
 Each text says where it came from: typed in the terminal, sent by you, by the app or by another bot, from a room, or written by the bot itself. What this bot and another one wrote to each other has only a line around it, with `To` or `From` and the name. It shows two lines, and `Show all` opens the rest. Press the name to see the same message in the conversation of the other bot. A message that didn't finish also says its state, such as `Not confirmed` or `Failed`. A message that left the last part of the conversation keeps the state it had when it was read. One that this bot sent is updated until it ends. If it was cancelled and you send it again from the list of a restored copy, it shows its new state. `Send again` in the Inbox makes another message: it appears below, and the old one keeps its state. The steps of a turn are closed in one line that you can open. Your own texts appear as you typed them. The page shows only the start of a text over 64 KB and says how long the whole text is.
@@ -307,7 +317,7 @@ A click opens a file in the folder of the bot that wrote the message, in the fol
 
 Enter sends what you wrote and Shift+Enter makes a new line. On a phone or tablet, Enter makes a new line and the button sends. A message that waits for the bot stays below the conversation, with the reason and the buttons to change that. The line above the field says what the bot is doing.
 
-`Reply` on a message quotes it in your next one. The bot receives the quote, with its author, before your text, unless you press `Remove the quote`. A message sent with a quote shows its author and its first 200 characters, here and in the rooms. Press the quote to go to the original, which gets an outline. If it isn't in the part of the conversation that the page read, the page says so and shows its saved text. These texts have no `Reply` button: what the bot wrote in the middle of a turn, its answer to something typed in its terminal, and the request of the app to go on after an error.
+`Reply` on a message quotes it in your next one. The bot receives the quote, with its author, before your text, unless you press `Remove the quote`. A message sent with a quote shows its author and its first 200 characters, here and in the rooms. Press the quote to go to the original, which gets an outline. If it isn't in the conversation anymore, the page says so and shows its saved text. These texts have no `Reply` button: what the bot wrote in the middle of a turn, its answer to something typed in its terminal, and the request of the app to go on after an error.
 
 Claude Code can end its answer and leave a command or a subagent running. While one runs, the line above the field says `In the background`, with the name of the oldest one and for how long. The profile of the bot lists them, and the question before `Turn off` or `Remove` lists them too, because this work may stop or go on without the bot. A work that ends only leaves the list. For Devin and Droid, and while the server can't tell or the page isn't connected, the profile says that it isn't known.
 
@@ -441,7 +451,7 @@ In a server with a team, the `Search` button opens a popup that searches the bot
 
 Accents and capitals don't matter, every word has to be in the text, and the last one can be incomplete. The arrows choose a result, Enter opens it, and Esc goes back to where you were typing, with your text as it was. The whole key of a card, such as `WEB-12` or `WEB 12`, brings that card first, also from another project. The number alone, such as `12`, brings the card of the project that you search.
 
-A message opens in its room or conversation, outlined, and a comment opens its card. The page looks for a message in the last ten parts of the last conversation of the bot. If it isn't there, or the file of the conversation is gone, the page says so and shows the text that the app saved.
+A message opens in its room or conversation, outlined, and a comment opens its card. The page looks for a message in the last conversation of the bot. If it isn't there, or the file of the conversation is gone, the page says so and shows the text that the app saved.
 
 What you type in a terminal, and its answer, isn't searched. While the server is still preparing the search, the popup says that a result may be missing.
 
@@ -567,7 +577,7 @@ On the other computer, put the path of the file in `team.setup` and start the se
 { "team": { "setup": "team.json" } }
 ```
 
-`Team from a file` then shows the bots that aren't there yet, each with its folder, agent, model and look. Only what you mark is created. The page can't create a bot whose folder doesn't exist, so make or clone the folders first. Bots enter off and without permissions, and a folder without an `AGENTS.md` gets a first one. For a bot that already exists, the page shows what differs from the file and changes nothing.
+`Team from a file` then shows the bots that aren't there yet, each with its folder, agent, model and look. Only what you mark is created. The page can't create a bot whose folder doesn't exist, so make or clone the folders first. Bots enter off and without permissions, and a folder without an `AGENTS.md` gets a first one. If the file gives a bot a lead that you didn't mark and that isn't there, the bot is created without one, and the page says so. For a bot that already exists, the page shows what differs from the file and changes nothing.
 
 [The architecture](docs/architecture.md#the-team-that-a-file-proposes) has the format of the file. It isn't the one that [`npm run import`](#bringing-a-team-from-a-file) reads.
 

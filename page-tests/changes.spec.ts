@@ -31,10 +31,10 @@ test("the user gives the permission after the question, and takes it back at onc
   await openProfile(page);
   const box = page.getByRole("checkbox", { name: "Organize the team" });
   await expect(box).toBeEnabled();
-  await expect(profile(page)).toContainText("It can't change the job, the look or the category of a bot, nor the notes of others.");
+  await expect(profile(page)).toContainText("It can't change the job, the look, the category or the lead of a bot, nor the notes of others.");
   await box.click();
   const question = page.getByRole("dialog", { name: "Let walter organize the team?" });
-  await expect(question).toContainText("the job, the look and the category of each bot of Orchard, its own too.");
+  await expect(question).toContainText("the job, the look, the category and the lead of each bot of Orchard, its own too.");
   await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
   await expect(box).not.toBeChecked();
   const given = page.waitForRequest(/\/organizer$/);
