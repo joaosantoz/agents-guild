@@ -31,7 +31,7 @@ npm run build
 npm start
 ```
 
-The terminal shows an address that ends with a token. Open it in the browser. Whoever has the token can use the app, so don't share it. The token changes each time the server starts, and a page that was open then asks for the new address, also in the title of its tab. If the page is hidden and you allowed its notices, it sends one.
+The terminal shows an address that ends with a token. Open it in the browser. Whoever has the token can use the app, so don't share it. The token changes each time the server starts, and a page that was open then asks for the new address, also in the title of its tab. If the page is hidden and you allowed its notices, it sends one. The server can also [remember a browser](#remembered-browsers), which then enters without the address.
 
 `npm start` reads `~/.config/agents-guild/config.json`. To use another file, give its path: `npm start -- /path/to/config.json`. The line below the address says which files were read.
 
@@ -612,6 +612,19 @@ On macOS, the server of a team asks the system not to sleep while a bot works, a
 The screen can still turn off, and closing the lid still puts the computer to sleep. On battery, the server stops asking below 20%. No setting of the system changes. To turn this off, set `"keepsAwake": false` in `team` and start the server again.
 
 On Linux, the app doesn't do this.
+
+### Remembered browsers
+
+With a team, the server can remember up to 20 browsers. Each one enters with a key of its own, also after a restart. The page doesn't have the button for it yet.
+
+Only a page opened with the address of the terminal can add a browser. When one is removed, its open pages stop and the address changes too. The terminal shows the new one. A [restored copy](#going-back-to-a-copy-of-the-team) of the team has no remembered browser.
+
+Two risks stay:
+
+- **A bot can add a browser or copy one.** The bots run as your user. One that looks for the token can add a browser of its own, which appears in the list, or copy the files of yours, which doesn't.
+- **Another program can take the port while the app is off.** If you open a remembered browser at that moment, the program that has the port, also one of another user of the computer, can enter the app later as that browser. The list doesn't show it.
+
+If you suspect either, remove all the browsers and restart the app.
 
 ### Telling a bot when its checks end
 

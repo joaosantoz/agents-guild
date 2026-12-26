@@ -8,6 +8,9 @@ export type Access = {
   readonly entries: Entries;
   // The old token stops at once, with every page that came by it.
   readonly renewAddress: () => string;
+  // One entry for each remembered browser, the same in all its windows, until it ends or the server restarts.
+  readonly tokenOfBrowser: (browser: number) => string;
+  readonly endBrowser: (browser: number) => void;
 };
 
 export type AccessOptions = {
@@ -23,6 +26,7 @@ type RawHeaders = readonly string[];
 export function createAccess({ allowedOrigins, token, onNewAddress }: AccessOptions): Access {
   const entries = createEntries();
   let address = entries.open({ kind: "address" }, token);
+  const browsers = new Map<number, ReturnType<Entries["open"]>>();
   return {
     allowedOrigins,
     entries,
@@ -31,6 +35,16 @@ export function createAccess({ allowedOrigins, token, onNewAddress }: AccessOpti
       address = entries.open({ kind: "address" });
       onNewAddress(address.token);
       return address.token;
+    },
+    tokenOfBrowser: (browser) => {
+      const opened = browsers.get(browser) ?? entries.open({ kind: "browser", browser });
+      browsers.set(browser, opened);
+      return opened.token;
+    },
+    endBrowser: (browser) => {
+      const opened = browsers.get(browser);
+      browsers.delete(browser);
+      if (opened) entries.end(opened.entry);
     },
   };
 }
