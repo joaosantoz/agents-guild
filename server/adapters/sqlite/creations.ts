@@ -1,7 +1,7 @@
 import { realpathSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { areNested } from "../../core/ports/folders.ts";
+import { areNested, isUnreachable } from "../../core/ports/folders.ts";
 import type { Moving } from "../../core/ports/bot-folders.ts";
 import { isValidName, normalName } from "../../core/ports/names.ts";
 import type { Store } from "../../core/ports/store.ts";
@@ -9,9 +9,15 @@ import { isTooLong } from "./team-changes.ts";
 
 export type Creations = Pick<Store, "createProject" | "createBot">;
 
+// Without a real path for a folder that isn't there or that can't be reached.
 function realFolder(folder: string): string | null {
-  const isFolder = isAbsolute(folder) && statSync(folder, { throwIfNoEntry: false })?.isDirectory();
-  return isFolder ? realpathSync.native(folder) : null;
+  try {
+    const isFolder = isAbsolute(folder) && statSync(folder, { throwIfNoEntry: false })?.isDirectory();
+    return isFolder ? realpathSync.native(folder) : null;
+  } catch (error) {
+    if (isUnreachable(error)) return null;
+    throw error;
+  }
 }
 
 type FolderFound = { readonly kind: "possible"; readonly folder: string } | { readonly kind: "folderNotFound" | "folderOfTeam" | "folderTaken" | "folderOverlapsBot" | "folderOfRemovedBot" };

@@ -117,7 +117,7 @@ test("a bot that is on says to turn it off, and one without its folder leads to 
   await expect(page.getByText("Turn it off to change its folder.")).toBeVisible();
   await expect(row(page)).toHaveCount(0);
   await openRow(page, "fern");
-  await page.route("**/api/team/bots/*/start", (route) => route.fulfill({ status: 409, json: { error: { code: "folder_missing", message: "The folder of this bot isn't there anymore, or became a link." } } }));
+  await page.route("**/api/team/bots/*/start", (route) => route.fulfill({ status: 409, json: { error: { code: "folder_missing", message: "The folder of this bot isn't there anymore, can't be reached, or became a link." } } }));
   await page.getByRole("button", { name: "New conversation" }).click();
   await page.getByRole("button", { name: "Change folder…" }).first().click();
   await expect(dialog(page)).toContainText(`Now: ${team.folder}/fern, which isn't there anymore`);
