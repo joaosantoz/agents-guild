@@ -12,9 +12,18 @@ export type Image = {
 
 export type ImageRow = Image & { readonly sha256: string; readonly isDeleted: boolean };
 
+export type AttachedType = "text/plain" | "application/pdf";
+
+// A file of a message that isn't an image. It is saved, copied, counted and deleted as an image is. The ending is only for the copy that a bot receives.
+export type AttachedFile = { readonly id: string; readonly type: AttachedType; readonly name: string; readonly ending: string; readonly bytes: number };
+export type AttachedRow = AttachedFile & { readonly sha256: string; readonly isDeleted: boolean };
+
 export const mostImages = 5;
 
 export const endingOf: Readonly<Record<ImageType, string>> = { "image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp" };
+
+// A text with another ending is saved as "txt".
+export const fileEndings: readonly string[] = ["md", "txt", "csv", "tsv", "json", "jsonl", "yaml", "yml", "toml", "ini", "conf", "log", "html", "css", "scss", "xml", "sql", "sh", "bash", "zsh", "py", "rb", "go", "rs", "java", "kt", "swift", "c", "h", "cpp", "hpp", "cs", "php", "js", "mjs", "cjs", "jsx", "ts", "mts", "tsx", "vue", "diff", "patch", "pdf"];
 
 // Each writer has its own unfinished name, because a message can go out while a start still separates the same file.
 export const unfinishedCopy = { ofMessage: ".part", ofStart: ".start.part" };
@@ -43,6 +52,9 @@ export type ImageOwner = { readonly bot: number } | { readonly room: number };
 // `onlyHere`: the ones that no other conversation or room shows. They are deleted with their owner.
 export type ImagesSpace = { readonly images: number; readonly bytes: number; readonly onlyHere: number };
 
+export type FilesSpace = { readonly files: number; readonly bytes: number; readonly onlyHere: number };
+export type AttachedSpace = ImagesSpace & { readonly files: FilesSpace };
+
 // Where only one line fits, for a message without text.
 export function imagesInWords(count: number): string {
   if (count === 0) return "";
@@ -50,12 +62,12 @@ export function imagesInWords(count: number): string {
 }
 
 export interface ImageStore {
-  image(id: string): ImageRow | null;
-  add(image: Image, sha256: string, nowMilliseconds: number): void;
+  image(id: string): ImageRow | AttachedRow | null;
+  add(image: Image | AttachedFile, sha256: string, nowMilliseconds: number): void;
   markDeleted(id: string, nowMilliseconds: number): void;
   // False when a message has the image, which then stays. One statement reads and marks it, so a message saved before always keeps it.
   markDeletedIfUnsent(id: string, nowMilliseconds: number): boolean;
-  spaceOf(owner: ImageOwner): ImagesSpace;
+  spaceOf(owner: ImageOwner): AttachedSpace;
 }
 
 // What a bot received, by its path in the folder of that bot.

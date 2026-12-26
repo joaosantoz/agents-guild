@@ -1,4 +1,5 @@
-import { type DeleteImageRequest, type ImageRefusal, type ImagesNotSeen, type ImagesSpace, type ImageType, longestImageBytes, mostImages, type SavedImage } from "../../contract/images.ts";
+import { type DeleteImageRequest, type ImageRefusal, type ImagesNotSeen, type ImageType, longestImageBytes, mostImages, type SavedImage } from "../../contract/images.ts";
+import type { AttachedSpace } from "../../contract/attached-files.ts";
 import type { ImageDeleted, ImageOpened, Images, ImageSaved } from "../core/team/images.ts";
 import type { Written } from "../core/team/team-queue.ts";
 import { failure, failures } from "./answers.ts";
@@ -6,7 +7,7 @@ import { servedPicture } from "./files.ts";
 import type { Answer, Route } from "./routes.ts";
 
 const refusal = (status: number, code: ImageRefusal, message: string) => failure(status, code, message);
-const imageId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+export const imageId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 const invalidId = refusal(400, "invalid_image_id", "This isn't the identifier of an image.");
 const tooLarge = refusal(413, "image_too_large", "An image can have up to 10 MB.");
@@ -38,7 +39,7 @@ const afterDeletion: Readonly<Record<ImageDeleted["kind"], Answer>> = {
 };
 
 // Null when the field isn't right, so that a mistake in it never deletes the image of a message.
-function deletionIn(body: unknown): DeleteImageRequest | null {
+export function deletionIn(body: unknown): DeleteImageRequest | null {
   const { onlyUnsent = false }: { readonly onlyUnsent?: unknown } = typeof body === "object" && body !== null ? body : {};
   return typeof onlyUnsent === "boolean" ? { onlyUnsent } : null;
 }
@@ -74,7 +75,7 @@ const spaceRoute = (images: Pick<Images, "spaceOf">, pattern: string, ownerOf: (
   pattern,
   answer: ({ parameters }) => {
     const id = numberIn(parameters["id"]);
-    return id ? { status: 200, body: images.spaceOf(ownerOf(id)) satisfies ImagesSpace } : failures.notFound;
+    return id ? { status: 200, body: images.spaceOf(ownerOf(id)) satisfies AttachedSpace } : failures.notFound;
   },
 });
 

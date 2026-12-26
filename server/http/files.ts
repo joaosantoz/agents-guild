@@ -33,7 +33,7 @@ const refusals: Readonly<Record<Exclude<OpenedFile["kind"] | OpenedOutside["kind
 
 const headers = { "Content-Security-Policy": "default-src 'none'; sandbox", "Cross-Origin-Resource-Policy": "same-origin" };
 
-const served = (type: FileType, bytes: Uint8Array, more: Readonly<Record<string, string>> = {}): Answer => ({ status: 200, type, headers: { ...headers, ...more }, body: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength) });
+export const served = (type: FileType, bytes: Uint8Array, more: Readonly<Record<string, string>> = {}): Answer => ({ status: 200, type, headers: { ...headers, ...more }, body: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength) });
 
 export const servedPicture = ({ type, bytes, size }: Picture, more: Readonly<Record<string, string>> = {}): Answer => served(type, bytes, { ...more, [widthHeader]: String(size.width), [heightHeader]: String(size.height) });
 

@@ -47,7 +47,7 @@ const pictures: readonly { readonly type: PictureType; readonly matches: (bytes:
 
 export const pictureTypeOf = (bytes: Uint8Array): PictureType | null => pictures.find(({ matches }) => matches(bytes))?.type ?? null;
 
-function isText(bytes: Uint8Array): boolean {
+export function isText(bytes: Uint8Array): boolean {
   if (bytes.includes(0)) return false;
   try {
     new TextDecoder("utf-8", { fatal: true }).decode(bytes);
