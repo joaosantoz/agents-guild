@@ -16,6 +16,16 @@ const spacesAndLines = /[\s\u2500-\u259f]+/gu;
 
 const hasOpenMenu = (screen: string): boolean => screen.replaceAll(spacesAndLines, "").toLowerCase().endsWith(endOfMenu);
 
+const rule = /^─+$/u;
+
+// The box of Claude Code 2.1.358 is what is between the last two lines that cross the screen. Only its state is below it, two columns in.
+function hasEmptyBox(screen: string): boolean {
+  const lines = screen.split("\n").map((line) => line.trimEnd());
+  const bottom = lines.findLastIndex((line) => rule.test(line));
+  const isBox = bottom > 1 && lines[bottom - 1] === "❯" && lines[bottom - 2] === lines[bottom];
+  return isBox && lines.slice(bottom + 1).every((line) => line === "" || line.startsWith("  "));
+}
+
 function isLimitQuestion(screen: string): boolean {
   const lines = screen.split("\n").map((line) => line.trim()).filter((line) => line && !separator.test(line));
   const start = lines.findLastIndex((line) => line === "What do you want to do?");
@@ -56,6 +66,7 @@ export function createClaude(command: readonly string[], hook: string | null = n
     resumeCommand: (conversation, choice, text, images) => [...command, ...settings, ...withText(text), "--resume", conversation, ...readingOf(images), ...optionsFor(choice)],
     isLimitQuestion,
     hasOpenMenu,
+    hasEmptyBox,
     asTyped: (text) => `${text.startsWith(startsShellCommand) ? " " : ""}${text.replaceAll(imageLine, "$1`$2`$3")}`,
     isProgramOf: (terminal) => isStartedAs(terminal, program),
     recognizes: (terminal) => isRunning(terminal, program),

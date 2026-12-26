@@ -76,7 +76,7 @@ A bot can also use the Antigravity CLI. Add its command to `agents`, such as `"a
 
 You can [change its model](#model-of-a-bot). The app asks `agy` for the list when you open the choice, so the first time takes a few seconds, and it keeps the list until the server restarts. If `agy` doesn't give one, the page says why and offers no change. The question to the new model leaves a small conversation in the data of Antigravity, outside the ones of the bot.
 
-The page doesn't know the tokens or the limits of this agent. It can't list its work in the background, and knows only that there is none when the bot has been stopped for 2 seconds. Permissions are answered only in its terminal. A conversation that began outside the app can't be chosen.
+[Usage](#usage) shows its tokens, without the small requests that Antigravity makes and doesn't tell. The limits of its plan are not known. The page can't list its work in the background, and knows only that there is none when the bot has been stopped for 2 seconds. Permissions are answered only in its terminal. A conversation that began outside the app can't be chosen.
 
 ## Droid in a team
 
@@ -85,7 +85,7 @@ A bot can use Droid with the same `"droid": ["droid"]` in `agents` that "New tas
 - Droid asks for a login when it has none, and asks if you trust a folder that it doesn't know. The bot then shows "Needs you" and the question. Answer in its terminal, because the app never answers for you.
 - Droid makes the id of a conversation at the first message. If the bot turns off before the app sent it one, it begins a new conversation the next time, and what you typed in the terminal stays only in the old one.
 - Before each message, the app reads the screen and types only if the message box is empty. With an open menu, a permission, a text in the box or a screen that the app doesn't know, the message waits and the page says why. A new version of Droid can change that screen. If you type in the terminal between that look and the message, both texts can go out together.
-- After a Stop, the next message waits until you say that the box is empty. The app doesn't erase what is there.
+- After a Stop, your next message goes by itself when the app sees that the message box of the agent is empty. If there is text in it, or in doubt, it waits until you say that the box is empty. The app doesn't erase what is there.
 
 You answer permissions in the terminal. The page doesn't show the tokens, the limits or the work in the background of this agent. You can [choose its model](#model-of-a-bot). A conversation that began outside the app can't be chosen.
 
@@ -266,7 +266,7 @@ A bot gets a line when it:
 
 - calls you by the name in `team.user`, in an answer or in a comment on a card
 - has a question open in its terminal
-- has a message that failed, was interrupted or isn't confirmed
+- has a message that failed, was interrupted or isn't confirmed. One that you stopped with `Stop` on the page isn't listed
 - was turned off by the app, or was held with another bot because the two wrote too much to each other
 - has messages that can't go out for more than 15 minutes
 - works on a turn whose conversation has nothing new for 20 minutes. The app only tells it: a long command is normal, and nothing is stopped. When another bot started its card, that bot gets a message too. This works with the agents whose [work in the background](docs/architecture.md#work-in-the-background) the app knows
@@ -449,7 +449,7 @@ Only you can make a decision. Check `This is a decision` when you write the note
 
 You can remove any note, and the page asks you to confirm first. After that, no bot of the project can add the same text again, but you can. On the page a note can't be edited: remove it and write another. A note that you type and don't save stays in this browser, also after a restart of the server, until you save or discard it.
 
-A bot edits and removes its own notes, and with the permission `Organize the team` any note that isn't a decision. It can also bring back a note that it removed, and with that permission one that another bot removed. The other bots see who edited a note of another author. `What changed`, below the notes, shows who edited, removed or brought back each note, when, and the text from before. A removed note has `Bring back` there. It comes back with its number, its text, its author and its date.
+A bot edits and removes its own notes, and with the permission `Organize the team` any note that isn't a decision. It can also bring back a note that it removed, and with that permission one that another bot removed. The other bots see who edited a note of another author. `What changed`, below the notes, shows who edited, removed or brought back each note, when, and the text from before. A removed note has `Bring back` there. It comes back with its number, its text, its author and its date. A note that you made a decision has its new number there, and no `Bring back`.
 
 A bot receives the notes of its project with its next message, and again when they change. The part with the notes has up to 4,000 characters: decisions go in first, then the newest notes, and it says how many were left out. The notes wait for the message after that when they don't fit beside a long one. A bot can read all of them with `guild note list`.
 
@@ -459,11 +459,11 @@ In a server with a team, the `Usage` button shows how much of the account's limi
 
 The limits belong to the account, so they are the same in all projects. Claude Code saves them from time to time, and the page says the hour of that reading. After 1 hour it says "at least", because the use may have gone up since then. Once the hour of the reset passes, the old number is no longer shown.
 
-`Input` is what the model read for the first time, with what it wrote to the cache. `Cached` is what it read again. The bot with the highest input plus output comes first. Press the name of a bot to see each model that it used. Its numbers include its subagents and the conversations that you open in its folder, and a removed bot stays in the periods in which it used tokens. Claude Code can count more tokens than this page shows.
+`Input` is what the model read for the first time, with what it wrote to the cache. `Cached` is what it read again. The bot with the highest input plus output comes first. Press the name of a bot to see each model that it used. Its numbers include its subagents and the conversations that you open in its folder, and a removed bot stays in the periods in which it used tokens. Claude Code can count more tokens than this page shows. Antigravity makes some small requests, such as one at the first message, that it doesn't tell, so its numbers leave them out.
 
 A bot reads the same numbers of its own project with `guild usage` in its terminal. `guild usage --from "2026-01-30 18:00" --to "2026-01-31 06:15"` gives the tokens of a period that ended, at quarters of an hour of the server's clock, and `--json` gives them to a program.
 
-`Not known` means that the app has no number, as with Devin and Droid, which don't tell theirs. When a reading fails, the last numbers stay on the page with their hour.
+`Not known` means that the app has no number, as with Devin and Droid, which don't tell theirs, or the limits of Antigravity. When a reading fails, the last numbers stay on the page with their hour.
 
 ## Configuration
 

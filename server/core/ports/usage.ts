@@ -1,4 +1,5 @@
-export type UsageTokens = { readonly input: number; readonly cacheWritten: number; readonly cacheRead: number; readonly output: number };
+// With `writtenNotTold`, some answers didn't tell what they wrote to the cache. That part is in the input.
+export type UsageTokens = { readonly input: number; readonly cacheWritten: number; readonly cacheRead: number; readonly output: number; readonly writtenNotTold?: true };
 
 export type UsageAnswer = { readonly id: string; readonly atMilliseconds: number; readonly model: string; readonly tokens: UsageTokens };
 
@@ -31,7 +32,8 @@ export type LimitsReading = ({ readonly kind: "saved" } & SavedLimits) | { reado
 
 export type ReadLimits = () => Promise<LimitsReading>;
 
-export type UsageSource = { readonly files: UsageFiles; readonly readLimits: ReadLimits };
+// Without `readLimits`, the agent doesn't tell its limits. With `hasUntoldRequests`, it makes requests that no file has.
+export type UsageSource = { readonly files: UsageFiles; readonly readLimits?: ReadLimits; readonly hasUntoldRequests?: true };
 
 export type UsedBot = {
   readonly id: number;
