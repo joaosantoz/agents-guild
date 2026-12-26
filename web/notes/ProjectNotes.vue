@@ -12,6 +12,7 @@ import NoteChanges from "./NoteChanges.vue";
 import { createNoteList, unreadList } from "./list.ts";
 import { noteRequests } from "./requests.ts";
 import { decisionText, noteTitle, removalText, savedText } from "./text.ts";
+import { unlessRefused } from "../refused.ts";
 
 const { project, draft, bots, version, isShown, ask } = defineProps<{ readonly project: number; readonly draft: { text: string; isDecision: boolean; cameBackAt: number | null }; readonly bots: readonly BotView[]; readonly version: string; readonly isShown: boolean; readonly now: number; readonly ask: Ask }>();
 
@@ -135,10 +136,10 @@ watch(() => [version, isShown] as const, () => {
   <div v-else-if="!list.problem" aria-hidden="true">
     <div v-for="shape in 3" :key="shape" class="shape"><div></div><div></div></div>
   </div>
-  <p v-if="list.problem" class="problem" role="alert">{{ list.problem }}</p>
+  <p v-if="unlessRefused(list.problem)" class="problem" role="alert">{{ list.problem }}</p>
   <div class="actions">
-    <button v-if="list.problem" type="button" @click="actions.refresh">Try again</button>
-    <button v-else-if="list.left" type="button" @click="actions.more">Show more ({{ list.left }})</button>
+    <button v-if="unlessRefused(list.problem)" type="button" @click="actions.refresh">Try again</button>
+    <button v-else-if="!list.problem && list.left" type="button" @click="actions.more">Show more ({{ list.left }})</button>
   </div>
   <NoteChanges :requests="requests" :version="version" :is-shown="isShown" :now="now" :bot-of="botOf" @restored="actions.refresh" />
   <ConfirmDialog v-if="asked" v-bind="asked" :refusal="questionRefusal" :is-sending="isSending" @confirm="confirm" @close="question = null" />

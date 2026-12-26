@@ -6,6 +6,7 @@ import { createReading, nothingRead } from "./reading.ts";
 import { askUsage } from "./requests.ts";
 import { failureText, hasNoBots, type Period, periods, periodText, sumNotes, tableOf } from "./table.ts";
 import TokenTable from "./TokenTable.vue";
+import { unlessRefused } from "../refused.ts";
 
 const { project, mark, isShown, ask } = defineProps<{ readonly project: number | null; readonly mark: string | null; readonly isShown: boolean; readonly ask: Ask }>();
 const period = defineModel<Period>("period", { required: true });
@@ -77,7 +78,7 @@ watch(isSeen, (isNowSeen, _, onCleanup) => {
     <div class="shape title"></div>
     <div v-for="row in 5" :key="row" class="shape row"></div>
   </div>
-  <template v-if="reading.problem">
+  <template v-if="unlessRefused(reading.problem)">
     <p class="problem since" role="alert">{{ reading.problem }}</p>
     <div class="actions">
       <button type="button" @click="refresh">Try again</button>

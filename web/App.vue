@@ -53,7 +53,7 @@ import RoomPicture from "./list/RoomPicture.vue";
 import { knowsAgents, noticesOf } from "./notices.ts";
 import { waitsInTitle } from "./page-title.ts";
 import PasteAddress from "./PasteAddress.vue";
-import { isToldOutside, pasteText, pasteTitle, refusedNotice, refusedTitle } from "./refused.ts";
+import { isToldOutside, pasteText, pasteTitle, refusedNotice, refusedTitle, withPasteFirst } from "./refused.ts";
 import { keepToken } from "./token.ts";
 import { createProjectChoice } from "./projects/choice.ts";
 import { marksOf } from "./projects/marks.ts";
@@ -134,7 +134,7 @@ const chosenWidth = ref(storedWidth(localStorage));
 const isListOver = ref(false);
 const isVisible = ref(document.visibilityState === "visible");
 
-const ask = (path: string, body?: unknown) => askServer(path, token ?? "", body);
+const ask = (path: string, body?: unknown) => askServer(path, token ?? "", body).then(withPasteFirst);
 const requestsOfRooms = roomRequests(ask);
 
 const known = computed<TeamView | null>((previous) => (state.value?.team?.kind === "ready" ? state.value.team : (previous ?? null)));

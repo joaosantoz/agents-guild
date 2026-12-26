@@ -30,6 +30,7 @@ import { waitedByText } from "./wait-list.ts";
 import WaitsSection from "./WaitsSection.vue";
 import { changeBotText, removalText, textsOfBot } from "./work.ts";
 import WorkSection from "./WorkSection.vue";
+import { unlessRefused } from "../refused.ts";
 
 const { model, card, prefix, prefixes, bots, queue, isConnected, ask, epics, rooms, botName } = defineProps<{ readonly model: BoardModel; readonly card: Opened; readonly prefix: string; readonly prefixes: readonly string[]; readonly bots: readonly BotView[]; readonly queue: QueueView; readonly isConnected: boolean; readonly ask: Ask; readonly epics: readonly EpicView[]; readonly rooms: readonly RoomView[]; readonly botName: Names }>();
 const emit = defineEmits<{ openCard: [label: CardLabel] }>();
@@ -185,7 +186,7 @@ function remove(): void {
   <p v-if="card.isGone" class="problem" role="alert">This card isn't on the board anymore. What you wrote is still here.</p>
   <template v-else>
     <p v-if="card.problem" class="problem" role="alert">{{ card.problem }}</p>
-    <p v-if="card.readProblem" class="problem" role="alert">{{ card.readProblem }}</p>
+    <p v-if="unlessRefused(card.readProblem)" class="problem" role="alert">{{ card.readProblem }}</p>
   </template>
   <WorkSection :model="model" :card="card" :prefix="prefix" :bot-name="nameIn" :bots="bots" :queue="queue" :is-connected="isConnected" :ask="ask" :prefixes="prefixes" :labels="labels" @open-card="follow" @choose-bot="botSelect?.focus()" @show-check="checkSection?.focusFirst()" />
   <CardStanding :pull-requests="pullRequests" :conflicts="card.conflicts ?? []" :prefix="prefix" :labels="labels" :bot-name="nameIn" @open-card="follow" />

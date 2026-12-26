@@ -454,6 +454,25 @@ test("after a restart the page stays readable, a wrong address loses nothing, an
   expect(await placesWith(page, tokenOf(next.url))).toEqual(["session agents-guild.token"]);
 });
 
+test("after a restart only the box says to paste the address, also in a conversation that wasn't read before", async ({ page, own }) => {
+  const project = await own.team.project("Orchard", "ORC");
+  await own.team.offBot(project, "maple");
+  await own.team.offBot(project, "walter");
+  await own.team.open();
+  await openRow(page, "maple");
+  const field = (bot: string) => page.getByRole("form", { name: `Message to ${bot}` }).getByRole("textbox");
+  await field("maple").fill("And the door?");
+  await own.restart();
+  await expect(page.getByRole("region", { name: "The server restarted. Paste the new address" })).toBeVisible();
+  const refused = page.waitForResponse((response) => response.status() === 401);
+  await openRow(page, "walter");
+  await refused;
+  await expect(field("walter")).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(/Open the address that the server showed|Paste the new address first/);
+  await openRow(page, "maple");
+  await expect(field("maple")).toHaveValue("And the door?");
+});
+
 test("a server that doesn't answer says so, and the field stays ready", async ({ page, own }) => {
   await page.goto(own.origin);
   await page.route("**/api/session", (route) => route.abort());

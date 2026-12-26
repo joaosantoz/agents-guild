@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { type PasteProblem, problemText, readPasted, tryPasted } from "../web/pasted-address.ts";
-import { pasteText, pasteTitle } from "../web/refused.ts";
+import { pasteText, pasteTitle, unlessRefused, withPasteFirst } from "../web/refused.ts";
 
 const origin = "http://127.0.0.1:4317";
 const token = "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0U1_";
@@ -58,4 +58,12 @@ test("the texts have the address of this page, and what is written comes back on
     [pasteText({ hadState: false, hasText: true }, origin), pasteText({ hadState: true, hasText: false }, origin), pasteText({ hadState: true, hasText: true }, origin)],
     [[where], [where, "The page shows the last known state."], [where, "What you were writing comes back. The page shows the last known state."]],
   );
+});
+
+const answerOf = async (status: number) => (await withPasteFirst(Response.json({ error: { code: "token_refused", message: "from the server" } }, { status }))).json();
+
+test("what the server refuses for its token says to paste the address, and a part that only reads stays silent", async () => {
+  assert.deepEqual(await answerOf(401), { error: { code: "token_refused", message: "Paste the new address first." } });
+  assert.deepEqual(await answerOf(400), { error: { code: "token_refused", message: "from the server" } });
+  assert.deepEqual([unlessRefused("Paste the new address first."), unlessRefused(null), unlessRefused("The card is gone.")], ["", "", "The card is gone."]);
 });

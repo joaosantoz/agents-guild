@@ -34,6 +34,7 @@ import { isThreadNew, seeThread } from "./seen.ts";
 import ThreadFirst from "./ThreadFirst.vue";
 import { type ThreadLink, threadLinks } from "./threads.ts";
 import { alreadyCalledText, authorName, notFoundText, roomNotice } from "./text.ts";
+import { unlessRefused } from "../refused.ts";
 
 const { team, room, chosen, isConnected, bots, rows, limits, noon, areAgentsLive, requests, prefixes, mark: boardMark, project, ask, isVisible, inbox } = defineProps<{ readonly team: string; readonly chosen: OpenedRoom; readonly isConnected: boolean; readonly room: RoomView; readonly bots: readonly BotView[]; readonly rows: ReadonlyMap<number, BotRow>; readonly limits: ReadonlyMap<number, string>; readonly noon: number; readonly areAgentsLive: boolean; readonly requests: RoomRequests; readonly prefixes: readonly string[]; readonly mark: string | null; readonly project: SuggestedProject; readonly ask: Ask; readonly isVisible: boolean; readonly inbox: readonly InboxLineView[] }>();
 const emit = defineEmits<{ openCard: [label: CardLabel]; openMessage: [message: number]; openConversation: [bot: number]; openThread: [first: number]; gone: [first: number] }>();
@@ -246,7 +247,7 @@ watch(
     <div class="foot">
       <button v-if="history?.hasNewer" type="button" class="newBelow" @click="model.showNewest()">Show the newest messages</button>
       <EndButton v-else :is-far="isFar" :has-new-below="hasNewBelow" @to-end="toEnd" @to-field="(isTouch(page) ? area : composer)?.focus()" />
-      <p v-if="problem || history?.problem" class="problem" role="alert">{{ problem || history?.problem }}</p>
+      <p v-if="problem || unlessRefused(history?.problem)" class="problem" role="alert">{{ problem || unlessRefused(history?.problem) }}</p>
       <p v-if="answer" class="details" role="status">{{ answer }}</p>
       <p v-if="notFound" class="notice" role="status">{{ notFound }}</p>
       <RoomQueue :turns="busy.turns" :name-of="nameOf" :rows="rows" :notice="notice" :calls="composer?.preview || ''" @to-field="composer?.focus()" @answer="(bot) => showConversationOf(bot, { isToWrite: true, isToAnswer: true })" />
