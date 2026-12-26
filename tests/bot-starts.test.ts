@@ -19,6 +19,7 @@ import { calling, noUsage, noWorktrees, resultsOf, runAs, sessions, startsOf, te
 import { deliveringWorld } from "./delivering-world.ts";
 import { biscuit, cedar, inFolder, key, maple, place, user } from "./bot-start-world.ts";
 import { rowsIn, writeIn } from "./team-folders.ts";
+import { accessOf } from "./access-of.ts";
 
 const names = (bot: number) => ["", "maple", "biscuit", "cedar"][bot] ?? "";
 const permissions = (file: string) => rowsIn(file, "select bot, name from permission order by bot");
@@ -413,7 +414,7 @@ test("the route of the permission asks for the token, needs a bot of the project
   const page = { setStarter: (project: number, bot: number, isStarter: boolean) => (project === 1 && bot <= cedar ? ((told += 1), board.setStarter(bot, isStarter, clock.now)) : ({ kind: "notFound" } as const)) };
   const token = "t".repeat(43);
   const origin = "http://127.0.0.1:4317";
-  const server = await startServer({ port: 0, access: { allowedOrigins: [origin], token }, page: new Map(), routes: botStartRoutes(page), sockets: [], log: () => undefined });
+  const server = await startServer({ port: 0, access: accessOf(origin, token), page: new Map(), routes: botStartRoutes(page), sockets: [], log: () => undefined });
   context.after(() => server.close());
   const ask = async (bot: string, body: unknown, headers: Readonly<Record<string, string>> = { Authorization: `Bearer ${token}`, Origin: origin }) => {
     const sent = openRequest({ host: server.address, port: server.port, path: `/api/board/bots/${bot}/starter`, method: "POST", headers: { "Content-Type": "application/json", ...headers, Host: "127.0.0.1:4317" } });

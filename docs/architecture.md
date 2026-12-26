@@ -225,7 +225,7 @@ flowchart LR
 
 The parent listens on `127.0.0.1` and stays up until Ctrl+C, so the address never changes. It runs Vite for the page and sends `/api/` to the child, with the headers as they came. The child is the whole server on a port of `127.0.0.1` that the system chooses, and it checks `Host`, `Origin` and the token again.
 
-- **The parent makes the token** and gives it to the child through the channel that Node opens between the two. The environment would reach `hc` and `coder`, which receive the one of the server. The channel also brings the port of the child back. No program that the child opens inherits it, and `npm start` never reads it.
+- **The parent makes the token** and gives it to the child through the channel that Node opens between the two. The environment would reach `hc` and `coder`, which receive the one of the server. The channel also brings back the port of the child, and the token if the child changes it, so that the next child has the same one. No program that the child opens inherits it, and `npm start` never reads it.
 - **Without the token, a program of this computer can read only the code of the page** and the paths of its files. Vite serves `web/`, `contract/` and `node_modules/`, and refuses the rest of the repository. The parent refuses another `Host` or `Origin` before Vite sees the request, and never opens the addresses of Vite that begin with `/__`, because one of them starts an editor. An error that a request causes in Vite is shown in the terminal, and the parent goes on.
 - **The policy of the page is the one of `npm start`.** Vite puts the number of each load in the styles that it adds.
 - **A change in `server/` or `contract/` starts the child again.** The parent waits for 300 ms without another change, so a `git pull` makes one restart, and does nothing if the content is the same. The child has 10 seconds to stop, in which it waits for the message that it is sending. After that the parent ends it, and the message can be left as `unconfirmed`.
@@ -3338,6 +3338,16 @@ The page reads the token from the fragment, which the browser never sends, and s
 The browser doesn't tell the page why a WebSocket was refused. `GET /api/session` does: it answers 204 to the right token and 401 to an old one, so the page can tell a server that stopped from one that started again.
 
 A proxy between the browser and the server can write the subprotocols in its log, and the token with them.
+
+**The server knows by which entry each page came.** An entry (`security/entries.ts`) has a token of its own and says who asks: the address of the terminal, or a browser that the app remembers. Today only the address has one. Each request and each WebSocket keeps its entry from the start.
+
+An entry ends in one step, without waiting for anything:
+
+- Its token is refused from then on.
+- Its WebSockets end with `terminate()`. After `close()`, a client that ignores it is still heard for up to 30 seconds, and could go on typing in a terminal. `ws` also gives the messages that had already arrived when `terminate()` was called, so `http/endable-socket.ts` drops them.
+- A request whose body is still arriving is refused when the body ends, because the server looks at the entry again right before the route answers. An action that had already begun finishes.
+
+The other entries go on. The server can also change the token of the address while it runs. The entry of the old one ends first, and then the terminal shows the new address in the same form as at the start. No route does this yet.
 
 Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP allows no outside scripts, processes receive a list of arguments and never a shell line, except [the command of a Check](#the-process-of-a-check), and logs have no token, prompt or terminal text. Titles, status and output come from agents and are shown only as text.
 

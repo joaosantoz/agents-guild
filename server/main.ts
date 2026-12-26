@@ -34,7 +34,7 @@ import { createPeers } from "./adapters/ps/peers.ts";
 import { createProcesses } from "./adapters/ps/processes.ts";
 import { TeamDatabaseError } from "./adapters/sqlite/files.ts";
 import { openTeam, type OpenTeam } from "./adapters/sqlite/team.ts";
-import { configurationAt, defaultConfigurationPath, explainAndExit, filesText, StartError, type Configuration, type ReadConfiguration, writersOf } from "./configuration.ts";
+import { addressText, configurationAt, defaultConfigurationPath, explainAndExit, StartError, type Configuration, type ReadConfiguration, writersOf } from "./configuration.ts";
 import { followAgents } from "./core/agents/live.ts";
 import { createChanges } from "./core/tasks/changes.ts";
 import { createTasks } from "./core/tasks/tasks.ts";
@@ -121,7 +121,7 @@ import { imageRoutes } from "./http/images.ts";
 import { messageRoutes } from "./http/messages.ts";
 import { readPage, type Page } from "./http/page.ts";
 import { workspaceRoutes } from "./http/workspaces.ts";
-import { createAccess, startServer } from "./http/server.ts";
+import { createAccess, createToken, startServer } from "./http/server.ts";
 import { applicationStateOf, createStateSource } from "./http/state.ts";
 import { noteRoutes } from "./http/notes.ts";
 import { restoreRoutes } from "./http/restores.ts";
@@ -186,7 +186,8 @@ type TeamParts = {
   readonly onImagesDeleted: () => void;
   readonly keepUsage: (bot: number) => Promise<void>;
 };
-export type Development = { readonly token: string; readonly onListening: (port: number) => void };
+// `onNewToken` is for the program that started this server, which gives the token again after a restart.
+export type Development = { readonly token: string; readonly onListening: (port: number) => void; readonly onNewToken: (token: string) => void };
 type RunningTeam = { readonly ownReminders: ReminderClock; readonly isInTurn: (bot: number) => boolean; readonly hours: Hours; readonly silences: Silences; readonly botFolders: BotFolders; readonly workingTurns: WorkingTurns; readonly createFromSetup: ReturnType<typeof createSetupCreation>; readonly images: ImageRules; readonly permissions: Permissions; readonly questions: Questions; readonly limitQuestions: LimitQuestions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly keyHours: Pick<KeyHours, "save">; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
 
 const teamKind = "claude";
@@ -485,7 +486,9 @@ async function start(path: string, development: Development | null): Promise<voi
   const page: Page = development ? new Map() : await builtPage();
   const team = await teamOf(configuration.team);
   const foldersOfApp = [...read.folders, ...(configuration.team ? [await realpath(configuration.team.folder)] : []), ...(configuration.github ? [await placeOfToken(configuration.github.tokenFile)] : [])];
-  const access = createAccess(configuration.allowedOrigins, development?.token);
+  const token = development?.token ?? createToken();
+  const showAddress = (shown: string) => console.log(addressText(read, shown));
+  const access = createAccess({ allowedOrigins: configuration.allowedOrigins, token, onNewAddress: development?.onNewToken ?? showAddress });
   const readState = () => {
     const seen = readTeam?.() ?? null;
     return applicationStateOf(liveAgents, liveWorkspaces, seen, boardPage?.revision(), roomsPage?.summaries(), notesPage?.revision(), readInbox?.(seen?.kind === "ready" ? seen : null), usage?.revision(), awake?.view());
@@ -773,7 +776,7 @@ async function start(path: string, development: Development | null): Promise<voi
   };
   (["SIGINT", "SIGTERM", "SIGHUP"] as const).forEach((signal) => process.on(signal, askToStop));
   if (development) development.onListening(server.port);
-  if (!development) console.log(`Open ${configuration.allowedOrigins[0]}/#token=${access.token}\n${filesText(read)}`);
+  if (!development) showAddress(token);
 }
 
 export const startApplication = (path: string, development: Development | null = null): Promise<void> => start(path, development).catch(explainAndExit);

@@ -4,12 +4,15 @@ import { createServer, STATUS_CODES, type IncomingMessage, type ServerResponse }
 import type { AddressInfo, Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
-import { applicationProtocol, refusePlace, refuseRequestToken, refuseSocketToken, type Access } from "../security/access.ts";
-import { createToken } from "../security/token.ts";
+import { applicationProtocol, entryOfRequest, entryOfSocket, refusePlace, type Access } from "../security/access.ts";
 import { failures, policyWithStyleNonce, refusals, securityHeaders } from "./answers.ts";
 import { readBody, readBytes } from "./body.ts";
+import { EndableSocket } from "./endable-socket.ts";
 import type { Page } from "./page.ts";
 import { findRoutes, sessionRoute, type Answer, type Parameters, type Route, type SocketRoute } from "./routes.ts";
+
+export { createAccess } from "../security/access.ts";
+export { createToken } from "../security/token.ts";
 
 const listeningAddress = "127.0.0.1";
 const longestMessage = 64 * 1024;
@@ -37,8 +40,6 @@ export type RunningServer = {
 
 type Outcome = Answer & { readonly route: string };
 
-export const createAccess = (allowedOrigins: readonly string[], token = createToken()): Access => ({ allowedOrigins, token });
-
 export const readsOnly = (method: string) => method === "GET" || method === "HEAD";
 
 export const pathOf = (request: IncomingMessage) => request.url?.split("?")[0] ?? "";
@@ -59,13 +60,17 @@ function pageOutcome(page: Page, method: string, path: string): Outcome {
   return { ...served, ...withStyleNonce(file.content.toString()) };
 }
 
-async function apiOutcome(routes: readonly Route[], request: IncomingMessage, method: string): Promise<Outcome> {
+const refusedToken: Outcome = { ...refusals.token, route: "refused" };
+
+async function apiOutcome(routes: readonly Route[], request: IncomingMessage, method: string, isAllowed: () => boolean): Promise<Outcome> {
   const found = findRoutes(routes, pathOf(request));
   const [first] = found;
   if (!first) return { ...failures.notFound, route: "unknown" };
   const { route, parameters } = found.find((candidate) => candidate.route.method === method) ?? {};
   if (!route || !parameters) return { ...failures.wrongMethod, route: first.route.pattern };
   const body = method === "POST" ? await (route.bytes ? readBytes(request, route.bytes) : readBody(request)) : { value: undefined };
+  // The body can take long, and the entry can end meanwhile.
+  if (!isAllowed()) return refusedToken;
   if ("refusal" in body) return { ...body.refusal, route: route.pattern };
   const query = new URLSearchParams(request.url?.split("?").slice(1).join("?"));
   return { ...(await route.answer({ parameters, query, body: body.value })), route: route.pattern };
@@ -94,13 +99,14 @@ const accept = async (webSocket: WebSocket, { route, parameters }: { readonly ro
 
 export async function startServer({ port, access, page, routes, sockets, log }: ServerOptions): Promise<RunningServer> {
   const allRoutes = [sessionRoute, ...routes];
-  const webSockets = new WebSocketServer({ noServer: true, maxPayload: longestMessage, perMessageDeflate: false, handleProtocols: () => applicationProtocol });
+  const webSockets = new WebSocketServer({ WebSocket: EndableSocket, noServer: true, maxPayload: longestMessage, perMessageDeflate: false, handleProtocols: () => applicationProtocol });
 
   async function outcomeOf(request: IncomingMessage, method: string): Promise<Outcome> {
-    const isApi = pathOf(request).startsWith("/api/");
-    const refusal = refusePlace(request.rawHeaders, access, !readsOnly(method)) ?? (isApi ? refuseRequestToken(request.rawHeaders, access) : null);
+    const refusal = refusePlace(request.rawHeaders, access, !readsOnly(method));
     if (refusal) return { ...refusals[refusal], route: "refused" };
-    return isApi ? apiOutcome(allRoutes, request, method) : pageOutcome(page, method, pathOf(request));
+    if (!pathOf(request).startsWith("/api/")) return pageOutcome(page, method, pathOf(request));
+    const entry = entryOfRequest(request.rawHeaders, access);
+    return entry ? apiOutcome(allRoutes, request, method, () => access.entries.isOpen(entry)) : refusedToken;
   }
 
   async function answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -113,9 +119,11 @@ export async function startServer({ port, access, page, routes, sockets, log }: 
   function upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): void {
     socket.on("error", () => socket.destroy());
     const method = request.method ?? "";
-    const refusal = refusePlace(request.rawHeaders, access, true) ?? refuseSocketToken(request.rawHeaders, access);
+    const place = refusePlace(request.rawHeaders, access, true);
+    const entry = place ? null : entryOfSocket(request.rawHeaders, access);
+    const refusal = place ?? (entry ? null : "token");
     const [found] = findRoutes(sockets, pathOf(request));
-    if (refusal || !found) {
+    if (!entry || !found) {
       const refused = refusal ? refusals[refusal] : failures.notFound;
       refuseUpgrade(socket, refused);
       log({ method, route: refusal ? "refused" : "unknown", status: refused.status });
@@ -123,6 +131,7 @@ export async function startServer({ port, access, page, routes, sockets, log }: 
     }
     webSockets.handleUpgrade(request, socket, head, (webSocket) => {
       webSocket.on("error", () => webSocket.terminate());
+      webSocket.once("close", access.entries.hold(entry, webSocket));
       log({ method, route: found.route.pattern, status: 101 });
       accept(webSocket, found).catch(() => {
         webSocket.close(1011);

@@ -12,13 +12,15 @@ type ChildOptions = {
   readonly configuration: string;
   readonly environment: NodeJS.ProcessEnv;
   readonly token: string;
+  readonly onNewToken: (token: string) => void;
   readonly longestStop: number;
   readonly tell: (text: string) => void;
 };
 
 const hasEnded = ({ exitCode, signalCode }: ChildProcess) => exitCode !== null || signalCode !== null;
 
-export function followChild({ file, configuration, environment, token, longestStop, tell }: ChildOptions): Child {
+export function followChild({ file, configuration, environment, token: firstToken, onNewToken, longestStop, tell }: ChildOptions): Child {
+  let token = firstToken;
   let current: ChildProcess | null = null;
   let port: number | null = null;
   let restarting: Promise<void> | null = null;
@@ -29,8 +31,14 @@ export function followChild({ file, configuration, environment, token, longestSt
     const child = fork(file, [configuration], { env: environment, stdio: ["ignore", "inherit", "inherit", "ipc"] });
     current = child;
     child.on("error", (error) => tell(`The server didn't start: ${error.message}`));
-    child.once("message", (listening) => {
-      if (current === child) port = Number(listening);
+    // The server says its port as a number and a new token as a text. The next server needs that token, also when this one is already stopping.
+    child.on("message", (said) => {
+      if (typeof said === "string") {
+        token = said;
+        onNewToken(said);
+        return;
+      }
+      if (current === child) port = Number(said);
     });
     child.once("exit", () => {
       if (current !== child) return;
