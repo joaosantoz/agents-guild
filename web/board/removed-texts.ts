@@ -9,9 +9,9 @@ type Options = {
   readonly isRemoved: (number: number) => Promise<boolean>;
 };
 
-export function textIn({ draft, comment, answer }: CardText): string {
+export function textIn({ draft, comment, reason, missing, answer }: CardText): string {
   const fields = draft ? touched(draft).flatMap((name) => (name === "title" || name === "details" || name === "doneWhen" ? [draft.values[name]] : [])) : [];
-  return [...fields, comment, answer.text].filter((text) => text.trim()).join("\n\n");
+  return [...fields, comment, reason, missing, answer.text].filter((text) => text.trim()).join("\n\n");
 }
 
 // The texts of the cards of a project that were written and not saved, and whose card was removed. Only a card that the board doesn't show is asked for.

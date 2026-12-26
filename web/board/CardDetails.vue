@@ -279,6 +279,7 @@ function remove(): void {
         Reason (optional)
         <input :value="card.reason" :disabled="isLocked" @input="model.writeReason(valueIn($event))" />
       </label>
+      <CameBack v-if="cameBackAt('reason') !== null" :at="cameBackAt('reason') ?? 0" :now="card.nowMilliseconds" can-discard @discard="model.writeReason('')" />
       <p v-if="hasUnsavedText" class="details">Save or drop your changes before you approve.</p>
       <div class="actions">
         <button type="button" :disabled="isLocked || hasUnsavedText" @click="decide('approve')">Approve</button>

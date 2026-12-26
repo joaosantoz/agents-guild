@@ -101,6 +101,11 @@ function clearAnswer(): void {
   model.writeAnswer("");
 }
 
+function clearMissing(): void {
+  model.writeMissing("");
+  missingField.value?.focus();
+}
+
 function sendAnswer(): void {
   if (!card.answer.text.trim()) answerField.value?.focus();
   else if (!offBot.value) void model.answerRun();
@@ -202,6 +207,7 @@ onUpdated(() => {
         What is missing
         <textarea ref="missingField" :value="card.missing" :disabled="isLocked" rows="3" aria-describedby="work-missing" @input="model.writeMissing(($event.target as HTMLTextAreaElement).value)"></textarea>
       </label>
+      <CameBack v-if="nextStep === 'Send back' && card.cameBack.includes('missing')" :at="card.writtenAt.missing ?? 0" :now="card.nowMilliseconds" is-answer can-discard @discard="clearMissing" />
       <p v-if="nextStep === 'Send back'" id="work-missing" class="details">{{ bot?.name }} receives this with the card and its result.</p>
       <p v-if="receives" :class="nextStep === 'Start' ? 'receives' : 'details'">{{ receives }}</p>
       <p v-if="before.warning" class="problem">{{ before.warning }}</p>

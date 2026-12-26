@@ -5,7 +5,7 @@ import { type CheckReading, nextCheck } from "./check-text.ts";
 import { changesOf, type Draft, draftOf, type Field, type Fields, followed, seen, taken, touched, written } from "./draft.ts";
 import { type Move, movedIn } from "./moves.ts";
 import type { BoardRequests, Sent } from "./requests.ts";
-import type { CardText } from "../kept-texts.ts";
+import type { CardText, NewCardText } from "../kept-texts.ts";
 import { waitRefusal } from "./wait-list.ts";
 import { canCancel, questionOf, type Step } from "./work.ts";
 
@@ -26,11 +26,20 @@ export type NewCard = Fields & { readonly bot: number | null; readonly epic: num
 export const emptyCard: NewCard = { title: "", details: "", doneWhen: "", priority: null, cardKind: null, bot: null, epic: null };
 
 type Written = { readonly content: string; readonly id: string };
-export type KeptField = Field | "comment" | "answer";
+export type KeptField = Field | "comment" | "answer" | "reason" | "missing";
 
 // Where the page keeps what was written in a card, so it is there after the server restarts.
 export type CardTexts = { readonly read: (project: number, number: number) => CardText | null; readonly keep: (project: number, number: number, text: CardText | null) => void; readonly now: () => number };
 const noTexts: CardTexts = { read: () => null, keep: () => {}, now: () => 0 };
+
+// The card that is being created in each project.
+export type NewCardTexts = { readonly read: (project: number) => NewCardText | null; readonly keep: (project: number, text: NewCardText | null) => void; readonly now: () => number };
+const noNewTexts: NewCardTexts = { read: () => null, keep: () => {}, now: () => 0 };
+// "cameBackAt" is when the user wrote it last, if it came from the browser.
+type NewNotes = { readonly card: NewCard; readonly writtenAt: number; readonly cameBackAt: number | null };
+const noNewCard: NewNotes = { card: emptyCard, writtenAt: 0, cameBackAt: null };
+
+const isWrittenCard = ({ title, details, doneWhen, ...choices }: NewCard): boolean => Boolean([title, details, doneWhen].some((text) => text.trim()) || Object.values(choices).some((choice) => choice !== null));
 
 type CardNotes = {
   readonly draft: Draft;
@@ -62,15 +71,15 @@ const hasTextChanges = (draft: Draft) => touched(draft).some((name) => name === 
 
 export const hasWritten = ({ draft, comment, reason, answer, wait, missing, isSending }: Opened): boolean => isSending || touched(draft).length > 0 || [comment, reason, answer.text, wait.text, missing].some((text) => text.trim());
 
-const isStillWritten = ({ draft, comment, answer }: CardNotes, name: KeptField): boolean => {
-  if (name === "comment") return comment !== "";
+const isStillWritten = ({ draft, comment, reason, missing, answer }: CardNotes, name: KeptField): boolean => {
+  if (name === "comment" || name === "reason" || name === "missing") return { comment, reason, missing }[name] !== "";
   return name === "answer" ? answer.text !== "" : touched(draft).includes(name);
 };
 
 function keptOf(notes: CardNotes): CardText | null {
-  const { draft, comment, sentComment, answer, sentToBot, writtenAt } = notes;
+  const { draft, comment, reason, missing, sentComment, answer, sentToBot, writtenAt } = notes;
   const isTouched = touched(draft).length > 0;
-  return isTouched || comment.trim() || answer.text.trim() ? { draft: isTouched ? draft : null, comment, sentComment, answer, sentToBot, writtenAt } : null;
+  return isTouched || [comment, reason, missing, answer.text].some((text) => text.trim()) ? { draft: isTouched ? draft : null, comment, reason, missing, sentComment, answer, sentToBot, writtenAt } : null;
 }
 
 const keyOf = (ofProject: number, number: number) => `${ofProject} ${number}`;
@@ -96,7 +105,7 @@ function afterTime(milliseconds: number, work: () => void): () => void {
   return () => clearTimeout(timer);
 }
 
-export function createBoardModel(requests: BoardRequests, newIdentifier: () => string, box: <Value>(value: Value) => Box<Value>, after = afterTime, texts = noTexts) {
+export function createBoardModel(requests: BoardRequests, newIdentifier: () => string, box: <Value>(value: Value) => Box<Value>, after = afterTime, texts = noTexts, newTexts = noNewTexts) {
   const project = box<number | null>(null);
   const list = box<BoardListAnswer | null>(null);
   const listProblem = box("");
@@ -114,7 +123,17 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
   // Why the last card that was asked for didn't open.
   const openProblem = box<"gone" | "unread" | null>(null);
   const openingNumber = box<number | null>(null);
-  const newCard = box<NewCard>(emptyCard);
+  const shownNew = box<NewNotes>(noNewCard);
+  const newCard = {
+    get value(): NewCard {
+      return shownNew.value.card;
+    },
+    set value(card: NewCard) {
+      const writtenAt = newTexts.now();
+      shownNew.value = { card, writtenAt, cameBackAt: shownNew.value.cameBackAt === null || !isWrittenCard(card) ? null : writtenAt };
+      if (project.value !== null) keepNew(project.value);
+    },
+  };
   const newProblem = box("");
   const isCreating = box(false);
   const moveProblem = box("");
@@ -125,7 +144,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
   let ahead: { readonly number: number; readonly version: number; readonly target: Move } | null = null;
   let labelRead = 0;
   const kept = new Map<string, CardNotes>();
-  const newCards = new Map<number, NewCard>();
+  const newCards = new Map<number, NewNotes>();
   let doneShown = doneShownFirst;
   let listRead = 0;
   let newestListRead = Promise.resolve();
@@ -137,6 +156,19 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
   const isOpen = (ofProject: number, number: number) => project.value === ofProject && opened.value?.number === number;
   const notesOf = ({ draft, read, comment, reason, sentComment, answer, missing, isSendingBack, wait, sentToBot, problem, isSending, writtenAt, cameBack }: Opened): CardNotes => ({ draft, read, comment, reason, sentComment, answer, missing, isSendingBack, wait, sentToBot, problem, isSending, writtenAt, cameBack });
   const wroteNow = (notes: CardNotes, name: KeptField): Pick<CardNotes, "writtenAt"> => ({ writtenAt: { ...notes.writtenAt, [name]: texts.now() } });
+
+  function keepNew(ofProject: number): void {
+    const { card, writtenAt } = shownNew.value;
+    newTexts.keep(ofProject, isWrittenCard(card) ? { ...card, sent: sentCards.get(ofProject) ?? null, writtenAt } : null);
+  }
+
+  function newBroughtBack(ofProject: number): NewNotes {
+    const text = newTexts.read(ofProject);
+    if (!text) return noNewCard;
+    const { sent, writtenAt, ...card } = text;
+    if (sent) sentCards.set(ofProject, sent);
+    return { card, writtenAt, cameBackAt: writtenAt };
+  }
 
   function keep(ofProject: number): void {
     if (opened.value) kept.set(keyOf(ofProject, opened.value.number), notesOf(opened.value));
@@ -159,7 +191,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     const text = texts.read(ofProject, number);
     if (!text) return undefined;
     const notes = { ...nothingWritten, ...text, draft: text.draft ?? draftOf(card), read: textsOf(card) };
-    return { ...notes, cameBack: [...touched(notes.draft), "comment", "answer"] };
+    return { ...notes, isSendingBack: text.missing.trim() !== "", cameBack: [...touched(notes.draft), "comment", "answer", "reason", "missing"] };
   }
 
   function arrived(ofProject: number, number: number, answer: CardAnswer, check: CheckReading): void {
@@ -233,14 +265,14 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
 
   function changeTo(next: number): void {
     close();
-    if (project.value !== null) newCards.set(project.value, newCard.value);
+    if (project.value !== null) newCards.set(project.value, shownNew.value);
     project.value = next;
     list.value = null;
     ofServer = null;
     ahead = null;
     moveProblem.value = "";
     doneShown = doneShownFirst;
-    newCard.value = newCards.get(next) ?? emptyCard;
+    shownNew.value = newCards.get(next) ?? newBroughtBack(next);
     newProblem.value = "";
   }
 
@@ -346,6 +378,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     opened,
     openProblem,
     newCard,
+    newCameBackAt: (): number | null => shownNew.value.cameBackAt,
     newProblem,
     isCreating,
     moveProblem,
@@ -369,7 +402,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     },
 
     writeReason: (reason: string): void => {
-      if (opened.value) opened.value = { ...opened.value, reason };
+      if (opened.value) opened.value = { ...opened.value, ...wroteNow(opened.value, "reason"), reason };
     },
 
     show,
@@ -392,7 +425,7 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
     },
 
     writeAnswer: (text: string): void => note({ ...(opened.value && wroteNow(opened.value, "answer")), answer: { text, question: questionOf(opened.value?.work ?? null)?.key ?? opened.value?.answer.question ?? null } }),
-    writeMissing: (missing: string): void => note({ missing }),
+    writeMissing: (missing: string): void => note({ ...(opened.value && wroteNow(opened.value, "missing")), missing }),
     sendBack: (isSendingBack: boolean): void => note({ isSendingBack }),
 
     start: (step: Step): Promise<void> => {
@@ -570,11 +603,13 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
       const earlier = sentCards.get(ofProject);
       const next = earlier?.content === content ? earlier : { content, id: newIdentifier() };
       sentCards.set(ofProject, next);
+      keepNew(ofProject);
       const sent = await requests.create(ofProject, { id: next.id, ...fields });
       isCreating.value = false;
       if (sent.kind === "done") {
         sentCards.delete(ofProject);
         newCards.delete(ofProject);
+        newTexts.keep(ofProject, null);
       }
       if (project.value !== ofProject) return false;
       if (sent.kind === "done") {

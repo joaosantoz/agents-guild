@@ -6,7 +6,7 @@ import type { AnsweredQuestion, QuestionContent } from "../contract/question.ts"
 import { createBoardModel } from "../web/board/model.ts";
 import { removedTexts } from "../web/board/removed-texts.ts";
 import type { BoardRequests } from "../web/board/requests.ts";
-import { cardName, cardTextIn, createKeptTexts, noteTextIn, questionTextIn, type CardText, type QuestionText } from "../web/kept-texts.ts";
+import { cardName, cardTextIn, createKeptTexts, newCardIn, noteTextIn, questionTextIn, type CardText, type NewCardText, type QuestionText } from "../web/kept-texts.ts";
 import { withField, written } from "../web/questions/choices.ts";
 import { createQuestionModel } from "../web/questions/model.ts";
 import { fromBeforeText } from "../web/questions/text.ts";
@@ -156,6 +156,73 @@ test("a comment without an answer goes again from another page with the same ide
   const next = await openCard(kept, card(), comment);
   await next.model.comment();
   assert.deepEqual(sent, [{ id: "id1", text: "which blue?" }, { id: "id1", text: "which blue?" }]);
+});
+
+test("the reason and what is missing come back, and leave when they are sent or erased", async () => {
+  const kept = new Map<string, CardText>();
+  const { model } = await openCard(kept);
+  model.writeReason("it is clear");
+  model.writeMissing("the frame");
+  const next = await openCard(kept);
+  assert.deepEqual([next.shown().reason, next.shown().missing, next.shown().isSendingBack, next.shown().cameBack, next.shown().writtenAt], ["it is clear", "the frame", true, ["reason", "missing"], { reason: 77, missing: 77 }]);
+  await next.model.decide("approve");
+  assert.deepEqual([kept.get("1")?.reason, kept.get("1")?.missing], ["", "the frame"]);
+  next.model.writeMissing("");
+  assert.equal(kept.size, 0);
+});
+
+test("a text of a card that an older page kept has no reason and nothing missing", () => {
+  const old = { draft: null, comment: "which blue?", sentComment: null, answer: { text: "", question: null }, sentToBot: null, writtenAt: { comment: 1 } };
+  assert.deepEqual(cardTextIn(old), { ...old, reason: "", missing: "" });
+});
+
+function newCardTab(kept: Map<number, NewCardText>, create: BoardRequests["create"] = async () => ({ kind: "noAnswer" }), identifier = "id1") {
+  const requests = { list: async () => ({ kind: "noAnswer" }), create } as unknown as BoardRequests;
+  const texts = { read: (project: number) => newCardIn(kept.get(project)), keep: (project: number, text: NewCardText | null) => void (text ? kept.set(project, text) : kept.delete(project)), now: () => 77 };
+  const model = createBoardModel(requests, () => identifier, (value) => ({ value }), undefined, undefined, texts);
+  const write = (title: string) => void (model.newCard.value = { ...model.newCard.value, title });
+  return { model, write };
+}
+
+test("a new card comes back in another page, one for each project, and leaves when it is erased", async () => {
+  const kept = new Map<number, NewCardText>();
+  const first = newCardTab(kept);
+  await first.model.show(1);
+  first.write("the door");
+  assert.equal(first.model.newCameBackAt(), null);
+  await first.model.show(2);
+  first.write("the roof");
+  const next = newCardTab(kept);
+  await next.model.show(1);
+  assert.deepEqual([next.model.newCard.value.title, next.model.newCameBackAt()], ["the door", 77]);
+  await next.model.show(2);
+  assert.equal(next.model.newCard.value.title, "the roof");
+  next.write("");
+  assert.deepEqual([[...kept.keys()], next.model.newCameBackAt()], [[1], null]);
+});
+
+test("a new card without an answer goes again from another page with the same identifier, and leaves when it is created", async () => {
+  const kept = new Map<number, NewCardText>();
+  const sent: string[] = [];
+  const first = newCardTab(kept, async (_, body) => {
+    sent.push((body as { readonly id: string }).id);
+    return { kind: "noAnswer" };
+  });
+  await first.model.show(1);
+  first.write("the door");
+  await first.model.create();
+  const next = newCardTab(kept, async (_, body) => {
+    sent.push((body as { readonly id: string }).id);
+    return { kind: "done", answer: { card: card() } } as never;
+  }, "id2");
+  await next.model.show(1);
+  await next.model.create();
+  assert.deepEqual([sent, kept.size, next.model.newCard.value.title, next.model.newCameBackAt()], [["id1", "id1"], 0, "", null]);
+});
+
+test("a new card that the browser has broken is none", () => {
+  const whole = { title: "door", details: "", doneWhen: "", priority: "high", cardKind: null, bot: 1, epic: null, sent: null, writtenAt: 1 };
+  assert.deepEqual([newCardIn(whole), newCardIn({ ...whole, priority: "huge" }), newCardIn({ ...whole, bot: "1" }), newCardIn({ ...whole, title: 1 }), newCardIn(null)], [whole, null, null, null, null]);
 });
 
 test("the board shows a kept text only when the server says that its card isn't there", async () => {
