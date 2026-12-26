@@ -2,6 +2,7 @@ import type { Page, Route } from "@playwright/test";
 import type { BotPermissionsAnswer } from "../contract/board.ts";
 import { expect, openRow, test, type Team } from "./team.ts";
 
+const nothing = (): void => {};
 const lost = (route: Route): Promise<void> => route.abort();
 const box = (page: Page, name: string) => page.getByRole("checkbox", { name });
 const starts = { open: 0, mostOpen: 8, waiting: 0, running: 0 };
@@ -177,7 +178,7 @@ test("the user lets a bot change the model of others after the question, and tak
 test("the profile says which bot changed the model, why, and until when an undo keeps it", async ({ page, team }) => {
   let model: object = {};
   let last = "";
-  let push = (): void => {};
+  let push = nothing;
   await page.routeWebSocket(/\/api\/state/, (socket) => {
     const server = socket.connectToServer();
     push = () => {
@@ -199,7 +200,7 @@ test("the profile says which bot changed the model, why, and until when an undo 
   const change = { id: 7, to: { model: "moss-1", effort: "low" }, from: reed, by: { bot: 2, name: "clover", reason: "Small cards <b>need</b> less.", replacesUser: true }, kind: "done", confirmation: "confirmed", endedAtMilliseconds: Date.now() };
   model = { change, before: { ...reed, change: 7 } };
   push();
-  const line = page.locator(".modelRow");
+  const line = page.locator(".modelRow:not(.categoryRow)");
   await expect(line).toContainText('clover asked for it: "Small cards <b>need</b> less."');
   await expect(line).toContainText("It replaced your choice of reed-2, high effort.");
   await line.getByRole("button", { name: /^Undo: maple returns to reed-2/ }).click();

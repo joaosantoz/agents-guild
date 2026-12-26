@@ -850,7 +850,7 @@ A socket path can have 103 bytes. A longer `team.folder` is refused before the d
 
 A bot with the permission `start and stop bots` runs `guild stop BOT --reason "TEXT"` to turn off another bot of its project. With `guild start BOT` it [turns one on again](#a-bot-that-turns-another-on).
 
-Only a request with the token and the origin of the page gives this permission, `POST /api/board/bots/:id/operator`, and the page has no button for it yet. No command gives it. `manage the board` and `start cards` don't include it. It stays through a restart and an update, a restored copy opens without it, and a bot that is being removed can't receive it.
+Only a request with the token and the origin of the page gives this permission, `POST /api/board/bots/:id/operator`, from the profile of the bot. No command gives it. `manage the board` and `start cards` don't include it. It stays through a restart and an update, a restored copy opens without it, and a bot that is being removed can't receive it.
 
 The bot that stops is the one of the terminal, never a name in the command. One transaction reads that it is on and its session is open, that it has the permission, and that the other bot is in the same project, is on and isn't being removed. The same transaction saves the stop in `bot_order` and turns the bot off. If the user takes the permission back or turns one of the two bots off while the stop waits for its turn, the stop is refused and nothing is saved. A bot can't stop itself.
 
