@@ -1,5 +1,5 @@
 import type { CommandAnswer, CommandResultKind, ResultAction } from "../../contract/command.ts";
-import { inputRule, isFromInput } from "./input.ts";
+import { fromInput, inputRule } from "./input.ts";
 
 export const resultUsage = `Usage:
   guild card result CARD --run RUN done "WHAT YOU DID"
@@ -22,16 +22,14 @@ ${inputRule}
 
 const kinds: Readonly<Record<string, CommandResultKind>> = { done: "done", waiting: "waiting", "not-finished": "not finished", "needs-user": "needs user" };
 
-export type AskedResult = { readonly action: ResultAction; readonly fieldFromInput: "text" | null };
-
-export function resultActionOf(words: readonly string[]): AskedResult | null {
+export function resultActionOf(words: readonly string[]): ResultAction | null {
   const option = words.at(-2);
   const value = words.at(-1) ?? null;
   const hasOption = option === "--worktree" || option === "--card";
   const [command, card, runOption, run = "", kind = "", text, ...others] = hasOption ? words.slice(0, -2) : words;
   const result = Object.hasOwn(kinds, kind) ? kinds[kind] : undefined;
   if (command !== "result" || !card || runOption !== "--run" || !/^[1-9]\d{0,14}$/.test(run) || !result || others.length) return null;
-  return { action: { kind: "giveResult", card, run: Number(run), result, text: text ?? "", worktree: option === "--worktree" ? value : null, waitsFor: option === "--card" ? value : null }, fieldFromInput: isFromInput(text) ? "text" : null };
+  return { kind: "giveResult", card, run: Number(run), result, text: text ?? fromInput, worktree: option === "--worktree" ? value : null, waitsFor: option === "--card" ? value : null };
 }
 
 export const resultText = ({ receipt }: Extract<CommandAnswer, { readonly kind: "resultSaved" }>): string => `The result is saved, and counts when your turn ends. Receipt: ${receipt}`;

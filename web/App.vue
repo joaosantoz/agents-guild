@@ -5,7 +5,9 @@ import type { RoomView } from "../contract/rooms.ts";
 import type { SearchResult } from "../contract/search.ts";
 import type { ApplicationState } from "../contract/state.ts";
 import type { TeamView } from "../contract/team.ts";
-import { closeOpenCard, focusWork, isOpenCard } from "./board/open-dialog.ts";
+import { hashOf, type Spot, spotOf } from "./address/spot.ts";
+import { createSteps } from "./address/steps.ts";
+import { closeOpenCard, focusWork, isOpenCard, uncoverPage } from "./board/open-dialog.ts";
 import type { WantedCard } from "./board/wanted-card.ts";
 import { attentionText, receivedTimes, rowsOf, type AgentRow, type ReceivedTimes } from "./agents/rows.ts";
 import { saveSeenTurns, storedTurns, type SeenTurns } from "./agents/seen.ts";
@@ -225,6 +227,7 @@ function show(next: ApplicationState): void {
   received.value = receivedTimes(received.value, next.agents, now.value);
   state.value = next;
   see();
+  void begin();
 }
 
 function settleProject(): void {
@@ -257,8 +260,10 @@ function settleOpened(): void {
   settled = opened.value;
 }
 watch([known, rooms], () => {
+  const before = shownHash();
   settleProject();
   settleOpened();
+  if (shownHash() !== before) steps.followServer();
 });
 watch(() => [opened.value?.opening, openedBot.value?.project ?? openedRoom.value?.project] as const, ([, own]) => {
   if (own === undefined || !opened.value || !known.value) return;
@@ -280,8 +285,71 @@ function goTo(next: Middle): void {
 
 function openPage(page: PageKind): void {
   if (isShown(page)) return goTo({ kind: "conversation" });
+  showPage(page);
+}
+
+// A form has no address: it is over the place that opened it.
+const isCardOpen = ref(false);
+const spot = computed<Spot>((previous) => {
+  const { kind } = middle.value;
+  if (kind === "form") return previous ?? { kind: "start" };
+  if (kind === "inbox" || kind === "others") return { kind };
+  if (kind !== "conversation") return project.value === null ? { kind: "start" } : { kind, project: project.value };
+  if (!opened.value) return { kind: "start" };
+  return opened.value.kind === "bot" ? { kind: "bot", bot: opened.value.id } : { kind: "room", room: opened.value.id, thread: opened.value.thread ?? null };
+});
+const shownHash = (): string => hashOf(spot.value);
+const isCovered = computed(() => isCardOpen.value || middle.value.kind === "form");
+
+function showPage(page: PageKind): void {
   usedPages.value = new Set([...usedPages.value, page]);
   goTo({ kind: page });
+}
+
+function openSpot(next: Spot): void {
+  const isSame = middle.value.kind !== "form" && hashOf(next) === shownHash();
+  if (isSame) return;
+  if (next.kind === "inbox" || next.kind === "others") return showPage(next.kind);
+  if ("project" in next && projectNamed(next.project)) {
+    enter(next.project);
+    return showPage(next.kind);
+  }
+  if (next.kind === "bot" && bots.value.some(({ id }) => id === next.bot)) showConversationOf(next.bot);
+  if (next.kind === "room" && rooms.value.some(({ id }) => id === next.room)) {
+    const left = opened.value?.kind === "room" && opened.value.id === next.room ? (opened.value.thread ?? null) : null;
+    if (next.thread !== null) showThread(next.room, next.thread, null);
+    else if (left !== null) leaveThread(next.room, left);
+    else showRoom(next.room);
+  }
+  goTo({ kind: "conversation" });
+}
+
+const steps = createSteps({
+  history,
+  place: location,
+  storage: sessionStorage,
+  open: (hash) => openSpot(spotOf(hash)),
+  shown: () => ({ hash: shownHash(), isCovered: isCovered.value }),
+  uncover: () => {
+    const hadCard = isCardOpen.value;
+    return uncoverPage() && !(hadCard && middle.value.kind === "form");
+  },
+});
+watch([shownHash, isCovered], steps.follow, { flush: "post" });
+
+let hasBegun = false;
+async function begin(): Promise<void> {
+  if (hasBegun || !state.value || state.value.team?.kind === "unavailable") return;
+  hasBegun = true;
+  const first = spotOf(location.hash);
+  if (first.kind !== "start") openSpot(first);
+  await nextTick();
+  steps.begin();
+}
+
+function leaveGoneThread(room: number, first: number): void {
+  steps.followServer();
+  showRoom(room, first);
 }
 
 const pauseButton = computed(() => pauseButtonOf(known.value?.queue.pause ?? null));
@@ -631,6 +699,7 @@ const look = () => {
   isVisible.value = document.visibilityState === "visible";
   see();
 };
+const arrive = ({ state: ofStep }: PopStateEvent) => steps.arrive(ofStep);
 const measure = () => (width.value = window.innerWidth);
 
 watch(
@@ -648,6 +717,7 @@ for (const type of ["pointerup", "pointercancel"]) document.addEventListener(typ
 document.addEventListener("keydown", leave);
 document.addEventListener("visibilitychange", look);
 window.addEventListener("resize", measure);
+window.addEventListener("popstate", arrive);
 
 if (token !== null) followServer({ ...serverAt(location, token), onState: show, onConnection: (next) => (connection.value = next) });
 const clock = setInterval(() => (now.value = Date.now()), 1000);
@@ -659,6 +729,7 @@ onUnmounted(() => {
   document.removeEventListener("keydown", leave);
   document.removeEventListener("visibilitychange", look);
   window.removeEventListener("resize", measure);
+  window.removeEventListener("popstate", arrive);
 });
 </script>
 
@@ -703,7 +774,7 @@ onUnmounted(() => {
       </div>
       <KeepAlive :max="mostKeptConversations">
         <ConversationSection v-if="middle.kind === 'conversation' && !isWithoutMiddle && known && openedBot && opened?.kind === 'bot' && suggested.has(openedBot.project)" :key="`${known.id} bot ${openedBot.id}`" :team="known" :bot="openedBot" :project="suggested.get(openedBot.project)!" :chosen="opened" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :rows="rows" :are-agents-live="areAgentsLive" :is-connected="isConnected" :now="now" :noon="noon" :mark="state?.board ?? null" :ask="ask" @open-card="openCard" @open-quote="openQuote" @open-other="({ bot, target }) => showBot(bot, target)" @open-terminal="openTerminal" @show-work="showWork" />
-        <RoomPanel v-else-if="middle.kind === 'conversation' && !isWithoutMiddle && known && openedRoom && opened?.kind === 'room' && suggested.has(openedRoom.project)" :key="`${known.id} room ${openedRoom.id} ${openedThread ?? ''}`" :team="known.id" :room="openedRoom" :chosen="opened" :bots="bots" :rows="rowOfBots" :limits="callsAtLimit" :noon="noon" :are-agents-live="areAgentsLive" :is-connected="isConnected" :requests="requestsOfRooms" :prefixes="prefixes" :mark="state?.board ?? null" :project="suggested.get(openedRoom.project)!" :ask="ask" @open-card="openCard" @open-conversation="(bot) => showBot(bot, null, null, {})" :is-visible="isVisible" :inbox="state?.inbox?.lines ?? []" @open-message="(message) => openedRoom && (openedThread === null ? showRoom(openedRoom.id, message) : showThread(openedRoom.id, openedThread, message, false))" @open-thread="(first) => openedRoom && showThread(openedRoom.id, first)" @gone="(first) => openedRoom && showRoom(openedRoom.id, first)" />
+        <RoomPanel v-else-if="middle.kind === 'conversation' && !isWithoutMiddle && known && openedRoom && opened?.kind === 'room' && suggested.has(openedRoom.project)" :key="`${known.id} room ${openedRoom.id} ${openedThread ?? ''}`" :team="known.id" :room="openedRoom" :chosen="opened" :bots="bots" :rows="rowOfBots" :limits="callsAtLimit" :noon="noon" :are-agents-live="areAgentsLive" :is-connected="isConnected" :requests="requestsOfRooms" :prefixes="prefixes" :mark="state?.board ?? null" :project="suggested.get(openedRoom.project)!" :ask="ask" @open-card="openCard" @open-conversation="(bot) => showBot(bot, null, null, {})" :is-visible="isVisible" :inbox="state?.inbox?.lines ?? []" @open-message="(message) => openedRoom && (openedThread === null ? showRoom(openedRoom.id, message) : showThread(openedRoom.id, openedThread, message, false))" @open-thread="(first) => openedRoom && showThread(openedRoom.id, first)" @gone="(first) => openedRoom && leaveGoneThread(openedRoom.id, first)" />
       </KeepAlive>
       <div v-if="middle.kind === 'conversation' && !openedName && known && !opened" class="blank first">
         <template v-if="projects.length">
@@ -743,7 +814,7 @@ onUnmounted(() => {
     <FilePane v-if="shownSide === 'file' && openedFile" :key="openedFile.id" :opened="openedFile" :bots="bots" @again="files.readAgain" @close="closeFile" />
     <TerminalGrid v-if="token !== null && isGridKept" v-show="shownSide === 'terminal'" ref="grid" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" :rows="rows" :other="isWithoutMiddle && !isOwnTerminalOpen ? ownTerminal : null" @close="closeTerminal" @replace="replace" @layout="arrange" @open="openTerminal" />
   </div>
-  <CardWindow v-if="known && wantedCard" :team="known" :rooms="rooms" :mark="state?.board ?? null" :wanted="wantedCard" :is-connected="isConnected" :ask="ask" :board-behind="isShown('board') ? project : null" @show-in-board="showOnBoard" />
+  <CardWindow v-if="known && wantedCard" :team="known" :rooms="rooms" :mark="state?.board ?? null" :wanted="wantedCard" :is-connected="isConnected" :ask="ask" :board-behind="isShown('board') ? project : null" @show-in-board="showOnBoard" @cover="(isOpen) => (isCardOpen = isOpen)" />
   <SpokenItems :inbox="state?.inbox ?? null" :team="readyTeam" />
   <LargeImage v-if="largeImage" :large="largeImage" :images="sentImages" @close="closeImage" @remove="removeImage" />
   <PictureDialog v-if="openedPicture" :key="openedPicture.id" :opened="openedPicture" :bots="bots" @close="closePicture" @turn="files.turn" />

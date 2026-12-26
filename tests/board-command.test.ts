@@ -112,7 +112,7 @@ test("a card or a bot of another project gets the same answer as one that doesn'
   const command = createBoardCommand(board, rules);
   const saved = () => [rowsIn(path, "select * from card"), rowsIn(path, "select * from card_change")];
   const reasonFor = (words: readonly string[]) => {
-    const answer = command(sessionOfCod, boardActionOf(words)?.action ?? assert.fail(words.join(" ")));
+    const answer = command(sessionOfCod, boardActionOf(words) ?? assert.fail(words.join(" ")));
     return answer?.kind === "refused" ? answer.reason : assert.fail(JSON.stringify(answer));
   };
   await create(ant);

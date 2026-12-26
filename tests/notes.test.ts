@@ -218,7 +218,7 @@ test("with the permission, the edit and the removal of any note are in the histo
 });
 
 test("no bot changes a decision of the user, neither by the rules nor in the database", async (context) => {
-  const { run, rows, asUser, team, path } = await organized(context);
+  const { run, rows, asUser, team, path, notes } = await organized(context);
   team.board.setOrganizer(2, true, 1);
   asUser("Keep it", true);
   const before = rows();
@@ -226,6 +226,12 @@ test("no bot changes a decision of the user, neither by the rules nor in the dat
   const changes = ["'edited', 'bot', 2, 'Keep it', 'x'", "'removed', 'bot', 2, 'Keep it', null"].map((values) => `insert into note_change (note, project, created_ms, kind, author, author_bot, before, after) values (1, 1, 1, ${values})`);
   for (const sql of [...changes, "update note set text = 'x'", "update note set is_decision = 0", "update note set removed_ms = 1, removed_by = 'bot', removed_by_bot = 2"]) assert.throws(() => writeIn(path, sql), /decision/, sql);
   assert.deepEqual(rows(), before);
+  notes.remove(user, 1, 6);
+  assert.deepEqual(await run(bay, "restore", "1"), [1, decision]);
+  const removed = rows();
+  const byBot = "insert into note_change (note, project, created_ms, kind, author, author_bot, before) values (1, 1, 1, 'restored', 'bot', 2, 'Keep it')";
+  assert.throws(() => writeIn(path, `begin immediate; update note set removed_ms = null, removed_by = null where id = 1; ${byBot}; commit`), /only the user changes a decision/);
+  assert.deepEqual(rows(), removed);
 });
 
 test("a bot with the permission reaches neither another project nor what the user removed", async (context) => {
