@@ -3,7 +3,7 @@ import { type Conversations, type Entry, receiptsIn } from "../../core/ports/con
 import { conversationsIn, type Format } from "../lines/conversations.ts";
 import { type Fields, fieldsOf, textOf } from "../lines/fields.ts";
 import { timeOfText } from "../lines/page.ts";
-import type { ConversationFile } from "../lines/places.ts";
+import type { ConversationFile, Places } from "../lines/places.ts";
 import { createAntigravityPlaces } from "./places.ts";
 
 const request = /^<USER_REQUEST>\n([\s\S]*?)\n<\/USER_REQUEST>(?:\n<[A-Z_]+>|\s*$)/;
@@ -85,8 +85,7 @@ const format: Format = {
   receiptsOf,
 };
 
-export function createAntigravityConversations(home: string): Conversations {
-  const { fileOf, filesOf } = createAntigravityPlaces(home);
+export function createAntigravityConversations(home: string, { fileOf, filesOf }: Places = createAntigravityPlaces(home)): Conversations {
   const findIn = (file: ConversationFile, ...asked: Parameters<Conversations["find"]>) => conversationsIn({ fileOf, filesOf: async () => [file] }, format).find(...asked);
   return {
     ...conversationsIn({ fileOf, filesOf }, format),

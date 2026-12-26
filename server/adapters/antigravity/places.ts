@@ -29,11 +29,36 @@ export function createAntigravityPlaces(home: string, longest = longestHistory):
     return pathOf(conversation);
   };
 
+  // The history is read again only when it changed, because the server looks for a new conversation each second.
+  let known: { readonly mark: string; readonly ids: Promise<ReadonlyMap<string, readonly string[]>> } | null = null;
+
+  async function idsByFolder(path: string): Promise<ReadonlyMap<string, readonly string[]>> {
+    const ids = new Map<string, Set<string>>();
+    (await unlessMissing(endOf(path, longest), "")).split("\n").map(parsed).forEach(({ workspace, conversationId }) => {
+      const [place, id] = [textOf(workspace), textOf(conversationId) ?? ""];
+      if (place !== null && idForm.test(id)) ids.set(place, (ids.get(place) ?? new Set()).add(id));
+    });
+    return new Map([...ids].map(([place, found]) => [place, [...found]]));
+  }
+
+  async function idsIn(place: string): Promise<readonly string[]> {
+    const path = join(root, "history.jsonl");
+    const found = await unlessMissing(stat(path), null);
+    if (!found) return [];
+    const mark = `${found.ino}:${found.size}:${found.mtimeMs}`;
+    const used = known?.mark === mark ? known : { mark, ids: idsByFolder(path) };
+    known = used;
+    try {
+      return (await used.ids).get(place) ?? [];
+    } catch (error) {
+      if (known === used) known = null;
+      throw error;
+    }
+  }
+
   const filesOf = async (folder: string): Promise<readonly ConversationFile[]> => {
-    const place = await unlessMissing(realpath(folder), folder);
-    const history = await unlessMissing(endOf(join(root, "history.jsonl"), longest), "");
-    const ids = history.split("\n").map(parsed).flatMap(({ workspace, conversationId }) => (workspace === place ? [textOf(conversationId) ?? ""] : []));
-    const files = [...new Set(ids)].filter((id) => idForm.test(id)).map((conversation) => ({ conversation, path: pathOf(conversation) }));
+    const ids = await idsIn(await unlessMissing(realpath(folder), folder));
+    const files = ids.map((conversation) => ({ conversation, path: pathOf(conversation) }));
     const present = await Promise.all(files.map(async ({ path }) => (await unlessMissing(stat(path), null)) !== null));
     return files.filter((_file, index) => present[index]);
   };

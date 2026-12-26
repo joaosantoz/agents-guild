@@ -37,6 +37,16 @@ export const hasLabelsOf = (terminal: Terminal, team: string, session: number): 
 export const workingSessions = (terminals: readonly Terminal[], team: string): ReadonlySet<number> =>
   new Set(terminals.flatMap(({ status, labels: { [labels.team]: owner, [labels.session]: session } }) => (status?.state === "working" && owner === team ? [Number(session)] : [])));
 
+// Since when hc says that it finished or waits for a message. An error or a question is another state.
+export const stoppedSinceOf = ({ isLive, status, statusChangedAtMilliseconds }: Pick<Terminal, "isLive" | "status" | "statusChangedAtMilliseconds">): number | null =>
+  isLive && (status?.state === "idle" || status?.state === "done") ? statusChangedAtMilliseconds : null;
+
+export const stoppedSessions = (terminals: readonly Terminal[], team: string): ReadonlyMap<number, number> =>
+  new Map(terminals.flatMap((terminal) => {
+    const since = terminal.labels[labels.team] === team ? stoppedSinceOf(terminal) : null;
+    return since === null ? [] : [[Number(terminal.labels[labels.session]), since] as const];
+  }));
+
 export const isSameTerminal = (terminal: Terminal | null, { address, createdAtMilliseconds }: Session): terminal is Terminal =>
   terminal !== null && formatAddress(terminal.session.address) === formatAddress(address) && terminal.session.createdAtMilliseconds === createdAtMilliseconds;
 

@@ -66,7 +66,7 @@ export type CommandParts = {
   // Without them, no bot starts or describes another, and without the first one none stops another.
   readonly live?: Pick<LiveTeam, "startAsBot" | "stopAsBot" | "describeAsBot" | "changeCategoriesAsBot" | "chooseLookAsBot" | "chooseLeadAsBot" | "bots">;
   // Without them, no bot reads or changes a model.
-  readonly models?: Pick<ModelChanges, "changeAsBot" | "modelsFor"> | null;
+  readonly models?: Pick<ModelChanges, "changeAsBot" | "modelsFor" | "readOptionsFor"> | null;
   readonly wait?: (milliseconds: number) => Promise<void>;
   readonly queue?: Pick<TeamQueue, "whyWaits"> & { readonly changed: () => void };
 };
@@ -150,7 +150,7 @@ export function createTeamCommand({ store, board, notes, rooms, results, starts,
     if (action.kind === "startCard") return startCard(session, action);
     if (action.kind === "startBot") return onStartBot ? ((await onStartBot(session, action)) ?? notABot) : refused("The server doesn't follow the bots now. Nothing was started.");
     if (action.kind === "stopBot") return onStop ? ((await onStop(session, action)) ?? notABot) : refused("The server doesn't follow the bots now. Nothing was stopped.");
-    if (action.kind === "showModels" || action.kind === "changeModel") return onModel ? (onModel(session, action) ?? notABot) : refused("The server doesn't follow the bots now. Nothing was changed.");
+    if (action.kind === "showModels" || action.kind === "changeModel") return onModel ? ((await onModel(session, action)) ?? notABot) : refused("The server doesn't follow the bots now. Nothing was changed.");
     if (action.kind === "showTeam" || action.kind === "describeBot" || action.kind === "changeCategories" || action.kind === "chooseLook" || action.kind === "chooseLead") return onTeam(session, action) ?? notABot;
     if (action.kind === "listRooms" || action.kind === "writeInRoom") return inRooms(session, action) ?? notABot;
     if (action.kind === "readUsage") return (await usage(session, action)) ?? notABot;
