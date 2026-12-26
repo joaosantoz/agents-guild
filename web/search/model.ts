@@ -11,6 +11,7 @@ export type Finding = {
 };
 
 export const longestWaitMilliseconds = 5000;
+export const repeatAfterMilliseconds = 500;
 
 const nothing: Finding = { text: "", answer: null, problem: "", selected: 0 };
 const tooLate = "The server is taking too long to answer.";
@@ -23,8 +24,10 @@ export function createSearchModel(find: SearchRequests["find"], after: (millisec
   let asked = 0;
   let isAsking = false;
   let isChanged = false;
+  let cancelRepeat: (() => void) | null = null;
 
-  async function ask(): Promise<void> {
+  async function ask(isRepeat = false): Promise<void> {
+    cancelRepeat?.();
     const [ofProject, { text }] = [project.value, finding.value];
     asked += 1;
     const current = asked;
@@ -33,13 +36,21 @@ export function createSearchModel(find: SearchRequests["find"], after: (millisec
     isAsking = true;
     isChanged = false;
     const cancel = after(longestWaitMilliseconds, () => {
-      if (current === asked) ended({ problem: tooLate, answer: null });
+      if (current === asked) ended(isRepeat ? {} : { problem: tooLate, answer: null });
     });
     const sent = await find(ofProject, text);
     cancel();
     if (current !== asked) return;
-    if (sent.kind === "refused") return ended({ problem: sent.message, answer: null });
-    ended({ problem: "", answer: { ...sent.answer, text }, selected: 0 });
+    if (sent.kind === "refused") return ended(isRepeat ? {} : { problem: sent.message, answer: null });
+    const mustRepeat = !isChanged && !sent.answer.isComplete;
+    ended({ problem: "", answer: { ...sent.answer, text }, selected: isRepeat ? placeIn(sent.answer.results) : 0 });
+    if (mustRepeat) cancelRepeat = after(repeatAfterMilliseconds, () => void ask(true));
+  }
+
+  // The user can already be on a result, and another one can come before it.
+  function placeIn(next: readonly SearchResult[]): number {
+    const chosen = results()[finding.value.selected];
+    return Math.max(0, next.findIndex(({ kind, id }) => kind === chosen?.kind && id === chosen.id));
   }
 
   function ended(changes: Partial<Finding>): void {
@@ -71,6 +82,11 @@ export function createSearchModel(find: SearchRequests["find"], after: (millisec
     },
 
     askAgain: (): Promise<void> => ask(),
+
+    close: (): void => {
+      asked += 1;
+      cancelRepeat?.();
+    },
 
     move: (by: number): void => {
       const last = results().length - 1;
