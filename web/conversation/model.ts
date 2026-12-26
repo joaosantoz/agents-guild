@@ -33,7 +33,8 @@ const noAnswer = "The server didn't answer. What is below can be old.";
 type SentEntry = Extract<ConversationEntry, { readonly kind: "sent" }>;
 
 const isUnsettled = (entry: ConversationEntry) => "state" in entry && unsettled.includes(entry.state);
-const isSentUnsettled = (entry: ConversationEntry): entry is SentEntry => entry.kind === "sent" && entry.to.some(({ state }) => unsettled.includes(state));
+// One that failed, was cancelled or was interrupted can be sent again.
+const isSentUnsettled = (entry: ConversationEntry): entry is SentEntry => entry.kind === "sent" && entry.to.some(({ state }) => state !== "finished");
 
 // An entry without a change stays the same one, so the page draws only what changed.
 function withStates(entry: ConversationEntry, fresh: ReadonlyMap<number, SentEntry["to"]>): ConversationEntry {

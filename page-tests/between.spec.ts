@@ -68,4 +68,12 @@ test("a message that waits for another bot says so, and its name goes to the que
   await expect(waiting.getByRole("button", { name: /^Cancel the message/ })).toBeVisible();
   const area = conversationOf(page, "biscuit");
   expect(await area.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+
+  await waiting.getByRole("button", { name: /^Cancel the message/ }).click();
+  await page.getByRole("dialog", { name: "Cancel this message to biscuit?" }).getByRole("button", { name: /^Cancel/ }).click();
+  await expect(waiting).toHaveCount(0);
+  await page.getByRole("button", { name: /^maple/ }).first().click();
+  await expect(sent.locator(".betweenStates")).toHaveText("Cancelled");
+  await sent.getByRole("button", { name: "biscuit", exact: true }).click();
+  await expect(area.getByText("This message isn't in this conversation.")).toBeVisible();
 });

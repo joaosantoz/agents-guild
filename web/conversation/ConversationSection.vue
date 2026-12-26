@@ -312,7 +312,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
               <p class="text savedText">{{ chosen.saved.text }}</p>
               <p v-if="chosen.saved.note" class="details">{{ chosen.saved.note }}</p>
             </div>
-            <p v-else-if="isMissing" class="notice" role="status">This message isn't in the recent part of the conversation. Scroll up to look for it.</p>
+            <p v-else-if="isMissing" class="notice" role="status">{{ conversation.older === null ? "This message isn't in this conversation." : "This message isn't in the recent part of the conversation. Scroll up to look for it." }}</p>
           </template>
           <ProblemBox v-if="(!isChoosing || !isOff) && !(isReadingFolder && stoppedBy)" :bot="bot" :rows="rows" :are-agents-live="areAgentsLive && !row.limit" :about-limit="row.aboutLimit ?? null" :is-connected="isConnected" :now="now" @open-terminal="(own) => emit('openTerminal', own)" @turn-on="fromBox(turnOn)" @keep-off="keepItOff" />
           <PermissionBox ref="permission" :bot="bot" :now="now" :last-message-at="lastMessageAt" :is-connected="isConnected" :has-terminal="ownRow !== null" :ask="ask" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
