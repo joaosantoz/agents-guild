@@ -335,6 +335,7 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
     folders,
     lookForRest: background.lookForRest,
     stopAskedFor: team.turnStops.lastOf,
+    box: { released: (session, terminal) => queue.boxReleased(session, terminal), held: messages.hold },
     live: sessions,
     sessions: team.sessions,
     queue: team.queue,
