@@ -342,6 +342,12 @@ test("only the newest removal of a note that is out of the list can be undone", 
   assert.equal(alreadyText(5), "Note 5 already says this, so nothing was changed.");
 });
 
+test("a note that became a decision says its new number, and has nothing to bring back", () => {
+  const decided: NoteChangeView = { ...line(2, 2, "removed"), by: { kind: "user" }, decidedAs: 5 };
+  assert.equal(changeTitle(decided), "You made note 2 a decision. It is note 5 now.");
+  assert.deepEqual([...removalsToUndo([line(3, 5, "removed"), decided])], [3]);
+});
+
 test("a note is brought back by its number, and a refusal keeps the text of the server", async () => {
   const asked: unknown[] = [];
   const answers = [Response.json({ kind: "restored", note: 3 }), Response.json({ error: { code: "note_not_found", message: "This note doesn't exist." } }, { status: 404 })];

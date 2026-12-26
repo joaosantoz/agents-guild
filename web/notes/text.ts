@@ -13,16 +13,17 @@ export function noteTitle({ author, editedBy, createdAtMilliseconds }: CommandNo
 
 const doings: Readonly<Record<NoteChangeView["kind"], string>> = { edited: "edited", removed: "removed", restored: "brought back" };
 
-export const changeTitle = ({ by, kind, note }: NoteChangeView): string => `${nameOf(by)} ${doings[kind]} note ${note}`;
+export const changeTitle = ({ by, kind, note, decidedAs }: NoteChangeView): string =>
+  decidedAs === undefined ? `${nameOf(by)} ${doings[kind]} note ${note}` : `${nameOf(by)} made note ${note} a decision. It is note ${decidedAs} now.`;
 
 export const savedText = ({ kind, note }: SavedNoteAnswer): string => (kind === "saved" ? `Note ${note} is saved.` : `Note ${note} already says this, so nothing was saved.`);
 
 export const alreadyText = (note: number): string => `Note ${note} already says this, so nothing was changed.`;
 
-// A note that is out of the list has its removal as its newest change.
+// A note that is out of the list has its removal as its newest change. One that became a decision was not lost.
 export function removalsToUndo(changes: readonly NoteChangeView[]): ReadonlySet<number> {
   const newest = new Map(changes.toReversed().map((change) => [change.note, change]));
-  return new Set([...newest.values()].filter(({ kind }) => kind === "removed").map(({ id }) => id));
+  return new Set([...newest.values()].filter(({ kind, decidedAs }) => kind === "removed" && decidedAs === undefined).map(({ id }) => id));
 }
 
 export const removalText = "No bot of this project can add this text again. You can.";
