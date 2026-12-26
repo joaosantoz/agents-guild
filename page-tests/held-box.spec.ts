@@ -55,13 +55,15 @@ const ofMessage = (page: Page, id: number) => page.locator(".waitingOne").filter
 
 test("the first message that the box holds says it once, beside its buttons, and the button sends what the page saw", async ({ page, team }) => {
   const { bot, presses, show, replyWith } = await withQueue(page, team);
+  const field = page.getByRole("textbox", { name: "Message to maple" });
+  await field.focus();
   show({ box, deliveries: [held(2), held(3)] });
   await expect(notices(page)).toHaveCount(1);
   const notice = ofMessage(page, 2).locator(".needs");
   await expect(notice).toContainText(first);
   await expect(notice.getByRole("button")).toHaveText(["Open terminal", "The box is empty", "Cancel…"]);
   await expect(ofMessage(page, 3)).toContainText("The message box of the bot may have text.");
-  await expect(page.getByRole("textbox", { name: /Message/ }).first()).toBeFocused();
+  await expect(field).toBeFocused();
   replyWith((route) => route.fulfill({ status: 409, json: { error: { code: "box_changed", message: "This terminal changed after the page showed it. Look at it again." } } }));
   await notice.getByRole("button", { name: "The box of maple is empty" }).press("Enter");
   await expect(notice.getByRole("alert")).toHaveText("This terminal changed after the page showed it. Look at it again.");

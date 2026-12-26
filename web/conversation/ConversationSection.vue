@@ -142,7 +142,9 @@ function toQuestion(): void {
   else if (box.getBoundingClientRect().top < element.getBoundingClientRect().top + aboveFound) scrollTo(".questionBox");
 }
 
-function showHeld(): void {
+// A new message takes the conversation to its end first.
+async function showHeld(): Promise<void> {
+  await new Promise(requestAnimationFrame);
   const [around, message] = [area.value?.getBoundingClientRect(), area.value?.querySelector(".waitingOne.isHeld")?.getBoundingClientRect()];
   if (around && message && (message.top < around.top || message.bottom > around.bottom)) scrollTo(".waitingOne.isHeld");
 }
