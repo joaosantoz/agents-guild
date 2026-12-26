@@ -20,7 +20,7 @@ export const timeBetweenRounds = 30_000;
 export const longestRound = 60_000;
 
 type Head = { readonly commit: string; readonly card: CardInWork };
-type Compared = { readonly repository: string; readonly one: string; readonly other: string };
+type Task = { readonly repository: string; readonly main: string; readonly one: string; readonly other: string; readonly pair: string };
 
 const keyOf = (...parts: readonly (string | number)[]): string => JSON.stringify(parts);
 
@@ -33,6 +33,9 @@ const arePair = (one: CardInWork, other: CardInWork): boolean => one.card !== ot
 export function createConflictWatch({ store, reader, repositories, team, now, after, onTold, onChange, onError }: ConflictWatchOptions) {
   // The answers for two commits never change. Only the ones of the last round stay.
   let known: ReadonlyMap<string, readonly string[]> = new Map();
+  // The repositories where each pair conflicts, so only a failure of one of them keeps its notice.
+  let origins: ReadonlyMap<string, ReadonlySet<string>> = new Map();
+  let late: ReadonlySet<string> = new Set();
   let firstSeen: ReadonlyMap<string, number> = new Map();
   const failing = new Set<string>();
   let isStopped = false;
@@ -44,28 +47,18 @@ export function createConflictWatch({ store, reader, repositories, team, now, af
     return null;
   }
 
-  async function filesOf(cards: readonly CardInWork[]): Promise<{ readonly found: ReadonlyMap<string, readonly string[] | null>; readonly isWhole: boolean }> {
+  // Null for a pair that this round can't tell about.
+  async function filesOf(cards: readonly CardInWork[]): Promise<(pair: string) => readonly string[] | null> {
     const end = now() + longestRound;
     const used = new Map<string, readonly string[]>();
-    const found = new Map<string, readonly string[] | null>();
-    let isWhole = true;
-
-    async function compared({ repository, one, other }: Compared): Promise<readonly string[] | null> {
-      if (one === other) return [];
-      const key = keyOf(repository, ...[one, other].toSorted());
-      const before = used.get(key) ?? known.get(key);
-      if (before) used.set(key, before);
-      if (before || isStopped || now() >= end) return before ?? null;
-      const files = await reader.filesInConflict(repository, one, other).catch((error: unknown) => failed(`${repository} ${key}`, error));
-      if (files) used.set(key, files);
-      return files;
-    }
+    const unread = new Set<string>();
+    const tasks: Task[] = [];
 
     // One command of git at a time.
     for (const { path: repository, defaultBase } of repositories) {
       const read = await reader.branchesOf(repository, defaultBase).catch((error: unknown) => failed(repository, error) ?? ("failed" as const));
       if (read === "failed") {
-        isWhole = false;
+        unread.add(repository);
         continue;
       }
       failing.delete(repository);
@@ -77,29 +70,67 @@ export function createConflictWatch({ store, reader, repositories, team, now, af
       for (const [first, second] of pairsOf(heads)) {
         if (!arePair(first.card, second.card)) continue;
         const [one, other] = first.card.card < second.card.card ? [first, second] : [second, first];
-        const files = await compared({ repository, one: one.commit, other: other.commit });
-        // A file that conflicts with main will be joined anyway, with or without the other card.
-        const withMain = files?.length ? [await compared({ repository, one: read.main, other: one.commit }), await compared({ repository, one: read.main, other: other.commit })] : [];
-        const own = files === null || withMain.includes(null) ? null : files.filter((file) => !isLockFile(file) && !withMain.some((list) => list?.includes(file))).map(shownName);
-        const key = keyOf(one.card.card, other.card.card);
-        const before = found.get(key);
-        found.set(key, own === null || before === null ? null : [...new Set([...(before ?? []), ...own])]);
+        tasks.push({ repository, main: read.main, one: one.commit, other: other.commit, pair: keyOf(one.card.card, other.card.card) });
       }
     }
+
+    let failures = 0;
+    async function compared(repository: string, one: string, other: string): Promise<readonly string[] | null> {
+      if (one === other) return [];
+      const key = keyOf(repository, ...[one, other].toSorted());
+      const before = used.get(key) ?? known.get(key);
+      if (before) used.set(key, before);
+      if (before || isStopped || now() >= end) return before ?? null;
+      const files = await reader.filesInConflict(repository, one, other).catch((error: unknown) => failed(key, error));
+      if (files === null) failures += 1;
+      if (files) used.set(key, files);
+      return files;
+    }
+
+    const results: { readonly repository: string; readonly pair: string; readonly files: readonly string[] | null }[] = [];
+    const lateNow = new Set<string>();
+    // The ones that failed go last, so they can't take the whole time of each round from the others.
+    const isLate = ({ repository, one, other }: Task) => late.has(keyOf(repository, one, other));
+    for (const task of [...tasks.filter((one) => !isLate(one)), ...tasks.filter(isLate)]) {
+      const { repository, main, one, other, pair } = task;
+      const failuresBefore = failures;
+      const files = await compared(repository, one, other);
+      // A file that conflicts with main will be joined anyway, with or without the other card.
+      const withMain = files?.length ? [await compared(repository, main, one), await compared(repository, main, other)] : [];
+      const isKnown = files !== null && !withMain.includes(null);
+      if (failures > failuresBefore || (!isKnown && isLate(task))) lateNow.add(keyOf(repository, one, other));
+      results.push({ repository, pair, files: isKnown ? files.filter((file) => !isLockFile(file) && !withMain.some((list) => list?.includes(file))).map(shownName) : null });
+    }
+    late = lateNow;
     known = used;
-    return { found, isWhole };
+
+    const next = new Map<string, ReadonlySet<string>>();
+    const found = new Map<string, readonly string[] | null>();
+    for (const [one, other] of pairsOf(cards)) {
+      const pair = keyOf(one.card, other.card);
+      const own = results.filter((result) => result.pair === pair);
+      const notKnown = new Set([...unread, ...own.flatMap(({ repository, files }) => (files === null ? [repository] : []))]);
+      const before = origins.get(pair);
+      const inConflict = own.flatMap(({ repository, files }) => (files?.length ? [repository] : []));
+      // After a restart nobody knows where the conflict of a saved notice is.
+      const isLost = before || inConflict.length > 0 ? [...notKnown].some((repository) => before?.has(repository)) : notKnown.size > 0;
+      if (before || inConflict.length > 0 || !isLost) next.set(pair, new Set([...inConflict, ...[...notKnown].filter((repository) => before?.has(repository))]));
+      found.set(pair, isLost ? null : [...new Set(own.flatMap(({ files }) => files ?? []))]);
+    }
+    origins = next;
+    return (pair) => found.get(pair) ?? null;
   }
 
   async function round(): Promise<void> {
     const cards = store.cardsInWork();
     const canConflict = pairsOf(cards).some(([one, other]) => arePair(one, other));
     if (!canConflict && !store.hasOpen()) return;
-    const { found, isWhole } = canConflict ? await filesOf(cards) : { found: new Map<string, null>(), isWhole: true };
+    const filesIn = canConflict ? await filesOf(cards) : () => null;
     if (isStopped) return;
     const seenNow = new Map<string, number>();
     const pairs = pairsOf(cards).filter(([one, other]) => arePair(one, other)).map(([one, other]): SeenPair => {
       const key = keyOf(one.card, other.card);
-      const files = found.get(key) ?? (found.has(key) || !isWhole ? null : []);
+      const files = filesIn(key);
       if (files === null) [...firstSeen].filter(([file]) => file.startsWith(`${key} `)).forEach(([file, since]) => seenNow.set(file, since));
       return { one, other, files: files && files.map((name): ConflictFile => {
         const since = firstSeen.get(`${key} ${name}`) ?? now();

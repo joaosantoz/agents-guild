@@ -82,6 +82,17 @@ test("no merge program of the configuration runs, and its file is taken as joine
   assert.equal(existsSync(join(root, "ran")), false);
 });
 
+test("no filter of the configuration runs", async (context) => {
+  const { repository, git, commit, worktree, reader, root } = place(context);
+  commit(repository, { ".gitattributes": "*.txt filter=own\n" });
+  const one = worktree("GARDEN-1", { "a.txt": lines({ 3: "one" }) });
+  const two = worktree("GARDEN-2", { "a.txt": lines({ 3: "two" }) });
+  for (const name of ["clean", "smudge"]) git(repository, "config", `filter.own.${name}`, `touch ${join(root, "ran")}; cat`);
+  git(repository, "config", "merge.renormalize", "true");
+  assert.deepEqual(await reader.filesInConflict(repository, one.commit, two.commit), ["a.txt"]);
+  assert.equal(existsSync(join(root, "ran")), false);
+});
+
 test("a git that fails or takes too long rejects", async (context) => {
   const { repository, worktree, reader, root } = place(context);
   const { commit } = worktree("GARDEN-1", { "a.txt": "1\n" });

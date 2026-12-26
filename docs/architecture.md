@@ -1853,15 +1853,15 @@ While two cards of a project are being done by two bots, the server compares wha
 The server doesn't know in which worktree a bot works, so it goes by the name of the branch. In each folder of `repositories` that is on this computer, `git worktree list` gives the branches, and the one of a card is its key, or the key and more after a hyphen, such as `GARDEN-27-page`. A branch with another name is not compared. `defaultBase` is the main branch, as this computer has it, because the server makes no fetch.
 
 - **Only what is in commits is seen.** `git merge-tree` joins two commits in memory. The work that isn't in a commit is in no comparison, and the message says so.
-- **Nothing is written in the repository.** The objects of a comparison go to `comparisons`, a private folder inside the folder of the team. It is deleted at the start and after each round. There is no index, lock or fetch, and no merge driver, hook or file watcher of the configuration runs. A file with a merge driver of its own counts as joined.
+- **Nothing is written in the repository.** The objects of a comparison go to `comparisons`, a private folder inside the folder of the team. It is deleted at the start and after each round. There is no index, lock or fetch, and no merge driver, filter, hook or file watcher of the configuration runs. A file with a merge driver of its own counts as joined.
 - **A file that also conflicts with the main branch stays out,** because it has to be joined with or without the other card. An old copy of the main branch gives fewer notices, never more. Lock files, such as `package-lock.json`, stay out too.
 - **A conflict has to last 2 minutes** before it is told. A restart begins this time again.
 - **One comparison runs at a time, with a low priority.** Each command of git has 10 s and a round has 60 s. The next round begins 30 s after the last one ended, so a slow one doesn't make others wait in a line. What it didn't compare goes to the next round, and two commits that were compared aren't compared again.
-- **A git that is late or fails gives no notice.** A notice that exists stays until a later round can tell.
+- **A git that is late or fails gives no notice.** A notice that exists stays until a later round can read the repository that has the conflict. The comparisons that failed go last in the next round.
 
 `card_conflict` has one row for each pair of cards. The row and the message are saved in one transaction, which first looks if both runs are still open. The same pair is told again only for a file that wasn't told in these two runs, and at least 30 minutes after the last message. A conflict that ends and comes back is shown on the cards, but isn't told again.
 
-The notice leaves the cards without a message when the conflict ends, a worktree is gone, a card leaves Doing or a bot is removed. The names of the files come from the repository, so each one becomes a line of at most 200 characters, with a mark in the place of each letter that can't be seen. A card and a message show 10 of them, and how many more there are.
+The notice leaves the cards without a message when the conflict ends, a worktree is gone, a card leaves Doing or a bot is removed. If the message still waits, it is cancelled, and the same files can be told again. The names of the files come from the repository, so each one becomes a line of at most 200 characters, with a mark in the place of each letter that can't be seen. A card and a message show 10 of them, and how many more there are.
 
 ### A result that waits for another card
 

@@ -19,6 +19,9 @@ function branchIn(block: string): BranchInWork | null {
   return branch.startsWith(branchStart) && wholeCommit.test(commit) && !fields.has("prunable") ? { branch: branch.slice(branchStart.length), commit } : null;
 }
 
+// With "renormalize", a merge runs the filters of the configuration.
+const filtersOff: Setting = ["merge.renormalize", "false"];
+
 export function createConflictReader({ environment, folder, limitMilliseconds = longestCall }: ConflictReaderOptions): ConflictReader {
   const given = Object.fromEntries(Object.entries(environment).filter(([name]) => !name.startsWith("GIT_")));
 
@@ -59,7 +62,7 @@ export function createConflictReader({ environment, folder, limitMilliseconds = 
       if (![one, other].every((commit) => wholeCommit.test(commit))) throw new Error("not a commit");
       await mkdir(folder, { recursive: true, mode: 0o700 });
       const objects = (await read(repository, "rev-parse", "--path-format=absolute", "--git-path", "objects")).replace(/\n$/, "");
-      const variables = [...variablesOf([...programsOff, ...(await driversOff(repository))]), `GIT_OBJECT_DIRECTORY=${folder}`, `GIT_ALTERNATE_OBJECT_DIRECTORIES=${JSON.stringify(objects)}`];
+      const variables = [...variablesOf([...programsOff, filtersOff, ...(await driversOff(repository))]), `GIT_OBJECT_DIRECTORY=${folder}`, `GIT_ALTERNATE_OBJECT_DIRECTORIES=${JSON.stringify(objects)}`];
       const { code, output } = await git(repository, ["merge-tree", "--write-tree", "-z", "--name-only", "--no-messages", one, other], variables);
       const [tree = "", ...files] = output.split("\0");
       // It also ends with 1 when it can't read a commit, and then there is no tree.

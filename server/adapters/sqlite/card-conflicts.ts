@@ -32,10 +32,14 @@ export function createCardConflictStore(database: DatabaseSync): CardConflictSto
 
   const rowOf = ({ one, other }: SeenPair) => database.prepare("select * from card_conflict where one_card = ? and other_card = ?").get(one.card, other.card);
 
-  function tell(project: number, { bot, text }: { readonly bot: number; readonly text: string }, nowMilliseconds: number): void {
+  function tell(project: number, { bot, text }: { readonly bot: number; readonly text: string }, nowMilliseconds: number): number {
     const { lastInsertRowid } = run("insert into message (project, author, text, created_ms) values (?, 'app', ?, ?)", project, text, nowMilliseconds);
     run("insert into delivery (message, project, bot) values (?, ?, ?)", Number(lastInsertRowid), project, bot);
+    return Number(lastInsertRowid);
   }
+
+  const takeBack = (message: number, nowMilliseconds: number): boolean =>
+    run("update delivery set state = 'cancelled', reason = 'the conflict changed or ended', ended_ms = ?, stuck_ms = null where message = ? and state = 'waiting'", nowMilliseconds, message).changes > 0;
 
   return {
     cardsInWork,
@@ -58,16 +62,21 @@ export function createCardConflictStore(database: DatabaseSync): CardConflictSto
           const [filesText, toldText] = [JSON.stringify(files), JSON.stringify(toldFiles)];
           if (row && !message && saved?.isOpen && saved.isOfTheseRuns && row["files"] === filesText) continue;
           isChanged = true;
+          if (row && message) takeBack(Number(row["message"]), nowMilliseconds);
+          const sent = message ? tell(pair.one.project, message, nowMilliseconds) : Number(row?.["message"]);
           run(
-            `insert into card_conflict (project, one_card, other_card, one_run, other_run, files, told_files, since_ms, told_ms) values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)
-            on conflict (one_card, other_card) do update set since_ms = iif(ended_ms is null and one_run = ?4 and other_run = ?5, since_ms, ?8), one_run = ?4, other_run = ?5, files = ?6, told_files = ?7, told_ms = iif(?9, ?8, told_ms), ended_ms = null, version = version + 1`,
-            pair.one.project, pair.one.card, pair.other.card, pair.one.run, pair.other.run, filesText, toldText, nowMilliseconds, Number(message !== null),
+            `insert into card_conflict (project, one_card, other_card, one_run, other_run, files, told_files, since_ms, told_ms, message) values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?10)
+            on conflict (one_card, other_card) do update set since_ms = iif(ended_ms is null and one_run = ?4 and other_run = ?5, since_ms, ?8), one_run = ?4, other_run = ?5, files = ?6, told_files = ?7, told_ms = iif(?9, ?8, told_ms), message = ?10, ended_ms = null, version = version + 1`,
+            pair.one.project, pair.one.card, pair.other.card, pair.one.run, pair.other.run, filesText, toldText, nowMilliseconds, Number(message !== null), sent,
           );
-          if (message) tell(pair.one.project, message, nowMilliseconds);
           isTold ||= message !== null;
         }
-        const gone = all("select id, one_card, other_card from card_conflict where ended_ms is null").filter(({ one_card, other_card }) => !kept.has(`${one_card} ${other_card}`));
-        gone.forEach(({ id }) => run("update card_conflict set ended_ms = ?, version = version + 1 where id = ?", nowMilliseconds, Number(id)));
+        const gone = all("select id, one_card, other_card, message from card_conflict where ended_ms is null").filter(({ one_card, other_card }) => !kept.has(`${one_card} ${other_card}`));
+        gone.forEach(({ id, message }) => {
+          // The bot didn't read it, so the same conflict can be told again.
+          if (takeBack(Number(message), nowMilliseconds)) run("update card_conflict set told_files = '[]', told_ms = 0 where id = ?", Number(id));
+          run("update card_conflict set ended_ms = ?, version = version + 1 where id = ?", nowMilliseconds, Number(id));
+        });
         return { isChanged: isChanged || gone.length > 0, isTold };
       }),
   };

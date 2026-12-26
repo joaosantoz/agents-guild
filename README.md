@@ -382,6 +382,12 @@ A card can wait for up to 20 other cards of its project. Open it and write a key
 
 If a bot moved one of the others to Done, nothing starts until you press `Confirm Done`. If one is removed, the card needs you: `Start without it` takes it out of the list. The button reads `Go on without it` when the card still can't start after that, and names the card, as in `Go on without WEB-1`, when more than one was removed. The [Inbox](#inbox) shows both cases, and the card says before the click what will start at once.
 
+### Two cards that change the same lines
+
+When two bots work on two cards and their commits would conflict in a merge, the app tells the bot that began later, with the other card and the files. `guild board show` has it on both cards. The notice stops nothing: the two bots decide who goes first.
+
+It needs a worktree for each card, in a repository of the [configuration](#configuration) that is on this computer. The name of the branch has to be the key of the card, alone or with more after a hyphen, such as `GARDEN-27` or `GARDEN-27-page`. Only commits are compared, and a conflict has to last 2 minutes.
+
 ## Search
 
 In a server with a team, the `Search` button opens a popup that searches the bots, rooms, messages, cards and comments of one project. It starts with the project that you see, and a result of another project changes the page to that one. On macOS, `⌘K` opens it too, also from a terminal. On other systems it is `Ctrl+K`, except in a terminal, where the key goes to the program. The shortcut does nothing while another dialog is open.

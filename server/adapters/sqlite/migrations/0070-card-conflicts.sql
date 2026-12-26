@@ -10,6 +10,8 @@ create table card_conflict (
   -- JSON lists of names. "files" conflict now, and "told_files" already went to the bot in these two runs.
   files text not null,
   told_files text not null,
+  -- The last message about the pair. It is cancelled if it still waits when the conflict ends.
+  message integer not null references message,
   since_ms integer not null,
   told_ms integer not null,
   ended_ms integer,

@@ -26,14 +26,19 @@ async function world(context: TestContext, { bots = [maple, biscuit] as readonly
   });
   const branches = new Map(numbers.map((number) => [`ONE-${number}`, String(number)]));
   const files = new Map<string, readonly string[]>();
-  const git = { calls: [] as string[], fails: null as string | null, takes: 0, cleaned: 0, main: "main", missing: false };
+  const git = { calls: [] as string[], fails: null as string | null, takes: 0, cleaned: 0, main: "main", missing: false, twice: false, slow: "" };
   const reader: ConflictReader = {
-    branchesOf: async () => {
-      if (git.fails === "branches") throw new Error("late");
-      return git.missing ? null : { main: git.main, branches: [...branches].map(([branch, commit]) => ({ branch, commit })) };
+    branchesOf: async (folder) => {
+      if (git.fails === "branches" || git.fails === folder) throw new Error("late");
+      return git.missing || (folder !== repository && !git.twice) ? null : { main: git.main, branches: [...branches].map(([branch, commit]) => ({ branch, commit })) };
     },
-    filesInConflict: async (_repository, one, other) => {
+    filesInConflict: async (folder, one, other) => {
       git.calls.push(`${one} ${other}`);
+      if (git.slow === `${one} ${other}`) {
+        clock.now += longestRound;
+        throw new Error("late");
+      }
+      if (folder !== repository) return [];
       clock.now += git.takes;
       if (git.fails === "files") throw new Error("late");
       return files.get(`${one} ${other}`) ?? [];
@@ -153,10 +158,11 @@ test("the notice leaves both cards without a message when the conflict ends, a b
 });
 
 test("a new file is told only 30 minutes after the last notice, and a file that left and came back isn't told again", async (context) => {
-  const { files, branches, round, lasting, messages, seen } = await world(context);
+  const { files, branches, round, lasting, messages, seen, path } = await world(context);
   files.set("1 2", ["a.ts"]);
   files.set("1 3", ["a.ts", "b.ts"]);
   await lasting();
+  writeIn(path, "pragma foreign_keys = off; update delivery set state = 'finished', session = 2, mark = 'm' || id, sending_ms = 1, ended_ms = 5 where bot = 2 and state = 'waiting'");
   branches.set("ONE-2", "4");
   await round();
   branches.set("ONE-2", "2");
@@ -186,6 +192,52 @@ test("a git that is late or fails gives no notice, keeps the one that exists, an
     await round();
     assert.deepEqual([seen(1).length, messages().length], [1, 1], part);
   }
+});
+
+const second = "/work/orchard";
+const both = [{ path: second, defaultBase: "main" }, { path: repository, defaultBase: "main" }];
+
+test("only a failure of the repository that has the conflict keeps the notice", async (context) => {
+  const { files, git, branches, round, lasting, seen } = await world(context, { repositories: both });
+  files.set("1 2", ["a.ts"]);
+  git.twice = true;
+  git.fails = second;
+  await lasting();
+  assert.equal(seen(1).length, 1);
+  git.fails = repository;
+  await round();
+  await round();
+  assert.equal(seen(1).length, 1);
+  git.fails = second;
+  branches.delete("ONE-2");
+  await round();
+  assert.deepEqual(seen(1), []);
+});
+
+test("a comparison that is always late goes last, so the others are done", async (context) => {
+  const { files, git, round, messages } = await world(context, { bots: [maple, biscuit, cedar] });
+  files.set("2 3", ["a.ts"]);
+  git.slow = "1 2";
+  await round();
+  assert.deepEqual(git.calls, ["1 2"]);
+  await round();
+  assert.deepEqual(git.calls.slice(1), ["1 3", "2 3", "main 2", "main 3", "1 2"]);
+  await round(2 * minute);
+  assert.equal(messages().length, 1);
+});
+
+test("a message that still waits is cancelled when the conflict ends, and told again if it comes back", async (context) => {
+  const { files, branches, path, round, lasting } = await world(context);
+  const states = () => rowsIn(path, "select state from delivery join message on message.id = delivery.message where author = 'app' and message.run is null order by message.id").flat();
+  files.set("1 2", ["a.ts"]);
+  await lasting();
+  assert.deepEqual(states(), ["waiting"]);
+  branches.set("ONE-2", "9");
+  await round();
+  assert.deepEqual(states(), ["cancelled"]);
+  branches.set("ONE-2", "2");
+  await lasting();
+  assert.deepEqual(states(), ["cancelled", "waiting"]);
 });
 
 test("two commits are compared once, and a round that takes too long goes on in the next one", async (context) => {
