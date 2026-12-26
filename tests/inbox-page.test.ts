@@ -5,7 +5,7 @@ import type { BotQueue, OpenDelivery } from "../contract/queue.ts";
 import type { RoomView } from "../contract/rooms.ts";
 import type { BotView } from "../contract/team.ts";
 import { inboxNotices, type Known, mostItems, pageTitle, type ShownLine, partsOf, shownLines } from "../web/inbox/lines.ts";
-import { waitsText } from "../web/inbox/waits.ts";
+import { inboxName, inboxNumber, waitsText } from "../web/inbox/waits.ts";
 import { createRoomModel } from "../web/rooms/model.ts";
 import { roomRequests } from "../web/rooms/requests.ts";
 import { closeMessages } from "../web/inbox/requests.ts";
@@ -228,6 +228,8 @@ test("what asks for nothing goes below what waits for the user, each in the orde
 
 test("a count says in words how many wait", () => {
   assert.deepEqual([waitsText(0), waitsText(1), waitsText(2)], [null, "1 waits for you", "2 wait for you"]);
+  assert.deepEqual([inboxName(0, 0), inboxName(2, 0), inboxName(0, 3), inboxName(1, 3)], ["Inbox", "Inbox, 2 wait for you", "Inbox, 3 ended", "Inbox, 1 waits for you, 3 ended"]);
+  assert.deepEqual([1, 99, 100].map(inboxNumber), ["1", "99", "99+"]);
 });
 
 const places = (line: ShownLine) => line.items.map(({ place, placeText }) => [place, placeText]);

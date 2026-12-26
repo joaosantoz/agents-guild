@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { conversationOf, expect, inbox, openInbox, openRoom, openRow, row, type Team, test } from "./team.ts";
+import { conversationOf, expect, inbox, openInbox, openRoom, openRow, type Team, test, inboxButton } from "./team.ts";
 
 type Lines = readonly object[];
 
@@ -247,7 +247,7 @@ test("a new item is read once, together with what arrives in the same three seco
   const show = await withLines(page);
   await team.open();
   await openRow(page, "maple");
-  await expect(row(page, "Inbox")).toBeVisible();
+  await expect(inboxButton(page)).toBeVisible();
   const heard = page.getByRole("status").filter({ hasText: /Inbox|: / });
   await show([asks(pebble)]);
   await expect(heard).toHaveText("pebble: Asks you", { timeout: 6000 });

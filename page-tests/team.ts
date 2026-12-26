@@ -238,9 +238,19 @@ export const messagesOf = (page: Page, room: string) => page.getByLabel(`Message
 
 const rowOf = (page: Page, name: string) => page.getByRole("navigation", { name: "Conversations" }).getByRole("button", { name: new RegExp(`^${name}(,| |$)`) });
 
-// Pressing the row of the page that is open closes that page, so an open Inbox is only read.
+export const inboxButton = (page: Page) => page.getByRole("button", { name: /^Inbox(,|$)/ });
+export const roomsButton = (page: Page) => page.locator(".dock").getByRole("button", { name: /^Rooms(,|$)/ });
+
+// Pressing the button of the page that is open closes that page, so an open Inbox is only read.
 export async function openInbox(page: Page): Promise<void> {
-  if (!(await inbox(page).isVisible())) await rowOf(page, "Inbox").click();
+  if (!(await inbox(page).isVisible())) await inboxButton(page).click();
+}
+
+export async function pauseTeam(page: Page): Promise<void> {
+  await page.locator(".dock").getByText("Team", { exact: true }).click();
+  await page.getByRole("button", { name: /^Pause all the bots/ }).click();
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(page.locator(".pausedTeam")).toBeVisible();
 }
 
 export const openRow = (page: Page, name: string) => rowOf(page, name).click();
@@ -248,7 +258,7 @@ export const row = rowOf;
 export const roomsPage = (page: Page) => page.getByRole("region", { name: "Rooms", exact: true });
 
 export async function openRoom(page: Page, name: string): Promise<void> {
-  if (!(await roomsPage(page).isVisible())) await rowOf(page, "Rooms").click();
+  if (!(await roomsPage(page).isVisible())) await roomsButton(page).click();
   await roomsPage(page).getByRole("button", { name: new RegExp(`^${name}(,| |$)`) }).click();
 }
 
