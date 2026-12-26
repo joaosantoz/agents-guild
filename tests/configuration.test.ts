@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { readFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
-import { ConfigurationError, parseConfiguration, readConfiguration } from "../server/configuration.ts";
+import test, { type TestContext } from "node:test";
+import { ConfigurationError, configurationAt, localPathOf, parseConfiguration, StartError } from "../server/configuration.ts";
 
 const repository = { name: "example", path: "/home/me/example", worktreeRoot: "/home/me/worktrees", defaultBase: "origin/main" };
 const smallest = { agents: { droid: ["droid"] } };
@@ -63,14 +62,208 @@ test("a field that doesn't exist is refused by its name", () => {
   refuses({ repositories: [{ ...repository, base: "main" }] }, "repositories[0].base");
 });
 
-test("the file is read, and one that isn't an object in JSON is refused", async (context) => {
-  const folder = await mkdtemp(join(tmpdir(), "agents-guild-"));
-  context.after(() => rm(folder, { recursive: true }));
-  const path = join(folder, "config.json");
-  await writeFile(path, JSON.stringify(smallest));
-  assert.deepEqual((await readConfiguration(path)).agents, smallest.agents);
-  for (const text of ["{", "[]", "null"]) {
-    await writeFile(path, text);
-    await assert.rejects(readConfiguration(path), { name: "ConfigurationError", field: "configuration" });
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const inShell = (path: string) => `'${path.replace("'", "'\\''")}'`;
+
+function write(path: string, value: unknown): void {
+  writeFileSync(path, typeof value === "string" ? value : JSON.stringify(value));
+  chmodSync(path, 0o644);
+}
+
+function placeOf(context: TestContext) {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "agents-guild-")));
+  context.after(() => rmSync(folder, { recursive: true }));
+  const [shared, local] = [join(folder, "config.json"), join(folder, "config.local.json")];
+  const stops = (message: string | RegExp) =>
+    assert.rejects(configurationAt(shared), (error) => {
+      assert.ok(error instanceof StartError, String(error));
+      if (typeof message === "string") assert.equal(error.message, message);
+      else assert.match(error.message, message);
+      return true;
+    });
+  return { folder, shared, local, stops };
+}
+
+test("one file alone is read as it is, without a warning", async (context) => {
+  const { shared } = placeOf(context);
+  write(shared, { ...smallest, port: 5000 });
+  const { configuration, files, warning } = await configurationAt(shared);
+  assert.deepEqual([configuration, files, warning], [parseConfiguration({ ...smallest, port: 5000 }), [shared], null]);
+});
+
+test("each field of the local file takes the place of the shared one, inside an object too, and a list is replaced whole", async (context) => {
+  const { shared, local } = placeOf(context);
+  write(shared, {
+    port: 5000,
+    hc: "/shared/hc",
+    coder: { url: "https://example.com", command: "shared" },
+    agents: { droid: ["droid", "--shared"], devin: ["devin"] },
+    repositories: [repository, { ...repository, name: "other" }],
+    team: { folder: "/shared/team", user: "zoe", keepsAwake: false },
+  });
+  write(local, { port: 6000, coder: { command: "local" }, agents: { droid: ["droid"], claude: ["claude"] }, repositories: [{ ...repository, name: "mine" }], team: { folder: "/local/team" } });
+  const { configuration, files } = await configurationAt(shared);
+  assert.deepEqual(files, [shared, local]);
+  assert.deepEqual(configuration, {
+    port: 6000,
+    allowedOrigins: ["http://127.0.0.1:6000"],
+    hc: "/shared/hc",
+    coder: { url: "https://example.com", command: "local" },
+    agents: { droid: ["droid"], devin: ["devin"], claude: ["claude"] },
+    repositories: [{ ...repository, name: "mine" }],
+    team: { folder: "/local/team", user: "zoe", answersPermissions: false, keepsAwake: false },
+  });
+});
+
+test("the local file has the name of the shared one, in the same folder", () => {
+  assert.equal(localPathOf("/a/config.json"), "/a/config.local.json");
+  assert.equal(localPathOf("/a.b/trial"), "/a.b/trial.local");
+});
+
+test("a wrong field says in which file it is", async (context) => {
+  const { shared, local, stops } = placeOf(context);
+  const cases = [
+    [{ ...smallest, port: "x" }, { hc: "hc" }, "shared", "port: "],
+    [smallest, { port: "x" }, "local", "port: "],
+    [{ ...smallest, port: 5000 }, { port: null }, "local", "port: "],
+    [smallest, { prot: 1 }, "local", "prot: "],
+    [{ ...smallest, prot: 1 }, {}, "shared", "prot: "],
+    [{ agents: { "a.b": ["a", 1], a: ["a"] } }, { agents: { a: ["a"] } }, "shared", "agents.a.b[1]: "],
+    [smallest, { agents: { devin: ["devin", 1] } }, "local", "agents.devin[1]: "],
+    [{ ...smallest, team: { folder: "/a", user: "two words" } }, { team: { folder: "/b" } }, "shared", "team.user: "],
+    [{ ...smallest, team: { folder: "/a" } }, { team: { folder: "b" } }, "local", "team.folder: "],
+    [smallest, { team: { user: "zoe" } }, "local", "team.folder: "],
+    [{ ...smallest, repositories: [repository] }, { repositories: [{ ...repository, path: "x" }] }, "local", "repositories[0].path: "],
+    [{}, { hc: "hc" }, "shared", "agents: "],
+  ] as const;
+  for (const [one, other, file, field] of cases) {
+    write(shared, one);
+    write(local, other);
+    await stops(new RegExp(`^${escaped(`${file === "local" ? local : shared}: ${field}`)}`));
   }
+});
+
+test("a file that isn't an object in JSON is refused by its path", async (context) => {
+  const { shared, local, stops } = placeOf(context);
+  for (const [text, problem] of [["{", "is not valid JSON"], ["[]", "must be an object"], ["null", "must be an object"]] as const) {
+    write(shared, text);
+    await stops(`${shared}: configuration: ${problem}`);
+    write(shared, smallest);
+    write(local, text);
+    await stops(`${local}: configuration: ${problem}`);
+    rmSync(local);
+  }
+  mkdirSync(local);
+  await stops(`${local} can't be read: EISDIR.`);
+});
+
+test("both files can be links, and the local one is looked for beside the link", async (context) => {
+  const { folder, shared, local, stops } = placeOf(context);
+  mkdirSync(join(folder, "repository"));
+  const [first, second] = [join(folder, "repository/first.json"), join(folder, "repository/second.json")];
+  write(first, smallest);
+  write(second, { port: 6000 });
+  write(join(folder, "repository/config.local.json"), { port: 7000 });
+  symlinkSync(first, shared);
+  symlinkSync(second, local);
+  const { configuration, files } = await configurationAt(shared);
+  assert.deepEqual([configuration.port, files], [6000, [shared, local]]);
+  rmSync(second);
+  await stops(`${local} is a link to a file that doesn't exist.`);
+  rmSync(first);
+  await stops(`${shared} is a link to a file that doesn't exist.`);
+});
+
+test("the option of the network stops the start in the shared file, also with the local one", async (context) => {
+  const { shared, local, stops } = placeOf(context);
+  const misplaced = `${shared}: phone: opens access by the network, so it is accepted only in the file of this computer, ${local}`;
+  write(shared, { ...smallest, phone: false });
+  await stops(misplaced);
+  write(local, { phone: true });
+  await stops(misplaced);
+  write(shared, smallest);
+  await stops(`${local}: phone: this version of the app doesn't have this option`);
+});
+
+test("a shared file that others can change is read with a warning", async (context) => {
+  const { folder, shared, local } = placeOf(context);
+  const reason = `${shared}: who writes in this file chooses the programs that the app runs. Other users of this computer can change`;
+  write(shared, smallest);
+  for (const mode of [0o664, 0o646]) {
+    chmodSync(shared, mode);
+    const { configuration, warning } = await configurationAt(shared);
+    assert.deepEqual([configuration, warning], [parseConfiguration(smallest), `${reason} ${shared}. Run: chmod go-w '${shared}'`]);
+  }
+  write(local, { port: 6000 });
+  assert.equal((await configurationAt(shared)).warning, `${reason} ${shared}. Run: chmod go-w '${shared}'`);
+  rmSync(local);
+  chmodSync(folder, 0o775);
+  assert.equal((await configurationAt(shared)).warning, `${reason} ${shared} and ${folder}. Run: chmod go-w '${shared}' '${folder}'`);
+});
+
+test("a local file that others can change stops the start, by the file, its folder or the folder of the link", async (context) => {
+  const { folder, shared, local, stops } = placeOf(context);
+  const real = join(folder, "it's here");
+  mkdirSync(real);
+  const file = join(real, "file.json");
+  write(shared, smallest);
+  write(file, { port: 6000 });
+  symlinkSync(file, local);
+  for (const [place, good, bad] of [[file, 0o644, 0o664], [file, 0o644, 0o646], [real, 0o755, 0o775], [folder, 0o700, 0o777]] as const) {
+    chmodSync(place, bad);
+    await stops(`${local} isn't read. Other users of this computer can change ${place}. Run: chmod go-w ${inShell(place)}`);
+    chmodSync(place, good);
+    assert.equal((await configurationAt(shared)).configuration.port, 6000);
+  }
+  chmodSync(folder, 0o1777);
+  assert.equal((await configurationAt(shared)).configuration.port, 6000);
+});
+
+test("each link on the way to a file follows the same rule, also the link of a folder", async (context) => {
+  const { folder, shared, local, stops } = placeOf(context);
+  const [middle, end, start] = ["middle", "end", "start"].map((name) => join(folder, name)) as [string, string, string];
+  [middle, end, start].forEach((path) => mkdirSync(path, { mode: 0o700 }));
+  write(join(end, "x.json"), { ...smallest, port: 6000 });
+  symlinkSync("../end/x.json", join(middle, "x.json"));
+  symlinkSync("../end", join(middle, "folder"));
+  symlinkSync("../middle/folder/../end/x.json", join(start, "dots.json"));
+  symlinkSync("../middle", join(start, "folder"));
+  const problem = `Other users of this computer can change ${middle}. Run: chmod go-w '${middle}'`;
+  for (const target of ["middle/x.json", "middle/folder/x.json", join(middle, "x.json"), "start/dots.json", "start/folder/x.json"]) {
+    write(shared, smallest);
+    symlinkSync(target, local);
+    assert.equal((await configurationAt(shared)).configuration.port, 6000);
+    chmodSync(middle, 0o777);
+    await stops(`${local} isn't read. ${problem}`);
+    rmSync(local);
+    rmSync(shared);
+    symlinkSync(target, shared);
+    const { configuration, warning } = await configurationAt(shared);
+    assert.deepEqual([configuration.port, warning], [6000, `${shared}: who writes in this file chooses the programs that the app runs. ${problem}`]);
+    chmodSync(middle, 0o700);
+    assert.equal((await configurationAt(shared)).warning, null);
+    rmSync(shared);
+  }
+});
+
+test("the places of the local file are checked before it is read", async (context) => {
+  const { shared, local, stops } = placeOf(context);
+  write(shared, smallest);
+  write(local, "{");
+  chmodSync(local, 0o666);
+  await stops(`${local} isn't read. Other users of this computer can change ${local}. Run: chmod go-w '${local}'`);
+});
+
+test("a file of another user is refused as the local one, and only told as the shared one", async (context) => {
+  const { shared, local, stops } = placeOf(context);
+  write(shared, smallest);
+  write(local, {});
+  assert.ok(process.getuid && process.getuid() !== 0, "root owns every file here");
+  const other = process.getuid() + 1;
+  const { getuid } = process;
+  context.after(() => void (process.getuid = getuid));
+  process.getuid = () => other;
+  await stops(`${local} isn't read. ${local} belongs to another user of this computer.`);
+  rmSync(local);
+  assert.match((await configurationAt(shared)).warning ?? "", /belongs to another user of this computer\.$/);
 });

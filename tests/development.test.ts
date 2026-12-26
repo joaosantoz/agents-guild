@@ -252,7 +252,7 @@ test("npm start makes its own token, whatever it receives", async (context) => {
   const session = fakeSession(context);
   const given = "x".repeat(43);
   const { origin, output } = await onFreePort((port) => startWithToken(context, session, given, port));
-  assert.match(output, /^Open \S+#token=[\w-]{43}\n$/);
+  assert.match(output, /^Open \S+#token=[\w-]{43}\nConfiguration: \S+\n$/);
   assert.ok(!output.includes(given));
   assert.equal((await fetch(`${origin}/api/session`, { headers: { Authorization: `Bearer ${given}` } })).status, 401);
 });

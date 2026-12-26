@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { configurationAt, defaultConfigurationPath, explainAndExit, StartError } from "../server/configuration.ts";
+import { configurationAt, defaultConfigurationPath, explainAndExit, filesText, StartError } from "../server/configuration.ts";
 import { failures, refusals } from "../server/http/answers.ts";
 import { createAccess, pathOf, readsOnly, refuseUpgrade, write } from "../server/http/server.ts";
 import { refusePlace } from "../server/security/access.ts";
@@ -23,7 +23,9 @@ const isPath = ({ url = "" }: IncomingMessage) => /^\/(?!\/)/.test(url);
 const isApi = (request: IncomingMessage) => pathOf(request).startsWith("/api/");
 
 async function start(path: string): Promise<void> {
-  const { port, allowedOrigins } = await configurationAt(path);
+  const read = await configurationAt(path);
+  const { port, allowedOrigins } = read.configuration;
+  if (read.warning) tell(read.warning);
   const access = createAccess(allowedOrigins);
   const server = createServer();
   server.listen(port, "127.0.0.1");
@@ -86,7 +88,7 @@ async function start(path: string): Promise<void> {
   (["SIGINT", "SIGTERM", "SIGHUP"] as const).forEach((signal) => process.on(signal, () => void (stopping ??= stop())));
   (["uncaughtException", "unhandledRejection"] as const).forEach((event) => process.on(event, tellFailure));
   void child.restart();
-  console.log(`Open ${allowedOrigins[0]}/#token=${access.token}`);
+  console.log(`Open ${allowedOrigins[0]}/#token=${access.token}\n${filesText(read)}`);
 }
 
 await start(process.argv[2] ?? defaultConfigurationPath()).catch(explainAndExit);

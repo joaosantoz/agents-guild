@@ -117,7 +117,7 @@ async function runOn(context: TestContext, session: Session, configuration: obje
   child.once("close", () => void (isOver = true));
   await until(() => output.includes("\n") || isOver, () => `, and the server wrote: ${log}`);
   assert.ok(output.includes("\n"), `the server ended with code ${child.exitCode}: ${log}`);
-  const [, origin = "", token = ""] = /^Open (\S+)\/#token=(\S+)\n$/.exec(output) ?? assert.fail(output);
+  const [, origin = "", token = ""] = /^Open (\S+)\/#token=(\S+)\nConfiguration: \S+\n$/.exec(output) ?? assert.fail(output);
   const states: ApplicationState[] = [];
   const socket = new WebSocket(`${origin.replace("http", "ws")}/api/state`, ["agents-guild", `token.${token}`], { origin });
   socket.on("message", (data) => void states.push(JSON.parse(String(data))));

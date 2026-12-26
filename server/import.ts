@@ -1,7 +1,7 @@
 import { readFile, realpath, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
-import { type Configuration, configurationAt, defaultConfigurationPath, explainAndExit, StartError } from "./configuration.ts";
+import { configurationAt, defaultConfigurationPath, explainAndExit, type ReadConfiguration, StartError } from "./configuration.ts";
 import type { FileProblem } from "./core/team/file-readers.ts";
 import { largestTeamFile, readTeamFile } from "./core/team/team-file.ts";
 import { countsOfTeam, type FolderState, importedTeamOf, problemsHere, reportOf, requireSameCounts } from "./core/team/team-import.ts";
@@ -69,13 +69,15 @@ function isAccepted(): Promise<boolean> {
   return promise;
 }
 
-async function bring(file: ReadFile, { team: chosen, agents }: Configuration): Promise<string> {
+async function bring(file: ReadFile, read: ReadConfiguration): Promise<string> {
+  const { team: chosen } = read.configuration;
+  if (read.warning) console.error(read.warning);
   if (!chosen) throw new StartError('The configuration has no "team", so there is no folder for its data.');
   const folders = await foldersOf(file);
   const teamFolder = await realPathOf(chosen.folder);
   const problems = problemsHere(file, folders, teamFolder, (chosen.user === null ? withoutUser : userRules(chosen.user)).isUserName);
   if (problems.length > 0) throw refused(problems.slice(0, 20), problems.length);
-  const known = { ...knownLooks, agents: new Set(agentsOf(agents).filter(({ kind }) => kind === teamKind).map(({ entry }) => entry)) };
+  const known = { ...knownLooks, agents: new Set(agentsOf(read).filter(({ kind }) => kind === teamKind).map(({ entry }) => entry)) };
   const imported = importedTeamOf(file, folders);
   const team = await teamOf(chosen);
   try {

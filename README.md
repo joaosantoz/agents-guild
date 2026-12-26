@@ -33,7 +33,7 @@ npm start
 
 The terminal shows an address that ends with a token. Open it in the browser. Whoever has the token can use the app, so don't share it. The token changes each time the server starts, and a page that was open then asks for the new address.
 
-`npm start` reads `~/.config/agents-guild/config.json`. To use another file, give its path: `npm start -- /path/to/config.json`.
+`npm start` reads `~/.config/agents-guild/config.json`. To use another file, give its path: `npm start -- /path/to/config.json`. The line below the address says which files were read.
 
 The page puts the agents that need you at the top. Agents that run on the same computer as the server are in a closed group below the others, with the number that need attention. If Coder doesn't answer, the page says what to do and keeps showing the agents.
 
@@ -401,6 +401,47 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
 | `team` | folder of the database of the team. The server creates it and makes [one copy a day](#going-back-to-a-copy-of-the-team) in it. It refuses a folder that other users can open. Its path has at most 93 bytes. The page then shows the team, where you create its projects and bots and turn the bots on and off. Under each bot are its open messages, with the reason why each one waits. You can write to a bot, cancel a message, send one again when the app doesn't know if it arrived, pause and continue the team, and say that the message box of a bot is empty. After you put back a copy, the page lists the messages that it cancelled, and you can send each one again. The server types the messages of the team in the terminals of its bots, one turn at a time. A team that already had messages waiting starts paused. `user` is your name in the team, and you can leave it out. When a bot writes `@` and this name in an answer or in a comment on a card, the server saves that paragraph as a question for you. No bot can have this name | the server has no database |
 
 An invalid value stops the reading, and the error begins with the field, such as `repositories[0].path`. So does a field with a wrong name.
+
+### Sharing the configuration between computers
+
+If you keep your configuration in a repository that each of your computers clones, often called dotfiles, put `config.json` there. What is right on only one computer goes in an optional second file, `config.local.json`, in the same folder. For another path, the second file has the same name with `.local` before the ending, such as `trial.local.json` for `trial.json`.
+
+The local file wins, field by field, also inside `coder`, `agents` and `team`. A list is replaced whole, such as `repositories` or the command of one agent. When a field is wrong, the error says in which file it is.
+
+| File | What to put in it |
+| --- | --- |
+| `config.json`, in the repository | `agents`, `coder` and, in `team`, `user` and the options that you want everywhere |
+| `config.local.json`, out of the repository | `port`, and paths such as `team.folder`, `repositories` and an `hc` with a whole path |
+
+If you change `port` in the local file and the shared one has `allowedOrigins`, put `allowedOrigins` in the local file too. An option that opens access by the network is accepted only in the local file. This version has none, and the name `phone` is reserved: in `config.json` it stops the start. Neither file is a place for passwords or keys, and the app writes in neither.
+
+Both files can be symbolic links. The app looks for the local file beside the link, and not beside the file that the link points to. If the link is the whole folder, `config.local.json` is inside the repository, so add it to `.gitignore`.
+
+This script links the shared file and creates the local one only if there is none. It can run again at any time. Change the first line to the place of your repository:
+
+```sh
+(
+  set -e
+  shared="$HOME/dotfiles/agents-guild/config.json"
+  folder="$HOME/.config/agents-guild"
+  umask 022
+  test -f "$shared"
+  mkdir -p "$folder"
+  chmod go-w "$folder"
+  if [ -e "$folder/config.json" ] && [ ! -L "$folder/config.json" ]; then
+    echo "$folder/config.json is a file and not a link. Move it to the repository first." >&2
+    exit 1
+  fi
+  ln -sf "$shared" "$folder/config.json"
+  if [ ! -e "$folder/config.local.json" ] && [ ! -L "$folder/config.local.json" ]; then
+    cat > "$folder/config.local.json" <<EOF
+{ "team": { "folder": "$HOME/agents-guild-team" } }
+EOF
+  fi
+)
+```
+
+Whoever writes in these files chooses the programs that the app runs. The server doesn't start if another user of the computer can change `config.local.json`, its folder or the folder of any link on the way to it. For `config.json` it starts and warns in the terminal, because a repository cloned with `umask 002` lets the group write in every file. Both messages have the `chmod` that corrects it.
 
 ### Keeping the computer awake
 

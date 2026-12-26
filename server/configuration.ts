@@ -1,6 +1,7 @@
-import { readFile } from "node:fs/promises";
+import type { Stats } from "node:fs";
+import { lstat, readFile, readlink, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { basename, dirname, extname, isAbsolute, join } from "node:path";
 import { nameForUser } from "./core/team/user-calls.ts";
 
 export type Repository = {
@@ -146,21 +147,140 @@ function jsonOf(text: string): unknown {
   }
 }
 
-export async function readConfiguration(path: string): Promise<Configuration> {
-  return parseConfiguration(jsonOf(await readFile(path, "utf8")));
+export class StartError extends Error {}
+
+export type ReadConfiguration = {
+  readonly configuration: Configuration;
+  readonly files: readonly string[];
+  readonly fileOf: (field: string) => string;
+  readonly warning: string | null;
+};
+
+type File = { readonly path: string; readonly fields: Fields };
+
+// A field that opens access by the network. In a file that many computers share, it would open all of them.
+const onlyLocal: readonly string[] = ["phone"];
+
+const isObject = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value);
+const codeOf = (error: unknown): unknown => (error instanceof Error && "code" in error ? error.code : null);
+const quoted = (path: string): string => `'${path.replaceAll("'", "'\\''")}'`;
+
+export function merged(shared: Fields, local: Fields): Fields {
+  const both = Object.entries(local).map(([name, value]) => {
+    const before = Object.hasOwn(shared, name) ? shared[name] : undefined;
+    return [name, isObject(before) && isObject(value) ? merged(before, value) : value] as const;
+  });
+  return Object.fromEntries([...Object.entries(shared), ...both]);
 }
 
-export class StartError extends Error {}
+// The name of an agent can have a dot, so the field is compared with the names that exist, and the longest one wins.
+export function isFromLocal(field: string, shared: Fields, local: Fields): boolean {
+  const name = Object.keys(merged(shared, local))
+    .filter((known) => field === known || field.startsWith(`${known}.`) || field.startsWith(`${known}[`))
+    .toSorted((one, other) => other.length - one.length)[0];
+  if (name === undefined || !Object.hasOwn(local, name)) return false;
+  const [before, after] = [Object.hasOwn(shared, name) ? shared[name] : undefined, local[name]];
+  return isObject(before) && isObject(after) ? isFromLocal(field.slice(name.length + 1), before, after) : true;
+}
+
+export function localPathOf(path: string): string {
+  const extension = extname(path);
+  return join(dirname(path), `${basename(path, extension)}.local${extension}`);
+}
+
+// As the limit of Linux. Only a link that changes during the walk gets here, because realpath refuses a circle.
+const mostLinks = 40;
+
+// Every link that the system follows to reach the file, also one in the place of a folder. A ".." counts from where the link led.
+async function linksTo(path: string): Promise<readonly string[]> {
+  const links: string[] = [];
+  let folder = "/";
+  let names = (isAbsolute(path) ? path : `${process.cwd()}/${path}`).split("/");
+  while (names.length) {
+    const [name = "", ...rest] = names;
+    const place = join(folder, name);
+    const target = (await lstat(place)).isSymbolicLink() ? await readlink(place) : null;
+    if (target === null) folder = place;
+    else {
+      links.push(place);
+      if (isAbsolute(target)) folder = "/";
+    }
+    if (links.length > mostLinks) throw new StartError(`${path} has too many links.`);
+    names = target === null ? rest : [...target.split("/"), ...rest];
+  }
+  return links;
+}
+
+// Who can write in one of these places can change the configuration: the file, its folder, and the folder of each link on the way.
+async function writersOf(path: string): Promise<string | null> {
+  const real = await realpath(path);
+  const links = await linksTo(path);
+  const places = [...new Set([real, dirname(real), ...links.map((link) => dirname(link))])];
+  const ofLinks = links.map(async (place) => ({ place, ...ownerOf(await lstat(place)), isOpen: false }));
+  const entries = await Promise.all([...ofLinks, ...places.map(async (place) => ({ place, ...ownerOf(await stat(place)) }))]);
+  const foreign = entries.find(({ uid }) => uid !== 0 && uid !== process.getuid?.());
+  if (foreign) return `${foreign.place} belongs to another user of this computer.`;
+  const open = entries.filter(({ isOpen }) => isOpen).map(({ place }) => place);
+  return open.length ? `Other users of this computer can change ${open.join(" and ")}. Run: chmod go-w ${open.map(quoted).join(" ")}` : null;
+}
+
+async function refuseWriters(path: string): Promise<void> {
+  const writers = await writersOf(path);
+  if (writers) throw new StartError(`${path} isn't read. ${writers}`);
+}
+
+// In a folder such as /tmp, the system lets nobody rename or delete the file of another user.
+function ownerOf(entry: Stats): { readonly uid: number; readonly isOpen: boolean } {
+  const keepsOwners = entry.isDirectory() && (entry.mode & 0o1000) !== 0;
+  return { uid: entry.uid, isOpen: (entry.mode & 0o022) !== 0 && !keepsOwners };
+}
+
+const isLink = async (path: string): Promise<boolean> => (await lstat(path).catch(() => null))?.isSymbolicLink() ?? false;
+
+// The places are checked before the reading. After it, someone could have put the right file back.
+async function fileAt(path: string, check: (path: string) => Promise<void> = async () => undefined): Promise<File | null> {
+  try {
+    await check(path);
+    return { path, fields: fieldsIn(jsonOf(await readFile(path, "utf8"))) };
+  } catch (error) {
+    if (error instanceof StartError) throw error;
+    if (error instanceof ConfigurationError) throw new StartError(`${path}: ${error.message}`);
+    if (codeOf(error) === "ENOENT" && !(await isLink(path))) return null;
+    if (codeOf(error) === "ENOENT") throw new StartError(`${path} is a link to a file that doesn't exist.`);
+    throw new StartError(`${path} can't be read: ${String(codeOf(error) ?? "unknown error")}.`);
+  }
+}
+
+function fieldsIn(value: unknown): Fields {
+  if (!isObject(value)) throw new ConfigurationError("configuration", "must be an object");
+  return value;
+}
 
 export const defaultConfigurationPath = (): string => join(homedir(), ".config", "agents-guild", "config.json");
 
-export async function configurationAt(path: string): Promise<Configuration> {
-  return readConfiguration(path).catch((error: unknown) => {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") throw new StartError(`There is no configuration in ${path}. The README has an example. To use another file: npm start -- /path/to/config.json`);
-    if (error instanceof ConfigurationError) throw new StartError(`${path}: ${error.message}`);
+export async function configurationAt(path: string): Promise<ReadConfiguration> {
+  const shared = await fileAt(path);
+  if (!shared) throw new StartError(`There is no configuration in ${path}. The README has an example. To use another file: npm start -- /path/to/config.json`);
+  const localPath = localPathOf(path);
+  const misplaced = onlyLocal.find((name) => Object.hasOwn(shared.fields, name));
+  if (misplaced !== undefined) throw new StartError(`${path}: ${misplaced}: opens access by the network, so it is accepted only in the file of this computer, ${localPath}`);
+  const local = await fileAt(localPath, refuseWriters);
+  const missing = onlyLocal.find((name) => local && Object.hasOwn(local.fields, name));
+  if (missing !== undefined) throw new StartError(`${localPath}: ${missing}: this version of the app doesn't have this option`);
+  // A path such as /dev/fd/3 has no place to look at.
+  const writers = await writersOf(path).catch(() => null);
+  const warning = writers && `${path}: who writes in this file chooses the programs that the app runs. ${writers}`;
+  const fileOf = (field: string) => (local && isFromLocal(field, shared.fields, local.fields) ? local.path : shared.path);
+  try {
+    const configuration = parseConfiguration(local ? merged(shared.fields, local.fields) : shared.fields);
+    return { configuration, files: [shared, ...(local ? [local] : [])].map((file) => file.path), fileOf, warning };
+  } catch (error) {
+    if (error instanceof ConfigurationError) throw new StartError(`${fileOf(error.field)}: ${error.message}`);
     throw error;
-  });
+  }
 }
+
+export const filesText = ({ files }: ReadConfiguration): string => `Configuration: ${files.join(" and ")}`;
 
 export function explainAndExit(error: unknown): never {
   if (!(error instanceof StartError)) throw error;
