@@ -9,7 +9,7 @@ import { stateOfWaited } from "./card-waits.ts";
 import { failuresToSay } from "./run-counts.ts";
 import { runText } from "./run-text.ts";
 
-export type StartRequest = { readonly request: string; readonly version: number; readonly lastLine: LineKey; readonly check: number | null; readonly missing: string | null };
+export type StartRequest = { readonly request: string; readonly version: number; readonly lastLine: LineKey; readonly check: number | null; readonly missing: string | null; readonly wasCut?: boolean };
 
 export type StartRefusal = TextProblem | BotProblem | Extract<CardRefusal, { readonly kind: "stale" | "runOpen" }> | { readonly kind: "noBot" | "cardTooLong" | "checkChanged" | "checkNotConfirmed" };
 
@@ -22,7 +22,7 @@ export function problemWithCheckAtStart(check: SavedCheck | null, seen: number |
 
 const comment = (value: string) => ({ field: "comment", previous: null, value }) as const;
 
-export function decideStart(view: StartView, { version, lastLine, check, missing }: Omit<StartRequest, "request">, identityOf: (folder: string) => string | null, team: string): RunStart | StartRefusal {
+export function decideStart(view: StartView, { version, lastLine, check, missing, wasCut = false }: Omit<StartRequest, "request">, identityOf: (folder: string) => string | null, team: string): RunStart | StartRefusal {
   const { card, run, history, nameOf, cardPrefix, column, nextRun } = view;
   if (run && run.check !== "needs user") return { kind: "runOpen", canCancel: run.canCancel };
   const last = history.at(-1);
@@ -42,7 +42,7 @@ export function decideStart(view: StartView, { version, lastLine, check, missing
     ...(approval.kind === "write" ? approval.changes : []),
   ];
   const toRead = said.map((change) => ({ ...change, source: "change", id: 0, author: { kind: "user" }, reason: null, createdAtMilliseconds: 0 }) as const);
-  const text = runText({ team, key: `${cardPrefix}-${card.number}`, run: nextRun, card, history: [...history, ...toRead], nameOf, needsLastComment: missing !== null, lastCheck: view.lastCheck, allowsWorktree: view.check?.allowsWorktree ?? false, failures: failuresToSay(view.endedRuns) });
+  const text = runText({ team, key: `${cardPrefix}-${card.number}`, run: nextRun, card, history: [...history, ...toRead], nameOf, needsLastComment: missing !== null, wasCut, lastCheck: view.lastCheck, allowsWorktree: view.check?.allowsWorktree ?? false, failures: failuresToSay(view.endedRuns) });
   if (text === null) return { kind: "cardTooLong" };
   const write = written(card, changes, {
     card: waits ? valuesOf(card) : { ...valuesOf(card), place: "doing", isFixed: false },

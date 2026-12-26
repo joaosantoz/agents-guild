@@ -33,4 +33,6 @@ export type InboxView = {
   readonly lines: readonly InboxLineView[];
   readonly areQuestionsKnown: boolean;
   readonly botsWithNameOfUser: readonly number[];
+  // The turns that a crash cut and that one request continues. Absent without any. Their bots also have their own lines.
+  readonly crashes?: readonly { readonly crash: number; readonly sinceMilliseconds: number; readonly turns: readonly { readonly bot: number; readonly delivery: number; readonly card: number | null }[] }[];
 };

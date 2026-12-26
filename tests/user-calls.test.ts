@@ -338,7 +338,7 @@ test("the routes ask for the warning before a message goes again, and refuse wha
   tell(1);
   const received = receive(1);
   received.end({ kind: "stopped" });
-  const routes = inboxRoutes(inbox());
+  const routes = inboxRoutes(inbox(), { goOn: () => assert.fail("no crash") });
   const post = async (path: string, id: string | number, body: unknown = {}) => {
     const route = routes.find(({ pattern }) => pattern === `/api/team/inbox/${path}`) ?? assert.fail(path);
     return (await route.answer({ parameters: { id: String(id) }, body, query: new URLSearchParams() })).status;

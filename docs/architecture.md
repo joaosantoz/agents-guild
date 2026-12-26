@@ -1359,6 +1359,18 @@ After Esc, Claude Code put the stopped text back in the box. In an earlier run t
 
 No message had more than one copy in the conversation. "Unconfirmed" had none, and every other result had one. Devin and Droid weren't tested.
 
+#### Going on after a crash
+
+A session is lost when `hc` says that it died or stopped, or doesn't know the terminal anymore. A program that ended alone and a terminal that somebody closed aren't a crash. The sessions lost up to a minute after each other share one row in `crash`.
+
+`crashes`, in the Inbox, has the turns that each crash cut. `POST /api/team/inbox/crashes/ID/go-on` continues them, and only the page can ask for it.
+
+- **The list is read again in the transaction that continues it.** That transaction also marks the crash, so a second click or another page sends nothing. While a turn of the crash has no known end, the list isn't shown and the request is refused.
+- **These are left out:** what the user stopped, closed or sent again, a message that isn't confirmed, a call of a room, a bot that is off or being removed, one that received something after the crash, and one that is in another conversation now. They keep their own lines.
+- **The bot gets a message of the user that asks it to look at what it already did and go on.** The first message isn't repeated. `delivery.continues` names the turn that was cut, and that message goes before what waits in the queue.
+- **One bot begins every 20 seconds,** as after a limit. The times are saved with the messages, so a restart keeps them.
+- **A card goes on by a new start of the user, and gets no other message.** Its text begins with the same request. If anybody changed or commented on the card after the cut, or if the start is refused, nothing goes and the card waits for the user.
+
 #### With the power cut
 
 Killing processes keeps whatever they had already written, synced or not. So the stops were repeated in a Linux virtual machine that was powered off, with the database and the conversation on [LazyFS](https://github.com/dsrhaslab/lazyfs), which forgets what was not synced to disk. It ran on Debian 13 arm64 with Node 24.24.0 and `hc` 0.1.23, with `synchronous = full`. The table shows where message 2 ended up, with a stand-in that syncs its conversation and with one that doesn't.
@@ -2069,6 +2081,8 @@ erDiagram
   BOT |o--o{ CARD_CHANGE : makes
   BOT ||--o{ PERMISSION : has
   BOT ||--o{ BOT_ORDER : "is stopped by another in"
+  CRASH |o--o{ SESSION : ends
+  DELIVERY |o--o| DELIVERY : continues
   BOT ||--o{ TEAM_CHANGE : "is changed by another in"
   BOT ||--o{ USER_CALL : "calls the user in"
   DELIVERY |o--o{ USER_CALL : "asks in its answer"
@@ -2132,6 +2146,7 @@ erDiagram
     int terminal_created_ms
     text conversation
     text held "why its box can't be trusted"
+    int crash FK "that ended it"
     text instructions_hash "AGENTS.md when the agent started"
     text command_text "about the command, given when it opened"
     text command_left_out "why there was none"
@@ -2233,6 +2248,7 @@ erDiagram
     int bot FK
     int session FK
     text mark FK "the last one, new at each send"
+    int continues FK "the one that a crash cut"
     text state
     text reason "why it waits or ended"
     int tries "after an error of the model"
@@ -2474,6 +2490,12 @@ erDiagram
   PERMISSION {
     int bot PK
     text name PK "manage the board, start cards, start and stop bots, organize the team, record approvals, or change models"
+  }
+  CRASH {
+    int id PK
+    int seen_ms "the first terminal that was lost"
+    int last_ms "the last one"
+    int continued_ms "when the user continued it"
   }
   BOT_ORDER {
     int id PK

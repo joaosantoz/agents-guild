@@ -130,6 +130,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       endedAtMilliseconds: numberOrNull(row["ended_ms"]),
       retries: { tries: Number(row["tries"]), nextAtMilliseconds: numberOrNull(row["next_ms"]), permanentFailures: Number(row["permanent_failures"]), unknownSinceMilliseconds: numberOrNull(row["unknown_ms"]) },
       limit: savedLimitOf(row),
+      ...(row["continues"] !== null && { goesFirst: true }),
     };
   }
 
