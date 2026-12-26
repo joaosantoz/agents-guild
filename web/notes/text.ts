@@ -17,6 +17,14 @@ export const changeTitle = ({ by, kind, note }: NoteChangeView): string => `${na
 
 export const savedText = ({ kind, note }: SavedNoteAnswer): string => (kind === "saved" ? `Note ${note} is saved.` : `Note ${note} already says this, so nothing was saved.`);
 
+export const alreadyText = (note: number): string => `Note ${note} already says this, so nothing was changed.`;
+
+// A note that is out of the list has its removal as its newest change.
+export function removalsToUndo(changes: readonly NoteChangeView[]): ReadonlySet<number> {
+  const newest = new Map(changes.toReversed().map((change) => [change.note, change]));
+  return new Set([...newest.values()].filter(({ kind }) => kind === "removed").map(({ id }) => id));
+}
+
 export const removalText = "No bot of this project can add this text again. You can.";
 
 export function decisionText({ author }: CommandNote): string {
