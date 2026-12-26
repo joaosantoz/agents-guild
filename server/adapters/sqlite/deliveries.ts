@@ -15,7 +15,7 @@ import { createRoomQueue, type RoomQueue, type Written } from "./room-queue.ts";
 import type { RoomTurnsStore } from "../../core/ports/room-turns.ts";
 import { createRoomTurnsStore } from "./room-turns.ts";
 import { shownRoom, shownRoomName } from "./threads.ts";
-import { createMessageImages, type MessageImages, shownImages } from "./message-images.ts";
+import { createMessageImages, ImageNotCopied, type MessageImages, shownImages } from "./message-images.ts";
 import { createQuotes, type Quotes, shownQuotes } from "./quotes.ts";
 import { inTransaction } from "./rows.ts";
 import { createUsageLimits, limitColumns, savedLimitOf, valuesOfLimit } from "./usage-limits.ts";
@@ -443,7 +443,12 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     // After a pause or a sleep, the times of many bots are over together. So each one that goes on moves the others.
     write("update delivery set next_ms = max(coalesce(next_ms, 0), ?1) where continues is not null and state = 'waiting' and exists (select 1 from delivery as sent where sent.id = ?2 and sent.continues is not null)", nowMilliseconds + rules.goOnSpaceMilliseconds, before.id);
     if (before.limit || line.wasHeldByLimit) usageLimits.woke(bot, nowMilliseconds);
-    return letterOf(claimed.delivery, instructions);
+    try {
+      return letterOf(claimed.delivery, instructions);
+    } catch (error) {
+      if (!(error instanceof ImageNotCopied)) throw error;
+      return { delivery: claimed.delivery, message: 0, text: "", problem: { reason: "imageNotCopied", error: error.cause } };
+    }
   }
 
   function refusalOfImages(given: readonly string[], bots: readonly number[], seenBy: readonly string[]): ImagesRefusal | null {

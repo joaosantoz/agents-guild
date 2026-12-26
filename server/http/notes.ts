@@ -1,4 +1,4 @@
-import type { NoteChangesAnswer, NoteListAnswer, SavedNoteAnswer } from "../../contract/notes.ts";
+import type { NoteChangesAnswer, NoteListAnswer, RestoredNoteAnswer, SavedNoteAnswer } from "../../contract/notes.ts";
 import type { NotesPage } from "../core/team/notes-page.ts";
 import { failure, failures } from "./answers.ts";
 import type { Answer, Route } from "./routes.ts";
@@ -78,6 +78,11 @@ export function noteRoutes(page: NotesPage): readonly Route[] {
       const { text }: Readonly<Record<string, unknown>> = typeof body === "object" && body !== null ? { ...body } : {};
       if (typeof text !== "string") return failures.invalidBody;
       return { decided: done, alreadyDecided: done, removed: noteRemoved, textChanged: noteChanged, notFound: noteNotFound }[page.decide(project, note, text).kind];
+    }),
+    noteRoute("restore", (project, note) => {
+      const restored = page.restore(project, note);
+      if (restored.kind === "alreadyThere") return { status: 200, body: { kind: "alreadyThere", note: restored.note } satisfies RestoredNoteAnswer };
+      return restored.kind === "restored" || restored.kind === "notRemoved" ? { status: 200, body: { kind: "restored", note } satisfies RestoredNoteAnswer } : noteNotFound;
     }),
     noteRoute("remove", (project, note) => {
       const { kind } = page.remove(project, note);

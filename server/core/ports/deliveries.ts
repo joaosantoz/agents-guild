@@ -14,6 +14,7 @@ export const reasonTexts = {
   terminalNotFound: "the terminal wasn't found",
   machineNotFound: "the machine wasn't found",
   notIdle: "the agent wasn't idle",
+  imageNotCopied: "an image couldn't be copied for the bot. The disk may be full",
   noProof: "no proof that it arrived",
   markGone: "the conversation lost it",
   terminalEnded: "the terminal ended",
@@ -153,7 +154,8 @@ export type Line = {
 
 export type Choice = { readonly claimed: Change | null; readonly holdsPairsWith: readonly number[]; readonly passes: readonly number[]; readonly startsCount: boolean };
 
-export type Letter = { readonly delivery: Delivery; readonly message: number; readonly text: string };
+// With a problem, nothing may be typed, and the message has to go back to the queue.
+export type Letter = { readonly delivery: Delivery; readonly message: number; readonly text: string; readonly problem?: { readonly reason: "imageNotCopied"; readonly error: unknown } };
 
 export type StartEnd = { readonly key: string; readonly isRemoved: boolean; readonly bot: string; readonly state: string; readonly reason: string | null; readonly waitsFor: string | null; readonly goesOnAfter: string | null; readonly endedRuns: readonly EndedRun[] };
 
