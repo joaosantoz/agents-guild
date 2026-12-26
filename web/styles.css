@@ -285,6 +285,138 @@ h3 {
   padding: 12px 16px;
 }
 
+.crash {
+  padding: 12px 16px;
+  overflow-wrap: anywhere;
+}
+
+.crash + :is(.crash, .row) {
+  border-top: 1px solid var(--line);
+}
+
+.crash p {
+  margin: 0;
+}
+
+.crash .said {
+  outline: 0;
+}
+
+.crash .said:not(:empty) + .crashTop {
+  margin-top: 10px;
+}
+
+.crash :is(.said, .cutTitle, .cutName) {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.crash .cutTitle {
+  font-weight: 600;
+}
+
+.crash .cutText {
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.crash p.problem {
+  margin-top: 2px;
+  line-height: 18px;
+}
+
+.crashTop,
+.cuts > li,
+.cutEnd {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.cutFaces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.crash p.cutFaces {
+  margin-top: 8px;
+}
+
+.cutActions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cuts {
+  margin: 8px 0 0;
+  padding: 0 0 0 12px;
+  border-left: 2px solid var(--line);
+  list-style: none;
+}
+
+.cuts > li {
+  padding: 10px 0;
+}
+
+.cuts > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.cutAbout {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.cutEnd {
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.cutEnd .cutText {
+  flex: 1;
+}
+
+.crash button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@media (max-width: 560px) {
+  .crashTop,
+  .cuts > li,
+  .cutEnd {
+    flex-wrap: wrap;
+  }
+
+  .crashTop > .what,
+  .cutEnd .cutText {
+    flex-basis: 100%;
+  }
+
+  .cuts .what {
+    flex-basis: calc(100% - 40px);
+  }
+
+  .cuts .cutActions {
+    flex: 1 1 calc(100% - 40px);
+    min-width: 0;
+    margin-left: 40px;
+  }
+
+  .crash :is(.cutActions, .cutEnd) button {
+    min-height: 44px;
+    border-radius: 22px;
+  }
+}
+
 .row + .row {
   border-top: 1px solid var(--line);
 }

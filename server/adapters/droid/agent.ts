@@ -65,7 +65,9 @@ export function createDroidBot(command: readonly string[]): TeamAgent {
     ...createDroid(command),
     instructionFiles: [],
     takesText,
-    readsImages: false,
+    // Droid 1.41.0 reads a file without asking, also outside its folder and with every action on approval, so it gets no rule.
+    readsImages: true,
+    imageLimits: { types: ["image/png", "image/jpeg", "image/gif"], mostBytes: 5 * 1024 * 1024 },
     looksBeforeEachMessage: true,
     // Droid makes the id. The app learns it from the mark of the first message.
     beginCommand: (_conversation, _choice, text = null) => withText(text),

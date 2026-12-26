@@ -21,15 +21,22 @@ export const unfinishedCopy = { ofMessage: ".part", ofStart: ".start.part" };
 
 export type ShownImage = Image & { readonly isDeleted: boolean };
 
+// What an agent opens, when that is less than what a message can have.
+export type ImageLimits = { readonly types: readonly ImageType[]; readonly mostBytes: number };
+
+// By the name of the agent in the configuration.
+export type LimitsOfAgents = Readonly<Record<string, ImageLimits>>;
+
 // What a bot receives for an image. `notSeen`: its terminal opened without the rule to read images.
 export type SentImage = { readonly path: string } | { readonly path: null; readonly because: "deleted" | "notHere" | "notSeen" };
 
-// Nothing is saved. `offAndOn`: these bots see images after the user turns them off and on.
+// Nothing is saved. `offAndOn`: these bots see images after the user turns them off and on. `limits`: their agent doesn't open one of the images.
 export type ImagesRefusal =
   | { readonly kind: "imageRefused"; readonly because: "notFound" | "deleted" | "notHere" }
-  | { readonly kind: "imagesNotSeen"; readonly because: "agent" | "offAndOn"; readonly bots: readonly { readonly bot: number; readonly name: string }[] };
+  | { readonly kind: "imagesNotSeen"; readonly because: "agent" | "offAndOn"; readonly bots: readonly { readonly bot: number; readonly name: string }[] }
+  | { readonly kind: "imagesNotSeen"; readonly because: "limits"; readonly limits: ImageLimits; readonly bots: readonly { readonly bot: number; readonly name: string }[] };
 
-export type NewImages = { readonly images?: readonly string[]; readonly seenBy?: readonly string[] };
+export type NewImages = { readonly images?: readonly string[]; readonly seenBy?: readonly string[]; readonly limitsOfAgents?: LimitsOfAgents };
 
 export type ImageOwner = { readonly bot: number } | { readonly room: number };
 

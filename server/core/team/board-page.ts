@@ -12,6 +12,7 @@ import type { CardWaits } from "./card-waits.ts";
 import { createRuns, type StartRequest } from "./run-start.ts";
 import { lineOfWork, type ViewOfBackground, workOf } from "./run-work.ts";
 import type { RecordedApproval } from "../ports/user-approvals.ts";
+import { shownFiles } from "./card-conflicts.ts";
 import { checksOf, type PullRequestWatch } from "./pull-request-watch.ts";
 import { openPullRequests } from "./pull-requests.ts";
 import { type CardProposal, type CardRequest, createBoard, type EpicRequest } from "./board.ts";
@@ -130,7 +131,8 @@ export function createBoardPage({ store, team, works, waits, viewOf, onMessage, 
       const [history, waiting] = [store.history(key), waits.open(key)];
       const removedBots = pageStore.removedBots([...botsIn(history, waiting.waitsFor), ...[card.approval?.recorded, card.waitingApproval].flatMap((record) => (record ? botsOfRecord(record) : []))]);
       const pullRequests = openPullRequests(history).map((each) => ({ ...each, checks: checksOf(watched, each.link) }));
-      return { card, history, ...(pullRequests.length > 0 && { pullRequests }), work: saved ? workNow(saved) : null, ...waiting, nowMilliseconds: now(), ...(removedBots.length > 0 && { removedBots }) };
+      const conflicts = store.conflictsOf(key).map(({ files, ...conflict }) => ({ ...conflict, files: shownFiles(files).shown, more: shownFiles(files).more }));
+      return { card, history, ...(pullRequests.length > 0 && { pullRequests }), ...(conflicts.length > 0 && { conflicts }), work: saved ? workNow(saved) : null, ...waiting, nowMilliseconds: now(), ...(removedBots.length > 0 && { removedBots }) };
     },
 
     start: (key: CardKey, request: StartRequest) => toldQueue(runs.start(key, request)),

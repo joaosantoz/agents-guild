@@ -12,6 +12,7 @@ const longestInput = 64 * 1024;
 const mostOfBot = 10;
 // The conversation gets the answer a moment after the terminal leaves the question.
 const looks = [250, 250, 500, 1000, 2000, 3000, 3000];
+const looksAgainAfter = 30_000;
 
 export type Hook = { reply: ((answer: HookReply) => void) | null; endedAtMilliseconds: number | null };
 
@@ -189,8 +190,14 @@ export function createQuestions({ isOn, readers, programs, sessions, store, list
     if (!bots.get(bot)?.requests.length || looking.get(bot) !== state) return;
     const wait = looks[state.next];
     state.next += 1;
-    if (wait === undefined) return endLooks(bot);
-    state.cancel = after(wait, () => void look(bot, state));
+    const looksAgain = (milliseconds: number) => void (state.cancel = after(milliseconds, () => void look(bot, state)));
+    if (wait !== undefined) return looksAgain(wait);
+    try {
+      endLooks(bot);
+    } catch (error) {
+      onError(error);
+      looksAgain(looksAgainAfter);
+    }
   }
 
   function lookFromNow(bot: number): void {
@@ -207,6 +214,14 @@ export function createQuestions({ isOn, readers, programs, sessions, store, list
     const requests = bots.get(bot)?.requests ?? [];
     bots.delete(bot);
     requests.forEach((request) => endHook(request, null));
+  }
+
+  function follow(bot: number, { session, requests, changedAtMilliseconds }: BotQuestions): void {
+    if (sessions.bot(bot)?.session?.id !== session) return drop(bot);
+    const terminal = terminalOf(bot);
+    if (!requests.length || !terminal || changeOf(terminal) === changedAtMilliseconds) return;
+    change(bot, { changedAtMilliseconds: changeOf(terminal) });
+    lookFromNow(bot);
   }
 
   return {
@@ -259,12 +274,12 @@ export function createQuestions({ isOn, readers, programs, sessions, store, list
       return { kind: "sent" };
     },
     terminalsChanged: () =>
-      [...bots].forEach(([bot, { session, requests, changedAtMilliseconds }]) => {
-        if (sessions.bot(bot)?.session?.id !== session) return drop(bot);
-        const terminal = terminalOf(bot);
-        if (!requests.length || !terminal || changeOf(terminal) === changedAtMilliseconds) return;
-        change(bot, { changedAtMilliseconds: changeOf(terminal) });
-        lookFromNow(bot);
+      [...bots].forEach(([bot, questions]) => {
+        try {
+          follow(bot, questions);
+        } catch (error) {
+          onError(error);
+        }
       }),
   };
 }
