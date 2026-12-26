@@ -4,7 +4,8 @@ import { createConversations } from "../lines/conversations.ts";
 import { type Block, blocksOf, type Fields, fieldsOf, textIn, textOf } from "../lines/fields.ts";
 
 const complete = ["completed", "spec_handoff"];
-const interrupted = ["cancelled", "process_exit"];
+// "permission_rejected" is a Stop while Droid asked for a permission.
+const interrupted = ["cancelled", "permission_rejected", "process_exit"];
 
 function endingOf(line: Fields, atMilliseconds: number): Entry {
   const reason = textOf(line.reason);

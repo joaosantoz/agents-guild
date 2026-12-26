@@ -9,6 +9,7 @@ import { useLook, useLooks } from "../bots/looks.ts";
 import type { BotRow } from "../list/bot-row.ts";
 import BotPicture from "../list/BotPicture.vue";
 import CategoryRow from "../categories/CategoryRow.vue";
+import ImagesPart from "../images/ImagesPart.vue";
 import { useOldModels } from "../old/models.ts";
 import { needsChoice } from "../old/text.ts";
 import { useTeamActions } from "./actions.ts";
@@ -107,6 +108,7 @@ async function turnOn(): Promise<void> {
     <h3>In the list</h3>
     <CategoryRow :bot="bot" :view="categories" :changes="categoryChanges" :now="now" :is-connected="isConnected" :ask="ask" @change="emit('categories')" />
   </template>
+  <ImagesPart :owner="{ kind: 'bot', id: bot.id }" :name="bot.name" :ask="ask" />
   <BoardPermissions :bot="bot" :bots="bots" :project="project" :mark="mark" :is-connected="isConnected" :now="now" :ask="ask" />
   <BotOrders :bot="bot" :is-connected="isConnected" :now="now" :ask="ask" />
   <!-- The styles of the profile never reach the dialog. -->
