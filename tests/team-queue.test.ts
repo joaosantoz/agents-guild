@@ -1,3 +1,4 @@
+import { knownLooks } from "../server/http/team.ts";
 import { writeInRoom } from "./room-messages.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -442,7 +443,7 @@ test("the command says why a message waits, and the loop looks after it saves or
   world.terminals.change("t1", { processId: process.pid });
   let changes = 0;
   const { store, sessions, board, notes, rooms } = world.team();
-  const command = createTeamCommand({ team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms, now: () => 1, queue: { whyWaits: world.queue().whyWaits, changed: () => void (changes += 1) } });
+  const command = createTeamCommand({ team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, looks: knownLooks, usage: noUsage, rooms, now: () => 1, queue: { whyWaits: world.queue().whyWaits, changed: () => void (changes += 1) } });
   const deliveries = [{ bot: "bay", state: "waiting", reason: "it is working" }];
   assert.deepEqual([await command(calling({ sessions, terminals: world.terminals }), { kind: "message", to: ["bay"], text: "hello" }), changes], [{ kind: "saved", message: 1, deliveries }, 1]);
   const list = await command(calling({ sessions, terminals: world.terminals }), { kind: "list" });

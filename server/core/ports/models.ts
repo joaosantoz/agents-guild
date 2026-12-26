@@ -19,6 +19,27 @@ export type ChangeStep = "waiting" | "asking" | "closing" | "opening";
 
 export type ChangeEnd = { readonly kind: "done" } | { readonly kind: "refused"; readonly words: string | null } | { readonly kind: "failed"; readonly reason: FailureReason; readonly words: string | null };
 
+export const longestModelReason = 500;
+
+// The changes that bots ask for: of one bot by all the others, and by one bot of any other.
+export const changesOfBot = { most: 2, inMilliseconds: 3_600_000 };
+export const changesByBot = { most: 10, inMilliseconds: 3_600_000 };
+
+// After an undo of the user, no bot changes that model for this long.
+export const undoHoldsFor = 86_400_000;
+
+// The name is the one of now, or the last one of a bot that was removed. If the change replaced a choice of the user, that choice is its "from".
+export type ChangeAuthor = { readonly bot: number; readonly name: string; readonly reason: string; readonly replacesUser: boolean };
+
+// The author is the bot of the session, and never a name that somebody gives. "replacesUser" is what the command accepts.
+export type BotModelChange = { readonly session: number; readonly name: string; readonly to: ChosenModel; readonly reason: string; readonly replacesUser: boolean };
+
+export type BotModelRefusal =
+  | { readonly kind: "callerNotFound" }
+  | { readonly kind: "mayNotChange" | "notFound" | "itself" | "beingRemoved" | "modelChanging" | "userWaits" | "chosenByUser" }
+  | { readonly kind: "anotherWaits"; readonly name: string }
+  | { readonly kind: "undoneByUser" | "limitOfBot" | "limitOfAuthor"; readonly untilMilliseconds: number };
+
 export type SavedModelChange = {
   readonly id: number;
   readonly bot: number;
@@ -31,6 +52,8 @@ export type SavedModelChange = {
   readonly askedAtMilliseconds: number;
   readonly stepAtMilliseconds: number;
   readonly isHidden: boolean;
+  // Null for the user.
+  readonly by: ChangeAuthor | null;
 } & ({ readonly kind: ChangeStep } | (ChangeEnd & { readonly endedAtMilliseconds: number }));
 
 export type ModelState = {
@@ -39,6 +62,8 @@ export type ModelState = {
   readonly open: SavedModelChange | null;
   readonly last: SavedModelChange | null;
   readonly lastDone: SavedModelChange | null;
+  // Set when the last choice is an undo of the user. The hour can be over.
+  readonly undoneUntilMilliseconds: number | null;
 };
 
 export type NewModelChange = { readonly request: string; readonly bot: number; readonly to: ChosenModel; readonly from: ModelAndEffort | null; readonly accepts: AcceptedWorks; readonly undoes: number | null };
@@ -52,6 +77,11 @@ export interface ModelStore {
   byId(change: number): SavedModelChange | null;
   byRequest(request: string): (NewModelChange & { readonly id: number }) | null;
   begin(change: NewModelChange, nowMilliseconds: number): { readonly kind: "saved"; readonly id: number } | { readonly kind: "changing" };
+  // Any bot of the project of the session, also itself.
+  botFor(session: number, name: string): { readonly kind: "found"; readonly bot: number } | { readonly kind: "callerNotFound" | "notFound" };
+  mayBeginAsBot(change: BotModelChange, nowMilliseconds: number): BotModelRefusal | { readonly kind: "allowed"; readonly bot: number; readonly author: number; readonly isOfUser: boolean };
+  // Reads everything of mayBeginAsBot again in the transaction that saves the change.
+  beginAsBot(change: BotModelChange, from: ModelAndEffort | null, nowMilliseconds: number): BotModelRefusal | { readonly kind: "saved" };
   before(bot: number): BeforeClosing;
   step(change: number, from: ChangeStep, to: ChangeStep, canGo: (before: BeforeClosing) => boolean, nowMilliseconds: number): boolean;
   answered(change: number, nowMilliseconds: number): void;

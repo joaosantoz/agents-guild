@@ -25,11 +25,12 @@ function editionOf({ card, version, title, details, doneWhen, priority, type }: 
 }
 
 function changeOf(fields: Fields): BoardAction | null {
-  const { kind, card, version, place, before, bot, reason } = fields;
+  const { kind, card, version, place, before, bot, reason, message } = fields;
   if (!isText(card) || !isVersion(version)) return null;
   if (kind === "editCard") return editionOf(fields);
   if (kind === "moveCard") return isOneOf(cardPlaces, place) && isTextOrNull(before) ? { kind, card, version, place, before } : null;
   if (kind === "orderCard") return isTextOrNull(before) ? { kind, card, version, before } : null;
+  if (kind === "recordApproval") return isVersion(message) ? { kind, card, version, message } : null;
   if (kind === "assignCard") return isTextOrNull(bot) ? { kind, card, version, bot } : null;
   return (kind === "approveCard" || kind === "unapproveCard") && isText(reason) ? { kind, card, version, reason } : null;
 }

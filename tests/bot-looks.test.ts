@@ -94,7 +94,7 @@ test("a restored copy brings the choices that it had", async (context) => {
   assert.deepEqual((await open()).store.bots(1)[0]?.look, lookOf(1, "smith", "brown"));
 });
 
-test("a bot can't choose a class by its socket, not even one that manages the board, and no list for a bot has it", async (context) => {
+test("a bot without the permission can't choose a class, not even one that manages the board, and only guild team names it", async (context) => {
   const team = await teamIn(context);
   writeIn(team.path, sessions);
   assert.equal(team.store.chooseLook(1, 1, { class: "druid", color: "chalk" }).kind, "chosen");
@@ -108,6 +108,7 @@ test("a bot can't choose a class by its socket, not even one that manages the bo
   };
   assert.deepEqual([await ask("/api/team/bots/1/look", { version: 2, class: "mage" }), await ask("/command", { action: { kind: "look", version: 2, class: "mage" } })], [404, 400]);
   assert.notEqual((await runAs(team, "t1", ["look", "mage"])).code, 0);
+  assert.equal((await runAs(team, "t1", ["team", "look", "ant", "--version", "2", "--class", "mage"])).code, 1);
   assert.deepEqual(team.store.bots(1)[0]?.look, lookOf(2, "druid", "chalk"));
   const listed = await runAs(team, "t2", ["bots"]);
   assert.match(listed.output, /ant/);

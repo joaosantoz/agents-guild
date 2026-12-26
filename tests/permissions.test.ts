@@ -34,6 +34,8 @@ function world(isCalm = true) {
   const terminalWith = ({ at, ...reported }: typeof status) => ({ session: { address, createdAtMilliseconds: created }, isLive: true, command: ["claude"], status: { ...reported, program: "claude-code" }, statusChangedAtMilliseconds: at }) as unknown as Terminal;
   const permissions = createPermissions({
     readers: new Map([["claude", createClaudePermissions(["claude"], hook)]]),
+    isOn: true,
+    questions: { arrive: () => assert.fail("no question"), hungUp: () => undefined },
     sessions: { bot: () => ({ agent: "claude", session: session === null ? null : { id: session, terminal: { address, createdAtMilliseconds: 10 } } }) as never },
     terminals: { read: async () => (fails ? Promise.reject(new Error("no answer")) : terminalWith(status)) },
     listed: () => [terminalWith(listed)],

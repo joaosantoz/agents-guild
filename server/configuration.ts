@@ -20,7 +20,7 @@ export type Configuration = {
   readonly coder: { readonly url: string; readonly command: string } | null;
   readonly agents: Readonly<Record<string, readonly string[]>>;
   readonly repositories: readonly Repository[];
-  readonly team: { readonly folder: string; readonly user: string | null; readonly answersPermissions: boolean; readonly keepsAwake: boolean; readonly opensFolders?: readonly string[] } | null;
+  readonly team: { readonly folder: string; readonly user: string | null; readonly answersPermissions: boolean; readonly answersQuestions: boolean; readonly keepsAwake: boolean; readonly opensFolders?: readonly string[]; readonly setup?: string | null } | null;
 };
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -121,10 +121,11 @@ function userOf(value: unknown): string {
 }
 
 function teamOf(value: unknown): Configuration["team"] {
-  const { folder, user, answersPermissions = false, keepsAwake = true, opensFolders } = fieldsOf(value, "team", ["folder", "user", "answersPermissions", "keepsAwake", "opensFolders"]);
+  const { folder, user, answersPermissions = false, answersQuestions = false, keepsAwake = true, opensFolders, setup } = fieldsOf(value, "team", ["folder", "user", "answersPermissions", "answersQuestions", "keepsAwake", "opensFolders", "setup"]);
   if (typeof answersPermissions !== "boolean") throw new ConfigurationError("team.answersPermissions", "must be true or false");
+  if (typeof answersQuestions !== "boolean") throw new ConfigurationError("team.answersQuestions", "must be true or false");
   if (typeof keepsAwake !== "boolean") throw new ConfigurationError("team.keepsAwake", "must be true or false");
-  return { folder: folderOf(folder, "team.folder"), user: user === undefined ? null : userOf(user), answersPermissions, keepsAwake, ...(opensFolders !== undefined && { opensFolders: listOf(opensFolders, "team.opensFolders", folderOf) }) };
+  return { folder: folderOf(folder, "team.folder"), user: user === undefined ? null : userOf(user), answersPermissions, answersQuestions, keepsAwake, ...(opensFolders !== undefined && { opensFolders: listOf(opensFolders, "team.opensFolders", folderOf) }), ...(setup !== undefined && { setup: setup === null ? null : textOf(setup, "team.setup") }) };
 }
 
 export function parseConfiguration(value: unknown): Configuration {
@@ -158,6 +159,7 @@ export type ReadConfiguration = {
   readonly folders: readonly string[];
   readonly openFolders: readonly OpenFolder[];
   readonly fileOf: (field: string) => string;
+  readonly setup: { readonly written: string; readonly path: string } | null;
   readonly warning: string | null;
 };
 
@@ -217,7 +219,7 @@ async function linksTo(path: string): Promise<readonly string[]> {
 }
 
 // Who can write in one of these places can change the configuration: the file, its folder, and the folder of each link on the way.
-async function writersOf(path: string): Promise<string | null> {
+export async function writersOf(path: string): Promise<string | null> {
   const real = await realpath(path);
   const links = await linksTo(path);
   const places = [...new Set([real, dirname(real), ...links.map((link) => dirname(link))])];
@@ -299,7 +301,9 @@ export async function configurationAt(path: string): Promise<ReadConfiguration> 
     const files = [shared, ...(local ? [local] : [])].map((file) => file.path);
     const realFiles = await Promise.all(files.map(realPathOf));
     const folders = [...new Set([...files.map((file) => resolve(file)), ...realFiles.filter((file) => file !== null)].map((file) => dirname(file)))];
-    return { configuration, files, folders, openFolders: await openFoldersOf(configuration, folders), fileOf, warning };
+    const written = configuration.team?.setup ?? null;
+    const setup = written === null ? null : { written, path: resolve(dirname(fileOf("team.setup")), written) };
+    return { configuration, files, folders, openFolders: await openFoldersOf(configuration, folders), fileOf, setup, warning };
   } catch (error) {
     if (error instanceof ConfigurationError) throw new StartError(`${fileOf(error.field)}: ${error.message}`);
     throw error;

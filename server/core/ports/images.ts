@@ -43,6 +43,8 @@ export interface ImageStore {
   image(id: string): ImageRow | null;
   add(image: Image, sha256: string, nowMilliseconds: number): void;
   markDeleted(id: string, nowMilliseconds: number): void;
+  // False when a message has the image, which then stays. One statement reads and marks it, so a message saved before always keeps it.
+  markDeletedIfUnsent(id: string, nowMilliseconds: number): boolean;
   spaceOf(owner: ImageOwner): ImagesSpace;
 }
 

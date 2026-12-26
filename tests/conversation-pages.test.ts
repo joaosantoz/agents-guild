@@ -218,3 +218,21 @@ test("Claude Code: a file replaced in the middle of a reading isn't mixed with t
   assert.deepEqual([short(page.entries), page.startsAgain], [["received new", "received newer"], true]);
   assert.ok(statSync(pathOf("one")).size < pageLimits.scanned);
 });
+
+const resultOf = (toolUseResult: unknown, more: object = {}): Line => ({ ...(claude.toolResult("x") as object), toolUseResult, ...more }) as Line;
+
+test("claude: a page has the answer to a question with its exact words, also one of the terminal, and the readers of the turns don't", async (context) => {
+  const { write, conversations, folder } = world(context, claude);
+  const questions = [{ question: "Which color?" }, { question: "Which size?" }];
+  write("one", [
+    claude.received("ask"),
+    resultOf({ questions, answers: { "Which color?": "Red, or\nnot", "Another?": "x" }, annotations: {} }),
+    resultOf({ questions, answers: { "Which color?": "Blue" } }, { isSidechain: true }),
+    resultOf("User rejected tool use"),
+    resultOf({ stdout: "x", answers: {} }),
+    resultOf({ questions: "x", answers: {} }),
+  ]);
+  const { entries } = await conversations.readPage(folder, "one", null, "back");
+  assert.deepEqual(entries.flatMap((entry) => (entry.kind === "answered" ? [entry.parts] : [])), [[{ question: "Which color?", answer: "Red, or\nnot" }, { question: "Which size?", answer: null }]]);
+  assert.ok(!(await readForward(conversations, folder)).some(({ kind }) => kind === "answered"));
+});

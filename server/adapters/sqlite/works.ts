@@ -49,6 +49,7 @@ export function createWorkStore(database: DatabaseSync): WorkStore {
       hadCheckAtStart: row["check_at_start"] !== null,
       check: typeof row["last_check"] === "number" ? checkRunOf(row["last_check"]) : null,
       waitsFor: row["waits"] === 1 && endedAtMilliseconds === null ? waitedCardsOf(Number(row["card_id"])) : [],
+      waitsSinceMilliseconds: typeof row["continues"] === "number" ? Number(row["started_ms"]) : null,
       changedAfterStart: row["has_changed"] === 1,
       last: row["last_id"] === null ? null : {
         delivery: Number(row["last_id"]),

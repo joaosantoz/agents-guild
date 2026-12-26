@@ -74,6 +74,7 @@ export interface Store extends CategoryStore, TeamChangeStore {
   ): { readonly kind: "created"; readonly id: number } | { readonly kind: "projectNotFound" | "invalidName" | "nameOfUser" | "nameTaken" | "descriptionTooLong" | "folderNotFound" | "folderOfTeam" | "folderTaken" | "folderOverlapsBot" | "folderOfRemovedBot" };
   renameBot(id: number, name: string): "renamed" | "invalidName" | "nameOfUser" | "nameTaken" | "notFound";
   chooseLook(id: number, version: number, look: ChosenLook): { readonly kind: "chosen"; readonly version: number } | { readonly kind: "lookChanged" | "notFound" };
+  removedBots(project: number): readonly Pick<Bot, "name" | "folder">[];
   // Also of a removed bot, because its messages stay in the rooms.
   folderOf(bot: number): string | null;
   // The other bots of its project, the removed ones last.

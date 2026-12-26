@@ -20,7 +20,7 @@ import { noLook, noModel, nothingSaid } from "./models.ts";
 
 const now = new Date(2026, 4, 6, 14, 32).getTime();
 const minute = 60_000;
-const bot = (changes: Partial<BotView> = {}): BotView => ({ id: 1, project: 1, name: "maple", agent: "claude", folder: "/t", description: "", descriptionVersion: 1, descriptionChange: null, look: noLook, state: { kind: "ready" }, address: "t1", background: { kind: "notKnown" }, model: noModel, ...nothingSaid, turn: { kind: "none" }, oldTerminal: null, ...changes });
+const bot = (changes: Partial<BotView> = {}): BotView => ({ id: 1, project: 1, name: "maple", agent: "claude", folder: "/t", description: "", descriptionVersion: 1, descriptionChange: null, lookChange: null, look: noLook, state: { kind: "ready" }, address: "t1", background: { kind: "notKnown" }, model: noModel, ...nothingSaid, turn: { kind: "none" }, oldTerminal: null, ...changes });
 const agent = (situation: Situation, changes: Partial<AgentRow> = {}): AgentRow => ({ key: "t1 1", address: "t1", createdAtMilliseconds: 1, title: "maple", details: [], situation, text: situation, message: null, elapsed: "12 min", isReachable: true, isRemote: false, isTask: false, ...changes });
 const said = (author: LastMessage["author"] = { kind: "self" }, atMilliseconds = now - 20 * minute): LastMessage => ({ author, atMilliseconds, text: "The page is ready." });
 const work = { kind: "known", total: 1, works: [{ kind: "command", name: "npm test", startedAtMilliseconds: now - 3 * minute }], keys: [] } as const;
@@ -112,7 +112,7 @@ test("the line above the field has the state in words, with the time apart", () 
   assert.deepEqual(stand({ unseenAnswer: { entry: "a", atMilliseconds: now } }), ["Stopped", "12 min ago", false, false]);
   assert.deepEqual(stand({ background: work }), ["In the background · npm test", "3 min", true, false]);
   assert.deepEqual(stand({ state: { kind: "off", reason: null } }, { agent: null }), ["maple is off.", null, false, true]);
-  const changing = { id: 1, to: { model: "moss-1", effort: "low" }, from: null, kind: "changing" } as const;
+  const changing = { id: 1, to: { model: "moss-1", effort: "low" }, from: null, by: null, kind: "changing" } as const;
   assert.equal(stand({ state: { kind: "off", reason: null }, model: { ...noModel, change: changing } }, { agent: null })[3], false);
 });
 

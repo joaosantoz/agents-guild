@@ -17,7 +17,7 @@ function authorName(author: ConversationAuthor): string {
   return author.kind === "user" ? "You" : "The app";
 }
 
-type Spoken = Exclude<ConversationEntry, { readonly kind: "step" | "ended" | "sent" }>;
+type Spoken = Exclude<ConversationEntry, { readonly kind: "step" | "ended" | "sent" | "answered" }>;
 
 function fromOf(entry: Spoken, botName: string): string {
   if (entry.kind === "room") return `Room ${entry.roomName}`;
@@ -30,7 +30,7 @@ function byOf(entry: Spoken): Said["by"] {
   return entry.kind === "typed" || (entry.kind === "message" && entry.author.kind === "user") ? "user" : "other";
 }
 
-function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" | "sent" }>, botName: string, now: number): Said | Between | null {
+function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" | "sent" | "answered" }>, botName: string, now: number): Said | Between | null {
   const { id, atMilliseconds } = entry;
   const common = { kind: "said", id, atMilliseconds, state: null, note: null, cut: null, isFromBot: false, message: null, quote: null, images: [] } as const;
   if (entry.kind === "ended") {
@@ -50,6 +50,7 @@ function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" | "sen
 export function shownOf(entries: readonly ConversationEntry[], botName: string, now: number): readonly Shown[] {
   const shown: Shown[] = [];
   for (const entry of entries) {
+    if (entry.kind === "answered") continue;
     if (entry.kind === "sent") {
       shown.push(sentOf(entry, now));
       continue;

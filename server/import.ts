@@ -1,6 +1,6 @@
-import { readFile, realpath, stat } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { readFile, stat } from "node:fs/promises";
 import { createInterface } from "node:readline";
+import { realPathOf, stateOfFolder } from "./adapters/files/folder-states.ts";
 import { configurationAt, defaultConfigurationPath, explainAndExit, type ReadConfiguration, StartError } from "./configuration.ts";
 import type { FileProblem } from "./core/team/file-readers.ts";
 import { largestTeamFile, readTeamFile } from "./core/team/team-file.ts";
@@ -32,27 +32,9 @@ async function bytesOf(path: string): Promise<Uint8Array> {
   return readFile(path);
 }
 
-// Of a folder that doesn't exist, the part that exists still has a real path.
-async function realPathOf(path: string): Promise<string> {
-  const real = await realpath(path).catch((error: unknown) => {
-    if (isMissing(error)) return null;
-    throw error;
-  });
-  return real ?? join(await realPathOf(dirname(path)), basename(path));
-}
-
-async function stateOf(path: string): Promise<FolderState> {
-  const state = await stat(path).catch((error: unknown) => {
-    if (isMissing(error)) return null;
-    throw error;
-  });
-  if (!state) return { realPath: await realPathOf(path), kind: "missing" };
-  return { realPath: await realPathOf(path), kind: state.isDirectory() ? "folder" : "notAFolder" };
-}
-
 async function foldersOf(file: ReadFile): Promise<ReadonlyMap<string, FolderState>> {
   const folders = new Map<string, FolderState>();
-  for (const { id, folder } of file.bots) folders.set(id, await stateOf(folder));
+  for (const { id, folder } of file.bots) folders.set(id, await stateOfFolder(folder));
   return folders;
 }
 

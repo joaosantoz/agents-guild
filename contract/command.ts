@@ -7,7 +7,7 @@ export const commandPath = "/command";
 
 export type CommandResultKind = "done" | "not finished" | "waiting" | "needs user";
 
-export type ResultAction = { readonly kind: "giveResult"; readonly card: string; readonly run: number; readonly result: CommandResultKind; readonly text: string; readonly worktree: string | null };
+export type ResultAction = { readonly kind: "giveResult"; readonly card: string; readonly run: number; readonly result: CommandResultKind; readonly text: string; readonly worktree: string | null; readonly waitsFor: string | null };
 
 export type StartAction = { readonly kind: "startCard"; readonly card: string; readonly version: number; readonly check: number | null };
 
@@ -15,7 +15,11 @@ export type StartBotAction = { readonly kind: "startBot"; readonly bot: string }
 
 export type StopAction = { readonly kind: "stopBot"; readonly bot: string; readonly reason: string };
 
-export type TeamAction = { readonly kind: "showTeam" } | { readonly kind: "describeBot"; readonly bot: string; readonly version: number; readonly description: string } | { readonly kind: "changeCategories"; readonly version: number; readonly change: CategoryChangeAction };
+export type ModelAction =
+  | { readonly kind: "showModels"; readonly bot: string }
+  | { readonly kind: "changeModel"; readonly bot: string; readonly model: string; readonly effort: string; readonly reason: string; readonly replacesUser: boolean };
+
+export type TeamAction = { readonly kind: "showTeam" } | { readonly kind: "describeBot"; readonly bot: string; readonly version: number; readonly description: string } | { readonly kind: "changeCategories"; readonly version: number; readonly change: CategoryChangeAction } | { readonly kind: "chooseLook"; readonly bot: string; readonly version: number; readonly class?: string; readonly color?: string };
 
 export type CategoryChangeAction =
   | { readonly kind: "move"; readonly bot: string; readonly category: string | null }
@@ -27,12 +31,14 @@ export type CommandAction =
   | { readonly kind: "bots" }
   | { readonly kind: "message"; readonly to: readonly string[]; readonly text: string }
   | { readonly kind: "list" }
+  | { readonly kind: "listOfUser"; readonly room: string | null }
   | { readonly kind: "cancel"; readonly message: number }
   | BoardAction
   | ResultAction
   | StartAction
   | StartBotAction
   | StopAction
+  | ModelAction
   | TeamAction
   | NoteAction
   | RoomAction
@@ -68,12 +74,17 @@ export type CommandAnswer =
   | { readonly kind: "bots"; readonly bots: readonly CommandBot[] }
   | { readonly kind: "saved"; readonly message: number; readonly deliveries: readonly CommandDelivery[] }
   | { readonly kind: "messages"; readonly messages: readonly CommandMessage[] }
+  | { readonly kind: "messagesOfUser"; readonly messages: readonly { readonly id: number; readonly text: string; readonly createdAtMilliseconds: number; readonly isInThread: boolean }[] }
   | { readonly kind: "cancelled"; readonly bots: readonly string[] }
   // `now` is what the server saw of the bot up to 20 s after it opened.
   | { readonly kind: "botStarted"; readonly bot: string; readonly now: "ready" | "waitsForUser" | "opening" | "off" | "notOpened" }
   // `isClosed` is false when the bot is off and its terminal didn't close yet.
   | { readonly kind: "botStopped"; readonly bot: string; readonly isClosed: boolean }
-  | { readonly kind: "team"; readonly categories: readonly string[]; readonly categoriesVersion: number; readonly bots: readonly { readonly name: string; readonly category: string | null; readonly description: string; readonly version: number; readonly isCaller: boolean }[] }
+  | { readonly kind: "models"; readonly text: string }
+  // Saved, and done later by the server. `isOn` is false when it waits for the start of the bot.
+  | { readonly kind: "modelAsked"; readonly bot: string; readonly model: string; readonly effort: string; readonly isOn: boolean }
+  | { readonly kind: "team"; readonly classes: readonly string[]; readonly colors: readonly string[]; readonly categories: readonly string[]; readonly categoriesVersion: number; readonly bots: readonly { readonly name: string; readonly category: string | null; readonly description: string; readonly version: number; readonly look: { readonly version: number; readonly class: string | null; readonly color: string | null }; readonly isCaller: boolean }[] }
+  | { readonly kind: "lookChosen"; readonly bot: string; readonly version: number }
   | { readonly kind: "categoriesChanged"; readonly version: number }
   | { readonly kind: "botDescribed"; readonly bot: string; readonly version: number }
   | { readonly kind: "refused"; readonly reason: string }

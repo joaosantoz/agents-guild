@@ -245,8 +245,8 @@ test("a result during the Check is refused, one that waited is dropped, and an a
   two.gives("done");
   two.give("not finished", "Later");
   two.write("update card_result set delivery = null where id = 2");
-  two.team().board.settleResult(1, { kind: "counted", answer: null }, () => ({ end: null, write: null, check: 1 }), 5);
-  two.team().board.settleResult(2, { kind: "counted", answer: null }, () => assert.fail("it decided"), 6);
+  two.team().board.settleResult(1, { kind: "counted", answer: null }, () => ({ end: null, write: null, check: 1 }), () => null, 5);
+  two.team().board.settleResult(2, { kind: "counted", answer: null }, () => assert.fail("it decided"), () => null, 6);
   assert.deepEqual([two.outcomes()[1], two.runState()], ["the Check of an earlier result decides", ["open"]]);
 });
 
@@ -316,7 +316,7 @@ test("a reminder that still waits is cancelled when the Check begins, and the ru
   const world = await checking(context);
   world.gives("done");
   world.write("insert into message (project, author, text, created_ms, run, run_part) values (1, 'app', 'x', 1, 1, 'reminder'); insert into delivery (message, project, bot) select max(id), 1, 1 from message");
-  world.team().board.settleResult(1, { kind: "counted", answer: null }, () => ({ end: null, write: null, check: 1 }), 5);
+  world.team().board.settleResult(1, { kind: "counted", answer: null }, () => ({ end: null, write: null, check: 1 }), () => null, 5);
   assert.deepEqual([world.states().at(-1), world.runState(), world.checkStates()], ["cancelled", ["open"], ["waiting"]]);
 });
 

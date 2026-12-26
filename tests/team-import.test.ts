@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { importedKinds } from "../server/core/ports/team-import.ts";
 import { readTeamFile } from "../server/core/team/team-file.ts";
-import { countsOfTeam, type FolderState, importedTeamOf, problemsHere, reportOf, requireSameCounts } from "../server/core/team/team-import.ts";
+import type { FolderState } from "../server/core/ports/folders.ts";
+import { countsOfTeam, importedTeamOf, problemsHere, reportOf, requireSameCounts } from "../server/core/team/team-import.ts";
 import { at, card, madeUpTeam, run } from "./made-up-team.ts";
 
 function fileOf(value: unknown) {

@@ -52,6 +52,8 @@ import { createUsageStore } from "./usage.ts";
 import { createSessionStore } from "./sessions.ts";
 import { cancelModelChanges, createModelStore } from "./models.ts";
 import { createStore } from "./store.ts";
+import { createQuestionAnswerStore } from "./question-answers.ts";
+import type { QuestionAnswerStore } from "../../core/ports/question-answers.ts";
 import { createTeamImport } from "./team-import.ts";
 import type { TeamImport } from "../../core/ports/team-import.ts";
 
@@ -68,6 +70,7 @@ export type OpenTeam = {
   readonly sessions: SessionStore;
   readonly background: BackgroundStore;
   readonly said: SaidStore;
+  readonly questionAnswers: QuestionAnswerStore;
   readonly queue: QueueStore;
   readonly board: BoardStore & ResultStore & CheckRunStore;
   readonly boardPage: BoardPageStore;
@@ -173,7 +176,7 @@ function startCopy(database: DatabaseSync, folder: string, nowMilliseconds: numb
     database.prepare("update delivery set state = 'cancelled', reason = 'restored from a copy, may have been sent', ended_ms = ? where state = 'waiting' or (ended_ms is null and message in (select id from message where run is not null))").run(nowMilliseconds);
     database.exec("update delivery set state = 'unconfirmed', reason = 'restored from a copy' where state = 'sending'");
     database.prepare("update session set ended_ms = ? where ended_ms is null").run(nowMilliseconds);
-    database.exec("delete from permission where name in ('start cards', 'start and stop bots', 'organize the team')");
+    database.exec("delete from permission where name in ('start cards', 'start and stop bots', 'organize the team', 'change models', 'record approvals')");
     database.prepare("update card_run set starter_told_ms = ? where started_by <> bot and starter_told_ms is null").run(nowMilliseconds);
     cancelModelChanges(database, nowMilliseconds);
     forgetSaid(database);
@@ -234,6 +237,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       sessions: createSessionStore(database, deliveries, rules),
       background: createBackgroundStore(database),
       said: createSaidStore(database),
+      questionAnswers: createQuestionAnswerStore(database),
       queue: { ...deliveries.queue, giveUpLostStarts: board.giveUpLostStarts },
       board,
       boardPage: createBoardPageStore(database),

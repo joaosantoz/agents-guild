@@ -53,7 +53,7 @@ export async function started(context: TestContext, cards = 1, { hidesOutput = f
   world.receives(1);
   await world.look(1);
 
-  const give = (kind: ResultRequest["kind"], text = "It works", { run = 1, card = run, bot = 1, worktree = null }: { readonly run?: number; readonly card?: number; readonly bot?: number; readonly worktree?: ResultRequest["worktree"] } = {}) => results().give(Number(world.rows(`select id from session where bot = ${bot} order by id desc limit 1`).flat()[0]), { card, run, kind, text, worktree });
+  const give = (kind: ResultRequest["kind"], text = "It works", { run = 1, card = run, bot = 1, worktree = null, waitsFor = null }: { readonly run?: number; readonly card?: number; readonly bot?: number; readonly worktree?: ResultRequest["worktree"]; readonly waitsFor?: number | null } = {}) => results().give(Number(world.rows(`select id from session where bot = ${bot} order by id desc limit 1`).flat()[0]), { card, run, kind, text, worktree, waitsFor });
   // The bot runs the command and Claude Code writes its output.
   const gives = (...words: Parameters<typeof give>) => {
     const given = give(...words);
