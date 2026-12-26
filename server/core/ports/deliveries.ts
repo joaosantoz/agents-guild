@@ -33,6 +33,7 @@ export const reasonTexts = {
   startTakenBack: "the bot that started the card lost the permission",
   sentAgain: "sent again by the user",
   gaveUp: "the user gave up",
+  botArchived: "the user archived the bot",
   botRemoved: "bot removed",
   botRemovedInDoubt: "bot removed, the message may have arrived",
   roomRemoved: "the room was removed",
@@ -194,6 +195,8 @@ export type DeliveryRules = QuoteRules & {
   readonly cancelledByAuthor: Decide;
   readonly cancelledByUser: Decide;
   readonly startTakenBack: Decide;
+  readonly botArchived: Decide;
+  readonly textOfArchived: (bot: string, messages: readonly number[]) => string;
   readonly botRemoved: Decide;
   readonly sendDoubted: Decide;
   readonly waitEnded: Decide;
@@ -317,7 +320,8 @@ export interface QueueStore {
   saveLongWaits(changes: LongWaitChanges, nowMilliseconds: number): void;
   listed(bot: number, most: number): readonly Listed[];
   waitingOf(message: number): readonly { readonly delivery: number; readonly bot: number; readonly name: string }[];
-  saveUserMessage(message: UserMessage, nowMilliseconds: number): { readonly kind: "saved"; readonly message: number } | { readonly kind: "botNotFound" | "quoteNotFound" | "requestReused" } | ImagesRefusal;
+  saveUserMessage(message: UserMessage, nowMilliseconds: number): { readonly kind: "saved"; readonly message: number } | { readonly kind: "botNotFound" | "botArchived" | "quoteNotFound" | "requestReused" } | ImagesRefusal;
+  isArchived(bot: number): boolean;
   paused(): Paused | null;
   pause(nowMilliseconds: number): void;
   endPause(nowMilliseconds: number): void;

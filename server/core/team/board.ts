@@ -18,7 +18,7 @@ const emojis = /\p{RGI_Emoji}/gv;
 
 export type TextProblem = { readonly kind: "textRefused"; readonly field: keyof CardTexts | "comment" | "reason" | "epicName" | "result" | "answer"; readonly problem: "empty" | "tooLong" | "invisibleCharacter" | "controlCharacter" };
 
-export type BotProblem = { readonly kind: "botNotFound" | "botBeingRemoved"; readonly bot: number };
+export type BotProblem = { readonly kind: "botNotFound" | "botBeingRemoved" | "botArchived"; readonly bot: number };
 
 export type CardRefusal =
   | TextProblem
@@ -84,7 +84,7 @@ export function problemWithBot(bot: number | null, { presenceOf }: Pick<BoardVie
   if (bot === null) return null;
   const presence = presenceOf(bot);
   if (presence === "present") return null;
-  return { kind: presence === "missing" ? "botNotFound" : "botBeingRemoved", bot };
+  return { kind: ({ missing: "botNotFound", beingRemoved: "botBeingRemoved", archived: "botArchived" } as const)[presence], bot };
 }
 
 const isManager = (caller: BoardCaller): boolean => caller.kind === "user" || caller.managesBoard;

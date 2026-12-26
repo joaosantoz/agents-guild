@@ -22,13 +22,15 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
   const write = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).run(...values);
   const roomOf = (id: number) => one("select id, project from room where id = ? and removed_ms is null and parent is null", id);
   const isNameTaken = (project: number, name: string, except: number) => exists("select 1 from room where project = ? and name = ? and id <> ? and removed_ms is null", project, name, except);
+  const isArchived = (bot: number) => exists("select 1 from bot where id = ? and archived_ms is not null", bot);
   const isBotOf = (project: number, bot: number) => exists("select 1 from bot where id = ? and project = ? and removed_ms is null and removing_ms is null", bot, project);
 
   function calledBy({ room, thread, first }: Place, text: string): CalledBots {
-    const { mentions, absent } = queue.callsOf(postOf(thread ?? room, text), thread === null ? first : null);
+    const { mentions, absent, archived } = queue.callsOf(postOf(thread ?? room, text), thread === null ? first : null);
     return {
       bots: mentions.filter(({ kind }) => kind === "call").map(({ bot }) => bot),
       absent: absent && { name: String(one("select name from bot where id = ?", absent.bot)?.["name"]), because: absent.because },
+      ...(archived?.length && { archived: archived.map((bot) => String(one("select name from bot where id = ?", bot)?.["name"])) }),
     };
   }
 
@@ -94,7 +96,7 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
 
   const membersWithState = (room: number): readonly MemberOfRoom[] =>
     database
-      .prepare("select bot.id, bot.name, bot.is_on from member join bot on bot.id = member.bot where member.room = ? order by member.position")
+      .prepare("select bot.id, bot.name, bot.is_on from member join bot on bot.id = member.bot where member.room = ? and bot.archived_ms is null order by member.position")
       .all(room)
       .map((row) => ({ bot: Number(row["id"]), name: String(row["name"]), isOn: row["is_on"] === 1 }));
 
@@ -122,6 +124,7 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
         if (!isValidRoomName(name)) return { kind: "invalidName" };
         if (isNameTaken(project, name, 0)) return { kind: "nameTaken" };
         if (!members.every((bot) => isBotOf(project, bot))) return { kind: "botNotFound" };
+        if (members.some(isArchived)) return { kind: "botArchived" };
         const id = Number(write("insert into room (project, name, created_ms) values (?, ?, ?)", project, name, nowMilliseconds).lastInsertRowid);
         new Set(members).forEach((bot) => join(id, bot));
         return { kind: "created", id };
@@ -154,6 +157,7 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
         const room = roomOf(id);
         if (!room) return "roomNotFound";
         if (!isBotOf(Number(room["project"]), bot)) return "botNotFound";
+        if (isArchived(bot)) return "botArchived";
         if (exists("select 1 from member where room = ? and bot = ?", id, bot)) return "alreadyMember";
         join(id, bot);
         write(
@@ -216,9 +220,9 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
         if (same && same["id"] !== after) return { kind: "alreadyThere", message: Number(same["id"]), createdAtMilliseconds: Number(same["created_ms"]), isInThread: same["room"] !== room };
         const turn = queue.turnOf(session);
         const thread = turn && !inRoom ? threadOfTurn(turn.delivery, room) : null;
-        const { message, mentions } = queue.post({ room: thread ?? room, author: { kind: "bot", bot }, text, depth: rules.depthInTurn(turn) }, nowMilliseconds);
+        const { message, mentions, archived = [] } = queue.post({ room: thread ?? room, author: { kind: "bot", bot }, text, depth: rules.depthInTurn(turn) }, nowMilliseconds);
         const callsUser = userCalls.save(bot, text, { message, turn: turn?.delivery ?? null }, nowMilliseconds);
-        return { kind: "saved", message, members: membersWithState(room), mentions, callsUser, isTurnKnown: rules.isChainKnown(turn), isInThread: thread !== null };
+        return { kind: "saved", message, members: membersWithState(room), mentions, callsUser, isTurnKnown: rules.isChainKnown(turn), isInThread: thread !== null, archived: archived.map((other) => String(one("select name from bot where id = ?", other)?.["name"])) };
       }),
 
     callAgain: (delivery, nowMilliseconds) =>
@@ -226,6 +230,7 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
         const row = one("select delivery.*, member.bot as member from delivery left join member on member.room = delivery.room and member.bot = delivery.bot where delivery.id = ? and delivery.room is not null", delivery);
         if (!row) return { kind: "notFound" };
         if (row["member"] === null) return { kind: "notMember" };
+        if (isArchived(Number(row["bot"]))) return { kind: "botArchived" };
         const [room, bot] = [Number(row["room"]), Number(row["bot"])];
         const refusal = rules.refusalOfCallAgain({
           state: row["state"] as DeliveryState,
@@ -245,6 +250,7 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
         if (!row || row["kind"] === "name") return { kind: "notFound" };
         if (row["kind"] === "call") return { kind: "alreadyCalled" };
         if (row["member"] === null) return { kind: "notMember" };
+        if (isArchived(bot)) return { kind: "botArchived" };
         write("update mention set kind = 'call', waits = 1, made_ms = ? where message = ? and bot = ?", nowMilliseconds, message, bot);
         return queue.deliver(Number(row["room"]), bot);
       }),

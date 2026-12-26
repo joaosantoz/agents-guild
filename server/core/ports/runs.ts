@@ -17,6 +17,7 @@ export const runReasons = {
   startTakenBack: "the bot that started it lost the permission to start cards",
   startNotAllowed: "the bot could no longer start it when the other cards were done",
   waitNotSaved: "it couldn't wait for another card",
+  botArchived: "the user archived the bot",
   notStarted: "the app couldn't start it when the other cards were done",
 } as const;
 
@@ -29,6 +30,7 @@ export type RunEnd =
 export const runStoppedByUser: RunEnd = { state: "interrupted", reason: reasonTexts.stoppedByUser, by: "user" };
 export const runStartTakenBack: RunEnd = { state: "cancelled", reason: runReasons.startTakenBack, by: "app" };
 
+export const runBotArchived: RunEnd = { state: "cancelled", reason: runReasons.botArchived, by: "user" };
 export const runCancelledByUser: RunEnd = { state: "cancelled", reason: runReasons.cancelledByUser, by: "user" };
 
 // A run that waits for other cards. With nothing missing it goes, or it ends if it can't start anymore.

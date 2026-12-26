@@ -583,6 +583,25 @@ With 20 files of 50 MB, already in the memory of the computer, the list took 13 
 
 A conversation of 250,000 tokens, stopped for 5 days, opened without a question in the tests with a made-up service. Claude Code 2.1.358 has a question about going on from a summary, and what makes it appear isn't known. Its messages wait [while that menu is open](#a-menu-when-a-conversation-opens-again).
 
+### An archived bot
+
+The user archives a bot that the team doesn't need now, and brings it back later. Only the page does it, with `POST /api/team/bots/ID/archive` and `.../bring-back`. No command of `guild` and no permission of a bot does.
+
+An archived bot is a bot that is off with an hour in `bot.archived_ms`. The database refuses one that is on or pinned. Its folder, conversation, messages, cards, permissions, category, rooms and lead aren't touched, its name and folder stay taken, and a restored copy keeps who was archived. After it comes back, the bot is off and has all this again, except its pin.
+
+The server archives only a bot that is off and has nothing halfway: a terminal that closes, a message that is being sent, a turn that is still read or a model that is being changed. The page turns the bot off first. One transaction in `adapters/sqlite/archives.ts` then does the rest, so a server that stops in the middle leaves the bot as it was:
+
+- Its open runs end as with `Cancel`, also the ones that wait for other cards. The cards stay in their columns, with the bot.
+- Its reminders are cancelled, and so are the messages of the app and of other bots that wait for it. The author of a message gets the usual notice. A bot that called it in a room gets one message with the numbers of its calls.
+- The messages of the user wait, and go when the user turns the bot on after it comes back. In a room where the user and a bot called it, the turn that waited ends and a new one has only the calls of the user.
+- A message in doubt stays in doubt, because the agent may have it. It can't be sent again while the bot is archived.
+
+`GET /api/team/bots/ID/waiting` has what the page says before the user confirms: the cards that aren't done and which of them have an open run, the messages of the user and the other ones, the open questions and the reminders. The answer to `archive` has the same list, read in the transaction. A second click gets `ended: null` and changes nothing.
+
+While the bot is archived, whoever writes to it, starts it, gives it a card, adds it to a room or pins it gets `bot_archived`, or the same reason in the terminal. It can't be chosen as a lead. A call by its name in a room calls nobody and says so, and `@everyone` leaves it out. The app writes no notice to it. A card that it had started goes on, and if the card ends meanwhile, the bot isn't told when it comes back.
+
+The bots that it leads answer to the user meanwhile. `bot.lead` doesn't change, and the server gives no lead while that bot is archived, so it is their lead again when it comes back. If the user chose another one, that choice stays.
+
 ### Model of a bot
 
 The user chooses the model and the effort of one bot, and the server closes its Claude Code and opens it again in the same conversation with `--model` and `--effort`. Nothing is typed in the terminal, because `/model` changes the default model of the whole computer. No settings file is written. The two options go after the command of the configuration, and with Claude Code 2.1.358 the last one wins. After a choice, every opening of the bot has both, because Claude Code doesn't always keep the model of a conversation and never keeps the effort. Without a choice, the app adds nothing.
@@ -2461,6 +2480,7 @@ erDiagram
     text color "chosen by the user, null without a choice"
     int look_version "changes with the class or the color"
     int pinned_ms "null when the user didn't pin it"
+    int archived_ms "null when the user didn't archive it"
   }
   SESSION {
     int id PK
@@ -2933,7 +2953,7 @@ The database refuses these errors itself: a message without an author, a message
 
 The class and the color of a bot only help the user to recognize it. The user chooses them when the bot is created or with `POST /api/team/bots/ID/look`, and a bot with the permission [chooses them too](#a-bot-that-organizes-the-team). Only `guild team` names them to a bot, and no message does. Both lists are in `contract/team.ts`, and the server refuses a name outside them. The database checks only the length, so a new class needs no migration. A saved name that this version doesn't know stays in the database, and the page receives null, the same as without a choice. Each request has the version of the look that the page showed. If it is an old one, the server refuses with `look_changed`, so a request that arrives late never replaces a newer choice.
 
-The user pins up to three bots of each project at the top of the list, with `POST /api/team/bots/ID/pin` and `.../unpin`. The state of a pinned bot has `pinnedAtMilliseconds`, and the page puts them in this order, those of every project together. A pinned bot is not in its group of the list, and it moves only when the new state arrives. The limit is read in the transaction that writes, so two tabs never pin a fourth: the second one gets `too_many_pinned`. The same request twice changes nothing. A bot that is removed loses its pin. No command of `guild` pins a bot or names the pinned ones.
+The user pins up to three bots of each project at the top of the list, with `POST /api/team/bots/ID/pin` and `.../unpin`. The state of a pinned bot has `pinnedAtMilliseconds`, and the page puts them in this order, those of every project together. A pinned bot is not in its group of the list, and it moves only when the new state arrives. The limit is read in the transaction that writes, so two tabs never pin a fourth: the second one gets `too_many_pinned`. The same request twice changes nothing. A bot that is removed or [archived](#an-archived-bot) loses its pin. No command of `guild` pins a bot or names the pinned ones.
 
 A category groups the bots of a project in the list, and does nothing else. It gives no permission, no message or room names it to a bot, and only `guild team` shows it. A bot with the permission [organizes them](#a-bot-that-organizes-the-team). The other requests are only of the page: `POST /api/team/projects/ID/categories` creates one, `.../categories/order` puts them in order, `POST /api/team/categories/ID/rename` and `.../remove` change one, and `POST /api/team/bots/ID/category` chooses the one of a bot, or none. A bot has at most one, always of its own project, and the database refuses another. Removing a category keeps its bots, without one. Two names of a project are the same if they differ only in capitals or in the spaces at the ends.
 

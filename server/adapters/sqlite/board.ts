@@ -154,9 +154,10 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
   }
 
   const presenceIn = (project: number) => (bot: number): BotPresence => {
-    const row = one("select removing_ms from bot where id = ? and project = ? and removed_ms is null", bot, project);
+    const row = one("select removing_ms, archived_ms from bot where id = ? and project = ? and removed_ms is null", bot, project);
     if (!row) return "missing";
-    return row["removing_ms"] === null ? "present" : "beingRemoved";
+    if (row["removing_ms"] !== null) return "beingRemoved";
+    return row["archived_ms"] === null ? "present" : "archived";
   };
 
   const columnOf = (project: number): CardView["column"] => (place) =>

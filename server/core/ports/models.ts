@@ -46,7 +46,7 @@ export type BotModelChange = { readonly session: number; readonly name: string; 
 
 export type BotModelRefusal =
   | { readonly kind: "callerNotFound" }
-  | { readonly kind: "mayNotChange" | "notFound" | "itself" | "beingRemoved" | "modelChanging" | "userWaits" | "chosenByUser" }
+  | { readonly kind: "mayNotChange" | "notFound" | "itself" | "beingRemoved" | "botArchived" | "modelChanging" | "userWaits" | "chosenByUser" }
   | { readonly kind: "anotherWaits"; readonly name: string }
   | { readonly kind: "undoneByUser" | "limitOfBot" | "limitOfAuthor"; readonly untilMilliseconds: number };
 

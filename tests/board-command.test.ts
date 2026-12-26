@@ -98,6 +98,8 @@ test("a bot that isn't there and a text that isn't valid are refused, and nothin
   await create(cod);
   writeIn(path, "update bot set removing_ms = 5 where id = 2");
   assert.equal(await refused(cod, ["assign", "2", "--version", "1", "--bot", "bay"]), "The bot bay is being removed. Nothing was saved.");
+  writeIn(path, "update bot set removing_ms = null, is_on = 0, archived_ms = 5 where id = 2");
+  assert.equal(await refused(cod, ["assign", "2", "--version", "1", "--bot", "bay"]), "The bot bay is archived. Only the user can bring it back. Nothing was saved.");
   store.removeBot(2, 5);
   assert.equal(await refused(cod, ["assign", "2", "--version", "1", "--bot", "bay"]), "There is no bot bay in this project. Nothing was saved.");
   assert.equal(await refused(ant, ["create", "--title", ""]), "The title is empty. Nothing was saved.");

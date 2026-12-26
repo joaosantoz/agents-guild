@@ -70,7 +70,7 @@ export type Caller = { readonly kind: "user" } | { readonly kind: "bot"; readonl
 
 export type BoardCaller = { readonly kind: "user" } | { readonly kind: "bot"; readonly bot: number; readonly managesBoard: boolean };
 
-export type BotPresence = "present" | "beingRemoved" | "missing";
+export type BotPresence = "present" | "beingRemoved" | "archived" | "missing";
 
 export type BoardView = {
   readonly caller: BoardCaller;

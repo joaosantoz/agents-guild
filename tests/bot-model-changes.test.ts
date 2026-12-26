@@ -61,6 +61,7 @@ test("each refusal changes nothing", async (context) => {
     ["callerNotFound", "update bot set removing_ms = 1 where id = 2", "update bot set removing_ms = null where id = 2"],
     ["notFound", "update bot set project = 2 where id = 1", "update bot set project = 1 where id = 1"],
     ["beingRemoved", "update bot set removing_ms = 1 where id = 1", "update bot set removing_ms = null where id = 1"],
+    ["botArchived", "update bot set is_on = 0, archived_ms = 1 where id = 1", "update bot set archived_ms = null, is_on = 1 where id = 1"],
     ["notSupported", "update bot set agent = 'droid' where id = 1", "update bot set agent = 'claude' where id = 1"],
   ];
   for (const [kind, before, after] of saved) {

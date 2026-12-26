@@ -26,7 +26,7 @@ export type TeamQueueOptions = {
   readonly sight: SightOptions;
   readonly sessions: Pick<SessionStore, "bots" | "bot" | "saveBox">;
   readonly keyHours: Pick<KeyHours, "typed" | "save">;
-  readonly queue: Pick<QueueStore, "atLimit" | "busy" | "limits" | "botOf" | "canGoOn" | "line" | "listed" | "waitingOf" | "paused" | "pause" | "endPause" | "change" | "saveUserMessage" | "emptyBox" | "openOf" | "goOn" | "releasePair">;
+  readonly queue: Pick<QueueStore, "atLimit" | "busy" | "limits" | "botOf" | "canGoOn" | "line" | "listed" | "waitingOf" | "isArchived" | "paused" | "pause" | "endPause" | "change" | "saveUserMessage" | "emptyBox" | "openOf" | "goOn" | "releasePair">;
   readonly delivering: Delivering;
   readonly terminals: () => readonly Terminal[];
   readonly release: (address: string, createdAtMilliseconds: number) => void;
@@ -69,7 +69,7 @@ export type OpenDelivery = {
 
 export type HeldBox = { readonly because: Held; readonly address: string; readonly createdAtMilliseconds: number; readonly seen: string };
 export type BotQueue = { readonly bot: number; readonly waiting: number; readonly deliveries: readonly OpenDelivery[]; readonly box: HeldBox | null; readonly stoppedByFailures: { readonly lastFailureAtMilliseconds: number } | null; readonly laterLimit?: LimitOfDelivery };
-export type SentAgain = "called" | "joinedWaitingCall" | "notMember" | "arrived" | "notInDoubt" | "unreadable";
+export type SentAgain = "called" | "joinedWaitingCall" | "notMember" | "botArchived" | "arrived" | "notInDoubt" | "unreadable";
 export type Written = ReturnType<QueueStore["saveUserMessage"]> | { readonly kind: "invalidText"; readonly problem: string };
 
 export type TeamQueue = {
@@ -286,6 +286,7 @@ export function createTeamQueue({ sight, sessions, keyHours, queue, delivering, 
     if (bot === null || !delivery) return "notInDoubt";
     const search = await delivering.searchAgain(bot, delivery).catch(() => "unreadable" as const);
     if (search === "arrived" || search === "unreadable") return search;
+    if (queue.isArchived(bot)) return "botArchived";
     const change = apply(id, { kind: "sentAgain", isKnown: search === "known" && queue.canGoOn(id) });
     return change?.triesAgain ? "called" : (change?.resent?.kind ?? "notInDoubt");
   }

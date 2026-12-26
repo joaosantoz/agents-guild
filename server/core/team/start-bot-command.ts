@@ -32,6 +32,7 @@ const fixed = (name: string): Readonly<Record<Told, string>> => ({
   notFound: `There is no other bot ${name} in this project.`,
   itself: "A bot can't start itself.",
   beingRemoved: `${name} is being removed.`,
+  botArchived: `${name} is archived. Only the user can bring it back.`,
   alreadyOn: `${name} is already on.`,
   neverOn: `${name} was never on. The first time, only the user can turn it on.`,
   offByUser: `The user turned ${name} off. ${byUser}`,

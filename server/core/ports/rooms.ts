@@ -4,7 +4,8 @@ import type { UserRules } from "./inbox.ts";
 import type { Author, Decide, DeliveryRules, DeliveryState, Reason } from "./deliveries.ts";
 import type { RunRules } from "./runs.ts";
 
-export type Member = { readonly bot: number; readonly name: string };
+// An archived bot stays in its rooms, and isn't called there.
+export type Member = { readonly bot: number; readonly name: string; readonly isArchived?: true };
 
 export type MemberOfRoom = Member & { readonly isOn: boolean };
 
@@ -12,11 +13,13 @@ export type OwnRoom = { readonly name: string; readonly members: readonly Member
 
 export type Mention = { readonly bot: number; readonly kind: "call" | "over the limit" | "name" };
 
-export type LastWriter = { readonly bot: number; readonly absence: "left" | "removed" | null };
+export type LastWriter = { readonly bot: number; readonly absence: "left" | "removed" | "archived" | null };
 
 export type RoomCalls = {
   readonly mentions: readonly Mention[];
-  readonly absent: { readonly bot: number; readonly because: "left" | "removed" } | null;
+  readonly absent: { readonly bot: number; readonly because: "left" | "removed" | "archived" } | null;
+  // Called by name, and archived.
+  readonly archived?: readonly number[];
 };
 
 export type NewRoomMessage = {
@@ -91,7 +94,8 @@ export type PostedMessage = { readonly message: number } & RoomCalls;
 
 export type CalledBots = {
   readonly bots: readonly number[];
-  readonly absent: { readonly name: string; readonly because: "left" | "removed" } | null;
+  readonly absent: { readonly name: string; readonly because: "left" | "removed" | "archived" } | null;
+  readonly archived?: readonly string[];
 };
 
 export type NewUserMessage = NewImages & {
@@ -124,7 +128,7 @@ export type NewBotWriting = {
 };
 
 export type SavedBotWriting =
-  | { readonly kind: "saved"; readonly message: number; readonly members: readonly MemberOfRoom[]; readonly mentions: readonly Mention[]; readonly callsUser: boolean; readonly isTurnKnown: boolean; readonly isInThread: boolean }
+  | { readonly kind: "saved"; readonly message: number; readonly members: readonly MemberOfRoom[]; readonly mentions: readonly Mention[]; readonly callsUser: boolean; readonly isTurnKnown: boolean; readonly isInThread: boolean; readonly archived: readonly string[] }
   | { readonly kind: "alreadyThere"; readonly message: number; readonly createdAtMilliseconds: number; readonly isInThread: boolean }
   | { readonly kind: "sessionEnded" | "notMember" };
 
@@ -132,10 +136,10 @@ export type NewCall = { readonly kind: "called" | "joinedWaitingCall"; readonly 
 
 export interface RoomStore {
   rooms(project: number): readonly Room[];
-  createRoom(room: { readonly project: number; readonly name: string; readonly members: readonly number[] }, nowMilliseconds: number): { readonly kind: "created"; readonly id: number } | { readonly kind: "projectNotFound" | "invalidName" | "nameTaken" | "botNotFound" };
+  createRoom(room: { readonly project: number; readonly name: string; readonly members: readonly number[] }, nowMilliseconds: number): { readonly kind: "created"; readonly id: number } | { readonly kind: "projectNotFound" | "invalidName" | "nameTaken" | "botNotFound" | "botArchived" };
   renameRoom(room: number, name: string): "renamed" | "invalidName" | "nameTaken" | "notFound";
   removeRoom(room: number, nowMilliseconds: number): "removed" | "notFound";
-  addMember(room: number, bot: number): "added" | "alreadyMember" | "roomNotFound" | "botNotFound";
+  addMember(room: number, bot: number): "added" | "alreadyMember" | "roomNotFound" | "botNotFound" | "botArchived";
   removeMember(room: number, bot: number, nowMilliseconds: number): "removed" | "notFound";
   callsIn(room: number, text: string): CalledBots | null;
   saveMessage(message: NewUserMessage, nowMilliseconds: number): SavedUserMessage;
@@ -143,6 +147,6 @@ export interface RoomStore {
   saveInThread(message: NewThreadMessage, nowMilliseconds: number): SavedThreadMessage;
   roomsOf(session: number): readonly OwnRoom[] | null;
   writeAsBot(writing: NewBotWriting, nowMilliseconds: number): SavedBotWriting;
-  callAgain(delivery: number, nowMilliseconds: number): NewCall | { readonly kind: CallAgainRefusal | "notMember" | "notFound" };
-  callOverLimit(message: number, bot: number, nowMilliseconds: number): NewCall | { readonly kind: "alreadyCalled" | "notMember" | "notFound" };
+  callAgain(delivery: number, nowMilliseconds: number): NewCall | { readonly kind: CallAgainRefusal | "notMember" | "notFound" | "botArchived" };
+  callOverLimit(message: number, bot: number, nowMilliseconds: number): NewCall | { readonly kind: "alreadyCalled" | "notMember" | "notFound" | "botArchived" };
 }

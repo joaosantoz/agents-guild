@@ -52,7 +52,7 @@ export function createInboxStore(database: DatabaseSync, longestWaitMilliseconds
         ...cardMessageOf(row),
         endedAtMilliseconds: Number(row["ended_ms"]),
       })),
-      off: all("select id, off_reason, off_by, off_at_limit, off_at_choice, off_without_choice, coalesce((select created_ms from bot_order where bot_order.id = bot.off_by), (select max(ended_ms) from session where session.bot = bot.id), created_ms) as since from bot where (off_reason is not null or off_by is not null) and is_on = 0 and removed_ms is null and removing_ms is null order by id")
+      off: all("select id, off_reason, off_by, off_at_limit, off_at_choice, off_without_choice, coalesce((select created_ms from bot_order where bot_order.id = bot.off_by), (select max(ended_ms) from session where session.bot = bot.id), created_ms) as since from bot where archived_ms is null and (off_reason is not null or off_by is not null) and is_on = 0 and removed_ms is null and removing_ms is null order by id")
         .map((row) => ({ bot: Number(row["id"]), reason: offReasonOf(row) ?? "opened too often", ...(row["off_by"] !== null && { waiting: waitingFor(Number(row["id"])) }), sinceMilliseconds: Number(row["since"]) })),
       pairs: all("select first_bot, second_bot, held_ms from pair_hold join bot as first on first.id = first_bot join bot as second on second.id = second_bot where released_ms is null and first.removed_ms is null and second.removed_ms is null order by pair_hold.id")
         .map((row) => ({ bot: Number(row["first_bot"]), other: Number(row["second_bot"]), sinceMilliseconds: Number(row["held_ms"]) })),
@@ -95,13 +95,14 @@ export function createInboxStore(database: DatabaseSync, longestWaitMilliseconds
 
     repeat: (delivery, nowMilliseconds) =>
       inTransaction(database, () => {
-        const row = one("select delivery.*, message.run, bot.removed_ms, bot.removing_ms from delivery join message on message.id = delivery.message join bot on bot.id = delivery.bot where delivery.id = ?", delivery);
+        const row = one("select delivery.*, message.run, bot.removed_ms, bot.removing_ms, bot.archived_ms from delivery join message on message.id = delivery.message join bot on bot.id = delivery.bot where delivery.id = ?", delivery);
         if (!row) return { kind: "notFound" };
         if (row["room"] !== null) return { kind: "inRoom" };
         if (row["run"] !== null) return { kind: "ofRun" };
         if (!hasFailed(row)) return { kind: "notEnded" };
         if (row["repeated_as"] !== null) return { kind: "sent", message: Number(row["repeated_as"]) };
         if (row["removed_ms"] !== null || row["removing_ms"] !== null) return { kind: "botRemoved" };
+        if (row["archived_ms"] !== null) return { kind: "botArchived" };
         const message = Number(run("insert into message (project, author, author_bot, text, quoted, depth, reminder, created_ms) select project, author, author_bot, text, quoted, depth, reminder, ? from message where id = ?", nowMilliseconds, Number(row["message"])).lastInsertRowid);
         run("insert into message_image (message, position, image) select ?, position, image from message_image where message = ?", message, Number(row["message"]));
         run("insert into delivery (message, project, bot) values (?, ?, ?)", message, Number(row["project"]), Number(row["bot"]));

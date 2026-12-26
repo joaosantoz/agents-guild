@@ -227,6 +227,7 @@ export function createBoardCommand(store: Pick<BoardStore, "placeOf" | "cards" |
       if (refusal.kind === "textRefused") return reasonOfText(refusal);
       if (refusal.kind === "botNotFound") return "This bot isn't in the project.";
       if (refusal.kind === "botBeingRemoved") return `The bot ${nameOf(refusal.bot)} is being removed.`;
+      if (refusal.kind === "botArchived") return `The bot ${nameOf(refusal.bot)} is archived. Only the user can bring it back.`;
       if (refusal.kind === "overFixedCard") return `The user fixed ${keyOf(refusal.number)} in its place, so a bot can't put a card above it.`;
       if (refusal.kind === "notInColumn") return `${keyOf(refusal.number)} isn't in that column.`;
       return reasons[refusal.kind];

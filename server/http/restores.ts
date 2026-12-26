@@ -1,3 +1,4 @@
+import { botArchived } from "./team.ts";
 import type { RestoredMessagesAnswer } from "../../contract/restores.ts";
 import type { TeamRestores } from "../core/team/restores.ts";
 import { failure } from "./answers.ts";
@@ -9,6 +10,7 @@ const warningNotShown = failure(400, "warning_not_shown", "The message may have 
 const sendAnswers: Readonly<Record<ReturnType<TeamRestores["send"]>, Answer>> = {
   sent: { status: 204 },
   notFound: failure(404, "message_not_found", "This message wasn't cancelled by a restored copy."),
+  botArchived,
   botRemoved: failure(409, "bot_removed", "This bot was removed, so the message can't be sent again."),
   notInRoom: failure(409, "not_in_room", "The bot isn't in this room anymore, or the room was removed."),
   anotherCallOpen: failure(409, "another_call_open", "Another call to this bot is open in the room. Try again when it ends."),

@@ -216,6 +216,8 @@ test("a bot that the server turned off is a trouble, and one that the user turne
   world.write("update bot set is_on = 0, off_reason = 'terminal closed' where id = 1");
   world.write("update bot set is_on = 0 where id = 2");
   assert.deepEqual(world.troubles().off.map(({ bot: id, reason }) => [id, reason]), [[1, "terminal closed"]]);
+  world.write("update bot set is_on = 0, pinned_ms = null, archived_ms = 5 where id = 1");
+  assert.deepEqual(world.troubles().off, []);
 });
 
 test("a stop leaves for good when the user says that the box is empty, or when the session ends", async (context) => {

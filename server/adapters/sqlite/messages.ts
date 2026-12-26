@@ -25,10 +25,15 @@ export function createMessages(database: DatabaseSync, { changeAll, rooms }: Del
         const author = authorOf(session);
         if (!author) return { kind: "sessionEnded" };
         const names = [...new Set(to.map(normalName))];
-        const find = database.prepare("select id from bot where project = ? and name = ? and removed_ms is null");
-        const receivers = names.map((name) => ({ name, id: find.get(author.project, name)?.["id"] }));
+        const find = database.prepare("select id, archived_ms from bot where project = ? and name = ? and removed_ms is null");
+        const receivers = names.map((name) => {
+          const row = find.get(author.project, name);
+          return { name, id: row?.["id"], isArchived: typeof row?.["archived_ms"] === "number" };
+        });
         const missing = receivers.find(({ id }) => id === undefined);
         if (missing) return { kind: "botNotFound", name: missing.name };
+        const archived = receivers.find(({ isArchived }) => isArchived);
+        if (archived) return { kind: "botArchived", name: archived.name };
         if (receivers.some(({ id }) => id === author.bot)) return { kind: "itself" };
         const message = Number(database.prepare("insert into message (project, author, author_bot, text, created_ms, depth) values (?, 'bot', ?, ?, ?, ?)").run(author.project, author.bot, text, nowMilliseconds, rules.rooms.depthInTurn(rooms.turnOf(session))).lastInsertRowid);
         const deliver = database.prepare("insert into delivery (message, project, bot) values (?, ?, ?)");
