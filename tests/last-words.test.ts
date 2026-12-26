@@ -44,7 +44,7 @@ test("a very long text keeps its start, whole characters only", () => {
   assert.ok(half.kind === "written" && half.isCut && half.text.isWellFormed());
 });
 
-const run = { run: 1, key: "ONE-1", bot: 1, session: 1, delivery: 1, sentAtMilliseconds: 1, endedAtMilliseconds: 2, stopAskedAtMilliseconds: null, wasReminded: true, allowsWorktree: false, agent: "claude", folder: "/fake", conversation: null, mark: "m2", marksOfOthers: [] };
+const silentRun = { run: 1, key: "ONE-1", bot: 1, session: 1, delivery: 1, startedAtMilliseconds: 1, endedAtMilliseconds: 2, stopAskedAtMilliseconds: null, wasReminded: true, allowsWorktree: false, agent: "claude", folder: "/fake", conversation: null, mark: "m2", marksOfOthers: [] };
 
 test("a message that isn't found, an agent without conversations and a reading that never ends give no words", async () => {
   const limits: (() => void)[] = [];
@@ -59,8 +59,8 @@ test("a message that isn't found, an agent without conversations and a reading t
       onError: () => assert.fail(),
     });
   const missing = reader(async () => null);
-  assert.deepEqual([await missing(run), await missing({ ...run, agent: "other" })], [{ kind: "notReadable" }, { kind: "notReadable" }]);
-  const asked = reader(() => new Promise<never>(() => undefined))(run);
+  assert.deepEqual([await missing(silentRun), await missing({ ...silentRun, agent: "other" })], [{ kind: "notReadable" }, { kind: "notReadable" }]);
+  const asked = reader(() => new Promise<never>(() => undefined))(silentRun);
   limits.forEach((giveUp) => giveUp());
   assert.deepEqual(await asked, { kind: "notReadable" });
 });

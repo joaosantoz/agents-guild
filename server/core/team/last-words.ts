@@ -30,10 +30,10 @@ export type LastWordsOptions = {
 // The user is asked also when the conversation can't be read, or when it takes too long.
 export function createLastWords({ programs, now, after, onError }: LastWordsOptions): (run: SilentRun) => Promise<LastWords> {
   async function read(run: SilentRun): Promise<LastWords> {
-    const { agent, folder, conversation, mark, delivery, bot, sentAtMilliseconds } = run;
+    const { agent, folder, conversation, mark, delivery, bot, startedAtMilliseconds } = run;
     const conversations = programs.get(agent)?.conversations;
     if (!conversations) return notReadable;
-    const turn = await createTurnReader(now).read({ delivery, bot, mark, folder, conversations, find: () => conversations.find(folder, mark, sentAtMilliseconds, conversation) });
+    const turn = await createTurnReader(now).read({ delivery, bot, mark, folder, conversations, find: () => conversations.find(folder, mark, startedAtMilliseconds, conversation) });
     return turn ? lastWordsIn(turn.entries, run) : notReadable;
   }
 

@@ -2,13 +2,14 @@ import { everything, type Filter } from "../../contract/board-filter.ts";
 import type { BoardListAnswer, CardAnswer, CardChangeView, CardDetailsView, CardLabel, CardLineView, ChangeWaitRequest, ConfirmDoneRequest, WaitedCardView } from "../../contract/board.ts";
 import type { CheckAnswer, RemoveCheckRequest, RunCheckRequest, SaveCheckRequest, StopCheckRequest } from "../../contract/checks.ts";
 import type { AnswerRunRequest, CancelRunRequest, StartCardRequest } from "../../contract/work.ts";
+import { alreadyAnswered, isClosedQuestion } from "./already-answered.ts";
 import { type CheckReading, nextCheck } from "./check-text.ts";
 import { changesOf, type Draft, draftOf, type Field, type Fields, followed, seen, taken, touched, written } from "./draft.ts";
 import { isFiltering } from "./filter.ts";
 import { type Move, movedIn } from "./moves.ts";
 import type { BoardRequests, Sent } from "./requests.ts";
 import type { CardText, NewCardText } from "../kept-texts.ts";
-import { afterTime, createSaving, isBeingSaved, type Saving, type SavingStep } from "../saving.ts";
+import { afterTime, createSaving, isBeingSaved, lostText, type Saving, type SavingStep } from "../saving.ts";
 import { waitRefusal } from "./wait-list.ts";
 import { canCancel, questionOf, type Step } from "./work.ts";
 
@@ -609,6 +610,19 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
         },
         // The section says why it can't be sent now, beside the button.
         (sent) => (sent.kind === "done" ? { answer: nothingWritten.answer, sentToBot: null } : { problem: sent.kind === "refused" && sent.code === "result_waits" ? "" : problemOf(sent, changedSince) }),
+      );
+    },
+
+    // What the user was writing in the field stays there.
+    alreadyAnswered: (): Promise<void> => {
+      const question = questionOf(opened.value?.work ?? null);
+      if (!question || question.hasNewerResult) return Promise.resolve();
+      return send(
+        (ofProject, { number }) => requests.act(ofProject, number, "answer", alreadyAnswered(question.run, question.question, newIdentifier)),
+        (sent) => {
+          if (sent.kind === "noAnswer") return { problem: lostText };
+          return { problem: sent.kind === "refused" && (sent.code === "result_waits" || isClosedQuestion(sent.code)) ? "" : problemOf(sent, changedSince) };
+        },
       );
     },
 

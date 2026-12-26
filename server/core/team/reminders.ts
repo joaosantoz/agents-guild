@@ -15,16 +15,16 @@ export const graceForReminders = 30_000;
 
 type Seen = { readonly isSameSession: boolean; readonly still: Stillness; readonly view: BackgroundView; readonly awakeSince: number; readonly now: number };
 
-// A work that a later turn of the same wait started counts too, but the limit is always the one of the end of the message.
-export function worksOfRun({ sentAtMilliseconds }: Pick<SilentRun, "sentAtMilliseconds">, view: BackgroundView) {
-  return view.kind === "known" ? view.works.filter(({ startedAtMilliseconds }) => startedAtMilliseconds >= sentAtMilliseconds) : [];
+// Every work that began in the run counts, also before its last message, such as a reminder, went out. The limit is always the one of the end of that message.
+export function worksOfRun({ startedAtMilliseconds: runStart }: Pick<SilentRun, "startedAtMilliseconds">, view: BackgroundView) {
+  return view.kind === "known" ? view.works.filter(({ startedAtMilliseconds }) => startedAtMilliseconds >= runStart) : [];
 }
 
 // The view leaves out the newest works when there are many, so one of them may be of this run.
-const mayStillWork = (run: Pick<SilentRun, "sentAtMilliseconds">, view: BackgroundView): boolean => worksOfRun(run, view).length > 0 || (view.kind === "known" && view.total > view.works.length);
+const mayStillWork = (run: Pick<SilentRun, "startedAtMilliseconds">, view: BackgroundView): boolean => worksOfRun(run, view).length > 0 || (view.kind === "known" && view.total > view.works.length);
 
 // The work sleeps with the computer, so the hour begins again when it wakes.
-export function isTimeToRemind(run: Pick<SilentRun, "sentAtMilliseconds" | "endedAtMilliseconds">, { isSameSession, still, view, awakeSince, now }: Seen): boolean {
+export function isTimeToRemind(run: Pick<SilentRun, "startedAtMilliseconds" | "endedAtMilliseconds">, { isSameSession, still, view, awakeSince, now }: Seen): boolean {
   if (!isSameSession || now - Math.max(run.endedAtMilliseconds, awakeSince) >= longestWorkWait) return true;
   return !mayStillWork(run, view) && isTurnOver({ kind: "open" }, still, now);
 }

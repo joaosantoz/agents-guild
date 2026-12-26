@@ -64,7 +64,8 @@ export type SilentRun = {
   readonly bot: number;
   readonly session: number;
   readonly delivery: number;
-  readonly sentAtMilliseconds: number;
+  // When the run began to work: the hour of its first message.
+  readonly startedAtMilliseconds: number;
   readonly endedAtMilliseconds: number;
   // The user stopped a later turn of this wait, which no message began.
   readonly stopAskedAtMilliseconds: number | null;

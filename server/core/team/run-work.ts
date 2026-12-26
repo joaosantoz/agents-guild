@@ -12,7 +12,7 @@ export type TurnSight = { readonly isInTurn: (bot: number) => boolean; readonly 
 
 type SentWork = SavedWork & { readonly last: LastMessage };
 
-function openStateOf({ bot, state, canCancel, question, receivedAtMilliseconds, last }: SentWork, viewOf: ViewOfBackground) {
+function openStateOf({ bot, state, canCancel, question, startedAtMilliseconds, receivedAtMilliseconds, last }: SentWork, viewOf: ViewOfBackground) {
   const { part } = last;
   if (state === "needs user") return { kind: "needsUser", sinceMilliseconds: question.askedAtMilliseconds, question: question.number, text: question.text, hasNewerResult: question.hasNewerResult, ...(question.written && { written: question.written }), ...(question.lastWords && { lastWords: question.lastWords }) } as const;
   if (last.state === "waiting" && part === "card") return { kind: "waitsForBot", canCancel } as const;
@@ -20,7 +20,7 @@ function openStateOf({ bot, state, canCancel, question, receivedAtMilliseconds, 
   if (last.state === "waiting" && part === "check") return { kind: "waitsForBot", canCancel: false } as const;
   if (last.state === "waiting") return { kind: "reminderWaits" } as const;
   if (last.state === "unconfirmed") return { kind: "notConfirmed", message: part } as const;
-  const works = last.state === "finished" ? worksOfRun(last, viewOf(bot.id, last.session)) : [];
+  const works = last.state === "finished" ? worksOfRun({ startedAtMilliseconds }, viewOf(bot.id, last.session)) : [];
   if (works.length) return { kind: "inBackground", works, untilMilliseconds: last.endedAtMilliseconds + longestWorkWait } as const;
   return { kind: "working", sinceMilliseconds: receivedAtMilliseconds } as const;
 }

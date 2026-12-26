@@ -8,7 +8,9 @@ import type { BotDoing, BotView, TeamView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import type { Target } from "../conversation/target.ts";
 import { boxNotice, cancelText, heldDelivery, heldText, messagesText, sendAgainText, timeText } from "../team/queue-text.ts";
-import { cancelDelivery, changeBot, closeOldTerminal, goOnAfterFailures, keepOff, releasePair, sayBoxIsEmpty, sendAgainAfterWarning, type Sent } from "../team/requests.ts";
+import { cancelDelivery, changeBot, closeOldTerminal, goOnAfterFailures, keepOff, releasePair, sayBoxIsEmpty, sendAgainAfterWarning, postTo, type Sent } from "../team/requests.ts";
+import { alreadyAnswered, isClosedQuestion } from "../board/already-answered.ts";
+import { lostText } from "../saving.ts";
 import { cardEndText, goingOn } from "../limits/text.ts";
 import { atText, momentText } from "../list/time.ts";
 import { agentName } from "../usage/names.ts";
@@ -32,6 +34,8 @@ export type Action = {
   readonly label: string;
   readonly question: { readonly title: string; readonly warning: string | { readonly closes: string }; readonly text: string; readonly action: string } | null;
   readonly send: (ask: Ask) => Promise<Sent<null>>;
+  // What a screen reader hears after it. Its line leaves then, and the focus goes to the next one.
+  readonly done?: string;
 };
 
 export type Item = { readonly key: string; readonly text: string; readonly note: string; readonly actions: readonly Action[]; readonly place: Place | null; readonly placeText: string };
@@ -50,6 +54,8 @@ export type ShownLine = {
   readonly placeText: string;
   // The bot whose question the Inbox can show whole in this line.
   readonly question?: number;
+  // The card whose question is in the conversation of the bot.
+  readonly asked?: { readonly bot: number; readonly project: number; readonly number: number };
   // What to do is long, so it takes the whole width, with the buttons below it.
   readonly isWide?: boolean;
   // Of a text that the bot didn't write to the user: only its first lines.
@@ -59,7 +65,7 @@ export type ShownLine = {
 export type Known = { readonly team: TeamView; readonly rooms: readonly RoomView[]; readonly now: number; readonly askedBy?: (bot: number) => string | null };
 type Line<Kind extends InboxLineView["kind"]> = Extract<InboxLineView, { readonly kind: Kind }>;
 type Ended = Line<"failed">["failures"][number];
-type Shown = Pick<ShownLine, "state" | "tone" | "text" | "notes" | "items" | "actions" | "place" | "placeText" | "question" | "isWide" | "isStart">;
+type Shown = Pick<ShownLine, "state" | "tone" | "text" | "notes" | "items" | "actions" | "place" | "placeText" | "question" | "asked" | "isWide" | "isStart">;
 
 const twiceText = "The bot may have done part of the work already. If you send the message again, it may do that part twice.";
 const plain = { text: null, notes: [], items: [], actions: [], place: null, placeText: "" } as const;
@@ -146,10 +152,17 @@ function wordsText(words: LastWords | undefined): string {
   return `Its last words: ${oneLine(words.text, { before: false, after: words.isCut })}${words.isCut ? "…" : ""}`;
 }
 
-function showNeedsUser({ number, text, lastWords }: Line<"needsUser">, bot: BotView, known: Known): Shown {
-  const place = { kind: "card", project: bot.project, number, isToAnswer: true } as const;
-  if (text !== null) return { ...plain, ...placeOnCard(number, bot, known), place, tone: "needsYou", text };
-  return { ...plain, ...placeOnCard(number, bot, known, (card) => `Ended without a result on ${card}`), place, tone: "needsYou", text: wordsText(lastWords), isStart: true };
+async function sayAnswered(ask: Ask, { project }: BotView, { number, run, question }: Line<"needsUser">): Promise<Sent<null>> {
+  const sent = await postTo(ask, `/api/board/${project}/cards/${number}/answer`, alreadyAnswered(run, question, () => crypto.randomUUID()), async () => null);
+  if (sent.kind === "done" || isClosedQuestion(sent.refusal.code)) return { kind: "done", answer: null };
+  return sent.refusal.code === "no_answer" ? { ...sent, refusal: { ...sent.refusal, message: lostText } } : sent;
+}
+
+function showNeedsUser(line: Line<"needsUser">, bot: BotView, known: Known): Shown {
+  const { number, text, lastWords } = line;
+  const { state } = placeOnCard(number, bot, known, text === null ? (card) => `Ended without a result on ${card}` : undefined);
+  const actions = bot.state.kind === "off" ? [] : [{ ...simple("I already answered", `I already answered ${bot.name}`, (ask) => sayAnswered(ask, bot, line)), done: `${bot.name} goes on with ${prefixOf(bot, known)}-${number}.` }];
+  return { ...plain, state, placeText: "Answer", actions, asked: { bot: bot.id, project: bot.project, number }, place: { kind: "card", project: bot.project, number, isToAnswer: true }, tone: "needsYou", text: text ?? wordsText(lastWords), isStart: text === null };
 }
 
 function showCheck({ kind, card: { number, title } }: Line<"checkFailed" | "checkNeedsUser">, bot: BotView, known: Known): Shown {
