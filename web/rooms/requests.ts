@@ -1,12 +1,12 @@
 import type { ErrorAnswer } from "../../contract/requests.ts";
 import type { CallsChangedAnswer, NewRoomAnswer, NewRoomRequest, RoomCallAnswer, RoomCallsAnswer, RoomMessageAnswer, RoomMessageRequest, RoomMessagesAnswer, ThreadMessagesAnswer } from "../../contract/rooms.ts";
 import type { Ask } from "../connection.ts";
+import { lostText } from "../saving.ts";
 
 export type Sent<Answer> =
   | { readonly kind: "done"; readonly answer: Answer }
   | { readonly kind: "refused"; readonly message: string; readonly calls: RoomCallsAnswer | null; readonly code?: string };
 
-const noAnswer = "The server didn't answer. It is safe to try again.";
 
 function queryOf(place: { readonly before: number } | { readonly after: number } | null): string {
   if (place === null) return "";
@@ -23,7 +23,7 @@ export function roomRequests(ask: Ask) {
       const { error, calls } = answer as ErrorAnswer & Partial<CallsChangedAnswer>;
       return { kind: "refused", message: error.message, calls: calls ?? null, code: error.code };
     } catch {
-      return { kind: "refused", message: noAnswer, calls: null };
+      return { kind: "refused", message: lostText, calls: null };
     }
   }
 
