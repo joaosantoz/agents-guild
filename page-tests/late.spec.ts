@@ -169,7 +169,7 @@ test("the conversation of a question of the Inbox that arrives late leaves the t
   await page.keyboard.press("Escape");
   await openInbox(page);
   const card = await hold(page, /\/api\/board\/\d+\/cards\/1$/);
-  await inbox(page).getByRole("button", { name: "See the conversation: maple" }).click();
+  await inbox(page).getByRole("button", { name: "Conversation: maple" }).click();
   await card.asked();
   await openRow(page, "pebble");
   await writesToPebble(page, team, card.arrives);

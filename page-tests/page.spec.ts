@@ -668,7 +668,7 @@ test("an answer that the user wrote in the conversation ends the request, from t
 
   await openInbox(page);
   const line = inbox(page).getByRole("listitem").filter({ hasText: "Red or white?" });
-  await line.getByRole("button", { name: "See the conversation: maple" }).click();
+  await line.getByRole("button", { name: "Conversation: maple" }).click();
   await expect(conversationOf(page, "maple").getByText("White, please.")).toBeInViewport();
 
   const sent: string[] = [];

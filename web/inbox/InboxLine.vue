@@ -26,7 +26,7 @@ function act(action: Action): void {
       <div class="actions">
         <button v-if="line.question !== undefined" type="button" :aria-expanded="isAnswering" :aria-label="`${isAnswering ? 'Close' : line.placeText}: ${line.bot}`" @click="emit('answer', line.question)">{{ isAnswering ? "Close" : line.placeText }}</button>
         <button v-else-if="line.place && canOpen" type="button" :aria-label="`${line.placeText}: ${line.bot}`" @click="emit('open', line.place)">{{ line.placeText }}</button>
-        <button v-if="line.asked" type="button" :aria-label="`See the conversation: ${line.bot}`" @click="emit('seeQuestion', line.asked)">See the conversation</button>
+        <button v-if="line.asked" type="button" :aria-label="`Conversation: ${line.bot}`" @click="emit('seeQuestion', line.asked)">Conversation</button>
         <button v-for="action in line.actions" :key="action.text" type="button" :disabled="isSending" :aria-label="action.label" @click="act(action)">{{ action.done && isSending && pressed === action.text ? "Sending…" : action.text }}</button>
       </div>
     </div>
