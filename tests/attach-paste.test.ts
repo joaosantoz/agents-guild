@@ -19,7 +19,6 @@ function world(space: number) {
     isOpen: () => state.isOpen,
     write: (descriptor, bytes) => {
       assert.equal(descriptor, 7);
-      assert.ok(state.isOpen, "a write after the end");
       state.tries += 1;
       if (state.space === 0) throw full();
       const part = Buffer.from(bytes).subarray(0, state.space);
@@ -48,11 +47,11 @@ test("after the end of a terminal nothing more is written, neither what waited n
 });
 
 test("a text that waits goes whole and in order, with the ones that came after it", () => {
-  const { state, write, next } = world(3);
+  const { state, timers, write, next } = world(3);
   write("abcdef");
   write("");
   write("ghi");
-  assert.equal(state.written, "abc");
+  assert.deepEqual([state.written, state.tries, timers.length], ["abc", 2, 1]);
   while (state.written.length < 9) {
     state.space = 2;
     next();

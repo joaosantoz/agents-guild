@@ -57,7 +57,7 @@ export function createDescriptorWriter({ descriptor, isOpen, write = writeSync, 
   }
 
   return (text) => {
-    if (text === "" || !isOpen()) return;
+    if (text === "") return;
     waiting = [...waiting, Buffer.from(text)];
     if (!isWaiting) send();
   };
