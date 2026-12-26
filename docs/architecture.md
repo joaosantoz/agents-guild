@@ -890,7 +890,7 @@ A socket path can have 103 bytes. A longer `team.folder` is refused before the d
 
 A bot with the permission `start and stop bots` runs `guild stop BOT --reason "TEXT"` to turn off another bot of its project. With `guild start BOT` it [turns one on again](#a-bot-that-turns-another-on).
 
-Only a request with the token and the origin of the page gives this permission, `POST /api/board/bots/:id/operator`, and the page has no button for it yet. No command gives it. `manage the board` and `start cards` don't include it. It stays through a restart and an update, a restored copy opens without it, and a bot that is being removed can't receive it.
+Only a request with the token and the origin of the page gives this permission, `POST /api/board/bots/:id/operator`, from the profile of the bot. No command gives it. `manage the board` and `start cards` don't include it. It stays through a restart and an update, a restored copy opens without it, and a bot that is being removed can't receive it.
 
 The bot that stops is the one of the terminal, never a name in the command. One transaction reads that it is on and its session is open, that it has the permission, and that the other bot is in the same project, is on and isn't being removed. The same transaction saves the stop in `bot_order` and turns the bot off. If the user takes the permission back or turns one of the two bots off while the stop waits for its turn, the stop is refused and nothing is saved. A bot can't stop itself.
 
@@ -970,7 +970,7 @@ A bot with the permission `change models` can choose the model and the effort of
 | `guild model BOT --model MODEL --effort EFFORT --reason "TEXT"` | a bot with the permission |
 | Undo or cancel a change | only the user |
 
-Only a request with the token and the origin of the page gives the permission, `POST /api/board/bots/:id/model-changer`, and the page has no button for it yet. No command gives it, and no other permission includes it. It stays through a restart and an update, leaves with the bot, and a restored copy opens without it.
+Only a request with the token and the origin of the page gives the permission, `POST /api/board/bots/:id/model-changer`, from the profile of the bot. No command gives it, and no other permission includes it. It stays through a restart and an update, leaves with the bot, and a restored copy opens without it.
 
 The change is a row of `model_change` with an author, and from there it goes [the same way as one of the user](#model-of-a-bot). It waits for the same things, asks the model first and keeps the messages. The command ends when the change is saved, so the bot reads the result later with `guild models`. A bot can't accept to stop a work in the background, so its change always waits for that work to end.
 

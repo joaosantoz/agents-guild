@@ -41,6 +41,7 @@ export function boardRequests(ask: Ask) {
     setStarter: (project: number, bot: number, isStarter: boolean) => request<StarterChangedAnswer>(ask, `bots/${bot}/starter`, { project, isStarter }),
     setOperator: (project: number, bot: number, isOperator: boolean) => request<null>(ask, `bots/${bot}/operator`, { project, isOperator }),
     setOrganizer: (project: number, bot: number, isOrganizer: boolean) => request<null>(ask, `bots/${bot}/organizer`, { project, isOrganizer }),
+    setModelChanger: (project: number, bot: number, isModelChanger: boolean) => request<null>(ask, `bots/${bot}/model-changer`, { project, isModelChanger }),
     setRecorder: (project: number, bot: number, isRecorder: boolean) => request<null>(ask, `bots/${bot}/recorder`, { project, isRecorder }),
     setManager: (project: number, bot: number, isManager: boolean) => request<null>(ask, `bots/${bot}/manager`, { project, isManager }),
   };
