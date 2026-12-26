@@ -1,8 +1,9 @@
-import type { Asked, AskedCommand, Decision, PermissionReader } from "../ports/permissions.ts";
+import type { Asked, AskedCommand, Decision, HookReply, PermissionReader } from "../ports/permissions.ts";
 import type { SessionStore } from "../ports/sessions.ts";
 import { formatAddress } from "../ports/address.ts";
 import type { Session, Terminal, Terminals } from "../ports/terminals.ts";
 import type { Caller } from "./callers.ts";
+import type { Hook, Questions } from "./questions.ts";
 import { isSameTerminal } from "./rules.ts";
 
 // After the question leaves the terminal, a "no" there ends the hook at once, and a "yes" doesn't.
@@ -39,7 +40,7 @@ export type Answered = { readonly kind: "sent" | "closed" | "anotherInput" } | {
 
 export type Permissions = {
   // Gives the function to call when the hook ends before its answer.
-  readonly ask: (caller: Promise<Caller | null>, input: string | null, reply: (decision: Decision | null) => void) => () => void;
+  readonly ask: (caller: Promise<Caller | null>, input: string | null, reply: (answer: HookReply) => void) => () => void;
   readonly viewOf: (bot: number, session: number | null, agent: string, terminal: Terminal | null) => PermissionsView;
   readonly textOf: (bot: number, request: string) => PermissionText | null;
   readonly answer: (bot: number, request: string, input: string, decision: Decision) => Answered;
@@ -48,6 +49,9 @@ export type Permissions = {
 
 export type PermissionsOptions = {
   readonly readers: ReadonlyMap<string, PermissionReader>;
+  // Without it, only a question goes on from here.
+  readonly isOn: boolean;
+  readonly questions: Pick<Questions, "arrive" | "hungUp">;
   readonly sessions: Pick<SessionStore, "bot">;
   readonly terminals: Pick<Terminals, "read">;
   readonly listed: () => readonly Terminal[];
@@ -57,8 +61,6 @@ export type PermissionsOptions = {
   readonly onChange: () => void;
   readonly onError: (error: unknown) => void;
 };
-
-type Hook = { reply: ((decision: Decision | null) => void) | null; endedAtMilliseconds: number | null };
 
 type Request = {
   readonly id: string;
@@ -113,7 +115,7 @@ function answerOf(request: Request): OpenRequest["answer"] {
 
 const asksCommand = ({ asked }: Request): boolean => asked?.kind === "command" || (asked?.kind === "other" && asked.reason === "unknownField");
 
-export function createPermissions({ readers, sessions, terminals, listed, newRequest, now, after, onChange, onError }: PermissionsOptions): Permissions {
+export function createPermissions({ readers, isOn, questions: ofQuestions, sessions, terminals, listed, newRequest, now, after, onChange, onError }: PermissionsOptions): Permissions {
   const bots = new Map<number, BotRequests>();
   const questions = new Map<string, Question>();
   const readings = new Map<string, "once" | "again">();
@@ -228,8 +230,11 @@ export function createPermissions({ readers, sessions, terminals, listed, newReq
     const caller = await calling;
     const reader = caller && readers.get(sessions.bot(caller.bot)?.agent ?? "");
     if (!hook.reply) return;
-    if (!caller || !reader) {
+    const asked = reader && input !== null ? reader.read(input) : null;
+    if (caller && reader && input !== null && asked?.kind === "question") return void ofQuestions.arrive({ caller, reader, parts: asked.parts, input, hook });
+    if (!caller || !reader || asked?.kind === "question" || !isOn) {
       hook.reply(null);
+      hook.reply = null;
       return;
     }
     const old = bots.get(caller.bot);
@@ -239,7 +244,6 @@ export function createPermissions({ readers, sessions, terminals, listed, newReq
     const key = terminal ? keyOf(terminal) : "";
     const isContested = questions.get(key)?.kind !== "gone" && !before.open?.sent;
     questions.set(key, { kind: "expected" });
-    const asked = input === null ? null : reader.read(input);
     const request: Request = { id: newRequest(), session: caller.session, input, asked, isTooLong: input === null || Buffer.byteLength(input) > longestInput, reader, isDirect: caller.isDirect, isContested, askedAtMilliseconds, hook, seen: null, sent: null };
     bots.set(caller.bot, { ...replace(before), open: request });
     // The question of a subagent comes to the terminal only after its hook ends.
@@ -252,6 +256,7 @@ export function createPermissions({ readers, sessions, terminals, listed, newReq
     if (!hook.reply) return;
     hook.reply = null;
     hook.endedAtMilliseconds = now();
+    ofQuestions.hungUp(hook);
     const [bot, requests] = [...bots].find(([, { open }]) => open?.hook === hook) ?? [];
     if (bot !== undefined && requests && !requests.open?.seen) bots.set(bot, { ...requests, open: null });
     onChange();
@@ -272,7 +277,7 @@ export function createPermissions({ readers, sessions, terminals, listed, newReq
     },
     viewOf: (bot, session, agent, terminal) => {
       const reader = readers.get(agent);
-      if (!reader) return { place: "off", open: null, last: null };
+      if (!reader || !isOn) return { place: "off", open: null, last: null };
       const { open, last } = session === null ? { open: null, last: null } : requestsOf(bot, session);
       const place = reader.placeOf(terminal && terminal.command);
       if (!open?.seen) return { place, open: null, last };

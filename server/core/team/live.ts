@@ -12,6 +12,7 @@ import { type BotState, isSameTerminal } from "./rules.ts";
 import type { ImageRules, ImagesView } from "./images-text.ts";
 import type { ModelChanges, ModelView } from "./model-changes.ts";
 import type { Permissions, PermissionsView } from "./permissions.ts";
+import type { Questions, QuestionsView } from "./questions.ts";
 import type { SaidByBots, SaidView } from "./said.ts";
 import type { Sessions } from "./sessions.ts";
 
@@ -27,6 +28,7 @@ export type LiveTeamOptions = {
   readonly said: Pick<SaidByBots, "viewOf" | "see">;
   readonly models: ModelChanges;
   readonly permissions: Pick<Permissions, "viewOf">;
+  readonly questions: Pick<Questions, "viewOf">;
   readonly images: Pick<ImageRules, "viewOf">;
   readonly create: ReturnType<typeof createBotCreation>;
   readonly terminals: () => readonly Terminal[];
@@ -36,7 +38,7 @@ export type LiveTeamOptions = {
   readonly after: (milliseconds: number, run: () => void) => () => void;
 };
 
-export type LiveBot = Pick<Bot, "id" | "project" | "name" | "agent" | "folder" | "description" | "descriptionVersion" | "look"> & SaidView & { readonly descriptionChange: Omit<DescriptionChange, "bot"> | null; readonly turn: TurnView; readonly state: BotState; readonly address: string | null; readonly canChooseConversation: boolean; readonly permissions: PermissionsView; readonly background: BackgroundView; readonly model: ModelView; readonly images: ImagesView; readonly command: CommandView | null; readonly oldTerminal: (LeftOver & { readonly restoredAtMilliseconds: number }) | null };
+export type LiveBot = Pick<Bot, "id" | "project" | "name" | "agent" | "folder" | "description" | "descriptionVersion" | "look"> & SaidView & { readonly descriptionChange: Omit<DescriptionChange, "bot"> | null; readonly turn: TurnView; readonly state: BotState; readonly address: string | null; readonly canChooseConversation: boolean; readonly permissions: PermissionsView; readonly questions: QuestionsView; readonly background: BackgroundView; readonly model: ModelView; readonly images: ImagesView; readonly command: CommandView | null; readonly oldTerminal: (LeftOver & { readonly restoredAtMilliseconds: number }) | null };
 
 export type LeftOver = { readonly address: string; readonly createdAtMilliseconds: number };
 
@@ -61,7 +63,7 @@ export type LiveTeam = Pick<ModelChanges, "turnOn" | "turnOff" | "startAsBot" | 
   readonly stop: () => void;
 };
 
-export function createLiveTeam({ store, sessionStore, sessions, command, background, said, models, permissions, images, create, terminals, onChange, onBot, now, after }: LiveTeamOptions): LiveTeam {
+export function createLiveTeam({ store, sessionStore, sessions, command, background, said, models, permissions, questions, images, create, terminals, onChange, onBot, now, after }: LiveTeamOptions): LiveTeam {
   const looking = new Set<number>();
   let cancel: (() => void) | null = null;
 
@@ -121,7 +123,7 @@ export function createLiveTeam({ store, sessionStore, sessions, command, backgro
     const model = models.viewOf(id);
     const open = sessionStore.bot(id)?.session;
     const session = open?.id ?? null;
-    return state && model ? [{ id, project, name, agent, folder, description, descriptionVersion, descriptionChange: changes.get(id) ?? null, look: savedLook, state, address: terminal && formatAddress(terminal.session.address), canChooseConversation: sessions.canChoose(id), background: background.viewOf(id, session), turn: turnOfBot(session !== null, terminal, background.stepOf(id, session)), ...saidBy(id, names), model, permissions: permissions.viewOf(id, session, agent, terminal), images: images.viewOf(agent, open ?? null), command: commandViewOf(open?.command ?? null, name, command), oldTerminal: oldTerminalOf(id) }] : [];
+    return state && model ? [{ id, project, name, agent, folder, description, descriptionVersion, descriptionChange: changes.get(id) ?? null, look: savedLook, state, address: terminal && formatAddress(terminal.session.address), canChooseConversation: sessions.canChoose(id), background: background.viewOf(id, session), turn: turnOfBot(session !== null, terminal, background.stepOf(id, session)), ...saidBy(id, names), model, permissions: permissions.viewOf(id, session, agent, terminal), questions: questions.viewOf(id, session, agent, terminal), images: images.viewOf(agent, open ?? null), command: commandViewOf(open?.command ?? null, name, command), oldTerminal: oldTerminalOf(id) }] : [];
   }
 
   return {

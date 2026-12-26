@@ -35,6 +35,7 @@ async function liveTeam(context: TestContext, agent?: readonly string[]) {
     background: { viewOf: () => ({ kind: "notKnown" }), stepOf: () => ({ kind: "notKnown" }) },
     said,
     permissions: { viewOf: () => ({ place: "off", open: null, last: null }) },
+    questions: { viewOf: () => ({ place: "off", open: null, last: null }) },
     create: () => assert.fail("nothing is created"),
     terminals: () => place.terminals.live(),
     onChange: () => void (changes += 1),

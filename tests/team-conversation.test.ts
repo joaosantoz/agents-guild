@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { mkdirSync } from "node:fs";
 import { sentQueries } from "../server/adapters/sqlite/deliveries.ts";
@@ -8,6 +9,7 @@ import type { Conversations, Entry, Page } from "../server/core/ports/conversati
 import { createConversation, type PageEntry } from "../server/core/team/conversation.ts";
 import { afterEvent } from "../server/core/team/delivery.ts";
 import { chooseDelivery, deliveryRules } from "../server/core/team/queue.ts";
+import { digestOf } from "../server/core/team/question-answers.ts";
 import { goOnText, textToSend } from "../server/core/team/text.ts";
 import { conversationRoute, sentStatesRoute } from "../server/http/conversation.ts";
 import { writeInRoom } from "./room-messages.ts";
@@ -39,10 +41,10 @@ async function place(context: TestContext) {
       return page;
     },
   };
-  const read = createConversation({ sessions, queue, programs: new Map([["claude", { conversations }]]) });
+  const read = createConversation({ sessions, queue, questionAnswers: team.questionAnswers, programs: new Map([["claude", { conversations }]]) });
   const claim = (mark: string, bot = 1) => queue.claim(bot, (line) => chooseDelivery(line, { session: bot, isReady: true, hasTypedText: false, terminal: null, status: "idle" }, mark, 1), 1) ?? assert.fail();
   return {
-    folder, sessions, queue, store, rooms, asked, files, read, claim,
+    folder, team, sessions, queue, store, rooms, asked, files, read, claim,
     path: join(folder, "team", "team.db"),
     showPage: (changes: Partial<Page>) => void (page = { ...last, ...changes }),
     show: (...entries: readonly Entry[]) => void (page = { ...last, entries }),
@@ -64,6 +66,21 @@ test("a message of the queue has its author and its state, with the present name
   assert.deepEqual(await entries(received(text)), [{ ...message, state: "sending" }]);
   queue.change(1, (delivery, now) => afterEvent(delivery, { kind: "markFound", mark: "m" }, now), 1);
   assert.deepEqual(await entries(received(text)), [{ ...message, state: "arrived" }]);
+});
+
+test("an answer to a question says that it came from the page only when the page sent these words just before", async (context) => {
+  const { entries, team } = await place(context);
+  const parts = [{ question: "Which color?", answer: "Red" }, { question: "Which size?", answer: null }];
+  const at = 100_000;
+  const { questionAnswers } = team;
+  const from = async (given = parts) => (await entries({ kind: "answered", id: "q", atMilliseconds: at, parts: given })).map((entry) => entry.kind === "answered" && entry.from);
+  assert.deepEqual(await entries({ kind: "answered", id: "q", atMilliseconds: at, parts }), [{ kind: "answered", id: "q", atMilliseconds: at, from: "terminal", parts }]);
+  const save = (sentAtMilliseconds: number, bot = 1) => questionAnswers.save({ request: randomUUID(), bot, sha256: digestOf(parts), sentAtMilliseconds });
+  [at - 60_001, at + 1].forEach((sent) => save(sent));
+  save(at - 10, 2);
+  assert.deepEqual(await from(), ["terminal"]);
+  save(at - 60_000);
+  assert.deepEqual([await from(), await from(parts.toReversed()), await from([{ question: "Which color?", answer: "Blue" }])], [["page"], ["page"], ["terminal"]]);
 });
 
 test("a false header, the mark of another bot and a true mark with another text show no author", async (context) => {
