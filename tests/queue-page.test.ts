@@ -91,7 +91,7 @@ test("the pause says why, since when, and how many messages go out", () => {
   const pause = { sinceMilliseconds: now, because: "user", willGoOut: 2 } as const;
   assert.equal(plain(pauseText(pause, now)), "Paused since 14:00. The bots end what they are doing, and nothing else goes out.");
   assert.match(pauseText({ ...pause, because: "firstStart" }, now), /They may be old/);
-  assert.deepEqual([0, 1, 2].map((willGoOut) => goOnText({ ...pause, willGoOut })), ["Continue", "Continue and send 1 message", "Continue and send 2 messages"]);
+  assert.deepEqual([0, 1, 2].map((willGoOut) => goOnText({ ...pause, willGoOut })), ["Resume", "Resume and send 1 message", "Resume and send 2 messages"]);
   assert.deepEqual(pauseButtonOf(null), { text: "Pause", label: "Pause messages", tip: "Pause messages" });
   assert.deepEqual(pauseButtonOf(pause), { text: "Resume", label: "Resume messages", tip: "Resume and send 2 messages" });
   assert.equal(pauseButtonOf({ ...pause, willGoOut: 0 }).tip, "Resume messages");
