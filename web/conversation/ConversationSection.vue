@@ -8,7 +8,9 @@ import type { BotView, TeamView } from "../../contract/team.ts";
 import type { AgentRow } from "../agents/rows.ts";
 import { useCardLabels } from "../board/useCardLabels.ts";
 import type { Ask } from "../connection.ts";
+import EndButton from "../EndButton.vue";
 import { followEnd } from "../following.ts";
+import { isTouch } from "../suggestions/enter.ts";
 import { provideArea } from "../files/area.ts";
 import { holdPlace } from "../holding.ts";
 import { useDrop } from "../images/useDrop.ts";
@@ -106,12 +108,13 @@ const stand = computed(() => {
   if (isOff.value) return { ...own, text: "Off. Choose a conversation above.", time: null, canTurnOn: false };
   return areAgentsLive && isWorking.value ? { ...own, text: worksText(bot.name), time: null, isWork: false } : own;
 });
+const page = window;
 const area = useTemplateRef("area");
 const letter = useTemplateRef("letter");
 const { isOver, on: drops } = useDrop((files) => letter.value?.addImages(files));
 const permission = useTemplateRef("permission");
 const question = useTemplateRef("question");
-const { hasNewBelow, isAtEnd, toEnd, toTop, measure, placed } = followEnd(area);
+const { hasNewBelow, isFar, isAtEnd, toEnd, toTop, measure, placed } = followEnd(area);
 provideArea(area, { isAtEnd, toEnd, measure });
 const found = ref<string | null>(null);
 // The messages that were open while they waited. They stay open when the conversation has them.
@@ -418,7 +421,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
       </div>
     </div>
     <div class="foot">
-      <button v-if="hasNewBelow" type="button" class="newBelow" @click="toEnd">New text below</button>
+      <EndButton :is-far="isFar && !isChoosing" :has-new-below="hasNewBelow" @to-end="toEnd" @to-field="(isTouch(page) ? area : letter)?.focus()" />
       <p v-if="!isChoosing && old.problem.value" class="problem" role="alert">{{ old.problem.value.text }}</p>
       <StandLine :bot="bot" :stand="stand" :mark="row.mark === 'new' ? null : row.mark" :face="row.face" :again="again" :is-whole="isChoosing && (isOff || (areAgentsLive && isWorking))" @again="chooseAgain" @turn-on="turnOn" @show-work="emit('showWork')" />
       <LetterForm ref="letter" :key="team.id" :team="team.id" :bot="bot" :project="project" :ask="ask" :is-connected="isConnected" />

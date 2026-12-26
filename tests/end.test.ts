@@ -137,3 +137,25 @@ test("a scroll that comes before the notice of another width doesn't change what
   measure();
   assert.equal(holds, 1, "the page itself scrolled");
 });
+
+test("the end is far only when it is more than one screen away, after a scroll, another size and a way back", () => {
+  const { area, isFar, measure, toEnd, toTop, resized } = areaOf(600);
+  measure();
+  assert.equal(isFar.value, false);
+  area.scrollTop = 200;
+  measure();
+  assert.equal(isFar.value, false, "one screen");
+  area.scrollTop = 199;
+  measure();
+  assert.equal(isFar.value, true);
+  area.clientHeight = 500;
+  resized();
+  assert.equal(isFar.value, false, "a taller window");
+  area.clientHeight = 300;
+  resized();
+  assert.equal(isFar.value, true);
+  toEnd();
+  assert.equal(isFar.value, false);
+  toTop();
+  assert.equal(isFar.value, true);
+});

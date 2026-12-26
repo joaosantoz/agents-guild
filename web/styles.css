@@ -5573,6 +5573,38 @@ button.cap {
   translate: -50%;
 }
 
+.goToEnd {
+  transition:
+    opacity 120ms ease-out,
+    display 120ms allow-discrete;
+}
+
+.goToEnd[hidden] {
+  display: none;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@starting-style {
+  .goToEnd {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .goToEnd {
+    transition: none;
+  }
+}
+
+@media (hover: none) {
+  .goToEnd::after {
+    position: absolute;
+    inset: -4px;
+    content: "";
+  }
+}
+
 .stand {
   display: flex;
   gap: 12px;
