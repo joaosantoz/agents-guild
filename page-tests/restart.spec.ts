@@ -627,17 +627,17 @@ test("after a restart the page stays readable, a wrong address loses nothing, an
   await own.team.project("Orchard", "ORC");
   await own.team.open();
   await page.getByRole("button", { name: "Notes", exact: true }).click();
-  const note = page.getByLabel("New note");
-  await note.fill("The blue is number 12");
+  const written = note(page);
+  await written.fill("The blue is number 12");
   const old = own.team.url;
   const next = await own.restart();
   const box = page.getByRole("region", { name: "The server restarted. Paste the new address" });
   await expect(box).toContainText("What you were writing comes back. The page shows the last known state.");
-  await expect(note).toBeFocused();
+  await expect(written).toBeFocused();
   await paste(page, old);
   await expect(box.getByRole("alert")).toContainText("This address is from before the last restart, or is wrong.");
-  await expect(note).toHaveValue("The blue is number 12");
-  const [over, below] = [await box.boundingBox(), await note.boundingBox()];
+  await expect(written).toHaveValue("The blue is number 12");
+  const [over, below] = [await box.boundingBox(), await written.boundingBox()];
   expect((over?.y ?? 0) + (over?.height ?? 0)).toBeLessThanOrEqual(below?.y ?? 0);
   // The answer about the token is held, so the field is seen while it waits.
   const held = Promise.withResolvers<void>();
@@ -651,7 +651,7 @@ test("after a restart the page stays readable, a wrong address loses nothing, an
   await expect(box.getByLabel("Address", { exact: true })).not.toBeEditable();
   held.resolve();
   await expect(box).toHaveCount(0);
-  await expect(note).toHaveValue("The blue is number 12");
+  await expect(written).toHaveValue("The blue is number 12");
   expect(await placesWith(page, tokenOf(next.url))).toEqual(["session agents-guild.token"]);
 });
 
