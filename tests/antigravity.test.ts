@@ -99,7 +99,7 @@ const kindOfTurn = async (context: TestContext, ...lines: readonly object[]) => 
 test("the page gets the text that was typed, the answer and a title for each tool", async (context) => {
   const entries = await reading(context, typed("hello"), calls("read_file", "other_tool"), { type: "CHECKPOINT", status: "DONE", content: "x" }, answer({ status: "RUNNING" }), answer(), typed("/compact"));
   assert.deepEqual(entries.map((entry) => [entry.kind, textOf(entry), "isCommand" in entry]), [
-    ["received", "hello", false], ["step", "Read notes.txt", false], ["step", "other_tool", false], ["reply", "made-up answer", false], ["ended", null, false], ["received", "/compact", true],
+    ["received", "hello", false], ["step", "read_file", false], ["step", "other_tool", false], ["reply", "made-up answer", false], ["ended", null, false], ["received", "/compact", true],
   ]);
   assert.equal(new Set(entries.map(({ id }) => id)).size, entries.length);
 });

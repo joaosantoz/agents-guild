@@ -1,3 +1,4 @@
+import type { ArchiveRefusal, ArchiveStore } from "../ports/archives.ts";
 import type { OwnReminder, OwnReminderStore } from "../ports/own-reminders.ts";
 import { formatAddress, parseAddress } from "../ports/address.ts";
 import type { SessionStore } from "../ports/sessions.ts";
@@ -22,7 +23,7 @@ import type { Sessions } from "./sessions.ts";
 const lookInterval = 5000;
 
 export type LiveTeamOptions = {
-  readonly store: Pick<Store, keyof CategoryStore | "projects" | "bots" | "createProject" | "setSendsDuringWork" | "renameBot" | "describeBot" | "describeAsBot" | "changeCategoriesAsBot" | "categoryChanges" | "descriptionChanges" | "undoChange" | "pinBot" | "unpinBot" | "chooseLook" | "chooseLookAsBot" | "lookChanges" | "chooseLead" | "chooseLeadAsBot" | "leadChanges">;
+  readonly store: Pick<Store, keyof ArchiveStore | keyof CategoryStore | "projects" | "bots" | "createProject" | "setSendsDuringWork" | "renameBot" | "describeBot" | "describeAsBot" | "changeCategoriesAsBot" | "categoryChanges" | "descriptionChanges" | "undoChange" | "pinBot" | "unpinBot" | "chooseLook" | "chooseLookAsBot" | "lookChanges" | "chooseLead" | "chooseLeadAsBot" | "leadChanges">;
   readonly sessionStore: Pick<SessionStore, "bots" | "bot" | "keepOff" | "ordersOf">;
   readonly sessions: Sessions;
   // The whole path of the command "guild".
@@ -45,14 +46,20 @@ export type LiveTeamOptions = {
   readonly after: (milliseconds: number, run: () => void) => () => void;
 };
 
+export type NotArchived = ArchiveRefusal["kind"];
+
 // `isClosed` says that one message sent this way is in doubt, so the next ones wait until the bot is turned on again.
 export type DuringWork = { readonly isClosed: boolean };
 
-export type LiveBot = Pick<Bot, "id" | "project" | "name" | "agent" | "folder" | "description" | "descriptionVersion" | "look" | "lead"> & SaidView & { readonly leadChange: Omit<LeadChange, "bot"> | null; readonly pinnedAtMilliseconds?: number; readonly duringWork?: DuringWork; readonly reminders?: readonly OwnReminder[]; readonly descriptionChange: Omit<DescriptionChange, "bot"> | null; readonly lookChange: Omit<LookChange, "bot"> | null; readonly turn: TurnView; readonly state: BotState; readonly address: string | null; readonly canChooseConversation: boolean; readonly permissions: PermissionsView; readonly questions: QuestionsView; readonly background: BackgroundView; readonly model: ModelView; readonly images: ImagesView; readonly command: CommandView | null; readonly oldTerminal: (LeftOver & { readonly restoredAtMilliseconds: number }) | null };
+export type LiveBot = Pick<Bot, "id" | "project" | "name" | "agent" | "folder" | "description" | "descriptionVersion" | "look" | "lead"> & SaidView & { readonly leadChange: Omit<LeadChange, "bot"> | null; readonly pinnedAtMilliseconds?: number; readonly archivedAtMilliseconds?: number; readonly duringWork?: DuringWork; readonly reminders?: readonly OwnReminder[]; readonly descriptionChange: Omit<DescriptionChange, "bot"> | null; readonly lookChange: Omit<LookChange, "bot"> | null; readonly turn: TurnView; readonly state: BotState; readonly address: string | null; readonly canChooseConversation: boolean; readonly permissions: PermissionsView; readonly questions: QuestionsView; readonly background: BackgroundView; readonly model: ModelView; readonly images: ImagesView; readonly command: CommandView | null; readonly oldTerminal: (LeftOver & { readonly restoredAtMilliseconds: number }) | null };
 
 export type LeftOver = { readonly address: string; readonly createdAtMilliseconds: number };
 
 export type LiveTeam = Pick<ModelChanges, "turnOn" | "turnOff" | "startAsBot" | "stopAsBot" | "remove"> & Pick<SessionStore, "keepOff" | "ordersOf"> & CategoryStore & {
+  readonly waitingOf: ArchiveStore["waitingOfBot"];
+  // Only the user, on the page.
+  readonly archive: (bot: number) => Promise<ReturnType<ArchiveStore["archiveBot"]>>;
+  readonly bringBack: (bot: number) => Promise<ReturnType<ArchiveStore["bringBackBot"]>>;
   readonly offerConversations: Sessions["offerConversations"];
   readonly projects: () => readonly Project[];
   readonly bots: () => readonly LiveBot[];
@@ -134,7 +141,7 @@ export function createLiveTeam({ store, sessionStore, sessions, command, backgro
     return { lastMessage: lastMessage && author?.kind === "bot" ? { ...lastMessage, author: { ...author, name: names.get(author.bot) ?? author.name } } : lastMessage, unseenAnswer };
   }
 
-  function viewOf({ id, project, name, agent, folder, description, descriptionVersion, look: savedLook, lead, pinnedAtMilliseconds }: Bot, names: ReadonlyMap<number, string>, changes: ReadonlyMap<number, LiveBot["descriptionChange"]>, looks: ReadonlyMap<number, LiveBot["lookChange"]>, leads: ReadonlyMap<number, LiveBot["leadChange"]>, waiting: ReadonlyMap<number, readonly OwnReminder[]>): readonly LiveBot[] {
+  function viewOf({ id, project, name, agent, folder, description, descriptionVersion, look: savedLook, lead, pinnedAtMilliseconds, archivedAtMilliseconds }: Bot, names: ReadonlyMap<number, string>, changes: ReadonlyMap<number, LiveBot["descriptionChange"]>, looks: ReadonlyMap<number, LiveBot["lookChange"]>, leads: ReadonlyMap<number, LiveBot["leadChange"]>, waiting: ReadonlyMap<number, readonly OwnReminder[]>): readonly LiveBot[] {
     const terminal = terminalOf(id);
     const state = sessions.stateOf(id, terminal);
     const model = models.viewOf(id);
@@ -142,7 +149,7 @@ export function createLiveTeam({ store, sessionStore, sessions, command, backgro
     const open = sessionStore.bot(id)?.session;
     const session = open?.id ?? null;
     const duringWork = duringWorkOf?.(id, agent) ?? null;
-    return state && model ? [{ id, project, name, agent, folder, description, descriptionVersion, descriptionChange: changes.get(id) ?? null, lookChange: looks.get(id) ?? null, look: savedLook, lead, leadChange: leads.get(id) ?? null, ...(pinnedAtMilliseconds !== null && { pinnedAtMilliseconds }), state, address: terminal && formatAddress(terminal.session.address), canChooseConversation: sessions.canChoose(id), background: background.viewOf(id, session), ...(own && { reminders: own }), ...(duringWork && { duringWork }), turn: turnOfBot(session !== null, terminal, background.stepOf(id, session), turnStops?.offeredTo(id)), ...saidBy(id, names), model, permissions: permissions.viewOf(id, session, agent, terminal), questions: questions.viewOf(id, session, agent, terminal), images: images.viewOf(agent, open ?? null), command: commandViewOf(open?.command ?? null, name, command), oldTerminal: oldTerminalOf(id) }] : [];
+    return state && model ? [{ id, project, name, agent, folder, description, descriptionVersion, descriptionChange: changes.get(id) ?? null, lookChange: looks.get(id) ?? null, look: savedLook, lead, leadChange: leads.get(id) ?? null, ...(pinnedAtMilliseconds !== null && { pinnedAtMilliseconds }), ...(archivedAtMilliseconds !== null && { archivedAtMilliseconds }), state, address: terminal && formatAddress(terminal.session.address), canChooseConversation: sessions.canChoose(id), background: background.viewOf(id, session), ...(own && { reminders: own }), ...(duringWork && { duringWork }), turn: turnOfBot(session !== null, terminal, background.stepOf(id, session), turnStops?.offeredTo(id)), ...saidBy(id, names), model, permissions: permissions.viewOf(id, session, agent, terminal), questions: questions.viewOf(id, session, agent, terminal), images: images.viewOf(agent, open ?? null), command: commandViewOf(open?.command ?? null, name, command), oldTerminal: oldTerminalOf(id) }] : [];
   }
 
   return {
@@ -192,6 +199,9 @@ export function createLiveTeam({ store, sessionStore, sessions, command, backgro
     turnOff: changingBot(models.turnOff),
     startAsBot: (start) => changingBot(() => models.startAsBot(start))(start.bot),
     stopAsBot: (stop) => changingBot(() => models.stopAsBot(stop))(stop.bot),
+    waitingOf: store.waitingOfBot,
+    archive: changingBot(async (bot) => store.archiveBot(bot, now())),
+    bringBack: changingBot(async (bot) => store.bringBackBot(bot, now())),
     keepOff: telling(sessionStore.keepOff),
     ordersOf: sessionStore.ordersOf,
     remove: changingBot(models.remove),

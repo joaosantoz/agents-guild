@@ -81,6 +81,7 @@ test("each other refusal of a start saves nothing", async (context) => {
     ["notFound", ({ start, team, write }) => (team().store.createProject({ name: "two", cardPrefix: "TWO" }), write("update bot set project = 2 where id = 2"), start(biscuit))],
     ["callerNotFound", ({ start, write }) => (write("update session set ended_ms = 1 where bot = 1"), start(biscuit))],
     ["callerNotFound", ({ start, write }) => (write("update bot set is_on = 0 where id = 1"), start(biscuit))],
+    ["botArchived", ({ start, write }) => (write("update bot set is_on = 0, pinned_ms = null, archived_ms = 5 where id = 2"), start(biscuit))],
     ["alreadyOn", ({ start }) => start(cedar)],
   ];
   for (const [kind, ask] of cases) {

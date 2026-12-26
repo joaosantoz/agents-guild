@@ -1,4 +1,4 @@
-import type { FileRefusal } from "../../contract/files.ts";
+import type { FileRefusal, OutsideRefusal } from "../../contract/files.ts";
 import type { FilePlace } from "./requests.ts";
 
 export type Refused = { readonly message: string; readonly canTryAgain: boolean };
@@ -41,9 +41,28 @@ const refusals: Readonly<Record<FileRefusal, (bot: string, path: string) => Refu
   files_busy: () => again("Other files are being opened now."),
 };
 
+// The kinds that only show something, which are the ones of the server.
+export const opensOutside = (path: string): boolean => /[^/]*\.(?:html?|svg|png|jpe?g|gif|webp|pdf|txt|md|csv|json|log)$/i.test(path);
+
+const hasEnding = (path: string): boolean => /[^/]\.[^./]+$/.test(path);
+
+const outsideRefusals: Readonly<Record<OutsideRefusal, (path: string) => Refused>> = {
+  file_kind_not_opened: (path) => final(hasEnding(path) ? "This kind of file isn't opened outside the app." : "A file without an ending in its name isn't opened outside the app."),
+  file_kind_different: () => final("This file isn't what its name says, so it wasn't opened."),
+  file_has_own_program: () => final("This file has a program of its own chosen in the system, so it wasn't opened."),
+  cannot_open_here: () => final("The server can't open files on this computer."),
+  file_not_opened: () => again("The system didn't open this file."),
+};
+
+export const notKnownIfOpened = again("It isn't known if the file opened.");
+
+const isOfOutside = (code: string): code is OutsideRefusal => Object.hasOwn(outsideRefusals, code);
+
 const isKnown = (code: string): code is FileRefusal => Object.hasOwn(refusals, code);
 
 export const refusedBy = (code: string, bot: string, path: string): Refused => (isKnown(code) ? refusals[code] : refusals.file_unreadable)(bot, path);
+
+export const outsideRefusedBy = (code: string, bot: string, path: string): Refused => (isOfOutside(code) ? outsideRefusals[code](path) : refusedBy(code, bot, path));
 
 export const notPicture = "This file isn't a picture now.";
 

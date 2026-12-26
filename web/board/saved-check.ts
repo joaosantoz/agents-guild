@@ -9,7 +9,7 @@ export type AfterRefusal = { readonly problem: string; readonly seen: CheckAnswe
 const identityOf = ({ place }: CheckAnswer) => (place.kind === "folder" ? `${place.identity} ${place.touchesTeamData}` : place.kind);
 
 // What the dialog shows after a refusal. The next save is about what is on the card now, which the user has in front of them.
-export function afterRefusal(sent: Exclude<Sent<CheckAnswer>, { readonly kind: "done" }>, seen: CheckAnswer, now: CheckAnswer | null): AfterRefusal {
+export function afterRefusal(sent: Exclude<Sent<CheckAnswer>, { readonly kind: "done" }>, seen: CheckAnswer, now: CheckAnswer | null, written: string): AfterRefusal {
   const same = { seen, nowOnCard: null, isOtherFolder: false };
   if (sent.kind === "noAnswer") return { ...same, problem: notKnownIfSaved };
   const message = sent.kind === "refused" ? sent.message : "This card changed since you read it.";
@@ -18,7 +18,7 @@ export function afterRefusal(sent: Exclude<Sent<CheckAnswer>, { readonly kind: "
   return {
     problem: isOtherCheck && !now.check ? wasRemoved : message,
     seen: { check: now.check, place: now.place },
-    nowOnCard: isOtherCheck ? (now.check?.command ?? null) : null,
+    nowOnCard: isOtherCheck && now.check?.command !== written ? (now.check?.command ?? null) : null,
     isOtherFolder: identityOf(now) !== identityOf(seen),
   };
 }

@@ -1,3 +1,4 @@
+import type { NewFile, ShownFile } from "./attached-files.ts";
 import type { ShownImage } from "./images.ts";
 import type { ShownQuote } from "./quotes.ts";
 import type { BackgroundWorkView } from "./team.ts";
@@ -6,10 +7,12 @@ export type RoomCallsRequest = { readonly text: string };
 
 export type RoomCallsAnswer = {
   readonly bots: readonly number[];
-  readonly absent: { readonly name: string; readonly because: "left" | "removed" } | null;
+  readonly absent: { readonly name: string; readonly because: "left" | "removed" | "archived" } | null;
+  // Names in the text that call nobody, because these bots are archived.
+  readonly archived?: readonly string[];
 };
 
-export type RoomMessageRequest = { readonly id: string; readonly text: string; readonly bots: readonly number[]; readonly quoted?: number | null; readonly images?: readonly string[] };
+export type RoomMessageRequest = { readonly id: string; readonly text: string; readonly bots: readonly number[]; readonly quoted?: number | null; readonly images?: readonly string[]; readonly files?: readonly NewFile[] };
 
 export type RoomMessageAnswer = { readonly message: number; readonly bots: readonly number[] };
 
@@ -35,7 +38,7 @@ export type RoomTurnView = { readonly bot: number; readonly message: number } & 
 
 type OpenCallView = CallReason & { readonly bot: number; readonly delivery: number; readonly message: number; readonly state: RoomCallState; readonly waitingMessages: number };
 
-// The beginning of a message, in one line of up to 200 characters. A message with only images says `Image` or `3 images`. The text is empty when it has only characters that don't show.
+// The beginning of a message, in one line of up to 200 characters. A message without text says what it has, such as `Image`, `3 images` or `1 image and 2 files`. The text is empty when it has only characters that don't show.
 export type RoomLastLine = Pick<RoomMessageView, "author" | "atMilliseconds" | "text">;
 
 // `lastLine` is of the message `lastMessage`, or null in a room without messages. `first` is the first message of a thread. `lastThreadMessage` is the newest in all the threads of the room, or 0. `openThreads` has only the threads with an open call.
@@ -68,6 +71,7 @@ export type RoomMessageView = {
   readonly text: string;
   readonly quote: ShownQuote | null;
   readonly images?: readonly ShownImage[];
+  readonly files?: readonly ShownFile[];
   readonly isContinuation: boolean;
   readonly isLastContinuation: boolean;
   readonly calls: readonly RoomCallView[];

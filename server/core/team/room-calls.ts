@@ -16,15 +16,18 @@ function withoutName(lastWriter: LastWriter | null): RoomCalls {
   return absence === null ? { mentions: [{ bot, kind: "call" }], absent: null } : { mentions: [], absent: { bot, because: absence } };
 }
 
-export function callsOf({ author, text, depth, members, lastWriter }: NewRoomMessage): RoomCalls {
-  const written = namesIn(text, [...members.map(({ name }) => normalName(name)), everyone]);
+export function callsOf({ author, text, depth, members: all, lastWriter }: NewRoomMessage): RoomCalls {
+  const members = all.filter(({ isArchived }) => !isArchived);
+  const written = namesIn(text, [...all.map(({ name }) => normalName(name)), everyone]);
   if (author.kind === "user" && written.length === 0) return withoutName(lastWriter);
   const callKind = author.kind === "bot" && depth >= deepestAnswer ? "over the limit" : "call";
   const isCalled = (bot: number) => author.kind !== "app" && !(author.kind === "bot" && author.bot === bot);
   const named = (calls: boolean) => written.filter((one) => one.calls === calls).flatMap((one) => botsNamed(one, author, members));
   const called = [...new Set(named(true).filter(isCalled))];
   const others = [...new Set([...named(true), ...named(false)])].filter((bot) => !called.includes(bot));
-  return { mentions: [...called.map((bot) => ({ bot, kind: callKind }) as const), ...others.map((bot) => ({ bot, kind: "name" }) as const)], absent: null };
+  // Only who was called by its own name. A call to everyone leaves an archived bot out.
+  const archived = all.filter(({ name, isArchived }) => isArchived && written.some((one) => one.calls && one.name === normalName(name))).map(({ bot }) => bot);
+  return { mentions: [...called.map((bot) => ({ bot, kind: callKind }) as const), ...others.map((bot) => ({ bot, kind: "name" }) as const)], absent: null, ...(archived.length && { archived }) };
 }
 
 export const depthOfAnswer = (depthsOfCalls: readonly number[]): number => Math.max(...depthsOfCalls) + 1;

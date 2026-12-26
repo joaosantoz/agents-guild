@@ -1,3 +1,4 @@
+import { botArchived } from "./team.ts";
 import type { BoardListAnswer, EpicAnswer, FilteredDoneAnswer, CardLabelsAnswer, CardAnswer, ChangedCardAnswer, StaleCardAnswer } from "../../contract/board.ts";
 import { cardFilter, type Filter, longestFilterText } from "../../contract/board-filter.ts";
 import { type BoardPage, cardKinds, type CardKey, type CardRequest, type EpicRequest, type LineKey, places, priorities, changeSources } from "../core/team/board-page.ts";
@@ -27,6 +28,7 @@ const refusals: Readonly<Record<Exclude<Refusal["kind"], "stale" | "unchanged" |
   projectNotFound,
   cardNotFound,
   botNotFound,
+  botArchived,
   botBeingRemoved: failure(409, "bot_being_removed", "This bot is being removed."),
   epicNotFound,
   epicNameTaken: failure(409, "epic_name_taken", "This project already has an epic with this name."),

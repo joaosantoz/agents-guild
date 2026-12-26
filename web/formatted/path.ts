@@ -15,6 +15,7 @@ const endingAfterFolder = /\.[a-z\d]{1,8}$/i;
 const knownEndings = new Set(
   "astro bash bat c cc cfg cjs clj conf cpp cs css csv cts dart diff ex exs gif go gql gradle graphql h hpp html ini ipynb java jpeg jpg js json jsonc jsonl jsx kt less lock lua md mdx mjs mts patch php pl plist png prisma proto ps1 py r rb rs rst sass scala scss sh sql svelte svg swift tf toml ts tsv tsx txt vue webp xml yaml yml zig zsh".split(" "),
 );
+export const isKnownText = (path: string): boolean => knownEndings.has(ending.exec(path)?.[1]?.toLowerCase() ?? "");
 const knownNames = new Set(["CHANGELOG", "Dockerfile", "Gemfile", "Justfile", "LICENSE", "Makefile", "Procfile", "README"]);
 
 function looksLikeFile(path: string, isCode: boolean): boolean {

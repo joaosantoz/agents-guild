@@ -23,6 +23,8 @@ export const goOnAfterLimitText = "A usage limit stopped your last turn, which b
 
 function jsonBytesOf(letter: string): number {
   if (letter === '"' || letter === "\\") return 2;
+  // Almost every letter stops here, and a page has many.
+  if (letter >= " " && letter <= "~") return 1;
   return letter < " " || /^\p{Cs}$/u.test(letter) ? 6 : bytesOf(letter);
 }
 

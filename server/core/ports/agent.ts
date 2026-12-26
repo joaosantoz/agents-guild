@@ -26,6 +26,8 @@ export interface TeamAgent extends Agent {
   // It can open an image in the folder that it takes, without asking.
   readonly readsImages: boolean;
   readonly imageLimits?: ImageLimits;
+  // It can open a text and a PDF in the same folder, without asking.
+  readonly readsFiles?: boolean;
   // True when the screen can lose a message at any time, not only after the conversation opened again. Then nothing is typed while "hasOpenMenu" is true.
   readonly looksBeforeEachMessage?: boolean;
   // Says if this screen, with the agent idle after a Stop, proves that its message box has nothing. Without it, the user says so after each Stop.

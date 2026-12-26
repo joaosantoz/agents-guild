@@ -56,7 +56,7 @@ export function createSetupCreationStore(database: DatabaseSync, creations: Crea
   // After all the bots exist, because the lead can come later in the file.
   function chooseLead(id: number, { project, name, lead }: ChosenBot): readonly LeadLeftOut[] {
     if (!lead) return [];
-    const leading = database.prepare("select id from bot where project = ? and name = ? and removing_ms is null and removed_ms is null").get(projectOf(project), lead)?.["id"];
+    const leading = database.prepare("select id from bot where project = ? and name = ? and removing_ms is null and archived_ms is null and removed_ms is null").get(projectOf(project), lead)?.["id"];
     if (leading === undefined) return [{ project, name, lead }];
     if (leads.chooseLead(id, 1, Number(leading)).kind !== "chosen") throw new CreationRefused({ kind: "bot", project, name }, "leadCircle");
     return [];

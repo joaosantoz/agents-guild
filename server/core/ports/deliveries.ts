@@ -4,7 +4,7 @@ import type { CardMessage } from "./works.ts";
 import type { EndedRun } from "./bot-starts.ts";
 import type { Work } from "./background.ts";
 import type { UsageLimit } from "./conversations.ts";
-import type { ImagesRefusal, NewImages, SentImage, ShownImage } from "./images.ts";
+import type { ImagesRefusal, NewImages, SentImage, ShownAttached } from "./images.ts";
 import type { Note } from "./notes.ts";
 import type { QuoteRules, ShownQuote } from "./quotes.ts";
 import type { AppOffReason } from "./sessions.ts";
@@ -34,6 +34,7 @@ export const reasonTexts = {
   startTakenBack: "the bot that started the card lost the permission",
   sentAgain: "sent again by the user",
   gaveUp: "the user gave up",
+  botArchived: "the user archived the bot",
   botRemoved: "bot removed",
   botRemovedInDoubt: "bot removed, the message may have arrived",
   roomRemoved: "the room was removed",
@@ -197,6 +198,8 @@ export type DeliveryRules = QuoteRules & {
   readonly cancelledByAuthor: Decide;
   readonly cancelledByUser: Decide;
   readonly startTakenBack: Decide;
+  readonly botArchived: Decide;
+  readonly textOfArchived: (bot: string, messages: readonly number[]) => string;
   readonly botRemoved: Decide;
   readonly sendDoubted: Decide;
   readonly waitEnded: Decide;
@@ -255,13 +258,12 @@ export type SavedPlace = { readonly atMilliseconds: number; readonly mark: strin
 
 export type SavedAnswer = { readonly message: number; readonly text: string; readonly sentAtMilliseconds: number; readonly savedAtMilliseconds: number };
 
-export type Listed = {
+export type Listed = ShownAttached & {
   readonly delivery: Delivery;
   readonly message: number;
   readonly authorName: string | null;
   readonly roomName: string | null;
   readonly text: string;
-  readonly images?: readonly ShownImage[];
   readonly createdAtMilliseconds: number;
   readonly cardOfOpenRun: number | null;
   readonly reminder?: SentReminder;
@@ -293,7 +295,7 @@ export interface QueueStore {
   placeOf(bot: number, target: Target): SavedPlace | null;
   answersOf(bot: number, between: { readonly from: number; readonly to: number }): readonly SavedAnswer[];
   quotesOf(messages: readonly number[]): ReadonlyMap<number, ShownQuote>;
-  imagesOf(messages: readonly number[]): ReadonlyMap<number, readonly ShownImage[]>;
+  imagesOf(messages: readonly number[]): ReadonlyMap<number, ShownAttached>;
   openOf(bot: number): readonly Delivery[];
   cancelledInDoubt(bot: number): readonly Delivery[];
   hasWaiting(bot: number): boolean;
@@ -324,7 +326,8 @@ export interface QueueStore {
   saveLongWaits(changes: LongWaitChanges, nowMilliseconds: number): void;
   listed(bot: number, most: number): readonly Listed[];
   waitingOf(message: number): readonly { readonly delivery: number; readonly bot: number; readonly name: string }[];
-  saveUserMessage(message: UserMessage, nowMilliseconds: number): { readonly kind: "saved"; readonly message: number } | { readonly kind: "botNotFound" | "quoteNotFound" | "requestReused" } | ImagesRefusal;
+  saveUserMessage(message: UserMessage, nowMilliseconds: number): { readonly kind: "saved"; readonly message: number } | { readonly kind: "botNotFound" | "botArchived" | "quoteNotFound" | "requestReused" } | ImagesRefusal;
+  isArchived(bot: number): boolean;
   paused(): Paused | null;
   pause(nowMilliseconds: number): void;
   endPause(nowMilliseconds: number): void;

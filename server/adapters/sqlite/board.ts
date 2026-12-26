@@ -154,9 +154,10 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
   }
 
   const presenceIn = (project: number) => (bot: number): BotPresence => {
-    const row = one("select removing_ms from bot where id = ? and project = ? and removed_ms is null", bot, project);
+    const row = one("select removing_ms, archived_ms from bot where id = ? and project = ? and removed_ms is null", bot, project);
     if (!row) return "missing";
-    return row["removing_ms"] === null ? "present" : "beingRemoved";
+    if (row["removing_ms"] !== null) return "beingRemoved";
+    return row["archived_ms"] === null ? "present" : "archived";
   };
 
   const columnOf = (project: number): CardView["column"] => (place) =>
@@ -361,7 +362,7 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
       const row = one("select bot.id, bot.project, project.card_prefix from session join bot on bot.id = session.bot join project on project.id = bot.project where session.id = ? and session.ended_ms is null and bot.removed_ms is null", session);
       if (!row) return null;
       const project = Number(row["project"]);
-      const bots = all("select id, name, removed_ms from bot where project = ? order by id", project).map((bot) => ({ id: Number(bot["id"]), name: String(bot["name"]), isRemoved: bot["removed_ms"] !== null }));
+      const bots = all("select id, name, removed_ms, archived_ms from bot where project = ? order by id", project).map((bot) => ({ id: Number(bot["id"]), name: String(bot["name"]), isRemoved: bot["removed_ms"] !== null, isArchived: bot["archived_ms"] !== null }));
       return { bot: Number(row["id"]), project, cardPrefix: String(row["card_prefix"]), bots };
     },
 
