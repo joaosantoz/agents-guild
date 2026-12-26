@@ -134,7 +134,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
       requireReadable();
       requireLast(place, last);
       const entries = talk(place);
-      const index = entries.findLastIndex((entry) => entry.kind === "received" && marksIn(entry.text).includes(mark));
+      const index = entries.findIndex((entry) => entry.kind === "received" && marksIn(entry.text).includes(mark));
       return index === -1 ? null : { conversation: `talk of ${place}`, position: String(index), arrivedAtMilliseconds: entries[index]?.atMilliseconds ?? 0 };
     },
     findReceipt: async (place, receipt, _givenAt, last) => {

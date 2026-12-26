@@ -1165,6 +1165,8 @@ The queue reads the end of a turn after the agent stops, which in `hc` is `idle`
 
 - The last end of the turn counts. After `max_tokens`, Claude Code went on by itself, three times.
 - When a command in the background ends, Claude Code can begin a turn by itself. After the end of our turn, this is another turn, and its text never replaces the answer. The Conversation shows both. A notice that arrives before the end of our turn doesn't cut it.
+- **Only a later message of the app ends the turn before it.** The user can type a text with the header of another message, copied from the screen. So the server asks the database which of the marks are of messages that began to be sent to this bot after the one of the turn. An unknown mark, an older one, one of another bot and the one of the turn itself are quotes, and a quote in the middle of a turn doesn't end it. A quote after a complete answer is another turn, and its answer doesn't replace the first one. When the order isn't known, the mark counts as later: the turn stays open, because a wrong `finished` would send the next message in the middle of a turn.
+- **The first text with the mark is the message.** A later one can be a quote, in the same conversation or in another one. If two files have the mark at the same time, one is a copy, and the agent goes on in the one that changed last.
 - A turn that ends without text, for example with only tools, is `finished` without an answer.
 - An error that the agent writes as an answer is `failed`, with the error as the reason.
 

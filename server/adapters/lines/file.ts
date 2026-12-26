@@ -118,22 +118,15 @@ function eachLineBack(path: string, isLast: (bytes: Buffer, start: number) => bo
   });
 }
 
-export async function findLastLine(path: string, content: string, accepts: (text: string) => boolean): Promise<Line | null> {
+// It reads back from the end, up to a line that is too old, or the whole file without `isTooOld`.
+export async function findFirstLine(path: string, content: string, accepts: (text: string) => boolean, isTooOld?: (text: string) => boolean): Promise<Line | null> {
   const found: Line[] = [];
   await eachLineBack(path, (bytes, start) => {
-    const text = bytes.includes(content) ? bytes.toString("utf8") : null;
-    if (text === null || !accepts(text)) return false;
-    return found.push({ text, start }) > 0;
-  });
-  return found[0] ?? null;
-}
-
-export async function findFirstLine(path: string, content: string, accepts: (text: string) => boolean, isTooOld: (text: string) => boolean): Promise<Line | null> {
-  const found: Line[] = [];
-  await eachLineBack(path, (bytes, start) => {
+    const hasContent = bytes.includes(content);
+    if (!hasContent && !isTooOld) return false;
     const text = bytes.toString("utf8");
-    if (text.includes(content) && accepts(text)) found.push({ text, start });
-    return isTooOld(text);
+    if (hasContent && accepts(text)) found.push({ text, start });
+    return isTooOld?.(text) ?? false;
   });
   return found.at(-1) ?? null;
 }
