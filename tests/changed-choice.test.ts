@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { choose } from "../scripts/changed/choice.ts";
+import { choose, rulesFor } from "../scripts/changed/choice.ts";
 
 const files = (entries: Record<string, string>) => new Map(Object.entries(entries));
 const chosen = (changed: readonly string[], entries: Record<string, string>) => choose(changed, files(entries)).tests;
@@ -50,10 +50,29 @@ test("a program that a test starts, a file that it reads and a folder that it li
   pairs.forEach(([changed, name]) => assert.deepEqual(chosen([changed], entries), [`tests/${name}.test.ts`], changed));
 });
 
-test("a change in the code of the app also chooses the test that reads the imports of every module", () => {
-  const entries = { "web/App.vue": "", "web/page.css": "", "scripts/tool.ts": "", "docs/guide.md": "", "tests/imports.test.ts": "" };
-  assert.deepEqual(chosen(["web/App.vue"], entries), ["tests/imports.test.ts"]);
-  ["web/page.css", "scripts/tool.ts", "docs/guide.md"].forEach((path) => assert.deepEqual(chosen([path], entries), [], path));
+const always = ["tests/imports.test.ts", "tests/schema.test.ts", "tests/terminal-colors.test.ts"];
+
+test("the rules of the repository always run, and the one of the command only when the command changes", () => {
+  [[], ["docs/guide.md"], ["server/core/leaf.ts"], ["tests/command-name.test.ts"]].forEach((changed) => assert.deepEqual(rulesFor(changed), always, changed.join()));
+  assert.deepEqual(rulesFor(["docs/guide.md", "server/command/words.ts"]), [...always, "tests/command-name.test.ts"]);
+});
+
+test("a rule that the change reaches is left out of the choice, of the limit and of what is left to GitHub", () => {
+  const rules = Object.fromEntries([...always, "tests/command-name.test.ts"].map((path) => [path, `import "../server/command/leaf.ts";`]));
+  const near = { "server/command/leaf.ts": "", "tests/world.ts": `import "../server/command/leaf.ts";`, "tests/near.test.ts": `import "../server/command/leaf.ts";` };
+  const atLimit = choose(["server/command/leaf.ts"], files({ ...near, ...rules, ...far(14) }));
+  assert.deepEqual([atLimit.tests.length, atLimit.leftToGitHub], [15, 0]);
+  assert.deepEqual(choose(["server/command/leaf.ts"], files({ ...near, ...rules, ...far(15) })), { tests: ["tests/near.test.ts"], leftToGitHub: 15, unreached: [] });
+});
+
+const isUntested = (changed: readonly string[], entries: Record<string, string> = {}) => choose(changed, files(entries)).isUntested === true;
+
+test("a change that no test reaches is untested, unless it is code of the app, which is named, or needs no test", () => {
+  assert.ok(isUntested([]));
+  assert.ok(isUntested(["package.json"]));
+  assert.ok(!isUntested(["server/core/leaf.ts"]));
+  assert.ok(!isUntested(["docs/guide.md"]));
+  assert.ok(!isUntested(["tests/schema.test.ts"], { "tests/schema.test.ts": "" }));
 });
 
 test("with more than 15 tests, only the changed ones and the direct ones run, and the others are counted", () => {
