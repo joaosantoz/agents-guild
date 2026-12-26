@@ -189,6 +189,7 @@ export async function deliveringWorld(context: TestContext, names: readonly stri
     delivering = createDelivering({
       ...sight, live, sessions, queue, terminals, menus, folders,
       lookForRest: (bot) => resting.look(bot),
+      wasStopAsked: team.turnStops.wasAsked,
       now: () => clock.now,
       after,
       newMark: () => `m${(marks += 1)}`,

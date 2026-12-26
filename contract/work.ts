@@ -21,7 +21,8 @@ export type EndState = { readonly endedAtMilliseconds: number } & (
   // The bot stopped to wait for what `result` says, since the end of the run. Nothing failed.
   | { readonly kind: "waiting"; readonly result: string }
   | { readonly kind: "failed"; readonly reason: string }
-  | { readonly kind: "interrupted"; readonly reason: string; readonly wasBotRemoved: boolean }
+  // `wasStoppedByUser` is a Stop on the page, never an Esc in the terminal.
+  | { readonly kind: "interrupted"; readonly reason: string; readonly wasBotRemoved: boolean; readonly wasStoppedByUser?: true }
   | { readonly kind: "cancelledByCopy" }
   // The text is the question that was open, or the result that the Check hadn't proved.
   | { readonly kind: "closedByMove"; readonly text: string | null }

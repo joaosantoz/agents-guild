@@ -13,8 +13,8 @@ export type DeliveryEvent =
   | { readonly kind: "sendAnswered"; readonly mark: string; readonly report: SendReport }
   | { readonly kind: "markFound"; readonly mark: string }
   | { readonly kind: "markMissing"; readonly mark: string }
-  | { readonly kind: "turnRead"; readonly mark: string; readonly turn: Turn }
-  | { readonly kind: "terminalEnded"; readonly mark: string; readonly turn: Turn }
+  | { readonly kind: "turnRead"; readonly mark: string; readonly turn: Turn; readonly isStoppedOnPage?: boolean }
+  | { readonly kind: "terminalEnded"; readonly mark: string; readonly turn: Turn; readonly isStoppedOnPage?: boolean }
   | { readonly kind: "cancelled"; readonly by: "user" | "author" }
   | { readonly kind: "sendDoubted" }
   | { readonly kind: "sentAgain" }
@@ -111,19 +111,20 @@ const rules: Rules = {
     const waitedFor = now - (delivery.marks.at(-1)?.sendingAtMilliseconds ?? now);
     return delivery.state === "sending" && waitedFor >= proofMilliseconds ? { delivery: doubted(delivery, because("noProof")) } : null;
   },
-  turnRead: (delivery, { mark, turn }, now) => {
+  turnRead: (delivery, { mark, turn, isStoppedOnPage = false }, now) => {
     if (delivery.state !== "arrived" || !isPresent(delivery, mark) || turn.kind === "absent") return null;
     if (turn.kind === "finished") return { delivery: ended(delivery, "finished", null, now) };
     if (turn.kind === "failed") return isWaitingToTryAgain(delivery) && !isNewer(delivery, turn) ? null : { delivery: failed(delivery, turn, now) };
-    return { delivery: ended(delivery, "interrupted", because(turn.kind === "stopped" ? "stopped" : "withoutEnd"), now), holds: "stopped" };
+    const reason = turn.kind === "stopped" ? "stopped" : "withoutEnd";
+    return { delivery: ended(delivery, "interrupted", because(isStoppedOnPage ? "stoppedByUser" : reason), now), holds: "stopped" };
   },
-  terminalEnded: (delivery, { mark, turn }, now) => {
+  terminalEnded: (delivery, { mark, turn, isStoppedOnPage = false }, now) => {
     if (!isPresent(delivery, mark)) return null;
     if (turn.kind === "absent" && (delivery.state === "sending" || delivery.state === "arrived")) return { delivery: doubted(delivery, because(delivery.state === "sending" ? "terminalEnded" : "markGone")) };
     if (delivery.state === "sending" || (delivery.state === "unconfirmed" && turn.kind !== "absent")) return { delivery: arrived(delivery, now) };
     if (delivery.state !== "arrived") return null;
     if (turn.kind === "finished") return { delivery: ended(delivery, "finished", null, now) };
-    return { delivery: turn.kind === "failed" ? ended(delivery, "failed", because("terminalEnded", turn.reason), now) : ended(delivery, "interrupted", because("terminalEnded"), now) };
+    return { delivery: turn.kind === "failed" ? ended(delivery, "failed", because("terminalEnded", turn.reason), now) : ended(delivery, "interrupted", because(isStoppedOnPage ? "stoppedByUser" : "terminalEnded"), now) };
   },
   sendDoubted: (delivery) => (delivery.state === "sending" ? { delivery: doubted(delivery, because("noProof")) } : null),
   cancelled: (delivery, { by }, now) => {

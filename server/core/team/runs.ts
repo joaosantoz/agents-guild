@@ -13,7 +13,7 @@ function endAfter({ delivery: { state, reason, limit } }: { readonly delivery: D
   if (state !== "failed" && state !== "interrupted") return null;
   // Who cancels the wait for a limit stops a work that didn't fail, so the run can be tried again as an interrupted one.
   const end = reason?.kind === "gaveUp" && limit ? "interrupted" : state;
-  return { state: end, reason: reason ? [reasonTexts[reason.kind], reason.detail].filter(Boolean).join(": ") : state, by: "app" };
+  return { state: end, reason: reason ? [reasonTexts[reason.kind], reason.detail].filter(Boolean).join(": ") : state, by: reason?.kind === "stoppedByUser" ? "user" : "app" };
 }
 
 export const runRules: Omit<RunRules, "letGo" | "goBack"> = {

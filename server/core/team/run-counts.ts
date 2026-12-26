@@ -1,5 +1,5 @@
 import type { EndedRun } from "../ports/bot-starts.ts";
-import { reasonTexts } from "../ports/deliveries.ts";
+import { reasonTexts, stopTexts } from "../ports/deliveries.ts";
 
 export const mostWaitsInARow = 5;
 // From this failure in a row on, the texts say to ask for help first. No start is refused by it.
@@ -8,7 +8,7 @@ const failuresBeforeHelp = 2;
 const failures: readonly string[] = ["failed", "interrupted", "not finished"];
 
 // A turn that the user stopped, or a wait that the user gave up, is saved as ended by the app.
-export const isEndedByUser = ({ endedBy, reason }: EndedRun): boolean => endedBy === "user" || [reasonTexts.stopped, reasonTexts.gaveUp].some((text) => reason === text || reason?.startsWith(`${text}: `));
+export const isEndedByUser = ({ endedBy, reason }: EndedRun): boolean => endedBy === "user" || [...stopTexts, reasonTexts.gaveUp].some((text) => reason === text || reason?.startsWith(`${text}: `));
 
 const counts = (run: EndedRun): boolean => run.hasBegun && !isEndedByUser(run);
 const isFailure = (run: EndedRun): boolean => counts(run) && failures.includes(run.state);
