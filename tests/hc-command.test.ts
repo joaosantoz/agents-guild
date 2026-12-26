@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -8,6 +8,7 @@ import { createTerminals } from "../server/adapters/hc/terminals.ts";
 import { isAlive } from "./running.ts";
 import { commandsOf, fakeSession, privateSession, realHc, until } from "./sessions.ts";
 import { temporaryFolder } from "./team-folders.ts";
+import { answerWithoutDescriptors } from "./without-descriptors.ts";
 
 function programOf(context: TestContext, script: string) {
   const folder = temporaryFolder(context);
@@ -59,15 +60,28 @@ test("a command that ended well has its answer, also when a program that it star
   process.kill(Number(readFileSync(join(folder, "other"), "utf8")));
 });
 
-test("without a free descriptor the command doesn't start, and the server goes on", async () => {
-  const script = `import { openSync } from "node:fs";
-    import { runHc } from ${JSON.stringify(new URL("../server/adapters/hc/command.ts", import.meta.url).href)};
-    try { for (;;) openSync("/dev/null", "r"); } catch {}
-    const kind = await runHc({ command: "/bin/echo", environment: {} }, [], 100).catch((error) => error.kind);
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    process.exit(kind === "not_started" ? 7 : 8);`;
-  const { status, stderr } = spawnSync("/bin/sh", ["-c", 'ulimit -n 100; exec "$0" --input-type=module -e "$1"', process.execPath, script], { encoding: "utf8", timeout: 10_000 });
-  assert.equal(status, 7, stderr);
+test("without a free descriptor the command doesn't start, and the server goes on", () => {
+  const body = 'answer = await runHc({ command: "/bin/echo", environment: {} }, [], 100).catch((error) => error.kind);';
+  assert.equal(answerWithoutDescriptors('import { runHc } from "SERVER/adapters/hc/command.ts";', body), "not_started");
+});
+
+test("without a free descriptor hc events ends, is tried again after the usual pause, and the server goes on", () => {
+  const body = `const waits = [];
+    const terminals = { ...createTerminals({ command: "/bin/echo", environment: {} }), machines: () => new Promise(() => undefined) };
+    const live = followAgents({ terminals, agents: [], heldBecause: () => null, onCreated: () => undefined, onChange: () => undefined, after: (milliseconds, run) => {
+      waits.push(milliseconds);
+      if (waits.length < 4) setImmediate(run);
+      return () => undefined;
+    } });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    answer = [waits, live.connection()];
+    live.stop();`;
+  assert.deepEqual(answerWithoutDescriptors('import { createTerminals } from "SERVER/adapters/hc/terminals.ts"; import { followAgents } from "SERVER/core/agents/live.ts";', body), [[1000, 2000, 5000, 10_000], "reconnecting"]);
+});
+
+test("without a free descriptor the list is refused, and the server goes on", () => {
+  const body = 'answer = await createTerminals({ command: "/bin/echo", environment: {} }).list().catch((error) => error.kind);';
+  assert.equal(answerWithoutDescriptors('import { createTerminals } from "SERVER/adapters/hc/terminals.ts";', body), "unavailable");
 });
 
 test("an aborted command ends", async (context) => {

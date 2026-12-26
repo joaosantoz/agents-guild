@@ -265,6 +265,7 @@ sequenceDiagram
 ```
 
 - Every end of `hc events` is a loss, whatever its exit code. It ended with 0 when we killed the core of `hc`.
+- When the server has no free file descriptor, Node gives a program that it starts without its streams, and tells the failure in an event that stops the server if nobody hears it. `startHc` is the only place that starts `hc` outside a terminal, and it handles both. `hc events` that didn't start is one more loss, with the same pauses.
 - `hc events` sends a heartbeat every 15 s, says `hc schema` of version 0.1.23. The server looks every 15 s if anything arrived, and ends the process after three looks in a row without a line, so the silence lasts 30 to 45 s. Then it starts it again, as after any end. A computer that sleeps counts as one look.
 - The browser always receives the whole state, so a page that reconnects has nothing to catch up on. The team is a part of this state. If its database can't be read, only the team is marked as unavailable, and the rest still arrives.
 - `hc events` says nothing when the connection to another computer falls. It goes on with its heartbeats, and only sends `missed` when the connection returns. `hc machine ls` shows `unreachable` in the meantime, so the server asks it.
