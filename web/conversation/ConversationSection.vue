@@ -58,7 +58,7 @@ import { partedBy } from "./waiting.ts";
 import WaitingMessages from "./WaitingMessages.vue";
 
 const { team, bot, project, chosen, row, agent, rows, areAgentsLive, isConnected, now, noon, mark, ask } = defineProps<{ readonly team: TeamView; readonly bot: BotView; readonly project: SuggestedProject; readonly chosen: OpenedBotConversation; readonly row: BotRow; readonly agent: AgentRow | null; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly now: number; readonly noon: number; readonly mark: string | null; readonly ask: Ask }>();
-const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [bot: number, quote: ShownQuote]; openOther: [other: Other]; openTerminal: [row: AgentRow]; showWork: []; showReminders: [] }>();
+const emit = defineEmits<{ openCard: [card: Pick<CardLabel, "project" | "number">]; openQuote: [bot: number, quote: ShownQuote]; openOther: [other: Other]; openTerminal: [row: AgentRow]; showWork: []; showReminders: [] }>();
 
 const millisecondsBetweenReads = 2000;
 const nearTheStart = 200;
@@ -512,7 +512,7 @@ const reply = ({ message, from, text }: { readonly message: number | null; reado
 const afterModel = () => (document.getElementById("model-of-bot") ?? letter.value)?.focus();
 const openQuote = (quote: ShownQuote) => emit("openQuote", bot.id, quote);
 const openOther = (other: Other) => emit("openOther", other);
-const openCard = (label: CardLabel) => emit("openCard", label);
+const openCard = (card: Pick<CardLabel, "project" | "number">) => emit("openCard", card);
 </script>
 
 <template>
@@ -530,7 +530,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
             <div v-if="isReadingFolder || (!conversation.isLoaded && !tryAgain)" class="bones"><p class="hidden" role="status">{{ isReadingFolder ? "Reading the conversations in its folder…" : (isLooking ? "" : empty) }}</p><span /><span /><span /></div>
             <div v-else-if="isReady" class="blank"><p class="title">{{ row.state === "Stopped" ? `${bot.name} is ready` : "No messages yet" }}</p><p>Say what you want done.</p></div>
             <p v-else-if="empty && conversation.isLoaded" class="empty">{{ empty }}</p>
-            <ConversationEntries :bot="bot.id" :bot-name="bot.name" :bots="bots" :rows="drawn.rows" :found="found" :noon="noon" :open-waits="openWaits" :can-write="true" :prefixes="prefixes" :labels="labels" @open-card="openCard" @open-quote="openQuote" @open-other="openOther" @reply="reply" />
+            <ConversationEntries :prefix="ownPrefix" :bot="bot.id" :bot-name="bot.name" :bots="bots" :rows="drawn.rows" :found="found" :noon="noon" :open-waits="openWaits" :can-write="true" :prefixes="prefixes" :labels="labels" @open-card="openCard" @open-quote="openQuote" @open-other="openOther" @reply="reply" />
             <p v-if="conversation.problem" class="problem" role="alert">{{ conversation.problem }}</p>
             <div v-if="isMissing && chosen.saved" class="notice" role="status">
               <p>This message isn't in the conversation anymore. This is the text that the app saved:</p>

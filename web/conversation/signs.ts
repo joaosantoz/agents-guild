@@ -8,7 +8,7 @@ import type { Line, Shown } from "./text.ts";
 export type Sign = { readonly kind: "sign"; readonly id: string; readonly messages: readonly Between[] };
 export type Row = Omit<Line, "entry"> & { readonly entry: Exclude<Shown, Between> | Sign };
 // A line about a card. `after` is written right after its key.
-export type SignCard = { readonly key: string; readonly isRemoved: boolean; readonly after: string; readonly title: string };
+export type SignCard = { readonly key: string; readonly isRemoved: boolean; readonly after: string };
 export type SignText = { readonly lead: string; readonly others: readonly Other[]; readonly problems: readonly string[]; readonly wait: string | null; readonly card?: SignCard };
 
 function grouped(lines: readonly Line[]): readonly Row[] {
@@ -80,7 +80,7 @@ export function problemsOf(state: SentState): readonly string[] {
   return problem ? [problem] : [];
 }
 
-export const signLabel = ({ lead, card, others, problems: wrong, wait }: SignText): string => [[lead, card && `${card.key}${card.after}`, card?.title, namesText(others.map(({ name }) => name))].filter(Boolean).join(" "), ...wrong, ...(wait === null ? [] : [wait])].join(", ");
+export const signLabel = ({ lead, card, others, problems: wrong, wait }: SignText): string => [[lead, card && `${card.key}${card.after}`, namesText(others.map(({ name }) => name))].filter(Boolean).join(" "), ...wrong, ...(wait === null ? [] : [wait])].join(", ");
 
 // The user can always cancel a message that waits. Any other button, or a message that wasn't confirmed, asks for the user.
 export const onlyWaits = ({ state, waysOut, limit, waitsBecause }: OpenDelivery): boolean => state !== "unconfirmed" && !limit && waitsBecause?.kind !== "pairHeld" && waysOut.every((way) => way === "cancel");

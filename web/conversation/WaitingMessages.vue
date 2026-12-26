@@ -17,7 +17,7 @@ import type { Waiting } from "./waiting.ts";
 import WaitingOne from "./WaitingOne.vue";
 
 const { queue, terminal, waiting, openWaits, bot, now, isPaused, ask } = defineProps<{ readonly found: number | null; readonly openWaits: Set<number>; readonly bots: ReadonlySet<number>; readonly prefixes: readonly string[]; readonly prefix: string; readonly labels: ReadonlyMap<string, CardLabel>; readonly queue: BotQueue; readonly terminal: AgentRow | null; readonly waiting: readonly Waiting[]; readonly bot: BotView; readonly now: number; readonly isConnected: boolean; readonly isPaused: boolean; readonly ask: Ask }>();
-const emit = defineEmits<{ openCard: [label: CardLabel]; openOther: [other: Other]; openTerminal: [row: AgentRow]; reveal: [] }>();
+const emit = defineEmits<{ openCard: [card: Pick<CardLabel, "project" | "number">]; openOther: [other: Other]; openTerminal: [row: AgentRow]; reveal: [] }>();
 
 const { question, isSending, refusalOf, send: sendTo } = useTeamActions();
 const key = computed(() => `queue ${bot.id}`);

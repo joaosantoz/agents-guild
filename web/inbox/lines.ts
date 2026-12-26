@@ -1,5 +1,5 @@
 import type { InboxLineView, InboxView } from "../../contract/inbox.ts";
-import { cardName } from "../conversation/card-sign.ts";
+import { cardName } from "../conversation/of-card.ts";
 import type { OpenPermission } from "../../contract/permission.ts";
 import type { HeldBox, OpenDelivery } from "../../contract/queue.ts";
 import type { RoomView } from "../../contract/rooms.ts";

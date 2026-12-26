@@ -15,12 +15,14 @@ import { changeTry, releasePair } from "../team/requests.ts";
 import { type Other, waitingOf } from "./between.ts";
 import BetweenMessage from "./BetweenMessage.vue";
 import BetweenSign from "./BetweenSign.vue";
-import { cardSign } from "./card-sign.ts";
+import { hourText } from "../list/time.ts";
+import { cardSign } from "./of-card.ts";
 import { onlyWaits } from "./signs.ts";
+import StartedCard from "./StartedCard.vue";
 import type { Waiting } from "./waiting.ts";
 
 const { waiting, isAlone = false, held = null, terminal = null, boxRefusal = null, found, prefix, bot, now, isPaused, ask } = defineProps<{ readonly waiting: Waiting; readonly isAlone?: boolean; readonly held?: HeldText | null; readonly terminal?: AgentRow | null; readonly boxRefusal?: string | null; readonly found: number | null; readonly bots: ReadonlySet<number>; readonly prefixes: readonly string[]; readonly prefix: string; readonly labels: ReadonlyMap<string, CardLabel>; readonly bot: BotView; readonly now: number; readonly isConnected: boolean; readonly isPaused: boolean; readonly ask: Ask }>();
-const emit = defineEmits<{ openCard: [label: CardLabel]; openOther: [other: Other]; openTerminal: [row: AgentRow]; emptyBox: []; toggleSign: [isOpen: boolean] }>();
+const emit = defineEmits<{ openCard: [card: Pick<CardLabel, "project" | "number">]; openOther: [other: Other]; openTerminal: [row: AgentRow]; emptyBox: []; toggleSign: [isOpen: boolean] }>();
 
 const { isSending, send: sendTo, show } = useTeamActions();
 const send = (request: Parameters<typeof sendTo>[1]) => sendTo(`queue ${bot.id}`, request);
@@ -28,9 +30,11 @@ const delivery = computed(() => waiting.delivery);
 const between = computed(() => waitingOf(waiting.delivery, waiting.text));
 const limited = computed(() => limitedMessage(waiting.delivery, bot.name, now, holdOf(isPaused, bot)));
 const shown = computed(() => deliveryText(waiting.delivery, now));
+const started = computed(() => (waiting.delivery.ofCard?.part === "card" ? waiting.delivery.ofCard : null));
 const sign = computed(() => {
   const { reminder, ofCard, createdAtMilliseconds } = waiting.delivery;
   const state = waiting.hasArrived ? "arrived" : waiting.delivery.state;
+  if (started.value) return null;
   if (ofCard) return cardSign(ofCard, prefix, state);
   return reminder ? reminderSign(reminder, bot.name, state, createdAtMilliseconds, now) : null;
 });
@@ -42,12 +46,13 @@ const pair = computed(() => heldPairOf(waiting.delivery));
 </script>
 
 <template>
-  <li class="waitingOne" :class="{ isBetween: between || sign, isReminder: sign, isHeld: held, found: !between && delivery.id === found, hasArrived: waiting.hasArrived || (limited && delivery.state !== 'waiting') }">
+  <li class="waitingOne" :class="{ isBetween: between || sign, isReminder: sign, isStarted: started, ofBot: started?.startedBy.kind === 'bot', isHeld: held, found: !between && delivery.id === found, hasArrived: waiting.hasArrived || (limited && delivery.state !== 'waiting') }">
     <BetweenMessage v-if="between" :entry="between" :bot="bot.id" :bots="bots" :is-alone="isAlone" :is-found="delivery.id === found" :can-reply="false" :prefixes="prefixes" :labels="labels" @open-card="(label) => emit('openCard', label)" @open-other="(other) => emit('openOther', other)" />
     <BetweenSign v-else-if="sign" v-model:is-open="isSignOpen" :text="sign" :labels="labels" :opens="delivery.id === found" @open-card="(label) => emit('openCard', label)">
       <p v-if="delivery.ofCard" class="between text"><MentionText :text="waiting.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></p>
       <p v-else class="between text">{{ delivery.reminder?.text }}</p>
     </BetweenSign>
+    <StartedCard v-else-if="started" v-model:is-open="isSignOpen" :card="started" :prefix="prefix" :time="hourText(delivery.createdAtMilliseconds)" :text="waiting.text" :opens="delivery.id === found" @open-card="(card) => emit('openCard', card)" />
     <template v-else>
       <MessageImages v-if="delivery.images?.length" :images="delivery.images" :at-milliseconds="delivery.createdAtMilliseconds" :whose="delivery.roomName === null ? bot.name : null" />
       <p v-if="waiting.text || !delivery.images?.length" class="bubble text">{{ waiting.text }}</p>

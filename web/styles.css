@@ -5064,29 +5064,124 @@ button.cap {
   pointer-events: auto;
 }
 
-.sign > .signTitle {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* In a wide window it is one line, and only the title is cut. In a narrow one, a long title has a line of its own. */
-@media (min-width: 701px) {
-  .sign.ofCard {
-    flex-wrap: nowrap;
-  }
-
-  .sign.ofCard > :not(.signTitle) {
-    flex-shrink: 0;
-  }
-}
-
 .sign + .entry.between {
   margin-top: 8px;
 }
 
 .waitingList.ofSign > .waitingOne:first-child {
   margin-top: 8px;
+}
+
+/* A card that started, in the place of the text that the app wrote for the bot. */
+.entry.started {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 5px;
+  align-items: flex-end;
+}
+
+.entry.started.ofBot,
+.waitingOne.isStarted.ofBot {
+  align-items: flex-start;
+}
+
+.waitingOne.isStarted {
+  width: 100%;
+}
+
+.waitingOne.isStarted.ofBot {
+  align-self: flex-start;
+}
+
+.waitingOne.isStarted.ofBot > .details {
+  text-align: left;
+}
+
+.started.found,
+.waitingOne.isStarted.found {
+  outline: 0;
+}
+
+.found > .startedCard {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.startedCard {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 420px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--inside);
+  overflow-wrap: anywhere;
+}
+
+.startedKey {
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.startedCard .startedTitle {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  border-radius: 4px;
+  color: var(--text);
+  background: none;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 21px;
+  text-align: left;
+}
+
+@media (hover: hover) {
+  button.startedTitle:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.startedLast {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  justify-content: space-between;
+  margin-top: 4px;
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.startedLast > p {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  min-width: 0;
+}
+
+.startedLast > .link {
+  margin-left: auto;
+  color: var(--quiet);
+  background: none;
+  font-size: 12px;
+}
+
+.startedText {
+  box-sizing: border-box;
+  max-height: 260px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  overflow-y: auto;
+  color: var(--quiet);
+  background: var(--control);
+  font-size: 13px;
+  line-height: 20px;
+  white-space: pre-wrap;
 }
 
 /* Two or more in a row have one line around them. */

@@ -7,7 +7,8 @@ import { type Between, cutText, markOf, receivedOf, sentOf, stateNames } from ".
 import { type Past, pastOf } from "../questions/text.ts";
 import type { Conversation } from "./model.ts";
 import { reminderSign } from "../reminders/text.ts";
-import { cardSign } from "./card-sign.ts";
+import type { CardMessage } from "../../contract/work.ts";
+import { cardSign } from "./of-card.ts";
 import type { SignText } from "./signs.ts";
 import { stoppedText } from "./stop.ts";
 
@@ -16,9 +17,10 @@ export type Steps = { readonly kind: "steps"; readonly id: string; readonly titl
 export type Answered = { readonly kind: "answered"; readonly id: string; readonly atMilliseconds: number; readonly past: Past };
 // A reminder that the bot set for itself. It is no message of the user, so it comes closed, as the ones between bots.
 export type Reminded = { readonly kind: "reminder"; readonly id: string; readonly delivery: number; readonly atMilliseconds: number; readonly sign: SignText; readonly text: string; readonly states: readonly string[] };
-// A text that the app wrote for a card, closed too.
+// A card that started, and the other texts that the app wrote for one, closed too.
+export type Started = { readonly kind: "started"; readonly id: string; readonly delivery: number; readonly atMilliseconds: number; readonly card: CardMessage; readonly text: string; readonly cut: string | null; readonly states: readonly string[] };
 export type OfCard = Omit<Reminded, "kind"> & { readonly kind: "ofCard" };
-export type Shown = Said | Steps | Between | Answered | Reminded | OfCard;
+export type Shown = Said | Steps | Between | Answered | Reminded | OfCard | Started;
 
 const endings = { interrupted: "The turn was interrupted.", failed: "The turn failed." } as const;
 
@@ -47,7 +49,7 @@ function endingOf({ how, reason, stoppedByUser }: Extract<ConversationEntry, { r
   return reason ? `${endings[how]} ${reason}` : endings[how];
 }
 
-function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" | "sent" | "answered" }>, botName: string, now: number, cardPrefix: string): Said | Between | Reminded | OfCard | null {
+function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" | "sent" | "answered" }>, botName: string, now: number, cardPrefix: string): Said | Between | Reminded | OfCard | Started | null {
   const { id, atMilliseconds } = entry;
   const common = { kind: "said", id, atMilliseconds, state: null, note: null, cut: null, isFromBot: false, message: null, quote: null, images: [] } as const;
   if (entry.kind === "ended") {
@@ -59,6 +61,9 @@ function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" | "sen
   const { state, note } = cancelledAt === undefined ? { state: "state" in entry ? stateNames[entry.state] : null, note: null } : cancelledWait(cancelledAt, botName, now);
   if (entry.kind === "message" && entry.reminder) {
     return { kind: "reminder", id, delivery: entry.delivery, atMilliseconds, sign: reminderSign(entry.reminder, botName, markOf(entry), atMilliseconds, now), text: entry.reminder.text, states: [note].filter((one) => one !== null) };
+  }
+  if (entry.kind === "message" && entry.ofCard?.part === "card") {
+    return { kind: "started", id, delivery: entry.delivery, atMilliseconds, card: entry.ofCard, text: entry.text, cut, states: [state, note].filter((one) => one !== null) };
   }
   if (entry.kind === "message" && entry.ofCard) {
     return { kind: "ofCard", id, delivery: entry.delivery, atMilliseconds, sign: cardSign(entry.ofCard, cardPrefix, markOf(entry)), text: entry.text, states: [cut, note].filter((one) => one !== null) };
