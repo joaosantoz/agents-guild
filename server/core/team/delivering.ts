@@ -199,7 +199,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
   async function type({ program: { agent }, readAtMilliseconds }: Place, terminal: Terminal, { delivery, text }: Letter): Promise<void> {
     const mark = delivery.marks.at(-1)?.text ?? "";
     records?.began(delivery, terminal, readAtMilliseconds);
-    const report = await inTime(longestCall, "hc send", terminals.send(terminal.session.address, typedText([agent], text), { onlyIfIdle: terminal.status?.state === "idle" })).catch((error: unknown) => {
+    const report = await inTime(longestCall, "hc send", terminals.send(terminal.session.address, typedText([agent], text), { onlyIfIdle: terminal.status?.state === "idle", createdAtMilliseconds: terminal.session.createdAtMilliseconds })).catch((error: unknown) => {
       records?.ended(delivery, terminal.session, { kind: "failed", error: "noReport" });
       throw error;
     });

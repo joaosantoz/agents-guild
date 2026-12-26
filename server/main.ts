@@ -47,6 +47,7 @@ import { isSameTerminal, workingSessions } from "./core/team/rules.ts";
 import { createSaid } from "./core/team/said.ts";
 import { followLimitQuestions, type LimitQuestions } from "./core/team/limit-questions.ts";
 import { createLinks } from "./core/terminals/links.ts";
+import { createSendHolds } from "./core/terminals/send-holds.ts";
 import { createPageUse, type PageUse } from "./core/terminals/page-use.ts";
 import { viewsOf } from "./core/terminals/views.ts";
 import { type BotFilesNotice, followBotFiles } from "./core/team/bot-files.ts";
@@ -407,7 +408,9 @@ async function start(path: string, development: Development | null): Promise<voi
     return applicationStateOf(liveAgents, liveWorkspaces, seen, boardPage?.revision(), roomsPage?.summaries(), notesPage?.revision(), readInbox?.(seen?.kind === "ready" ? seen : null), usage?.revision(), awake?.view());
   };
   const source = createStateSource({ read: readState, after });
-  const terminals = createTerminals({ command: configuration.hc, environment: process.env });
+  const sendHolds = createSendHolds(after);
+  const ofHc = createTerminals({ command: configuration.hc, environment: process.env });
+  const terminals = { ...ofHc, send: sendHolds.around(ofHc.send) };
   const links = createLinks({ terminals, now: () => performance.now(), after });
   let listedTerminals = noTerminals;
   const menus = createOpeningMenus(Date.now);
@@ -422,7 +425,7 @@ async function start(path: string, development: Development | null): Promise<voi
     runningTeam?.queue.typed(session);
   };
   const pageUse = createPageUse(Date.now);
-  const attached = createTerminalSockets(viewsOf(terminals, typed, links, pageUse));
+  const attached = createTerminalSockets(viewsOf(terminals, typed, links, pageUse, sendHolds.isSending));
   const { repositories } = configuration;
   const tasks = createTasks({
     repositories,

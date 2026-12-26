@@ -290,6 +290,17 @@ Each terminal has its own WebSocket. Letters never wait for a change of state to
 
 Each connection reads the terminal again and attaches only if it is still the one the page saw, by `address` and `created_ms`. A key typed while the page has no connection, or before the screen arrives, is dropped, so that a late Enter can't answer a question that nobody saw.
 
+### The mouse during a send
+
+`hc send` waits for about 3 s without input before it pastes, and counts the movement of the mouse and the wheel as input. In full screen, Claude Code asks for every movement. With Claude Code 2.1.358 and `hc` 0.1.23, a message sent while the mouse moved over the terminal on the page was never pasted: the app ended the command at 10 s, 4 times out of 4.
+
+So while `hc send` runs for a terminal, the server drops the movement and the wheel that the page sends to it. Keys, clicks, focus and the automatic answers of the terminal pass. A button that is pressed always gets its release, and only the movement between the two is dropped. `core/terminals/send-holds.ts` knows which sends run, each one by itself, by `address` and `created_ms`. The movement passes again when the command ends, or after 12 s without an answer.
+
+The app doesn't send again by itself. A command ended at 10 s without a paste looks the same as one that pasted just before its end.
+
+- The mouse in another window that shows the same terminal can still hold a send, because it doesn't pass through this server.
+- `hc interrupt`, which `Stop` uses, doesn't wait. With the mouse moving, the key arrived in about 10 ms.
+
 ### Keys that would arrive late
 
 A connection can freeze without either side noticing, and what was typed into it can arrive when it comes back. That can happen to the SSH between the two `hc`, and to a tunnel or a proxy between the browser and the server. In a test with a virtual machine, a key typed while the SSH was frozen arrived when it came back, unless `hc` had given up the connection first, which took 25 to 37 s. Closing the `attach` didn't discard it.
