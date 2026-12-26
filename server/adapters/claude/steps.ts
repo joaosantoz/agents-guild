@@ -5,6 +5,7 @@ import { entriesOf, isCommand } from "./conversations.ts";
 import { doingOf } from "./tools.ts";
 
 const shellTexts = /^\s*<bash-(?:input|stdout|stderr)>/;
+
 function withCall(turn: TurnRead | null, id: unknown, name: unknown, input: unknown): TurnRead | null {
   const [call, calls] = [textOf(id), turn?.kind === "running" ? turn.calls : []];
   if (!call || calls.some((open) => open.id === call)) return turn;
