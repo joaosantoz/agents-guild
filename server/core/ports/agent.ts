@@ -13,6 +13,9 @@ export interface Agent {
   titleOf(terminal: Terminal): string | null;
 }
 
+// What an agent can ask before it begins.
+export type StartQuestion = "folderTrust" | "login";
+
 export const typedText = (agents: readonly Agent[], text: string): string => agents.reduce((typed, agent) => agent.asTyped?.(typed) ?? typed, text);
 
 export interface TeamAgent extends Agent {
@@ -25,6 +28,8 @@ export interface TeamAgent extends Agent {
   readonly looksBeforeEachMessage?: boolean;
   // "text" goes to the agent beside its instructions, and isn't a message.
   beginCommand(conversation: string, choice?: ChosenModel | null, text?: string | null, images?: string | null): readonly string[];
+  // The question on the screen of an agent that opened and said nothing to hc yet.
+  startQuestion?(screen: string): StartQuestion | null;
   // Says if this screen has the question about a limit, with nothing chosen yet.
   isLimitQuestion?(screen: string): boolean;
   resumeCommand(conversation: string, choice?: ChosenModel | null, text?: string | null, images?: string | null): readonly string[];

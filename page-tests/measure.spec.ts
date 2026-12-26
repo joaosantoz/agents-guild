@@ -15,6 +15,13 @@ test("a text cut without its whole text elsewhere is found", async ({ page }) =>
   expect(await found(page, `<p style="width:60px;overflow:auto;white-space:nowrap">a long title of a card</p>`)).toEqual([]);
 });
 
+test("a text put whole beside its holder isn't cut, unless the holder hides it", async ({ page }) => {
+  const beside = `<span style="flex:none;width:96px;margin-right:-106px">15:00</span>`;
+  expect(await found(page, `<div style="display:flex;width:200px"><p style="flex:1">words</p>${beside}</div>`)).toEqual([]);
+  expect(await found(page, `<div style="display:flex;width:200px;overflow:hidden"><p style="flex:1">words</p>${beside}</div>`)).toEqual(["text out of its place: span"]);
+  expect(await found(page, `<div style="width:60px;white-space:nowrap"><p>a long title of a card</p></div>`)).toEqual(["text out of its place: p"]);
+});
+
 test("a low contrast is found, through a background with transparency, and one over a picture is said to be unknown", async ({ page }) => {
   expect(await found(page, `<p style="color:#999">quiet</p>`)).toEqual(["low contrast: p"]);
   expect(await found(page, `<div style="background:rgb(0 0 0 / 60%)"><p style="color:#444">quiet</p></div>`)).toEqual(["low contrast: p"]);

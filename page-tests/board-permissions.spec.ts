@@ -4,7 +4,7 @@ import { expect, openRow, test, type Team } from "./team.ts";
 
 const lost = (route: Route): Promise<void> => route.abort();
 const box = (page: Page, name: string) => page.getByRole("checkbox", { name });
-const starts = { open: 0, mostOpen: 8, inADay: 0, mostInADay: 40, nextStartAtMilliseconds: null, waiting: 0, running: 0 };
+const starts = { open: 0, mostOpen: 8, waiting: 0, running: 0 };
 const readings = /\/api\/board\/bots\/\d+\/permissions$/;
 const answered = (changes: Partial<BotPermissionsAnswer>) => (route: Route): Promise<void> => route.fulfill({ json: { isManager: false, isStarter: false, isOperator: false, isOrganizer: false, isRecorder: false, lastOrder: null, starts, ...changes } });
 
@@ -24,7 +24,7 @@ test("a permission is given only after the question, by the keyboard too, and ta
   await page.keyboard.press("Space");
   const question = page.getByRole("dialog", { name: "Let maple start cards?" });
   await expect(question).toContainText("It will be able to start approved cards of Orchard by itself.");
-  await expect(question).toContainText("Up to 8 open cards at the same time, and 40 starts in 24 hours.");
+  await expect(question).toContainText("Up to 8 open cards at the same time.");
   await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(question).toHaveCount(0);
@@ -34,7 +34,7 @@ test("a permission is given only after the question, by the keyboard too, and ta
   await question.getByRole("button", { name: "Give" }).click();
   await expect(box(page, "Start cards")).toBeChecked();
   await expect(box(page, "Start cards")).toBeFocused();
-  await expect(page.getByText("0 of 8 open cards, and 0 of 40 starts in 24 hours.")).toBeVisible();
+  await expect(page.getByText("0 of 8 open cards.")).toBeVisible();
   await page.reload();
   await openRow(page, "maple");
   await page.getByRole("button", { name: "maple, profile" }).click();
@@ -125,14 +125,10 @@ test("what isn't known has a dash, and can be read again", async ({ page, team }
   await expect(page.getByText("It isn't known what maple can do.")).toHaveCount(0);
 });
 
-test("a full day says when the bot can start again, and the page asks the server at that hour", async ({ page, team }) => {
-  await page.route(readings, answered({ isStarter: true, starts: { ...starts, inADay: 40, nextStartAtMilliseconds: Date.now() - 1 } }));
+test("a bot with all its open cards says when it can start another, and its removal says what is cancelled", async ({ page, team }) => {
+  await page.route(readings, answered({ isStarter: true, starts: { ...starts, open: 8, waiting: 2 } }));
   await openProfile(page, team);
-  await expect(page.getByText("40 of 40 starts in 24 hours. It can start another at")).toBeVisible();
-  await expect(page.getByText("After 3 failures in a row, only you can start that card.")).toBeVisible();
-  await page.unroute(readings);
-  await page.route(readings, answered({ isStarter: true, starts: { ...starts, inADay: 39, waiting: 2 } }));
-  await expect(page.getByText("0 of 8 open cards, and 39 of 40 starts in 24 hours.")).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText("8 of 8 open cards. It can start another when one of them ends.")).toBeVisible();
   await page.getByRole("button", { name: "Remove maple" }).click();
   await expect(page.getByRole("dialog")).toContainText("2 cards that it started and still wait will be cancelled.");
 });

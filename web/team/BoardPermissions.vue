@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, reactive, ref, shallowRef, useId, watch } from "vue";
+import { computed, nextTick, reactive, ref, shallowRef, useId, watch } from "vue";
 import type { BotPermissionsAnswer, StarterChangedAnswer } from "../../contract/board.ts";
 import type { BotView } from "../../contract/team.ts";
-import { failuresText, lostText, starterPoints, startsLines, takenBackText, takenBackUnseenText } from "../board/permissions.ts";
+import { lostText, starterPoints, startsLine, takenBackText, takenBackUnseenText } from "../board/permissions.ts";
 import { boardRequests, type Sent } from "../board/requests.ts";
 import type { Ask } from "../connection.ts";
 import { lastOrderText, operatorQuestion, operatorTakenBackText, operatorText, ordersInForce } from "./bot-orders.ts";
@@ -13,8 +13,6 @@ type Permission = "manager" | "starter" | "operator" | "organizer";
 
 const { bot, bots, project, mark, isConnected, now, ask } = defineProps<{ readonly bot: BotView; readonly bots: readonly BotView[]; readonly project: string; readonly mark: string | null; readonly isConnected: boolean; readonly now: number; readonly ask: Ask }>();
 
-const shortestWait = 5000;
-const longestWait = 60 * 60_000;
 
 const id = useId();
 const requests = boardRequests(ask);
@@ -27,7 +25,7 @@ const asked = ref<Permission | null>(null);
 const boxes: Record<Permission, HTMLInputElement | null> = { manager: null, starter: null, operator: null, organizer: null };
 
 const isLocked = computed(() => !isConnected || !known.value || bot.state.kind === "removing");
-const lines = computed(() => (known.value?.isStarter ? startsLines(known.value.starts, now) : []));
+const line = computed(() => (known.value?.isStarter ? startsLine(known.value.starts) : null));
 const question = computed(() => {
   if (asked.value === "manager") return { title: `Let ${bot.name} manage the board?`, text: "It will be able to approve the ideas of other bots, and to change any card of the project.", points: [] };
   if (!asked.value || !known.value) return null;
@@ -107,14 +105,6 @@ function give(): void {
 }
 
 watch(() => [mark, isConnected, ordersInForce(bot.id, bots)] as const, () => { if (isConnected) void read(); }, { immediate: true });
-
-let timer: ReturnType<typeof setTimeout> | undefined;
-watch(known, (value) => {
-  clearTimeout(timer);
-  const next = value?.isStarter ? value.starts.nextStartAtMilliseconds : null;
-  if (next !== null) timer = setTimeout(() => void read(), Math.min(longestWait, Math.max(shortestWait, next - Date.now())));
-});
-onUnmounted(() => clearTimeout(timer));
 </script>
 
 <template>
@@ -133,11 +123,8 @@ onUnmounted(() => clearTimeout(timer));
         Start cards
       </label>
       <div v-if="known" :id="`${id}-starts`">
-        <p v-if="!known.isStarter" class="details">It can't start a card by itself.</p>
-        <template v-else>
-          <p v-for="{ text, isFull } in lines" :key="text" :class="{ details: !isFull }">{{ text }}</p>
-          <p class="details">{{ failuresText }}</p>
-        </template>
+        <p v-if="line" :class="{ details: !line.isFull }">{{ line.text }}</p>
+        <p v-else class="details">It can't start a card by itself.</p>
       </div>
       <p v-if="problems.starter" class="problem" role="alert">{{ problems.starter }}</p>
       <div role="status"><p v-if="takenBack.starter && known && !known.isStarter">{{ takenBack.starter }}</p></div>

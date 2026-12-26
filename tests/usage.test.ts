@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { appendFileSync, chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import test from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { createClaudeLimits } from "../server/adapters/claude/limits.ts";
@@ -386,4 +386,25 @@ test("the route answers for a project, for none, and refuses one that doesn't ex
   assert.deepEqual((await ask({})).body, { nowMilliseconds: noon + 61_000, limits: [{ agent: "claude", kind: "nothingSaved" }], usage: { kind: "noProject" } });
   assert.deepEqual([(await ask({ project: "9" })).status, (await ask({ project: "x" })).status], [404, 404]);
   assert.equal((await usageRoute({ ...usage, read: () => Promise.reject(new Error(secret)) }).answer({ parameters: {}, query: new URLSearchParams(), body: null })).status, 503);
+});
+
+test("after a change of folder the older files still count in the bot, and never in the next bot of the old folder", async (context) => {
+  const { add, answer, write, pathOf, start, change, root, clock } = await place(context);
+  const maple = add("maple");
+  const { reader, readAll, ready } = start();
+  write("maple", "one", answer("a"));
+  write("maple", "one/subagents/agent-1", answer("b"));
+  // Nothing was read before the change.
+  await reader.keepFilesOf(maple);
+  mkdirSync(`${root}/newer`);
+  change(`update bot set folder = '${root}/newer' where id = ${maple}`);
+  clock.now += 1;
+  const cedar = add("cedar", { folder: "maple" });
+  appendFileSync(pathOf("maple", "one"), textOf(answer("c", { folder: "newer" })));
+  write("maple", "one/subagents/agent-2", answer("d"));
+  write("maple", "two", answer("e", { tokens: [5, 50, 500, 5000] }));
+  write("newer", "three", answer("f", { folder: "newer" }));
+  await readAll();
+  const { today } = await ready();
+  assert.deepEqual([tokensOf(today, maple), tokensOf(today, cedar)], [tokens(5, 50, 500, 5000), tokens(5, 50, 500, 5000)]);
 });
