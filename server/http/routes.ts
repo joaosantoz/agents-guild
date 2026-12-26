@@ -12,6 +12,8 @@ export type Answer = {
 export type Route = {
   readonly method: "GET" | "POST";
   readonly pattern: string;
+  // The body goes to the route as a Buffer. Without this it is JSON.
+  readonly bytes?: { readonly longest: number; readonly tooLarge: Answer };
   readonly answer: (request: { readonly parameters: Parameters; readonly query: URLSearchParams; readonly body: unknown }) => Answer | Promise<Answer>;
 };
 

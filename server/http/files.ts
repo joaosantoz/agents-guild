@@ -25,6 +25,8 @@ const headers = { "Content-Security-Policy": "default-src 'none'; sandbox", "Cro
 
 const served = (type: FileType, bytes: Uint8Array, more: Readonly<Record<string, string>> = {}): Answer => ({ status: 200, type, headers: { ...headers, ...more }, body: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength) });
 
+export const servedPicture = ({ type, bytes, size }: Extract<OpenedFile, { kind: "picture" }>): Answer => served(type, bytes, { [widthHeader]: String(size.width), [heightHeader]: String(size.height) });
+
 export function fileRoute(open: OpenFile): Route {
   return {
     method: "GET",
@@ -32,7 +34,7 @@ export function fileRoute(open: OpenFile): Route {
     answer: async ({ parameters: { id = "" }, query }) => {
       if (!/^[1-9]\d{0,14}$/.test(id)) return refusals.botNotFound;
       const file = await open(Number(id), query.get("path") ?? "");
-      if (file.kind === "picture") return served(file.type, file.bytes, { [widthHeader]: String(file.size.width), [heightHeader]: String(file.size.height) });
+      if (file.kind === "picture") return servedPicture(file);
       return file.kind === "text" ? served("text/plain; charset=utf-8", file.bytes) : refusals[file.kind];
     },
   };

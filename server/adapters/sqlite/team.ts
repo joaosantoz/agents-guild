@@ -8,6 +8,7 @@ import type { BoardStore } from "../../core/ports/board.ts";
 import type { CheckRunStore } from "../../core/ports/check-runs.ts";
 import type { CheckStore } from "../../core/ports/card-checks.ts";
 import type { WaitStore } from "../../core/ports/card-waits.ts";
+import type { ImageStore } from "../../core/ports/images.ts";
 import type { InboxStore } from "../../core/ports/inbox.ts";
 import type { BoardPageStore } from "../../core/ports/board-page.ts";
 import type { QueueStore } from "../../core/ports/deliveries.ts";
@@ -32,6 +33,7 @@ import { copyBeforeMigration, copyDaily, hasCopies, lastGoodCopy, removeUnfinish
 import { createDeliveries } from "./deliveries.ts";
 import { byteAt, entryAt, messageOf, preparePrivateFile, preparePrivateFolder, TeamDatabaseError } from "./files.ts";
 import { migrate, readMigrations, versionOf, type Migration } from "./migrations.ts";
+import { createImageStore } from "./images.ts";
 import { createInboxStore } from "./inbox.ts";
 import { endAllWaits } from "./later-texts.ts";
 import { createNoteStore } from "./notes.ts";
@@ -80,6 +82,9 @@ export type OpenTeam = {
   readonly restores: RestoreStore;
   readonly notes: NoteStore;
   readonly inbox: InboxStore;
+  readonly images: ImageStore;
+  // The real path of the private folder of their files.
+  readonly imagesFolder: string;
   readonly search: SearchStore;
   readonly usage: UsageStore;
   readonly models: ModelStore;
@@ -205,6 +210,8 @@ export async function waitAtMost(milliseconds: number, work: Promise<unknown>): 
 export async function openTeam({ folder: givenFolder, now, rules, migrations = readMigrations() }: TeamOptions): Promise<OpenTeam> {
   const folder = resolve(givenFolder);
   preparePrivateFolder(folder);
+  const images = join(folder, "images", "saved");
+  preparePrivateFolder(images);
   const owner = becomeOwner(join(folder, "owner.db"));
   try {
     const { database, copies } = await openOwned(folder, now, migrations, rules);
@@ -237,6 +244,8 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       restores: createRestoreStore(database, deliveries.rooms),
       notes: createNoteStore(database),
       inbox: createInboxStore(database, rules.longestWaitMilliseconds),
+      images: createImageStore(database),
+      imagesFolder: realpathSync.native(images),
       search,
       usage: createUsageStore(database),
       models: createModelStore(database),

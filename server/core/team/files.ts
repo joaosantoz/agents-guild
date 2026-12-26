@@ -45,10 +45,16 @@ function placeOf(folder: string, path: string): { readonly path: string } | "inv
   return isInside(whole, folder) ? { path: whole } : "notInFolder";
 }
 
-function pictureOf(type: PictureType, bytes: Uint8Array): OpenedFile {
+function pictureOf(type: PictureType, bytes: Uint8Array): Extract<OpenedFile, { kind: "picture" }> | { readonly kind: "pictureDamaged" | "tooManyPoints" } {
   const size = pictureSizeOf(type, bytes);
   if (!size) return { kind: "pictureDamaged" };
   return size.width * size.height > mostPoints ? { kind: "tooManyPoints" } : { kind: "picture", type, size, bytes };
+}
+
+// Only the bytes say if it is a picture.
+export function pictureIn(bytes: Uint8Array): Extract<OpenedFile, { kind: "picture" }> | { readonly kind: "notShown" | "pictureDamaged" | "tooManyPoints" } {
+  const type = pictureTypeOf(bytes);
+  return type ? pictureOf(type, bytes) : { kind: "notShown" };
 }
 
 export function createOpenFile({ store, files }: { readonly store: Pick<Store, "folderOf">; readonly files: Files }): OpenFile {
