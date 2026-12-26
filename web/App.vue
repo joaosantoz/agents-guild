@@ -62,6 +62,7 @@ import BotProfile from "./team/BotProfile.vue";
 import ProjectForm from "./team/ProjectForm.vue";
 import { afterCommand, type CreatedBot, withCreated, withoutText } from "./team/command.ts";
 import { changePause } from "./team/requests.ts";
+import { pauseButtonOf } from "./team/queue-text.ts";
 import TeamQuestion from "./team/TeamQuestion.vue";
 import { opened as withOpened, panelOf, replaced, type Layout, type OpenTerminal } from "./terminals/open.ts";
 
@@ -281,6 +282,15 @@ function openPage(page: PageKind): void {
   if (isShown(page)) return goTo({ kind: "conversation" });
   usedPages.value = new Set([...usedPages.value, page]);
   goTo({ kind: page });
+}
+
+const pauseButton = computed(() => pauseButtonOf(known.value?.queue.pause ?? null));
+
+// The button changes under the pointer, so the second click of a double one would undo the first.
+function changePauseOnce({ detail }: MouseEvent): void {
+  if (detail > 1) return;
+  const action = known.value?.queue.pause ? "go-on" : "pause";
+  void teamActions.send("pause", () => changePause(ask, action));
 }
 
 function openForm(form: FormKind, ofForm: number | null = form === "bot" || form === "room" ? project.value : null): void {
@@ -663,10 +673,8 @@ onUnmounted(() => {
       </div>
       <ListNotices @open-usage="openPage('usage')" :texts="notices" :team="known" :created="createdTexts" :now="noon" :is-closed="isSmall" :ask="ask" @see="(id) => { wantedRestore = { id }; if (!isShown('others')) openPage('others'); }" @drop="(text) => (createdBots = withoutText(createdBots, text))" @open-list="toggleList" />
       <div v-if="state?.team" class="dock">
-        <button type="button" class="named" :aria-pressed="isShown('board')" title="Board" @click="openPage('board')"><Icon name="board" /><span>Board</span></button>
-        <button type="button" class="round" :aria-pressed="isShown('notes')" aria-label="Notes" title="Notes" @click="openPage('notes')"><Icon name="notes" /></button>
-        <button type="button" class="round" :aria-pressed="isShown('usage')" aria-label="Usage" title="Usage" @click="openPage('usage')"><Icon name="usage" /></button>
-        <button v-if="known && !known.queue.pause && bots.length" type="button" class="round" :disabled="teamActions.isSending.value" aria-label="Pause messages" title="Pause messages" @click="teamActions.send('pause', () => changePause(ask, 'pause'))"><Icon name="pause" /></button>
+        <button v-for="page in pagesOfProject" :key="page" type="button" :aria-pressed="isShown(page)" :aria-label="pageNames[page]" :title="pageNames[page]" @click="openPage(page)"><Icon :name="page as 'board' | 'notes' | 'usage'" /><span>{{ pageNames[page] }}</span></button>
+        <button v-if="known && (known.queue.pause || bots.length)" type="button" :disabled="teamActions.isSending.value" :aria-label="pauseButton.label" :title="pauseButton.tip" @click="changePauseOnce"><Icon :name="known.queue.pause ? 'play' : 'pause'" /><span>{{ pauseButton.text }}</span></button>
       </div>
       <ListEdge v-if="hasEdge" :size="listSize" :most="longestList" @small="(isNowSmall) => (isListClosed = isNowSmall)" @choose="chooseList" @toggle="toggleList" />
     </aside>

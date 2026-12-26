@@ -4,7 +4,7 @@ import test from "node:test";
 import type { OpenDelivery, QueueView, WaitReason } from "../contract/queue.ts";
 import { keptDraft } from "../web/drafts.ts";
 import { createLetter, type Letter, letterText } from "../web/team/letter.ts";
-import { boxText, cancelText, deliveryText, emptyText, giveUpText, goOnText, heldPairOf, hiddenText, pauseText, sendAgainText, timeText, waitText } from "../web/team/queue-text.ts";
+import { boxText, cancelText, deliveryText, emptyText, giveUpText, goOnText, heldPairOf, hiddenText, pauseButtonOf, pauseText, sendAgainText, timeText, waitText } from "../web/team/queue-text.ts";
 import { cancelDelivery, changePause, changeTry, goOnAfterFailures, releasePair, sayBoxIsEmpty, sendAgainAfterWarning } from "../web/team/requests.ts";
 import { memory } from "./memory-storage.ts";
 import { run } from "./running.ts";
@@ -92,6 +92,9 @@ test("the pause says why, since when, and how many messages go out", () => {
   assert.equal(plain(pauseText(pause, now)), "Paused since 14:00. The bots end what they are doing, and nothing else goes out.");
   assert.match(pauseText({ ...pause, because: "firstStart" }, now), /They may be old/);
   assert.deepEqual([0, 1, 2].map((willGoOut) => goOnText({ ...pause, willGoOut })), ["Continue", "Continue and send 1 message", "Continue and send 2 messages"]);
+  assert.deepEqual(pauseButtonOf(null), { text: "Pause", label: "Pause messages", tip: "Pause messages" });
+  assert.deepEqual(pauseButtonOf(pause), { text: "Resume", label: "Resume messages", tip: "Resume and send 2 messages" });
+  assert.equal(pauseButtonOf({ ...pause, willGoOut: 0 }).tip, "Resume messages");
 });
 
 test("the held box says what may be in it, and what to do first", () => {
