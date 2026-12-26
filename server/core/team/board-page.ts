@@ -13,6 +13,7 @@ import { createRuns, type StartRequest } from "./run-start.ts";
 import { lineOfWork, type ViewOfBackground, workOf } from "./run-work.ts";
 import type { RecordedApproval } from "../ports/user-approvals.ts";
 import { shownFiles } from "./card-conflicts.ts";
+import { checksOf, type PullRequestWatch } from "./pull-request-watch.ts";
 import { openPullRequests } from "./pull-requests.ts";
 import { type CardProposal, type CardRequest, createBoard, type EpicRequest } from "./board.ts";
 
@@ -60,6 +61,8 @@ export type BoardPageOptions = {
   readonly identityOf: (folder: string) => string | null;
   readonly command: Pick<CheckRunner, "path" | "limitMilliseconds">;
   readonly pageStore: BoardPageStore;
+  // Without it, the app reads nothing on GitHub.
+  readonly pullRequests?: Pick<PullRequestWatch, "seen"> | null;
   readonly projects: () => readonly { readonly id: number; readonly cardPrefix: string }[];
   readonly botsOf: (project: number) => readonly { readonly id: number }[];
   readonly now: () => number;
@@ -78,7 +81,7 @@ function botsIn(history: readonly CardChange[], waitsFor: ReturnType<CardWaits["
 
 export type BoardPage = ReturnType<typeof createBoardPage>;
 
-export function createBoardPage({ store, team, works, waits, viewOf, onMessage, identityOf, command, pageStore, projects, botsOf, now }: BoardPageOptions) {
+export function createBoardPage({ store, team, works, waits, viewOf, onMessage, identityOf, command, pageStore, pullRequests: watched = null, projects, botsOf, now }: BoardPageOptions) {
   const board = createBoard(store, now);
   const runs = createRuns(store, now, identityOf, team);
   const { answer } = createResults({ store, team, hasReceipts: () => false, newReceipt: () => "", now });
@@ -126,7 +129,7 @@ export function createBoardPage({ store, team, works, waits, viewOf, onMessage, 
       const [saved] = works.works({ project: key.project, cards: [key.number] });
       const [history, waiting] = [store.history(key), waits.open(key)];
       const removedBots = pageStore.removedBots([...botsIn(history, waiting.waitsFor), ...[card.approval?.recorded, card.waitingApproval].flatMap((record) => (record ? botsOfRecord(record) : []))]);
-      const pullRequests = openPullRequests(history);
+      const pullRequests = openPullRequests(history).map((each) => ({ ...each, checks: checksOf(watched, each.link) }));
       const conflicts = store.conflictsOf(key).map(({ files, ...conflict }) => ({ ...conflict, files: shownFiles(files).shown, more: shownFiles(files).more }));
       return { card, history, ...(pullRequests.length > 0 && { pullRequests }), ...(conflicts.length > 0 && { conflicts }), work: saved ? workNow(saved) : null, ...waiting, nowMilliseconds: now(), ...(removedBots.length > 0 && { removedBots }) };
     },

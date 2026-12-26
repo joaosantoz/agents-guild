@@ -20,6 +20,7 @@ export type Configuration = {
   readonly coder: { readonly url: string; readonly command: string } | null;
   readonly agents: Readonly<Record<string, readonly string[]>>;
   readonly repositories: readonly Repository[];
+  readonly github: { readonly tokenFile: string } | null;
   readonly team: { readonly folder: string; readonly user: string | null; readonly answersPermissions: boolean; readonly answersQuestions: boolean; readonly keepsAwake: boolean; readonly opensFolders?: readonly string[]; readonly setup?: string | null } | null;
 };
 
@@ -128,8 +129,13 @@ function teamOf(value: unknown): Configuration["team"] {
   return { folder: folderOf(folder, "team.folder"), user: user === undefined ? null : userOf(user), answersPermissions, answersQuestions, keepsAwake, ...(opensFolders !== undefined && { opensFolders: listOf(opensFolders, "team.opensFolders", folderOf) }), ...(setup !== undefined && { setup: setup === null ? null : textOf(setup, "team.setup") }) };
 }
 
+function githubOf(value: unknown): Configuration["github"] {
+  const { tokenFile } = fieldsOf(value, "github", ["tokenFile"]);
+  return { tokenFile: folderOf(tokenFile, "github.tokenFile") };
+}
+
 export function parseConfiguration(value: unknown): Configuration {
-  const { port: portValue = 4317, allowedOrigins, hc = "hc", coder, agents, repositories = [], team } = fieldsOf(value, "configuration", ["port", "allowedOrigins", "hc", "coder", "agents", "repositories", "team"]);
+  const { port: portValue = 4317, allowedOrigins, hc = "hc", coder, agents, repositories = [], github, team } = fieldsOf(value, "configuration", ["github", "port", "allowedOrigins", "hc", "coder", "agents", "repositories", "team"]);
   const port = portOf(portValue);
   return {
     port,
@@ -138,6 +144,7 @@ export function parseConfiguration(value: unknown): Configuration {
     coder: coder === undefined ? null : coderOf(coder),
     agents: agentsOf(agents),
     repositories: repositoriesOf(repositories),
+    github: github === undefined ? null : githubOf(github),
     team: team === undefined ? null : teamOf(team),
   };
 }
