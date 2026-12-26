@@ -217,6 +217,31 @@ test("a card found by its key counts in the 20 results", async (context) => {
   assert.deepEqual(counted(), ["card", mostResults, true]);
 });
 
+test("with only messages or only cards, the 20 results are of that choice, and hasMore counts only them", async (context) => {
+  const { search, board, inRoom, direct, clock } = await world(context);
+  inRoom("garden one");
+  direct("garden two", 1);
+  for (let number = 1; number <= 50; number += 1) board().create({ ...noCard, title: `garden ${number}` });
+  clock.now += 1;
+  board().comment({ project: 1, number: 1 }, "garden comment");
+  const kinds = (only: "messages" | "cards" | null, text = "garden") => {
+    const { results, hasMore } = found(search().find(1, text, only));
+    return [[...new Set(results.map(({ kind }) => kind))].toSorted(), results.length, hasMore];
+  };
+  assert.deepEqual(kinds("messages"), [["message"], 2, false]);
+  assert.deepEqual(kinds("cards"), [["card", "comment"], mostResults, true]);
+  assert.deepEqual(kinds(null), [["card", "comment", "room"], mostResults, true]);
+  assert.deepEqual([kinds("cards", "maple"), kinds("messages", "maple"), kinds(null, "maple")], [[[], 0, false], [[], 0, false], [["bot"], 1, false]]);
+});
+
+test("a card found by its number comes with only cards, and not with only messages", async (context) => {
+  const { search, board, inRoom } = await world(context);
+  board().create({ ...noCard, title: "old lamp" });
+  inRoom("ONE-1 again");
+  const kinds = (only: "messages" | "cards", text: string) => found(search().find(1, text, only)).results.map(({ kind }) => kind);
+  for (const text of ["ONE-1", "1"]) assert.deepEqual([kinds("cards", text), kinds("messages", text)], [["card"], ["message"]], text);
+});
+
 test("a changed card is found by its new title, and not by the old one", async (context) => {
   const { search, board } = await world(context);
   board().create({ ...noCard, title: "old lamp" });
@@ -243,7 +268,7 @@ test("what was removed isn't found right after it, and a removed bot keeps its n
   assert.deepEqual(results.find(({ piece }) => piece.text === "river to both")?.place, { kind: "conversation", bot: 2, name: "pebble" });
   team().rooms.removeRoom(1, 3001);
   board().change({ project: 1, number: 1 }, 1, { kind: "remove" });
-  assert.deepEqual(team().search.find(1, ["river"], 9).map(({ kind }) => kind), ["message"]);
+  assert.deepEqual(team().search.find(1, ["river"], 9, null).map(({ kind }) => kind), ["message"]);
   assert.deepEqual(texts(search().find(1, "river")), [["message", "river to both"]]);
   assert.deepEqual(texts(search().find(1, "garden")), []);
 });
@@ -336,7 +361,7 @@ test("the index follows in parts, says when it isn't complete and goes on after 
   ["river one", "river two", "river three"].forEach(inRoom);
   ["river card", "river map"].forEach((title) => board().create({ ...noCard, title }));
   assert.equal(team().search.update(0), false);
-  assert.deepEqual(team().search.find(1, ["river"], 9).map((result) => result.texts[0]), ["river one"]);
+  assert.deepEqual(team().search.find(1, ["river"], 9, null).map((result) => result.texts[0]), ["river one"]);
   await reopen();
   assert.deepEqual([team().search.update(0), team().search.update(0), team().search.update(0)], [false, false, true]);
   assert.equal(found(search().find(1, "river")).results.length, 5);
@@ -525,6 +550,9 @@ test("the route gives back the text that it searched, and the log never has it",
   assert.deepEqual([status, body.text, body.results.map(({ kind }) => kind), body.hasMore, body.isComplete], [200, " SecretRíver", ["message"], false, true]);
   assert.deepEqual((await get("search/1")).body, { text: "", results: [], hasMore: false, isComplete: true });
   assert.equal((await get(`search/1?text=${"%22".repeat(3000)}`)).status, 200);
+  const chosen = async (only: string) => (({ status: code, body: { only: given, results, error } }) => [code, given, results?.map(({ kind }) => kind), error?.code])(await get(`search/1?text=secretriver&only=${only}`));
+  assert.deepEqual([await chosen("messages"), await chosen("cards")], [[200, "messages", ["message"], undefined], [200, "cards", [], undefined]]);
+  for (const only of ["", "Cards", "rooms"]) assert.deepEqual(await chosen(only), [400, undefined, undefined, "wrong_choice"], only);
   assert.deepEqual([(await get("search/9?text=secretriver")).body.error?.code, (await get("search/x?text=secretriver")).status], ["project_not_found", 404]);
   assert.deepEqual([(await get("search/1/messages/1?bot=1")).body.error?.code, (await get("search/1/messages/x?bot=1")).status, (await get("search/1/messages/1")).status], ["message_not_found", 404, 404]);
   assert.match(log(), /GET \/api\/search\/:project 200/);
