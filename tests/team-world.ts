@@ -94,7 +94,8 @@ export type World = {
   readonly terminals: FakeTerminals;
   readonly files: Set<string>;
   readonly unreadable: Set<string>;
-  readonly found: { conversation: string | null; arrivedAtMilliseconds: number };
+  readonly found: { conversation: string | null; arrivedAtMilliseconds: number; last?: string | null | undefined };
+  readonly looks: (boolean | undefined)[];
   readonly old: { ids: readonly string[]; holder: Holder | null; failsHolder: boolean; onHolder: () => void; unreadable: number; hasMore: boolean; lists: number };
   readonly clock: { now: number };
   readonly start: () => Promise<Sessions>;
@@ -111,6 +112,7 @@ export async function world(context: TestContext, terminals = new FakeTerminals(
   const files = new Set<string>();
   const unreadable = new Set<string>();
   const found: World["found"] = { conversation: null, arrivedAtMilliseconds: 0 };
+  const looks: (boolean | undefined)[] = [];
   const old: World["old"] = { ids: [], holder: null, failsHolder: false, onHolder: () => undefined, unreadable: 0, hasMore: false, lists: 0 };
   const oldConversations: OldConversations = {
     list: async (place) => {
@@ -126,11 +128,15 @@ export async function world(context: TestContext, terminals = new FakeTerminals(
     },
   };
   const conversations: Conversations = {
-    exists: async (place, conversation) => {
+    exists: async (place, conversation, looksAgain) => {
+      looks.push(looksAgain);
       if (unreadable.has(place)) throw new Error("SECRET");
       return files.has(`${place} ${conversation}`);
     },
-    find: async () => (found.conversation === null ? null : { conversation: found.conversation, position: "0:0", arrivedAtMilliseconds: found.arrivedAtMilliseconds }),
+    find: async (_place, _mark, _since, last) => {
+      found.last = last;
+      return found.conversation === null ? null : { conversation: found.conversation, position: "0:0", arrivedAtMilliseconds: found.arrivedAtMilliseconds };
+    },
     read: () => assert.fail("nothing is read"),
     readPage: () => assert.fail("nothing is read"),
   };
@@ -154,5 +160,5 @@ export async function world(context: TestContext, terminals = new FakeTerminals(
   };
   context.after(() => close());
   const path = join(folder, "team", "team.db");
-  return { folder, path, terminals, files, unreadable, found, old, clock, open, stop, start: async () => (await open()).sessions, rows: (sql) => rowsIn(path, sql), write: (sql) => writeIn(path, sql) };
+  return { folder, path, terminals, files, unreadable, found, looks, old, clock, open, stop, start: async () => (await open()).sessions, rows: (sql) => rowsIn(path, sql), write: (sql) => writeIn(path, sql) };
 }

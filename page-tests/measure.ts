@@ -67,6 +67,7 @@ function measureInPage(): Defect[] {
     });
   };
   const cutBy = (element: Element, box: DOMRect): number => {
+    let isBeside = false;
     for (const holder of [element, ...parentsOf(element)]) {
       if (holder === document.body || holder === root) break;
       const style = getComputedStyle(holder);
@@ -74,12 +75,14 @@ function measureInPage(): Defect[] {
       const edge = holder.getBoundingClientRect();
       const sideways = Math.max(box.right - edge.right, edge.left - box.left);
       if (style.overflowX === "auto" || style.overflowX === "scroll") return 0;
-      if (sideways > 1) return sideways;
+      if (sideways > 1 && (!isBeside || style.overflowX !== "visible")) return sideways;
       const isClipped = style.overflowY === "hidden" || style.overflowY === "clip";
       const below = Math.max(box.bottom - edge.bottom, edge.top - box.top);
       // Half a line is the leading of the font, which may pass the edge without cutting a letter.
       if (isClipped && below > box.height / 4) return below;
       if (style.overflowY === "auto" || style.overflowY === "scroll") return 0;
+      // A negative margin as wide as the element puts it beside its holder on purpose, and it isn't cut there.
+      isBeside ||= Math.min(Number.parseFloat(style.marginLeft), Number.parseFloat(style.marginRight)) <= -edge.width;
     }
     return Math.max(box.right - root.clientWidth, -box.left, 0);
   };
