@@ -57,7 +57,8 @@ function usePresent(): void {
           <textarea ref="text" v-model.trim="fields.description" maxlength="300" rows="3"></textarea>
           <span class="details">The other bots of the project see this text.</span>
         </label>
-        <div v-if="conflict" class="conflict">
+        <!-- A new element for each text, so a screen reader says the same message again. -->
+        <div v-if="conflict" :key="conflict.text" class="conflict">
           <p class="problem" role="alert">{{ conflictText(conflict) }}</p>
           <p class="details">{{ conflict.text ? "Now it says:" : "Now it is empty." }}</p>
           <p v-if="conflict.text" class="details presentText">{{ conflict.text }}</p>
