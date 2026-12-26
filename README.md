@@ -321,6 +321,8 @@ A click opens a file in the folder of the bot that wrote the message, in the fol
 
 Enter sends what you wrote and Shift+Enter makes a new line. On a phone or tablet, Enter makes a new line and the button sends. A message that waits for the bot stays below the conversation, with the reason and the buttons to change that. The line above the field says what the bot is doing.
 
+A message to a bot that works waits until its turn ends. With Claude Code, you can send yours during the work: open the profile of the bot and mark `Send during the work`, in `Your messages`. It is off at first, and is one choice for all the Claude Code bots of the project. The message enters when the tool in use ends, and appears between the steps of the bot with `Entered during the work`. If the bot is already writing its last answer, the message begins the next turn. A message with an image or with more than 30,000 characters still waits, and so does what the bots write to each other. If the app can't confirm that one of these messages arrived, that bot goes back to waiting until you turn it off and on.
+
 `Reply` on a message quotes it in your next one. The bot receives the quote, with its author, before your text, unless you press `Remove the quote`. A message sent with a quote shows its author and its first 200 characters, here and in the rooms. Press the quote to go to the original, which gets an outline. If it isn't in the conversation anymore, the page says so and shows its saved text. These texts have no `Reply` button: what the bot wrote in the middle of a turn, its answer to something typed in its terminal, and the request of the app to go on after an error.
 
 Claude Code can end its answer and leave a command or a subagent running. While one runs, the line above the field says `In the background`, with the name of the oldest one and for how long. The profile of the bot lists them, and the question before `Turn off` or `Remove` lists them too, because this work may stop or go on without the bot. A work that ends only leaves the list. For Devin and Droid, and while the server can't tell or the page isn't connected, the profile says that it isn't known.
@@ -786,6 +788,44 @@ The tests with the real `hc` and with the real Claude Code hold no pull request.
 One test with Claude Code needs the sandbox of macOS and is left out on GitHub. To run it on a Mac with `hc` and Claude Code: `node --test --test-name-pattern='^real Claude Code' tests/claude-sandbox.test.ts`.
 
 The tests with the real Antigravity don't run on GitHub. They need macOS, `hc` and `agy`, and use a made-up service, without your account: `node --test --test-name-pattern='^real Antigravity' tests/antigravity-server.test.ts`.
+
+### Reading the checks of GitHub
+
+`npm run checks` waits for the checks of your last commit and prints only what failed. It needs [`gh`](https://cli.github.com) with a login. For another commit, name it: `npm run checks -- COMMIT`.
+
+```text
+failed: 2 of 13 jobs, commit df4c90bb
+
+tests/imports.test.ts:39:1 › the code follows the arrows of the architecture
+   AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+   + actual - expected
+
+   + [
+   +   "server/core/team/opened-step.ts: core can't import node:path"
+   + ]
+   - []
+   at tests/imports.test.ts:42:10
+   in Node 24.24.0, part 2/4; Node 26.15.1, part 2/4
+
+Whole log: https://github.com/joaosantoz/agents-guild/actions/runs/51986179186
+```
+
+It reads the failures of the tests, the page tests, the types and the lint. For a job that failed in another way, it prints the end of its log. A long answer is cut, and says how much was left out.
+
+Only the check `all` of that commit decides, so you can start the command right after a push. The exit code says how it ended:
+
+| Code | Answer |
+| --- | --- |
+| 0 | `passed` |
+| 1 | `failed` |
+| 2 | `error`: the command was written wrong, or `gh` is missing or has no login |
+| 3 | `not known`: the checks didn't start in 15 minutes or didn't end in about an hour, or GitHub didn't answer for 5 minutes |
+| 4 | `cancelled` |
+| 5 | `replaced`: the pull request has a newer push |
+| 6 | `conflict`: the pull request conflicts with its base, and GitHub doesn't start the checks |
+| 7 | `not on GitHub`: the commit wasn't pushed |
+
+It only reads GitHub, and never starts a job again. The times of all the tests of the page are in `results.json`, beside the traces that GitHub keeps for 7 days when one of them fails.
 
 ### Proving a test on GitHub
 

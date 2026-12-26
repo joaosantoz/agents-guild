@@ -54,6 +54,7 @@ import type { Other } from "./between.ts";
 import { drawnOf, topOf } from "./drawn.ts";
 import { type Row, rowsOf } from "./signs.ts";
 import { emptyText, linesOf, notReadText, shownOf } from "./text.ts";
+import { createEntered, enteredNotice } from "./during-work.ts";
 import { partedBy } from "./waiting.ts";
 import WaitingMessages from "./WaitingMessages.vue";
 import { unlessRefused } from "../refused.ts";
@@ -74,6 +75,16 @@ const queue = computed((before?: BotQueue | null) => keepSame(before, team.queue
 const botName = computed(() => bot.name);
 const known = computed(() => conversation.value?.entries ?? []);
 const parted = computed(() => partedBy(known.value, queue.value));
+const sendsDuringWork = computed(() => team.projects.find(({ id }) => id === bot.project)?.sendsDuringWork ?? false);
+const enteredNow = createEntered();
+const saidEntered = ref("");
+// The same words are only said again after the line was empty.
+watch([known, queue], async () => {
+  if (!enteredNow(known.value, queue.value?.deliveries ?? []).length) return;
+  saidEntered.value = "";
+  await nextTick();
+  saidEntered.value = enteredNotice(bot.name);
+}, { immediate: true });
 const ownPrefix = computed(() => team.projects.find(({ id }) => id === bot.project)?.cardPrefix ?? "");
 const entries = computed(() => shownOf(parted.value.entries, botName.value, noon, ownPrefix.value));
 const firstNew = ref<string | null>(null);
@@ -547,7 +558,8 @@ const openCard = (card: Pick<CardLabel, "project" | "number">) => emit("openCard
             <PermissionBox ref="permission" :bot="bot" :now="now" :last-message-at="lastMessageAt" :is-connected="isConnected" :has-terminal="ownRow !== null" :ask="ask" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
             <QuestionBox ref="question" :bot="bot" :now="now" :is-connected="isConnected" :has-terminal="ownRow !== null" :answered-at="answeredAt" :last-message-at="lastMessageAt" :closing="closing" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" @to-message="(text) => (wantedText = { bot: bot.id, text })" @shown="questionShown" />
             <ModelLine :bot="bot" :model="bot.model" :row="agent" :now="now" :ask="ask" is-only-urgent @ended="afterModel" />
-            <WaitingMessages v-if="queue" :prefix="ownPrefix" :queue="queue" :terminal="rows.find(({ address }) => address === queue?.box?.address) ?? null" :found="foundWaiting" :open-waits="openWaits" :bots="bots" :prefixes="prefixes" :labels="labels" :waiting="parted.waiting" :bot="bot" :now="noon" :is-connected="isConnected" :is-paused="team.queue.pause !== null" :ask="ask" @open-card="openCard" @open-other="openOther" @open-terminal="(own) => emit('openTerminal', own)" @reveal="showHeld" />
+            <p class="hidden" role="status">{{ saidEntered }}</p>
+            <WaitingMessages v-if="queue" :sends-during-work="sendsDuringWork" :prefix="ownPrefix" :queue="queue" :terminal="rows.find(({ address }) => address === queue?.box?.address) ?? null" :found="foundWaiting" :open-waits="openWaits" :bots="bots" :prefixes="prefixes" :labels="labels" :waiting="parted.waiting" :bot="bot" :now="noon" :is-connected="isConnected" :is-paused="team.queue.pause !== null" :ask="ask" @open-card="openCard" @open-other="openOther" @open-terminal="(own) => emit('openTerminal', own)" @reveal="showHeld" />
           </template>
         </div>
       </div>
