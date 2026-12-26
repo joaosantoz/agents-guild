@@ -64,7 +64,8 @@ export function createConflictWatch({ store, reader, repositories, team, now, af
       failing.delete(repository);
       if (read === null) continue;
       const heads = read.branches.flatMap(({ branch, commit }): readonly Head[] => {
-        const card = cardOfBranch(branch, cards);
+        const isInOnePlace = read.branches.filter((one) => one.branch === branch).length === 1;
+        const card = isInOnePlace ? cardOfBranch(branch, cards) : null;
         return card ? [{ commit, card }] : [];
       });
       for (const [first, second] of pairsOf(heads)) {

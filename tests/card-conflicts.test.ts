@@ -26,11 +26,11 @@ async function world(context: TestContext, { bots = [maple, biscuit] as readonly
   });
   const branches = new Map(numbers.map((number) => [`ONE-${number}`, String(number)]));
   const files = new Map<string, readonly string[]>();
-  const git = { calls: [] as string[], fails: null as string | null, takes: 0, cleaned: 0, main: "main", missing: false, twice: false, slow: "" };
+  const git = { calls: [] as string[], fails: null as string | null, takes: 0, cleaned: 0, main: "main", missing: false, twice: false, again: [] as (readonly [string, string])[], slow: "" };
   const reader: ConflictReader = {
     branchesOf: async (folder) => {
       if (git.fails === "branches" || git.fails === folder) throw new Error("late");
-      return git.missing || (folder !== repository && !git.twice) ? null : { main: git.main, branches: [...branches].map(([branch, commit]) => ({ branch, commit })) };
+      return git.missing || (folder !== repository && !git.twice) ? null : { main: git.main, branches: [...branches, ...git.again].map(([branch, commit]) => ({ branch, commit })) };
     },
     filesInConflict: async (folder, one, other) => {
       git.calls.push(`${one} ${other}`);
@@ -135,6 +135,18 @@ test("two bots of different projects, a bot with itself and a card that isn't st
     await lasting();
     assert.deepEqual([messages(), git.calls], [[], []]);
   }
+});
+
+test("a branch in two places isn't compared, and a card with two branches isn't compared with itself", async (context) => {
+  const { files, git, branches, round, lasting, messages } = await world(context);
+  files.set("1 2", ["a.ts"]);
+  git.again = [["ONE-2", "2"]];
+  await lasting();
+  assert.deepEqual([messages(), git.calls], [[], []]);
+  git.again = [];
+  branches.set("ONE-2-page", "5");
+  await round();
+  assert.deepEqual(git.calls, ["1 2", "main 1", "main 2", "1 5"]);
 });
 
 test("the notice leaves both cards without a message when the conflict ends, a branch is gone or a run ends", async (context) => {
@@ -289,6 +301,7 @@ test("a run that ended while git compared gets no notice", async (context) => {
 test("the branch of a card is its key, or its key and more", () => {
   const cards = [2, 27].map((number) => ({ key: `ONE-${number}`, card: number }) as CardInWork);
   assert.deepEqual(["ONE-2", "ONE-27", "ONE-27-page", "ONE-270", "TWO-ONE-2", "one-2", "main"].map((branch) => cardOfBranch(branch, cards)?.card ?? null), [2, 27, 27, null, null, null, null]);
+  assert.equal(cardOfBranch("ONE-2-7", [...cards, { key: "ONE-2-7", card: 5 } as CardInWork]), null);
 });
 
 test("a name of a file is one short line, and can't close its part of the message", async (context) => {

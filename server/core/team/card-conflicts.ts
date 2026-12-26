@@ -18,9 +18,10 @@ export function shownName(path: string): string {
   return letters.length > longestName ? `${letters.slice(0, longestName).join("")}…` : letters.join("");
 }
 
-// The branch of a card is its key, or the key and more after a hyphen.
+// The branch of a card is its key, or the key and more after a hyphen. One that could be of two cards is of none.
 export function cardOfBranch(branch: string, cards: readonly CardInWork[]): CardInWork | null {
-  return cards.find(({ key }) => branch === key || branch.startsWith(`${key}-`)) ?? null;
+  const [card, another] = cards.filter(({ key }) => branch === key || branch.startsWith(`${key}-`));
+  return another ? null : (card ?? null);
 }
 
 export function shownFiles(files: readonly string[]): { readonly shown: readonly string[]; readonly more: number } {
