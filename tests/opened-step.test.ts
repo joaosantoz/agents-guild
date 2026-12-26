@@ -67,7 +67,7 @@ test("the state comes from the mark of the result and from the end of the turn, 
 
 test("each step of one line has its own result", async (context) => {
   const other = "toolu_another_0123456";
-  const { open } = place(context, [asked(use("Bash", { command: "a" }), use("Bash", { command: "b" }, other)), given("of b", {}, other), given("of a")]);
+  const { open } = place(context, [asked(use("Bash", { command: "a" }), use("Bash", { command: "b" }, other)), claudeLine("user", { content: [{ type: "tool_result", tool_use_id: other, content: "of b" }, { type: "tool_result", tool_use_id: call, content: "of a" }] })]);
   const results = await Promise.all([0, 1].map(async (index) => opened(await open(1, { id: `${uuid("1")}/${index}`, atMilliseconds: at })).result));
   assert.deepEqual(results.map((result) => typeof result === "object" && result?.text), ["of a", "of b"]);
 });
@@ -93,10 +93,10 @@ test("a line of 10 MB isn't read whole, and the step says that it is too large",
 const farLine = (index: number) => claudeLine("assistant", { content: [use("Bash", { command: `echo ${index} ${"y".repeat(2000)}` }, `toolu_number_${index}_000`)], stop_reason: "tool_use" }, { uuid: `22222222-2222-4222-8222-${String(index).padStart(12, "0")}`, timestamp: time(index) });
 
 test("a step after many others is found by its time, and one far away isn't searched in the whole file", async (context) => {
-  const { open } = place(context, Array.from({ length: 6000 }, (_, index) => farLine(index)));
+  const { open } = place(context, [...Array.from({ length: 6000 }, (_, index) => farLine(index)), { ...farLine(6000), timestamp: time(0) }]);
   const answer = opened(await open(1, { id: "22222222-2222-4222-8222-000000003000/0", atMilliseconds: Date.parse(time(3000)) }));
   assert.ok(answer.input.text.startsWith("echo 3000 "));
-  assert.equal(await open(1, { id: "22222222-2222-4222-8222-000000005999/0", atMilliseconds: Date.parse(time(0)) }), "stepNotFound");
+  assert.equal(await open(1, { id: "22222222-2222-4222-8222-000000006000/0", atMilliseconds: Date.parse(time(0)) }), "stepNotFound");
 });
 
 test("a file that the app never opens stays closed, also by a link, a way back or a tool without a path", async (context) => {
@@ -120,6 +120,17 @@ test("a file that the app never opens stays closed, also by a link, a way back o
   assert.equal(await kindOf("Read", { file_path: "open.txt" }), "open");
   assert.equal(await kindOf("Write", { file_path: "/elsewhere/new.txt" }), "open");
   assert.equal(await kindOf("Grep", { pattern: "KEY", path: folder }), "open");
+});
+
+const stepOfFile = (file: string) => ({ exists: async () => true, readStep: async () => ({ tool: "Grep", doing: "searching", input: { text: "", characters: 0 }, files: [file], state: "done", result: null }) }) as never;
+
+test("the folder of a bot can be inside one with a dot", async () => {
+  const folder = "/work/.bots/maple";
+  const kindOf = async (file: string) => {
+    const answer = await openerOf(folder, stepOfFile(file))(1, { id: step, atMilliseconds: at });
+    return typeof answer === "object" && answer.kind;
+  };
+  assert.deepEqual([await kindOf(folder), await kindOf("src/a.ts"), await kindOf("/work/.bots/pebble/a.ts")], ["open", "open", "closed"]);
 });
 
 test("a path that can't be followed stays closed", async (context) => {
