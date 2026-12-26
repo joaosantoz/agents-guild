@@ -7,7 +7,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { applicationProtocol, refusePlace, refuseRequestToken, refuseSocketToken, type Access } from "../security/access.ts";
 import { createToken } from "../security/token.ts";
 import { failures, policyWithStyleNonce, refusals, securityHeaders } from "./answers.ts";
-import { readBody } from "./body.ts";
+import { readBody, readBytes } from "./body.ts";
 import type { Page } from "./page.ts";
 import { findRoutes, sessionRoute, type Answer, type Parameters, type Route, type SocketRoute } from "./routes.ts";
 
@@ -65,7 +65,7 @@ async function apiOutcome(routes: readonly Route[], request: IncomingMessage, me
   if (!first) return { ...failures.notFound, route: "unknown" };
   const { route, parameters } = found.find((candidate) => candidate.route.method === method) ?? {};
   if (!route || !parameters) return { ...failures.wrongMethod, route: first.route.pattern };
-  const body = method === "POST" ? await readBody(request) : { value: undefined };
+  const body = method === "POST" ? await (route.bytes ? readBytes(request, route.bytes) : readBody(request)) : { value: undefined };
   if ("refusal" in body) return { ...body.refusal, route: route.pattern };
   const query = new URLSearchParams(request.url?.split("?").slice(1).join("?"));
   return { ...(await route.answer({ parameters, query, body: body.value })), route: route.pattern };

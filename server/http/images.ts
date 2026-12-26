@@ -1,0 +1,66 @@
+import { type ImageRefusal, longestImageBytes, type SavedImage } from "../../contract/images.ts";
+import type { ImageDeleted, ImageOpened, Images, ImageSaved } from "../core/team/images.ts";
+import { failure } from "./answers.ts";
+import { servedPicture } from "./files.ts";
+import type { Answer, Route } from "./routes.ts";
+
+const refusal = (status: number, code: ImageRefusal, message: string) => failure(status, code, message);
+const imageId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+const invalidId = refusal(400, "invalid_image_id", "This isn't the identifier of an image.");
+const tooLarge = refusal(413, "image_too_large", "An image can have up to 10 MB.");
+const notFound = refusal(404, "image_not_found", "This image doesn't exist.");
+const deleted = refusal(410, "image_deleted", "This image was deleted.");
+
+const notSaved: Readonly<Record<Exclude<ImageSaved["kind"], "saved">, Answer>> = {
+  notShown: refusal(415, "not_an_image", "An image is a PNG, JPEG, GIF or WebP."),
+  pictureDamaged: refusal(415, "image_damaged", "This image is damaged, or isn't complete."),
+  tooManyPoints: refusal(413, "image_too_many_points", "An image can have up to 50 million points."),
+  idInUse: refusal(409, "image_id_in_use", "Another image has this identifier. Nothing was saved."),
+  deleted,
+  notSaved: refusal(503, "image_not_saved", "The image couldn't be saved on this computer. Try again."),
+};
+
+const notOpened: Readonly<Record<Exclude<ImageOpened["kind"], "picture">, Answer>> = {
+  notFound,
+  deleted,
+  notHere: refusal(404, "image_not_here", "This image isn't on this computer."),
+  unreadable: refusal(503, "image_unreadable", "This image can't be read."),
+  busy: refusal(503, "image_unreadable", "Other files are still being read. Try again."),
+};
+
+const afterDeletion: Readonly<Record<ImageDeleted["kind"], Answer>> = {
+  deleted: { status: 204 },
+  notFound,
+  notDeleted: refusal(503, "image_not_deleted", "The file of this image couldn't be deleted. Try again."),
+};
+
+export function imageRoutes(images: Pick<Images, "save" | "open" | "delete">): readonly Route[] {
+  const pattern = "/api/team/images/:id";
+  return [
+    {
+      method: "POST",
+      pattern,
+      bytes: { longest: longestImageBytes, tooLarge },
+      answer: async ({ parameters: { id = "" }, body }) => {
+        if (!imageId.test(id) || !Buffer.isBuffer(body)) return invalidId;
+        const result = await images.save(id, body);
+        return result.kind === "saved" ? { status: 200, body: result.image satisfies SavedImage } : notSaved[result.kind];
+      },
+    },
+    {
+      method: "GET",
+      pattern,
+      answer: async ({ parameters: { id = "" } }) => {
+        if (!imageId.test(id)) return invalidId;
+        const image = await images.open(id);
+        return image.kind === "picture" ? servedPicture(image) : notOpened[image.kind];
+      },
+    },
+    {
+      method: "POST",
+      pattern: `${pattern}/delete`,
+      answer: async ({ parameters: { id = "" } }) => (imageId.test(id) ? afterDeletion[(await images.delete(id)).kind] : invalidId),
+    },
+  ];
+}

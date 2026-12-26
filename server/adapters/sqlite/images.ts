@@ -1,0 +1,22 @@
+import type { DatabaseSync } from "node:sqlite";
+import type { ImageStore, ImageType } from "../../core/ports/images.ts";
+
+const types: readonly ImageType[] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+
+function typeOf(value: unknown): ImageType {
+  const type = types.find((known) => known === value);
+  if (!type) throw new Error("An image has a type that this app doesn't know");
+  return type;
+}
+
+export function createImageStore(database: DatabaseSync): ImageStore {
+  return {
+    image: (id) => {
+      const row = database.prepare("select * from image where id = ?").get(id);
+      if (!row) return null;
+      return { id, type: typeOf(row["type"]), width: Number(row["width"]), height: Number(row["height"]), bytes: Number(row["bytes"]), sha256: String(row["sha256"]), isDeleted: row["deleted_ms"] !== null };
+    },
+    add: ({ id, type, width, height, bytes }, sha256, nowMilliseconds) => void database.prepare("insert into image (id, type, width, height, bytes, sha256, created_ms) values (?, ?, ?, ?, ?, ?, ?)").run(id, type, width, height, bytes, sha256, nowMilliseconds),
+    markDeleted: (id, nowMilliseconds) => void database.prepare("update image set deleted_ms = ? where id = ? and deleted_ms is null").run(nowMilliseconds, id),
+  };
+}
