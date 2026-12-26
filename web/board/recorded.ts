@@ -15,9 +15,11 @@ export function placeOf({ room, thread, recordedBy, message }: Place, { bots, ro
   return rooms.some(({ id }) => id === room) ? { kind: "room", room, thread, message } : null;
 }
 
+export const approverName = (author: CardAuthor, botName: Names): string => (author.kind === "user" ? "you" : authorName(author, botName));
+
 export const approvedText = (approval: { readonly author: CardAuthor } | null, botName: Names): string => {
   if (!approval) return "Not approved.";
-  return `Approved by ${approval.author.kind === "user" ? "you" : authorName(approval.author, botName)}.`;
+  return `Approved by ${approverName(approval.author, botName)}.`;
 };
 
 // A question is often the end of a long answer.

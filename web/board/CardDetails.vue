@@ -132,6 +132,11 @@ async function confirmApproval(change: number): Promise<void> {
   if (end !== "done") isPressed = false;
 }
 
+function decide(decision: "approve" | "unapprove"): void {
+  isNotWaiting.value = false;
+  void model.decide(decision);
+}
+
 async function takeBack(): Promise<void> {
   if (takesNoClick()) return;
   isNotWaiting.value = false;
@@ -268,8 +273,8 @@ function remove(): void {
       </label>
       <p v-if="hasUnsavedText" class="details">Save or drop your changes before you approve.</p>
       <div class="actions">
-        <button type="button" :disabled="isLocked || hasUnsavedText" @click="model.decide('approve')">Approve</button>
-        <button v-if="card.card.approval && !recorded" type="button" :disabled="isLocked" @click="model.decide('unapprove')">Take back the approval</button>
+        <button type="button" :disabled="isLocked || hasUnsavedText" @click="decide('approve')">Approve</button>
+        <button v-if="card.card.approval && !recorded" type="button" :disabled="isLocked" @click="decide('unapprove')">Take back the approval</button>
       </div>
     </template>
   </section>

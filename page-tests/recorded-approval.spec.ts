@@ -128,6 +128,12 @@ test("an approval that doesn't wait anymore says so, and shows the card as it is
   await button(page, "Confirm").click();
   await expect(approvalOf(page).getByRole("alert")).toHaveText("This approval doesn't wait for you anymore. The card shows what is there now.");
   await expect(cardOf(page).getByRole("alert")).toHaveCount(1);
+  await button(page, "Approve").click();
+  await expect(approvalOf(page)).toContainText("Approved by you.");
+  await expect(approvalOf(page).getByRole("alert")).toHaveCount(0);
+  await cardOf(page).getByRole("button", { name: "Close", exact: true }).first().click();
+  await page.getByRole("button", { name: "Board" }).click();
+  await expect(page.locator(".approved")).toHaveText("Approved by you");
 });
 
 test("a second click never takes the approval back while the board is still being read", async ({ page, team }) => {

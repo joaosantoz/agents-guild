@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ConversationEntry } from "../contract/conversation.ts";
-import { approvedText, endOf, placeOf, waitTexts } from "../web/board/recorded.ts";
+import { approvedText, approverName, endOf, placeOf, waitTexts } from "../web/board/recorded.ts";
 import { entryOf } from "../web/conversation/target.ts";
 
 const names = (bot: number) => ["", "ant"][bot] ?? "a removed bot";
@@ -16,6 +16,7 @@ test("the first line says who approved, also when nobody did", () => {
   assert.equal(approvedText(null, names), "Not approved.");
   assert.equal(approvedText({ author: { kind: "user" } }, names), "Approved by you.");
   assert.equal(approvedText({ author: { kind: "bot", bot: 1 } }, names), "Approved by ant.");
+  assert.equal(approverName({ kind: "user" }, names), "you");
 });
 
 test("the question is the last paragraph of a long answer, whole, and says if there is more before it", () => {
