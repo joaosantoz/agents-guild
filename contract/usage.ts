@@ -1,4 +1,5 @@
-export type UsageTokens = { readonly input: number; readonly cacheWritten: number; readonly cacheRead: number; readonly output: number };
+// With `writtenNotTold`, some answers didn't tell what they wrote to the cache. That part is in the input.
+export type UsageTokens = { readonly input: number; readonly cacheWritten: number; readonly cacheRead: number; readonly output: number; readonly writtenNotTold?: true };
 
 export type UsageOfModel = { readonly model: string; readonly tokens: UsageTokens };
 
@@ -7,7 +8,8 @@ export type UsageReading =
   | { readonly kind: "old"; readonly readAtMilliseconds: number }
   | { readonly kind: "notReadYet" | "neverRead" | "notTold" };
 
-export type UsageBot = { readonly bot: number; readonly name: string; readonly isRemoved: boolean; readonly reading: UsageReading; readonly agentsThatDoNotTell: readonly string[] };
+// An agent with untold requests spends more than its sum, and says nothing about them.
+export type UsageBot = { readonly bot: number; readonly name: string; readonly isRemoved: boolean; readonly reading: UsageReading; readonly agentsThatDoNotTell: readonly string[]; readonly agentWithUntoldRequests?: string };
 
 export type UsageOfBot =
   | { readonly kind: "known"; readonly bot: number; readonly tokens: UsageTokens; readonly models: readonly UsageOfModel[] }
