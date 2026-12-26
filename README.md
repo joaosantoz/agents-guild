@@ -453,6 +453,8 @@ In a server with a team, the `Search` button opens a popup that searches the bot
 
 Accents and capitals don't matter, every word has to be in the text, and the last one can be incomplete. The arrows choose a result, Enter opens it, and Esc goes back to where you were typing, with your text as it was. The whole key of a card, such as `WEB-12` or `WEB 12`, brings that card first, also from another project. The number alone, such as `12`, brings the card of the project that you search.
 
+Below the field, `Messages` searches only conversations and rooms, and `Cards` only the cards and their comments. Bots and rooms by name are found only with `All`, which is chosen each time the popup opens.
+
 A message opens in its room or conversation, outlined, and a comment opens its card. The page looks for a message in the last conversation of the bot. If it isn't there, or the file of the conversation is gone, the page says so and shows the text that the app saved.
 
 What you type in a terminal, and its answer, isn't searched. While the server is still preparing the search, the popup says that a result may be missing.
