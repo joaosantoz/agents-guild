@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { notPinnedOf, pinnedOf, pinOf, pinState, shapeOf } from "../web/list/pins.ts";
+import { fullText, notPinnedOf, pinnedOf, pinOf, pinState, shapeOf } from "../web/list/pins.ts";
 
 const bot = (id: number, pinnedAtMilliseconds?: number, project = 1) => ({ id, project, ...(pinnedAtMilliseconds !== undefined && { pinnedAtMilliseconds }) });
 const ids = (bots: readonly { readonly id: number }[]) => bots.map(({ id }) => id);
@@ -24,4 +24,8 @@ test("one or two bots are larger than three, and more go in rows of three", () =
 
 test("a pinned bot says that it works, and not each step", () => {
   assert.deepEqual([pinState({ isStep: true, state: "Reading" }), pinState({ isStep: false, state: "Needs you" })], ["Working", "Needs you"]);
+});
+
+test("the sentence of the limit names the project only when there is another one", () => {
+  assert.deepEqual([fullText(null), fullText("Orchard")], ["3 bots are pinned. Unpin one first.", "3 bots of Orchard are pinned. Unpin one first."]);
 });

@@ -216,7 +216,7 @@ onUnmounted(() => {
           <Icon name="forward" /><span class="cut">{{ group.project.name }}</span>
           <span v-if="group.isFolded" class="inside">
             <span v-if="marksOf(group.project.id).waits" class="pill"><span aria-hidden="true">{{ marksOf(group.project.id).waits }}</span><span class="hidden">{{ waitsText(marksOf(group.project.id).waits) }}, </span></span>
-            <span v-if="group.bots.some(({ id }) => rowOf.get(id)?.mark === 'new')" class="newInside"><Icon name="check" /><span class="hidden">new, </span></span>
+            <span v-if="marksOf(group.project.id).hasNew" class="newInside"><Icon name="check" /><span class="hidden">new, </span></span>
             <span>{{ group.bots.length }}<span class="hidden"> inside</span></span>
           </span>
         </button>
@@ -241,7 +241,7 @@ onUnmounted(() => {
         <Icon name="terminal" /><span class="name" :class="{ hidden: isClosed }">Other terminals</span><span v-if="others" class="right" :class="{ hidden: isClosed }">{{ others }}</span>
       </button>
     </div>
-    <PinMenu v-if="asked && askedBot" :key="`${asked.bot} ${asked.left} ${asked.top}`" :bot="askedBot" :bots="bots" :left="asked.left" :top="asked.top" :ask="ask" @close="asked = null" @back="closeMenu" />
+    <PinMenu v-if="asked && askedBot" :key="`${asked.bot} ${asked.left} ${asked.top}`" :bot="askedBot" :bots="bots" :project="hasHeadings ? (projects.find(({ id }) => id === askedBot?.project)?.name ?? null) : null" :left="asked.left" :top="asked.top" :ask="ask" @close="asked = null" @back="closeMenu" />
     <div v-if="box && boxText" class="rowBox" :style="{ top: `${box.top}px` }" aria-hidden="true">
       <p class="cut name">{{ boxText.name }}</p>
       <p v-if="boxText.text" class="text">{{ boxText.text }}</p>

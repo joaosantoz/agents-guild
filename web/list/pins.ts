@@ -2,7 +2,8 @@ import type { BotView } from "../../contract/team.ts";
 import type { BotRow } from "./bot-row.ts";
 
 const mostPinned = 3;
-export const fullText = "3 bots are pinned. Unpin one first.";
+// With one project its name says nothing.
+export const fullText = (project: string | null): string => `3 bots ${project === null ? "" : `of ${project} `}are pinned. Unpin one first.`;
 
 type Pinned = Pick<BotView, "id" | "project" | "pinnedAtMilliseconds">;
 

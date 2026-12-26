@@ -110,3 +110,27 @@ test("a fourth bot isn't pinned, and the list and the profile say why, also when
   await expect(why).toHaveCount(0);
   await expect(button).toBeEnabled();
 });
+
+test("with two projects the limit names its own, and a closed one counts only what waits in the bots inside it", async ({ page, team }) => {
+  const project = await team.project("Orchard", "ORC");
+  const maple = await team.bot(project, "maple");
+  const [birch, cedar] = [await team.offBot(project, "birch"), await team.offBot(project, "cedar")];
+  await team.offBot(project, "willow");
+  await team.project("Garden", "GAR");
+  team.willAnswer("maple", "@zoe which color should the button have?");
+  await team.writeToBot(project, maple, "Paint the button");
+  await team.open();
+  await expect(page.getByRole("button", { name: /^Inbox.*1 waits for you/ })).toBeVisible();
+  const heading = list(page).getByRole("button", { name: /^Orchard/ });
+  await heading.click();
+  await expect(heading).toHaveAccessibleName(/^Orchard 1 waits for you, .*4 inside$/);
+  await team.pin(maple);
+  await expect(heading).toHaveAccessibleName(/^Orchard 3 inside$/);
+  await expect(row(page, "maple")).toBeVisible();
+
+  await team.pin(birch);
+  await team.pin(cedar);
+  await heading.click();
+  await row(page, "willow").click({ button: "right" });
+  await expect(item(page, "Pin to the top")).toHaveAccessibleDescription("3 bots of Orchard are pinned. Unpin one first.");
+});

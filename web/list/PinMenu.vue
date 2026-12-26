@@ -4,14 +4,14 @@ import type { BotView } from "../../contract/team.ts";
 import type { Ask } from "../connection.ts";
 import { usePin } from "./usePin.ts";
 
-const { bot, bots, ask } = defineProps<{ readonly bot: BotView; readonly bots: readonly BotView[]; readonly left: number; readonly top: number; readonly ask: Ask }>();
+const { bot, bots, project, ask } = defineProps<{ readonly bot: BotView; readonly bots: readonly BotView[]; readonly project: string | null; readonly left: number; readonly top: number; readonly ask: Ask }>();
 // "back" gives the focus to the row again.
 const emit = defineEmits<{ close: []; back: [] }>();
 
 const why = useId();
 const root = useTemplateRef("root");
 const item = useTemplateRef("item");
-const { pin, problem, isSending, press } = usePin(ask, () => bot, () => bots);
+const { pin, problem, isSending, press } = usePin(ask, () => bot, () => bots, () => project);
 
 const leave = () => emit("close");
 function goneFrom({ relatedTarget }: FocusEvent): void {
