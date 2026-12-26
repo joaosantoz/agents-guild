@@ -35,6 +35,9 @@ async function middleOf(one: Locator) {
 
 const largestStep = (lefts: readonly number[]) => Math.max(...lefts.slice(1).map((left, at) => Math.abs(left - (lefts[at] ?? left))));
 
+// The place of a bot is known only after the bots end their way to it.
+const isStill = (page: Page) => expect.poll(() => chart(page).locator(".chartBot").evaluateAll((all) => all.filter((one) => (one as HTMLElement).style.transform || (one as HTMLElement).style.translate).length)).toBe(0);
+
 // It stops over the place with the button down.
 async function dragTo(page: Page, one: Locator, to: { readonly x: number; readonly y: number }) {
   const from = await middleOf(one);
@@ -133,6 +136,7 @@ test("a change of the team waits for the release, a refusal takes the bot back, 
   await expect(line(page)).toHaveText("The team changed. Try again.");
   await expect(under(page, "you", "birch")).toBeVisible();
   await expect(under(page, "willow", "birch")).toHaveCount(0);
+  await isStill(page);
   await dragTo(page, bot(page, "cedar"), await middleOf(bot(page, "willow")));
   await expect(inHand(page)).toContainText("Answers to willow");
   await team.remove(cedar);
