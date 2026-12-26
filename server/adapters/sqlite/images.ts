@@ -1,5 +1,6 @@
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import type { ImageRow, ImageStore, ImageType } from "../../core/ports/images.ts";
+import { spaceOf } from "./image-owners.ts";
 
 const types: readonly ImageType[] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
@@ -19,5 +20,6 @@ export function createImageStore(database: DatabaseSync): ImageStore {
     },
     add: ({ id, type, width, height, bytes }, sha256, nowMilliseconds) => void database.prepare("insert into image (id, type, width, height, bytes, sha256, created_ms) values (?, ?, ?, ?, ?, ?, ?)").run(id, type, width, height, bytes, sha256, nowMilliseconds),
     markDeleted: (id, nowMilliseconds) => void database.prepare("update image set deleted_ms = ? where id = ? and deleted_ms is null").run(nowMilliseconds, id),
+    spaceOf: (owner) => spaceOf(database, owner),
   };
 }

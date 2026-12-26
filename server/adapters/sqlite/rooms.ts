@@ -5,6 +5,7 @@ import type { DeliveryState } from "../../core/ports/deliveries.ts";
 import { isValidRoomName, normalName } from "../../core/ports/names.ts";
 import type { CalledBots, MemberOfRoom, NewUserMessage, RoomRules, RoomStore, SavedThreadMessage, SavedUserMessage } from "../../core/ports/rooms.ts";
 import type { Deliveries } from "./deliveries.ts";
+import { deleteImagesOf } from "./image-owners.ts";
 import { inTransaction } from "./rows.ts";
 import { nameOfThread, withThreads } from "./threads.ts";
 
@@ -144,6 +145,7 @@ export function createRooms(database: DatabaseSync, { changeAll, releasePairsOf,
         write(`delete from member where room in ${withThreads("?1")}`, id);
         userCalls.close("removedRoom", id, nowMilliseconds);
         write("update room set removed_ms = ?1 where id = ?2 or parent = ?2", nowMilliseconds, id);
+        deleteImagesOf(database, { room: id }, nowMilliseconds);
         return "removed";
       }),
 
