@@ -175,11 +175,26 @@ test("the whole key of a card brings it first, and then the texts that have the 
   inRoom("ONE-2 is late");
   const keys = (text: string, project = 1) => found(search().find(project, text)).results.map(({ kind, place, piece }) => [kind, place.kind === "card" ? place.key : piece.text]);
   const others = [["message", "ONE-20 waits"], ["message", "ONE-2 is late"]];
-  for (const text of ["ONE-2", "one-2", "  One-2 "]) assert.deepEqual(keys(text), [["card", "ONE-2"], ...others], text);
+  for (const text of ["ONE-2", "one-2", "  One-2 ", "ONE 2", " one  2 "]) assert.deepEqual(keys(text), [["card", "ONE-2"], ...others], text);
   assert.deepEqual(keys("ONE-20"), [["card", "ONE-20"], ["message", "ONE-20 waits"]]);
-  assert.deepEqual([keys("ONE-99"), keys("ONE-02"), keys("the ONE-2"), keys("NONE-2")], [[], [], [], []]);
+  for (const text of ["ONE-99", "ONE 99", "ONE-02", "ONE 02", "the ONE-2", "the ONE 2", "NONE-2", "NONE 2"]) assert.deepEqual(keys(text), [], text);
   const [first] = found(search().find(1, "ONE-3")).results;
   assert.deepEqual([first?.piece, first?.project], [{ text: "lamp 3", matches: [], isCutBefore: false, isCutAfter: false }, undefined]);
+});
+
+test("the number of a card alone brings it first, only from the project that is searched", async (context) => {
+  const { search, board, inRoom, sql } = await world(context);
+  board().create({ ...noCard, title: "old lamp" });
+  board().create({ ...noCard, title: "12 lamps" });
+  for (let number = 1; number <= 3; number += 1) board().create({ ...noCard, project: 2, title: `mirror ${number}` });
+  inRoom("it took 2 days");
+  const keys = (text: string, project = 1) => found(search().find(project, text)).results.map(({ kind, place, piece }) => [kind, place.kind === "card" ? place.key : piece.text]);
+  for (const text of ["2", " 2 "]) assert.deepEqual(keys(text), [["card", "ONE-2"], ["message", "it took 2 days"]], text);
+  assert.deepEqual(keys("12"), [["card", "ONE-2"]]);
+  assert.deepEqual([keys("3"), keys("3", 2), keys("2", 2)], [[], [["card", "TWO-3"]], [["card", "TWO-2"]]]);
+  for (const text of ["02", "2.", "-2", "0", "2 2", "9".repeat(16), "9".repeat(400)]) assert.equal(keys(text)[0]?.[0] === "card", false, text);
+  sql("update card set removed_ms = 9000 where number = 2 and project = 1");
+  assert.deepEqual(keys("2"), [["message", "it took 2 days"]]);
 });
 
 test("a key brings the card of another project, with the name of the project, and never a removed card", async (context) => {

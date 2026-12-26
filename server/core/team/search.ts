@@ -110,7 +110,8 @@ export function pieceOf(texts: readonly string[], words: readonly string[]): Pie
   return { text: piece.replaceAll(/[^\S\n]/g, " "), matches, isCutBefore: start > 0, isCutAfter: end < text.length };
 }
 
-const wholeKey = /^\s*(\S+)-([1-9]\d{0,14})\s*$/u;
+// The whole key of a card, also with a space in the place of the hyphen, or only its number.
+const wholeKey = /^\s*(?:(\S+)(?:-|\s+))?([1-9]\d{0,14})\s*$/u;
 
 // The line of the result already has the title, so the piece begins with the details.
 function resultOf({ texts: [title = "", details = ""], project, ...card }: FoundCard, searched: number): SearchResult {
@@ -192,8 +193,8 @@ export function createSearch({ store, now, after, tell }: SearchOptions) {
         kind, id, author: null, atMilliseconds, texts: [name],
         place: kind === "bot" ? ({ kind: "conversation", bot: id, name } as const) : ({ kind: "room", room: id, name } as const),
       }));
-      const [, prefix, number] = wholeKey.exec(given) ?? [];
-      const card = prefix === undefined ? null : store.card(prefix, Number(number));
+      const [, prefix = null, number] = wholeKey.exec(given) ?? [];
+      const card = number === undefined ? null : store.card(project, prefix, Number(number));
       const others = answer.texts.filter(({ kind, id }) => kind !== "card" || id !== card?.id);
       const all = [...named, ...others.toSorted((first, second) => second.atMilliseconds - first.atMilliseconds)];
       const most = card ? mostResults - 1 : mostResults;

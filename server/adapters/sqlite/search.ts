@@ -197,8 +197,9 @@ export function createSearchStore(team: DatabaseSync, folder: string): SearchSto
         ];
       }),
 
-    card: (prefix, number) => {
-      const project = team.prepare("select id, name, card_prefix from project").all().find((row) => String(row["card_prefix"]).toLowerCase() === prefix.toLowerCase());
+    card: (searched, prefix, number) => {
+      const isWanted = (row: Row) => (prefix === null ? Number(row["id"]) === searched : String(row["card_prefix"]).toLowerCase() === prefix.toLowerCase());
+      const project = team.prepare("select id, name, card_prefix from project").all().find(isWanted);
       const row = project && team.prepare(cardByNumber).get(Number(project["id"]), number);
       return project && row ? { ...foundCard(row), project: { id: Number(project["id"]), name: String(project["name"]) } } : null;
     },
