@@ -101,6 +101,21 @@ test("the reason of an approval comes back after a restart, and leaves when the 
   await expect(reason).toHaveValue("");
 });
 
+test("the reason of an approval that is discarded leaves, and its field has the focus", async ({ page, own }) => {
+  const project = await own.team.project("Orchard", "ORC");
+  await own.team.card(project, "Paint the door");
+  await own.team.open();
+  await openCard(page);
+  const reason = card(page).getByLabel("Reason (optional)");
+  await reason.fill("The door is old");
+  await page.waitForTimeout(1000);
+  await page.reload();
+  await openCard(page);
+  await card(page).getByRole("button", { name: "Discard" }).click();
+  await expect(reason).toHaveValue("");
+  await expect(reason).toBeFocused();
+});
+
 test("what is missing in a card comes back after a restart, open and not sent", async ({ page, own }) => {
   const project = await own.team.project("Orchard", "ORC");
   const maple = await own.team.bot(project, "maple");
@@ -183,6 +198,7 @@ test("what was sent or discarded doesn't come back", async ({ page, own }) => {
   await expect(comment).toHaveValue("And the frame?");
   await card(page).getByRole("button", { name: "Discard" }).click();
   await expect(comment).toHaveValue("");
+  await expect(comment).toBeFocused();
   await expect(card(page)).not.toContainText("Not saved yet");
   await page.reload();
   await openCard(page);
