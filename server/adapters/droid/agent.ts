@@ -3,28 +3,31 @@ import { isRunning, isStartedAs } from "../../core/ports/program.ts";
 
 const titlePrefix = "⛬ ";
 
-const spaces = /\s+/gu;
 const boxTop = /^╭─+╮$/u;
 const boxBottom = /^╰─+╯$/u;
 const boxRow = /^│(.*)│$/u;
 // It can have the time of the last turn before it, and other words at the right of the same line.
 const footer = /^(?:\[⏱ [^\]]+\] )?\? for help(?:\s{2,}.*)?$/u;
 
-// What Droid 1.41.0 shows in an empty box before the first message. Another text there can be a draft of the user.
+// All that Droid 1.41.0 shows in English in an empty box before the first message, read from its program.
 const hints = [
-  "Write unit tests for this file",
-  "Set up GitHub Actions for CI/CD",
-  "Search the documentation for this library",
-  "Review the changes in my current branch",
-  "Optimize the performance of this component",
-  "Implement a REST endpoint for user data",
-  "How do I handle errors in async functions?",
-  "Fix all lint warnings",
-  "Explain how the codebase is organized",
-  "Debug why users can't login",
-  "Create a PR with these changes",
-  "Add proper error handling to API calls",
-].map((hint) => `>Try"${hint}"`.replaceAll(spaces, ""));
+  '> Try "Write unit tests for this file"',
+  '> Try "Set up GitHub Actions for CI/CD"',
+  '> Try "Search the documentation for this library"',
+  '> Try "Review the changes in my current branch"',
+  '> Try "Optimize the performance of this component"',
+  '> Try "Implement a REST endpoint for user data"',
+  '> Try "How do I handle errors in async functions?"',
+  '> Try "Fix all lint warnings"',
+  '> Try "Explain how the codebase is organized"',
+  `> Try "Debug why users can't login"`,
+  '> Try "Create a PR with these changes"',
+  '> Try "Add proper error handling to API calls"',
+  '> Type "Review this code for security issues"',
+];
+
+// A narrow terminal breaks the hint in more than one row. A text that only looks like a hint can be of the user.
+const isHint = (rows: readonly string[]): boolean => hints.some((hint) => rows.reduce<string | null>((rest, row) => (row && rest?.startsWith(row) ? rest.slice(row.length).trimStart() : null), hint) === "");
 
 // The screen ends with the message box of Droid 1.41.0 with nothing in it. Any other screen can lose the message, or choose something with its Enter.
 export function hasEmptyBox(screen: string): boolean {
@@ -32,8 +35,7 @@ export function hasEmptyBox(screen: string): boolean {
   const [top, bottom] = [lines.findLastIndex((line) => boxTop.test(line)), lines.findLastIndex((line) => boxBottom.test(line))];
   const rows = lines.slice(top + 1, bottom).map((line) => boxRow.exec(line)?.[1]?.trim());
   if (top === -1 || !rows.length || rows.includes(undefined) || !lines.slice(bottom + 1).every((line) => footer.test(line))) return false;
-  // A narrow terminal breaks the hint in more than one row.
-  return (rows.length === 1 && rows[0] === ">") || hints.includes(rows.join("").replaceAll(spaces, ""));
+  return (rows.length === 1 && rows[0] === ">") || isHint(rows.map((row) => row ?? ""));
 }
 
 function startQuestion(screen: string): StartQuestion | null {
