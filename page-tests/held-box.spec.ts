@@ -8,6 +8,7 @@ const box: HeldBox = { because: "unconfirmed message", address: "t1", createdAtM
 const agent = { address: "t1", createdAtMilliseconds: 1, machine: null, isReachable: true, agent: "claude", title: "maple", hasReportedStatus: true, status: "idle", blockedKind: null, statusMessage: null, statusChangedAtMilliseconds: Date.now(), noMessageBoxBecause: null, heldBecause: null, turn: 1, turnSeenInHerdr: 1, location: null, repository: null, branch: null };
 const deliveryOf = (id: number, changes: Partial<OpenDelivery> = {}): OpenDelivery => ({ id, message: id, author: { kind: "user" }, roomName: null, text: `Message ${id}`, createdAtMilliseconds: Date.now() - 60_000, state: "waiting", waitsBecause: { kind: "inLine" }, reason: null, tries: 0, nextTryAtMilliseconds: null, waysOut: ["cancel"], ...changes });
 const held = (id: number) => deliveryOf(id, { waitsBecause: { kind: "boxMayHaveText", because: "unconfirmed message" } });
+const ofBot = (delivery: OpenDelivery): OpenDelivery => ({ ...delivery, author: { kind: "bot", bot: 2, name: "walter" } });
 const inDoubt = deliveryOf(1, { state: "unconfirmed", waitsBecause: null, waysOut: ["cancel", "newTerminal", "sendAgain"] });
 
 // The queue is made here, so that each moment can be shown at once. The server has its own tests of what holds a box.
@@ -105,4 +106,17 @@ test("after Send again the conversation goes to the message that waits for the b
   show({ deliveries: [held(2), ...others] });
   await expect(ofMessage(page, 2).locator(".needs").getByText(first)).toBeInViewport();
   await expect(page.getByRole("status").filter({ hasText: first })).toHaveCount(1);
+});
+
+test("a message of a bot that the box holds stays open beside the sign of the others, with its notice", async ({ page, team }) => {
+  const { show } = await withQueue(page, team);
+  show({ box, deliveries: [ofBot(held(2)), ofBot(held(3)), ofBot(deliveryOf(4))] });
+  const signs = conversationOf(page, "maple").locator(".sign");
+  await expect(signs).toHaveCount(1);
+  await expect(signs).toContainText("2 messages");
+  await expect(ofMessage(page, 2).locator(".needs")).toContainText(first);
+  await expect(page.locator(".waitingOne")).toHaveCount(1);
+  show({ box: null, deliveries: [ofBot(deliveryOf(2)), ofBot(deliveryOf(3)), ofBot(deliveryOf(4))] });
+  await expect(signs).toContainText("3 messages");
+  await expect(page.locator(".waitingOne")).toHaveCount(0);
 });
