@@ -1682,7 +1682,7 @@ The user answers `needs user` with the number of the question, which is the vers
 
 When the turn of the last message of an open run ends well and no result waits, the server sends the bot one reminder with the commands of the result. If that turn also ends without a result, after the same waits, the run becomes `needs user`, and its line in the Inbox says that the bot ended twice without one. The run is still open, so a late result counts.
 
-`core/team/reminders.ts` looks every 5 s. It waits until the bot has been stopped for 20 s, because the end of a work can begin another turn. It also waits for the work in the background that started after the last message of the run was first sent. A server left running never ends, so this wait has a limit of one hour from the end of the turn. When the server doesn't know which works are running, only the 20 s count.
+`core/team/reminders.ts` looks every 5 s. It waits until the bot has been stopped for 20 s, because the end of a work can begin another turn. It also waits for the work in the background that started after the last message of the run was first sent. A server left running never ends, so this wait has a limit of one hour from the end of the turn. The hour begins again when the computer wakes or the server starts. When the server doesn't know which works are running, only the 20 s count.
 
 - If the card left Doing or was removed during the turn, nobody is reminded or asked. The run ends as `not finished`, with the app as its author. If the user takes the card out while the reminder is still in the queue, the run is cancelled with it, as with [any message that waits](#runs).
 - An ordinary message isn't a reminder, so the end of its turn doesn't ask the user.
