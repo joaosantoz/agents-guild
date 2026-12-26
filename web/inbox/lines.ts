@@ -43,12 +43,14 @@ export type ShownLine = {
   readonly actions: readonly Action[];
   readonly place: Place | null;
   readonly placeText: string;
+  // The bot whose question the Inbox can show whole in this line.
+  readonly question?: number;
 };
 
-export type Known = { readonly team: TeamView; readonly rooms: readonly RoomView[]; readonly now: number };
+export type Known = { readonly team: TeamView; readonly rooms: readonly RoomView[]; readonly now: number; readonly askedBy?: (bot: number) => string | null };
 type Line<Kind extends InboxLineView["kind"]> = Extract<InboxLineView, { readonly kind: Kind }>;
 type Ended = Line<"failed">["failures"][number];
-type Shown = Pick<ShownLine, "state" | "tone" | "text" | "notes" | "items" | "actions" | "place" | "placeText">;
+type Shown = Pick<ShownLine, "state" | "tone" | "text" | "notes" | "items" | "actions" | "place" | "placeText" | "question">;
 
 const twiceText = "The bot may have done part of the work already. If you send the message again, it may do that part twice.";
 const plain = { text: null, notes: [], items: [], actions: [], place: null, placeText: "" } as const;
@@ -169,10 +171,11 @@ function showPermission(bot: BotView, open: OpenPermission, address: string): Sh
   return { ...plain, state: "Needs you", tone: "needsYou", notes: [`${askedText(open)}.`], ...place };
 }
 
-function showQuestion({ address, isKnown, limit }: Line<"question">, bot: BotView, { now }: Known): Shown {
-  const { name, permissions: { open } } = bot;
+function showQuestion({ address, isKnown, limit }: Line<"question">, bot: BotView, { now, askedBy }: Known): Shown {
+  const { name, permissions: { open }, questions } = bot;
   if (limit && isKnown) return { ...plain, state: "Needs you", tone: "needsYou", notes: [limitQuestionText(name, limit, now)], place: { kind: "terminal", address }, placeText: "Open the terminal" };
   if (open && isKnown) return showPermission(bot, open, address);
+  if (questions.open && isKnown) return { ...plain, state: "Asks you", tone: "needsYou", text: askedBy?.(bot.id) ?? null, place: { kind: "conversation", bot: bot.id, target: null, isToAnswer: true }, placeText: "Answer", question: bot.id };
   return { ...plain, state: "Question open", tone: "needsYou", notes: [isKnown ? "Answer in its terminal." : "The app can't see the terminals now, so this may be answered already."], ...at(address) };
 }
 

@@ -235,3 +235,12 @@ test("a Check that needs the user names its card, opens it and has no button of 
   assert.equal(show({ ...base, kind: "checkNeedsUser", card }).state, "The Check of ONE-5 needs you");
   assert.notEqual(failed.key, show({ ...base, kind: "checkFailed", card: { ...card, number: 6 } }).key);
 });
+
+test("a question that the page can answer has its text and its answer in the line", () => {
+  const asking = bot(1, "maple", { questions: { place: "here", open: { request: "q", askedAtMilliseconds: 0, parts: 1, answer: { kind: "here" } }, last: null } });
+  const line: InboxLineView = { ...base, kind: "question", address: "t1", isKnown: true };
+  const shown = show(line, { ...knownWith({ bots: [asking] }), askedBy: () => "Which list?" });
+  assert.deepEqual([shown.state, shown.text, shown.placeText, shown.question, shown.place], ["Asks you", "Which list?", "Answer", 1, { kind: "conversation", bot: 1, target: null, isToAnswer: true }]);
+  assert.equal(show({ ...line, isKnown: false }, knownWith({ bots: [asking] })).question, undefined);
+  assert.equal(show(line).placeText, "Open terminal");
+});
