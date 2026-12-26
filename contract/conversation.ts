@@ -1,4 +1,5 @@
 import type { ShownImage } from "./images.ts";
+import type { GivenAnswer } from "./question.ts";
 import type { ShownQuote } from "./quotes.ts";
 
 export type ConversationAuthor = { readonly kind: "user" | "app" } | { readonly kind: "bot"; readonly bot: number; readonly name: string };
@@ -20,6 +21,8 @@ export type ConversationEntry =
   | (Written & { readonly kind: "sent"; readonly message: number; readonly to: readonly Receiver[] })
   | (Written & { readonly kind: "reply"; readonly message: number | null })
   | (Common & { readonly kind: "step"; readonly title: string })
+  // The answer to a question of the agent, with the words of the conversation. Null is a part that has no answer.
+  | (Common & { readonly kind: "answered"; readonly from: "page" | "terminal"; readonly parts: readonly GivenAnswer[] })
   | (Common & { readonly kind: "ended"; readonly how: "complete" | "interrupted" | "failed"; readonly reason: string | null });
 
 export const mostSentAsked = 50;
