@@ -75,6 +75,20 @@ test("a text that begins with ! gets the space when two agents start with the sa
   }
 });
 
+test("a line that is only the path of an image goes between backticks in Claude Code, and any other line is typed as it is", async () => {
+  const images = ["/a/one.png", "/a b/one.PNG", "/a/one.jpg", "/a/one.jpeg", "/a/one.gif", "/a/one.webp", "/a/one.png /a/two.png", "/a/notes.txt /a/one.png", '"/a/one.png"', "'/a/one.png'"];
+  const same = ["see /a/one.png", "/a/one.png now", "/a/one.png.", "- /a/one.png", "`/a/one.png`", "a/one.png", "./one.png", "~/one.png", "file:///a/one.png", "/a/notes.txt", "/a/onepng", "/a/one.svg", "/cost"];
+  const texts = [...images, ...same, "first\n/a/one.png\n\t /a/two.png  \n\nlast", "!ls\n/a/one.png", "/a/one\n.png"];
+  const { now, send, sent } = world({ agents: [createClaude(["claude"])] });
+  now.terminal = { ...idle, command: ["claude"] };
+  for (const text of texts) await send({ text });
+  assert.deepEqual(sent.map(({ text }) => text), [...images.map((line) => `\`${line}\``), ...same, "first\n`/a/one.png`\n\t `/a/two.png`  \n\nlast", " !ls\n`/a/one.png`", "/a/one\n.png"]);
+  const other = world({ agents: [createDroid(["droid"])] });
+  other.now.terminal = { ...idle, command: ["droid"] };
+  await other.send({ text: "/a/one.png" });
+  assert.deepEqual(other.sent.map(({ text }) => text), ["/a/one.png"]);
+});
+
 test("a message that begins with ! and is asked for twice is typed once", async () => {
   const { messages, now, sent } = world({ agents: [createClaude(["claude"])] });
   now.terminal = { ...idle, command: ["claude"] };

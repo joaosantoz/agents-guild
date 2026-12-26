@@ -12,8 +12,11 @@ const oldHeader = /<hc from="[^"<>]*"(?: name="[^"<>]*")? message="([1-9]\d*)"(?
 const oldEnding = "</hc>";
 
 const withPlainLines = (text: string) => text.replaceAll(/\r\n?/g, "\n");
-const withoutParts = (body: string, { parts }: Sent) => (parts !== null && body.startsWith(parts) ? body.slice(parts.length) : body);
-const isSame = (body: string, { kind, text }: Sent) => body.trimEnd() === cleaned(kind === "goOn" ? goOnText : text).trimEnd();
+// An agent can get the line of a path between backticks, which the saved text doesn't have.
+const withPlainPaths = (text: string) => text.replaceAll(/^([^\S\n]*)`(["']?\/.*)`([^\S\n]*)$/gm, "$1$2$3");
+const linesOf = (text: string) => text.split("\n");
+const withoutParts = (body: string, { parts }: Sent) => (parts !== null && withPlainPaths(body).startsWith(withPlainPaths(parts)) ? linesOf(body).slice(linesOf(parts).length - 1).join("\n") : body);
+const isSame = (body: string, { kind, text }: Sent) => withPlainPaths(body).trimEnd() === withPlainPaths(cleaned(kind === "goOn" ? goOnText : text)).trimEnd();
 const isRoomText = ({ room, kind }: Sent) => room !== null && kind === "message";
 // That app wrote "<" as "&lt;" before its own name, and one "amp;" more in each "&lt;" that was already in the text.
 const withoutOldEscapes = (body: string) => body.replaceAll(/&((?:amp;)*)lt;/g, (_whole, before: string) => (before ? `&${before.slice("amp;".length)}lt;` : "<"));
