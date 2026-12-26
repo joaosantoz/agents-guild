@@ -2886,7 +2886,7 @@ kbd {
   contain-intrinsic-size: auto 100px;
 }
 
-.app[data-dragged] .entries .entry {
+.app[data-dragged] .entries .entry:not([data-read]) {
   content-visibility: auto;
 }
 

@@ -109,3 +109,31 @@ test("a message asked for while its list is hidden keeps the place above the end
   resized();
   assert.deepEqual([isAtEnd(), area.scrollTop], [false, 300]);
 });
+
+test("who was at the end when the width changed, and then went up, isn't at the end anymore", () => {
+  const { area, measure, resized, isAtEnd } = areaOf(600);
+  measure();
+  Object.assign(area, { clientWidth: 500, scrollHeight: 1200 });
+  resized();
+  assert.deepEqual([isAtEnd(), area.scrollTop], [true, 1200]);
+  area.scrollTop = 300;
+  measure();
+  assert.equal(isAtEnd(), false);
+});
+
+test("a scroll that comes before the notice of another width doesn't change what is held", () => {
+  let holds = 0;
+  const area = { scrollTop: 300, scrollHeight: 1000, clientHeight: 400, clientWidth: 600 };
+  const { measure, resized } = createEnd(() => area, (value) => ({ value }), () => {
+    holds += 1;
+    return () => 25;
+  });
+  measure();
+  area.clientWidth = 500;
+  measure();
+  assert.equal(holds, 1);
+  resized();
+  assert.equal(area.scrollTop, 325);
+  measure();
+  assert.equal(holds, 1, "the page itself scrolled");
+});

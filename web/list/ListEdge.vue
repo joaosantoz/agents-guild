@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, shallowRef, useTemplateRef } from "vue";
-import { holdPlace } from "../holding.ts";
+import { holdLine, holdPlace } from "../holding.ts";
 import { draggedTo, keyedTo, type ListSize, onlyPictures, sizeText, usual } from "./width.ts";
 
 const { size, most } = defineProps<{ readonly size: ListSize; readonly most: number }>();
@@ -32,6 +32,7 @@ function letGo(): void {
   app?.style.removeProperty("--beside");
 }
 
+let read: readonly HTMLElement[] = [];
 let drag: { readonly pointer: number; readonly from: number; readonly before: ListSize; at: number; frame: number } | null = null;
 
 function follow(): void {
@@ -45,10 +46,25 @@ function follow(): void {
   if (next.isSmall !== last.isSmall) emit("small", next.isSmall);
 }
 
+const areaInView = () => [...(app?.querySelectorAll<HTMLElement>("main .entries") ?? [])].find((one) => one.checkVisibility());
+
+// What is read is always drawn, because the browser can't say where a paragraph is in a message that it left out.
+function markRead(): void {
+  const area = areaInView();
+  if (!area) return;
+  const view = area.getBoundingClientRect();
+  read = [...area.querySelectorAll<HTMLElement>(".entry")].filter((entry) => {
+    const { top, bottom } = entry.getBoundingClientRect();
+    return bottom > view.top && top < view.bottom;
+  });
+  read.forEach((entry) => (entry.dataset["read"] = ""));
+}
+
 function take(event: PointerEvent): void {
-  if (event.button !== 0 || drag || !edge.value) return;
+  if (event.button !== 0 || event.ctrlKey || drag || !edge.value) return;
   edge.value.setPointerCapture(event.pointerId);
   holdBeside();
+  markRead();
   if (app) app.dataset["dragged"] = "";
   drag = { pointer: event.pointerId, from: event.clientX - (size.isSmall ? onlyPictures : size.width), before: size, at: event.clientX, frame: 0 };
   document.addEventListener("keydown", press, { capture: true });
@@ -65,6 +81,10 @@ function end(isKept: boolean): void {
   if (!drag) return;
   const { before, frame } = drag;
   cancelAnimationFrame(frame);
+  // Before the last step, which moves what is read until the page puts it back.
+  const area = areaInView();
+  const moved = area && holdLine(area);
+  const isAtEnd = area !== undefined && area.scrollHeight - area.scrollTop - area.clientHeight < 1;
   if (isKept) follow();
   const last = inHand.value;
   drag = null;
@@ -73,6 +93,8 @@ function end(isKept: boolean): void {
   window.removeEventListener("blur", giveUp);
   const finish = (): Promise<void> => {
     delete app?.dataset["dragged"];
+    read.forEach((entry) => delete entry.dataset["read"]);
+    read = [];
     // The page gives the new width in the same frame.
     app?.style.removeProperty("--hand");
     if (last && isKept) emit("choose", last.isSmall ? { ...last, width: before.width } : last);
@@ -81,10 +103,8 @@ function end(isKept: boolean): void {
     return nextTick();
   };
   // The messages outside the view get their new height only now.
-  const area = [...(app?.querySelectorAll<HTMLElement>("main .entries") ?? [])].find((one) => one.checkVisibility());
-  if (!area) return void finish();
-  const isAtEnd = area.scrollHeight - area.scrollTop - area.clientHeight < 1;
-  void holdPlace(area, isAtEnd, () => (area.scrollTop = area.scrollHeight), finish);
+  if (!area || !moved) return void finish();
+  void holdPlace(area, isAtEnd, () => (area.scrollTop = area.scrollHeight), finish, moved);
 }
 const giveUp = (): void => end(false);
 const release = ({ pointerId }: PointerEvent): void => {

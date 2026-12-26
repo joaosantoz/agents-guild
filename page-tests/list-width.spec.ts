@@ -88,6 +88,47 @@ test("the keys change the width, and the edge isn't there in a narrow window", a
   expect(await widthOf(page)).toBe(300);
 });
 
+test("inside an answer larger than the view, the paragraph that is read stays, at its start and at its end", async ({ page, team }) => {
+  await page.setViewportSize({ width: 860, height: 700 });
+  await openTeam(page, team);
+  team.willAnswer("maple", Array.from({ length: 50 }, (_, index) => `Paragraph ${index}. ${"The boat goes out in the morning and comes back at night. ".repeat(6)}`).join("\n\n"), "Second");
+  await writeTo(page, "maple", "Tell me");
+  const conversation = conversationOf(page, "maple");
+  await expect(conversation).toContainText("Paragraph 49");
+  await writeTo(page, "maple", "And now");
+  await expect(conversation).toContainText("Second");
+  for (const width of [860, 1440]) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.waitForTimeout(100);
+    if (width === 1440) await page.getByRole("button", { name: "Open the terminal of maple" }).click();
+    await page.waitForTimeout(300);
+    for (const number of [5, 25, 45]) {
+      const read = conversation.locator("p", { hasText: `Paragraph ${number}.` });
+      const topOf = () => read.evaluate((element) => element.getBoundingClientRect().top - (element.closest(".entries")?.getBoundingClientRect().top ?? 0));
+      await read.evaluate((element) => {
+        const area = element.closest(".entries");
+        if (area) area.scrollTop += element.getBoundingClientRect().top - area.getBoundingClientRect().top - 200;
+      });
+      await page.waitForTimeout(100);
+      const before = await topOf();
+      for (const [from, to] of [[301, 341], [341, 301]] as const) {
+        const drag = await take(page, from);
+        await drag(to);
+        await page.mouse.up();
+        await page.waitForTimeout(100);
+        // The paragraph above it is the one that is held, and can have one line more.
+        expect(Math.abs((await topOf()) - before), `window of ${width}, paragraph ${number}, from ${from} to ${to}`).toBeLessThanOrEqual(50);
+      }
+      if (width === 1440) continue;
+      await page.setViewportSize({ width: 780, height: 700 });
+      await page.waitForTimeout(100);
+      expect(Math.abs((await topOf()) - before), `smaller window, paragraph ${number}`).toBeLessThanOrEqual(70);
+      await page.setViewportSize({ width, height: 700 });
+      await page.waitForTimeout(100);
+    }
+  }
+});
+
 test("while it is dragged, what is read stays in its place, and the terminal takes its new size once, at the end", async ({ page, team }) => {
   await page.setViewportSize({ width: 1440, height: 800 });
   await openTeam(page, team);
@@ -97,12 +138,16 @@ test("while it is dragged, what is read stays in its place, and the terminal tak
   await expect(conversation).toContainText("Paragraph 59");
   await writeTo(page, "maple", "And now");
   await expect(conversation).toContainText("Second");
-  const read = conversation.getByRole("article").filter({ hasText: "And now" });
-  const topOf = async () => Math.round((await read.boundingBox())?.y ?? 0);
-  await conversation.hover();
-  await page.mouse.wheel(0, -200);
-  await page.waitForTimeout(300);
+  // The first paragraph that begins in view. Each step of a drag can round it by a part of a pixel.
+  const topOf = () => read.evaluate((element) => element.getBoundingClientRect().top);
+  const read = conversation.locator("p", { hasText: "Paragraph 45." });
+  const toRead = () => read.evaluate((element) => {
+    const area = element.closest(".entries");
+    if (area) area.scrollTop += element.getBoundingClientRect().top - area.getBoundingClientRect().top - 10;
+  });
   await page.setViewportSize({ width: 900, height: 800 });
+  await page.waitForTimeout(100);
+  await toRead();
   await page.waitForTimeout(100);
   const alone = await topOf();
   for (const [from, to] of [[301, 401], [401, 90], [69, 301]] as const) {
@@ -110,15 +155,14 @@ test("while it is dragged, what is read stays in its place, and the terminal tak
     await drag(to);
     await page.mouse.up();
     await page.waitForTimeout(100);
-    expect(Math.abs((await topOf()) - alone), `from ${from} to ${to}`).toBeLessThanOrEqual(1);
+    expect(Math.abs((await topOf()) - alone), `from ${from} to ${to}`).toBeLessThanOrEqual(3);
   }
   await page.setViewportSize({ width: 1440, height: 800 });
   await page.getByRole("button", { name: "Open the terminal of maple" }).click();
   const terminal = page.locator(".terminals");
   await expect(terminal).toBeVisible();
   // Who is at the end stays at the end, so this one reads above it.
-  await conversation.hover();
-  await page.mouse.wheel(0, -300);
+  await toRead();
   await page.waitForTimeout(300);
   const before = await topOf();
   await terminal.evaluate((element) => {
@@ -131,10 +175,10 @@ test("while it is dragged, what is read stays in its place, and the terminal tak
   const drag = await take(page, 301);
   for (const to of [390, 230, 90, 350]) {
     await drag(to);
-    expect(Math.abs((await topOf()) - before), `the hand at ${to}`).toBeLessThanOrEqual(1);
+    expect(Math.abs((await topOf()) - before), `the hand at ${to}`).toBeLessThanOrEqual(3);
   }
   expect(await sizes()).toBe(0);
   await page.mouse.up();
   await expect.poll(sizes).toBe(1);
-  expect(Math.abs((await topOf()) - before)).toBeLessThanOrEqual(1);
+  expect(Math.abs((await topOf()) - before)).toBeLessThanOrEqual(3);
 });
