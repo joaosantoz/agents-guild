@@ -182,7 +182,7 @@ test("an hour that isn't at a quarter, doesn't exist, is in the future or is the
   assert.match(reasonOf("2026-12-24", "2026-12-25 12:15"), /^--to is in the future\. On the server it is 2026-12-25 12:07\.$/);
   for (const from of ["2026-12-25 12:00", "2026-12-25 11:45"]) assert.match(reasonOf(from, "2026-12-25 11:45"), /^--from has to be before --to/);
   for (const wrong of ["", "yesterday", "2026-02-30", "2026-13-01", "2026-12-25 6:15", "2026-12-25 06:15Z", "2026-12-25 06:15:00"]) assert.match(reasonOf(wrong), /^--from isn't a day or an hour/, wrong);
-  assert.match(reasonOf("2026-12-24 24:00"), /an hour that doesn't exist/);
+  for (const clock of ["24:00", "06:60"]) assert.match(reasonOf(`2026-12-24 ${clock}`), /an hour that doesn't exist/);
   assert.match(reasonOf("2026-03-29 01:15"), /the clock of the server went forward/);
   for (const twice of ["2026-10-25 01:00", "2026-10-25 01:45"]) assert.match(reasonOf(twice), /came twice/);
   for (const once of ["2026-10-25 00:45", "2026-10-25 02:00", "2026-10-25"]) assert.equal(reasonOf(once), "period", once);
