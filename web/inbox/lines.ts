@@ -1,4 +1,5 @@
 import type { InboxLineView, InboxView } from "../../contract/inbox.ts";
+import type { LastWords } from "../../contract/work.ts";
 import { cardName } from "../conversation/of-card.ts";
 import type { OpenPermission } from "../../contract/permission.ts";
 import type { HeldBox, OpenDelivery } from "../../contract/queue.ts";
@@ -13,6 +14,8 @@ import { atText, momentText } from "../list/time.ts";
 import { agentName } from "../usage/names.ts";
 import { listedKeys } from "../board/wait-list.ts";
 import { endedWaitText } from "../board/wait-text.ts";
+import { noWordsText } from "../board/work.ts";
+import { oneLine } from "../formatted/plain.ts";
 import { askedText } from "../permissions/text.ts";
 import { heldUpText, stoppedByOf, turnedOffBy } from "../team/bot-orders.ts";
 import { botText, oldTerminalQuestion, type Tone } from "../team/text.ts";
@@ -49,12 +52,14 @@ export type ShownLine = {
   readonly question?: number;
   // What to do is long, so it takes the whole width, with the buttons below it.
   readonly isWide?: boolean;
+  // Of a text that the bot didn't write to the user: only its first lines.
+  readonly isStart?: boolean;
 };
 
 export type Known = { readonly team: TeamView; readonly rooms: readonly RoomView[]; readonly now: number; readonly askedBy?: (bot: number) => string | null };
 type Line<Kind extends InboxLineView["kind"]> = Extract<InboxLineView, { readonly kind: Kind }>;
 type Ended = Line<"failed">["failures"][number];
-type Shown = Pick<ShownLine, "state" | "tone" | "text" | "notes" | "items" | "actions" | "place" | "placeText" | "question" | "isWide">;
+type Shown = Pick<ShownLine, "state" | "tone" | "text" | "notes" | "items" | "actions" | "place" | "placeText" | "question" | "isWide" | "isStart">;
 
 const twiceText = "The bot may have done part of the work already. If you send the message again, it may do that part twice.";
 const plain = { text: null, notes: [], items: [], actions: [], place: null, placeText: "" } as const;
@@ -136,9 +141,15 @@ function placeOnCard(number: number, bot: Pick<BotView, "project">, { team }: Kn
   return { state: stateOn(card), place: { kind: "card", project: bot.project, number }, placeText: `Open ${card}` };
 }
 
-function showNeedsUser({ number, text }: Line<"needsUser">, bot: BotView, known: Known): Shown {
-  const { state, placeText } = placeOnCard(number, bot, known);
-  return { ...plain, state, placeText, place: { kind: "card", project: bot.project, number, isToAnswer: true }, tone: "needsYou", text, notes: text === null ? [`${bot.name} ended twice without giving a result.`] : [] };
+function wordsText(words: LastWords | undefined): string {
+  if (words?.kind !== "written") return noWordsText(words);
+  return `Its last words: ${oneLine(words.text, { before: false, after: words.isCut })}${words.isCut ? "…" : ""}`;
+}
+
+function showNeedsUser({ number, text, lastWords }: Line<"needsUser">, bot: BotView, known: Known): Shown {
+  const place = { kind: "card", project: bot.project, number, isToAnswer: true } as const;
+  if (text !== null) return { ...plain, ...placeOnCard(number, bot, known), place, tone: "needsYou", text };
+  return { ...plain, ...placeOnCard(number, bot, known, (card) => `Ended without a result on ${card}`), place, tone: "needsYou", text: wordsText(lastWords), isStart: true };
 }
 
 function showCheck({ kind, card: { number, title } }: Line<"checkFailed" | "checkNeedsUser">, bot: BotView, known: Known): Shown {

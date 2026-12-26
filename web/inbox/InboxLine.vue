@@ -10,7 +10,7 @@ const emit = defineEmits<{ act: [action: Action]; open: [place: Place]; answer: 
     <div class="what">
       <p class="title">{{ line.bot }}</p>
       <p class="details">{{ line.details }}</p>
-      <p v-if="line.text && !isAnswering" class="text" :class="{ short: line.question !== undefined }">{{ line.text }}</p>
+      <p v-if="line.text && !isAnswering" class="text" :class="{ short: line.question !== undefined, start: line.isStart }">{{ line.text }}</p>
       <p v-for="note in line.notes" :key="note" class="details">{{ note }}</p>
       <p v-if="refusal" class="problem" role="alert">{{ refusal }}<template v-if="isWithoutFolder">{{ " " }}<button type="button" class="link" @click="emit('changeFolder')">Change folder…</button></template></p>
     </div>

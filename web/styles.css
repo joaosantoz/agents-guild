@@ -6175,12 +6175,17 @@ button.cap {
   margin-inline: -8px;
 }
 
-.row .text.short {
+.row .text:is(.short, .start) {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
+}
+
+.row .text.start {
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 
 @container main (max-width: 560px) {

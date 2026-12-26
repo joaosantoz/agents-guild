@@ -14,7 +14,7 @@ type SentWork = SavedWork & { readonly last: LastMessage };
 
 function openStateOf({ bot, state, canCancel, question, receivedAtMilliseconds, last }: SentWork, viewOf: ViewOfBackground) {
   const { part } = last;
-  if (state === "needs user") return { kind: "needsUser", sinceMilliseconds: question.askedAtMilliseconds, question: question.number, text: question.text, hasNewerResult: question.hasNewerResult, ...(question.written && { written: question.written }) } as const;
+  if (state === "needs user") return { kind: "needsUser", sinceMilliseconds: question.askedAtMilliseconds, question: question.number, text: question.text, hasNewerResult: question.hasNewerResult, ...(question.written && { written: question.written }), ...(question.lastWords && { lastWords: question.lastWords }) } as const;
   if (last.state === "waiting" && part === "card") return { kind: "waitsForBot", canCancel } as const;
   if (last.state === "waiting" && part === "answer") return { kind: "answerWaits" } as const;
   if (last.state === "waiting" && part === "check") return { kind: "waitsForBot", canCancel: false } as const;

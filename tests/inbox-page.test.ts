@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { InboxLineView } from "../contract/inbox.ts";
+import type { LastWords } from "../contract/work.ts";
 import type { BotQueue, OpenDelivery } from "../contract/queue.ts";
 import type { RoomView } from "../contract/rooms.ts";
 import type { BotView } from "../contract/team.ts";
@@ -54,12 +55,21 @@ test("a call on a card opens the card, and one in a room opens the room", () => 
   assert.deepEqual([card.state, card.place], ["Asks you on ONE-5", { kind: "card", project: 1, number: 5 }]);
   const run = show({ ...base, kind: "needsUser", number: 5, run: 2, question: 3, text: "Which one?" });
   assert.deepEqual([run.state, run.text, run.place, run.actions], [card.state, "Which one?", { ...card.place, isToAnswer: true }, []]);
-  const silent = show({ ...base, kind: "needsUser", number: 5, run: 2, question: 3, text: null });
-  assert.deepEqual([run.notes, silent.text, silent.notes], [[], null, ["maple ended twice without giving a result."]]);
+  assert.deepEqual([run.notes, run.isStart], [[], undefined]);
   const inRoom = show({ ...asks, place: { kind: "room", room: 7, delivery: 1, message: 41 } });
   assert.deepEqual([inRoom.state, inRoom.place, inRoom.notes], ["Asks you in plans", { kind: "room", room: 7, message: 41 }, []]);
   assert.equal(inRoom.placeText, "Open plans");
   assert.equal(show({ ...asks, place: { kind: "room", room: 9, delivery: 1, message: 41 } }).state, "Asks you in a room");
+});
+
+const silent = (lastWords?: LastWords) => show({ ...base, kind: "needsUser", number: 5, run: 2, question: 3, text: null, ...(lastWords && { lastWords }) });
+
+test("a run that ended without a result says so with the start of the last words, as plain text in one line", () => {
+  const words = { kind: "written", text: "The tests **passed**.\n\n<img src=x> I wait", atMilliseconds: 1, isCut: false } as const;
+  const line = silent(words);
+  assert.deepEqual([line.state, line.text, line.notes, line.isStart, line.place], ["Ended without a result on ONE-5", "Its last words: The tests passed. <img src=x> I wait", [], true, { kind: "card", project: 1, number: 5, isToAnswer: true }]);
+  assert.equal(silent({ ...words, isCut: true }).text, "Its last words: The tests passed. <img src=x> I wait…");
+  assert.deepEqual([silent({ kind: "nothing" }).text, silent({ kind: "notReadable" }).text, silent().text], ["It wrote nothing before it ended.", "Its last words can't be read now.", "Its last words can't be read now."]);
 });
 
 test("a question far back in a room opens the room at the question, with what came before and after it", async () => {

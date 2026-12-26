@@ -34,6 +34,9 @@ export type WrittenAfter = {
   readonly state: "waits" | "inTurn" | "notTheAnswer" | "cut";
 };
 
+// What the bot wrote last before its run ended without a result, as it was read at that moment.
+export type LastWords = { readonly kind: "written"; readonly text: string; readonly atMilliseconds: number; readonly isCut: boolean } | { readonly kind: "nothing" | "notReadable" };
+
 export type SavedWork = {
   readonly card: number;
   readonly place: Card["place"];
@@ -45,7 +48,7 @@ export type SavedWork = {
   readonly result: string | null;
   readonly reason: string | null;
   readonly endedAtMilliseconds: number | null;
-  readonly question: { readonly number: number; readonly text: string | null; readonly askedAtMilliseconds: number; readonly hasNewerResult: boolean; readonly written: WrittenAfter | null };
+  readonly question: { readonly number: number; readonly text: string | null; readonly askedAtMilliseconds: number; readonly hasNewerResult: boolean; readonly written: WrittenAfter | null; readonly lastWords: LastWords | null };
   readonly receivedAtMilliseconds: number;
   // The first reminder that the bot set for itself after the last message of this open run.
   readonly comesBackAtMilliseconds: number | null;

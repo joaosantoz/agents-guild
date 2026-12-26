@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { type BoardCaller, type BoardStore, type BotPresence, type Caller, type Card, cardFields, type CardChange, type CardCreation, type CardKey, cardKinds, type CardEpicWrite, type CardFilter, type CardLine, type CardView, type CardWrite, changeSources, type Epic, type EpicWrite, places, priorities, type RunStart, type StartView } from "../../core/ports/board.ts";
 import { runCancelledByUser, type RunEnd, type RunRules, runStartTakenBack } from "../../core/ports/runs.ts";
+import type { LastWords } from "../../core/ports/works.ts";
 import type { Author } from "../../core/ports/deliveries.ts";
 import { normalName } from "../../core/ports/names.ts";
 import type { AnsweredToClose, AnswerToSend, Ending, ResultStore, ResultToSave } from "../../core/ports/results.ts";
@@ -103,8 +104,8 @@ type Freed = { readonly waited: number } | { readonly waiting: number };
 export function createBoardStore(database: DatabaseSync, { userCalls, endRun, tellStarters }: Pick<Deliveries, "userCalls" | "endRun" | "tellStarters">, rules: Pick<RunRules, "letGo" | "goBack" | "endNotStarted">): BoardStore & ResultStore & CheckRunStore & { readonly letGo: (of: Freed, nowMilliseconds: number) => void; readonly takeStartsBack: (bot: number, nowMilliseconds: number) => void; readonly giveUpLostStarts: (nowMilliseconds: number) => boolean } {
   const waitedCardsOf = waitedCardReader(database);
   const records = createUserApprovals(database);
-  const askUser = (id: number, result: number | null, nowMilliseconds: number) => {
-    saveQuestion(database, id, result, nowMilliseconds);
+  const askUser = (id: number, result: number | null, nowMilliseconds: number, lastWords: LastWords | null = null) => {
+    saveQuestion(database, id, result, nowMilliseconds, lastWords);
     tellStarters(nowMilliseconds);
   };
   const one = (sql: string, ...values: readonly Value[]) => database.prepare(sql).get(...values);
@@ -595,7 +596,7 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
         const row = rowOfRun(id);
         const effect = decide(silent, row ? viewOf(row, { kind: "user" }) : null);
         if (effect.kind === "end") endRun(id, effect.end, nowMilliseconds);
-        if (effect.kind === "ask") askUser(id, null, nowMilliseconds);
+        if (effect.kind === "ask") askUser(id, null, nowMilliseconds, effect.lastWords);
         if (effect.kind === "remind") saveRunMessage(database, { run: id, part: "reminder", text: effect.text }, nowMilliseconds);
       }),
 
