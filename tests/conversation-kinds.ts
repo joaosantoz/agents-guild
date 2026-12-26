@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { createClaudeConversations } from "../server/adapters/claude/conversations.ts";
-import { createDevinConversations } from "../server/adapters/devin/conversations.ts";
-import { createDroidConversations } from "../server/adapters/droid/conversations.ts";
+import { createDevinConversations } from "../server/adapters/harnesses/devin/conversations.ts";
+import { createDroidConversations } from "../server/adapters/harnesses/droid/conversations.ts";
 import type { Conversations, Entry } from "../server/core/ports/conversations.ts";
 import { openDevin } from "./fakes/devin-database.ts";
 

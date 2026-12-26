@@ -9,7 +9,7 @@ const root = new URL("../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
 const filesIn = (folder: string) => readdirSync(new URL(folder, root), { recursive: true, withFileTypes: true }).filter((entry) => !entry.isDirectory());
 const rules = rulesFrom(read("docs/architecture.md"));
-const adapters = ["adapters/hc", "adapters/coder", "adapters/droid", "adapters/devin", "adapters/claude", "adapters/antigravity", "adapters/git", "adapters/sqlite", "adapters/files", "adapters/ps", "adapters/checks", "adapters/macos", "adapters/github"];
+const adapters = ["adapters/hc", "adapters/workspaces", "adapters/harnesses", "adapters/claude", "adapters/antigravity", "adapters/git", "adapters/sqlite", "adapters/files", "adapters/ps", "adapters/checks", "adapters/macos", "adapters/github"];
 const arrows = [
   "web -> contract",
   "http -> contract",
@@ -19,7 +19,7 @@ const arrows = [
   "core -> core/ports",
   ...adapters.map((adapter) => `${adapter} -> core/ports`),
   "adapters/claude -> adapters/lines",
-  "adapters/droid -> adapters/lines",
+  "adapters/harnesses -> adapters/lines",
   "adapters/antigravity -> adapters/lines",
   "adapters/lines -> core/ports",
   "development -> main",
@@ -42,6 +42,14 @@ test("the code follows the arrows of the architecture", () => {
   assert.deepEqual(problemsIn(new Map(paths.map((path) => [path, read(path)])), rules), []);
 });
 
+test("a harness doesn't import another one", () => {
+  const folder = "server/adapters/harnesses/";
+  const names = readdirSync(new URL(folder, root));
+  assert.equal(names.length, 2);
+  const others = names.flatMap((name) => filesIn(`${folder}${name}`).flatMap((file) => names.filter((other) => other !== name && read(`${folder}${name}/${file.name}`).includes(`"../${other}/`))));
+  assert.deepEqual(others, []);
+});
+
 test("the diagram has the arrows that this test knows", () => {
   assert.deepEqual([...rules.arrows].toSorted(), arrows.toSorted());
 });
@@ -49,7 +57,7 @@ test("the diagram has the arrows that this test knows", () => {
 test("a module imports another one only where there is an arrow", () => {
   const pairs = [...rules.modules].flatMap((from) => [...rules.modules].filter((to) => to !== from).map((to) => ({ from, to })));
   const accepted = pairs.filter(({ from, to }) => importBetween(from, to).length === 0).map(({ from, to }) => `${from} -> ${to}`);
-  assert.equal(rules.modules.size, 23);
+  assert.equal(rules.modules.size, 22);
   assert.deepEqual(accepted.toSorted(), arrows.toSorted());
 });
 

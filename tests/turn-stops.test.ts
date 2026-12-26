@@ -4,7 +4,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { createAntigravity } from "../server/adapters/antigravity/agent.ts";
 import { createClaude } from "../server/adapters/claude/agent.ts";
-import { createDroidBot } from "../server/adapters/droid/agent.ts";
+import { createDroidBot } from "../server/adapters/harnesses/droid/agent.ts";
 import { createMessages } from "../server/core/messages/messages.ts";
 import type { Address } from "../server/core/ports/address.ts";
 import type { Terminal } from "../server/core/ports/terminals.ts";

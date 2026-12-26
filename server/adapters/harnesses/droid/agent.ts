@@ -1,6 +1,6 @@
-import type { Agent, StartQuestion, TeamAgent } from "../../core/ports/agent.ts";
-import type { ChosenModel } from "../../core/ports/models.ts";
-import { isRunning, isStartedAs } from "../../core/ports/program.ts";
+import type { Agent, StartQuestion, TeamAgent } from "../../../core/ports/agent.ts";
+import type { ChosenModel } from "../../../core/ports/models.ts";
+import { isRunning, isStartedAs } from "../../../core/ports/program.ts";
 
 const titlePrefix = "⛬ ";
 
@@ -71,6 +71,7 @@ export function createDroidBot(command: readonly string[], modelOptions: (choice
     takesText,
     // Droid 1.41.0 reads a file without asking, also outside its folder and with every action on approval, so it gets no rule.
     readsImages: true,
+    // Droid 1.41.0 hides the images from a custom model of the type "generic-chat-completion-api", unless its entry of "customModels" has "noImageSupport": false.
     imageLimits: { types: ["image/png", "image/jpeg", "image/gif"], mostBytes: 5 * 1024 * 1024 },
     looksBeforeEachMessage: true,
     // Droid makes the id. The app learns it from the mark of the first message.
