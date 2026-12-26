@@ -191,7 +191,7 @@ test("the number of a card alone brings it first, only from the project that is 
   const keys = (text: string, project = 1) => found(search().find(project, text)).results.map(({ kind, place, piece }) => [kind, place.kind === "card" ? place.key : piece.text]);
   for (const text of ["2", " 2 "]) assert.deepEqual(keys(text), [["card", "ONE-2"], ["message", "it took 2 days"]], text);
   assert.deepEqual(keys("12"), [["card", "ONE-2"]]);
-  assert.deepEqual([keys("3"), keys("3", 2)], [[], [["card", "TWO-3"]]]);
+  assert.deepEqual([keys("3"), keys("3", 2), keys("2", 2)], [[], [["card", "TWO-3"]], [["card", "TWO-2"]]]);
   for (const text of ["02", "2.", "-2", "0", "2 2", "9".repeat(16), "9".repeat(400)]) assert.equal(keys(text)[0]?.[0] === "card", false, text);
   sql("update card set removed_ms = 9000 where number = 2 and project = 1");
   assert.deepEqual(keys("2"), [["message", "it took 2 days"]]);
