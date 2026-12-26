@@ -15,7 +15,7 @@ const moss: ModelAndEffort = { model: "moss-1", effort: "medium" };
 const free: BotModel = { now: { kind: "answered", ...reed }, chosen: null, before: null, change: null, case: { kind: "free" }, heldUntilMilliseconds: null };
 const none: BackgroundView = { kind: "known", total: 0, works: [], keys: [] };
 const working = (...keys: readonly string[]): BackgroundView => ({ kind: "known", total: keys.length, works: keys.map((name) => ({ kind: "command", name, startedAtMilliseconds: 0 })), keys });
-const bot = (changes: Partial<BotView> = {}): BotView => ({ id: 1, project: 1, name: "maple", agent: "claude", folder: "/work/maple", description: "", descriptionVersion: 1, descriptionChange: null, look: noLook, state: { kind: "ready" }, address: "t1", background: none, model: free, ...nothingSaid, oldTerminal: null, ...changes });
+const bot = (changes: Partial<BotView> = {}): BotView => ({ id: 1, project: 1, name: "maple", agent: "claude", folder: "/work/maple", description: "", descriptionVersion: 1, descriptionChange: null, lookChange: null, look: noLook, state: { kind: "ready" }, address: "t1", background: none, model: free, ...nothingSaid, oldTerminal: null, ...changes });
 const off = bot({ state: { kind: "off", reason: null } });
 
 type Part = ModelChange extends infer Kind ? (Kind extends ModelChange ? Omit<Kind, "id" | "to" | "from" | "by"> : never) : never;

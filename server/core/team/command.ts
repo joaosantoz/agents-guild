@@ -11,7 +11,7 @@ import { createResultCommand, type ResultAction, type ResultAnswer } from "./res
 import type { createResults } from "./run-results.ts";
 import { createStartBotCommand, noteOfState, type StartBotAction, type StartBotAnswer } from "./start-bot-command.ts";
 import { createStopCommand, type StopAction, type StopAnswer } from "./stop-command.ts";
-import { createTeamChangeCommand, type TeamAction, type TeamAnswer } from "./team-command.ts";
+import { createTeamChangeCommand, type KnownLooks, type TeamAction, type TeamAnswer } from "./team-command.ts";
 import { createStartCommand, type StartAction, type StartAnswer } from "./start-command.ts";
 import { createNoteCommand, type NoteAction, type NoteAnswer } from "./notes.ts";
 import { createRoomCommand, type RoomAction, type RoomAnswer } from "./room-command.ts";
@@ -56,11 +56,12 @@ export type CommandParts = {
   readonly worktrees: Pick<CheckWorktrees, "find">;
   readonly rooms: Pick<RoomStore, "roomsOf" | "writeAsBot">;
   readonly usage: UsageCommand;
+  readonly looks: KnownLooks;
   // The command as a bot runs it, with its path in quotes.
   readonly team: string;
   readonly now: () => number;
   // Without them, no bot starts or describes another, and without the first one none stops another.
-  readonly live?: Pick<LiveTeam, "startAsBot" | "stopAsBot" | "describeAsBot" | "changeCategoriesAsBot" | "bots">;
+  readonly live?: Pick<LiveTeam, "startAsBot" | "stopAsBot" | "describeAsBot" | "changeCategoriesAsBot" | "chooseLookAsBot" | "bots">;
   // Without them, no bot reads or changes a model.
   readonly models?: Pick<ModelChanges, "changeAsBot" | "modelsFor"> | null;
   readonly wait?: (milliseconds: number) => Promise<void>;
@@ -74,14 +75,14 @@ const refused = (reason: string): Answer => ({ kind: "refused", reason });
 const notABot = refused("This command works only in the terminal of a bot of this team that is on.");
 const unknownCaller = refused("The server couldn't find out which bot is calling. Nothing was saved. Try again.");
 
-export function createTeamCommand({ store, board, notes, rooms, results, starts, usage, team, worktrees, now, live, models, queue, wait }: CommandParts): TeamCommand {
+export function createTeamCommand({ store, board, notes, rooms, results, starts, usage, looks, team, worktrees, now, live, models, queue, wait }: CommandParts): TeamCommand {
   const onBoard = createBoardCommand(board, createBoard(board, now));
   const onResult = createResultCommand(board, results, worktrees);
   const onStart = createStartCommand(board, starts, team);
   const onStartBot = live && wait ? createStartBotCommand({ store, live, wait }) : null;
   const onStop = live ? createStopCommand({ store, live }) : null;
   const onModel = models ? createModelCommand({ models, team }) : null;
-  const onTeam = createTeamChangeCommand({ store, live, team });
+  const onTeam = createTeamChangeCommand({ store, live, team, looks });
   const onNotes = createNoteCommand(notes, now, team);
   const inRooms = createRoomCommand(rooms, now, team);
 
@@ -139,7 +140,7 @@ export function createTeamCommand({ store, board, notes, rooms, results, starts,
     if (action.kind === "startBot") return onStartBot ? ((await onStartBot(session, action)) ?? notABot) : refused("The server doesn't follow the bots now. Nothing was started.");
     if (action.kind === "stopBot") return onStop ? ((await onStop(session, action)) ?? notABot) : refused("The server doesn't follow the bots now. Nothing was stopped.");
     if (action.kind === "showModels" || action.kind === "changeModel") return onModel ? (onModel(session, action) ?? notABot) : refused("The server doesn't follow the bots now. Nothing was changed.");
-    if (action.kind === "showTeam" || action.kind === "describeBot" || action.kind === "changeCategories") return onTeam(session, action) ?? notABot;
+    if (action.kind === "showTeam" || action.kind === "describeBot" || action.kind === "changeCategories" || action.kind === "chooseLook") return onTeam(session, action) ?? notABot;
     if (action.kind === "listRooms" || action.kind === "writeInRoom") return inRooms(session, action) ?? notABot;
     if (action.kind === "readUsage") return (await usage(session, action)) ?? notABot;
     return action.kind === "message" ? send(session, action.to, action.text) : (onBoard(session, action) ?? notABot);

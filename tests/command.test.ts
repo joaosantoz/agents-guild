@@ -1,3 +1,4 @@
+import { knownLooks } from "../server/http/team.ts";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -46,7 +47,7 @@ test("the list has the last 20 messages of the bot, the newest first", async (co
   for (let number = 1; number <= 21; number += 1) store.saveMessage({ session: 1, to: ["cod"], text: `${number}` }, number);
   store.saveMessage({ session: 3, to: ["elm"], text: "of another bot" }, 30);
   assert.deepEqual(store.messagesOf(1, 20).map(({ text: each }) => Number(each)), Array.from({ length: 20 }, (_item, index) => 21 - index));
-  const listing = createTeamCommand({ team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms, now: () => 1 });
+  const listing = createTeamCommand({ team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, looks: knownLooks, usage: noUsage, rooms, now: () => 1 });
   const answer = await listing(calling({ sessions: open, terminals: { read: here } }), { kind: "list" });
   assert.equal(answer.kind === "messages" && answer.messages.length, 20);
   assert.deepEqual(store.botsBeside(2), []);
@@ -92,7 +93,7 @@ test("without an answer of hc or of ps nothing is saved", async (context) => {
   const { store, board, notes, rooms, sessions: open, path } = await teamIn(context);
   writeIn(path, sessions);
   const action = { kind: "message", to: ["bay"], text: "Hello" } as const;
-  const command = createTeamCommand({ team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms, now: () => 1 });
+  const command = createTeamCommand({ team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, looks: knownLooks, usage: noUsage, rooms, now: () => 1 });
   const answers = [
     await command(calling({ sessions: open, terminals: { read: async (address) => (address.terminal === "t2" ? failing() : here(address)) } }), action),
     await command(failing(), action),
@@ -104,7 +105,7 @@ test("without an answer of hc or of ps nothing is saved", async (context) => {
 test("a terminal of another machine is never the caller", async (context) => {
   const { store, board, notes, rooms, sessions: open, path } = await teamIn(context);
   writeIn(path, "insert into session (bot, opened_ms, address, terminal_created_ms) values (1, 1, 'box/t1', 10)");
-  const command = createTeamCommand({ team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms, now: () => 1 });
+  const command = createTeamCommand({ team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, looks: knownLooks, usage: noUsage, rooms, now: () => 1 });
   assert.deepEqual(await command(calling({ sessions: open, terminals: { read: here } }), { kind: "bots" }), { kind: "refused", reason: refusedCaller.errors.trim() });
 });
 
@@ -113,7 +114,7 @@ test("the nearest program of a terminal is the caller, and a session that ends m
   writeIn(path, sessions);
   const programs: Readonly<Record<string, number>> = { t1: 30, t2: 20 };
   const read = async (address: Address) => terminalWith(address, { created: Number(address.terminal.slice(1)) * 10, isLive: true, processId: programs[address.terminal] ?? null });
-  const parts = { team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, usage: noUsage, rooms, now: () => 1 };
+  const parts = { team: "/t/bin/guild", store, board, notes, results: resultsOf(board), starts: startsOf(board), worktrees: noWorktrees, looks: knownLooks, usage: noUsage, rooms, now: () => 1 };
   const command = createTeamCommand(parts);
   const places = { sessions: open, terminals: { read } };
   await command(calling(places, [10, 20, 30]), { kind: "message", to: ["cod"], text: "Hello" });

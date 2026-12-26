@@ -10,6 +10,7 @@ import { leaveCards } from "./board.ts";
 import { createCategories } from "./categories.ts";
 import { deleteImagesOf } from "./image-owners.ts";
 import { createMessages } from "./messages.ts";
+import { createOpenChanges } from "./open-changes.ts";
 import { inTransaction } from "./rows.ts";
 import { endRuns } from "./runs.ts";
 import { startAndStopBots } from "./sessions.ts";
@@ -92,7 +93,9 @@ export function createStore(database: DatabaseSync, teamFolder: string, copies: 
       inTransaction(database, () => {
         if (!exists("select 1 from bot where id = ? and removed_ms is null", id)) return { kind: "notFound" };
         const { changes } = database.prepare("update bot set class = coalesce(?, class), color = coalesce(?, color), look_version = look_version + 1 where id = ? and look_version = ?").run(chosenClass ?? null, color ?? null, id, version);
-        return changes ? { kind: "chosen", version: version + 1 } : { kind: "lookChanged" };
+        if (!changes) return { kind: "lookChanged" };
+        createOpenChanges(database, now).closeLooksOf(id);
+        return { kind: "chosen", version: version + 1 };
       }),
 
     folderOf: (bot) => {
