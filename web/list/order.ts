@@ -1,11 +1,10 @@
-import type { RoomView } from "../../contract/rooms.ts";
 import type { BotView } from "../../contract/team.ts";
 
 type Project = { readonly id: number; readonly name: string };
-export type Group = { readonly project: Project; readonly rooms: readonly RoomView[]; readonly bots: readonly BotView[] };
+export type Group = { readonly project: Project; readonly bots: readonly BotView[] };
 
-export const groupsOf = (projects: readonly Project[], rooms: readonly RoomView[], bots: readonly BotView[]): readonly Group[] =>
-  projects.map((project) => ({ project, rooms: rooms.filter((room) => room.project === project.id), bots: bots.filter((bot) => bot.project === project.id) }));
+export const groupsOf = (projects: readonly Project[], bots: readonly BotView[]): readonly Group[] =>
+  projects.map((project) => ({ project, bots: bots.filter((bot) => bot.project === project.id) }));
 
 const foldedKey = "agents-guild.folded";
 const closedKey = "agents-guild.list-closed";

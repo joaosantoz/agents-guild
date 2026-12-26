@@ -74,7 +74,9 @@ A bot can also use the Antigravity CLI. Add its command to `agents`, such as `"a
 - After an error 400 or 500 of the service, the message shows as interrupted, and the reason is only in the terminal.
 - A command in the background holds the next messages until it ends or you stop it.
 
-The page doesn't know the model, the tokens, the limits or the work in the background of this agent, and permissions are answered only in its terminal. A conversation that began outside the app can't be chosen.
+You can [change its model](#model-of-a-bot). The app asks `agy` for the list when you open the choice, so the first time takes a few seconds, and it keeps the list until the server restarts. If `agy` doesn't give one, the page says why and offers no change. The question to the new model leaves a small conversation in the data of Antigravity, outside the ones of the bot.
+
+The page doesn't know the tokens or the limits of this agent. It can't list its work in the background, and knows only that there is none when the bot has been stopped for 2 seconds. Permissions are answered only in its terminal. A conversation that began outside the app can't be chosen.
 
 ## Droid in a team
 
@@ -141,9 +143,20 @@ The browser keeps what you write under a terminal, as plain text, until the serv
 
 What you write to a bot of the team or to a room is kept in the same way until the server says that the message was saved. If the answer was lost, you can send it again, also after a reload, and the message is saved only once. When the page is open in two tabs, each one keeps its own text and a reload shows the last one written. Removing the bot or the room deletes its text. A text of another team, or of a team before a copy was restored, is deleted after 30 days without a change. If the browser refuses to keep a text, the page says so.
 
+### Reminders of a bot
+
+A bot that waits for something outside the app, such as a build, can ask to be called later. It runs `guild reminder add 30 "Look at the build"` and ends its turn, and after 30 minutes the text arrives in its conversation as a message. The message says that the bot set the reminder itself and when.
+
+- A reminder goes once, from 15 minutes to 24 hours later. Each bot can have 3 waiting, with up to 1,000 characters each.
+- A bot sets, sees and cancels only its own reminders, with `guild reminder list` and `guild reminder cancel NUMBER`.
+- They survive a restart of the app. If the computer sleeps or the app is closed at the hour, the reminder goes when they return, and says how late it is.
+- The message waits in the queue as any other, so a bot that is off receives it when you turn it on. Removing a bot cancels its reminders.
+
+Each reminder begins a turn, which uses tokens of your plan. In that turn, the names that the bot writes in a room call nobody, and you can make those calls in the page. It can still write to another bot with `guild message`.
+
 ## List of bots and rooms
 
-In a server with a team, the list at the left has the rooms and the bots of every [project](#projects). Press one to open its conversation. The second line of a bot says what it does now, the question that it asks you, its problem or its last message, and at the right is for how long or since when. A room shows its last message. The order never changes by itself.
+In a server with a team, the list at the left has the bots of every [project](#projects). Press one to open its conversation. The second line of a bot says what it does now, the question that it asks you, its problem or its last message, and at the right is for how long or since when. The order never changes by itself.
 
 | Mark on the picture | Meaning |
 | --- | --- |
@@ -153,7 +166,7 @@ In a server with a team, the list at the left has the rooms and the bots of ever
 
 An answer counts as seen when its conversation shows it, in any browser. A room counts as seen in this browser when you open it.
 
-Above the list are the search and `+`, which creates a bot, a room, a project or a task. `Inbox` is the first row. The last one, `Other terminals`, has the agents that don't belong to a bot of the team and, if you use Coder, its workspaces. Below the list are `Board`, `Notes`, `Usage` and `Pause`, which stops all messages. While they are paused, it is `Resume`. A page of these takes the place of the conversation, and its `X` brings the conversation back. A form that you close with `X` keeps its text until the page is reloaded.
+Above the list are the search and `+`, which creates a bot, a room, a project or a task. `Inbox` is the first row. The second one, `Rooms`, says how many rooms have a message that you haven't seen, and opens the page with the [rooms](#rooms). The last one, `Other terminals`, has the agents that don't belong to a bot of the team and, if you use Coder, its workspaces. Below the list are `Board`, `Notes`, `Usage` and `Pause`, which stops all messages. While they are paused, it is `Resume`. A page of these takes the place of the conversation, and its `X` brings the conversation back. A form that you close with `X` keeps its text until the page is reloaded.
 
 The arrows, Home and End go through the list, and Enter opens the row. The button at the top left makes the list narrow, with only the pictures. A narrow window does this by itself. Drag the edge of the list to change its width, from 220 to 400 pixels, or down to only the pictures. A double click on the edge gives the usual width. With the focus on the edge, the arrows change the width, `Home` leaves only the pictures and `End` gives the largest one. The browser keeps the width.
 
@@ -183,11 +196,11 @@ When other bots lost their folders in the same place, as after you rename a fold
 
 In the profile of a bot, `Model` says which model and effort it used in its last answer. Press it to choose others. The bot goes on in the same conversation, and only you can make this change, unless you let a bot [change the model of the others](#what-a-bot-can-do).
 
-Before it closes the terminal of the bot, the app asks the new model for one word, which spends a little of your plan. If the model is refused, the bot keeps the one that it had, and the line below `Model` says why. Claude Code only tells its model in an answer, so after a change the line says that the next answer confirms it. That answer can cost more when the model is another one, because it reads the whole conversation again.
+Before it closes the terminal of the bot, the app asks the new model for one word, which spends a little of your plan. If the model is refused, the bot keeps the one that it had, and the line below `Model` says why. The agent only tells its model in an answer, so after a change the line says that the next answer confirms it. That answer can cost more when the model is another one, because it reads the whole conversation again.
 
 A change never stops a turn. While the bot works, has a question or a permission request open, has text in its message box or has a message that isn't confirmed, the change waits, and you can press `Cancel` in the profile or at the end of the conversation. A bot that is off changes when you turn it on.
 
-Work in the background ends with the terminal. The page lists it before the change, and you choose between stopping it and waiting for it. If the app can't tell whether there is any, the page says so.
+Work in the background ends with the terminal. The page lists it before the change, and you choose between stopping it and waiting for it. If the app can't tell whether there is any, the page says so. With Antigravity the app can't tell this work from a turn, so a change waits until both end. A command that never ends, such as a server, holds it.
 
 `Undo` returns to the model and effort of before, by the same rules. It isn't there when the app doesn't know the earlier model or doesn't have it in its list. Devin and Droid don't tell their model, so the page can't change it.
 
@@ -216,7 +229,7 @@ If you chose the wrong one, press `Choose another` above the field. It is there 
 
 With two or more projects, each one has a heading in the list, which you can fold. A folded heading says how many rows it has, how many lines of the Inbox wait for you there, and if something is new.
 
-`Board`, `Notes` and `Usage` show one project at a time, the one of the open conversation. To see another one, press the name of the project above the page. New bots and rooms are created in that same project.
+`Rooms`, `Board`, `Notes` and `Usage` show one project at a time, the one of the open conversation. To see another one, press the name of the project above the page. New bots and rooms are created in that same project.
 
 Back and Forward of the browser go through the places that you opened: a conversation, a room, a thread, `Inbox`, `Other terminals`, `Board`, `Notes` and `Usage`. With a card or a form open, Back closes it and stays where you are. A profile, a terminal and the search are not places.
 
@@ -283,7 +296,7 @@ Claude Code can end its answer and leave a command or a subagent running. While 
 
 ## Rooms
 
-A room belongs to a [project](#projects) and has some of its bots. Write to it and read what they answer. In its profile you can rename it and change its bots, and removing it asks you to confirm.
+The page `Rooms` has the rooms of a project, each one with its last message, and the button `New room`. A room belongs to a [project](#projects) and has some of its bots. Write to it and read what they answer. In its profile you can rename it and change its bots, and removing it asks you to confirm.
 
 Before you send, the page says which bots will answer. Each one spends a turn. If you send before that, the message goes as soon as the page knows who will answer. If you change the text in the meantime, nothing is sent and the page says so. Above the message field are the bots that answer, in their order. If one of them needs you or can't go on, its text is there too. `and 2 more` opens the list with all of them, including which is next and which was passed over, with the reason.
 
@@ -343,7 +356,7 @@ A change that a bot makes appears without a reload. A field that you are editing
 
 To approve a card you have to see the text that you are approving. Save or drop your own changes first. If the title, details or "done when" change while the card is open, press `I read it` before you approve.
 
-What you type and don't save stays while the page is open. A reload loses it.
+The texts, the comment and the answer that you type and don't save stay in this browser, so they are there after a reload or a restart of the server. They leave when you save, send or discard them. If the card changed meanwhile, it shows both texts before you save. If it was removed, the board shows your text above the columns, to copy or discard.
 
 ### Approving a card in a message
 
@@ -421,9 +434,9 @@ In a server with a team, the `Notes` button shows the notes of the [project](#pr
 
 Only you can make a decision. Check `This is a decision` when you write the note, or press `Make it a decision` on one that exists. The note then becomes yours, also when a bot wrote it.
 
-You can remove any note, and the page asks you to confirm first. After that, no bot of the project can add the same text again, but you can. On the page a note can't be edited: remove it and write another.
+You can remove any note, and the page asks you to confirm first. After that, no bot of the project can add the same text again, but you can. On the page a note can't be edited: remove it and write another. A note that you type and don't save stays in this browser, also after a restart of the server, until you save or discard it.
 
-A bot edits and removes its own notes, and with the permission `Organize the team` any note that isn't a decision. It can also bring back a note that it removed, and with that permission one that another bot removed. The other bots see who edited a note of another author. `What changed`, below the notes, shows who edited, removed or brought back each note, when, and the text from before.
+A bot edits and removes its own notes, and with the permission `Organize the team` any note that isn't a decision. It can also bring back a note that it removed, and with that permission one that another bot removed. The other bots see who edited a note of another author. `What changed`, below the notes, shows who edited, removed or brought back each note, when, and the text from before. A removed note has `Bring back` there. It comes back with its number, its text, its author and its date.
 
 A bot receives the notes of its project with its next message, and again when they change. The part with the notes has up to 4,000 characters: decisions go in first, then the newest notes, and it says how many were left out. The notes wait for the message after that when they don't fit beside a long one. A bot can read all of them with `guild note list`.
 

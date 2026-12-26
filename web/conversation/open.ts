@@ -32,11 +32,11 @@ export function savedOpened(team: string, storage: Pick<Storage, "getItem">): Na
 
 export const existsIn = ({ bots, rooms }: Known, named: Named | null): boolean => (named?.kind === "room" ? rooms : bots).some(({ id }) => id === named?.id);
 
-// The first conversation in the order of the list: rooms before bots, in each project.
+// The first bot in the order of the list, and without a bot, the first room of the first project that has one.
 export function firstOf({ projects, bots, rooms }: Known): Named | null {
-  const [first] = projects.flatMap(({ id: project }) => [
-    ...rooms.filter((room) => room.project === project).map(({ id }) => ({ kind: "room" as const, id })),
-    ...bots.filter((bot) => bot.project === project).map(({ id }) => ({ kind: "bot" as const, id })),
-  ]);
-  return first ?? null;
+  const inOrder = <One extends { readonly project: number }>(all: readonly One[]): readonly One[] => projects.flatMap(({ id }) => all.filter((one) => one.project === id));
+  const [bot] = inOrder(bots);
+  if (bot) return { kind: "bot", id: bot.id };
+  const [room] = inOrder(rooms);
+  return room ? { kind: "room", id: room.id } : null;
 }

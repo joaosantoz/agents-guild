@@ -45,20 +45,25 @@ function changeIn(body: unknown): ChangeModelRequest | null {
 
 const answerTo = (asked: Asked): Answer => (asked.kind === "saved" ? { status: 202, body: { change: asked.change } satisfies ChangeModelAnswer } : refusals[asked.kind]);
 
-function numbered(method: "GET" | "POST", pattern: string, missing: Answer, answer: (id: number, body: unknown) => Answer): Route {
+function numbered(method: "GET" | "POST", pattern: string, missing: Answer, answer: (id: number, body: unknown) => Answer | Promise<Answer>): Route {
   return { method, pattern, answer: ({ parameters: { id = "" }, body }) => (wholeNumber.test(id) ? answer(Number(id), body) : missing) };
+}
+
+async function unlessNotRead(models: ModelChanges, id: number, answer: () => Answer): Promise<Answer> {
+  const read = await models.readOptions(id);
+  return read.kind === "read" ? answer() : failure(503, "models_not_read", read.words ?? "The agent gave no list and no reason.");
 }
 
 export function modelRoutes(models: ModelChanges): readonly Route[] {
   return [
-    numbered("GET", "/api/team/bots/:id/models", botNotFound, (id) => {
+    numbered("GET", "/api/team/bots/:id/models", botNotFound, (id) => unlessNotRead(models, id, () => {
       const answer = models.optionsOf(id);
       if (answer.kind !== "options") return refusals[answer.kind];
       return { status: 200, body: { options: answer.options, present: answer.present } satisfies ModelOptionsAnswer };
-    }),
+    })),
     numbered("POST", "/api/team/bots/:id/model", botNotFound, (id, body) => {
       const asked = changeIn(body);
-      return asked ? answerTo(models.change(id, { request: asked.request, to: { model: asked.model, effort: asked.effort }, accepts: asked.background })) : failures.invalidBody;
+      return asked ? unlessNotRead(models, id, () => answerTo(models.change(id, { request: asked.request, to: { model: asked.model, effort: asked.effort }, accepts: asked.background }))) : failures.invalidBody;
     }),
     numbered("POST", "/api/team/model-changes/:id/undo", changeNotFound, (id, body) => {
       const request = requestIn(body);

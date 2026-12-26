@@ -1,3 +1,4 @@
+import type { SentReminder } from "./reminders.ts";
 import type { ShownImage } from "./images.ts";
 
 export type WaitReason =
@@ -50,6 +51,8 @@ export type OpenDelivery = {
   readonly waysOut: readonly WayOut[];
   readonly limit?: LimitOfDelivery;
   readonly card?: number;
+  // A reminder that the bot set for itself.
+  readonly reminder?: SentReminder;
 };
 
 export type HeldBox = {

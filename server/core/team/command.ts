@@ -15,6 +15,7 @@ import { createStopCommand, type StopAction, type StopAnswer } from "./stop-comm
 import { createTeamChangeCommand, type KnownLooks, type TeamAction, type TeamAnswer } from "./team-command.ts";
 import { createStartCommand, type StartAction, type StartAnswer } from "./start-command.ts";
 import { createNoteCommand, type NoteAction, type NoteAnswer } from "./notes.ts";
+import type { ReminderAction, ReminderAnswer } from "./own-reminders.ts";
 import { createRoomCommand, type RoomAction, type RoomAnswer } from "./room-command.ts";
 import { createModelCommand, type ModelAction, type ModelAnswer } from "./model-command.ts";
 import type { ModelChanges } from "./model-changes.ts";
@@ -31,7 +32,7 @@ type MessageAction =
   | { readonly kind: "listOfUser"; readonly room: string | null }
   | { readonly kind: "cancel"; readonly message: number };
 
-export type Action = MessageAction | BoardAction | ResultAction | StartAction | StartBotAction | StopAction | ModelAction | TeamAction | NoteAction | RoomAction | UsageAction;
+export type Action = MessageAction | BoardAction | ResultAction | StartAction | StartBotAction | StopAction | ModelAction | TeamAction | NoteAction | ReminderAction | RoomAction | UsageAction;
 
 export type Answer =
   | { readonly kind: "bots"; readonly bots: readonly { readonly name: string; readonly agent: string; readonly description: string; readonly isOn: boolean; readonly note?: string }[] }
@@ -47,6 +48,7 @@ export type Answer =
   | ModelAnswer
   | TeamAnswer
   | NoteAnswer
+  | ReminderAnswer
   | RoomAnswer
   | UsageCommandAnswer;
 
@@ -66,7 +68,9 @@ export type CommandParts = {
   // Without them, no bot starts or describes another, and without the first one none stops another.
   readonly live?: Pick<LiveTeam, "startAsBot" | "stopAsBot" | "describeAsBot" | "changeCategoriesAsBot" | "chooseLookAsBot" | "chooseLeadAsBot" | "bots">;
   // Without them, no bot reads or changes a model.
-  readonly models?: Pick<ModelChanges, "changeAsBot" | "modelsFor"> | null;
+  readonly models?: Pick<ModelChanges, "changeAsBot" | "modelsFor" | "readOptionsFor"> | null;
+  // Without it, no bot sets a reminder.
+  readonly reminders?: ((session: number, action: ReminderAction) => ReminderAnswer | null) | null;
   readonly wait?: (milliseconds: number) => Promise<void>;
   readonly queue?: Pick<TeamQueue, "whyWaits"> & { readonly changed: () => void };
 };
@@ -79,7 +83,7 @@ const refused = (reason: string): Answer => ({ kind: "refused", reason });
 const notABot = refused("This command works only in the terminal of a bot of this team that is on.");
 const unknownCaller = refused("The server couldn't find out which bot is calling. Nothing was saved. Try again.");
 
-export function createTeamCommand({ store, board, notes, rooms, results, starts, usage, looks, team, worktrees, now, live, models, queue, wait }: CommandParts): TeamCommand {
+export function createTeamCommand({ store, board, notes, rooms, results, starts, usage, looks, team, worktrees, now, live, models, reminders, queue, wait }: CommandParts): TeamCommand {
   const onBoard = createBoardCommand(board, createBoard(board, now));
   const onResult = createResultCommand(board, results, worktrees);
   const onStart = createStartCommand(board, starts, team);
@@ -150,8 +154,9 @@ export function createTeamCommand({ store, board, notes, rooms, results, starts,
     if (action.kind === "startCard") return startCard(session, action);
     if (action.kind === "startBot") return onStartBot ? ((await onStartBot(session, action)) ?? notABot) : refused("The server doesn't follow the bots now. Nothing was started.");
     if (action.kind === "stopBot") return onStop ? ((await onStop(session, action)) ?? notABot) : refused("The server doesn't follow the bots now. Nothing was stopped.");
-    if (action.kind === "showModels" || action.kind === "changeModel") return onModel ? (onModel(session, action) ?? notABot) : refused("The server doesn't follow the bots now. Nothing was changed.");
+    if (action.kind === "showModels" || action.kind === "changeModel") return onModel ? ((await onModel(session, action)) ?? notABot) : refused("The server doesn't follow the bots now. Nothing was changed.");
     if (action.kind === "showTeam" || action.kind === "describeBot" || action.kind === "changeCategories" || action.kind === "chooseLook" || action.kind === "chooseLead") return onTeam(session, action) ?? notABot;
+    if (action.kind === "addReminder" || action.kind === "listReminders" || action.kind === "cancelReminder") return reminders ? (reminders(session, action) ?? notABot) : refused("The server doesn't follow the bots now. Nothing was changed.");
     if (action.kind === "listRooms" || action.kind === "writeInRoom") return inRooms(session, action) ?? notABot;
     if (action.kind === "readUsage") return (await usage(session, action)) ?? notABot;
     return action.kind === "message" ? send(session, action.to, action.text) : (onBoard(session, action) ?? notABot);

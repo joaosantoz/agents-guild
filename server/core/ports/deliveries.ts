@@ -1,3 +1,4 @@
+import type { SentReminder } from "./own-reminders.ts";
 import type { EndedRun } from "./bot-starts.ts";
 import type { Work } from "./background.ts";
 import type { UsageLimit } from "./conversations.ts";
@@ -212,6 +213,7 @@ export type Sent = {
   readonly room: { readonly id: number; readonly name: string } | null;
   readonly state: DeliveryState;
   readonly parts: string | null;
+  readonly reminder?: SentReminder;
   // When the user cancelled the wait for a limit.
   readonly waitCancelledAtMilliseconds?: number;
 };
@@ -236,6 +238,7 @@ export type Listed = {
   readonly images?: readonly ShownImage[];
   readonly createdAtMilliseconds: number;
   readonly cardOfOpenRun: number | null;
+  readonly reminder?: SentReminder;
 };
 
 export type Paused = { readonly sinceMilliseconds: number; readonly because: "user" | "firstStart"; readonly willGoOut: number };

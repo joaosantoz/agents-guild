@@ -225,6 +225,12 @@ export async function openInbox(page: Page): Promise<void> {
 
 export const openRow = (page: Page, name: string) => rowOf(page, name).click();
 export const row = rowOf;
+export const roomsPage = (page: Page) => page.getByRole("region", { name: "Rooms", exact: true });
+
+export async function openRoom(page: Page, name: string): Promise<void> {
+  if (!(await roomsPage(page).isVisible())) await rowOf(page, "Rooms").click();
+  await roomsPage(page).getByRole("button", { name: new RegExp(`^${name}(,| |$)`) }).click();
+}
 
 // The messages between bots come closed, in signs.
 export async function openSign(area: Locator, name: string | RegExp): Promise<void> {

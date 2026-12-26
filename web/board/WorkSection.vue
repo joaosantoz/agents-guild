@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUpdate, onUnmounted, onUpdated, ref, useTem
 import type { CardLabel, WaitedCardView } from "../../contract/board.ts";
 import type { QueueView } from "../../contract/queue.ts";
 import type { BotView } from "../../contract/team.ts";
+import CameBack from "../CameBack.vue";
 import type { Ask } from "../connection.ts";
 import { showConversationOf } from "../conversation/chosen.ts";
 import FormattedText from "../formatted/FormattedText.vue";
@@ -247,6 +248,7 @@ onUpdated(() => {
         Your answer
         <textarea id="work-answer" ref="answerField" :value="card.answer.text" :disabled="isLocked" rows="3" @input="writeAnswer" @blur="isEmptied = false" @keydown.meta.enter.prevent="sendAnswer" @keydown.ctrl.enter.prevent="sendAnswer"></textarea>
       </label>
+      <CameBack v-if="card.cameBack.includes('answer')" :at="card.writtenAt.answer ?? 0" :now="card.nowMilliseconds" is-answer can-discard @discard="clearAnswer" />
       <p id="work-answer-note" class="details" role="status">{{ answerNote }}</p>
       <p v-if="question && offBot" class="details">Turn it on to send your answer.</p>
       <div class="actions">
