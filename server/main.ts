@@ -64,6 +64,7 @@ import { createTurnStops } from "./core/team/turn-stops.ts";
 import { createWorkingTurns, type WorkingTurns } from "./core/team/working-turns.ts";
 import { createLiveTeam, type LiveTeam } from "./core/team/live.ts";
 import { createConversation } from "./core/team/conversation.ts";
+import { createConversationAround } from "./core/team/conversation-around.ts";
 import { createOpenFile, longestPicture } from "./core/team/files.ts";
 import { createImages } from "./core/team/images.ts";
 import { createImageRules, type ImageRules } from "./core/team/images-text.ts";
@@ -84,7 +85,10 @@ import { createOpeningMenus, type OpeningMenus } from "./core/team/opening-menus
 import { createStartQuestions, followStartQuestions } from "./core/team/start-questions.ts";
 import type { Follower } from "./core/team/follower.ts";
 import { followLaterTexts, type LaterTexts } from "./core/team/later-texts.ts";
+import { type PullRequestWatchOptions, watchPullRequests } from "./core/team/pull-request-watch.ts";
 import { followReminders } from "./core/team/reminders.ts";
+import { createGithubReader } from "./adapters/github/pull-requests.ts";
+import { placeOfToken } from "./adapters/github/token.ts";
 import { createResults } from "./core/team/run-results.ts";
 import { followResults } from "./core/team/result-turns.ts";
 import { followHours, type Hours } from "./core/team/hours.ts";
@@ -420,6 +424,16 @@ const awakeProblems = {
   workNotRead: "The server couldn't see if the team works, so it doesn't ask the system to stay awake.",
 };
 
+const pullRequestProblems: Readonly<Record<Parameters<PullRequestWatchOptions["onProblem"]>[0], string>> = {
+  noToken: "There is no file with the token of GitHub.",
+  unsafeToken: "The file with the token of GitHub isn't used. It must be a file of your user, not a link, that no other user can open: chmod 600.",
+  wrongToken: "The file with the token of GitHub has no fine-grained token, which begins with github_pat_.",
+  tokenRefused: "GitHub refused the token. It may have ended. Put a new one in the file.",
+  waitsForGithub: "GitHub asked the app to wait, because it received too many requests.",
+  noAnswer: "GitHub gave no answer that the app can read.",
+  notFound: "GitHub doesn't show the pull request.",
+};
+
 export function keepAwakeOf(isWanted: boolean, needed: () => boolean, onChange: () => void, platform: NodeJS.Platform = process.platform): KeepAwake {
   if (platform !== "darwin") return never("otherSystem");
   if (!isWanted) return never("turnedOff");
@@ -442,7 +456,7 @@ async function start(path: string, development: Development | null): Promise<voi
   const taskAgents = configured.filter(({ kind }) => !isOnlyOfTeam(kind)).map(({ entry, agent }) => ({ ...agent, name: entry }));
   const page: Page = development ? new Map() : await builtPage();
   const team = await teamOf(configuration.team);
-  const foldersOfApp = [...read.folders, ...(configuration.team ? [await realpath(configuration.team.folder)] : [])];
+  const foldersOfApp = [...read.folders, ...(configuration.team ? [await realpath(configuration.team.folder)] : []), ...(configuration.github ? [await placeOfToken(configuration.github.tokenFile)] : [])];
   const access = createAccess(configuration.allowedOrigins, development?.token);
   const readState = () => {
     const seen = readTeam?.() ?? null;
@@ -500,6 +514,11 @@ async function start(path: string, development: Development | null): Promise<voi
     onTold: runningTeam.queue.changed, onChange: source.changed, onError: (error) => writeLog(`The work of two cards wasn't compared: ${problemOf(error)}`),
   });
   const startQuestionsFollower = team && followStartQuestions({ startQuestions, sessions: team.sessions, programs, terminals, listed: () => listedTerminals(), after, onChange: source.changed, onError: (bot, error) => writeLog(`The screen of the bot ${bot} couldn't be read: ${problemOf(error)}`) });
+  const pullRequests = team && runningTeam && configuration.github && watchPullRequests({
+    store: team.pullRequests, reader: createGithubReader({ tokenFile: configuration.github.tokenFile, now: Date.now }), now: Date.now, after, onTold: runningTeam.queue.changed, onChange: source.changed,
+    onProblem: (problem) => writeLog(`The checks of the pull requests aren't read, and the app tries again. ${pullRequestProblems[problem]}`),
+    onError: (error) => writeLog(`The pull requests weren't looked at: ${problemOf(error)}`),
+  });
   const awake = team && runningTeam && configuration.team && keepAwakeOf(configuration.team.keepsAwake, () => needsAwake(workOf(team, runningTeam), Date.now()), source.changed);
   const restores = team && runningTeam && createTeamRestores({ store: team.restores, onChange: runningTeam.queue.changed, now: Date.now });
   const inbox = team && runningTeam && createInbox({ store: team.inbox, onChange: runningTeam.queue.changed, now: Date.now });
@@ -524,7 +543,7 @@ async function start(path: string, development: Development | null): Promise<voi
     },
     now: Date.now,
   });
-  const boardPage = team && board && waits && createBoardPage({ store: board, team: teamCommand, works: team.works, waits, viewOf: (bot, session) => runningTeam?.background.viewOf(bot, session) ?? { kind: "notKnown" }, onMessage: () => teamMessageSaved(), identityOf: checkRunner.identityOf, command: checkRunner, pageStore: team.boardPage, projects: team.store.projects, botsOf: team.store.bots, now: Date.now });
+  const boardPage = team && board && waits && createBoardPage({ store: board, team: teamCommand, works: team.works, waits, viewOf: (bot, session) => runningTeam?.background.viewOf(bot, session) ?? { kind: "notKnown" }, onMessage: () => teamMessageSaved(), identityOf: checkRunner.identityOf, command: checkRunner, pageStore: team.boardPage, pullRequests, projects: team.store.projects, botsOf: team.store.bots, now: Date.now });
   const rooms = team && announcedRooms(team.rooms, runningTeam ? runningTeam.queue.changed : source.changed, () => void images?.clean());
   const roomsPage = team && rooms && runningTeam && createRoomsPage(rooms, { ...team.roomsPage, ...team.roomTurns }, runningTeam.rooms.clock, Date.now);
   const notes = team && announcedNotes(team.notes, source.changed);
@@ -604,7 +623,7 @@ async function start(path: string, development: Development | null): Promise<voi
 
       ...(notesPage ? noteRoutes(notesPage) : []),
 
-      ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, turnStops: team.turnStops, programs })), sentStatesRoute(team.queue.sentStates), fileRoute(createOpenFile({ store: team.store, files, openFolders: read.openFolders, foldersOfApp }))] : []),
+      ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, turnStops: team.turnStops, programs }), createConversationAround({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, turnStops: team.turnStops, programs })), sentStatesRoute(team.queue.sentStates), fileRoute(createOpenFile({ store: team.store, files, openFolders: read.openFolders, foldersOfApp }))] : []),
 
       ...(images ? imageRoutes(images) : []),
 
@@ -663,6 +682,7 @@ async function start(path: string, development: Development | null): Promise<voi
   runningTeam?.hours.start();
   runningTeam?.silences.start();
   conflictWatch?.start();
+  pullRequests?.start();
   const botFiles = team && followBotFiles({ bots: () => team.store.projects().flatMap(({ id }) => team.store.bots(id)), files, copies: team.botCopies, now: Date.now, after, tell: (notice) => console.error(textOfFiles(notice)) });
   const copyDaily = async (day: string, { store }: OpenTeam) => {
     const copy = await store.copyDaily(day);
@@ -681,6 +701,7 @@ async function start(path: string, development: Development | null): Promise<voi
     runningTeam?.ownReminders.stop();
     runningTeam?.silences.stop();
     conflictWatch?.stop();
+    pullRequests?.stop();
     search?.stop();
     usageReader?.stop();
     runningTeam?.rooms.stop();

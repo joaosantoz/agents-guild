@@ -84,6 +84,7 @@ flowchart TD
   ps["adapters/ps"] -.->|implements| ports
   checks["adapters/checks"] -.->|implements| ports
   macos["adapters/macos"] -.->|implements| ports
+  github["adapters/github"] -.->|implements| ports
   command["command: what a bot runs in its terminal"] -.-> contract
   files["adapters/files"] -.->|implements| ports
   development["development: the page and the server while the code changes"] --> main
@@ -102,6 +103,7 @@ flowchart TD
   main -.-> ps
   main -.-> checks
   main -.-> macos
+  main -.-> github
   main -.-> files
 ```
 
@@ -173,6 +175,7 @@ server/
     coder/  devin/  droid/  git/  hc/
     claude/  lines/  sqlite/            (team)
     files/  ps/  checks/  macos/        (team)
+    github/                             (team)
 development/ the command npm run dev
 scripts/     the commands npm run changed and npm run proof, and the run by hand, on GitHub, of the tests with the real hc and the real Claude Code. They hold no pull request, and run before a version is used
 web/
@@ -781,7 +784,7 @@ A bot that wrote to another bot gets a notice of the app when its message is sto
 
 ### When a bot works in silence
 
-A turn can run for hours in a command that never ends, and the bot appears as working all that time. When the conversation has nothing new for 20 minutes during a turn, the Inbox gets the line `silent`. If another bot started the card of that turn, it gets one message of the app with the card and the last step that the server saw. The app stops nothing, because a long test looks the same.
+A turn can run for hours in a command that never ends, and the bot appears as working all that time. When the conversation has nothing new for 20 minutes during a turn, the Inbox gets the line `silent`, which the page shows below `Good to know` and doesn't count. If another bot started the card of that turn, it gets one message of the app with the card and the last step that the server saw. The app stops nothing, because a long test looks the same.
 
 A clock of its own looks once a minute and compares how far [the follower of the conversations](#work-in-the-background) has read, so no file is read again.
 
@@ -1221,6 +1224,7 @@ The command therefore prints a receipt, `guild-receipt-` and 32 random hexadecim
 - **Only the output of a tool counts,** in the exact form. The receipt is the only part of the output that leaves the reader, and the page doesn't receive it.
 - **The first one decides.** A bot can print the same receipt again later, in a turn that says nothing about the result.
 - **All the conversations of the bot are searched,** because after a `/clear` the receipt can be in a file that the server doesn't know yet. Only a result that waits for its receipt needs this search. It reads back from the end of each file changed since the receipt was given, and stops at a line that is more than a minute older.
+- **A header that the user quotes after the receipt changes nothing.** The database says which marks are of messages that may have reached the bot after it gave the result, by the hour of the result. An unknown mark, an older one, one of another bot and the one of the message in which the result was given are quotes. When nobody saw an older message arrive, the order isn't known, and it counts as later.
 - **A message of the app that arrives before the end leaves the turn open.** The end that comes later may be of that message, in an agent that was opened again. The result then doesn't count, and the server stops waiting for it when a later turn ends.
 - A line of the conversation over 64 KB with the output of a tool isn't read, except when it has a receipt, the start or the stop of a work in the background, or an answer to a question of the agent.
 
@@ -1346,7 +1350,8 @@ There is no limit of time for work that runs. While `hc` is disconnected, or the
 - **One entry can hold several messages,** because a stopped message may go out together with the next one. Each message keeps its own author and state, and the text between them is shown as typed.
 - **The page asks for new text every 2 seconds** while a conversation is open and the tab is visible. No event tells it that the file grew.
 - **A state or a reading that says the same draws no message again.** Each one brings new objects, so the page compares what the messages read from them: the entries, the queue and the name of the bot. Without this, a long conversation is drawn again about once a second.
-- **To open at a message, the page reads back until the entry of that delivery appears,** up to ten parts. A question of a bot is at the last answer before the next text that the bot received. The search covers only the last conversation, so it finds nothing from before a `/clear`.
+- **`around=DELIVERY&what=message`, `around=DELIVERY&what=answer` or `sent=MESSAGE` gives the part around one text,** also far from the end. The server takes its time from the database, finds that time in the file by halves, with a few small reads, and reads half of a part to each side. Lines can be out of order and a clock can be wrong, so it checks that the text is there. If it isn't, the server looks for the mark in the whole file, outside the turns of the queue. `found` is the entry of the text. It is null, with the last part, when the conversation doesn't have it, such as after a `/clear`. A file that can't be read is an error. The message of an answer comes in place of it when the end of its turn is too far to know which text was the last. What a bot sent, and a message brought by an import, are found only by their time.
+- **To open at a message, the page still reads back until the entry of that delivery appears,** up to ten parts. A question of a bot is at the last answer before the next text that the bot received. The search covers only the last conversation, so it finds nothing from before a `/clear`.
 - **A position has a digest of the 4 KB before it.** If the file was cut or replaced, the digest is different: the server sends the last part again and says that it started again. After `/clear`, the position belongs to another conversation, and the same happens. For Devin the position has the number and the time of a message.
 - **A part ends at about 150,000 characters of text, or after 8 MB of the conversation.** One message can be longer than that, so the server also cuts each text at 64 KB and all the texts of an answer at 512 KB, from the newest to the oldest, and gives the whole size beside a text that was cut.
 - **The parts read back are the entries that the queue reads forward.** A test compares them for each agent, also while the conversation grows.
@@ -1487,7 +1492,7 @@ After a crash, `hc` 0.1.23 says `stopped_by_restart` for each terminal that was 
 - **These are left out:** what the user stopped, closed or sent again, a message that isn't confirmed, a call of a room, a bot that is being removed, one that is in another conversation now, one to which the user wrote directly after the cut, and a card that has a newer run. They keep their own lines.
 - **The queue doesn't wait for the click.** What already waited goes when the bot opens again. A message of a bot, of the app or one that already waited doesn't take the turn out of the list.
 - **The bot gets a message of the user that names the one that was cut,** with its author, its hour and its first words between quotes. It asks the bot to look at what it already did and to finish only what is missing. The first message isn't repeated. `delivery.continues` names the turn that was cut, and that message goes between two turns, before what still waits in the queue at the click.
-- **One bot begins every 20 seconds,** as after a limit. The times are saved with the messages, so a restart keeps them, and no bot waits for the end of another one. Each text that goes moves the others to 20 seconds later, so a pause of the team doesn't bring them together.
+- **One bot begins every 20 seconds,** as after a limit. The times are saved with the messages, so a restart keeps them, and no bot waits for the end of another one. Each text that goes moves the others to 20 seconds later, so a pause of the team doesn't bring them together. At a [limit of the plan](#when-the-plan-reaches-its-limit), they wait for the hour as any other message. The delivery has a reason that only this text has, because a time without a reason is a click of "Try now".
 - **A card goes on by a new start of the user, and gets no other message.** Every rule of that start counts. If one refuses it, if anybody changed or commented on the card after the cut, or if it isn't in Doing, the card stays in the list with the reason in `stays`. That reason is read without a transaction, and again only after a change of the board, of the list or of a bot turned on or off. A folder that changed on the disk is seen at the click.
 - **A restored copy closes its crashes,** because they may have been continued after it. Each turn keeps its own line.
 - **The text to go on can't be recorded as an approval of the user.** The first message still can.
@@ -1789,7 +1794,7 @@ The lines about epics that are older than `step` have 0 in it, and stay in the o
 
 Several bots can use the same account in the place where the pull requests are, so that place doesn't say which bot opened, reviewed or merged one. A bot says it on the card, with `guild card pr CARD opened|returned|approved|merged LINK`. The bot is the one of the terminal, never a name in the command, and any bot of the project can do it, because the reviewer is usually another one.
 
-**The app believes the bot.** It doesn't open the link or check what happened there. Whoever opens the link sees the truth.
+**The app believes the bot.** It doesn't open the link to check what the bot said. Whoever opens the link sees the truth. Only [the checks](#the-checks-of-a-pull-request) come from GitHub.
 
 - Each action is a row of `pull_request_action`, which gives its line in the history. It doesn't move the card, start a bot, send a message or change the version of the card.
 - The link begins with `https://`, has at most 300 characters and can't have a user or a password. Only the address of the pull request is saved, without what comes after its number, so the link to its files is the same pull request.
@@ -1803,6 +1808,45 @@ The card also has the pull requests that aren't merged, with the last action of 
 | `opened` | the review of the bot in `--reviewer`. Without one, the reviewer of before, or nobody by name |
 | `returned` | the correction of the bot that opened it |
 | `approved` | the merge |
+
+### The checks of a pull request
+
+With `github.tokenFile` in the configuration, `core/team/pull-request-watch.ts` looks once a minute at the pull requests that the bots said, except the ones called `merged`, and tells the bot that opened each one what changed. Without that field there is no clock and no request. `core/team/pull-request-checks.ts` has the rules.
+
+`adapters/github` makes these requests, all of them `GET`, and only to `api.github.com`:
+
+| Request | What the app takes from it |
+|---|---|
+| the pull request | if it is open, its last commit and `mergeable` |
+| the runs of Actions of that commit | the last run of each workflow and event, with its attempt |
+| the jobs of a run that ended badly | the names of the ones that failed, and their pages |
+| the statuses of that commit | the state of each one |
+
+A fine-grained token [can't call the Checks API](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens), so a check that another program makes with it isn't seen.
+
+**One message for each end.** `pull_request_look` has the last look at each link and is saved together with the message, so a restart repeats nothing.
+
+- The first failure of a commit is told at once. The later ones aren't.
+- Right after a push some checks aren't there yet. So "all passed" is told only when two looks in a row have the same checks, all passed.
+- A check that runs again on the same commit makes the old result old. Nothing is told while it runs, except another failure that is new, and one message goes at the end. The same happens with a check that arrives after all passed, unless it had already passed when it arrived.
+- What happens while no bot of the team called the pull request `opened` is told when one says so.
+- What the bots said is read again after each answer of GitHub, so a merge or another author said meanwhile counts.
+- A conflict is told when it begins. While `mergeable` is null, GitHub is still finding it out, and the answer of before stays.
+- One that was merged or closed isn't looked at again until a bot says `opened`.
+
+**The token never leaves the request.**
+
+- It is read from its file at each look, so a new one needs no restart. The checks of the file are made in the file already open, and a link is refused.
+- After a refusal, the same token isn't used again.
+- The address of GitHub isn't an option, and a redirect isn't followed. The link of a bot gives only an owner, a repository and a number, each one in its own form.
+- The text of an error of GitHub goes nowhere: the reader gives only one of the reasons of `NotReadBecause`. The log has each problem once, until it changes.
+- The page can't open the file of the token.
+
+An answer that didn't change comes as a 304, which doesn't count in the limit of GitHub. When GitHub asks to wait, also only in the text of a 403, there is no request until the time that it gives, or for a minute without one. A request has 10 seconds and 8 MB. All of this runs outside the queue, so a slow GitHub delays no message and no card. A pull request that GitHub doesn't show is tried again after an hour.
+
+The names of the jobs come from the repository, so the message says that they are information. Each one stays in one line, and at most five go.
+
+`GET /api/board/PROJECT/cards/NUMBER` gives `checks` in each pull request that isn't merged: the state, the failures, the conflict, the commit and the hour of the look, or why it wasn't read. The hour alone doesn't make the page ask again.
 
 ### How a bot uses the board
 
@@ -2201,7 +2245,7 @@ The page has routes of its own under `/api/notes`, and the server takes every re
 - **The user brings back any removed note,** also a decision, with `POST /api/notes/PROJECT/NOTE/restore`. The limit of notes of its author doesn't count. The answer is `restored`, also when the note was already active. If another active note has the same text, nothing changes, and the answer is `alreadyThere` with its number.
 - **Every request can be repeated after a lost answer.** To save an equal text answers with the note that exists. To remove a note that the user already removed, or to decide one that is already a decision, changes nothing.
 - `GET /api/notes/PROJECT` gives 50 notes in the order of the command and how many are left. `after` gives the ones that come next. A note has `editedBy` when its last edit isn't of its author.
-- `GET /api/notes/PROJECT/changes` gives the last 50 rows of `note_change`, the newest first, and how many are left. `before` gives the ones that come next. The page asks for them only while `What changed` is open.
+- `GET /api/notes/PROJECT/changes` gives the last 50 rows of `note_change`, the newest first, and how many are left. `before` gives the ones that come next. A removal that made the note a decision has `decidedAs`, the number of that decision, also when it was removed later. The page asks for them only while `What changed` is open.
 
 The state of the page has no text of a note. It carries a mark, made of the last number of `note`, how many notes are active and the last number of `note_change`. When the mark changes, the page reads the parts that it shows again, one after the other, because a new note moves the limits of each part.
 
@@ -3100,7 +3144,7 @@ Claude Code saves the last limits that it received in `~/.claude.json`, in the f
 
 ## Search
 
-`GET /api/search/PROJECT?text=WORDS` finds bots and rooms by name, and messages, cards and comments by their text. It gives up to 20 results, bots and rooms first and then the newest texts, and `hasMore` says if there are others. When the text is the whole key of a card, that card comes before all of them. It is read from `team.db` by its number, in any project, and the result has the project when it isn't the one that was searched. The answer has the same `text` as the request, so the page can drop an answer that arrives after it asked for something else.
+`GET /api/search/PROJECT?text=WORDS` finds bots and rooms by name, and messages, cards and comments by their text. It gives up to 20 results, bots and rooms first and then the newest texts, and `hasMore` says if there are others. When the text is the whole key of a card, with a hyphen or a space, or only its number, that card comes before all of them. It is read from `team.db` by its number, in any project for a key and only in the searched one for a number, and the result has the project when it isn't the one that was searched. The answer has the same `text` as the request, so the page can drop an answer that arrives after it asked for something else.
 
 The index is in `search.db`, apart from `team.db`. Triggers in `team.db` would run in the transaction that saves each message, so a damaged index would refuse the message. With one in place, saving failed with `constraint failed`, and `pragma quick_check` still answered `ok`. The daily copy counts the rows of each table to find lost data, and the internal tables of an index lose rows in normal use.
 

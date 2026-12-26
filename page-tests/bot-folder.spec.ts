@@ -63,7 +63,7 @@ test("the bots that lost their folders in the same place change with one click, 
   await expect(dialog(page)).toContainText(`${team.folder}/bots is now ${team.folder}/moved`);
   const rowan = dialog(page).getByRole("checkbox", { name: "Change the folder of rowan" });
   await expect(rowan).toBeDisabled();
-  await expect(rowan).toHaveAccessibleDescription(`${team.folder}/moved/rowan This folder isn't there.`);
+  await expect(rowan).toHaveAccessibleDescription(`${team.folder}/moved/rowan This folder isn't there, or can't be reached.`);
   await dialog(page).getByRole("checkbox", { name: "Change the folder of fern" }).uncheck();
   await dialog(page).getByRole("button", { name: "Change 2 folders" }).click();
   await expect(page.getByText("2 folders changed. They stay off until you turn them on.")).toBeVisible();
@@ -117,7 +117,7 @@ test("a bot that is on says to turn it off, and one without its folder leads to 
   await expect(page.getByText("Turn it off to change its folder.")).toBeVisible();
   await expect(row(page)).toHaveCount(0);
   await openRow(page, "fern");
-  await page.route("**/api/team/bots/*/start", (route) => route.fulfill({ status: 409, json: { error: { code: "folder_missing", message: "The folder of this bot isn't there anymore, or became a link." } } }));
+  await page.route("**/api/team/bots/*/start", (route) => route.fulfill({ status: 409, json: { error: { code: "folder_missing", message: "The folder of this bot isn't there anymore, can't be reached, or became a link." } } }));
   await page.getByRole("button", { name: "New conversation" }).click();
   await page.getByRole("button", { name: "Change folder…" }).first().click();
   await expect(dialog(page)).toContainText(`Now: ${team.folder}/fern, which isn't there anymore`);

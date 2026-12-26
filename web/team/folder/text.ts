@@ -65,7 +65,7 @@ export function otherText(one: LostFolder): string {
 }
 
 function problemText({ code, message }: Pick<FolderRefusal, "code" | "message">): string {
-  if (code === "folder_not_found") return "This folder isn't there.";
+  if (code === "folder_not_found") return "This folder isn't there, or can't be reached.";
   return code === "bot_is_on" || code === "still_closing" ? "It is on. Turn it off first." : message;
 }
 

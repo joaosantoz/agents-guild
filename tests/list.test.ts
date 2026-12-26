@@ -58,7 +58,7 @@ test("a question wins over everything, with its text and since when it waits", (
 
 test("a problem shows its reason, also while the bot is off", () => {
   const failed = { reason: "why", text: "text", delivery: 1, room: null, message: null };
-  assert.deepEqual(parts(row({ state: { kind: "stuck", problem: { kind: "folderMissing" } } })), ["Its folder isn't there anymore, or became a link.", "problem", null, null]);
+  assert.deepEqual(parts(row({ state: { kind: "stuck", problem: { kind: "folderMissing" } } })), ["Its folder isn't there anymore, can't be reached, or became a link.", "problem", null, null]);
   assert.deepEqual(parts(row({ state: { kind: "notStarted" } })), ["Open its terminal to see why.", "problem", null, null]);
   assert.deepEqual(parts(row({}, { lines: lines({ kind: "failed", bot: 1, sinceMilliseconds: now - minute, failures: [failed], lastFailureAtMilliseconds: null }) })), ["A message failed", "problem", "1 min", null]);
   assert.deepEqual(parts(row({}, { lines: lines({ kind: "stopped", bot: 1, sinceMilliseconds: now - minute, inDoubt: [], interrupted: [failed], box: null, waiting: 0 }) })), ["Interrupted: why", "problem", "1 min", null]);

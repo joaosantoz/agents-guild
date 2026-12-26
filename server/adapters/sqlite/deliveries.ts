@@ -9,6 +9,8 @@ import type { TeamRules } from "../../core/ports/rooms.ts";
 import type { LaterTextStore } from "../../core/ports/later-texts.ts";
 import { createLaterLimits } from "./later-limits.ts";
 import { createLaterTextStore, saveLeftWorks } from "./later-texts.ts";
+import { createPullRequestLookStore } from "./pull-request-looks.ts";
+import type { PullRequestLookStore } from "../../core/ports/pull-request-looks.ts";
 import { createSilenceStore } from "./silences.ts";
 import type { SilenceStore } from "../../core/ports/silences.ts";
 import { createNoteStore } from "./notes.ts";
@@ -31,6 +33,7 @@ type Row = Readonly<Record<string, SQLOutputValue>>;
 export type Deliveries = {
   readonly laterTexts: LaterTextStore;
   readonly silences: SilenceStore;
+  readonly pullRequests: PullRequestLookStore;
   readonly roomTurns: RoomTurnsStore;
   // Each run tells once, when it ends or needs the user.
   readonly tellStarters: (nowMilliseconds: number) => void;
@@ -486,6 +489,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     tellStarters,
     laterTexts,
     silences: createSilenceStore(database, { tellBots }),
+    pullRequests: createPullRequestLookStore(database, { tellBots }),
     changeAll,
     releasePairsOf,
     tellOff,
@@ -519,6 +523,24 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       },
 
       lastMessage: () => Number(one("select coalesce(max(id), 0) as last from message")?.["last"]),
+
+      lastMessageBefore: (bot, atMilliseconds) => Number(one("select id from message where author_bot = ? and created_ms < ? order by created_ms desc, id desc limit 1", bot, atMilliseconds)?.["id"] ?? 0),
+
+      placeOf: (bot, target) => {
+        if ("message" in target) {
+          const sent = one("select created_ms from message where id = ? and author_bot = ? and room is null", target.message, bot);
+          return sent ? { atMilliseconds: Number(sent["created_ms"]), mark: null, answer: null } : null;
+        }
+        const row = one(
+          "select mark.text as mark, coalesce(mark.arrived_ms, mark.sending_ms) as at, delivery.sending_ms, message.id as answer, message.text, message.created_ms from delivery join mark on mark.delivery = delivery.id and mark.kind = 'message' and mark.refused_ms is null left join message on message.id = delivery.answer where delivery.id = ? and delivery.bot = ? order by mark.arrived_ms is null, mark.sending_ms limit 1",
+          target.delivery, bot,
+        );
+        if (!row) return null;
+        const answer = target.what === "answer" && row["answer"] !== null
+          ? { message: Number(row["answer"]), text: String(row["text"]), sentAtMilliseconds: Number(row["sending_ms"]), savedAtMilliseconds: Number(row["created_ms"]) }
+          : null;
+        return { atMilliseconds: answer?.savedAtMilliseconds ?? Number(row["at"]), mark: String(row["mark"]), answer };
+      },
 
       answersOf: (bot, { from, to }) =>
         all(
