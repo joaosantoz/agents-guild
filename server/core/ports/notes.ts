@@ -47,11 +47,12 @@ export type NoteChanges = { readonly kind: "changes"; readonly changes: readonly
 
 export type ListedNotes = { readonly kind: "notes"; readonly notes: readonly Note[]; readonly left: number } | { readonly kind: "notFound" | "notACaller" };
 
-export type DecidedNote = { readonly kind: "decided" | "alreadyDecided"; readonly note: number } | { readonly kind: "removed" | "notFound" };
+export type DecidedNote = { readonly kind: "decided" | "alreadyDecided"; readonly note: number } | { readonly kind: "removed" | "textChanged" | "notFound" };
 
 export interface NoteStore {
   revision(): string;
-  decide(project: number, note: number, nowMilliseconds: number): DecidedNote;
+  // `seen` is the text that the user saw, because a bot can edit the note meanwhile.
+  decide(project: number, note: number, seen: string | null, nowMilliseconds: number): DecidedNote;
   list(caller: NoteCaller, after: number | null, most: number): ListedNotes;
   add(caller: NoteCaller, note: NewNote, mostOfBot: number, nowMilliseconds: number): AddedNote;
   remove(caller: NoteCaller, note: number, nowMilliseconds: number): RemovedNote;

@@ -36,10 +36,10 @@ export function createNotesPage(store: NoteStore, now: () => number) {
       if (problem) return { kind: "textRefused", problem } as const;
       const added = store.add(userOf(project), { text, sameAs: comparedText(text), isDecision }, mostNotesOfBot, now());
       if (added.kind !== "alreadyThere" || !isDecision) return added;
-      const decided = store.decide(project, added.note, now());
+      const decided = store.decide(project, added.note, null, now());
       return decided.kind === "decided" ? ({ kind: "added", note: decided.note } as const) : added;
     },
-    decide: (project: number, note: number) => store.decide(project, note, now()),
+    decide: (project: number, note: number, seen: string) => store.decide(project, note, seen, now()),
     changes: (project: number, before: number | null) => store.changes(project, before, mostListed),
     remove: (project: number, note: number) => store.remove(userOf(project), note, now()),
   };

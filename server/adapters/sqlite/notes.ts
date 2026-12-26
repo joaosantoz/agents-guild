@@ -67,10 +67,11 @@ export function createNoteStore(database: DatabaseSync): NoteStore {
       return `${Number(row?.["last"])}:${Number(row?.["active"])}:${Number(row?.["change"])}`;
     },
 
-    decide: (project, id, nowMilliseconds) =>
+    decide: (project, id, seen, nowMilliseconds) =>
       inTransaction(database, () => {
         const note = one("select text, same_as, is_decision, removed_ms from note where id = ? and project = ?", id, project);
         if (!note) return { kind: "notFound" };
+        if (seen !== null && note["text"] !== seen) return { kind: "textChanged" };
         const same = String(note["same_as"]);
         const active = one("select id from note where project = ? and same_as = ? and is_decision = 1 and removed_ms is null", project, same);
         if (active) return { kind: "alreadyDecided", note: Number(active["id"]) };
@@ -117,9 +118,10 @@ export function createNoteStore(database: DatabaseSync): NoteStore {
       inTransaction(database, () => {
         const place = placeOf(caller);
         if (!place) return { kind: "notACaller" };
-        const note = one("select author_bot, text, is_decision, removed_ms from note where id = ? and project = ?", id, place.project);
+        const note = one("select author_bot, text, is_decision, removed_ms, removed_by from note where id = ? and project = ?", id, place.project);
         if (!note) return { kind: "notFound" };
-        if (note["removed_ms"] !== null) return { kind: "alreadyRemoved" };
+        // A removal of the user takes the place of one of a bot, so no bot brings the note back.
+        if (note["removed_ms"] !== null && (place.bot !== null || note["removed_by"] === "user")) return { kind: "alreadyRemoved" };
         const problem = problemWith(note, place);
         if (problem) return { kind: problem };
         run("update note set removed_ms = ?, removed_by = ?, removed_by_bot = ? where id = ?", nowMilliseconds, place.bot === null ? "user" : "bot", place.bot, id);

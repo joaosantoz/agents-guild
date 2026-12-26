@@ -8,6 +8,8 @@ const projectNotFound = failure(404, "project_not_found", "This project doesn't 
 const noteNotFound = failure(404, "note_not_found", "This note doesn't exist.");
 const noteRemoved = failure(409, "note_removed", "This note was removed, so it can't become a decision.");
 
+const noteChanged = failure(409, "note_changed", "This note changed after you read it. Nothing was saved. Read it again.");
+
 const idIn = (text = ""): number | null => (/^[1-9]\d{0,14}$/.test(text) ? Number(text) : null);
 
 function read(page: NotesPage, project: number, given: string | null): Answer {
@@ -35,13 +37,13 @@ function save(page: NotesPage, project: number, body: unknown): Answer {
   return projectNotFound;
 }
 
-function noteRoute(action: string, answer: (project: number, note: number) => Answer): Route {
+function noteRoute(action: string, answer: (project: number, note: number, body: unknown) => Answer): Route {
   return {
     method: "POST",
     pattern: `/api/notes/:project/:note/${action}`,
-    answer: ({ parameters }) => {
+    answer: ({ parameters, body }) => {
       const [project, note] = [idIn(parameters["project"]), idIn(parameters["note"])];
-      return project && note ? answer(project, note) : noteNotFound;
+      return project && note ? answer(project, note, body) : noteNotFound;
     },
   };
 }
@@ -72,7 +74,11 @@ export function noteRoutes(page: NotesPage): readonly Route[] {
         return project ? save(page, project, body) : projectNotFound;
       },
     },
-    noteRoute("decide", (project, note) => ({ decided: done, alreadyDecided: done, removed: noteRemoved, notFound: noteNotFound })[page.decide(project, note).kind]),
+    noteRoute("decide", (project, note, body) => {
+      const { text }: Readonly<Record<string, unknown>> = typeof body === "object" && body !== null ? { ...body } : {};
+      if (typeof text !== "string") return failures.invalidBody;
+      return { decided: done, alreadyDecided: done, removed: noteRemoved, textChanged: noteChanged, notFound: noteNotFound }[page.decide(project, note, text).kind];
+    }),
     noteRoute("remove", (project, note) => {
       const { kind } = page.remove(project, note);
       return kind === "removed" || kind === "alreadyRemoved" ? done : noteNotFound;

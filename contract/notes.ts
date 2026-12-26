@@ -34,4 +34,7 @@ export type NoteChangesAnswer = { readonly changes: readonly NoteChangeView[]; r
 
 export type NewNoteRequest = { readonly text: string; readonly isDecision: boolean };
 
+// The text that the page showed.
+export type DecideNoteRequest = { readonly text: string };
+
 export type SavedNoteAnswer = { readonly kind: "saved" | "alreadyThere"; readonly note: number };

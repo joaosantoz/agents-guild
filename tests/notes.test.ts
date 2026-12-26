@@ -55,7 +55,7 @@ test("a bot of another project neither reads nor removes a note, and can save th
 });
 
 test("a bot removes only its own note, which stays marked, and a second time changes nothing", async (context) => {
-  const { run, rows, asUser, notes } = await place(context);
+  const { run, rows, asUser } = await place(context);
   await run(ant, "add", "Of ant");
   asUser("Of the user");
   const before = rows();
@@ -65,7 +65,6 @@ test("a bot removes only its own note, which stays marked, and a second time cha
   const removed = rows("text, removed_ms, removed_by, removed_by_bot");
   assert.deepEqual(removed, [["Of ant", 5, "bot", 1], ["Of the user", null, null, null]]);
   assert.deepEqual(await run(ant, "remove", "1"), [0, "Note 1 was already removed. Nothing changed."]);
-  assert.deepEqual(notes.remove(user, 1, 99), { kind: "alreadyRemoved" });
   assert.deepEqual(rows("text, removed_ms, removed_by, removed_by_bot"), removed);
   assert.deepEqual(await run(ant, "add", "Of ant"), [0, "Note 3 is saved."]);
 });
@@ -187,6 +186,7 @@ test("without the permission, a bot edits only its own note, and brings back onl
   assert.deepEqual(await run(ant, "edit", "1", "  Of ant, corrected "), [0, "Note 1 is edited. The bots receive it with their next message."]);
   assert.deepEqual(rows("text, same_as, author_bot, created_ms")[0], ["Of ant, corrected", "ofant,corrected", 1, 5]);
   assert.deepEqual(await run(ant, "edit", "1", "Of ant, corrected"), [0, "Note 1 already has this text. Nothing changed."]);
+  assert.equal((await run(ant, "edit", "1", "Of ANT, corrected"))[0], 0);
   await run(ant, "remove", "1");
   assert.deepEqual(await run(bay, "restore", "1"), [1, notYours]);
   assert.deepEqual(await run(ant, "restore", "1"), [0, "Note 1 is back, with its author and its date."]);
@@ -212,7 +212,7 @@ test("with the permission, the edit and the removal of any note are in the histo
   assert.deepEqual([notes.changes(1, null, 1), notes.changes(1, 3, 1)], [{ kind: "changes", changes: [all[0]], left: 3 }, { kind: "changes", changes: [all[2]], left: 1 }]);
   assert.deepEqual([notes.changes(2, null, 50), notes.changes(9, null, 50)], [{ kind: "changes", changes: [], left: 0 }, { kind: "notFound" }]);
   await run(ant, "edit", "1", "Mine again");
-  assert.match((await run(ant, "list"))[1], / ant: Mine again$/);
+  assert.match((await run(ant, "list"))[1], / {2}ant: Mine again$/);
   team.board.setOrganizer(2, false, 2);
   assert.deepEqual(await run(bay, "remove", "1"), [1, notYours]);
 });
@@ -245,6 +245,16 @@ test("a bot with the permission reaches neither another project nor what the use
   asUser("Third");
   assert.deepEqual(await run(bay, "edit", "3", "THIRD"), [1, "Note 4 already says this. Nothing was changed."]);
   assert.deepEqual(await run(bay, "restore", "3"), [0, "Note 3 isn't removed. Nothing changed."]);
+});
+
+test("a removal of the user takes the place of one of a bot, and no bot brings the note back", async (context) => {
+  const { run, rows, team, notes } = await organized(context);
+  team.board.setOrganizer(2, true, 1);
+  await run(ant, "add", "Old");
+  await run(ant, "remove", "1");
+  assert.deepEqual([notes.remove(user, 1, 9), notes.remove(user, 1, 10)], [{ kind: "removed" }, { kind: "alreadyRemoved" }]);
+  assert.deepEqual(rows("removed_ms, removed_by, removed_by_bot"), [[9, "user", null]]);
+  for (const address of [ant, bay]) assert.equal((await run(address, "restore", "1"))[0], 1);
 });
 
 test("an edited note has the limits of a new one, and a note comes back only with a free text and space for its author", async (context) => {
