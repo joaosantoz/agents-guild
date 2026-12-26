@@ -8,14 +8,16 @@ const piece = (page: Page) => conversationOf(page, "maple").getByRole("button", 
 const pane = (page: Page) => page.getByRole("complementary", { name: "File notes.md" });
 const isFile = /\/api\/team\/files\/[^/?]+$/;
 
-async function sendFiles(page: Page, team: Team, files: readonly (typeof notes)[]) {
+async function sendFiles(page: Page, team: Team, files: readonly { readonly name: string; readonly mimeType: string; readonly buffer: Buffer }[]) {
   await team.bot(await team.project("garden", "GAR"), "maple");
   await team.open();
   await openRow(page, "maple");
   await page.locator(".imageChooser").setInputFiles([...files]);
   await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
   await page.getByRole("button", { name: "Send" }).click();
-  await expect(piece(page)).toBeVisible();
+  // A message that waited is drawn again when it arrives, and a button in it loses the focus.
+  await expect(conversationOf(page, "maple").locator(".said", { has: page.getByRole("button", { name: "Open notes.md, MD, 1 KB" }) })).toBeVisible();
+  await expect(page.locator(".waitingOne")).toHaveCount(0);
 }
 
 test("a sent text opens formatted by the keyboard, says when it was sent, and gives the focus back", async ({ page, team }) => {
