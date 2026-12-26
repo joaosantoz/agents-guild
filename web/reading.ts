@@ -1,10 +1,10 @@
 import { holdLine } from "./holding.ts";
 import { type Box, findRead, type Look } from "./reading-line.ts";
 
-// Where the text of a message is. The hour, the names and the states around it aren't what is read, and the hour changes
-// its place with the width.
+// Where the text and the images of a message are. The hour, the names and the states around it aren't what is read, and
+// the hour changes its place with the width.
 const messages = ".said, .between";
-const texts = ".bubble, .betweenShort, .between > .formatted";
+const texts = ".bubble, .sentImages, .betweenShort, .between > .formatted";
 const besideText = ".quoted, .hidden";
 
 const boxIn = ({ top, height }: DOMRect): Box | null => (height ? { top, height } : null);

@@ -33,7 +33,7 @@ function letGo(): void {
   app?.style.removeProperty("--beside");
 }
 
-let read: readonly HTMLElement[] = [];
+const read = new Set<HTMLElement>();
 let drag: { readonly pointer: number; readonly from: number; readonly before: ListSize; at: number; frame: number } | null = null;
 
 function follow(): void {
@@ -54,33 +54,48 @@ function markRead(): void {
   const area = areaInView();
   if (!area) return;
   const view = area.getBoundingClientRect();
-  read = [...area.querySelectorAll<HTMLElement>(".entry")].filter((entry) => {
+  for (const entry of area.querySelectorAll<HTMLElement>(".entry")) {
     const { top, bottom } = entry.getBoundingClientRect();
-    return bottom > view.top && top < view.bottom;
-  });
-  read.forEach((entry) => (entry.dataset["read"] = ""));
+    if (bottom <= view.top || top >= view.bottom) continue;
+    entry.dataset["read"] = "";
+    read.add(entry);
+  }
 }
 
 const isAtEndOf = (area: HTMLElement) => area.scrollHeight - area.scrollTop - area.clientHeight < 1;
 
-let observer: ResizeObserver | null = null;
+let stopHolding: (() => void) | null = null;
 
 // A message out of view keeps the height that it had when it was last left out, which can be of another width, and gets
 // its own when it comes into view. The observer hears both in the same frame, before anything is seen.
 function leaveOut(): void {
   const area = areaInView();
-  const moved = area && holdReading(area);
-  const isAtEnd = area !== undefined && isAtEndOf(area);
+  let moved = area && holdReading(area);
+  let isAtEnd = area !== undefined && isAtEndOf(area);
   markRead();
   if (app) app.dataset["dragged"] = "";
   const inside = area?.firstElementChild;
   if (!area || !moved || !inside) return;
-  observer = new ResizeObserver(() => {
+  const observer = new ResizeObserver(() => {
     // Whoever is at the end is kept there by the conversation itself, and a scroll that isn't needed costs a frame.
-    const went = isAtEnd ? 0 : moved();
+    const went = isAtEnd || !moved ? 0 : moved();
     if (Math.abs(went) >= 1) area.scrollTop += went;
   });
   observer.observe(inside);
+  // The wheel works in the middle of a drag, and from then on another line is read. The page has already put the line
+  // of its own scrolls back in its place.
+  const scrolled = (): void => {
+    if (!isAtEnd && moved && Math.abs(moved()) < 1) return;
+    isAtEnd = isAtEndOf(area);
+    if (isAtEnd) return;
+    moved = holdReading(area);
+    markRead();
+  };
+  area.addEventListener("scroll", scrolled, { passive: true });
+  stopHolding = () => {
+    observer.disconnect();
+    area.removeEventListener("scroll", scrolled);
+  };
 }
 
 function take(event: PointerEvent): void {
@@ -103,8 +118,8 @@ function end(isKept: boolean): void {
   if (!drag) return;
   const { before, frame } = drag;
   cancelAnimationFrame(frame);
-  observer?.disconnect();
-  observer = null;
+  stopHolding?.();
+  stopHolding = null;
   // Before the last step, which moves what is read until the page puts it back.
   const area = areaInView();
   const moved = area && holdReading(area);
@@ -118,7 +133,7 @@ function end(isKept: boolean): void {
   const finish = (): Promise<void> => {
     delete app?.dataset["dragged"];
     read.forEach((entry) => delete entry.dataset["read"]);
-    read = [];
+    read.clear();
     // The page gives the new width in the same frame.
     app?.style.removeProperty("--hand");
     if (last && isKept) emit("choose", last.isSmall ? { ...last, width: before.width } : last);
