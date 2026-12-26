@@ -385,7 +385,7 @@ A change that a bot makes appears without a reload. A field that you are editing
 
 To approve a card you have to see the text that you are approving. Save or drop your own changes first. If the title, details or "done when" change while the card is open, press `I read it` before you approve.
 
-The texts, the comment and the answer that you type and don't save stay in this browser, so they are there after a reload or a restart of the server. They leave when you save, send or discard them. If the card changed meanwhile, it shows both texts before you save. If it was removed, the board shows your text above the columns, to copy or discard.
+The texts, the comment and the answer that you type and don't save stay in this browser, so they are there after a reload or a restart of the server. They leave when you save, send or discard them. The windows that edit a bot and the Check of a card keep their text only until a reload: Esc closes them and keeps it, and `Cancel` throws it away. If the card changed meanwhile, it shows both texts before you save. If it was removed, the board shows your text above the columns, to copy or discard.
 
 ### Approving a card in a message
 

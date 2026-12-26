@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 import type { CheckAnswer } from "../../contract/checks.ts";
+import CameBack from "../CameBack.vue";
+import { unsaved } from "../unsaved-page.ts";
 import { mostMinutes } from "./check-text.ts";
 import CommandBox from "./CommandBox.vue";
 import type { BoardModel } from "./model.ts";
-import { afterRefusal } from "./saved-check.ts";
+import { afterRefusal, wasRemoved } from "./saved-check.ts";
 import { closeAtOnce } from "../team/close-at-once.ts";
 
-const { model, opened, cardKey, bot, isSending } = defineProps<{ readonly model: BoardModel; readonly opened: CheckAnswer; readonly cardKey: string; readonly bot: string; readonly isSending: boolean }>();
+const { model, opened, place, cardKey, bot, isSending } = defineProps<{ readonly model: BoardModel; readonly opened: CheckAnswer; readonly place: string; readonly cardKey: string; readonly bot: string; readonly isSending: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
 const dialog = useTemplateRef("dialog");
@@ -16,21 +18,46 @@ const dataBox = useTemplateRef("dataBox");
 const seen = shallowRef(opened);
 let isSeen = true;
 onUnmounted(() => (isSeen = false));
-const command = ref(opened.check?.command ?? "");
+const kept = unsaved.commands.read(place);
+const isOtherCheck = kept !== null && kept.seen !== (opened.check?.id ?? null);
+const savedCommand = computed(() => seen.value.check?.command ?? "");
+const command = ref(kept?.text ?? savedCommand.value);
+const cameBackAt = ref(kept?.at ?? null);
+const openedAt = Date.now();
 const isTeamDataConfirmed = ref(false);
 const allowsWorktree = ref(opened.check?.allowsWorktree ?? false);
 const canAllowWorktree = computed(() => seen.value.place.kind === "folder" && seen.value.place.isRepository);
-const problem = ref("");
-const nowOnCard = ref<string | null>(null);
+const problem = ref(isOtherCheck && !opened.check ? wasRemoved : "");
+const nowOnCard = ref<string | null>(isOtherCheck ? (opened.check?.command ?? null) : null);
 const action = computed(() => (seen.value.check && seen.value.check.state !== "ready" ? "Confirm Check" : "Save Check"));
 
+watch(command, (text) => {
+  unsaved.commands.write(place, text, savedCommand.value, seen.value.check?.id ?? null);
+  cameBackAt.value &&= Date.now();
+});
+
+function cancel(): void {
+  unsaved.commands.forget(place);
+  closeAtOnce(dialog.value);
+}
+
+function discard(): void {
+  command.value = savedCommand.value;
+  cameBackAt.value = null;
+  problem.value = "";
+  nowOnCard.value = null;
+  field.value?.focus();
+}
+
 async function save(): Promise<void> {
-  const { check, place } = seen.value;
+  const { check, place: folder } = seen.value;
   if (isSending) return;
   if (!command.value.trim()) return field.value?.focus();
-  if (place.kind === "folder" && place.touchesTeamData && !isTeamDataConfirmed.value) return dataBox.value?.focus();
+  if (folder.kind === "folder" && folder.touchesTeamData && !isTeamDataConfirmed.value) return dataBox.value?.focus();
   problem.value = "";
-  const sent = await model.saveCheck({ command: command.value, folderIdentity: place.kind === "folder" ? place.identity : "", seen: check?.id ?? null, isTeamDataConfirmed: isTeamDataConfirmed.value, allowsWorktree: canAllowWorktree.value && allowsWorktree.value }, () => isSeen);
+  const written = command.value;
+  const sent = await model.saveCheck({ command: written, folderIdentity: folder.kind === "folder" ? folder.identity : "", seen: check?.id ?? null, isTeamDataConfirmed: isTeamDataConfirmed.value, allowsWorktree: canAllowWorktree.value && allowsWorktree.value }, () => isSeen);
+  if (sent?.kind === "done") unsaved.commands.saved(place, written);
   if (!sent || !isSeen) return;
   if (sent.kind === "done") return closeAtOnce(dialog.value);
   const reading = model.opened.value?.check;
@@ -65,6 +92,7 @@ onMounted(() => {
         Command
         <textarea ref="field" v-model="command" class="commandField" rows="1" maxlength="2000" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" aria-required="true" aria-describedby="check-folder" :readonly="isSending" @keydown.enter="enter"></textarea>
       </label>
+      <CameBack v-if="cameBackAt !== null && command.trim() !== savedCommand.trim()" :at="cameBackAt" :now="openedAt" is-of-page can-discard @discard="discard" />
       <template v-if="nowOnCard !== null">
         <p class="details">Now on the card:</p>
         <CommandBox :text="nowOnCard" label="Command now on the card" />
@@ -88,7 +116,7 @@ onMounted(() => {
         <span class="problem">This folder has the data of the app. The command can change or delete the team, and I want it to run there.</span>
       </label>
       <div class="actions">
-        <button type="button" @click="closeAtOnce(dialog)">Cancel</button>
+        <button type="button" @click="cancel">Cancel</button>
         <button type="submit" class="main" :disabled="isSending">{{ action }}</button>
       </div>
     </form>

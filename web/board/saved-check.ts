@@ -2,7 +2,7 @@ import type { CheckAnswer } from "../../contract/checks.ts";
 import type { Sent } from "./requests.ts";
 
 const notKnownIfSaved = "The server didn't answer, so the app doesn't know if the Check was saved. Close this and look at the card before you try again.";
-const wasRemoved = "The Check was removed from the card.";
+export const wasRemoved = "The Check was removed from the card.";
 
 export type AfterRefusal = { readonly problem: string; readonly seen: CheckAnswer; readonly nowOnCard: string | null; readonly isOtherFolder: boolean };
 

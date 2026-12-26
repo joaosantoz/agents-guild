@@ -2063,7 +2063,7 @@ dialog.opened {
   line-height: 18px;
 }
 
-.window fieldset > .cameBack {
+:is(.window, dialog) fieldset > .cameBack {
   margin-top: -10px;
 }
 
