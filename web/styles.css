@@ -241,7 +241,7 @@ h3 {
   overflow-wrap: anywhere;
 }
 
-.notice button:where(:not(.link, .mention)) {
+.notice button:where(:not(.link)) {
   background: var(--on);
 }
 
@@ -677,9 +677,9 @@ dialog .actions {
 button.small,
 button.open,
 button.toggle,
-.state button:where(:not(.link, .mention)),
-.queue button:where(:not(.link, .mention)),
-.note button:where(:not(.link, .mention)),
+.state button:where(:not(.link)),
+.queue button:where(:not(.link)),
+.note button:where(:not(.link)),
 .layouts button,
 .terminal button {
   flex: none;
@@ -828,14 +828,118 @@ button[aria-pressed="true"] {
 }
 
 .mention {
-  min-height: 0;
-  padding: 0 6px;
-  border-radius: 6px;
-  font-size: inherit;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: var(--quiet);
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
 
-.mentions .mention {
-  margin-left: 6px;
+.mention:focus-visible {
+  border-radius: 3px;
+  outline-color: currentColor;
+  text-decoration-color: currentColor;
+}
+
+@media (hover: hover) {
+  .mention:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .mention {
+    text-decoration-color: currentColor;
+  }
+}
+
+.cardBox {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 24px));
+  margin: 0;
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 16px;
+  color: var(--text);
+  background: var(--float);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 12px 32px -8px var(--shadow);
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.cardBox .place {
+  margin-top: 2px;
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.namedCards {
+  margin-top: 14px;
+}
+
+.namedCards ul {
+  margin: 4px -10px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.namedCards li button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 12px;
+  font-weight: 400;
+  line-height: 20px;
+  text-align: left;
+}
+
+.namedCards li button:where(:not(:hover, :active)) {
+  background: none;
+}
+
+@media (hover: hover) {
+  .namedCards li button:hover {
+    background: var(--control);
+  }
+}
+
+.namedCards .key,
+.namedCards .place {
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+.namedCards .name {
+  overflow-wrap: anywhere;
+}
+
+.namedCards .link {
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+@media (max-width: 560px) {
+  .namedCards li button {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .namedCards .place {
+    text-align: right;
+  }
+
+  .namedCards .name {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
 }
 
 .sum {
@@ -1479,13 +1583,6 @@ dialog.opened {
 .formatted .more:hover,
 .codeBlock .copy:hover {
   background: var(--on);
-}
-.formatted .mention {
-  display: inline;
-  background: var(--chosen);
-  text-align: left;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
 }
 .codeBlock {
   display: grid;
@@ -3676,7 +3773,7 @@ button.cap {
 }
 
 .said.user .mention {
-  color: var(--text);
+  text-decoration-color: currentColor;
 }
 
 .said.user > .state {

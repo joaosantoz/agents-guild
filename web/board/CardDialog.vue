@@ -13,6 +13,7 @@ import { mentioned } from "./mentions.ts";
 import MentionText from "./MentionText.vue";
 import type { BoardModel, Opened } from "./model.ts";
 import { stepped } from "./moves.ts";
+import NamedCards from "./NamedCards.vue";
 import { stampText } from "../list/time.ts";
 import { authorName, changeAnchor, changeText, fieldNames, type Names, namesWith, placeNames, reasonOf } from "./text.ts";
 import { waitedByText } from "./wait-list.ts";
@@ -41,6 +42,7 @@ const lines = computed(() => model.list.value?.lines ?? []);
 const up = computed(() => stepped(lines.value, lines.value, card.number, "up"));
 const down = computed(() => stepped(lines.value, lines.value, card.number, "down"));
 const inTexts = computed(() => mentioned([card.card.title, card.card.details, card.card.doneWhen], prefixes));
+const named = computed(() => inTexts.value.flatMap((mention) => labels.value.get(mention) ?? []));
 const allMentioned = computed(() => mentioned([...inTexts.value, ...textsOfBot(card.work), ...card.history.flatMap(({ value, reason }) => [value ?? "", reason ?? ""])], prefixes));
 const askedFor = computed(() => JSON.stringify(allMentioned.value));
 
@@ -129,9 +131,7 @@ onMounted(() => dialog.value?.showModal());
           </select>
         </label>
       </fieldset>
-      <p v-if="inTexts.some((mention) => labels.has(mention))" class="mentions">
-        Cards mentioned: <template v-for="mention in inTexts" :key="mention"> <MentionText :text="mention" :prefixes="prefixes" :labels="labels" @open="follow" /></template>
-      </p>
+      <NamedCards v-if="named.length" :key="card.number" :cards="named" @open="follow" />
       <div v-for="name in card.draft.changedUnder" :key="name" class="theirs">
         <p>{{ fieldNames[name] }} changed while you were writing. Now on the card:</p>
         <p class="text">{{ theirs(name) }}</p>

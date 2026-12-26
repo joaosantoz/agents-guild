@@ -95,8 +95,6 @@ test("the search opens a message in its place, far from the end of a long conver
   await expect(message).toBeInViewport();
 });
 
-const longTitle = "Paint the button of the first page and of every other page ".repeat(3).trim();
-
 async function roomWithCard(page: Page, team: Team) {
   const project = await team.project("website", "WEB");
   await team.card(project, "Paint the button");
@@ -109,35 +107,34 @@ async function roomWithCard(page: Page, team: Team) {
   await team.open();
   await openRow(page, "plans");
   const messages = messagesOf(page, "plans");
-  await expect(messages).toContainText("WEB-1 · Paint the button · Backlog");
-  const renameWhileHidden = async (whileHidden = async () => {}) => {
+  await expect(messages.getByRole("button", { name: "WEB-1", exact: true })).toBeVisible();
+  // A room that is out of the page hears nothing, so only the width of the window makes its lines grow meanwhile.
+  const growWhileHidden = async () => {
     await openInbox(page);
     await expect(messages).toBeHidden();
-    await whileHidden();
-    await team.rename(project, 1, longTitle);
+    await page.setViewportSize({ width: 360, height: 600 });
     await openRow(page, "plans");
-    await expect(messages).toContainText(longTitle);
+    await expect(messages).toBeVisible();
   };
-  return { messages, renameWhileHidden };
+  return { messages, growWhileHidden };
 }
 
 test("a room comes back at the message that was in view, when a line above it grew while the room was hidden", async ({ page, team }) => {
-  const { messages, renameWhileHidden } = await roomWithCard(page, team);
+  const { messages, growWhileHidden } = await roomWithCard(page, team);
   const read = messages.getByRole("article").filter({ hasText: "line 12 of the plan" });
   const place = async () => Math.round(((await read.boundingBox())?.y ?? 0) - ((await messages.boundingBox())?.y ?? 0));
   await read.evaluate((entry) => entry.scrollIntoView({ block: "start" }));
   const before = await place();
-  // A room that is out of the page hears nothing, so only the width of the window makes its lines grow meanwhile.
-  await renameWhileHidden(() => page.setViewportSize({ width: 360, height: 600 }));
+  await growWhileHidden();
   await expect(read).toBeInViewport();
   await expect.poll(async () => Math.abs((await place()) - before)).toBeLessThanOrEqual(1);
 });
 
 test("a room that was at its end comes back at the new end", async ({ page, team }) => {
-  const { messages, renameWhileHidden } = await roomWithCard(page, team);
+  const { messages, growWhileHidden } = await roomWithCard(page, team);
   const belowTheView = () => messages.evaluate((area) => Math.round(area.scrollHeight - area.scrollTop - area.clientHeight));
   await expect.poll(belowTheView).toBeLessThanOrEqual(1);
-  await renameWhileHidden();
+  await growWhileHidden();
   await expect.poll(belowTheView).toBeLessThanOrEqual(1);
 });
 
