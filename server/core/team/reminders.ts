@@ -30,10 +30,10 @@ export function isTimeToRemind(run: Pick<SilentRun, "startedAtMilliseconds" | "e
 // A turn of a second doesn't take the line of the user away and bring it back.
 export const surelyWorks = 10_000;
 
-// The bot works again, or a work of the run goes on. Here the hour doesn't begin again when the computer wakes, or a server that was left running would take the question away at each start.
-export function goesOnAlone(run: Pick<SilentRun, "startedAtMilliseconds" | "endedAtMilliseconds">, { isSameSession, still, view, now }: Omit<Seen, "awakeSince">): boolean {
+// The bot works again, which counts only once, or a work of the run goes on. Here the hour doesn't begin again when the computer wakes, or a server that was left running would take the question away at each start.
+export function goesOnAlone(run: Pick<SilentRun, "startedAtMilliseconds" | "endedAtMilliseconds" | "wasTakenBack">, { isSameSession, still, view, now }: Omit<Seen, "awakeSince">): boolean {
   if (!isSameSession) return false;
-  const works = still.status === "working" && now - still.statusChangedAtMilliseconds >= surelyWorks;
+  const works = !run.wasTakenBack && still.status === "working" && now - still.statusChangedAtMilliseconds >= surelyWorks;
   return works || (worksOfRun(run, view).length > 0 && now - run.endedAtMilliseconds < longestWorkWait);
 }
 

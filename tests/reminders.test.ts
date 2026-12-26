@@ -420,10 +420,13 @@ test("the question of the app leaves when the bot surely works again, and comes 
   const world = await endedTwice(context);
   const [first] = world.questions();
   world.goesOn(began);
-  await world.advance(1000);
+  await world.advance(6000);
   await world.ends(complete);
   await world.advance(quiet);
-  assert.deepEqual(world.questions(), [first], "a turn of a second changes nothing");
+  assert.deepEqual(world.questions(), [first], "a short turn changes nothing");
+  const { board } = world.team();
+  board.endSilence(board.silentRuns()[0] ?? assert.fail(), () => ({ kind: "ask" }), world.clock.now);
+  assert.deepEqual(world.questions(), [first], "it isn't asked twice");
   world.goesOn(began);
   await world.advance(surelyWorks + 5000);
   assert.deepEqual([world.state(), world.questions(), parts(world)], ["open", [], ["card", "reminder"]]);
@@ -440,6 +443,19 @@ test("the question of the app leaves when the bot surely works again, and comes 
   assert.ok(second && first && second.question > first.question);
   await world.advance(quiet * 4);
   assert.deepEqual([world.questions(), parts(world)], [[second], ["card", "reminder"]]);
+  world.goesOn(began);
+  await world.advance(surelyWorks * 3);
+  assert.deepEqual(world.questions(), [second], "it leaves only once for a turn");
+  await world.ends(complete);
+  world.works.startedAtMilliseconds = world.clock.now;
+  world.works.running.set(1, ["tests"]);
+  await world.advance(6000);
+  assert.deepEqual(world.questions(), [], "a work of the run still takes it away");
+  world.works.running.delete(1);
+  await world.advance(quiet);
+  assert.equal(world.answer("Go on").kind, "answered");
+  assert.deepEqual(world.rows("select was_taken_back from card_run"), [[0]], "the answer of the user begins again");
+  await receivesNext(world);
   world.goesOn(began);
   world.gives("done");
   await world.ends(complete);
@@ -470,7 +486,7 @@ test("the question of the app leaves while a work of the run goes on, for one ho
 });
 
 test("a work from before the run, another session and an unknown view don't take the question back", () => {
-  const run = { startedAtMilliseconds: 100, endedAtMilliseconds: 200 };
+  const run = { startedAtMilliseconds: 100, endedAtMilliseconds: 200, wasTakenBack: false };
   const still = { status: "done", statusChangedAtMilliseconds: 200, conversationChangedAtMilliseconds: 200 } as const;
   const goesOn = (changes: Partial<Parameters<typeof goesOnAlone>[1]>) => goesOnAlone(run, { isSameSession: true, still, view: { kind: "notKnown" }, now: 20_200, ...changes });
   assert.deepEqual([goesOn({}), goesOn({ view: works(99) }), goesOn({ view: works(100) }), goesOn({ view: works(100), isSameSession: false })], [false, false, true, false]);

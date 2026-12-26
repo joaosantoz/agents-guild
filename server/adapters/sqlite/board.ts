@@ -15,7 +15,7 @@ import { cardIdOf, namedWait, saveWaitChange, waitedCardReader } from "./card-wa
 import { checkRows, lastCheckOf, runningCheck, saveCheckRun, saveEnd, worktreeBase, worktreeOf } from "./check-runs.ts";
 import { joinedHistory, placeInHistory } from "./history.ts";
 import { inTransaction } from "./rows.ts";
-import { askUser as saveQuestion, cancelReminders, endQuestion, hasWaitingResult, marksAfterResult, openResult, questionOf, questionViewOf, resultViewOf, saveAnswered, saveEnding, type SavedResult, saveResult, silentRuns, waitingResults } from "./results.ts";
+import { askUser as saveQuestion, cancelReminders, endQuestion, hasWaitingResult, marksAfterResult, openResult, questionOf, questionViewOf, resultViewOf, saveAnswered, saveEnding, type SavedResult, saveResult, silentRuns, takeBackQuestion, waitingResults } from "./results.ts";
 import { startAndStopBots } from "./sessions.ts";
 import { cancelWithoutPermission, changeModels } from "./bot-model-changes.ts";
 import { organizeTheTeam } from "./team-changes.ts";
@@ -601,7 +601,7 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
 
     takeBackQuestion: ({ run: id, delivery }) =>
       inTransaction(database, () => {
-        if (silentRuns(database).some((other) => other.run === id && other.delivery === delivery && other.asksUser)) endQuestion(database, id);
+        if (silentRuns(database).some((other) => other.run === id && other.delivery === delivery && other.asksUser)) takeBackQuestion(database, id);
       }),
 
     answerRun: (key, id, request, decide, nowMilliseconds) =>

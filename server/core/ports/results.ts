@@ -71,6 +71,8 @@ export type SilentRun = {
   readonly wasReminded: boolean;
   // The app already asked the user what to do, because the bot ended again without a result. The question leaves if the bot goes on.
   readonly asksUser: boolean;
+  // It left once already, so a turn doesn't take it away again.
+  readonly wasTakenBack: boolean;
   readonly allowsWorktree: boolean;
 };
 
