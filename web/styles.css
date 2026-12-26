@@ -1495,6 +1495,39 @@ dialog.opened {
     background: var(--control);
   }
 
+  .cardStanding:has(> ul) {
+    display: grid;
+    gap: 8px;
+    margin: 12px 0;
+  }
+
+  .cardStanding ul {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .cardStanding :is(li, p) {
+    margin: 0;
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .cardStanding .quiet {
+    color: var(--quiet);
+  }
+
+  .cardStanding p.quiet {
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .cardStanding .time {
+    white-space: nowrap;
+  }
+
   :scope form fieldset,
   :scope > fieldset {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
@@ -1894,12 +1927,14 @@ dialog.opened {
   background: var(--chosen);
   font: 13px/20px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
-.formatted a {
+.formatted a,
+.pullRequest {
   color: inherit;
   text-decoration: underline var(--quiet);
   text-underline-offset: 3px;
 }
-.formatted a:hover {
+.formatted a:hover,
+.pullRequest:hover {
   text-decoration-color: currentColor;
 }
 .formatted .address {

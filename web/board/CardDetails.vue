@@ -9,6 +9,7 @@ import type { Ask } from "../connection.ts";
 import { showConversationOf, showRoom, showThread } from "../conversation/chosen.ts";
 import StillPicture from "../list/StillPicture.vue";
 import ConfirmDialog from "../team/ConfirmDialog.vue";
+import CardStanding from "./CardStanding.vue";
 import CheckSection from "./CheckSection.vue";
 import type { Field } from "./draft.ts";
 import { mentioned } from "./mentions.ts";
@@ -17,9 +18,10 @@ import type { BoardModel, KeptField, Opened } from "./model.ts";
 import { stepped } from "./moves.ts";
 import NamedCards from "./NamedCards.vue";
 import { appChecks, approvedText, notWaitingAnymore, placeOf, waitTexts } from "./recorded.ts";
+import PullRequestLink from "./PullRequestLink.vue";
 import RecordedTalk from "./RecordedTalk.vue";
 import { stampText } from "../list/time.ts";
-import { changeAnchor, changeText, fieldNames, type Names, namesWith, placeNames, reasonOf } from "./text.ts";
+import { changeAnchor, changeText, fieldNames, type Names, namesWith, placeNames, reasonOf, reviewerText } from "./text.ts";
 import { waitedByText } from "./wait-list.ts";
 import WaitsSection from "./WaitsSection.vue";
 import { changeBotText, removalText, textsOfBot } from "./work.ts";
@@ -47,7 +49,9 @@ const recorded = computed(() => card.card.approval?.recorded ?? null);
 const waiting = computed(() => card.card.waitingApproval ?? null);
 const inTexts = computed(() => mentioned([card.card.title, card.card.details, card.card.doneWhen], prefixes));
 const named = computed(() => inTexts.value.flatMap((mention) => labels.value.get(mention) ?? []));
-const allMentioned = computed(() => mentioned([...inTexts.value, ...textsOfBot(card.work), ...card.history.flatMap(({ value, reason }) => [value ?? "", reason ?? ""]), ...[recorded.value, waiting.value].flatMap((one) => (one ? [one.words, one.question?.text ?? ""] : []))], prefixes));
+// A card that is done waits for nobody.
+const pullRequests = computed(() => (card.card.place === "done" ? [] : (card.pullRequests ?? [])));
+const allMentioned = computed(() => mentioned([...(card.conflicts ?? []).map((conflict) => `${prefix}-${conflict.card}`), ...inTexts.value, ...textsOfBot(card.work), ...card.history.flatMap(({ value, reason }) => [value ?? "", reason ?? ""]), ...[recorded.value, waiting.value].flatMap((one) => (one ? [one.words, one.question?.text ?? ""] : []))], prefixes));
 const askedFor = computed(() => JSON.stringify(allMentioned.value));
 
 // In a line about a run, its bot. In the others, who did it. The user and the app have no picture.
@@ -161,6 +165,7 @@ function remove(): void {
     <p v-if="card.readProblem" class="problem" role="alert">{{ card.readProblem }}</p>
   </template>
   <WorkSection :model="model" :card="card" :prefix="prefix" :bot-name="nameIn" :bots="bots" :queue="queue" :is-connected="isConnected" :ask="ask" :prefixes="prefixes" :labels="labels" @open-card="follow" @choose-bot="botSelect?.focus()" @show-check="checkSection?.focusFirst()" />
+  <CardStanding :pull-requests="pullRequests" :conflicts="card.conflicts ?? []" :prefix="prefix" :labels="labels" :bot-name="nameIn" @open-card="follow" />
   <form aria-label="Texts of the card" @submit.prevent="model.save()">
     <fieldset :disabled="isLocked">
       <label class="wide">
@@ -291,7 +296,7 @@ function remove(): void {
     <ol class="history">
       <li v-for="change in card.history" :id="changeAnchor(change.source, change.id)" :key="changeAnchor(change.source, change.id)" tabindex="-1">
         <StillPicture v-if="botOf(change) !== null" :bot="botOf(change) ?? 0" :size="20" />
-        <p>{{ changeText(change, nameIn) }} <span class="details">{{ change.startedBy === undefined ? "" : "· " }}{{ stampText(change.createdAtMilliseconds, Date.now()) }}</span></p>
+        <p>{{ changeText(change, nameIn) }} <template v-if="change.field === 'pull_request'"><PullRequestLink :link="change.previous ?? ''" />{{ reviewerText(change, nameIn) }} </template><span class="details">{{ change.startedBy === undefined ? "" : "· " }}{{ stampText(change.createdAtMilliseconds, Date.now()) }}</span></p>
         <p v-if="change.field === 'comment'" class="text"><MentionText :text="change.value ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></p>
         <p v-if="reasonOf(change)" class="text">{{ reasonOf(change)?.isOfBot ? "" : "Reason: " }}<MentionText :text="reasonOf(change)?.text ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></p>
       </li>

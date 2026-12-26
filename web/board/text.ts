@@ -48,7 +48,8 @@ const actions: Readonly<Record<CardChangeView["field"], (change: CardChangeView,
   check_run: () => "ended the Check",
   wait: ({ previous, value }) => (value === null ? `stopped it from waiting for ${previous}` : `made it wait for ${value}`),
   done_confirmation: () => "confirmed that it is done",
-  pull_request: ({ previous, value, reviewer }, botName) => `${value} ${previous}${reviewer === undefined ? "" : `, for ${botName(reviewer)} to review`}`,
+  // The link and who reviews come after it.
+  pull_request: ({ value }) => String(value),
   epic_removed: ({ previous }) => `removed the epic ${previous}, and this card left it`,
 };
 
@@ -71,6 +72,8 @@ export function reasonOf({ field, value, author, reason }: CardChangeView): { re
   if (author.kind === "bot") return { isOfBot: true, text: reason };
   return author.kind === "app" && value !== "not finished" ? { isOfBot: false, text: reason } : null;
 }
+
+export const reviewerText = ({ reviewer }: CardChangeView, botName: Names): string => (reviewer === undefined ? "" : `, for ${botName(reviewer)} to review`);
 
 function checkText({ previous, value }: CardChangeView): string {
   if (value === "failed") return previous === null ? "The Check failed" : `The Check failed, ${previous} of ${mostCheckFailures}`;
