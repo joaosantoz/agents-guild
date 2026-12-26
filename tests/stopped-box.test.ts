@@ -445,3 +445,51 @@ test("the notice comes at once when no reading is due", async (context) => {
   other.queue().write({ project: 1, to: [1], text: "next" });
   assert.deepEqual(shownIn(other), notice);
 });
+
+test("a look that doesn't end in 5 seconds brings the notice, and the page is told then", async (context) => {
+  for (const isHung of ["terminal", "screen"] as const) {
+    const world = await stopped(context, empty);
+    const answer = Promise.withResolvers<never>();
+    answer.promise.catch(() => undefined);
+    if (isHung === "terminal") world.terminals.read = () => answer.promise;
+    else world.terminals.screen = () => answer.promise;
+    await world.next();
+    assert.deepEqual(shownIn(world), onlyWaits);
+    await world.advance(4999);
+    assert.deepEqual(shownIn(world), onlyWaits, isHung);
+    const before = world.changes();
+    await world.advance(1);
+    assert.deepEqual([shownIn(world), world.changes() - before], [notice, 1], isHung);
+  }
+});
+
+test("the 5 seconds begin with the idle that comes after the message", async (context) => {
+  const world = await stopped(context, empty);
+  world.status(1, "working");
+  await world.look(1);
+  await world.next();
+  await world.advance(10_000);
+  assert.deepEqual(shownIn(world), [null, ["working"], 0]);
+  world.terminals.screen = () => new Promise(() => undefined);
+  world.status(1, "idle");
+  await world.look(1);
+  await world.advance(4999);
+  assert.deepEqual(shownIn(world), onlyWaits);
+  await world.advance(1);
+  assert.deepEqual(shownIn(world), notice);
+});
+
+test("a restart looks again with 5 new seconds", async (context) => {
+  const world = await stopped(context, empty);
+  await world.next();
+  await world.stop();
+  world.clock.now += 60_000;
+  await world.start();
+  await world.lookAtAll();
+  assert.deepEqual(shownIn(world), onlyWaits);
+  world.terminals.screen = () => new Promise(() => undefined);
+  await world.advance(4999);
+  assert.deepEqual(shownIn(world), onlyWaits);
+  await world.advance(1);
+  assert.deepEqual(shownIn(world), notice);
+});

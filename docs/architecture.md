@@ -419,7 +419,7 @@ A bot of the team with Claude Code can receive the next message of the user afte
 - The next message to go is one that the user wrote, before or after the Stop. With only messages of bots or of the app in the queue, also the text of a card or a reminder, the bot stays stopped. After the turn of the user, they go as always. The transaction of the send looks at who is next again.
 - Two readings of the screen show the empty box and no menu. The first one is at least 1 second after `idle`, and the second one at least 1 second after it. The state, the turn, the terminal and the keys are the same in both. The second one is the last thing before the send, which goes with `--if idle`.
 
-While the stopped turn ends and the box is read, the page has only a message that waits: `box` is null in the state, and the Inbox has no line. The notice comes with the reading that finds something or fails, and at once when no reading is due. It then stays until the message goes, also while a later message has the box read again.
+While the stopped turn ends and the box is read, the page has only a message that waits: `box` is null in the state, and the Inbox has no line. The notice comes with the reading that finds something or fails, and at once when no reading is due. It also comes when the box wasn't settled 5 seconds after the message or after `idle`, whichever is later. A restart counts these 5 seconds again. It then stays until the message goes, also while a later message has the box read again.
 
 In any other case the bot asks, as before, and nothing is erased. A reading that isn't an empty box is not repeated until the terminal changes or another message arrives. A bot that isn't held by a Stop, or has nothing of the user to receive, has no reading.
 

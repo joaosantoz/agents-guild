@@ -26,6 +26,8 @@ const longestCall = 12_000;
 const longestReading = 30_000;
 const freshFor = 1000;
 const quietAfterKeys = 2000;
+// A look at the box of a stopped agent takes about 2 seconds. One that takes longer than this doesn't hide that the bot may need the user.
+const longestQuietLook = 5000;
 
 export type DeliveringOptions = SightOptions & {
   readonly sessions: Pick<SessionStore, "bots" | "bot" | "isResumed" | "lastConversation">;
@@ -55,7 +57,7 @@ export type Delivering = {
   readonly look: (bot: number) => void;
   readonly lookAtAll: () => void;
   readonly lookAtNew: () => void;
-  // A step of this bot runs or has its time, and nothing in it needed the user until now.
+  // A step of this bot runs or has its time, nothing in it needed the user until now, and it isn't late. The page is told when it gets late.
   readonly isLooking: (bot: number, terminal: Terminal) => boolean;
   readonly searchAgain: (bot: number, delivery: Delivery) => Promise<"arrived" | "known" | "notFound">;
   readonly stop: () => Promise<void>;
@@ -88,6 +90,9 @@ export function createDelivering(options: DeliveringOptions): Delivering {
   const toldProblems = new Map<number, number>();
   const lastUses = new Map<number, { readonly uses: number; readonly sinceMilliseconds: number }>();
   const stoppedBoxes = createStoppedBoxes(now);
+  // After a restart, the time when the server found the message.
+  const lastFromUser = new Map<number, number>();
+  const lateLooks = new Map<number, { readonly at: number; readonly cancel: () => void }>();
   let lastDelivery = 0;
   let isStopped = false;
 
@@ -410,6 +415,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     if (isStopped) return;
     const { added, freed } = newDeliveries();
     lastDelivery = added.at(-1)?.delivery ?? lastDelivery;
+    added.filter(({ isFromUser }) => isFromUser).forEach(({ bot }) => lastFromUser.set(bot, now()));
     new Set([...added.map(({ bot }) => bot), ...freed].filter((bot) => bot !== id)).forEach(look);
   }
 
@@ -426,9 +432,22 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     return "arrived";
   }
 
+  function tellWhenLate(id: number, at: number): void {
+    if (isStopped || lateLooks.get(id)?.at === at) return;
+    lateLooks.get(id)?.cancel();
+    const cancel = after(at - now(), () => {
+      lateLooks.delete(id);
+      if (!isStopped) onChange?.();
+    });
+    lateLooks.set(id, { at, cancel });
+  }
+
   function isLooking(id: number, terminal: Terminal): boolean {
     const work = works.get(id);
-    return work !== undefined && (work.running !== null || work.cancel !== null) && work.errorsInRow === 0 && !stoppedBoxes.asksUser(id, terminal);
+    const lateAt = Math.max(lastFromUser.get(id) ?? 0, terminal.statusChangedAtMilliseconds ?? 0) + longestQuietLook;
+    if (!work || (work.running === null && work.cancel === null) || work.errorsInRow > 0 || stoppedBoxes.asksUser(id, terminal) || now() >= lateAt) return false;
+    tellWhenLate(id, lateAt);
+    return true;
   }
 
   return {
@@ -440,6 +459,7 @@ export function createDelivering(options: DeliveringOptions): Delivering {
     stop: async () => {
       isStopped = true;
       works.forEach(({ cancel }) => cancel?.());
+      lateLooks.forEach(({ cancel }) => cancel());
       readings.forEach((abandon) => abandon(new Error("the queue stopped")));
       await Promise.all([...works.values()].map(({ running }) => running));
     },
