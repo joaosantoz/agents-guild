@@ -21,6 +21,16 @@ function partOf({ type, text, fields }: Block, id: string, atMilliseconds: numbe
   return [];
 }
 
+// Droid gives this only to the model, which can answer without telling the user.
+const imageProblem = /^Error: (?:Unsupported image type: |Image file exceeds |Error reading file: Unable to compress image )/;
+
+function imageProblemsOf(blocks: readonly Block[], id: string, atMilliseconds: number): readonly Entry[] {
+  return blocks.flatMap(({ type, fields }, index) => {
+    const problem = type === "tool_result" && fields.is_error === true ? textOf(fields.content) : null;
+    return problem !== null && imageProblem.test(problem) ? [{ kind: "step", id: `${id}/${index}`, atMilliseconds, title: `An image wasn't opened. ${problem.slice("Error: ".length)}` }] : [];
+  });
+}
+
 function entriesOf(line: Fields, atMilliseconds: number): readonly Entry[] {
   if (line.type === "agent_turn_outcome") return [endingOf(line, atMilliseconds)];
   const { role, content, visibility, systemNotice } = fieldsOf(line.message);
@@ -28,7 +38,8 @@ function entriesOf(line: Fields, atMilliseconds: number): readonly Entry[] {
   const id = textOf(line.id) ?? "";
   const blocks = blocksOf(content);
   if (role === "assistant") return blocks.flatMap((block, index) => partOf(block, `${id}/${index}`, atMilliseconds));
-  if (role !== "user" || blocks.some(({ type }) => type === "tool_result")) return [];
+  if (role !== "user") return [];
+  if (blocks.some(({ type }) => type === "tool_result")) return imageProblemsOf(blocks, id, atMilliseconds);
   const text = textIn(blocks.filter((block) => !block.text.startsWith("<system-reminder>")));
   return text ? [{ kind: "received", id, atMilliseconds, text }] : [];
 }

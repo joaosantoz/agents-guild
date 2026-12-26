@@ -4,7 +4,8 @@ import test, { type TestContext } from "node:test";
 import type { CardAnswer } from "../contract/board.ts";
 import type { CheckAnswer } from "../contract/checks.ts";
 import type { ErrorAnswer } from "../contract/requests.ts";
-import { isAlive, run } from "./running.ts";
+import { isAlive } from "./processes.ts";
+import { run } from "./running.ts";
 import { fakeSession, until } from "./sessions.ts";
 import { rowsIn, writeIn } from "./team-folders.ts";
 

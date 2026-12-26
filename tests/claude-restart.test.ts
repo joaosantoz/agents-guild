@@ -5,6 +5,7 @@ import test from "node:test";
 import { createMessages } from "../server/core/messages/messages.ts";
 import { formatAddress } from "../server/core/ports/address.ts";
 import { claudeTeam, eventually, pause, skip } from "./claude-team.ts";
+import { endProcess } from "./processes.ts";
 
 test("real Claude Code: a bot receives /clear, is killed and returns in its last conversation", { skip, timeout: 90_000 }, async (context) => {
   const { sessions, team, terminals, terminal, ready, type, send, written, textOf, pidOf } = await claudeTeam(context);
@@ -17,7 +18,7 @@ test("real Claude Code: a bot receives /clear, is killed and returns in its last
   assert.notEqual(second.conversation, first.conversation);
 
   const before = await ready();
-  process.kill(pidOf(before), "SIGKILL");
+  endProcess(pidOf(before), "SIGKILL");
   const after = await eventually("another terminal", async () => {
     await sessions.look(1);
     const now = await terminal();

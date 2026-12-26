@@ -64,6 +64,8 @@ export type CommandPullRequest = {
   readonly waitsFor: { readonly step: "review" | "correction"; readonly bot: string | null } | { readonly step: "merge" };
 };
 
+export type CommandConflict = { readonly card: string; readonly bot: string; readonly files: readonly string[]; readonly more: number };
+
 export type CommandRecordedApproval = { readonly recordedBy: string; readonly message: number; readonly writtenAtMilliseconds: number; readonly words: string; readonly question: { readonly author: string; readonly text: string } | null };
 
 export type CommandCard = Omit<CommandCardLine, "approval"> & {
@@ -76,6 +78,7 @@ export type CommandCard = Omit<CommandCardLine, "approval"> & {
   readonly approval: { readonly author: string; readonly createdAtMilliseconds: number; readonly changedSince: readonly CommandCardChange[]; readonly recorded?: CommandRecordedApproval } | null;
   readonly waitingApproval?: CommandRecordedApproval;
   readonly pullRequests?: readonly CommandPullRequest[];
+  readonly conflicts?: readonly CommandConflict[];
   readonly history: readonly CommandCardChange[];
 };
 
@@ -175,6 +178,9 @@ export type WaitedCardView = { readonly number: number; readonly title: string; 
   | { readonly state: "toConfirm"; readonly doneBy: number; readonly startsIfConfirmed: readonly number[] }
   | { readonly state: "done" | "removed" });
 
+// Files that would conflict in a merge with the work of another card that is being done now, by what is in commits. `card` is its number, and `more` counts the files that aren't in the list.
+export type CardConflictView = { readonly card: number; readonly bot: number; readonly files: readonly string[]; readonly more: number; readonly sinceMilliseconds: number };
+
 export type RemovedBot = { readonly id: number; readonly name: string };
 
 export type CardAnswer = {
@@ -182,6 +188,8 @@ export type CardAnswer = {
   readonly history: readonly CardChangeView[];
   // Only when there is one that isn't merged.
   readonly pullRequests?: readonly OpenPullRequestView[];
+  // Only while there is a conflict and both cards are being done.
+  readonly conflicts?: readonly CardConflictView[];
   readonly work: CardWork | null;
   readonly waitsFor: readonly WaitedCardView[];
   // How many started cards wait for this one.

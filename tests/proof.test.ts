@@ -10,17 +10,11 @@ import { answerOfRepeat, answerOfRules, type Ran, verdictOf } from "../scripts/p
 import { follow, mostTimesMissing } from "../scripts/proof/follow.ts";
 import { broken, requestOf } from "../scripts/proof/request.ts";
 import { problemInCode, runsOfReport } from "../scripts/proof/runs.ts";
+import { endProcess, isAlive, processIn } from "./processes.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const rule = { file: "server/value.ts", old: "1", new: "2", test: "tests/value.test.ts", name: "maple" };
 const ran = (change: Partial<Ran> = {}): Ran => ({ passed: 0, failed: 0, skipped: 0, problem: null, ...change });
-const isAlive = (pid: number): boolean => {
-  try {
-    return process.kill(pid, 0);
-  } catch {
-    return false;
-  }
-};
 const refused = (value: unknown, message: RegExp) => assert.throws(() => requestOf(JSON.stringify(value)), message, JSON.stringify(value));
 const verdict = (state: "noticed" | "unnoticed" | "error", reason = "") => ({ rule, state, reason });
 const spec = (title: string, ...status: readonly string[]) => ({ title, tests: status.map((each) => ({ results: [{ status: each }] })) });
@@ -216,11 +210,11 @@ suite("npm run proof", { concurrency: 3, timeout: 60_000 }, () => {
     write("scripts/stuck.ts", `import { runTest } from "./proof/runs.ts";\nconsole.log((await runTest(${JSON.stringify(folder)}, "tests/stuck.test.ts", "stuck", 1500)).problem);\nprocess.exit();\n`);
     assert.deepEqual((await run("scripts/stuck.ts", [], {})).lines, ["it didn't end in 1.5 seconds"]);
     // The system takes a moment to end the process, and more when the computer is busy.
-    const pid = Number(readFileSync(join(folder, "pid"), "utf8"));
+    const pid = processIn(readFileSync(join(folder, "pid"), "utf8")) ?? assert.fail("the test ended before it wrote its number");
     const limit = Date.now() + 5000;
     while (isAlive(pid) && Date.now() < limit) await wait(20);
     if (!isAlive(pid)) return;
-    process.kill(pid, "SIGKILL");
+    endProcess(pid, "SIGKILL");
     assert.fail("the process went on after its limit");
   });
 

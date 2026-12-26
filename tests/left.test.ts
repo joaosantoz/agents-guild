@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { hasPrivateHc, isSessionFolder } from "./left.ts";
-import { isAlive } from "./running.ts";
+import { isAlive } from "./processes.ts";
 import { realHc, until } from "./sessions.ts";
 import { temporaryFolder } from "./team-folders.ts";
 

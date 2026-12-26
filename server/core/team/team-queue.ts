@@ -266,7 +266,7 @@ export function createTeamQueue({ sight, sessions, keyHours, queue, delivering, 
 
     write: telling((message) => {
       const problem = images.problemWith(message);
-      return problem ? { kind: "invalidText", problem } : queue.saveUserMessage({ ...message, seenBy: images.seenBy }, now());
+      return problem ? { kind: "invalidText", problem } : queue.saveUserMessage({ ...message, seenBy: images.seenBy, limitsOfAgents: images.limitsOfAgents }, now());
     }),
 
     cancel: telling((delivery) => apply(delivery, { kind: "cancelled", by: "user" }) !== null),
