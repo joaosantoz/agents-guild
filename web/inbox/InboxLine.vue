@@ -6,7 +6,7 @@ const emit = defineEmits<{ act: [action: Action]; open: [place: Place]; answer: 
 </script>
 
 <template>
-  <li class="row" tabindex="-1" :data-line="line.key">
+  <li class="row" :class="{ isWide: line.isWide }" tabindex="-1" :data-line="line.key">
     <div class="what">
       <p class="title">{{ line.bot }}</p>
       <p class="details">{{ line.details }}</p>

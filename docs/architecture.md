@@ -135,7 +135,7 @@ Dotted lines are the parts that only a team uses. `development` runs only with [
 - **The rules stay in the core.** The adapter that types a message reports only what the outside program answered: `started`, `refused` or, in any doubt, `unconfirmed`. The core knows if the agent was working and [says if the message was sent](#who-says-that-a-message-was-sent).
 - **Git runs no hook and no file watcher of the repository,** neither when it reads what a task changed nor when it creates the worktree of a task. `core.hooksPath` doesn't turn off a hook that has a name in the configuration, so each one is turned off by its name. The creation leaves the filters on, because git-lfs brings its files with one. A filter is a program of the configuration too, so a task is only for a repository that you trust.
 - **An adapter may answer `unknown`.** Agents don't all show the same things, and the screen never turns `unknown` into "nothing".
-- **`adapters/lines` fulfils no port by itself.** Claude Code and Droid write one JSON text on each line of a file. This module has what the two readers share, and only they import it. It also runs the short question of an agent about a model. For these two, the folder of the bot tells where the files are. Claude Code can also have the last conversation of a bot [in the place of an older folder](#terminal-of-a-bot). Another adapter can give a function for that. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory. The page reads 256 KB at a time and lets the queue of the team go first between two of these steps. The readings of the [work in the background](#work-in-the-background) and of the [tokens](#tokens-and-limits) go after both.
+- **`adapters/lines` fulfils no port by itself.** Claude Code, Droid and Antigravity write one JSON text on each line of a file. This module has what their readers share, and only they import it. It also runs the short question of an agent about a model. For the first two, the folder of the bot tells where the files are. Claude Code can also have the last conversation of a bot [in the place of an older folder](#terminal-of-a-bot). Another adapter can give a function for that. It reads parts of 1 MB, or one whole line if it is longer, and serves one request at a time, so that several bots with long conversations don't add up in memory. The page reads 256 KB at a time and lets the queue of the team go first between two of these steps. The readings of the [work in the background](#work-in-the-background) and of the [tokens](#tokens-and-limits) go after both.
 - **`adapters/antigravity` learns the conversation from the first message.** Antigravity 1.6.4 refuses an id that it didn't make, so a new conversation opens without one. The files don't say the folder of the bot, but `history.jsonl` has the folder and the id of each message. The adapter reads the last 8 MB of it and searches the mark only in conversations of that folder. If two of them have the mark, it answers that none was found, and the delivery waits for the user.
 - **`adapters/droid` has one agent for tasks and one for the team.** Droid 1.41.0 also makes its own id, at the first message, and the mark of that message tells the app which conversation it is. Only the agent of the team looks at the message box.
 - **`adapters/devin` also uses `node:sqlite`,** because Devin keeps its conversations in a database. It opens the file only for reading, on each request, and closes it at the end.
@@ -399,7 +399,7 @@ The app sends nothing to a terminal whose box may have text that it doesn't know
 | Held because | Released by |
 | --- | --- |
 | a message is "not confirmed" | proof that it arrived, the user, or a new terminal |
-| the agent was stopped, with the Stop button or with Esc or Ctrl+C typed in our terminal. The agent may put the stopped message back in the box | the user, or a new terminal |
+| the agent was stopped, with the Stop button or with Esc or Ctrl+C typed in our terminal. The agent may put the stopped message back in the box | [a box that is seen empty](#the-box-after-a-stop), the user, or a new terminal |
 | our terminal may have typed text or an open menu | [a turn that begins with the Enter](#what-an-enter-releases), the user, or a new terminal |
 
 The user releases it with one button, "The box is empty", after looking at the terminal. The same button covers text that was typed and erased, which the app can't tell from text that is still there.
@@ -409,6 +409,29 @@ The app doesn't see text typed, or a Stop made, in Herdr or in another window. F
 For a terminal outside the team, this is only in memory. After the server starts, it doesn't know what happened to the terminals that already existed, so it asks about the box once for each one, before its first message. A terminal is new only if the server saw Herdr create it, so one that was created while its computer wasn't connected is asked about too. The clocks of the two machines aren't compared.
 
 The rules above have a cost for the user: an agent opened by hand inside a shell, as Herdr does, can be watched and typed into, but has no message box. If that agent ends, its shell stays at the same address and would run the message.
+
+### The box after a Stop
+
+A bot of the team with Claude Code can receive the next message of the user after a Stop without a click. The queue reads the screen, and sends only when all of this is true:
+
+- The session is held only as `stopped`, `hc` says `idle`, and no delivery is open in it. The turn of a message has then ended in the conversation. A turn that the app didn't send has only the status.
+- The page typed no text in the terminal since the Stop. After a restart of the server, only the screen says so.
+- The next message to go is one that the user wrote, before or after the Stop. With only messages of bots or of the app in the queue, also the text of a card or a reminder, the bot stays stopped. After the turn of the user, they go as always. The transaction of the send looks at who is next again.
+- Two readings of the screen show the empty box and no menu. The first one is at least 1 second after `idle`, and the second one at least 1 second after it. The state, the turn, the terminal and the keys are the same in both. The second one is the last thing before the send, which goes with `--if idle`.
+
+In any other case the bot asks, as before, and nothing is erased. A reading that isn't an empty box is not repeated until the terminal changes or another message arrives. A bot that isn't held by a Stop, or has nothing of the user to receive, has no reading.
+
+The release is saved in the transaction that saves `sending`, with its reason in `mark.released_box`. If `hc` then types nothing, the session is held again, and the queue tries again from the first reading after 5 seconds. If the server stops between the two, the message comes back in doubt and isn't sent again.
+
+We pressed Stop in Claude Code 2.1.358 with `hc` 0.1.23 and a made-up API, 5 times in each case, and read the box 1, 3 and 10 seconds later.
+
+| Stop during | The box after it |
+| --- | --- |
+| the wait for the first word | the whole message, or `[Pasted text #2 +39 lines]`, or `[Image #1]` and the text |
+| the answer being written, a tool, or a turn that work in the background began | empty |
+| any of them, with a draft that wasn't sent | the draft |
+
+A draft with only spaces looks empty, so its spaces go before the message. Text typed in another window between the last reading and the send isn't seen. The adapter says how an empty box looks with `hasEmptyBox`, and an agent without it asks after each Stop.
 
 ### What an Enter releases
 
@@ -476,7 +499,7 @@ A bot of the team has its own Stop, for the turn that the page shows. It presses
 | 409 `stop_not_offered` | a question is open, or the agent has no safe Stop. Nothing was pressed |
 | 503 `terminals_unavailable` | the terminal couldn't be read. Nothing was pressed |
 
-`turn_stop` keeps each Stop with the delivery of that turn and the run of its card, and is saved before the key. If it can't be saved, no key goes. When the turn ends without finishing up to 30 seconds after the Stop, that delivery is `stopped by the user`. A later end isn't explained by a Stop that the agent ignored, and an Esc typed in the terminal stays `stopped`. A turn that a work in the background began has no delivery. If a run waits for that work, the Stop ends the run too, and no reminder goes. The run of a card ends as `interrupted` by the user, so no bot starts it again alone. In the conversation, an interruption up to 30 seconds after a Stop has `stoppedByUser`, with the number of the card that stopped with it. The queue holds the session as after any [interrupted turn](#queue-of-the-team), and nothing is erased from the box.
+`turn_stop` keeps each Stop with the delivery of that turn and the run of its card, and is saved before the key. If it can't be saved, no key goes. When the turn ends without finishing up to 30 seconds after the Stop, that delivery is `stopped by the user`. A later end isn't explained by a Stop that the agent ignored, and an Esc typed in the terminal stays `stopped`. A turn that a work in the background began has no delivery. If a run waits for that work, the Stop ends the run too, and no reminder goes. The run of a card ends as `interrupted` by the user, so no bot starts it again alone. In the conversation, an interruption up to 30 seconds after a Stop has `stoppedByUser`, with the number of the card that stopped with it. The queue holds the session as after any [interrupted turn](#queue-of-the-team), and nothing is erased from the box. [The box after a Stop](#the-box-after-a-stop) says when the next message goes by itself.
 
 In the page, `web/conversation/stop.ts` decides what the line above the message field says, without the page. The button is a new one for each turn, so a click that began on a turn never ends on the next one. It appears after 1 second of a turn, in a place that is kept from the start. The focus goes to the message field when the button leaves, and an Enter that is still held doesn't send what is there. If the turn goes on 5 seconds after the answer, or if there is no answer in 15 seconds, the page says that it doesn't know if the bot stopped, and the button can be pressed again.
 
@@ -695,10 +718,10 @@ sequenceDiagram
 | `page.inputs` | how many inputs of each kind the page sent since the terminal opened, with the time of the first and of the last: `key`, `mouseButton`, `mouseMove`, `wheel`, `focus` and `reply`, which is an automatic answer of the terminal |
 | `box` | if the app knew of typed text or of a stopped message in the box when the command ended. It doesn't read the screen for it |
 
-`page` and `box` are of the moment when the command ended. The use of the page is only in memory, for the last 200 terminals that it used, so it begins again with the server. When the server starts again before the proof, `record` is null. A send to a bot that is being removed leaves no row. The page doesn't show any of this. To read it, with the time when the session opened:
+`page` and `box` are of the moment when the command ended. The use of the page is only in memory, for the last 200 terminals that it used, so it begins again with the server. When the server starts again before the proof, `record` is null. A send to a bot that is being removed leaves no row. The page doesn't show any of this. To read it, with the time when the session opened and why a box held by a Stop was released:
 
 ```sh
-sqlite3 -readonly TEAM_FOLDER/team.db "select unproved_send.delivery, delivery.state, session.opened_ms, mark.sending_ms, unproved_send.record from unproved_send join mark on mark.text = unproved_send.mark join delivery on delivery.id = unproved_send.delivery left join session on session.id = delivery.session order by unproved_send.id"
+sqlite3 -readonly TEAM_FOLDER/team.db "select unproved_send.delivery, delivery.state, session.opened_ms, mark.sending_ms, mark.released_box, unproved_send.record from unproved_send join mark on mark.text = unproved_send.mark join delivery on delivery.id = unproved_send.delivery left join session on session.id = delivery.session order by unproved_send.id"
 ```
 
 ### When the plan reaches its limit
@@ -914,6 +937,7 @@ A socket path can have 103 bytes. A longer `team.folder` is refused before the d
 - The message goes to the conversation that is open when it leaves the queue. A pause, a limit and a bot that is off hold it as any other message.
 - **In the turn of a reminder, a name that the bot writes in a room calls nobody.** No message of the user or of a bot began that turn, so its depth is already at [the limit of three answers](#how-a-room-calls-its-bots). Otherwise two bots could go on calling each other without the user, one reminder after another. `guild message` still arrives, and the bot that receives it calls nobody either.
 - Removing a bot cancels the reminders that wait. While the removal isn't finished, none is sent.
+- **When a copy is put back, the reminders whose hour has passed are cancelled,** in the transaction that cancels the messages that waited. They may have gone out after the copy was made. One that was due while the server was off is cancelled too, because the copy can't tell the two apart. The ones for later stay.
 
 The state of the page has the reminders that wait in `reminders` of each bot. A message that was one has `reminder` in the queue and in the conversation, with the text of the bot apart from what the app adds. `POST /api/team/bots/ID/reminders/NUMBER/cancel` answers `cancelled`, `alreadyCancelled` or `alreadySent`.
 
@@ -1321,7 +1345,7 @@ A wait ends without a text in these cases:
 - **While that message waits, the agent can still go on by itself.** Then its text enters, and the message is cancelled in the same transaction.
 - **A decision of the user ends the wait, and cancels a message that still waits:** a Stop after the limit, a bot that was turned off, or another conversation. So does another message that reached the conversation first.
 - **No message is made while the bot has another one open or a run of a card without a result.** The reminder of the run, or that other message, makes the bot go on.
-- **When the message ends without an answer,** because it failed or was cancelled, the wait ends without a text.
+- **When the message ends without an answer,** because it failed or was cancelled, the wait ends without a text. After a crash, the wait opens again only if the user [goes on with that turn](#going-on-after-a-crash). Then the new answer enters the room.
 - **At a limit that ends in days, the question of Claude Code stays open,** and [the app closes it](#the-question-about-a-limit) as it does for a message, also when a message of the user waits or a run of a card is open. `later_limit` has the last refusal of each bot. A delivery at a limit comes before it, so only one of the two asks for the close.
 - **The page has the hour in `laterLimit`,** because no message has it, until the bot goes on.
 
@@ -2108,7 +2132,8 @@ The page makes the notices of the system with the `Notification` of the browser,
 
 `asks` and `needsUser` lines, the two of a Check and the three of a card that waits come first. After them come the ones that stop a bot, and each group starts with the oldest. A paragraph has up to 300 characters around the name.
 
-- **A stop asked by the user has a line only while another message waits for the message box that it holds.** Saying that the box is empty closes it for good. Stop on the page and Esc in the terminal count the same.
+- **A message stopped with Stop on the page has no line,** because the user chose it. If another message waits for the message box that this Stop holds, the line has only the box, with the hour of the first message that waits.
+- **A message stopped with Esc in the terminal has a line only while another message waits for the box that it holds.** Saying that the box is empty closes it for good.
 - **An interrupted message between two bots has no line**, because its author gets a notice from the app. Nobody gets that notice in a room, so a call interrupted there does have one.
 - **A message that failed or was interrupted in a room has its number in the room,** so the page can open the room at that message. In a conversation the number is null.
 - **Messages that the user gave up on, or whose bot was removed, have no line.**
@@ -2571,6 +2596,7 @@ erDiagram
     text quote_text "the quote of a direct message"
     text images_text "the images of a direct message"
     int has_first_message "1 if it carried the first message of a thread"
+    text released_box "why a box held by a Stop was released"
     int sending_ms
     int arrived_ms
     int refused_ms "hc typed nothing"
@@ -2828,6 +2854,7 @@ erDiagram
     int cache_written
     int cache_read
     int output
+    int written_not_told "1 when an answer didn't tell what it wrote to the cache"
   }
   USAGE_QUARTER {
     int file PK
@@ -2837,6 +2864,7 @@ erDiagram
     int cache_written
     int cache_read
     int output
+    int written_not_told "1 when an answer didn't tell what it wrote to the cache"
   }
   USAGE_QUARTER_START {
     int id PK
@@ -3108,7 +3136,7 @@ The history shows the waits and the Check as saved by the user, on the newest da
 
 ## Tokens and limits
 
-`GET /api/usage?project=PROJECT` gives the tokens of each bot of the project for today, the last 7 days and all time, and the limits of the account, which are the same in all projects. Without a project it gives only the limits. Everything comes from files that the agent already saves on this computer. The app asks no service and shows no price.
+`GET /api/usage?project=PROJECT` gives the tokens of each bot of the project for today, the last 7 days and all time, and the limits of the account, which are the same in all projects. Without a project it gives only the limits. Everything comes from files that the agents already save on this computer. The app asks no service and shows no price.
 
 The answer uses what the database has and never waits for a conversation. Behind it, a reading of the files begins if the last one began more than a minute ago. The server also reads once a day without the page, because the agent deletes its old files. If the server stays off for longer than the agent keeps them, those tokens are lost. The state of the page has a mark that changes with each reading.
 
@@ -3126,6 +3154,19 @@ These facts come from the names of the fields and the numbers of 455 files of Cl
 - **A conversation that the user opened by hand in the folder of a bot counts in that bot,** because it spends the same limit. One opened in a subfolder doesn't count.
 - **A file stays with the bot that had the folder when the file was first read.** A new bot in the folder of a removed one begins without its numbers. A removed bot stays in the sums.
 - **Claude Code counts more than this sum.** In the 8 largest conversations, its own total had 5% to 10% more output and 3% to 36% more cache read. The reason isn't known. That total has no day, so the app can't use it for the periods.
+
+For Antigravity 1.6.4, these facts come from the real program with a made-up service, each seen once:
+
+| Fact | Rule |
+| --- | --- |
+| Each answer is a line `PLANNER_RESPONSE`, with the input without what came from the cache. The output has the thinking in it | the three numbers count as they are |
+| No line tells what was written to the cache | it stays in the input, and `writtenNotTold` goes with the sum. `guild usage --json` gives `null` when no answer told it |
+| `/compact` is a line `CHECKPOINT` with tokens and without a model | its model is "not known" |
+| An answer stopped in the middle has the tokens that the service had told | it counts |
+| If the service tells no tokens, or refuses the request, the line has no tokens and no id, or doesn't exist | it adds nothing |
+| Each subagent has a conversation of its own, and a file with its id in `subagents` of the one that started it | it counts in the bot of that conversation, at any depth |
+| The first message also made a small request to another model, which no line has | the page says that the sum leaves such requests out |
+
 - **An agent that doesn't tell its tokens is "not known", never zero.** The files of Devin and Droid weren't read for this.
 
 The day is the one of this computer when the file is read, from the hour of the answer. A change of time zone doesn't move the days already saved, and the total stays the same.
@@ -3160,6 +3201,7 @@ Claude Code saves the last limits that it received in `~/.claude.json`, in the f
 
 - **The limits have to be of the present account.** If the account of the field isn't the one in the rest of the file, it is the same as nothing saved, and the limits in the database are erased.
 - **If the file can't be read, the last good limits stay, with their hour,** also after the server starts again. The server can't tell then if the account changed.
+- **The limits of Antigravity are "not told".** `agy usage` refuses to tell them with a key, and what it answers with an account wasn't seen.
 - **A kind of limit that the app doesn't know is `other`.** Its internal name isn't sent.
 
 ## Search

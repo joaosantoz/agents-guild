@@ -32,12 +32,6 @@ const terminals: Readonly<Record<TerminalProblem, string>> = {
   anotherTerminal: "Its terminal isn't the one that the app opened.",
 };
 
-const boxes: Readonly<Record<BoxHeld, string>> = {
-  stopped: "The agent was stopped, and its message box may have the stopped message.",
-  "typed text": "Its message box may have typed text or an open menu.",
-  "unconfirmed message": "Its message box may have a message that wasn't confirmed.",
-};
-
 export const states: Readonly<Record<OpenDelivery["state"], { readonly text: string; readonly tone: Tone }>> = {
   waiting: { text: "Waiting", tone: "waits" },
   sending: { text: "Being sent", tone: "starting" },
@@ -50,10 +44,6 @@ export function timeText(milliseconds: number, now: number): string {
   return isNear ? hourText(milliseconds) : longText(milliseconds);
 }
 
-export const boxText = (because: BoxHeld): string => boxes[because] ?? "Its message box may have text.";
-
-export const emptyText = (address: string): string => `Before you press this, look at the terminal ${address}: erase any text in its message box, and close any open menu. Text that stays there goes out together with the next message.`;
-
 const mayHave: Readonly<Record<BoxHeld, string>> = {
   stopped: "the stopped message",
   "typed text": "text",
@@ -61,6 +51,12 @@ const mayHave: Readonly<Record<BoxHeld, string>> = {
 };
 
 export type HeldText = { readonly first: string; readonly next: string; readonly care: string };
+
+// What a held box says while no message waits for it.
+export const boxNotice = (because: BoxHeld, name: string): { readonly first: string; readonly next: string } => ({
+  first: `The message box of ${name} may still have ${mayHave[because] ?? "text"}.`,
+  next: 'Look at its terminal, erase what is there and close any open menu. Then press "The box is empty".',
+});
 
 // What the first message that the box holds says, beside its buttons.
 export const heldText = (because: BoxHeld, name: string): HeldText => ({

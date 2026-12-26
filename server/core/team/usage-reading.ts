@@ -60,7 +60,7 @@ export function createUsageReader({ store, sources, now, after, onChange, onErro
   const pause = () => new Promise<void>((resolve) => void after(pauseBetweenParts, resolve));
 
   async function readLimitsOf(agent: string): Promise<void> {
-    const reading = await sources.get(agent)?.readLimits();
+    const reading = await sources.get(agent)?.readLimits?.();
     if (!reading || isStopped) return;
     if (reading.kind === "saved") problems.delete(agent);
     else problems.set(agent, reading.kind);

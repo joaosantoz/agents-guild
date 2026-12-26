@@ -8,7 +8,7 @@ import { parseAddress } from "../server/core/ports/address.ts";
 import { type SendReport, type Session, TerminalsError } from "../server/core/ports/terminals.ts";
 import { afterEvent } from "../server/core/team/delivery.ts";
 import { isSameTerminal } from "../server/core/team/rules.ts";
-import { complete, deliveringWorld, failed, interrupted } from "./delivering-world.ts";
+import { boxWithText, complete, deliveringWorld, failed, interrupted } from "./delivering-world.ts";
 import { png } from "./pictures.ts";
 import { writeInRoom } from "./room-messages.ts";
 
@@ -154,7 +154,7 @@ test("nothing is typed when the terminal has text, is another one, asks, works, 
     unknown: (world) => world.status(1, "unknown"),
     paused: (world) => world.team().queue.pause(1),
     off: (world) => world.team().sessions.turnOff(1, null, 1),
-    held: (world) => world.write("update session set held = 'stopped' where id = 1"),
+    held: (world) => world.write("update session set held = 'typed text' where id = 1"),
   };
   for (const [name, change] of Object.entries(cases)) {
     const world = await deliveringWorld(context, ["ant"]);
@@ -203,6 +203,7 @@ test("an agent in done that began a turn by itself still receives the message, o
 test("a stopped turn, and one without an end for 20 s, hold the session, and the next message waits for the user", async (context) => {
   for (const [entries, wait] of [[[interrupted], 3000], [[], 19_000]] as const) {
     const world = await deliveringWorld(context, ["ant"]);
+    world.terminals.screens.set("t1", boxWithText);
     world.fromUser("one", 1);
     world.fromUser("two", 1);
     await world.look(1);
@@ -930,6 +931,7 @@ for (const isSaved of [true, false]) {
   test(`after "the box is empty", a second Stop or a new text holds the terminal again, ${isSaved ? "in the database" : "even when it couldn't be saved"}`, async (context) => {
     for (const [key, held] of [["\x1b", "stopped"], ["a", "typed text"]] as const) {
       const world = await deliveringWorld(context, ["ant"]);
+      world.terminals.screens.set("t1", boxWithText);
       const [address, createdAtMilliseconds] = world.rows("select address, terminal_created_ms from session").flat();
       const session = { address: parseAddress(String(address)) ?? assert.fail(), createdAtMilliseconds: Number(createdAtMilliseconds) };
       const messages = createMessages({
@@ -1004,6 +1006,7 @@ test("the search of a cancelled mark that fails is made again", async (context) 
 test("a draft typed after the box was emptied holds the terminal after a restart too", async (context) => {
   for (const [key, held] of [["\x1b", "stopped"], ["draft", "typed text"]] as const) {
     const world = await deliveringWorld(context, ["ant"]);
+    world.terminals.screens.set("t1", boxWithText);
     const [address, createdAtMilliseconds] = world.rows("select address, terminal_created_ms from session").flat();
     const session = { address: parseAddress(String(address)) ?? assert.fail(), createdAtMilliseconds: Number(createdAtMilliseconds) };
     const messages = createMessages({ terminals: world.terminals as never, agents: [], isReachable: () => true, answers: async () => true, onChange: () => undefined, listed: (asked) => listedIn(world, asked), now: () => world.clock.now, onBox: world.team().sessions.saveBox });

@@ -1,4 +1,4 @@
-import type { SavedLimits, UsageStore, UsageSum, UsageTokens, UsedBot } from "../ports/usage.ts";
+import type { SavedLimits, UsageSource, UsageStore, UsageSum, UsageTokens, UsedBot } from "../ports/usage.ts";
 import { dayBefore, dayOf } from "./usage-days.ts";
 import type { UsagePeriod } from "./usage-period.ts";
 import type { UsageReader } from "./usage-reading.ts";
@@ -13,14 +13,14 @@ type LimitsOf = { readonly agent: string } & (({ readonly kind: "read" | "old" }
 export type UsageViewOptions = {
   readonly store: UsageStore;
   readonly reader: UsageReader;
-  readonly tells: (agent: string) => boolean;
+  readonly sources: ReadonlyMap<string, Pick<UsageSource, "readLimits" | "hasUntoldRequests">>;
   readonly now: () => number;
 };
 
 const nothing: UsageTokens = { input: 0, cacheWritten: 0, cacheRead: 0, output: 0 };
 
 const sumOf = (all: readonly UsageTokens[]): UsageTokens =>
-  all.reduce((sum, { input, cacheWritten, cacheRead, output }) => ({ input: sum.input + input, cacheWritten: sum.cacheWritten + cacheWritten, cacheRead: sum.cacheRead + cacheRead, output: sum.output + output }), nothing);
+  all.reduce((sum, { input, cacheWritten, cacheRead, output, writtenNotTold }) => ({ input: sum.input + input, cacheWritten: sum.cacheWritten + cacheWritten, cacheRead: sum.cacheRead + cacheRead, output: sum.output + output, ...((sum.writtenNotTold || writtenNotTold) && { writtenNotTold: true }) }), nothing);
 
 const spentIn = ({ input, cacheWritten, output }: UsageTokens): number => input + cacheWritten + output;
 
@@ -46,7 +46,9 @@ function periodFrom(firstDay: string, bots: readonly UsedBot[], sums: readonly U
   return { kind: "known", firstDay, team: sumOf(known.map(({ tokens }) => tokens)), bots: [...known, ...notKnown] } as const;
 }
 
-export function createUsageView({ store, reader, tells, now }: UsageViewOptions) {
+export function createUsageView({ store, reader, sources, now }: UsageViewOptions) {
+  const tells = (agent: string) => sources.has(agent);
+
   function readingOf({ id, agent, readAtMilliseconds }: UsedBot): Reading {
     const hasFailed = reader.hasFailed(id);
     if (readAtMilliseconds !== null) return { kind: hasFailed ? "old" : "read", readAtMilliseconds };
@@ -55,7 +57,7 @@ export function createUsageView({ store, reader, tells, now }: UsageViewOptions)
   }
 
   function limitsOf(agent: string): LimitsOf {
-    if (!tells(agent)) return { agent, kind: "notTold" };
+    if (!sources.get(agent)?.readLimits) return { agent, kind: "notTold" };
     const problem = reader.problemOfLimits(agent);
     const saved = store.limits(agent);
     if (saved) return { agent, kind: problem ? "old" : "read", ...saved };
@@ -84,7 +86,7 @@ export function createUsageView({ store, reader, tells, now }: UsageViewOptions)
     const isOfToday = ({ agent, readAtMilliseconds }: UsedBot) => readAtMilliseconds !== null && (!tells(agent) || dayOf(readAtMilliseconds) === today);
     return {
       ...state,
-      bots: bots.map((bot) => ({ bot: bot.id, name: bot.name, isRemoved: isRemoved(bot), reading: readingOf(bot), agentsThatDoNotTell: tells(bot.agent) ? [] : [bot.agent] })),
+      bots: bots.map((bot) => ({ bot: bot.id, name: bot.name, isRemoved: isRemoved(bot), reading: readingOf(bot), agentsThatDoNotTell: tells(bot.agent) ? [] : [bot.agent], ...(sources.get(bot.agent)?.hasUntoldRequests && { agentWithUntoldRequests: bot.agent }) })),
       today: dayOf(state.readAtMilliseconds) === today ? periodFrom(today, bots, store.sums(project, today), isOfToday) : ({ kind: "notKnown", firstDay: today } as const),
       lastSevenDays: periodFrom(week, bots, store.sums(project, week), wasRead),
       allTime: first === null ? ({ kind: "noAnswers" } as const) : periodFrom(first, bots, sums, wasRead),

@@ -1,4 +1,5 @@
 import type { EndedBadly, InboxStore, PendingCheck, RunQuestion, SavedTroubles, UserCall } from "../ports/inbox.ts";
+import { reasonTexts } from "../ports/deliveries.ts";
 import type { EndedWait, WaitingCard, WaitStore } from "../ports/card-waits.ts";
 import type { LiveAgent } from "../agents/view.ts";
 import { type Crashes, firstWordsOf, type Stays } from "./crashes.ts";
@@ -66,7 +67,8 @@ function linesOfCalls({ calls, shown }: Given): readonly Line<"asks">[] {
 function stoppedOf(bot: number, queue: BotQueue | null, ended: readonly EndedBadly[]): readonly Line<"stopped">[] {
   const waiting = queue?.waiting ?? 0;
   const doubts = queue?.deliveries.filter(({ state }) => state === "unconfirmed") ?? [];
-  const interrupted = ended.filter(({ state, wasStopped }) => state === "interrupted" && (!wasStopped || (waiting > 0 && queue?.box?.because === "stopped")));
+  // After Stop on the page there is nothing to decide about that message. Only its box can hold the next one.
+  const interrupted = ended.filter(({ state, wasStopped, reason }) => state === "interrupted" && reason !== reasonTexts.stoppedByUser && (!wasStopped || (waiting > 0 && queue?.box?.because === "stopped")));
   const box = queue && (waiting > 0 || doubts.length > 0) ? queue.box : null;
   if (!doubts.length && !interrupted.length && !box) return [];
   const times = [...interrupted.map(({ endedAtMilliseconds }) => endedAtMilliseconds), ...doubts.map(({ createdAtMilliseconds }) => createdAtMilliseconds)];

@@ -124,6 +124,7 @@ export async function claudeTeam(context: TestContext, commandIn?: (home: string
       boxOf: () => ({ wasStopped: false, hasTypedText: false, uses: 0 }), isAtRest: background.isAtRest, lookForRest: background.lookForRest,
       now: Date.now, newMark: () => randomUUID().slice(0, 12), onError: (_bot, error) => assert.fail(String(error)),
       menus: createOpeningMenus(Date.now),
+      box: { released: () => assert.fail("no Stop here"), held: () => assert.fail("no Stop here") },
       after: (milliseconds, run) => {
         const timer = setTimeout(run, milliseconds);
         return () => clearTimeout(timer);

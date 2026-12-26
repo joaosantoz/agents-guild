@@ -7,7 +7,7 @@ import type { Ask } from "../connection.ts";
 import { holdOf, limitedMessage } from "../limits/text.ts";
 import { lastChoice } from "../last-choice.ts";
 import { useTeamActions } from "../team/actions.ts";
-import { boxText, emptyText, heldDelivery, heldText, hiddenText } from "../team/queue-text.ts";
+import { boxNotice, heldDelivery, heldText, hiddenText } from "../team/queue-text.ts";
 import { goOnAfterFailures, sayBoxIsEmpty } from "../team/requests.ts";
 import type { CardLabel } from "../../contract/board.ts";
 import { type Other, waitingOf } from "./between.ts";
@@ -60,9 +60,13 @@ const hidden = computed(() => hiddenText(queue));
 <template>
   <p class="hidden" role="status">{{ heldTexts?.first }}</p>
   <div v-if="queue.box && !heldTexts" class="needs">
-    <p>{{ boxText(queue.box.because) }} {{ emptyText(queue.box.address) }}</p>
-    <button type="button" class="small" :disabled="isSending" :aria-label="`The box of ${bot.name} is empty`" @click="emptyBox">The box is empty</button>
+    <p>{{ boxNotice(queue.box.because, bot.name).first }}</p>
+    <p class="details">{{ boxNotice(queue.box.because, bot.name).next }}</p>
     <p v-if="refusalOf(boxKey)" class="problem" role="alert">{{ refusalOf(boxKey)?.message }}</p>
+    <div class="actions">
+      <button v-if="terminal" type="button" class="small" :aria-label="`Open the terminal of ${bot.name} to look at its box`" @click="emit('openTerminal', terminal)">Open terminal</button>
+      <button type="button" class="small" :disabled="isSending" :aria-label="`The box of ${bot.name} is empty`" @click="emptyBox">The box is empty</button>
+    </div>
   </div>
   <div v-if="queue.stoppedByFailures" class="needs">
     <p>The last two turns of this bot failed, so the messages of other bots wait.</p>
@@ -75,7 +79,7 @@ const hidden = computed(() => hiddenText(queue));
     </ul>
   </BetweenSign>
   <ul v-if="others.length" class="waitingList" :aria-label="`Messages to ${bot.name}`">
-    <WaitingOne v-for="one in others" :key="one.delivery.id" :waiting="one" :held="one.delivery.id === held ? heldTexts : null" :terminal="terminal" :box-refusal="refusalOf(boxKey)?.message ?? null" :bot="bot" :bots="bots" :found="found" :prefixes="prefixes" :labels="labels" :now="now" :is-connected="isConnected" :is-paused="isPaused" :ask="ask" @open-card="(label) => emit('openCard', label)" @open-other="(other) => emit('openOther', other)" @open-terminal="(row) => emit('openTerminal', row)" @empty-box="emptyBox" />
+    <WaitingOne v-for="one in others" :key="one.delivery.id" :waiting="one" :held="one.delivery.id === held ? heldTexts : null" :terminal="terminal" :box-refusal="refusalOf(boxKey)?.message ?? null" :bot="bot" :bots="bots" :found="found" :prefixes="prefixes" :labels="labels" :now="now" :is-connected="isConnected" :is-paused="isPaused" :ask="ask" @open-card="(label) => emit('openCard', label)" @open-other="(other) => emit('openOther', other)" @open-terminal="(row) => emit('openTerminal', row)" @empty-box="emptyBox" @toggle-sign="(isOne) => (isOne ? openWaits.add(one.delivery.id) : openWaits.delete(one.delivery.id))" />
   </ul>
   <p v-if="hidden" class="details atRight">{{ hidden }}</p>
 </template>

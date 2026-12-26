@@ -26,6 +26,7 @@ export type Messages = {
   // For a terminal of the team. "isStill" gets what hc answers right before the key, and "onPress" runs only if the key goes.
   readonly stopTurn: (session: Session, isStill: (terminal: Terminal) => boolean, onPress: () => void) => Promise<"pressed" | "unconfirmed" | "changed" | "notRead">;
   readonly release: (address: string, createdAtMilliseconds: number) => void;
+  readonly hold: (session: Session) => void;
   readonly typed: (session: Session, keys: string) => void;
   readonly terminalsChanged: () => void;
   readonly created: (session: Session) => void;
@@ -298,6 +299,7 @@ export function createMessages({ terminals, agents, isReachable, answers, onChan
       onPress();
       return interrupt(terminal.session);
     },
+    hold: (session) => changeBox(session, () => ({ wasStopped: true })),
     release: (address, createdAtMilliseconds) => {
       const key = `${address} ${createdAtMilliseconds}`;
       savedHelds.delete(key);

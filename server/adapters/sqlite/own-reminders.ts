@@ -20,6 +20,10 @@ export const sentReminderOf = (row: Row): { readonly reminder?: SentReminder } =
 export const cancelRemindersOf = (database: DatabaseSync, bot: number, nowMilliseconds: number): void =>
   void database.prepare(`update own_reminder set cancelled_ms = ? where bot = ? and ${isWaiting}`).run(nowMilliseconds, bot);
 
+// One that was due may have gone out after the copy was made, and nobody can tell.
+export const cancelDueReminders = (database: DatabaseSync, nowMilliseconds: number): void =>
+  void database.prepare(`update own_reminder set cancelled_ms = ?1 where due_ms <= ?1 and ${isWaiting}`).run(nowMilliseconds);
+
 export function createOwnReminderStore(database: DatabaseSync): OwnReminderStore {
   const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
   const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);

@@ -5,6 +5,7 @@ import type { AgentRow } from "../agents/rows.ts";
 import type { Ask } from "../connection.ts";
 import { cancelQuestion, cardEndText } from "../limits/text.ts";
 import { keyOf, useTeamActions } from "./actions.ts";
+import { lostRemindersText } from "../reminders/text.ts";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import { cancelText, deliveryText, giveUpText, sendAgainText } from "./queue-text.ts";
 import { cancelDelivery, changeBot, changeTry, closeLeftOver, closeOldTerminal, sendAgainAfterWarning, sendRestored } from "./requests.ts";
@@ -51,7 +52,7 @@ const asked = computed(() => {
   }
   const warning = botWarning(botAt(id) ?? current.bot, rows, areAgentsLive);
   if (current.kind === "turnOff") return { title: `Turn off ${name}?`, warning, text: "Its terminal closes. The next time, it goes on with the same conversation.", action: "Turn off" };
-  return { title: `Remove ${name}?`, warning, text: `It leaves the team and its terminal closes. Its folder and the files in it stay.${imagesNote.value}`, action: "Remove" };
+  return { title: `Remove ${name}?`, warning, text: `It leaves the team and its terminal closes. Its folder and the files in it stay.${lostRemindersText(botAt(id) ?? current.bot)}${imagesNote.value}`, action: "Remove" };
 });
 
 function confirm(): void {
