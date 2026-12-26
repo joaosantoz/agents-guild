@@ -1,4 +1,4 @@
-import { mostImages, type SentImage } from "../ports/images.ts";
+import { type LimitsOfAgents, mostImages, type SentImage } from "../ports/images.ts";
 import { problemWithReply } from "./quote-text.ts";
 import { bytesOf, cleaned, longestText, problemWithText } from "./text.ts";
 
@@ -23,6 +23,7 @@ export type ImagesView = "seen" | "afterOffAndOn" | "agentCannot" | "folderRefus
 export type ImageRules = {
   // The agents that can open an image. Without one, no bot sees images.
   readonly seenBy: readonly string[];
+  readonly limitsOfAgents: LimitsOfAgents;
   readonly folderOf: (bot: number) => string | null;
   readonly viewOf: (agent: string, session: { readonly readsImages: boolean } | null) => ImagesView;
   readonly problemWith: (message: MessageToCheck) => string | null;
@@ -30,12 +31,13 @@ export type ImageRules = {
 
 export type MessageToCheck = { readonly text: string; readonly quoted?: number | null; readonly images?: readonly string[] };
 
-export function createImageRules(folder: string, agents: readonly string[]): ImageRules {
+export function createImageRules(folder: string, agents: readonly string[], limitsOfAgents: LimitsOfAgents = {}): ImageRules {
   const isAccepted = !refusedInPath.test(folder);
   const longestPart = (count: number) => bytesOf(imagesPartOf(Array.from({ length: count }, () => ({ path: `${folder}/${Number.MAX_SAFE_INTEGER}/${"0".repeat(36)}.webp` }))));
 
   return {
     seenBy: isAccepted ? agents : [],
+    limitsOfAgents,
     folderOf: (bot) => (isAccepted ? `${folder}/${bot}` : null),
     viewOf: (agent, session) => {
       if (!agents.includes(agent)) return "agentCannot";
