@@ -113,7 +113,7 @@ test("a new folder has only the new name, and a file that the app didn't write s
   assert.equal(readFileSync(target, "utf8"), oldFile(folder));
 });
 
-const values: Readonly<Record<string, string>> = { "BOT[,BOT...]": "bay,cod", COLUMN: "todo", BOT: "bay", CARD: "ONE-1", V: "1", VERSION: "1", C: "1", CLASS: "mage", COLOR: "red", RUN: "1", PRIORITY: "high", TYPE: "bug", MESSAGE: "1", NOTE: "1", ROOM: "plans", NAME: "bay", RESULT: "done", TIME: "2026-01-31", FOLDER: "/tmp", FILE: "/dev/null" };
+const values: Readonly<Record<string, string>> = { "BOT[,BOT...]": "bay,cod", COLUMN: "todo", BOT: "bay", CARD: "ONE-1", V: "1", VERSION: "1", C: "1", CLASS: "mage", COLOR: "red", RUN: "1", PRIORITY: "high", TYPE: "bug", MESSAGE: "1", NOTE: "1", ROOM: "plans", NAME: "bay", RESULT: "done", TIME: "2026-01-31", FOLDER: "/tmp", FILE: "/etc/hosts" };
 
 // Each option alone in its place, and the first of the ones that exclude each other.
 function filled(line: string): string {
