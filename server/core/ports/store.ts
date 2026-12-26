@@ -59,7 +59,9 @@ export type SavedMessage =
 export type CopyProblem =
   | { readonly kind: "fewerRows"; readonly file: string; readonly table: string }
   | { readonly kind: "dateAfterToday"; readonly file: string }
-  | { readonly kind: "unreadable"; readonly file: string };
+  | { readonly kind: "unreadable"; readonly file: string }
+  // Only this copy stays, because the files of the bots of its day couldn't be deleted.
+  | { readonly kind: "filesNotDeleted"; readonly file: string };
 
 export type DailyCopy = { readonly kind: "alreadyMade" } | { readonly kind: "made"; readonly keptOldCopiesBecause: CopyProblem | null };
 

@@ -6,6 +6,7 @@ import { readMigrations } from "../server/adapters/sqlite/migrations.ts";
 import type { Caller } from "../server/core/ports/board.ts";
 import { runReasons } from "../server/core/ports/runs.ts";
 import { createBoard } from "../server/core/team/board.ts";
+import { reasonOfEndedWait } from "../server/core/team/run-work.ts";
 import { createBotStarts } from "../server/core/team/bot-starts.ts";
 import { reply, started as startedByUser, toTodo } from "./card-world.ts";
 import { complete, interrupted } from "./delivering-world.ts";
@@ -116,6 +117,46 @@ test("taking the permission back cancels a card that waits for others, also afte
   assert.deepEqual(outcome(), ["cancelled", runReasons.startTakenBack, "app"]);
   finish();
   assert.deepEqual([sentTo(maple), line("backlog")], [[], [2]]);
+});
+
+test("a card that its own bot started and that can't go after its wait has a line in the Inbox, until the user moves it or it has a new run", async (context) => {
+  const { create, ask, started, end, team, path } = await place(context, { starters: [maple] });
+  const lines = () => team().waits.endedWaits().map(({ number, reason }) => [number, reason]);
+  const [moved, again, other] = [create(), create(), create({ bot: null })];
+  [moved, again].forEach((card) => {
+    team().waits.change(key(card), other, () => ({ kind: "add" }), 1);
+    started(card, maple);
+    ask(card, { kind: "edit", details: "Do it well" });
+    ask(card, { kind: "approve" });
+  });
+  assert.deepEqual(lines(), []);
+  ask(other, { kind: "move", place: "done", before: null });
+  assert.deepEqual(rowsIn(path, "select state from card_run").flat(), ["cancelled", "cancelled"]);
+  const reason = `${runReasons.startNotAllowed}: the card changed while it waited`;
+  assert.deepEqual(lines(), [[moved, reason], [again, reason]]);
+  ask(moved, { kind: "move", place: "todo", before: null });
+  assert.deepEqual(lines(), [[again, reason]]);
+  end(started(again, maple), "done", "bot");
+  assert.deepEqual(lines(), []);
+});
+
+test("a cancelled wait has a line in the Inbox only when no bot is told", async (context) => {
+  const told = await waiting(context);
+  told.ask(2, { kind: "edit", title: "Another" });
+  told.finish();
+  assert.deepEqual([told.outcome()[0], told.sentTo(biscuit).length, told.team().waits.endedWaits()], ["cancelled", 1, []]);
+
+  const removed = await waiting(context);
+  writeIn(removed.path, `update bot set removing_ms = 1 where id = ${biscuit}`);
+  assert.equal(removed.team().store.removeBot(biscuit, 7), "removed");
+  assert.deepEqual([removed.sentTo(biscuit), removed.team().waits.endedWaits().map(({ reason }) => reason)], [[], [runReasons.startTakenBack]]);
+  assert.equal(reasonOfEndedWait(runReasons.startTakenBack), "startTakenBack");
+
+  const restored = await place(context, { starters: [maple] });
+  const [card, other] = [restored.create(), restored.create({ bot: null })];
+  restored.team().waits.change(key(card), other, () => ({ kind: "add" }), 1);
+  restored.end(restored.started(card, maple), "cancelled", "app", runReasons.restored);
+  assert.deepEqual(restored.team().waits.endedWaits(), []);
 });
 
 test("a wait that ended before the bot of the card received anything isn't a failure", async (context) => {

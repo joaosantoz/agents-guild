@@ -15,6 +15,10 @@ export type FoundText = {
   readonly texts: readonly string[];
 };
 
+export type SearchProject = { readonly id: number; readonly name: string };
+
+export type FoundCard = FoundText & { readonly project: SearchProject };
+
 export type SavedMessage = {
   readonly text: string;
   readonly target: { readonly delivery: number; readonly what: "message" | "answer" } | null;
@@ -45,5 +49,7 @@ export interface SearchStore {
   message(project: number, bot: number, message: number): SavedMessage | null;
   update(milliseconds: number): boolean;
   find(project: number, words: readonly string[], most: number): readonly FoundText[];
+  // Of any project, because each prefix belongs to one. Capitals don't matter.
+  card(prefix: string, number: number): FoundCard | null;
   remake(): void;
 }

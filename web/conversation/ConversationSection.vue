@@ -106,6 +106,8 @@ const question = useTemplateRef("question");
 const { hasNewBelow, isAtEnd, toEnd, toTop, measure, placed } = followEnd(area);
 provideArea(area, { isAtEnd, toEnd, measure });
 const found = ref<string | null>(null);
+// The messages that were open while they waited. They stay open when the conversation has them.
+const openWaits = new Set<number>();
 const foundWaiting = ref<number | null>(null);
 const isMissing = ref(false);
 const { send, refusalOf } = useTeamActions();
@@ -347,7 +349,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
             <div v-if="!conversation.isLoaded || isReadingFolder" class="bones"><p class="hidden" role="status">{{ isReadingFolder ? "Reading the conversations in its folder…" : empty }}</p><span /><span /><span /></div>
             <div v-else-if="isReady" class="blank"><p class="title">{{ row.state === "Stopped" ? `${bot.name} is ready` : "No messages yet" }}</p><p>Say what you want done.</p></div>
             <p v-else-if="empty" class="empty">{{ empty }}</p>
-            <ConversationEntries :bot="bot.id" :bot-name="bot.name" :bots="bots" :lines="lines" :found="found" :can-write="true" :prefixes="prefixes" :labels="labels" @open-card="openCard" @open-quote="openQuote" @open-other="openOther" @reply="reply" />
+            <ConversationEntries :bot="bot.id" :bot-name="bot.name" :bots="bots" :lines="lines" :found="found" :open-waits="openWaits" :can-write="true" :prefixes="prefixes" :labels="labels" @open-card="openCard" @open-quote="openQuote" @open-other="openOther" @reply="reply" />
             <p v-if="conversation.problem" class="problem" role="alert">{{ conversation.problem }}</p>
             <div v-if="isMissing && chosen.saved" class="notice" role="status">
               <p>This message isn't in the part of the conversation that the page read. This is the text that the app saved:</p>
@@ -360,7 +362,7 @@ const openCard = (label: CardLabel) => emit("openCard", label);
           <PermissionBox ref="permission" :bot="bot" :now="now" :last-message-at="lastMessageAt" :is-connected="isConnected" :has-terminal="ownRow !== null" :ask="ask" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
           <QuestionBox ref="question" :bot="bot" :now="now" :is-connected="isConnected" :has-terminal="ownRow !== null" :answered-at="answeredAt" :last-message-at="lastMessageAt" :closing="closing" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" @to-message="(text) => (wantedText = { bot: bot.id, text })" @shown="questionShown" />
           <ModelLine :bot="bot" :model="bot.model" :row="agent" :now="now" :ask="ask" is-only-urgent @ended="afterModel" />
-          <WaitingMessages v-if="queue" :queue="queue" :terminal="rows.find(({ address }) => address === queue?.box?.address) ?? null" :found="foundWaiting" :bots="bots" :prefixes="prefixes" :labels="labels" :waiting="parted.waiting" :bot="bot" :now="noon" :is-connected="isConnected" :is-paused="team.queue.pause !== null" :ask="ask" @open-card="openCard" @open-other="openOther" @open-terminal="(own) => emit('openTerminal', own)" @reveal="showHeld" />
+          <WaitingMessages v-if="queue" :queue="queue" :terminal="rows.find(({ address }) => address === queue?.box?.address) ?? null" :found="foundWaiting" :open-waits="openWaits" :bots="bots" :prefixes="prefixes" :labels="labels" :waiting="parted.waiting" :bot="bot" :now="noon" :is-connected="isConnected" :is-paused="team.queue.pause !== null" :ask="ask" @open-card="openCard" @open-other="openOther" @open-terminal="(own) => emit('openTerminal', own)" @reveal="showHeld" />
         </div>
       </div>
     </div>

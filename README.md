@@ -381,7 +381,7 @@ If a bot moved one of the others to Done, nothing starts until you press `Confir
 
 In a server with a team, the `Search` button opens a popup that searches the bots, rooms, messages, cards and comments of one project. It starts with the project that you see, and a result of another project changes the page to that one. On macOS, `⌘K` opens it too, also from a terminal. On other systems it is `Ctrl+K`, except in a terminal, where the key goes to the program. The shortcut does nothing while another dialog is open.
 
-Accents and capitals don't matter, every word has to be in the text, and the last one can be incomplete. The arrows choose a result, Enter opens it, and Esc goes back to where you were typing, with your text as it was.
+Accents and capitals don't matter, every word has to be in the text, and the last one can be incomplete. The arrows choose a result, Enter opens it, and Esc goes back to where you were typing, with your text as it was. The whole key of a card, such as `WEB-12`, brings that card first, also from another project.
 
 A message opens in its room or conversation, outlined, and a comment opens its card. The page looks for a message in the last ten parts of the last conversation of the bot. If it isn't there, or the file of the conversation is gone, the page says so and shows the text that the app saved.
 
@@ -545,7 +545,7 @@ If your own settings have a rule `ask` for `AskUserQuestion`, Claude Code ignore
 
 While the server runs, it makes one copy of the data of the team a day, in the folder `copies` inside `team.folder`, and keeps the last 7. It also makes one before a new version of the app changes the database, with a name such as `before-12.db`. If the copy of the day fails, the page says so below the list, with the reason and the day of the last good copy. The server tries again every 30 minutes, and the bots go on working.
 
-A copy has the projects, bots, messages, rooms, notes and cards. It doesn't have the files in the folders of the bots or the conversations of Claude Code. All the copies are on the same disk as the data, so keep one somewhere else if you need to survive the loss of that disk.
+A copy has the projects, bots, messages, rooms, notes and cards. It doesn't have the conversations of Claude Code or the files in the folders of the bots, except for [the instructions and the memory](#going-back-to-an-older-memory-of-a-bot) of each one. All the copies are on the same disk as the data, so keep one somewhere else if you need to survive the loss of that disk.
 
 The app never goes back by itself. To do it:
 
@@ -573,6 +573,35 @@ The app never goes back by itself. To do it:
 What was written after the copy isn't in it. The messages that waited are cancelled, because they may have gone out already, and the page lists them so you can send each one again. A card that a bot was working on is cancelled too. No bot can start cards until you give that permission again, and each Check has to be confirmed again. A bot that was on in the copy opens its terminal again. If its old terminal is still open, the page asks you to close that one first.
 
 To undo it, stop the server, move the files `team.db`, `team.db-wal` and `team.db-shm` out of the folder, and move the ones in `before-going-back-...` to their place.
+
+### Going back to an older memory of a bot
+
+After the daily copy of the data, the app copies the `AGENTS.md` and the `MEMORY.md` of each bot, also of one that is off, to a folder such as `copies/bots-2026-01-31`. That folder leaves together with the copy of the data of the same day. In it, each bot has a folder with its number, and `list.json` says the name and the folder of each number. The list also says which files were left out and why: a file that is missing, has more than 1 MB, changed while it was read or is a link to a place outside the folder of the bot.
+
+Only your user can read these copies. A password that somebody wrote in one of the two files by mistake is in them too, so delete it from there as well. They are on the same disk as the folders of the bots and are lost with it.
+
+The app only reads the folders of the bots, so bringing a file back is up to you:
+
+1. Turn the bot off, so that it doesn't write at the same time.
+2. Find its number and its folder in `list.json`.
+3. Run this with your `team.folder`, the copy that you chose and the folder of the bot. The file of now stays beside it with another name:
+
+```sh
+(
+  set -e
+  cd "$HOME/guild-trial/team"
+  copy=copies/bots-2026-01-31/1/MEMORY.md
+  folder="$HOME/guild-trial/maple"
+  test -f "$copy"
+  file="$folder/$(basename "$copy")"
+  if [ -e "$file" ] || [ -L "$file" ]; then mv "$file" "$file.before-$(date +%Y%m%d-%H%M%S)"; fi
+  cp "$copy" "$file"
+)
+```
+
+4. Turn the bot on.
+
+If the folder of the bot was deleted, create it again before step 3.
 
 ## Development
 

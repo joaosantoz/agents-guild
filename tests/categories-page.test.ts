@@ -81,10 +81,12 @@ test("a second change waits for the first, and the next one has the version of t
 });
 
 test("a state that doesn't arrive doesn't lock the page, and the version of the answer is still used", async () => {
-  const { model, sent, answer } = world();
+  const { model, sent, state, answer } = world();
   const first = model.order(1, [2, 1]);
   answer(9);
   assert.equal(await first, true);
+  // It gives the state two seconds to arrive, in short pauses.
+  assert.equal(state.waits.filter((milliseconds) => milliseconds === 50).length, 40);
   void model.rename(1, "Site");
   assert.deepEqual(sent.map(({ body }) => (body as { readonly version: number }).version), [4, 9]);
 });
