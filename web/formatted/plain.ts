@@ -7,6 +7,8 @@ const longestLine = 1000;
 const mostKept = 500;
 const whole: Cut = { before: false, after: false };
 
+export const joined = (text: string): string => text.replaceAll(/\s+/g, " ").trim();
+
 const firstLineOf = (text: string): string => text.split("\n").find((line) => line.trim()) ?? "";
 
 // A table can lose its first lines in the cut, and then it is read as a paragraph.
@@ -38,7 +40,7 @@ function read(text: string, cut: Cut): string {
   const [first] = blocks ?? [];
   const isOnlyCode = first?.kind === "code" && blocks?.every(({ kind }) => kind === "code");
   const words = isOnlyCode ? firstLineOf(first.text) : (blocks?.map((block) => wordsOf(block, isCut)).join(" ") ?? closed);
-  return withoutLonelySigns(words, cut).replaceAll(/\s+/g, " ").trim();
+  return joined(withoutLonelySigns(words, cut));
 }
 
 const kept = new Map<string, string>();
