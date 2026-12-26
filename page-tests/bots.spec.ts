@@ -333,6 +333,8 @@ test("a bot that is stopped or off has its eyes closed at once, also in the midd
   const lines = (picture: ReturnType<typeof inRow>) => picture.locator(".eyes path").evaluateAll((all) => all.map((line) => line.getAttribute("d")?.replace(/^M\S+ \S+?(?=[qh])/, "")));
   const curved = [expect.stringMatching(/^q\S+ [\d.]+ /), expect.stringMatching(/^q\S+ [\d.]+ /)];
   const blinks = (picture: ReturnType<typeof inRow>) => picture.locator(".eyes").evaluate((element) => element.getAnimations().length);
+  // The eyes come with the drawing of the bot, and the reading doesn't wait for them.
+  await expect(inRow(page, "pebble").locator(".eyes path")).toHaveCount(2);
   expect(await lines(inRow(page, "pebble"))).toEqual(curved);
   await expect(inRow(page, "maple").locator(".lid")).toHaveCount(2);
   await expect.poll(() => blinks(inRow(page, "maple"))).toBe(1);
