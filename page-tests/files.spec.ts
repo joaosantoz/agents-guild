@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { deflateSync, crc32 } from "node:zlib";
 import type { Locator, Page, Route } from "@playwright/test";
 import { conversationOf, expect, messagesOf, openRow, test, type Team, writeTo } from "./team.ts";
@@ -85,6 +85,65 @@ test("in a room, the file is in the folder of the bot that wrote the message", a
   }
 });
 
+test("a file of another bot opens from a conversation, with whose folder it is and its whole path", async ({ page, team, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const project = await team.project("website", "WEB");
+  await team.bot(project, "maple");
+  await team.bot(project, "pebble");
+  save(team, "maple", { "docs/own.md": "of maple" });
+  save(team, "pebble", { "docs/plan.txt": "the plan", "docs/map.png": png(300, 200) });
+  const [plan, map] = ["plan.txt", "map.png"].map((name) => realpathSync(`${team.folder}/pebble/docs/${name}`)) as [string, string];
+  team.willAnswer("maple", `In \`${plan}:1\`, docs/own.md and \`${map}\``);
+  const asked: string[] = [];
+  page.on("request", (request) => request.url().includes("/file?") && asked.push(new URL(request.url()).search));
+  await team.open();
+  await writeTo(page, "maple", "Where is it?");
+  await path(page, `${plan}, line 1`).click();
+  const text = textOf(page, plan);
+  await expect(text).toContainText("the plan");
+  await expect(text).toHaveAccessibleDescription("From the folder of pebble");
+  const pane = page.getByRole("complementary", { name: `File ${plan}`, exact: true });
+  await expect(pane).toContainText(`${plan} · 1 line · read at`);
+  await pane.getByRole("button", { name: "Copy path" }).click();
+  await expect(pane.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(plan);
+  // The picture didn't appear by itself, and the page asked for it without the other folders.
+  await expect(page.locator(".smallPicture, .pictureWaits")).toHaveCount(0);
+  await expect.poll(() => asked).toContain(`?path=${encodeURIComponent(map)}`);
+  await path(page, map).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading")).toHaveText(map);
+  await expect(dialog.getByRole("img")).toHaveJSProperty("naturalWidth", 300);
+  await expect(dialog).toHaveAccessibleDescription("From the folder of pebble");
+  await expect(dialog.getByRole("button", { name: "Next" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(path(page, map)).toBeFocused();
+  // A file of the bot itself has no such line, and its whole path is in the title of the folder.
+  await path(page, "docs/own.md").click();
+  await expect(textOf(page, "docs/own.md")).toHaveAccessibleDescription("");
+  await expect(page.locator(".folderOwner")).toHaveCount(0);
+  await expect(page.getByTitle(realpathSync(`${team.folder}/maple/docs/own.md`))).toHaveText("docs");
+});
+
+test("a file of another bot opens from a room, and at 420 px its whole path isn't cut", async ({ page, team }) => {
+  const project = await team.project("website", "WEB");
+  const bots = [await team.bot(project, "maple"), await team.bot(project, "pebble")];
+  const name = `docs/${"long-name-".repeat(12)}.txt`;
+  save(team, "pebble", { [name]: "the plan" });
+  const plan = realpathSync(`${team.folder}/pebble/${name}`);
+  const plans = await team.room(project, "plans", bots);
+  team.willAnswer("maple", `In \`${plan}\``);
+  await team.open();
+  await openRow(page, "plans");
+  await team.writeInRoom(plans, "@maple where?", bots.slice(0, 1));
+  await path(page, plan).click();
+  await expect(textOf(page, plan)).toHaveAccessibleDescription("From the folder of pebble");
+  await page.setViewportSize({ width: 420, height: 800 });
+  const top = page.locator(".fileTop");
+  await expect(top).toContainText(plan);
+  expect(await top.evaluate((one) => [...one.querySelectorAll("*")].every((part) => part.getBoundingClientRect().right <= innerWidth + 1 && part.scrollWidth <= part.clientWidth + 1 || getComputedStyle(part).display === "inline" || part.classList.contains("hidden")))).toBe(true);
+});
+
 test("a picture opens large and whole, never in another tab, and its real size scrolls", async ({ page, team, context }) => {
   await answered(page, team, "This is ![the page](docs/page.png), and `docs/small.png`.", { "docs/page.png": png(3000, 1000), "docs/small.png": png(40, 20) });
   const dialog = page.getByRole("dialog");
@@ -125,7 +184,7 @@ test("a click that can't open says why below the path, moves nothing, and its bu
   const place = await outside.boundingBox();
   await outside.click();
   const note = page.locator(".fileNote");
-  await expect(note.getByRole("alert")).toHaveText("This file isn't in the folder of maple, so it can't be opened here.");
+  await expect(note.getByRole("alert")).toHaveText("This file isn't in the folder of a bot of this project, or in a folder of your configuration.");
   expect(await outside.boundingBox()).toEqual(place);
   await expect(outside).toBeFocused();
   await page.keyboard.press("Tab");

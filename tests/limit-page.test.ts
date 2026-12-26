@@ -84,7 +84,7 @@ const onCard = (own: Partial<OpenDelivery>) => limitedCard(delivery(own), "barna
 const saidInRoom = (changes: Partial<LimitOfDelivery>) => plain(limitCallText({ ...limit(changes), delivery: 7, nextTryAtMilliseconds: at(14, 45) }, "maple", now, null));
 const pause = { sinceMilliseconds: now, because: "user", willGoOut: 1 } as const;
 type Held = { readonly isPaused?: boolean; readonly isOff?: boolean };
-const teamWith = (one: OpenDelivery, { isPaused = false, isOff = false }: Held = {}): TeamView => ({ kind: "ready", id: "team", projects: [], agents: [], categories: [], leftOver: [], failedCopy: null, isGuildClosed: false, restores: [], bots: [isOff ? { ...bot, state: { kind: "off", reason: null } } : bot], queue: queue(one, isPaused ? pause : null) });
+const teamWith = (one: OpenDelivery, { isPaused = false, isOff = false }: Held = {}): TeamView => ({ kind: "ready", id: "team", projects: [], agents: [], categories: [], categoryChanges: [], leftOver: [], failedCopy: null, isGuildClosed: false, restores: [], bots: [isOff ? { ...bot, state: { kind: "off", reason: null } } : bot], queue: queue(one, isPaused ? pause : null) });
 const board = (one: OpenDelivery, held: Held = {}, project = 1) => [...limitedCards(teamWith(one, held), project)];
 const none = (changes: Partial<LimitOfAgent>) => plain(accountNotice({ agent: "claude", sinceMilliseconds: at(12), untilMilliseconds: at(15), nextTryAtMilliseconds: at(14, 45), hasEnded: false, bots: [1], ...changes }, 0, now));
 const waiting = (one: OpenDelivery) => partedBy([], { bot: 1, waiting: 0, deliveries: [one], box: null, stoppedByFailures: null }).waiting.map(({ hasArrived }) => hasArrived);
