@@ -197,8 +197,8 @@ const largeImage = computed(() => sentImages.large.value);
 const openedFile = computed(() => files.text.value);
 const openedPicture = computed(() => files.picture.value);
 const fileNote = computed(() => files.note.value);
-// A box behind an open window can't be seen.
-const noteDialog = computed(() => fileNote.value?.asked.anchor.closest("dialog") ?? null);
+// A box behind an open window can't be seen, and the terminals are beside the page.
+const noteDialog = computed(() => fileNote.value?.asked.anchor.closest("dialog, .terminals") ?? null);
 useOutside(files, (bot) => bots.value.find(({ id }) => id === bot)?.name ?? "this bot");
 
 const openedBot = computed(() => (opened.value?.kind === "bot" ? (bots.value.find(({ id }) => id === opened.value?.id) ?? null) : null));

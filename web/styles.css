@@ -903,6 +903,7 @@ button[aria-pressed="true"] {
 }
 
 .terminal {
+  position: relative;
   container: terminal / inline-size;
   color-scheme: dark;
   min-width: 0;
@@ -947,6 +948,13 @@ button[aria-pressed="true"] {
 /* The library of the terminal gives its own element the class "terminal" too. */
 .screen .terminal {
   display: block;
+}
+
+.terminalMark {
+  position: absolute;
+  height: 2px;
+  background: var(--text);
+  pointer-events: none;
 }
 
 .terminal .xterm-helper-textarea {
@@ -7619,6 +7627,7 @@ button.cap {
 }
 
 .terminals {
+  position: relative;
   flex: 1;
   min-width: 0;
   margin: 0;
