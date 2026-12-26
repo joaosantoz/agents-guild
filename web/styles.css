@@ -7,7 +7,8 @@
 
 /* The build settles these colors where they are declared, so a part with its own color-scheme declares them again. */
 :root,
-.terminal {
+.terminal,
+.atCorner {
   --page: light-dark(#fafafa, #1a1a1c);
   --panel: light-dark(#ffffff, #252528);
   --float: light-dark(#ffffff, #252528);
@@ -7837,6 +7838,7 @@ button.cap {
 }
 
 .terminals {
+  position: relative;
   flex: 1;
   min-width: 0;
   margin: 0;
@@ -7852,6 +7854,27 @@ button.cap {
 
 .grid.of-2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.atCorner {
+  position: absolute;
+  z-index: 1;
+  top: 6px;
+  right: 6px;
+  color-scheme: dark;
+  color: var(--text);
+}
+
+/* As the other buttons of that line, so it covers nothing of the terminal. */
+.atCorner > button.round {
+  width: 28px;
+  min-height: 28px;
+  border-radius: 14px;
+}
+
+/* The terminal at the top right leaves room for the Inbox in its line. */
+.terminals:has(.inboxButton) :is(.of-1 > :nth-child(1), .of-2 > :nth-child(2), .of-4 > :nth-child(2)) header {
+  padding-right: 38px;
 }
 
 .grid.of-4 {
@@ -7984,6 +8007,14 @@ button.cap {
   .grid.of-2 {
     grid-template-rows: repeat(2, minmax(0, 1fr));
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .terminals:has(.inboxButton) .of-2 > :nth-child(1) header {
+    padding-right: 38px;
+  }
+
+  .terminals:has(.inboxButton) .of-2 > :nth-child(2) header {
+    padding-right: 0;
   }
 }
 

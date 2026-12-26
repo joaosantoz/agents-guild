@@ -230,6 +230,8 @@ const shownSide = computed<Side>(() => {
 });
 const isOwnTerminalOpen = computed(() => shownSide.value === "terminal" && terminals.value.some(({ key }) => key === ownTerminal.value?.key));
 const isGridKept = computed(() => shownSide.value === "terminal" || (shownSide.value === "file" && side.value === "terminal" && terminals.value.length > 0));
+// The terminals are in the place of the middle, or over it in a narrow page. Its button of the Inbox is then at their corner.
+const isMiddleCovered = computed(() => shownSide.value === "terminal" && (layout.value > 1 || isNarrow(width.value)));
 const isWithoutMiddle = computed(() => shownSide.value === "terminal" && layout.value > 1);
 const shownConversation = computed(() => (middle.value.kind === "conversation" && !isWithoutMiddle.value ? opened.value : null));
 const isOverNames = ref(false);
@@ -333,6 +335,15 @@ function goTo(next: Middle): void {
 function openPage(page: PageKind): void {
   if (isShown(page)) return goTo({ kind: "conversation" });
   showPage(page);
+}
+
+// The terminals give their place to the Inbox, and come back with the button of the terminal. Their button leaves with them, so the focus goes to the same one of the page.
+const inboxButton = useTemplateRef("inboxButton");
+async function openInboxFromTerminals(): Promise<void> {
+  side.value = null;
+  showPage("inbox");
+  await nextTick();
+  inboxButton.value?.$el.focus();
 }
 
 // A form has no address: it is over the place that opened it.
@@ -840,7 +851,7 @@ onUnmounted(() => {
         <div class="atEnd">
           <button v-if="middle.kind !== 'conversation'" type="button" class="round" :aria-label="openedName === null ? 'Close' : `Close and go back to ${openedName}`" title="Close" @click="goTo({ kind: 'conversation' })"><Icon name="close" /></button>
           <button v-else-if="ownTerminal && !isOwnTerminalOpen && openedBot?.model.change?.kind !== 'changing'" ref="terminalButton" type="button" class="named" :aria-label="`Open the terminal of ${openedName}`" title="Terminal" :disabled="!ownTerminal.isReachable" @click="openTerminal(ownTerminal)"><Icon name="terminal" /><span>Terminal</span></button>
-          <InboxButton v-if="state?.team" :waits="waits" :ended="endedIn(away)" :is-open="isShown('inbox')" @open="openPage('inbox')" />
+          <InboxButton v-if="state?.team && !isMiddleCovered" ref="inboxButton" :waits="waits" :ended="endedIn(away)" :is-open="isShown('inbox')" @open="openPage('inbox')" />
         </div>
       </div>
       <PasteAddress v-if="refusal" :title="pasteTitle(refusal)" :text="pasteText(refusal, origin)" :origin="origin" :is-first="!refusal.hadState" :status-of="statusOfToken" @open="openWithToken" />
@@ -892,7 +903,9 @@ onUnmounted(() => {
       </aside>
     </Transition>
     <FilePane v-if="shownSide === 'file' && openedFile" :key="openedFile.id" :opened="openedFile" :bots="bots" @again="files.readAgain" @close="closeFile" />
-    <TerminalGrid v-if="token !== null && isGridKept" v-show="shownSide === 'terminal'" ref="grid" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" :rows="rows" :other="isWithoutMiddle && !isOwnTerminalOpen ? ownTerminal : null" @close="closeTerminal" @replace="replace" @layout="arrange" @open="openTerminal" />
+    <TerminalGrid v-if="token !== null && isGridKept" v-show="shownSide === 'terminal'" ref="grid" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" :rows="rows" :other="isWithoutMiddle && !isOwnTerminalOpen ? ownTerminal : null" @close="closeTerminal" @replace="replace" @layout="arrange" @open="openTerminal">
+      <InboxButton v-if="state?.team && isMiddleCovered" :waits="waits" :ended="endedIn(away)" :is-open="false" @open="openInboxFromTerminals" />
+    </TerminalGrid>
   </div>
   <CardWindow v-if="known && wantedCard" :team="known" :rooms="rooms" :mark="state?.board ?? null" :wanted="wantedCard" :is-connected="isConnected" :ask="ask" :board-behind="isShown('board') ? project : null" @show-in-board="showOnBoard" @cover="(isOpen) => (isCardOpen = isOpen)" />
   <SpokenItems :inbox="seenInbox ?? null" :team="readyTeam" />
