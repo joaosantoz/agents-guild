@@ -47,10 +47,13 @@ import { isSameTerminal, workingSessions } from "./core/team/rules.ts";
 import { createSaid } from "./core/team/said.ts";
 import { followLimitQuestions, type LimitQuestions } from "./core/team/limit-questions.ts";
 import { createLinks } from "./core/terminals/links.ts";
+import { createPageUse, type PageUse } from "./core/terminals/page-use.ts";
 import { viewsOf } from "./core/terminals/views.ts";
 import { type BotFilesNotice, followBotFiles } from "./core/team/bot-files.ts";
 import { type CopyFollower, followDailyCopy, type CopyNotice } from "./core/team/daily-copy.ts";
 import { commandInstructions } from "./core/team/instructions.ts";
+import { createTurnStops } from "./core/team/turn-stops.ts";
+import { createWorkingTurns, type WorkingTurns } from "./core/team/working-turns.ts";
 import { createLiveTeam, type LiveTeam } from "./core/team/live.ts";
 import { createConversation } from "./core/team/conversation.ts";
 import { createOpenFile, longestPicture } from "./core/team/files.ts";
@@ -58,6 +61,7 @@ import { createImages } from "./core/team/images.ts";
 import { createImageRules, type ImageRules } from "./core/team/images-text.ts";
 import { createRoomMessages } from "./core/team/room-messages.ts";
 import { createRoomLoop, type RoomLoop } from "./core/team/room-loop.ts";
+import { createSendRecords } from "./core/team/send-records.ts";
 import { announcedRooms, createRoomsPage } from "./core/team/rooms-page.ts";
 import { announcedNotes, createNotesPage } from "./core/team/notes-page.ts";
 import { createSearch } from "./core/team/search.ts";
@@ -136,6 +140,7 @@ const longestStop = 10_000;
 type TeamProgram = Programs extends ReadonlyMap<string, infer Program> ? Program : never;
 type Programs = Parameters<typeof createSessions>[0]["programs"];
 type TeamParts = {
+  readonly pageUse: Pick<PageUse, "of">;
   readonly setup: ReadConfiguration["setup"];
   readonly folder: string;
   readonly team: OpenTeam;
@@ -156,7 +161,7 @@ type TeamParts = {
   readonly keepUsage: (bot: number) => Promise<void>;
 };
 export type Development = { readonly token: string; readonly onListening: (port: number) => void };
-type RunningTeam = { readonly botFolders: BotFolders; readonly createFromSetup: ReturnType<typeof createSetupCreation>; readonly images: ImageRules; readonly permissions: Permissions; readonly questions: Questions; readonly limitQuestions: LimitQuestions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
+type RunningTeam = { readonly botFolders: BotFolders; readonly workingTurns: WorkingTurns; readonly createFromSetup: ReturnType<typeof createSetupCreation>; readonly images: ImageRules; readonly permissions: Permissions; readonly questions: Questions; readonly limitQuestions: LimitQuestions; readonly wake: Wake; readonly rooms: RoomLoop; readonly live: LiveTeam; readonly models: ModelChanges; readonly background: BackgroundFollower; readonly enterProof: EnterProof; readonly delivering: Delivering; readonly queue: TeamQueue; readonly laterTexts: LaterTexts; readonly results: Follower; readonly checkRuns: CheckRuns; readonly reminders: Follower; readonly followLongWaits: () => LongWaits };
 
 const teamKind = "claude";
 const antigravityKinds = ["antigravity", "agy"];
@@ -266,7 +271,7 @@ function usageSourcesOf(configured: readonly ConfiguredAgent[]): Parameters<type
   return new Map(configured.filter(({ kind }) => kind === teamKind).map(({ entry }) => [entry, source]));
 }
 
-function createTeam({ folder, setup, team, teamCommand, permissionReaders, answers, checkRunner, checkWorktrees, terminals, agents, programs, menus, live, messages, isConnected, onChange: tellPage, onImagesDeleted, keepUsage }: TeamParts): RunningTeam {
+function createTeam({ folder, setup, team, teamCommand, permissionReaders, answers, checkRunner, checkWorktrees, terminals, agents, programs, menus, live, messages, pageUse, isConnected, onChange: tellPage, onImagesDeleted, keepUsage }: TeamParts): RunningTeam {
   const folders = createFolders();
   const said = createSaid({ store: team.said, sentWith: team.queue.sentWith, imagesOf: team.queue.imagesOf });
   const background = followBackground({ store: team.background, programs, said, working: () => workingSessions(live(), team.id), now: Date.now, after, onChange: tellPage, onRest: (bot) => {
@@ -296,8 +301,10 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
   const sight = { team: team.id, live: sessions, programs, boxOf: messages.boxOf, isAtRest: background.isAtRest, rooms: rooms.sight, awakeSince: wake.since };
   const delivering: Delivering = createDelivering({
     ...sight,
+    records: createSendRecords({ store: team.sendRecords, pageUse: pageUse.of, boxOf: messages.boxOf, now: Date.now, onError: (error) => writeLog(`The record of a send without proof wasn't saved: ${problemOf(error)}`) }),
     folders,
     lookForRest: background.lookForRest,
+    stopAskedFor: team.turnStops.lastOf,
     live: sessions,
     sessions: team.sessions,
     queue: team.queue,
@@ -339,7 +346,10 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
     onChange: tellPage,
     onError: (error) => writeLog(`A request for a permission wasn't read: ${codeOf(error) ?? "unknown error"}`),
   });
+  const workingTurns = createWorkingTurns(live, Date.now);
+  const turnStops = createTurnStops({ sessions: team.sessions, store: team.turnStops, programs, terminals: live, turns: workingTurns, background, permissions, questions, press: messages.stopTurn, now: Date.now, after });
   return {
+    workingTurns,
     botFolders: createBotFolders({ store: team.botFolders, sessions: team.sessions, live: sessions, programs, terminals, agents, oldTeams: team.oldTeams, folders, runner: checkRunner, keepUsage, onChange }),
     createFromSetup: (choice) => createFromSetup(choice).finally(onChange),
     images,
@@ -352,7 +362,7 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
     background,
     models,
     enterProof: createEnterProof({ sessions: team.sessions, background, now: Date.now, after }),
-    live: createLiveTeam({ background, images, said, models, permissions, questions, store: team.store, sessionStore: team.sessions, sessions, command: commandFileOf(folder), create, terminals: live, onChange, onBot: delivering.look, now: Date.now, after }), delivering, queue,
+    live: createLiveTeam({ background, images, turnStops, said, models, permissions, questions, store: team.store, sessionStore: team.sessions, sessions, command: commandFileOf(folder), create, terminals: live, onChange, onBot: delivering.look, now: Date.now, after }), delivering, queue,
     laterTexts: followLaterTexts({ store: team.laterTexts, sessions: team.sessions, programs, background, terminals: live, isConnected, now: Date.now, after, onSettled: queue.changed, onError: (bot, error) => writeLog(`The later texts of the bot ${bot} weren't read: ${problemOf(error)}`) }),
     results: followResults({ store: team.board, team: teamCommand, sessions: team.sessions, programs, background, terminals: live, isConnected, now: Date.now, after, onSettled: () => {
       queue.changed();
@@ -411,7 +421,8 @@ async function start(path: string, development: Development | null): Promise<voi
     menus.typed(session, keys);
     runningTeam?.queue.typed(session);
   };
-  const attached = createTerminalSockets(viewsOf(terminals, typed, links));
+  const pageUse = createPageUse(Date.now);
+  const attached = createTerminalSockets(viewsOf(terminals, typed, links, pageUse));
   const { repositories } = configuration;
   const tasks = createTasks({
     repositories,
@@ -439,7 +450,7 @@ async function start(path: string, development: Development | null): Promise<voi
   const files = createFiles();
   const images = team && createImages({ store: team.images, files: createImageFiles({ folder: team.imagesFolder, ofBots: team.botImagesFolder, files, longest: longestPicture }), now: Date.now, onError: (error) => writeLog(`An image of a message had a problem: ${codeOf(error) ?? "unknown error"}`) });
   await images?.start();
-  const runningTeam = configuration.team && team && checkWorktrees && createTeam({ setup: read.setup, keepUsage: async (bot) => usageReader?.keepFilesOf(bot), onImagesDeleted: () => void images?.clean(), permissionReaders: permissionReadersOf(configured, hook), answers, checkRunner, checkWorktrees, folder: configuration.team.folder, team, teamCommand, terminals, agents, programs, menus, live: shownTerminals, messages, isConnected: () => isConnected(), onChange: source.changed });
+  const runningTeam = configuration.team && team && checkWorktrees && createTeam({ setup: read.setup, keepUsage: async (bot) => usageReader?.keepFilesOf(bot), onImagesDeleted: () => void images?.clean(), permissionReaders: permissionReadersOf(configured, hook), answers, checkRunner, checkWorktrees, folder: configuration.team.folder, team, teamCommand, terminals, agents, programs, menus, live: shownTerminals, messages, pageUse, isConnected: () => isConnected(), onChange: source.changed });
   const startQuestionsFollower = team && followStartQuestions({ startQuestions, sessions: team.sessions, programs, terminals, listed: () => listedTerminals(), after, onChange: source.changed, onError: (bot, error) => writeLog(`The screen of the bot ${bot} couldn't be read: ${problemOf(error)}`) });
   const awake = team && runningTeam && configuration.team && keepAwakeOf(configuration.team.keepsAwake, () => needsAwake(workOf(team, runningTeam), Date.now()), source.changed);
   const restores = team && runningTeam && createTeamRestores({ store: team.restores, onChange: runningTeam.queue.changed, now: Date.now });
@@ -530,7 +541,7 @@ async function start(path: string, development: Development | null): Promise<voi
 
       ...(notesPage ? noteRoutes(notesPage) : []),
 
-      ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, programs })), sentStatesRoute(team.queue.sentStates), fileRoute(createOpenFile({ store: team.store, files, openFolders: read.openFolders, foldersOfApp }))] : []),
+      ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, turnStops: team.turnStops, programs })), sentStatesRoute(team.queue.sentStates), fileRoute(createOpenFile({ store: team.store, files, openFolders: read.openFolders, foldersOfApp }))] : []),
 
       ...(images ? imageRoutes(images) : []),
 
@@ -548,6 +559,7 @@ async function start(path: string, development: Development | null): Promise<voi
   });
   const terminalsChanged = () => {
     messages.terminalsChanged();
+    runningTeam?.workingTurns.changed();
     runningTeam?.background.terminalsChanged();
     runningTeam?.permissions.terminalsChanged();
     runningTeam?.questions.terminalsChanged();

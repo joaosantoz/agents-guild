@@ -283,7 +283,7 @@ function remove(): void {
     <ol class="history">
       <li v-for="change in card.history" :id="changeAnchor(change.source, change.id)" :key="changeAnchor(change.source, change.id)" tabindex="-1">
         <StillPicture v-if="botOf(change) !== null" :bot="botOf(change) ?? 0" :size="20" />
-        <p>{{ changeText(change, nameIn) }} <span class="details">{{ change.startedBy === undefined ? "" : "· " }}{{ stampText(change.createdAtMilliseconds) }}</span></p>
+        <p>{{ changeText(change, nameIn) }} <span class="details">{{ change.startedBy === undefined ? "" : "· " }}{{ stampText(change.createdAtMilliseconds, Date.now()) }}</span></p>
         <p v-if="change.field === 'comment'" class="text"><MentionText :text="change.value ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></p>
         <p v-if="reasonOf(change)" class="text">{{ reasonOf(change)?.isOfBot ? "" : "Reason: " }}<MentionText :text="reasonOf(change)?.text ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" /></p>
       </li>

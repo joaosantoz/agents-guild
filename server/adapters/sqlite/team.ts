@@ -56,10 +56,14 @@ import { createWorkStore } from "./works.ts";
 import type { WorkStore } from "../../core/ports/works.ts";
 import { createSearchStore } from "./search.ts";
 import { createUsageStore } from "./usage.ts";
+import type { SendRecordStore } from "../../core/ports/send-records.ts";
+import { createSendRecordStore } from "./send-records.ts";
 import { createSessionStore } from "./sessions.ts";
 import { cancelModelChanges, createModelStore } from "./models.ts";
 import { createStore } from "./store.ts";
 import { createQuestionAnswerStore } from "./question-answers.ts";
+import { createTurnStopStore } from "./turn-stops.ts";
+import type { TurnStopStore } from "../../core/ports/turn-stops.ts";
 import type { QuestionAnswerStore } from "../../core/ports/question-answers.ts";
 import { createTeamImport } from "./team-import.ts";
 import type { TeamImport } from "../../core/ports/team-import.ts";
@@ -88,9 +92,11 @@ export type OpenTeam = {
   readonly roomsPage: RoomsPageStore;
   readonly roomTurns: RoomTurnsStore;
   readonly laterTexts: LaterTextStore;
+  readonly sendRecords: SendRecordStore;
   readonly oldTeams: readonly OldTeam[];
   readonly restores: RestoreStore;
   readonly notes: NoteStore;
+  readonly turnStops: TurnStopStore;
   readonly botCopies: BotCopies;
   readonly inbox: InboxStore;
   readonly images: ImageStore;
@@ -250,6 +256,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       background: createBackgroundStore(database),
       said: createSaidStore(database),
       questionAnswers: createQuestionAnswerStore(database),
+      turnStops: createTurnStopStore(database),
       queue: { ...deliveries.queue, giveUpLostStarts: board.giveUpLostStarts },
       board,
       boardPage: createBoardPageStore(database),
@@ -260,6 +267,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
       roomsPage: createRoomsPageStore(database, rules.later.most),
       roomTurns: deliveries.roomTurns,
       laterTexts: deliveries.laterTexts,
+      sendRecords: createSendRecordStore(database),
       oldTeams: oldTeamsOf(database),
       restores: createRestoreStore(database, deliveries.rooms),
       notes: createNoteStore(database),

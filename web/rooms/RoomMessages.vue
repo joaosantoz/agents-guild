@@ -5,7 +5,7 @@ import MentionText from "../board/MentionText.vue";
 import FormattedText from "../formatted/FormattedText.vue";
 import MessageImages from "../images/MessageImages.vue";
 import StillPicture from "../list/StillPicture.vue";
-import { hourText, stampText } from "../list/time.ts";
+import { hourText, longText } from "../list/time.ts";
 import QuotedMessage from "../QuotedMessage.vue";
 import type { LeftWork } from "./left-work.ts";
 import LeftWorkLine from "./LeftWorkLine.vue";
@@ -36,7 +36,7 @@ const hasWords = ({ text, quote }: RoomMessageView): boolean => text !== "" || q
           <LeftWorkLine v-if="leftWork.has(message.id)" :left="leftWork.get(message.id)!" @open="(bot) => emit('openConversation', bot)" />
         </div>
         <p class="hour">
-          <time :datetime="new Date(message.atMilliseconds).toISOString()" :title="stampText(message.atMilliseconds)">{{ hourText(message.atMilliseconds) }}</time>
+          <time :datetime="new Date(message.atMilliseconds).toISOString()" :title="longText(message.atMilliseconds)">{{ hourText(message.atMilliseconds) }}</time>
           <button type="button" class="link" :aria-label="`Reply to ${name}`" @click="emit('reply', message)">Reply</button>
           <button v-if="threads && !message.thread" type="button" class="link" :data-thread="message.id" :aria-label="`Reply to ${name} in a thread`" @click="emit('openThread', message.id)">Reply in thread</button>
         </p>

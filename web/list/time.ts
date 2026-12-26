@@ -7,9 +7,6 @@ export const hourText = (milliseconds: number): string => new Date(milliseconds)
 // The date and the hour of a moment of any day.
 export const longText = (milliseconds: number): string => `${new Date(milliseconds).toLocaleDateString("en", { dateStyle: "medium" })}, ${hourText(milliseconds)}`;
 
-// The same, with the date as the browser of the reader writes it.
-export const stampText = (milliseconds: number): string => `${new Date(milliseconds).toLocaleDateString()}, ${hourText(milliseconds)}`;
-
 // The days are counted from midnight to midnight, and a day of 23 or 25 hours is still one day.
 export function dayText(milliseconds: number, now: number): string {
   const days = Math.round((midnight(now) - midnight(milliseconds)) / 86_400_000);
@@ -30,5 +27,10 @@ const dateText = (milliseconds: number): string => new Date(milliseconds).toLoca
 
 // For a moment that can be of another day, also one that comes. It never goes over two lines.
 export const momentText = (milliseconds: number, now: number): string => unbroken(midnight(milliseconds) === midnight(now) ? hourText(milliseconds) : `${dateText(milliseconds)}, ${hourText(milliseconds)}`);
+
+// The same moment in a list that can be of any year.
+export function stampText(milliseconds: number, now: number): string {
+  return new Date(milliseconds).getFullYear() === new Date(now).getFullYear() ? momentText(milliseconds, now) : unbroken(longText(milliseconds));
+}
 
 export const atText = (milliseconds: number, now: number): string => unbroken(midnight(milliseconds) === midnight(now) ? `at ${hourText(milliseconds)}` : `at ${hourText(milliseconds)} on ${dateText(milliseconds)}`);

@@ -7,7 +7,7 @@ import { newsIn, turnAfter } from "../server/adapters/claude/steps.ts";
 import { readMigrations } from "../server/adapters/sqlite/migrations.ts";
 import { openTeam } from "../server/adapters/sqlite/team.ts";
 import type { TurnRead } from "../server/core/ports/background.ts";
-import { inOneLine } from "../server/core/ports/one-line.ts";
+import { inLines, inOneLine } from "../server/core/ports/one-line.ts";
 import type { Terminal } from "../server/core/ports/terminals.ts";
 import { followBackground } from "../server/core/team/background.ts";
 import { turnOfBot } from "../server/core/team/bot-turn.ts";
@@ -107,6 +107,11 @@ test("the last message is one line without control or direction characters, cut 
   assert.equal([...inOneLine(family.repeat(100))].length, 200);
   assert.equal(inOneLine(`${"a".repeat(10)}\ud800`), `${"a".repeat(10)}\ufffd`);
   assert.equal(inOneLine(" \n\u202e "), "");
+});
+
+test("the text for the page keeps one break for several, with the same limit and without the same characters", () => {
+  assert.equal(inLines("\n ## Done\r\n\r\n \n- a\t b\u001b[31m\u202e\n"), "## Done\n- a b [31m");
+  assert.equal(inLines("a\n".repeat(300)), "a\n".repeat(100).trimEnd());
 });
 
 test("the news of the lines are the last text of the bot, what came after it, and an answer that ended well", () => {
