@@ -393,6 +393,8 @@ test("a bot that knows the first message of a thread isn't told to open its imag
   assert.deepEqual([last.includes(pathOf(2, other)), last.includes(pathOf(2))], [true, false], "a new image goes");
 });
 
+const noFiles = { files: 0, bytes: 0, onlyHere: 0 };
+
 test("removing a bot deletes the images that only its conversation shows, and removing a room the ones of its threads too", async (context) => {
   const { opened, images, write, writeInRoom, rooms, claim, end, pathOf } = await team(context);
   const [ofThread, ofMaple, unsent] = [uuid(3), uuid(4), uuid(5)];
@@ -408,10 +410,10 @@ test("removing a bot deletes the images that only its conversation shows, and re
   write([ofMaple]);
   writeInRoom("look", [other], []);
   assert.equal(rooms.saveInThread({ first: 4, text: "@biscuit look", request: uuid(60), expected: [2], images: [ofThread], seenBy }, 20).kind, "saved");
-  assert.deepEqual(images.spaceOf({ bot: 1 }), { images: 3, bytes: 3 * bytes, onlyHere: 1 });
-  assert.deepEqual(images.spaceOf({ bot: 2 }), { images: 1, bytes, onlyHere: 0 }, "an image in a room isn't of the bot that it called");
-  assert.deepEqual(images.spaceOf({ room: 1 }), { images: 2, bytes: 2 * bytes, onlyHere: 1 });
-  assert.deepEqual([images.spaceOf({ bot: 3 }), images.spaceOf({ room: 9 })], [{ images: 0, bytes: 0, onlyHere: 0 }, { images: 0, bytes: 0, onlyHere: 0 }]);
+  assert.deepEqual(images.spaceOf({ bot: 1 }), { images: 3, bytes: 3 * bytes, onlyHere: 1, files: noFiles });
+  assert.deepEqual(images.spaceOf({ bot: 2 }), { images: 1, bytes, onlyHere: 0, files: noFiles }, "an image in a room isn't of the bot that it called");
+  assert.deepEqual(images.spaceOf({ room: 1 }), { images: 2, bytes: 2 * bytes, onlyHere: 1, files: noFiles });
+  assert.deepEqual([images.spaceOf({ bot: 3 }), images.spaceOf({ room: 9 })], [{ images: 0, bytes: 0, onlyHere: 0, files: noFiles }, { images: 0, bytes: 0, onlyHere: 0, files: noFiles }]);
 
   claim("a");
   assert.equal(opened.store.removeBot(1, 50), "sending");
@@ -420,7 +422,7 @@ test("removing a bot deletes the images that only its conversation shows, and re
   assert.ok(existsSync(pathOf(1)));
   assert.equal(opened.store.removeBot(1, 50), "removed");
   assert.deepEqual(await left(), [stays, stays, stays, isGone, stays]);
-  assert.deepEqual(images.spaceOf({ bot: 2 }), { images: 1, bytes, onlyHere: 1 });
+  assert.deepEqual(images.spaceOf({ bot: 2 }), { images: 1, bytes, onlyHere: 1, files: noFiles });
   assert.equal(rooms.removeRoom(1, 60), "removed");
   assert.deepEqual(await left(), [stays, isGone, isGone, isGone, stays]);
   assert.equal(opened.store.removeBot(2, 70), "removed");

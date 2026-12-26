@@ -423,3 +423,27 @@ test("the command says why the agent gave no list, and changes nothing", async (
   for (const answer of answers) assert.match(answer?.kind === "refused" ? answer.reason : "", /didn't give its list of models\. Nothing was changed\. The agent said: Please log in$/);
   assert.deepEqual(place.states(), []);
 });
+
+test("the permission of the author keeps its change waiting, and no other permission or bot does", async (context) => {
+  const place = await changing(context);
+  place.team().board.setModelChanger(cedar, true, 1);
+  place.team().board.setOrganizer(bay, true, 1);
+  place.status("working");
+  place.byBot();
+  place.team().board.setModelChanger(bay, false, 2);
+  assert.deepEqual(place.states(), [[bay, "cancelled"]]);
+});
+
+test("a model that another bot uses doesn't cancel the change", async (context) => {
+  const place = await changing(context);
+  place.write("update session set used_model = 'another', used_effort = 'low' where id = 103");
+  place.byBot();
+  await place.done();
+  assert.deepEqual(place.states(), [[bay, "done"]]);
+});
+
+test("a choice of the user for another bot doesn't hold the change of this one", async (context) => {
+  const place = await changing(context);
+  place.write("insert into model_change (bot, request, model, effort, accepts, asked_ms, step_ms, state, ended_ms) values (3, '00000000-0000-4000-8000-000000000001', 'x', 'low', 'wait', 1, 1, 'done', 2)");
+  assert.equal(place.byBot().kind, "saved");
+});

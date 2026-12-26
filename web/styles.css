@@ -2867,6 +2867,22 @@ dialog.opened {
   margin: 0 8px 8px;
 }
 
+.board .column > .lookingInDone:not(:empty) {
+  margin: 0 8px 8px;
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+.board .column > .lookingInDone:empty {
+  margin: 0;
+}
+
+.board .column > .problem {
+  margin: 8px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
 .board .column > .link {
   margin: 10px 8px 6px;
   font-size: 13px;
