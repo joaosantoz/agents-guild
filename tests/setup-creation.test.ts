@@ -25,7 +25,7 @@ import { rowsIn, withDatabase, writeIn } from "./team-folders.ts";
 const bot = (name: string, changes: object = {}) => ({ project: "one", name, category: null, description: "", agent: "claude", folder: `~/${name}`, model: null, class: null, color: null, ...changes });
 const one = { name: "one", cardPrefix: "ONE", categories: [] as readonly string[] };
 const two = { name: "two", cardPrefix: "TWO", categories: ["Builders", "Helpers"] };
-const conversations = { exists: () => assert.fail(), find: () => assert.fail(), read: () => assert.fail(), readPage: () => assert.fail() };
+const conversations = { exists: () => assert.fail(), find: () => assert.fail(), read: () => assert.fail(), readPage: () => assert.fail(), positionOf: () => assert.fail() };
 const models = { options: [{ model: "large", efforts: ["high"], defaultEffort: null }], ask: () => assert.fail("no model is asked") };
 const programs: ReadonlyMap<string, TeamProgram> = new Map([["claude", { agent: createClaude(["claude"]), conversations, models }]]);
 

@@ -226,6 +226,12 @@ export type SentStretch = { readonly since: { readonly atMilliseconds: number } 
 
 export type UserMessage = NewImages & { readonly request?: string; readonly project: number; readonly to: readonly number[]; readonly text: string; readonly quoted?: number | null };
 
+// A message that this bot received, its answer, or one that the bot sent.
+export type Target = { readonly delivery: number; readonly what: "message" | "answer" } | { readonly message: number };
+
+// What the database knows about where a text is in a conversation. What a bot sent has no mark.
+export type SavedPlace = { readonly atMilliseconds: number; readonly mark: string | null; readonly answer: SavedAnswer | null };
+
 export type SavedAnswer = { readonly message: number; readonly text: string; readonly sentAtMilliseconds: number; readonly savedAtMilliseconds: number };
 
 export type Listed = {
@@ -260,6 +266,9 @@ export interface QueueStore {
   // Of these messages, the ones that this bot sent outside the rooms.
   sentStates(bot: number, messages: readonly number[]): readonly Pick<SentByBot, "message" | "to">[];
   lastMessage(): number;
+  // The last one that this bot wrote before a time, or 0.
+  lastMessageBefore(bot: number, atMilliseconds: number): number;
+  placeOf(bot: number, target: Target): SavedPlace | null;
   answersOf(bot: number, between: { readonly from: number; readonly to: number }): readonly SavedAnswer[];
   quotesOf(messages: readonly number[]): ReadonlyMap<number, ShownQuote>;
   imagesOf(messages: readonly number[]): ReadonlyMap<number, readonly ShownImage[]>;

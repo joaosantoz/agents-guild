@@ -6,6 +6,7 @@ const step = 1024 * 1024;
 const longLine = step / 16;
 const pageStep = step / 4;
 const proofLength = 4096;
+const searchStep = step / 16;
 
 // A long line with this content isn't read, unless it has the other one, which has only ASCII.
 export type Useless = { readonly content: string; readonly unless?: RegExp };
@@ -138,16 +139,63 @@ async function pointAt(file: FileHandle, offset: number): Promise<Point> {
   return { offset, proof: createHash("sha256").update(await bytesAt(file, offset - length, length)).digest("base64url").slice(0, 16) };
 }
 
-export function endOfLines(path: string): Promise<Point> {
-  return withFile(path, async (file, size) => {
-    let end = size;
-    while (end > 0) {
-      const length = Math.min(pageStep, end);
-      const found = (await bytesAt(file, end - length, length)).lastIndexOf(lineBreak);
-      if (found !== -1) return pointAt(file, end - length + found + 1);
-      end -= length;
+async function endOf(file: FileHandle, size: number): Promise<Point> {
+  let end = size;
+  while (end > 0) {
+    const length = Math.min(pageStep, end);
+    const found = (await bytesAt(file, end - length, length)).lastIndexOf(lineBreak);
+    if (found !== -1) return pointAt(file, end - length + found + 1);
+    end -= length;
+  }
+  return pointAt(file, 0);
+}
+
+export const endOfLines = (path: string): Promise<Point> => withFile(path, endOf);
+
+export const pointOf = (path: string, offset: number): Promise<Point> => withFile(path, (file) => pointAt(file, offset));
+
+// The lines that begin after an offset and end before a limit, without the long ones, which are never whole in the memory.
+async function* shortLines(file: FileHandle, after: number, limit: number): AsyncGenerator<Line> {
+  let read = Math.max(after, 0);
+  let start = read;
+  let kept: Buffer = Buffer.alloc(0);
+  let isLong = false;
+  while (read < limit) {
+    const bytes = await bytesAt(file, read, Math.min(searchStep, limit - read));
+    if (bytes.length === 0) return;
+    let from = 0;
+    for (let end = bytes.indexOf(lineBreak); end !== -1; end = bytes.indexOf(lineBreak, from)) {
+      if (!isLong && start > after) yield { text: Buffer.concat([kept, bytes.subarray(from, end)]).toString("utf8"), start };
+      kept = Buffer.alloc(0);
+      isLong = false;
+      from = end + 1;
+      start = read + from;
     }
-    return pointAt(file, 0);
+    isLong ||= kept.length + bytes.length - from > pageStep;
+    kept = isLong ? Buffer.alloc(0) : Buffer.concat([kept, bytes.subarray(from)]);
+    read += bytes.length;
+  }
+}
+
+// It looks at the middle of what is left, up to a small stretch, so it reads little of a large file. A line without a time says nothing, and the next one is asked.
+export function pointOfTime(path: string, atMilliseconds: number, timeOf: (text: string) => number | null): Promise<Point> {
+  return withFile(path, async (file, size) => {
+    let low = 0;
+    let high = size;
+    while (high - low > searchStep) {
+      const middle = Math.floor((low + high) / 2);
+      let earlier: number | null = null;
+      for await (const { text, start } of shortLines(file, middle - 1, high)) {
+        const time = timeOf(text);
+        if (time === null) continue;
+        earlier = time < atMilliseconds ? start : null;
+        break;
+      }
+      if (earlier === null) high = middle;
+      low = earlier ?? low;
+    }
+    for await (const { text, start } of shortLines(file, low - 1, size)) if ((timeOf(text) ?? -1) >= atMilliseconds) return pointAt(file, start);
+    return endOf(file, size);
   });
 }
 
