@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { addressOf, shortened } from "../web/formatted/address.ts";
-import { type Block, oneLine, readFormatted } from "../web/formatted/blocks.ts";
+import { type Block, readFormatted } from "../web/formatted/blocks.ts";
+import { lastLine, oneLine } from "../web/formatted/plain.ts";
 import { type Part, partsOf } from "../web/formatted/inline.ts";
 import { growsWithItsText } from "./reading-time.ts";
 
@@ -140,9 +141,22 @@ test("the time to read signs that repeat grows with the text, and not with its s
 });
 
 test("the row of a conversation has every word in one line, without the signs that were understood", () => {
-  assert.equal(oneLine("## Done\n\n- **a** and `b`\n- [c](https://d.com)\n\n```sh\nnpm test\n```"), "Done a and b c sh npm test");
+  assert.equal(oneLine("## Done\n\n- **a** and `b`\n- [c](https://d.com)\n\n```sh\nnpm test\n```"), "Done a and b c npm test");
   assert.equal(oneLine("The end is cut: ```sh npm run"), "The end is cut: npm run");
   assert.equal(oneLine("**not closed\nmore"), "**not closed more");
+});
+
+test("the plain text leaves out a table, a language and what only a cut left without its pair", () => {
+  assert.equal(oneLine("Sold:\n\n| Plant | Pots |\n|---|---|\n| Fern | **2** |"), "Sold: Plant Pots Fern 2");
+  assert.equal(oneLine("```sh\n\nnpm test\nnpm start\n```"), "npm test");
+  for (const text of ["2 * 3 = 6", "snake_case and #12", "a ** b", "[ ] of the list"]) for (const end of [false, true]) assert.equal(oneLine(text, { before: end, after: end }), text);
+  const cut = { before: true, after: true };
+  assert.equal(oneLine("fern** is `green` and **the pot", cut), "fern is green and the pot");
+  assert.equal(oneLine("list](https://a.b/c) and [the pot](https://a.b", cut), "list and the pot");
+  assert.equal(oneLine("| Fern | 2 |\n| Rose | 3 |\n| Ti", cut), "Fern 2 Rose 3 | Ti");
+  assert.equal(oneLine("| Fern | 2 |\n|---|---|\n| Rose | 3 |", cut), "Fern 2 Rose 3");
+  assert.equal(oneLine("Use **kwargs"), "Use **kwargs");
+  assert.equal(lastLine(`${"fern ".repeat(38)}**pot`), `${"fern ".repeat(38)}pot`);
 });
 
 test("no part of the page writes HTML from a text", () => {

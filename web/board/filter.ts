@@ -16,12 +16,15 @@ export function withPresentEpic(filter: Filter, epics: readonly EpicView[]): Fil
   return filter.epic === "any" || isPresent ? filter : { ...filter, epic: "any" };
 }
 
+// Without accents, as in the search.
+const folded = (text: string): string => text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLowerCase();
+
 export function filtered(lines: readonly CardLineView[], { text, bot, priority, epic }: Filter, prefix: string): readonly CardLineView[] {
-  const wanted = text.trim().toLowerCase();
+  const wanted = folded(text.trim());
   const wantedBot = bot === "none" ? null : bot;
   const wantedEpic = epic === "none" ? null : epic;
   return lines.filter(
-    (line) => `${prefix}-${line.number} ${line.title}`.toLowerCase().includes(wanted) && (bot === "any" || line.bot === wantedBot) && (priority === "any" || line.priority === priority) && (epic === "any" || line.epic === wantedEpic),
+    (line) => folded(`${prefix}-${line.number} ${line.title}`).includes(wanted) && (bot === "any" || line.bot === wantedBot) && (priority === "any" || line.priority === priority) && (epic === "any" || line.epic === wantedEpic),
   );
 }
 
