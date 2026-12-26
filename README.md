@@ -789,6 +789,44 @@ One test with Claude Code needs the sandbox of macOS and is left out on GitHub. 
 
 The tests with the real Antigravity don't run on GitHub. They need macOS, `hc` and `agy`, and use a made-up service, without your account: `node --test --test-name-pattern='^real Antigravity' tests/antigravity-server.test.ts`.
 
+### Reading the checks of GitHub
+
+`npm run checks` waits for the checks of your last commit and prints only what failed. It needs [`gh`](https://cli.github.com) with a login. For another commit, name it: `npm run checks -- COMMIT`.
+
+```text
+failed: 2 of 13 jobs, commit df4c90bb
+
+tests/imports.test.ts:39:1 › the code follows the arrows of the architecture
+   AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+   + actual - expected
+
+   + [
+   +   "server/core/team/opened-step.ts: core can't import node:path"
+   + ]
+   - []
+   at tests/imports.test.ts:42:10
+   in Node 24.24.0, part 2/4; Node 26.15.1, part 2/4
+
+Whole log: https://github.com/joaosantoz/agents-guild/actions/runs/51986179186
+```
+
+It reads the failures of the tests, the page tests, the types and the lint. For a job that failed in another way, it prints the end of its log. A long answer is cut, and says how much was left out.
+
+Only the check `all` of that commit decides, so you can start the command right after a push. The exit code says how it ended:
+
+| Code | Answer |
+| --- | --- |
+| 0 | `passed` |
+| 1 | `failed` |
+| 2 | `error`: the command was written wrong, or `gh` is missing or has no login |
+| 3 | `not known`: the checks didn't start in 15 minutes or didn't end in about an hour, or GitHub didn't answer for 5 minutes |
+| 4 | `cancelled` |
+| 5 | `replaced`: the pull request has a newer push |
+| 6 | `conflict`: the pull request conflicts with its base, and GitHub doesn't start the checks |
+| 7 | `not on GitHub`: the commit wasn't pushed |
+
+It only reads GitHub, and never starts a job again. The times of all the tests of the page are in `results.json`, beside the traces that GitHub keeps for 7 days when one of them fails.
+
 ### Proving a test on GitHub
 
 `npm run proof` breaks rules of the code and repeats tests on GitHub, so your computer doesn't have to. It needs [`gh`](https://cli.github.com) with a login that can write in the repository, and a branch whose commits were pushed.

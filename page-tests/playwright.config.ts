@@ -12,6 +12,7 @@ export default defineConfig({
   workers: 4,
   timeout: 40_000,
   expect: { timeout: 15_000 },
-  reporter: "list",
+  // On GitHub, the log has only the failures, and the times of all the tests go in a file beside the traces.
+  reporter: process.env["GITHUB_ACTIONS"] ? [["failures"], ["json", { outputFile: "test-results/results.json" }]] : "list",
   use: { ...devices[device], trace: "retain-on-failure" },
 });
