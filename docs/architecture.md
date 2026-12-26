@@ -864,6 +864,21 @@ Requests are only in memory. The command goes to the page in the answer of `GET 
 
 Claude Code reads only the last `--settings`. If the command in the configuration has one, the app doesn't add the hook, so that the rules of the user stay. It can't see a `--settings` inside a script. That is why the hook is off unless the configuration turns it on.
 
+### How the app answers a question
+
+`team.answersQuestions` uses the hook, the socket and the proof of the caller of [a permission](#how-the-app-answers-a-permission) for the tool `AskUserQuestion` of Claude Code. The two settings are independent. With only the questions on, the hook in `--settings` has the matcher `AskUserQuestion`, so Claude Code doesn't run it for a permission, and the server answers nothing if one arrives anyway. With the permissions on, one hook without a matcher receives both.
+
+The answer goes back in `updatedInput`, which is what the agent asked plus the field `answers`, by the exact text of each question. Several options are one text, joined with a comma and a space, and a text of the user can follow them. The [probe](probes/questions-with-claude-code.mjs) ran with Claude Code 2.1.358 and `hc` 0.1.23, and these rules come from it:
+
+- **Every part is answered, or nothing leaves.** Claude Code closes a question with only the parts that it received. The server compares the whole request, the text of each question and the label of each option with what the hook sent.
+- **A question with anything unknown stays in the terminal.** That is another field, another type, equal options, or more than four parts or four options. So does a request over 64 KB, or one from a process that the program of the terminal didn't start itself.
+- **Two questions of one turn open two hooks at once,** in any order. `hc` says `question` and, for a short one, its text, as in `answer: Which color? (Red · Blue)`. For a long one it says only `input needed`, and the page then gets the oldest that has no answer. If that isn't the one in the terminal, the answer still reaches its own question.
+- **A live hook doesn't mean an open question.** It goes on after an answer in the terminal. The server says that a question was answered only when the conversation has the answer, and compares the words to tell if they are the ones that it sent.
+
+After a change in the terminal, an answer or a new question, the server reads the end of the conversation eight times in 10 seconds. An answer that it doesn't find stays as `sent` while the terminal asks. When the terminal has left the question, it closes as `notKnown`.
+
+`question_answer` keeps the number of the request, the bot, the time and a digest of each answer, saved before the answer leaves. With it, [the conversation](#how-the-page-reads-a-conversation) says if an answer came from the page, also after the server starts again. The questions that wait are only in memory: when the server stops, their connections close and the terminal goes on asking. The page gets the text with `GET /api/team/bots/:id/question`, and it never goes into the log, the database or the `questions` of the bot in the state. As with a permission, the list of terminals still has the words that `hc` reports.
+
 ### How a room calls its bots
 
 A message in a room makes a delivery only for the bots that it calls. `@name` calls one member, and `@everyone`, which only the user can write, calls all of them. `@@name` calls nobody, and neither does a name in code, a link or a quote. If the user writes no name, the last bot that wrote is called. When that bot was removed or left the room, nobody is called and the user is told why.
@@ -1134,7 +1149,8 @@ There is no limit of time for work that runs. While `hc` is disconnected, or the
 - **What a bot sent comes from the database, not from the title of its command.** Each message to other bots is one entry, `sent`, at the time when it was saved, with the present name of each receiver and the state of its last delivery. The step of the command stays, because nothing in the file says which message it saved. Texts to a room and answers aren't entries of this kind.
 - **A position has two halves, `POSITION@N`,** one of the file and one of what the bot sent. Before a part, `N` is the time of its first entry, and the part before it brings what was sent until then. After a part, `N` is the last message that was saved, so one that was sent since then comes once, also when the file has nothing new. The server reads the file first and the database after it. What was sent before the conversation began isn't shown. A message sent while a session of the bot was open in another conversation isn't shown either. A session keeps only its last conversation, so after a `/clear` what came before it is shown in neither of the two. What was sent before an import, or while no session was open, has nothing that says its conversation. It is shown by its time, because hiding it would take history away.
 - **The page asks only for the states of what was sent and hasn't ended,** with `GET /api/team/bots/ID/sent?messages=1,2`, and up to 50 numbers in a request. It asks when the queue of a receiver changes in the state of the team, and not every 2 seconds. A message to a bot that is off can wait for days, and may have left the last part by then.
-- **The marks of a pasted text are taken out.** Claude Code 2.1.358 saved every text of ours with more than one line, and one of 900 characters in a single line, between `<pasted_content id="4cc9">` and `</pasted_content id="4cc9">`. Its reader removes the two lines when the number is the same and they have nothing else. If a message quotes these two lines with the number of the conversation itself, the page shows it as typed.
+- **The marks of a pasted text are taken out.** Claude Code 2.1.358 saved every text of ours with more than one line, and one of 900 characters in a single line, between `<pasted_content id="4cc9">` and `</pasted_content id="4cc9">`. Its reader removes the two lines when the number is the same and they have nothing else. If a message quotes these two lines with the number of the conversation itself, the page shows it as typed. In a message that names the mark, it also saves `<\pasted_content` in the place of `<pasted_content`. The page compares the two texts without this backslash, and shows the text that was sent.
+- **An answer to a question of the agent is one entry, `answered`,** with the words that Claude Code wrote, also when the user answered in the terminal. It says `page` when the server sent the same words up to one hour before, and `terminal` in every other case. The readers of the queue don't get this entry.
 - **The text of a room isn't checked.** The server puts it together when it sends it and doesn't keep it, so there is nothing to compare. When the mark is of a room delivery to this bot, the page gets the room and the state of the delivery, with the text exactly as the agent received it, header included. That entry has no author, because its words could be of someone who copied the header.
 - **The page formats what a bot wrote without a library.** `web/formatted/blocks.ts` turns the text into a tree with a closed list of kinds, and `FormattedText.vue` draws each kind with its own element. A room entry of a conversation isn't formatted, because its words can be of the user.
 - **A path in a message of a bot is a button.** `web/formatted/path.ts` says only if a text looks like a path. The page asks nothing about it before the click, except for a picture near the view, so opening a conversation costs no more requests. A name alone counts only in code and with an ending of a closed list, because `Math.max` has a dot too.
@@ -1309,10 +1325,11 @@ Every change says the `version` of the card that it read, except a comment and a
 | Create a card, or comment on one | the user and any bot of the project |
 | Edit, move or assign a card | the user, a bot with `manage the board`, and the bot that created the card or has it |
 | Approve | the user, and a bot with `manage the board` if the idea isn't its own and the user hasn't approved the card yet |
+| Record [an approval that the user gave in a message](#an-approval-that-a-bot-records) | a bot with `record approvals` |
 | Take back an approval | the user. A bot with `manage the board` takes back only the ones that bots gave |
 | Create, rename or remove an epic, put a card in one or take it out | the user, and a bot with `manage the board` |
 | Start a card | the user, and a bot with `start cards`, within [its limits](#a-bot-that-starts-cards) |
-| Fix a card in its place, remove one, or give `manage the board`, `start cards`, `start and stop bots` or `organize the team` | only the user |
+| Fix a card in its place, remove one, or give `manage the board`, `start cards`, `start and stop bots`, `organize the team` or `record approvals` | only the user |
 | Save or remove [the Check of a card](#the-check-of-a-card), or move a card that has one to Done | only the user |
 | Change [the cards that a card waits for](#cards-that-wait-for-others), or confirm the Done of a bot | only the user |
 
@@ -1330,6 +1347,35 @@ The order of a column is a whole number for each card. A move writes again only 
 In a server with a team, the page reads and changes the board through routes under `/api/board`. The server takes every request to them as the user's, so it asks for the token and the origin of the page. The command of the bots has neither. Any program that has the token can call these routes, even to give `manage the board`. A card or a comment sent twice with the same identifier is written once. The server keeps the last 1,000 identifiers, and a restart of the server forgets them.
 
 The state of the page carries a mark of the board, made of a number that grows with every change of a card or an epic, and the list of permissions. When the mark changes, the page reads again what it shows. The server reads the database for the mark only while a page is open, and reads it once for many writes close together.
+
+### An approval that a bot records
+
+The user often approves a card in a chat. A bot with the permission `record approvals` writes that on the card with the number of the message, and the app takes the words, the date and the question from the database. No option of the command accepts words.
+
+| Command | What it does |
+| --- | --- |
+| `guild message from-user [--room ROOM]` | shows the last 10 messages of the user to this bot, or in a room of it and its threads, with their numbers. Any bot can run it |
+| `guild board record-approval CARD --version V --message MESSAGE` | records the approval |
+
+The message has to be of the user, written in the page, and either arrived in the conversation of this bot or be in a room where the bot was when the user wrote it. A text typed in a terminal has no number, so nobody can record it. Messages of an [imported team](#how-a-team-enters-from-a-file) are refused, because they have no identifier of the page. A message that failed and was sent again keeps the date of the first time.
+
+The question is the message that the user quoted. Without a quote, it is the last answer of the bot before the message, with the ones that it gave after work in the background, or, in a room, the last message of any bot there. In a thread where no bot wrote yet, it is the message that began the thread, if a bot wrote it. If the bot was still answering an earlier message when the user wrote, there is no question, because the user could be reading a text that wasn't saved yet.
+
+A recorded approval counts at once if both of these are true. If one of them isn't, it waits, the card stays without this approval, and the command says what is missing:
+
+- The user wrote after the last change of the title, the details, "done when" or the approval. Taking an approval back is such a change, so an old yes never brings it back.
+- The message has the key of the card. If the message has no key at all, a question that has this key and no other is enough.
+
+The user ends the wait with `confirmApproval` in the page. Any newer decision about the approval ends it too. It makes no line in the Inbox and no notice. One message approves a second card only if it has the keys of all the cards that it approves.
+
+- **The approval counts as the one of the user.** No bot replaces it or takes it back. The author in the history is the bot that recorded it, and that bot can't start the card.
+- **`user_approval` keeps the numbers of the message and of the question.** The text of a saved message never changes, so it isn't copied.
+- **`GET /api/board/PROJECT/cards/NUMBER` brings it** in `approval.recorded`, or in `waitingApproval` with the reasons in `waitsBecause`. The room, the thread or the bot in it say where the message is.
+- **Only the page gives the permission,** with `POST /api/board/bots/:id/recorder`. The page doesn't have the button, or the one of `confirmApproval`, yet. The permission isn't part of any other one. It leaves with the bot, and a restored copy opens without it.
+
+The app checks who wrote the words and where. It doesn't check what they mean, so a "no" recorded as a yes is on the card with its question until the user takes it back. A program that writes in `team.db` by itself can also make up a record.
+
+The app doesn't see everything that the user read before a short answer. A turn typed in the terminal isn't saved, a turn that began after work in the background may not be saved yet, and in a room another bot may have written just before the user did. The question on the card shows which one was used.
 
 ### Epics
 
@@ -1388,6 +1434,7 @@ These cards are refused, each with its reason:
 
 - one without an approval, changed after it, or approved only by the bot that wants to start it
 - one whose approval the user took back, until the user approves it again. A bot that manages the board can still approve it, but that doesn't open it to a start by a bot
+- one whose approval the same bot [recorded](#an-approval-that-a-bot-records), also after the user confirmed it
 - one that is fixed, in Done, already started, or with a run that needs the user
 - one with a Check that the user hasn't confirmed, or with another Check than the one in the command
 - one whose last run the user cancelled, stopped or gave up, until the user starts it
@@ -1406,7 +1453,7 @@ The limits come from the saved runs, so a restart changes nothing. If the clock 
 
 **A card that [waits for others](#cards-that-wait-for-others) can be started too.** It stays in its column, and the run keeps which bot started it. When the other cards are done, the server reads the permission, the approval, the limits and the place of the card again, without counting this run. If one of them would refuse the start now, or if the title, the details or "done when" changed after the start, the run is cancelled and its reason says why. The Check isn't read again, because only the user changes it. The user's own start doesn't have this second reading.
 
-**The bot that started a card receives one message from the app,** when the run ends in any way or when it needs the user, whichever comes first. A run that asked the user and ends later sends nothing more. The message has the key of the card, the name of its bot, how the run ended, the reason of the app if there is one, and the command that shows the card, or that the card was removed. The text that the other bot wrote stays on the card, except what a card [waits for](#the-result-of-a-run): the message has its first 200 characters, in one line, between quotes and with the name of the bot that wrote them. The message is saved in the transaction that changes the run, and `starter_told_ms` in the run keeps a second one from being made. A bot that starts its own card isn't told. Neither is anyone about a run that a restored copy cancelled.
+**The bot that started a card receives one message from the app,** when the run ends in any way or when it needs the user, whichever comes first. A run that asked the user and ends later sends nothing more. The message has the key of the card, the name of its bot, how the run ended, the reason of the app if there is one, and the command that shows the card, or that the card was removed. The text that the other bot wrote stays on the card, except what a card [waits for](#the-result-of-a-run): the message has its first 200 characters, in one line, between quotes and with the name of the bot that wrote them. If the card goes on by itself after another card, the message says so. The message is saved in the transaction that changes the run, and `starter_told_ms` in the run keeps a second one from being made. A bot that starts its own card isn't told. Neither is anyone about a run that a restored copy cancelled.
 
 The history of the card and its work bring which bot started the run, and `guild board show` prints it.
 
@@ -1449,7 +1496,7 @@ The result is saved in `card_result` and waits for the end of the turn that has 
 | Result | With the card in Doing | With the card in another column, or removed |
 | --- | --- | --- |
 | `done` | the run ends and the app moves the card to the end of Done | the run ends |
-| `waiting` | the run ends, and who can start cards starts it again | the run ends |
+| `waiting` | the run ends, and who can start cards starts it again. With another card, [it goes on by itself](#a-result-that-waits-for-another-card) | the run ends |
 | `not finished` | the run ends | the run ends |
 | `needs user` | the run stays open and [the Inbox](#lines-of-the-inbox) shows the text | the run ends as `not finished` |
 
@@ -1565,7 +1612,7 @@ The command runs in the folder of the bot, or in [a worktree](#a-check-in-a-work
 
 A card can have a list of up to 20 cards of its project that it waits for. If the user starts it while one of them is missing, it starts by itself when all of them are done. The user changes the list and confirms a Done in the open card.
 
-Only the user writes the list. Its routes, `waits/add` and `waits/remove` under `/api/board/:project/cards/:number`, need the token and the origin of the page, and `guild board` has no action for it. A change carries the version of the card that waits and raises it.
+Only the user writes the list, with one exception: [a bot whose result waits for another card](#a-result-that-waits-for-another-card) adds that card to the list of its own card. It never takes a card out. The routes of the user, `waits/add` and `waits/remove` under `/api/board/:project/cards/:number`, need the token and the origin of the page, and `guild board` has no action for it. A change carries the version of the card that waits and raises it.
 
 Each change is a row of `card_wait_change`, which also gives its line in the history. The view `card_wait` has the present list, in the order in which the cards were added.
 
@@ -1605,6 +1652,19 @@ The bot receives the text that the user saw at Start. If the title, the details 
 | a copy of the team is restored | the run is cancelled, as every open run |
 
 **A card that can't start never undoes the Done of the other.** Each one has a savepoint. After an error, only its own changes are undone, its run ends and the Inbox has a line.
+
+### A result that waits for another card
+
+`waiting "WHY" --card OTHER` ends the run, and the app starts the card again when OTHER is done. It uses the list and the wait of [the cards that wait for others](#cards-that-wait-for-others), so every other card of the list has to be done too.
+
+The command is refused at once if OTHER is the same card, isn't on the board of the project, is already done, waits for this card, or doesn't fit in the list. The transaction that ends the run reads the rules of the list again. It then adds OTHER to the list, unless it is there, and saves a new run with a row in `run_wait`. If OTHER was done between the command and the end of the turn, the new run goes at once.
+
+- **`continues` points from the new run to the one that waited.** Both have the same starter. If that is a bot, the new run counts in its starts of the day and in its open cards. If it is the user, the new run isn't a new start of the user, and the counts of failures and waits in a row go on.
+- **The fifth wait in a row makes no new run,** and neither does the wait of a card that left Doing.
+- **A wait that can't begin ends the new run as `interrupted`,** with the reason on the card and a line in the Inbox. The reason is a rule of the list, a card without approval, changed after it or given to another bot, or a starter that can't start the card anymore. [An approval that a bot recorded](#an-approval-that-a-bot-records) counts here as in any start: one that waits for the user is no approval, and the bot that recorded it can't be the starter.
+- **The new run gets the texts that the card has at the end of the turn.** To send a later change, somebody has to start the card again.
+- A card that the user fixed in Doing stays fixed when it goes on.
+- Adding OTHER to the list isn't a change of the card after its approval, and the Check stays confirmed.
 
 ### When a Check runs
 
@@ -1699,7 +1759,7 @@ The question is saved in the transaction that ends the turn or saves the comment
 | --- | --- |
 | the chat of a bot | a later message of the user to that bot |
 | a room, in an answer or in a message that [the bot wrote by itself](#how-a-bot-writes-in-a-room-by-itself) | a later message of the user in that room, whichever bot it calls |
-| a card | a later comment or approval of the user. An edit or a move doesn't answer it |
+| a card | a later comment or approval of the user. An edit, a move or an approval that a bot recorded doesn't answer it |
 
 A bot can ask in a message that it writes by itself and repeat the question in its answer. If the first one is still open, the same paragraph in the same turn makes no second question. Another paragraph does, and so does the same one in another turn.
 
@@ -1902,6 +1962,8 @@ erDiagram
   CARD_CHANGE |o--o{ CARD_RUN : "comes before the end of"
   CARD_RUN |o--o{ MESSAGE : sends
   CARD_RUN ||--o{ CARD_RESULT : receives
+  CARD_RUN |o--o| CARD_RUN : "waited for another card before"
+  CARD |o--o{ CARD_RESULT : "is waited for in"
   SESSION ||--o{ CARD_RESULT : gives
   DELIVERY |o--o{ CARD_RESULT : "was open for"
   CARD_RESULT |o--o| CARD_RUN : "is the question of"
@@ -1912,6 +1974,8 @@ erDiagram
   CARD_RESULT ||--o{ CHECK_RUN : "is proved in"
   CARD ||--o{ CARD_CHANGE : "keeps every"
   CARD |o--o| CARD_CHANGE : "is approved by"
+  CARD_CHANGE |o--o| USER_APPROVAL : "records"
+  MESSAGE ||--o{ USER_APPROVAL : "has the words of"
   BOT |o--o{ CARD_CHANGE : makes
   BOT ||--o{ PERMISSION : has
   BOT ||--o{ BOT_ORDER : "is stopped by another in"
@@ -2195,6 +2259,7 @@ erDiagram
     int card_version "the one that was started"
     text state
     int is_wait "a not finished that only waits"
+    int continues FK "the run that waited for another card"
     text result_text "written by the bot"
     text reason "written by the app"
     int version
@@ -2257,6 +2322,7 @@ erDiagram
     int delivery FK "open when it was given"
     text kind "done, not finished or needs user"
     int is_wait "a not finished that only waits"
+    int waits_for FK "the card that it waits for"
     text text
     text receipt "unique"
     text worktree "the real path, empty without one"
@@ -2317,6 +2383,16 @@ erDiagram
     int message PK "with the position"
     int position PK "1 to 5"
     text image FK
+  }
+  USER_APPROVAL {
+    int change PK, FK "the CARD_CHANGE of the bot that recorded it"
+    int card FK
+    int message FK "the one that the bot named"
+    int written_as FK "the same message, the first time"
+    int question FK "a MESSAGE, or empty"
+    int is_older "the card changed after the message"
+    int lacks_key "no key says that it is about this card"
+    int confirmed_by FK "the CARD_CHANGE of the user, or empty"
   }
   TEAM_CHANGE {
     int id PK
@@ -2521,6 +2597,43 @@ The answer has the first 20 problems and how many there are. Each one says its p
 
 A class or a color of a bot that this version doesn't know is accepted, as in the database, and the page shows the bot without it.
 
+### The team that a file proposes
+
+`team.setup`, in the configuration, is the path of a JSON file with the projects, the categories and the bots that the user wants on each computer. It has no cards, messages or other data. `GET /api/team/setup` reads the file at each request, compares it with the team and changes nothing. No other route uses the file yet, and the page doesn't ask for it.
+
+```json
+{
+  "format": "agents-guild-setup",
+  "version": 1,
+  "projects": [{ "name": "Garden", "cardPrefix": "GARDEN", "categories": ["Builders"] }],
+  "bots": [
+    {
+      "project": "Garden", "name": "maple", "category": "Builders", "description": "Plants the roses", "agent": "claude",
+      "folder": "~/garden/maple", "model": { "name": "large", "effort": "high" }, "class": "druid", "color": "green"
+    }
+  ]
+}
+```
+
+Every field is required. `category`, `model`, `class` and `color` can be null. The readers of the fields, in `core/team/file-fields.ts`, are also the ones of [the file of a team](#the-file-of-a-team), but neither format is accepted in the place of the other. There is no field for permissions, so a file with one is refused.
+
+- **The path is relative to the configuration file that has it.** In the local file, null turns off the one of the shared file.
+- **`~/` at the beginning of a folder is the home of the user of the server.** No other shortcut or variable is known.
+- **A wrong file never stops the server.** The answer is `refused`, with up to 20 problems that begin with the path as the user wrote it. The file can be a link, and has at most 1 MB.
+- **`warning` says who else can write in the file.** It is still read, as the shared configuration is.
+
+A project is found by its name. A bot is the one with the same real folder, or else the one with the same name in that project. The state of each one says what was found:
+
+| State | What it means |
+| --- | --- |
+| `onlyInFile` | It doesn't exist here. `wasRemoved` says that the user removed a bot with this name or this folder |
+| `onlyHere` | It isn't in the file |
+| `same` | Nothing differs |
+| `different` | `differences` has the fields. `canUse` is false for the project, the agent and the folder, because the app can't change them in a bot that exists. The prefix of a project can't change either |
+| `conflict` | The name and the folder point to different bots, or two bots of the file point to the same one |
+
+`folder` has the real path of the folder on this computer, and whether it exists. The order of the categories isn't compared.
+
 ### How a team enters from a file
 
 `npm run import -- FILE [CONFIGURATION]` runs `server/import.ts`, with the server stopped. The server has no route for it, and the page has no button. The command takes the same lock as the server, `owner.db`, so only one of them has the team.
@@ -2657,7 +2770,7 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 
 **A Check makes the token worth more.** Its command runs without the permission questions of an agent, and the server knows the user only by the token. A program that runs as the user, and finds the token or writes in `team.db`, can save a Check in the name of the user. A saved Check can also run files that a bot changed, such as the scripts of `package.json`.
 
-**Answering permissions does too.** With `team.answersPermissions`, whoever has the token can allow a command that a bot asked to run. This includes a bot that finds the token, which could then allow its own.
+**Answering permissions does too.** With `team.answersPermissions`, whoever has the token can allow a command that a bot asked to run. This includes a bot that finds the token, which could then allow its own. With `team.answersQuestions`, the same is true for the answer to a question.
 
 **The token doesn't protect the app from the bots.** They run with the same access as the user, so they can read the database and look for the token. Bots talk to the team through a command on a Unix socket, and everything that comes from there is signed as the bot that [the system says](#how-a-bot-writes-to-another). A bot that goes looking for the token can still speak as the user, and only another user or another machine would change that.
 
@@ -2707,7 +2820,7 @@ The server keeps the images that the user sends to a bot or a room. A message ca
 | --- | --- |
 | `POST /api/team/images/ID` | saves the image. The body is its bytes, as `application/octet-stream`, and the answer has its type, width, height and size |
 | `GET /api/team/images/ID` | gives the bytes, with the type, the size headers and the policy of [the files that open](#files-that-a-message-names) |
-| `POST /api/team/images/ID/delete` | deletes the file and keeps the line in the database |
+| `POST /api/team/images/ID/delete` | deletes the file and keeps the line in the database. With `{"onlyUnsent": true}`, for an image that leaves a draft, an image that a message has stays, and the answer is `image_in_message` |
 | `GET /api/team/bots/BOT/images` | says how many images the messages of the bot have, their bytes, and how many would be deleted with the bot |
 | `GET /api/rooms/ROOM/images` | the same for a room with its threads |
 

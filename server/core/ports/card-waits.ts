@@ -7,6 +7,9 @@ export type LastDone = { readonly change: number; readonly byBot: number | null;
 
 export type WaitView = { readonly version: number; readonly isSameCard: boolean; readonly isOnBoard: boolean; readonly isInList: boolean; readonly count: number; readonly makesCircle: boolean };
 
+// A card of the project named by a result. Without `waited`, it never was on the board.
+export type NamedWait = Omit<WaitView, "version"> & { readonly number: number; readonly waited: WaitedCard | null };
+
 export type DoneView = { readonly version: number; readonly place: Place; readonly lastDone: LastDone | null };
 
 export type WaitWrite = { readonly kind: "add" | "remove" };

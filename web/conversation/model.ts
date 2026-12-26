@@ -43,7 +43,7 @@ function withStates(entry: ConversationEntry, fresh: ReadonlyMap<number, SentEnt
 }
 
 // The line of an answered permission stays until the next message. What the bot sends to other bots isn't one for the user.
-export const lastMessageAtOf = (entries: readonly ConversationEntry[]): number => entries.findLast(({ kind }) => kind !== "step" && kind !== "ended" && kind !== "sent")?.atMilliseconds ?? 0;
+export const lastMessageAtOf = (entries: readonly ConversationEntry[]): number => entries.findLast(({ kind }) => kind !== "step" && kind !== "ended" && kind !== "sent" && kind !== "answered")?.atMilliseconds ?? 0;
 
 const empty = (bot: number): Conversation => ({ bot, entries: [], older: null, newer: null, isLoaded: false, startedAgain: false, replacements: 0, problem: "" });
 

@@ -3,19 +3,21 @@ import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { type BoardCaller, type BoardStore, type BotPresence, type Caller, type Card, cardFields, type CardChange, type CardCreation, type CardKey, cardKinds, type CardEpicWrite, type CardLine, type CardView, type CardWrite, changeSources, type Epic, type EpicWrite, places, priorities, type RunStart, type StartView } from "../../core/ports/board.ts";
 import { runCancelledByUser, type RunEnd, type RunRules, runStartTakenBack } from "../../core/ports/runs.ts";
 import type { Author } from "../../core/ports/deliveries.ts";
+import { normalName } from "../../core/ports/names.ts";
 import type { AnswerToSend, Ending, ResultStore, ResultToSave } from "../../core/ports/results.ts";
 import type { CheckRunStore } from "../../core/ports/check-runs.ts";
 import { type BotStartView, type EndedRun, mostStartsInADay, type SavedStarts } from "../../core/ports/bot-starts.ts";
 import type { LastOrder, OperatorChange } from "../../core/ports/bot-orders.ts";
 import type { Deliveries } from "./deliveries.ts";
 import { checkOf } from "./card-checks.ts";
-import { waitedCardReader } from "./card-waits.ts";
+import { cardIdOf, namedWait, saveWaitChange, waitedCardReader } from "./card-waits.ts";
 import { checkRows, lastCheckOf, runningCheck, saveCheckRun, saveEnd, worktreeBase, worktreeOf } from "./check-runs.ts";
 import { endedState, joinedHistory, placeInHistory } from "./history.ts";
 import { inTransaction } from "./rows.ts";
 import { askUser as saveQuestion, cancelReminders, endQuestion, hasWaitingResult, openResult, questionOf, resultViewOf, saveEnding, type SavedResult, saveResult, silentRuns, waitingResults } from "./results.ts";
 import { startAndStopBots } from "./sessions.ts";
 import { organizeTheTeam } from "./team-changes.ts";
+import { createUserApprovals, recordApprovals } from "./user-approvals.ts";
 import { type NewRun, nextRun, openRunOf, type SavedRun, saveRun, savedRun, saveRunMessage } from "./runs.ts";
 
 type Row = Readonly<Record<string, SQLOutputValue>>;
@@ -92,6 +94,7 @@ type Freed = { readonly waited: number } | { readonly waiting: number };
 
 export function createBoardStore(database: DatabaseSync, { userCalls, endRun, tellStarters }: Pick<Deliveries, "userCalls" | "endRun" | "tellStarters">, rules: Pick<RunRules, "letGo" | "goBack" | "endNotStarted">): BoardStore & ResultStore & CheckRunStore & { readonly letGo: (of: Freed, nowMilliseconds: number) => void; readonly takeStartsBack: (bot: number, nowMilliseconds: number) => void; readonly giveUpLostStarts: (nowMilliseconds: number) => boolean } {
   const waitedCardsOf = waitedCardReader(database);
+  const records = createUserApprovals(database);
   const askUser = (id: number, result: number | null, nowMilliseconds: number) => {
     saveQuestion(database, id, result, nowMilliseconds);
     tellStarters(nowMilliseconds);
@@ -104,11 +107,15 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
   function approvalOf(row: Row): Card["approval"] {
     const given = one(`select ${changeColumns} from card_change where id = ?`, numberOrNull(row["approval"]));
     if (!given) return null;
-    const { author, createdAtMilliseconds } = changeOf(given);
-    return { author, createdAtMilliseconds, changedSince: all(`select ${changeColumns} from card join card_change on ${changedSince} where card.id = ? order by card_change.id`, Number(row["id"])).map(changeOf) };
+    const { id, author, createdAtMilliseconds } = changeOf(given);
+    const recorded = records.recordOf(id);
+    return { author: recorded ? { kind: "user" } : author, createdAtMilliseconds, ...(recorded && { recorded }), changedSince: all(`select ${changeColumns} from card join card_change on ${changedSince} where card.id = ? order by card_change.id`, Number(row["id"])).map(changeOf) };
   }
 
-  const cardOf = (row: Row): Card => ({ ...sharedOf(row), details: String(row["details"]), doneWhen: String(row["done_when"]), approval: approvalOf(row) });
+  function cardOf(row: Row): Card {
+    const waitingApproval = records.waitingOf(Number(row["id"]));
+    return { ...sharedOf(row), details: String(row["details"]), doneWhen: String(row["done_when"]), approval: approvalOf(row), ...(waitingApproval && { waitingApproval }) };
+  }
 
   function card(key: CardKey): Card | null {
     const row = rowOf(key);
@@ -192,13 +199,15 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
     return Number(run("insert into card_change (card, project, author, author_bot, field, previous, value, reason, created_ms) values (?, ?, ?, ?, ?, ?, ?, ?, ?)", id, project, caller.kind, bot, field, previous, value, reason ?? null, nowMilliseconds).lastInsertRowid);
   }
 
-  function write(id: number, project: number, caller: Author, { card: next, approval, isRemoved, order, changes, run: ended, isReturn }: CardWrite, nowMilliseconds: number): void {
+  function write(id: number, project: number, caller: Author, { card: next, approval, isRemoved, order, changes, run: ended, isReturn, record, confirms }: CardWrite, nowMilliseconds: number): void {
     const last = changes.map((change) => addChange(id, project, caller, change, nowMilliseconds)).at(-1) ?? null;
     run(
       "update card set title = ?, details = ?, done_when = ?, place = ?, is_fixed = ?, priority = ?, kind = ?, bot = ?, version = version + 1, removed_ms = ? where id = ?",
       next.title, next.details, next.doneWhen, next.place, Number(next.isFixed), next.priority, next.kind, next.bot, isRemoved ? nowMilliseconds : null, id,
     );
     if (approval !== "kept") run("update card set approval = ? where id = ?", approval === "given" ? last : null, id);
+    if (record && last !== null) records.save(last, id, record);
+    if (confirms !== undefined && last !== null) records.confirm(confirms, last);
     if (isRemoved || (approval === "given" && caller.kind === "user")) userCalls.close("card", id, nowMilliseconds);
     if (ended) endRun(ended.run, ended.end, nowMilliseconds);
     const place = database.prepare("update card set position = ?1 where project = ?2 and number = ?3 and position <> ?1");
@@ -222,10 +231,10 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
     const row = rowOfRun(id);
     if (!row) return;
     const view = viewOf(row, { kind: "user" });
-    const saved = one("select bot, started_by, start_change from card_run where id = ?", id);
+    const saved = one("select bot, started_by, start_change, continues from card_run where id = ?", id);
     const starter = numberOrNull(saved?.["started_by"]);
     const start = starter === null ? null : { view: botStartViewOf(row, starter, id), startChange: Number(saved?.["start_change"]), nowMilliseconds };
-    const decision = rules.letGo({ card: view, bot: Number(saved?.["bot"]), waitsFor: waitedCardsOf(waitingCard), start });
+    const decision = rules.letGo({ card: view, bot: Number(saved?.["bot"]), goesOn: typeof saved?.["continues"] === "number", waitsFor: waitedCardsOf(waitingCard), start });
     if (decision.kind === "wait") return;
     if (decision.kind === "end") return endRun(id, decision.end, nowMilliseconds);
     run("update card_run set left_place = ?, left_position = ?, was_fixed = ?, version = version + 1 where id = ?", String(row["place"]), Number(row["position"]), Number(row["is_fixed"]), id);
@@ -278,7 +287,7 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
   });
 
   const endedRunsOf = (id: number): readonly EndedRun[] =>
-    all(`select ${endedState} as state, ended_by, reason, started_by, start_change, exists (select 1 from run_wait where run_wait.run = card_run.id and let_go_ms is null) as is_waiting from card_run where card = ? and ended_ms is not null order by id desc`, id).map((row) => ({ state: String(row["state"]), endedBy: String(row["ended_by"]), reason: textOrNull(row["reason"]), isStartedByUser: row["started_by"] === null, hasBegun: row["is_waiting"] === 0, startChange: numberOrNull(row["start_change"]) }));
+    all(`select ${endedState} as state, ended_by, reason, started_by, continues, start_change, exists (select 1 from run_wait where run_wait.run = card_run.id and let_go_ms is null) as is_waiting from card_run where card = ? and ended_ms is not null order by id desc`, id).map((row) => ({ state: String(row["state"]), endedBy: String(row["ended_by"]), reason: textOrNull(row["reason"]), isStartedByUser: row["started_by"] === null && row["continues"] === null, hasBegun: row["is_waiting"] === 0, startChange: numberOrNull(row["start_change"]) }));
 
   const botStartViewOf = (row: Row, starter: number, except = 0): BotStartView => ({
     ...startViewOf(row),
@@ -290,6 +299,22 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
 
   function saveStart(row: Row, { bot, check, text, waits }: RunStart, { request, startedBy }: Pick<NewRun, "request" | "startedBy">, nowMilliseconds: number): number {
     return saveRun(database, Number(row["id"]), { request, startedBy, bot, check, text, waits, left: { place: String(row["place"]), position: Number(row["position"]), isFixed: row["is_fixed"] === 1 } }, nowMilliseconds);
+  }
+
+  // The new run waits as one that was started with a card missing, and keeps who started the one before.
+  function goOnAfter(row: Row, { run: ended, bot }: SavedResult, number: number, decide: Parameters<ResultStore["settleResult"]>[3], nowMilliseconds: number): void {
+    const [cardId, project] = [Number(row["id"]), Number(row["project"])];
+    const startedBy = numberOrNull(one("select started_by from card_run where id = ?", ended)?.["started_by"]);
+    const decision = decide({ start: startViewOf(row), asBot: startedBy === null ? null : botStartViewOf(row, startedBy), endedRuns: endedRunsOf(cardId), bot, wait: namedWait(database, cardId, { project, number }), nowMilliseconds });
+    if (!decision) return;
+    const goesOn = decision.kind === "goOn";
+    const waitsFor = cardIdOf(database, { project, number });
+    if (goesOn && decision.adds && waitsFor !== null) saveWaitChange(database, { card: cardId, project, waitsFor, isRemoval: false, byBot: bot }, nowMilliseconds);
+    const id = saveRun(database, cardId, { request: randomUUID(), startedBy, bot, check: goesOn ? decision.check : null, text: goesOn ? decision.text : "", waits: true, continues: ended, left: { place: String(row["place"]), position: Number(row["position"]), isFixed: false } }, nowMilliseconds);
+    if (goesOn) return letGo({ waiting: cardId }, nowMilliseconds);
+    // One message about both runs, with the reason, is enough for who started the card.
+    run("update card_run set starter_told_ms = ? where id = ?", nowMilliseconds, ended);
+    endRun(id, decision.end, nowMilliseconds);
   }
 
   // The card goes back to where it was before the run.
@@ -341,12 +366,12 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
 
     cards: (project, { place, bot, isApproved, epic }) =>
       all(
-        `select ${cardColumns}, given.author, given.author_bot, exists (select 1 from card_change where ${changedSince}) as has_changed
+        `select ${cardColumns}, given.author, given.author_bot, exists (select 1 from user_approval where change = card.approval) as is_recorded, exists (select 1 from card_change where ${changedSince}) as has_changed
         from ${cardTables} left join card_change as given on given.id = card.approval
         where card.project = ?1 and card.removed_ms is null and (?2 is null or card.place = ?2) and (?3 is null or card.bot = ?3) and (?4 is null or (card.approval is not null) = ?4) and (?5 = 0 or card_epic.epic is ?6)
         order by case card.place when 'backlog' then 1 when 'todo' then 2 when 'doing' then 3 else 4 end, card.position, card.id`,
         project, place ?? null, bot ?? null, isApproved === undefined ? null : Number(isApproved), Number(epic !== undefined), epic ?? null,
-      ).map((row) => ({ ...sharedOf(row), approval: row["approval"] === null ? null : { author: authorOf(row["author"], row["author_bot"]), hasChangedSince: row["has_changed"] === 1 } })),
+      ).map((row) => ({ ...sharedOf(row), approval: row["approval"] === null ? null : { author: row["is_recorded"] === 1 ? { kind: "user" } : authorOf(row["author"], row["author_bot"]), hasChangedSince: row["has_changed"] === 1 } })),
 
     history: (key) => {
       const row = rowOf(key);
@@ -413,6 +438,29 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
         return { kind: "changed", card: card(key) };
       }),
 
+    recordApproval: (key, bot, message, decide, nowMilliseconds) =>
+      inTransaction(database, () => {
+        const caller = callerIn(key.project, { kind: "bot", bot });
+        if (!caller) return { kind: "callerNotFound" };
+        const row = rowOf(key);
+        if (!row) return { kind: "cardNotFound" };
+        const id = Number(row["id"]);
+        const found = records.messageFor(bot, key.project, message);
+        const cardPrefix = String(one("select card_prefix from project where id = ?", key.project)?.["card_prefix"]);
+        const decision = decide({ ...viewOf(row, caller), mayRecord: isAllowed(bot, recordApprovals), cardPrefix, message: found, changedAtMilliseconds: records.changedAt(id), otherCards: records.otherCards(found, id) });
+        if (!isWrite(decision)) return decision;
+        write(id, key.project, { kind: "bot", bot }, decision, nowMilliseconds);
+        return { kind: "changed", card: card(key) };
+      }),
+
+    messagesOfUser: (session, name, limit) => {
+      const bot = numberOrNull(one("select bot.id from session join bot on bot.id = session.bot where session.id = ? and session.ended_ms is null and bot.removed_ms is null", session)?.["id"]);
+      if (bot === null) return null;
+      if (name === null) return records.messagesOfUser(bot, null, limit);
+      const room = one("select room.id from member join room on room.id = member.room where member.bot = ? and room.name = ? and room.parent is null and room.removed_ms is null", bot, normalName(name));
+      return room ? records.messagesOfUser(bot, Number(room["id"]), limit) : "notMember";
+    },
+
     comment: (key, given, text, nowMilliseconds) =>
       inTransaction(database, () => {
         if (!callerIn(key.project, given)) return { kind: "callerNotFound" };
@@ -467,15 +515,18 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
       inTransaction(database, () => {
         const view = resultViewOf(database, result.session, result.run);
         if (!view) return { kind: "sessionEnded" };
-        const decision = decide(view);
+        const { waitsFor } = result;
+        const own = waitsFor === null ? undefined : one("select card, project from card_run where id = ?", result.run);
+        const waited = own && waitsFor !== null ? { project: Number(own["project"]), number: waitsFor } : null;
+        const decision = decide({ ...view, wait: own && waited ? namedWait(database, Number(own["card"]), waited) : null });
         if (!isResultToSave(decision)) return decision;
-        saveResult(database, { ...result, text: decision.text }, view.openDelivery, nowMilliseconds);
+        saveResult(database, waited && cardIdOf(database, waited), { ...result, text: decision.text }, view.openDelivery, nowMilliseconds);
         return { kind: "saved" };
       }),
 
     waitingResults: () => waitingResults(database),
 
-    settleResult: (id, ending, decide, nowMilliseconds) =>
+    settleResult: (id, ending, decide, goOn, nowMilliseconds) =>
       inTransaction(database, () => {
         const result = openResult(database, id);
         if (!result) return;
@@ -484,7 +535,9 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
         if (settled.kind !== "counted") return;
         const row = rowOfRun(result.run);
         const { end, write: move, check } = decide(result, row ? viewOf(row, { kind: "user" }) : null);
-        if (end) endRun(result.run, end, nowMilliseconds);
+        if (end) endRun(result.run, end, nowMilliseconds, false);
+        if (row && end?.state === "waiting" && result.waitsFor !== null) goOnAfter(row, result, result.waitsFor, goOn, nowMilliseconds);
+        if (end) tellStarters(nowMilliseconds);
         if (row && move) write(Number(row["id"]), Number(row["project"]), { kind: "app" }, move, nowMilliseconds);
         if (check !== undefined) startCheck(result.run, check, id, nowMilliseconds);
         if (end || check !== undefined) return;
@@ -587,11 +640,13 @@ export function createBoardStore(database: DatabaseSync, { userCalls, endRun, te
     permissions: (bot) => {
       if (!one("select 1 from bot where id = ? and removed_ms is null", bot)) return null;
       const waiting = all("select card from card_run where started_by = ? and ended_ms is null", bot).filter(({ card: started }) => openRunOf(database, Number(started))?.canCancel).length;
-      return { isManager: isAllowed(bot, manageBoard), isStarter: isAllowed(bot, startCards), isOperator: isAllowed(bot, startAndStopBots), isOrganizer: isAllowed(bot, organizeTheTeam), lastOrder: lastOrderOf(bot), ...startsOf(bot), waiting };
+      return { isManager: isAllowed(bot, manageBoard), isStarter: isAllowed(bot, startCards), isOperator: isAllowed(bot, startAndStopBots), isOrganizer: isAllowed(bot, organizeTheTeam), isRecorder: isAllowed(bot, recordApprovals), lastOrder: lastOrderOf(bot), ...startsOf(bot), waiting };
     },
 
     setOperator: (bot, isOperator, nowMilliseconds) => setPermission(bot, startAndStopBots, isOperator, nowMilliseconds),
     setOrganizer: (bot, isOrganizer, nowMilliseconds) => setPermission(bot, organizeTheTeam, isOrganizer, nowMilliseconds),
+
+    setRecorder: (bot, isRecorder, nowMilliseconds) => setPermission(bot, recordApprovals, isRecorder, nowMilliseconds),
 
     setStarter: (bot, isStarter, nowMilliseconds) =>
       inTransaction(database, () => {

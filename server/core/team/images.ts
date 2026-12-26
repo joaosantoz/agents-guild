@@ -4,13 +4,15 @@ import { type Picture, pictureIn } from "./files.ts";
 
 export type ImageSaved = { readonly kind: "saved"; readonly image: Image } | { readonly kind: "notShown" | "pictureDamaged" | "tooManyPoints" | "idInUse" | "deleted" | "notSaved" };
 export type ImageOpened = Picture | { readonly kind: "notFound" | "deleted" | "notHere" | "unreadable" | "busy" };
-export type ImageDeleted = { readonly kind: "deleted" | "notFound" | "notDeleted" };
+export type ImageDeleted = { readonly kind: "deleted" | "notFound" | "inMessage" | "notDeleted" };
 
 export type Images = {
   readonly start: () => Promise<void>;
   readonly save: (id: string, bytes: Uint8Array) => Promise<ImageSaved>;
   readonly open: (id: string) => Promise<ImageOpened>;
   readonly delete: (id: string) => Promise<ImageDeleted>;
+  // For an image taken out of a draft. Another tab can have sent the same draft.
+  readonly deleteIfUnsent: (id: string) => Promise<ImageDeleted>;
   readonly spaceOf: (owner: ImageOwner) => ImagesSpace;
   // Removes the files of the images that were deleted with a bot or a room. What fails is tried again at the next start.
   readonly clean: () => Promise<void>;
@@ -81,10 +83,10 @@ export function createImages({ store, files, now, onError }: ImagesOptions): Ima
     return picture.kind === "picture" ? picture : { kind: "unreadable" };
   }
 
-  async function deleteInTurn(id: string): Promise<ImageDeleted> {
+  async function deleteInTurn(id: string, mark: (id: string) => boolean): Promise<ImageDeleted> {
     const row = store.image(id);
     if (!row) return { kind: "notFound" };
-    if (!row.isDeleted) store.markDeleted(id, now());
+    if (!row.isDeleted && !mark(id)) return { kind: "inMessage" };
     try {
       await files.remove(id);
       return { kind: "deleted" };
@@ -92,6 +94,11 @@ export function createImages({ store, files, now, onError }: ImagesOptions): Ima
       onError(error);
       return { kind: "notDeleted" };
     }
+  }
+
+  function markAnyway(id: string): boolean {
+    store.markDeleted(id, now());
+    return true;
   }
 
   const none = (error: unknown): readonly string[] => {
@@ -123,6 +130,7 @@ export function createImages({ store, files, now, onError }: ImagesOptions): Ima
     spaceOf: store.spaceOf,
     save: (id, bytes) => inTurn(id, () => saveInTurn(id, bytes)),
     open: (id) => inTurn(id, () => openInTurn(id)),
-    delete: (id) => inTurn(id, () => deleteInTurn(id)),
+    delete: (id) => inTurn(id, () => deleteInTurn(id, markAnyway)),
+    deleteIfUnsent: (id) => inTurn(id, () => deleteInTurn(id, (unsent) => store.markDeletedIfUnsent(unsent, now()))),
   };
 }

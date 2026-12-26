@@ -85,7 +85,7 @@ test("the conversation shows the message without the part of the images, also on
   const forged = text.replace(one, other);
   assert.deepEqual(read(forged), [[forged, null]]);
   const page = { entries: [{ kind: "received", id: "1", atMilliseconds: 1, text }], older: null, newer: "", hasNewer: false, startsAgain: false };
-  const conversation = createConversation({ sessions: opened.sessions, queue, programs: new Map([["claude", { conversations: { exists: async () => true, readPage: async () => page } }]]) as never });
+  const conversation = createConversation({ sessions: opened.sessions, queue, questionAnswers: opened.questionAnswers, programs: new Map([["claude", { conversations: { exists: async () => true, readPage: async () => page } }]]) as never });
   const shown = await conversation(1, null, "back");
   assert.ok(typeof shown === "object");
   assert.deepEqual(shown.entries.map((entry) => entry.kind === "message" && [entry.text, entry.images]), [["", [{ id: one, type: "image/png", width: 6, height: 4, bytes: png(6, 4).length, isDeleted: false }]]]);
@@ -172,6 +172,26 @@ test("deleting an image takes it from the folder of every bot, and leaves the ot
   assert.deepEqual([pathOf(1), pathOf(2), pathOf(1, other)].map(existsSync), [true, true, true]);
   assert.deepEqual(await images.delete(one), { kind: "deleted" });
   assert.deepEqual([pathOf(1), pathOf(2), pathOf(1, other)].map(existsSync), [false, false, true]);
+});
+
+test("an image taken out of a draft stays when a message that waits, that was sent or of a room has it", async (context) => {
+  const { write, writeInRoom, claim, images, rows } = await team(context);
+  const deleted = () => rows("select count(*) from image where deleted_ms is not null");
+  assert.equal(write([one]).kind, "saved");
+  assert.deepEqual(await images.deleteIfUnsent(one), { kind: "inMessage" });
+  assert.match(claim("a").text, /<guild-image file=/);
+  assert.deepEqual(await images.deleteIfUnsent(one), { kind: "inMessage" });
+  assert.equal(writeInRoom("look", [other], []).kind, "saved");
+  assert.deepEqual([await images.deleteIfUnsent(other), deleted()], [{ kind: "inMessage" }, [[0]]]);
+});
+
+test("of a message and an image taken out of a draft at once, the first one wins", async (context) => {
+  const { write, images, rows } = await team(context);
+  const taken = images.deleteIfUnsent(one);
+  assert.equal(write([one]).kind, "saved", "the image wasn't marked yet");
+  assert.deepEqual([await taken, (await images.open(one)).kind], [{ kind: "inMessage" }, "picture"]);
+  assert.deepEqual(await images.deleteIfUnsent(other), { kind: "deleted" });
+  assert.deepEqual([write([other]), rows(messages)], [{ kind: "imageRefused", because: "deleted" }, [[1]]]);
 });
 
 test("in a room, each bot that sees images has its own path, and one that opened without the rule has none", async (context) => {

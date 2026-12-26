@@ -56,6 +56,8 @@ const doubts: Readonly<Record<CommandAction["kind"], string>> = {
   cancel: `The message may have been cancelled. To know, run: ${guild} message list`,
   bots: "Try again.",
   list: "Try again.",
+  listOfUser: "Try again.",
+  recordApproval: cardDoubt,
   listCards: "Try again.",
   showCard: "Try again.",
   createCard: `The card may have been created. Before you create it again, run: ${guild} board list --newest`,

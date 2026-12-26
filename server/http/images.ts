@@ -1,4 +1,4 @@
-import { type ImageRefusal, type ImagesNotSeen, type ImagesSpace, longestImageBytes, mostImages, type SavedImage } from "../../contract/images.ts";
+import { type DeleteImageRequest, type ImageRefusal, type ImagesNotSeen, type ImagesSpace, longestImageBytes, mostImages, type SavedImage } from "../../contract/images.ts";
 import type { ImageDeleted, ImageOpened, Images, ImageSaved } from "../core/team/images.ts";
 import type { Written } from "../core/team/team-queue.ts";
 import { failure, failures } from "./answers.ts";
@@ -33,8 +33,15 @@ const notOpened: Readonly<Record<Exclude<ImageOpened["kind"], "picture">, Answer
 const afterDeletion: Readonly<Record<ImageDeleted["kind"], Answer>> = {
   deleted: { status: 204 },
   notFound,
+  inMessage: refusal(409, "image_in_message", "A message has this image, so it wasn't deleted."),
   notDeleted: refusal(503, "image_not_deleted", "The file of this image couldn't be deleted. Try again."),
 };
+
+// Null when the field isn't right, so that a mistake in it never deletes the image of a message.
+function deletionIn(body: unknown): DeleteImageRequest | null {
+  const { onlyUnsent = false }: { readonly onlyUnsent?: unknown } = typeof body === "object" && body !== null ? body : {};
+  return typeof onlyUnsent === "boolean" ? { onlyUnsent } : null;
+}
 
 // Null when these aren't different images, up to the most of one message.
 export function imagesIn(value: unknown = []): readonly string[] | null {
@@ -67,7 +74,7 @@ const spaceRoute = (images: Pick<Images, "spaceOf">, pattern: string, ownerOf: (
   },
 });
 
-export function imageRoutes(images: Pick<Images, "save" | "open" | "delete" | "spaceOf">): readonly Route[] {
+export function imageRoutes(images: Pick<Images, "save" | "open" | "delete" | "deleteIfUnsent" | "spaceOf">): readonly Route[] {
   const pattern = "/api/team/images/:id";
   return [
     spaceRoute(images, "/api/team/bots/:id/images", (bot) => ({ bot })),
@@ -94,7 +101,13 @@ export function imageRoutes(images: Pick<Images, "save" | "open" | "delete" | "s
     {
       method: "POST",
       pattern: `${pattern}/delete`,
-      answer: async ({ parameters: { id = "" } }) => (imageId.test(id) ? afterDeletion[(await images.delete(id)).kind] : invalidId),
+      answer: async ({ parameters: { id = "" }, body }) => {
+        if (!imageId.test(id)) return invalidId;
+        const asked = deletionIn(body);
+        if (!asked) return failures.invalidBody;
+        const { kind } = await (asked.onlyUnsent ? images.deleteIfUnsent(id) : images.delete(id));
+        return afterDeletion[kind];
+      },
     },
   ];
 }

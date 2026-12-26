@@ -5,6 +5,7 @@ import type { WaitedCard } from "./card-waits.ts";
 import type { LastCheck } from "./check-runs.ts";
 import type { BotStartView, SavedPermissions, StarterChange } from "./bot-starts.ts";
 import type { OpenRun, RunEnd } from "./runs.ts";
+import type { ListedUserMessage, NewRecord, RecordedApproval, RecordView, WaitingApproval } from "./user-approvals.ts";
 
 export const places = ["backlog", "todo", "doing", "done"] as const;
 export const priorities = ["urgent", "high", "medium", "low"] as const;
@@ -44,11 +45,13 @@ export type Card = CardKey & CardTexts & {
   readonly createdBy: number | null;
   readonly ideaOf: number | null;
   readonly epic: number | null;
-  readonly approval: { readonly author: Author; readonly createdAtMilliseconds: number; readonly changedSince: readonly CardChange[] } | null;
+  readonly approval: { readonly author: Author; readonly createdAtMilliseconds: number; readonly changedSince: readonly CardChange[]; readonly recorded?: RecordedApproval } | null;
+  // It isn't an approval until the user confirms it.
+  readonly waitingApproval?: WaitingApproval;
   readonly version: number;
 };
 
-export type CardLine = Omit<Card, "details" | "doneWhen" | "approval"> & { readonly approval: { readonly author: Author; readonly hasChangedSince: boolean } | null };
+export type CardLine = Omit<Card, "details" | "doneWhen" | "approval" | "waitingApproval"> & { readonly approval: { readonly author: Author; readonly hasChangedSince: boolean } | null };
 
 export type CardFilter = { readonly place?: Place; readonly bot?: number; readonly isApproved?: boolean; readonly epic?: number | null };
 
@@ -80,7 +83,7 @@ export type NewCardChange = Pick<CardChange, "field" | "previous" | "value"> & {
 
 export type CardWrite = {
   readonly kind: "write";
-  readonly card: Omit<Card, "approval" | "version" | "epic" | keyof CardKey>;
+  readonly card: Omit<Card, "approval" | "waitingApproval" | "version" | "epic" | keyof CardKey>;
   readonly approval: "kept" | "given" | "taken";
   readonly isRemoved: boolean;
   readonly order: readonly number[] | null;
@@ -88,6 +91,9 @@ export type CardWrite = {
   readonly run: { readonly run: number; readonly end: RunEnd } | null;
   // The card goes back to where it was before a cancelled run.
   readonly isReturn: boolean;
+  // What the last change records, or the recorded approval that it confirms.
+  readonly record?: NewRecord;
+  readonly confirms?: number;
 };
 
 export type NewCard = Omit<CardWrite["card"], "place" | "isFixed">;
@@ -141,6 +147,9 @@ export interface BoardStore {
   check(key: CardKey): SavedCheck | null;
   create<Refusal extends Refused>(project: number, caller: Caller, decide: (view: NewCardView) => CardCreation | Refusal, nowMilliseconds: number): { readonly kind: "created"; readonly card: Card } | { readonly kind: "projectNotFound" | "callerNotFound" } | Refusal;
   change<Refusal extends Refused>(key: CardKey, caller: Caller, decide: DecideCard<Refusal>, nowMilliseconds: number): { readonly kind: "changed"; readonly card: Card | null } | MissingCard | Refusal;
+  recordApproval<Refusal extends Refused>(key: CardKey, bot: number, message: number, decide: (view: RecordView) => CardWrite | Refusal, nowMilliseconds: number): { readonly kind: "changed"; readonly card: Card | null } | MissingCard | Refusal;
+  // What the user wrote to the bot of this session, or in one of its rooms.
+  messagesOfUser(session: number, room: string | null, limit: number): readonly ListedUserMessage[] | "notMember" | null;
   comment(key: CardKey, caller: Caller, text: string, nowMilliseconds: number): { readonly kind: "commented" } | MissingCard;
   startRun<Refusal extends Refused>(key: CardKey, request: string, decide: (view: StartView) => RunStart | Refusal, nowMilliseconds: number): { readonly kind: "started"; readonly run: number; readonly bot: number; readonly card: Card | null } | { readonly kind: "cardNotFound" | "requestReused" } | Refusal;
   startRunAsBot<Refusal extends Refused>(key: CardKey, starter: number, decide: (view: BotStartView) => RunStart | Refusal, nowMilliseconds: number): { readonly kind: "started"; readonly run: number; readonly bot: number; readonly waits: boolean; readonly card: Card | null } | { readonly kind: "cardNotFound" } | { readonly kind: "callerNotFound" } | Refusal;
@@ -155,5 +164,6 @@ export interface BoardStore {
   // The permission to start and stop other bots.
   setOperator(bot: number, isOperator: boolean, nowMilliseconds: number): OperatorChange;
   setOrganizer(bot: number, isOrganizer: boolean, nowMilliseconds: number): OperatorChange;
+  setRecorder(bot: number, isRecorder: boolean, nowMilliseconds: number): OperatorChange;
   setManager(bot: number, isManager: boolean, nowMilliseconds: number): "changed" | "notFound";
 }

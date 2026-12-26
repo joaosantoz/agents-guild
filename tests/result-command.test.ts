@@ -63,9 +63,9 @@ test("wrong words show how to use the command, without the number of the run", a
 });
 
 test("the socket refuses a result with fields that the command never sends", () => {
-  const good = { kind: "giveResult", card: "ONE-1", run: 1, result: "done", text: "x", worktree: null };
+  const good = { kind: "giveResult", card: "ONE-1", run: 1, result: "done", text: "x", worktree: null, waitsFor: null };
   assert.deepEqual(resultActionOf(good), good);
-  for (const wrong of [{ kind: "x" }, { card: 1 }, { run: 0 }, { run: 1.5 }, { run: "1" }, { result: "cancelled" }, { text: null }, { worktree: 1 }]) assert.equal(resultActionOf({ ...good, ...wrong }), null);
+  for (const wrong of [{ kind: "x" }, { card: 1 }, { run: 0 }, { run: 1.5 }, { run: "1" }, { result: "cancelled" }, { text: null }, { worktree: 1 }, { waitsFor: 1 }]) assert.equal(resultActionOf({ ...good, ...wrong }), null);
 });
 
 test("a worktree goes from the terminal to the server, and is refused with its reason and without a saved result", async (context) => {
@@ -79,10 +79,11 @@ test("a worktree goes from the terminal to the server, and is refused with its r
   assert.equal((await give(["ONE-1", "--run", "1", "done", "It works"])).code, 0, "the run is still open");
 });
 
-test("the words of a result can end with a worktree, also when the text comes from a file", () => {
+test("the words of a result can end with a worktree or another card, also when the text comes from a file", () => {
   const words = ["result", "ONE-1", "--run", "1", "done"];
   const asked = (...more: readonly string[]) => wordsOf([...words, ...more]);
   assert.deepEqual([asked("x", "--worktree", "/a")?.action.worktree, asked("x", "--worktree", "/a")?.action.text, asked("x")?.action.worktree], ["/a", "x", null]);
   assert.deepEqual([asked("--worktree", "/a")?.fieldFromInput, asked("--worktree", "/a")?.action.worktree], ["text", "/a"]);
+  assert.deepEqual([asked("x", "--card", "ONE-2")?.action.waitsFor, asked("x", "--card", "ONE-2")?.action.worktree, asked("--card", "ONE-2")?.fieldFromInput, asked("x")?.action.waitsFor], ["ONE-2", null, "text", null]);
   assert.deepEqual([asked("x", "--worktree"), asked("x", "y", "--worktree", "/a")], [null, null]);
 });

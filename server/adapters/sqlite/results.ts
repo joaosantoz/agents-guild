@@ -11,7 +11,7 @@ function stateOf(value: unknown): DeliveryState {
   return known;
 }
 
-export function resultViewOf(database: DatabaseSync, session: number, run: number): ResultView | null {
+export function resultViewOf(database: DatabaseSync, session: number, run: number): Omit<ResultView, "wait"> | null {
   const row = database
     .prepare(
       `select bot.id, bot.agent, bot.project, (select id from delivery where delivery.session = session.id and state in ('sending', 'arrived') order by id desc limit 1) as delivery
@@ -24,8 +24,8 @@ export function resultViewOf(database: DatabaseSync, session: number, run: numbe
   return { bot: Number(row["id"]), agent: String(row["agent"]), openDelivery: typeof row["delivery"] === "number" ? row["delivery"] : null, run: found };
 }
 
-export function saveResult(database: DatabaseSync, { run, session, kind, text, receipt, worktree }: NewResult, delivery: number | null, nowMilliseconds: number): void {
-  database.prepare("insert into card_result (run, session, delivery, kind, text, receipt, given_ms, worktree, worktree_identity, is_wait) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(run, session, delivery, kind === "waiting" ? "not finished" : kind, text, receipt, nowMilliseconds, worktree?.folder ?? null, worktree?.identity ?? null, Number(kind === "waiting"));
+export function saveResult(database: DatabaseSync, waitsFor: number | null, { run, session, kind, text, receipt, worktree }: NewResult, delivery: number | null, nowMilliseconds: number): void {
+  database.prepare("insert into card_result (run, session, delivery, kind, text, receipt, given_ms, worktree, worktree_identity, is_wait, waits_for) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(run, session, delivery, kind === "waiting" ? "not finished" : kind, text, receipt, nowMilliseconds, worktree?.folder ?? null, worktree?.identity ?? null, Number(kind === "waiting"), waitsFor);
 }
 
 export function waitingResults(database: DatabaseSync): readonly ResultWait[] {
@@ -50,17 +50,17 @@ export function waitingResults(database: DatabaseSync): readonly ResultWait[] {
     }));
 }
 
-export type SavedResult = RunResult & { readonly run: number; readonly bot: number; readonly givenAtMilliseconds: number; readonly isLate: boolean; readonly isInCheck: boolean };
+export type SavedResult = RunResult & { readonly run: number; readonly bot: number; readonly givenAtMilliseconds: number; readonly isLate: boolean; readonly isInCheck: boolean; readonly waitsFor: number | null };
 
 export function openResult(database: DatabaseSync, id: number): SavedResult | null {
   const row = database
     .prepare(
-      `select card_result.*, card_run.bot, exists (select 1 from card_result as later where later.run = card_result.run and later.id > card_result.id and later.outcome = 'counted') as is_late, ${isInCheck} as is_in_check
+      `select card_result.*, card_run.bot, (select number from card where card.id = card_result.waits_for) as waited_number, exists (select 1 from card_result as later where later.run = card_result.run and later.id > card_result.id and later.outcome = 'counted') as is_late, ${isInCheck} as is_in_check
       from card_result join card_run on card_run.id = card_result.run where card_result.id = ? and card_result.settled_ms is null and card_run.ended_ms is null`,
     )
     .get(id);
   const kind = row?.["is_wait"] === 1 ? "waiting" : resultKinds.find((one) => one === row?.["kind"]);
-  return row && kind ? { kind, text: String(row["text"]), run: Number(row["run"]), bot: Number(row["bot"]), givenAtMilliseconds: Number(row["given_ms"]), isLate: row["is_late"] === 1, isInCheck: row["is_in_check"] === 1 } : null;
+  return row && kind ? { kind, text: String(row["text"]), run: Number(row["run"]), bot: Number(row["bot"]), givenAtMilliseconds: Number(row["given_ms"]), isLate: row["is_late"] === 1, isInCheck: row["is_in_check"] === 1, waitsFor: typeof row["waited_number"] === "number" ? row["waited_number"] : null } : null;
 }
 
 export function saveEnding(database: DatabaseSync, id: number, ending: Ending, nowMilliseconds: number): void {

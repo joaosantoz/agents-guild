@@ -341,7 +341,7 @@ If you put back a copy of the team, or the folder of the bot changes, the page a
 
 ### Waiting for other cards
 
-A card can wait for up to 20 other cards of its project. Open it and write a key or part of a title under `Waits for`. Only you can change this list.
+A card can wait for up to 20 other cards of its project. Open it and write a key or part of a title under `Waits for`. Only you can take a card out of this list. A bot that stops to wait for another card adds that card to the list of its own one, and goes on by itself when all the cards of the list are done.
 
 `Start` then approves the card and keeps it in its column. The bot receives it by itself when all the others are done, once, with the text that the card had when you pressed `Start`. To send a newer text, cancel and start again.
 
@@ -401,7 +401,7 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
       "defaultBase": "origin/main"
     }
   ],
-  "team": { "folder": "/home/me/agents-guild-team", "user": "zoe", "answersPermissions": false, "keepsAwake": true }
+  "team": { "folder": "/home/me/agents-guild-team", "user": "zoe", "answersPermissions": false, "answersQuestions": false, "keepsAwake": true }
 }
 ```
 
@@ -490,6 +490,20 @@ After you press a button, wait for `You allowed this command` or `You denied thi
 - If the command is a script that uses `--settings`, don't turn this on. Claude Code reads only the last `--settings`, so the one of the app would replace yours, with any rules that it has.
 - A script has to start Claude Code with `exec`. Otherwise the app can't prove who asks, and leaves the answer to the terminal.
 - Whoever has the address with the token can then allow commands of your bots.
+
+### Answering questions in the app
+
+Set `"answersQuestions": true` in `team` to let the server send your answer when Claude Code asks you something with options. It works with `answersPermissions` on or off. The page doesn't have the options yet, so for now you still answer in the terminal.
+
+Turn each bot that is already on off and on again. The question also stays in the terminal, and the first answer counts. After one hour, only the terminal can answer.
+
+The app opens Claude Code with a `--settings` of its own, and Claude Code reads only the last one:
+
+- If the command in `agents` has its own `--settings`, the app leaves it as it is, and questions are answered only in the terminal.
+- If the command is a script that uses `--settings`, don't turn this on. The one of the app would replace yours, with any rules of permission that it has.
+- A script has to start Claude Code with `exec`, or the app can't prove which bot asks.
+
+If your own settings have a rule `ask` for `AskUserQuestion`, Claude Code ignores the answer of the app and goes on asking in the terminal.
 
 ## Going back to a copy of the team
 

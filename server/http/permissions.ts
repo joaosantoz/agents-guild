@@ -14,7 +14,7 @@ function answerIn(body: unknown): AnswerPermissionRequest | null {
   return decision === "allow" || decision === "deny" ? { request, input, decision } : null;
 }
 
-const ofBot = (answer: (bot: number, given: { readonly query: URLSearchParams; readonly body: unknown }) => Answer): Route["answer"] => ({ parameters: { id = "" }, query, body }) =>
+export const ofBot = (answer: (bot: number, given: { readonly query: URLSearchParams; readonly body: unknown }) => Answer): Route["answer"] => ({ parameters: { id = "" }, query, body }) =>
   wholeNumber.test(id) ? answer(Number(id), { query, body }) : botNotFound;
 
 export function permissionRoutes(permissions: Pick<Permissions, "textOf" | "answer">): readonly Route[] {

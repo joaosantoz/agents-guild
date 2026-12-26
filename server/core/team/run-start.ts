@@ -1,5 +1,6 @@
 import type { BoardStore, CancelView, CardKey, CardWrite, LineKey, RunStart, StartView } from "../ports/board.ts";
-import { type BotProblem, type CardRefusal, approved, problemWithBot, problemWithLongText, type TextProblem, valuesOf, written } from "./board.ts";
+import { type BotProblem, type CardRefusal, approved, problemWithBot, problemWithLongText, type TextProblem } from "./board.ts";
+import { valuesOf, written } from "./card-writes.ts";
 import { withPlainLines } from "../text.ts";
 import type { SavedCheck } from "../ports/card-checks.ts";
 import { type RunEnd, runReasons } from "../ports/runs.ts";

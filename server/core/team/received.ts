@@ -14,9 +14,12 @@ const oldEnding = "</hc>";
 const withPlainLines = (text: string) => text.replaceAll(/\r\n?/g, "\n");
 // An agent can get the line of a path between backticks, which the saved text doesn't have.
 const withPlainPaths = (text: string) => text.replaceAll(/^([^\S\r\n\u2028\u2029]*)`(["']?\/.*)`([^\S\r\n\u2028\u2029]*)$/gm, "$1$2$3");
+// Claude Code puts a backslash in its own mark of a pasted text when a message names it.
+const withPlainMarks = (text: string) => text.replaceAll(/<[\\/]*(?=pasted_content\b)/g, (start) => start.replaceAll("\\", ""));
+const comparable = (text: string) => withPlainMarks(withPlainPaths(text));
 const linesOf = (text: string) => text.split("\n");
-const withoutParts = (body: string, { parts }: Sent) => (parts !== null && withPlainPaths(body).startsWith(withPlainPaths(parts)) ? linesOf(body).slice(linesOf(parts).length - 1).join("\n") : body);
-const isSame = (body: string, { kind, text }: Sent) => withPlainPaths(body).trimEnd() === withPlainPaths(cleaned(kind === "goOn" ? goOnText : text)).trimEnd();
+const withoutParts = (body: string, { parts }: Sent) => (parts !== null && comparable(body).startsWith(comparable(parts)) ? linesOf(body).slice(linesOf(parts).length - 1).join("\n") : body);
+const isSame = (body: string, { kind, text }: Sent) => comparable(body).trimEnd() === comparable(cleaned(kind === "goOn" ? goOnText : text)).trimEnd();
 const isRoomText = ({ room, kind }: Sent) => room !== null && kind === "message";
 // That app wrote "<" as "&lt;" before its own name, and one "amp;" more in each "&lt;" that was already in the text.
 const withoutOldEscapes = (body: string) => body.replaceAll(/&((?:amp;)*)lt;/g, (_whole, before: string) => (before ? `&${before.slice("amp;".length)}lt;` : "<"));

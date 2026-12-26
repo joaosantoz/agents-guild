@@ -124,6 +124,7 @@ function actionOf(value: unknown): CommandAction | null {
   const fields = fieldsOf(value);
   const { kind, to, text, message } = fields;
   if (kind === "bots" || kind === "list") return { kind };
+  if (kind === "listOfUser") return typeof fields["room"] === "string" || fields["room"] === null ? { kind, room: fields["room"] } : null;
   if (kind === "cancel") return isId(message) ? { kind, message } : null;
   if (kind !== "message") return boardActionOf(fields) ?? resultActionOf(fields) ?? startActionOf(fields) ?? startBotActionOf(fields) ?? stopActionOf(fields) ?? teamActionOf(fields) ?? noteActionOf(fields) ?? roomActionOf(fields) ?? usageActionOf(value);
   const isMessage = typeof text === "string" && Array.isArray(to) && to.length > 0 && to.every((name) => typeof name === "string");
@@ -166,7 +167,7 @@ export async function openCommandSocket({ folder, client, peers, callerOf, comma
   // The answer goes only to this connection. Nothing on this socket lists, reads or answers a request.
   async function askPermission(asked: PermissionHookRequest, caller: Promise<Caller | null>, response: ServerResponse): Promise<void> {
     if (!permissions) return write(response, 200, { decision: null });
-    const hangUp = permissions.ask(caller, asked.input, (decision) => write(response, 200, { decision }));
+    const hangUp = permissions.ask(caller, asked.input, (reply) => write(response, 200, typeof reply === "object" && reply !== null ? reply : { decision: reply }));
     response.once("close", hangUp);
     log("guild permission");
   }

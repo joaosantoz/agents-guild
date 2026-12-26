@@ -48,11 +48,14 @@ const howItEnded: Readonly<Record<string, string>> = {
   "needs user": "waits for an answer of the user. You receive no other message about this start",
 };
 
-const textOfWait = (bot: string, waitsFor: string): string => `waits for "${inOneLine(waitsFor).replaceAll('"', "'")}". These words are of ${bot}. The app doesn't start the card again by itself: start it when it can go on`;
+function textOfWait(bot: string, waitsFor: string, goesOnAfter: string | null): string {
+  const words = `"${inOneLine(waitsFor).replaceAll('"', "'")}". These words are of ${bot}.`;
+  return goesOnAfter === null ? `waits for ${words} The app doesn't start the card again by itself: start it when it can go on` : `waits for ${goesOnAfter}: ${words} The app starts it again when ${goesOnAfter} is done, so you don't have to`;
+}
 
 // The text of the other bot stays on the card, which says who wrote it. Only what a card waits for comes here, in one short line that can't pass for words of the app.
-export const textOfStartEnd = ({ key, isRemoved, bot, state, reason, waitsFor }: StartEnd, team: string): string =>
-  `${key}, which you started for ${bot}, ${waitsFor === null ? (howItEnded[state] ?? state) : textOfWait(bot, waitsFor)}.${reason === null ? "" : `\nReason: ${reason}`}\n${isRemoved ? "The card was removed from the board." : `To read the card, run: ${team} board show ${key}`}`;
+export const textOfStartEnd = ({ key, isRemoved, bot, state, reason, waitsFor, goesOnAfter }: StartEnd, team: string): string =>
+  `${key}, which you started for ${bot}, ${waitsFor === null ? (howItEnded[state] ?? state) : textOfWait(bot, waitsFor, goesOnAfter)}.${reason === null ? "" : `\nReason: ${reason}`}\n${isRemoved ? "The card was removed from the board." : `To read the card, run: ${team} board show ${key}`}`;
 
 export function textOfNotice({ kind, reason }: Notice, message: number, to: string): string {
   if (kind === "cancelled" && reason?.kind === "sentAgain") return `Your message ${message} to ${to} had no proof that it arrived, so the user asked the app to send it again. The app does it: don't write the message again.`;
