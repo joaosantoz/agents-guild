@@ -268,7 +268,7 @@ test("the profile of a bot and of a room says how many images it has, and the qu
     await expect(profile).toContainText(count === 1 ? /1 image, \d+ KB/ : /2 images, \d+ KB/);
     await profile.getByRole("button", { name: /^Remove/ }).click();
     const question = page.getByRole("dialog", { name: title });
-    await expect(question).toContainText(count === 1 ? "Its image is deleted too." : "Its 2 images are deleted too.");
+    await expect(question).toContainText(count === 1 ? "The image of the room is deleted too." : "Its 2 images are deleted too.");
     await page.keyboard.press("Escape");
     await expect(question).toHaveCount(0);
   }

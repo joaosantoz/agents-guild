@@ -39,7 +39,7 @@ async function askToRemove(): Promise<void> {
   const isLast = lastChoice.hold();
   const space = await spaceOf(ask, { kind: "room", id: room.id });
   if (!isLast()) return;
-  imagesNote.value = removedImagesText(space);
+  imagesNote.value = removedImagesText(space, "room");
   isRemoving.value = true;
 }
 
@@ -82,5 +82,8 @@ async function toggle(bot: number, box: HTMLInputElement): Promise<void> {
     <p v-if="!projectBots.length" class="details">This project has no bots.</p>
   </div>
   <ImagesPart :owner="{ kind: 'room', id: room.id }" name="the room" :ask="ask" />
-  <ConfirmDialog v-if="isRemoving" :title="`Remove ${room.name}?`" :warning="removeText(room)" :text="`The bots of the room stay in the team.${imagesNote}`" action="Remove" back="Keep it" :refusal="null" :is-sending="false" @confirm="remove" @close="isRemoving = false" />
+  <!-- The styles of the profile never reach the dialog. -->
+  <Teleport to="body">
+    <ConfirmDialog v-if="isRemoving" :title="`Remove ${room.name}?`" :warning="removeText(room)" :text="`The bots of the room stay in the team.${imagesNote}`" action="Remove" back="Keep it" :refusal="null" :is-sending="false" @confirm="remove" @close="isRemoving = false" />
+  </Teleport>
 </template>

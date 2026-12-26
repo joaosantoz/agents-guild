@@ -87,7 +87,7 @@ export function provideTeamActions({ ask, team, rows, areAgentsLive }: Around): 
     show({ kind: "remove", bot });
     openCards.value = cards;
     startsNote.value = removalNote(permissions);
-    imagesNote.value = removedImagesText(space);
+    imagesNote.value = removedImagesText(space, "bot");
   }
 
   // The state can show that it is done before the lost answer arrives, so this also runs for each new refusal.
