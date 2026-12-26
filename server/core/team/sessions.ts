@@ -81,6 +81,9 @@ export type Sessions = {
   readonly closeOldTerminal: (bot: number, session: Session) => Promise<"closed" | "notOldTerminal" | "notFound">;
 };
 
+// A terminal that hc doesn't know anymore may have been closed by somebody, so it isn't a crash.
+const wasLost = (terminal: Terminal | null): boolean => terminal?.end?.reason === "serverDied" || terminal?.end?.reason === "serverStopped";
+
 export function createSessions({ team, oldTeams = [], store, sessions, models, terminals, folders, command, imagesOf, agents, programs, background, now, newConversation }: SessionsOptions): Sessions {
   const startedAtMilliseconds = now();
   const doubts = new Map<number, number>();
@@ -209,7 +212,7 @@ export function createSessions({ team, oldTeams = [], store, sessions, models, t
     const isKilledByChange = terminal?.end?.reason === "killed" && models?.askedToClose(session.id) === true;
     const isClosedAtLimit = sessions.closedAtLimit(id)?.session === session.id;
     const isOnItsOwn = isOn && !isOfChange && !isKilledByChange && !isClosedAtLimit;
-    sessions.end(session.id, now(), isOnItsOwn ? reasonOfEnd(id, session, terminal) : null);
+    sessions.end(session.id, now(), isOnItsOwn ? reasonOfEnd(id, session, terminal) : null, isOnItsOwn && wasLost(terminal));
     if (isOfChange) models?.end(change.id, { kind: "failed", reason: "notOpened", words: null }, now());
   }
 

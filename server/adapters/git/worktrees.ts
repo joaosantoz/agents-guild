@@ -19,9 +19,15 @@ function creationWithoutAnswer(error: unknown): Creation {
   return { kind: "failed", explanation: "Git didn't start.", leftBranch: false, leftFolder: false };
 }
 
-function worktreeOf(branch: string, list: string): string | null {
-  const block = list.split("\n\n").find((text) => text.split("\n").includes(`branch ${branchReference(branch)}`));
-  return block?.split("\n").find((line) => line.startsWith("worktree "))?.slice("worktree ".length) ?? null;
+const isSameIgnoringCase = (one: string, other: string) => one.toLowerCase() === other.toLowerCase();
+
+const inList = (names: readonly string[], name: string, ignoresCase: boolean): string | null => names.find((one) => one === name) ?? (ignoresCase ? names.find((one) => isSameIgnoringCase(one, name)) : null) ?? null;
+
+function worktreeOf(branch: string, list: string, ignoresCase: boolean): string | null {
+  const blocks = list.split("\n\n").map((text) => text.split("\n"));
+  const line = inList(blocks.flat(), `branch ${branchReference(branch)}`, ignoresCase);
+  const block = line === null ? undefined : blocks.find((lines) => lines.includes(line));
+  return block?.find((text) => text.startsWith("worktree "))?.slice("worktree ".length) ?? null;
 }
 
 export function createWorktrees(terminals: Pick<Terminals, "run">): Worktrees {
@@ -48,9 +54,19 @@ export function createWorktrees(terminals: Pick<Terminals, "run">): Worktrees {
   async function checkBranch(repository: RepositoryPlace, branch: string): Promise<BranchUse> {
     const { exitCode } = await git(repository, "check-ref-format", "--branch", branch);
     if (exitCode !== 0) return { kind: "invalid" };
-    if (!(await isBranch(repository, branch))) return { kind: "free" };
+    const [isFound, listed, setting] = await Promise.all([
+      isBranch(repository, branch),
+      git(repository, "for-each-ref", "--ignore-case", "--format=%(refname)", "--", branchReference(branch)),
+      git(repository, "config", "--type=bool", "core.ignorecase"),
+    ]);
+    if (listed.exitCode !== 0) failed("git for-each-ref");
+    const names = listed.output.split("\n");
+    // Where the disk ignores case, two names that differ only in case are one branch. Git finds it only while it has a file of its own.
+    const ignoresCase = setting.output.trim() === "true" || (isFound && !names.includes(branchReference(branch)));
+    const reference = inList(names, branchReference(branch), ignoresCase);
+    if (!isFound && reference === null) return { kind: "free" };
     const list = await git(repository, "worktree", "list", "--porcelain");
-    return { kind: "taken", worktreePath: list.exitCode === 0 ? worktreeOf(branch, list.output) : failed("git worktree list") };
+    return { kind: "taken", branch: reference?.slice(branchReference("").length) ?? branch, worktreePath: list.exitCode === 0 ? worktreeOf(branch, list.output, ignoresCase) : failed("git worktree list") };
   }
 
   async function whatWasLeft({ repository, branch, path }: NewWorktree, { errorOutput }: CommandResult): Promise<Creation> {

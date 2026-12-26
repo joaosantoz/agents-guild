@@ -83,8 +83,10 @@ test("nothing is created when the base is missing, or when the branch or the fol
     [{ findBase: async () => null }, /origin\/main isn't in the repository/, null],
     [{ findBase: () => Promise.reject(new Error("example")) }, /couldn't be checked\. Nothing was created/, null],
     [{ checkBranch: async () => ({ kind: "invalid" }) }, /doesn't accept this name/, null],
-    [{ checkBranch: async () => ({ kind: "taken", worktreePath: "/trees/old" }) }, /already exists, in the worktree/, "/trees/old"],
-    [{ checkBranch: async () => ({ kind: "taken", worktreePath: null }) }, /without a worktree\. A creation that failed can leave it/, null],
+    [{ checkBranch: async () => ({ kind: "taken", branch: "fix/a", worktreePath: "/trees/old" }) }, /already exists, in the worktree below\. Use another name\.$/, "/trees/old"],
+    [{ checkBranch: async () => ({ kind: "taken", branch: "Fix/a", worktreePath: "/trees/old" }) }, /^The branch Fix\/a already exists, in the worktree below\. In this repository, fix\/a is the same name, because upper and lower case don't count\. Use another name\.$/, "/trees/old"],
+    [{ checkBranch: async () => ({ kind: "taken", branch: "Fix/a", worktreePath: null }) }, /^The branch Fix\/a already exists, without a worktree\. In this repository, fix\/a is the same name, because upper and lower case don't count\. Use another name\.$/, null],
+    [{ checkBranch: async () => ({ kind: "taken", branch: "fix/a", worktreePath: null }) }, /without a worktree\. A creation that failed can leave it/, null],
     [{ findFolder: async () => ({ path: "/trees/fix-a", isTaken: true }) }, /already exists: \/trees\/fix-a\. Names that differ only in \/ and -/, null],
   ];
   for (const [changes, message, path] of cases) {
