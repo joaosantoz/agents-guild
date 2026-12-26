@@ -38,14 +38,17 @@ export function absenceNow(presence: Presence | null, now: number): AwaySeen["ab
 
 const within = (piece: Piece, from: number, to: number): Piece => ({ beganAtMilliseconds: Math.max(piece.beganAtMilliseconds, from), endedAtMilliseconds: Math.min(piece.endedAtMilliseconds, to) });
 
-// Two turns with a short pause are one piece, but only when the server saw the pause.
+// Two turns with a short pause are one piece, but only when the server saw the pause. Many days have thousands of pieces, so each one is looked at once.
 export function joinedPieces(pieces: readonly Piece[], known: readonly Piece[]): readonly Piece[] {
   const wasSeen = (from: number, to: number) => known.some(({ beganAtMilliseconds, endedAtMilliseconds }) => beganAtMilliseconds <= from && endedAtMilliseconds >= to);
-  return pieces.toSorted((one, other) => one.beganAtMilliseconds - other.beganAtMilliseconds).reduce<readonly Piece[]>((joined, piece) => {
+  const joined: Piece[] = [];
+  for (const piece of pieces.toSorted((one, other) => one.beganAtMilliseconds - other.beganAtMilliseconds)) {
     const last = joined.at(-1);
     const isNear = last && piece.beganAtMilliseconds - last.endedAtMilliseconds < longestPause && wasSeen(last.endedAtMilliseconds, piece.beganAtMilliseconds);
-    return isNear ? [...joined.slice(0, -1), { ...last, endedAtMilliseconds: Math.max(last.endedAtMilliseconds, piece.endedAtMilliseconds) }] : [...joined, piece];
-  }, []);
+    if (isNear) joined.pop();
+    joined.push(isNear ? { ...last, endedAtMilliseconds: Math.max(last.endedAtMilliseconds, piece.endedAtMilliseconds) } : piece);
+  }
+  return joined;
 }
 
 export function firstSentence(text: string | null): string | null {
