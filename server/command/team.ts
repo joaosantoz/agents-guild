@@ -38,12 +38,28 @@ async function textFromInput(help: string): Promise<string> {
   }
 }
 
+async function neededText(help: string): Promise<string> {
+  const given = await textFromInput(help);
+  if (given === "") throw new Ending(codes.wrongUse, `There was no text in the file. Nothing was sent.\n${help}`);
+  return given;
+}
+
+// A note is one line, and a file ends with a line break.
+async function noteFromInput(note: number | null): Promise<CommandAction> {
+  const given = (await neededText(usageOf())).replace(/\r?\n$/, "");
+  return note === null ? { kind: "addNote", text: given } : { kind: "editNote", note, text: given };
+}
+
 async function complete(asked: Asked): Promise<CommandAction> {
   if (JSON.stringify(asked).includes("\ufffd")) throw new Ending(codes.wrongUse, notUtf8);
-  if (asked.kind === "readText") return { kind: "message", to: asked.to, text: await textFromInput(usageOf()) };
-  if (asked.kind === "readRoomText") return { ...asked, kind: "writeInRoom", text: await textFromInput(usageOf()) };
+  if (asked.kind === "readText") return { kind: "message", to: asked.to, text: await neededText(usageOf()) };
+  if (asked.kind === "readRoomText") return { ...asked, kind: "writeInRoom", text: await neededText(usageOf()) };
+  if (asked.kind === "readNoteText") return noteFromInput(asked.note);
   if (asked.kind !== "board" && asked.kind !== "result") return asked;
-  return asked.fieldFromInput === null ? asked.action : { ...asked.action, [asked.fieldFromInput]: await textFromInput(usageOf(asked.kind === "board" ? "board" : "card")) };
+  if (asked.fieldFromInput === null) return asked.action;
+  const help = usageOf(asked.kind === "board" ? "board" : "card");
+  const canBeEmpty = asked.fieldFromInput === "details" || asked.fieldFromInput === "doneWhen";
+  return { ...asked.action, [asked.fieldFromInput]: await (canBeEmpty ? textFromInput(help) : neededText(help)) };
 }
 
 const isNotListening = (error: unknown) => error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ECONNREFUSED");

@@ -14,7 +14,7 @@ export function holdOf(isPaused: boolean, bot: Pick<BotView, "state"> | undefine
   return isPaused || isOff ? { isPaused, isOff } : null;
 }
 
-const onlyAfter = ({ isPaused, isOff }: Hold, turnOn = "turn it on"): string => `only after you ${[...(isOff ? [turnOn] : []), ...(isPaused ? ["continue the messages"] : [])].join(" and ")}.`;
+const onlyAfter = ({ isPaused, isOff }: Hold, turnOn = "turn it on"): string => `only after you ${[...(isOff ? [turnOn] : []), ...(isPaused ? ["resume the messages"] : [])].join(" and ")}.`;
 
 // A pause of the team wins, because then nobody goes on by itself.
 export function limitOfBot({ pause, bots }: QueueView, bot: number): BotLimit | null {

@@ -40,7 +40,7 @@ async function place(context: TestContext) {
       return page;
     },
   };
-  const read = createConversation({ sessions, queue, questionAnswers: team.questionAnswers, programs: new Map([["claude", { conversations }]]) });
+  const read = createConversation({ sessions, queue, questionAnswers: team.questionAnswers, turnStops: team.turnStops, programs: new Map([["claude", { conversations }]]) });
   const claim = (mark: string, bot = 1) => queue.claim(bot, (line) => chooseDelivery(line, { session: bot, isReady: true, hasTypedText: false, terminal: null, status: "idle" }, mark, 1), 1) ?? assert.fail();
   return {
     folder, team, sessions, queue, store, rooms, asked, files, read, claim,
@@ -81,6 +81,17 @@ test("an answer to a question says that it came from the page only when the page
   save(at - 3_600_000);
   assert.ok(!JSON.stringify(rowsIn(path, "select * from question_answer")).includes("color"));
   assert.deepEqual([await from(), await from(parts.toReversed()), await from([{ question: "Which color?", answer: "Blue" }])], [["page"], ["page"], ["terminal"]]);
+});
+
+test("a turn that the page stopped says it, and an Esc in the terminal or a turn that ended well doesn't", async (context) => {
+  const { team, entries } = await place(context);
+  const at = 100_000;
+  const end = async (atMilliseconds: number, how: "interrupted" | "complete" = "interrupted") => (await entries({ kind: "ended", id: "e", atMilliseconds, how, reason: null, isTemporary: false })).map((entry) => entry.kind === "ended" && entry.stoppedByUser);
+  team.turnStops.save({ bot: 2, session: 2, askedAtMilliseconds: at });
+  assert.deepEqual(await end(at), [undefined]);
+  team.turnStops.save({ bot: 1, session: 1, askedAtMilliseconds: at });
+  for (const [after, stop] of [[0, { card: null }], [30_000, { card: null }], [30_001, undefined], [-1, undefined]] as const) assert.deepEqual(await end(at + after), [stop]);
+  assert.deepEqual(await end(at, "complete"), [undefined]);
 });
 
 test("a false header, the mark of another bot and a true mark with another text show no author", async (context) => {

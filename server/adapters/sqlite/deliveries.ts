@@ -2,7 +2,7 @@ import { join } from "node:path";
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
 import { isDeepStrictEqual as isDeepEqual } from "node:util";
 import type { ImagesRefusal } from "../../core/ports/images.ts";
-import { type Author, type Change, type Choice, type Decide, type Delivery, deliveryStates, type Held, isTryAskedFor, isWaitingAtLimit, type Letter, type Line, type LongWaitChanges, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent, type SentByBot, type SentStretch } from "../../core/ports/deliveries.ts";
+import { type Author, type Change, type Choice, type Decide, type Delivery, deliveryStates, type Held, isTryAskedFor, isWaitingAtLimit, type Letter, type Line, type LongWaitChanges, type Mark, type Notice, type Pair, type QueueStore, type Reason, type ReasonKind, reasonTexts, type Resent, type SavedChange, type Sent, type SentByBot, type SentStretch, stopTexts } from "../../core/ports/deliveries.ts";
 import { runStartTakenBack } from "../../core/ports/runs.ts";
 import type { AppOffReason } from "../../core/ports/sessions.ts";
 import type { TeamRules } from "../../core/ports/rooms.ts";
@@ -613,7 +613,7 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
       emptyBox: (session) =>
         inTransaction(database, () => {
           write("update session set held = null where id = ?", session);
-          write("update delivery set inbox_done_ms = ended_ms where session = ? and state = 'interrupted' and reason = ? and inbox_done_ms is null", session, reasonTexts.stopped);
+          write("update delivery set inbox_done_ms = ended_ms where session = ? and state = 'interrupted' and reason in (?, ?) and inbox_done_ms is null", session, ...stopTexts);
         }),
       releasePair: (bot, other, heldAtMilliseconds, nowMilliseconds) => Number(database.prepare("update pair_hold set released_ms = ? where first_bot = ? and second_bot = ? and held_ms = ? and released_ms is null").run(nowMilliseconds, ...pairOf(bot, other), heldAtMilliseconds).changes) > 0,
     },

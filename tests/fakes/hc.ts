@@ -72,6 +72,7 @@ const commands: Readonly<Record<string, () => void>> = {
     const { address, labels } = find(rest[0]);
     add({ type: "labels", terminal: address, data: { labels: { ...Object(labels), ...labelsOf(rest.slice(1)) } } });
   },
+  interrupt: () => add({ type: "status", terminal: find(rest.at(-1)).address, data: { reported: true, status: { state: "idle", app: "claude" }, status_ms: Date.now() } }),
   kill: () => add({ type: "finished", terminal: find(rest.at(-1)).address, data: { reason: "killed", exit_code: null, signal: 1 } }),
   rm: () => add({ type: "removed", terminal: find(rest[0]).address, data: {} }),
   events: () => {
