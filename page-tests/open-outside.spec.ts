@@ -34,6 +34,16 @@ const path = (page: Page, name: string) => page.getByRole("button", { name: `Ope
 const note = (page: Page) => page.locator(".fileNote");
 const pane = (page: Page) => page.getByRole("complementary", { name: "File docs/page.html" });
 
+// What the bot was doing leaves below its answer after it, and moves a short conversation.
+async function expectStill(element: Locator): Promise<void> {
+  let top = -1;
+  await expect.poll(async () => {
+    const before = top;
+    top = (await element.boundingBox())?.y ?? -1;
+    return top === before;
+  }, { intervals: [600] }).toBe(true);
+}
+
 // The middle of some words of a text that has no element of its own.
 const placeOf = (area: Locator, words: string) =>
   area.evaluate((element, wanted) => {
@@ -79,6 +89,7 @@ test("only what is under the pointer is marked while the key is held, and it tak
   const html = path(page, "docs/page.html");
   await expect(html).toHaveAttribute("title", "Open here. Ctrl click opens it outside the app");
   await expect(path(page, "docs/a.ts")).not.toHaveAttribute("title");
+  await expectStill(html);
   await html.hover();
   const before = await html.boundingBox();
   await expect(page.locator("[data-outside]")).toHaveCount(0);
@@ -91,6 +102,9 @@ test("only what is under the pointer is marked while the key is held, and it tak
   await path(page, "docs/a.ts").hover();
   await expect(page.locator("[data-outside]")).toHaveCount(0);
   await html.hover();
+  await expect(page.locator("[data-outside]")).toHaveCount(1);
+  // The conversation scrolls below a pointer that is still.
+  await conversationOf(page, "maple").evaluate((area) => area.dispatchEvent(new Event("scroll")));
   await expect(page.locator("[data-outside]")).toHaveCount(1);
   await page.keyboard.up("Control");
   await expect(page.locator("[data-outside]")).toHaveCount(0);
@@ -119,6 +133,10 @@ test("a refusal says why in one line, and offers what can still be done", async 
 test("an opened page has a button that opens it outside, by keyboard and in a narrow window", async ({ page, team }) => {
   await answered(page, team, "In docs/page.html");
   await path(page, "docs/page.html").click();
+  // The name has its own line, beside the button to close.
+  const [name, first, close] = await Promise.all([pane(page).getByRole("heading"), pane(page).locator(".asPage"), pane(page).getByRole("button", { name: "Close the file" })].map((one) => one.boundingBox()));
+  expect(first?.y ?? 0).toBeGreaterThan((name?.y ?? 0) + (name?.height ?? 0));
+  expect(close?.y ?? 0).toBeLessThan(first?.y ?? 0);
   await page.setViewportSize({ width: 420, height: 800 });
   const held = Promise.withResolvers<void>();
   const asked = await answerWith(page);

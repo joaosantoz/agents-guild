@@ -324,6 +324,22 @@ dialog.largePicture[open] {
   }
 }
 
+/* With one more button, the name needs its own line sooner. */
+@container file (max-width: 620px) {
+  .fileTop:has(.asPage) {
+    flex-wrap: wrap;
+  }
+
+  .fileTop:has(.asPage) > div {
+    flex: 1 0 calc(100% - 60px);
+    order: -2;
+  }
+
+  .fileTop:has(.asPage) > .round {
+    order: -1;
+  }
+}
+
 @media (max-width: 760px) {
   .file {
     position: absolute;

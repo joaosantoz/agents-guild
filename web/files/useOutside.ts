@@ -104,8 +104,10 @@ export function useOutside(files: Files, nameOf: (bot: number) => string): void 
   let pointer: Place = { x: 0, y: 0 };
   let pressedAt: Place = pointer;
   let marked: HTMLElement | null = null;
+  let isKeyDown = false;
 
   function clear(): void {
+    isKeyDown = false;
     if (!marked) return;
     delete marked.dataset.outside;
     marked = null;
@@ -115,6 +117,7 @@ export function useOutside(files: Files, nameOf: (bot: number) => string): void 
   function mark(target: EventTarget | null): void {
     const under = underPointer(target, pointer);
     clear();
+    isKeyDown = true;
     if (!under || (under.named.kind === "path" && !opensOutside(under.named.file.path))) return;
     marked = under.element;
     marked.dataset.outside = under.range ? "text" : "whole";
@@ -130,6 +133,11 @@ export function useOutside(files: Files, nameOf: (bot: number) => string): void 
     pointer = { x: event.clientX, y: event.clientY };
     if (isHeld(event)) mark(event.target);
     else clear();
+  }
+
+  // The text moves below a pointer that is still.
+  function scroll(): void {
+    if (isKeyDown) mark(document.elementFromPoint(pointer.x, pointer.y));
   }
 
   function press(event: KeyboardEvent): void {
@@ -160,8 +168,10 @@ export function useOutside(files: Files, nameOf: (bot: number) => string): void 
   const capture = { capture: true, passive: true };
 
   document.addEventListener("pointermove", move, capture);
+  // The browser also sends this one when the page moves below a pointer that is still.
+  document.addEventListener("pointerover", move, capture);
   document.addEventListener("pointerdown", down, capture);
-  document.addEventListener("scroll", clear, capture);
+  document.addEventListener("scroll", scroll, capture);
   document.addEventListener("click", click, { capture: true });
   document.addEventListener("keydown", press, { capture: true });
   document.addEventListener("keyup", release, { capture: true });
@@ -170,8 +180,9 @@ export function useOutside(files: Files, nameOf: (bot: number) => string): void 
   onUnmounted(() => {
     clear();
     document.removeEventListener("pointermove", move, capture);
+    document.removeEventListener("pointerover", move, capture);
     document.removeEventListener("pointerdown", down, capture);
-    document.removeEventListener("scroll", clear, capture);
+    document.removeEventListener("scroll", scroll, capture);
     document.removeEventListener("click", click, { capture: true });
     document.removeEventListener("keydown", press, { capture: true });
     document.removeEventListener("keyup", release, { capture: true });
