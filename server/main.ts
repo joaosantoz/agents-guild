@@ -75,7 +75,6 @@ import { createTeamQueue, type TeamQueue } from "./core/team/team-queue.ts";
 import { acceptsTasksAt, followWorkspaces } from "./core/workspaces/live.ts";
 import { createCallers } from "./core/team/callers.ts";
 import { createPermissions, type Permissions } from "./core/team/permissions.ts";
-import type { HookAnswers } from "./core/ports/permissions.ts";
 import { createQuestions, type Questions } from "./core/team/questions.ts";
 import { permissionRoutes } from "./http/permissions.ts";
 import { questionRoutes } from "./http/questions.ts";
@@ -219,7 +218,7 @@ function textOf(notice: CopyNotice): string {
   return `No old copy of the team was deleted, because ${problem.file} ${problems[problem.kind]}.`;
 }
 
-function programsOf(configured: readonly ConfiguredAgent[], hook: string | null, answers: HookAnswers): Programs {
+function programsOf(configured: readonly ConfiguredAgent[], hook: string | null, answers: Parameters<typeof createClaude>[2]): Programs {
   const conversations = createClaudeConversations(homedir());
   const oldConversations = createClaudeOldConversations(homedir(), createProcesses().startOf);
   const background = createClaudeBackground(homedir());

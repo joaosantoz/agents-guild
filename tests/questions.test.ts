@@ -8,7 +8,7 @@ import type { SentAnswer } from "../server/core/ports/question-answers.ts";
 import type { Terminal } from "../server/core/ports/terminals.ts";
 import type { Caller } from "../server/core/team/callers.ts";
 import { createPermissions } from "../server/core/team/permissions.ts";
-import { digestOf, type PartAnswer } from "../server/core/team/question-answers.ts";
+import type { PartAnswer } from "../server/core/team/question-answers.ts";
 import { createQuestions } from "../server/core/team/questions.ts";
 
 const hook = "exec '/t/bin/guild' permission";
@@ -30,6 +30,7 @@ async function settled(): Promise<void> {
 
 function world(isOn = { permissions: false, questions: true }) {
   let now = 1000;
+  let changes = 0;
   let requests = 0;
   let session = 7;
   let fails = false;
@@ -56,7 +57,7 @@ function world(isOn = { permissions: false, questions: true }) {
     newRequest: () => `request-${(requests += 1)}`,
     now: () => now,
     after,
-    onChange: () => undefined,
+    onChange: () => void (changes += 1),
     onError: (error: unknown) => void errors.push(error),
   };
   const questions = createQuestions({
@@ -110,6 +111,7 @@ function world(isOn = { permissions: false, questions: true }) {
     write: (...parts: readonly AnsweredPart[]) => void written.push({ kind: "answered", id: "a", atMilliseconds: (now += 10), parts }),
     fail: (value: boolean) => void (fails = value),
     endSession: () => void (session = 8),
+    changes: () => changes,
     waits: () => timers.length,
   };
 }
@@ -139,8 +141,7 @@ test("each kind of answer reaches the hook by the exact text of its question, sa
     assert.deepEqual(place.questions.textOf(1, "request-1"), { request: "request-1", input, parts: parts.map(({ multiSelect, ...part }) => ({ ...part, acceptsSeveral: multiSelect })) });
     assert.deepEqual(place.answer(given), { kind: "sent" });
     assert.deepEqual([place.replies, place.steps, place.where()], [[{ answers }], ["saved", "sent"], "sent"]);
-    assert.deepEqual(place.saved.map(({ request, bot, sha256 }) => [request, bot, sha256]), [["request-1", 1, digestOf(Object.entries(answers).map(([question, answer]) => ({ question, answer })))]]);
-    assert.ok(!JSON.stringify(place.saved).includes("Which"));
+    assert.deepEqual(place.saved.map(({ request, bot, parts: own }) => [request, bot, own]), [["request-1", 1, Object.entries(answers).map(([question, answer]) => ({ question, answer }))]]);
   }
 });
 
@@ -266,6 +267,36 @@ test("two questions of one turn have their own answers, in any order", async () 
     assert.equal(place.where(), "here");
     assert.deepEqual(place.answer([message === saysFruits ? chose("Which color?", "Blue") : chose("Which fruits?", "Pear")]), { kind: "sent" });
     assert.equal(later.replies.length, 1);
+  }
+});
+
+test("an answered question makes room for the next one before hc says that it changed", async () => {
+  const place = world();
+  await place.ask(asks(color));
+  const second = await place.ask(asks(fruits));
+  await place.say("blocked", withoutText);
+  place.answer([chose("Which color?", "Red")]);
+  assert.equal(place.view().open?.request, "request-2");
+  assert.deepEqual(place.answer([chose("Which fruits?", "Fig")]), { kind: "sent" });
+  assert.deepEqual(second.replies, [{ answers: { "Which fruits?": "Fig" } }]);
+});
+
+test("a question that was refused doesn't take the answer of the same one asked again", async () => {
+  for (const isHere of [true, false]) {
+    const place = await opened();
+    place.hangUp();
+    await place.say("idle");
+    await place.pass(4000);
+    await place.ask(asks(color));
+    await place.say("blocked", saysColor);
+    assert.equal(place.view().open?.request, "request-2");
+    if (isHere) place.answer([chose("Which color?", "Red")]);
+    place.write({ question: "Which color?", answer: "Red" });
+    const before = place.changes();
+    await settled();
+    await place.pass(500);
+    assert.deepEqual([place.view().last?.request, place.view().last?.how], ["request-2", isHere ? "answeredHere" : "answeredInTerminal"]);
+    assert.ok(place.changes() > before);
   }
 });
 

@@ -1,13 +1,12 @@
-import { createHash } from "node:crypto";
 import type { AnsweredPart } from "../ports/conversations.ts";
 import type { Answers, AskedPart } from "../ports/permissions.ts";
-import type { SentAnswer } from "../ports/question-answers.ts";
+import { comparable } from "../ports/question-answers.ts";
 import { bytesOf, hasControls } from "../text.ts";
 
 export type PartAnswer = { readonly question: string; readonly options: readonly string[]; readonly text: string | null };
 
-// Claude Code takes an answer at once or never.
-export const longestWayOfAnswer = 60_000;
+// Claude Code can write an answer only after the other questions of the turn, which wait up to one hour.
+export const longestWayOfAnswer = 60 * 60_000;
 const longestAnswer = 16 * 1024;
 const betweenChoices = ", ";
 
@@ -33,15 +32,6 @@ export function answersTo(parts: readonly AskedPart[], given: readonly PartAnswe
 
 export const partsOf = (answers: Answers): readonly AnsweredPart[] => Object.entries(answers).map(([question, answer]) => ({ question, answer }));
 
-const comparable = (parts: readonly AnsweredPart[]): string => JSON.stringify(parts.map(({ question, answer }) => [question, answer]).toSorted(([one], [other]) => (String(one) < String(other) ? -1 : 1)));
-
-export const digestOf = (parts: readonly AnsweredPart[]): string => createHash("sha256").update(comparable(parts)).digest("hex");
-
 export const areSameAnswers = (one: readonly AnsweredPart[], other: readonly AnsweredPart[]): boolean => comparable(one) === comparable(other);
 
 export const areSameQuestions = (asked: readonly { readonly question: string }[], answered: readonly AnsweredPart[]): boolean => asked.length === answered.length && asked.every(({ question }) => answered.some((part) => part.question === question));
-
-export function wasSentHere(sent: readonly Pick<SentAnswer, "sha256" | "sentAtMilliseconds">[], parts: readonly AnsweredPart[], atMilliseconds: number): boolean {
-  const digest = digestOf(parts);
-  return sent.some(({ sha256, sentAtMilliseconds }) => sha256 === digest && sentAtMilliseconds <= atMilliseconds && atMilliseconds - sentAtMilliseconds <= longestWayOfAnswer);
-}

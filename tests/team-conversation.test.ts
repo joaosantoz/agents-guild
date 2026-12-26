@@ -9,7 +9,6 @@ import type { Conversations, Entry, Page } from "../server/core/ports/conversati
 import { createConversation, type PageEntry } from "../server/core/team/conversation.ts";
 import { afterEvent } from "../server/core/team/delivery.ts";
 import { chooseDelivery, deliveryRules } from "../server/core/team/queue.ts";
-import { digestOf } from "../server/core/team/question-answers.ts";
 import { goOnText, textToSend } from "../server/core/team/text.ts";
 import { conversationRoute, sentStatesRoute } from "../server/http/conversation.ts";
 import { writeInRoom } from "./room-messages.ts";
@@ -69,17 +68,18 @@ test("a message of the queue has its author and its state, with the present name
 });
 
 test("an answer to a question says that it came from the page only when the page sent these words just before", async (context) => {
-  const { entries, team } = await place(context);
+  const { entries, team, path } = await place(context);
   const parts = [{ question: "Which color?", answer: "Red" }, { question: "Which size?", answer: null }];
-  const at = 100_000;
+  const at = 10_000_000;
   const { questionAnswers } = team;
   const from = async (given = parts) => (await entries({ kind: "answered", id: "q", atMilliseconds: at, parts: given })).map((entry) => entry.kind === "answered" && entry.from);
   assert.deepEqual(await entries({ kind: "answered", id: "q", atMilliseconds: at, parts }), [{ kind: "answered", id: "q", atMilliseconds: at, from: "terminal", parts }]);
-  const save = (sentAtMilliseconds: number, bot = 1) => questionAnswers.save({ request: randomUUID(), bot, sha256: digestOf(parts), sentAtMilliseconds });
-  [at - 60_001, at + 1].forEach((sent) => save(sent));
+  const save = (sentAtMilliseconds: number, bot = 1) => questionAnswers.save({ request: randomUUID(), bot, parts, sentAtMilliseconds });
+  [at - 3_600_001, at + 1].forEach((sent) => save(sent));
   save(at - 10, 2);
   assert.deepEqual(await from(), ["terminal"]);
-  save(at - 60_000);
+  save(at - 3_600_000);
+  assert.ok(!JSON.stringify(rowsIn(path, "select * from question_answer")).includes("color"));
   assert.deepEqual([await from(), await from(parts.toReversed()), await from([{ question: "Which color?", answer: "Blue" }])], [["page"], ["page"], ["terminal"]]);
 });
 

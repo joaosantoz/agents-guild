@@ -4,7 +4,7 @@ import type { QuestionAnswerStore } from "../ports/question-answers.ts";
 import type { SessionStore } from "../ports/sessions.ts";
 import type { Terminal } from "../ports/terminals.ts";
 import type { Caller } from "./callers.ts";
-import { answersTo, areSameAnswers, areSameQuestions, digestOf, type PartAnswer, partsOf } from "./question-answers.ts";
+import { answersTo, areSameAnswers, areSameQuestions, type PartAnswer, partsOf } from "./question-answers.ts";
 import { isSameTerminal } from "./rules.ts";
 
 const longestInput = 64 * 1024;
@@ -90,6 +90,13 @@ const changeOf = ({ statusChangedAtMilliseconds }: Terminal): number => statusCh
 
 const none = { open: null, last: null } as const;
 
+const waitingFirst = ({ hook, sent }: Request): number => {
+  if (hook.reply) return 0;
+  return sent ? 1 : 2;
+};
+
+const isAnswerSentTo = ({ sent }: Request, parts: readonly AnsweredPart[]): boolean => sent !== null && areSameAnswers(partsOf(sent.answers), parts);
+
 function endHook({ hook }: Request, reply: HookReply): void {
   const { reply: send } = hook;
   hook.reply = null;
@@ -98,11 +105,10 @@ function endHook({ hook }: Request, reply: HookReply): void {
 
 // With several questions of one turn, only one is in the terminal, and hc doesn't always say which. An answer reaches its own question in any order.
 function inTerminal(requests: readonly Request[], terminal: Terminal): Request | null {
-  const rankOf = ({ reader, parts, hook, sent }: Request): number => {
-    const about = reader.compareQuestion(terminal.status?.message ?? null, parts);
+  const rankOf = (request: Request): number => {
+    const about = request.reader.compareQuestion(terminal.status?.message ?? null, request.parts);
     if (about === "different") return Infinity;
-    const isPassed = sent ? changeOf(terminal) > sent.atMilliseconds : hook.reply === null;
-    return (about === "same" ? 0 : 2) + (isPassed ? 1 : 0);
+    return (about === "same" ? 0 : 3) + waitingFirst(request);
   };
   const ranked = requests.map((request) => ({ request, rank: rankOf(request) })).filter(({ rank }) => rank !== Infinity);
   return ranked.toSorted((one, other) => one.rank - other.rank)[0]?.request ?? null;
@@ -141,16 +147,18 @@ export function createQuestions({ isOn, readers, programs, sessions, store, list
     const requests = bots.get(bot)?.requests ?? [];
     change(bot, { requests: requests.filter(({ id }) => id !== request.id), last: { request: request.id, closedAtMilliseconds: now(), how, answers } });
     endHook(request, null);
+    onChange();
   }
 
-  // Two equal questions are answered in the order in which they were asked.
+  // The same question can come again after the user refused it, and the conversation doesn't say that it was refused.
   function closeAnswered(bot: number, entry: Entry): void {
     if (entry.kind !== "answered") return;
     const { parts, atMilliseconds } = entry;
-    const request = bots.get(bot)?.requests.find((one) => atMilliseconds >= one.askedAtMilliseconds && areSameQuestions(one.parts, parts));
+    const asked = bots.get(bot)?.requests.filter((one) => atMilliseconds >= one.askedAtMilliseconds && areSameQuestions(one.parts, parts)) ?? [];
+    const request = asked.find((one) => isAnswerSentTo(one, parts)) ?? asked.toSorted((one, other) => Number(waitingFirst(one) === 2) - Number(waitingFirst(other) === 2))[0];
     if (!request) return;
     if (parts.every(({ answer }) => answer === null)) return close(bot, request, "notKnown", []);
-    close(bot, request, request.sent && areSameAnswers(partsOf(request.sent.answers), parts) ? "answeredHere" : "answeredInTerminal", parts);
+    close(bot, request, isAnswerSentTo(request, parts) ? "answeredHere" : "answeredInTerminal", parts);
   }
 
   async function readAnswers(bot: number): Promise<void> {
@@ -171,18 +179,14 @@ export function createQuestions({ isOn, readers, programs, sessions, store, list
     const terminal = terminalOf(bot);
     // Another question or a permission of the same turn can be in front of this one.
     if (terminal && terminal.status?.state !== "blocked") bots.get(bot)?.requests.forEach((request) => close(bot, request, "notKnown", []));
-    onChange();
   }
 
   async function look(bot: number, state: Looking): Promise<void> {
     if (state.isReading) return;
     state.isReading = true;
-    const before = bots.get(bot)?.requests.length;
     await readAnswers(bot).catch(onError);
     state.isReading = false;
-    const left = bots.get(bot)?.requests.length;
-    if (left !== before) onChange();
-    if (!left || looking.get(bot) !== state) return;
+    if (!bots.get(bot)?.requests.length || looking.get(bot) !== state) return;
     const wait = looks[state.next];
     state.next += 1;
     if (wait === undefined) return endLooks(bot);
@@ -247,7 +251,7 @@ export function createQuestions({ isOn, readers, programs, sessions, store, list
       const answers = answersTo(open.parts, given);
       if (!answers) return { kind: "notAnAnswer" };
       const atMilliseconds = now();
-      store.save({ request: id, bot, sha256: digestOf(partsOf(answers)), sentAtMilliseconds: atMilliseconds });
+      store.save({ request: id, bot, parts: partsOf(answers), sentAtMilliseconds: atMilliseconds });
       change(bot, { requests: questions.requests.map((request) => (request.id === id ? { ...request, sent: { answers, atMilliseconds } } : request)) });
       endHook(open, { answers });
       onChange();

@@ -6,7 +6,7 @@ import type { ShownQuote } from "../ports/quotes.ts";
 import type { SessionStore } from "../ports/sessions.ts";
 import { receivedIn } from "./received.ts";
 import type { TeamProgram } from "./sessions.ts";
-import { longestWayOfAnswer, wasSentHere } from "./question-answers.ts";
+import { longestWayOfAnswer } from "./question-answers.ts";
 import { startOf } from "./text.ts";
 
 type Common = { readonly id: string; readonly atMilliseconds: number };
@@ -34,7 +34,7 @@ export type ConversationPart = {
 export type ConversationOptions = {
   readonly sessions: Pick<SessionStore, "bot" | "lastConversation">;
   readonly queue: Pick<QueueStore, "sentWith" | "sentBy" | "lastMessage" | "answersOf" | "quotesOf" | "imagesOf">;
-  readonly questionAnswers: Pick<QuestionAnswerStore, "sentIn">;
+  readonly questionAnswers: Pick<QuestionAnswerStore, "wasSent">;
   readonly programs: ReadonlyMap<string, Pick<TeamProgram, "conversations">>;
 };
 
@@ -91,7 +91,7 @@ export function createConversation({ sessions, queue, questionAnswers, programs 
     const { id, atMilliseconds } = entry;
     if (entry.kind === "began" || entry.kind === "notice" || entry.kind === "work" || entry.kind === "receipt") return [];
     if (entry.kind === "step") return [{ kind: "step", id, atMilliseconds, title: startOf(entry.title, longestTitle) }];
-    if (entry.kind === "answered") return [{ kind: "answered", id, atMilliseconds, from: wasSentHere(questionAnswers.sentIn(bot, atMilliseconds - longestWayOfAnswer, atMilliseconds), entry.parts, atMilliseconds) ? "page" : "terminal", parts: entry.parts }];
+    if (entry.kind === "answered") return [{ kind: "answered", id, atMilliseconds, from: questionAnswers.wasSent(bot, entry.parts, atMilliseconds - longestWayOfAnswer, atMilliseconds) ? "page" : "terminal", parts: entry.parts }];
     if (entry.kind === "ended") return [{ kind: "ended", id, atMilliseconds, how: entry.how, reason: entry.reason && startOf(entry.reason, longestTitle) }];
     if (entry.kind === "reply") return [{ kind: "reply", id, atMilliseconds, text: entry.text, cutFrom: null, message: numberOf(entry, answers) }];
     return receivedIn(entry.text, (marks) => queue.sentWith(bot, marks)).map(({ text, sent }, index) => {
