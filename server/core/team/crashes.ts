@@ -1,8 +1,18 @@
-import type { Crash, CrashStore, CutRun, CutTurn } from "../ports/crashes.ts";
+import type { Crash, CrashStore, CutMessage, CutRun, CutTurn } from "../ports/crashes.ts";
 import type { createRuns, StartRequest } from "./run-start.ts";
 import { spaceMilliseconds } from "./usage-limits.ts";
 
-export const goOnAfterCrashText = "Your last turn was cut, because the computer or the program that holds your terminal stopped. Look at what you already did, and go on from there with the last message that you received. Don't repeat what is ready.";
+const mostFirstWords = 120;
+const authorOf = ({ author, bot }: CutMessage): string => ({ user: "the user", bot: `the bot ${bot ?? ""}`.trim(), app: "the app" })[author];
+
+// On one line and between quotes, because the message goes in the name of the user and these words may be of a bot.
+function firstWordsOf(text: string): string {
+  const letters = [...text.replaceAll(/\s+/g, " ").trim()];
+  return letters.length === 0 ? "It has no text." : `It begins with ${JSON.stringify(`${letters.slice(0, mostFirstWords).join("")}${letters.length > mostFirstWords ? "…" : ""}`)}.`;
+}
+
+export const goOnAfterCrashText = (message: CutMessage): string =>
+  `Your turn on one message was cut, because the computer or the program that holds your terminal stopped. The message is from ${authorOf(message)}, written at ${new Date(message.writtenAtMilliseconds).toISOString()}. ${firstWordsOf(message.text)}\nOther messages may have come after it. Look at what you already did for that message, and finish only what is missing. If all of it is done, say so.`;
 
 // Why a turn can't go on now.
 export type Stays = "botOff" | "cardChanged" | "checkNotConfirmed" | "cardRefused";

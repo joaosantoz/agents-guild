@@ -16,6 +16,7 @@ import { world as sessionWorld } from "./team-world.ts";
 type Base = Pick<Awaited<ReturnType<typeof deliveringWorld>>, "team" | "clock" | "terminals" | "terminalOf" | "openBot" | "look" | "rows" | "advance" | "status">;
 const names = ["maple", "biscuit", "pebble", "cedar", "daisy", "ember", "flint", "grove"];
 const all = names.map((_name, index) => index + 1);
+const goOnStart = "Your turn on one message was cut";
 
 function crashing(world: Base, identityOf: (folder: string) => string | null = () => null) {
   // Each page shows its own list, and its click sends what it showed.
@@ -75,11 +76,12 @@ async function working(context: TestContext, bots: readonly number[] = all) {
 
 test("one click continues each of 8 bots once, one every 20 s, also with two clicks and two pages", async (context) => {
   const cut = await working(context);
+  const writtenAt = Number(cut.rows("select created_ms from message where id = 1").flat()[0]);
   await cut.crash(...all);
   assert.deepEqual([cut.open().length, cut.cut()], [1, all]);
   const pages = [cut.page(), cut.page()];
   assert.deepEqual([pages[0]?.click(), pages[0]?.click(), pages[1]?.click()], [all, [], []]);
-  assert.deepEqual([cut.open(), all.map((bot) => cut.waiting(bot))], [[], all.map(() => [goOnAfterCrashText])]);
+  assert.deepEqual([cut.open(), all.map((bot) => cut.waiting(bot))], [[], all.map((bot) => [goOnAfterCrashText({ author: "user", bot: null, text: `work of ${names[bot - 1]}`, writtenAtMilliseconds: writtenAt })])]);
   await cut.look(...all);
   assert.deepEqual(all.map((bot) => cut.sentTo(bot).length), [1, 0, 0, 0, 0, 0, 0, 0]);
   await cut.advance(spaceMilliseconds - 1);
@@ -87,7 +89,7 @@ test("one click continues each of 8 bots once, one every 20 s, also with two cli
   await cut.advance(1);
   assert.equal(all.filter((bot) => cut.sentTo(bot).length).length, 2);
   await cut.advance(spaceMilliseconds * 7);
-  all.forEach((bot) => assert.deepEqual([cut.sentTo(bot).length, cut.sentTo(bot)[0]?.includes(goOnAfterCrashText)], [1, true]));
+  all.forEach((bot) => assert.deepEqual([cut.sentTo(bot).length, cut.sentTo(bot)[0]?.includes(goOnStart)], [1, true]));
   assert.deepEqual(cut.team().inbox.troubles(cut.clock.now).ended, []);
 });
 
@@ -98,7 +100,7 @@ test("what waited goes after, in order", async (context) => {
   await cut.look(1);
   cut.page().click();
   cut.openBot(1);
-  for (const text of [goOnAfterCrashText, "two", "three"]) {
+  for (const text of [goOnStart, "two", "three"]) {
     await cut.look(1);
     assert.match(cut.sentTo(1).at(-1) ?? "", new RegExp(text.slice(0, 20)));
     cut.receives(1);
@@ -111,7 +113,73 @@ test("what waited goes after, in order", async (context) => {
   assert.equal(cut.sentTo(1).length, 3);
 });
 
-test("what the user stopped, a removed bot, one that ended alone and one with something newer are left out", async (context) => {
+test("a queue goes by itself after the crash, and the turn that was cut goes on later: in the middle of the queue, or after its end", async (context) => {
+  for (const clicksAfter of [1, 2]) {
+    const cut = await working(context, [1]);
+    ["two", "three"].forEach((text) => cut.fromUser(text, 1));
+    await cut.crash(1);
+    const answers = async () => {
+      cut.receives(1);
+      await cut.look(1);
+      cut.tell(1, reply("ready"), complete);
+      cut.status(1, "done");
+      await cut.look(1);
+      await cut.advance(5000);
+    };
+    assert.match(cut.sentTo(1)[0] ?? "", /two/);
+    if (clicksAfter === 2) await answers();
+    assert.deepEqual([cut.cut(), cut.page().click()], [[1], [1]]);
+    assert.equal(cut.sentTo(1).length, clicksAfter);
+    for (let turn = cut.sentTo(1).length; turn <= 3; turn += 1) {
+      await answers();
+      await cut.look(1);
+    }
+    const order = cut.sentTo(1).map((text) => ["work of maple", "two", "three"].find((word) => text.includes(word)));
+    assert.deepEqual(order, clicksAfter === 1 ? ["two", "work of maple", "three"] : ["two", "three", "work of maple"]);
+  }
+});
+
+test("only a new direct message of the user takes the turn out of the list, and not one of a bot, of a card or one sent again", async (context) => {
+  const cut = await working(context, [1]);
+  await cut.crash(1);
+  const add = (author: string, extra: string, delivery = "") => {
+    cut.write(`insert into message (project, author, text, created_ms${extra ? ", author_bot" : ""}) values (1, '${author}', 'later', ${cut.clock.now}${extra})`);
+    cut.write(`insert into delivery (message, project, bot${delivery ? ", state, ended_ms" : ""}) select max(id), 1, 1${delivery} from message`);
+  };
+  add("bot", ", 2");
+  assert.deepEqual(cut.cut(), [1]);
+  add("user", "", `, 'cancelled', ${cut.clock.now}`);
+  assert.deepEqual(cut.cut(), [1]);
+  add("user", "");
+  assert.deepEqual(cut.cut(), []);
+  cut.write("update delivery set repeated_as = (select max(id) from message) where id = 2");
+  assert.deepEqual(cut.cut(), [1]);
+});
+
+test("a text to go on that is cut too still names the first message", async (context) => {
+  const cut = await working(context, [1]);
+  await cut.crash(1);
+  cut.page().click();
+  const [text] = cut.waiting(1);
+  await cut.look(1);
+  cut.receives(1);
+  await cut.look(1);
+  await cut.advance(61_000);
+  await cut.crash(1);
+  assert.deepEqual(cut.page().click(), [1 + 1]);
+  assert.deepEqual(cut.rows("select text from message order by id desc limit 1").flat(), [text]);
+});
+
+test("the text names the author, the hour and the first words, on one line between quotes", () => {
+  const written = { bot: "biscuit", writtenAtMilliseconds: 0 };
+  const text = goOnAfterCrashText({ ...written, author: "bot", text: `Fix "this"\nand ${"😀".repeat(200)}` });
+  assert.ok(text.includes(`from the bot biscuit, written at 1970-01-01T00:00:00.000Z. It begins with "Fix \\"this\\" and ${"😀".repeat(105)}…".`), text);
+  assert.equal(text.split("\n").length, 2);
+  assert.match(goOnAfterCrashText({ ...written, author: "user", text: " " }), /from the user, .* It has no text\./);
+  assert.match(goOnAfterCrashText({ ...written, author: "app", text: "a" }), /from the app, /);
+});
+
+test("what the user stopped, a removed bot, one that ended alone and one to which the user wrote after are left out", async (context) => {
   const cut = await working(context, [1, 2, 3, 4, 5]);
   cut.tell(1, interrupted);
   cut.status(1, "idle");
@@ -138,7 +206,7 @@ test("Send again still works for one alone, before the click, and after it gives
   assert.equal(repeat(1).kind, "sent");
   assert.deepEqual(cut.cut(), [2]);
   cut.page().click();
-  assert.deepEqual([cut.waiting(1), cut.waiting(2)], [["work of maple"], [goOnAfterCrashText]]);
+  assert.deepEqual([cut.waiting(1), cut.waiting(2).map((text) => String(text).startsWith(goOnStart))], [["work of maple"], [true]]);
   assert.equal(repeat(2).kind, "sent");
   assert.equal(cut.waiting(2).length, 1);
 });
@@ -161,7 +229,7 @@ test("a bot that is off stays in the list, and goes on by a later click, after t
   assert.deepEqual(first.shown[0]?.turns.map(({ bot, stays }) => [bot, stays]), [[1, null], [2, "botOff"], [3, null]]);
   assert.deepEqual([first.click(), cut.cut(), cut.waiting(2)], [[1, 3], [2], []]);
   cut.write("update bot set is_on = 1 where id = 2");
-  assert.deepEqual([first.click(), first.click(), cut.open(), cut.waiting(2)], [[2], [], [], [goOnAfterCrashText]]);
+  assert.deepEqual([first.click(), first.click(), cut.open(), cut.waiting(2).length], [[2], [], [], 1]);
   const { now } = cut.clock;
   assert.deepEqual(cut.rows("select bot, next_ms from delivery where continues is not null order by next_ms"), [[1, now], [3, now + spaceMilliseconds], [2, now + 2 * spaceMilliseconds]]);
 });
@@ -279,7 +347,7 @@ test("a card that was cut and a message of the same bot go on in one turn each: 
   base.openBot(1);
   await base.look(1);
   assert.match(cut.sentTo(1)[0] ?? "", /Your last turn on this card was cut/);
-  assert.equal(base.rows("select 1 from message where text like 'Your last turn was cut%'").length, 0);
+  assert.equal(base.rows("select 1 from message where text like 'Your turn on one message was cut%'").length, 0);
 });
 
 test("a card that the user took out of Doing before the crash isn't started again", async (context) => {
@@ -291,6 +359,15 @@ test("a card that the user took out of Doing before the crash isn't started agai
     const page = cut.page();
     assert.deepEqual([page.shown[0]?.turns.map(({ stays }) => stays), page.click(), base.rows("select place from card"), base.rows("select state from card_run")], [["cardChanged"], [], [[place]], [["interrupted"]]]);
   }
+});
+
+test("a card with a newer run, started by anyone, leaves the list", async (context) => {
+  const base = await started(context);
+  const cut = crashing(base, base.identityOf);
+  await cut.crash(1);
+  assert.deepEqual(cut.cut(), [1]);
+  base.startCard(1);
+  assert.deepEqual([cut.cut(), base.rows("select state from card_run order by id")], [[], [["interrupted"], ["open"]]]);
 });
 
 test("a cut isn't a failure of the bot, and another end of the terminal is", async (context) => {
