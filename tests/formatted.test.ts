@@ -162,8 +162,8 @@ test("the plain text leaves out a table, a language and what only a cut left wit
 
 test("the rows of a bot and of a room are one line, with the text of the user as it was written", () => {
   const text = "## Done\n- **a**\n- b";
-  const room = (author: { kind: "user" } | { kind: "bot"; bot: number; name: string; isRemoved: boolean }) => roomRow({ lastLine: { author, atMilliseconds: 0, text }, members: [] }, String, 0).text;
-  assert.deepEqual([room({ kind: "bot", bot: 1, name: "maple", isRemoved: false }), room({ kind: "user" })], ["maple: Done a b", "You: ## Done - **a** - b"]);
+  const room = (author: { kind: "user"; name: null } | { kind: "bot"; bot: number; name: string }) => roomRow({ lastLine: { author, atMilliseconds: 0, text }, members: [] }, String, 0).text;
+  assert.deepEqual([room({ kind: "bot", bot: 1, name: "maple" }), room({ kind: "user", name: null })], ["maple: Done a b", "You: ## Done - **a** - b"]);
 });
 
 test("no part of the page writes HTML from a text", () => {
