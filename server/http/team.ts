@@ -29,7 +29,8 @@ const descriptionChanged = failure(409, "description_changed", "The description 
 const undoAnswers = {
   undone: done,
   notFound: failure(404, "change_not_found", "This change doesn't exist, or its bot was removed."),
-  changed: failure(409, "description_changed", "The description of this bot changed after the page showed it. Nothing was undone."),
+  changed: failure(409, "change_not_newest", "The team changed after the page showed it. Nothing was undone."),
+  categoryInUse: failure(409, "category_in_use", "This category has bots now, so its creation can't be undone. Remove it, or move them first."),
 } as const satisfies Readonly<Record<string, Answer>>;
 const beingRemoved = failure(409, "being_removed", "This bot is being removed.");
 const terminalsUnavailable = failure(503, "terminals_unavailable", "The terminals didn't answer. Look at the state of the bot before you try again.");
@@ -269,7 +270,7 @@ export function createTeamReader(id: string, team: LiveTeam, queue: Pick<TeamQue
   let isFailing = false;
   return () => {
     try {
-      const state: TeamState = { kind: "ready", id, projects: team.projects(), categories: team.categories(), agents, bots: team.bots().map((bot) => ({ ...bot, look: shownLook(bot.look) })), leftOver: team.leftOver(), queue: queue.view(), restores: restores.list(), failedCopy: failedCopy(), isGuildClosed: isGuildClosed() };
+      const state: TeamState = { kind: "ready", id, projects: team.projects(), categories: team.categories(), categoryChanges: team.categoryChanges(), agents, bots: team.bots().map((bot) => ({ ...bot, look: shownLook(bot.look) })), leftOver: team.leftOver(), queue: queue.view(), restores: restores.list(), failedCopy: failedCopy(), isGuildClosed: isGuildClosed() };
       isFailing = false;
       return state;
     } catch (error) {

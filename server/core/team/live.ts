@@ -2,7 +2,7 @@ import { formatAddress, parseAddress } from "../ports/address.ts";
 import type { SessionStore } from "../ports/sessions.ts";
 import type { CategoryStore } from "../ports/categories.ts";
 import type { Bot, Project, Store } from "../ports/store.ts";
-import type { DescribeAsBot, DescribedAsBot, DescriptionChange, Undone } from "../ports/team-changes.ts";
+import type { CategoriesChangedAsBot, ChangeCategoriesAsBot, DescribeAsBot, DescribedAsBot, DescriptionChange, OpenCategoryChange, Undone } from "../ports/team-changes.ts";
 import type { Terminal } from "../ports/terminals.ts";
 import type { createBotCreation } from "./bots.ts";
 import type { BackgroundFollower, BackgroundView } from "./background.ts";
@@ -17,7 +17,7 @@ import type { Sessions } from "./sessions.ts";
 const lookInterval = 5000;
 
 export type LiveTeamOptions = {
-  readonly store: Pick<Store, keyof CategoryStore | "projects" | "bots" | "createProject" | "renameBot" | "describeBot" | "describeAsBot" | "descriptionChanges" | "undoChange" | "chooseLook">;
+  readonly store: Pick<Store, keyof CategoryStore | "projects" | "bots" | "createProject" | "renameBot" | "describeBot" | "describeAsBot" | "changeCategoriesAsBot" | "categoryChanges" | "descriptionChanges" | "undoChange" | "chooseLook">;
   readonly sessionStore: Pick<SessionStore, "bots" | "bot" | "keepOff" | "ordersOf">;
   readonly sessions: Sessions;
   // The whole path of the command "guild".
@@ -48,6 +48,8 @@ export type LiveTeam = Pick<ModelChanges, "turnOn" | "turnOff" | "startAsBot" | 
   readonly rename: Store["renameBot"];
   readonly describe: (bot: number, description: string, version: number | null) => ReturnType<Store["describeBot"]>;
   readonly describeAsBot: (request: DescribeAsBot) => DescribedAsBot;
+  readonly changeCategoriesAsBot: (request: ChangeCategoriesAsBot) => CategoriesChangedAsBot;
+  readonly categoryChanges: () => readonly OpenCategoryChange[];
   readonly undoChange: (change: number, version: number) => Undone;
   readonly chooseLook: Store["chooseLook"];
   readonly see: (bot: number, answerAtMilliseconds: number) => "seen" | "notFound";
@@ -135,6 +137,8 @@ export function createLiveTeam({ store, sessionStore, sessions, command, backgro
     rename: telling(store.renameBot),
     describe: telling((bot, description, version) => store.describeBot(bot, description, version, now())),
     describeAsBot: telling((request: DescribeAsBot) => store.describeAsBot(request, now())),
+    changeCategoriesAsBot: telling((request: ChangeCategoriesAsBot) => store.changeCategoriesAsBot(request, now())),
+    categoryChanges: store.categoryChanges,
     undoChange: telling((change: number, version: number) => store.undoChange(change, version, now())),
     chooseLook: telling(store.chooseLook),
     categories: store.categories,

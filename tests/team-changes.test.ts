@@ -83,8 +83,8 @@ test("the undo goes back one change at a time, once for two clicks, and never ov
   describe("one", { version: 2 });
   describe("two", { version: 3 });
   const undo = routeOf(store, "/api/team/changes/:id/undo");
-  assert.deepEqual([undo(1, { version: 4 }), undo(2, { version: 3 }), undo(2, {}), undo(9, { version: 4 }), undo("x", { version: 4 })], ["409 description_changed", "409 description_changed", "400 invalid_body", "404 change_not_found", "404 change_not_found"]);
-  assert.deepEqual([undo(2, { version: 4 }), undo(2, { version: 4 }), undo(2, { version: 5 }), now()], ["204", "409 description_changed", "409 description_changed", ["one", 5]]);
+  assert.deepEqual([undo(1, { version: 4 }), undo(2, { version: 3 }), undo(2, {}), undo(9, { version: 4 }), undo("x", { version: 4 })], ["409 change_not_newest", "409 change_not_newest", "400 invalid_body", "404 change_not_found", "404 change_not_found"]);
+  assert.deepEqual([undo(2, { version: 4 }), undo(2, { version: 4 }), undo(2, { version: 5 }), now()], ["204", "409 change_not_newest", "409 change_not_newest", ["one", 5]]);
   assert.deepEqual([store.descriptionChanges()[0]?.before, undo(1, { version: 5 }), now(), store.descriptionChanges()], ["of the user", "204", ["of the user", 6], []]);
   assert.deepEqual(rows().map((row) => Object.values(row as object)[4]), ["undo", "undo"]);
 });
@@ -145,7 +145,7 @@ test("the description of a bot goes in one line, without what can't be seen", ()
 test("the command cleans the text, says each refusal and who gives the permission, and an empty text changes nothing", () => {
   const told: unknown[] = [];
   let answer: object = { kind: "described", version: 2 };
-  const ask = createTeamChangeCommand({ team: "/t/bin/guild", store: { rolesFor: () => null }, live: { describeAsBot: (asked) => (told.push(asked), answer as never) } });
+  const ask = createTeamChangeCommand({ team: "/t/bin/guild", store: { rolesFor: () => null }, live: { changeCategoriesAsBot: () => assert.fail(), describeAsBot: (asked) => (told.push(asked), answer as never) } });
   const describe = (description: string) => ask(7, { kind: "describeBot", bot: "biscuit", version: 1, description });
   assert.deepEqual(describe(" \n"), { kind: "refused", reason: "The description is empty. Only the user leaves a bot without one. Nothing was changed." });
   assert.deepEqual([describe("a\nb"), told], [{ kind: "botDescribed", bot: "biscuit", version: 2 }, [{ session: 7, name: "biscuit", version: 1, description: "a b" }]]);
@@ -164,7 +164,7 @@ test("a bot without the permission reads the descriptions of its project, and no
   team.board.setOrganizer(2, true, 1);
   assert.equal(team.store.describeAsBot({ session: 2, name: "ant", version: 1, description: "is new" }, 5).kind, "described");
   const shown = await runAs(team, "t1", ["team", "show"]);
-  assert.deepEqual(shown, { code: 0, errors: "", output: "ant (you)  version 2  is new\nbay  version 1  is bay\ncod  version 1  is cod\n" });
+  assert.deepEqual(shown, { code: 0, errors: "", output: "Categories, version 1: none\nant (you)  version 2  without a category  is new\nbay  version 1  without a category  is bay\ncod  version 1  without a category  is cod\n" });
   assert.doesNotMatch((await runAs(team, "t2", ["bots"])).output + team.log.join(), /is ant/);
   assert.deepEqual((await Promise.all([["team"], ["team", "describe", "bay", "a"], ["team", "describe", "bay", "--version", "0", "a"], ["team", "describe", "bay", "--version", "1"]].map((words) => runAs(team, "t1", words)))).map(({ code }) => code), [2, 2, 2, 2]);
   assert.deepEqual(await runAs(team, "t1", ["team", "describe", "bay", "--version", "1", "a"]), { code: 1, output: "", errors: "The server doesn't follow the bots now. Nothing was changed.\n" });
