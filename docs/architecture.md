@@ -1856,7 +1856,28 @@ A card that the user fixed in its place during the run stays there after `done`,
 - **The answer to the message is saved before the result.** If the bot also calls the user by name in that answer, the Inbox shows only the line of the run. A call in [a later text](#how-a-later-text-enters-the-room) keeps its own line.
 - **Devin and Droid don't show receipts.** Their result counts when the message that was open at the time finishes, and is refused if none was open. This wasn't tested with either of them.
 
-The user answers `needs user` with the number of the question, which is the version of the run and changes each time it asks. An answer written for an earlier question is refused. It is also refused while a newer result waits for the end of its turn, because that result may end the run and the answer would be lost. The bot receives the question, the answer and the commands of the result, and the run is `open` again. An ordinary message to the bot or a comment on the card doesn't answer the question. A result that the bot gives in the turn of an ordinary message counts, because it names the run.
+The user answers `needs user` with the number of the question, which is the version of the run and changes each time it asks. An answer written for an earlier question is refused. It is also refused while a newer result waits for the end of its turn, because that result may end the run and the answer would be lost. The bot receives the question, the answer and the commands of the result, and the run is `open` again. An ordinary message to the bot answers the question only when [the bot says so](#an-answer-in-the-conversation), and a comment on the card doesn't. A result that the bot gives in the turn of an ordinary message counts, because it names the run.
+
+### An answer in the conversation
+
+The user can also answer in the conversation of the bot, or in a room with a message that calls it. The server doesn't guess from the text. The bot says that it was the answer with `guild card answered CARD --run RUN`, and goes on in the same turn. It learns the command from the answer to `needs-user` and from every text with the commands of the result.
+
+The command closes the question only if the run is of that bot, asks the user now, and a message of the user, written after the question, was sent to the bot. A message of another bot or of the app doesn't count, and neither does a copy of an older message that was sent again. The server doesn't see what the user types in the terminal, so that answer has to be given in the card. The command is also refused for a Check that needs the user, and while a newer result waits for the end of its turn.
+
+Closing the question changes the version of the run, so an answer from the card for the same question is refused after it. If the answer from the card came first, the command is refused. Repeated in the same turn, the command gives the same answer, because the first one may have been lost.
+
+`card_run.answered_in` keeps the delivery whose turn goes on with the run. Until the run sends another message, that turn is treated as the turn of its last message. If it ends without a result, [the reminder](#a-bot-that-ends-without-a-result) comes once. A turn that fails or is interrupted ends the run, a Stop ends it as stopped by the user, and after a crash [the card goes on](#going-on-after-a-crash).
+
+While the question is open, `written` has the last message that the user wrote to the bot after it, or the one that the bot still has to read. It has the hour, the first 300 characters and the place, and is read again each time from the deliveries:
+
+| `state` | When |
+| --- | --- |
+| `waits` | the message is in the queue, also while the bot is off |
+| `inTurn` | it is being sent, or its turn is open |
+| `notTheAnswer` | its turn ended and the question is still open |
+| `cut` | it is in doubt, or its turn failed or was interrupted |
+
+The line of the Inbox and the card have it. The board has only the state. In the first two the question needs nothing from the user.
 
 ### A bot that ends without a result
 
@@ -1881,7 +1902,7 @@ The answer with an open card has `work`, the last run of the card that the user 
 | `notConfirmed` | the last message is in doubt |
 | `working` | the bot has it. The time counts from the last message of the user, so a reminder doesn't start it again |
 | `inBackground` | the turn ended, and works of the run still run |
-| `needsUser` | the user has to answer. `hasNewerResult` says that an answer would be refused now |
+| `needsUser` | the user has to answer. `hasNewerResult` says that an answer would be refused now, and `written` what the user [wrote after the question](#an-answer-in-the-conversation) |
 
 `working` and `inBackground` have `comesBackAtMilliseconds` while [a reminder of the bot itself](#a-bot-that-ends-without-a-result) holds the run. It is the hour of the first of those reminders, by the rule that keeps the bot from being asked for the result. It is absent from the moment when that hour comes until the message of the reminder leaves the queue, during any turn of the bot, also one that the user began in the terminal, and while the bot is being removed.
 
@@ -2209,7 +2230,7 @@ The page's state has an `inbox` with one line per problem, which can cover sever
 | Line | Appears when | Leaves when |
 | --- | --- | --- |
 | `asks` | a bot called the user by name. Several calls of one bot in one place are one line, with the last paragraph | the question closes |
-| `needsUser` | a bot gave the result [`needs user`](#the-result-of-a-run), or [ended twice without a result](#a-bot-that-ends-without-a-result). Each run has its own line | the user answers, or the run ends |
+| `needsUser` | a bot gave the result [`needs user`](#the-result-of-a-run), or [ended twice without a result](#a-bot-that-ends-without-a-result). Each run has its own line | the user answers in the card, [the bot says that the answer came in the conversation](#an-answer-in-the-conversation), or the run ends |
 | `checkFailed` | the [Check](#when-a-check-runs) of a card failed the 4th time, or after the user ran it again. Each card has its own line | the user runs the Check again, or the run ends |
 | `checkNeedsUser` | the Check of a card was cut, was stopped or didn't run | the same |
 | `waitedCardRemoved` | a card that [waits for others](#cards-that-wait-for-others) has a removed one in its list | the user takes it out of the list, or the run ends |
@@ -2431,6 +2452,7 @@ erDiagram
   BOT ||--o{ CARD_RUN : "works in"
   CARD_CHANGE |o--o{ CARD_RUN : "comes before the end of"
   CARD_RUN |o--o{ MESSAGE : sends
+  DELIVERY |o--o{ CARD_RUN : "had the answer to the question of"
   CARD_RUN ||--o{ CARD_RESULT : receives
   CARD_RUN |o--o| CARD_RUN : "waited for another card before"
   CARD |o--o{ CARD_RESULT : "is waited for in"
@@ -2776,6 +2798,8 @@ erDiagram
     int started_by FK "the bot that started it, empty for the user"
     int start_change FK "the last change of the card at the start"
     int starter_told_ms "when the bot that started it was told"
+    int answered_in FK "the turn that goes on after an answer in the conversation"
+    int answered_ms
   }
   CARD_CHECK {
     int id PK

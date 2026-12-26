@@ -44,6 +44,11 @@ test("the question about a limit has a line only when the app can't close it, an
   assert.deepEqual([later(true), later(false)], [[], [{ ...line, limit: { untilMilliseconds: 80, hasEnded: false } }]]);
 });
 
+test("a question has what the user wrote after it", () => {
+  const written = { message: 9, atMilliseconds: 6, text: "The second", state: "inTurn" } as const;
+  assert.deepEqual(lines({ runQuestions: [{ ...runQuestion(4, 5), written }] }), [{ kind: "needsUser", number: 4, run: 4, question: 4, bot: 1, text: "Which one?", sinceMilliseconds: 5, written }]);
+});
+
 test("the calls of one bot in one place are one line, with the last paragraph and the first time", () => {
   const calls = [call(1), call(2), call(3, { place: { kind: "room", room: 7, delivery: 3, message: 9 } }), call(4, { place: { kind: "card", number: 5 } }), call(5, { bot: 2 })];
   assert.deepEqual(lines({ calls }).map((line) => line.kind === "asks" && [line.bot, line.call, line.calls, line.paragraph, line.sinceMilliseconds]), [[1, 2, 2, "@zoe 2", 1], [1, 3, 1, "@zoe 3", 3], [1, 4, 1, "@zoe 4", 4], [2, 5, 1, "@zoe 5", 5]]);
