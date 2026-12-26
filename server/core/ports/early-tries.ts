@@ -1,4 +1,5 @@
 import type { EarlyPlace } from "./conversations.ts";
+import type { Session } from "./terminals.ts";
 
 // A message of the user that was sent while the bot worked on another delivery, `joined`. Its delivery waits until the conversation says what happened to it.
 export type EarlyTry = {
@@ -10,6 +11,11 @@ export type EarlyTry = {
   readonly enteredAtMilliseconds: number | null;
   // The session still has the conversation in which it was sent.
   readonly isInConversation: boolean;
+  // The one in which it was sent, and the one that the session has now if it is another.
+  readonly conversations: readonly string[];
+  // The terminal of the session, also when the session is over.
+  readonly terminal: Session | null;
+  readonly isSessionOver: boolean;
 };
 
 // `place` is what the conversation of the try says. When the session has another one now, it is what either of them says. "ended" only with proof. A terminal that `hc` doesn't find is "unknown".

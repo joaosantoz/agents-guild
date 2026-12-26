@@ -23,7 +23,7 @@ test("a project has a name and a prefix of its own", async (context) => {
   assert.deepEqual(store.createProject({ name: "one", cardPrefix: "TWO" }), { kind: "nameTaken" });
   assert.deepEqual(store.createProject({ name: "two", cardPrefix: "ONE" }), { kind: "cardPrefixTaken" });
   assert.deepEqual(store.createProject({ name: "two", cardPrefix: "TWO" }), { kind: "created", id: 2 });
-  assert.deepEqual(store.projects(), [{ id: 1, name: "one", cardPrefix: "ONE" }, { id: 2, name: "two", cardPrefix: "TWO" }]);
+  assert.deepEqual(store.projects(), [{ id: 1, name: "one", cardPrefix: "ONE", sendsDuringWork: false }, { id: 2, name: "two", cardPrefix: "TWO", sendsDuringWork: false }]);
 });
 
 test("a bot is saved in its project, with a name and a folder of its own", async (context) => {

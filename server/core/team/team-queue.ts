@@ -61,6 +61,7 @@ export type OpenDelivery = {
   readonly tries: number;
   readonly nextTryAtMilliseconds: number | null;
   readonly waysOut: readonly ("cancel" | "newTerminal" | "sendAgain" | "tryNow" | "giveUp")[];
+  readonly duringWork?: { readonly enteredAtMilliseconds: number | null };
   readonly limit?: LimitOfDelivery;
   readonly card?: number;
   readonly reminder?: SentReminder;
@@ -155,6 +156,7 @@ function openDeliveryOf(listed: Listed, line: Line, whyWaits: (delivery: Deliver
     tries: retries.tries,
     nextTryAtMilliseconds: retries.nextAtMilliseconds,
     waysOut,
+    ...(delivery.early && { duringWork: { enteredAtMilliseconds: delivery.early.enteredAtMilliseconds } }),
     ...(limit && { limit }),
     ...(canCancel && cardOfOpenRun !== null && { card: cardOfOpenRun }),
     ...(reminder && { reminder }),
