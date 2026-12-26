@@ -14,7 +14,7 @@ import { type Between, hasMoreThanWords, namesText, type Other } from "./between
 
 // `bots` are the ones that still exist. The conversation of a removed one doesn't open. One that is alone in its sign is
 // always whole, and it stays whole when another message joins it.
-const { entry, bot, bots, isAlone, isFound, canReply, prefixes, labels } = defineProps<{ readonly entry: Between; readonly bot: number; readonly bots: ReadonlySet<number>; readonly isAlone: boolean; readonly isFound: boolean; readonly canReply: boolean; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel> }>();
+const { entry, bot, bots, isAlone, isFound, time = null, canReply, prefixes, labels } = defineProps<{ readonly time?: string | null; readonly entry: Between; readonly bot: number; readonly bots: ReadonlySet<number>; readonly isAlone: boolean; readonly isFound: boolean; readonly canReply: boolean; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel> }>();
 const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [quote: ShownQuote]; openOther: [other: Other]; reply: [] }>();
 
 const root = useTemplateRef("root");
@@ -60,12 +60,12 @@ async function toggle(): Promise<void> {
 </script>
 
 <template>
-  <article ref="root" class="between" :class="{ found: isFound }" :aria-label="`Message ${entry.way.toLowerCase()} ${names}, ${hourText(entry.atMilliseconds)}`">
+  <article ref="root" :tabindex="isFound ? -1 : undefined" class="between" :class="{ found: isFound }" :aria-label="`Message ${entry.way.toLowerCase()} ${names}, ${hourText(entry.atMilliseconds)}`">
     <div class="betweenFirst">
       <BotPicture v-if="entry.others[0]" :bot="entry.others[0].bot" :size="20" />
       <p class="betweenNames">{{ entry.way }} <template v-for="(other, index) in entry.others" :key="other.bot">{{ between(index) }}<InlineButton v-if="bots.has(other.bot)" title="Show this message in the other conversation" @press="emit('openOther', other)">{{ other.name }}</InlineButton><strong v-else>{{ other.name }}</strong></template></p>
       <button v-if="canReply && entry.message !== null" type="button" class="link betweenReply" :aria-label="`Reply to ${names}`" @click="emit('reply')">Reply</button>
-      <time :datetime="new Date(entry.atMilliseconds).toISOString()" :title="longText(entry.atMilliseconds)">{{ hourText(entry.atMilliseconds) }}</time>
+      <time :datetime="new Date(entry.atMilliseconds).toISOString()" :title="longText(entry.atMilliseconds)">{{ time ?? hourText(entry.atMilliseconds) }}</time>
     </div>
     <QuotedMessage v-if="entry.quote" :quote="entry.quote" @open="(quote) => emit('openQuote', quote)" />
     <template v-if="isWhole">

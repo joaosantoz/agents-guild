@@ -8,9 +8,12 @@ const lastShown = (conversation: Conversation | null | undefined) => conversatio
 export function moveAfter(previous: Conversation | null | undefined, next: Conversation | null, isAtEnd: boolean): Move {
   const isOther = next?.bot !== previous?.bot || next?.replacements !== previous?.replacements;
   if (isOther) return "end";
+  if (next?.part !== previous?.part) return next?.found ? "stay" : "end";
   const addedBelow = lastShown(next) !== lastShown(previous);
   const addedAbove = previous?.entries.length && next?.entries[0]?.id !== previous.entries[0]?.id;
   if (addedAbove && !addedBelow) return "keepLine";
+  // What comes after an old part enters below what is read.
+  if (previous?.hasNewer) return "stay";
   if (next?.entries.at(-1)?.id === previous?.entries.at(-1)?.id) return "stay";
   if (isAtEnd) return "end";
   return addedBelow ? "offer" : "stay";
@@ -24,4 +27,9 @@ const hasOwnKeys = (target: unknown): boolean => typeof target === "object" && t
 export function goesToStart({ key, shiftKey, altKey, ctrlKey, metaKey, defaultPrevented, target }: Press): boolean {
   if (defaultPrevented || shiftKey || altKey || hasOwnKeys(target)) return false;
   return key === "Home" ? !metaKey : key === "ArrowUp" && metaKey && !ctrlKey;
+}
+
+export function goesToLast({ key, shiftKey, altKey, ctrlKey, metaKey, defaultPrevented, target }: Press): boolean {
+  if (defaultPrevented || shiftKey || altKey || hasOwnKeys(target)) return false;
+  return key === "End" ? !metaKey : key === "ArrowDown" && metaKey && !ctrlKey;
 }

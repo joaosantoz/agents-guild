@@ -17,6 +17,8 @@ import { createLetter, type Letter, letterText } from "./letter.ts";
 
 const { team, bot, project, ask, isConnected } = defineProps<{ readonly team: string; readonly bot: BotView; readonly project: SuggestedProject; readonly ask: Ask; readonly isConnected: boolean }>();
 
+const emit = defineEmits<{ sends: [] }>();
+
 const isKept = ref(true);
 const kept = keptDraft({ team, kind: "bot", id: bot.id }, () => localStorage, Date.now, (next) => (isKept.value = next));
 const draft = ref(kept.first.text);
@@ -85,6 +87,7 @@ function addImages(files: readonly Given[]): void {
 defineExpose({ focus, addImages });
 
 function send(): void {
+  emit("sends");
   noteSending();
   images.name();
   void actions.send(draft.value);

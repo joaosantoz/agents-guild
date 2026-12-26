@@ -13,7 +13,7 @@ import { attentionText, receivedTimes, rowsOf, type AgentRow, type ReceivedTimes
 import { saveSeenTurns, storedTurns, type SeenTurns } from "./agents/seen.ts";
 import { provideLooks } from "./bots/looks.ts";
 import { askServer, followServer, serverAt, type Connection } from "./connection.ts";
-import { leaveThread, opened, type Showing, showConversationOf, showRoom, showThread } from "./conversation/chosen.ts";
+import { awayFromEnd, leaveThread, opened, type Showing, showConversationOf, showRoom, showThread } from "./conversation/chosen.ts";
 import { existsIn, firstOf, openedAgain, savedOpened, saveOpened } from "./conversation/open.ts";
 import type { SavedText } from "./conversation/open.ts";
 import type { Target } from "./conversation/target.ts";
@@ -216,7 +216,8 @@ const isNamePressed = ref(false);
 const heldNeeds = shallowRef<ReadonlySet<string> | null>(null);
 watch(() => isOverNames.value || isNamePressed.value, (isHeld) => (heldNeeds.value = isHeld ? new Set(needs.value.map(({ key }) => key)) : null));
 const steady = computed(() => steadyNeeds(needs.value, heldNeeds.value));
-const elsewhere = computed(() => steady.value.filter((need) => !isIn(need, shownConversation.value)));
+const isNeedHere = (need: Need): boolean => !awayFromEnd.has(need.bot) && isIn(need, shownConversation.value);
+const elsewhere = computed(() => steady.value.filter((need) => !isNeedHere(need)));
 const isSmall = computed(() => (isNarrow(width.value) ? !isListOver.value : isListClosed.value || closesByItself(width.value, shownSide.value)));
 const longestList = computed(() => longestIn(width.value, isWithoutMiddle.value ? null : shownSide.value));
 const listSize = computed<ListSize>(() => ({ isSmall: isSmall.value, width: Math.min(chosenWidth.value, longestList.value) }));
@@ -702,7 +703,7 @@ function openNeed(need: Need): void {
 const isCardShown = ({ shown: { place } }: Need) => place?.kind === "card" && isOpenCard(place);
 
 async function openNextNeed(): Promise<void> {
-  const next = nextOf(needs.value, (need) => isCardShown(need) || isIn(need, shownConversation.value), lastNeed);
+  const next = nextOf(needs.value, (need) => isCardShown(need) || isNeedHere(need), lastNeed);
   if (!next) return;
   if (!isCardShown(next)) {
     if (await closeOpenCard()) openNeed(next);

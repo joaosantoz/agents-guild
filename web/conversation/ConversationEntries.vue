@@ -4,7 +4,7 @@ import type { ShownQuote } from "../../contract/quotes.ts";
 import MentionText from "../board/MentionText.vue";
 import FormattedText from "../formatted/FormattedText.vue";
 import Icon from "../Icon.vue";
-import { hourText, longText } from "../list/time.ts";
+import { hourText, longText, stampText } from "../list/time.ts";
 import MessageImages from "../images/MessageImages.vue";
 import { lineOf } from "../images/shown.ts";
 import QuotedMessage from "../QuotedMessage.vue";
@@ -16,10 +16,12 @@ import AnsweredBox from "../questions/AnsweredBox.vue";
 import type { Said } from "./text.ts";
 
 // Apart from the conversation, so that a change of the state of the bot doesn't draw every message again.
-const { found, openWaits } = defineProps<{ readonly bot: number; readonly botName: string; readonly bots: ReadonlySet<number>; readonly rows: readonly Row[]; readonly found: string | null; readonly openWaits: ReadonlySet<number>; readonly canWrite: boolean; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel> }>();
+const { found, noon, openWaits } = defineProps<{ readonly noon: number; readonly bot: number; readonly botName: string; readonly bots: ReadonlySet<number>; readonly rows: readonly Row[]; readonly found: string | null; readonly openWaits: ReadonlySet<number>; readonly canWrite: boolean; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel> }>();
 const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [quote: ShownQuote]; openOther: [other: Other]; reply: [entry: { readonly message: number | null; readonly from: string; readonly text: string }] }>();
 
 const opens = ({ id, way, others }: Between): boolean => id === found || (way === "From" && others.some(({ target }) => target.delivery !== null && openWaits.has(target.delivery)));
+// The line of the day can be far above a message that was looked for.
+const timeOf = (id: string, atMilliseconds: number): string => (id === found ? stampText(atMilliseconds, noon) : hourText(atMilliseconds));
 const hasWords = ({ text, quote }: Said): boolean => text !== "" || quote !== null;
 </script>
 
@@ -28,10 +30,10 @@ const hasWords = ({ text, quote }: Said): boolean => text !== "" || quote !== nu
     <p v-if="day" class="day">{{ day }}</p>
     <p v-if="isFirstNew" class="newLine">New</p>
     <BetweenSign v-if="entry.kind === 'sign'" :text="signText(entry.messages)" :opens="entry.messages.some(opens)">
-      <BetweenMessage v-for="one in entry.messages" :key="one.id" class="entry" :entry="one" :bot="bot" :bots="bots" :is-alone="entry.messages.length === 1" :is-found="one.id === found" :can-reply="canWrite && one.way === 'From'" :prefixes="prefixes" :labels="labels" @open-card="(label) => emit('openCard', label)" @open-quote="(quote) => emit('openQuote', quote)" @open-other="(other) => emit('openOther', other)" @reply="emit('reply', { message: one.message, from: one.others[0]?.name ?? '', text: one.text })" />
+      <BetweenMessage v-for="one in entry.messages" :key="one.id" class="entry" :entry="one" :bot="bot" :bots="bots" :is-alone="entry.messages.length === 1" :is-found="one.id === found" :time="timeOf(one.id, one.atMilliseconds)" :can-reply="canWrite && one.way === 'From'" :prefixes="prefixes" :labels="labels" @open-card="(label) => emit('openCard', label)" @open-quote="(quote) => emit('openQuote', quote)" @open-other="(other) => emit('openOther', other)" @reply="emit('reply', { message: one.message, from: one.others[0]?.name ?? '', text: one.text })" />
     </BetweenSign>
     <BetweenSign v-else-if="entry.kind === 'reminder'" :text="entry.sign" :opens="entry.id === found || openWaits.has(entry.delivery)">
-      <article class="entry between" :class="{ found: entry.id === found }" :aria-label="entry.sign.lead">
+      <article :tabindex="entry.id === found ? -1 : undefined" class="entry between" :class="{ found: entry.id === found }" :aria-label="entry.sign.lead">
         <p class="text">{{ entry.text }}</p>
         <p v-for="state in entry.states" :key="state" class="details">{{ state }}</p>
       </article>
@@ -43,7 +45,7 @@ const hasWords = ({ text, quote }: Said): boolean => text !== "" || quote !== nu
       </ul>
     </details>
     <AnsweredBox v-else-if="entry.kind === 'answered'" class="entry" :past="entry.past" />
-    <article v-else :class="['entry', 'said', entry.by, { isSameWriter, found: entry.id === found, isNote: !entry.from }]">
+    <article v-else :tabindex="entry.id === found ? -1 : undefined" :class="['entry', 'said', entry.by, { isSameWriter, found: entry.id === found, isNote: !entry.from }]">
       <p v-if="entry.from" :class="entry.by === 'other' ? 'details who' : 'hidden'">{{ entry.from }}</p>
       <MessageImages v-if="entry.images.length && hasWords(entry)" :images="entry.images" :at-milliseconds="entry.atMilliseconds" :whose="botName" />
       <div class="beside">
@@ -55,7 +57,7 @@ const hasWords = ({ text, quote }: Said): boolean => text !== "" || quote !== nu
           <p v-if="entry.cut" class="cutText">{{ entry.cut }}</p>
         </div>
         <p v-if="entry.from" class="hour">
-          <time :datetime="new Date(entry.atMilliseconds).toISOString()" :title="longText(entry.atMilliseconds)">{{ hourText(entry.atMilliseconds) }}</time>
+          <time :datetime="new Date(entry.atMilliseconds).toISOString()" :title="longText(entry.atMilliseconds)">{{ timeOf(entry.id, entry.atMilliseconds) }}</time>
           <button v-if="canWrite && entry.message !== null" type="button" class="link" :aria-label="`Reply to ${entry.from}`" @click="emit('reply', { message: entry.message, from: entry.from, text: lineOf(entry.images.length, entry.text) })">Reply</button>
         </p>
       </div>
