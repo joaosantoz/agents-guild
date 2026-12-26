@@ -48,9 +48,8 @@ async function complete(action: CommandAction, help: string): Promise<CommandAct
   if (field === undefined) return action;
   if (others.length) throw new Ending(codes.wrongUse, help);
   const given = await textFromInput(help);
-  // A file ends with a line break, and a note, a title or a name is one line.
-  const isOneLine = action.kind === "addNote" || action.kind === "editNote" || !canHaveLines.includes(field);
-  const read = isOneLine ? given.replace(/\r?\n$/, "") : given;
+  // A file ends with a line break, and a title or a name is one line.
+  const read = canHaveLines.includes(field) ? given : given.replace(/\r?\n$/, "");
   if (read === "" && !canBeEmpty.includes(field)) throw new Ending(codes.wrongUse, `There was no text in the file. Nothing was sent.\n${help}`);
   return withInput(action, read);
 }

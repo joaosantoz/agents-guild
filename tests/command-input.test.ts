@@ -63,6 +63,10 @@ test("a description, the reason of a stop or of a model, a title and a name send
     assert.deepEqual(valueIn(sent.pop() ?? {}), expected, words.join(" "));
   }
   assert.equal((await run(["board", "create", "--title", "-", "--details", "-"], "The text")).code, 2, "one file isn't two texts");
+  for (const [option, field] of [["--details", "details"], ["--done-when", "doneWhen"]] as const) {
+    assert.equal((await run(["board", "edit", "1", "--version", "1", option, "-"], "")).code, 1, "an empty file empties it");
+    assert.equal(sent.pop()?.[field], "");
+  }
   assert.equal((await run(["stop", "bay", "--reason", "- one"], "the file")).code, 1);
   assert.deepEqual(sent.map(({ reason }) => reason), ["- one"]);
 });
