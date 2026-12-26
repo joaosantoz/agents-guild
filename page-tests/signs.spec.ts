@@ -180,7 +180,7 @@ test("long names, a long word and HTML scroll nothing sideways at 320 px", async
 });
 
 const longTitle = "Change the color of the button on the page of the cart when the delivery is free and the total is zero";
-const cardMessage = (number: number, changes: Partial<CardMessage> = {}): CardMessage => ({ project: 1, number, title: number === 1 ? "Paint the button" : longTitle, isRemoved: false, part: "card", startedBy: { kind: "user" }, ...changes });
+const cardMessage = (number: number, changes: Partial<CardMessage> = {}): CardMessage => ({ run: number, project: 1, number, title: number === 1 ? "Paint the button" : longTitle, isRemoved: false, part: "card", startedBy: { kind: "user" }, ...changes });
 const ofCard = (place: number, card: CardMessage | null, state: SentState = "finished"): ConversationEntry => ({ kind: "message", id: `m${place}`, atMilliseconds: start + place * 1000, text: `The user started this card.\n<card key="WEB-${card?.number ?? 1}">\nTo give the result, run a command.`, cutFrom: null, author: { kind: "user" }, message: place, quote: null, delivery: place, state, ...(card && { ofCard: card }) });
 
 async function withLabels(page: Page): Promise<void> {
