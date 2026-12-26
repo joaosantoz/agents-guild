@@ -62,6 +62,8 @@ export type SilentRun = {
   readonly delivery: number;
   readonly sentAtMilliseconds: number;
   readonly endedAtMilliseconds: number;
+  // The user stopped a later turn of this wait, which no message began.
+  readonly stopAskedAtMilliseconds: number | null;
   readonly wasReminded: boolean;
   readonly allowsWorktree: boolean;
 };

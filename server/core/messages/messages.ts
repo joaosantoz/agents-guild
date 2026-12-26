@@ -23,6 +23,8 @@ export type StopOutcome = { readonly kind: "pressed" | "unconfirmed" } | { reado
 export type Messages = {
   readonly send: (message: Message) => Promise<Outcome>;
   readonly stop: (address: string, createdAtMilliseconds: number) => Promise<StopOutcome>;
+  // For a terminal of the team. "isStill" gets what hc answers right before the key, and "onPress" runs only if the key goes.
+  readonly stopTurn: (session: Session, isStill: (terminal: Terminal) => boolean, onPress: () => void) => Promise<"pressed" | "unconfirmed" | "changed" | "notRead">;
   readonly release: (address: string, createdAtMilliseconds: number) => void;
   readonly typed: (session: Session, keys: string) => void;
   readonly terminalsChanged: () => void;
@@ -251,10 +253,14 @@ export function createMessages({ terminals, agents, isReachable, answers, onChan
     if (typeof terminal === "string") return { kind: "refused", reason: `${terminal} Nothing was pressed.` };
     const status = terminal.status?.state;
     if (status !== "working" && status !== "blocked") return { kind: "refused", reason: "The agent isn't working. Nothing was pressed." };
-    changeBox(terminal.session, ({ uses }) => ({ wasStopped: true, uses: uses + 1 }));
-    return terminals.interrupt(terminal.session.address).then(
-      () => ({ kind: "pressed" as const }),
-      () => ({ kind: "unconfirmed" as const }),
+    return { kind: await interrupt(terminal.session) };
+  }
+
+  function interrupt(session: Session): Promise<"pressed" | "unconfirmed"> {
+    changeBox(session, ({ uses }) => ({ wasStopped: true, uses: uses + 1 }));
+    return terminals.interrupt(session.address).then(
+      () => "pressed",
+      () => "unconfirmed",
     );
   }
 
@@ -284,6 +290,13 @@ export function createMessages({ terminals, agents, isReachable, answers, onChan
       } finally {
         stopping.delete(key);
       }
+    },
+    stopTurn: async (session, isStill, onPress) => {
+      const terminal = await terminals.read(session.address).catch(() => undefined);
+      if (terminal === undefined) return "notRead";
+      if (!terminal?.isLive || terminal.session.createdAtMilliseconds !== session.createdAtMilliseconds || !isStill(terminal)) return "changed";
+      onPress();
+      return interrupt(terminal.session);
     },
     release: (address, createdAtMilliseconds) => {
       const key = `${address} ${createdAtMilliseconds}`;

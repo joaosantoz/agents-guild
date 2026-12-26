@@ -3,6 +3,12 @@ import type { Turn } from "./turn.ts";
 
 const quietMilliseconds = 2000;
 const withoutEndMilliseconds = 20_000;
+// From the key of a Stop to the moment when the agent stops, and to the line that it writes about it.
+export const longestWayOfStop = 30_000;
+
+// A Stop that the agent ignored doesn't explain what ends its turn later.
+export const isEndOfStop = (askedAtMilliseconds: number | null, endedAt: readonly number[]): boolean =>
+  askedAtMilliseconds !== null && endedAt.some((time) => time >= askedAtMilliseconds && time - askedAtMilliseconds <= longestWayOfStop);
 
 export type Stillness = {
   readonly status: ReportedStatus["state"] | null;

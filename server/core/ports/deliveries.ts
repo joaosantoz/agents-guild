@@ -18,6 +18,7 @@ export const reasonTexts = {
   markGone: "the conversation lost it",
   terminalEnded: "the terminal ended",
   stopped: "stopped",
+  stoppedByUser: "stopped by the user",
   withoutEnd: "the turn has no end",
   modelError: "error of the model",
   tooManyFailures: "the model refused it three times",
@@ -42,6 +43,9 @@ export const reasonTexts = {
 } as const satisfies Record<Extract<SendReport, { readonly kind: "refused" }>["reason"], string> & Readonly<Record<string, string>>;
 
 export type ReasonKind = keyof typeof reasonTexts;
+
+// The user stopped the turn, in the terminal or on the page.
+export const stopTexts = [reasonTexts.stopped, reasonTexts.stoppedByUser] as const;
 
 export type Retries = {
   readonly tries: number;
