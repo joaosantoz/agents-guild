@@ -46,6 +46,7 @@ export function followPointer({ terminal, element, isMarked, mark, open, leave }
   let pressedAt: Place | null = null;
   let drawn: Shown | null = null;
   let opened: Shown | null = null;
+  let changes: readonly { readonly dispose: () => void }[] = [];
 
   const screen = () => element.querySelector(".xterm-screen")?.getBoundingClientRect() ?? element.getBoundingClientRect();
 
@@ -70,17 +71,31 @@ export function followPointer({ terminal, element, isMarked, mark, open, leave }
   const shownNow = ({ stretches }: NamedCells): Shown => ({ stretches, text: textIn(stretches), top: terminal.buffer.active.viewportY });
   const isThere = ({ stretches, text, top }: Shown): boolean => top === terminal.buffer.active.viewportY && text === textIn(stretches);
 
+  function rest(): void {
+    if (drawn || opened) return;
+    for (const change of changes) change.dispose();
+    changes = [];
+  }
+
   function clear(): void {
     if (!drawn) return;
     drawn = null;
+    rest();
     element.style.cursor = "";
     mark([]);
+  }
+
+  // Only while there is a line or a box, so a terminal that writes has nothing more to do.
+  function watch(): void {
+    if (changes.length) return;
+    changes = [terminal.onWriteParsed(look), terminal.onScroll(look), terminal.onResize(() => (clear(), giveUp())), terminal.onKey(giveUp)];
   }
 
   function draw(): void {
     const found = pointer && find(pointer);
     if (!found || !isMarked(found)) return clear();
     drawn = shownNow(found);
+    watch();
     element.style.cursor = "pointer";
     mark(rectanglesOf(found.stretches));
   }
@@ -99,10 +114,11 @@ export function followPointer({ terminal, element, isMarked, mark, open, leave }
   function giveUp(): void {
     if (!opened) return;
     opened = null;
+    rest();
     leave();
   }
 
-  // Reads only the cells of what is on the screen, and nothing when there is no line and no box.
+  // Reads only the cells of what is on the screen.
   function look(): void {
     if (drawn && !isThere(drawn)) clear();
     if (opened && !isThere(opened)) giveUp();
@@ -137,6 +153,7 @@ export function followPointer({ terminal, element, isMarked, mark, open, leave }
     const found = find({ x: event.clientX, y: event.clientY });
     if (!found) return;
     opened = shownNow(found);
+    watch();
     open(found, anchorOf(found));
   }
 
@@ -152,7 +169,6 @@ export function followPointer({ terminal, element, isMarked, mark, open, leave }
   document.addEventListener("keydown", down, capture);
   document.addEventListener("keyup", up, capture);
   window.addEventListener("blur", clear);
-  const changes = [terminal.onWriteParsed(look), terminal.onScroll(look), terminal.onResize(() => (clear(), giveUp())), terminal.onKey(giveUp)];
   return () => {
     element.removeEventListener("mousemove", move, capture);
     element.removeEventListener("mouseleave", goOut);
