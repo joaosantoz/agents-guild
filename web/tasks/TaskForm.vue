@@ -1,22 +1,33 @@
 <script setup lang="ts">
-import { computed, reactive, ref, shallowRef, watch } from "vue";
+import { computed, reactive, ref, shallowRef, useTemplateRef, watch } from "vue";
 import type { BaseAnswer, TaskOptions } from "../../contract/requests.ts";
 import type { WorkspaceView } from "../../contract/state.ts";
 import { elapsedText } from "../agents/rows.ts";
 import type { Ask } from "../connection.ts";
+import CameBack from "../CameBack.vue";
+import { useKeptForm } from "../kept-form.ts";
+import { newTaskName } from "../kept-texts.ts";
 import { createSender, type Attempt } from "./attempt.ts";
 import { basePath, placeLabel, placesFor } from "./places.ts";
 
-const { ask, workspaces, now } = defineProps<{ readonly ask: Ask; readonly workspaces: readonly WorkspaceView[]; readonly now: number }>();
+const { team, ask, workspaces, now } = defineProps<{ readonly team: string | null; readonly ask: Ask; readonly workspaces: readonly WorkspaceView[]; readonly now: number }>();
 const emit = defineEmits<{ close: [] }>();
 
 const options = shallowRef<TaskOptions | null>(null);
 const optionsProblem = ref("");
 const attempt = shallowRef<Attempt>({ kind: "writing" });
 const base = shallowRef<BaseAnswer | string | null>(null);
-const fields = reactive({ place: "", repository: "", baseReference: "", branch: "", agent: "", prompt: "" });
+const fields = reactive({ place: "", repository: "", baseReference: "", agent: "" });
+const { texts, cameBackAt, wasTried, empty, end, begin } = useKeptForm(team, newTaskName, ["branch", "prompt"]);
+const branchField = useTemplateRef("branchField");
 
-const sender = createSender(ask, () => crypto.randomUUID(), (next) => (attempt.value = next));
+const sender = createSender(ask, () => crypto.randomUUID(), (next) => {
+  attempt.value = next;
+  if (next.kind === "started") return end();
+  // A page that is opened again doesn't know how a sending ended.
+  if (next.kind === "sending") wasTried.value = true;
+  if (next.kind === "failed" || next.kind === "writing") wasTried.value = false;
+});
 const places = computed(() => (options.value ? placesFor(options.value, workspaces) : []));
 const place = computed(() => places.value.find(({ name }) => name === fields.place) ?? null);
 const isLocked = computed(() => attempt.value.kind !== "writing" && attempt.value.kind !== "failed");
@@ -50,13 +61,24 @@ watch(() => [place.value?.name, fields.repository, fields.baseReference], (_new,
 });
 
 function send(): void {
-  const { repository, baseReference, branch, agent, prompt } = fields;
-  void sender.send({ machine: place.value?.machine ?? null, repository, baseReference, branch, agent, prompt });
+  const { repository, baseReference, agent } = fields;
+  void sender.send({ machine: place.value?.machine ?? null, repository, baseReference, branch: texts.branch, agent, prompt: texts.prompt });
 }
 
 function another(): void {
-  if (attempt.value.kind === "started") Object.assign(fields, { branch: "", prompt: "" });
+  if (attempt.value.kind === "started") empty();
+  begin();
   sender.another();
+}
+
+function discard(): void {
+  empty();
+  branchField.value?.focus();
+}
+
+function cancel(): void {
+  end();
+  emit("close");
 }
 
 void loadOptions();
@@ -68,6 +90,8 @@ void loadOptions();
     <p v-if="optionsProblem" class="empty">{{ optionsProblem }}</p>
     <p v-else-if="options && !options.repositories.length" class="empty">Add a repository to the configuration to start tasks.</p>
     <form v-else-if="options" @submit.prevent="send">
+      <p v-if="cameBackAt !== null && !isLocked && wasTried" class="cameBack">This task was sent, and may have started. Look at Other terminals before you start it again. <button type="button" class="link" @click="discard">Discard</button></p>
+      <CameBack v-else-if="cameBackAt !== null && !isLocked" :at="cameBackAt" :now="now" is-answer can-discard @discard="discard" />
       <fieldset :disabled="isLocked">
         <label>
           {{ placeLabel(options) }}
@@ -92,7 +116,7 @@ void loadOptions();
         </label>
         <label>
           New branch
-          <input v-model.trim="fields.branch" required maxlength="200" spellcheck="false" autocapitalize="off" />
+          <input ref="branchField" v-model.trim="texts.branch" required maxlength="200" spellcheck="false" autocapitalize="off" />
         </label>
         <label>
           Agent
@@ -102,7 +126,7 @@ void loadOptions();
         </label>
         <label class="wide">
           Prompt
-          <textarea v-model="fields.prompt" required maxlength="20000" rows="6"></textarea>
+          <textarea v-model="texts.prompt" required maxlength="20000" rows="6"></textarea>
         </label>
       </fieldset>
       <div v-if="attempt.kind !== 'writing'" role="status" class="notice">
@@ -115,7 +139,7 @@ void loadOptions();
         <button v-if="!isLocked" type="submit" :disabled="!place">Start task</button>
         <button v-else-if="attempt.kind === 'unconfirmed' && attempt.canAskAgain" type="submit">Ask again</button>
         <button v-if="attempt.kind === 'started' || attempt.kind === 'unconfirmed'" type="button" @click="another">Write another task</button>
-        <button type="button" :disabled="attempt.kind === 'sending'" @click="emit('close')">Cancel</button>
+        <button type="button" :disabled="attempt.kind === 'sending'" @click="cancel">Cancel</button>
       </div>
     </form>
     <p v-else class="empty">Loading…</p>

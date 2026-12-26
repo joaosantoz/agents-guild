@@ -1,18 +1,23 @@
 <script setup lang="ts">
-import { computed, reactive, ref, shallowRef, watch } from "vue";
+import { computed, reactive, ref, shallowRef, useTemplateRef, watch } from "vue";
 import type { TeamView } from "../../contract/team.ts";
 import { type Choice, lookOf } from "../bots/choice.ts";
 import LookChoice from "../bots/LookChoice.vue";
 import BotPicture from "../list/BotPicture.vue";
+import CameBack from "../CameBack.vue";
 import type { Ask } from "../connection.ts";
+import { useKeptForm } from "../kept-form.ts";
+import { newBotName } from "../kept-texts.ts";
 import { lastChoice } from "../last-choice.ts";
 import { createBot } from "./requests.ts";
 import { instructionsText } from "./text.ts";
 
-const { project, agents, nextNumber, ask } = defineProps<{ readonly project: TeamView["projects"][number]; readonly agents: TeamView["agents"]; readonly nextNumber: number; readonly ask: Ask }>();
+const { team, project, agents, nextNumber, ask } = defineProps<{ readonly team: string; readonly project: TeamView["projects"][number]; readonly agents: TeamView["agents"]; readonly nextNumber: number; readonly now: number; readonly ask: Ask }>();
 const emit = defineEmits<{ close: [notice: string | null, created?: { readonly bot: number; readonly isLastChoice: boolean }] }>();
 
-const fields = reactive({ name: "", agent: agents[0] ?? "", folder: "", description: "", reusesFolder: false });
+const fields = reactive({ agent: agents[0] ?? "", reusesFolder: false });
+const { texts, cameBackAt, empty, end } = useKeptForm(team, newBotName(project.id), ["name", "folder", "description"]);
+const nameField = useTemplateRef("nameField");
 // Without a choice nothing is sent, and the server follows the number of the bot.
 const chosen = shallowRef<Choice>({});
 const look = computed(() => lookOf(nextNumber, null, chosen.value));
@@ -20,7 +25,7 @@ const problem = ref("");
 const wasRemovedBot = ref(false);
 const isSending = ref(false);
 
-watch(() => fields.folder, () => {
+watch(() => texts.folder, () => {
   wasRemovedBot.value = false;
   fields.reusesFolder = false;
 });
@@ -28,17 +33,31 @@ watch(() => fields.folder, () => {
 async function send(): Promise<void> {
   const isLast = lastChoice.hold();
   isSending.value = true;
-  const sent = await createBot(ask, { ...fields, ...chosen.value, project: project.id });
+  const sent = await createBot(ask, { ...fields, ...texts, ...chosen.value, project: project.id });
   isSending.value = false;
-  if (sent.kind === "done") return emit("close", instructionsText(fields.name, sent.answer.instructions), { bot: sent.answer.id, isLastChoice: isLast() });
+  if (sent.kind === "done") {
+    end();
+    return emit("close", instructionsText(texts.name, sent.answer.instructions), { bot: sent.answer.id, isLastChoice: isLast() });
+  }
   problem.value = sent.refusal.message;
   wasRemovedBot.value ||= sent.refusal.code === "folder_of_removed_bot";
+}
+
+function discard(): void {
+  empty();
+  nameField.value?.focus();
+}
+
+function cancel(): void {
+  end();
+  emit("close", null);
 }
 </script>
 
 <template>
   <form :aria-label="`New bot in ${project.name}`" @submit.prevent="send">
     <p class="details">New bot in <strong>{{ project.name }}</strong></p>
+    <CameBack v-if="cameBackAt !== null && !isSending" :at="cameBackAt" :now="now" can-discard @discard="discard" />
     <fieldset :disabled="isSending">
       <label>
         Agent
@@ -48,16 +67,16 @@ async function send(): Promise<void> {
       </label>
       <label>
         Name
-        <input v-model.trim="fields.name" required maxlength="50" spellcheck="false" autocapitalize="off" />
+        <input ref="nameField" v-model.trim="texts.name" required maxlength="50" spellcheck="false" autocapitalize="off" />
       </label>
       <label class="wide">
         Folder
-        <input v-model.trim="fields.folder" required placeholder="/home/me/bots/ant" spellcheck="false" autocapitalize="off" />
+        <input v-model.trim="texts.folder" required placeholder="/home/me/bots/ant" spellcheck="false" autocapitalize="off" />
         <span class="details">A folder that exists, only for this bot. Its instructions go there.</span>
       </label>
       <label class="wide">
         What it does
-        <textarea v-model.trim="fields.description" maxlength="300" rows="2"></textarea>
+        <textarea v-model.trim="texts.description" maxlength="300" rows="2"></textarea>
         <span class="details">The other bots of the project see this text.</span>
       </label>
       <label v-if="wasRemovedBot" class="wide check">
@@ -72,7 +91,7 @@ async function send(): Promise<void> {
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
     <div class="actions">
       <button type="submit" :disabled="isSending">Create bot</button>
-      <button type="button" :disabled="isSending" @click="emit('close', null)">Cancel</button>
+      <button type="button" :disabled="isSending" @click="cancel">Cancel</button>
     </div>
   </form>
 </template>

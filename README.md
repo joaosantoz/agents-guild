@@ -117,7 +117,7 @@ Git creates the worktree without running the hooks of the repository, so a `post
 
 The folder of the worktree has the name of the branch, with `-` in the place of `/`. `fix/login` and `fix-login` would use the same folder, so the second one is refused. It is also refused if you deleted the folder by hand, because Git still has it in its list. `git worktree remove` with its path makes Git forget it.
 
-When something fails, the form says what was left. If the agent doesn't start, the worktree stays and the form shows its path. If the app can't tell whether the agent started, it says so and doesn't try again. Look at the list of agents before you start another one.
+When something fails, the form says what was left. If the agent doesn't start, the worktree stays and the form shows its path. If the app can't tell whether the agent started, it says so and doesn't try again. Look at `Other terminals` before you start another one.
 
 The app never deletes a worktree or a branch. When you no longer need them, use `git worktree remove` and `git branch -d` in a terminal.
 
@@ -168,7 +168,7 @@ In a server with a team, the list at the left has the bots of every [project](#p
 
 An answer counts as seen when its conversation shows it, in any browser. A room counts as seen in this browser when you open it.
 
-Above the list are the search and `+`, which creates a bot, a room, a project or a task. `Inbox` is the first row. The second one, `Rooms`, says how many rooms have a message that you haven't seen, and opens the page with the [rooms](#rooms). The last one, `Other terminals`, has the agents that don't belong to a bot of the team and, if you use Coder, its workspaces. Below the list are `Board`, `Team`, `Notes`, `Usage` and `Pause`, which stops all messages. While they are paused, it is `Resume`. A page of these takes the place of the conversation, and its `X` brings the conversation back. A form that you close with `X` keeps its text until the page is reloaded.
+Above the list are the search and `+`, which creates a bot, a room, a project or a task. `Inbox` is the first row. The second one, `Rooms`, says how many rooms have a message that you haven't seen, and opens the page with the [rooms](#rooms). The last one, `Other terminals`, has the agents that don't belong to a bot of the team and, if you use Coder, its workspaces. Below the list are `Board`, `Team`, `Notes`, `Usage` and `Pause`, which stops all messages. While they are paused, it is `Resume`. A page of these takes the place of the conversation, and its `X` brings the conversation back. A form that you close with `X` keeps its text until the page is reloaded. The name, the folder and the description of a new bot, and the branch and the prompt of a new task, stay in this browser after a reload too. They leave when you create the bot, start the task, or press `Cancel` or `Discard`.
 
 The arrows, Home and End go through the list, and Enter opens the row. The button at the top left makes the list narrow, with only the pictures. A narrow window does this by itself. Drag the edge of the list to change its width, from 220 to 400 pixels, or down to only the pictures. A double click on the edge gives the usual width. With the focus on the edge, the arrows change the width, `Home` leaves only the pictures and `End` gives the largest one. The browser keeps the width.
 
