@@ -8,6 +8,7 @@ import LookChoice from "../bots/LookChoice.vue";
 import { useLook, useLooks } from "../bots/looks.ts";
 import type { BotRow } from "../list/bot-row.ts";
 import BotPicture from "../list/BotPicture.vue";
+import PinRow from "../list/PinRow.vue";
 import CategoryRow from "../categories/CategoryRow.vue";
 import ImagesPart from "../images/ImagesPart.vue";
 import { useOldModels } from "../old/models.ts";
@@ -113,6 +114,7 @@ async function turnOn(): Promise<void> {
   <template v-if="categories">
     <h3>In the list</h3>
     <CategoryRow :bot="bot" :view="categories" :changes="categoryChanges" :now="now" :is-connected="isConnected" :ask="ask" @change="emit('categories')" />
+    <PinRow :bot="bot" :bots="bots" :is-connected="isConnected" :ask="ask" />
   </template>
   <ImagesPart :owner="{ kind: 'bot', id: bot.id }" :name="bot.name" :ask="ask" />
   <BoardPermissions :bot="bot" :bots="bots" :project="project" :mark="mark" :is-connected="isConnected" :now="now" :ask="ask" />

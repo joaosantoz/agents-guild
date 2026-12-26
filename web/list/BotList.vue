@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 import type { BotView, ProjectCategoriesView } from "../../contract/team.ts";
 import { categoriesIn, partKey, partsOf, saveParts, stillThere, storedParts } from "../categories/groups.ts";
+import type { Ask } from "../connection.ts";
 import Icon from "../Icon.vue";
 import { waitsText } from "../inbox/waits.ts";
 import type { Marks } from "../projects/marks.ts";
@@ -9,6 +10,9 @@ import { type BotRow, shortElapsed, spokenState } from "./bot-row.ts";
 import { nextKey } from "./keys.ts";
 import ListRow from "./ListRow.vue";
 import { type Group, groupsOf, saveFolded, storedFolded } from "./order.ts";
+import PinMenu from "./PinMenu.vue";
+import PinnedBot from "./PinnedBot.vue";
+import { notPinnedOf, pinnedOf, pinState, shapeOf } from "./pins.ts";
 import type { PageKind } from "./places.ts";
 import { newText } from "./room-row.ts";
 import { steady } from "./steady.ts";
@@ -28,6 +32,7 @@ const { projects, categories, bots, rowOf, waitsOf, chosen, page, isCovered, new
   readonly others: string | null;
   readonly isClosed: boolean;
   readonly hasTeam: boolean;
+  readonly ask: Ask;
 }>();
 const emit = defineEmits<{ open: [bot: number]; page: [page: PageKind] }>();
 
@@ -36,7 +41,7 @@ const millisecondsBeforeTheBox = 260;
 const list = useTemplateRef("list");
 const folded = ref(storedFolded(localStorage));
 const foldedParts = shallowRef(storedParts(localStorage));
-const groups = computed(() => groupsOf(projects, bots));
+const groups = computed(() => groupsOf(projects, notPinnedOf(bots)));
 const hasHeadings = computed(() => projects.length > 1);
 const isFolded = ({ project }: Group): boolean => hasHeadings.value && !isClosed && folded.value.has(project.id);
 const iconOf = ({ isStep }: BotRow, text: string) => {
@@ -69,7 +74,11 @@ const drawn = computed(() => groups.value.map((group) => ({
   }),
 })));
 
+const pins = computed(() => linesOf(pinnedOf(bots)));
+const shape = computed(() => shapeOf(pins.value.length));
+
 const keys = computed(() => [
+  ...pins.value.map(({ bot }) => `bot ${bot.id}`),
   ...(hasTeam ? ["inbox", "rooms"] : []),
   ...drawn.value.flatMap(({ project, parts, isFolded: isHidden }) => [
     ...(hasHeadings.value && !isClosed ? [`project ${project.id}`] : []),
@@ -116,10 +125,42 @@ function press(event: KeyboardEvent): void {
     event.preventDefault();
     return foldPart(id, event.key === "ArrowLeft");
   }
-  const next = nextKey(keys.value, key, event.key);
+  const beside = pins.value.some(({ bot }) => `bot ${bot.id}` === key) ? { ArrowLeft: "ArrowUp", ArrowRight: "ArrowDown" }[event.key] : undefined;
+  const next = nextKey(keys.value, key, beside ?? event.key);
   if (next === null) return;
   event.preventDefault();
   rowsShown().find(({ dataset }) => dataset["key"] === next)?.focus();
+}
+
+const focusRow = (key: string) => (rowsShown().find(({ dataset }) => dataset["key"] === key) ?? rowsShown().find(({ dataset }) => dataset["key"] === stop.value))?.focus();
+
+// A bot that goes to the top, or comes back, keeps the focus that it had.
+watch(() => pins.value.map(({ bot }) => bot.id).join(" "), () => {
+  const key = list.value?.contains(document.activeElement) ? keyAt(document.activeElement) : null;
+  if (key) void nextTick(() => list.value?.contains(document.activeElement) || focusRow(key));
+});
+
+const asked = shallowRef<{ readonly bot: number; readonly left: number; readonly top: number } | null>(null);
+const askedBot = computed(() => bots.find(({ id }) => id === asked.value?.bot) ?? null);
+
+function openMenu(event: MouseEvent): void {
+  const [kind, id] = keyAt(event.target)?.split(" ") ?? [];
+  if (kind !== "bot") return;
+  event.preventDefault();
+  hideBox();
+  asked.value = { bot: Number(id), left: event.clientX, top: event.clientY };
+}
+
+async function closeMenu(): Promise<void> {
+  const key = `bot ${asked.value?.bot}`;
+  asked.value = null;
+  await nextTick();
+  focusRow(key);
+}
+
+function scrolled(): void {
+  hideBox();
+  asked.value = null;
 }
 
 const box = shallowRef<{ readonly key: string; readonly top: number } | null>(null);
@@ -148,7 +189,7 @@ const boxText = computed(() => {
   if (key === "inbox") return { name: "Inbox", text: "" };
   if (key === "others") return { name: "Other terminals", text: "" };
   if (key === "rooms") return { name: "Rooms", text: newText(newRooms) };
-  const line = drawn.value.flatMap((group) => group.parts.flatMap((part) => part.bots).map(({ bot, row, text }) => ({ key: `bot ${bot.id}`, name: `${bot.name} · ${row.state}`, text: text === row.state ? "" : text }))).find((one) => one.key === key);
+  const line = [...pins.value, ...drawn.value.flatMap((group) => group.parts.flatMap((part) => part.bots))].map(({ bot, row, text }) => ({ key: `bot ${bot.id}`, name: `${bot.name} · ${row.state}`, text: text === row.state ? "" : text })).find((one) => one.key === key);
   return line ?? null;
 });
 watch(() => isClosed, hideBox);
@@ -159,42 +200,48 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <nav ref="list" class="rows" aria-label="Conversations" @keydown="press" @focusin="focusIn" @focusout="hideBox" @pointerover="({ target, pointerType }) => pointerType === 'mouse' && showBox(target, millisecondsBeforeTheBox)" @pointerleave="hideBox" @scroll.passive="hideBox">
-    <button v-if="hasTeam" type="button" class="listRow short" data-key="inbox" :tabindex="tabindexOf('inbox')" :aria-current="page === 'inbox' ? 'true' : undefined" @click="emit('page', 'inbox')">
-      <Icon name="inbox" /><span class="name" :class="{ hidden: isClosed }">Inbox</span><span v-if="waits" class="pill"><span aria-hidden="true">{{ waits }}</span><span class="hidden">, {{ waitsText(waits) }}</span></span>
-    </button>
-    <button v-if="hasTeam" type="button" class="listRow short" data-key="rooms" :tabindex="tabindexOf('rooms')" :aria-current="isAtRooms ? 'true' : undefined" @click="emit('page', 'rooms')">
-      <Icon name="rooms" /><span class="name" :class="{ hidden: isClosed }">Rooms</span><span v-if="newRooms" class="newRooms"><span class="hidden">, </span><span :class="{ hidden: isClosed }">{{ newText(newRooms) }}</span></span>
-    </button>
-    <div v-for="group in drawn" :key="group.project.id" class="group" role="group" :aria-label="group.project.name">
-      <button v-if="hasHeadings && !isClosed" type="button" class="heading" :data-key="`project ${group.project.id}`" :tabindex="tabindexOf(`project ${group.project.id}`)" :aria-expanded="!group.isFolded" @click="fold(group.project.id, !group.isFolded)">
-        <Icon name="forward" /><span class="cut">{{ group.project.name }}</span>
-        <span v-if="group.isFolded" class="inside">
-          <span v-if="marksOf(group.project.id).waits" class="pill"><span aria-hidden="true">{{ marksOf(group.project.id).waits }}</span><span class="hidden">{{ waitsText(marksOf(group.project.id).waits) }}, </span></span>
-          <span v-if="marksOf(group.project.id).hasNew" class="newInside"><Icon name="check" /><span class="hidden">new, </span></span>
-          <span>{{ group.bots.length }}<span class="hidden"> inside</span></span>
-        </span>
+  <nav ref="list" class="conversations" aria-label="Conversations" @keydown="press" @focusin="focusIn" @focusout="hideBox" @pointerover="({ target, pointerType }) => pointerType === 'mouse' && showBox(target, millisecondsBeforeTheBox)" @pointerleave="hideBox" @contextmenu="openMenu">
+    <ul v-if="pins.length" class="pins" aria-label="Pinned" :style="{ gridTemplateColumns: isClosed ? undefined : `repeat(${shape.columns}, minmax(0, ${shape.most}))` }" :class="{ isWide: shape.figure > 64 }" @scroll.passive="scrolled">
+      <li v-for="{ bot, row } in pins" :key="bot.id"><PinnedBot :data-key="`bot ${bot.id}`" :tabindex="tabindexOf(`bot ${bot.id}`)" :bot="bot.id" :name="bot.name" :state="pinState(row)" :figure="shape.figure" :mark="row.mark" :face="row.face" :is-chosen="!isCovered && current === `bot ${bot.id}`" :is-closed="isClosed" @open="emit('open', bot.id)" /></li>
+    </ul>
+    <div class="rows" @scroll.passive="scrolled">
+      <button v-if="hasTeam" type="button" class="listRow short" data-key="inbox" :tabindex="tabindexOf('inbox')" :aria-current="page === 'inbox' ? 'true' : undefined" @click="emit('page', 'inbox')">
+        <Icon name="inbox" /><span class="name" :class="{ hidden: isClosed }">Inbox</span><span v-if="waits" class="pill"><span aria-hidden="true">{{ waits }}</span><span class="hidden">, {{ waitsText(waits) }}</span></span>
       </button>
-      <template v-if="!group.isFolded">
-        <div v-for="(part, at) in group.parts" :key="part.key" :role="part.name === null ? undefined : 'group'" :aria-label="part.name ?? undefined">
-          <button v-if="part.name !== null && !isClosed" type="button" class="heading category" :class="{ isInside: hasHeadings, isHere: part.isFolded && part.isHere }" :data-key="`category ${part.key}`" :tabindex="tabindexOf(`category ${part.key}`)" :aria-expanded="!part.isFolded" @click="foldPart(part.key, !part.isFolded)">
-            <Icon name="forward" /><span class="cut" :title="part.name">{{ part.name }}</span>
-            <span v-if="part.isFolded" class="inside">
-              <span v-if="part.waits" class="pill"><span aria-hidden="true">{{ part.waits }}</span><span class="hidden">{{ waitsText(part.waits) }}, </span></span>
-              <span v-if="part.hasNew" class="newInside"><Icon name="check" /><span class="hidden">new, </span></span>
-              <span>{{ part.count }}<span class="hidden"> inside</span></span>
-            </span>
-          </button>
-          <div v-if="at > 0 && isClosed" class="betweenCategories"></div>
-          <template v-if="!part.isFolded">
-            <ListRow v-for="{ bot, row, text, right, rightSpoken } in part.bots" :key="`bot ${bot.id}`" :data-key="`bot ${bot.id}`" :tabindex="tabindexOf(`bot ${bot.id}`)" :name="bot.name" :state="spokenState(row)" :text="text" :right="right" :right-spoken="rightSpoken" :icon="iconOf(row, text)" :bot="bot.id" members="" :mark="row.mark" :face="row.face" :is-chosen="!isCovered && current === `bot ${bot.id}`" :is-strong="row.isStrong" :is-closed="isClosed" @open="emit('open', bot.id)" />
-          </template>
-        </div>
-      </template>
+      <button v-if="hasTeam" type="button" class="listRow short" data-key="rooms" :tabindex="tabindexOf('rooms')" :aria-current="isAtRooms ? 'true' : undefined" @click="emit('page', 'rooms')">
+        <Icon name="rooms" /><span class="name" :class="{ hidden: isClosed }">Rooms</span><span v-if="newRooms" class="newRooms"><span class="hidden">, </span><span :class="{ hidden: isClosed }">{{ newText(newRooms) }}</span></span>
+      </button>
+      <div v-for="group in drawn" :key="group.project.id" class="group" role="group" :aria-label="group.project.name">
+        <button v-if="hasHeadings && !isClosed" type="button" class="heading" :data-key="`project ${group.project.id}`" :tabindex="tabindexOf(`project ${group.project.id}`)" :aria-expanded="!group.isFolded" @click="fold(group.project.id, !group.isFolded)">
+          <Icon name="forward" /><span class="cut">{{ group.project.name }}</span>
+          <span v-if="group.isFolded" class="inside">
+            <span v-if="marksOf(group.project.id).waits" class="pill"><span aria-hidden="true">{{ marksOf(group.project.id).waits }}</span><span class="hidden">{{ waitsText(marksOf(group.project.id).waits) }}, </span></span>
+            <span v-if="group.bots.some(({ id }) => rowOf.get(id)?.mark === 'new')" class="newInside"><Icon name="check" /><span class="hidden">new, </span></span>
+            <span>{{ group.bots.length }}<span class="hidden"> inside</span></span>
+          </span>
+        </button>
+        <template v-if="!group.isFolded">
+          <div v-for="(part, at) in group.parts" :key="part.key" :role="part.name === null ? undefined : 'group'" :aria-label="part.name ?? undefined">
+            <button v-if="part.name !== null && !isClosed" type="button" class="heading category" :class="{ isInside: hasHeadings, isHere: part.isFolded && part.isHere }" :data-key="`category ${part.key}`" :tabindex="tabindexOf(`category ${part.key}`)" :aria-expanded="!part.isFolded" @click="foldPart(part.key, !part.isFolded)">
+              <Icon name="forward" /><span class="cut" :title="part.name">{{ part.name }}</span>
+              <span v-if="part.isFolded" class="inside">
+                <span v-if="part.waits" class="pill"><span aria-hidden="true">{{ part.waits }}</span><span class="hidden">{{ waitsText(part.waits) }}, </span></span>
+                <span v-if="part.hasNew" class="newInside"><Icon name="check" /><span class="hidden">new, </span></span>
+                <span>{{ part.count }}<span class="hidden"> inside</span></span>
+              </span>
+            </button>
+            <div v-if="at > 0 && isClosed" class="betweenCategories"></div>
+            <template v-if="!part.isFolded">
+              <ListRow v-for="{ bot, row, text, right, rightSpoken } in part.bots" :key="`bot ${bot.id}`" :data-key="`bot ${bot.id}`" :tabindex="tabindexOf(`bot ${bot.id}`)" :name="bot.name" :state="spokenState(row)" :text="text" :right="right" :right-spoken="rightSpoken" :icon="iconOf(row, text)" :bot="bot.id" members="" :mark="row.mark" :face="row.face" :is-chosen="!isCovered && current === `bot ${bot.id}`" :is-strong="row.isStrong" :is-closed="isClosed" @open="emit('open', bot.id)" />
+            </template>
+          </div>
+        </template>
+      </div>
+      <button type="button" class="listRow short last" data-key="others" :tabindex="tabindexOf('others')" :aria-current="page === 'others' ? 'true' : undefined" @click="emit('page', 'others')">
+        <Icon name="terminal" /><span class="name" :class="{ hidden: isClosed }">Other terminals</span><span v-if="others" class="right" :class="{ hidden: isClosed }">{{ others }}</span>
+      </button>
     </div>
-    <button type="button" class="listRow short last" data-key="others" :tabindex="tabindexOf('others')" :aria-current="page === 'others' ? 'true' : undefined" @click="emit('page', 'others')">
-      <Icon name="terminal" /><span class="name" :class="{ hidden: isClosed }">Other terminals</span><span v-if="others" class="right" :class="{ hidden: isClosed }">{{ others }}</span>
-    </button>
+    <PinMenu v-if="asked && askedBot" :key="`${asked.bot} ${asked.left} ${asked.top}`" :bot="askedBot" :bots="bots" :left="asked.left" :top="asked.top" :ask="ask" @close="asked = null" @back="closeMenu" />
     <div v-if="box && boxText" class="rowBox" :style="{ top: `${box.top}px` }" aria-hidden="true">
       <p class="cut name">{{ boxText.name }}</p>
       <p v-if="boxText.text" class="text">{{ boxText.text }}</p>
