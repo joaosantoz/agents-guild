@@ -49,7 +49,7 @@ test("the diagram has the arrows that this test knows", () => {
 test("a module imports another one only where there is an arrow", () => {
   const pairs = [...rules.modules].flatMap((from) => [...rules.modules].filter((to) => to !== from).map((to) => ({ from, to })));
   const accepted = pairs.filter(({ from, to }) => importBetween(from, to).length === 0).map(({ from, to }) => `${from} -> ${to}`);
-  assert.equal(rules.modules.size, 23);
+  assert.equal(rules.modules.size, 24);
   assert.deepEqual(accepted.toSorted(), arrows.toSorted());
 });
 
