@@ -37,6 +37,37 @@ test("only the empty box of Droid at the end of the screen can receive a message
   assert.deepEqual([free.map(hasEmptyBox), held.map(hasEmptyBox)], [free.map(() => true), held.map(() => false)]);
 });
 
+const hints = ["Write unit tests for this file", "Set up GitHub Actions for CI/CD", "Search the documentation for this library", "Review the changes in my current branch", "Optimize the performance of this component", "Implement a REST endpoint for user data", "How do I handle errors in async functions?", "Fix all lint warnings", "Explain how the codebase is organized", "Debug why users can't login", "Create a PR with these changes", "Add proper error handling to API calls"].map((hint) => `Try "${hint}"`);
+
+for (const hint of [...hints, 'Type "Review this code for security issues"']) {
+  test(`the first message goes to a box with the hint ${hint}`, async (context) => {
+    // Between two words, and in the middle of one.
+    [hint.lastIndexOf(" "), hint.lastIndexOf(" ") + 2].forEach((place) => assert.ok(hasEmptyBox(boxWith([`> ${hint.slice(0, place)}`, hint.slice(place).trim()], below))));
+    const world = await droidWorld(context, boxWith([`> ${hint}`], below));
+    world.fromUser("hello", 1);
+    await world.look(1);
+    assert.deepEqual([world.terminals.sent.length, world.states()], [1, ["sending"]]);
+  });
+}
+
+for (const [name, rows] of [
+  ["another text after Type", ['> Type "Review this code"']],
+  ["Try in the place of Type", ['> Try "Review this code for security issues"']],
+  ["the text without quotes", ["> Review this code for security issues"]],
+  ["a hint and more words", ['> Type "Review this code for security issues" in server']],
+  ["the start of a hint", ['> Type "Review this code for']],
+  ["another space", ['> Type "Review this  code for security issues"']],
+  ["a hint and an empty line", ['> Type "Review this code for security issues"', ""]],
+] as const) {
+  test(`a text that a person wrote holds the message, although it looks like a hint: ${name}`, async (context) => {
+    const world = await droidWorld(context, boxWith(rows, below));
+    world.fromUser("hello", 1);
+    await world.look(1);
+    await world.advance(60 * second);
+    assert.deepEqual([world.terminals.sent, world.states(), world.queue().whyWaits(1).get("ant")?.kind], [[], ["waiting"], "boxMayHaveText"]);
+  });
+}
+
 test("a bot begins without an id, and goes on with the one that Droid made", () => {
   const [bot, own] = [createDroidBot(["droid"]), createDroidBot(["droid", "--append-system-prompt-file", "/work/text"])];
   assert.deepEqual([bot.takesText, bot.beginCommand("ours", null, "a text"), bot.resumeCommand("one", null, "a text")], [true, ["droid", "--append-system-prompt=a text"], ["droid", "--append-system-prompt=a text", "--resume", "one"]]);

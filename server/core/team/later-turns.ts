@@ -5,6 +5,8 @@ export type LaterTurn = {
   readonly id: string;
   readonly works: readonly string[];
   readonly isOfAnswer: boolean;
+  // A limit stopped this turn and every one after it, and no message entered any of them.
+  readonly isAtLimit: boolean;
   readonly isLast: boolean;
   readonly turn: Turn;
 };
@@ -39,11 +41,21 @@ function laterTurnIn(part: readonly Entry[], works: readonly string[], isLast: b
   if (!first || !own.length) return null;
   const isOfOthers = told.some((keys) => !keys?.every((key) => works.includes(key)));
   const hasMessage = inside.some(({ kind }) => kind === "received");
-  return { id: first.id, works: own, isOfAnswer: !isOfOthers && !hasMessage, isLast, turn: outcomeOf(part) };
+  return { id: first.id, works: own, isOfAnswer: !isOfOthers && !hasMessage, isAtLimit: false, isLast, turn: outcomeOf(part) };
+}
+
+function isStoppedByLimit(part: readonly Entry[]): boolean {
+  const turn = outcomeOf(part);
+  return turn.kind === "failed" && turn.limit !== undefined && !turn.hasGoneOn && !part.some(({ kind }) => kind === "received");
 }
 
 // The turns that were told the end of one of the works that an answer left. The text of a turn belongs to that answer only if nothing else entered the turn.
 export function laterTurnsOf(entries: readonly Entry[], works: readonly string[]): readonly LaterTurn[] {
   const starts = startsOf(entries);
-  return starts.flatMap((start, index) => laterTurnIn(entries.slice(start, starts[index + 1]), works, index === starts.length - 1) ?? []);
+  const parts = starts.map((start, index) => entries.slice(start, starts[index + 1]));
+  const firstAtLimit = parts.findLastIndex((part) => !isStoppedByLimit(part)) + 1;
+  return parts.flatMap((part, index) => {
+    const later = laterTurnIn(part, works, index === parts.length - 1);
+    return later ? [{ ...later, isAtLimit: index >= firstAtLimit }] : [];
+  });
 }

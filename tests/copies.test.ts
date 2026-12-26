@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, StatementSync } from "node:sqlite";
 import test, { type TestContext } from "node:test";
 import { setImmediate as nextTurn } from "node:timers";
 import { setImmediate, setTimeout } from "node:timers/promises";
@@ -229,6 +229,22 @@ test("a start deletes only the unfinished copies", async (context) => {
   assert.ok(existsSync(join(folder, unfinished[0] ?? "")));
 });
 
+test("the check of a copy holds nothing in the server, also when the last good one is looked for", async (context) => {
+  const { store, copies } = await place(context);
+  for (const day of days(1, 7)) await store.copyDaily(day);
+  const checked: string[] = [];
+  const real = StatementSync.prototype.get;
+  context.mock.method(StatementSync.prototype, "get", function get(this: StatementSync, ...given: Parameters<typeof real>) {
+    checked.push(this.sourceSQL);
+    return real.apply(this, given);
+  });
+  assert.equal((await store.copyDaily("2026-12-08")).kind, "made");
+  assert.equal(await store.lastGoodCopy("2026-12-08"), "2026-12-08");
+  assert.ok(checked.length > 0, "the counts of the database itself");
+  assert.deepEqual(checked.filter((sql) => sql.includes("quick_check")), []);
+  assert.deepEqual(readdirSync(copies).toSorted(), days(2, 8).map(nameOf));
+});
+
 test("the end of the team waits for the copy", async (context) => {
   const { store, copies, path, close } = await place(context);
   writeIn(path, messages(3000));
@@ -288,7 +304,7 @@ test("the server checks every minute, tells a failure once, and stops", async ()
     checks.push(run);
     return () => void (canceled += 1);
   };
-  const following = followDailyCopy({ copy, lastGoodCopy: (today) => `before ${today}`, now: () => time, after, tell: (notice) => void told.push(JSON.stringify(notice)), onChange: () => (changes += 1, void shown.push(following.failed())) });
+  const following = followDailyCopy({ copy, lastGoodCopy: async (today) => `before ${today}`, now: () => time, after, tell: (notice) => void told.push(JSON.stringify(notice)), onChange: () => (changes += 1, void shown.push(following.failed())) });
   assert.equal(following.failed(), null);
   await setImmediate();
   for (let minute = 0; minute < 90; minute += 1) {
@@ -318,14 +334,14 @@ test("a failure that also hides the old copies gives the day of the last one tha
 
 test("the last good copy is the newest of this team that opens, and never one after today", async (context) => {
   const { store, copies, path } = await place(context);
-  assert.equal(store.lastGoodCopy("2026-12-09"), null);
+  assert.equal(await store.lastGoodCopy("2026-12-09"), null);
   for (const day of days(1, 4)) await store.copyDaily(day);
-  assert.deepEqual(["2026-12-09", "2026-12-04", "2026-12-03"].map(store.lastGoodCopy), ["2026-12-04", "2026-12-04", "2026-12-03"]);
+  assert.deepEqual(await Promise.all(["2026-12-09", "2026-12-04", "2026-12-03"].map(store.lastGoodCopy)), ["2026-12-04", "2026-12-04", "2026-12-03"]);
   writeFileSync(join(copies, nameOf("2026-12-04")), "damaged");
   writeIn(join(copies, nameOf("2026-12-03")), "update team set id = 'other'");
-  assert.equal(store.lastGoodCopy("2026-12-09"), "2026-12-02");
+  assert.equal(await store.lastGoodCopy("2026-12-09"), "2026-12-02");
   writeIn(path, "update team set id = 'new'");
-  assert.equal(store.lastGoodCopy("2026-12-09"), null);
+  assert.equal(await store.lastGoodCopy("2026-12-09"), null);
 });
 
 test("the server goes on between the readings of two old copies", async (context) => {

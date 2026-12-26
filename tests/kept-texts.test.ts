@@ -1,0 +1,252 @@
+import assert from "node:assert/strict";
+import { setImmediate as settled } from "node:timers/promises";
+import test from "node:test";
+import type { CardAnswer, CardDetailsView } from "../contract/board.ts";
+import type { AnsweredQuestion, QuestionContent } from "../contract/question.ts";
+import { createBoardModel } from "../web/board/model.ts";
+import { removedTexts } from "../web/board/removed-texts.ts";
+import type { BoardRequests } from "../web/board/requests.ts";
+import { cardName, cardTextIn, createKeptTexts, noteTextIn, questionTextIn, type CardText, type QuestionText } from "../web/kept-texts.ts";
+import { withField, written } from "../web/questions/choices.ts";
+import { createQuestionModel } from "../web/questions/model.ts";
+import { fromBeforeText } from "../web/questions/text.ts";
+
+type Browser = Record<string, string>;
+
+// The storage of a browser, with its texts as its own names.
+function storageOf(saved: Browser): Storage {
+  const methods = { getItem: (key: string) => saved[key] ?? null, setItem: (key: string, value: string) => void (saved[key] = value), removeItem: (key: string) => void delete saved[key] };
+  return new Proxy(saved, { get: (_, name: string) => methods[name as keyof typeof methods] ?? saved[name] }) as unknown as Storage;
+}
+
+function tab(saved: Browser, clock = { now: 1000 }) {
+  const waits = new Set<() => void>();
+  const texts = createKeptTexts({
+    storage: () => storageOf(saved),
+    now: () => clock.now,
+    after: (_, run) => {
+      waits.add(run);
+      return () => void waits.delete(run);
+    },
+  });
+  return { texts, clock, waits, pause: () => [...waits].forEach((run) => run()) };
+}
+
+test("a text is kept after a pause and not at each key, and leaves at once", () => {
+  const saved: Browser = {};
+  const { texts, waits, pause } = tab(saved);
+  for (const text of ["a", "ab", "abc"]) texts.keep("t", "note.1", { text, writtenAt: 1 });
+  assert.deepEqual([Object.keys(saved), waits.size], [[], 1]);
+  pause();
+  assert.deepEqual(tab(saved).texts.read("t", "note.1"), { text: "abc", writtenAt: 1 });
+  assert.equal(tab(saved).texts.read("other", "note.1"), null);
+  texts.keep("t", "note.1", { text: "abcd", writtenAt: 2 });
+  texts.keep("t", "note.1", null);
+  assert.deepEqual(saved, {});
+  pause();
+  assert.deepEqual(saved, {});
+});
+
+test("a tab never removes the text of another one, nor writes an older one over it", () => {
+  const saved: Browser = {};
+  const [one, other] = [tab(saved), tab(saved)];
+  one.texts.keep("t", "note.1", { text: "first", writtenAt: 1 });
+  one.texts.flush();
+  other.texts.keep("t", "note.1", null);
+  assert.notEqual(one.texts.read("t", "note.1"), null);
+  other.texts.keep("t", "note.1", { text: "newer", writtenAt: 5 });
+  other.texts.flush();
+  one.texts.keep("t", "note.1", { text: "older", writtenAt: 3 });
+  one.texts.flush();
+  one.texts.keep("t", "note.1", null);
+  assert.deepEqual(tab(saved).texts.read("t", "note.1"), { text: "newer", writtenAt: 5 });
+});
+
+test("a browser that keeps nothing stops nothing, and a broken text is none", () => {
+  const texts = createKeptTexts({ storage: () => assert.fail("no storage"), now: () => 1, after: () => () => {} });
+  texts.keep("t", "note.1", { text: "a", writtenAt: 1 });
+  texts.flush();
+  texts.dropOld("t");
+  assert.deepEqual([texts.read("t", "note.1"), texts.names("t", "note.")], [null, []]);
+  assert.equal(tab({ "agents-guild.text.t.note.1": "{" }).texts.read("t", "note.1"), null);
+  assert.deepEqual([cardTextIn({ comment: "a" }), noteTextIn({ text: 1 }), questionTextIn({ at: 0, choices: [{}] })], [null, null, null]);
+});
+
+test("the texts of the team stay, and the ones of another team leave after a month", () => {
+  const saved: Browser = {};
+  const { texts, clock } = tab(saved);
+  for (const team of ["t", "gone"]) texts.keep(team, "note.1", { text: "a", writtenAt: 1 });
+  texts.flush();
+  clock.now += 29 * 24 * 60 * 60 * 1000;
+  texts.dropOld("t");
+  assert.equal(Object.keys(saved).length, 2);
+  clock.now += 2 * 24 * 60 * 60 * 1000;
+  texts.dropOld("t");
+  assert.deepEqual(Object.keys(saved), ["agents-guild.text.t.note.1"]);
+});
+
+const card = (changes: Partial<CardDetailsView> = {}): CardDetailsView => ({ project: 1, number: 1, title: "door", details: "old", doneWhen: "", place: "backlog", isFixed: false, priority: null, kind: null, bot: null, createdBy: null, ideaOf: null, epic: null, version: 1, approval: null, ...changes });
+
+async function openCard(kept: Map<string, CardText>, present = card(), comment: BoardRequests["comment"] = async () => ({ kind: "noAnswer" })) {
+  const answer: CardAnswer = { card: present, history: [], work: null, waitsFor: [], startedWaitingForIt: 0, nowMilliseconds: 1 };
+  const requests = {
+    list: async () => ({ kind: "noAnswer" }),
+    card: async () => ({ kind: "done", answer }),
+    check: async () => ({ kind: "noAnswer" }),
+    comment,
+    act: async () => ({ kind: "done", answer: { card: { ...present, details: "new", version: 9 } } }),
+  } as unknown as BoardRequests;
+  let ids = 0;
+  const texts = {
+    read: (_: number, number: number) => kept.get(String(number)) ?? null,
+    keep: (_: number, number: number, text: CardText | null) => void (text ? kept.set(String(number), text) : kept.delete(String(number))),
+    now: () => 77,
+  };
+  const model = createBoardModel(requests, () => `id${(ids += 1)}`, (value) => ({ value }), undefined, texts);
+  await model.show(1);
+  await model.open(1);
+  return { model, shown: () => model.opened.value ?? assert.fail("no card") };
+}
+
+test("what was written in a card comes back in another page, with its hour, and shows the two sides when the card changed", async () => {
+  const kept = new Map<string, CardText>();
+  const { model } = await openCard(kept);
+  assert.equal(kept.size, 0);
+  model.write("details", "new");
+  model.writeComment("which blue?");
+  const same = await openCard(kept);
+  assert.deepEqual([same.shown().draft.values.details, same.shown().comment, same.shown().cameBack, same.shown().writtenAt], ["new", "which blue?", ["details", "comment"], { details: 77, comment: 77 }]);
+  assert.deepEqual(same.shown().draft.changedUnder, []);
+  const changed = await openCard(kept, card({ details: "theirs", version: 2 }));
+  assert.deepEqual([changed.shown().draft.values.details, changed.shown().draft.changedUnder], ["new", ["details"]]);
+});
+
+test("a text of a card leaves when it is saved, sent or discarded, also after the card is closed", async () => {
+  const kept = new Map<string, CardText>();
+  await (async () => {
+    const { model } = await openCard(kept);
+    model.write("details", "new");
+    await model.save();
+    assert.equal(kept.size, 0);
+    model.write("details", "newer");
+    model.dropChanges();
+    assert.equal(kept.size, 0);
+  })();
+  const { promise, resolve } = Promise.withResolvers<Awaited<ReturnType<BoardRequests["comment"]>>>();
+  const { model } = await openCard(kept, card(), () => promise);
+  model.writeComment("which blue?");
+  const sending = model.comment();
+  model.close();
+  assert.equal(kept.get("1")?.sentComment?.content, "which blue?");
+  resolve({ kind: "done", answer: { card: card(), change: 1 } } as never);
+  await sending;
+  assert.equal(kept.size, 0);
+});
+
+test("a comment without an answer goes again from another page with the same identifier", async () => {
+  const kept = new Map<string, CardText>();
+  const sent: unknown[] = [];
+  const comment: BoardRequests["comment"] = async (_, __, body) => {
+    sent.push(body);
+    return { kind: "noAnswer" };
+  };
+  const first = await openCard(kept, card(), comment);
+  first.model.writeComment("which blue?");
+  await first.model.comment();
+  const next = await openCard(kept, card(), comment);
+  await next.model.comment();
+  assert.deepEqual(sent, [{ id: "id1", text: "which blue?" }, { id: "id1", text: "which blue?" }]);
+});
+
+test("the board shows a kept text only when the server says that its card isn't there", async () => {
+  const kept = new Map<string, CardText>();
+  const { model } = await openCard(kept);
+  model.write("details", "new");
+  model.writeComment("which blue?");
+  const asked: number[] = [];
+  const look = (shown: readonly number[], isThere: boolean) =>
+    removedTexts(new Set(shown), {
+      names: () => [cardName(1, 1)],
+      read: () => kept.get("1"),
+      isRemoved: async (number) => {
+        asked.push(number);
+        return !isThere;
+      },
+    });
+  assert.deepEqual([await look([1], false), asked], [[], []]);
+  assert.deepEqual(await look([], true), []);
+  assert.deepEqual(await look([], false), [{ number: 1, text: "new\n\nwhich blue?" }]);
+});
+
+const part = { question: "Which?", header: "Color", options: [{ label: "red", description: "" }], acceptsSeveral: false };
+
+function asking(kept: Map<string, QuestionText>, parts = [part], answer: () => Promise<AnsweredQuestion | null> = async () => null) {
+  const model = createQuestionModel({
+    now: () => 77,
+    after: () => () => {},
+    cell: (value) => ({ value }),
+    texts: { requests: () => [...kept.keys()], read: (request) => kept.get(request) ?? null, keep: (request, text) => void (text ? kept.set(request, text) : kept.delete(request)) },
+    requests: {
+      read: async (request) => ({ kind: "done", answer: { request, input: "", parts } satisfies QuestionContent }),
+      answer: async () => {
+        const done = await answer();
+        return done ? { kind: "done", answer: done } : { kind: "refused", refusal: { code: "no_answer", message: "", address: null } };
+      },
+    },
+  });
+  const show = async (request: string) => {
+    model.follow({ open: { request, askedAtMilliseconds: 0, parts: 1, answer: { kind: "here" } }, last: null });
+    await settled();
+  };
+  const write = (request: string, text: string) => {
+    model.change(request, 0, withField);
+    model.change(request, 0, (choice) => written(choice, text));
+  };
+  return { model, show, write };
+}
+
+test("an answer that wasn't sent comes back to the same question, and leaves when it is sent", async () => {
+  const kept = new Map<string, QuestionText>();
+  const first = asking(kept);
+  await first.show("one");
+  first.write("one", "a dark one");
+  const next = asking(kept, [part], async () => ({ kind: "sent" }));
+  await next.show("one");
+  assert.deepEqual([next.model.draft.value.choices[0]?.text, next.model.cameBackAt.value, next.model.fromBefore.value], ["a dark one", 77, []]);
+  await next.model.send("one");
+  assert.equal(kept.size, 0);
+});
+
+test("an answer to a question that isn't open is only shown, and one to a changed question isn't put in it", async () => {
+  const kept = new Map<string, QuestionText>();
+  const first = asking(kept);
+  await first.show("one");
+  first.write("one", "a dark one");
+  const changed = asking(kept, [{ ...part, options: [{ label: "blue", description: "" }] }]);
+  await changed.show("one");
+  assert.deepEqual([changed.model.draft.value.choices[0]?.text, changed.model.fromBefore.value.length], [null, 1]);
+  const other = asking(kept);
+  await other.show("two");
+  assert.deepEqual(other.model.fromBefore.value, [{ request: "one", text: "a dark one", wasTried: false }]);
+  other.model.discardBefore("one");
+  assert.deepEqual([other.model.fromBefore.value, kept.size], [[], 0]);
+});
+
+test("a text whose sending had no answer never says that it wasn't sent", async () => {
+  const kept = new Map<string, QuestionText>();
+  const { model, show, write } = asking(kept);
+  await show("one");
+  write("one", "a dark one");
+  await model.send("one");
+  const [before] = asking(kept).model.fromBefore.value;
+  assert.match(fromBeforeText("maple", before ?? assert.fail(), null), /doesn't know if maple received/);
+  const answered = new Map<string, QuestionText>();
+  const other = asking(answered, [part], async () => ({ kind: "alreadyAnswered", from: "terminal", answers: [] }));
+  await other.show("one");
+  other.write("one", "a dark one");
+  await other.model.send("one");
+  assert.equal(answered.get("one")?.wasTried, false);
+  const last = { request: "one", closedAtMilliseconds: 1, how: "answeredInTerminal" } as const;
+  assert.match(fromBeforeText("maple", { request: "one", wasTried: false }, last), /already has an answer/);
+  assert.match(fromBeforeText("maple", { request: "two", wasTried: false }, last), /doesn't have this question open/);
+});

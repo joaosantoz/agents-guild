@@ -1978,6 +1978,61 @@ dialog.opened {
   border-radius: 16px;
 }
 
+/* It is below its field, in a form of any kind. */
+.cameBack {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  color: var(--quiet);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.window fieldset > .cameBack {
+  margin-top: -10px;
+}
+
+.cameBack .link {
+  font-size: inherit;
+}
+
+/* The buttons of the board are over its first line. */
+.board > .unsentText {
+  margin: 0 0 12px;
+}
+
+.board > .unsentText:first-of-type {
+  margin-top: 46px;
+}
+
+.unsentText {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin: 10px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.unsentText p {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.unsentText .text {
+  white-space: pre-wrap;
+}
+
+.unsentText > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
 .history li + li {
   margin-top: 10px;
 }

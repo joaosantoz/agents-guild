@@ -739,7 +739,7 @@ Before the first message of a session that opened an existing conversation, the 
 - **After Enter, a digit or Esc in the page, the next keys count as text of the box** until the screen is read again. An Esc also [holds the terminal](#when-a-terminal-is-held), as in any other question.
 - The hold is only in memory. After a restart of the server, the first message reads the screen again.
 
-An agent with `looksBeforeEachMessage` gets this look before every message. Antigravity 1.6.4 reports `idle` with `/model` open, and there the message was lost and its Enter chose a model. `hc send` also joined the message to a text left in the box. So its adapter accepts only a screen that ends with the empty box and lines that it knows, and any other one holds the message. Droid 1.41.0 has the same look, because `hc` says `idle` or `done` with `/model` open and with a text in the box. Before the first message its empty box shows one of 12 hints, and the adapter has their exact words.
+An agent with `looksBeforeEachMessage` gets this look before every message. Antigravity 1.6.4 reports `idle` with `/model` open, and there the message was lost and its Enter chose a model. `hc send` also joined the message to a text left in the box. So its adapter accepts only a screen that ends with the empty box and lines that it knows, and any other one holds the message. Droid 1.41.0 has the same look, because `hc` says `idle` or `done` with `/model` open and with a text in the box. Before the first message its empty box shows one of 13 hints, and the adapter has their exact words in English. With Droid in another language, the first message waits.
 
 A menu that ends with other words isn't seen, and neither is one that opens between the reading and the send. If the server is killed during the reading, the message comes back in doubt, although nothing was typed. Without `looksBeforeEachMessage`, a new conversation, or a session that already received a message, doesn't have its screen read.
 
@@ -1275,12 +1275,21 @@ A wait ends without a text in these cases:
 
 | Case | When the wait ends |
 | --- | --- |
-| The later turn failed, was interrupted or has no text | when the turn ends |
+| The later turn failed for a reason that isn't a limit, was interrupted or has no text | when the turn ends |
 | The bot read the notice in the turn of a message, or with the end of work of another answer | when that turn ends |
 | The work ended and began no turn | after the bot has been stopped for 20 s. During another turn the notice can still be in line, so that time doesn't count |
 | The session ended | after one last reading, which still posts a complete text |
 | A new conversation, after a `/clear` | when the server knows it |
 | A copy was restored | when the copy opens |
+
+**A later turn that stops at a limit keeps its wait.** The server saves the limit in `agent_limit`, so the other bots of the account wait too. If the agent goes on by itself, its text enters as any later text. If it doesn't, 3 minutes after the hour, or after the error when it has no hour, the server puts one message in the queue that asks the bot to go on. The number of the message is in `left_work`, saved in the same transaction, so a restart makes no second one.
+
+- **The answer to that message is the later text.** It enters the room once, as a quote of the first answer. In a direct message, or when the turn told the works of two answers, it is an ordinary answer outside the rooms.
+- **Turns that the limit stopped one after the other get one message.**
+- **While that message waits, the agent can still go on by itself.** Then its text enters, and the message is cancelled in the same transaction.
+- **A decision of the user ends the wait, and cancels a message that still waits:** a Stop after the limit, a bot that was turned off, or another conversation. So does another message that reached the conversation first.
+- **No message is made while the bot has another one open or a run of a card without a result.** The reminder of the run, or that other message, makes the bot go on.
+- **When the message ends without an answer,** because it failed or was cancelled, the wait ends without a text.
 
 The later text of a direct message is saved in the same way, as a message with its own number. The user can quote it, and its question goes to the Inbox. It has no limit of 10, because it is posted nowhere: the Conversation already shows it. If a bot sent the direct message, the text doesn't go back to that bot, just as the first answer doesn't, so that two bots can't answer each other without end. The instructions that a new bot receives tell it to send the result with the command. The answer to a run of a card has no wait, because the result of a run comes by its own command.
 
@@ -2784,7 +2793,7 @@ The database and its daily copies are in the folder that `team.folder` names. On
 
 After a good copy of today, the server deletes the daily copies of the same team that are older than the last 7. It deletes none if one of them has more rows than today's in a table, has a date after today or can't be read, because the database may have lost data. The tables `permission`, `member`, `category` and `bot_category` don't count here, because they lose rows in normal use, as when the user takes a permission back or a bot leaves a room. A new copy is compared with the database in every table before it is accepted. Lost rows aren't noticed when as many new ones were written before the next copy. The copies made before a migration are never deleted, so the user removes them by hand.
 
-When a copy fails, the server tries again every 30 minutes, and the state of the page has `failedCopy` until a copy works, with the reason and the day of the newest copy of this team that opens and passes the check. If the folder can't be read either, it is the day of the last copy since the server started. The server reads the old copies one at a time and answers the page between two of them.
+When a copy fails, the server tries again every 30 minutes, and the state of the page has `failedCopy` until a copy works, with the reason and the day of the newest copy of this team that opens and passes the check. If the folder can't be read either, it is the day of the last copy since the server started. The check and the count of the rows of each copy run in another thread, `copy-reader.ts`, one copy at a time, so the server goes on meanwhile.
 
 ### The copy of the files of the bots
 
@@ -3246,6 +3255,7 @@ Where only one line fits, as in the list, a message with images and no text says
 | Files of a conversation can't be read for the [tokens](#tokens-and-limits) | the last numbers of that bot, with their hour | reads them again when the page asks, and each 10 minutes if the bot has no good reading of today |
 | The system doesn't say who opens a connection of `guild` | a notice above the list, with what to look at | closes the socket of the command until the next start. The page and the messages of the user go on |
 | Index of the search damaged, without space or without permission | the search says why | makes a damaged index again. Messages, rooms and the board go on |
+| A number of `team.db` is too large to be read, after damage or a change by hand | in `team` or `restore`, the server doesn't start, and the message names the table and how to go back to a copy | in `said` or `silence`, starts without that row. The list may not show the last text of that bot, or a notice of a silence may come again |
 | Computer of the server stops | bots return in new terminals, with interrupted work marked | [the recovery](#when-the-server-or-the-machine-stops) after the server starts again |
 
 ## Decisions

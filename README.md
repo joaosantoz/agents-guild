@@ -345,7 +345,7 @@ A change that a bot makes appears without a reload. A field that you are editing
 
 To approve a card you have to see the text that you are approving. Save or drop your own changes first. If the title, details or "done when" change while the card is open, press `I read it` before you approve.
 
-What you type and don't save stays while the page is open. A reload loses it.
+The texts, the comment and the answer that you type and don't save stay in this browser, so they are there after a reload or a restart of the server. They leave when you save, send or discard them. If the card changed meanwhile, it shows both texts before you save. If it was removed, the board shows your text above the columns, to copy or discard.
 
 ### Approving a card in a message
 
@@ -423,7 +423,7 @@ In a server with a team, the `Notes` button shows the notes of the [project](#pr
 
 Only you can make a decision. Check `This is a decision` when you write the note, or press `Make it a decision` on one that exists. The note then becomes yours, also when a bot wrote it.
 
-You can remove any note, and the page asks you to confirm first. After that, no bot of the project can add the same text again, but you can. On the page a note can't be edited: remove it and write another.
+You can remove any note, and the page asks you to confirm first. After that, no bot of the project can add the same text again, but you can. On the page a note can't be edited: remove it and write another. A note that you type and don't save stays in this browser, also after a restart of the server, until you save or discard it.
 
 A bot edits and removes its own notes, and with the permission `Organize the team` any note that isn't a decision. It can also bring back a note that it removed, and with that permission one that another bot removed. The other bots see who edited a note of another author. `What changed`, below the notes, shows who edited, removed or brought back each note, when, and the text from before.
 

@@ -64,9 +64,9 @@ export function followDailyCopy({ copy, lastGoodCopy, now, after, tell, onChange
   let cancel: (() => void) | null = null;
 
   // The reason of the failure can also stop this reading, as when the folder can't be opened.
-  const lastGoodDay = (today: string): string | null => {
+  const lastGoodDay = async (today: string): Promise<string | null> => {
     try {
-      return lastGoodCopy(today);
+      return await lastGoodCopy(today);
     } catch {
       return state.copiedDay;
     }
@@ -77,7 +77,7 @@ export function followDailyCopy({ copy, lastGoodCopy, now, after, tell, onChange
     state = next.state;
     if (next.notice) tell(next.notice);
     const before = failed;
-    failed = state.failure === null ? null : { reason: state.failure, lastGoodDay: lastGoodDay(dayOf(startedAtMilliseconds)) };
+    failed = state.failure === null ? null : { reason: state.failure, lastGoodDay: await lastGoodDay(dayOf(startedAtMilliseconds)) };
     if (before !== failed) onChange();
   };
   const check = async () => {
