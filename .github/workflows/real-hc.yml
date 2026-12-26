@@ -81,7 +81,8 @@ jobs:
 
   # On Linux only. It holds no merge: main doesn't ask for it.
   real-claude-code:
-    name: ${{ github.event_name == 'pull_request' && 'real Claude Code' || 'real Claude Code, outside a pull request' }}
+    # GitHub shows the name of a skipped job without its expressions, so this one has none.
+    name: real Claude Code
     needs: choose
     if: needs.choose.outputs.claude == 'true' && needs.choose.outputs.system == 'linux'
     runs-on: ubuntu-latest
