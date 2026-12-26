@@ -3606,7 +3606,7 @@ button.pin:focus-visible {
 }
 
 .pin > .workLight {
-  background: radial-gradient(70% 62% at 50% 46%, color-mix(in srgb, var(--own) 42%, transparent), transparent);
+  background: radial-gradient(50% 46% at 50% 46%, color-mix(in srgb, var(--own) 42%, transparent), transparent);
 }
 
 .stand > .workLight {
