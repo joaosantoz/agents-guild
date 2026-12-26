@@ -286,9 +286,9 @@ function openPage(page: PageKind): void {
 
 const pauseButton = computed(() => pauseButtonOf(known.value?.queue.pause ?? null));
 
-// The button changes under the pointer, so the second click of a double one would undo the first.
+// The button changes under the pointer, so the second click of a double one would undo the first. It isn't disabled while it sends, or it would lose the focus.
 function changePauseOnce({ detail }: MouseEvent): void {
-  if (detail > 1) return;
+  if (detail > 1 || teamActions.isSending.value) return;
   const action = known.value?.queue.pause ? "go-on" : "pause";
   void teamActions.send("pause", () => changePause(ask, action));
 }
@@ -674,7 +674,7 @@ onUnmounted(() => {
       <ListNotices @open-usage="openPage('usage')" :texts="notices" :team="known" :created="createdTexts" :now="noon" :is-closed="isSmall" :ask="ask" @see="(id) => { wantedRestore = { id }; if (!isShown('others')) openPage('others'); }" @drop="(text) => (createdBots = withoutText(createdBots, text))" @open-list="toggleList" />
       <div v-if="state?.team" class="dock">
         <button v-for="page in pagesOfProject" :key="page" type="button" :aria-pressed="isShown(page)" :aria-label="pageNames[page]" :title="pageNames[page]" @click="openPage(page)"><Icon :name="page as 'board' | 'notes' | 'usage'" /><span>{{ pageNames[page] }}</span></button>
-        <button v-if="known && (known.queue.pause || bots.length)" type="button" :disabled="teamActions.isSending.value" :aria-label="pauseButton.label" :title="pauseButton.tip" @click="changePauseOnce"><Icon :name="known.queue.pause ? 'play' : 'pause'" /><span>{{ pauseButton.text }}</span></button>
+        <button v-if="known && (known.queue.pause || bots.length)" type="button" :aria-disabled="teamActions.isSending.value" :aria-label="pauseButton.label" :title="pauseButton.tip" @click="changePauseOnce"><Icon :name="known.queue.pause ? 'play' : 'pause'" /><span>{{ pauseButton.text }}</span></button>
       </div>
       <ListEdge v-if="hasEdge" :size="listSize" :most="longestList" @small="(isNowSmall) => (isListClosed = isNowSmall)" @choose="chooseList" @toggle="toggleList" />
     </aside>
