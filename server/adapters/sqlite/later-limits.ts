@@ -9,6 +9,8 @@ export type LaterLimits = {
   readonly of: (bot: number) => AtLimit | null;
   readonly all: () => readonly AtLimit[];
   readonly save: (bot: number, delivery: Delivery) => void;
+  // A bot that receives a message opened well after the close, so a later end of its terminal is an ordinary one.
+  readonly received: (bot: number) => void;
 };
 
 // The work still waits for the turn to go on, or the app is closing the question. A Stop after the refusal holds it.
@@ -55,5 +57,7 @@ export function createLaterLimits(database: DatabaseSync, deliveryWith: (id: num
     all: () => all(`${waiting} order by later_limit.bot`).flatMap(atLimitIn),
 
     save: (bot, delivery) => void write(`update later_limit set session = ?, ${limitColumns} where bot = ?`, delivery.session, ...valuesOfLimit(delivery), bot),
+
+    received: (bot) => void write("update later_limit set session = (select id from session where bot = ?1 and ended_ms is null) where bot = ?1 and limit_closing = 'closing' and session = limit_closes", bot),
   };
 }

@@ -143,6 +143,20 @@ test("a key or a Stop during the last reading holds the close", async (context) 
   }
 });
 
+test("anything in the conversation after the saved refusal holds the close, also before the later texts are read again", async (context) => {
+  const after: readonly (readonly Told[])[] = [[{ kind: "received", text: "something else" }, { kind: "step", title: "Read a file" }], [{ kind: "began", works: ["a"] }, limited(1)]];
+  for (const entries of after) {
+    const { world, until } = await asking(context);
+    await world.stop();
+    await world.start();
+    world.limitQuestions().start();
+    await world.advance(minute);
+    world.tell(1, ...entries);
+    await advanceTo(world, until + wellAfter);
+    assert.deepEqual([world.team().queue.atLimit().length, world.terminals.closed], [1, []], JSON.stringify(entries));
+  }
+});
+
 test("a Stop holds the question before the later texts are read again", async (context) => {
   for (const sql of ["update session set held = 'stopped' where bot = 1", "insert into turn_stop (bot, session, asked_ms) values (1, 1, 9000000000000)"]) {
     const { world } = await asking(context);
@@ -261,6 +275,22 @@ test("a bot that opened again after the close isn't turned off by a later end of
   world.queue().pause();
   await opens(world);
   assert.deepEqual(world.rows("select session = (select id from session where bot = 1 and ended_ms is null) from later_limit"), [[1]]);
+  world.terminals.finish(world.terminalOf(1), { reason: "serverDied", exitCode: null });
+  await world.sessions().look(1);
+  assert.deepEqual([isOn(world), world.terminals.opened.length], [true, 2]);
+});
+
+test("a bot that received a message as soon as it opened after the close isn't turned off by a later end of its terminal", async (context) => {
+  const { world, until } = await asking(context);
+  await advanceTo(world, closesAt(until));
+  await world.advance(25 * second);
+  world.terminals.screens.set(world.terminalOf(1), emptyBox);
+  world.status(1, "idle");
+  await world.look(1);
+  assert.equal(sentTo(world), 1);
+  world.receives(1);
+  await world.look(1);
+  await world.advance(30 * minute);
   world.terminals.finish(world.terminalOf(1), { reason: "serverDied", exitCode: null });
   await world.sessions().look(1);
   assert.deepEqual([isOn(world), world.terminals.opened.length], [true, 2]);

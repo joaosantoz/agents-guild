@@ -544,7 +544,9 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
           rooms.undeliverableOf(bot).forEach(({ delivery, because }) => changeAll("delivery.id = ?", delivery, rules.rooms.closed(because), nowMilliseconds));
           laterTexts.cancelOfOldConversation(bot, nowMilliseconds);
           const line = lineOf(bot, nowMilliseconds);
-          return claim(bot, choose(line), line, instructions, nowMilliseconds);
+          const letter = claim(bot, choose(line), line, instructions, nowMilliseconds);
+          if (letter) laterLimits.received(bot);
+          return letter;
         }),
 
       change: (delivery, decide, nowMilliseconds) => inTransaction(database, () => changeAll("delivery.id = ?", delivery, decide, nowMilliseconds)[0] ?? null),
