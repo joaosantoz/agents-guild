@@ -12,10 +12,13 @@ export type PageFormat = {
 
 type Piece = { readonly start: number; readonly entries: readonly Entry[] };
 
-export function timeIn(line: Fields): number | null {
-  const time = Date.parse(textOf(line.timestamp) ?? "");
-  return Number.isNaN(time) ? null : time;
+// Some programs write the year 1 when they have no time. A position has only times from 1970 on.
+export function timeOfText(value: unknown): number | null {
+  const time = Date.parse(textOf(value) ?? "");
+  return time >= 0 ? time : null;
 }
+
+export const timeIn = (line: Fields): number | null => timeOfText(line.timestamp);
 
 export const textFor = ({ offset, proof }: Point) => `${offset}:${proof}`;
 
