@@ -246,7 +246,7 @@ In a server with a team, the conversation of a bot shows what was said in the la
 
 While a bot with Claude Code works, `Stop` is above the message field. One click stops the turn that the page shows, and the conversation says `You stopped maple.` If the bot was working on a card, the card stops too, and only you start it again. What is in the message box of its terminal stays there, so the next message can wait until you say that the box is empty. With a permission or a question open there is no `Stop`: answer it first.
 
-New text appears within a few seconds. If you are reading above the end, the page doesn't move and shows a `New text below` button.
+New text appears within a few seconds. If you are reading above the end, the page doesn't move and shows a `New text below` button. When the end is more than one screen away, a round button with an arrow goes there.
 
 A message can wait because the message box of the terminal may still have text, such as after a message that isn't confirmed and that you sent again. The first message that waits for this says what to do, in the conversation and in the Inbox: look at the terminal, erase what is there and press `The box is empty`.
 
