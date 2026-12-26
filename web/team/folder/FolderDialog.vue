@@ -6,7 +6,7 @@ import { closeAtOnce } from "../close-at-once.ts";
 import { createFolderChange, marksAfter, type Seen } from "./change.ts";
 import OtherFolders from "./OtherFolders.vue";
 import { type FolderRefusal, folderRequests } from "./requests.ts";
-import { changeRefusalText, changeText, conversationPoint, doneText, markedPaths, otherPoints, refusalText } from "./text.ts";
+import { changeRefusalText, changeText, conversationPoint, doneText, markedPaths, otherPoints, refusalText, stillOnText } from "./text.ts";
 
 const { bot, team, wasMissing, ask } = defineProps<{ readonly bot: BotView; readonly team: TeamView; readonly wasMissing: boolean; readonly isConnected: boolean; readonly ask: Ask }>();
 const emit = defineEmits<{ close: []; changed: [bot: number, text: string] }>();
@@ -26,6 +26,8 @@ const problem = ref("");
 const isBusy = ref(false);
 const isSlow = ref(false);
 
+const stillOn = computed(() => stillOnText(bot));
+const firstProblem = computed(() => stillOn.value ?? problem.value);
 const isMissing = computed(() => wasMissing || seen.value?.look.isPresentThere === false);
 const paths = computed(() => (seen.value ? markedPaths(seen.value.from, seen.value.look.folder) : null));
 const conversation = computed(() => (seen.value ? conversationPoint(seen.value.look, bot.name) : null));
@@ -55,7 +57,7 @@ function edited(): void {
 }
 
 async function next(): Promise<void> {
-  if (isBusy.value) return;
+  if (isBusy.value || stillOn.value) return;
   const looked = await busy(300, change.look({ folder: folder.value.trim(), reusesFolder: reusesFolder.value }));
   if (!dialog.value?.open) return;
   if (looked.kind === "refused") {
@@ -110,7 +112,7 @@ function leave(): void {
       <fieldset :disabled="isBusy">
         <label class="wide">
           New folder
-          <input ref="field" v-model="folder" required spellcheck="false" autocapitalize="off" autocomplete="off" :aria-invalid="problem !== ''" aria-describedby="folder-help folder-problem" @input="edited" />
+          <input ref="field" v-model="folder" required spellcheck="false" autocapitalize="off" autocomplete="off" :aria-invalid="problem !== '' && !stillOn" aria-describedby="folder-help folder-problem" @input="edited" />
         </label>
         <p id="folder-help" class="details">A folder that exists, only for this bot. The app doesn't move or copy any file.</p>
         <label v-if="wasRemovedBot" class="wide check">
@@ -118,10 +120,10 @@ function leave(): void {
           Use the folder of the removed bot again, with the files that are there
         </label>
       </fieldset>
-      <p v-if="problem" id="folder-problem" class="problem" role="alert">{{ problem }}</p>
+      <p v-if="firstProblem" id="folder-problem" class="problem" role="alert">{{ firstProblem }}</p>
       <div class="actions">
         <button type="button" @click="closeAtOnce(dialog)">Cancel</button>
-        <button type="submit" class="main" :disabled="isBusy || !isConnected || folder.trim() === bot.folder">{{ isSlow ? "Reading…" : "Next" }}</button>
+        <button type="submit" class="main" :disabled="isBusy || !isConnected || stillOn !== null || folder.trim() === bot.folder">{{ isSlow ? "Reading…" : "Next" }}</button>
       </div>
     </form>
     <template v-else>

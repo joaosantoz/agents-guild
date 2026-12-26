@@ -10,6 +10,9 @@ export const saysMissing = (bot: Pick<BotView, "state">, refusal: { readonly cod
 
 export const canChangeFolder = ({ state }: Pick<BotView, "state">): boolean => state.kind === "off" || state.kind === "stuck";
 
+// The server refuses the change until the user turns this bot off.
+export const stillOnText = ({ name, state }: Pick<BotView, "name" | "state">): string | null => (state.kind === "stuck" ? `${name} still counts as on, even with this problem. Turn it off in its profile first.` : null);
+
 const refusals: Readonly<Record<string, (name: string) => string>> = {
   conversation_open: (name) => `The conversation of ${name} is open in another program. Close it there, and try again.`,
   old_terminal: (name) => `The old terminal of ${name} is still open, from before the copy was restored. Close it in the profile, and try again.`,

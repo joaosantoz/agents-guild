@@ -4,7 +4,7 @@ import type { ChangeFolderRequest, LookAtFolderAnswer, LostFolder } from "../con
 import type { BotState } from "../contract/team.ts";
 import { createFolderChange, marksAfter, type Seen } from "../web/team/folder/change.ts";
 import type { Asked, FolderRefusal } from "../web/team/folder/requests.ts";
-import { canChangeFolder, changeRefusalText, changeText, conversationPoint, doneText, markedPaths, otherPoints, otherText, refusalText, saysMissing, togetherTitle } from "../web/team/folder/text.ts";
+import { canChangeFolder, changeRefusalText, changeText, conversationPoint, doneText, markedPaths, otherPoints, otherText, refusalText, saysMissing, stillOnText, togetherTitle } from "../web/team/folder/text.ts";
 
 const lost = (bot: number): LostFolder => ({ bot, from: `/old/${bot}`, folder: `/new/${bot}`, conversation: "goesOn", checks: [], hasInstructions: true, problem: null });
 const stopped = (bot: number, code = "folder_not_found"): LostFolder => ({ bot, from: `/old/${bot}`, folder: `/new/${bot}`, problem: { code, message: "The text of the server." } });
@@ -97,5 +97,6 @@ test("only a bot that is off or has a problem can change, and only a missing fol
   const missing: BotState = { kind: "stuck", problem: { kind: "folderMissing" } };
   const off: BotState = { kind: "off", reason: null };
   assert.deepEqual([off, missing, { kind: "ready" } as const, { kind: "turningOff" } as const].map((state) => canChangeFolder({ state })), [true, true, false, false]);
+  assert.deepEqual([off, missing].map((state) => stillOnText({ name: "maple", state })), [null, "maple still counts as on, even with this problem. Turn it off in its profile first."]);
   assert.deepEqual([saysMissing({ state: missing }, null), saysMissing({ state: off }, null), saysMissing({ state: off }, { code: "folder_missing" }), saysMissing({ state: missing }, { code: "folder_taken" })], [true, false, true, false]);
 });

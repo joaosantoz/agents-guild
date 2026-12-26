@@ -146,3 +146,34 @@ test("a very long path stays inside the dialog and the profile", async ({ page, 
   await expect(row(page)).toHaveAccessibleName(`Folder of maple: ${long}. Change…`);
   expect(await row(page).evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
 });
+
+test("a bot with a problem says at once that it has to be turned off, and goes on when it is", async ({ page, team }) => {
+  await team.offBot(await team.project("website", "WEB"), "maple");
+  mkdirSync(`${team.folder}/second`);
+  let isStuck = true;
+  const sends: (() => void)[] = [];
+  await page.routeWebSocket(/\/api\/state/, (socket) => {
+    let last = "";
+    const send = () => {
+      const state = JSON.parse(last);
+      const bots = state.team?.bots?.map((bot: object) => (isStuck ? { ...bot, state: { kind: "stuck", problem: { kind: "folderMissing" } } } : bot));
+      socket.send(bots ? JSON.stringify({ ...state, team: { ...state.team, bots } }) : last);
+    };
+    sends.push(send);
+    socket.connectToServer().onMessage((text) => {
+      last = String(text);
+      send();
+    });
+  });
+  await openProfile(page, team);
+  await row(page).click();
+  await expect(dialog(page).getByRole("alert")).toHaveText("maple still counts as on, even with this problem. Turn it off in its profile first.");
+  await expect(dialog(page)).toContainText("which isn't there anymore");
+  await field(page).fill(`${team.folder}/second`);
+  await expect(dialog(page).getByRole("button", { name: "Next" })).toBeDisabled();
+  isStuck = false;
+  sends.forEach((send) => send());
+  await expect(dialog(page).getByRole("alert")).toHaveCount(0);
+  await field(page).press("Enter");
+  await expect(dialog(page).getByRole("button", { name: "Change folder" })).toBeVisible();
+});
