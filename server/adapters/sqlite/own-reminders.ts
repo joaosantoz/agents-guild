@@ -10,6 +10,14 @@ const waitingOfTeam = `from own_reminder join bot on bot.id = own_reminder.bot w
 
 const reminderOf = (row: Row): OwnReminder => ({ id: Number(row["id"]), text: String(row["text"]), setAtMilliseconds: Number(row["set_ms"]), dueAtMilliseconds: Number(row["due_ms"]) });
 
+// The bot set it after this moment, so it knows that it comes back.
+export const waitsForReminder = (bot: string, sinceMilliseconds: string): string =>
+  `exists (select 1 from own_reminder where own_reminder.bot = ${bot} and ${isWaiting} and own_reminder.set_ms >= ${sinceMilliseconds})`;
+
+// The messages of these reminders, in the queue, in their turn or after it.
+export const messagesOfReminders = (bot: string, sinceMilliseconds: string): string =>
+  `delivery as own join message as reminding on reminding.id = own.message join own_reminder on own_reminder.id = reminding.reminder where own.bot = ${bot} and own_reminder.set_ms >= ${sinceMilliseconds}`;
+
 export const reminderColumns = "own_reminder.text as reminder_text, own_reminder.set_ms as reminder_set_ms, own_reminder.due_ms as reminder_due_ms";
 export const joinReminder = "left join own_reminder on own_reminder.id = message.reminder";
 

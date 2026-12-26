@@ -1344,7 +1344,7 @@ A wait ends without a text in these cases:
 - **Turns that the limit stopped one after the other get one message.**
 - **While that message waits, the agent can still go on by itself.** Then its text enters, and the message is cancelled in the same transaction.
 - **A decision of the user ends the wait, and cancels a message that still waits:** a Stop after the limit, a bot that was turned off, or another conversation. So does another message that reached the conversation first.
-- **No message is made while the bot has another one open or a run of a card without a result.** The reminder of the run, or that other message, makes the bot go on.
+- **No message is made while the bot has another one open or a run of a card without a result.** The reminder of the run, or that other message, makes the bot go on. A run whose bot has a reminder of its own that waits doesn't count, because nothing reminds it before that.
 - **When the message ends without an answer,** because it failed or was cancelled, the wait ends without a text. After a crash, the wait opens again only if the user [goes on with that turn](#going-on-after-a-crash). Then the new answer enters the room.
 - **At a limit that ends in days, the question of Claude Code stays open,** and [the app closes it](#the-question-about-a-limit) as it does for a message, also when a message of the user waits or a run of a card is open. `later_limit` has the last refusal of each bot. A delivery at a limit comes before it, so only one of the two asks for the close.
 - **The page has the hour in `laterLimit`,** because no message has it, until the bot goes on.
@@ -1775,6 +1775,7 @@ When the turn of the last message of an open run ends well and no result waits, 
 
 `core/team/reminders.ts` looks every 5 s. It waits until the bot has been stopped for 20 s, because the end of a work can begin another turn. It also waits for the work in the background that started after the last message of the run was first sent. A server left running never ends, so this wait has a limit of one hour from the end of the turn. The hour begins again when the computer wakes or the server starts. When the server doesn't know which works are running, only the 20 s count.
 
+- **A bot that set a reminder for itself comes back alone, so it isn't reminded or asked before that.** Only [a reminder](#a-reminder-that-a-bot-sets-for-itself) set after the last message of the run was first sent counts, also while its message is in the queue. When the turn of the reminder ends, the waits begin again. One that was cancelled holds nothing.
 - If the card left Doing or was removed during the turn, nobody is reminded or asked. The run ends as `not finished`, with the app as its author. If the user takes the card out while the reminder is still in the queue, the run is cancelled with it, as with [any message that waits](#runs).
 - An ordinary message isn't a reminder, so the end of its turn doesn't ask the user.
 - After the user answers, the bot can get one more reminder.
@@ -2165,7 +2166,7 @@ The 15 minutes come from the same clock that tells the author of a long wait, wh
 | `failed` | the runs that failed, weren't finished or were interrupted by someone else than the user, and the cards that left Done. `endedLaterAtMilliseconds` tells that the card ended after it |
 | `stop` | `off`, when the app or a bot turned it off, `limit`, or `nothingToDo` |
 
-A bot has `nothingToDo` when its last turn ended an hour or more before the end of the absence, another bot worked at least an hour more than it, and no card or message was open for it. The hour is a guess. `off` and `limit` are the ones of now: a bot that stopped in the absence and already went on has none.
+A bot has `nothingToDo` when its last turn ended an hour or more before the end of the absence, another bot worked at least an hour more than it, no card or message was open for it, and [no reminder of its own](#a-reminder-that-a-bot-sets-for-itself) waited. The hour is a guess. `off` and `limit` are the ones of now: a bot that stopped in the absence and already went on has none.
 
 ## Team notes
 

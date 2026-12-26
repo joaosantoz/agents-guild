@@ -393,7 +393,7 @@ The bot ends with a result:
 - **Not finished:** the card stays in Doing with the reason. `Try again` sends it once more, with the comments that you added.
 - **A question to you:** it appears in the card and in the [Inbox](#inbox). `Send answer` goes on with the same work. If the bot sends a newer result before you answer, you can't answer until its turn ends, and your text stays in the field.
 
-If the turn of the bot ends without a result, the app waits for its work in the background for up to one hour and then asks the bot for the result. After a second turn without one, the app asks you.
+If the turn of the bot ends without a result, the app waits for its work in the background for up to one hour and then asks the bot for the result. After a second turn without one, the app asks you. If the bot set [a reminder for itself](#reminders-of-a-bot) after it got the card, the app waits for the turn of that reminder first.
 
 You can move a card while its bot works. The card stays where you put it, and the result still appears in it. If you move a card that has a question to you, the question closes. The bot of a card can't change while it works.
 

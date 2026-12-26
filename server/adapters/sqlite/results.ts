@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { checkOfRun, isInCheck, worktreeBase } from "./check-runs.ts";
+import { messagesOfReminders, waitsForReminder } from "./own-reminders.ts";
 import { type DeliveryState, deliveryStates } from "../../core/ports/deliveries.ts";
 import { type AskedRun, type Ending, type NewResult, resultKinds, type ResultView, type ResultWait, type RunResult, type SilentRun } from "../../core/ports/results.ts";
 
@@ -97,16 +98,23 @@ export function askUser(database: DatabaseSync, run: number, result: number | nu
 
 export const endQuestion = (database: DatabaseSync, run: number): void => void database.prepare("update card_run set state = 'open', question = null, asked_ms = null, version = version + 1 where id = ?").run(run);
 
+// When the last message of a run first went out.
+export const sentOfRun = (delivery: string): string => `(select min(mark.sending_ms) from mark where mark.delivery = ${delivery} and mark.refused_ms is null)`;
+
+// A bot that set a reminder for itself in this wait comes back alone, so its run is silent only after the turn of the reminder.
 export function silentRuns(database: DatabaseSync): readonly SilentRun[] {
   return database
     .prepare(
-      `select card_run.id, project.card_prefix, card.number, card_run.bot, delivery.id as delivery, delivery.session, delivery.ended_ms, message.run_part, ${worktreeBase} is not null as allows_worktree,
+      `select card_run.id, project.card_prefix, card.number, card_run.bot, delivery.id as delivery, delivery.session, message.run_part, ${worktreeBase} is not null as allows_worktree,
         (select max(turn_stop.asked_ms) from turn_stop where turn_stop.run = card_run.id and turn_stop.session = delivery.session and turn_stop.delivery is null and turn_stop.asked_ms >= delivery.ended_ms) as stopped_ms,
-        (select min(mark.sending_ms) from mark where mark.delivery = delivery.id and mark.refused_ms is null) as sent_ms
+        ${sentOfRun("delivery.id")} as sent_ms,
+        max(delivery.ended_ms, coalesce((select max(own.ended_ms) from ${messagesOfReminders("card_run.bot", sentOfRun("delivery.id"))} and own.ended_ms > delivery.ended_ms), 0)) as ended_ms
       from card_run join card on card.id = card_run.card join project on project.id = card.project join bot on bot.id = card_run.bot
       join delivery on delivery.id = (select max(other.id) from delivery as other join message on message.id = other.message where message.run = card_run.id) join message on message.id = delivery.message
       where card_run.state = 'open' and ${checkOfRun} is null and bot.removing_ms is null and delivery.state = 'finished'
-        and not exists (select 1 from card_result where card_result.run = card_run.id and card_result.settled_ms is null) order by card_run.id`,
+        and not exists (select 1 from card_result where card_result.run = card_run.id and card_result.settled_ms is null)
+        and not ${waitsForReminder("card_run.bot", sentOfRun("delivery.id"))}
+        and not exists (select 1 from ${messagesOfReminders("card_run.bot", sentOfRun("delivery.id"))} and own.ended_ms is null) order by card_run.id`,
     )
     .all()
     .map((row) => ({
