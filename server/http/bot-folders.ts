@@ -1,5 +1,5 @@
-import type { ChangeFolderRequest, ConversationAfterMove, LookAtFolderAnswer, LookAtFolderRequest } from "../../contract/bot-folder.ts";
-import type { BotFolders, FolderProblem } from "../core/team/bot-folders.ts";
+import { type ChangeFolderRequest, type ConversationAfterMove, type LookAtFolderAnswer, type LookAtFolderRequest, type LostFolder, mostOtherFolders, type OtherFolderRequest } from "../../contract/bot-folder.ts";
+import type { BotFolders, FolderProblem, LostFolder as SeenLost } from "../core/team/bot-folders.ts";
 import { failure, failures } from "./answers.ts";
 import type { Answer, Route } from "./routes.ts";
 import { botNotFound, creationRefusals, modelChanging, openingRefusals, type Refusals, terminalsUnavailable, wholeNumber, withDetails } from "./team.ts";
@@ -37,11 +37,32 @@ function lookIn(body: unknown): LookAtFolderRequest | null {
   return isPath(folder) && typeof reusesFolder === "boolean" ? { folder, reusesFolder } : null;
 }
 
+function otherIn(value: unknown): OtherFolderRequest | null {
+  const { bot, folder, from, conversation } = fieldsOf(value);
+  const after = afters.find((one) => one === conversation);
+  return Number.isSafeInteger(bot) && Number(bot) > 0 && isPath(folder) && isPath(from) && after ? { bot: Number(bot), folder, from, conversation: after } : null;
+}
+
 function changeIn(body: unknown): ChangeFolderRequest | null {
   const look = lookIn(body);
-  const { from, conversation } = fieldsOf(body);
+  const { from, conversation, others } = fieldsOf(body);
   const after = afters.find((one) => one === conversation);
-  return look && after && isPath(from) ? { ...look, from, conversation: after } : null;
+  if (!look || !after || !isPath(from) || !Array.isArray(others) || others.length > mostOtherFolders) return null;
+  const read = others.map(otherIn);
+  return read.every((other) => other !== null) ? { ...look, from, conversation: after, others: read } : null;
+}
+
+const areDifferent = (bots: readonly number[]): boolean => new Set(bots).size === bots.length;
+
+const textsIn = (answer: Answer) => {
+  const { code, message } = fieldsOf(fieldsOf(answer.body)["error"]);
+  return { code: String(code), message: String(message) };
+};
+
+function lostOf({ bot, from, folder, look }: SeenLost): LostFolder {
+  if (look.kind !== "possible") return { bot, from, folder, problem: textsIn(refusalTo(look)) };
+  const { conversation, checks, hasInstructions } = look;
+  return { bot, from, folder, conversation, checks, hasInstructions, problem: null };
 }
 
 function route(pattern: string, answer: (bot: number, body: unknown) => Promise<Answer> | Answer): Route {
@@ -57,16 +78,16 @@ export function botFolderRoutes(folders: BotFolders): readonly Route[] {
       const look = await folders.look({ bot, ...request }).catch(() => null);
       if (!look) return terminalsUnavailable;
       if (look.kind !== "possible") return refusalTo(look);
-      const { folder, isPresentThere, conversation, checks, hasInstructions } = look;
-      return { status: 200, body: { folder, isPresentThere, conversation, checks, hasInstructions } satisfies LookAtFolderAnswer };
+      const { folder, isPresentThere, conversation, checks, hasInstructions, others } = look;
+      return { status: 200, body: { folder, isPresentThere, conversation, checks, hasInstructions, others: others && { ...others, bots: others.bots.map(lostOf) } } satisfies LookAtFolderAnswer };
     }),
     route("/api/team/bots/:id/folder", async (bot, body) => {
       const request = changeIn(body);
-      if (!request) return failures.invalidBody;
+      if (!request || !areDifferent([bot, ...request.others.map((other) => other.bot)])) return failures.invalidBody;
       const result = await folders.change({ bot, ...request }).catch(() => null);
       if (!result) return terminalsUnavailable;
       if (result.kind === "changed") return { status: 204 };
-      return result.kind === "folderChanged" ? folderChanged : refusalTo(result);
+      return withDetails(result.kind === "folderChanged" ? folderChanged : refusalTo(result), { bot: result.bot });
     }),
   ];
 }

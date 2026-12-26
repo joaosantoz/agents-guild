@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import type { ChangeFolderRequest } from "../contract/bot-folder.ts";
+import type { ChangeFolderRequest, LookAtFolderAnswer } from "../contract/bot-folder.ts";
 import { createClaude } from "../server/adapters/claude/agent.ts";
 import { createCheckRunner } from "../server/adapters/checks/runner.ts";
 import { createFolders } from "../server/adapters/files/folders.ts";
 import { createBoard } from "../server/core/team/board.ts";
-import { type BotFolders, createBotFolders, type FolderConfirmed, type LookedAtFolder } from "../server/core/team/bot-folders.ts";
+import { beginningsOf, type BotFolders, createBotFolders, type FolderConfirmed, type LookedAtFolder } from "../server/core/team/bot-folders.ts";
 import { createCardChecks } from "../server/core/team/card-checks.ts";
 import { botFolderRoutes } from "../server/http/bot-folders.ts";
 import { parametersOf } from "../server/http/routes.ts";
@@ -55,7 +55,7 @@ async function moved(context: TestContext, { wasOn = true } = {}) {
     onChange: () => void (told.changes += 1),
   });
   const look = (folder = cat, bot = 1, reusesFolder = false) => folders.look({ bot, folder, reusesFolder });
-  const change = (changes: Partial<FolderConfirmed> = {}) => folders.change({ bot: 1, folder: cat, reusesFolder: false, from: ant, conversation: "goesOn", ...changes });
+  const change = (changes: Partial<FolderConfirmed> = {}) => folders.change({ bot: 1, folder: cat, reusesFolder: false, from: ant, conversation: "goesOn", others: [], ...changes });
   const folderOf = (bot = 1) => team.sessions.bot(bot)?.folder;
   return { ...w, team, sessions, ant, bay, cat, folders, look, change, folderOf, told, runner };
 }
@@ -75,7 +75,7 @@ test("a bot whose folder was moved goes on with its conversation, its cards and 
   createBoard(team.board, () => 1).create({ kind: "user" }, { project: 1, title: "One", details: "", doneWhen: "", priority: null, cardKind: null, bot: 1, ideaOf: null });
   const seen = () => [readdirSync(cat), statSync(cat).mtimeMs];
   const before = seen();
-  assert.deepEqual(await look(), { kind: "possible", folder: cat, isPresentThere: false, conversation: "goesOn", checks: [], hasInstructions: true });
+  assert.deepEqual(await look(), { kind: "possible", folder: cat, isPresentThere: false, conversation: "goesOn", checks: [], hasInstructions: true, others: null });
   assert.equal(told.changes, 0);
   assert.deepEqual(await change(), { kind: "changed" });
   assert.deepEqual([folderOf(), told.changes, told.usage, seen()], [cat, 1, [1], before]);
@@ -89,7 +89,7 @@ test("a conversation that surely isn't there leads to a new one, or to the choic
   assert.equal(possible(await look()).conversation, "beginsNew");
   old.ids = ["old-one"];
   assert.equal(possible(await look()).conversation, "choose");
-  assert.deepEqual(await change({ conversation: "beginsNew" }), { kind: "folderChanged" });
+  assert.deepEqual(await change({ conversation: "beginsNew" }), { kind: "folderChanged", bot: 1 });
   assert.deepEqual(await change({ conversation: "choose" }), { kind: "changed" });
   assert.deepEqual([team.sessions.lastConversation(1), team.sessions.wasUsed(1), sessions.canChoose(1)], [null, false, true]);
   assert.deepEqual(await sessions.turnOn(1), { kind: "conversationNotChosen" });
@@ -185,7 +185,7 @@ test("a conversation that is open in another program refuses the change, and ter
   const { look, change, old, terminals, folderOf, ant, files, cat } = await moved(context);
   files.add(`${cat} ${first}`);
   old.holder = { process: 7, folder: "/elsewhere" };
-  assert.deepEqual([await look(), await change()], [{ kind: "conversationOpen", process: 7, folder: "/elsewhere" }, { kind: "conversationOpen", process: 7, folder: "/elsewhere" }]);
+  assert.deepEqual([await look(), await change()], [{ kind: "conversationOpen", process: 7, folder: "/elsewhere" }, { kind: "conversationOpen", process: 7, folder: "/elsewhere", bot: 1 }]);
   old.holder = null;
   terminals.isReachable = false;
   await assert.rejects(look());
@@ -197,11 +197,11 @@ test("what became different after the page showed it changes nothing", async (co
   const { change, folder, ant, cat, files, folderOf, told, write } = await moved(context);
   files.add(`${cat} ${first}`);
   symlinkSync(cat, join(folder, "link"));
-  assert.deepEqual(await change({ from: "/elsewhere" }), { kind: "folderChanged" });
-  assert.deepEqual(await change({ conversation: "beginsNew" }), { kind: "folderChanged" });
-  assert.deepEqual(await change({ folder: join(folder, "link") }), { kind: "folderChanged" });
+  assert.deepEqual(await change({ from: "/elsewhere" }), { kind: "folderChanged", bot: 1 });
+  assert.deepEqual(await change({ conversation: "beginsNew" }), { kind: "folderChanged", bot: 1 });
+  assert.deepEqual(await change({ folder: join(folder, "link") }), { kind: "folderChanged", bot: 1 });
   told.beforeChange = async () => write("update bot set is_on = 1 where id = 1");
-  assert.deepEqual(await change(), { kind: "botIsOn" });
+  assert.deepEqual(await change(), { kind: "botIsOn", bot: 1 });
   told.beforeChange = async () => write("update bot set is_on = 0 where id = 1");
   assert.deepEqual([folderOf(), told.changes], [ant, 0]);
 });
@@ -214,10 +214,10 @@ test("of two changes at once one wins, for the same bot and for two bots to the 
   const dog = join(folder, "dog");
   mkdirSync(dog);
   files.add(`${dog} ${first}`);
-  const kinds = (await Promise.all([change({ from: cat, folder: dog }), folders.change({ bot: 2, folder: dog, reusesFolder: false, from: bay, conversation: "none" })])).map(({ kind }) => kind);
+  const kinds = (await Promise.all([change({ from: cat, folder: dog }), folders.change({ bot: 2, folder: dog, reusesFolder: false, from: bay, conversation: "none", others: [] })])).map(({ kind }) => kind);
   assert.deepEqual([kinds.toSorted(), [folderOf(1), folderOf(2)].filter((one) => one === dog).length], [["changed", "folderTaken"], 1]);
   mkdirSync(ant);
-  const turned = await Promise.all([folders.change({ bot: 2, folder: ant, reusesFolder: false, from: folderOf(2) ?? "", conversation: "none" }), sessions.turnOn(2)]);
+  const turned = await Promise.all([folders.change({ bot: 2, folder: ant, reusesFolder: false, from: folderOf(2) ?? "", conversation: "none", others: [] }), sessions.turnOn(2)]);
   assert.deepEqual([turned.map(({ kind }) => kind), folderOf(2)], [["changed", "turnedOn"], ant]);
 });
 
@@ -261,6 +261,78 @@ test("a Check has to be confirmed again, except the one of a card that is done",
   assert.equal(checks.open({ project: 1, number: 1 })?.check?.state, "folderChanged");
 });
 
+test("the beginning that changed is what is left without the same end", () => {
+  const cases = [
+    ["/Users/ana/bots/walter", "/Users/ana/work/bots/walter", { from: "/Users/ana", to: "/Users/ana/work" }],
+    ["/Users/ana/walter", "/Users/bob/walter", { from: "/Users/ana", to: "/Users/bob" }],
+    ["/a/walter", "/walter", { from: "/a", to: "/" }],
+    ["/walter", "/a/walter", { from: "/", to: "/a" }],
+    ["/a/walter", "/a/other", null],
+    ["/a/walter", "/a/walter", null],
+  ] as const;
+  cases.forEach(([from, to, expected]) => assert.deepEqual(beginningsOf(from, to), expected, from));
+});
+
+const at = (place: string, name: string) => join(place, "bots", name);
+
+// The folder "home" of the user was moved to "copy", with the bots 3, 4 and 5 in it. The bot 5 has no folder there.
+async function restored(context: TestContext) {
+  const w = await moved(context);
+  const [home, copy] = [join(w.folder, "home"), join(w.folder, "copy")];
+  ["elm", "fir", "gum"].forEach((name) => {
+    mkdirSync(at(home, name), { recursive: true });
+    assert.equal(w.team.store.createBot({ project: 1, name, agent: "claude", folder: at(home, name), description: "", reusesFolder: false }, 5).kind, "created");
+  });
+  renameSync(home, copy);
+  rmSync(at(copy, "gum"), { recursive: true });
+  const elm = { bot: 3, folder: at(copy, "elm"), from: at(home, "elm"), conversation: "none", reusesFolder: false } as const;
+  const fir = { bot: 4, folder: at(copy, "fir"), from: at(home, "fir"), conversation: "none" } as const;
+  return { ...w, home, copy, at, elm, fir, foldersOf: () => [3, 4, 5].map((bot) => w.folderOf(bot)) };
+}
+
+test("the others that lost their folders in the same place are offered, and one that can't change says why", async (context) => {
+  const { look, home, copy, at, elm, fir } = await restored(context);
+  const { others } = possible(await look(elm.folder, 3));
+  assert.deepEqual([others?.from, others?.to], [join(home, "bots"), join(copy, "bots")]);
+  assert.deepEqual(others?.bots.map(({ bot, from, folder, look: seen }) => [bot, from, folder, seen.kind === "possible" ? seen.conversation : seen.kind]), [[4, fir.from, fir.folder, "none"], [5, at(home, "gum"), at(copy, "gum"), "folderNotFound"]]);
+});
+
+test("a bot that still has its folder, or that lost it in another place, isn't offered", async (context) => {
+  const { look, home, at, elm, team } = await restored(context);
+  mkdirSync(at(home, "fir"), { recursive: true });
+  team.store.removeBot(5, 9);
+  assert.equal(possible(await look(elm.folder, 3)).others, null);
+});
+
+test("all the marked bots change at once, each with its own conversation", async (context) => {
+  const { folders, elm, fir, foldersOf, at, home, told, team } = await restored(context);
+  assert.deepEqual(await folders.change({ ...elm, others: [fir] }), { kind: "changed" });
+  assert.deepEqual([foldersOf(), told.usage, told.changes], [[elm.folder, fir.folder, at(home, "gum")], [3, 4], 1]);
+  assert.equal(team.sessions.bot(3)?.isOn, false);
+});
+
+test("when one of them can't change, none does, and the answer has its number", async (context) => {
+  const { folders, elm, fir, foldersOf, at, home, copy, told, write } = await restored(context);
+  const before = foldersOf();
+  const gum = { ...fir, bot: 5, folder: at(copy, "gum"), from: at(home, "gum") };
+  assert.deepEqual(await folders.change({ ...elm, others: [fir, gum] }), { kind: "folderNotFound", bot: 5 });
+  assert.deepEqual(await folders.change({ ...elm, others: [{ ...fir, conversation: "goesOn" }] }), { kind: "folderChanged", bot: 4 });
+  assert.deepEqual(await folders.change({ ...elm, others: [{ ...fir, folder: elm.folder }] }), { kind: "folderTaken", bot: 3 });
+  told.beforeChange = async () => write("update bot set is_on = 1 where id = 4");
+  assert.deepEqual(await folders.change({ ...elm, others: [fir] }), { kind: "botIsOn", bot: 4 });
+  assert.deepEqual([foldersOf(), told.changes], [before, 0]);
+});
+
+test("two bots trade folders, and two changes of the same bots at once don't wait for each other", async (context) => {
+  const { folders, elm, fir, folderOf } = await restored(context);
+  const { reusesFolder, ...other } = elm;
+  const results = await Promise.all([folders.change({ ...elm, others: [fir] }), folders.change({ ...fir, reusesFolder, others: [other] })]);
+  assert.deepEqual(results.map(({ kind }) => kind), ["changed", "sameFolder"]);
+  const traded = { ...elm, from: elm.folder, folder: fir.folder, others: [{ ...fir, from: fir.folder, folder: elm.folder }] };
+  assert.deepEqual(await folders.change(traded), { kind: "changed" });
+  assert.deepEqual([folderOf(3), folderOf(4)], [fir.folder, elm.folder]);
+});
+
 function routes(folders: Partial<BotFolders>) {
   const all = botFolderRoutes({ look: async () => assert.fail(), change: async () => assert.fail(), ...folders });
   return async (path: string, body: unknown) => {
@@ -272,14 +344,16 @@ function routes(folders: Partial<BotFolders>) {
   };
 }
 const codeOf = ({ status, body }: { readonly status: number; readonly body?: unknown }) => `${status} ${(body as { readonly error?: { readonly code: string } } | undefined)?.error?.code}`;
-const request: ChangeFolderRequest = { folder: "/b", reusesFolder: false, from: "/a", conversation: "goesOn" };
+const request: ChangeFolderRequest = { folder: "/b", reusesFolder: false, from: "/a", conversation: "goesOn", others: [] };
 
 test("the routes refuse a request that isn't right, and each refusal has its own code", async () => {
   const send = routes({});
   for (const wrong of [null, {}, { ...request, folder: "" }, { ...request, folder: "/a\0" }, { ...request, folder: "x".repeat(4097) }, { ...request, reusesFolder: 1 }]) {
     assert.deepEqual([codeOf(await send("/api/team/bots/1/folder", wrong)), codeOf(await send("/api/team/bots/1/folder/look", wrong))], ["400 invalid_body", "400 invalid_body"]);
   }
-  for (const wrong of [{ ...request, from: 1 }, { ...request, conversation: "other" }]) assert.equal(codeOf(await send("/api/team/bots/1/folder", wrong)), "400 invalid_body");
+  const other = { bot: 2, folder: "/d", from: "/c", conversation: "none" };
+  const others = [null, [null], [{ ...other, bot: 0 }], [{ ...other, folder: 1 }], [{ ...other, conversation: "x" }], [other, other], [{ ...other, bot: 1 }], Array.from({ length: 501 }, (_item, index) => ({ ...other, bot: index + 2 }))];
+  for (const wrong of [...others.map((given) => ({ ...request, others: given })), { ...request, from: 1 }, { ...request, conversation: "other" }]) assert.equal(codeOf(await send("/api/team/bots/1/folder", wrong)), "400 invalid_body");
   assert.equal(codeOf(await send("/api/team/bots/x/folder", request)), "404 bot_not_found");
   const codes = {
     notFound: "404 bot_not_found", beingRemoved: "409 being_removed", botIsOn: "409 bot_is_on", stillClosing: "409 still_closing", modelChanging: "409 model_changing", messageBeingSent: "409 message_being_sent", turnBeingRead: "409 turn_being_read",
@@ -292,14 +366,26 @@ test("the routes refuse a request that isn't right, and each refusal has its own
 });
 
 test("the routes give what was found, the program that has the conversation, and the doubt", async () => {
-  const look = { folder: "/b", isPresentThere: false, conversation: "goesOn", checks: ["ONE-1"], hasInstructions: true } as const;
+  const look = { folder: "/b", isPresentThere: false, conversation: "goesOn", checks: ["ONE-1"], hasInstructions: true, others: null } as const;
   const asked: unknown[] = [];
   const send = routes({ look: async (one) => (asked.push(one), { kind: "possible", ...look }), change: async (one) => (asked.push(one), { kind: "changed" }) });
   assert.deepEqual([await send("/api/team/bots/3/folder/look", request), await send("/api/team/bots/3/folder", request)], [{ status: 200, body: look }, { status: 204 }]);
   assert.deepEqual(asked, [{ bot: 3, folder: "/b", reusesFolder: false }, { bot: 3, ...request }]);
-  const open = await routes({ change: async () => ({ kind: "conversationOpen", process: 7, folder: "/c" }) })("/api/team/bots/3/folder", request);
+  const open = await routes({ change: async () => ({ kind: "conversationOpen", process: 7, folder: "/c", bot: 3 }) })("/api/team/bots/3/folder", request);
   assert.deepEqual([codeOf(open), (open.body as { readonly error: { readonly process: number } }).error.process], ["409 conversation_open", 7]);
   const failing = routes({ look: () => Promise.reject(new Error("SECRET")), change: () => Promise.reject(new Error("SECRET")) });
   assert.deepEqual([codeOf(await failing("/api/team/bots/3/folder", request)), codeOf(await failing("/api/team/bots/3/folder/look", request))], ["503 terminals_unavailable", "503 terminals_unavailable"]);
-  assert.equal(codeOf(await routes({ change: async () => ({ kind: "folderChanged" }) })("/api/team/bots/3/folder", request)), "409 folder_changed");
+  assert.equal(codeOf(await routes({ change: async () => ({ kind: "folderChanged", bot: 3 }) })("/api/team/bots/3/folder", request)), "409 folder_changed");
+});
+
+test("the route says the reason of each other bot, and of which bot a refusal is", async () => {
+  const seen = { folder: "/b/x", isPresentThere: false, conversation: "none", checks: [], hasInstructions: true } as const;
+  const bots = [{ bot: 4, from: "/a/y", folder: "/b/y", look: { kind: "possible", ...seen, folder: "/b/y" } }, { bot: 5, from: "/a/z", folder: "/b/z", look: { kind: "folderNotFound" } }] as const;
+  const answer = await routes({ look: async () => ({ kind: "possible", ...seen, others: { from: "/a", to: "/b", bots } }) })("/api/team/bots/3/folder/look", request);
+  assert.deepEqual((answer.body as LookAtFolderAnswer).others, { from: "/a", to: "/b", bots: [
+    { bot: 4, from: "/a/y", folder: "/b/y", conversation: "none", checks: [], hasInstructions: true, problem: null },
+    { bot: 5, from: "/a/z", folder: "/b/z", problem: { code: "folder_not_found", message: "This folder doesn't exist. Give its whole path." } },
+  ] });
+  const refused = await routes({ change: async () => ({ kind: "botIsOn", bot: 5 }) })("/api/team/bots/3/folder", request);
+  assert.deepEqual([codeOf(refused), (refused.body as { readonly error: { readonly bot: number } }).error.bot], ["409 bot_is_on", 5]);
 });
