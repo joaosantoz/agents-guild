@@ -697,6 +697,26 @@ test("a filter looks in the whole column of Done, and what it finds comes after 
   assert.deepEqual([found().matchCount, numbers(), sent("foundInDone").length], [null, [400, 399], 2]);
 });
 
+test("each Show more asks for 20 more than the page has, also when the list already had many that match", async () => {
+  const { model, first, sent } = await filtering();
+  await first.answer(foundIn(145, 400, 399));
+  void model.showMoreDone(65);
+  void model.showMoreDone(65);
+  assert.deepEqual(sent("foundInDone").map((given) => given[2]), [20, 85, 105]);
+});
+
+test("a card that the filter hides is looked for in the whole list, until there is nothing older", async () => {
+  const { model, first, sent, last } = await filtering();
+  await first.answer(foundIn(1, 20));
+  const more = model.readOlderDone();
+  assert.deepEqual([sent("foundInDone").length, sent("list").at(-1)], [1, [1, 70]]);
+  await last("list").answer(done({ ...lines, lines: [lineOf(400), lineOf(399), lineOf(20)], doneCount: 3 }));
+  assert.equal(await more, true);
+  const again = model.readOlderDone();
+  await last("list").answer(done({ ...lines, lines: [lineOf(400), lineOf(399), lineOf(20)], doneCount: 3 }));
+  assert.equal(await again, false);
+});
+
 test("a late answer never replaces the one of a newer filter, of no filter or of another project", async () => {
   const { model, first, numbers, found, last } = await filtering();
   void model.filterDone({ ...everything, text: "card 2" });

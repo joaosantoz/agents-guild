@@ -50,10 +50,10 @@ watch(filter, (next) => {
 onUnmounted(() => void model.filterDone(everything));
 const found = computed(() => model.foundInDone.value);
 // How many cards of Done aren't on the page: of the ones that match, or of all of them without a filter.
+const doneOnPage = computed(() => (isFiltering(filter.value) ? shown.value : board.value.lines).filter((line) => line.place === "done").length);
 const doneLeft = computed(() => {
-  const loaded = isFiltering(filter.value) ? shown.value : board.value.lines;
   const all = isFiltering(filter.value) ? (found.value.matchCount ?? 0) : board.value.doneCount;
-  return Math.max(0, all - loaded.filter((line) => line.place === "done").length);
+  return Math.max(0, all - doneOnPage.value);
 });
 function countOf(place: CardPlace, matching: number, total: number): string {
   if (!isFiltering(filter.value) || (place === "done" && found.value.matchCount === null)) return String(total);
@@ -172,7 +172,7 @@ function press(event: KeyboardEvent, number: number): void {
         <p v-if="!lines.length && !(place === 'done' && (found.isLooking || found.problem))" class="empty">No cards.</p>
         <p v-if="place === 'done'" class="lookingInDone" role="status">{{ found.isLooking ? "Looking in Done…" : "" }}</p>
         <ColumnCards :lines="all" :visible="visible" :prefix="prefix" :bot-name="botName" :epic-names="epicNames" :limited="limited" :is-paused="isPaused" @open="(number) => emit('open', number)" @press="press" @take="take" />
-        <button v-if="place === 'done' && doneLeft > 0" type="button" class="link" @click="model.showMoreDone()">Show more ({{ doneLeft }} older)</button>
+        <button v-if="place === 'done' && doneLeft > 0" type="button" class="link" @click="model.showMoreDone(doneOnPage)">Show more ({{ doneLeft }} older)</button>
         <p v-if="place === 'done' && found.problem" class="problem" role="alert">{{ found.problem }} <button type="button" class="link" @click="lookAgain">Try again</button></p>
       </section>
       <div ref="outline" class="outline" hidden aria-hidden="true"></div>

@@ -57,6 +57,38 @@ test("the filter finds the old cards of Done by key, title, bot, priority and ep
   await expect(done.getByRole("button", { name: /Show more/ })).toHaveCount(0);
 });
 
+test("each Show more brings more cards that match, also when more than 20 were on the page before the filter", async ({ page, team }) => {
+  const project = await team.project("Orchard", "ORC");
+  team.doneCards(project, Array.from({ length: 100 }, (_, index) => `Água for tree ${index}`));
+  await team.open();
+  await page.getByRole("button", { name: "Board", exact: true }).click();
+  const done = page.getByRole("region", { name: "Done", exact: true });
+  const cards = done.locator("[data-card]:visible");
+  const more = done.getByRole("button", { name: /^Show more/ });
+  await more.click();
+  await expect(cards).toHaveCount(70);
+  await page.getByRole("searchbox", { name: "Filter by title or key" }).fill("agua");
+  await expect(more).toHaveText("Show more (30 older)");
+  await more.click();
+  await expect(cards).toHaveCount(90);
+  await more.click();
+  await expect(cards).toHaveCount(100);
+  await expect(more).toHaveCount(0);
+});
+
+test("Open in Board finds an old card of Done that the filter hides", async ({ page, team }) => {
+  const { search, cards } = await openBoard(page, team);
+  await search.fill("door 40");
+  await expect(cards).toHaveCount(1);
+  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("dialog").getByRole("combobox").fill("pear");
+  await page.getByRole("option", { name: /Prune the pear tree/ }).click();
+  await page.getByRole("dialog", { name: "Card ORC-1" }).getByRole("button", { name: "Open in Board" }).click();
+  await expect(page.locator('.column [data-card="1"]')).toBeFocused();
+  await expect(search).toHaveValue("");
+});
+
 test("while it looks in Done the other columns show their result, and a late answer never replaces the one of a newer filter", async ({ page, team }) => {
   await page.setViewportSize({ width: 420, height: 800 });
   const { cards, done, backlog, title, search } = await openBoard(page, team);

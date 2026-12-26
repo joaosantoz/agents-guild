@@ -483,13 +483,22 @@ export function createBoardModel(requests: BoardRequests, newIdentifier: () => s
       return lookInDone();
     },
 
-    showMoreDone: (): Promise<void> => {
+    // `onPage` is how many cards of Done match the filter now. The list can have more of them than the server was asked for.
+    showMoreDone: (onPage = 0): Promise<void> => {
       if (isFiltering(filter)) {
-        foundShown += foundAtATime;
+        foundShown = Math.max(foundShown, onPage) + foundAtATime;
         return lookInDone();
       }
       doneShown += doneShownMore;
       return readList();
+    },
+
+    // For a card that the filter can hide. False when the list has nothing older, or can't be read.
+    readOlderDone: async (): Promise<boolean> => {
+      const before = ofServer?.lines.length ?? 0;
+      doneShown += doneShownMore;
+      await readList();
+      return (ofServer?.lines.length ?? 0) > before;
     },
 
     markRead: (): void => {
