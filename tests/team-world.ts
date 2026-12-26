@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { createClaude } from "../server/adapters/claude/agent.ts";
-import { createDroid } from "../server/adapters/droid/agent.ts";
+import { createDroid } from "../server/adapters/harnesses/droid/agent.ts";
 import { createFolders } from "../server/adapters/files/folders.ts";
 import { openTeam, type OpenTeam } from "../server/adapters/sqlite/team.ts";
 import { type Address, formatAddress } from "../server/core/ports/address.ts";

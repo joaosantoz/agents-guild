@@ -1,6 +1,6 @@
 import { realpath } from "node:fs/promises";
 import { join } from "node:path";
-import { charactersOf, type Conversations, type Direction, type Entry, firstArrived, type Found, marksIn, type Page, type PageLimits, pageLimits, type Reading, type Sought } from "../../core/ports/conversations.ts";
+import { charactersOf, type Conversations, type Direction, type Entry, firstArrived, type Found, marksIn, type Page, type PageLimits, pageLimits, type Reading, type Sought } from "../../../core/ports/conversations.ts";
 import { type Message, type Node, readDatabase, type Session, type Snapshot } from "./database.ts";
 
 type Call = { readonly id: string; readonly name: string };

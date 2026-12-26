@@ -1,14 +1,14 @@
 # agents-guild
 
-A web app to follow and direct coding agents, such as Claude Code, Devin and Droid, on any computer that `hc` reaches: this one, or another one over SSH. [Coder](https://coder.com) is optional, and lets the app turn workspaces on and off.
+A web app to follow and direct coding agents, such as Claude Code, on any computer that `hc` reaches: this one, or another one over SSH. The program of an agent is its **harness**, and the app knows more than one.
 
 The server runs on macOS and Linux, for one person. The app:
 
 - shows every agent, what it is doing and which ones need attention;
 - opens their terminals side by side in the browser;
-- starts a task in its own Git worktree with Devin or Droid, and shows the files that it changed;
+- starts a task in its own Git worktree, and shows the files that it changed;
 - keeps a team of Claude Code bots, with rooms, a board, messages and notes, if you give it a folder for the team;
-- turns Coder workspaces on and off, if you use Coder.
+- turns workspaces on and off, if you use a service that has them.
 
 The bots of a team run on the computer of the server, and work while that computer is awake. On macOS, the app [keeps it awake](#keeping-the-computer-awake) while the team works.
 
@@ -23,7 +23,7 @@ A small Node server runs the `hc` command of Herdr, which keeps the terminals of
 
 ## Running the app
 
-You need Node 24.24 or newer and `hc`. On Linux, `npm ci` compiles `node-pty`, which needs `make`, a C++ compiler and Python. The terminals also need `setpriv`, from `util-linux`. The `guild` command of the bots needs `/usr/bin/perl` and `/bin/ps`, which macOS already has. The `coder` command is optional: without it, the page shows the agents but no workspaces. Write the [configuration](#configuration) first, because the app doesn't create the file. Then, in the folder of the repository:
+You need Node 24.24 or newer and `hc`. On Linux, `npm ci` compiles `node-pty`, which needs `make`, a C++ compiler and Python. The terminals also need `setpriv`, from `util-linux`. The `guild` command of the bots needs `/usr/bin/perl` and `/bin/ps`, which macOS already has. The command of a workspace service is optional: without it, the page shows the agents but no workspaces. Write the [configuration](#configuration) first, because the app doesn't create the file. Then, in the folder of the repository:
 
 ```sh
 npm ci
@@ -35,7 +35,7 @@ The terminal shows an address that ends with a token. Open it in the browser. Wh
 
 `npm start` reads `~/.config/agents-guild/config.json`. To use another file, give its path: `npm start -- /path/to/config.json`. The line below the address says which files were read.
 
-`Other terminals` shows the agents that are not bots, and each of its lists has the ones that need you at the top. The agents on the computer of the server are below the ones on other computers, and the row `Other terminals` has the number that need attention. If Coder doesn't answer, the page says what to do and keeps showing the agents.
+`Other terminals` shows the agents that are not bots, and each of its lists has the ones that need you at the top. The agents on the computer of the server are below the ones on other computers, and the row `Other terminals` has the number that need attention. If the workspace service doesn't answer, the page says what to do and keeps showing the agents.
 
 Ctrl+C stops the server and leaves the agents running. A message that is being sent goes out first. If the server is still there after 10 seconds, press Ctrl+C again to end it. The terminal also shows one line for each request, with the method, the route and the result.
 
@@ -78,20 +78,20 @@ You can [change its model](#model-of-a-bot). The app asks `agy` for the list whe
 
 [Usage](#usage) shows its tokens, without the small requests that Antigravity makes and doesn't tell. The limits of its plan are not known. The page can't list its work in the background, and knows only that there is none when the bot has been stopped for 2 seconds. Permissions are answered only in its terminal. A conversation that began outside the app can't be chosen.
 
-## Droid in a team
+## The shared harness in a team
 
-A bot can use Droid with the same `"droid": ["droid"]` in `agents` that "New task" uses. Choose `droid` in the form of a new bot. The app was tested with Droid 1.41.0.
+"New task" has two harnesses, each with a folder in `server/adapters/harnesses`. A bot can use one of them, called here the **shared harness**, with the same entry in `agents`. Choose its name in the form of a new bot. The other one, the **tasks-only harness**, can't be a bot. The comments of the adapter say which version of the shared harness was tested.
 
-- Droid asks for a login when it has none, and asks if you trust a folder that it doesn't know. The bot then shows "Needs you" and the question. Answer in its terminal, because the app never answers for you.
-- Droid makes the id of a conversation at the first message. If the bot turns off before the app sent it one, it begins a new conversation the next time, and what you typed in the terminal stays only in the old one.
-- Before each message, the app reads the screen and types only if the message box is empty. With an open menu, a permission, a text in the box or a screen that the app doesn't know, the message waits and the page says why. A new version of Droid can change that screen. If you type in the terminal between that look and the message, both texts can go out together.
+- The harness asks for a login when it has none, and asks if you trust a folder that it doesn't know. The bot then shows "Needs you" and the question. Answer in its terminal, because the app never answers for you.
+- It makes the id of a conversation at the first message. If the bot turns off before the app sent it one, it begins a new conversation the next time, and what you typed in the terminal stays only in the old one.
+- Before each message, the app reads the screen and types only if the message box is empty. With an open menu, a permission, a text in the box or a screen that the app doesn't know, the message waits and the page says why. A new version of the harness can change that screen. If you type in the terminal between that look and the message, both texts can go out together.
 - After a Stop, your next message goes by itself when the app sees that the message box of the agent is empty. If there is text in it, or in doubt, it waits until you say that the box is empty. The app doesn't erase what is there.
 
 You answer permissions in the terminal. The page doesn't show the tokens, the limits or the work in the background of this agent. You can [choose its model](#model-of-a-bot). A conversation that began outside the app can't be chosen.
 
-Droid opens the images of a message without asking, also with every action on approval. It takes PNG, JPEG and GIF of up to 5 MB. With another type or size, nothing is sent, the page says why, and the message stays in the field. Droid makes a large image smaller before the model sees it. When it can't, the conversation says that the image wasn't opened.
+The shared harness opens the images of a message without asking, also with every action on approval. It takes PNG, JPEG and GIF of up to 5 MB. With another type or size, nothing is sent, the page says why, and the message stays in the field. The harness makes a large image smaller before the model sees it. When it can't, the conversation says that the image wasn't opened.
 
-The app can't know if the model of a bot sees images, because Droid says that only to the model. For a model of your own that sees them, write `"noImageSupport": false` in its entry of [`customModels`](https://docs.factory.com/model-independence/byok): without it, Droid 1.41.0 hid the images from a model of the type `generic-chat-completion-api`.
+The app can't know if the model of a bot sees images, because the harness says that only to the model. For a model of your own that sees them, say so in the settings of the harness: without it, the tested version hid the images from one type of model. The comments of the adapter have the field and the type.
 
 ## Bringing a team from a file
 
@@ -109,7 +109,7 @@ The bots enter off and without permissions, open runs and messages that didn't a
 
 ## Starting a task
 
-"New task" asks for a repository of the [configuration](#configuration), a base, the name of a new branch, an agent and a prompt. The app creates the branch and a worktree for it, then starts the agent there. The task runs in a workspace that accepts tasks, or on the same computer as the server if the configuration has no `coder` section. It needs `git`, `realpath` and `test` there. A task doesn't start on a computer that is only reached over SSH.
+"New task" asks for a repository of the [configuration](#configuration), a base, the name of a new branch, an agent and a prompt. The app creates the branch and a worktree for it, then starts the agent there. The task runs in a workspace that accepts tasks, or on the same computer as the server if the configuration has no section for workspaces. It needs `git`, `realpath` and `test` there. A task doesn't start on a computer that is only reached over SSH.
 
 The app doesn't run `git fetch`. The form shows the commit of the base and its age, so fetch in a terminal first if it is old.
 
@@ -137,7 +137,7 @@ A terminal has a message box only if it started as a configured agent, ends when
 
 If another computer or the connection stops answering, the app doesn't send what you type in a terminal, and the page shows which keys were left out. Keys typed in the two seconds before it noticed may still arrive. To find out, the app checks another computer only around typing, a message or `Stop`.
 
-`Stop` appears while the agent works or asks. It presses the stop key of Herdr, which is Esc for an agent that reports its status. Check that the agent stopped. This wasn't tested with Devin or Droid.
+`Stop` appears while the agent works or asks. It presses the stop key of Herdr, which is Esc for an agent that reports its status. Check that the agent stopped. This wasn't tested with the harnesses of "New task".
 
 The browser keeps what you write under a terminal, as plain text, until the server says that it was sent. If no answer comes, the box warns that the text may have been sent already, also after a reload. A text that nobody changes for 30 days is deleted.
 
@@ -168,7 +168,7 @@ In a server with a team, the list at the left has the bots of every [project](#p
 
 An answer counts as seen when its conversation shows it, in any browser. A room counts as seen in this browser when you open it.
 
-Above the list are the search and `+`, which creates a bot, a room, a project or a task. The list has the bots. Its last row, `Other terminals`, has the agents that don't belong to a bot of the team and, if you use Coder, its workspaces. Below the list are `Board`, `Rooms`, `Team`, `Notes` and `Usage`. A dot on `Rooms` says that a [room](#rooms) has a message that you haven't seen. The [Inbox](#inbox) is the button at the top right. A page of these takes the place of the conversation, and its `X` brings the conversation back. A form that you close with `X` keeps its text until the page is reloaded. The name, the folder and the description of a new bot, and the branch and the prompt of a new task, stay in this browser after a reload too. They leave when you create the bot, start the task, or press `Cancel` or `Discard`.
+Above the list are the search and `+`, which creates a bot, a room, a project or a task. The list has the bots. Its last row, `Other terminals`, has the agents that don't belong to a bot of the team and, if you use a workspace service, its workspaces. Below the list are `Board`, `Rooms`, `Team`, `Notes` and `Usage`. A dot on `Rooms` says that a [room](#rooms) has a message that you haven't seen. The [Inbox](#inbox) is the button at the top right. A page of these takes the place of the conversation, and its `X` brings the conversation back. A form that you close with `X` keeps its text until the page is reloaded. The name, the folder and the description of a new bot, and the branch and the prompt of a new task, stay in this browser after a reload too. They leave when you create the bot, start the task, or press `Cancel` or `Discard`.
 
 `Pause all the bots`, at the top of `Team`, stops all messages, of every project. The bots end what they are doing, and nothing new goes out until you press `Resume`. While the team is paused, a notice above the buttons below the list says so on every page, with `Resume`.
 
@@ -206,18 +206,18 @@ A change never stops a turn. While the bot works, has a question or a permission
 
 Work in the background ends with the terminal. The page lists it before the change, and you choose between stopping it and waiting for it. If the app can't tell whether there is any, the page says so. With Antigravity the app can't tell this work from a turn, so a change waits until both end. A command that never ends, such as a server, holds it.
 
-`Undo` returns to the model and effort of before, by the same rules. It isn't there when the app doesn't know the earlier model or doesn't have it in its list. Devin doesn't tell its model, so the page can't change it.
+`Undo` returns to the model and effort of before, by the same rules. It isn't there when the app doesn't know the earlier model or doesn't have it in its list. The tasks-only harness doesn't tell its model, so the page can't change it.
 
-With Droid, the list comes from the program when you open the choice, in about 4 seconds, and has your custom models too. It can have models that your account can't use: the app asks the model first, and says when it is refused.
+With the [shared harness](#the-shared-harness-in-a-team), the list comes from the program when you open the choice, in about 4 seconds, and has your custom models too. It can have models that your account can't use: the app asks the model first, and says when it is refused.
 
-Opening the list and changing the model start the MCP servers and the `SessionStart` and `SessionEnd` hooks that you configured in Droid. After a change, each of these hooks leaves a line in the conversation of Droid, and the page doesn't show it.
+Opening the list and changing the model start the MCP servers and the `SessionStart` and `SessionEnd` hooks that you configured in the shared harness. After a change, each of these hooks leaves a line in its conversation, and the page doesn't show it.
 
-With Droid, the app doesn't know:
+With the shared harness, the app doesn't know:
 
 - the model that a bot uses before its first change here, nor one that you choose with `/model` in the terminal;
 - if there is work in the background. The page says so and asks before each change, also for `Undo`.
 
-When the new model is of another company, Droid 1.41.0 gives it the earlier conversation as text. The conversation on the page stays whole. If the command of Droid in the configuration has `--settings`, the page can't change the model. The change was tested with Droid 1.41.0 and made-up models, and the effort only without an answer of a real model.
+When the new model is of another company, the tested version of the shared harness gives it the earlier conversation as text. The conversation on the page stays whole. If the command of this harness in the configuration has `--settings`, the page can't change the model. The change was tested with that version and made-up models, and the effort only without an answer of a real model.
 
 ### What a bot can do
 
@@ -327,7 +327,7 @@ A message to a bot that works waits until its turn ends. With Claude Code, you c
 
 `Reply` on a message quotes it in your next one. The bot receives the quote, with its author, before your text, unless you press `Remove the quote`. A message sent with a quote shows its author and its first 200 characters, here and in the rooms. Press the quote to go to the original, which gets an outline. If it isn't in the conversation anymore, the page says so and shows its saved text. These texts have no `Reply` button: what the bot wrote in the middle of a turn, its answer to something typed in its terminal, and the request of the app to go on after an error.
 
-Claude Code can end its answer and leave a command or a subagent running. While one runs, the line above the field says `In the background`, with the name of the oldest one and for how long. The profile of the bot lists them, and the question before `Turn off` or `Remove` lists them too, because this work may stop or go on without the bot. A work that ends only leaves the list. For Devin and Droid, and while the server can't tell or the page isn't connected, the profile says that it isn't known.
+Claude Code can end its answer and leave a command or a subagent running. While one runs, the line above the field says `In the background`, with the name of the oldest one and for how long. The profile of the bot lists them, and the question before `Turn off` or `Remove` lists them too, because this work may stop or go on without the bot. A work that ends only leaves the list. For the harnesses of "New task", and while the server can't tell or the page isn't connected, the profile says that it isn't known.
 
 ## Rooms
 
@@ -355,7 +355,7 @@ A bot learns this command from the `AGENTS.md` that the app writes when it creat
 
 The command was called `team` before. In a folder from then, the old file sends nothing and says the new name, and a bot that you turn off and on again receives the new path. If you let your bots run the old path without asking, allow the new one, `bin/guild`.
 
-When a bot answers and leaves a command or a subagent running, its message says `In the background`, with the name of the oldest one and for how long. When that work leaves the list of the bot, or the page can't tell if it still runs, the message only says that a result, if there is one, is below or in the conversation. `Conversation` opens it. For Devin and Droid nothing appears.
+When a bot answers and leaves a command or a subagent running, its message says `In the background`, with the name of the oldest one and for how long. When that work leaves the list of the bot, or the page can't tell if it still runs, the message only says that a result, if there is one, is below or in the conversation. `Conversation` opens it. For the harnesses of "New task" nothing appears.
 
 When that work ends, Claude Code can go on by itself and write the result. This text enters the room as a new message, which says `Continues its earlier answer` and quotes the first one. It can call other bots and ask you something, like any answer. If you or anyone else wrote to the bot in the same turn, the text stays only in the conversation, because it may be about that message. One answer can have up to 10 of these texts. The next ones are only in the conversation, and `Conversation` under the 10th opens it.
 
@@ -385,7 +385,7 @@ After you send them, the images are above the text of the message. A GIF doesn't
 
 The profile of a bot or a room shows how many images it has and their size. They stay on this computer until you delete them or remove the bot or the room, and the question before removing says how many go with it. The daily copy doesn't have them.
 
-Claude Code and [Droid](#droid-in-a-team) open the images. With another agent the field takes none, and in a room that bot receives only the text. A bot whose terminal opened before the app could send images has to be turned off and on first, and the field says so.
+Claude Code and the [shared harness](#the-shared-harness-in-a-team) open the images. With another agent the field takes none, and in a room that bot receives only the text. A bot whose terminal opened before the app could send images has to be turned off and on first, and the field says so.
 
 When you write to a bot or to a room, type `#` to choose a card or a room of the project. Go on with part of the title, the key or the name of the room, choose with the arrows, and press Enter. The field gets the key of the card, such as `WEB-12`, or the name of the room, such as `#design`. Esc closes the list and keeps what you typed. The list has the open cards and up to 50 done cards.
 
@@ -491,7 +491,7 @@ The limits belong to the account, so they are the same in all projects. Claude C
 
 A bot reads the same numbers of its own project with `guild usage` in its terminal. `guild usage --from "2026-01-30 18:00" --to "2026-01-31 06:15"` gives the tokens of a period that ended, at quarters of an hour of the server's clock, and `--json` gives them to a program.
 
-`Not known` means that the app has no number, as with Devin and Droid, which don't tell theirs, or the limits of Antigravity. When a reading fails, the last numbers stay on the page with their hour.
+`Not known` means that the app has no number, as with the harnesses of "New task", which don't tell theirs, or the limits of Antigravity. When a reading fails, the last numbers stay on the page with their hour.
 
 ## Configuration
 
@@ -502,10 +502,8 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
   "port": 4317,
   "allowedOrigins": ["http://127.0.0.1:4317"],
   "hc": "hc",
-  "coder": { "url": "https://coder.example.com", "command": "coder" },
   "agents": {
-    "devin": ["devin", "--"],
-    "droid": ["droid"]
+    "claude": ["claude"]
   },
   "repositories": [
     {
@@ -524,11 +522,12 @@ The configuration is one JSON file, in `~/.config/agents-guild/config.json`:
 | `port` | port of the server on `127.0.0.1` | `4317` |
 | `allowedOrigins` | addresses from which the page may be opened, without a path | `http://127.0.0.1:` and the port |
 | `hc` | command or path of `hc` | `hc` |
-| `coder` | address of Coder and command of its CLI | the app doesn't use Coder |
-| `agents` | command that starts each agent. The app knows Claude Code, Antigravity, Devin and Droid, by the name `claude`, `antigravity`, `devin` or `droid`, or by the program of the command. So `"claude-small": ["claude", "--model", "sonnet"]` works too. For a new task, the prompt goes in as the last argument. Claude Code and Antigravity work only in a team, not in "New task", and Droid works in both | required, with at least one |
+| `agents` | command that starts each agent. The app knows Claude Code and Antigravity, by the name `claude` or `antigravity`, and the two harnesses of "New task", by the name of their folder in `server/adapters/harnesses`. It also knows each of them by the program of the command. So `"claude-small": ["claude", "--model", "sonnet"]` works too. For a new task, the prompt goes in as the last argument, so an option that has to come right before it, such as `--`, ends the command. Claude Code and Antigravity work only in a team, not in "New task", and the [shared harness](#the-shared-harness-in-a-team) works in both | required, with at least one |
 | `repositories` | where each repository is on the computer that runs the task, the folder for its worktrees and the branch where a task starts | no repositories |
 | `github` | `tokenFile`, the path of a file with [a token that only reads GitHub](#telling-a-bot-when-its-checks-end) | the app asks GitHub nothing |
 | `team` | folder of the database of the team. The server creates it and makes [one copy a day](#going-back-to-a-copy-of-the-team) in it. It refuses a folder that other users can open, and one that they could exchange because they can write in a folder above it. The error has the command that corrects it. Its path has at most 93 bytes. `setup` is the path of [a file with the projects and the bots](#creating-the-same-team-on-another-computer) of the team. The page then shows the team, where you create its projects and bots and turn the bots on and off. Under each bot are its open messages, with the reason why each one waits. You can write to a bot, cancel a message, send one again when the app doesn't know if it arrived, pause and continue the team, and say that the message box of a bot is empty. After you put back a copy, the page lists the messages that it cancelled, and you can send each one again. The server types the messages of the team in the terminals of its bots, one turn at a time. `user` is your name in the team, and you can leave it out. When a bot writes `@` and this name in an answer or in a comment on a card, the server saves that paragraph as a question for you. No bot can have this name | the server has no database |
+
+One more section, also optional, has the address and the command of a workspace service. Its name and its fields are in `server/configuration.ts`. Without it, the app has no workspaces.
 
 An invalid value stops the reading, and the error begins with the field, such as `repositories[0].path`. So does a field with a wrong name.
 
@@ -536,11 +535,11 @@ An invalid value stops the reading, and the error begins with the field, such as
 
 If you keep your configuration in a repository that each of your computers clones, often called dotfiles, put `config.json` there. What is right on only one computer goes in an optional second file, `config.local.json`, in the same folder. For another path, the second file has the same name with `.local` before the ending, such as `trial.local.json` for `trial.json`.
 
-The local file wins, field by field, also inside `coder`, `agents` and `team`. A list is replaced whole, such as `repositories` or the command of one agent. When a field is wrong, the error says in which file it is.
+The local file wins, field by field, also inside `agents`, `team` and the section of the workspace service. A list is replaced whole, such as `repositories` or the command of one agent. When a field is wrong, the error says in which file it is.
 
 | File | What to put in it |
 | --- | --- |
-| `config.json`, in the repository | `agents`, `coder` and, in `team`, `user` and the options that you want everywhere |
+| `config.json`, in the repository | `agents`, the section of the workspace service and, in `team`, `user` and the options that you want everywhere |
 | `config.local.json`, out of the repository | `port`, and paths such as `team.folder`, `repositories` and an `hc` with a whole path |
 
 If you change `port` in the local file and the shared one has `allowedOrigins`, put `allowedOrigins` in the local file too. An option that opens access by the network is accepted only in the local file. This version has none, and the name `phone` is reserved: in `config.json` it stops the start. Neither file is a place for passwords or keys, and the app writes in neither.
@@ -751,7 +750,7 @@ npm ci
 npm run check
 ```
 
-`check` runs the types, the lint, the build of the page and the tests, each of which is also a script of its own. `npm test` builds the page first. The tests use a false `hc` and a false `coder`. If `hc` is installed, some also run with the real one, in a private session with its own temporary home folder, so your terminals aren't touched. The tests also compare the imports between the folders with the [diagram of the modules](docs/architecture.md#modules) and the [table of packages](docs/architecture.md#libraries). To allow a new import between modules or a new package, change the document first.
+`check` runs the types, the lint, the build of the page and the tests, each of which is also a script of its own. `npm test` builds the page first. The tests use a false `hc` and a false command of the workspace service. If `hc` is installed, some also run with the real one, in a private session with its own temporary home folder, so your terminals aren't touched. The tests also compare the imports between the folders with the [diagram of the modules](docs/architecture.md#modules) and the [table of packages](docs/architecture.md#libraries). To allow a new import between modules or a new package, change the document first.
 
 `npm ci` stops, before it runs anything, if a package has an install script and isn't in `allowScripts`, in `package.json`. There, `true` lets the script run and `false` installs the package without it. npm 11.21, which comes with Node 24.24, does this. npm 10 ignores the rule and runs the script.
 
