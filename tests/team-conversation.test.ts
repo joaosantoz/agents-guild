@@ -165,7 +165,17 @@ test("a long text is cut and says its size, and the answer stays below 1 MB", as
   const worst = await entries(...Array.from({ length: 40 }, (_item, index) => received("\u0001".repeat(40_000), `${index}`)));
   const size = JSON.stringify(worst).length;
   assert.ok(size > 500_000 && size < 1_000_000, `${size}`);
-  assert.deepEqual(worst.at(-1), { kind: "typed", id: "39", atMilliseconds: 1, text: "", cutFrom: 40_000 });
+  assert.deepEqual(worst[0], { kind: "typed", id: "0", atMilliseconds: 1, text: "", cutFrom: 40_000 });
+});
+
+test("the last answer is whole when the bot sent more text than fits, and the oldest texts are cut", async (context) => {
+  const { store, entries } = await place(context);
+  Array.from({ length: 40 }, (_item, index) => store.saveMessage({ session: 1, to: ["bay"], text: `${index} ${"y".repeat(15_000)}` }, 10 + index));
+  const part = await entries({ ...received("go"), atMilliseconds: 1 }, { kind: "reply", id: "a", atMilliseconds: 100, text: "The last answer." });
+  assert.deepEqual([part.length, part.at(-1)], [42, { kind: "reply", id: "a", atMilliseconds: 100, text: "The last answer.", cutFrom: null, message: null }]);
+  const sent = part.flatMap((entry) => (entry.kind === "sent" ? [entry.cutFrom === null] : []));
+  assert.deepEqual([sent[0], sent.at(-1)], [false, true]);
+  assert.ok(JSON.stringify(part).length < 1_000_000);
 });
 
 test("a position is only of its conversation, and never becomes a path", async (context) => {
