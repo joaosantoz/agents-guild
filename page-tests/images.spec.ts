@@ -141,3 +141,89 @@ test("an image that another tab sent stays with its message when it is taken out
     await other.close();
   }
 });
+
+const sent = (page: Page) => page.locator(".said .sentImages, .waitingOne .sentImages");
+const drawnIn = (image: Locator) => image.locator("canvas").evaluate((canvas: HTMLCanvasElement) => canvas.width > 1 && (canvas.getContext("2d")?.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data[3] ?? 0) === 255);
+
+test("the images of a message are above its text, open large by the keyboard, and are deleted only after the question", async ({ page, team }) => {
+  const project = await team.project("garden", "GAR");
+  await team.bot(project, "maple");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await team.open();
+  await openRow(page, "maple");
+  await page.locator(".imageChooser").setInputFiles([{ name: "wide.png", mimeType: "image/png", buffer: png(1600, 900) }, { name: "small.png", mimeType: "image/png", buffer: png(60, 40, [200, 90, 60]) }]);
+  await field(page, "Message to maple").fill("Look at both");
+  await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
+  await page.getByRole("button", { name: "Send" }).click();
+  const [first, second] = [page.getByRole("button", { name: "Open image 1 of 2" }), page.getByRole("button", { name: "Open image 2 of 2" })];
+  await expect(first).toBeVisible();
+  await expect.poll(() => drawnIn(first)).toBe(true);
+  // The message moves from the queue to the conversation when it arrives.
+  await expect(conversationOf(page, "maple")).toContainText("Done");
+  await expect.poll(() => drawnIn(first)).toBe(true);
+  const [wide, small] = [await first.boundingBox(), await second.boundingBox()];
+  expect([wide?.width, wide?.height, small?.width, small?.height].map((size) => Math.round(size ?? 0))).toEqual([224, 126, 60, 40]);
+  const bubble = await page.locator(".bubble", { hasText: "Look at both" }).boundingBox();
+  expect((bubble?.y ?? 0) - ((wide?.y ?? 0) + (wide?.height ?? 0))).toBeGreaterThanOrEqual(4);
+
+  await first.focus();
+  await page.keyboard.press("Enter");
+  const large = page.locator(".largePicture");
+  await expect(large.getByRole("heading", { name: /^Image 1 of 2 · / })).toBeVisible();
+  await expect(large.getByRole("button", { name: "Close the picture" })).toBeFocused();
+  await expect(large.getByRole("button", { name: "Real size" })).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(large.getByRole("img", { name: "Image 2 of 2" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(large).toHaveCount(0);
+  await expect(first).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await large.getByRole("button", { name: "Delete…" }).click();
+  const question = page.getByRole("dialog", { name: "Delete this image?" });
+  await expect(question).toContainText("It is deleted from this computer, and maple can't open it anymore. The message stays.");
+  await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(question).toHaveCount(0);
+  await expect(large).toBeVisible();
+  await large.getByRole("button", { name: "Delete…" }).click();
+  await question.getByRole("button", { name: "Delete" }).click();
+  await expect(large).toHaveCount(0);
+  await expect(sent(page)).toContainText("Image deleted");
+  await expect.poll(() => page.evaluate(() => document.activeElement?.matches(".said, .waitingOne"))).toBe(true);
+  await page.reload();
+  await expect(sent(page)).toContainText("Image deleted");
+  await expect(second).toBeVisible();
+});
+
+test("in a room, an image without text has its place before it arrives, and one that can't be read is asked again", async ({ page, team }) => {
+  const project = await team.project("garden", "GAR");
+  const maple = await team.bot(project, "maple");
+  await team.room(project, "Harvest", [maple]);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await team.open();
+  await openRow(page, "Harvest");
+  await page.locator(".imageChooser").setInputFiles({ name: "wide.png", mimeType: "image/png", buffer: png(1600, 800) });
+  await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
+  let isHeld = true;
+  await page.route(/\/api\/team\/images\/[^/]+$/, (route) => (isHeld && route.request().method() === "GET" ? undefined : route.fallback()));
+  await page.getByRole("button", { name: "Send" }).click();
+  const image = page.getByRole("button", { name: "Open image 1 of 1" });
+  await expect(image).toBeVisible();
+  const before = await image.boundingBox();
+  expect(before?.height).toBeCloseTo((before?.width ?? 0) / 2, 0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await expect(page.locator(".said.user .bubble")).toHaveCount(0);
+
+  await page.unroute(/\/api\/team\/images\/[^/]+$/);
+  await page.route(/\/api\/team\/images\/[^/]+$/, (route) => (isHeld ? route.abort() : route.fallback()));
+  await page.reload();
+  await expect(sent(page)).toContainText("This image can't be read.");
+  isHeld = false;
+  await page.getByRole("button", { name: "Try again to read image 1 of 1" }).click();
+  await expect.poll(() => drawnIn(image)).toBe(true);
+  await image.click();
+  await page.getByRole("button", { name: "Delete…" }).click();
+  await expect(page.getByRole("dialog", { name: "Delete this image?" })).toContainText("and the bots of this room can't open it anymore");
+});
