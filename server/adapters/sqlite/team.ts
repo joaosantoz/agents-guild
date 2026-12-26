@@ -230,7 +230,7 @@ export async function openTeam({ folder: givenFolder, now, rules, migrations = r
     const board = createBoardStore(database, deliveries, rules.runs);
     return {
       id: textOf(database, "select id from team"),
-      store: createStore(database, realpathSync.native(folder), { copyDaily: copyInTurn, lastGoodCopy: (today) => lastGoodCopy(database, copies, today) }, deliveries, rules, board.takeStartsBack),
+      store: createStore(database, realpathSync.native(folder), { copyDaily: copyInTurn, lastGoodCopy: (today) => lastGoodCopy(database, copies, today) }, deliveries, rules, board.takeStartsBack, now),
       sessions: createSessionStore(database, deliveries, rules),
       background: createBackgroundStore(database),
       said: createSaidStore(database),

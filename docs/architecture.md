@@ -794,21 +794,27 @@ There is no limit on how many bots a bot can stop, because a stop may be an emer
 
 ### A bot that organizes the team
 
-The description of a bot is what the others read about it, in `guild bots` and in the rooms. A bot with the permission `organize the team` can change the one of any bot of its project, also its own:
+The description of a bot is what the others read about it, in `guild bots` and in the rooms. A bot with the permission `organize the team` can change the description of any bot of its project, also its own, and organize the categories:
 
 | Command | Who can run it |
 | --- | --- |
-| `guild team show`, with the description of each bot and its version | any bot of the project |
+| `guild team show`, with the categories, and the description and the category of each bot | any bot of the project |
 | `guild team describe BOT --version VERSION "TEXT"` | a bot with the permission |
+| `guild team move BOT "CATEGORY"` or `--none`, with `--version VERSION` | a bot with the permission |
+| `guild team category create`, `rename` or `order`, with `--version VERSION` | a bot with the permission |
+| Remove a category | only the user |
 
 Only a request with the token and the origin of the page gives the permission, `POST /api/board/bots/:id/organizer`, and the page has no button for it yet. No command gives it, and no other permission includes it. It stays through a restart and an update, leaves with the bot, and a restored copy opens without it.
 
-One transaction reads that the session of the author is open, its permission, the bot in the same project and the version, and saves the change. An old version is refused, so of two changes at once only one is saved. The text of a bot becomes one line, without the characters that can't be seen, and has the same limit of 300 characters as the one of the page. It can't be empty.
+One transaction checks that the session of the author is open, that it has the permission, that the bot is of the same project and that the version is the present one, and then saves the change. An old version is refused, so of two changes at once only one is saved. A description written by a bot becomes one line, without the characters that can't be seen. It can't be empty, and its limit is 300 characters, as on the page.
 
-- **`team_change` keeps what bots changed,** with the author, the time and the text of before. That text is only for the page: no bot and no log receives it.
-- **The state of a bot brings `descriptionChange`, the newest change that is still open.** `POST /api/team/changes/ID/undo`, only of the page, brings the text of before back and closes the change. Then the one before it shows. The request has the version that the page showed. The transaction that writes the text also reads the version and that this is the newest open change, so two clicks undo once.
+- **`team_change` keeps what bots changed,** with the author, the time and the text of before. Only the page receives that text, never a bot or a log.
+- **The state of a bot brings `descriptionChange`, the newest change that is still open.** `POST /api/team/changes/ID/undo`, only of the page, brings the text of before back and closes the change, and the page then shows the one before it. The request has the version that the page showed. The transaction that writes the text also reads the version and that this is the newest open change, so two clicks undo once.
 - **A new text of the user closes all the open changes of that bot,** so an undo never takes back what the user wrote later.
 - **`POST /api/team/bots/ID/describe` takes the version that the page showed.** If a bot changed the description while the user was writing, the answer is `description_changed` and nothing is saved. The page doesn't send the version yet, and without it the text of the user replaces the one of the bot.
+- **The categories have two more kinds of open changes:** the category of each bot, and the creation, the names and the order of the categories of a project together. `categoryChanges`, in the state of the team, has the newest of each. Their version is the one of the categories of the project. Only the newest of its kind can be undone.
+- **The creation of a category that has bots can't be undone.** The answer is `category_in_use`. When a category leaves, by its removal or by the undo, the moves to it and from it are closed.
+- **A change of the categories by the user closes the ones of bots that it replaces.** The choice of a category for one bot closes only the moves of this bot.
 
 ### A bot that turns another on
 
@@ -2310,9 +2316,9 @@ erDiagram
     int id PK
     int project FK "the same for both bots"
     int author FK "the bot that made it"
-    text kind "description. The kinds of the categories aren't used yet"
-    int bot FK "the one that was changed"
-    int category "not used yet"
+    text kind "description, category, category created, category renamed or categories ordered"
+    int bot FK "the one that was changed, or null"
+    int category "the one that was created or renamed"
     text before "what the undo brings back"
     text after
     int created_ms
@@ -2375,7 +2381,7 @@ The database refuses these errors itself: a message without an author, a message
 
 The class and the color of a bot only help the user to recognize it. The user chooses them when the bot is created or with `POST /api/team/bots/ID/look`. The `guild` command has no action for them, and no text for a bot names them. Both lists are in `contract/team.ts`, and the server refuses a name outside them. The database checks only the length, so a new class needs no migration. A saved name that this version doesn't know stays in the database, and the page receives null, the same as without a choice. Each request has the version of the look that the page showed. If it is an old one, the server refuses with `look_changed`, so a request that arrives late never replaces a newer choice.
 
-A category groups the bots of a project in the list, and does nothing else. It gives no permission, no text for a bot names it, and the `guild` command can't read or change it. The requests are only of the page: `POST /api/team/projects/ID/categories` creates one, `.../categories/order` puts them in order, `POST /api/team/categories/ID/rename` and `.../remove` change one, and `POST /api/team/bots/ID/category` chooses the one of a bot, or none. A bot has at most one, always of its own project, and the database refuses another. Removing a category keeps its bots, without one. Two names of a project are the same if they differ only in capitals or in the spaces at the ends.
+A category groups the bots of a project in the list, and does nothing else. It gives no permission, no message or room names it to a bot, and only `guild team` shows it. A bot with the permission [organizes them](#a-bot-that-organizes-the-team). The other requests are only of the page: `POST /api/team/projects/ID/categories` creates one, `.../categories/order` puts them in order, `POST /api/team/categories/ID/rename` and `.../remove` change one, and `POST /api/team/bots/ID/category` chooses the one of a bot, or none. A bot has at most one, always of its own project, and the database refuses another. Removing a category keeps its bots, without one. Two names of a project are the same if they differ only in capitals or in the spaces at the ends.
 
 All of these share one version for each project. A request has the version that the page showed, each change answers with the next one, and the server refuses an old one with `categories_changed`. So two changes made at the same time in two tabs never mix, even when they are about different bots: the second one is made again over the new list.
 

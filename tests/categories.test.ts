@@ -126,7 +126,7 @@ test("the categories, their order and their bots stay after a restart, and a dat
   assert.deepEqual((await open()).store.categories(), [{ project: 1, version: 5, categories: [{ id: 2, name: "writers", bots: [] }, { id: 1, name: "builders", bots: [1] }] }]);
 });
 
-test("a bot can't reach a category by its socket, not even one that manages the board, and no answer of a command names it", async (context) => {
+test("a bot without the permission can't change a category, not even one that manages the board, and only guild team names it", async (context) => {
   const team = await withCategories(context, "lighthouse");
   writeIn(team.path, sessions);
   team.store.chooseCategory(1, 2, 1);
@@ -144,6 +144,7 @@ test("a bot can't reach a category by its socket, not even one that manages the 
   for (const route of routes) assert.equal(await ask(`/api/team/${route}`, { version: 4, name: "new", order: [1], category: null }), 404, route);
   for (const kind of ["categories", "createCategory", "chooseCategory", "removeCategory"]) assert.equal(await ask("/command", { action: { kind, version: 4, name: "new", category: null } }), 400, kind);
   assert.notEqual((await runAs(team, "t1", ["category", "new"])).code, 0);
+  assert.equal((await runAs(team, "t1", ["team", "category", "create", "new", "--version", "4"])).code, 1);
   assert.deepEqual(team.store.categories(), before);
 
   await runAs(team, "t1", ["board", "create", "--title", "Paint", "--bot", "bay"]);

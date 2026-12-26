@@ -108,6 +108,13 @@ export type CategoryView = { readonly id: number; readonly name: string; readonl
 
 // The categories in their order. "version" is one for the whole project: each request sends the one that the page showed, and each answer has the next one.
 export type ProjectCategoriesView = { readonly project: number; readonly version: number; readonly categories: readonly CategoryView[] };
+// The newest change of a bot that the user can undo, for the category of each bot ("moved") and for the categories of each project. The undo sends the version of the categories.
+export type CategoryChangeView = { readonly id: number; readonly project: number; readonly author: BotDescriptionChange["author"]; readonly atMilliseconds: number } & (
+  | { readonly kind: "moved"; readonly bot: number; readonly before: string | null }
+  | { readonly kind: "created"; readonly name: string }
+  | { readonly kind: "renamed"; readonly name: string; readonly before: string }
+  | { readonly kind: "ordered"; readonly before: readonly string[] }
+);
 export type NameCategoryRequest = { readonly version: number; readonly name: string };
 export type OrderCategoriesRequest = { readonly version: number; readonly order: readonly number[] };
 export type RemoveCategoryRequest = { readonly version: number };
@@ -125,6 +132,7 @@ export type TeamView = {
   readonly projects: readonly { readonly id: number; readonly name: string; readonly cardPrefix: string }[];
   readonly agents: readonly string[];
   readonly categories: readonly ProjectCategoriesView[];
+  readonly categoryChanges: readonly CategoryChangeView[];
   readonly bots: readonly BotView[];
   readonly leftOver: readonly LeftOverTerminal[];
   readonly queue: QueueView;
