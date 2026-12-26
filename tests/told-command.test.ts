@@ -14,7 +14,7 @@ test("the profile says how a bot knows the command, and nothing when the server 
   assert.deepEqual(rowOf({ kind: "given", text }), { title: "The app tells it how to write to the other bots", isDoubt: false, opened: { before: "This text comes from the app, and not from you:", text, canCopy: false } });
   const doubt = rowOf({ kind: "ownOption", text });
   assert.deepEqual([doubt?.isDoubt, doubt?.opened?.text, doubt?.opened?.canCopy], [true, text, true]);
-  assert.match(doubt?.opened?.before ?? "", /^The command of helper .* AGENTS\.md of ant, /);
+  assert.match(doubt?.opened?.before ?? "", /^The app can't give this text to helper: .* AGENTS\.md of ant, /);
 });
 
 test("the warning takes the place of the first text once, only when the created bot didn't receive the command", () => {

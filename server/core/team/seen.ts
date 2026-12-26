@@ -1,3 +1,4 @@
+import { boxNotEmpty } from "./opening-menus.ts";
 import { whyNoMessageBox } from "../agents/view.ts";
 import type { SessionBot } from "../ports/sessions.ts";
 import type { Session, Terminal } from "../ports/terminals.ts";
@@ -26,7 +27,7 @@ export function seenIn({ team, live, programs, boxOf, isAtRest, rooms, awakeSinc
     session: session.id,
     isReady: hasOnlyBackground || ["ready", "asking"].includes(live.stateOf(id, terminal)?.kind ?? ""),
     wasStopped,
-    hasTypedText,
+    hasTypedText: hasTypedText || terminal.status?.blockedKind === boxNotEmpty,
     terminal: hasLabelsOf(terminal, team, session.id) ? whyNoMessageBox({ ...terminal, labels: {} }, true, [program.agent]) : "anotherTerminal",
     status: hasOnlyBackground ? "done" : status,
     ...(awakeSince && { awakeSinceMilliseconds: awakeSince() }),

@@ -7,7 +7,7 @@ import { largestTeamFile, readTeamFile } from "./core/team/team-file.ts";
 import { countsOfTeam, type FolderState, importedTeamOf, problemsHere, reportOf, requireSameCounts } from "./core/team/team-import.ts";
 import { userRules, withoutUser } from "./core/team/user-calls.ts";
 import { knownLooks } from "./http/team.ts";
-import { agentsOf, startErrorOf, teamKind, teamOf } from "./main.ts";
+import { agentsOf, isTeamKind, startErrorOf, teamOf } from "./main.ts";
 
 type ReadFile = Extract<ReturnType<typeof readTeamFile>, { readonly kind: "read" }>["file"];
 
@@ -77,7 +77,7 @@ async function bring(file: ReadFile, read: ReadConfiguration): Promise<string> {
   const teamFolder = await realPathOf(chosen.folder);
   const problems = problemsHere(file, folders, teamFolder, (chosen.user === null ? withoutUser : userRules(chosen.user)).isUserName);
   if (problems.length > 0) throw refused(problems.slice(0, 20), problems.length);
-  const known = { ...knownLooks, agents: new Set(agentsOf(read).filter(({ kind }) => kind === teamKind).map(({ entry }) => entry)) };
+  const known = { ...knownLooks, agents: new Set(agentsOf(read).filter(({ kind }) => isTeamKind(kind)).map(({ entry }) => entry)) };
   const imported = importedTeamOf(file, folders);
   const team = await teamOf(chosen);
   try {
