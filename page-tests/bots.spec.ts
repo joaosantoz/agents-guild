@@ -31,7 +31,7 @@ const turn = (doing: string) => ({ turn: { kind: "running", doing } });
 const answered = { turn: { kind: "none" }, unseenAnswer: { entry: "a", atMilliseconds: Date.now() }, lastMessage: { author: { kind: "self" }, atMilliseconds: Date.now(), text: "The page is ready." } };
 const inRow = (page: Page, name: string) => page.locator(".listRow", { hasText: name }).locator(".picture");
 const inPill = (page: Page) => page.getByRole("main").locator(".picture").first();
-const eyes = (picture: ReturnType<typeof inRow>) => picture.locator(".eyes").evaluate((element) => (element as SVGElement).style.transform);
+const eyes = (picture: ReturnType<typeof inRow>) => picture.locator(".gaze").evaluate((element) => getComputedStyle(element).transform);
 const color = (picture: ReturnType<typeof inRow>) => picture.evaluate((element) => (element as HTMLElement).style.getPropertyValue("--bot"));
 const radio = (page: Page, name: string) => page.getByRole("radio", { name, exact: true });
 
@@ -138,8 +138,8 @@ test("the pictures of a bot move together, and stop in a terminal, in a hidden t
   const before = await painted();
   const seen = new Set<string>();
   await expect.poll(async () => {
-    const [row = "", pill = ""] = await page.evaluate(() => [".listRow", "main"].map((place) => [...document.querySelectorAll<SVGElement>(`${place} .is-thinks .eyes`)][0]?.style.transform ?? ""));
-    const [inTheRow = 0, inThePill = 0] = [row, pill].map((text) => Number.parseFloat(text.slice("translate(".length)));
+    const [row = "", pill = ""] = await page.evaluate(() => [".listRow", "main"].map((place) => [...document.querySelectorAll(`${place} .is-thinks .gaze`)].map((gaze) => getComputedStyle(gaze).transform)[0] ?? ""));
+    const [inTheRow = 0, inThePill = 0] = [row, pill].map((text) => Number.parseFloat(text.split(", ")[4] ?? ""));
     expect(Math.abs(inTheRow / 38 - inThePill / 26)).toBeLessThan(0.002);
     return seen.add(row).size;
   }, { timeout: 15_000 }).toBeGreaterThan(2);
@@ -174,6 +174,63 @@ test("the pictures of a bot move together, and stop in a terminal, in a hidden t
   await isStill();
 });
 
+test("a bot that changes its face goes on from where it is, and the page does nothing while the face is the same", async ({ page, team }) => {
+  const { maple } = await twoBots(team);
+  const show = await withStates(page);
+  // What each part shows when its movement is taken away, and where the next one begins.
+  await page.addInitScript(() => {
+    const kept = window as unknown as { animated: number; changes: [string, string, string][] };
+    kept.animated = 0;
+    kept.changes = [];
+    const left = new WeakMap<Element, string>();
+    const { cancel } = Animation.prototype;
+    Animation.prototype.cancel = function stop(this: Animation) {
+      const { target } = this.effect as KeyframeEffect;
+      if (target?.isConnected && !left.has(target)) left.set(target, getComputedStyle(target).transform);
+      cancel.call(this);
+    };
+    const { animate } = Element.prototype;
+    Element.prototype.animate = function start(this: Element, ...given: Parameters<typeof animate>) {
+      kept.animated += 1;
+      const before = left.get(this);
+      left.delete(this);
+      const [first] = given[0] as Keyframe[];
+      if (before !== undefined) kept.changes.push([this.getAttribute("class") ?? "", before, String(first?.["transform"])]);
+      return animate.apply(this, given);
+    };
+  });
+  show({ [maple]: turn("thinking") });
+  await team.open();
+  await expect(inRow(page, "maple")).toHaveClass(/is-thinks/);
+  await expect(inRow(page, "maple").locator("canvas")).toHaveCount(2);
+  await page.waitForTimeout(500);
+  const animated = () => page.evaluate(() => (window as unknown as { animated: number }).animated);
+  const before = await animated();
+  const places = new Set<string>();
+  await expect.poll(async () => places.add(await eyes(inRow(page, "maple"))).size).toBeGreaterThan(3);
+  expect(await animated()).toBe(before);
+  for (const [doing, face] of [["command", "works"], ["thinking", "thinks"], ["command", "works"]] as const) {
+    show({ [maple]: turn(doing) });
+    await expect(inRow(page, "maple")).toHaveClass(new RegExp(`is-${face}`));
+    await page.waitForTimeout(130);
+  }
+  show({ [maple]: turn("thinking") });
+  show({ [maple]: {} });
+  await expect(inRow(page, "maple")).toHaveClass(/is-stopped/);
+  const jumps = await page.evaluate(() =>
+    (window as unknown as { changes: [string, string, string][] }).changes.flatMap(([part, from, to]) => {
+      const [one, other] = [from, to].map((text) => new DOMMatrixReadOnly(text));
+      const apart = (["a", "b", "c", "d", "e", "f"] as const).map((name) => Math.abs((one?.[name] ?? 0) - (other?.[name] ?? 0)));
+      // The lids are closed only while they blink.
+      return part !== "eyes" && Math.max(...apart) > 0.01 ? [`${part}: ${from} then ${to}`] : [];
+    }));
+  expect(jumps).toEqual([]);
+  expect(await page.evaluate(() => (window as unknown as { changes: unknown[] }).changes.length)).toBeGreaterThan(5);
+  await page.waitForTimeout(700);
+  expect(await inRow(page, "maple").evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
+  expect(await eyes(inRow(page, "maple"))).toBe("none");
+});
+
 test("a bot hops once when its answer arrives, not when the page opens on one, and a change in the middle leaves it straight", async ({ page, team }) => {
   const { maple, pebble } = await twoBots(team);
   const show = await withStates(page);
@@ -182,7 +239,7 @@ test("a bot hops once when its answer arrives, not when the page opens on one, a
     const counted = window as unknown as { hops: number };
     counted.hops = 0;
     Element.prototype.animate = function animate(this: Element, ...given: Parameters<typeof own>) {
-      if (this.classList.contains("figure") && !this.closest("form, .conversation")) counted.hops += 1;
+      if (JSON.stringify(given[0]).includes("scale\":") && !this.closest("form, .conversation")) counted.hops += 1;
       return own.apply(this, given);
     };
   });

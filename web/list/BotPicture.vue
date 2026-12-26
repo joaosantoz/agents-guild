@@ -4,7 +4,8 @@ import type { Look } from "../bots/choice.ts";
 import { cssColorOf } from "../bots/colors.ts";
 import { drawings } from "../bots/drawings.ts";
 import { useLook } from "../bots/looks.ts";
-import { type Face, type Pose, stillPose } from "../bots/motion.ts";
+import { blinkOver, type Drawn, drawPlace, glideEasing, glideForEver, glideOver, type Place } from "../bots/loop.ts";
+import { type Course, type Face, type Pose, stillPose } from "../bots/motion.ts";
 import { type Painted, takePicture } from "../bots/pictures.ts";
 import { follow, isPageStill, theme, watchSeen } from "../bots/stage.ts";
 import Icon from "../Icon.vue";
@@ -25,6 +26,7 @@ const root = useTemplateRef("root");
 const figure = useTemplateRef("figure");
 const body = useTemplateRef("body");
 const hat = useTemplateRef("hat");
+const gaze = useTemplateRef("gaze");
 const eyes = useTemplateRef("eyes");
 const isSeen = ref(false);
 const painted = shallowRef<Painted | null>(null);
@@ -73,23 +75,75 @@ watch([painted, body, hat, () => size], () => {
   draw(hat.value, painted.value.hat);
 }, { flush: "post" });
 
-// The movement never paints: it moves the parts that are ready.
-function take({ x, y, blinks }: Pose): void {
+// The movement never paints: it moves the parts that are ready. The browser gets the whole sequence once, and draws it without the page.
+let running: readonly Animation[] = [];
+
+const partsNow = () => {
   const [across, down] = drawing.value.look;
   const unit = size / 64;
-  if (eyes.value) eyes.value.style.transform = x || y ? `translate(${(x * across * unit).toFixed(2)}px, ${(y * down * unit).toFixed(2)}px)` : "";
-  if (hat.value) hat.value.style.transform = face === "thinks" ? `translateY(${(-1.5 * unit).toFixed(2)}px) rotate(${(x * 1.3).toFixed(2)}deg)` : "";
-  if (figure.value) figure.value.style.transform = face === "works" ? `rotate(${(x * 0.25).toFixed(2)}deg)` : "";
-  if (!blinks) return;
-  for (const lid of eyes.value?.querySelectorAll(".lid") ?? []) lid.animate([{ transform: "scaleY(1)" }, { transform: "scaleY(0.1)", offset: 0.4 }, { transform: "scaleY(1)" }], { duration: 270, easing: "ease-out" });
+  const [thinks, works] = [face === "thinks", face === "works"];
+  return [
+    { element: gaze.value, milliseconds: works ? 280 : 400, isInTurn: true, placeAt: ({ x, y }: Pose): Place => [x * across * unit, y * down * unit, 0] },
+    { element: hat.value, milliseconds: 500, isInTurn: thinks, placeAt: ({ x }: Pose): Place => (thinks ? [0, -1.5 * unit, x * 1.3] : [0, 0, 0]) },
+    { element: figure.value, milliseconds: 600, isInTurn: works, placeAt: ({ x }: Pose): Place => (works ? [0, 0, x * 0.25] : [0, 0, 0]) },
+  ];
+};
+
+const transformOf = (element: Element | null): string => (element ? getComputedStyle(element).transform : "none");
+function placeOf(transform: string): Place {
+  const { a, b, e, f } = new DOMMatrixReadOnly(transform);
+  return [e, f, (Math.atan2(b, a) * 180) / Math.PI];
 }
+
+function play(element: Element, start: Drawn, turn: Drawn, now: number): readonly Animation[] {
+  const [first, always] = [element.animate(start.keyframes, start.milliseconds), element.animate(turn.keyframes, { duration: turn.milliseconds, iterations: Infinity })];
+  first.startTime = now;
+  always.startTime = now + start.milliseconds;
+  return [first, always];
+}
+const settle = (element: Element, from: string, milliseconds: number): readonly Animation[] => (new DOMMatrixReadOnly(from).isIdentity ? [] : [element.animate([{ transform: from }, { transform: "none" }], { duration: milliseconds, easing: glideEasing })]);
+
+function blinkFrom(lids: string, course: Course | null, now: number): readonly Animation[] {
+  if (!eyes.value) return [];
+  return course ? play(eyes.value, blinkOver(course.start), blinkOver(course.turn), now) : settle(eyes.value, lids, 160);
+}
+
+// What moves goes on from where it is, also in the middle of another movement.
+function move(course: Course | null, now = 0): void {
+  const parts = partsNow().map((part) => ({ ...part, from: transformOf(part.element) }));
+  const lids = transformOf(eyes.value);
+  stop();
+  running = [
+    ...parts.flatMap(({ element, milliseconds, isInTurn, placeAt, from }) => {
+      if (!element) return [];
+      return course && isInTurn ? play(element, glideOver(course.start, placeOf(from), milliseconds, placeAt), glideForEver(course.turn, milliseconds, placeAt), now) : settle(element, from, milliseconds);
+    }),
+    ...blinkFrom(lids, course, now),
+  ];
+}
+
+function stop(): void {
+  running.forEach((animation) => animation.cancel());
+  running = [];
+  for (const { element } of partsNow()) element?.style.removeProperty("transform");
+}
+
+function stand(): void {
+  stop();
+  const pose = stillPose(face);
+  for (const { element, placeAt } of partsNow()) {
+    const place = placeAt(pose);
+    if (element && place.some(Boolean)) element.style.transform = drawPlace(place);
+  }
+}
+
 const jump = () => void hat.value?.animate([{ translate: "0 0" }, { translate: "0 -4px" }, { translate: "0 0" }], { duration: jumpMilliseconds, easing: "ease-out" });
-const hop = () => void figure.value?.animate([{ transform: "translateY(0) scaleY(1)" }, { transform: "translateY(1px) scaleY(0.94)", offset: 0.25 }, { transform: "translateY(-5px) scaleY(1.02)", offset: 0.55 }, { transform: "translateY(0) scaleY(1)" }], { duration: hopMilliseconds, easing: "ease-out" });
+const hop = () => void figure.value?.animate([{ translate: "0 0", scale: "1 1" }, { translate: "0 1px", scale: "1 0.94", offset: 0.25 }, { translate: "0 -5px", scale: "1 1.02", offset: 0.55 }, { translate: "0 0", scale: "1 1" }], { duration: hopMilliseconds, easing: "ease-out" });
 
 watch(() => [bot, face, isMoving.value, drawing.value, size, hat.value] as const, (_, __, onCleanup) => {
   if (!isLive) return;
-  if (isMoving.value) onCleanup(follow(bot, face, { pose: take, jump }));
-  else take(stillPose(face));
+  if (isMoving.value) onCleanup(follow(bot, face, { take: move, rest: () => move(null), jump }));
+  else stand();
 }, { immediate: true, flush: "post" });
 // The picture above the conversation passes from one bot to another. Only an answer of the same bot makes it hop.
 watch(() => [bot, face] as const, ([next, nextFace], [before, faceBefore]) => {
@@ -109,7 +163,7 @@ const middle = computed(() => {
     <svg v-if="!painted" class="plain" viewBox="0 0 64 64"><circle cx="32" cy="36" r="22" /><template v-if="hasFailed"><ellipse cx="24" cy="36" rx="3.6" ry="5" /><ellipse cx="40" cy="36" rx="3.6" ry="5" /></template></svg>
     <span v-else ref="figure" class="figure">
       <canvas ref="body" />
-      <svg ref="eyes" class="eyes" viewBox="0 0 64 64" :style="{ '--eyes-x': `${(middle.x / 64) * 100}%`, '--eyes-y': `${(middle.y / 64) * 100}%` }">
+      <span ref="gaze" class="gaze"><svg ref="eyes" class="eyes" viewBox="0 0 64 64" :style="{ '--eyes-x': `${(middle.x / 64) * 100}%`, '--eyes-y': `${(middle.y / 64) * 100}%` }">
         <radialGradient :id="gradient" cx=".4" cy=".3" r=".8"><stop offset="0" stop-color="#34343a" /><stop offset=".6" stop-color="#0e0e10" /><stop offset="1" /></radialGradient>
         <template v-if="face === 'problem' || face === 'off'"><path v-for="x in middle.at" :key="x" :d="`M${x - middle.reach} ${middle.y}h${2 * middle.reach}`" /></template>
         <template v-else-if="face === 'done'"><path v-for="x in middle.at" :key="x" :d="`M${x - middle.reach} ${middle.y + middle.reach * 0.5}q${middle.reach} ${-middle.reach * 1.7} ${2 * middle.reach} 0`" /></template>
@@ -117,7 +171,7 @@ const middle = computed(() => {
           <ellipse :cx="x" :cy="middle.y" :rx="middle.radius" :ry="middle.radius * 1.35" :fill="`url(#${gradient})`" />
           <ellipse class="shine" :cx="x - middle.radius * 0.32" :cy="middle.y - middle.radius * 0.62" :rx="middle.radius * 0.27" :ry="middle.radius * 0.34" />
         </g>
-      </svg>
+      </svg></span>
       <canvas ref="hat" class="hat" />
     </span>
     <span v-if="mark" class="mark" :class="mark"><Icon v-if="mark === 'new'" name="check" /><template v-else>{{ mark === "asks" ? "?" : "!" }}</template></span>
