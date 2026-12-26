@@ -84,13 +84,14 @@ test("a removal that had begun in the copy waits until the user closes the old t
   assert.deepEqual(rows("select removed_ms is not null from bot where id = 2"), [[1]]);
 });
 
+const removing = async (remove: () => Promise<unknown>) => {
+  const route = teamRoutes({ remove } as never, {} as never).find(({ pattern }) => pattern === "/api/team/bots/:id/remove") ?? assert.fail();
+  const { status, body } = await route.answer({ parameters: { id: "3" }, body: {} } as never);
+  const { error } = body as { readonly error?: { readonly code: string; readonly address?: string } };
+  return [status, error?.code, error?.address];
+};
+
 test("the page is told which terminal to close, or that the terminals didn't answer", async () => {
-  const removing = async (remove: () => Promise<unknown>) => {
-    const route = teamRoutes({ remove } as never, {} as never).find(({ pattern }) => pattern === "/api/team/bots/:id/remove") ?? assert.fail();
-    const { status, body } = await route.answer({ parameters: { id: "3" }, body: {} } as never);
-    const { error } = body as { readonly error?: { readonly code: string; readonly address?: string } };
-    return [status, error?.code, error?.address];
-  };
   assert.deepEqual(await removing(async () => ({ kind: "oldTerminal", address: "t1" })), [409, "old_terminal", "t1"]);
   assert.deepEqual((await removing(() => Promise.reject(new Error("SECRET")))).slice(0, 2), [503, "terminals_unavailable"]);
   assert.equal((await removing(async () => "removed"))[0], 202);
