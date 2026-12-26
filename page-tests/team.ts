@@ -84,6 +84,7 @@ export function teamOf(page: Page, folder: string, url: string) {
   };
   return {
     folder,
+    url,
     open: (tab = page) => tab.goto(url),
     project: async (name: string, cardPrefix: string): Promise<number> => (await post("team/projects", { name, cardPrefix })).id,
     bot: async (project: number, name: string): Promise<number> => {

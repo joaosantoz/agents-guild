@@ -6000,6 +6000,95 @@ button.cap {
   color: var(--text);
 }
 
+/* The field for the new address, when the server refuses this one. */
+.pasteAddress {
+  box-sizing: border-box;
+  container: paste-address / inline-size;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.pasteAddress.first {
+  width: min(440px, 100% - 40px);
+  max-width: none;
+}
+
+.pasteAddress.notice {
+  flex: none;
+  width: min(680px, 100% - 40px);
+  margin: 64px auto 0;
+}
+
+.pasteAddress .title {
+  white-space: normal;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.pasteAddress.notice > .about {
+  color: var(--quiet);
+}
+
+.pasteAddress form {
+  margin-top: 12px;
+  color: var(--text);
+  text-align: left;
+}
+
+.pasteAddress form > div {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.pasteAddress input {
+  flex: 1;
+  min-width: 0;
+}
+
+.pasteAddress.notice input {
+  background: var(--page);
+}
+
+/* The two texts are in the same place, so the button keeps its width. */
+.pasteAddress button {
+  display: grid;
+  flex: none;
+  align-items: center;
+  margin: 0;
+  justify-items: center;
+}
+
+.pasteAddress button > span {
+  grid-area: 1 / 1;
+}
+
+.pasteAddress .unseen {
+  visibility: hidden;
+}
+
+.pasteAddress > .problem {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+}
+
+@container paste-address (max-width: 359px) {
+  .pasteAddress form > div {
+    flex-direction: column;
+  }
+}
+
+/* The box has the space below the name of the page. */
+.hasPasteAddress :is(.page, .entries) {
+  padding-top: 16px;
+}
+
+.hasPasteAddress .entries {
+  mask: none;
+}
+
 .olds {
   align-self: center;
   width: min(560px, 100%);

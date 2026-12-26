@@ -76,9 +76,7 @@ test("each problem has its notice, and a server that is gone hides the older one
   assert.match(noticesOf("connected", failing).join("\n"), /^hc isn't.*\nRun: coder login$/);
   assert.match(noticesOf("reconnecting", failing).join("\n"), /^The server.*The page shows the last known state\.$/);
   assert.match(noticesOf("reconnecting", null).join("\n"), /^The server.*Reconnecting\.$/);
-  assert.deepEqual(noticesOf("refused", null), ["This address isn't valid. Open the one that the server showed when it started."]);
-  assert.match(noticesOf("refused", failing).join("\n"), /^The server restarted.*in its terminal\. The page shows the last known state\.$/);
-  assert.match(noticesOf("refused", failing, true).join("\n"), /in its terminal\. What you were writing comes back there\. The page/);
+  assert.deepEqual([noticesOf("refused", null), noticesOf("refused", failing)], [[], []]);
 });
 
 test("the notice of the browser is only for a hidden page that worked before, when the user allowed it", () => {

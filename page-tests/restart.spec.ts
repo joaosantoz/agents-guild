@@ -38,7 +38,7 @@ test("the text of a card and its comment come back after a restart", async ({ pa
   await card(page).getByLabel("Comment", { exact: true }).fill("Which blue?");
   await page.waitForTimeout(1000);
   const next = await own.restart();
-  await expect(page.getByText(/isn't valid|server restarted/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "The server restarted. Paste the new address" })).toBeVisible();
   await next.open();
   await openCard(page);
   await expect.soft(card(page).getByLabel("Details")).toHaveValue("In two coats");
@@ -343,10 +343,10 @@ test("a hidden page that the server refuses says so in its title, and with one n
   await page.getByLabel("New note").fill("The blue is number 12");
   await page.evaluate(() => Object.assign(window, { isAway: true }));
   const next = await own.restart();
-  await expect(page).toHaveTitle("Open the new address · agents-guild");
-  await expect(page.getByText("The server restarted, so this page stopped. Open the new address, which the server shows in its terminal. What you were writing comes back there.")).toBeVisible();
+  await expect(page).toHaveTitle("Paste the address · agents-guild");
+  await expect(page.getByText("What you were writing comes back. The page shows the last known state.")).toBeVisible();
   await page.waitForTimeout(1500);
-  expect(await page.evaluate(() => (window as unknown as { told: string[] }).told)).toEqual(["agents-guild restarted: This page stopped. Open the new address, which the server shows in its terminal."]);
+  expect(await page.evaluate(() => (window as unknown as { told: string[] }).told)).toEqual(["agents-guild restarted: This page stopped. Paste the new address, which the server shows in its terminal."]);
   await next.open();
   await expect(page.getByRole("navigation", { name: "Conversations" })).toBeVisible();
   await expect(page).toHaveTitle("agents-guild");
@@ -356,6 +356,108 @@ test("a wrong address has the same title, and sends no notice", async ({ page, o
   await own.team.open();
   await page.goto("about:blank");
   await page.goto(`${own.origin}/#token=wrong`);
-  await expect(page).toHaveTitle("Open the new address · agents-guild");
-  await expect(page.getByText("This address isn't valid.")).toBeVisible();
+  await expect(page).toHaveTitle("Paste the address · agents-guild");
+  await expect(page.getByRole("heading", { name: "This address is wrong or old. Paste the new one" })).toBeVisible();
+});
+
+// The same as a paste of the user, without the clipboard of the computer.
+const paste = (page: Page, text: string) =>
+  page.getByLabel("Address", { exact: true }).evaluate((field, pasted) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", pasted);
+    const event = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
+    if (field.dispatchEvent(event) && field instanceof HTMLInputElement) {
+      field.value += pasted;
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  }, text);
+
+const tokenOf = (url: string) => new URL(url).hash.slice("#token=".length);
+// Every place of the page that can keep a text.
+const placesWith = (page: Page, token: string) =>
+  page.evaluate((wanted) => [
+    ...Object.entries({ ...localStorage }).filter(([, text]) => text.includes(wanted)).map(([key]) => `local ${key}`),
+    ...Object.entries({ ...sessionStorage }).filter(([, text]) => text.includes(wanted)).map(([key]) => `session ${key}`),
+    ...(location.href.includes(wanted) ? ["address"] : []),
+    ...(JSON.stringify(history.state ?? null).includes(wanted) ? ["history"] : []),
+    ...([...document.querySelectorAll("input, textarea")].some((field) => (field as HTMLInputElement).value.includes(wanted)) || document.documentElement.outerHTML.includes(wanted) ? ["page"] : []),
+  ], token);
+
+test("a page without a token says what is wrong with each text, and opens with the address pasted", async ({ page, own }) => {
+  await page.setViewportSize({ width: 420, height: 700 });
+  const said: string[] = [];
+  const asked: string[] = [];
+  page.on("console", (message) => said.push(message.text()));
+  page.on("request", (request) => asked.push(request.url()));
+  await page.goto(own.origin);
+  const field = page.getByLabel("Address", { exact: true });
+  await expect(page.getByRole("heading", { name: "Paste the address of agents-guild" })).toBeVisible();
+  await expect(page).toHaveTitle("Paste the address · agents-guild");
+  await expect(field).toBeFocused();
+  const problem = page.getByRole("alert");
+  await page.keyboard.press("Enter");
+  await expect(problem).toContainText("Paste the address first.");
+  await field.pressSequentially("hello");
+  await expect(problem).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(problem).toContainText("This isn't an address of agents-guild.");
+  await expect(field).toHaveValue("");
+  const token = tokenOf(own.team.url);
+  const wrong = "x".repeat(43);
+  for (const [text, answer] of [[`https://example.com/#token=${token}`, "This is the address of another page."], [`${own.origin}/`, "This address has no token at its end."], [wrong, "This address is from before the last restart, or is wrong."]] as const) {
+    await paste(page, text);
+    await expect(problem).toContainText(answer);
+    await expect(field).toHaveValue("");
+    await expect(field).toBeFocused();
+  }
+  expect(await placesWith(page, token)).toEqual([]);
+  expect(await placesWith(page, wrong)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  const steps = await page.evaluate(() => history.length);
+  await paste(page, own.team.url);
+  await expect(field).toHaveCount(0);
+  await expect(page).toHaveTitle("agents-guild");
+  expect(await placesWith(page, token)).toEqual(["session agents-guild.token"]);
+  expect(await page.evaluate(() => history.length)).toBe(steps);
+  expect([...said, ...asked].filter((text) => text.includes(token) || !text.startsWith(own.origin) && text.includes("example.com"))).toEqual([]);
+});
+
+test("after a restart the page stays readable, a wrong address loses nothing, and the new one brings back what was written", async ({ page, own }) => {
+  await own.team.project("Orchard", "ORC");
+  await own.team.open();
+  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  const note = page.getByLabel("New note");
+  await note.fill("The blue is number 12");
+  const old = own.team.url;
+  const next = await own.restart();
+  const box = page.getByRole("region", { name: "The server restarted. Paste the new address" });
+  await expect(box).toContainText("What you were writing comes back. The page shows the last known state.");
+  await expect(note).toBeFocused();
+  await paste(page, old);
+  await expect(box.getByRole("alert")).toContainText("This address is from before the last restart, or is wrong.");
+  await expect(note).toHaveValue("The blue is number 12");
+  const [over, below] = [await box.boundingBox(), await note.boundingBox()];
+  expect((over?.y ?? 0) + (over?.height ?? 0)).toBeLessThanOrEqual(below?.y ?? 0);
+  // The answer about the token is held, so the field is seen while it waits.
+  const held = Promise.withResolvers<void>();
+  await page.route("**/api/session", async (route) => {
+    await held.promise;
+    await route.continue();
+  });
+  await paste(page, `Open ${next.url}`);
+  await expect(box.getByRole("button", { name: "Opening…" })).toHaveAttribute("aria-disabled", "true");
+  await expect(box.getByLabel("Address", { exact: true })).toHaveValue("");
+  await expect(box.getByLabel("Address", { exact: true })).not.toBeEditable();
+  held.resolve();
+  await expect(box).toHaveCount(0);
+  await expect(note).toHaveValue("The blue is number 12");
+  expect(await placesWith(page, tokenOf(next.url))).toEqual(["session agents-guild.token"]);
+});
+
+test("a server that doesn't answer says so, and the field stays ready", async ({ page, own }) => {
+  await page.goto(own.origin);
+  await page.route("**/api/session", (route) => route.abort());
+  await paste(page, own.team.url);
+  await expect(page.getByRole("alert")).toContainText("The server isn't answering.");
+  await expect(page.getByLabel("Address", { exact: true })).toBeEditable();
 });
