@@ -1982,7 +1982,7 @@ A note is one line of up to 300 characters that every bot of a project can read,
 - **The text of a bot never passes for one of the author.** When the last edit isn't of the author, the list and the part that the bots receive say who made it.
 - **A removed note stays in the database, and a bot can bring it back.** Without the permission, this holds only for its own note that it removed itself. `guild note list --removed` shows the last 50 that bots removed.
 - **An edited note has the limits of a new one.** A note doesn't come back if another active one has its text, or if its author already has 50.
-- **What the user removed doesn't come back.** No bot of the project can add the same text again, bring the note back or give this text to another note. The user can add it. This also holds when the user removes a note that a bot had just removed.
+- **What the user removed doesn't come back.** No bot of the project can add the same text again, bring the note back or give this text to another note. The user can add it, or bring the note back on the page. After that, a bot can write the text again until the user removes it once more. The rule also holds when the user removes a note that a bot had just removed.
 - **Two notes with the same text can't be active.** The command answers with the number of the one that exists, so it is safe to repeat after a lost answer.
 - Two texts are the same when they differ only in spaces, capital letters, invisible characters or the way that Unicode writes a letter.
 - **A bot has at most 50 active notes.** Over that, the command says how many it has and how to remove one. The project has no limit, because a bot in a loop would then stop the others.
@@ -2090,6 +2090,7 @@ A session that was open before the server had this column takes the first digest
 The page has routes of its own under `/api/notes`, and the server takes every request to them as the user's. Only through them can somebody make a decision or remove one. They follow the same rules for the text as the command.
 
 - **A decision is always a note of the user.** `POST /api/notes/PROJECT/NOTE/decide` removes the note and saves its text again as a decision of the user, in one transaction. The old note stays in the database with its author. The request has the text that the page showed. If a bot edited the note meanwhile, the answer is `note_changed` and nothing is saved. A new decision with the text of a note that exists does the same.
+- **The user brings back any removed note,** also a decision, with `POST /api/notes/PROJECT/NOTE/restore`. The limit of notes of its author doesn't count. The answer is `restored`, also when the note was already active. If another active note has the same text, nothing changes, and the answer is `alreadyThere` with its number.
 - **Every request can be repeated after a lost answer.** To save an equal text answers with the note that exists. To remove a note that the user already removed, or to decide one that is already a decision, changes nothing.
 - `GET /api/notes/PROJECT` gives 50 notes in the order of the command and how many are left. `after` gives the ones that come next. A note has `editedBy` when its last edit isn't of its author.
 - `GET /api/notes/PROJECT/changes` gives the last 50 rows of `note_change`, the newest first, and how many are left. `before` gives the ones that come next.
