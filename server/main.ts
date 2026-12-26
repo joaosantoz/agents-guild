@@ -419,6 +419,8 @@ function workOf({ board }: OpenTeam, { live, queue, limitQuestions, wake }: Runn
 }
 
 async function start(path: string, development: Development | null): Promise<void> {
+  // The program that reads the log can end first. What is lost is a line of the log, so only these two streams ignore their errors.
+  [process.stdout, process.stderr].forEach((stream) => stream.on("error", () => undefined));
   const read = await configurationAt(path);
   const { configuration } = read;
   if (read.warning && !development) console.error(read.warning);
