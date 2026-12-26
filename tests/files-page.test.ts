@@ -4,7 +4,7 @@ import type { FileRefusal } from "../contract/files.ts";
 import { createFiles } from "../web/files/opening.ts";
 import { fileReader, type Read } from "../web/files/requests.ts";
 import { heightsOf, rowsOf } from "../web/files/rows.ts";
-import { missingLineText, partsOfPath, refusedBy } from "../web/files/texts.ts";
+import { canBeInFolder, missingLineText, otherFolderOf, partsOfPath, refusedBy } from "../web/files/texts.ts";
 import { createLastChoice } from "../web/last-choice.ts";
 import { shownFileLine } from "../web/permissions/command-text.ts";
 
@@ -27,11 +27,12 @@ function page() {
       return () => void timers.delete(work);
     },
     now: () => 7,
+    folderOf: (bot) => (bot === maple.id ? "/bots/maple" : null),
     box: (value) => ({ value }),
     choices,
   });
-  const open = (path: string, line: number | null = null) => {
-    const asked = { bot: maple, file: { path, line }, anchor: path, among: ["a.png", "b.png", "c.png"].map((one) => ({ path: one, line: null })) };
+  const open = (path: string, line: number | null = null, named: readonly string[] = ["a.png", "b.png", "c.png"]) => {
+    const asked = { bot: maple, file: { path, line }, anchor: path, among: named.map((one) => ({ path: one, line: null })) };
     void files.open(asked);
     return asked;
   };
@@ -43,17 +44,19 @@ const shownText = (files: ReturnType<typeof page>["files"]) => files.text.value?
 
 const pictureOf = (files: ReturnType<typeof page>["files"]) => files.picture.value;
 
-const text = (written: string): Read => ({ kind: "text", text: written });
+const own = { path: "/bots/maple/a.md", bot: 1 };
+const pebbles = { path: "/bots/pebble/a.md", bot: 2 };
+const text = (written: string, place = own): Read => ({ kind: "text", text: written, place });
 const refused = { kind: "refused", message: "No.", canTryAgain: true } as const;
 
 test("a text opens beside the conversation, and a picture and a refusal have their own place", async () => {
   const { files, asks, open } = page();
   const asked = open("a.md", 6);
   await asks[0]?.answer(text("one"));
-  assert.deepEqual(files.text.value, { id: 1, asked, text: "one", readAtMilliseconds: 7, isReading: false, problem: null });
+  assert.deepEqual(files.text.value, { id: 1, asked, text: "one", place: own, readAtMilliseconds: 7, isReading: false, problem: null });
   assert.equal(asks[0]?.path, "a.md");
   open("b.png");
-  await asks[1]?.answer({ kind: "picture", blob: new Blob([]), width: 3, height: 2 });
+  await asks[1]?.answer({ kind: "picture", blob: new Blob([]), width: 3, height: 2, place: own });
   assert.deepEqual([files.picture.value?.shown?.width, files.picture.value?.shown?.height, files.text.value?.text], [3, 2, "one"]);
   const missing = open("c.md");
   await asks[2]?.answer(refused);
@@ -99,7 +102,7 @@ test("a late answer opens nothing after another file, another conversation, Esc 
   assert.equal(files.text.value?.text, "opened");
 });
 
-const drawnAs = (width: number): Read => ({ kind: "picture", blob: new Blob([]), width, height: 1 });
+const drawnAs = (width: number, place = own): Read => ({ kind: "picture", blob: new Blob([]), width, height: 1, place });
 
 test("the large picture goes to the others of its message, stops at the ends, and throws away a late one", async () => {
   const { files, asks, open } = page();
@@ -161,6 +164,49 @@ test("a file read again keeps its text when it is refused, and an answer after i
   assert.equal(shownText(files), "other");
 });
 
+test("the large picture goes only to the ones in the folder of its bot, and one of another folder is alone", async () => {
+  const { files, asks, open } = page();
+  const named = ["/bots/pebble/x.png", "a.png", "../pebble/y.png", "/bots/maple/b.png", "/bots/maple-2/z.png", "~/w.png"];
+  open("a.png", null, named);
+  await asks[0]?.answer(drawnAs(1));
+  assert.deepEqual(files.picture.value?.among.map(({ path }) => path), ["a.png", "/bots/maple/b.png"]);
+  void files.turn(-1);
+  assert.equal(asks.length, 1);
+  void files.turn(1);
+  assert.equal(asks[1]?.path, "/bots/maple/b.png");
+  open("/bots/pebble/x.png", null, named);
+  await asks[2]?.answer(drawnAs(1, pebbles));
+  assert.deepEqual(files.picture.value?.among, []);
+  for (const step of [1, -1] as const) void files.turn(step);
+  assert.equal(asks.length, 3);
+  // A picture that isn't in the list, because the page doesn't know the folder of its bot anymore, goes to no other.
+  open("/old/maple/x.png", null, ["/old/maple/x.png", "a.png"]);
+  await asks[3]?.answer(drawnAs(1));
+  void files.turn(1);
+  assert.equal(asks.length, 4);
+});
+
+test("a file read again can be in another folder, and a refusal keeps the place of the text on the screen", async () => {
+  const { files, asks, open } = page();
+  open("/bots/shared/a.md");
+  await asks[0]?.answer(text("one"));
+  void files.readAgain();
+  await asks[1]?.answer(text("two", pebbles));
+  assert.deepEqual(files.text.value?.place, pebbles);
+  void files.readAgain();
+  await asks[2]?.answer(refused);
+  assert.deepEqual([files.text.value?.text, files.text.value?.place], ["two", pebbles]);
+});
+
+test("the page says whose folder a file is in only when it is another one", () => {
+  const bots = [maple, { id: 2, name: "pebble" }];
+  assert.equal(otherFolderOf(own, 1, bots), null);
+  assert.deepEqual(otherFolderOf(pebbles, 1, bots), { ...pebbles, owner: "From the folder of pebble" });
+  assert.deepEqual(otherFolderOf({ path: "/shared/a.md", bot: null }, 1, bots), { path: "/shared/a.md", bot: null, owner: "From a folder in your configuration" });
+  assert.deepEqual(otherFolderOf(pebbles, 1, [maple]), { ...pebbles, owner: null });
+  assert.deepEqual(["/a/b.png", "b.png"].map((path) => canBeInFolder(path, null)), [false, true]);
+});
+
 const answered = async (response: () => Response | Promise<Response>, path = "a b/ü.md") => {
   const asked: string[] = [];
   const read = await fileReader(async (address) => (asked.push(address), response()))(maple, path);
@@ -169,24 +215,41 @@ const answered = async (response: () => Response | Promise<Response>, path = "a 
 
 test("the page asks for the bot and the path, and the type of the server decides what is shown", async () => {
   const html = await answered(() => new Response("<script>", { headers: { "Content-Type": "text/plain; charset=utf-8" } }));
-  assert.deepEqual(html, { read: { kind: "text", text: "<script>" }, asked: ["/api/team/bots/1/file?path=a%20b%2F%C3%BC.md"] });
+  assert.deepEqual(html, { read: { kind: "text", text: "<script>", place: { path: "a b/ü.md", bot: 1 } }, asked: ["/api/team/bots/1/file?path=a%20b%2F%C3%BC.md&folders=all"] });
   const size = { "Picture-Width": "3", "Picture-Height": "2" };
   const picture = await answered(() => new Response("bytes", { headers: { "Content-Type": "image/png", ...size } }), "a.md");
   assert.ok(picture.read.kind === "picture");
   assert.deepEqual([picture.read.blob.type, picture.read.blob.size, picture.read.width, picture.read.height], ["image/png", 5, 3, 2]);
   for (const some of [{}, { "Picture-Width": "3" }, { "Picture-Height": "2" }]) assert.equal((await answered(() => new Response("bytes", { headers: new Headers({ "Content-Type": "image/png", ...some }) }))).read.kind, "refused");
+  const placeOf = async (headers: Readonly<Record<string, string>>) => {
+    const { read } = await answered(() => new Response("bytes", { headers: { "Content-Type": "image/png", ...size, ...headers } }));
+    return read.kind === "picture" && read.place;
+  };
+  assert.deepEqual(await placeOf({ "File-Path": "%2Fbots%2Fcaf%C3%A9%2Fa.png", "File-Bot": "2" }), { path: "/bots/café/a.png", bot: 2 });
+  assert.deepEqual(await placeOf({ "File-Path": "%2Fshared%2Fa.png" }), { path: "/shared/a.png", bot: null });
   // A type that the server never sends isn't a picture.
   assert.equal((await answered(() => new Response("<svg>", { headers: { "Content-Type": "image/svg+xml", ...size } }))).read.kind, "text");
 });
 
-const refuse = async (code: string) => (await answered(() => Response.json({ error: { code, message: "from the server" } }, { status: 403 }))).read;
+const refuse = async (code: string, path = "docs/a.md") => (await answered(() => Response.json({ error: { code, message: "from the server" } }, { status: 403 }), path)).read;
 
 test("each refusal has its own sentence with the name of the bot, and no answer is no connection", async () => {
-  assert.deepEqual(await refuse("file_not_in_folder"), { kind: "refused", message: "This file isn't in the folder of maple, so it can't be opened here.", canTryAgain: false });
+  const said = async (code: FileRefusal, path: string) => {
+    const read = await refuse(code, path);
+    return read.kind === "refused" && read.message;
+  };
+  const outside = "This file isn't in the folder of a bot of this project, or in a folder of your configuration.";
+  assert.deepEqual([await said("file_not_in_folders", "/etc/a.md"), await said("file_not_in_folder", "/bots/pebble/link.md")], [outside, outside]);
+  for (const path of ["../pebble/a.md", "docs/../a.md"]) assert.equal(await said("file_not_in_folder", path), "A path with .. isn't opened here.");
+  assert.equal(await said("file_not_found", "docs/a..b.md"), "The folder of maple has no file with this name.");
+  assert.equal(await said("file_not_found", "/bots/pebble/a.md"), "There is no file at this path.");
+  assert.equal(await said("file_not_found", "~/a.md"), "A path that begins with ~ isn't opened here. It has to be the whole path.");
+  assert.equal(await said("folder_gone", "a.md"), "The folder of maple isn't there anymore.");
+  assert.equal(await said("folder_gone", "/bots/pebble/a.md"), "The folder of this file isn't there anymore.");
   assert.deepEqual(await refuse("files_busy"), { kind: "refused", message: "Other files are being opened now.", canTryAgain: true });
   for (const code of ["another", "constructor"]) assert.deepEqual(await refuse(code), { kind: "refused", message: "This file can't be read.", canTryAgain: false });
   for (const failed of [() => Promise.reject(new Error("offline")), () => new Response("not json", { status: 502 })]) assert.deepEqual((await answered(failed)).read, { kind: "refused", message: "No connection. The file can't be opened now.", canTryAgain: false });
-  const again = (["file_changed", "files_busy", "file_unreadable", "file_too_large"] satisfies readonly FileRefusal[]).map((code) => refusedBy(code, "maple").canTryAgain);
+  const again = (["file_changed", "files_busy", "file_unreadable", "file_too_large"] satisfies readonly FileRefusal[]).map((code) => refusedBy(code, "maple", "a.md").canTryAgain);
   assert.deepEqual(again, [true, true, false, false]);
 });
 
