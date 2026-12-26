@@ -128,14 +128,21 @@ test("a note that became a decision says its new number, without Bring back, unt
 });
 
 test("the text of a lost answer leaves when the note is back", async ({ page, team }) => {
-  const { notes, lines, save, bringBack } = await openRemoved(page, team);
+  const { notes, lines, bringBack } = await openRemoved(page, team);
+  await expect(bringBack).toBeVisible();
+  // The note is back at once, so the changes are read only after the text was seen.
+  const { promise: seen, resolve: release } = Promise.withResolvers<void>();
+  await page.route("**/changes", async (route) => {
+    await seen;
+    await route.continue();
+  });
   await page.route("**/restore", async (route) => {
     await route.fetch();
     await route.abort();
   });
   await bringBack.click();
   await expect(lines.first().getByRole("alert")).toHaveText("The server didn't answer. It is safe to try again.");
-  await save("The site is blue");
+  release();
   await expect(lines).toHaveText([/^You brought back note 1/, /^You removed note 1/]);
   await expect(notes.getByRole("alert")).toHaveCount(0);
 });
