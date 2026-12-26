@@ -12,7 +12,8 @@ const onApple = isApple(navigator);
 const highlight = "opens-outside";
 const mostMovedInClick = 4;
 
-const isHeld = ({ metaKey, ctrlKey }: { readonly metaKey: boolean; readonly ctrlKey: boolean }): boolean => (onApple ? metaKey : ctrlKey);
+export const isHeldKey = (key: string): boolean => key === (onApple ? "Meta" : "Control");
+export const isHeld = ({ metaKey, ctrlKey }: { readonly metaKey: boolean; readonly ctrlKey: boolean }): boolean => (onApple ? metaKey : ctrlKey);
 
 // Safari has the older one of the two.
 function letterAt({ x, y }: Place): { readonly node: Text; readonly offset: number } | null {
@@ -141,7 +142,7 @@ export function useOutside(files: Files, nameOf: (bot: number) => string): void 
   }
 
   function press(event: KeyboardEvent): void {
-    if (event.key === (onApple ? "Meta" : "Control")) return mark(document.elementFromPoint(pointer.x, pointer.y));
+    if (isHeldKey(event.key)) return mark(document.elementFromPoint(pointer.x, pointer.y));
     const { activeElement } = document;
     if (event.key !== "Enter" || !isHeld(event) || !(activeElement instanceof HTMLElement) || !activeElement.matches("[data-files-of] .path[data-path]")) return;
     event.preventDefault();
