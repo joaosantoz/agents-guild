@@ -146,7 +146,7 @@ A bot that waits for something outside the app, such as a build, can ask to be c
 - They survive a restart of the app. If the computer sleeps or the app is closed at the hour, the reminder goes when they return, and says how late it is.
 - The message waits in the queue as any other, so a bot that is off receives it when you turn it on. Removing a bot cancels its reminders.
 
-Each reminder begins a turn, which uses tokens of your plan.
+Each reminder begins a turn, which uses tokens of your plan. In that turn, the names that the bot writes in a room call nobody, and you can make those calls in the page. It can still write to another bot with `guild message`.
 
 ## List of bots and rooms
 
