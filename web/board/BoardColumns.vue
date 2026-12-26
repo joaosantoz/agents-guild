@@ -82,10 +82,14 @@ async function showCard(number: number): Promise<void> {
 defineExpose({ showEpic, showCard });
 
 const cardOf = (number: number) => area.value?.querySelector<HTMLButtonElement>(`[data-card="${number}"]`);
-// WebKit forgets the margin of the scroll when it gives the focus, and the card would be under the name of its column.
+// WebKit doesn't use the margin of the scroll here, so the card could be under the name of its column.
 function focusCard(number: number): void {
-  cardOf(number)?.focus();
-  cardOf(number)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const card = cardOf(number);
+  card?.focus();
+  const name = card?.closest(".column")?.querySelector("h3");
+  if (!card || !name) return;
+  const covered = name.getBoundingClientRect().bottom - card.getBoundingClientRect().top;
+  if (covered > 0) card.closest(".page")?.scrollBy(0, -covered - 8);
 }
 const valueIn = (event: Event) => (event.target as HTMLInputElement | HTMLSelectElement).value;
 const idIn = (value: string) => (value === "any" || value === "none" ? value : Number(value));
