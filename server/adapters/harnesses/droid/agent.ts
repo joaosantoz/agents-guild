@@ -71,8 +71,10 @@ export function createDroidBot(command: readonly string[], modelOptions: (choice
     takesText,
     // Droid 1.41.0 reads a file without asking, also outside its folder and with every action on approval, so it gets no rule.
     readsImages: true,
+    // The sizes of the files are the largest that were tried, not limits that it gave.
     // Droid 1.41.0 hides the images from a custom model of the type "generic-chat-completion-api", unless its entry of "customModels" has "noImageSupport": false.
-    imageLimits: { types: ["image/png", "image/jpeg", "image/gif"], mostBytes: 5 * 1024 * 1024 },
+    imageLimits: { types: ["image/png", "image/jpeg", "image/gif"], mostBytes: 5 * 1024 * 1024, mostBytesOfFile: { "text/plain": 1024 * 1024, "application/pdf": 9 * 1024 * 1024 } },
+    readsFiles: true,
     looksBeforeEachMessage: true,
     // Droid makes the id. The app learns it from the mark of the first message.
     beginCommand: (_conversation, choice, text = null) => [...withText(text), ...(choice ? modelOptions(choice) : [])],

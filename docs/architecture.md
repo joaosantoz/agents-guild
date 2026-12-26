@@ -3612,11 +3612,15 @@ compare them
 </guild>
 ```
 
-**Only Claude Code receives files.** Its rule for the images already covers the folder. Claude Code 2.1.358 opened a `.md`, an `.html`, a `.sh` and a PDF there without asking, and refused the folder of another bot. It reads a text of more than 256 KB in parts. A whole PDF opened without another program, with 30 pages and with 8.6 MB. To read only some pages it needs `pdftoppm`, and without it the model gets an error that says what to install.
+**Claude Code and the shared harness receive files.** The rule of Claude Code for the images already covers the folder. Claude Code 2.1.358 opened a `.md`, an `.html`, a `.sh` and a PDF there without asking, and refused the folder of another bot. It reads a text of more than 256 KB in parts. A whole PDF opened without another program, with 30 pages and with 8.6 MB. To read only some pages it needs `pdftoppm`, and without it the model gets an error that says what to install.
 
-Nobody tried the shared harness and Antigravity with these files. A message with a file to one of their bots is refused with `files_not_seen` before it is saved, also in a room where another called bot could open it. A bot of theirs that wasn't called and gets the message later, with the others of the room, receives only the name and `missing="you can't open files in this terminal"`. A path that nobody tried could leave it stopped at a question of permission.
+The shared harness opens them without a rule, as it does the images. With every action on approval, the tested version read these outside its folder without asking: `.md`, `.csv`, `.ts`, `.sh`, `.html`, `.json` and `.txt`, texts of up to 1 MB, and PDF of up to 30 pages and up to 9 MB. `mostBytesOfFile`, in the `imageLimits` of its adapter, has these two sizes, the largest that were tried. A larger file is refused with `files_not_seen` and `limits` before it is saved, also in a room when one of the called bots has these limits. A bot that wasn't called can still meet such a file later, in the messages of the room.
 
-The field `files` of a bot says if it takes files, with the same values as `images`. In a bot of the shared harness, `images` is `seen` and `files` is `agentCannot`.
+One `Read` of the shared harness gives the model up to 2,400 lines and about 64 KB. From a longer text it cuts the middle, and tells the model how to read the rest by lines. A line of 300 KB was cut in the same way, and nobody tried to read its middle. For a file that was deleted, the step in the conversation has the error. A scanned or protected PDF wasn't tried.
+
+Nobody tried Antigravity with these files. A message with a file to one of its bots is refused with `files_not_seen` before it is saved, also in a room where another called bot could open it. One of them that wasn't called and gets the message later, with the others of the room, receives only the name and `missing="you can't open files in this terminal"`. A path that nobody tried could leave it stopped at a question of permission.
+
+The field `files` of a bot says if it takes files, with the same values as `images`.
 
 In a thread, a bot that knows the first message gets the numbers, as in `images="1" files="2"`. A quote has them too. Where only one line fits, a message without text says `File`, `2 files` or `1 image and 2 files`.
 

@@ -127,11 +127,11 @@ export function createMessageImages(database: DatabaseSync, folder: string, file
     waitingForRule: (bots, seenBy) => botsWhere("bot.agent in (select value from json_each(?2)) and exists (select 1 from session where session.bot = bot.id and session.ended_ms is null and session.reads_images = 0)", bots, seenBy),
     blind: (bots, seenBy) => botsWhere("bot.agent not in (select value from json_each(?2))", bots, seenBy),
     beyondLimits: (bots, images, limitsOfAgents) => {
-      const given = images.flatMap((id) => database.prepare("select * from image where id = ? and name is null").all(id).map(imageOf));
+      const given = images.flatMap((id) => database.prepare("select * from image where id = ?").all(id).map(rowOf));
       for (const [agent, limits] of Object.entries(limitsOfAgents)) {
-        const isOpened = given.every(({ type, bytes }) => limits.types.includes(type) && bytes <= limits.mostBytes);
-        const reached = isOpened ? [] : botsWhere("bot.agent in (select value from json_each(?2))", bots, [agent]);
-        if (reached.length) return { kind: "imagesNotSeen", because: "limits", limits, bots: reached };
+        const beyond = given.find((one) => ("name" in one ? one.bytes > (limits.mostBytesOfFile?.[one.type] ?? Infinity) : !limits.types.includes(one.type) || one.bytes > limits.mostBytes));
+        const reached = beyond ? botsWhere("bot.agent in (select value from json_each(?2))", bots, [agent]) : [];
+        if (beyond && reached.length) return { kind: "imagesNotSeen", because: "limits", ...("name" in beyond && { isFile: true }), limits, bots: reached };
       }
       return null;
     },

@@ -38,7 +38,8 @@ export type ShownImage = Image & { readonly isDeleted: boolean };
 export type ShownAttached = { readonly images?: readonly ShownImage[]; readonly files?: readonly ShownFile[] };
 
 // What an agent opens, when that is less than what a message can have.
-export type ImageLimits = { readonly types: readonly ImageType[]; readonly mostBytes: number };
+// `mostBytesOfFile` is only of an agent that opens files with a limit.
+export type ImageLimits = { readonly types: readonly ImageType[]; readonly mostBytes: number; readonly mostBytesOfFile?: Readonly<Record<AttachedType, number>> };
 
 // By the name of the agent in the configuration.
 export type LimitsOfAgents = Readonly<Record<string, ImageLimits>>;
@@ -46,11 +47,11 @@ export type LimitsOfAgents = Readonly<Record<string, ImageLimits>>;
 // What a bot receives for an image, or for a file, which has a name. `notSeen`: its terminal opened without the rule to read images.
 export type SentImage = ({ readonly path: string } | { readonly path: null; readonly because: "deleted" | "notHere" | "notSeen" }) & { readonly name?: string };
 
-// Nothing is saved. `offAndOn`: these bots see images after the user turns them off and on. `limits`: their agent doesn't open one of the images.
+// Nothing is saved. `offAndOn`: these bots see images after the user turns them off and on. `limits`: their agent doesn't open one of the images, or of the files.
 export type ImagesRefusal =
   | { readonly kind: "imageRefused"; readonly because: "notFound" | "deleted" | "notHere"; readonly isFile?: true }
   | { readonly kind: "imagesNotSeen"; readonly because: "agent" | "offAndOn"; readonly isFile?: true; readonly bots: readonly { readonly bot: number; readonly name: string }[] }
-  | { readonly kind: "imagesNotSeen"; readonly because: "limits"; readonly limits: ImageLimits; readonly bots: readonly { readonly bot: number; readonly name: string }[] };
+  | { readonly kind: "imagesNotSeen"; readonly because: "limits"; readonly isFile?: true; readonly limits: ImageLimits; readonly bots: readonly { readonly bot: number; readonly name: string }[] };
 
 // `images` has the files too, in the order of the message, and `files` says which ones they are. `filesSeenBy`: the agents that open a file.
 export type NewImages = { readonly images?: readonly string[]; readonly files?: readonly string[]; readonly seenBy?: readonly string[]; readonly filesSeenBy?: readonly string[]; readonly limitsOfAgents?: LimitsOfAgents };

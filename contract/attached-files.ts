@@ -19,8 +19,8 @@ export type AttachedFile = {
 export type NewFile = { readonly id: string; readonly position: number };
 export type ShownFile = AttachedFile & { readonly position: number; readonly isDeleted: boolean };
 
-// With "files_not_seen", and nothing was saved. "agent": the agent of these bots doesn't open files.
-export type FilesNotSeen = { readonly because: "agent" | "offAndOn"; readonly bots: readonly { readonly bot: number; readonly name: string }[] };
+// With "files_not_seen", and nothing was saved. "agent": the agent of these bots doesn't open files. "limits": it doesn't open one of this kind or size.
+export type FilesNotSeen = { readonly because: "agent" | "offAndOn" | "limits"; readonly bots: readonly { readonly bot: number; readonly name: string }[] };
 
 export type FilesSpace = { readonly files: number; readonly bytes: number; readonly onlyHere: number };
 // The images are counted alone, and the files beside them.

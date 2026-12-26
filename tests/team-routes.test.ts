@@ -264,7 +264,7 @@ test("a bot of Droid receives a PNG, and a WebP is refused with the types and th
   };
   await post("bots", bot("ant", { agent: "droid", folder: `${folder}/ant` }));
   await until(() => team().bots[0]?.images === "seen");
-  assert.equal(team().bots[0]?.files, "agentCannot");
+  assert.equal(team().bots[0]?.files, "seen");
   const [good, other] = [await save(png(6, 4)), await save(webp.lossy(6, 4))];
   const send = (images: readonly string[]) => post("messages", { request: randomUUID(), project: 1, to: [1], text: "look", images });
   const { status, code, answer } = await send([good, other]);
