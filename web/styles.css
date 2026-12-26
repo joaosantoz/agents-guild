@@ -5,6 +5,15 @@
   background: var(--page);
 }
 
+/* The page says here which theme the user chose, or the one of the computer. */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
 /* The build settles these colors where they are declared, so a part with its own color-scheme declares them again. */
 :root,
 .terminal,
@@ -140,11 +149,9 @@ select {
 }
 
 /* The gray of the browser is hard to read on the dark page. */
-@media (prefers-color-scheme: dark) {
-  ::placeholder {
-    color: var(--quiet);
-    opacity: 1;
-  }
+:where([data-theme="dark"]) ::placeholder {
+  color: var(--quiet);
+  opacity: 1;
 }
 
 .terminal ::placeholder {
@@ -177,10 +184,8 @@ input[type="checkbox"] {
   opacity: 0.6;
 }
 
-@media (prefers-color-scheme: dark) {
-  :disabled {
-    opacity: 0.65;
-  }
+:where([data-theme="dark"]) :disabled {
+  opacity: 0.65;
 }
 
 :where(.terminal) :disabled {
@@ -1412,6 +1417,198 @@ button[aria-pressed="true"] {
 
 .work .actions:empty {
   display: none;
+}
+
+dialog.settings {
+  position: fixed;
+  overflow: hidden;
+  width: min(820px, calc(100vw - 32px));
+  height: min(600px, calc(100vh - 32px));
+  padding: 0;
+  background: var(--page);
+}
+
+dialog.settings[open] {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+}
+
+.settings > .round {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
+.settingParts {
+  padding: 18px 10px;
+  background: var(--side);
+}
+
+.settingParts h2 {
+  margin: 0 10px 12px;
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.settingParts button {
+  display: block;
+  width: 100%;
+  border-radius: 12px;
+  background: none;
+  text-align: left;
+}
+
+.settingParts button[aria-selected="true"] {
+  background: var(--on);
+}
+
+.settingPart {
+  overflow: auto;
+  padding: 22px 24px;
+}
+
+.settingPart h3 {
+  color: var(--text);
+  margin: 0 48px 0 0;
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.settingPart > .details {
+  margin: 2px 48px 12px 0;
+}
+
+.settingRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 16px;
+  align-items: center;
+  min-height: 56px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.settingRow > label {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.settingRow b {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.settingRow small {
+  display: block;
+  color: var(--quiet);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.settingRow > .problem {
+  grid-column: 1 / -1;
+}
+
+.oneOf {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 18px;
+  background: var(--control);
+}
+
+.oneOf label {
+  position: relative;
+  display: block;
+  padding: 0 14px;
+  border-radius: 15px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 30px;
+  cursor: pointer;
+}
+
+.oneOf input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.oneOf label:has(:checked) {
+  background: var(--on);
+}
+
+.oneOf label:has(:focus-visible) {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+input[type="checkbox"].switch {
+  appearance: none;
+  position: relative;
+  width: 44px;
+  height: 26px;
+  margin: 0;
+  border-radius: 13px;
+  background: var(--on);
+  box-shadow: inset 0 0 0 1px var(--quiet);
+  cursor: pointer;
+}
+
+.switch::after {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  background: var(--text);
+  content: "";
+}
+
+input[type="checkbox"].switch:checked {
+  background: var(--text);
+}
+
+.switch:checked::after {
+  left: 23px;
+  background: var(--page);
+}
+
+@media (max-width: 700px) {
+  dialog.settings[open] {
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settingParts {
+    padding: 12px 56px 12px 12px;
+  }
+
+  .settingParts h2 {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    clip-path: inset(50%);
+  }
+
+  .settingParts > div {
+    display: flex;
+    gap: 4px;
+  }
+
+  .settingParts button {
+    width: auto;
+  }
 }
 
 button.main {
@@ -3674,10 +3871,8 @@ button.pin:focus-visible {
   opacity: 0.55;
 }
 
-@media (prefers-color-scheme: dark) {
-  .isLost :is(.pins, .rows) {
-    opacity: 0.8;
-  }
+:where([data-theme="dark"]) .isLost :is(.pins, .rows) {
+  opacity: 0.8;
 }
 
 button.heading {
@@ -6493,10 +6688,8 @@ button.cap {
   opacity: 0.6;
 }
 
-@media (prefers-color-scheme: dark) {
-  .olds.isLocked li > button:disabled:not(:has(.now)) {
-    opacity: 0.8;
-  }
+:where([data-theme="dark"]) .olds.isLocked li > button:disabled:not(:has(.now)) {
+  opacity: 0.8;
 }
 
 @media (hover: hover) {
@@ -6791,10 +6984,8 @@ button.cap {
   opacity: 0.55;
 }
 
-@media (prefers-color-scheme: dark) {
-  .isLost :is(.stand, .roomQueue) {
-    opacity: 0.8;
-  }
+:where([data-theme="dark"]) .isLost :is(.stand, .roomQueue) {
+  opacity: 0.8;
 }
 
 .letterState,
@@ -7048,10 +7239,8 @@ button.cap {
   opacity: 0.6;
 }
 
-@media (prefers-color-scheme: dark) {
-  .write .addImages[aria-disabled="true"] {
-    opacity: 0.65;
-  }
+:where([data-theme="dark"]) .write .addImages[aria-disabled="true"] {
+  opacity: 0.65;
 }
 
 .write .send {
@@ -7187,10 +7376,8 @@ button.cap {
   opacity: 0.45;
 }
 
-@media (prefers-color-scheme: dark) {
-  .lookChoice > fieldset:disabled {
-    opacity: 0.65;
-  }
+:where([data-theme="dark"]) .lookChoice > fieldset:disabled {
+  opacity: 0.65;
 }
 
 .lookChoice legend {
@@ -7439,6 +7626,21 @@ button.cap {
 }
 
 .facts > .modelRow,
+.ownMessages {
+  padding: 0 12px;
+}
+
+.ownMessages p {
+  margin: 0 0 4px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.ownMessages .link {
+  min-height: 24px;
+  font-size: inherit;
+}
+
 .facts > .toldRow {
   display: block;
   padding: 0;
@@ -7797,10 +7999,8 @@ button.cap {
   opacity: 0.5;
 }
 
-@media (prefers-color-scheme: dark) {
-  .modelButton[aria-disabled="true"] {
-    opacity: 0.65;
-  }
+:where([data-theme="dark"]) .modelButton[aria-disabled="true"] {
+  opacity: 0.65;
 }
 
 .categoryRow .menu {
@@ -7954,6 +8154,8 @@ button.cap {
 }
 
 .atCorner {
+  display: flex;
+  gap: 6px;
   position: absolute;
   z-index: 1;
   top: 6px;
@@ -7969,9 +8171,9 @@ button.cap {
   border-radius: 14px;
 }
 
-/* The terminal at the top right leaves room for the Inbox in its line. */
+/* The terminal at the top right leaves room for the settings and the Inbox in its line. */
 .terminals:has(.inboxButton) :is(.of-1 > :nth-child(1), .of-2 > :nth-child(2), .of-4 > :nth-child(2)) header {
-  padding-right: 38px;
+  padding-right: var(--beside-inbox, 72px);
 }
 
 .grid.of-4 {
@@ -8086,6 +8288,17 @@ button.cap {
   }
 }
 
+/* Here the name of the terminal needs the room, and the shortcut still opens the settings. */
+@media (max-width: 380px) {
+  .atCorner > .settingsButton {
+    display: none;
+  }
+
+  .terminals:has(.inboxButton) .grid > :nth-child(-n + 2) header {
+    --beside-inbox: 38px;
+  }
+}
+
 .terminal header > h3 {
   flex: none;
   max-width: 40%;
@@ -8107,7 +8320,7 @@ button.cap {
   }
 
   .terminals:has(.inboxButton) .of-2 > :nth-child(1) header {
-    padding-right: 38px;
+    padding-right: var(--beside-inbox, 72px);
   }
 
   .terminals:has(.inboxButton) .of-2 > :nth-child(2) header {

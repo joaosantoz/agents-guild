@@ -10,10 +10,15 @@ export type Pressed = {
 
 export const isApple = ({ platform }: { readonly platform: string }): boolean => /^(?:Mac|iP)/.test(platform);
 
-export function opensSearch({ key, metaKey, ctrlKey, altKey, shiftKey, repeat, isComposing }: Pressed, place: { readonly isApple: boolean; readonly isInTerminal: boolean }): boolean {
-  if (key.toLowerCase() !== "k" || altKey || shiftKey || repeat || isComposing) return false;
+type Place = { readonly isApple: boolean; readonly isInTerminal: boolean };
+
+const isPressedWith = (letter: string, { key, metaKey, ctrlKey, altKey, shiftKey, repeat, isComposing }: Pressed, place: Place): boolean => {
+  if (key.toLowerCase() !== letter || altKey || shiftKey || repeat || isComposing) return false;
   return place.isApple ? metaKey && !ctrlKey : ctrlKey && !metaKey && !place.isInTerminal;
-}
+};
+
+export const opensSearch = (pressed: Pressed, place: Place): boolean => isPressedWith("k", pressed, place);
+export const opensSettings = (pressed: Pressed, place: Place): boolean => isPressedWith(",", pressed, place);
 
 export const shortcutName = (apple: boolean): string => (apple ? "⌘K" : "Ctrl+K");
 

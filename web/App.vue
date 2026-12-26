@@ -29,6 +29,9 @@ import { crashNeed, crashesOf, withoutCuts } from "./inbox/crashes.ts";
 import { endedIn } from "./away/model.ts";
 import { useAway } from "./away/page.ts";
 import InboxButton from "./inbox/InboxButton.vue";
+import type { Part } from "./settings/parts.ts";
+import SettingsButton from "./settings/SettingsButton.vue";
+import SettingsWindow from "./settings/SettingsWindow.vue";
 import InboxSection from "./inbox/InboxSection.vue";
 import { keyOf, pageTitle, type Place, shownLines } from "./inbox/lines.ts";
 import { destinationOf, isIn, isNextKey, type LastOpened, type Need, nextOf, steadyNeeds } from "./inbox/needs.ts";
@@ -70,7 +73,7 @@ import RoomsSection from "./rooms/RoomsSection.vue";
 import { isNew, seeShown } from "./rooms/seen.ts";
 import { searchRequests } from "./search/requests.ts";
 import SearchDialog from "./search/SearchDialog.vue";
-import { isApple, opensSearch, shortcutName, shortcutText } from "./search/shortcut.ts";
+import { isApple, opensSearch, opensSettings, shortcutName, shortcutText } from "./search/shortcut.ts";
 import { savedText } from "./search/text.ts";
 import TaskForm from "./tasks/TaskForm.vue";
 import { focusChoice, provideOldModels } from "./old/models.ts";
@@ -122,6 +125,8 @@ const createdTexts = computed(() => [...new Set(createdBots.value.flatMap(({ tex
 const wantedCard = shallowRef<WantedCard | null>(null);
 const wantedRestore = shallowRef<{ readonly id: number } | null>(null);
 const isSearching = ref(false);
+const areSettingsOpen = ref(false);
+const partOfSettings = ref<Part>("appearance");
 const shownCategories = shallowRef<{ readonly project: number; readonly isFromBot: boolean } | null>(null);
 const openedCategories = computed(() => {
   const view = shownCategories.value && categoriesOf(shownCategories.value.project);
@@ -471,6 +476,11 @@ function openFromList(bot: number): void {
   showConversationOf(bot);
 }
 
+function openSettings(part = partOfSettings.value): void {
+  partOfSettings.value = part;
+  areSettingsOpen.value = true;
+}
+
 function openSearch(): void {
   searchedProject.value = project.value;
   isSearching.value = true;
@@ -745,6 +755,12 @@ function press(event: KeyboardEvent): void {
     if (!event.repeat) void openNextNeed();
     return;
   }
+  if (opensSettings(event, { isApple: onApple, isInTerminal }) && state.value && !document.querySelector("dialog[open]")) {
+    event.preventDefault();
+    event.stopPropagation();
+    openSettings();
+    return;
+  }
   if (!opensSearch(event, { isApple: onApple, isInTerminal }) || !projects.value.length || document.querySelector("dialog[open]")) return;
   event.preventDefault();
   event.stopPropagation();
@@ -853,6 +869,7 @@ onUnmounted(() => {
         <div class="atEnd">
           <button v-if="middle.kind !== 'conversation'" type="button" class="round" :aria-label="openedName === null ? 'Close' : `Close and go back to ${openedName}`" title="Close" @click="goTo({ kind: 'conversation' })"><Icon name="close" /></button>
           <button v-else-if="ownTerminal && !isOwnTerminalOpen && openedBot?.model.change?.kind !== 'changing'" ref="terminalButton" type="button" class="named" :aria-label="`Open the terminal of ${openedName}`" title="Terminal" :disabled="!ownTerminal.isReachable" @click="openTerminal(ownTerminal)"><Icon name="terminal" /><span>Terminal</span></button>
+          <SettingsButton v-if="state && !isMiddleCovered" @open="openSettings()" />
           <InboxButton v-if="state?.team && !isMiddleCovered" ref="inboxButton" :waits="waits" :ended="endedIn(away)" :is-open="isShown('inbox')" @open="openPage('inbox')" />
         </div>
       </div>
@@ -900,12 +917,13 @@ onUnmounted(() => {
     <Transition :css="false" @enter="(element, done) => profileOpening.enter(element as HTMLElement, done)" @leave="(element, done) => profileOpening.leave(element as HTMLElement, done)">
       <aside v-if="shownSide === 'profile'" class="profile" :aria-label="`Profile of ${openedName}`">
         <div class="atEnd"><button type="button" class="round" aria-label="Close the profile" title="Close the profile" @click="closeProfile"><Icon name="close" /></button></div>
-        <BotProfile v-if="openedBot" :sends-during-work="projects.find(({ id }) => id === openedBot?.project)?.sendsDuringWork ?? null" :is-only-project="projects.length < 2" :categories="categoriesOf(openedBot.project)" :category-changes="known?.categoryChanges ?? []" @categories="shownCategories = { project: openedBot.project, isFromBot: true }" @choose="chooseConversation" :mark="state?.board ?? null" :is-connected="isConnected" :is-paused="Boolean(known?.queue.pause)" :key="openedBot.id" :bot="openedBot" :bots="bots" :project="projectNamed(openedBot.project)?.name ?? ''" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
+        <BotProfile v-if="openedBot" @open-settings="openSettings('messages')" :sends-during-work="projects.find(({ id }) => id === openedBot?.project)?.sendsDuringWork ?? null" :is-only-project="projects.length < 2" :categories="categoriesOf(openedBot.project)" :category-changes="known?.categoryChanges ?? []" @categories="shownCategories = { project: openedBot.project, isFromBot: true }" @choose="chooseConversation" :mark="state?.board ?? null" :is-connected="isConnected" :is-paused="Boolean(known?.queue.pause)" :key="openedBot.id" :bot="openedBot" :bots="bots" :project="projectNamed(openedBot.project)?.name ?? ''" :row="rowOfBots.get(openedBot.id)!" :agent="ownTerminal" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />
         <RoomProfile v-else-if="openedRoom" :key="openedRoom.id" :room="openedRoom" :bots="notArchived" :requests="requestsOfRooms" :ask="ask" />
       </aside>
     </Transition>
     <FilePane v-if="shownSide === 'file' && openedFile" :key="openedFile.id" :opened="openedFile" :bots="bots" @again="files.readAgain" @close="closeFile" />
     <TerminalGrid v-if="token !== null && isGridKept" v-show="shownSide === 'terminal'" ref="grid" :terminals="terminals" :layout="layout" :token="token" :ask="ask" :agents="state?.agents ?? []" :bots="bots" :rows="rows" :other="isWithoutMiddle && !isOwnTerminalOpen ? ownTerminal : null" @close="closeTerminal" @replace="replace" @layout="arrange" @open="openTerminal">
+      <SettingsButton v-if="state && isMiddleCovered" @open="openSettings()" />
       <InboxButton v-if="state?.team && isMiddleCovered" :waits="waits" :ended="endedIn(away)" :is-open="false" @open="openInboxFromTerminals" />
     </TerminalGrid>
   </div>
@@ -914,6 +932,7 @@ onUnmounted(() => {
   <LargeImage v-if="largeImage" :large="largeImage" :images="sentImages" @close="closeImage" @remove="removeImage" />
   <PictureDialog v-if="openedPicture" :key="openedPicture.id" :opened="openedPicture" :bots="bots" @close="closePicture" @turn="files.turn" />
   <CategoriesDialog v-if="openedCategories" :key="openedCategories.view.project" :view="openedCategories.view" :changes="known?.categoryChanges ?? []" :now="now" :project="projectNamed(openedCategories.view.project)?.name ?? ''" :bots="notArchived.filter((bot) => bot.project === openedCategories?.view.project)" :is-from-bot="openedCategories.isFromBot" :is-connected="isConnected" :ask="ask" @close="shownCategories = null" />
+  <SettingsWindow v-if="areSettingsOpen" v-model:part="partOfSettings" :projects="projects" :is-connected="isConnected" :ask="ask" @close="areSettingsOpen = false" />
   <SearchDialog v-if="isSearching" v-model:project="searchedProject" :projects="projects" :ask="ask" :shortcut="shortcutText(onApple)" @open="openResult" @close="isSearching = false" />
   <FolderDialog v-if="known && folderBot" :key="folderBot.id" :bot="folderBot" :team="known" :was-missing="folderChanges.asked.value?.isMissing ?? false" :is-connected="isConnected" :ask="ask" @close="folderChanges.close" @changed="folderChanged" />
   <TeamQuestion v-if="known" :team="known" :rows="rows" :are-agents-live="areAgentsLive" :now="now" :ask="ask" />

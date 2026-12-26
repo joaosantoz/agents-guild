@@ -61,13 +61,19 @@ const contrastIn = (text: string, shade: string, under: string, opacity: number)
 const isQuiet = (name: string) => name.startsWith(".isLost") || name.startsWith(".olds");
 
 test("in the dark theme, what is turned off and what lost the connection can still be read", () => {
-  const rules = Array.from(styles.matchAll(/@media \(prefers-color-scheme: dark\) \{\n {2}(\S[^{]*) \{\n {4}opacity: ([\d.]+);/g), ([, name = "", opacity]) => ({ name, opacity: Number(opacity) }));
+  const rules = Array.from(styles.matchAll(/^:where\(\[data-theme="dark"\]\) (\S[^{]*) \{\n {2}opacity: ([\d.]+);/gm), ([, name = "", opacity]) => ({ name, opacity: Number(opacity) }));
   assert.equal(rules.length, 7);
   assert.deepEqual(rules.filter(({ name, opacity }) => (isQuiet(name) ? contrastIn("quiet", "chosen", "side", opacity) : contrastIn("text", "control", "panel", opacity)) < 4.5), []);
 });
 
+test("only the theme that the root says changes a color, so the choice of the user reaches every rule", () => {
+  const files = readFileSync(new URL("../web/files/files.css", import.meta.url), "utf8");
+  assert.doesNotMatch(styles + files, /prefers-color-scheme/);
+  for (const theme of ["light", "dark"]) assert.ok(styles.includes(`:root[data-theme="${theme}"] {\n  color-scheme: ${theme};\n}`));
+});
+
 test("the text of an empty field is the quiet one wherever the dark colors are, and not the gray of the browser", () => {
-  assert.match(styles, /@media \(prefers-color-scheme: dark\) \{\n {2}::placeholder \{\n {4}color: var\(--quiet\);/);
+  assert.match(styles, /\n:where\(\[data-theme="dark"\]\) ::placeholder \{\n {2}color: var\(--quiet\);/);
   assert.match(styles, /\n\.terminal ::placeholder \{\n {2}color: var\(--quiet\);/);
 });
 
