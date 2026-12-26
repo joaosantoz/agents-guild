@@ -471,6 +471,8 @@ A bot of the team has its own Stop, for the turn that the page shows. It presses
 
 `turn_stop` keeps each Stop with the delivery of that turn and the run of its card, and is saved before the key. If it can't be saved, no key goes. When the turn ends without finishing up to 30 seconds after the Stop, that delivery is `stopped by the user`. A later end isn't explained by a Stop that the agent ignored, and an Esc typed in the terminal stays `stopped`. A turn that a work in the background began has no delivery. If a run waits for that work, the Stop ends the run too, and no reminder goes. The run of a card ends as `interrupted` by the user, so no bot starts it again alone. In the conversation, an interruption up to 30 seconds after a Stop has `stoppedByUser`, with the number of the card that stopped with it. The queue holds the session as after any [interrupted turn](#queue-of-the-team), and nothing is erased from the box.
 
+In the page, `web/conversation/stop.ts` decides what the line above the message field says, without the page. The button is a new one for each turn, so a click that began on a turn never ends on the next one. It appears after 1 second of a turn, in a place that is kept from the start. The focus goes to the message field when the button leaves, and an Enter that is still held doesn't send what is there. If the turn goes on 5 seconds after the answer, or if there is no answer in 15 seconds, the page says that it doesn't know if the bot stopped, and the button can be pressed again.
+
 ### When the agent is working
 
 A message with a control character other than a tab and a line break is refused before `hc send`, by the same rule as [the queue of the team](#how-a-bot-writes-to-another).
