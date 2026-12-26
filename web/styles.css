@@ -2817,7 +2817,7 @@ kbd {
 
 .app[data-holds] > :is(.terminals, .file) {
   flex: none;
-  width: var(--beside);
+  width: var(--beside, auto);
 }
 
 @container side (max-width: 249px) {

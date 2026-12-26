@@ -3,7 +3,7 @@ import test from "node:test";
 import { createEnd } from "../web/end.ts";
 
 const areaOf = (scrollTop: number) => {
-  const area = { scrollTop, scrollHeight: 1000, clientHeight: 400 };
+  const area = { scrollTop, scrollHeight: 1000, clientHeight: 400, clientWidth: 600 };
   return { area, ...createEnd(() => area, (value) => ({ value }), () => () => 0) };
 };
 

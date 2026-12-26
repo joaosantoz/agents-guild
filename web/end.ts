@@ -1,4 +1,4 @@
-type Area = { scrollTop: number; readonly scrollHeight: number; readonly clientHeight: number };
+type Area = { scrollTop: number; readonly scrollHeight: number; readonly clientHeight: number; readonly clientWidth: number };
 
 const nearTheEnd = 40;
 
@@ -10,6 +10,7 @@ export function createEnd<Shown extends Area>(area: () => Shown | null, box: (va
   let top = 0;
   let moved = nowhere;
   let wasHidden = false;
+  let width = 0;
 
   const toEnd = (): void => {
     const element = area();
@@ -31,6 +32,7 @@ export function createEnd<Shown extends Area>(area: () => Shown | null, box: (va
     const element = area();
     if (!element?.clientHeight || wasHidden) return;
     top = element.scrollTop;
+    width = element.clientWidth;
     isAtEnd = element.scrollHeight - element.scrollTop - element.clientHeight < nearTheEnd;
     if (isAtEnd) hasNewBelow.value = false;
     moved = isAtEnd ? nowhere : hold(element);
@@ -56,8 +58,10 @@ export function createEnd<Shown extends Area>(area: () => Shown | null, box: (va
       if (isAtEnd) return toEnd();
       if (!element?.clientHeight) return;
       if (isBack) element.scrollTop = top;
-      // Another width breaks the lines in other places, so what is above what is read has another height.
-      element.scrollTop += moved();
+      // Another width breaks the lines in other places, so what is above what is read has another height. With the
+      // same width, who opened a text in view sees it grow down.
+      if (isBack || element.clientWidth !== width) element.scrollTop += moved();
+      width = element.clientWidth;
       moved = hold(element);
     },
   };

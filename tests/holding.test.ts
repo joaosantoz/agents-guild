@@ -39,7 +39,7 @@ test("who is at the end stays at the end", async () => {
 
 function hidden(scrollTop: number) {
   const { area, entries, grow } = screen(scrollTop, [100, 100, 100, 1000]);
-  const shown = Object.assign(area, { clientHeight: 400, scrollHeight: 1300 });
+  const shown = Object.assign(area, { clientHeight: 400, clientWidth: 600, scrollHeight: 1300 });
   const end = createEnd(() => shown, (value) => ({ value }), hold);
   end.measure();
   const leave = () => {
@@ -68,11 +68,22 @@ test("a list that changed its width in view keeps the same line, and comes back 
   const { area, entries, grow, leave, comeBack: resize } = hidden(90);
   const before = entries[1]?.getBoundingClientRect().top;
   await grow();
+  area.clientWidth = 500;
   resize();
   assert.deepEqual([entries[1]?.getBoundingClientRect().top, area.scrollTop], [before, 120]);
   leave();
   resize();
   assert.equal(area.scrollTop, 120);
+});
+
+test("a list whose text was opened in view stays where it is, and comes back there", async () => {
+  const { area, grow, leave, comeBack: resize } = hidden(90);
+  await grow();
+  resize();
+  assert.equal(area.scrollTop, 90);
+  leave();
+  resize();
+  assert.equal(area.scrollTop, 90);
 });
 
 test("a list whose entry in view was taken away while it was hidden comes back where it was", async () => {
