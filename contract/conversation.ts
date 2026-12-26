@@ -9,10 +9,14 @@ type Common = { readonly id: string; readonly atMilliseconds: number };
 type OfDelivery = { readonly delivery: number; readonly state: SentState; readonly waitCancelledAtMilliseconds?: number };
 type Written = Common & { readonly text: string; readonly cutFrom: number | null };
 
+export type Receiver = OfDelivery & { readonly bot: number; readonly name: string; readonly reason: string | null };
+
 export type ConversationEntry =
   | (Written & OfDelivery & { readonly kind: "message"; readonly author: ConversationAuthor; readonly message: number | null; readonly quote: ShownQuote | null })
   | (Written & OfDelivery & { readonly kind: "room"; readonly room: number; readonly roomName: string })
   | (Written & { readonly kind: "typed" })
+  // What this bot wrote to other bots. Each one has the state of its own delivery, the last if it was sent again.
+  | (Written & { readonly kind: "sent"; readonly message: number; readonly to: readonly Receiver[] })
   | (Written & { readonly kind: "reply"; readonly message: number | null })
   | (Common & { readonly kind: "step"; readonly title: string })
   | (Common & { readonly kind: "ended"; readonly how: "complete" | "interrupted" | "failed"; readonly reason: string | null });

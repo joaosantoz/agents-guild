@@ -1101,6 +1101,8 @@ There is no limit of time for work that runs. While `hc` is disconnected, or the
 
 - **The database decides who wrote a message.** The mark must be of a delivery to this bot, and the text under the header must be the text of that delivery, apart from the kind of line break and spaces at its end. Everything else that the agent received is shown as typed in the terminal. Someone who copies a real header and writes other words under it gets no author.
 - **A conversation from before an import has the header of the other app,** `<hc from="..." message="N">`. The import gives the mark `imported-N` to a delivery that had arrived, so the same rule finds its author. Both the bot and the text have to be the same, after the escapes of that app are undone. Any other text with that header is shown as typed.
+- **What a bot sent comes from the database, not from the title of its command.** Each message to other bots is one entry, `sent`, at the time when it was saved, with the present name of each receiver and the state of its last delivery. The step of the command stays, because nothing in the file says which message it saved. Texts to a room and answers aren't entries of this kind.
+- **A position has two halves, `POSITION@N`,** one of the file and one of what the bot sent. Before a part, `N` is the time of its first entry, and the part before it brings what was sent until then. After a part, `N` is the last message that was saved, so one that was sent since then comes once, also when the file has nothing new. The server reads the file first and the database after it. What was sent before the conversation began isn't shown.
 - **The marks of a pasted text are taken out.** Claude Code 2.1.358 saved every text of ours with more than one line, and one of 900 characters in a single line, between `<pasted_content id="4cc9">` and `</pasted_content id="4cc9">`. Its reader removes the two lines when the number is the same and they have nothing else. If a message quotes these two lines with the number of the conversation itself, the page shows it as typed.
 - **The text of a room isn't checked.** The server puts it together when it sends it and doesn't keep it, so there is nothing to compare. When the mark is of a room delivery to this bot, the page gets the room and the state of the delivery, with the text exactly as the agent received it, header included. That entry has no author, because its words could be of someone who copied the header.
 - **The page formats what a bot wrote without a library.** `web/formatted/blocks.ts` turns the text into a tree with a closed list of kinds, and `FormattedText.vue` draws each kind with its own element. A room entry of a conversation isn't formatted, because its words can be of the user.
@@ -2591,6 +2593,17 @@ Everywhere: `Origin` is required in WebSockets and `POST`, CORS is off, the CSP 
 ### Files that a message names
 
 `GET /api/team/bots/:id/file?path=` opens a file so that the page can show it. It needs the token, like every route of the API, and the socket of the bots has no action for it. The path is relative to the folder of the bot, or whole and inside it. The files of a removed bot open while its folder exists, because its messages stay in the rooms.
+
+With `folders=all`, the same request also looks in the folders of the other bots of the project and in `team.opensFolders`, a list of the configuration. The page sends only the bot and the path, and the server finds the folder. Without that word, only the folder of the bot counts, so a small picture that appears by itself never comes from another one. The answer has the real path in `File-Path`, with `encodeURIComponent`, and the number of the bot that has the folder in `File-Bot`. Without `File-Bot`, the folder is one of the list. The folder of a removed bot opens only for its own messages, or if a new bot or the list has it.
+
+`team.opensFolders` has whole paths of folders that exist, and is accepted only in the local file, because it is about one computer. The start stops, with the place in the list, if a folder is the home of the user or above it, touches the folder of the team or the one of the configuration, or has a part that begins with a dot. A folder of the list opens all that is in it, also the folder of a bot of another project.
+
+Some files never open, in any folder. `closed-files.ts` looks at the path before the disk is touched, and again at the real path before the file is opened, always without upper and lower case:
+
+- the folder of the team, and the folder of each file of the configuration. If the folder of a bot is inside the one of the configuration, as in the trial of the README, the files of that bot open;
+- a path with a part that begins with a dot, below the folder that was chosen;
+- the common names and endings of keys and passwords.
+
 
 A bot can change its folder at any time, also between a check and the opening of the file:
 

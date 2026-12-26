@@ -195,6 +195,13 @@ export type Sent = {
   readonly waitCancelledAtMilliseconds?: number;
 };
 
+type SentTo = Pick<Sent, "delivery" | "state" | "waitCancelledAtMilliseconds"> & { readonly bot: number; readonly name: string; readonly reason: string | null };
+
+export type SentByBot = { readonly message: number; readonly text: string; readonly atMilliseconds: number; readonly to: readonly SentTo[] };
+
+// From a time, included, or after a message. `before` isn't included.
+export type SentStretch = { readonly since: { readonly atMilliseconds: number } | { readonly message: number }; readonly beforeMilliseconds: number | null };
+
 export type UserMessage = { readonly request?: string; readonly project: number; readonly to: readonly number[]; readonly text: string; readonly quoted?: number | null };
 
 export type SavedAnswer = { readonly message: number; readonly text: string; readonly sentAtMilliseconds: number; readonly savedAtMilliseconds: number };
@@ -222,6 +229,9 @@ export interface QueueStore {
   // A card started by a bot that lost the permission while its message was being sent, when the message is in the queue again. Says if there was one.
   giveUpLostStarts(nowMilliseconds: number): boolean;
   sentWith(bot: number, marks: readonly string[]): readonly Sent[];
+  // Outside the rooms, in the order in which they were saved.
+  sentBy(bot: number, stretch: SentStretch): readonly SentByBot[];
+  lastMessage(): number;
   answersOf(bot: number, between: { readonly from: number; readonly to: number }): readonly SavedAnswer[];
   quotesOf(messages: readonly number[]): ReadonlyMap<number, ShownQuote>;
   openOf(bot: number): readonly Delivery[];

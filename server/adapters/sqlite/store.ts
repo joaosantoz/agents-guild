@@ -104,6 +104,12 @@ export function createStore(database: DatabaseSync, teamFolder: string, copies: 
       return row ? String(row["folder"]) : null;
     },
 
+    foldersBeside: (bot) =>
+      database
+        .prepare("select other.id, other.folder, other.removed_ms is not null as is_removed from bot join bot as other on other.project = bot.project and other.id <> bot.id where bot.id = ? order by is_removed, other.id")
+        .all(bot)
+        .map((row) => ({ bot: Number(row["id"]), folder: String(row["folder"]), isRemoved: row["is_removed"] === 1 })),
+
     removeBot: (id, nowMilliseconds) =>
       inTransaction(database, () => {
         if (!exists("select 1 from bot where id = ? and removed_ms is null", id)) return "notFound";

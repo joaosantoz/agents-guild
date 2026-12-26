@@ -47,6 +47,8 @@ test("an invalid value is refused with the name of the field", () => {
   refuses({ team: { folder: "/home/me/team", name: "one" } }, "team.name");
   ["yes", 1, null].forEach((answersPermissions) => refuses({ team: { folder: "/home/me/team", answersPermissions } }, "team.answersPermissions"));
   ["yes", 0, null].forEach((keepsAwake) => refuses({ team: { folder: "/home/me/team", keepsAwake } }, "team.keepsAwake"));
+  refuses({ team: { folder: "/home/me/team", opensFolders: "/home/me/designs" } }, "team.opensFolders");
+  refuses({ team: { folder: "/home/me/team", opensFolders: ["/home/me/designs", "~/designs"] } }, "team.opensFolders[1]");
   ["", "two words", "user", "everyone", 1].forEach((user) => refuses({ team: { folder: "/home/me/team", user } }, "team.user"));
   refuses({ repositories: [repository, "example"] }, "repositories[1]");
   refuses({ repositories: [{ ...repository, name: " " }] }, "repositories[0].name");
@@ -266,4 +268,46 @@ test("a file of another user is refused as the local one, and only told as the s
   await stops(`${local} isn't read. ${local} belongs to another user of this computer.`);
   rmSync(local);
   assert.match((await configurationAt(shared)).warning ?? "", /belongs to another user of this computer\.$/);
+});
+
+test("the folders that the page may open are accepted only in the local file, with their real paths", async (context) => {
+  const { folder, shared, local, stops } = placeOf(context);
+  const team = { folder: join(folder, "team") };
+  mkdirSync(join(folder, "outside"));
+  const designs = realpathSync(mkdtempSync(join(tmpdir(), "agents-guild-designs-")));
+  context.after(() => rmSync(designs, { recursive: true }));
+  symlinkSync(designs, join(folder, "outside", "link"));
+  write(shared, { ...smallest, team: { ...team, opensFolders: [designs] } });
+  await stops(`${shared}: team.opensFolders: is about the folders of one computer, so it is accepted only in ${local}`);
+  write(shared, { ...smallest, team });
+  assert.deepEqual((await configurationAt(shared)).openFolders, []);
+  const link = join(folder, "outside", "link");
+  write(local, { team: { opensFolders: [`${designs}/`, link] } });
+  const { openFolders, folders } = await configurationAt(shared);
+  assert.deepEqual([openFolders, folders], [[{ written: designs, real: designs }, { written: link, real: designs }], [folder]]);
+  assert.deepEqual(JSON.parse(readFileSync(local, "utf8")), { team: { opensFolders: [`${designs}/`, link] } });
+  mkdirSync(join(designs, ".hidden"));
+  mkdirSync(join(designs, "team"));
+  write(join(designs, "file"), "a");
+  const home = join(designs, "home");
+  mkdirSync(join(home, "small"), { recursive: true });
+  const { HOME } = process.env;
+  context.after(() => void (process.env.HOME = HOME));
+  process.env.HOME = home;
+  const problems: readonly (readonly [string, string])[] = [
+    [join(designs, "missing"), "isn't a folder that exists"],
+    [join(designs, "file"), "isn't a folder that exists"],
+    ["/", "is your home folder or one above it"],
+    [home, "is your home folder or one above it"],
+    [designs, "is your home folder or one above it"],
+    [join(designs, ".hidden"), "has a name that begins with a dot"],
+    [folder, "is a folder of the data or of the configuration"],
+    [join(folder, "outside"), "is a folder of the data or of the configuration"],
+  ];
+  for (const [path, problem] of problems) {
+    write(local, { team: { opensFolders: [join(home, "small"), path] } });
+    await stops(new RegExp(`^${escaped(`${local}: team.opensFolders[1]: ${problem}`)}`));
+  }
+  write(local, { team: { folder: join(link, "team"), opensFolders: [join(designs, "team")] } });
+  await stops(new RegExp(`^${escaped(`${local}: team.opensFolders[0]: is a folder of the data`)}`));
 });
