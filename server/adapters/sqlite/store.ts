@@ -7,6 +7,7 @@ import { leaveCards } from "./board.ts";
 import { createCategories } from "./categories.ts";
 import type { Creations } from "./creations.ts";
 import { deleteImagesOf } from "./image-owners.ts";
+import { createLeads, leaveBotsWithoutLead } from "./leads.ts";
 import { createMessages } from "./messages.ts";
 import { createOpenChanges } from "./open-changes.ts";
 import { cancelRemindersOf } from "./own-reminders.ts";
@@ -28,10 +29,13 @@ const botOf = (row: Readonly<Record<string, unknown>>): Bot => ({
   description: String(row["description"]),
   descriptionVersion: Number(row["description_version"]),
   look: { version: Number(row["look_version"]), class: nameIn(row["class"]), color: nameIn(row["color"]) },
+  lead: { version: Number(row["lead_version"]), bot: row["lead"] === null ? null : Number(row["lead"]), removed: nameIn(row["removed_lead"]) },
   pinnedAtMilliseconds: typeof row["pinned_ms"] === "number" ? row["pinned_ms"] : null,
   isOn: row["is_on"] === 1,
   createdAtMilliseconds: Number(row["created_ms"]),
 });
+
+const removedLeadOf = (bot: "bot" | "other") => `(select name from bot as gone where gone.id = ${bot}.lead_removed) as removed_lead`;
 
 export function createStore(database: DatabaseSync, creations: Creations, copies: Pick<Store, "copyDaily" | "lastGoodCopy">, deliveries: Deliveries, rules: TeamRules, takeStartsBack: (bot: number, nowMilliseconds: number) => void, now: () => number): Store {
   const exists = (sql: string, ...values: readonly (string | number)[]) => database.prepare(sql).get(...values) !== undefined;
@@ -42,13 +46,13 @@ export function createStore(database: DatabaseSync, creations: Creations, copies
 
     createProject: (project: NewProject) => inTransaction(database, () => creations.createProject(project)),
 
-    bots: (project) => database.prepare("select * from bot where project = ? and removed_ms is null order by id").all(project).map(botOf),
+    bots: (project) => database.prepare(`select *, ${removedLeadOf("bot")} from bot where project = ? and removed_ms is null order by id`).all(project).map(botOf),
 
     removedBots: (project) => database.prepare("select name, folder from bot where project = ? and removed_ms is not null order by id").all(project).map((row) => ({ name: String(row["name"]), folder: String(row["folder"]) })),
 
     botsBeside: (session) =>
       database
-        .prepare("select other.* from session join bot on bot.id = session.bot join bot as other on other.project = bot.project where session.id = ? and session.ended_ms is null and other.id <> bot.id and other.removed_ms is null order by other.id")
+        .prepare(`select other.*, ${removedLeadOf("other")} from session join bot on bot.id = session.bot join bot as other on other.project = bot.project where session.id = ? and session.ended_ms is null and other.id <> bot.id and other.removed_ms is null order by other.id`)
         .all(session)
         .map(botOf),
 
@@ -115,6 +119,7 @@ export function createStore(database: DatabaseSync, creations: Creations, copies
         deliveries.tellStarters(nowMilliseconds);
         leaveCards(database, id, nowMilliseconds);
         cancelRemindersOf(database, id, nowMilliseconds);
+        leaveBotsWithoutLead(database, id, now);
         deliveries.userCalls.close("bot", id, nowMilliseconds);
         database.prepare("delete from member where bot = ?").run(id);
         database.prepare("update bot set removed_ms = ?, is_on = 0, pinned_ms = null where id = ?").run(nowMilliseconds, id);
@@ -123,6 +128,7 @@ export function createStore(database: DatabaseSync, creations: Creations, copies
 
     ...createCategories(database, now),
     ...createTeamChanges(database, now),
+    ...createLeads(database, now),
     ...createMessages(database, deliveries, rules),
     ...copies,
   };

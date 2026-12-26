@@ -9,8 +9,9 @@ import type { Ask } from "../connection.ts";
 import { lastOrderText, operatorQuestion, operatorTakenBackText, operatorText, ordersInForce } from "./bot-orders.ts";
 import { organizerQuestion, organizerTakenBackText, organizerText } from "./changes.ts";
 import ConfirmDialog from "./ConfirmDialog.vue";
+import { modelChangerQuestion, modelChangerTakenBackText, modelChangerText } from "./model/texts.ts";
 
-type Permission = "manager" | "starter" | "operator" | "organizer" | "recorder";
+type Permission = "manager" | "starter" | "operator" | "organizer" | "modelChanger" | "recorder";
 
 const { bot, bots, project, mark, isConnected, now, ask } = defineProps<{ readonly bot: BotView; readonly bots: readonly BotView[]; readonly project: string; readonly mark: string | null; readonly isConnected: boolean; readonly now: number; readonly ask: Ask }>();
 
@@ -19,11 +20,11 @@ const id = useId();
 const requests = boardRequests(ask);
 const known = shallowRef<BotPermissionsAnswer | null>(null);
 const hasFailed = ref(false);
-const isSending = reactive({ manager: false, starter: false, operator: false, organizer: false, recorder: false });
-const problems = reactive({ manager: "", starter: "", operator: "", organizer: "", recorder: "" });
-const takenBack = reactive({ manager: "", starter: "", operator: "", organizer: "", recorder: "" });
+const isSending = reactive({ manager: false, starter: false, operator: false, organizer: false, modelChanger: false, recorder: false });
+const problems = reactive({ manager: "", starter: "", operator: "", organizer: "", modelChanger: "", recorder: "" });
+const takenBack = reactive({ manager: "", starter: "", operator: "", organizer: "", modelChanger: "", recorder: "" });
 const asked = ref<Permission | null>(null);
-const boxes: Record<Permission, HTMLInputElement | null> = { manager: null, starter: null, operator: null, organizer: null, recorder: null };
+const boxes: Record<Permission, HTMLInputElement | null> = { manager: null, starter: null, operator: null, organizer: null, modelChanger: null, recorder: null };
 
 const isLocked = computed(() => !isConnected || !known.value || bot.state.kind === "removing");
 const line = computed(() => (known.value?.isStarter ? startsLine(known.value.starts) : null));
@@ -32,11 +33,12 @@ const question = computed(() => {
   if (!asked.value || !known.value) return null;
   if (asked.value === "operator") return operatorQuestion(bot.name, project);
   if (asked.value === "organizer") return organizerQuestion(bot.name, project);
+  if (asked.value === "modelChanger") return modelChangerQuestion(bot.name, project);
   if (asked.value === "recorder") return recorderQuestion(bot.name, project);
   return { title: `Let ${bot.name} start cards?`, text: `It will be able to start approved cards of ${project} by itself. Each start spends tokens, and runs the Check that you confirmed.`, points: starterPoints(known.value.starts) };
 });
 
-const names = { manager: "isManager", starter: "isStarter", operator: "isOperator", organizer: "isOrganizer", recorder: "isRecorder" } as const;
+const names = { manager: "isManager", starter: "isStarter", operator: "isOperator", organizer: "isOrganizer", modelChanger: "isModelChanger", recorder: "isRecorder" } as const;
 const has = (permission: Permission): boolean => Boolean(known.value?.[names[permission]]);
 
 // Only the newest reading counts, and who waits for an older one receives the newest.
@@ -61,6 +63,7 @@ function said(permission: Permission, isWanted: boolean, sent: Sent<unknown>): v
   else if (permission === "starter" && !isWanted) takenBack.starter = takenBackUnseenText(known.value.starts);
   else if (permission === "operator" && !isWanted) takenBack.operator = operatorTakenBackText(bot.id, bots);
   else if (permission === "organizer" && !isWanted) takenBack.organizer = organizerTakenBackText;
+  else if (permission === "modelChanger" && !isWanted) takenBack.modelChanger = modelChangerTakenBackText;
   else if (permission === "recorder" && !isWanted) takenBack.recorder = recorderTakenBackText;
 }
 
@@ -69,12 +72,14 @@ const setters = {
   starter: (isWanted: boolean) => requests.setStarter(bot.project, bot.id, isWanted),
   operator: (isWanted: boolean) => requests.setOperator(bot.project, bot.id, isWanted),
   organizer: (isWanted: boolean) => requests.setOrganizer(bot.project, bot.id, isWanted),
+  modelChanger: (isWanted: boolean) => requests.setModelChanger(bot.project, bot.id, isWanted),
   recorder: (isWanted: boolean) => requests.setRecorder(bot.project, bot.id, isWanted),
 };
 
 function saidBack(permission: Permission, answer: StarterChangedAnswer | null): string {
   if (permission === "operator") return operatorTakenBackText(bot.id, bots);
   if (permission === "organizer") return organizerTakenBackText;
+  if (permission === "modelChanger") return modelChangerTakenBackText;
   if (permission === "recorder") return recorderTakenBackText;
   return permission === "starter" && answer ? takenBackText(answer) : "";
 }
@@ -156,6 +161,17 @@ watch(() => [mark, isConnected, ordersInForce(bot.id, bots)] as const, () => { i
       </div>
       <p v-if="problems.operator" class="problem" role="alert">{{ problems.operator }}</p>
       <div role="status"><p v-if="takenBack.operator && known && !known.isOperator">{{ takenBack.operator }}</p></div>
+    </div>
+    <div>
+      <label class="check">
+        <input :ref="(element) => (boxes.modelChanger = element as HTMLInputElement | null)" type="checkbox" :checked="has('modelChanger')" :indeterminate="!known" :disabled="isLocked || isSending.modelChanger" :aria-describedby="known ? `${id}-model` : undefined" @change="press('modelChanger', $event)" />
+        Change the model of other bots
+      </label>
+      <div v-if="known" :id="`${id}-model`">
+        <p class="details">{{ modelChangerText(known.isModelChanger, project) }}</p>
+      </div>
+      <p v-if="problems.modelChanger" class="problem" role="alert">{{ problems.modelChanger }}</p>
+      <div role="status"><p v-if="takenBack.modelChanger && known && !known.isModelChanger">{{ takenBack.modelChanger }}</p></div>
     </div>
     <div>
       <label class="check">

@@ -165,7 +165,7 @@ test("the move of a removed bot isn't shown and can't be undone", async (context
 
 test("the command says each refusal, and the words of each change", async () => {
   let answer: object = { kind: "saved", version: 4 };
-  const ask = createTeamChangeCommand({ looks: knownLooks, team: "/t/bin/guild", store: { rolesFor: () => null }, live: { chooseLookAsBot: () => assert.fail(), describeAsBot: () => assert.fail(), changeCategoriesAsBot: () => answer as never } });
+  const ask = createTeamChangeCommand({ looks: knownLooks, team: "/t/bin/guild", store: { rolesFor: () => null }, live: { chooseLeadAsBot: () => assert.fail(), chooseLookAsBot: () => assert.fail(), describeAsBot: () => assert.fail(), changeCategoriesAsBot: () => answer as never } });
   const change = () => ask(7, { kind: "changeCategories", version: 3, change: create("a") });
   assert.deepEqual(change(), { kind: "categoriesChanged", version: 4 });
   for (const [kind, text] of [["mayNotOrganize", /Only the user gives it, on the page/], ["botNotFound", /no bot/], ["beingRemoved", /being removed/], ["notFound", /no category/], ["changed", /guild team show/], ["same", /already/], ["invalidName", /40/], ["nameTaken", /Another category/], ["wrongOrder", /every category/]] as const) {
@@ -197,7 +197,7 @@ test("guild team shows the categories to every bot, and takes only whole changes
   await saved("category", "rename", "writers", "the readers", "--version", "3");
   await saved("category", "order", "the readers", "builders", "--version", "4");
   await saved("move", "bay", "builders", "--version", "5");
-  assert.equal((await runAs(team, "t2", ["team", "show"])).output, 'Categories, version 6: "the readers", "builders"\nClasses: mage, warrior, hunter, master, smith, bard, druid, rogue, healer, apprentice\nColors: red, orange, yellow, lime, green, teal, blue, violet, pink, brown, chalk, stone\nant  version 1  without a category  look version 1, class not chosen, color not chosen  is ant\nbay (you)  version 1  in "builders"  look version 1, class not chosen, color not chosen  is bay\ncod  version 1  without a category  look version 1, class not chosen, color not chosen  is cod\n');
+  assert.equal((await runAs(team, "t2", ["team", "show"])).output, 'Categories, version 6: "the readers", "builders"\nClasses: mage, warrior, hunter, master, smith, bard, druid, rogue, healer, apprentice\nColors: red, orange, yellow, lime, green, teal, blue, violet, pink, brown, chalk, stone\nant  version 1  without a category  look version 1, class not chosen, color not chosen  lead version 1, answers to the user  is ant\nbay (you)  version 1  in "builders"  look version 1, class not chosen, color not chosen  lead version 1, answers to the user  is bay\ncod  version 1  without a category  look version 1, class not chosen, color not chosen  lead version 1, answers to the user  is cod\n');
   await saved("move", "bay", "--none", "--version", "6");
   const wrong = [["move", "bay"], ["move", "bay", "builders"], ["move", "bay", "a", "b", "--version", "7"], ["category", "create", "--version", "7"], ["category", "create", "a", "b", "--version", "7"], ["category", "rename", "a", "--version", "7"], ["category", "remove", "builders", "--version", "7"], ["category", "create", "a", "--version", "0"]];
   for (const words of wrong) assert.equal((await run(...words)).code, 2, words.join(" "));

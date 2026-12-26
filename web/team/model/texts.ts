@@ -1,6 +1,6 @@
 import type { BotModel, ModelAndEffort, ModelChange, TurnWait } from "../../../contract/model.ts";
 import type { BotView } from "../../../contract/team.ts";
-import { whenText } from "../../usage/hours.ts";
+import { hourText, whenText } from "../../usage/hours.ts";
 
 export type LineAction = "undo" | "close" | "cancel" | "changeNow" | "chooseAnother";
 export type ChangeLine = { readonly text: string; readonly tone: "active" | "quiet" | "review" | "alert"; readonly actions: readonly LineAction[] };
@@ -66,6 +66,33 @@ function doneText({ name }: BotView, { to, from, confirmation, endedAtMillisecon
   const what = isConfirmed && from ? `Changed from ${usedText(from)},` : `Changed to ${usedText(to)},`;
   return `${whenText(what, endedAtMilliseconds, now)}.${isConfirmed ? "" : ` The next answer of ${name} confirms it.`}`;
 }
+
+// Who asked for the change, and the choice of the user that it replaces. The user reads it as it was written, in one line.
+export function authorTexts({ by, from, kind }: ModelChange): readonly string[] {
+  if (!by) return [];
+  const isOpen = kind === "waiting" || kind === "changing";
+  const isReplacing = by.replacesUser && (isOpen || kind === "done");
+  const choice = from ? `your choice of ${usedText(from)}` : "your choice";
+  return [`${by.name} asked for it: "${by.reason}"`, ...(isReplacing ? [`It ${isOpen ? "replaces" : "replaced"} ${choice}.`] : [])];
+}
+
+export function heldText({ heldUntilMilliseconds: until }: BotModel, now: number): string | null {
+  return until !== null && until > now ? `You undid the last change, so no bot can change it until ${hourText(until, now)}.` : null;
+}
+
+export const modelChangerQuestion = (name: string, project: string) => ({
+  title: `Let ${name} change the model of other bots?`,
+  text: `It will be able to choose, by itself, the model and the effort of the other bots of ${project}.`,
+  points: [
+    "A change waits until the bot ends its turn and its work in the background.",
+    `Before each change, the app asks the new model for one word, which spends a little of your plan. Each bot can be changed up to 2 times in 1 hour, and ${name} can make up to 10 changes in 1 hour.`,
+    "The profile says who changed it and why, and you can undo it. After an undo, no bot changes that model for 24 hours.",
+  ],
+});
+
+export const modelChangerText = (isModelChanger: boolean, project: string): string => (isModelChanger ? `Only the other bots of ${project}, never its own.` : "It can't change the model of a bot.");
+
+export const modelChangerTakenBackText = "Taken back. What it changed stays, and its changes that were waiting are cancelled.";
 
 export function changeLine(bot: BotView, { change, before }: BotModel, now: number): ChangeLine | null {
   if (!change) return null;

@@ -7,7 +7,9 @@ export type FileProblems = { readonly add: (place: string, problem: string) => v
 export type Reader<T> = (value: unknown, place: string, problems: FileProblems) => T | undefined;
 type Read<R> = R extends Reader<infer T> ? T : never;
 type Readers = Readonly<Record<string, Reader<unknown>>>;
-type ReadObject<Fields extends Readers> = { readonly [Name in keyof Fields]: Read<Fields[Name]> };
+type Missable = { readonly canBeMissing: true };
+type MissableIn<Fields> = { [Name in keyof Fields]: Fields[Name] extends Missable ? Name : never }[keyof Fields];
+type ReadObject<Fields extends Readers> = { readonly [Name in Exclude<keyof Fields, MissableIn<Fields>>]: Read<Fields[Name]> } & { readonly [Name in MissableIn<Fields>]?: Read<Fields[Name]> };
 
 export const mostProblems = 20;
 
@@ -29,10 +31,11 @@ export function createFileProblems(): FileProblems {
 const isObject = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 export function objectOf<Fields extends Readers>(fields: Fields): Reader<ReadObject<Fields>> {
-  const known = Object.entries(fields);
+  const all = Object.entries(fields);
   return (value, place, problems) => {
     if (!isObject(value)) return void problems.add(place, "isn't an object");
     Object.keys(value).filter((name) => !Object.hasOwn(fields, name)).forEach((name) => problems.add(place, plainName.test(name) ? `has the field "${name}", which this version doesn't know` : "has a field that this version doesn't know"));
+    const known = all.filter(([name, reader]) => Object.hasOwn(value, name) || !("canBeMissing" in reader));
     const read = known.map(([name, reader]) => {
       const fieldPlace = place === "" ? name : `${place}.${name}`;
       return [name, Object.hasOwn(value, name) ? reader(value[name], fieldPlace, problems) : void problems.add(fieldPlace, "is missing")] as const;
@@ -40,6 +43,9 @@ export function objectOf<Fields extends Readers>(fields: Fields): Reader<ReadObj
     return read.some(([, field]) => field === undefined) ? undefined : (Object.fromEntries(read) as ReadObject<Fields>);
   };
 }
+
+// A field that came after the first files of the format. Without it, the object that was read doesn't have it either.
+export const missable = <T>(reader: Reader<T>): Reader<T> & Missable => Object.assign((...given: Parameters<Reader<T>>) => reader(...given), { canBeMissing: true as const });
 
 export const listOf = <T>(reader: Reader<T>): Reader<readonly T[]> => (value, place, problems) => {
   if (!Array.isArray(value)) return void problems.add(place, "isn't a list");

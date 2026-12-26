@@ -3,7 +3,7 @@ import type { FileProblem, Files, ReadFile } from "../ports/files.ts";
 import type { Bot } from "../ports/store.ts";
 import { checkEveryMilliseconds, dayOf, retryAfterMilliseconds } from "./daily-copy.ts";
 
-const copiedNames = ["AGENTS.md", "MEMORY.md"];
+export const copiedNames = ["AGENTS.md", "MEMORY.md"];
 export const longestCopiedFile = 1_000_000;
 const mostReadings = 3;
 

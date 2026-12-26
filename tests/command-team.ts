@@ -1,3 +1,4 @@
+import type { ChooseLeadAsBot } from "../server/core/ports/leads.ts";
 import { knownLooks } from "../server/http/team.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -74,7 +75,7 @@ export async function teamIn(context: TestContext, place = temporaryFolder(conte
     const program = programs.get(formatAddress(address));
     return program ? terminalWith(address, program) : null;
   };
-  const live = { startAsBot: () => assert.fail(), stopAsBot: () => assert.fail(), bots: () => [], describeAsBot: (asked: DescribeAsBot) => team.store.describeAsBot(asked, 5), chooseLookAsBot: (asked: ChooseLookAsBot) => team.store.chooseLookAsBot(asked, 5), changeCategoriesAsBot: (asked: ChangeCategoriesAsBot) => team.store.changeCategoriesAsBot(asked, 5) };
+  const live = { startAsBot: () => assert.fail(), stopAsBot: () => assert.fail(), bots: () => [], describeAsBot: (asked: DescribeAsBot) => team.store.describeAsBot(asked, 5), chooseLeadAsBot: (asked: ChooseLeadAsBot) => team.store.chooseLeadAsBot(asked, 5), chooseLookAsBot: (asked: ChooseLookAsBot) => team.store.chooseLookAsBot(asked, 5), changeCategoriesAsBot: (asked: ChangeCategoriesAsBot) => team.store.changeCategoriesAsBot(asked, 5) };
   const command = createTeamCommand({ ...(isOrganized && { live }), team: commandOf(folder), store: team.store, board: team.board, notes: team.notes, results: resultsOf(team.board), starts: startsOf(team.board), worktrees: noWorktrees, looks: knownLooks, usage: usageOf(team), rooms: team.rooms, now: () => 5 });
   const socket = await openCommandSocket({ folder, client, peers: createPeers(), callerOf: createCallers({ sessions: team.sessions, terminals: terminals ?? { read } }), command, log: (line) => void log.push(line) });
   context.after(async () => {
