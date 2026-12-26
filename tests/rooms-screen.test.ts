@@ -214,6 +214,8 @@ test("each call says its state and reason, and offers what can be done", () => {
   assert.deepEqual(callLine(call("finished", { reason: "the bot passed" })), { text: "maple: answered (the bot passed).", action: null });
   assert.deepEqual(callLine(call(null, { kind: "over the limit", delivery: null })), { text: "maple wasn't called: the bots called each other too many times in a row.", action: "call" });
   assert.equal(callLine(call("waiting", { kind: "over the limit" })).action, null);
+  assert.deepEqual(callLine(call("interrupted", { reason: "stopped by the user" })), { text: "maple: You stopped it.", action: null });
+  assert.equal(callLine(call("interrupted", { reason: "stopped" })).text, "maple: interrupted (stopped).");
   const states = (["waiting", "sending", "unconfirmed", "interrupted", "cancelled"] as const).map((state) => callLine(call(state)).text);
   assert.deepEqual(states, ["maple: waiting.", "maple: being sent.", "maple: not confirmed.", "maple: interrupted.", "maple: not answered."]);
 });
