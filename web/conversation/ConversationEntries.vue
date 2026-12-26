@@ -11,7 +11,7 @@ import QuotedMessage from "../QuotedMessage.vue";
 import type { Between, Other } from "./between.ts";
 import BetweenMessage from "./BetweenMessage.vue";
 import BetweenSign from "./BetweenSign.vue";
-import { type Row, signText } from "./signs.ts";
+import { type Row, signLabel, signText } from "./signs.ts";
 import AnsweredBox from "../questions/AnsweredBox.vue";
 import type { Said } from "./text.ts";
 
@@ -32,9 +32,10 @@ const hasWords = ({ text, quote }: Said): boolean => text !== "" || quote !== nu
     <BetweenSign v-if="entry.kind === 'sign'" :text="signText(entry.messages)" :opens="entry.messages.some(opens)">
       <BetweenMessage v-for="one in entry.messages" :key="one.id" class="entry" :entry="one" :bot="bot" :bots="bots" :is-alone="entry.messages.length === 1" :is-found="one.id === found" :time="timeOf(one.id, one.atMilliseconds)" :can-reply="canWrite && one.way === 'From'" :prefixes="prefixes" :labels="labels" @open-card="(label) => emit('openCard', label)" @open-quote="(quote) => emit('openQuote', quote)" @open-other="(other) => emit('openOther', other)" @reply="emit('reply', { message: one.message, from: one.others[0]?.name ?? '', text: one.text })" />
     </BetweenSign>
-    <BetweenSign v-else-if="entry.kind === 'reminder'" :text="entry.sign" :opens="entry.id === found || openWaits.has(entry.delivery)">
-      <article :tabindex="entry.id === found ? -1 : undefined" class="entry between" :class="{ found: entry.id === found }" :aria-label="entry.sign.lead">
-        <p class="text">{{ entry.text }}</p>
+    <BetweenSign v-else-if="entry.kind === 'reminder' || entry.kind === 'ofCard'" :text="entry.sign" :labels="labels" @open-card="(label) => emit('openCard', label)" :opens="entry.id === found || openWaits.has(entry.delivery)">
+      <article :tabindex="entry.id === found ? -1 : undefined" class="entry between" :class="{ found: entry.id === found }" :aria-label="signLabel(entry.sign)">
+        <p v-if="entry.kind === 'ofCard'" class="text"><MentionText :text="entry.text" :prefixes="prefixes" :labels="labels" @open="(label) => emit('openCard', label)" /></p>
+        <p v-else class="text">{{ entry.text }}</p>
         <p v-for="state in entry.states" :key="state" class="details">{{ state }}</p>
       </article>
     </BetweenSign>

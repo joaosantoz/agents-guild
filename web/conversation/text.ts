@@ -7,6 +7,7 @@ import { type Between, cutText, markOf, receivedOf, sentOf, stateNames } from ".
 import { type Past, pastOf } from "../questions/text.ts";
 import type { Conversation } from "./model.ts";
 import { reminderSign } from "../reminders/text.ts";
+import { cardSign } from "./card-sign.ts";
 import type { SignText } from "./signs.ts";
 import { stoppedText } from "./stop.ts";
 
@@ -15,7 +16,9 @@ export type Steps = { readonly kind: "steps"; readonly id: string; readonly titl
 export type Answered = { readonly kind: "answered"; readonly id: string; readonly atMilliseconds: number; readonly past: Past };
 // A reminder that the bot set for itself. It is no message of the user, so it comes closed, as the ones between bots.
 export type Reminded = { readonly kind: "reminder"; readonly id: string; readonly delivery: number; readonly atMilliseconds: number; readonly sign: SignText; readonly text: string; readonly states: readonly string[] };
-export type Shown = Said | Steps | Between | Answered | Reminded;
+// A text that the app wrote for a card, closed too.
+export type OfCard = Omit<Reminded, "kind"> & { readonly kind: "ofCard" };
+export type Shown = Said | Steps | Between | Answered | Reminded | OfCard;
 
 const endings = { interrupted: "The turn was interrupted.", failed: "The turn failed." } as const;
 
@@ -44,7 +47,7 @@ function endingOf({ how, reason, stoppedByUser }: Extract<ConversationEntry, { r
   return reason ? `${endings[how]} ${reason}` : endings[how];
 }
 
-function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" | "sent" | "answered" }>, botName: string, now: number, cardPrefix: string): Said | Between | Reminded | null {
+function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" | "sent" | "answered" }>, botName: string, now: number, cardPrefix: string): Said | Between | Reminded | OfCard | null {
   const { id, atMilliseconds } = entry;
   const common = { kind: "said", id, atMilliseconds, state: null, note: null, cut: null, isFromBot: false, message: null, quote: null, images: [] } as const;
   if (entry.kind === "ended") {
@@ -56,6 +59,9 @@ function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" | "sen
   const { state, note } = cancelledAt === undefined ? { state: "state" in entry ? stateNames[entry.state] : null, note: null } : cancelledWait(cancelledAt, botName, now);
   if (entry.kind === "message" && entry.reminder) {
     return { kind: "reminder", id, delivery: entry.delivery, atMilliseconds, sign: reminderSign(entry.reminder, botName, markOf(entry), atMilliseconds, now), text: entry.reminder.text, states: [note].filter((one) => one !== null) };
+  }
+  if (entry.kind === "message" && entry.ofCard) {
+    return { kind: "ofCard", id, delivery: entry.delivery, atMilliseconds, sign: cardSign(entry.ofCard, cardPrefix, markOf(entry)), text: entry.text, states: [cut, note].filter((one) => one !== null) };
   }
   if (entry.kind === "message" && entry.author.kind === "bot") {
     const { delivery, author, message, quote, text } = entry;
@@ -108,7 +114,7 @@ export function linesOf(entries: readonly Shown[], firstNew: string | null, now:
     const own = entry.kind === "steps" ? day : dayText(entry.atMilliseconds, now);
     const isNewDay = own !== day;
     const by = entry.kind === "said" ? `${entry.by} ${entry.from}` : "self";
-    const isBetween = entry.kind === "between" || entry.kind === "answered" || entry.kind === "reminder";
+    const isBetween = entry.kind !== "said" && entry.kind !== "steps";
     const isSameWriter = !isBetween && !isNewDay && writer !== null && by.split(" ")[0] === writer.split(" ")[0] && (by === writer || by.startsWith("self"));
     day = own;
     writer = isBetween ? null : by;

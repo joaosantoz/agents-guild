@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { ConversationEntry, Receiver, SentState } from "../contract/conversation.ts";
 import type { OpenDelivery } from "../contract/queue.ts";
+import type { CardMessage } from "../contract/work.ts";
 import { conversationOf, expect, openRow, settle, test, type Team } from "./team.ts";
 
 const start = Date.now() - 600_000;
@@ -176,4 +177,58 @@ test("long names, a long word and HTML scroll nothing sideways at 320 px", async
   await expect(area.locator(".between")).toContainText("<img src=x");
   expect(await wide()).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+});
+
+const longTitle = "Change the color of the button on the page of the cart when the delivery is free and the total is zero";
+const cardMessage = (number: number, changes: Partial<CardMessage> = {}): CardMessage => ({ project: 1, number, title: number === 1 ? "Paint the button" : longTitle, isRemoved: false, part: "card", startedBy: { kind: "user" }, ...changes });
+const ofCard = (place: number, card: CardMessage | null, state: SentState = "finished"): ConversationEntry => ({ kind: "message", id: `m${place}`, atMilliseconds: start + place * 1000, text: `The user started this card.\n<card key="WEB-${card?.number ?? 1}">\nTo give the result, run a command.`, cutFrom: null, author: { kind: "user" }, message: place, quote: null, delivery: place, state, ...(card && { ofCard: card }) });
+
+async function withLabels(page: Page): Promise<void> {
+  await page.route(/\/api\/board\/labels/, (route) => route.fulfill({ json: { labels: [1, 2].map((number) => ({ key: `WEB-${number}`, project: 1, number, title: cardMessage(number).title, place: "doing" })) } }));
+}
+
+test("a started card is one closed line, its key opens the card and the rest opens the text that was sent", async ({ page, team }) => {
+  await withLabels(page);
+  const { area, signs, add } = await withEntries(page, team, [reply(1), ofCard(2, cardMessage(1)), ofCard(3, cardMessage(2, { startedBy: { kind: "bot", bot: 2, name: "walter" } }), "interrupted"), ofCard(4, cardMessage(1, { startedBy: { kind: "app" } })), ofCard(5, cardMessage(1, { part: "reminder" })), ofCard(6, cardMessage(1, { part: "check" })), ofCard(7, cardMessage(3, { isRemoved: true })), ofCard(8, null)]);
+  await team.card(1, "Paint the button");
+  const lines = area.locator(".sign.ofCard");
+  await expect(lines).toHaveCount(6);
+  await expect(area.locator(".between")).toHaveCount(0);
+  await expect(area.getByRole("article").filter({ hasText: "To give the result" })).toHaveCount(1);
+  for (const name of ["You started WEB-1: Paint the button", `walter started WEB-2: ${longTitle}, Interrupted`, "WEB-1 started again: Paint the button", "The app asked for the result of WEB-1", "The Check of WEB-1 failed", `You started WEB-3 (removed): ${longTitle}`]) await expect(area.getByRole("button", { name, exact: true })).toHaveCount(1);
+  await expect(lines.last().getByRole("button")).toHaveCount(1);
+  const first = lines.first();
+  const line = first.getByRole("button", { name: /^You started/ });
+  await line.press("Enter");
+  await expect(line).toHaveAttribute("aria-expanded", "true");
+  await expect(area.locator(".between")).toContainText("To give the result, run a command.");
+  add(reply(9));
+  await expect(area.getByText("The order is almost ready.")).toHaveCount(2);
+  await expect(line).toHaveAttribute("aria-expanded", "true");
+  await line.press("Tab");
+  await expect(first.getByRole("button", { name: "WEB-1", exact: true })).toBeFocused();
+  // The words let the mouse reach the button behind them.
+  const title = await first.getByText("Paint the button").boundingBox();
+  await page.mouse.click((title?.x ?? 0) + 20, (title?.y ?? 0) + 8);
+  await expect(area.locator(".between")).toHaveCount(0);
+  await first.getByRole("button", { name: "WEB-1", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Card WEB-1" })).toBeVisible();
+  await expect(area.locator(".between")).toHaveCount(0);
+  await expect(signs).toHaveCount(6);
+});
+
+test("a card that waits is the same line, and a long title scrolls nothing sideways at 320 px", async ({ page, team }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await withLabels(page);
+  const { area, queue } = await withEntries(page, team, [reply(1), ofCard(2, cardMessage(2), "interrupted"), ofCard(3, cardMessage(2, { isRemoved: true }))]);
+  queue(waiting(9, { author: { kind: "user" }, text: "The text for the bot of WEB-2", ofCard: cardMessage(2), waysOut: ["cancel"] }));
+  const line = area.getByRole("button", { name: `You started WEB-2: ${longTitle}, Waiting` });
+  await expect(line).toHaveCount(1);
+  await expect(area).not.toContainText("The text for the bot");
+  const fits = () => area.evaluate((element) => [element.scrollWidth - element.clientWidth, document.documentElement.scrollWidth - innerWidth]);
+  expect(await fits()).toEqual([0, 0]);
+  await line.press("Enter");
+  await expect(area).toContainText("The text for the bot of WEB-2");
+  await expect(area.getByRole("button", { name: /^Cancel the message/ })).toBeVisible();
+  expect(await fits()).toEqual([0, 0]);
 });

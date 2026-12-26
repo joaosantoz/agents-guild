@@ -1,4 +1,5 @@
 import type { InboxLineView, InboxView } from "../../contract/inbox.ts";
+import { cardName } from "../conversation/card-sign.ts";
 import type { OpenPermission } from "../../contract/permission.ts";
 import type { HeldBox, OpenDelivery } from "../../contract/queue.ts";
 import type { RoomView } from "../../contract/rooms.ts";
@@ -75,8 +76,14 @@ function placeInRoom(room: { readonly id: number; readonly name: string }, { thr
 
 const whereIn = (room: number, thread: number | undefined, known: Known): string => `${thread === undefined ? "" : "a thread of "}${roomName(room, known)}`;
 
+// A text that the app wrote for a card is for the bot, so the user reads which card it is.
+function wordsOf({ text, ofCard }: Pick<Ended, "text" | "ofCard">, { team }: Known): string {
+  return ofCard ? cardName(ofCard, team.projects.find(({ id }) => id === ofCard.project)?.cardPrefix ?? "") : text;
+}
+
 export function endedItem(ended: Ended, bot: BotView, what: string, known: Known): Item {
-  const { delivery, room, thread, reason, text } = ended;
+  const { delivery, room, thread, reason } = ended;
+  const text = wordsOf(ended, known);
   const place = room === null ? "" : ` in ${whereIn(room, thread, known)}`;
   const again = room === null ? { text: "Send again…", title: `Send this message to ${bot.name} again?`, action: "Send again", send: repeatAfterWarning } : { text: "Call again…", title: `Call ${bot.name} again${place}?`, action: "Call again", send: callAgainAfterWarning };
   return {
@@ -91,11 +98,12 @@ export function endedItem(ended: Ended, bot: BotView, what: string, known: Known
   };
 }
 
-const cancelOf = (delivery: OpenDelivery, name: string, cardEnd = ""): readonly Action[] =>
-  delivery.waysOut.includes("cancel") ? [{ text: "Cancel…", label: `Cancel: ${delivery.text}`, question: { title: `Cancel this message to ${name}?`, warning: `${cancelText(delivery)}${cardEnd}`, text: delivery.text, action: "Cancel message" }, send: (ask) => cancelDelivery(ask, delivery.id) }] : [];
+const cancelOf = (delivery: OpenDelivery, text: string, name: string, cardEnd = ""): readonly Action[] =>
+  delivery.waysOut.includes("cancel") ? [{ text: "Cancel…", label: `Cancel: ${text}`, question: { title: `Cancel this message to ${name}?`, warning: `${cancelText(delivery)}${cardEnd}`, text, action: "Cancel message" }, send: (ask) => cancelDelivery(ask, delivery.id) }] : [];
 
-function doubtItem(delivery: OpenDelivery, name: string): Item {
-  const { id, text, waysOut } = delivery;
+function doubtItem(delivery: OpenDelivery, name: string, known: Known): Item {
+  const { id, waysOut } = delivery;
+  const text = wordsOf(delivery, known);
   return {
     key: `doubt ${id}`,
     text,
@@ -104,7 +112,7 @@ function doubtItem(delivery: OpenDelivery, name: string): Item {
     note: "Not confirmed. The bot may have received it. Look at its terminal.",
     actions: [
       ...(waysOut.includes("sendAgain") ? [{ text: "Send again…", label: `Send again: ${text}`, question: { title: `Send this message to ${name} again?`, warning: sendAgainText(delivery), text, action: "Send again" }, send: (ask: Ask) => sendAgainAfterWarning(ask, id) }] : []),
-      ...cancelOf(delivery, name),
+      ...cancelOf(delivery, text, name),
     ],
   };
 }
@@ -220,18 +228,19 @@ function boxNotes(box: HeldBox | null, hasMessage: boolean, name: string): reado
 
 function showStopped({ inDoubt, interrupted, box, waiting }: Line<"stopped">, bot: BotView, known: Known): Shown {
   const open = known.team.queue.bots.find((queue) => queue.bot === bot.id)?.deliveries ?? [];
-  const { items, notes } = limited([...open.filter(({ id }) => inDoubt.includes(id)).map((delivery) => doubtItem(delivery, bot.name)), ...interrupted.map((ended) => endedItem(ended, bot, "Interrupted", known))]);
+  const { items, notes } = limited([...open.filter(({ id }) => inDoubt.includes(id)).map((delivery) => doubtItem(delivery, bot.name, known)), ...interrupted.map((ended) => endedItem(ended, bot, "Interrupted", known))]);
   const held = box && heldDelivery(open);
+  const heldWords = held ? wordsOf(held, known) : "";
   const prefix = known.team.projects.find(({ id }) => id === bot.project)?.cardPrefix ?? "";
   return {
     ...plain,
-    text: held?.text || null,
+    text: heldWords || null,
     isWide: box !== null,
     state: inDoubt.length ? "Not confirmed" : "Stopped",
     tone: "error",
     items,
     notes: [...(waiting ? [`${messagesText(waiting)} ${waiting === 1 ? "waits" : "wait"} for this bot.`] : []), ...boxNotes(box, held !== null, bot.name), ...notes],
-    actions: box ? [simple("The box is empty", `The box of ${bot.name} is empty`, (ask) => sayBoxIsEmpty(ask, bot.id, box)), ...(held ? cancelOf(held, bot.name, cardEndText("cancel", held, prefix)) : [])] : [],
+    actions: box ? [simple("The box is empty", `The box of ${bot.name} is empty`, (ask) => sayBoxIsEmpty(ask, bot.id, box)), ...(held ? cancelOf(held, heldWords, bot.name, cardEndText("cancel", held, prefix)) : [])] : [],
     ...at(bot.address),
   };
 }

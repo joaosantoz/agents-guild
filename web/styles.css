@@ -5007,11 +5007,11 @@ button.cap {
   stroke-width: 2.2;
 }
 
-.sign:is(:focus-visible, [aria-expanded="true"]) > .is-forward {
+.sign:is(:focus-visible, [aria-expanded="true"], :has(> :is(:focus-visible, [aria-expanded="true"]))) > .is-forward {
   opacity: 1;
 }
 
-.sign[aria-expanded="true"] > .is-forward {
+.sign:is([aria-expanded="true"], :has(> [aria-expanded="true"])) > .is-forward {
   rotate: 90deg;
 }
 
@@ -5029,6 +5029,54 @@ button.cap {
 @media (hover: none) {
   .sign > .is-forward {
     opacity: 1;
+  }
+}
+
+/* The button is the whole line, below its words, and the key of the card is over it. */
+.sign.ofCard {
+  max-width: 100%;
+  isolation: isolate;
+  cursor: pointer;
+}
+
+.sign.ofCard > * {
+  position: relative;
+  pointer-events: none;
+}
+
+.sign.ofCard > button {
+  pointer-events: auto;
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  min-height: 0;
+  padding: 0;
+  border-radius: inherit;
+  background: none;
+}
+
+.sign.ofCard > .is-forward {
+  position: absolute;
+}
+
+.sign.ofCard .mention {
+  pointer-events: auto;
+}
+
+.sign > .signTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* In a wide window it is one line, and only the title is cut. In a narrow one, a long title has a line of its own. */
+@media (min-width: 701px) {
+  .sign.ofCard {
+    flex-wrap: nowrap;
+  }
+
+  .sign.ofCard > :not(.signTitle) {
+    flex-shrink: 0;
   }
 }
 

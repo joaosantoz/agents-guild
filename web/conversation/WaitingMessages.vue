@@ -16,7 +16,7 @@ import { onlyWaits, signText } from "./signs.ts";
 import type { Waiting } from "./waiting.ts";
 import WaitingOne from "./WaitingOne.vue";
 
-const { queue, terminal, waiting, openWaits, bot, now, isPaused, ask } = defineProps<{ readonly found: number | null; readonly openWaits: Set<number>; readonly bots: ReadonlySet<number>; readonly prefixes: readonly string[]; readonly labels: ReadonlyMap<string, CardLabel>; readonly queue: BotQueue; readonly terminal: AgentRow | null; readonly waiting: readonly Waiting[]; readonly bot: BotView; readonly now: number; readonly isConnected: boolean; readonly isPaused: boolean; readonly ask: Ask }>();
+const { queue, terminal, waiting, openWaits, bot, now, isPaused, ask } = defineProps<{ readonly found: number | null; readonly openWaits: Set<number>; readonly bots: ReadonlySet<number>; readonly prefixes: readonly string[]; readonly prefix: string; readonly labels: ReadonlyMap<string, CardLabel>; readonly queue: BotQueue; readonly terminal: AgentRow | null; readonly waiting: readonly Waiting[]; readonly bot: BotView; readonly now: number; readonly isConnected: boolean; readonly isPaused: boolean; readonly ask: Ask }>();
 const emit = defineEmits<{ openCard: [label: CardLabel]; openOther: [other: Other]; openTerminal: [row: AgentRow]; reveal: [] }>();
 
 const { question, isSending, refusalOf, send: sendTo } = useTeamActions();
@@ -75,11 +75,11 @@ const hidden = computed(() => hiddenText(queue));
   <p v-if="refusalOf(key)" class="problem" role="alert">{{ refusalOf(key)?.message }}</p>
   <BetweenSign v-if="quiet.length" :text="sign" v-model:is-open="isOpen" :opens="quiet.some(({ delivery }) => delivery.id === found)">
     <ul class="waitingList ofSign" :aria-label="`Messages of bots to ${bot.name}`">
-      <WaitingOne v-for="one in quiet" :key="one.delivery.id" :waiting="one" :is-alone="quiet.length === 1" :bot="bot" :bots="bots" :found="found" :prefixes="prefixes" :labels="labels" :now="now" :is-connected="isConnected" :is-paused="isPaused" :ask="ask" @open-card="(label) => emit('openCard', label)" @open-other="(other) => emit('openOther', other)" />
+      <WaitingOne v-for="one in quiet" :key="one.delivery.id" :waiting="one" :is-alone="quiet.length === 1" :bot="bot" :bots="bots" :found="found" :prefixes="prefixes" :prefix="prefix" :labels="labels" :now="now" :is-connected="isConnected" :is-paused="isPaused" :ask="ask" @open-card="(label) => emit('openCard', label)" @open-other="(other) => emit('openOther', other)" />
     </ul>
   </BetweenSign>
   <ul v-if="others.length" class="waitingList" :aria-label="`Messages to ${bot.name}`">
-    <WaitingOne v-for="one in others" :key="one.delivery.id" :waiting="one" :held="one.delivery.id === held ? heldTexts : null" :terminal="terminal" :box-refusal="refusalOf(boxKey)?.message ?? null" :bot="bot" :bots="bots" :found="found" :prefixes="prefixes" :labels="labels" :now="now" :is-connected="isConnected" :is-paused="isPaused" :ask="ask" @open-card="(label) => emit('openCard', label)" @open-other="(other) => emit('openOther', other)" @open-terminal="(row) => emit('openTerminal', row)" @empty-box="emptyBox" @toggle-sign="(isOne) => (isOne ? openWaits.add(one.delivery.id) : openWaits.delete(one.delivery.id))" />
+    <WaitingOne v-for="one in others" :key="one.delivery.id" :waiting="one" :held="one.delivery.id === held ? heldTexts : null" :terminal="terminal" :box-refusal="refusalOf(boxKey)?.message ?? null" :bot="bot" :bots="bots" :found="found" :prefixes="prefixes" :prefix="prefix" :labels="labels" :now="now" :is-connected="isConnected" :is-paused="isPaused" :ask="ask" @open-card="(label) => emit('openCard', label)" @open-other="(other) => emit('openOther', other)" @open-terminal="(row) => emit('openTerminal', row)" @empty-box="emptyBox" @toggle-sign="(isOne) => (isOne ? openWaits.add(one.delivery.id) : openWaits.delete(one.delivery.id))" />
   </ul>
   <p v-if="hidden" class="details atRight">{{ hidden }}</p>
 </template>
