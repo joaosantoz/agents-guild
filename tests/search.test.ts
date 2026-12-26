@@ -224,13 +224,15 @@ test("with only messages or only cards, the 20 results are of that choice, and h
   for (let number = 1; number <= 50; number += 1) board().create({ ...noCard, title: `garden ${number}` });
   clock.now += 1;
   board().comment({ project: 1, number: 1 }, "garden comment");
+  clock.now += 1;
+  inRoom("garden three");
   const kinds = (only: "messages" | "cards" | null, text = "garden") => {
     const { results, hasMore } = found(search().find(1, text, only));
     return [[...new Set(results.map(({ kind }) => kind))].toSorted(), results.length, hasMore];
   };
-  assert.deepEqual(kinds("messages"), [["message"], 2, false]);
+  assert.deepEqual(kinds("messages"), [["message"], 3, false]);
   assert.deepEqual(kinds("cards"), [["card", "comment"], mostResults, true]);
-  assert.deepEqual(kinds(null), [["card", "comment", "room"], mostResults, true]);
+  assert.deepEqual(kinds(null), [["card", "comment", "message", "room"], mostResults, true]);
   assert.deepEqual([kinds("cards", "maple"), kinds("messages", "maple"), kinds(null, "maple")], [[[], 0, false], [[], 0, false], [["bot"], 1, false]]);
 });
 
