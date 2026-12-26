@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from "vue";
+import type { SentFile } from "../images/sent-files.ts";
 import CopyPath from "./CopyPath.vue";
 import { anchorOf } from "./opening.ts";
 import type { Note } from "./provided.ts";
 
 const { note } = defineProps<{ readonly note: Note }>();
 // `leave` also gives up the file that is still being opened.
-const emit = defineEmits<{ again: []; here: []; hide: []; leave: [] }>();
+const emit = defineEmits<{ again: []; here: []; hide: []; leave: []; remove: [file: SentFile] }>();
 
 const [gap, edge] = [6, 8];
 const box = useTemplateRef("box");
@@ -89,7 +90,10 @@ onUnmounted(() => {
 
 <template>
   <div ref="box" class="fileNote" :style="place">
-    <p v-if="'sent' in note" :role="note.sent.text ? 'alert' : 'status'">{{ note.sent.text ?? "Opening…" }}</p>
+    <template v-if="'sent' in note">
+      <p :role="note.sent.text ? 'alert' : 'status'">{{ note.sent.text ?? "Opening…" }}</p>
+      <div v-if="note.sent.canDelete" class="actions"><button type="button" class="small" @click="emit('remove', note.sent.canDelete)">Delete…</button></div>
+    </template>
     <p v-else-if="!note.refused" role="status">Opening…</p>
     <template v-else>
       <p class="problem" role="alert">{{ note.refused.message }}</p>

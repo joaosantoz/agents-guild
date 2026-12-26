@@ -24,7 +24,7 @@ test("a sent text opens formatted by the keyboard, says when it was sent, and gi
   await sendFiles(page, team, [notes, pdf]);
   await piece(page).focus();
   await page.keyboard.press("Enter");
-  await expect(pane(page).locator(".fileTop p")).toHaveText(/^You sent it at \d\d:\d\d · 3 lines$/);
+  await expect(pane(page).locator(".fileTop p")).toHaveText(/^You sent it at\s\d\d:\d\d · 3 lines$/);
   await expect(pane(page).getByRole("region", { name: "Text of notes.md" })).toBeFocused();
   await expect(pane(page).getByRole("heading", { name: "Notes", exact: true })).toBeVisible();
   await expect(pane(page).locator("img")).toHaveCount(0);
@@ -36,7 +36,7 @@ test("a sent text opens formatted by the keyboard, says when it was sent, and gi
   await expect(piece(page)).toBeFocused();
 });
 
-test("a PDF only says that it can't be opened, and Esc takes the box away", async ({ page, team }) => {
+test("a PDF only says that it can't be opened, and its box can delete it", async ({ page, team }) => {
   await sendFiles(page, team, [notes, pdf]);
   const opened: string[] = [];
   page.on("request", (request) => isFile.test(request.url()) && opened.push(request.url()));
@@ -44,12 +44,25 @@ test("a PDF only says that it can't be opened, and Esc takes the box away", asyn
   await plan.focus();
   await page.keyboard.press("Enter");
   const box = page.locator(".fileNote");
-  await expect(box).toHaveText("A PDF can't be opened here. The bot can read it.");
-  await expect(box.getByRole("button")).toHaveCount(0);
+  await expect(box).toContainText("A PDF can't be opened here. The bot can read it.");
   await page.keyboard.press("Escape");
   await expect(box).toHaveCount(0);
   await expect(plan).toBeFocused();
   expect(opened).toEqual([]);
+  const question = page.getByRole("dialog", { name: "Delete this file?" });
+  for (const answer of ["Cancel", "Delete"]) {
+    await plan.focus();
+    await page.keyboard.press("Enter");
+    await expect(box.getByRole("button", { name: "Delete…" })).toBeVisible();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    await question.getByRole("button", { name: answer }).press("Enter");
+    await expect(question).toHaveCount(0);
+    if (answer === "Cancel") await expect(plan).toBeFocused();
+  }
+  const message = conversationOf(page, "maple").locator(".said", { hasText: "plan.pdf deleted" });
+  await expect(message).toBeFocused();
+  await expect(message).toContainText("notes.md");
 });
 
 test("a deletion asks first, a refusal stays in the question, and the message keeps the name", async ({ page, team }) => {

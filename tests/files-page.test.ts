@@ -363,7 +363,7 @@ test("a sent file opens in the place of a file of a bot, and only the last one t
   await asks[0]?.answer(text("a"));
   void files.openSent(file, "first", readSent);
   later();
-  assert.deepEqual(files.note.value, { sent: { anchor: "first", text: null } });
+  assert.deepEqual(files.note.value, { sent: { anchor: "first", text: null, canDelete: null } });
   void files.openSent({ ...file, id: "two" }, "second", readSent);
   answers[0]?.("late");
   await settle();
@@ -375,8 +375,8 @@ test("a sent file opens in the place of a file of a bot, and only the last one t
   answers[2]?.(null);
   await settle();
   assert.equal(sentTextOf(files)?.file.id, "two");
-  files.tell("plan", "Not here.");
-  assert.deepEqual(files.note.value, { sent: { anchor: "plan", text: "Not here." } });
+  files.tell("plan", "Not here.", file);
+  assert.deepEqual(files.note.value, { sent: { anchor: "plan", text: "Not here.", canDelete: file } });
   files.leave();
   assert.deepEqual([files.sentText.value, files.note.value], [null, null]);
 });
