@@ -53,10 +53,12 @@ export function charactersOf(entries: readonly Entry[]): number {
 }
 
 export interface Conversations {
-  find(folder: string, mark: string, sinceMilliseconds: number): Promise<Found | null>;
+  // In the folder, and in the last conversation of the bot, which can be in the place of an older folder.
+  find(folder: string, mark: string, sinceMilliseconds: number, last?: string | null): Promise<Found | null>;
   // Only for an agent whose conversation has the output of its commands.
-  findReceipt?(folder: string, receipt: string, givenAtMilliseconds: number): Promise<Found | null>;
-  exists(folder: string, conversation: string): Promise<boolean>;
+  findReceipt?(folder: string, receipt: string, givenAtMilliseconds: number, last?: string | null): Promise<Found | null>;
+  // It fails when nobody can know. What was found is kept, and an opening looks again.
+  exists(folder: string, conversation: string, looksAgain?: boolean): Promise<boolean>;
   read(folder: string, conversation: string, position: string | null): Promise<Reading>;
   readPage(folder: string, conversation: string, position: string | null, direction: Direction): Promise<Page>;
 }
