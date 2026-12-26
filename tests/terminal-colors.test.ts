@@ -42,6 +42,28 @@ test("text can be read on every shade, and quiet text on all but the one of a pr
   }
 });
 
+test("the dark theme is soft to read: a gray page, and text that isn't near white", () => {
+  assert.ok(contrast(shadeOf("page", "dark"), "#000000") > 1.15);
+  assert.ok(contrast(shadeOf("text", "dark"), shadeOf("page", "dark")) < 13);
+});
+
+const partsOf = (color: string) => [1, 3, 5].map((start) => Number.parseInt(color.slice(start, start + 2), 16));
+
+function faded(color: string, under: string, opacity: number): string {
+  const below = partsOf(under);
+  return `#${partsOf(color).map((part, index) => Math.round(part * opacity + (below[index] ?? 0) * (1 - opacity)).toString(16).padStart(2, "0")).join("")}`;
+}
+
+const contrastIn = (text: string, shade: string, under: string, opacity: number) => contrast(...([text, shade].map((name) => faded(shadeOf(name, "dark"), shadeOf(under, "dark"), opacity)) as [string, string]));
+// The list and the old conversations have quiet text. A control has only its own text.
+const isQuiet = (name: string) => name.startsWith(".isLost") || name.startsWith(".olds");
+
+test("in the dark theme, what is turned off and what lost the connection can still be read", () => {
+  const rules = Array.from(styles.matchAll(/@media \(prefers-color-scheme: dark\) \{\n {2}(\S[^{]*) \{\n {4}opacity: ([\d.]+);/g), ([, name = "", opacity]) => ({ name, opacity: Number(opacity) }));
+  assert.equal(rules.length, 6);
+  assert.deepEqual(rules.filter(({ name, opacity }) => (isQuiet(name) ? contrastIn("quiet", "chosen", "side", opacity) : contrastIn("text", "control", "panel", opacity)) < 4.5), []);
+});
+
 test("the dark text of a message can be read on the color of every bot, in both themes", () => {
   const [, text = assert.fail()] = /--on-bot: (#\w{6});/.exec(styles) ?? [];
   const bots = Array.from(styles.matchAll(/^ {2}--(bot-[a-z]+): light-dark/gm), ([, name]) => name ?? assert.fail());
