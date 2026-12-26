@@ -1,5 +1,5 @@
 import { inOneLine } from "../ports/one-line.ts";
-import type { Check, PullRequestLook, PullRequestNow } from "../ports/pull-request-looks.ts";
+import type { Check, NoticeKind, PullRequestLook, PullRequestNow } from "../ports/pull-request-looks.ts";
 
 export type ChecksState = "none" | "running" | "passed" | "failed";
 export type PullRequestNews = "passed" | "failed" | "conflict";
@@ -28,7 +28,7 @@ function newsOfChecks(checks: readonly Check[], before: readonly Check[], isTold
 }
 
 // Without somebody to tell, the news stays for the bot that says `opened` later.
-export function lookAfter(before: PullRequestLook | null, now: PullRequestNow, canTell: boolean): { readonly look: PullRequestLook; readonly news: readonly PullRequestNews[] } {
+export function lookAfter(before: PullRequestLook | null, now: PullRequestNow, canTell: boolean): { readonly look: PullRequestLook; readonly news: readonly PullRequestNews[]; readonly outdated: readonly NoticeKind[] } {
   const known = before?.commit === now.commit ? before : null;
   const checksBefore = known?.checks ?? [];
   // One that had already passed when it arrived, such as the mark of a reviewer, isn't news.
@@ -41,6 +41,7 @@ export function lookAfter(before: PullRequestLook | null, now: PullRequestNow, c
   return {
     look: { commit: now.commit, checks: now.checks, hasConflict, isTold: isTold || ofChecks !== null, isConflictTold: hasConflict && (wasConflictTold || canTell) },
     news: [...(ofChecks ? [ofChecks] : []), ...(canTell && hasConflict && !wasConflictTold ? (["conflict"] as const) : [])],
+    outdated: [...(!known || ofChecks ? (["checks"] as const) : []), ...(hasConflict ? [] : (["conflict"] as const))],
   };
 }
 

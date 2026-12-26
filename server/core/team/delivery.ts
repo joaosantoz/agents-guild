@@ -24,6 +24,7 @@ export type DeliveryEvent =
   | { readonly kind: "roomClosed"; readonly because: RoomClosing }
   | { readonly kind: "waitEnded" }
   | { readonly kind: "notNeeded" }
+  | { readonly kind: "pullRequestChanged" }
   | { readonly kind: "limitEnded" }
   | { readonly kind: "moved"; readonly session: number }
   | { readonly kind: "questionClosing"; readonly session: number }
@@ -151,6 +152,7 @@ const rules: Rules = {
   startTakenBack: (delivery, _event, now) => (delivery.state === "waiting" ? { delivery: ended(delivery, "cancelled", because("startTakenBack"), now) } : null),
   waitEnded: (delivery, _event, now) => (delivery.state === "waiting" ? { delivery: ended(delivery, "cancelled", because("waitEnded"), now) } : null),
   notNeeded: (delivery, _event, now) => (delivery.state === "waiting" ? { delivery: ended(delivery, "cancelled", because("notNeeded"), now) } : null),
+  pullRequestChanged: (delivery, _event, now) => (delivery.state === "waiting" ? { delivery: ended(delivery, "cancelled", because("pullRequestChanged"), now) } : null),
   limitEnded: (delivery, _event, now) => {
     const { limit, retries } = delivery;
     if (!isWaitingToTryAgain(delivery) || limit?.of !== "account" || limit.next !== "hour") return null;

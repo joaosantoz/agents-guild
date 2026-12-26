@@ -38,6 +38,7 @@ export const reasonTexts = {
   notInRoom: "its message isn't in the room",
   waitEnded: "the message that it told about left the queue",
   notNeeded: "the turn that it continues doesn't need it anymore",
+  pullRequestChanged: "the pull request changed since then",
   // Only while it waits. It tells the time that the app gave it from a click of "Try now", which leaves no reason.
   goesOnAfterCrash: "it goes on after a crash",
   passedTurn: "the bot passed",
@@ -187,6 +188,7 @@ export type DeliveryRules = QuoteRules & {
   readonly sendDoubted: Decide;
   readonly waitEnded: Decide;
   readonly notNeeded: Decide;
+  readonly pullRequestChanged: Decide;
   readonly textOfNotice: (notice: Notice, message: number, to: string) => string;
   readonly textOfStartEnd: (end: StartEnd, folder: string) => string;
   readonly textOfOff: (name: string, reason: AppOffReason) => string;

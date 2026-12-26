@@ -499,7 +499,10 @@ export function createDeliveries(database: DatabaseSync, rules: TeamRules, folde
     tellStarters,
     laterTexts,
     silences: createSilenceStore(database, { tellBots }),
-    pullRequests: createPullRequestLookStore(database, { tellBots }),
+    pullRequests: createPullRequestLookStore(database, {
+      tell: (bot, text, nowMilliseconds) => sendAsApp(projectOf(bot), bot, text, nowMilliseconds).delivery,
+      takeBack: (delivery, nowMilliseconds) => void changeAll("delivery.id = ?", delivery, rules.pullRequestChanged, nowMilliseconds),
+    }),
     changeAll,
     releasePairsOf,
     tellOff,
