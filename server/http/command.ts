@@ -167,7 +167,7 @@ export async function openCommandSocket({ folder, client, peers, callerOf, comma
   // The answer goes only to this connection. Nothing on this socket lists, reads or answers a request.
   async function askPermission(asked: PermissionHookRequest, caller: Promise<Caller | null>, response: ServerResponse): Promise<void> {
     if (!permissions) return write(response, 200, { decision: null });
-    const hangUp = permissions.ask(caller, asked.input, (decision) => write(response, 200, { decision }));
+    const hangUp = permissions.ask(caller, asked.input, (reply) => write(response, 200, typeof reply === "object" && reply !== null ? reply : { decision: reply }));
     response.once("close", hangUp);
     log("guild permission");
   }

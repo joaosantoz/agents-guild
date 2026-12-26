@@ -85,7 +85,7 @@ test("the conversation shows the message without the part of the images, also on
   const forged = text.replace(one, other);
   assert.deepEqual(read(forged), [[forged, null]]);
   const page = { entries: [{ kind: "received", id: "1", atMilliseconds: 1, text }], older: null, newer: "", hasNewer: false, startsAgain: false };
-  const conversation = createConversation({ sessions: opened.sessions, queue, programs: new Map([["claude", { conversations: { exists: async () => true, readPage: async () => page } }]]) as never });
+  const conversation = createConversation({ sessions: opened.sessions, queue, questionAnswers: opened.questionAnswers, programs: new Map([["claude", { conversations: { exists: async () => true, readPage: async () => page } }]]) as never });
   const shown = await conversation(1, null, "back");
   assert.ok(typeof shown === "object");
   assert.deepEqual(shown.entries.map((entry) => entry.kind === "message" && [entry.text, entry.images]), [["", [{ id: one, type: "image/png", width: 6, height: 4, bytes: png(6, 4).length, isDeleted: false }]]]);

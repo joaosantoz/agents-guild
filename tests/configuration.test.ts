@@ -46,6 +46,7 @@ test("an invalid value is refused with the name of the field", () => {
   refuses({ team: { folder: "team" } }, "team.folder");
   refuses({ team: { folder: "/home/me/team", name: "one" } }, "team.name");
   ["yes", 1, null].forEach((answersPermissions) => refuses({ team: { folder: "/home/me/team", answersPermissions } }, "team.answersPermissions"));
+  ["yes", 1, null].forEach((answersQuestions) => refuses({ team: { folder: "/home/me/team", answersQuestions } }, "team.answersQuestions"));
   ["yes", 0, null].forEach((keepsAwake) => refuses({ team: { folder: "/home/me/team", keepsAwake } }, "team.keepsAwake"));
   refuses({ team: { folder: "/home/me/team", opensFolders: "/home/me/designs" } }, "team.opensFolders");
   refuses({ team: { folder: "/home/me/team", opensFolders: ["/home/me/designs", "~/designs"] } }, "team.opensFolders[1]");
@@ -113,7 +114,7 @@ test("each field of the local file takes the place of the shared one, inside an 
     coder: { url: "https://example.com", command: "local" },
     agents: { droid: ["droid"], devin: ["devin"], claude: ["claude"] },
     repositories: [{ ...repository, name: "mine" }],
-    team: { folder: "/local/team", user: "zoe", answersPermissions: false, keepsAwake: false },
+    team: { folder: "/local/team", user: "zoe", answersPermissions: false, answersQuestions: false, keepsAwake: false },
   });
 });
 

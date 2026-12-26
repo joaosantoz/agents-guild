@@ -22,4 +22,6 @@ export const noLook = { version: 1, class: null, color: null } as const;
 
 export const noPermissions = { place: "off", open: null, last: null } as const;
 
-export const nothingSaid = { images: "seen", turn: { kind: "none" }, lastMessage: null, unseenAnswer: null, permissions: noPermissions, command: null, canChooseConversation: false } as const;
+export const noQuestions = { place: "off", open: null, last: null } as const;
+
+export const nothingSaid = { images: "seen", turn: { kind: "none" }, lastMessage: null, unseenAnswer: null, permissions: noPermissions, questions: noQuestions, command: null, canChooseConversation: false } as const;

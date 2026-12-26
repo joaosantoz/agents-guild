@@ -12,7 +12,7 @@ test("the configuration that the README gives to try a team is read by the serve
   const [, section = ""] = /\n## Trying a team with Claude Code\n([\s\S]*?)\n## /.exec(readme) ?? [];
   const [, written = ""] = /<<EOF\n([\s\S]*?)\nEOF\n/.exec(section) ?? [];
   const { agents, team, coder } = parseConfiguration(JSON.parse(written.replaceAll("$HOME", "/Users/me")));
-  assert.deepEqual([agents, team, coder], [{ claude: ["claude"] }, { folder: "/Users/me/guild-trial/team", user: null, answersPermissions: false, keepsAwake: true }, null]);
+  assert.deepEqual([agents, team, coder], [{ claude: ["claude"] }, { folder: "/Users/me/guild-trial/team", user: null, answersPermissions: false, answersQuestions: false, keepsAwake: true }, null]);
 });
 
 async function sharingIn(home: string) {
@@ -40,7 +40,7 @@ test("the script of the README that shares the configuration gives the same resu
   assert.deepEqual(await result(), first);
   assert.equal(first[0], shared);
   assert.deepEqual(first[2].files, [file, local]);
-  assert.deepEqual(first[2].configuration.team, { folder: `${home}/agents-guild-team`, user: "zoe", answersPermissions: false, keepsAwake: true });
+  assert.deepEqual(first[2].configuration.team, { folder: `${home}/agents-guild-team`, user: "zoe", answersPermissions: false, answersQuestions: false, keepsAwake: true });
   writeFileSync(local, JSON.stringify({ port: 6000 }));
   assert.equal((await result())[2].configuration.port, 6000);
 });
