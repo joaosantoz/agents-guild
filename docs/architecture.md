@@ -1151,7 +1151,7 @@ There is no limit of time for work that runs. While `hc` is disconnected, or the
 - **What a bot sent comes from the database, not from the title of its command.** Each message to other bots is one entry, `sent`, at the time when it was saved, with the present name of each receiver and the state of its last delivery. The step of the command stays, because nothing in the file says which message it saved. Texts to a room and answers aren't entries of this kind.
 - **A position has two halves, `POSITION@N`,** one of the file and one of what the bot sent. Before a part, `N` is the time of its first entry, and the part before it brings what was sent until then. After a part, `N` is the last message that was saved, so one that was sent since then comes once, also when the file has nothing new. The server reads the file first and the database after it. What was sent before the conversation began isn't shown. A message sent while a session of the bot was open in another conversation isn't shown either. A session keeps only its last conversation, so after a `/clear` what came before it is shown in neither of the two. What was sent before an import, or while no session was open, has nothing that says its conversation. It is shown by its time, because hiding it would take history away.
 - **The page asks only for the states of what was sent and hasn't ended,** with `GET /api/team/bots/ID/sent?messages=1,2`, and up to 50 numbers in a request. It asks when the queue of a receiver changes in the state of the team, and not every 2 seconds. A message to a bot that is off can wait for days, and may have left the last part by then.
-- **The marks of a pasted text are taken out.** Claude Code 2.1.358 saved every text of ours with more than one line, and one of 900 characters in a single line, between `<pasted_content id="4cc9">` and `</pasted_content id="4cc9">`. Its reader removes the two lines when the number is the same and they have nothing else. If a message quotes these two lines with the number of the conversation itself, the page shows it as typed.
+- **The marks of a pasted text are taken out.** Claude Code 2.1.358 saved every text of ours with more than one line, and one of 900 characters in a single line, between `<pasted_content id="4cc9">` and `</pasted_content id="4cc9">`. Its reader removes the two lines when the number is the same and they have nothing else. If a message quotes these two lines with the number of the conversation itself, the page shows it as typed. In a message that names the mark, it also saves `<\pasted_content` in the place of `<pasted_content`. The page compares the two texts without this backslash, and shows the text that was sent.
 - **An answer to a question of the agent is one entry, `answered`,** with the words that Claude Code wrote, also when the user answered in the terminal. It says `page` when the server sent the same words up to one hour before, and `terminal` in every other case. The readers of the queue don't get this entry.
 - **The text of a room isn't checked.** The server puts it together when it sends it and doesn't keep it, so there is nothing to compare. When the mark is of a room delivery to this bot, the page gets the room and the state of the delivery, with the text exactly as the agent received it, header included. That entry has no author, because its words could be of someone who copied the header.
 - **The page formats what a bot wrote without a library.** `web/formatted/blocks.ts` turns the text into a tree with a closed list of kinds, and `FormattedText.vue` draws each kind with its own element. A room entry of a conversation isn't formatted, because its words can be of the user.
@@ -2581,6 +2581,43 @@ A file with one problem is refused whole. The reader looks for these:
 The answer has the first 20 problems and how many there are. Each one says its place, such as `cards[3].title`, and never repeats a text of the file. The name of an unknown field appears only if it has nothing but letters, digits and `_`.
 
 A class or a color of a bot that this version doesn't know is accepted, as in the database, and the page shows the bot without it.
+
+### The team that a file proposes
+
+`team.setup`, in the configuration, is the path of a JSON file with the projects, the categories and the bots that the user wants on each computer. It has no cards, messages or other data. `GET /api/team/setup` reads the file at each request, compares it with the team and changes nothing. No other route uses the file yet, and the page doesn't ask for it.
+
+```json
+{
+  "format": "agents-guild-setup",
+  "version": 1,
+  "projects": [{ "name": "Garden", "cardPrefix": "GARDEN", "categories": ["Builders"] }],
+  "bots": [
+    {
+      "project": "Garden", "name": "maple", "category": "Builders", "description": "Plants the roses", "agent": "claude",
+      "folder": "~/garden/maple", "model": { "name": "large", "effort": "high" }, "class": "druid", "color": "green"
+    }
+  ]
+}
+```
+
+Every field is required. `category`, `model`, `class` and `color` can be null. The readers of the fields, in `core/team/file-fields.ts`, are also the ones of [the file of a team](#the-file-of-a-team), but neither format is accepted in the place of the other. There is no field for permissions, so a file with one is refused.
+
+- **The path is relative to the configuration file that has it.** In the local file, null turns off the one of the shared file.
+- **`~/` at the beginning of a folder is the home of the user of the server.** No other shortcut or variable is known.
+- **A wrong file never stops the server.** The answer is `refused`, with up to 20 problems that begin with the path as the user wrote it. The file can be a link, and has at most 1 MB.
+- **`warning` says who else can write in the file.** It is still read, as the shared configuration is.
+
+A project is found by its name. A bot is the one with the same real folder, or else the one with the same name in that project. The state of each one says what was found:
+
+| State | What it means |
+| --- | --- |
+| `onlyInFile` | It doesn't exist here. `wasRemoved` says that the user removed a bot with this name or this folder |
+| `onlyHere` | It isn't in the file |
+| `same` | Nothing differs |
+| `different` | `differences` has the fields. `canUse` is false for the project, the agent and the folder, because the app can't change them in a bot that exists. The prefix of a project can't change either |
+| `conflict` | The name and the folder point to different bots, or two bots of the file point to the same one |
+
+`folder` has the real path of the folder on this computer, and whether it exists. The order of the categories isn't compared.
 
 ### How a team enters from a file
 
