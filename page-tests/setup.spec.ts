@@ -86,7 +86,7 @@ test("a folder that disappeared creates nothing, and another reading shows why",
   await expect(setup(page).getByRole("button", { name: "Create 2 bots" })).toBeEnabled();
   rmSync(`${team.folder}/home/maple`, { recursive: true });
   await setup(page).getByRole("button", { name: "Create 2 bots" }).click();
-  await expect(setup(page).getByRole("alert")).toHaveText(/Nothing was created, because the folder of maple isn't there anymore\./);
+  await expect(setup(page).getByRole("alert")).toHaveText(/Nothing was created, because the folder of maple isn't there anymore, or can't be reached\./);
   await setup(page).getByRole("button", { name: "Read again" }).click();
   await expect(setup(page).getByRole("checkbox", { name: "Create maple" })).toBeDisabled();
   await expect(setup(page).getByRole("checkbox", { name: "Create maple" })).toHaveAccessibleDescription("This folder isn't there. Make it, and read the file again. ~/maple");

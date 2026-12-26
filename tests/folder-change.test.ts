@@ -78,7 +78,7 @@ test("the user reads first what happens to the conversation, and then what stays
 });
 
 test("another bot says what happens to it, or why it can't change", () => {
-  assert.deepEqual([lost(2), stopped(2), stopped(2, "bot_is_on"), stopped(2, "folder_taken")].map(otherText), ["It goes on with its conversation.", "This folder isn't there.", "It is on. Turn it off first.", "The text of the server."]);
+  assert.deepEqual([lost(2), stopped(2), stopped(2, "bot_is_on"), stopped(2, "folder_taken")].map(otherText), ["It goes on with its conversation.", "This folder isn't there, or can't be reached.", "It is on. Turn it off first.", "The text of the server."]);
   assert.equal(otherText({ ...lost(2), conversation: "none", checks: ["A-1"], hasInstructions: false } as LostFolder), "The Check of A-1 has to be confirmed again. The new folder has no AGENTS.md, so it opens without its instructions.");
   assert.deepEqual([togetherTitle(1), togetherTitle(6), changeText(1), changeText(6), doneText(1), doneText(6)], ["1 other bot lost its folder in the same place", "6 other bots lost their folders in the same place", "Change folder", "Change 6 folders", "Folder changed.", "6 folders changed. They stay off until you turn them on."]);
 });

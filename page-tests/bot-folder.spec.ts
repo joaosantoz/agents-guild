@@ -63,7 +63,7 @@ test("the bots that lost their folders in the same place change with one click, 
   await expect(dialog(page)).toContainText(`${team.folder}/bots is now ${team.folder}/moved`);
   const rowan = dialog(page).getByRole("checkbox", { name: "Change the folder of rowan" });
   await expect(rowan).toBeDisabled();
-  await expect(rowan).toHaveAccessibleDescription(`${team.folder}/moved/rowan This folder isn't there.`);
+  await expect(rowan).toHaveAccessibleDescription(`${team.folder}/moved/rowan This folder isn't there, or can't be reached.`);
   await dialog(page).getByRole("checkbox", { name: "Change the folder of fern" }).uncheck();
   await dialog(page).getByRole("button", { name: "Change 2 folders" }).click();
   await expect(page.getByText("2 folders changed. They stay off until you turn them on.")).toBeVisible();
