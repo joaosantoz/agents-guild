@@ -75,6 +75,8 @@ export interface ResultStore {
   endSilence(run: SilentRun, decide: (run: SilentRun, card: CardView | null) => SilenceEffect, nowMilliseconds: number): void;
   giveResult<Refusal extends Refused>(result: NewResult, decide: (view: ResultView) => ResultToSave | Refusal, nowMilliseconds: number): { readonly kind: "saved" } | { readonly kind: "sessionEnded" } | Refusal;
   waitingResults(): readonly ResultWait[];
+  // Of these marks, the ones of messages that may have reached the bot after it gave this result.
+  marksAfterResult(result: number, marks: readonly string[]): readonly string[];
   settleResult(result: number, ending: Ending, decide: (result: RunResult, card: CardView | null) => ResultEffect, goOn: (view: GoOnView) => GoOn | null, nowMilliseconds: number): void;
   answerRun<Refusal extends Refused>(key: CardKey, run: number, request: string, decide: (view: AnswerView) => AnswerToSend | Refusal, nowMilliseconds: number): { readonly kind: "answered"; readonly card: Card | null } | { readonly kind: "cardNotFound" | "runNotFound" | "requestReused" } | Refusal;
 }

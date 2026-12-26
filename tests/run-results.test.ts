@@ -10,6 +10,52 @@ import { changeModelOf } from "./models.ts";
 
 type Told = Parameters<Awaited<ReturnType<typeof deliveringWorld>>["tell"]>[1];
 
+const headerOf = (mark: string): Told => ({ kind: "received", text: `look: <guild id="${mark}" from="user">\nx\n</guild>` });
+
+function messageOf(world: World, { mark, sentAt, arrivedAt = null, bot = 1, isRefused = false }: { readonly mark: string; readonly sentAt: number; readonly arrivedAt?: number | null; readonly bot?: number; readonly isRefused?: boolean }): void {
+  world.write(`insert into message (project, author, text, created_ms) values (1, 'user', 'x', 1);
+    insert into delivery (message, project, bot, state, ended_ms, reason) select max(id), 1, ${bot}, 'cancelled', 1, 'cancelled by the user' from message;
+    insert into mark (text, delivery, kind, sending_ms, arrived_ms, refused_ms, place) select '${mark}', max(id), 'message', ${sentAt}, ${arrivedAt}, ${isRefused ? sentAt : null}, 0 from delivery`);
+}
+
+test("a header that the user quotes after the receipt doesn't stop the result, also after a restart and in a turn that the bot began", async (context) => {
+  const world = await started(context);
+  world.clock.now += 5000;
+  const { now } = world.clock;
+  messageOf(world, { mark: "older", sentAt: now - 9000, arrivedAt: now - 8000 });
+  messageOf(world, { mark: "refused", sentAt: now - 9000, isRefused: true });
+  messageOf(world, { mark: "of another bot", sentAt: now + 60_000, bot: 2 });
+  const quotes = ["nobody", "older", "refused", "of another bot", "m1"].map(headerOf);
+  world.gives("done");
+  world.tell(1, ...quotes);
+  await world.stop();
+  await world.start();
+  world.followResults();
+  await world.ends(reply("Ready"), complete);
+  assert.deepEqual([world.outcomes(), world.run(), world.place()], [["counted"], [["done", "It works", "bot"]], "done"]);
+
+  const own = await started(context);
+  await own.ends(complete);
+  own.goesOn(began);
+  own.gives("done");
+  own.tell(1, headerOf("m1"));
+  await own.ends(reply("Ready"), complete);
+  assert.deepEqual([own.outcomes(), own.place()], [["counted"], "done"]);
+  assert.deepEqual([...world.errors, ...own.errors], []);
+});
+
+test("a message that began to be sent before the result, and that nobody saw arrive, leaves the turn open", async (context) => {
+  for (const arrivedAfter of [null, 0, 500]) {
+    const world = await started(context);
+    world.clock.now += 5000;
+    messageOf(world, { mark: "m9", sentAt: world.clock.now - 1000, arrivedAt: arrivedAfter === null ? null : world.clock.now + arrivedAfter });
+    world.gives("done");
+    await world.ends(headerOf("m9"), reply("of the message"), complete);
+    await world.advance(20_000);
+    assert.deepEqual([world.outcomes(), world.place()], [[dropReasons.open], "doing"], String(arrivedAfter));
+  }
+});
+
 test("done takes the card to the end of Done after the turn ends, with the line of the run first and the move of the app after it", async (context) => {
   const world = await started(context, 2);
   world.ask({ kind: "move", place: "done", before: null }, 2);
@@ -42,11 +88,12 @@ test("waiting ends the run, leaves the card in Doing and says for what, without 
 test("a result of a turn that fails, is interrupted, has no end or gets a message of the app before its end is dropped with the reason", async (context) => {
   const cases: readonly (readonly [readonly Told[], string])[] = [
     [[failed(true)], dropReasons.failed],
-    [[reply("x"), { kind: "received", text: '<guild id="other" from="app">\nx\n</guild>' }, complete], dropReasons.open],
+    [[reply("x"), headerOf("m9"), complete], dropReasons.open],
   ];
   for (const [entries, reason] of cases) {
     const world = await started(context);
     world.gives("done");
+    messageOf(world, { mark: "m9", sentAt: world.clock.now });
     await world.ends(...entries);
     assert.deepEqual([world.outcomes(), world.place()], [[reason], "doing"]);
   }
@@ -180,7 +227,7 @@ test("needs user keeps the card in Doing with one question, and a call in the an
 test("a result waits until the end of the open message is saved, because its answer may ask the same thing", () => {
   const entry = { id: "x", atMilliseconds: 1 };
   const entries = [{ ...entry, kind: "receipt", receipt: "r" }, { ...entry, kind: "reply", text: "Ready" }, { ...entry, ...complete }] as readonly Entry[];
-  const endingWith = (state: "arrived" | "finished" | "unconfirmed") => endingInTurn({ receipt: "r", delivery: { id: 1, state } }, { entries, still: null, later: [], now: 9 });
+  const endingWith = (state: "arrived" | "finished" | "unconfirmed") => endingInTurn({ receipt: "r", delivery: { id: 1, state } }, { entries, still: null, later: [], laterMarks: [], now: 9 });
   const counted = { kind: "counted", answer: "Ready" };
   assert.deepEqual([endingWith("arrived"), endingWith("finished"), endingWith("unconfirmed")], [null, counted, counted]);
 });

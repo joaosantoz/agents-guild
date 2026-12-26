@@ -50,6 +50,18 @@ export function waitingResults(database: DatabaseSync): readonly ResultWait[] {
     }));
 }
 
+// A message that began to be sent before the result can still enter after it, when nobody saw it arrive. The one that was open at the result had entered.
+export function marksAfterResult(database: DatabaseSync, result: number, marks: readonly string[]): readonly string[] {
+  return database
+    .prepare(
+      `select mark.text from card_result join card_run on card_run.id = card_result.run join delivery on delivery.bot = card_run.bot join mark on mark.delivery = delivery.id
+      where card_result.id = ?1 and mark.text in (select value from json_each(?2))
+        and (mark.sending_ms >= card_result.given_ms or (mark.refused_ms is null and delivery.id is not card_result.delivery and coalesce(mark.arrived_ms, card_result.given_ms) >= card_result.given_ms))`,
+    )
+    .all(result, JSON.stringify(marks))
+    .map(({ text }) => String(text));
+}
+
 export type SavedResult = RunResult & { readonly run: number; readonly bot: number; readonly givenAtMilliseconds: number; readonly isLate: boolean; readonly isInCheck: boolean; readonly waitsFor: number | null };
 
 export function openResult(database: DatabaseSync, id: number): SavedResult | null {
