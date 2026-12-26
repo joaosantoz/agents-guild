@@ -21,7 +21,7 @@ const { lines, found, openWaits } = defineProps<{ readonly bot: number; readonly
 const emit = defineEmits<{ openCard: [label: CardLabel]; openQuote: [quote: ShownQuote]; openOther: [other: Other]; reply: [entry: { readonly message: number | null; readonly from: string; readonly text: string }] }>();
 
 const rows = computed((before?: readonly Row[]) => rowsOf(lines, before));
-const opens = ({ id, way, others }: Between): boolean => id === found || (way === "From" && others.some(({ target }) => openWaits.has(target.delivery)));
+const opens = ({ id, way, others }: Between): boolean => id === found || (way === "From" && others.some(({ target }) => target.delivery !== null && openWaits.has(target.delivery)));
 const hasWords = ({ text, quote }: Said): boolean => text !== "" || quote !== null;
 </script>
 
