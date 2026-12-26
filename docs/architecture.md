@@ -2855,7 +2855,7 @@ The app changes nothing in Coder, Herdr or SSH. To stop using it, stop the serve
 
 ## Repeating the tests
 
-The files are in [probes](probes/). Each one starts a private `hc` in a temporary folder and stops it at the end. The ones that use `hc` ran on macOS with `hc` 0.1.23 and Node 26.15. `claude-code.mjs`, `claude-conversations.mjs`, `queue-with-claude-code.mjs`, `rooms-with-claude-code.mjs`, `receipts-with-claude-code.mjs`, `later-turns-with-claude-code.mjs` and `later-texts-with-claude-code.mjs` need Claude Code, and use no account: they have their own home folder and a made-up API on the same computer. The terminal also ran on Debian with Node 24.24, with an earlier version of the same file.
+The files are in [probes](probes/). Each one starts a private `hc` in a temporary folder and stops it at the end. The ones that use `hc` ran on macOS with `hc` 0.1.23 and Node 26.15. `claude-code.mjs`, `claude-conversations.mjs`, `queue-with-claude-code.mjs`, `rooms-with-claude-code.mjs`, `receipts-with-claude-code.mjs`, `later-turns-with-claude-code.mjs`, `later-texts-with-claude-code.mjs` and `questions-with-claude-code.mjs` need Claude Code, and use no account: they have their own home folder and a made-up API on the same computer. The terminal also ran on Debian with Node 24.24, with an earlier version of the same file.
 
 ```sh
 cd docs/probes
@@ -2873,6 +2873,7 @@ node rooms-with-claude-code.mjs
 node receipts-with-claude-code.mjs
 node later-turns-with-claude-code.mjs different 5
 node later-texts-with-claude-code.mjs
+node questions-with-claude-code.mjs
 node refusals.mjs
 node one-owner.mjs
 ```
