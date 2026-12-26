@@ -6,12 +6,16 @@ import { dayText } from "../list/time.ts";
 import { type Between, cutText, markOf, receivedOf, sentOf, stateNames } from "./between.ts";
 import { type Past, pastOf } from "../questions/text.ts";
 import type { Conversation } from "./model.ts";
+import { reminderSign } from "../reminders/text.ts";
+import type { SignText } from "./signs.ts";
 import { stoppedText } from "./stop.ts";
 
 export type Said = { readonly kind: "said"; readonly id: string; readonly by: "user" | "self" | "other"; readonly from: string; readonly state: string | null; readonly note: string | null; readonly text: string; readonly cut: string | null; readonly atMilliseconds: number; readonly isFromBot: boolean; readonly message: number | null; readonly quote: ShownQuote | null; readonly images: readonly ShownImage[] };
 export type Steps = { readonly kind: "steps"; readonly id: string; readonly titles: { readonly id: string; readonly title: string }[] };
 export type Answered = { readonly kind: "answered"; readonly id: string; readonly atMilliseconds: number; readonly past: Past };
-export type Shown = Said | Steps | Between | Answered;
+// A reminder that the bot set for itself. It is no message of the user, so it comes closed, as the ones between bots.
+export type Reminded = { readonly kind: "reminder"; readonly id: string; readonly delivery: number; readonly atMilliseconds: number; readonly sign: SignText; readonly text: string; readonly states: readonly string[] };
+export type Shown = Said | Steps | Between | Answered | Reminded;
 
 const endings = { interrupted: "The turn was interrupted.", failed: "The turn failed." } as const;
 
@@ -40,7 +44,7 @@ function endingOf({ how, reason, stoppedByUser }: Extract<ConversationEntry, { r
   return reason ? `${endings[how]} ${reason}` : endings[how];
 }
 
-function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" | "sent" | "answered" }>, botName: string, now: number, cardPrefix: string): Said | Between | null {
+function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" | "sent" | "answered" }>, botName: string, now: number, cardPrefix: string): Said | Between | Reminded | null {
   const { id, atMilliseconds } = entry;
   const common = { kind: "said", id, atMilliseconds, state: null, note: null, cut: null, isFromBot: false, message: null, quote: null, images: [] } as const;
   if (entry.kind === "ended") {
@@ -50,6 +54,9 @@ function saidOf(entry: Exclude<ConversationEntry, { readonly kind: "step" | "sen
   const cut = cutText(entry.cutFrom);
   const cancelledAt = "state" in entry ? entry.waitCancelledAtMilliseconds : undefined;
   const { state, note } = cancelledAt === undefined ? { state: "state" in entry ? stateNames[entry.state] : null, note: null } : cancelledWait(cancelledAt, botName, now);
+  if (entry.kind === "message" && entry.reminder) {
+    return { kind: "reminder", id, delivery: entry.delivery, atMilliseconds, sign: reminderSign(entry.reminder, botName, markOf(entry), atMilliseconds, now), text: entry.reminder.text, states: [note].filter((one) => one !== null) };
+  }
   if (entry.kind === "message" && entry.author.kind === "bot") {
     const { delivery, author, message, quote, text } = entry;
     return receivedOf({ id, atMilliseconds, text, cut, states: [state, note].filter((one) => one !== null), marks: [markOf(entry)], message, quote, delivery, author });
@@ -99,7 +106,7 @@ export function linesOf(entries: readonly Shown[], firstNew: string | null, now:
     const own = entry.kind === "steps" ? day : dayText(entry.atMilliseconds, now);
     const isNewDay = own !== day;
     const by = entry.kind === "said" ? `${entry.by} ${entry.from}` : "self";
-    const isBetween = entry.kind === "between" || entry.kind === "answered";
+    const isBetween = entry.kind === "between" || entry.kind === "answered" || entry.kind === "reminder";
     const isSameWriter = !isBetween && !isNewDay && writer !== null && by.split(" ")[0] === writer.split(" ")[0] && (by === writer || by.startsWith("self"));
     day = own;
     writer = isBetween ? null : by;
