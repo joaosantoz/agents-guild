@@ -31,7 +31,7 @@ npm run build
 npm start
 ```
 
-The terminal shows an address that ends with a token. Open it in the browser. Whoever has the token can use the app, so don't share it. The token changes each time the server starts, and a page that was open then asks for the new address, also in the title of its tab. If the page is hidden and you allowed its notices, it sends one.
+The terminal shows an address that ends with a token. Open it in the browser. Whoever has the token can use the app, so don't share it. The token changes each time the server starts, and a page that was open then has a field where you paste the new address. So does a page that opens without the token, such as an installed app. What you were writing comes back. If the page is hidden and you allowed its notices, it sends one.
 
 `npm start` reads `~/.config/agents-guild/config.json`. To use another file, give its path: `npm start -- /path/to/config.json`. The line below the address says which files were read.
 
@@ -182,7 +182,7 @@ The profile of a bot shows the size of the `AGENTS.md` and `MEMORY.md` in its fo
 
 Each bot is a small figure with a class, such as Mage or Smith, and one of twelve colors. Both only help you to recognize it, and change nothing in what the bot does. A new bot is an Apprentice in the color of its number. To choose others, press `Change class and color` in its profile or in the form of a new bot. The choice is saved by itself. A bot with the permission `Organize the team` can change it with `guild team look`.
 
-The figure also shows what the bot does. It looks up while it thinks, looks from side to side while it works, and has half-closed eyes when it is stopped. A bot that needs you has wide eyes, one with a problem leans to a side, and one with an answer that you haven't seen smiles. The words and the marks beside the figure say the same. Without a connection to the server, or when the bot is off, the figure is pale.
+The figure also shows what the bot does. While it thinks or works, the tool of its class moves: the Smith strikes and the Bard plays. A class without a tool, such as the Apprentice, moves its hat. The figure also looks up while it thinks, looks from side to side while it works, and has its eyes closed when it is stopped or off. A bot that needs you has wide eyes, one with a problem leans to a side, and one with an answer that you haven't seen smiles. The words and the marks beside the figure say the same. Without a connection to the server, or when the bot is off, the figure is pale.
 
 Figures move in the list, above the conversation, above the message field and in the profile. In a room, only the bot that is answering moves. All of them stand still while the cursor is in a terminal, and always if your system asks for less movement.
 
@@ -307,15 +307,21 @@ A message from the search or from a quote opens with what was said around it, al
 
 A message can wait because the message box of the terminal may still have text, such as after a message that isn't confirmed and that you sent again. The first message that waits for this says what to do, in the conversation and in the Inbox: look at the terminal, erase what is there and press `The box is empty`.
 
-Each text says where it came from: typed in the terminal, sent by you, by the app or by another bot, from a room, or written by the bot itself. What this bot and another one wrote to each other has only a line around it, with `To` or `From` and the name. It shows two lines, and `Show all` opens the rest. Press the name to see the same message in the conversation of the other bot. A message that didn't finish also says its state, such as `Not confirmed` or `Failed`. A message that left the last part of the conversation keeps the state it had when it was read. One that this bot sent is updated until it ends. If it was cancelled and you send it again from the list of a restored copy, it shows its new state. `Send again` in the Inbox makes another message: it appears below, and the old one keeps its state. The steps of a turn are closed in one line that you can open. Your own texts appear as you typed them. The page shows only the start of a text over 64 KB and says how long the whole text is.
+Each text says where it came from: typed in the terminal, sent by you, by the app or by another bot, from a room, or written by the bot itself. What this bot and another one wrote to each other has only a line around it, with `To` or `From` and the name. It shows two lines, and `Show all` opens the rest. Press the name to see the same message in the conversation of the other bot. A message that didn't finish also says its state, such as `Not confirmed` or `Failed`. A message that left the last part of the conversation keeps the state it had when it was read. One that this bot sent is updated until it ends. If it was cancelled and you send it again from the list of a restored copy, it shows its new state. `Send again` in the Inbox makes another message: it appears below, and the old one keeps its state. The steps of a turn are closed in one line that you can open. Each step has the words of the agent, or else what it did, such as `Ran npm test` or `Read src/cart/prices.ts`. The page writes `•••` in the place of a password or a key that it recognizes there. It knows only the common forms, so look at the steps before you share a picture of them. Your own texts appear as you typed them. The page shows only the start of a text over 64 KB and says how long the whole text is.
 
 What a bot wrote appears formatted, in a conversation, in a room, and in the question or the result that it gives in a card: titles, bold, italic, lists, tasks, tables, quotes, code and links. A block of code has a `Copy` button. HTML stays as text, and the page never loads an image from the internet: it shows a link to it. Only `http` and `https` addresses become links. They open in a new tab, and when the text of a link isn't its address, the address comes after it. A text with more than 200,000 characters, 6 levels of lists and quotes, a table with more than 30 columns or 500 rows, or enough parts to need more than 5,000 elements in the page appears without format.
 
 In a conversation or a room, a path that a bot wrote, such as `docs/report.md` or `src/prices.ts:12`, has a line under it, and a click opens the file. A text opens beside the conversation, at its line, and a picture opens over the page. The picture also appears small below the paragraph that names it, up to 12 in each message. One with more than 16 million points or 5 MB shows its name, its size and the button `Show`. Both are only to look at: the page never changes a file, and shows HTML, SVG and scripts as text. A file `.md` opens formatted, with a button to see it as it was written. `Read again` brings what the file has now, because it doesn't change by itself.
 
+Hold Command, or Ctrl outside a Mac, and click a path to open the file outside the app, in the program that your system uses for it. The path gets a thicker line while you hold the key over it, and with the focus on a path, Command+Enter does the same. It also works for a path or a web address written as plain text: in your own messages, in a comment of a card and in an opened file. In a room, a path in your own message doesn't open, because it belongs to the folder of no bot. An opened HTML file has the button `Open as a page`, which shows it in your browser.
+
+Only kinds of file that show something open this way: HTML, SVG, PNG, JPEG, GIF, WebP, PDF, `.txt`, `.md`, `.csv`, `.json` and `.log`. For another kind, or a file that isn't what its name says, a box below the path says why it wasn't opened. The file opens on the computer where the server runs.
+
 A click opens a file in the folder of the bot that wrote the message, in the folder of another bot of the same project, or in a folder that you write in [`team.opensFolders`](#sharing-the-configuration-between-computers). For another folder, the bot has to write the whole path, and the page says whose folder it is and shows that path. A picture of another folder appears only after the click. A click on any other path says why it doesn't open, and offers to copy it. In every folder, the page doesn't open a file whose name or folder begins with a dot, such as `.env`, or a common name of a key or a password, such as `server.pem`, `id_rsa` or `credentials.json`. This list isn't perfect: a secret in a file with a common name still opens. A text can have up to 1 MB. A picture is a PNG, a JPEG, a GIF or a WebP, up to 10 MB and 50 million points.
 
 Enter sends what you wrote and Shift+Enter makes a new line. On a phone or tablet, Enter makes a new line and the button sends. A message that waits for the bot stays below the conversation, with the reason and the buttons to change that. The line above the field says what the bot is doing.
+
+A message to a bot that works waits until its turn ends. With Claude Code, you can send yours during the work: open the profile of the bot and mark `Send during the work`, in `Your messages`. It is off at first, and is one choice for all the Claude Code bots of the project. The message enters when the tool in use ends, and appears between the steps of the bot with `Entered during the work`. If the bot is already writing its last answer, the message begins the next turn. A message with an image or with more than 30,000 characters still waits, and so does what the bots write to each other. If the app can't confirm that one of these messages arrived, that bot goes back to waiting until you turn it off and on.
 
 `Reply` on a message quotes it in your next one. The bot receives the quote, with its author, before your text, unless you press `Remove the quote`. A message sent with a quote shows its author and its first 200 characters, here and in the rooms. Press the quote to go to the original, which gets an outline. If it isn't in the conversation anymore, the page says so and shows its saved text. These texts have no `Reply` button: what the bot wrote in the middle of a turn, its answer to something typed in its terminal, and the request of the app to go on after an error.
 
@@ -658,7 +664,7 @@ After you press a button, wait for `You allowed this command` or `You denied thi
 
 Set `"answersQuestions": true` in `team` to answer in the page when Claude Code asks you something with options. It works with `answersPermissions` on or off.
 
-The question is at the end of the conversation of the bot, and `Answer` in the Inbox opens it in its row. One question with one answer is sent when you click an option. With several answers, a text of your own or more than one question, nothing is sent before you press `Send answer` or `Send answers`. What you choose or write stays in the page while the question is open, but not after you reload it. If the question closes before you send a text, `Put it in the message` moves the text to the message field, and `Discard` deletes it.
+The question is at the end of the conversation of the bot, and `Answer` in the Inbox opens it in its row. One question with one answer is sent when you click an option. With several answers, a text of your own or more than one question, nothing is sent before you press `Send answer` or `Send answers`. What you choose or write and don't send stays in this browser, also after a reload or a restart of the server. It leaves when you send or discard it, or when you remove the bot. If the question closes before you send a text, `Put it in the message` moves the text to the message field, and `Discard` deletes it.
 
 Wait for `You answered`, which appears when the conversation of Claude Code has your answer. If the page says that it doesn't know if your answer arrived, look at the terminal. The page never sends it twice.
 
@@ -782,6 +788,44 @@ The tests with the real `hc` and with the real Claude Code hold no pull request.
 One test with Claude Code needs the sandbox of macOS and is left out on GitHub. To run it on a Mac with `hc` and Claude Code: `node --test --test-name-pattern='^real Claude Code' tests/claude-sandbox.test.ts`.
 
 The tests with the real Antigravity don't run on GitHub. They need macOS, `hc` and `agy`, and use a made-up service, without your account: `node --test --test-name-pattern='^real Antigravity' tests/antigravity-server.test.ts`.
+
+### Reading the checks of GitHub
+
+`npm run checks` waits for the checks of your last commit and prints only what failed. It needs [`gh`](https://cli.github.com) with a login. For another commit, name it: `npm run checks -- COMMIT`.
+
+```text
+failed: 2 of 13 jobs, commit df4c90bb
+
+tests/imports.test.ts:39:1 › the code follows the arrows of the architecture
+   AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+   + actual - expected
+
+   + [
+   +   "server/core/team/opened-step.ts: core can't import node:path"
+   + ]
+   - []
+   at tests/imports.test.ts:42:10
+   in Node 24.24.0, part 2/4; Node 26.15.1, part 2/4
+
+Whole log: https://github.com/joaosantoz/agents-guild/actions/runs/51986179186
+```
+
+It reads the failures of the tests, the page tests, the types and the lint. For a job that failed in another way, it prints the end of its log. A long answer is cut, and says how much was left out.
+
+Only the check `all` of that commit decides, so you can start the command right after a push. The exit code says how it ended:
+
+| Code | Answer |
+| --- | --- |
+| 0 | `passed` |
+| 1 | `failed` |
+| 2 | `error`: the command was written wrong, or `gh` is missing or has no login |
+| 3 | `not known`: the checks didn't start in 15 minutes or didn't end in about an hour, or GitHub didn't answer for 5 minutes |
+| 4 | `cancelled` |
+| 5 | `replaced`: the pull request has a newer push |
+| 6 | `conflict`: the pull request conflicts with its base, and GitHub doesn't start the checks |
+| 7 | `not on GitHub`: the commit wasn't pushed |
+
+It only reads GitHub, and never starts a job again. The times of all the tests of the page are in `results.json`, beside the traces that GitHub keeps for 7 days when one of them fails.
 
 ### Proving a test on GitHub
 

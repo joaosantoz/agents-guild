@@ -33,6 +33,7 @@ import { waitedByText } from "./wait-list.ts";
 import WaitsSection from "./WaitsSection.vue";
 import { changeBotText, removalText, textsOfBot } from "./work.ts";
 import WorkSection from "./WorkSection.vue";
+import { unlessRefused } from "../refused.ts";
 
 const { team, model, card, prefix, prefixes, bots, queue, isConnected, ask, epics, rooms, botName } = defineProps<{ readonly team: string; readonly model: BoardModel; readonly card: Opened; readonly prefix: string; readonly prefixes: readonly string[]; readonly bots: readonly BotView[]; readonly queue: QueueView; readonly isConnected: boolean; readonly ask: Ask; readonly epics: readonly EpicView[]; readonly rooms: readonly RoomView[]; readonly botName: Names }>();
 const emit = defineEmits<{ openCard: [label: CardLabel] }>();
@@ -193,7 +194,7 @@ function remove(): void {
   <p v-if="card.isGone" class="problem" role="alert">This card isn't on the board anymore. What you wrote is still here.</p>
   <template v-else>
     <p v-if="card.problem" class="problem" role="alert">{{ card.problem }}</p>
-    <p v-if="card.readProblem" class="problem" role="alert">{{ card.readProblem }}</p>
+    <p v-if="unlessRefused(card.readProblem)" class="problem" role="alert">{{ card.readProblem }}</p>
   </template>
   <WorkSection :others="others" :model="model" :card="card" :prefix="prefix" :bot-name="nameIn" :bots="bots" :queue="queue" :is-connected="isConnected" :ask="ask" :prefixes="prefixes" :labels="labels" @open-card="follow" @choose-bot="botSelect?.focus()" @show-check="checkSection?.focusFirst()" />
   <CardStanding :pull-requests="pullRequests" :conflicts="card.conflicts ?? []" :prefix="prefix" :labels="labels" :bot-name="nameIn" @open-card="follow" />
@@ -331,7 +332,7 @@ function remove(): void {
   <section aria-label="History">
     <h3>History and comments</h3>
     <ol ref="history" class="history">
-      <li v-for="(change, index) in card.history" :id="changeAnchor(change.source, change.id)" :key="changeAnchor(change.source, change.id)" tabindex="-1">
+      <li v-for="(change, index) in card.history" :id="changeAnchor(change.source, change.id)" :key="changeAnchor(change.source, change.id)" :data-files-of="botOf(change) ?? card.card.bot ?? ''" tabindex="-1">
         <StillPicture v-if="botOf(change) !== null" :bot="botOf(change) ?? 0" :size="20" />
         <p>{{ changeText(change, nameIn) }} <template v-if="change.field === 'pull_request'"><PullRequestLink :link="change.previous ?? ''" />{{ `${reviewerText(change, nameIn)} ` }}</template><span class="details">{{ change.startedBy === undefined ? "" : "· " }}{{ stampText(change.createdAtMilliseconds, Date.now()) }}</span></p>
         <FormattedText v-if="change.field === 'comment' && isOfBot(change) && index < formatted" :text="change.value ?? ''" :prefixes="prefixes" :labels="labels" @open="follow" />

@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, openRow, test, type Team } from "./team.ts";
 
 type States = Readonly<Record<number, object>>;
@@ -220,7 +220,8 @@ test("a bot that changes its face goes on from where it is, and the page does no
   await team.open();
   await expect(inRow(page, "maple")).toHaveClass(/is-thinks/);
   await expect(inRow(page, "maple").locator("canvas")).toHaveCount(2);
-  await page.waitForTimeout(500);
+  // The hat of an Apprentice waits for its own turn, less than two seconds.
+  await page.waitForTimeout(2200);
   const animated = () => page.evaluate(() => (window as unknown as { animated: number }).animated);
   const before = await animated();
   const places = new Set<string>();
@@ -228,8 +229,8 @@ test("a bot that changes its face goes on from where it is, and the page does no
   expect(await animated()).toBe(before);
   // With two movements for one part, the browser would draw each frame with the page.
   const movements = () => inRow(page, "maple").evaluate((element) => element.getAnimations({ subtree: true }).map((animation) => `${((animation.effect as KeyframeEffect).target as Element).getAttribute("class")} ${animation.effect?.getTiming().iterations}`).toSorted());
-  expect(await movements()).toEqual(["eyes 1", "gaze 1", "hat 1"]);
-  await inRow(page, "maple").evaluate((element) => element.getAnimations({ subtree: true }).forEach((animation) => animation.finish()));
+  expect(await movements()).toEqual(["eyes 1", "gaze 1", "hat Infinity"]);
+  await inRow(page, "maple").evaluate((element) => element.getAnimations({ subtree: true }).filter((animation) => animation.effect?.getTiming().iterations === 1).forEach((animation) => animation.finish()));
   await expect.poll(movements).toEqual(["eyes Infinity", "gaze Infinity", "hat Infinity"]);
   for (const [doing, face] of [["command", "works"], ["thinking", "thinks"], ["command", "works"]] as const) {
     show({ [maple]: turn(doing) });
@@ -250,6 +251,105 @@ test("a bot that changes its face goes on from where it is, and the page does no
   await page.waitForTimeout(700);
   expect(await inRow(page, "maple").evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
   expect(await eyes(inRow(page, "maple"))).toBe("none");
+});
+
+const classes = ["mage", "warrior", "hunter", "master", "smith", "bard", "druid", "rogue", "healer", "apprentice"] as const;
+const hatClasses: readonly string[] = ["master", "druid", "apprentice"];
+const looksOf = (bots: readonly number[]) => Object.fromEntries(bots.map((bot, index) => [bot, { look: { class: classes[index], color: "blue", version: 1 } }]));
+
+const movingIn = (picture: Locator) => picture.evaluate((element) => element.getAnimations({ subtree: true }).map(({ effect }) => ((effect as KeyframeEffect).target as Element).className).filter((name) => name === "tool" || name === "hat"));
+
+test("the tool or the hat of each class moves while the bot works, in the list, among the pinned ones and above the field, and is still after it", async ({ page, team }) => {
+  const project = await team.project("website", "WEB");
+  const bots: number[] = [];
+  for (const name of classes) bots.push(await team.bot(project, name));
+  const looks = looksOf(bots);
+  const show = await withStates(page);
+  const all = (state: object) => Object.fromEntries(bots.map((bot) => [bot, { ...looks[bot], ...state }]));
+  show(all(turn("command")));
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await team.pin(bots[0] ?? 0);
+  await team.open();
+  await openRow(page, "smith");
+  const pictureOf = (name: string) => (name === "mage" ? page.locator(".pin .picture") : inRow(page, name));
+  for (const name of classes) await expect.poll(() => movingIn(pictureOf(name)), name).toEqual([hatClasses.includes(name) ? "hat" : "tool"]);
+  const aboveTheField = page.locator(".foot .picture, .working .picture").first();
+  await expect.poll(() => movingIn(aboveTheField)).toEqual(["tool"]);
+  show(all({}));
+  await expect.poll(() => page.locator(".tool, .hat").evaluateAll((parts) => parts.flatMap((part) => part.getAnimations()).length)).toBe(0);
+});
+
+test("a tool goes on when the bot passes from thinking to working, goes back from where it is, and is still at once in a terminal", async ({ page, team }) => {
+  const { maple } = await twoBots(team);
+  const show = await withStates(page);
+  const look = { look: { class: "smith", color: "red", version: 1 } };
+  show({ [maple]: { ...look, ...turn("thinking") } });
+  await team.open();
+  const tool = inRow(page, "maple").locator(".tool");
+  const movement = () => tool.evaluate((element) => element.getAnimations().map((animation) => [Number(animation.startTime), animation.effect?.getTiming().iterations]));
+  await expect.poll(async () => (await movement())[0]?.[1]).toBe(Infinity);
+  // The hammer can be read only in front of the glasses, which are the hat of the Smith.
+  expect(await tool.evaluate((element) => element.previousElementSibling?.className)).toBe("hat");
+  const [first] = await movement();
+  show({ [maple]: { ...look, ...turn("command") } });
+  await expect(inRow(page, "maple")).toHaveClass(/is-works/);
+  expect((await movement())[0]).toEqual(first);
+  // In the middle of a stroke, 20% into the turn, the tool is far from its place.
+  const turned = () => tool.evaluate((element) => { const { a, b } = new DOMMatrixReadOnly(getComputedStyle(element).transform); return (Math.atan2(b, a) * 180) / Math.PI; });
+  await tool.evaluate((element) => { const [animation] = element.getAnimations(); if (!animation) return; animation.pause(); animation.currentTime = 340; });
+  await expect.poll(turned).toBeCloseTo(-24, 0);
+  await page.evaluate(() => {
+    const own = Element.prototype.animate;
+    Element.prototype.animate = function animate(this: Element, ...given: Parameters<typeof own>) {
+      const made = own.apply(this, given);
+      if (this.classList.contains("tool")) made.pause();
+      return made;
+    };
+  });
+  show({ [maple]: look });
+  await expect(inRow(page, "maple")).toHaveClass(/is-stopped/);
+  expect(await turned()).toBeCloseTo(-24, 0);
+  await tool.evaluate((element) => element.getAnimations().forEach((animation) => animation.finish()));
+  await expect.poll(turned).toBeCloseTo(0, 3);
+  show({ [maple]: { ...look, ...turn("command") } });
+  await expect.poll(async () => (await movement()).length).toBe(1);
+  await page.evaluate(() => {
+    const screen = document.createElement("div");
+    screen.className = "screen";
+    screen.innerHTML = "<textarea></textarea>";
+    document.body.append(screen);
+    screen.querySelector("textarea")?.focus();
+  });
+  await expect.poll(movement).toEqual([]);
+  expect(await turned()).toBe(0);
+});
+
+test("a bot that is stopped or off has its eyes closed at once, also in the middle of a blink, and open when it works", async ({ page, team }) => {
+  const { maple, pebble } = await twoBots(team);
+  const show = await withStates(page);
+  show({ [maple]: turn("thinking"), [pebble]: { state: { kind: "off" } } });
+  await team.open();
+  await openRow(page, "maple");
+  const lines = (picture: ReturnType<typeof inRow>) => picture.locator(".eyes path").evaluateAll((all) => all.map((line) => line.getAttribute("d")?.replace(/^M\S+ \S+?(?=[qh])/, "")));
+  const curved = [expect.stringMatching(/^q\S+ [\d.]+ /), expect.stringMatching(/^q\S+ [\d.]+ /)];
+  const blinks = (picture: ReturnType<typeof inRow>) => picture.locator(".eyes").evaluate((element) => element.getAnimations().length);
+  expect(await lines(inRow(page, "pebble"))).toEqual(curved);
+  await expect(inRow(page, "maple").locator(".lid")).toHaveCount(2);
+  await expect.poll(() => blinks(inRow(page, "maple"))).toBe(1);
+  await inRow(page, "maple").locator(".eyes").evaluate((element) => new Promise<void>((resolve) => {
+    const look = () => (new DOMMatrixReadOnly(getComputedStyle(element).transform).d < 0.9 ? resolve() : void requestAnimationFrame(look));
+    look();
+  }));
+  show({ [maple]: {}, [pebble]: { state: { kind: "off" } } });
+  for (const picture of [inRow(page, "maple"), inPill(page)]) {
+    await expect(picture).toHaveClass(/is-stopped/);
+    expect(await lines(picture)).toEqual(curved);
+    expect(await blinks(picture)).toBe(0);
+    expect(await picture.locator(".eyes").evaluate((element) => getComputedStyle(element).transform)).toBe("none");
+  }
+  show({ [maple]: turn("command"), [pebble]: { state: { kind: "off" } } });
+  await expect(inRow(page, "maple").locator(".lid")).toHaveCount(2);
+  await expect(inRow(page, "maple").locator(".eyes path")).toHaveCount(0);
 });
 
 test("a bot hops once when its answer arrives, not when the page opens on one, and a change in the middle leaves it straight", async ({ page, team }) => {
@@ -394,7 +494,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     await team.open();
     await expect(inRow(page, "maple").locator("canvas").first()).toBeAttached();
-    set({ [maple]: { turn: { kind: "none" } } });
+    // Its eyes are open while it turns on.
+    set({ [maple]: { state: { kind: "starting" }, turn: { kind: "none" } } });
     await page.getByRole("button", { name: "Board" }).click();
     const card = page.getByRole("button", { name: /Paint the button/ }).locator(".picture");
     await expect(card.locator("canvas")).toBeVisible();
@@ -459,9 +560,11 @@ test.describe("on a screen of two pixels in each", () => {
   test.use({ deviceScaleFactor: 2 });
 
   test("the eyes of a still picture are where the living one has them, at the size of the card", async ({ page, team }) => {
+    const set = await withStates(page);
     const { project, maple } = await twoBots(team);
     await team.card(project, "Paint the button", maple);
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+    set({ [maple]: { state: { kind: "starting" }, turn: { kind: "none" } } });
     await team.open();
     await openRow(page, "maple");
     await page.getByRole("button", { name: "Board" }).click();
@@ -469,6 +572,7 @@ test.describe("on a screen of two pixels in each", () => {
     await expect(card.locator("canvas")).toBeVisible();
     const row = inRow(page, "maple").locator(".figure");
     await expect(row.locator("canvas")).toHaveCount(2);
+    await expect(row.locator(".lid")).toHaveCount(2);
     const still = await middleOfTheEyes(page, card);
     const figure = await row.elementHandle();
     await card.evaluate((picture, original) => {

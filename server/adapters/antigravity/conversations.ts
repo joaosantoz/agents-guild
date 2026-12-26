@@ -1,8 +1,9 @@
-import { basename } from "node:path";
 import { type Conversations, type Entry, receiptsIn } from "../../core/ports/conversations.ts";
 import { conversationsIn, type Format } from "../lines/conversations.ts";
+import { ran, type Tool, withFile, wordsOf } from "../lines/did.ts";
 import { type Fields, fieldsOf, textOf } from "../lines/fields.ts";
 import { timeOfText } from "../lines/page.ts";
+import { callOf, type StepFormat } from "../lines/step.ts";
 import type { ConversationFile, Places } from "../lines/places.ts";
 import { createAntigravityPlaces } from "./places.ts";
 
@@ -11,18 +12,20 @@ const compact = "/compact";
 const stoppedByUser = "context canceled by user";
 const endOfTask = /content=Task id "[^"]*" finished with result:/;
 
-const fileName = (path: unknown) => basename(textOf(path) ?? "");
 // A Map, because the name comes from a file and an object would answer to names such as "constructor".
-const titles = new Map<string, (values: Fields) => string>([
-  ["run_command", ({ toolSummary }) => textOf(toolSummary) || "Ran a command"],
-  ["read_file", ({ Path }) => `Read ${fileName(Path)}`],
-  ["write_file", ({ Path }) => `Wrote ${fileName(Path)}`],
-  ["edit_file", ({ Path }) => `Edited ${fileName(Path)}`],
+const tools: ReadonlyMap<string, Tool> = new Map([
+  ["run_command", { doing: "command", didOf: (input) => ran(input.CommandLine) }],
+  ["read_file", { doing: "reading", didOf: (input) => withFile("read", input.Path) }],
+  ["write_file", { doing: "editing", didOf: (input) => withFile("wrote", input.Path) }],
+  ["edit_file", { doing: "editing", didOf: (input) => withFile("edited", input.Path) }],
 ]);
 
-function titleOf({ name, args }: Fields): string {
-  const tool = textOf(name) ?? "";
-  return titles.get(tool)?.(fieldsOf(args)) ?? tool;
+function stepOf({ name, args }: Fields) {
+  const [tool, given] = [textOf(name) ?? "", fieldsOf(args)];
+  const summary = wordsOf(given.toolSummary);
+  const known = tools.get(tool);
+  const did = summary === null ? known?.didOf(given) : null;
+  return { title: summary ?? tool, doing: known?.doing ?? "tool", ...(did && { did }) } as const;
 }
 
 type Step = { readonly line: Fields; readonly id: string; readonly atMilliseconds: number };
@@ -45,7 +48,7 @@ function answered(step: Step): readonly Entry[] {
   const text = textOf(line.content);
   return [
     ...(text ? [{ kind: "reply", id: `${id}/0`, atMilliseconds, text } as const] : []),
-    ...calls.map((call, index) => ({ kind: "step", id: `${id}/${index + 1}`, atMilliseconds, title: titleOf(call) }) as const),
+    ...calls.map((call, index) => ({ kind: "step", id: `${id}/${index + 1}`, atMilliseconds, ...stepOf(call) }) as const),
     ...endingsOf(step, calls.length > 0),
   ];
 }
@@ -77,7 +80,16 @@ function timeOf({ created_at }: Fields): number | null {
   return time !== null && wholeSecond.test(textOf(created_at) ?? "") ? time + 999 : time;
 }
 
+// Where Antigravity writes the result of a step isn't known.
+const steps: StepFormat = {
+  callIn: ({ tool_calls: calls }, index) => {
+    const { name, args } = fieldsOf(Array.isArray(calls) ? calls[index - 1] : null);
+    return callOf(null, name, fieldsOf(args), tools.get(textOf(name) ?? ""));
+  },
+};
+
 const format: Format = {
+  steps,
   timeOf,
   uselessWhenLong: [],
   isSubagent: () => false,

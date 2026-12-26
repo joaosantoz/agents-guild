@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { FileRefusal } from "../contract/files.ts";
 import { createFiles } from "../web/files/opening.ts";
-import { fileReader, type Read } from "../web/files/requests.ts";
+import { fileReader, type Outside, outsideOpener, type Read } from "../web/files/requests.ts";
 import { heightsOf, rowsOf } from "../web/files/rows.ts";
-import { canBeInFolder, missingLineText, otherFolderOf, partsOfPath, refusedBy } from "../web/files/texts.ts";
+import { canBeInFolder, missingLineText, otherFolderOf, outsideRefusedBy, partsOfPath, refusedBy } from "../web/files/texts.ts";
 import { createLastChoice } from "../web/last-choice.ts";
 import { shownFileLine } from "../web/permissions/command-text.ts";
 
@@ -13,12 +13,18 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 function page() {
   const asks: { readonly path: string; readonly answer: (read: Read) => Promise<void> }[] = [];
+  const outsideAsks: { readonly path: string; readonly answer: (answer: Outside) => Promise<void> }[] = [];
   const timers = new Set<() => void>();
   const choices = createLastChoice();
   const files = createFiles<string>({
     read: (_, path) => {
       const { promise, resolve } = Promise.withResolvers<Read>();
       asks.push({ path, answer: async (read) => (resolve(read), void (await settle())) });
+      return promise;
+    },
+    outside: (_, path) => {
+      const { promise, resolve } = Promise.withResolvers<Outside>();
+      outsideAsks.push({ path, answer: async (answer) => (resolve(answer), void (await settle())) });
       return promise;
     },
     after: (milliseconds, work) => {
@@ -36,7 +42,7 @@ function page() {
     void files.open(asked);
     return asked;
   };
-  return { files, asks, choices, open, later: () => timers.forEach((work) => work()) };
+  return { files, asks, outsideAsks, choices, open, later: () => timers.forEach((work) => work()) };
 }
 
 // Apart, because the compiler thinks that the text is still closed.
@@ -60,7 +66,7 @@ test("a text opens beside the conversation, and a picture and a refusal have the
   assert.deepEqual([files.picture.value?.shown?.width, files.picture.value?.shown?.height, files.text.value?.text], [3, 2, "one"]);
   const missing = open("c.md");
   await asks[2]?.answer(refused);
-  assert.deepEqual(files.note.value, { asked: missing, refused });
+  assert.deepEqual(files.note.value, { asked: missing, isOutside: false, refused, canOpenHere: false });
   assert.equal(files.text.value?.text, "one");
 });
 
@@ -69,7 +75,7 @@ test("the box says that a file is being opened only after 300 ms, and leaves wit
   const asked = open("a.md");
   assert.equal(files.note.value, null);
   later();
-  assert.deepEqual(files.note.value, { asked, refused: null });
+  assert.deepEqual(files.note.value, { asked, isOutside: false, refused: null, canOpenHere: false });
   await asks[0]?.answer(text("one"));
   assert.equal(files.note.value, null);
   open("b.md");
@@ -303,4 +309,41 @@ test("in a file, only what can't be seen or turns the text is marked", () => {
   assert.deepEqual(shownFileLine("\tlet a = 1;  "), [{ kind: "text", text: "\tlet a = 1;  " }]);
   assert.deepEqual(shownFileLine("\u043F\u0440\u0438\u0432\u0435\u0442 \u4F60\u597D \u2014 ok"), [{ kind: "text", text: "\u043F\u0440\u0438\u0432\u0435\u0442 \u4F60\u597D \u2014 ok" }]);
   assert.deepEqual(shownFileLine("a\u202Eb\u200Bc"), [{ kind: "text", text: "a" }, { kind: "hidden", text: "\u202E", code: "U+202E" }, { kind: "text", text: "b" }, { kind: "hidden", text: "\u200B", code: "U+200B" }, { kind: "text", text: "c" }]);
+});
+
+const noteOf = (files: ReturnType<typeof page>["files"]) => files.note.value;
+
+test("a file opens outside once, says nothing when it opened, and why when it didn't", async () => {
+  const { files, outsideAsks, asks, later } = page();
+  const ask = (path: string) => void files.openOutside({ bot: maple, file: { path, line: 3 }, anchor: path, among: [] });
+  ask("page.html");
+  assert.deepEqual([outsideAsks[0]?.path, asks.length, files.note.value], ["page.html", 0, null]);
+  later();
+  assert.deepEqual([files.note.value?.isOutside, files.note.value?.refused], [true, null]);
+  await outsideAsks[0]?.answer({ kind: "opened" });
+  assert.equal(files.note.value, null);
+  const notOpened = { kind: "refused", code: "file_kind_not_opened", message: "no", canTryAgain: false } as const;
+  for (const [path, canOpenHere] of [["a.ts", true], ["a.app", false]] as const) {
+    ask(path);
+    await outsideAsks.at(-1)?.answer(notOpened);
+    assert.deepEqual([noteOf(files)?.refused?.message, noteOf(files)?.canOpenHere], ["no", canOpenHere]);
+  }
+  ask("late.html");
+  ask("new.html");
+  await outsideAsks.at(-2)?.answer(notOpened);
+  assert.equal(files.note.value, null);
+});
+
+test("the request has the path without the line and every folder, and a lost answer isn't a refusal", async () => {
+  const sent: unknown[] = [];
+  const answer = (response: () => Promise<Response>) => outsideOpener(async (path, body) => (sent.push([path, body]), response()))(maple, "my page.html");
+  assert.deepEqual(await answer(async () => Response.json({ path: "/bots/maple/my page.html" })), { kind: "opened" });
+  assert.deepEqual(sent, [["/api/team/bots/1/open-file", { path: "my page.html", folders: "all" }]]);
+  const failed = await answer(async () => Response.json({ error: { code: "file_not_opened", message: "" } }, { status: 503 }));
+  assert.deepEqual(failed, { kind: "refused", code: "file_not_opened", message: "The system didn't open this file.", canTryAgain: true });
+  const lost = await answer(() => Promise.reject(new Error("closed")));
+  assert.deepEqual(lost, { kind: "refused", code: null, message: "It isn't known if the file opened.", canTryAgain: true });
+  assert.match(outsideRefusedBy("file_kind_not_opened", "maple", "/a.b/Makefile").message, /^A file without an ending/);
+  assert.match(outsideRefusedBy("file_kind_not_opened", "maple", "/a/run.sh").message, /^This kind of file/);
+  assert.equal(outsideRefusedBy("file_kind_closed", "maple", ".env").message, refusedBy("file_kind_closed", "maple", ".env").message);
 });

@@ -3,7 +3,7 @@ import { isText, longestPicture, longestText, pictureIn } from "./files.ts";
 
 export type AttachedContent = { readonly kind: "file"; readonly type: AttachedType } | { readonly kind: "empty" | "tooLarge" | "otherEncoding" | "isImage" | "notAccepted" };
 
-const longestName = 120;
+export const longestName = 120;
 const longestPdf = longestPicture;
 const pdfStart = [0x25, 0x50, 0x44, 0x46, 0x2d];
 // The marks of UTF-16, which begins every text of some programs.

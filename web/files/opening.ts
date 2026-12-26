@@ -1,6 +1,6 @@
-import type { FilePath } from "../formatted/path.ts";
+import { type FilePath, isKnownText } from "../formatted/path.ts";
 import type { lastChoice } from "../last-choice.ts";
-import type { FilePlace, Picture, ReadFile } from "./requests.ts";
+import type { FilePlace, OpenOutside, Picture, ReadFile } from "./requests.ts";
 import { canBeInFolder, notPicture, type Refused } from "./texts.ts";
 
 // `anchor` is what was clicked. The box of a refusal appears beside it, and the focus goes back to it. `among` has every picture of the same message.
@@ -9,11 +9,13 @@ export type AskedFrom<Anchor> = { readonly bot: { readonly id: number; readonly 
 export type TextFrom<Anchor> = { readonly id: number; readonly asked: AskedFrom<Anchor>; readonly text: string; readonly place: FilePlace; readonly readAtMilliseconds: number; readonly isReading: boolean; readonly problem: string | null };
 // `id` is another one each time that a picture is opened, and stays when the user goes to the next one. `file` is the one on the screen, and `shown` is null while it is read. `among` has the pictures of the message that are in the folder of its bot, and none when this one is in another folder.
 export type PictureFrom<Anchor> = { readonly id: number; readonly asked: AskedFrom<Anchor>; readonly file: FilePath; readonly among: readonly FilePath[]; readonly shown: Picture | null; readonly problem: string | null };
-export type NoteFrom<Anchor> = { readonly asked: AskedFrom<Anchor>; readonly refused: Refused | null };
+// `canOpenHere` is for a file that the app shows and the system isn't asked to open.
+export type NoteFrom<Anchor> = { readonly asked: AskedFrom<Anchor>; readonly isOutside: boolean; readonly refused: Refused | null; readonly canOpenHere: boolean };
 
 type Box<Value> = { value: Value };
 type Tools = {
   readonly read: ReadFile;
+  readonly outside: OpenOutside;
   readonly after: (milliseconds: number, work: () => void) => () => void;
   readonly now: () => number;
   readonly folderOf: (bot: number) => string | null;
@@ -24,7 +26,7 @@ type Tools = {
 const millisecondsWithoutNote = 300;
 const nothing = (): void => {};
 
-export function createFiles<Anchor>({ read, after, now, folderOf, box, choices }: Tools) {
+export function createFiles<Anchor>({ read, outside, after, now, folderOf, box, choices }: Tools) {
   const text = box<TextFrom<Anchor> | null>(null);
   const picture = box<PictureFrom<Anchor> | null>(null);
   const note = box<NoteFrom<Anchor> | null>(null);
@@ -54,13 +56,25 @@ export function createFiles<Anchor>({ read, after, now, folderOf, box, choices }
     forget();
     opening = asked;
     openings += 1;
-    stopTimer = after(millisecondsWithoutNote, () => (note.value = { asked, refused: null }));
+    stopTimer = after(millisecondsWithoutNote, () => (note.value = { asked, isOutside: false, refused: null, canOpenHere: false }));
     const answer = await choices.wait(read(asked.bot, asked.file.path));
     if (opening !== asked) return;
     forget();
     if (answer?.kind === "text") text.value = { id: openings, asked, text: answer.text, place: answer.place, readAtMilliseconds: now(), isReading: false, problem: null };
     else if (answer?.kind === "picture") picture.value = { id: openings, asked, file: asked.file, among: amongOf(asked, answer.place), shown: answer, problem: null };
-    else if (answer) note.value = { asked, refused: answer };
+    else if (answer) note.value = { asked, isOutside: false, refused: answer, canOpenHere: false };
+  }
+
+  // In the program that the system uses for the file.
+  async function openOutside(asked: AskedFrom<Anchor>): Promise<void> {
+    choices.choose();
+    forget();
+    opening = asked;
+    stopTimer = after(millisecondsWithoutNote, () => (note.value = { asked, isOutside: true, refused: null, canOpenHere: false }));
+    const answer = await choices.wait(outside(asked.bot, asked.file.path));
+    if (opening !== asked) return;
+    forget();
+    if (answer?.kind === "refused") note.value = { asked, isOutside: true, refused: answer, canOpenHere: answer.code === "file_kind_not_opened" && isKnownText(asked.file.path) };
   }
 
   // To the next picture of the message, or to the previous one.
@@ -95,6 +109,8 @@ export function createFiles<Anchor>({ read, after, now, folderOf, box, choices }
     picture,
     note,
     open,
+    openOutside,
+    outside,
     turn,
     readAgain,
     hideNote,

@@ -66,6 +66,7 @@ import { createTurnStops } from "./core/team/turn-stops.ts";
 import { createWorkingTurns, type WorkingTurns } from "./core/team/working-turns.ts";
 import { createLiveTeam, type LiveTeam } from "./core/team/live.ts";
 import { createConversation } from "./core/team/conversation.ts";
+import { createOpenStep } from "./core/team/opened-step.ts";
 import { createConversationAround } from "./core/team/conversation-around.ts";
 import { createOpenFile, longestPicture } from "./core/team/files.ts";
 import { createOpenOutside } from "./core/team/open-outside.ts";
@@ -114,7 +115,7 @@ import { permissionRoutes } from "./http/permissions.ts";
 import { questionRoutes } from "./http/questions.ts";
 import { commandFileOf, inShell, permissionHookOf } from "./core/team/command-file.ts";
 import { CommandSocketError, openCommandSocket, socketPathOf } from "./http/command.ts";
-import { conversationRoute, runStatesRoute, sentStatesRoute } from "./http/conversation.ts";
+import { conversationRoute, runStatesRoute, sentStatesRoute, stepRoute } from "./http/conversation.ts";
 import { fileRoute, openFileRoute } from "./http/files.ts";
 import { attachedFileRoutes } from "./http/attached-files.ts";
 import { imageRoutes } from "./http/images.ts";
@@ -318,7 +319,7 @@ function createTeam({ folder, setup, team, teamCommand, permissionReaders, answe
     onChange();
   }, onError: (bot, error) => writeLog(`The work in the background of the bot ${bot} isn't known: ${problemOf(error)}`) });
   const imageLimits = Object.fromEntries([...programs].flatMap(([entry, { agent }]) => (agent.imageLimits ? [[entry, agent.imageLimits]] : [])));
-  const images = createImageRules(team.botImagesFolder, [...programs].filter(([, { agent }]) => agent.readsImages).map(([entry]) => entry), imageLimits);
+  const images = createImageRules(team.botImagesFolder, [...programs].filter(([, { agent }]) => agent.readsImages).map(([entry]) => entry), imageLimits, [...programs].filter(([, { agent }]) => agent.readsFiles).map(([entry]) => entry));
   const sessions = createSessions({ background, imagesOf: images.folderOf, models: team.models, team: team.id, oldTeams: team.oldTeams, store: { removeBot: (...given) => {
     const removed = team.store.removeBot(...given);
     if (removed === "removed") onImagesDeleted();
@@ -651,7 +652,7 @@ async function start(path: string, development: Development | null): Promise<voi
 
       ...(notesPage ? noteRoutes(notesPage) : []),
 
-      ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, turnStops: team.turnStops, programs }), createConversationAround({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, turnStops: team.turnStops, programs })), sentStatesRoute(team.queue.sentStates), fileRoute(createOpenFile({ store: team.store, files, openFolders: read.openFolders, foldersOfApp })), openFileRoute(createOpenOutside({ store: team.store, files, opener: fileOpenerOf(process.platform, process.env), openFolders: read.openFolders, foldersOfApp, now: Date.now }))] : []),
+      ...(team ? [conversationRoute(createConversation({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, turnStops: team.turnStops, programs }), createConversationAround({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, turnStops: team.turnStops, programs })), sentStatesRoute(team.queue.sentStates), stepRoute(createOpenStep({ sessions: team.sessions, queue: team.queue, questionAnswers: team.questionAnswers, turnStops: team.turnStops, programs, realPath: createFolders().realPath, foldersOfApp })), fileRoute(createOpenFile({ store: team.store, files, openFolders: read.openFolders, foldersOfApp })), openFileRoute(createOpenOutside({ store: team.store, files, opener: fileOpenerOf(process.platform, process.env), openFolders: read.openFolders, foldersOfApp, now: Date.now }))] : []),
 
       ...(images ? [...imageRoutes(images), ...attachedFileRoutes(images)] : []),
 

@@ -54,8 +54,10 @@ import type { Other } from "./between.ts";
 import { drawnOf, topOf } from "./drawn.ts";
 import { type Row, rowsOf } from "./signs.ts";
 import { emptyText, linesOf, notReadText, shownOf } from "./text.ts";
+import { createEntered, enteredNotice } from "./during-work.ts";
 import { partedBy } from "./waiting.ts";
 import WaitingMessages from "./WaitingMessages.vue";
+import { unlessRefused } from "../refused.ts";
 
 const { team, bot, project, chosen, row, agent, rows, areAgentsLive, isConnected, now, noon, mark, ask } = defineProps<{ readonly team: TeamView; readonly bot: BotView; readonly project: SuggestedProject; readonly chosen: OpenedBotConversation; readonly row: BotRow; readonly agent: AgentRow | null; readonly rows: readonly AgentRow[]; readonly areAgentsLive: boolean; readonly isConnected: boolean; readonly now: number; readonly noon: number; readonly mark: string | null; readonly ask: Ask }>();
 const emit = defineEmits<{ openCard: [card: Pick<CardLabel, "project" | "number">]; openQuote: [bot: number, quote: ShownQuote]; openOther: [other: Other]; openTerminal: [row: AgentRow]; showWork: []; showReminders: [] }>();
@@ -73,6 +75,16 @@ const queue = computed((before?: BotQueue | null) => keepSame(before, team.queue
 const botName = computed(() => bot.name);
 const known = computed(() => conversation.value?.entries ?? []);
 const parted = computed(() => partedBy(known.value, queue.value));
+const sendsDuringWork = computed(() => team.projects.find(({ id }) => id === bot.project)?.sendsDuringWork ?? false);
+const enteredNow = createEntered();
+const saidEntered = ref("");
+// The same words are only said again after the line was empty.
+watch([known, queue], async () => {
+  if (!enteredNow(known.value, queue.value?.deliveries ?? []).length) return;
+  saidEntered.value = "";
+  await nextTick();
+  saidEntered.value = enteredNotice(bot.name);
+}, { immediate: true });
 const ownPrefix = computed(() => team.projects.find(({ id }) => id === bot.project)?.cardPrefix ?? "");
 const entries = computed(() => shownOf(parted.value.entries, botName.value, noon, ownPrefix.value));
 const firstNew = ref<string | null>(null);
@@ -517,7 +529,7 @@ const openCard = (card: Pick<CardLabel, "project" | "number">) => emit("openCard
 
 <template>
   <section v-if="conversation" class="conversation" aria-label="Conversation" :class="{ ofChalk: lookOfBot.color === 'chalk', isDropping: isOver }" v-on="drops" :style="{ '--bot': cssColorOf(lookOfBot.color) }">
-    <div ref="area" class="entries" tabindex="0" role="log" aria-live="off" :aria-label="`Conversation of ${bot.name}`" @scroll.passive="scrolled" @keydown="pressed" @toggle.capture="toggled">
+    <div ref="area" class="entries" tabindex="0" :data-files-of="bot.id" role="log" aria-live="off" :aria-label="`Conversation of ${bot.name}`" @scroll.passive="scrolled" @keydown="pressed" @toggle.capture="toggled">
       <div class="talkCover">
         <div class="talk">
           <OldChoice v-if="isChoosing" :bot="bot" :face="row.face" :model="old" :waiting="parted.waiting.length" :reason="bot.state.kind === 'off' && bot.state.reason === 'conversation not opened' ? botText(bot, null).reason : null" :is-locked="!isConnected || (!isOff && isWorking)" :now="noon" :above="stoppedBy?.order ?? null" @started="started">
@@ -531,7 +543,7 @@ const openCard = (card: Pick<CardLabel, "project" | "number">) => emit("openCard
             <div v-else-if="isReady" class="blank"><p class="title">{{ row.state === "Stopped" ? `${bot.name} is ready` : "No messages yet" }}</p><p>Say what you want done.</p></div>
             <p v-else-if="empty && conversation.isLoaded" class="empty">{{ empty }}</p>
             <ConversationEntries :prefix="ownPrefix" :bot="bot.id" :bot-name="bot.name" :bots="bots" :rows="drawn.rows" :found="found" :noon="noon" :open-waits="openWaits" :can-write="true" :prefixes="prefixes" :labels="labels" @open-card="openCard" @open-quote="openQuote" @open-other="openOther" @reply="reply" />
-            <p v-if="conversation.problem" class="problem" role="alert">{{ conversation.problem }}</p>
+            <p v-if="unlessRefused(conversation.problem)" class="problem" role="alert">{{ conversation.problem }}</p>
             <div v-if="isMissing && chosen.saved" class="notice" role="status">
               <p>This message isn't in the conversation anymore. This is the text that the app saved:</p>
               <p class="text savedText">{{ chosen.saved.text }}</p>
@@ -546,7 +558,8 @@ const openCard = (card: Pick<CardLabel, "project" | "number">) => emit("openCard
             <PermissionBox ref="permission" :bot="bot" :now="now" :last-message-at="lastMessageAt" :is-connected="isConnected" :has-terminal="ownRow !== null" :ask="ask" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" />
             <QuestionBox ref="question" :bot="bot" :now="now" :is-connected="isConnected" :has-terminal="ownRow !== null" :answered-at="answeredAt" :last-message-at="lastMessageAt" :closing="closing" @open-terminal="ownRow && emit('openTerminal', ownRow)" @to-field="letter?.focus()" @to-message="(text) => (wantedText = { bot: bot.id, text })" @shown="questionShown" />
             <ModelLine :bot="bot" :model="bot.model" :row="agent" :now="now" :ask="ask" is-only-urgent @ended="afterModel" />
-            <WaitingMessages v-if="queue" :prefix="ownPrefix" :queue="queue" :terminal="rows.find(({ address }) => address === queue?.box?.address) ?? null" :found="foundWaiting" :open-waits="openWaits" :bots="bots" :prefixes="prefixes" :labels="labels" :waiting="parted.waiting" :bot="bot" :now="noon" :is-connected="isConnected" :is-paused="team.queue.pause !== null" :ask="ask" @open-card="openCard" @open-other="openOther" @open-terminal="(own) => emit('openTerminal', own)" @reveal="showHeld" />
+            <p class="hidden" role="status">{{ saidEntered }}</p>
+            <WaitingMessages v-if="queue" :sends-during-work="sendsDuringWork" :prefix="ownPrefix" :queue="queue" :terminal="rows.find(({ address }) => address === queue?.box?.address) ?? null" :found="foundWaiting" :open-waits="openWaits" :bots="bots" :prefixes="prefixes" :labels="labels" :waiting="parted.waiting" :bot="bot" :now="noon" :is-connected="isConnected" :is-paused="team.queue.pause !== null" :ask="ask" @open-card="openCard" @open-other="openOther" @open-terminal="(own) => emit('openTerminal', own)" @reveal="showHeld" />
           </template>
         </div>
       </div>

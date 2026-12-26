@@ -10,7 +10,7 @@ export type RoomMessages = Pick<RoomStore, "callsIn" | "callsInThread"> & {
   readonly saveInThread: (message: NewThreadMessage) => SavedThreadMessage | TextRefused;
 };
 
-export function createRoomMessages(rooms: Pick<RoomStore, "callsIn" | "callsInThread" | "saveMessage" | "saveInThread" | "callAgain" | "callOverLimit">, now: () => number, { problemWith, seenBy, limitsOfAgents }: ImageRules): RoomMessages {
+export function createRoomMessages(rooms: Pick<RoomStore, "callsIn" | "callsInThread" | "saveMessage" | "saveInThread" | "callAgain" | "callOverLimit">, now: () => number, { problemWith, seenBy, filesSeenBy, limitsOfAgents }: ImageRules): RoomMessages {
   return {
     callsIn: rooms.callsIn,
     callsInThread: rooms.callsInThread,
@@ -18,11 +18,11 @@ export function createRoomMessages(rooms: Pick<RoomStore, "callsIn" | "callsInTh
     callOverLimit: (message, bot) => rooms.callOverLimit(message, bot, now()),
     save: (message) => {
       const problem = problemWith(message);
-      return problem ? { kind: "textRefused", problem } : rooms.saveMessage({ ...message, text: message.text.toWellFormed(), seenBy, limitsOfAgents }, now());
+      return problem ? { kind: "textRefused", problem } : rooms.saveMessage({ ...message, text: message.text.toWellFormed(), seenBy, filesSeenBy, limitsOfAgents }, now());
     },
     saveInThread: (message) => {
       const problem = problemWith(message);
-      return problem ? { kind: "textRefused", problem } : rooms.saveInThread({ ...message, text: message.text.toWellFormed(), seenBy, limitsOfAgents }, now());
+      return problem ? { kind: "textRefused", problem } : rooms.saveInThread({ ...message, text: message.text.toWellFormed(), seenBy, filesSeenBy, limitsOfAgents }, now());
     },
   };
 }

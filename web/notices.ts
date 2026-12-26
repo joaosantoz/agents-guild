@@ -1,10 +1,10 @@
 import type { ApplicationState } from "../contract/state.ts";
 import type { Connection } from "./connection.ts";
-import { refusedText } from "./refused.ts";
 
-export function noticesOf(connection: Connection, state: ApplicationState | null, hasText = false): readonly string[] {
+export function noticesOf(connection: Connection, state: ApplicationState | null): readonly string[] {
   const lastKnown = state ? " The page shows the last known state." : "";
-  if (connection === "refused") return [state ? refusedText(hasText) : "This address isn't valid. Open the one that the server showed when it started."];
+  // The box where the user pastes the new address says it.
+  if (connection === "refused") return [];
   if (connection === "reconnecting") return [`The server isn't answering. Reconnecting.${lastKnown}`];
   if (!state) return [];
   return [

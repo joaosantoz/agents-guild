@@ -1,7 +1,6 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import type { Author, Change, Delivery, Reason, Resent } from "../../core/ports/deliveries.ts";
 import type { FirstMessage, LastWriter, Member, NewCall, PostedMessage, RoomCalls, RoomClosing, RoomRules, TurnBeginning } from "../../core/ports/rooms.ts";
-import type { SentImage } from "../../core/ports/images.ts";
 import type { MessageImages } from "./message-images.ts";
 import type { Quotes } from "./quotes.ts";
 import { shownRoomName } from "./threads.ts";
@@ -40,7 +39,7 @@ export type RoomQueue = {
   readonly answer: (delivery: number, room: number, text: string, nowMilliseconds: number, later?: Continuation) => SavedAnswer;
 };
 
-export function createRoomQueue(database: DatabaseSync, rules: RoomRules, quotes: Pick<Quotes, "quoteOf">, images: Pick<MessageImages, "of" | "place">): RoomQueue {
+export function createRoomQueue(database: DatabaseSync, rules: RoomRules, quotes: Pick<Quotes, "quoteOf">, images: Pick<MessageImages, "withoutPaths" | "place">): RoomQueue {
   const one = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).get(...values);
   const all = (sql: string, ...values: readonly SQLInputValue[]) => database.prepare(sql).all(...values);
   const insert = (sql: string, ...values: readonly SQLInputValue[]) => Number(database.prepare(sql).run(...values).lastInsertRowid);
@@ -98,7 +97,7 @@ export function createRoomQueue(database: DatabaseSync, rules: RoomRules, quotes
       delivery,
     );
     // Of a message that the bot knows, only the number of its images goes, so its copies stay as the bot left them.
-    const placed = known ? images.of(message).map((): SentImage => ({ path: null, because: "notSeen" })) : images.place(message, bot, session);
+    const placed = known ? images.withoutPaths(message) : images.place(message, bot, session);
     return { from: String(row?.["name"] ?? row?.["author"]), text: String(row?.["text"]), quote: row?.["quoted"] === null ? null : quotes.quoteOf(message), images: placed, isKnown: known !== undefined };
   }
 

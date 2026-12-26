@@ -1,5 +1,7 @@
+import type { ShownFile } from "./attached-files.ts";
 import type { ShownImage } from "./images.ts";
 import type { GivenAnswer } from "./question.ts";
+import type { BotDoing } from "./team.ts";
 import type { SentReminder } from "./reminders.ts";
 import type { CardMessage } from "./work.ts";
 import type { ShownQuote } from "./quotes.ts";
@@ -17,17 +19,29 @@ export type Receiver = OfDelivery & { readonly bot: number; readonly name: strin
 
 // `enteredTurn` is of a message that the agent took while it worked on another one.
 export type ConversationEntry =
-  | (Written & OfDelivery & { readonly kind: "message"; readonly author: ConversationAuthor; readonly message: number | null; readonly quote: ShownQuote | null; readonly images?: readonly ShownImage[]; readonly reminder?: SentReminder; readonly ofCard?: CardMessage; readonly enteredTurn?: true })
+  | (Written & OfDelivery & { readonly kind: "message"; readonly author: ConversationAuthor; readonly message: number | null; readonly quote: ShownQuote | null; readonly images?: readonly ShownImage[]; readonly files?: readonly ShownFile[]; readonly reminder?: SentReminder; readonly ofCard?: CardMessage; readonly enteredTurn?: true })
   | (Written & OfDelivery & { readonly kind: "room"; readonly room: number; readonly roomName: string })
   | (Written & { readonly kind: "typed" })
   // What this bot wrote to other bots. Each one has the state of its own delivery, the last if it was sent again.
   | (Written & { readonly kind: "sent"; readonly message: number; readonly to: readonly Receiver[] })
   | (Written & { readonly kind: "reply"; readonly message: number | null })
-  | (Common & { readonly kind: "step"; readonly title: string })
+  | (Common & { readonly kind: "step"; readonly title: string; readonly doing?: BotDoing })
   // The answer to a question of the agent, with the words of the conversation. Null is a part that has no answer.
   | (Common & { readonly kind: "answered"; readonly from: "page" | "terminal"; readonly parts: readonly GivenAnswer[] })
   // `stoppedByUser` is a Stop on the page. `card` is the number of the one that stopped with it.
   | (Common & { readonly kind: "ended"; readonly how: "complete" | "interrupted" | "failed"; readonly reason: string | null; readonly stoppedByUser?: { readonly card: number | null } });
+
+export type ShownText = { readonly text: string; readonly characters: number };
+
+// The answer to GET /api/team/bots/ID/step?step=ID&at=MILLISECONDS, with the "id" and the "atMilliseconds" of its entry.
+// A text has up to 20,000 characters, and "characters" is its whole size. It is plain text, never HTML.
+// "running" says only that no result was written yet: a bot that is off can have such a step. "noResult" is one whose turn ended without it.
+// "closed" is a step of a file that the app never opens. The kinds of what isn't text are in "others", such as "image".
+export type StepState = "running" | "done" | "failed" | "noResult" | "notKnown";
+export type StepAnswer = { readonly tool: string; readonly doing: BotDoing; readonly state: StepState } & (
+  | { readonly kind: "open"; readonly input: ShownText; readonly result: (ShownText & { readonly others: readonly string[] }) | "tooLarge" | null }
+  | { readonly kind: "closed" }
+);
 
 export const mostSentAsked = 50;
 

@@ -3,11 +3,13 @@ import { computed, onUnmounted, ref, shallowRef, useId, useTemplateRef, watch, w
 import type { Look } from "../bots/choice.ts";
 import { cssColorOf } from "../bots/colors.ts";
 import { drawings } from "../bots/drawings.ts";
+import { closedEye, isAsleep } from "../bots/eyes.ts";
 import { useLook } from "../bots/looks.ts";
 import { blinkAt, blinkOver, type Drawn, drawPlace, glideEasing, glideForEver, glideOver, type Place } from "../bots/loop.ts";
 import { type Course, type Face, type Pose, stillPose } from "../bots/motion.ts";
 import { type Painted, takePicture } from "../bots/pictures.ts";
 import { follow, isPageStill, theme, watchSeen } from "../bots/stage.ts";
+import { backMilliseconds, isBusy, toolCourse, tools } from "../bots/tools.ts";
 import Icon from "../Icon.vue";
 import type { Mark } from "./bot-row.ts";
 
@@ -22,10 +24,14 @@ const jumpMilliseconds = 380;
 const own = useLook(() => bot);
 const shown = computed(() => look ?? own.value);
 const drawing = computed(() => drawings[shown.value.class]);
+const tool = computed(() => tools[shown.value.class]);
+// Only a picture that lives has its tool apart.
+const heldTool = computed(() => (isLive && tool.value.part === "body" ? tool.value : null));
 const root = useTemplateRef("root");
 const figure = useTemplateRef("figure");
 const body = useTemplateRef("body");
 const hat = useTemplateRef("hat");
+const held = useTemplateRef("held");
 const gaze = useTemplateRef("gaze");
 const eyes = useTemplateRef("eyes");
 const isSeen = ref(false);
@@ -60,18 +66,39 @@ watch(() => [wasSeen.value, shown.value, theme.value] as const, ([isNeeded, next
   );
 }, { immediate: true });
 
-function draw(canvas: HTMLCanvasElement | null, picture: OffscreenCanvas): void {
+// The picture has 5% more than the 64 units of the drawing. `shape` is what stays of it, or what leaves it.
+function cut(pen: CanvasRenderingContext2D, pixels: number, shape: string, stays: boolean): void {
+  const unit = pixels / 67.2;
+  pen.save();
+  pen.setTransform(unit, 0, 0, unit, 1.6 * unit, 1.6 * unit);
+  const outline = new Path2D(shape);
+  pen.globalCompositeOperation = stays ? "source-over" : "destination-out";
+  // One pixel more, so no line shows between the tool in its place and the body.
+  pen.lineWidth = 1 / unit;
+  if (stays) pen.stroke(outline);
+  pen.clip(outline);
+  pen.fillRect(-1.6, -1.6, 67.2, 67.2);
+  pen.restore();
+}
+
+function draw(canvas: HTMLCanvasElement | null, picture: OffscreenCanvas, { stays = null, leaves = null }: { readonly stays?: string | null; readonly leaves?: string | null } = {}): void {
   const pen = canvas?.getContext("2d");
   if (!canvas || !pen) return;
   const pixels = Math.min(picture.width, Math.ceil(size * 1.05 * window.devicePixelRatio));
   canvas.width = pixels;
   canvas.height = pixels;
   pen.imageSmoothingQuality = "high";
+  if (stays) {
+    cut(pen, pixels, stays, true);
+    pen.globalCompositeOperation = "source-in";
+  }
   pen.drawImage(picture, 0, 0, pixels, pixels);
+  if (leaves) cut(pen, pixels, leaves, false);
 }
-watch([painted, body, hat, () => size], () => {
+watch([painted, body, hat, held, heldTool, () => size], () => {
   if (!painted.value) return;
-  draw(body.value, painted.value.body);
+  draw(body.value, painted.value.body, { leaves: heldTool.value?.leaves ?? null });
+  if (heldTool.value) draw(held.value, painted.value.body, { stays: heldTool.value.shape });
   draw(hat.value, painted.value.hat);
 }, { flush: "post" });
 
@@ -84,7 +111,8 @@ const partsNow = () => {
   const [thinks, works] = [face === "thinks", face === "works"];
   return [
     { element: gaze.value, milliseconds: works ? 280 : 400, isInTurn: true, placeAt: ({ x, y }: Pose): Place => [x * across * unit, y * down * unit, 0] },
-    { element: hat.value, milliseconds: 500, isInTurn: thinks, placeAt: ({ x }: Pose): Place => (thinks ? [0, -1.5 * unit, x * 1.3] : [0, 0, 0]) },
+    // A hat that works as the tool has its own movement.
+    ...(tool.value.part === "hat" ? [] : [{ element: hat.value, milliseconds: 500, isInTurn: thinks, placeAt: ({ x }: Pose): Place => (thinks ? [0, -1.5 * unit, x * 1.3] : [0, 0, 0]) }]),
     { element: figure.value, milliseconds: 600, isInTurn: works, placeAt: ({ x }: Pose): Place => (works ? [0, 0, x * 0.25] : [0, 0, 0]) },
   ];
 };
@@ -137,7 +165,8 @@ function blinkFrom(since: number | null, course: Course | null, now: number): re
 // What moves goes on from where it is, also in the middle of another movement.
 function move(course: Course | null, now: number): void {
   const parts = partsNow().map((part) => ({ ...part, from: transformOf(part.element) }));
-  const since = blinkNow(now);
+  // Eyes that sleep are closed at once, without the end of a blink.
+  const since = isAsleep(face) ? null : blinkNow(now);
   stop();
   running = [
     ...parts.flatMap(({ element, milliseconds, isInTurn, placeAt, from }) => {
@@ -178,11 +207,44 @@ watch(() => [bot, face] as const, ([next, nextFace], [before, faceBefore]) => {
 }, { flush: "post" });
 onUnmounted(stop);
 
+// The tool goes on through every step of a turn, also when the bot passes from thinking to working. It goes back to its place when the turn ends, from where it is.
+const isToolMoving = computed(() => isMoving.value && isBusy(face));
+let moving: Animation | null = null;
+function endTool(): void {
+  moving?.cancel();
+  moving = null;
+}
+watch(() => [isToolMoving.value, isMoving.value, tool.value, tool.value.part === "hat" ? hat.value : held.value, bot, size] as const, ([isOn, canMove, next, element, ofBot], before) => {
+  const isSame = next === before?.[2] && element === before[3] && ofBot === before[4];
+  const from = isSame ? transformOf(element) : "none";
+  endTool();
+  if (!element || !canMove) return;
+  if (!isOn) {
+    if (!new DOMMatrixReadOnly(from).isIdentity) moving = element.animate([{ transform: from }, { transform: "none" }], { duration: backMilliseconds, easing: "ease-out" });
+    return;
+  }
+  // Another class could have left this hat leaning.
+  element.style.removeProperty("transform");
+  const now = Number(document.timeline.currentTime ?? 0);
+  const { start, turn } = toolCourse(next, ofBot, size, from, now);
+  const first = element.animate(start.keyframes, { duration: start.milliseconds, fill: "forwards" });
+  first.startTime = now;
+  moving = first;
+  first.addEventListener("finish", () => {
+    if (moving !== first) return;
+    moving = element.animate(turn.keyframes, { duration: turn.milliseconds, iterations: Infinity });
+    moving.startTime = now + start.milliseconds;
+    first.cancel();
+  });
+}, { immediate: true, flush: "post" });
+onUnmounted(endTool);
+
 const middle = computed(() => {
   const { left, right, radius } = drawing.value.eyes;
   const half = (right[0] - left[0]) / 2;
   return { x: (left[0] + right[0]) / 2, y: (left[1] + right[1]) / 2, at: [left[0], right[0]], radius, reach: Math.min(radius * 1.25, half * 0.72) };
 });
+const closed = computed(() => middle.value.at.flatMap((x) => closedEye(face, x, middle.value.y, middle.value.reach) ?? []));
 </script>
 
 <template>
@@ -190,16 +252,17 @@ const middle = computed(() => {
     <svg v-if="!painted" class="plain" viewBox="0 0 64 64"><circle cx="32" cy="36" r="22" /><template v-if="hasFailed"><ellipse cx="24" cy="36" rx="3.6" ry="5" /><ellipse cx="40" cy="36" rx="3.6" ry="5" /></template></svg>
     <span v-else ref="figure" class="figure">
       <canvas ref="body" />
+      <canvas v-if="heldTool && !heldTool.isOverHat" ref="held" class="tool" />
       <span ref="gaze" class="gaze"><svg ref="eyes" class="eyes" viewBox="0 0 64 64" :style="{ '--eyes-x': `${(middle.x / 64) * 100}%`, '--eyes-y': `${(middle.y / 64) * 100}%` }">
         <radialGradient :id="gradient" cx=".4" cy=".3" r=".8"><stop offset="0" stop-color="#34343a" /><stop offset=".6" stop-color="#0e0e10" /><stop offset="1" /></radialGradient>
-        <template v-if="face === 'problem' || face === 'off'"><path v-for="x in middle.at" :key="x" :d="`M${x - middle.reach} ${middle.y}h${2 * middle.reach}`" /></template>
-        <template v-else-if="face === 'done'"><path v-for="x in middle.at" :key="x" :d="`M${x - middle.reach} ${middle.y + middle.reach * 0.5}q${middle.reach} ${-middle.reach * 1.7} ${2 * middle.reach} 0`" /></template>
+        <template v-if="closed.length"><path v-for="line in closed" :key="line" :d="line" /></template>
         <g v-for="x in middle.at" v-else :key="x" class="lid">
           <ellipse :cx="x" :cy="middle.y" :rx="middle.radius" :ry="middle.radius * 1.35" :fill="`url(#${gradient})`" />
           <ellipse class="shine" :cx="x - middle.radius * 0.32" :cy="middle.y - middle.radius * 0.62" :rx="middle.radius * 0.27" :ry="middle.radius * 0.34" />
         </g>
       </svg></span>
       <canvas ref="hat" class="hat" />
+      <canvas v-if="heldTool?.isOverHat" ref="held" class="tool" />
     </span>
     <span v-if="mark" class="mark" :class="mark"><Icon v-if="mark === 'new'" name="check" /><template v-else>{{ mark === "asks" ? "?" : "!" }}</template></span>
   </span>
