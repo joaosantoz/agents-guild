@@ -2879,7 +2879,7 @@ A class or a color of a bot that this version doesn't know is accepted, as in th
 
 ### The team that a file proposes
 
-`team.setup`, in the configuration, is the path of a JSON file with the projects, the categories and the bots that the user wants on each computer. It has no cards, messages or other data. `GET /api/team/setup` reads the file at each request, compares it with the team and changes nothing. [Another route](#creating-what-the-user-chose) creates what the user chose. The page doesn't ask for either of them yet.
+`team.setup`, in the configuration, is the path of a JSON file with the projects, the categories and the bots that the user wants on each computer. It has no cards, messages or other data. `GET /api/team/setup` reads the file at each request, compares it with the team and changes nothing. [Another route](#creating-what-the-user-chose) creates what the user chose. The page `Team from a file`, in `web/setup/`, asks for the first one each time it is opened, and marks the bots that are new.
 
 ```json
 {
@@ -2932,7 +2932,7 @@ Each bot begins off and without permissions, and only the user opens it for the 
 
 #### How the present team is written in this format
 
-`GET /api/team/setup/file` answers with the file in `text`, for a page to offer as a download. The page doesn't ask for it yet. The server saves nothing on the disk, because the folder of the configuration can be a repository. The route also works without `team.setup`.
+`GET /api/team/setup/file` answers with the file in `text`, which `Team from a file` offers as a download. The server saves nothing on the disk, because the folder of the configuration can be a repository. The route also works without `team.setup`.
 
 A folder inside the home of the user of the server is written with `~/`. The names, the descriptions and the other folders go as they are, so the user has to look at the file before publishing it.
 

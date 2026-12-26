@@ -7047,3 +7047,279 @@ button.cap {
     content: "";
   }
 }
+
+/* The team that a file proposes. */
+.narrowPage.isWide {
+  max-width: 792px;
+}
+
+.page:has(.setupBar) {
+  scroll-padding: 76px 0 84px;
+}
+
+.setup {
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.setup .quiet {
+  color: var(--quiet);
+}
+
+.setup .setupFile {
+  color: var(--text);
+}
+
+.setup h2 {
+  margin-bottom: 4px;
+  outline: 0;
+  font-size: 20px;
+  line-height: 26px;
+}
+
+.setup h3 {
+  margin: 28px 0 8px;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.setup h3 .quiet {
+  font-weight: 400;
+}
+
+.setup h4 {
+  margin: 16px 0 4px;
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.setupTools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.setupCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(236px, 100%), 1fr));
+  gap: 12px;
+}
+
+.setupCard {
+  position: relative;
+  display: grid;
+  gap: 1px;
+  align-content: start;
+  justify-items: start;
+  padding: 10px 14px 14px;
+  border-radius: 18px;
+  background: var(--bubble);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 19px;
+  cursor: pointer;
+}
+
+.setupCard:not(.isStopped):hover {
+  box-shadow: inset 0 0 0 1px var(--quiet);
+}
+
+.setupCard.isOut {
+  background: none;
+}
+
+.setupCard.isStopped {
+  cursor: default;
+}
+
+.setupCard .picture {
+  margin: 0 0 4px -5px;
+}
+
+.setupCard.isOut .picture {
+  opacity: 0.45;
+}
+
+.setupCard input {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  margin: 0;
+}
+
+.setupCard strong,
+.setupMade strong,
+.setupLeft strong {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.setupCard p {
+  white-space: pre-wrap;
+}
+
+.setupCard dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1px 12px;
+  width: 100%;
+  margin: 6px 0 0;
+}
+
+.setupCard dt {
+  color: var(--quiet);
+}
+
+.setupCard dd {
+  margin: 0;
+}
+
+.setupNote {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.setupCard .setupNote {
+  margin-top: 6px;
+}
+
+.setupNote > i {
+  display: grid;
+  box-sizing: border-box;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  border: 1.5px solid currentColor;
+  border-radius: 4px;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.setupBox {
+  margin: 12px 0;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--bubble);
+}
+
+.setupBox pre {
+  margin: 10px 0 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--control);
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+
+.setupProblems,
+.setupMade,
+.setupLeft {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setupLeft strong {
+  margin-right: 8px;
+}
+
+.setupMade li {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: start;
+}
+
+.setupPart {
+  margin-top: 28px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.setupPart h3 {
+  margin: 0 0 2px;
+}
+
+.setupPart summary {
+  font-weight: 600;
+}
+
+.setupPart > p {
+  margin-top: 4px;
+}
+
+.setupDifference {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 4px 12px;
+  margin-top: 14px;
+}
+
+.setupDifference table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.setupDifference caption {
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.setupDifference :is(td, th) {
+  padding: 3px 12px 3px 0;
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+}
+
+.setupDifference th {
+  color: var(--quiet);
+}
+
+.setupDifference tbody th {
+  width: 90px;
+}
+
+.setupBar {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  display: flex;
+  box-sizing: border-box;
+  gap: 14px;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  margin: 24px auto 0;
+  padding: 8px 8px 8px 18px;
+  border-radius: 24px;
+  background: var(--float);
+  box-shadow: 0 0 0 1px var(--line), 0 12px 32px -8px var(--shadow);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.setupBar button {
+  flex: none;
+}
+
+.setupBar button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
